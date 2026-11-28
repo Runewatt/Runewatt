@@ -804,3 +804,33 @@ async fn searching_runs_across_automations_explains_an_entity() {
     check(&r);
     server.shutdown().await.unwrap();
 }
+
+/// Stored automations that can't be read at start (here a folder where the file should be: a
+/// disk or permissions error) are never saved over: the server runs, saving is refused, and
+/// once the file is back so are the automations.
+#[tokio::test]
+async fn unreadable_automations_are_never_saved_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let owner = owner(&dir);
+    let (st, v) = rest(&server, &owner, "PUT", "/api/runewatt/automations/porch", Some(porch("porch"))).await;
+    assert_eq!(st, 200, "{v}");
+    server.shutdown().await.unwrap();
+
+    let file = dir.path().join(".storage").join("runewatt.automations");
+    let kept = std::fs::read(&file).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let server = start(&dir).await;
+    let (st, v) = rest(&server, &owner, "PUT", "/api/runewatt/automations/hall", Some(porch("hall"))).await;
+    assert_eq!(st, 503, "{v}");
+    assert!(file.is_dir(), "nothing was saved in its place");
+    server.shutdown().await.unwrap();
+
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, kept).unwrap();
+    let server = start(&dir).await;
+    let (_, list) = rest(&server, &owner, "GET", "/api/runewatt/automations", None).await;
+    assert!(list.to_string().contains("\"porch\""), "{list}");
+    server.shutdown().await.unwrap();
+}

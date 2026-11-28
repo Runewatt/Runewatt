@@ -32,13 +32,14 @@ Tests: `runewatt-core/src/storage.rs` (`recovery_tests`):
 
 `runewatt-server/tests/resilience.rs` starts real servers on damaged config directories.
 
-Helpers, server settings, dashboards, dashboard themes and dashboard metadata are things the
-server can run without. A damaged file with no usable backup starts empty (the damaged copy is
+Automations, helpers, server settings, dashboards, dashboard themes and dashboard metadata are
+things the server can run without. A damaged file with no usable backup starts empty (the damaged copy is
 kept). If a disk or permissions error stops Runewatt reading one, the server still starts
 without it, and refuses to save over that file until a restart can read it: what's in it isn't
 known, and saving over it would destroy it. `runewatt import-ha` stops rather than write over a
 helpers file it can't read. Tests: `an_unreadable_helpers_file_is_never_saved_over` in
-`tests/helpers.rs`, `unreadable_saved_settings_are_never_saved_over` in `settings.rs` and
+`tests/helpers.rs`, `unreadable_automations_are_never_saved_over` in `tests/automations.rs`,
+`unreadable_saved_settings_are_never_saved_over` in `settings.rs` and
 `unreadable_stores_are_never_saved_over` in `dashboards.rs`. Each fails without its guard.
 
 ## Installed plugins (`plugins/runewatt-plugins.lock`)

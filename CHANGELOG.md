@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.31 (2026-11-28)
+
+**Automations are never saved over a file that couldn't be read**
+
+- If the stored automations can't be read at start (a disk or permissions error), Runewatt
+  runs without them and refuses to save any until a restart can read the file. Before, the
+  next automation saved replaced every one in it.
+
 ## v0.3.30 (2026-11-28)
 
 **A damaged plugin list no longer stops Runewatt**

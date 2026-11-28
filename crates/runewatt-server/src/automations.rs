@@ -290,6 +290,9 @@ pub struct AutomationSystem {
     runewatt: Runewatt,
     engine: Arc<Engine>,
     store: Option<Store>,
+    /// The stored automations couldn't be read (a disk or permissions error): none run, and
+    /// nothing is saved over the file, since what's in it isn't known.
+    unreadable: bool,
     records: Mutex<BTreeMap<String, Record>>,
     /// Held by every change that updates a record and then the engine, from the record until
     /// the engine is updated, so two racing changes reach the engine in the order they were
@@ -322,9 +325,12 @@ impl AutomationSystem {
         });
         let engine = Engine::new(runewatt.clone(), hooks);
         let store = Store::new(config_dir, STORE_KEY, 1, 1);
+        let mut unreadable = false;
         let stored: Stored = match store.as_ref().map(Store::load::<Stored>) {
             Some(Ok(Some(s))) => s,
             Some(Err(e)) => {
+                // Damaged beyond repair: a copy was kept aside, so saving over it loses nothing.
+                unreadable = matches!(e, runewatt_core::storage::StorageError::Io { .. });
                 tracing::error!("automations not loaded: {e}");
                 Stored::default()
             }
@@ -334,6 +340,7 @@ impl AutomationSystem {
             runewatt: runewatt.clone(),
             engine: engine.clone(),
             store,
+            unreadable,
             records: Mutex::new(BTreeMap::new()),
             apply: Mutex::new(()),
             grants,
@@ -376,6 +383,13 @@ impl AutomationSystem {
     }
 
     fn persist(&self, records: &BTreeMap<String, Record>) -> Result<(), ApiError> {
+        if self.unreadable {
+            return Err(ApiError::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unknown_error",
+                "the stored automations couldn't be read when Runewatt started, so nothing is saved over them; see the log, then restart",
+            ));
+        }
         if let Some(s) = &self.store {
             s.save(&Stored { automations: records.clone() })
                 .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "unknown_error", e.to_string()))?;
