@@ -1,0 +1,21 @@
+# ESPHome
+
+ESPHome devices over the native API (plaintext or encrypted), including ratgdo garage door controllers, and Bluetooth sensors (BTHome) heard through ESPHome Bluetooth proxies.
+
+- Package id: `dev.runewatt.examples.esphome`
+- Domain: `esphome_native` (was `esphome` in the prototype; `esphome` is a reserved domain)
+- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
+
+## Notes
+
+- **status**: functional prototype
+- **protocol**: ESPHome native API, TCP 6053. Plaintext frames (0x00, varint length, varint type, protobuf) or Noise_NNpsk0_25519_ChaChaPoly_SHA256 (prologue NoiseAPIInit\0\0, PSK = the base64 api encryption key). Hello + Authentication, DeviceInfo, ListEntities, SubscribeStates, commands, pings both ways, GetTime.
+- **config**: `encryption_keys` is a list of `device-name-or-address=base64-key` strings; `encryption_key` applies to every device without its own entry
+- **entities**: binary_sensor, sensor, text_sensor, switch, light (brightness, colour temperature, RGB, effects), cover, fan, lock, button, number, climate
+- **ratgdo**: ratgdo's ESPHome firmware exposes the garage door (cover), light, remote lock-out, obstruction/motion/button sensors, opening counters and sync buttons; this plugin replaces the MyQ slot
+- **bluetooth**: devices with bluetooth_proxy: get SubscribeBluetoothLEAdvertisements(raw). BTHome v2 service data (UUID 0xFCD2) becomes sensors and binary sensors; button presses fire esphome_ble_button. Duplicate packets from several proxies are dropped by packet id. Encrypted BTHome (bindkey, AES-CCM) is not decoded yet.
+- **reference**: esphome/esphome components/api/api.proto; github.com/esphome/aioesphomeapi (_frame_helper/noise.py); bthome.io/format
+
+## Testing
+
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test esphome`

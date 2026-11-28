@@ -1,0 +1,30 @@
+[cli]  allof_ref                -> refused: invalid manifest: config_schema: keyword "allOf" is not allowed (config schemas are flat: no $ref, $
+[cli]  defs_cycle               -> refused: invalid manifest: config_schema: keyword "$defs" is not allowed (config schemas are flat: no $ref, $
+[cli]  pattern_props            -> refused: invalid manifest: config_schema: keyword "patternProperties" is not allowed (config schemas are flat
+[cli]  deep_100                 -> refused: invalid manifest: recursion limit exceeded at line 1 column 2375
+[cli]  enum_20k                 -> refused: invalid manifest: config_schema has more than 1024 nodes
+[cli]  near_cap_64_props        -> INSTALLED dev.runewatt.examples.hm_near_cap_64_props
+[cli]  subset_fancy_defaults    -> INSTALLED dev.runewatt.examples.hm_subset_fancy_defaults
+[boot] server started in 2.274510826s with 7 planted packages; RSS 21 -> 59 MiB
+[boot] runewatt/plugins/list with planted packages -> success=false invalid manifest: config_schema: keyword "allOf" is not allowed (config schemas are flat: no $ref, $defs, allOf/anyOf/on
+[boot] ws uninstall planted allof_ref: success=true
+[boot] ws uninstall planted defs_cycle: success=true
+[boot] ws uninstall planted pattern_props: success=true
+[boot] ws uninstall planted deep_100: success=true
+[boot] ws uninstall planted enum_20k: success=true
+[boot] dev.runewatt.examples.hm_near_cap_64_props     status="running" err=
+[boot] dev.runewatt.examples.hm_subset_fancy_defaults status="crashed" err=invalid config: config validation took too long
+[ws]   allof_ref                   1.4ms success=false invalid manifest: config_schema: keyword "allOf" is not allowed (config schemas are flat: no $ref, $
+[ws]   defs_cycle                  1.3ms success=false invalid manifest: config_schema: keyword "$defs" is not allowed (config schemas are flat: no $ref, $
+[ws]   pattern_props               1.2ms success=false invalid manifest: config_schema: keyword "patternProperties" is not allowed (config schemas are flat
+[ws]   deep_100                    1.0ms success=false invalid manifest: recursion limit exceeded at line 1 column 2375
+[ws]   enum_20k                    2.9ms success=false invalid manifest: config_schema has more than 1024 nodes
+[ws]   near_cap_64_props           2.8ms success=false digest mismatch for manifest: expected sha256:00, got sha256:f6fb26937e188df5419c14d6addafe2ce989b83
+[ws]   subset_fancy_defaults       2.4ms success=false digest mismatch for manifest: expected sha256:00, got sha256:1fc8c5d4894b1e24a16c0433227f0506b62824e
+server alive after all paths: "pong" ; RSS 63 MiB (peak 63 MiB)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.14s
+[net] catalog fresh=true plugins=3
+[net]  allof_ref                inspect success=false install   1.9ms success=false invalid manifest: config_schema: keyword "allOf" is not allowed (config schemas are flat: no $ref, $defs, allO
+[net]  defs_cycle               inspect success=false install   1.8ms success=false invalid manifest: config_schema: keyword "$defs" is not allowed (config schemas are flat: no $ref, $defs, allO
+[net]  subset_fancy_defaults    inspect success=true install    2.0s success=true crashed
+[net] server alive: "pong" RSS 42 MiB

@@ -1,0 +1,68 @@
+<script setup lang="ts">
+// The house's mode (select.home_mode): automations react to it with a `mode` trigger and check
+// it with a `mode` condition.
+import Icon from '@/components/Icon.vue'
+import type { IconName } from '@/components/icons'
+import { HOME_MODES, type HomeMode } from '@/automations/types'
+import { useAutomations } from '@/stores/automations'
+
+const store = useAutomations()
+const ICONS: Record<HomeMode, IconName> = { home: 'home', away: 'external', night: 'moon', guests: 'sparkle', vacation: 'sun' }
+const LABELS: Record<HomeMode, string> = { home: 'Home', away: 'Away', night: 'Night', guests: 'Guests', vacation: 'Vacation' }
+</script>
+
+<template>
+  <div v-if="store.mode" class="modes" role="radiogroup" aria-label="Home mode">
+    <span class="label">Mode</span>
+    <button
+      v-for="m in HOME_MODES"
+      :key="m"
+      type="button"
+      role="radio"
+      class="mode"
+      :aria-checked="store.mode === m"
+      @click="store.mode !== m && store.setMode(m)"
+    >
+      <Icon :name="ICONS[m]" :size="16" />{{ LABELS[m] }}
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: var(--outline);
+}
+.label {
+  padding: 0 10px 0 12px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.mode {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  transition: background-color 160ms, color 160ms;
+}
+.mode:hover {
+  color: var(--ink);
+}
+.mode[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+</style>

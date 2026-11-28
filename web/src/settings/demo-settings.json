@@ -1,0 +1,1340 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "label": "Home",
+      "blurb": "Your home's name, location, units, time zone and addresses."
+    },
+    {
+      "id": "network",
+      "label": "Local network",
+      "blurb": "How plugins reach devices on your network: addresses, gateways, announcements."
+    },
+    {
+      "id": "plugins",
+      "label": "Plugins",
+      "blurb": "Running plugins, the engine they run on, and where new ones come from."
+    },
+    {
+      "id": "limits",
+      "label": "Plugin limits",
+      "blurb": "How much memory, time, storage and traffic each plugin may use."
+    },
+    {
+      "id": "server",
+      "label": "Server",
+      "blurb": "Web access, history, automation runs, the demo house, and what Runewatt was started with."
+    },
+    {
+      "id": "homeassistant",
+      "label": "Home Assistant",
+      "blurb": "Bridge mode: use a running Home Assistant's devices in Runewatt while you switch over."
+    }
+  ],
+  "settings": [
+    {
+      "key": "location_name",
+      "page": "home",
+      "section": "Home",
+      "label": "Name",
+      "help": "What your home is called in the app, in Home Assistant clients and in notifications.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 1,
+        "max_len": 64,
+        "format": null
+      },
+      "applies": "now",
+      "value": "Home",
+      "default": "Home",
+      "saved": false
+    },
+    {
+      "key": "latitude",
+      "page": "home",
+      "section": "Location",
+      "label": "Latitude",
+      "help": "Used for sun-based automations and weather.",
+      "unit": "°",
+      "kind": {
+        "type": "float",
+        "min": -90.0,
+        "max": 90.0
+      },
+      "applies": "now",
+      "value": 52.3731339,
+      "default": 52.3731339,
+      "saved": false
+    },
+    {
+      "key": "longitude",
+      "page": "home",
+      "section": "Location",
+      "label": "Longitude",
+      "help": "",
+      "unit": "°",
+      "kind": {
+        "type": "float",
+        "min": -180.0,
+        "max": 180.0
+      },
+      "applies": "now",
+      "value": 4.8903147,
+      "default": 4.8903147,
+      "saved": false
+    },
+    {
+      "key": "elevation",
+      "page": "home",
+      "section": "Location",
+      "label": "Elevation",
+      "help": "Height above sea level, for sunrise and sunset times.",
+      "unit": "m",
+      "kind": {
+        "type": "int",
+        "min": -500,
+        "max": 9000
+      },
+      "applies": "now",
+      "value": 0,
+      "default": 0,
+      "saved": false
+    },
+    {
+      "key": "radius",
+      "page": "home",
+      "section": "Location",
+      "label": "Home radius",
+      "help": "How close a tracked device must be to count as home.",
+      "unit": "m",
+      "kind": {
+        "type": "int",
+        "min": 0,
+        "max": 100000
+      },
+      "applies": "now",
+      "value": 100,
+      "default": 100,
+      "saved": false
+    },
+    {
+      "key": "unit_system",
+      "page": "home",
+      "section": "Units and region",
+      "label": "Units",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "choice",
+        "choices": [
+          {
+            "value": "metric",
+            "label": "Metric (°C, km)"
+          },
+          {
+            "value": "us_customary",
+            "label": "US customary (°F, mi)"
+          }
+        ]
+      },
+      "applies": "now",
+      "value": "metric",
+      "default": "metric",
+      "saved": false
+    },
+    {
+      "key": "time_zone",
+      "page": "home",
+      "section": "Units and region",
+      "label": "Time zone",
+      "help": "An IANA time zone, such as Europe/Amsterdam or America/New_York.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 1,
+        "max_len": 64,
+        "format": null
+      },
+      "applies": "now",
+      "value": "UTC",
+      "default": "UTC",
+      "saved": false
+    },
+    {
+      "key": "currency",
+      "page": "home",
+      "section": "Units and region",
+      "label": "Currency",
+      "help": "ISO 4217 code, such as EUR or USD.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 3,
+        "max_len": 3,
+        "format": null
+      },
+      "applies": "now",
+      "value": "EUR",
+      "default": "EUR",
+      "saved": false
+    },
+    {
+      "key": "country",
+      "page": "home",
+      "section": "Units and region",
+      "label": "Country",
+      "help": "Two-letter code, such as NL or US. Empty: not set.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 2,
+        "format": null
+      },
+      "applies": "now",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "language",
+      "page": "home",
+      "section": "Units and region",
+      "label": "Language",
+      "help": "Language code, such as en or nl.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 2,
+        "max_len": 16,
+        "format": null
+      },
+      "applies": "now",
+      "value": "en",
+      "default": "en",
+      "saved": false
+    },
+    {
+      "key": "external_url",
+      "page": "home",
+      "section": "Addresses",
+      "label": "External address",
+      "help": "Where Runewatt is reached from outside your home, if it is. Empty: not reachable from outside.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 256,
+        "format": "url"
+      },
+      "applies": "now",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "internal_url",
+      "page": "home",
+      "section": "Addresses",
+      "label": "Internal address",
+      "help": "Where Runewatt is reached on your own network. Empty: worked out from the request.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 256,
+        "format": "url"
+      },
+      "applies": "now",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "lan_advertise_ip",
+      "page": "network",
+      "section": "Announcements",
+      "label": "Announce address",
+      "help": "The address plugins announce over mDNS (the HomeKit bridge, for example). Set it when Runewatt runs in a container on a bridge network and can't see its own LAN address. Empty: Runewatt's own address.",
+      "unit": null,
+      "kind": {
+        "type": "ip"
+      },
+      "applies": "plugins",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "lan_extra_hosts",
+      "page": "network",
+      "section": "What counts as local",
+      "label": "Extra LAN hosts",
+      "help": "Host names or addresses to treat as part of your LAN although they aren't private addresses: a device behind a tunnel, or on a routed subnet. Loopback, cloud metadata and Runewatt's own addresses stay blocked.",
+      "unit": null,
+      "kind": {
+        "type": "host_list"
+      },
+      "applies": "plugins",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
+      "key": "lan_self_ips",
+      "page": "network",
+      "section": "What counts as local",
+      "label": "This machine's addresses",
+      "help": "Addresses plugins may never connect to, because they reach Runewatt itself. Empty: detected automatically.",
+      "unit": null,
+      "kind": {
+        "type": "ip_list"
+      },
+      "applies": "plugins",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
+      "key": "lan_gateways",
+      "page": "network",
+      "section": "What counts as local",
+      "label": "Gateways",
+      "help": "Your router's addresses. Plugins reach them only when you type one into a plugin's settings. Empty: detected automatically (Linux).",
+      "unit": null,
+      "kind": {
+        "type": "ip_list"
+      },
+      "applies": "plugins",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
+      "key": "lan_listen_port_base",
+      "page": "network",
+      "section": "Listeners",
+      "label": "First listener port",
+      "help": "Plugins that accept connections (the HomeKit bridge) get ports from here up, the same port each time.",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1024,
+        "max": 65000
+      },
+      "applies": "plugins",
+      "value": 21070,
+      "default": 21070,
+      "saved": false
+    },
+    {
+      "key": "plugins_enabled",
+      "page": "plugins",
+      "section": "Runtime",
+      "label": "Run plugins",
+      "help": "Off: no plugin runs and the Plugins page is empty.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
+      "key": "plugin_engine",
+      "page": "plugins",
+      "section": "Runtime",
+      "label": "Engine",
+      "help": "How plugin code runs. Pulley is slower but never turns plugin input into native code, an extra layer against compiler bugs.",
+      "unit": null,
+      "kind": {
+        "type": "choice",
+        "choices": [
+          {
+            "value": "cranelift",
+            "label": "Cranelift (native code, fastest)"
+          },
+          {
+            "value": "pulley",
+            "label": "Pulley (interpreter, no native code from plugins)"
+          }
+        ]
+      },
+      "applies": "restart",
+      "value": "cranelift",
+      "default": "cranelift",
+      "saved": false
+    },
+    {
+      "key": "plugin_experimental_async",
+      "page": "plugins",
+      "section": "Runtime",
+      "label": "Experimental async plugins",
+      "help": "Install and run plugins built for the draft runewatt:plugin@0.3.0-draft API (WASI 0.3 async). The draft changes without notice, so these plugins can stop loading after a Runewatt update.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": false,
+      "default": false,
+      "saved": false
+    },
+    {
+      "key": "catalog_url",
+      "page": "plugins",
+      "section": "Catalog",
+      "label": "Catalog address",
+      "help": "A signed index.json to browse and install plugins from (https). Empty: no network catalog.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 512,
+        "format": "url"
+      },
+      "applies": "restart",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "catalog_name",
+      "page": "plugins",
+      "section": "Catalog",
+      "label": "Catalog name",
+      "help": "Its signature must come from a key in plugins/index-trust/ scoped index:<name>.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 64,
+        "format": null
+      },
+      "applies": "restart",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "catalog_refresh_hours",
+      "page": "plugins",
+      "section": "Catalog",
+      "label": "Refresh every",
+      "help": "How often the catalog is fetched again, which also applies revocations.",
+      "unit": "h",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 168
+      },
+      "applies": "restart",
+      "value": 6,
+      "default": 6,
+      "saved": false
+    },
+    {
+      "key": "catalog_use_proxy",
+      "page": "plugins",
+      "section": "Catalog",
+      "label": "Use the system proxy",
+      "help": "Fetch catalogs and packages through HTTPS_PROXY. Through a proxy Runewatt can't check that downloads only reach public addresses.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": false,
+      "default": false,
+      "saved": false
+    },
+    {
+      "key": "plugin_indexes",
+      "page": "plugins",
+      "section": "Catalog",
+      "label": "Local catalogs",
+      "help": "index.json files on this machine to browse, one path per line (plugins/build.sh writes plugins/dist/index.json).",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 32,
+        "max_len": 1024
+      },
+      "applies": "restart",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
+      "key": "max_memory_mb",
+      "page": "limits",
+      "section": "Memory and time",
+      "label": "Memory per plugin",
+      "help": "Ceiling for a plugin's memory, whatever its manifest asks for.",
+      "unit": "MiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 4096
+      },
+      "applies": "plugins",
+      "value": 256,
+      "default": 256,
+      "saved": false
+    },
+    {
+      "key": "fuel_per_call_millions",
+      "page": "limits",
+      "section": "Memory and time",
+      "label": "Work per call",
+      "help": "A call that runs longer is stopped, so a plugin stuck in a loop can't hold a CPU.",
+      "unit": "million instructions",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1000000
+      },
+      "applies": "plugins",
+      "value": 4000,
+      "default": 4000,
+      "saved": false
+    },
+    {
+      "key": "async_fuel_per_sec_millions",
+      "page": "limits",
+      "section": "Memory and time",
+      "label": "Work per second (async plugins)",
+      "help": "Experimental async plugins run continuously, so their CPU budget is a rate. A plugin that uses more is stopped and restarted.",
+      "unit": "million instructions",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1000000
+      },
+      "applies": "plugins",
+      "value": 1000,
+      "default": 1000,
+      "saved": false
+    },
+    {
+      "key": "call_timeout_s",
+      "page": "limits",
+      "section": "Memory and time",
+      "label": "Time per call",
+      "help": "Wall-clock limit for one call into a plugin, including the time its network calls take.",
+      "unit": "s",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 600
+      },
+      "applies": "plugins",
+      "value": 30,
+      "default": 30,
+      "saved": false
+    },
+    {
+      "key": "init_timeout_s",
+      "page": "limits",
+      "section": "Memory and time",
+      "label": "Time to start",
+      "help": "",
+      "unit": "s",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 600
+      },
+      "applies": "plugins",
+      "value": 60,
+      "default": 60,
+      "saved": false
+    },
+    {
+      "key": "service_call_deadline_s",
+      "page": "limits",
+      "section": "Service calls",
+      "label": "Answer within",
+      "help": "How long a caller waits for a plugin to answer a service call. Plugins that are slow on average get less.",
+      "unit": "s",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 600
+      },
+      "applies": "plugins",
+      "value": 10,
+      "default": 10,
+      "saved": false
+    },
+    {
+      "key": "max_inflight_calls",
+      "page": "limits",
+      "section": "Service calls",
+      "label": "Calls at once",
+      "help": "Service calls a plugin may have waiting or running; more are refused straight away.",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 64
+      },
+      "applies": "plugins",
+      "value": 4,
+      "default": 4,
+      "saved": false
+    },
+    {
+      "key": "max_call_timeouts",
+      "page": "limits",
+      "section": "Service calls",
+      "label": "Missed answers before restart",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 100
+      },
+      "applies": "plugins",
+      "value": 3,
+      "default": 3,
+      "saved": false
+    },
+    {
+      "key": "restart_base_s",
+      "page": "limits",
+      "section": "Crashes",
+      "label": "First restart after",
+      "help": "A crashed plugin restarts after this, then twice as long each time it crashes again.",
+      "unit": "s",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 60
+      },
+      "applies": "plugins",
+      "value": 1,
+      "default": 1,
+      "saved": false
+    },
+    {
+      "key": "restart_max_s",
+      "page": "limits",
+      "section": "Crashes",
+      "label": "Longest wait between restarts",
+      "help": "",
+      "unit": "s",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 86400
+      },
+      "applies": "plugins",
+      "value": 300,
+      "default": 300,
+      "saved": false
+    },
+    {
+      "key": "max_consecutive_failures",
+      "page": "limits",
+      "section": "Crashes",
+      "label": "Crashes before giving up",
+      "help": "After this many crashes in a row the plugin is disabled until you start it again.",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1000
+      },
+      "applies": "plugins",
+      "value": 8,
+      "default": 8,
+      "saved": false
+    },
+    {
+      "key": "max_entities",
+      "page": "limits",
+      "section": "Entities and state",
+      "label": "Entities per plugin",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 100000
+      },
+      "applies": "plugins",
+      "value": 500,
+      "default": 500,
+      "saved": false
+    },
+    {
+      "key": "max_state_mb",
+      "page": "limits",
+      "section": "Entities and state",
+      "label": "State memory per plugin",
+      "help": "Host memory a plugin's entity states and attributes may take.",
+      "unit": "MiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1024
+      },
+      "applies": "plugins",
+      "value": 4,
+      "default": 4,
+      "saved": false
+    },
+    {
+      "key": "max_state_global_mb",
+      "page": "limits",
+      "section": "Entities and state",
+      "label": "State memory, all plugins",
+      "help": "",
+      "unit": "MiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 16384
+      },
+      "applies": "plugins",
+      "value": 32,
+      "default": 32,
+      "saved": false
+    },
+    {
+      "key": "state_writes_per_sec",
+      "page": "limits",
+      "section": "Entities and state",
+      "label": "State updates",
+      "help": "Sustained rate per plugin; short bursts may go above it.",
+      "unit": "per second",
+      "kind": {
+        "type": "float",
+        "min": 0.1,
+        "max": 1000.0
+      },
+      "applies": "plugins",
+      "value": 20.0,
+      "default": 20.0,
+      "saved": false
+    },
+    {
+      "key": "state_write_burst",
+      "page": "limits",
+      "section": "Entities and state",
+      "label": "State update burst",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 100000
+      },
+      "applies": "plugins",
+      "value": 200,
+      "default": 200,
+      "saved": false
+    },
+    {
+      "key": "max_attributes_kb",
+      "page": "limits",
+      "section": "Entities and state",
+      "label": "Attributes per entity",
+      "help": "Home Assistant's recorder drops attributes over 16 KiB.",
+      "unit": "KiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1024
+      },
+      "applies": "plugins",
+      "value": 16,
+      "default": 16,
+      "saved": false
+    },
+    {
+      "key": "event_fires_per_sec",
+      "page": "limits",
+      "section": "Events and timers",
+      "label": "Events",
+      "help": "",
+      "unit": "per second",
+      "kind": {
+        "type": "float",
+        "min": 0.1,
+        "max": 1000.0
+      },
+      "applies": "plugins",
+      "value": 10.0,
+      "default": 10.0,
+      "saved": false
+    },
+    {
+      "key": "event_fire_burst",
+      "page": "limits",
+      "section": "Events and timers",
+      "label": "Event burst",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 100000
+      },
+      "applies": "plugins",
+      "value": 50,
+      "default": 50,
+      "saved": false
+    },
+    {
+      "key": "max_event_kb",
+      "page": "limits",
+      "section": "Events and timers",
+      "label": "Event size",
+      "help": "",
+      "unit": "KiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1024
+      },
+      "applies": "plugins",
+      "value": 16,
+      "default": 16,
+      "saved": false
+    },
+    {
+      "key": "max_subscriptions",
+      "page": "limits",
+      "section": "Events and timers",
+      "label": "Event subscriptions",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1024
+      },
+      "applies": "plugins",
+      "value": 32,
+      "default": 32,
+      "saved": false
+    },
+    {
+      "key": "max_timers",
+      "page": "limits",
+      "section": "Events and timers",
+      "label": "Timers",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 4096
+      },
+      "applies": "plugins",
+      "value": 64,
+      "default": 64,
+      "saved": false
+    },
+    {
+      "key": "min_timer_period_ms",
+      "page": "limits",
+      "section": "Events and timers",
+      "label": "Shortest timer",
+      "help": "",
+      "unit": "ms",
+      "kind": {
+        "type": "int",
+        "min": 10,
+        "max": 60000
+      },
+      "applies": "plugins",
+      "value": 100,
+      "default": 100,
+      "saved": false
+    },
+    {
+      "key": "max_storage_mb",
+      "page": "limits",
+      "section": "Storage and messages",
+      "label": "Storage per plugin",
+      "help": "Ceiling for a plugin's private storage, whatever its manifest asks for.",
+      "unit": "MiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1024
+      },
+      "applies": "plugins",
+      "value": 16,
+      "default": 16,
+      "saved": false
+    },
+    {
+      "key": "max_storage_value_kb",
+      "page": "limits",
+      "section": "Storage and messages",
+      "label": "Largest stored value",
+      "help": "",
+      "unit": "KiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 65536
+      },
+      "applies": "plugins",
+      "value": 1024,
+      "default": 1024,
+      "saved": false
+    },
+    {
+      "key": "max_json_kb",
+      "page": "limits",
+      "section": "Storage and messages",
+      "label": "Message size",
+      "help": "Largest service data, response or config a plugin sends or gets.",
+      "unit": "KiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 4096
+      },
+      "applies": "plugins",
+      "value": 64,
+      "default": 64,
+      "saved": false
+    },
+    {
+      "key": "mailbox",
+      "page": "limits",
+      "section": "Storage and messages",
+      "label": "Queued messages",
+      "help": "Events waiting for a busy plugin beyond this are dropped.",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 16,
+        "max": 65536
+      },
+      "applies": "plugins",
+      "value": 256,
+      "default": 256,
+      "saved": false
+    },
+    {
+      "key": "log_lines_per_sec",
+      "page": "limits",
+      "section": "Logs",
+      "label": "Log lines",
+      "help": "Lines over the limit are dropped and counted.",
+      "unit": "per second",
+      "kind": {
+        "type": "float",
+        "min": 0.1,
+        "max": 1000.0
+      },
+      "applies": "plugins",
+      "value": 20.0,
+      "default": 20.0,
+      "saved": false
+    },
+    {
+      "key": "log_burst",
+      "page": "limits",
+      "section": "Logs",
+      "label": "Log burst",
+      "help": "",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 100000
+      },
+      "applies": "plugins",
+      "value": 200,
+      "default": 200,
+      "saved": false
+    },
+    {
+      "key": "max_log_len",
+      "page": "limits",
+      "section": "Logs",
+      "label": "Log line length",
+      "help": "",
+      "unit": "characters",
+      "kind": {
+        "type": "int",
+        "min": 64,
+        "max": 65536
+      },
+      "applies": "plugins",
+      "value": 4096,
+      "default": 4096,
+      "saved": false
+    },
+    {
+      "key": "http_timeout_s",
+      "page": "limits",
+      "section": "Internet requests",
+      "label": "Request time",
+      "help": "",
+      "unit": "s",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 300
+      },
+      "applies": "plugins",
+      "value": 30,
+      "default": 30,
+      "saved": false
+    },
+    {
+      "key": "http_max_request_kb",
+      "page": "limits",
+      "section": "Internet requests",
+      "label": "Request size",
+      "help": "",
+      "unit": "KiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 65536
+      },
+      "applies": "plugins",
+      "value": 1024,
+      "default": 1024,
+      "saved": false
+    },
+    {
+      "key": "http_max_response_mb",
+      "page": "limits",
+      "section": "Internet requests",
+      "label": "Response size",
+      "help": "",
+      "unit": "MiB",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 256
+      },
+      "applies": "plugins",
+      "value": 4,
+      "default": 4,
+      "saved": false
+    },
+    {
+      "key": "cors_origins",
+      "page": "server",
+      "section": "Web access",
+      "label": "Allowed web origins",
+      "help": "Other web apps allowed to call Runewatt's API from a browser, one origin per line (https://dashboard.example.com).",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 32,
+        "max_len": 256
+      },
+      "applies": "restart",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
+      "key": "demo",
+      "page": "server",
+      "section": "Demo",
+      "label": "Demo house",
+      "help": "Add the built-in demo devices, for trying Runewatt out.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
+      "key": "history_days",
+      "page": "server",
+      "section": "History",
+      "label": "Keep history for",
+      "help": "State changes are saved to history.db in the config folder, for graphs, logbooks and replaying automations. 0: keep the last 48 hours in memory only.",
+      "unit": "days",
+      "kind": {
+        "type": "int",
+        "min": 0,
+        "max": 3650
+      },
+      "applies": "restart",
+      "value": 10,
+      "default": 10,
+      "saved": false
+    },
+    {
+      "key": "history_max_mb",
+      "page": "server",
+      "section": "History",
+      "label": "History size limit",
+      "help": "When history.db grows past this, the oldest days are removed first.",
+      "unit": "MiB",
+      "kind": {
+        "type": "int",
+        "min": 16,
+        "max": 1048576
+      },
+      "applies": "restart",
+      "value": 1024,
+      "default": 1024,
+      "saved": false
+    },
+    {
+      "key": "trace_days",
+      "page": "server",
+      "section": "Automation runs",
+      "label": "Keep automation runs for",
+      "help": "Each run (what triggered it, every condition and step) is saved to traces.db in the config folder, up to 1000 per automation. 0: keep each automation's last 20 runs in memory only.",
+      "unit": "days",
+      "kind": {
+        "type": "int",
+        "min": 0,
+        "max": 3650
+      },
+      "applies": "restart",
+      "value": 30,
+      "default": 30,
+      "saved": false
+    },
+    {
+      "key": "trace_max_mb",
+      "page": "server",
+      "section": "Automation runs",
+      "label": "Automation runs size limit",
+      "help": "When traces.db grows past this, the oldest runs are removed first.",
+      "unit": "MiB",
+      "kind": {
+        "type": "int",
+        "min": 4,
+        "max": 65536
+      },
+      "applies": "restart",
+      "value": 256,
+      "default": 256,
+      "saved": false
+    },
+    {
+      "key": "camera_webrtc",
+      "page": "server",
+      "section": "Cameras",
+      "label": "WebRTC video",
+      "help": "Live camera video with the least delay, on the home network. Browsers that can't reach Runewatt directly (through a proxy, or from outside) use the WebSocket stream instead.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
+      "key": "camera_webrtc_ip",
+      "page": "server",
+      "section": "Cameras",
+      "label": "WebRTC address",
+      "help": "The address browsers connect to for WebRTC video. Set it when Runewatt runs in a container on a bridge network. Empty: every address this machine has.",
+      "unit": null,
+      "kind": {
+        "type": "ip"
+      },
+      "applies": "restart",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "camera_viewers",
+      "page": "server",
+      "section": "Cameras",
+      "label": "Viewers per camera",
+      "help": "Runewatt connects to each camera once, however many people watch; this is how many may watch one camera at a time.",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 64
+      },
+      "applies": "restart",
+      "value": 8,
+      "default": 8,
+      "saved": false
+    },
+    {
+      "key": "ha_bridge",
+      "page": "homeassistant",
+      "section": "Connection",
+      "label": "Bridge to Home Assistant",
+      "help": "Mirror a running Home Assistant's entities into Runewatt. Their states flow in as they change, and controlling one here asks Home Assistant to do it. Keep Home Assistant's integrations (a Zigbee stick, something Runewatt has no plugin for yet) while you move everything else over.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "now",
+      "value": false,
+      "default": false,
+      "saved": false
+    },
+    {
+      "key": "ha_url",
+      "page": "homeassistant",
+      "section": "Connection",
+      "label": "Home Assistant address",
+      "help": "Such as http://homeassistant.local:8123. Behind a reverse proxy, the address you open Home Assistant at.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 512,
+        "format": "url"
+      },
+      "applies": "now",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "ha_token",
+      "page": "homeassistant",
+      "section": "Connection",
+      "label": "Access token",
+      "help": "A long-lived access token: in Home Assistant, open your profile, then Security, then Create token. An administrator's token also brings over devices and rooms. Runewatt keeps it in its config folder and never shows it again; paste a new one to replace it.",
+      "unit": null,
+      "kind": {
+        "type": "secret",
+        "max_len": 1024
+      },
+      "applies": "now",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "ha_include",
+      "page": "homeassistant",
+      "section": "What to mirror",
+      "label": "Entities to mirror",
+      "help": "Entity ids, one per line. * matches anything: light.*, sensor.kitchen_*. Entities keep their Home Assistant ids when Runewatt doesn't already use them, so automations written for Home Assistant work unchanged.",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 64,
+        "max_len": 255
+      },
+      "applies": "now",
+      "value": [
+        "*"
+      ],
+      "default": [
+        "*"
+      ],
+      "saved": false
+    },
+    {
+      "key": "ha_exclude",
+      "page": "homeassistant",
+      "section": "What to mirror",
+      "label": "Entities to leave out",
+      "help": "Checked after the list above. Zones are left out because Runewatt has its own. Entities you leave out are removed from Runewatt.",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 64,
+        "max_len": 255
+      },
+      "applies": "now",
+      "value": [
+        "zone.*"
+      ],
+      "default": [
+        "zone.*"
+      ],
+      "saved": false
+    },
+    {
+      "key": "ha_diagnostic",
+      "page": "homeassistant",
+      "section": "What to mirror",
+      "label": "Diagnostic and configuration entities",
+      "help": "Off: leave out what Home Assistant files under Diagnostic and Configuration (signal strength, firmware, device settings). Needs an administrator's token to tell them apart.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "now",
+      "value": false,
+      "default": false,
+      "saved": false
+    },
+    {
+      "key": "ha_actions",
+      "page": "homeassistant",
+      "section": "Actions",
+      "label": "Home Assistant actions to offer",
+      "help": "Actions Runewatt doesn't have itself that automations, dashboards and apps may call on Home Assistant, one per line: notify.* sends phone notifications through Home Assistant's app. Controlling a mirrored entity always works. A wildcard never offers actions that restart or change Home Assistant itself (homeassistant, hassio, backup, shell_command, ...); write the domain out to offer them.",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 64,
+        "max_len": 255
+      },
+      "applies": "now",
+      "value": [
+        "notify.*",
+        "script.*",
+        "automation.*",
+        "input_*.*",
+        "timer.*",
+        "counter.*"
+      ],
+      "default": [
+        "notify.*",
+        "script.*",
+        "automation.*",
+        "input_*.*",
+        "timer.*",
+        "counter.*"
+      ],
+      "saved": false
+    }
+  ],
+  "restart_pending": [],
+  "startup": [
+    {
+      "label": "Config folder",
+      "value": "/config",
+      "flag": "--config-dir"
+    },
+    {
+      "label": "Listening on",
+      "value": "127.0.0.1:8123",
+      "flag": "--bind"
+    },
+    {
+      "label": "Web app folder",
+      "value": "none (API only)",
+      "flag": "--web-dir"
+    },
+    {
+      "label": "Unsigned plugins",
+      "value": "refused",
+      "flag": "--allow-unsigned"
+    }
+  ]
+}

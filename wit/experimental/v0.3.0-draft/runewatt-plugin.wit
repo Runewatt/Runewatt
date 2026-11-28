@@ -1,0 +1,134 @@
+/// EXPERIMENTAL: Runewatt plugin API on the WASI 0.3 async component model.
+///
+/// Not frozen. This draft changes without notice until it becomes
+/// `runewatt:plugin@0.3.0`. A host runs plugins built against it only when
+/// "Experimental async plugins" is on in Settings > Plugins, and never treats
+/// it as satisfying a `^0.3` requirement (semver pre-releases don't match).
+/// See docs/wasi-0.3-plan.md.
+///
+/// What changes from 0.2:
+///
+/// - The plugin owns a task. `lifecycle.run` is the plugin's main loop: it is
+///   started after `init` and keeps running (sleeping, reading streams,
+///   awaiting calls) until the plugin stops. No timer callbacks, no
+///   readiness events to poll.
+/// - Calls that wait are `async func`: `services.call`, `http.fetch`,
+///   `timers.sleep`. While one task waits, the host can deliver service calls
+///   into the same instance, so a slow device doesn't block every other call.
+/// - Subscriptions are streams. `events.subscribe` returns a `stream<event>`;
+///   dropping it unsubscribes.
+///
+/// What doesn't: everything that never waits (entities, storage, log, config,
+/// host info) is imported unchanged from `runewatt:plugin@0.2.0`, with the same
+/// types. The 0.2 rules apply (one error type, HA vocabularies as strings,
+/// JSON for open data).
+package runewatt:plugin@0.3.0-draft;
+
+/// Services: register is unchanged, calling another service can wait.
+interface services {
+    use runewatt:plugin/types@0.2.0.{error, json, service-description, outgoing-call};
+
+    register: func(description: service-description) -> result<_, error>;
+
+    /// Same rules as 0.2's `services.call`. Other tasks keep running meanwhile.
+    call: async func(call: outgoing-call) -> result<option<json>, error>;
+}
+
+/// The event bus.
+interface events {
+    use runewatt:plugin/types@0.2.0.{error, json, event, subscription};
+
+    fire: func(event-type: string, data: json) -> result<_, error>;
+
+    /// Matching events, in order, from now on. Same capability and filter
+    /// rules as 0.2. Drop the stream to unsubscribe. Events that arrive while
+    /// the plugin is a full queue behind are dropped and the stream carries
+    /// on. `async` because the host registers the subscription before
+    /// returning, so no event fired after this returns is missed.
+    subscribe: async func(subscription: subscription) -> result<stream<event>, error>;
+}
+
+/// Time.
+interface timers {
+    /// Wall clock, milliseconds since the Unix epoch.
+    now-ms: func() -> u64;
+
+    /// Wait at least `ms` milliseconds.
+    sleep: async func(ms: u64);
+}
+
+/// Outbound HTTP, same allowlist and limits as 0.2.
+interface http {
+    use runewatt:plugin/types@0.2.0.{error, http-request, http-response};
+
+    fetch: async func(request: http-request) -> result<http-response, error>;
+}
+
+/// Which incoming call the plugin is working on, so the host can attribute
+/// what it does ("caused by" links in the logbook, service-call loop
+/// protection). In 0.2 the host knows this because one call runs at a time;
+/// here several are in flight and the host cannot see which task is polling.
+///
+/// The SDK calls `enter` before it polls a call's future (and any task the
+/// call spawned) and `leave` after, so plugin authors never call these
+/// directly. Outside an `enter`/`leave` window, host calls are attributed to
+/// the plugin itself, as they are from `run`. An async call (`services.call`)
+/// keeps the attribution it started with, across later awaits.
+interface call-scope {
+    use runewatt:plugin/types@0.2.0.{error};
+
+    /// Attribute host calls to the in-flight incoming call whose
+    /// `context.id` is `id`, until `leave`. Fails with `invalid` if no such
+    /// call is in flight for this plugin (a plugin can't borrow a context it
+    /// was never given).
+    enter: func(id: string) -> result<_, error>;
+
+    /// Back to attributing host calls to the plugin itself.
+    leave: func();
+}
+
+/// Exported by the plugin: lifecycle.
+interface lifecycle {
+    use runewatt:plugin/types@0.2.0.{error, json};
+
+    /// Register entities and services. Service calls are delivered only after
+    /// this returns `ok`.
+    init: async func(config: json) -> result<_, error>;
+
+    /// The plugin's main task, started after `init`. Returning `ok` is fine
+    /// (a plugin that only answers service calls). An error or a trap counts
+    /// as a crash: entities go unavailable and the instance restarts with
+    /// backoff. On stop or reload the task is cancelled.
+    run: async func() -> result<_, error>;
+}
+
+/// Exported by the plugin: calls into it. They may arrive while `run` is
+/// waiting and while other calls are in flight (up to the host's per-plugin
+/// concurrency limit).
+interface handlers {
+    use runewatt:plugin/types@0.2.0.{error, json, service-call};
+
+    on-service-call: async func(call: service-call) -> result<option<json>, error>;
+
+    /// As in 0.2: `ok` when running with the new config, `unsupported` to be
+    /// restarted with it.
+    on-config-changed: async func(config: json) -> result<_, error>;
+}
+
+world plugin {
+    import runewatt:plugin/types@0.2.0;
+    import runewatt:plugin/host@0.2.0;
+    import runewatt:plugin/entities@0.2.0;
+    import runewatt:plugin/storage@0.2.0;
+    import runewatt:plugin/log@0.2.0;
+    import runewatt:plugin/config@0.2.0;
+
+    import services;
+    import events;
+    import timers;
+    import http;
+    import call-scope;
+
+    export lifecycle;
+    export handlers;
+}

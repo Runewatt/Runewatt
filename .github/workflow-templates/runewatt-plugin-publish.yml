@@ -1,0 +1,50 @@
+# Publish a Runewatt plugin on every version tag.
+#
+# Copy to .github/workflows/release.yml in your plugin repository. Push a tag
+# that matches the manifest version (e.g. `v1.2.0` for "version": "1.2.0").
+#
+# The Runewatt index pins THIS file's path. Keep it on a GitHub-hosted runner:
+# self-hosted runners weaken the provenance guarantee and are flagged in the UI.
+name: Publish Runewatt plugin
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write        # upload release assets
+  packages: write        # push to ghcr.io
+  id-token: write        # Sigstore keyless signing (OIDC)
+  attestations: write    # store build-provenance attestations
+  artifact-metadata: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # --- Build your component (Rust shown; any wasm32-wasip2 component works) ---
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - run: cargo build --release --locked --target wasm32-wasip2
+
+      # --- Pack, attest, push ---
+      - id: runewatt
+        uses: Runewatt/Runewatt/.github/actions/publish-plugin@main
+        with:
+          wasm: target/wasm32-wasip2/release/my_plugin.wasm   # <- change me
+          package-dir: pkg
+
+      # --- Mirror to the GitHub release (fallback source, offline installs) ---
+      - name: Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PKG: ${{ steps.runewatt.outputs.package }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --notes "Runewatt plugin $TAG"
+          gh release upload "$TAG" "$PKG" entry.json --clobber

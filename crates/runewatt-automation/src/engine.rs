@@ -1,0 +1,1632 @@
+//! The engine: follows the bus and the clock, starts runs according to each automation's mode,
+//! runs actions, keeps traces, and does dry runs.
+//!
+//! One task follows the event bus (state, numeric_state, event and template triggers, and
+//! cancelling `for` timers), one ticks every second (time, time_pattern and sun triggers,
+//! templates that use the time, and `for` timers that ran out). Webhooks arrive through
+//! [`Engine::webhook`]. Each run is its own task, so a `delay` never holds anything up;
+//! restarting, turning off, changing or deleting an automation aborts its runs.
+//!
+//! Templates render with the run's variables (`trigger`, `this`, `repeat`, `wait` and the
+//! automation's own `variables`) and read only what the automation may ([`Hooks::can_read`]).
+
+use crate::eval::{self, World};
+use crate::model::{Action, ActionKind, Automation, CalendarEdge, Condition, Mode, Repeat, ServiceAction, TriggerKind};
+use crate::sun;
+use crate::template::{CanRead, Reader, Renderer, Seen, has_template};
+use crate::trace::{MAX_TRACES, Outcome, Sink, Step, Trace};
+use crate::triggers::{self, Change, TriggerInfo};
+use chrono::{DateTime, Duration as Cd, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
+use chrono_tz::Tz;
+use futures::future::BoxFuture;
+use parking_lot::Mutex;
+use runewatt_core::{Context, EntityId, Event, Runewatt, SetStateOptions, State};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Weak};
+use tokio::task::JoinHandle;
+
+/// How deep automations may set each other off (A's change triggers B, whose change triggers
+/// C, …) before a run is refused.
+pub const MAX_CHAIN: u32 = 10;
+/// Actions one run may execute (all iterations of every `repeat` included).
+pub const MAX_RUN_STEPS: usize = 100_000;
+const MAX_KNOWN_CONTEXTS: usize = 4096;
+
+/// What the engine asks the server.
+pub trait Hooks: Send + Sync + 'static {
+    /// May this automation make this call? `data` has the target merged in.
+    fn check_call(
+        &self,
+        _automation_id: &str,
+        _domain: &str,
+        _service: &str,
+        _data: &Map<String, Value>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+    /// May this automation fire this event?
+    fn check_fire(&self, _automation_id: &str, _event_type: &str) -> Result<(), String> {
+        Ok(())
+    }
+    /// May this automation's templates read this entity?
+    fn can_read(&self, _automation_id: &str, _entity_id: &str) -> bool {
+        true
+    }
+    /// The context every change a run makes carries. `parent` is the triggering event's context.
+    fn run_context(&self, _automation: &Automation, parent: Option<&Context>) -> Context {
+        Context { parent_id: parent.map(|p| p.id.clone()), ..Context::new() }
+    }
+    /// A real run ended (finished, failed, stopped by a condition, aborted or refused). Called
+    /// with the trace locked, sometimes with the engine locked too: don't call back into it.
+    fn trace_finished(&self, _trace: &Trace) {}
+}
+
+/// Hooks that allow everything (tests, embedding).
+pub struct AllowAll;
+impl Hooks for AllowAll {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EngineError {
+    NotFound,
+    /// The mode said no (`single` already running, `queued`/`parallel` full).
+    Skipped(String),
+    /// Loop protection, or a webhook call the trigger doesn't accept.
+    Refused(String),
+}
+
+impl std::fmt::Display for EngineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EngineError::NotFound => f.write_str("no such automation"),
+            EngineError::Skipped(m) | EngineError::Refused(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for EngineError {}
+
+/// What a dry run pretends happened.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DryTrigger {
+    /// Which trigger fired (default: the first; none = started by hand).
+    pub index: Option<usize>,
+    pub entity_id: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// Event data, or a webhook's JSON body.
+    pub event_data: Option<Value>,
+    #[serde(default)]
+    pub skip_conditions: bool,
+}
+
+/// A state to pretend an entity has, for a dry run.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Override {
+    pub state: String,
+    #[serde(default)]
+    pub attributes: Option<Map<String, Value>>,
+    /// How long ago it changed to this state (for conditions with `for`). Default: just now.
+    #[serde(default)]
+    pub changed_seconds_ago: Option<f64>,
+}
+
+/// An HTTP request to a webhook.
+#[derive(Debug, Clone, Default)]
+pub struct WebhookCall {
+    pub method: String,
+    /// The body parsed as JSON (`trigger.json`), or null.
+    pub json: Value,
+    /// The body parsed as a form (`trigger.data`), or null.
+    pub data: Value,
+    /// Query parameters (`trigger.query`).
+    pub query: Map<String, Value>,
+    /// The request came from the local network.
+    pub local: bool,
+}
+
+/// Where a simulated run reads from (dry runs and replays).
+pub struct Sim {
+    /// States to pretend entities have.
+    pub states: HashMap<String, Arc<State>>,
+    /// Only `states` exist (a replay of history); otherwise they sit on top of the live house.
+    pub isolated: bool,
+    pub now: DateTime<Utc>,
+    pub can_read: CanRead,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Status {
+    pub id: String,
+    pub alias: String,
+    pub enabled: bool,
+    pub mode: &'static str,
+    pub running: usize,
+    pub queued: usize,
+    /// `for` timers waiting to run out.
+    pub waiting: usize,
+    pub last_triggered: Option<DateTime<Utc>>,
+}
+
+struct Pending {
+    index: usize,
+    entity_id: String,
+    value: Option<String>,
+    deadline: DateTime<Utc>,
+    info: TriggerInfo,
+}
+
+struct Running {
+    run_id: String,
+    handle: JoinHandle<()>,
+    trace: Arc<Mutex<Trace>>,
+}
+
+/// A template trigger's last result and what it read.
+#[derive(Default)]
+struct TplState {
+    last: bool,
+    seen: Seen,
+    /// The minute it was last rendered in (templates using the time render once a minute).
+    minute: i64,
+}
+
+struct Slot {
+    auto: Arc<Automation>,
+    enabled: bool,
+    pending: Vec<Pending>,
+    running: Vec<Running>,
+    queue: VecDeque<Run>,
+    last_triggered: Option<DateTime<Utc>>,
+    traces: VecDeque<Arc<Mutex<Trace>>>,
+    templates: HashMap<usize, TplState>,
+}
+
+impl Slot {
+    fn abort_all(&mut self, why: &str) {
+        for r in self.running.drain(..) {
+            r.handle.abort();
+            r.trace.lock().finish(Outcome::Aborted, Some(why.to_owned()));
+        }
+        for q in self.queue.drain(..) {
+            q.trace.lock().finish(Outcome::Aborted, Some(why.to_owned()));
+        }
+        self.pending.clear();
+    }
+
+    fn keep(&mut self, t: Arc<Mutex<Trace>>) {
+        self.traces.push_front(t);
+        self.traces.truncate(MAX_TRACES);
+    }
+}
+
+#[derive(Default)]
+struct Inner {
+    slots: HashMap<String, Slot>,
+    last_tick: Option<DateTime<Utc>>,
+    /// Run context id → how many automations deep it is.
+    depths: HashMap<String, u32>,
+    depth_order: VecDeque<String>,
+    /// Each watched calendar's attributes at the last tick, so an event that ends just as the
+    /// calendar moves on to the next one still fires its `end` trigger.
+    calendars: HashMap<String, Map<String, Value>>,
+}
+
+impl Inner {
+    fn depth_of(&self, ctx: &Context) -> Option<u32> {
+        self.depths.get(&ctx.id).or_else(|| ctx.parent_id.as_ref().and_then(|p| self.depths.get(p))).copied()
+    }
+
+    fn remember_depth(&mut self, id: String, d: u32) {
+        if self.depths.insert(id.clone(), d).is_none() {
+            self.depth_order.push_back(id);
+        }
+        while self.depth_order.len() > MAX_KNOWN_CONTEXTS {
+            if let Some(old) = self.depth_order.pop_front() {
+                self.depths.remove(&old);
+            }
+        }
+    }
+}
+
+pub struct Engine {
+    runewatt: Runewatt,
+    hooks: Arc<dyn Hooks>,
+    inner: Mutex<Inner>,
+    /// Set when the caller drives the clock ([`Engine::tick_at`]); `None` = real time.
+    manual_now: Mutex<Option<DateTime<Utc>>>,
+    me: Weak<Engine>,
+}
+
+impl std::fmt::Debug for Engine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Engine").field("automations", &self.inner.lock().slots.len()).finish()
+    }
+}
+
+enum End {
+    Stopped(Outcome, Option<String>),
+}
+
+type Flow = Result<(), End>;
+
+fn end(outcome: Outcome, msg: impl Into<String>) -> End {
+    End::Stopped(outcome, Some(msg.into()))
+}
+
+/// One run of an automation (real or simulated).
+struct Run {
+    auto_id: String,
+    ctx: Context,
+    trace: Arc<Mutex<Trace>>,
+    dry: bool,
+    steps: usize,
+    overrides: HashMap<String, Arc<State>>,
+    /// Only `overrides` exist (replays).
+    isolated: bool,
+    /// Simulated time (dry runs, replays); `None` = the engine's clock.
+    now: Option<DateTime<Utc>>,
+    trigger_id: Option<String>,
+    vars: Map<String, Value>,
+    can_read: CanRead,
+}
+
+impl Run {
+    fn push(&self, s: Step) {
+        self.trace.lock().push(s);
+    }
+
+    /// A copy for one branch of a `parallel` (same trace; its variables stay its own).
+    fn fork(&self) -> Run {
+        Run {
+            auto_id: self.auto_id.clone(),
+            ctx: self.ctx.clone(),
+            trace: self.trace.clone(),
+            dry: self.dry,
+            steps: self.steps,
+            overrides: self.overrides.clone(),
+            isolated: self.isolated,
+            now: self.now,
+            trigger_id: self.trigger_id.clone(),
+            vars: self.vars.clone(),
+            can_read: self.can_read.clone(),
+        }
+    }
+}
+
+/// Record a failed step; carry on only with `continue_on_error`.
+fn fail(run: &Run, a: &Action, step: Step, msg: String) -> Flow {
+    run.push(step.failed(msg.clone()));
+    if a.continue_on_error { Ok(()) } else { Err(end(Outcome::Error, msg)) }
+}
+
+fn map_has_template(m: &Map<String, Value>) -> bool {
+    m.values().any(has_template)
+}
+
+fn local_at(tz: &Tz, day: NaiveDate, t: NaiveTime) -> Option<DateTime<Utc>> {
+    tz.from_local_datetime(&day.and_time(t)).earliest().map(|x| x.with_timezone(&Utc))
+}
+
+impl Engine {
+    pub fn new(runewatt: Runewatt, hooks: Arc<dyn Hooks>) -> Arc<Self> {
+        Arc::new_cyclic(|me| Self {
+            runewatt,
+            hooks,
+            inner: Mutex::new(Inner::default()),
+            manual_now: Mutex::new(None),
+            me: me.clone(),
+        })
+    }
+
+    fn arc(&self) -> Arc<Self> {
+        self.me.upgrade().expect("engine is alive while its methods run")
+    }
+
+    pub fn runewatt(&self) -> &Runewatt {
+        &self.runewatt
+    }
+
+    /// Follow the bus and the clock. Needs a Tokio runtime.
+    pub fn start(self: &Arc<Self>) {
+        self.follow_bus();
+        let weak = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(1));
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                every.tick().await;
+                let Some(e) = weak.upgrade() else { break };
+                e.tick_at(runewatt_core::time::now());
+            }
+        });
+    }
+
+    /// Follow the bus only; the caller moves the clock with [`Engine::tick_at`] (tests).
+    pub fn start_manual_clock(self: &Arc<Self>, now: DateTime<Utc>) {
+        *self.manual_now.lock() = Some(now);
+        self.inner.lock().last_tick = Some(now);
+        self.follow_bus();
+    }
+
+    fn follow_bus(self: &Arc<Self>) {
+        // Subscribe now, not in the task, so nothing fired after `start` returns is missed.
+        let mut sub = self.runewatt.bus.subscribe(None);
+        let weak = Arc::downgrade(self);
+        tokio::spawn(async move {
+            while let Some(ev) = sub.recv().await {
+                let Some(e) = weak.upgrade() else { break };
+                e.observe(&ev);
+            }
+        });
+    }
+
+    pub fn now(&self) -> DateTime<Utc> {
+        self.manual_now.lock().unwrap_or_else(runewatt_core::time::now)
+    }
+
+    pub(crate) fn place(&self) -> (Tz, f64, f64) {
+        let c = self.runewatt.config.read();
+        (c.time_zone.parse().unwrap_or(Tz::UTC), c.latitude, c.longitude)
+    }
+
+    /// What this automation's templates may read.
+    pub fn can_read_for(&self, id: &str) -> CanRead {
+        let hooks = self.hooks.clone();
+        let id = id.to_owned();
+        Arc::new(move |e: &str| hooks.can_read(&id, e))
+    }
+
+    // ------------------------------------------------------------ managing automations
+
+    /// Add or replace an automation. Replacing stops its runs and timers.
+    pub fn set(&self, auto: Automation, enabled: bool) {
+        let id = auto.id.clone();
+        {
+            let mut inner = self.inner.lock();
+            match inner.slots.get_mut(&id) {
+                Some(slot) => {
+                    slot.abort_all("the automation was changed");
+                    slot.auto = Arc::new(auto);
+                    slot.enabled = enabled;
+                    slot.templates.clear();
+                }
+                None => {
+                    inner.slots.insert(
+                        id.clone(),
+                        Slot {
+                            auto: Arc::new(auto),
+                            enabled,
+                            pending: Vec::new(),
+                            running: Vec::new(),
+                            queue: VecDeque::new(),
+                            last_triggered: None,
+                            traces: VecDeque::new(),
+                            templates: HashMap::new(),
+                        },
+                    );
+                }
+            }
+        }
+        self.init_templates(&id);
+        self.publish(&id, None);
+    }
+
+    pub fn remove(&self, id: &str) -> bool {
+        let removed =
+            self.inner.lock().slots.remove(id).map(|mut s| s.abort_all("the automation was deleted")).is_some();
+        if removed && let Ok(e) = EntityId::new(format!("automation.{id}")) {
+            self.runewatt.states.remove(&e, None);
+        }
+        removed
+    }
+
+    /// Turn on or off. Turning off stops running actions and timers.
+    pub fn set_enabled(&self, id: &str, enabled: bool) -> bool {
+        {
+            let mut inner = self.inner.lock();
+            let Some(slot) = inner.slots.get_mut(id) else { return false };
+            if !enabled {
+                slot.abort_all("the automation was turned off");
+                slot.templates.clear();
+            }
+            slot.enabled = enabled;
+        }
+        if enabled {
+            self.init_templates(id);
+        }
+        self.publish(id, None);
+        true
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<Automation>> {
+        self.inner.lock().slots.get(id).map(|s| s.auto.clone())
+    }
+
+    fn status_of(s: &Slot) -> Status {
+        Status {
+            id: s.auto.id.clone(),
+            alias: s.auto.alias.clone(),
+            enabled: s.enabled,
+            mode: s.auto.mode.as_str(),
+            running: s.running.len(),
+            queued: s.queue.len(),
+            waiting: s.pending.len(),
+            last_triggered: s.last_triggered,
+        }
+    }
+
+    pub fn status(&self, id: &str) -> Option<Status> {
+        self.inner.lock().slots.get(id).map(Self::status_of)
+    }
+
+    pub fn list(&self) -> Vec<Status> {
+        let mut v: Vec<Status> = self.inner.lock().slots.values().map(Self::status_of).collect();
+        v.sort_by(|a, b| a.id.cmp(&b.id));
+        v
+    }
+
+    /// Trace summaries, newest first.
+    pub fn traces(&self, id: &str) -> Option<Vec<Value>> {
+        self.inner.lock().slots.get(id).map(|s| s.traces.iter().map(|t| t.lock().summary()).collect())
+    }
+
+    pub fn trace(&self, id: &str, run_id: &str) -> Option<Trace> {
+        let inner = self.inner.lock();
+        inner.slots.get(id)?.traces.iter().find(|t| t.lock().run_id == run_id).map(|t| t.lock().clone())
+    }
+
+    /// `automation.<id>`: on/off, with HA's attributes.
+    fn publish(&self, id: &str, ctx: Option<Context>) {
+        let Some((on, attrs)) = self.inner.lock().slots.get(id).map(|s| {
+            let mut a = Map::new();
+            a.insert("id".into(), json!(id));
+            a.insert("last_triggered".into(), json!(s.last_triggered.map(|t| runewatt_core::time::isoformat(&t))));
+            a.insert("mode".into(), json!(s.auto.mode.as_str()));
+            a.insert("current".into(), json!(s.running.len()));
+            if matches!(s.auto.mode, Mode::Queued | Mode::Parallel) {
+                a.insert("max".into(), json!(s.auto.max));
+            }
+            if !s.auto.alias.is_empty() {
+                a.insert("friendly_name".into(), json!(s.auto.alias));
+            }
+            (s.enabled, a)
+        }) else {
+            return;
+        };
+        if let Ok(e) = EntityId::new(format!("automation.{id}")) {
+            let _ = self.runewatt.states.set(
+                e,
+                if on { "on" } else { "off" },
+                attrs,
+                SetStateOptions { context: ctx, ..Default::default() },
+            );
+        }
+    }
+
+    // ------------------------------------------------------------ template triggers
+
+    /// Render template trigger `i` against the live house. While handling a change, the changed
+    /// entity reads as the change left it (later changes may already be in the house; each is
+    /// handled in turn, so a quick off-and-on is still seen).
+    fn render_trigger(&self, auto: &Automation, i: usize, change: Option<&Change>) -> (bool, Seen) {
+        let Some(TriggerKind::Template { value_template, .. }) = auto.triggers.get(i).map(|t| &t.kind) else {
+            return (false, Seen::default());
+        };
+        let (tz, ..) = self.place();
+        let mut vars = Map::new();
+        vars.insert("this".into(), self.this(&auto.id));
+        let overrides: HashMap<String, Arc<State>> =
+            change.and_then(|ch| Some((ch.entity_id.clone(), Arc::new(ch.new.clone()?)))).into_iter().collect();
+        let r = Renderer::new(
+            Reader::new(Some(self.runewatt.states.clone()), overrides, self.can_read_for(&auto.id), self.now(), tz),
+            &vars,
+        );
+        let ok = r.truthy(value_template).unwrap_or_else(|e| {
+            tracing::debug!(automation = auto.id, trigger = i, "template trigger: {e}");
+            false
+        });
+        (ok, r.seen())
+    }
+
+    /// Note what template triggers say now, without firing (a template already true when the
+    /// automation is turned on doesn't fire until it turns false and true again).
+    fn init_templates(&self, id: &str) {
+        let auto = match self.inner.lock().slots.get(id) {
+            Some(s) if s.enabled => s.auto.clone(),
+            _ => return,
+        };
+        let results: Vec<(usize, bool, Seen)> = auto
+            .triggers
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| matches!(t.kind, TriggerKind::Template { .. }))
+            .map(|(i, _)| {
+                let (ok, seen) = self.render_trigger(&auto, i, None);
+                (i, ok, seen)
+            })
+            .collect();
+        if results.is_empty() {
+            return;
+        }
+        let minute = self.now().timestamp().div_euclid(60);
+        let mut inner = self.inner.lock();
+        if let Some(slot) = inner.slots.get_mut(id).filter(|s| Arc::ptr_eq(&s.auto, &auto)) {
+            for (i, last, seen) in results {
+                slot.templates.insert(i, TplState { last, seen, minute });
+            }
+        }
+    }
+
+    /// Render these template triggers again; fire the ones that turned true.
+    fn eval_templates(
+        &self,
+        todo: Vec<(String, Arc<Automation>, usize)>,
+        change: Option<&Change>,
+        ctx: Option<&Context>,
+    ) {
+        let now = self.now();
+        let minute = now.timestamp().div_euclid(60);
+        for (id, auto, i) in todo {
+            let (ok, seen) = self.render_trigger(&auto, i, change);
+            let mut fire_info = None;
+            {
+                let mut inner = self.inner.lock();
+                let Some(slot) = inner.slots.get_mut(&id).filter(|s| s.enabled && Arc::ptr_eq(&s.auto, &auto)) else {
+                    continue;
+                };
+                let st = slot.templates.entry(i).or_default();
+                let was = st.last;
+                *st = TplState { last: ok, seen, minute };
+                if !ok {
+                    slot.pending.retain(|p| p.index != i);
+                    continue;
+                }
+                if was {
+                    continue;
+                }
+                let t = &auto.triggers[i];
+                let mut info = triggers::info_for(t, i, "the template became true".into());
+                if let Some(ch) = change {
+                    info.description = format!("the template became true ({} changed)", ch.entity_id);
+                    info.entity_id = Some(ch.entity_id.clone());
+                    info.from = ch.old.as_ref().map(|s| s.state.clone());
+                    info.to = ch.new.as_ref().map(|s| s.state.clone());
+                    info.vars = triggers::change_vars(ch);
+                }
+                info.context = ctx.cloned();
+                match &t.kind {
+                    TriggerKind::Template { r#for: Some(d), .. } if !d.is_zero() => {
+                        if !slot.pending.iter().any(|p| p.index == i) {
+                            let deadline = now + Cd::from_std(*d).unwrap_or(Cd::zero());
+                            slot.pending.push(Pending {
+                                index: i,
+                                entity_id: String::new(),
+                                value: None,
+                                deadline,
+                                info,
+                            });
+                        }
+                    }
+                    _ => fire_info = Some(info),
+                }
+            }
+            if let Some(info) = fire_info {
+                let _ = self.fire(&id, info, false);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ triggering
+
+    /// Something happened on the bus.
+    pub fn observe(&self, ev: &Event) {
+        let change = Change::from_event(ev);
+        let now = self.now();
+        let look = |e: &str| self.runewatt.states.get_str(e);
+        let mut fires: Vec<(String, TriggerInfo)> = Vec::new();
+        let mut templates: Vec<(String, Arc<Automation>, usize)> = Vec::new();
+        {
+            let mut inner = self.inner.lock();
+            for (id, slot) in inner.slots.iter_mut().filter(|(_, s)| s.enabled) {
+                let auto = slot.auto.clone();
+                if let Some(ch) = &change {
+                    slot.pending.retain(|p| {
+                        p.entity_id != ch.entity_id
+                            || triggers::still_holds(&auto.triggers[p.index], p.value.as_deref(), ch)
+                    });
+                    // A run's own `automation.<id>` changes don't re-render its templates.
+                    if ch.entity_id != format!("automation.{id}") {
+                        templates.extend(
+                            slot.templates
+                                .iter()
+                                .filter(|(_, st)| st.seen.cares_about(&ch.entity_id))
+                                .map(|(i, _)| (id.clone(), auto.clone(), *i)),
+                        );
+                    }
+                }
+                for (i, t) in auto.triggers.iter().enumerate() {
+                    let Some(hit) = triggers::match_event(t, i, ev, change.as_ref(), &look) else { continue };
+                    match hit.hold.filter(|d| !d.is_zero()) {
+                        None => fires.push((id.clone(), hit.info)),
+                        Some(d) => {
+                            let entity = hit.info.entity_id.clone().unwrap_or_default();
+                            if !slot.pending.iter().any(|p| p.index == i && p.entity_id == entity) {
+                                let deadline = now + Cd::from_std(d).unwrap_or(Cd::zero());
+                                slot.pending.push(Pending {
+                                    index: i,
+                                    entity_id: entity,
+                                    value: hit.info.to.clone(),
+                                    deadline,
+                                    info: hit.info,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (id, info) in fires {
+            let _ = self.fire(&id, info, false);
+        }
+        if !templates.is_empty() {
+            templates.sort_by(|a, b| (&a.0, a.2).cmp(&(&b.0, b.2)));
+            self.eval_templates(templates, change.as_ref(), Some(&ev.context));
+        }
+    }
+
+    /// The clock moved to `now`: time, time_pattern and sun triggers, templates that use the
+    /// time, and `for` timers.
+    pub fn tick_at(&self, now: DateTime<Utc>) {
+        {
+            let mut m = self.manual_now.lock();
+            if m.is_some() {
+                *m = Some(now);
+            }
+        }
+        let (tz, lat, lon) = self.place();
+        let mut fires: Vec<(String, TriggerInfo)> = Vec::new();
+        let mut templates: Vec<(String, Arc<Automation>, usize)> = Vec::new();
+        let minute = now.timestamp().div_euclid(60);
+        {
+            let mut inner = self.inner.lock();
+            let last = match inner.last_tick {
+                Some(l) if l < now => {
+                    inner.last_tick = Some(now);
+                    Some(l)
+                }
+                Some(_) => None,
+                None => {
+                    inner.last_tick = Some(now);
+                    None
+                }
+            };
+            let prev = std::mem::take(&mut inner.calendars);
+            let mut seen_calendars = HashMap::new();
+            let cal = |e: &str| -> Vec<Map<String, Value>> {
+                let mut v: Vec<Map<String, Value>> = prev.get(e).cloned().into_iter().collect();
+                if let Some(s) = self.runewatt.states.get_str(e)
+                    && v.first() != Some(&s.attributes)
+                {
+                    v.push(s.attributes.clone());
+                }
+                v
+            };
+            for (id, slot) in inner.slots.iter_mut().filter(|(_, s)| s.enabled) {
+                let (due, wait): (Vec<Pending>, Vec<Pending>) = slot.pending.drain(..).partition(|p| p.deadline <= now);
+                slot.pending = wait;
+                fires.extend(due.into_iter().map(|p| (id.clone(), p.info)));
+                templates.extend(
+                    slot.templates
+                        .iter()
+                        .filter(|(_, st)| st.seen.now && st.minute != minute)
+                        .map(|(i, _)| (id.clone(), slot.auto.clone(), *i)),
+                );
+                for t in &slot.auto.triggers {
+                    if let TriggerKind::Calendar { entity_id, .. } = &t.kind
+                        && let Some(s) = self.runewatt.states.get_str(entity_id)
+                    {
+                        seen_calendars.insert(entity_id.clone(), s.attributes.clone());
+                    }
+                }
+                let Some(last) = last else { continue };
+                for (i, t) in slot.auto.triggers.iter().enumerate() {
+                    if let Some((description, vars)) = clock_hit(&t.kind, last, now, &tz, lat, lon, &cal) {
+                        let mut info = triggers::info_for(t, i, description);
+                        info.vars = vars;
+                        fires.push((id.clone(), info));
+                    }
+                }
+            }
+            inner.calendars = seen_calendars;
+        }
+        for (id, info) in fires {
+            let _ = self.fire(&id, info, false);
+        }
+        if !templates.is_empty() {
+            templates.sort_by(|a, b| (&a.0, a.2).cmp(&(&b.0, b.2)));
+            self.eval_templates(templates, None, None);
+        }
+    }
+
+    /// Start `id` by hand (`automation.trigger`). Works when it is turned off, too.
+    pub fn trigger(&self, id: &str, skip_conditions: bool, parent: Option<Context>) -> Result<String, EngineError> {
+        let mut info = TriggerInfo::manual("started by hand");
+        info.context = parent;
+        self.fire(id, info, skip_conditions)
+    }
+
+    /// A webhook was called: start every automation (turned on) with a webhook trigger for this
+    /// id that accepts the call. Returns each automation's id and what happened.
+    pub fn webhook(&self, webhook_id: &str, call: &WebhookCall) -> Vec<(String, Result<String, EngineError>)> {
+        let matches: Vec<(String, Arc<Automation>, usize)> = {
+            let inner = self.inner.lock();
+            let mut v: Vec<_> = inner
+                .slots
+                .iter()
+                .filter(|(_, s)| s.enabled)
+                .flat_map(|(id, s)| {
+                    s.auto
+                        .triggers
+                        .iter()
+                        .enumerate()
+                        .filter(
+                            |(_, t)| matches!(&t.kind, TriggerKind::Webhook { webhook_id: w, .. } if w == webhook_id),
+                        )
+                        .map(move |(i, _)| (id.clone(), s.auto.clone(), i))
+                })
+                .collect();
+            v.sort_by(|a, b| a.0.cmp(&b.0));
+            v
+        };
+        let method = call.method.to_uppercase();
+        let mut out = Vec::new();
+        for (id, auto, i) in matches {
+            let t = &auto.triggers[i];
+            let TriggerKind::Webhook { allowed_methods, local_only, .. } = &t.kind else { continue };
+            if !allowed_methods.contains(&method) {
+                out.push((
+                    id,
+                    Err(EngineError::Refused(format!(
+                        "{method} isn't allowed (allowed_methods: {})",
+                        allowed_methods.join(", ")
+                    ))),
+                ));
+                continue;
+            }
+            if *local_only && !call.local {
+                out.push((
+                    id,
+                    Err(EngineError::Refused(
+                        "this webhook only accepts calls from the local network (local_only)".into(),
+                    )),
+                ));
+                continue;
+            }
+            let mut info = triggers::info_for(t, i, format!("webhook {webhook_id} called ({method})"));
+            info.vars.insert("webhook_id".into(), json!(webhook_id));
+            info.vars.insert("json".into(), call.json.clone());
+            info.vars.insert("data".into(), call.data.clone());
+            info.vars.insert("query".into(), Value::Object(call.query.clone()));
+            let r = self.fire(&id, info, false);
+            out.push((id, r));
+        }
+        out
+    }
+
+    /// The automation's own state (the `this` variable).
+    fn this(&self, id: &str) -> Value {
+        self.runewatt
+            .states
+            .get_str(&format!("automation.{id}"))
+            .and_then(|s| serde_json::to_value(&*s).ok())
+            .unwrap_or(Value::Null)
+    }
+
+    fn renderer(&self, run: &Run) -> Renderer {
+        let (tz, ..) = self.place();
+        let states = (!run.isolated).then(|| self.runewatt.states.clone());
+        Renderer::new(
+            Reader::new(states, run.overrides.clone(), run.can_read.clone(), run.now.unwrap_or_else(|| self.now()), tz),
+            &run.vars,
+        )
+    }
+
+    fn world<'a>(&'a self, run: &'a Run, tpl: Option<&'a Renderer>) -> World<'a> {
+        let (tz, latitude, longitude) = self.place();
+        World {
+            states: (!run.isolated).then_some(&*self.runewatt.states),
+            overrides: &run.overrides,
+            now: run.now.unwrap_or_else(|| self.now()),
+            tz,
+            latitude,
+            longitude,
+            trigger_id: run.trigger_id.as_deref(),
+            tpl,
+        }
+    }
+
+    fn new_run(
+        &self,
+        auto: &Automation,
+        info: &TriggerInfo,
+        ctx: Context,
+        trace: Arc<Mutex<Trace>>,
+        can_read: CanRead,
+    ) -> Run {
+        let mut vars = Map::new();
+        vars.insert("trigger".into(), info.variable());
+        vars.insert("this".into(), self.this(&auto.id));
+        Run {
+            auto_id: auto.id.clone(),
+            ctx,
+            trace,
+            dry: false,
+            steps: 0,
+            overrides: HashMap::new(),
+            isolated: false,
+            now: None,
+            trigger_id: info.id.clone(),
+            vars,
+            can_read,
+        }
+    }
+
+    /// Render `vars` (in order, each seeing the ones before) into the run's variables.
+    fn set_vars(&self, run: &mut Run, vars: &Map<String, Value>) -> Result<(), String> {
+        for (k, v) in vars {
+            let x = if has_template(v) {
+                self.renderer(run).render_value(v).map_err(|e| format!("variable {k}: {e}"))?
+            } else {
+                v.clone()
+            };
+            run.vars.insert(k.clone(), x);
+        }
+        Ok(())
+    }
+
+    /// The automation's variables, then its conditions. `false` = it shouldn't run (the trace
+    /// says why).
+    fn prepare(&self, auto: &Automation, run: &mut Run, skip_conditions: bool) -> bool {
+        if let Err(e) = self.set_vars(run, &auto.variables) {
+            run.trace.lock().finish(Outcome::Error, Some(e));
+            return false;
+        }
+        if skip_conditions {
+            return true;
+        }
+        let mut steps = Vec::new();
+        let ok = {
+            let r = auto.conditions.iter().any(Condition::uses_template).then(|| self.renderer(run));
+            let w = self.world(run, r.as_ref());
+            eval::all(&auto.conditions, &w, "/conditions", &mut Some(&mut steps))
+        };
+        let mut t = run.trace.lock();
+        t.conditions = steps;
+        if !ok {
+            let msg = if run.dry { "a condition was false, so it would not run" } else { "a condition was false" };
+            t.finish(Outcome::ConditionFailed, Some(msg.into()));
+        }
+        ok
+    }
+
+    fn fire(&self, id: &str, info: TriggerInfo, skip_conditions: bool) -> Result<String, EngineError> {
+        let parent = info.context.clone();
+        let (auto, depth) = {
+            let inner = self.inner.lock();
+            let slot = inner.slots.get(id).ok_or(EngineError::NotFound)?;
+            let depth = parent.as_ref().and_then(|c| inner.depth_of(c)).map_or(0, |d| d + 1);
+            (slot.auto.clone(), depth)
+        };
+        let ctx = self.hooks.run_context(&auto, parent.as_ref());
+        let run_id = ulid::Ulid::generate().to_string();
+        let mut t = Trace::new(id, run_id.clone(), info.to_json(), ctx.id.clone(), false);
+        let hooks = self.hooks.clone();
+        t.sink = Some(Sink(Arc::new(move |t: &Trace| hooks.trace_finished(t))));
+        let trace = Arc::new(Mutex::new(t));
+        let keep = |trace: Arc<Mutex<Trace>>| {
+            if let Some(s) = self.inner.lock().slots.get_mut(id) {
+                s.keep(trace);
+            }
+        };
+
+        if depth > MAX_CHAIN {
+            let msg = format!("refused: automations set each other off more than {MAX_CHAIN} deep (a loop?)");
+            tracing::warn!(automation = id, "{msg}");
+            trace.lock().finish(Outcome::Refused, Some(msg.clone()));
+            keep(trace);
+            return Err(EngineError::Refused(msg));
+        }
+
+        let mut run = self.new_run(&auto, &info, ctx.clone(), trace.clone(), self.can_read_for(id));
+        if !self.prepare(&auto, &mut run, skip_conditions) {
+            keep(trace);
+            return Ok(run_id);
+        }
+
+        {
+            let mut inner = self.inner.lock();
+            inner.remember_depth(ctx.id.clone(), depth);
+            let slot = inner.slots.get_mut(id).ok_or(EngineError::NotFound)?;
+            if !Arc::ptr_eq(&slot.auto, &auto) {
+                return Err(EngineError::Skipped("the automation changed while starting".into()));
+            }
+            let busy = !slot.running.is_empty();
+            match auto.mode {
+                Mode::Single if busy => return Err(EngineError::Skipped("already running (mode: single)".into())),
+                Mode::Restart => slot.abort_all("restarted by a new trigger (mode: restart)"),
+                Mode::Queued if busy => {
+                    if slot.queue.len() >= auto.max {
+                        return Err(EngineError::Skipped(format!("{} runs already queued (max)", auto.max)));
+                    }
+                    slot.queue.push_back(run);
+                    slot.keep(trace);
+                    return Ok(run_id);
+                }
+                Mode::Parallel if slot.running.len() >= auto.max => {
+                    return Err(EngineError::Skipped(format!("{} runs already running (max)", auto.max)));
+                }
+                _ => {}
+            }
+            slot.keep(trace);
+            slot.last_triggered = Some(self.now());
+            self.start_run(slot, run);
+        }
+        self.publish(id, Some(ctx));
+        Ok(run_id)
+    }
+
+    fn start_run(&self, slot: &mut Slot, mut run: Run) {
+        let me = self.arc();
+        let auto = slot.auto.clone();
+        let trace = run.trace.clone();
+        let run_id = trace.lock().run_id.clone();
+        let rid = run_id.clone();
+        let handle = tokio::spawn(async move {
+            let r = me.exec(&auto.actions, "/actions".into(), &mut run).await;
+            finish(&run.trace, r);
+            me.finished(&auto.id, &rid);
+        });
+        slot.running.push(Running { run_id, handle, trace });
+    }
+
+    fn finished(&self, id: &str, run_id: &str) {
+        {
+            let mut inner = self.inner.lock();
+            let Some(slot) = inner.slots.get_mut(id) else { return };
+            slot.running.retain(|r| r.run_id != run_id);
+            if slot.running.is_empty()
+                && let Some(q) = slot.queue.pop_front()
+            {
+                slot.last_triggered = Some(self.now());
+                self.start_run(slot, q);
+            }
+        }
+        self.publish(id, None);
+    }
+
+    // ------------------------------------------------------------ dry runs
+
+    /// Run `auto` as if `trigger` had happened, against the current house plus `overrides`,
+    /// without calling services, firing events or waiting. Templates read only what
+    /// `can_read` allows. Returns the trace.
+    pub async fn dry_run(
+        &self,
+        auto: &Automation,
+        trigger: DryTrigger,
+        overrides: &HashMap<String, Override>,
+        can_read: CanRead,
+    ) -> Trace {
+        let now = self.now();
+        let index = trigger.index.or(if auto.triggers.is_empty() { None } else { Some(0) });
+        let mut info = match index.and_then(|i| auto.triggers.get(i).map(|t| (i, t))) {
+            Some((i, t)) => triggers::simulated(
+                t,
+                i,
+                trigger.entity_id.clone(),
+                trigger.from.clone(),
+                trigger.to.clone(),
+                trigger.event_data.as_ref(),
+            ),
+            None => TriggerInfo::manual("started by hand (simulated)"),
+        };
+        let mut states: HashMap<String, Arc<State>> = HashMap::new();
+        let make = |id: &str, state: &str, attrs: Option<Map<String, Value>>, ago: f64| -> Option<Arc<State>> {
+            let eid = EntityId::new(id).ok()?;
+            let cur = self.runewatt.states.get(&eid);
+            let changed = now - Cd::milliseconds((ago.max(0.0) * 1000.0) as i64);
+            Some(Arc::new(State {
+                entity_id: eid,
+                state: state.to_owned(),
+                attributes: attrs.or_else(|| cur.as_ref().map(|c| c.attributes.clone())).unwrap_or_default(),
+                last_changed: changed,
+                last_reported: changed,
+                last_updated: changed,
+                context: Context::new(),
+            }))
+        };
+        // The entity that "changed" now has its new state (unless the caller said otherwise).
+        if let (Some(e), Some(to)) = (&info.entity_id, &info.to)
+            && let Some(s) = make(e, to, None, 0.0)
+        {
+            states.insert(e.clone(), s);
+        }
+        for (e, o) in overrides {
+            if let Some(s) = make(e, &o.state, o.attributes.clone(), o.changed_seconds_ago.unwrap_or(0.0)) {
+                states.insert(e.clone(), s);
+            }
+        }
+        // `trigger.from_state` / `trigger.to_state` for templates.
+        if let Some(e) = info.entity_id.clone() {
+            let from = match &info.from {
+                Some(f) => make(&e, f, None, 60.0),
+                None => self.runewatt.states.get_str(&e),
+            };
+            info.vars
+                .insert("from_state".into(), from.and_then(|s| serde_json::to_value(&*s).ok()).unwrap_or(Value::Null));
+            info.vars.insert(
+                "to_state".into(),
+                states.get(&e).and_then(|s| serde_json::to_value(&**s).ok()).unwrap_or(Value::Null),
+            );
+        }
+        self.dry_exec(auto, info, Sim { states, isolated: false, now, can_read }, trigger.skip_conditions).await
+    }
+
+    /// A simulated run: variables, conditions, then actions (nothing called, fired or waited).
+    pub(crate) async fn dry_exec(
+        &self,
+        auto: &Automation,
+        info: TriggerInfo,
+        sim: Sim,
+        skip_conditions: bool,
+    ) -> Trace {
+        let ctx = Context::new();
+        let trace = Arc::new(Mutex::new(Trace::new(
+            &auto.id,
+            format!("dry-{}", ulid::Ulid::generate()),
+            info.to_json(),
+            ctx.id.clone(),
+            true,
+        )));
+        let mut run = self.new_run(auto, &info, ctx, trace.clone(), sim.can_read);
+        run.dry = true;
+        run.overrides = sim.states;
+        run.isolated = sim.isolated;
+        run.now = Some(sim.now);
+        if self.prepare(auto, &mut run, skip_conditions) {
+            let r = self.exec(&auto.actions, "/actions".into(), &mut run).await;
+            finish(&trace, r);
+        }
+        trace.lock().clone()
+    }
+
+    // ------------------------------------------------------------ running actions
+
+    fn exec<'a>(&'a self, actions: &'a [Action], path: String, run: &'a mut Run) -> BoxFuture<'a, Flow> {
+        Box::pin(async move {
+            for (i, a) in actions.iter().enumerate() {
+                self.step(a, &format!("{path}/{i}"), run).await?;
+            }
+            Ok(())
+        })
+    }
+
+    fn conds(&self, cs: &[Condition], path: &str, run: &Run) -> bool {
+        let r = cs.iter().any(Condition::uses_template).then(|| self.renderer(run));
+        let w = self.world(run, r.as_ref());
+        let mut steps = Vec::new();
+        let ok = eval::all(cs, &w, path, &mut Some(&mut steps));
+        let mut t = run.trace.lock();
+        for s in steps {
+            t.push(s);
+        }
+        ok
+    }
+
+    async fn delay(&self, p: &str, d: std::time::Duration, run: &Run) {
+        run.push(Step::new(
+            p,
+            "delay",
+            json!({"seconds": d.as_secs_f64(), "dry_run": run.dry.then_some("not waited")}),
+        ));
+        if !run.dry {
+            tokio::time::sleep(d).await;
+        }
+    }
+
+    fn set_repeat(run: &mut Run, index: u64, last: Option<bool>, item: Option<&Value>) {
+        let mut m = Map::new();
+        m.insert("index".into(), json!(index));
+        m.insert("first".into(), json!(index == 1));
+        if let Some(l) = last {
+            m.insert("last".into(), json!(l));
+        }
+        if let Some(it) = item {
+            m.insert("item".into(), it.clone());
+        }
+        run.vars.insert("repeat".into(), Value::Object(m));
+    }
+
+    async fn step(&self, a: &Action, p: &str, run: &mut Run) -> Flow {
+        if !a.enabled {
+            run.push(Step::new(p, "skipped", json!({"reason": "disabled"})));
+            return Ok(());
+        }
+        run.steps += 1;
+        if run.steps > MAX_RUN_STEPS {
+            return Err(end(Outcome::Error, format!("stopped after {MAX_RUN_STEPS} actions")));
+        }
+        match &a.kind {
+            ActionKind::Service(s0) => {
+                let name = format!("{}.{}", s0.domain, s0.service);
+                let rendered;
+                let s = if map_has_template(&s0.target) || map_has_template(&s0.data) {
+                    let r = self.renderer(run);
+                    let render = |m: &Map<String, Value>| -> Result<Map<String, Value>, String> {
+                        match r.render_value(&Value::Object(m.clone()))? {
+                            Value::Object(o) => Ok(o),
+                            _ => Ok(Map::new()),
+                        }
+                    };
+                    match render(&s0.target).and_then(|t| Ok((t, render(&s0.data)?))) {
+                        Ok((target, data)) => {
+                            rendered = ServiceAction { target, data, ..s0.clone() };
+                            &rendered
+                        }
+                        Err(e) => {
+                            let step =
+                                Step::new(p, "call", json!({"action": name, "target": s0.target, "data": s0.data}));
+                            return fail(run, a, step, format!("template: {e}"));
+                        }
+                    }
+                } else {
+                    s0
+                };
+                let merged = s.merged();
+                let targets: Option<Vec<String>> = self
+                    .runewatt
+                    .services
+                    .resolve_targets(&s.domain, &merged)
+                    .ok()
+                    .flatten()
+                    .map(|v| v.iter().map(ToString::to_string).collect());
+                let mut step = Step::new(
+                    p,
+                    "call",
+                    json!({"action": name, "target": s.target, "data": s.data, "resolved": targets}),
+                );
+                if run.dry {
+                    if !self.runewatt.services.has_service(&s.domain, &s.service) {
+                        return fail(run, a, step, format!("{name} doesn't exist (yet)"));
+                    }
+                    if let Some(ts) = &targets
+                        && let Some(no) = ts.iter().find(|e| !(run.can_read)(e))
+                    {
+                        step.detail["note"] = json!(format!("{no} isn't covered by the permissions it would run with"));
+                    }
+                    step.detail["dry_run"] = json!("not called");
+                    run.push(step);
+                    return Ok(());
+                }
+                if let Err(why) = self.hooks.check_call(&run.auto_id, &s.domain, &s.service, &merged) {
+                    let msg = format!("not allowed to call {name}: {why}");
+                    run.push(step.failed(msg.clone()));
+                    return Err(end(Outcome::Error, msg));
+                }
+                let (data, target) = (s.data.clone(), s.target.clone());
+                let r = self
+                    .runewatt
+                    .services
+                    .call(&s.domain, &s.service, data, Some(target), run.ctx.clone(), false)
+                    .await;
+                match r {
+                    Ok(_) => run.push(step),
+                    Err(e) => return fail(run, a, step, format!("{name} failed: {e}")),
+                }
+            }
+            ActionKind::Delay(d) => self.delay(p, *d, run).await,
+            ActionKind::DelayTemplate(v) => {
+                let d = self.renderer(run).render_value(v).and_then(|x| crate::model::duration(&x));
+                match d {
+                    Ok(d) => self.delay(p, d, run).await,
+                    Err(e) => return fail(run, a, Step::new(p, "delay", json!({"delay": v})), format!("delay: {e}")),
+                }
+            }
+            ActionKind::WaitForTrigger { triggers: ts, timeout, continue_on_timeout } => {
+                if run.dry {
+                    run.push(Step::new(p, "wait", json!({"dry_run": "not waited; assumed to have fired"})));
+                    run.vars.insert("wait".into(), json!({"trigger": null, "remaining": null}));
+                    return Ok(());
+                }
+                let mut sub = self.runewatt.bus.subscribe(None);
+                let started = tokio::time::Instant::now();
+                let deadline = timeout.map(|d| started + d);
+                let hit = loop {
+                    let ev = match deadline {
+                        Some(dl) => match tokio::time::timeout_at(dl, sub.recv()).await {
+                            Ok(Some(ev)) => ev,
+                            Ok(None) | Err(_) => break None,
+                        },
+                        None => match sub.recv().await {
+                            Some(ev) => ev,
+                            None => break None,
+                        },
+                    };
+                    let ch = Change::from_event(&ev);
+                    let look = |e: &str| self.runewatt.states.get_str(e);
+                    if let Some(h) =
+                        ts.iter().enumerate().find_map(|(i, t)| triggers::match_event(t, i, &ev, ch.as_ref(), &look))
+                    {
+                        break Some(h.info);
+                    }
+                };
+                let remaining = timeout.map(|d| d.saturating_sub(started.elapsed()).as_secs_f64());
+                run.vars.insert(
+                    "wait".into(),
+                    json!({"trigger": hit.as_ref().map(TriggerInfo::variable), "remaining": remaining}),
+                );
+                match hit {
+                    Some(info) => run.push(Step::new(p, "wait", json!({"fired": info}))),
+                    None => {
+                        run.push(Step::new(p, "wait", json!({"timed_out": true})));
+                        if !continue_on_timeout {
+                            return Err(end(Outcome::Finished, "wait_for_trigger timed out"));
+                        }
+                    }
+                }
+            }
+            ActionKind::WaitTemplate { template: src, timeout, continue_on_timeout } => {
+                // Subscribe before the first look, so a change in between isn't missed.
+                let mut sub = (!run.dry).then(|| self.runewatt.bus.subscribe(None));
+                let started = tokio::time::Instant::now();
+                let deadline = timeout.map(|d| started + d);
+                loop {
+                    let (res, seen) = {
+                        let r = self.renderer(run);
+                        (r.truthy(src), r.seen())
+                    };
+                    let remaining = timeout.map(|d| d.saturating_sub(started.elapsed()).as_secs_f64());
+                    match res {
+                        Err(e) => {
+                            return fail(
+                                run,
+                                a,
+                                Step::new(p, "wait", json!({"template": src})),
+                                format!("wait_template: {e}"),
+                            );
+                        }
+                        Ok(true) => {
+                            run.vars.insert("wait".into(), json!({"completed": true, "remaining": remaining}));
+                            run.push(Step::new(p, "wait", json!({"template": src, "completed": true})));
+                            break;
+                        }
+                        Ok(false) if run.dry => {
+                            run.vars.insert("wait".into(), json!({"completed": true, "remaining": remaining}));
+                            run.push(Step::new(p, "wait", json!({"template": src, "result": false, "dry_run": "not waited; assumed to have become true"})));
+                            break;
+                        }
+                        Ok(false) => {}
+                    }
+                    if deadline.is_some_and(|d| tokio::time::Instant::now() >= d) {
+                        run.vars.insert("wait".into(), json!({"completed": false, "remaining": 0.0}));
+                        run.push(Step::new(p, "wait", json!({"template": src, "timed_out": true})));
+                        if !continue_on_timeout {
+                            return Err(end(Outcome::Finished, "wait_template timed out"));
+                        }
+                        break;
+                    }
+                    // Wait until something it read changes (or a second passes, if it reads the time).
+                    let Some(sub) = sub.as_mut() else { break };
+                    let tick = seen.now.then(|| tokio::time::Instant::now() + std::time::Duration::from_secs(1));
+                    let until = [deadline, tick].into_iter().flatten().min();
+                    loop {
+                        let ev = match until {
+                            Some(u) => match tokio::time::timeout_at(u, sub.recv()).await {
+                                Ok(Some(ev)) => ev,
+                                Ok(None) => return Err(end(Outcome::Error, "the event bus closed")),
+                                Err(_) => break,
+                            },
+                            None => match sub.recv().await {
+                                Some(ev) => ev,
+                                None => return Err(end(Outcome::Error, "the event bus closed")),
+                            },
+                        };
+                        if Change::from_event(&ev).is_some_and(|ch| seen.cares_about(&ch.entity_id)) {
+                            break;
+                        }
+                    }
+                }
+            }
+            ActionKind::Variables(vars) => {
+                if let Err(e) = self.set_vars(run, vars) {
+                    return fail(run, a, Step::new(p, "variables", json!({"variables": vars})), e);
+                }
+                let names: Vec<&String> = vars.keys().collect();
+                let shown: Map<String, Value> =
+                    names.iter().filter_map(|k| run.vars.get(*k).map(|v| ((*k).clone(), v.clone()))).collect();
+                run.push(Step::new(p, "variables", Value::Object(shown)));
+            }
+            ActionKind::Condition(c) => {
+                if !self.conds(std::slice::from_ref(c), p, run) {
+                    return Err(end(Outcome::ConditionFailed, format!("condition at {p} was false")));
+                }
+            }
+            ActionKind::Choose { options, default } => {
+                let mut chose = None;
+                for (j, o) in options.iter().enumerate() {
+                    if self.conds(&o.conditions, &format!("{p}/choose/{j}/conditions"), run) {
+                        chose = Some(j);
+                        break;
+                    }
+                }
+                run.push(Step::new(p, "choose", json!({"chose": chose.map_or(json!("default"), |j| json!(j))})));
+                match chose {
+                    Some(j) => self.exec(&options[j].sequence, format!("{p}/choose/{j}/sequence"), run).await?,
+                    None => self.exec(default, format!("{p}/default"), run).await?,
+                }
+            }
+            ActionKind::If { conditions, then, otherwise } => {
+                let ok = self.conds(conditions, &format!("{p}/if"), run);
+                run.push(Step::new(p, "if", json!({"result": ok})));
+                if ok {
+                    self.exec(then, format!("{p}/then"), run).await?;
+                } else {
+                    self.exec(otherwise, format!("{p}/else"), run).await?;
+                }
+            }
+            ActionKind::Repeat { repeat, sequence } => {
+                let outer = run.vars.get("repeat").cloned();
+                let r = self.repeat(a, p, repeat, sequence, run).await;
+                match outer {
+                    Some(o) => run.vars.insert("repeat".into(), o),
+                    None => run.vars.remove("repeat"),
+                };
+                r?;
+            }
+            ActionKind::Event { event_type, event_data: d0 } => {
+                let event_data = if map_has_template(d0) {
+                    match self.renderer(run).render_value(&Value::Object(d0.clone())) {
+                        Ok(Value::Object(o)) => o,
+                        Ok(_) => Map::new(),
+                        Err(e) => {
+                            return fail(
+                                run,
+                                a,
+                                Step::new(p, "event", json!({"event_type": event_type, "event_data": d0})),
+                                format!("template: {e}"),
+                            );
+                        }
+                    }
+                } else {
+                    d0.clone()
+                };
+                let step = Step::new(
+                    p,
+                    "event",
+                    json!({"event_type": event_type, "event_data": event_data, "dry_run": run.dry.then_some("not fired")}),
+                );
+                if !run.dry {
+                    if let Err(why) = self.hooks.check_fire(&run.auto_id, event_type) {
+                        let msg = format!("not allowed to fire {event_type}: {why}");
+                        run.push(step.failed(msg.clone()));
+                        return Err(end(Outcome::Error, msg));
+                    }
+                    self.runewatt.bus.fire(event_type.clone(), Value::Object(event_data), run.ctx.clone());
+                }
+                run.push(step);
+            }
+            ActionKind::Stop { reason, error } => {
+                run.push(Step::new(p, "stop", json!({"reason": reason, "error": error})));
+                let reason = if reason.is_empty() { "stopped".to_owned() } else { reason.clone() };
+                return Err(end(if *error { Outcome::Error } else { Outcome::Finished }, reason));
+            }
+            ActionKind::Sequence(s) => self.exec(s, format!("{p}/sequence"), run).await?,
+            ActionKind::Parallel(branches) => {
+                run.push(Step::new(p, "parallel", json!({"branches": branches.len()})));
+                let start = run.steps;
+                let mut forks: Vec<Run> = branches.iter().map(|_| run.fork()).collect();
+                let r = {
+                    let futs = branches.iter().zip(forks.iter_mut()).enumerate().map(|(i, (b, r))| {
+                        let path = format!("{p}/parallel/{i}");
+                        async move { Box::pin(self.step(b, &path, r)).await }
+                    });
+                    // The first branch to fail (or stop) stops the others.
+                    futures::future::try_join_all(futs).await
+                };
+                run.steps = start + forks.iter().map(|f| f.steps.saturating_sub(start)).sum::<usize>();
+                r?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn repeat(&self, a: &Action, p: &str, repeat: &Repeat, sequence: &[Action], run: &mut Run) -> Flow {
+        let seq = format!("{p}/repeat/sequence");
+        let mut n: u64 = 0;
+        let dry_note = |run: &Run, what: &str| {
+            if run.dry {
+                run.push(Step::new(p, "repeat", json!({"dry_run": format!("{what}; a dry run shows one pass")})));
+            }
+        };
+        let too_many = || Err(end(Outcome::Error, format!("repeat stopped after {} passes", crate::model::MAX_REPEAT)));
+        match repeat {
+            Repeat::Count(c) => {
+                dry_note(run, &format!("repeats {c} times"));
+                let c2 = if run.dry { (*c).min(1) } else { *c };
+                while n < c2 {
+                    n += 1;
+                    Self::set_repeat(run, n, Some(n == *c), None);
+                    self.exec(sequence, seq.clone(), run).await?;
+                    tokio::task::yield_now().await;
+                }
+            }
+            Repeat::While(cs) => {
+                dry_note(run, "repeats while its conditions hold");
+                loop {
+                    Self::set_repeat(run, n + 1, None, None);
+                    if !self.conds(cs, &format!("{p}/repeat/while"), run) {
+                        break;
+                    }
+                    n += 1;
+                    if n > crate::model::MAX_REPEAT {
+                        return too_many();
+                    }
+                    self.exec(sequence, seq.clone(), run).await?;
+                    if run.dry {
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+            }
+            Repeat::Until(cs) => {
+                dry_note(run, "repeats until its conditions hold");
+                loop {
+                    n += 1;
+                    if n > crate::model::MAX_REPEAT {
+                        return too_many();
+                    }
+                    Self::set_repeat(run, n, None, None);
+                    self.exec(sequence, seq.clone(), run).await?;
+                    if self.conds(cs, &format!("{p}/repeat/until"), run) || run.dry {
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+            }
+            Repeat::ForEach(src) => {
+                let items = match self.renderer(run).render_value(src) {
+                    Ok(Value::Array(items)) => items,
+                    Ok(other) => {
+                        return fail(
+                            run,
+                            a,
+                            Step::new(p, "repeat", json!({"for_each": src})),
+                            format!("for_each must give a list, got {other}"),
+                        );
+                    }
+                    Err(e) => {
+                        return fail(
+                            run,
+                            a,
+                            Step::new(p, "repeat", json!({"for_each": src})),
+                            format!("for_each: {e}"),
+                        );
+                    }
+                };
+                if items.len() as u64 > crate::model::MAX_REPEAT {
+                    return too_many();
+                }
+                dry_note(run, &format!("repeats for each of {} items", items.len()));
+                let take = if run.dry { items.len().min(1) } else { items.len() };
+                for (i, item) in items.iter().take(take).enumerate() {
+                    n += 1;
+                    Self::set_repeat(run, n, Some(i + 1 == items.len()), Some(item));
+                    self.exec(sequence, seq.clone(), run).await?;
+                    tokio::task::yield_now().await;
+                }
+            }
+        }
+        run.push(Step::new(p, "repeat", json!({"passes": n})));
+        Ok(())
+    }
+}
+
+/// A calendar's attributes as they were, then as they are (see [`Inner::calendars`]).
+pub(crate) type Calendars<'a> = &'a dyn Fn(&str) -> Vec<Map<String, Value>>;
+
+/// A calendar attribute time: RFC 3339, or local `YYYY-MM-DD HH:MM:SS` (what HA shows), or a
+/// date (all-day events, from local midnight).
+fn calendar_time(v: Option<&Value>, tz: &Tz) -> Option<DateTime<Utc>> {
+    let s = v?.as_str()?.trim();
+    if let Ok(t) = DateTime::parse_from_rfc3339(s) {
+        return Some(t.with_timezone(&Utc));
+    }
+    let naive = chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S"))
+        .ok()
+        .or_else(|| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)))?;
+    tz.from_local_datetime(&naive).earliest().map(|x| x.with_timezone(&Utc))
+}
+
+/// `trigger.calendar_event`: the event's summary, times and details.
+fn calendar_event(a: &Map<String, Value>) -> Value {
+    json!({
+        "summary": a.get("message"),
+        "start": a.get("start_time"),
+        "end": a.get("end_time"),
+        "all_day": a.get("all_day").and_then(Value::as_bool).unwrap_or(false),
+        "description": a.get("description"),
+        "location": a.get("location"),
+    })
+}
+
+/// Did a clock trigger (time, time_pattern, sun, calendar) go off between `last` (exclusive)
+/// and `now` (inclusive)? Returns what happened, and extra `trigger` variables.
+pub(crate) fn clock_hit(
+    kind: &TriggerKind,
+    last: DateTime<Utc>,
+    now: DateTime<Utc>,
+    tz: &Tz,
+    lat: f64,
+    lon: f64,
+    cal: Calendars<'_>,
+) -> Option<(String, Map<String, Value>)> {
+    let today = now.with_timezone(tz).date_naive();
+    let days: Vec<NaiveDate> = [today.pred_opt(), Some(today), today.succ_opt()].into_iter().flatten().collect();
+    let crossed = |t: DateTime<Utc>| t > last && t <= now;
+    if let TriggerKind::Calendar { entity_id, event, offset } = kind {
+        let key = if *event == CalendarEdge::Start { "start_time" } else { "end_time" };
+        return cal(entity_id).into_iter().find_map(|a| {
+            let at = calendar_time(a.get(key), tz)? + Cd::seconds(*offset);
+            if !crossed(at) {
+                return None;
+            }
+            let summary = a.get("message").and_then(Value::as_str).unwrap_or("an event").to_owned();
+            let off = if *offset != 0 { format!(" ({offset:+}s)") } else { String::new() };
+            let mut vars = Map::new();
+            vars.insert("event".into(), json!(event.as_str()));
+            vars.insert("offset".into(), json!(offset));
+            vars.insert("entity_id".into(), json!(entity_id));
+            vars.insert("calendar_event".into(), calendar_event(&a));
+            Some((format!("{summary} on {entity_id} {}s{off}", event.as_str()), vars))
+        });
+    }
+    let hit = match kind {
+        TriggerKind::Time { at } => at
+            .iter()
+            .find(|a| days.iter().any(|d| local_at(tz, *d, **a).is_some_and(crossed)))
+            .map(|a| format!("it is {}", a.format("%H:%M:%S"))),
+        TriggerKind::TimePattern { hours, minutes, seconds } => {
+            let from = (last.timestamp() + 1).max(now.timestamp() - 3600);
+            (from..=now.timestamp())
+                .filter_map(|s| Utc.timestamp_opt(s, 0).single())
+                .map(|s| s.with_timezone(tz))
+                .find(|l| hours.matches(l.hour()) && minutes.matches(l.minute()) && seconds.matches(l.second()))
+                .map(|l| format!("time pattern matched at {}", l.format("%H:%M:%S")))
+        }
+        TriggerKind::Sun { event, offset } => days
+            .iter()
+            .filter_map(|d| sun::event_on(*d, lat, lon, *event))
+            .map(|x| x + Cd::seconds(*offset))
+            .find(|x| crossed(*x))
+            .map(|x| {
+                format!(
+                    "{}{} at {}",
+                    event.as_str(),
+                    if *offset != 0 { format!(" {offset:+}s") } else { String::new() },
+                    x.with_timezone(tz).format("%H:%M:%S")
+                )
+            }),
+        _ => None,
+    };
+    hit.map(|d| (d, Map::new()))
+}
+
+fn finish(t: &Arc<Mutex<Trace>>, r: Flow) {
+    let mut t = t.lock();
+    match r {
+        Ok(()) => t.finish(Outcome::Finished, None),
+        Err(End::Stopped(o, m)) => t.finish(o, m),
+    }
+}

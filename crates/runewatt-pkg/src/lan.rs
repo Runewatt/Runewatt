@@ -1,0 +1,391 @@
+//! `runewatt:lan@0.1.0` capability grammar.
+//!
+//! The `runewatt:lan` extension (wit/lan/v0.1.0) gives plugins host-mediated access
+//! to devices on the local network. Every call is checked against one of these
+//! grants, then against the host's LAN safety rules (`runewatt-lan`):
+//!
+//! | capability                    | grants |
+//! |-------------------------------|--------|
+//! | `lan:http:<target>`           | `http-local.fetch` to `<target>` (plain http:// or https:// with custom trust) |
+//! | `lan:tcp:<target>:<port>`     | `tcp.connection.connect` to `<target>:<port>` |
+//! | `lan:discover:mdns:<type>`    | `discovery.browse-mdns` for one service type (`_hue._tcp.local.`) |
+//! | `lan:discover:ssdp:<st>`      | `discovery.search-ssdp` for one search target |
+//! | `lan:wol:{config.<key>}`      | `wake.send-magic-packet` to the MAC in that config field |
+//! | `lan:listen:<name>`           | a host-owned listening socket (stable port per plugin and name) |
+//! | `lan:advertise:mdns:<type>`   | announce this plugin's own listeners under one service type |
+//!
+//! `<target>` is `{config.<key>}` (the host or list of hosts the user typed into
+//! that config field), `{discovered}` (addresses this plugin's own discovery calls
+//! returned) or a CIDR (`192.168.1.0/24`). `<port>` is a number, `{config.<key>}`
+//! or `{discovered}`: only the port a discovery answer advertised for that same
+//! address, so it requires a `{discovered}` target.
+
+use serde_json::Value;
+use std::fmt;
+use std::net::IpAddr;
+
+/// The extension id a manifest lists in `extensions` to use these capabilities.
+pub const EXTENSION: &str = "runewatt:lan@0.1.0";
+/// WIT package name, as it appears in component import names (`runewatt:lan/tcp@0.1.0`).
+pub const WIT_PACKAGE: &str = "runewatt:lan";
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum LanCapability {
+    Http(LanTarget),
+    Tcp(LanTarget, LanPort),
+    DiscoverMdns(String),
+    DiscoverSsdp(String),
+    /// Always a `LanTarget::Config`: the MAC the user typed.
+    Wol(LanTarget),
+    Listen(String),
+    AdvertiseMdns(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum LanTarget {
+    Config(String),
+    Discovered,
+    Cidr(IpAddr, u8),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum LanPort {
+    Fixed(u16),
+    Config(String),
+    Discovered,
+}
+
+fn config_key(s: &str) -> Option<&str> {
+    let k = s.strip_prefix("{config.")?.strip_suffix('}')?;
+    (!k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then_some(k)
+}
+
+/// mDNS service types: `_name._tcp.local.` / `_name._udp.local.`.
+pub fn valid_service_type(t: &str) -> bool {
+    let Some(rest) = t.strip_prefix('_') else { return false };
+    let Some(name) = rest.strip_suffix("._tcp.local.").or_else(|| rest.strip_suffix("._udp.local.")) else {
+        return false;
+    };
+    (1..=15).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Listener names: short, lowercase.
+pub fn valid_listener_name(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 32
+        && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+fn valid_ssdp_target(st: &str) -> bool {
+    !st.is_empty() && st.len() <= 255 && st.bytes().all(|b| b.is_ascii_graphic())
+}
+
+impl LanTarget {
+    fn parse(s: &str) -> Result<Self, String> {
+        if let Some(k) = config_key(s) {
+            return Ok(LanTarget::Config(k.into()));
+        }
+        if s == "{discovered}" {
+            return Ok(LanTarget::Discovered);
+        }
+        let (ip, bits) = s
+            .split_once('/')
+            .ok_or_else(|| format!("LAN target {s:?} must be {{config.<key>}}, {{discovered}} or a CIDR"))?;
+        let ip: IpAddr = ip.parse().map_err(|_| format!("bad CIDR address in {s:?}"))?;
+        let bits: u8 = bits.parse().map_err(|_| format!("bad CIDR prefix in {s:?}"))?;
+        let max = if ip.is_ipv4() { 32 } else { 128 };
+        if bits > max {
+            return Err(format!("CIDR prefix /{bits} too long in {s:?}"));
+        }
+        Ok(LanTarget::Cidr(ip, bits))
+    }
+
+    /// Does `host` (as the plugin passed it, or the IP it resolved to) match this target?
+    /// `config` is the plugin's config object; `discovered` the hosts and addresses its
+    /// discovery calls returned.
+    pub fn matches(&self, host: &str, config: &Value, discovered: &[String]) -> bool {
+        match self {
+            // A config field may hold one host or a list of hosts (a `:port` suffix is ignored).
+            LanTarget::Config(k) => match config.get(k) {
+                Some(Value::String(v)) => strip_port(v).eq_ignore_ascii_case(host),
+                Some(Value::Array(a)) => {
+                    a.iter().filter_map(Value::as_str).any(|v| strip_port(v).eq_ignore_ascii_case(host))
+                }
+                _ => false,
+            },
+            LanTarget::Discovered => discovered.iter().any(|d| d.eq_ignore_ascii_case(host)),
+            LanTarget::Cidr(net, bits) => host.parse::<IpAddr>().is_ok_and(|ip| in_cidr(ip, *net, *bits)),
+        }
+    }
+
+    /// CIDRs wider than a /24 (IPv4) or /64 (IPv6) let a plugin sweep a large network.
+    fn is_wide(&self) -> bool {
+        match self {
+            LanTarget::Cidr(IpAddr::V4(_), b) => *b < 24,
+            LanTarget::Cidr(IpAddr::V6(_), b) => *b < 64,
+            _ => false,
+        }
+    }
+}
+
+impl LanPort {
+    fn parse(s: &str) -> Result<Self, String> {
+        if let Some(k) = config_key(s) {
+            return Ok(LanPort::Config(k.into()));
+        }
+        if s == "{discovered}" {
+            return Ok(LanPort::Discovered);
+        }
+        match s.parse::<u16>() {
+            Ok(p) if p != 0 => Ok(LanPort::Fixed(p)),
+            _ => Err(format!("bad port {s:?}")),
+        }
+    }
+
+    /// `discovered_ports`: (host or address, port) pairs this plugin's discovery returned.
+    pub fn matches(&self, port: u16, host: &str, config: &Value, discovered_ports: &[(String, u16)]) -> bool {
+        match self {
+            LanPort::Fixed(p) => *p == port,
+            LanPort::Config(k) => config.get(k).and_then(Value::as_u64) == Some(port as u64),
+            LanPort::Discovered => discovered_ports.iter().any(|(h, p)| *p == port && h.eq_ignore_ascii_case(host)),
+        }
+    }
+}
+
+impl LanCapability {
+    /// Parse the part after `lan:`.
+    pub fn parse(rest: &str) -> Result<Self, String> {
+        let (kind, arg) = rest.split_once(':').ok_or_else(|| format!("malformed capability \"lan:{rest}\""))?;
+        Ok(match kind {
+            "http" => LanCapability::Http(LanTarget::parse(arg)?),
+            "tcp" => {
+                let (t, p) = arg.rsplit_once(':').ok_or("lan:tcp needs <target>:<port>")?;
+                let (t, p) = (LanTarget::parse(t)?, LanPort::parse(p)?);
+                if p == LanPort::Discovered && t != LanTarget::Discovered {
+                    return Err("a {discovered} port needs a {discovered} target".into());
+                }
+                LanCapability::Tcp(t, p)
+            }
+            "discover" => match arg.split_once(':') {
+                Some(("mdns", t)) if valid_service_type(t) => LanCapability::DiscoverMdns(t.into()),
+                Some(("ssdp", st)) if valid_ssdp_target(st) => LanCapability::DiscoverSsdp(st.into()),
+                _ => {
+                    return Err(format!(
+                        "bad discovery capability \"lan:{rest}\" (lan:discover:mdns:_name._tcp.local. or lan:discover:ssdp:<st>)"
+                    ));
+                }
+            },
+            "wol" => match LanTarget::parse(arg)? {
+                t @ LanTarget::Config(_) => LanCapability::Wol(t),
+                _ => return Err("lan:wol only accepts {config.<key>} (a MAC the user typed)".into()),
+            },
+            "listen" if valid_listener_name(arg) => LanCapability::Listen(arg.into()),
+            "listen" => return Err("lan:listen needs a short lowercase name".into()),
+            "advertise" => match arg.strip_prefix("mdns:") {
+                Some(t) if valid_service_type(t) => LanCapability::AdvertiseMdns(t.into()),
+                _ => return Err(format!("bad capability \"lan:{rest}\" (lan:advertise:mdns:_name._tcp.local.)")),
+            },
+            _ => return Err(format!("unknown capability \"lan:{rest}\"")),
+        })
+    }
+
+    /// The capability kind without its argument, e.g. `lan:tcp`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            LanCapability::Http(_) => "lan:http",
+            LanCapability::Tcp(..) => "lan:tcp",
+            LanCapability::DiscoverMdns(_) => "lan:discover:mdns",
+            LanCapability::DiscoverSsdp(_) => "lan:discover:ssdp",
+            LanCapability::Wol(_) => "lan:wol",
+            LanCapability::Listen(_) => "lan:listen",
+            LanCapability::AdvertiseMdns(_) => "lan:advertise:mdns",
+        }
+    }
+
+    /// The argument after the kind, e.g. `{config.host}:20554`.
+    pub fn scope(&self) -> String {
+        let s = self.to_string();
+        s[self.kind().len() + 1..].to_string()
+    }
+
+    pub fn describe(&self) -> String {
+        match self {
+            LanCapability::Http(t) => format!("Make HTTP(S) requests to {} on your local network", t.describe()),
+            LanCapability::Tcp(t, p) => format!("Open network connections to {} on {}", t.describe(), p.describe()),
+            LanCapability::DiscoverMdns(t) => format!("Find `{t}` devices on your local network"),
+            LanCapability::DiscoverSsdp(st) => format!("Find `{st}` devices on your local network"),
+            LanCapability::Wol(t) => format!("Wake the device whose MAC address is {}", t.describe()),
+            LanCapability::Listen(n) => format!("Accept connections from devices on your local network (`{n}`)"),
+            LanCapability::AdvertiseMdns(t) => format!("Announce itself on your local network as `{t}`"),
+        }
+    }
+
+    pub fn risk(&self) -> crate::capability::Risk {
+        use crate::capability::Risk;
+        match self {
+            LanCapability::Http(t) | LanCapability::Tcp(t, _) if t.is_wide() => Risk::High,
+            LanCapability::Http(_) | LanCapability::Tcp(..) => Risk::Review,
+            LanCapability::Listen(_) | LanCapability::AdvertiseMdns(_) => Risk::Review,
+            LanCapability::DiscoverMdns(_) | LanCapability::DiscoverSsdp(_) | LanCapability::Wol(_) => Risk::Low,
+        }
+    }
+}
+
+impl LanTarget {
+    fn describe(&self) -> String {
+        match self {
+            LanTarget::Config(k) => format!("the address you enter in `{k}`"),
+            LanTarget::Discovered => "devices it discovers".into(),
+            LanTarget::Cidr(ip, b) => format!("any device in {ip}/{b}"),
+        }
+    }
+}
+
+impl LanPort {
+    fn describe(&self) -> String {
+        match self {
+            LanPort::Fixed(p) => format!("port {p}"),
+            LanPort::Config(k) => format!("the port you enter in `{k}`"),
+            LanPort::Discovered => "the port the device advertises".into(),
+        }
+    }
+}
+
+impl fmt::Display for LanTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LanTarget::Config(k) => write!(f, "{{config.{k}}}"),
+            LanTarget::Discovered => write!(f, "{{discovered}}"),
+            LanTarget::Cidr(ip, b) => write!(f, "{ip}/{b}"),
+        }
+    }
+}
+
+impl fmt::Display for LanPort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LanPort::Fixed(p) => write!(f, "{p}"),
+            LanPort::Config(k) => write!(f, "{{config.{k}}}"),
+            LanPort::Discovered => write!(f, "{{discovered}}"),
+        }
+    }
+}
+
+impl fmt::Display for LanCapability {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LanCapability::Http(t) => write!(f, "lan:http:{t}"),
+            LanCapability::Tcp(t, p) => write!(f, "lan:tcp:{t}:{p}"),
+            LanCapability::DiscoverMdns(t) => write!(f, "lan:discover:mdns:{t}"),
+            LanCapability::DiscoverSsdp(st) => write!(f, "lan:discover:ssdp:{st}"),
+            LanCapability::Wol(t) => write!(f, "lan:wol:{t}"),
+            LanCapability::Listen(n) => write!(f, "lan:listen:{n}"),
+            LanCapability::AdvertiseMdns(t) => write!(f, "lan:advertise:mdns:{t}"),
+        }
+    }
+}
+
+/// `"192.168.1.5:8080"` -> `"192.168.1.5"` (IPv6 literals are left alone).
+pub fn strip_port(v: &str) -> &str {
+    match v.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') && !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => h,
+        _ => v,
+    }
+}
+
+pub fn in_cidr(ip: IpAddr, net: IpAddr, bits: u8) -> bool {
+    match (ip, net) {
+        (IpAddr::V4(a), IpAddr::V4(b)) => {
+            let m = if bits == 0 { 0 } else { u32::MAX << (32 - bits as u32) };
+            u32::from(a) & m == u32::from(b) & m
+        }
+        (IpAddr::V6(a), IpAddr::V6(b)) => {
+            let m = if bits == 0 { 0 } else { u128::MAX << (128 - bits as u32) };
+            u128::from(a) & m == u128::from(b) & m
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn p(s: &str) -> Result<LanCapability, String> {
+        LanCapability::parse(s.strip_prefix("lan:").unwrap())
+    }
+
+    #[test]
+    fn grammar_roundtrip() {
+        for s in [
+            "lan:http:{config.host}",
+            "lan:http:{discovered}",
+            "lan:http:192.168.1.0/24",
+            "lan:tcp:{config.host}:20554",
+            "lan:tcp:{config.host}:{config.port}",
+            "lan:tcp:{discovered}:{discovered}",
+            "lan:discover:mdns:_hue._tcp.local.",
+            "lan:discover:ssdp:urn:schemas-upnp-org:device:ZonePlayer:1",
+            "lan:wol:{config.mac}",
+            "lan:listen:hap",
+            "lan:advertise:mdns:_hap._tcp.local.",
+        ] {
+            assert_eq!(p(s).unwrap().to_string(), s);
+        }
+        assert_eq!(
+            p("lan:tcp:{config.host}:20554").unwrap(),
+            LanCapability::Tcp(LanTarget::Config("host".into()), LanPort::Fixed(20554))
+        );
+        assert_eq!(p("lan:tcp:{config.host}:20554").unwrap().scope(), "{config.host}:20554");
+    }
+
+    #[test]
+    fn grammar_rejects() {
+        for s in [
+            "lan:tcp:{config.host}:{discovered}",
+            "lan:tcp:{config.host}:notaport",
+            "lan:tcp:{config.host}:0",
+            "lan:tcp:{config.host}",
+            "lan:http:example.com",
+            "lan:http:10.0.0.0/33",
+            "lan:http:{config.}",
+            "lan:listen:Bad Name",
+            "lan:advertise:mdns:hap",
+            "lan:advertise:_hap._tcp.local.",
+            "lan:discover:mdns:hue",
+            "lan:discover:ssdp:",
+            "lan:wol:{discovered}",
+            "lan:wol:192.168.1.0/24",
+            "lan:udp:{config.host}:1",
+        ] {
+            assert!(p(s).is_err(), "{s} should be rejected");
+        }
+    }
+
+    #[test]
+    fn matching() {
+        let cfg = json!({"host": "192.168.1.5:8080", "hosts": ["10.0.0.2", "tv.local"], "port": 1883});
+        assert!(LanTarget::Config("host".into()).matches("192.168.1.5", &cfg, &[]));
+        assert!(LanTarget::Config("hosts".into()).matches("TV.local", &cfg, &[]));
+        assert!(!LanTarget::Config("hosts".into()).matches("10.0.0.3", &cfg, &[]));
+        assert!(!LanTarget::Config("missing".into()).matches("10.0.0.2", &cfg, &[]));
+        assert!(LanTarget::Discovered.matches("10.0.0.9", &cfg, &["10.0.0.9".into()]));
+        let cidr = LanTarget::parse("192.168.1.0/24").unwrap();
+        assert!(cidr.matches("192.168.1.200", &cfg, &[]));
+        assert!(!cidr.matches("192.168.2.1", &cfg, &[]));
+        assert!(!cidr.matches("printer.local", &cfg, &[]));
+        assert!(LanPort::Config("port".into()).matches(1883, "x", &cfg, &[]));
+        assert!(LanPort::Discovered.matches(51826, "10.0.0.9", &cfg, &[("10.0.0.9".into(), 51826)]));
+        assert!(!LanPort::Discovered.matches(22, "10.0.0.9", &cfg, &[("10.0.0.9".into(), 51826)]));
+    }
+
+    #[test]
+    fn risk() {
+        use crate::capability::Risk;
+        assert_eq!(p("lan:http:10.0.0.0/8").unwrap().risk(), Risk::High);
+        assert_eq!(p("lan:http:192.168.1.0/24").unwrap().risk(), Risk::Review);
+        assert_eq!(p("lan:tcp:{config.host}:20554").unwrap().risk(), Risk::Review);
+        assert_eq!(p("lan:discover:mdns:_hue._tcp.local.").unwrap().risk(), Risk::Low);
+    }
+}

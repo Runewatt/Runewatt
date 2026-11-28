@@ -1,0 +1,19 @@
+- [restart] partial edits (N1 schema subset, H1a memcost+compact recorder, H1b device caps/debounce/area caps/orphan prune, N3 hashed prefix) compile
+- N1 done: flat schema subset (runewatt-pkg config_schema.rs) at pack/install/load + async validate; tests n1_recursive_config_schema_is_refused_without_allocating (0.7ms, +2MiB), n1_one_bad_plugin_at_boot_does_not_stop_the_server
+- H1a done: memcost estimate + node cap + global budget + compact recorder; test h1a_json_amplification_is_bounded_in_real_memory (+15 MiB/20s vs +892 MiB/15s before)
+- H1b done: id cap 16, device cap 64/plugin, area caps, orphan prune, debounced saves; test h1b_device_registry_growth_is_bounded (+0 MiB, 1 KiB file)
+- N3 done: hashed sensitive prefix; test n3_plugin_id_cannot_claim_a_canonical_lock_id
+- plugins/gate-fixture added (reviewer evil2 port); tests/gate_regressions.rs (isolated child-process RSS)
+- N2 done: event_fire 16 KiB cap + memcost + per-plugin bucket 10/s burst 50; WS outbox byte bound 16 MiB; tests n2_event_flood_with_slow_subscribers_is_bounded (+4 MiB vs 1353-1506 MiB), n2_ws_outbox_is_bounded_in_bytes
+- L-9 done: log bucket 20/s + control-char escaping; test log_tests::plugin_logs_cannot_forge_lines
+- N4 done: rwp install --accept-changes gate on file+index paths, approvals from real manifest; test cli::install_refuses_widening_upgrade_without_accept_changes
+- L-1 done: integration domains + entity platforms reserved at pack/install (manifest.rs). L-8 done: scope_is_broad (>=2 literal labels, >=3 under io.github etc.); test sign::tests::broad_scopes_are_flagged
+- L-2 done: latency EWMA, degraded owners get deadline/4, slow answers don't reset timeouts; test l2_slow_owner_stops_holding_house_wide_calls (1.9s -> 0.5s -> restart). L-3 done earlier (device area cleared); test l3_sensitive_entity_does_not_inherit_a_room. L-1 test l1_integration_domains_are_reserved
+- L-4 done: HostBridge::call_started/call_finished from the actor; deliver no longer writes call_ctx (review_regressions + plugins_e2e green)
+- L-5 done: installer remembers revocations (revocations.json) and refuses them on every path; refresh_catalog takes ops; test install::tests::downgrade_and_revocation (extended)
+- L-6 done: runewatt/plugins/install takes expected_sha256 (UI sends the sheet's digest), refuses package_changed; test l6_install_is_bound_to_the_reviewed_package
+- L-7 done: strict is_public moved to runewatt-pkg (shared), PublicOnly resolver in NetFetcher (connect-time), server catalog ignores env proxy unless --plugin-catalog-use-proxy; tests net::tests::strict_public_addresses, names_resolving_to_loopback_are_refused_at_connect
+- L-10 done (partial): check_identity fails closed without source repo claim; equal generated_at w/ different content refused; consent diff compares v0.1 zero limits against defaults; inspect requires manifest id/version == entry. Deferred: re-evaluating stored 'Verified build' on catalog refresh/delisting.
+- L-10 (rest): stored Verified provenance withdrawn when the loaded network catalog no longer lists the release with the same pin (no dedicated test: needs a pinned Sigstore install fixture)
+- PoC rerun recorded in fix-scratch/poc-rerun.txt (all attacks fail)
+- DONE: docs/reviews/v0.2-review.md "Fixed after gate"; README/plugins.md/distribution.md/core.md updated; 113 Rust tests, clippy clean, web 28 tests + build, scripts/e2e.sh OK; disk cleaned

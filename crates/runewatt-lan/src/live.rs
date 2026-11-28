@@ -1,0 +1,681 @@
+//! Real network access: TCP (optionally TLS via rustls), a minimal HTTP/1.1
+//! client, mDNS browse/announce, SSDP search and Wake-on-LAN.
+//!
+//! Every connection goes to the address the session already checked (no
+//! second DNS lookup, so no rebinding). TLS trust is always enforced: public
+//! roots or a custom CA validate the chain (and the name, unless the plugin
+//! turned hostname checks off); `cert-sha256` and trust-on-first-use compare
+//! the leaf fingerprint inside the handshake, before any request byte is
+//! written. LAN requests never use a proxy.
+
+use crate::net::{
+    Accepted, Acceptor, Identity, Network, PeerFingerprint, PinCheck, Stream, sha256_hex, url_host, url_port,
+};
+use crate::types::{HttpRequest, HttpResponse, LanError, MdnsService, SsdpResponse, TlsOptions, Trust};
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Largest response body http-local / http.fetch will return.
+pub const MAX_BODY: usize = 8 << 20;
+const MAX_HEADER_BYTES: usize = 64 * 1024;
+const DEFAULT_HTTP_TIMEOUT: Duration = Duration::from_secs(20);
+
+#[derive(Default)]
+pub struct LiveNet {
+    /// Override for the address announced over mDNS.
+    pub advertise_ip: Option<IpAddr>,
+}
+
+impl LiveNet {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fn unavailable(e: impl std::fmt::Display) -> LanError {
+    LanError::Unavailable(e.to_string())
+}
+
+impl Network for LiveNet {
+    fn resolve(&mut self, host: &str) -> Result<Vec<IpAddr>, LanError> {
+        use std::net::ToSocketAddrs;
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            return Ok(vec![ip]);
+        }
+        let addrs =
+            (host, 0).to_socket_addrs().map_err(|e| LanError::Unavailable(format!("cannot resolve {host}: {e}")))?;
+        Ok(addrs.map(|a| a.ip()).collect())
+    }
+
+    fn fetch(
+        &mut self,
+        req: &HttpRequest,
+        lan: Option<&TlsOptions>,
+        ip: Option<IpAddr>,
+        pin: &PinCheck,
+    ) -> Result<(HttpResponse, PeerFingerprint), LanError> {
+        let (scheme, host) = url_host(&req.url).ok_or_else(|| LanError::Invalid(format!("bad url {}", req.url)))?;
+        if scheme != "http" && scheme != "https" {
+            return Err(LanError::Invalid(format!("unsupported scheme {scheme}")));
+        }
+        let port = url_port(&req.url);
+        let timeout =
+            req.timeout_ms.map(|t| Duration::from_millis(t.clamp(100, 60_000) as u64)).unwrap_or(DEFAULT_HTTP_TIMEOUT);
+        let ip = match ip {
+            Some(ip) => ip,
+            None => {
+                *self.resolve(&host)?.first().ok_or_else(|| LanError::Unavailable(format!("{host} did not resolve")))?
+            }
+        };
+        let sock = TcpStream::connect_timeout(&SocketAddr::new(ip, port), timeout).map_err(unavailable)?;
+        sock.set_nodelay(true).ok();
+        sock.set_read_timeout(Some(timeout)).ok();
+        sock.set_write_timeout(Some(timeout)).ok();
+        let bytes = encode_request(req, &host, port, scheme == "https")?;
+        if scheme == "https" {
+            // Internet requests: WebPKI roots and hostname verification, always.
+            let public = TlsOptions {
+                trust: Trust::PublicRoots,
+                server_name: None,
+                verify_hostname: true,
+                client_identity: None,
+            };
+            let opts = lan.unwrap_or(&public);
+            let (mut tls, fp) = live_tls::connect(sock, &host, opts, None, pin, timeout)?;
+            let resp = exchange(&mut tls.0, &bytes, &req.method)?;
+            Ok((resp, fp))
+        } else {
+            let mut sock = sock;
+            Ok((exchange(&mut sock, &bytes, &req.method)?, None))
+        }
+    }
+
+    fn tcp_connect(
+        &mut self,
+        host: &str,
+        ip: IpAddr,
+        port: u16,
+        tls: Option<&TlsOptions>,
+        identity: Option<&Identity>,
+        pin: &PinCheck,
+        timeout: Duration,
+    ) -> Result<(Box<dyn Stream>, PeerFingerprint), LanError> {
+        let sock = TcpStream::connect_timeout(&SocketAddr::new(ip, port), timeout).map_err(unavailable)?;
+        sock.set_nodelay(true).ok();
+        let Some(tls) = tls else {
+            return Ok((Box::new(LiveStream(sock)), None));
+        };
+        let (stream, fp) = live_tls::connect(sock, host, tls, identity, pin, timeout)?;
+        Ok((Box::new(stream), fp))
+    }
+
+    fn browse_mdns(&mut self, service_type: &str, timeout: Duration) -> Vec<MdnsService> {
+        live_mdns::browse(service_type, timeout)
+    }
+
+    fn search_ssdp(&mut self, st: &str, timeout: Duration) -> Vec<SsdpResponse> {
+        ssdp_search(st, timeout).unwrap_or_default()
+    }
+
+    fn listen(&mut self, port: u16) -> Result<Box<dyn Acceptor>, LanError> {
+        let l = std::net::TcpListener::bind(("0.0.0.0", port))
+            .map_err(|e| LanError::Unavailable(format!("bind {port}: {e}")))?;
+        l.set_nonblocking(true).map_err(unavailable)?;
+        Ok(Box::new(LiveAcceptor(l, None)))
+    }
+
+    fn advertise(&mut self, record: &MdnsService) -> Result<(), LanError> {
+        live_mdns::publish(record)
+    }
+
+    fn withdraw(&mut self, service_type: &str, instance: &str) {
+        live_mdns::withdraw(service_type, instance);
+    }
+
+    fn local_ip(&self) -> Option<IpAddr> {
+        self.advertise_ip.or_else(crate::sysnet::primary_ip)
+    }
+
+    fn send_wol(&mut self, mac: [u8; 6]) -> Result<(), LanError> {
+        let mut pkt = vec![0xffu8; 6];
+        for _ in 0..16 {
+            pkt.extend_from_slice(&mac);
+        }
+        let s = std::net::UdpSocket::bind("0.0.0.0:0").map_err(unavailable)?;
+        s.set_broadcast(true).map_err(unavailable)?;
+        s.send_to(&pkt, "255.255.255.255:9").map_err(unavailable)?;
+        Ok(())
+    }
+}
+
+// ------------------------------------------------------------ http/1.1 ----
+
+/// Headers the client controls; a plugin's copies are dropped.
+const MANAGED: [&str; 5] = ["host", "content-length", "connection", "transfer-encoding", "te"];
+
+fn encode_request(req: &HttpRequest, host: &str, port: u16, https: bool) -> Result<Vec<u8>, LanError> {
+    let method = req.method.to_ascii_uppercase();
+    if method.is_empty() || !method.bytes().all(|b| b.is_ascii_uppercase()) {
+        return Err(LanError::Invalid(format!("bad method {}", req.method)));
+    }
+    let after = req.url.split_once("://").map(|x| x.1).unwrap_or("");
+    let path = after.find(['/', '?']).map(|i| &after[i..]).unwrap_or("/");
+    let path = path.split('#').next().unwrap_or("/");
+    let path = if path.starts_with('?') { format!("/{path}") } else { path.to_string() };
+    let default_port = if https { 443 } else { 80 };
+    let host_h = match (host.contains(':'), port == default_port) {
+        (true, true) => format!("[{host}]"),
+        (true, false) => format!("[{host}]:{port}"),
+        (false, true) => host.to_string(),
+        (false, false) => format!("{host}:{port}"),
+    };
+    let ok = |s: &str| !s.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0);
+    if !ok(&path) {
+        return Err(LanError::Invalid("bad characters in url".into()));
+    }
+    let mut out = format!("{method} {path} HTTP/1.1\r\nHost: {host_h}\r\n");
+    for (k, v) in &req.headers {
+        if !ok(k) || !ok(v) || k.is_empty() || k.contains(':') {
+            return Err(LanError::Invalid(format!("bad header {k:?}")));
+        }
+        if MANAGED.iter().any(|m| k.eq_ignore_ascii_case(m)) {
+            continue;
+        }
+        out.push_str(&format!("{k}: {v}\r\n"));
+    }
+    let body = req.body.as_deref().unwrap_or_default();
+    if !body.is_empty() || matches!(method.as_str(), "POST" | "PUT" | "PATCH") {
+        out.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    out.push_str("Connection: close\r\n\r\n");
+    let mut bytes = out.into_bytes();
+    bytes.extend_from_slice(body);
+    Ok(bytes)
+}
+
+/// Read until EOF, treating a TLS close without close_notify as EOF.
+fn read_some(s: &mut impl Read, buf: &mut [u8]) -> Result<usize, LanError> {
+    loop {
+        match s.read(buf) {
+            Ok(n) => return Ok(n),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(0),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                return Err(LanError::Unavailable("request timed out".into()));
+            }
+            Err(e) => return Err(unavailable(e)),
+        }
+    }
+}
+
+fn exchange(s: &mut (impl Read + Write), request: &[u8], method: &str) -> Result<HttpResponse, LanError> {
+    s.write_all(request).and_then(|()| s.flush()).map_err(unavailable)?;
+    let mut buf = Vec::with_capacity(8192);
+    let mut chunk = [0u8; 16 * 1024];
+    let head_end = loop {
+        if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break p + 4;
+        }
+        if buf.len() > MAX_HEADER_BYTES {
+            return Err(LanError::Unavailable("response headers too large".into()));
+        }
+        let n = read_some(s, &mut chunk)?;
+        if n == 0 {
+            return Err(LanError::Unavailable("connection closed before a response".into()));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    };
+    let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next().unwrap_or("");
+    let status: u16 = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| LanError::Unavailable(format!("bad HTTP status line {status_line:?}")))?;
+    let headers: Vec<(String, String)> = lines
+        .filter(|l| !l.is_empty())
+        .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())))
+        .collect();
+    let get = |k: &str| headers.iter().find(|(h, _)| h == k).map(|(_, v)| v.as_str());
+    let mut body = buf[head_end..].to_vec();
+    let no_body = method.eq_ignore_ascii_case("HEAD") || status == 204 || status == 304 || (100..200).contains(&status);
+    if no_body {
+        body.clear();
+    } else if get("transfer-encoding").is_some_and(|t| t.to_ascii_lowercase().contains("chunked")) {
+        loop {
+            if let Some(decoded) = dechunk(&body)? {
+                body = decoded;
+                break;
+            }
+            if body.len() > MAX_BODY + 64 * 1024 {
+                return Err(LanError::LimitExceeded(format!("response body exceeds {MAX_BODY} bytes")));
+            }
+            let n = read_some(s, &mut chunk)?;
+            if n == 0 {
+                return Err(LanError::Unavailable("connection closed mid-body".into()));
+            }
+            body.extend_from_slice(&chunk[..n]);
+        }
+    } else if let Some(len) = get("content-length").and_then(|l| l.parse::<usize>().ok()) {
+        if len > MAX_BODY {
+            return Err(LanError::LimitExceeded(format!("response body exceeds {MAX_BODY} bytes")));
+        }
+        while body.len() < len {
+            let n = read_some(s, &mut chunk)?;
+            if n == 0 {
+                return Err(LanError::Unavailable("connection closed mid-body".into()));
+            }
+            body.extend_from_slice(&chunk[..n]);
+        }
+        body.truncate(len);
+    } else {
+        loop {
+            let n = read_some(s, &mut chunk)?;
+            if n == 0 {
+                break;
+            }
+            body.extend_from_slice(&chunk[..n]);
+            if body.len() > MAX_BODY {
+                return Err(LanError::LimitExceeded(format!("response body exceeds {MAX_BODY} bytes")));
+            }
+        }
+    }
+    Ok(HttpResponse { status, headers, body })
+}
+
+/// Decode a complete chunked body; Ok(None) if more bytes are needed.
+fn dechunk(b: &[u8]) -> Result<Option<Vec<u8>>, LanError> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    loop {
+        let Some(nl) = b[i..].windows(2).position(|w| w == b"\r\n") else { return Ok(None) };
+        let line = String::from_utf8_lossy(&b[i..i + nl]);
+        let size_hex = line.split(';').next().unwrap_or("").trim();
+        let size = usize::from_str_radix(size_hex, 16).map_err(|_| LanError::Unavailable("bad chunk size".into()))?;
+        i += nl + 2;
+        if size == 0 {
+            return Ok(Some(out));
+        }
+        if out.len() + size > MAX_BODY {
+            return Err(LanError::LimitExceeded(format!("response body exceeds {MAX_BODY} bytes")));
+        }
+        if b.len() < i + size + 2 {
+            return Ok(None);
+        }
+        out.extend_from_slice(&b[i..i + size]);
+        i += size + 2;
+    }
+}
+
+// ----------------------------------------------------------- tcp/listen ----
+
+struct LiveStream(TcpStream);
+
+struct LiveAcceptor(std::net::TcpListener, Option<(TcpStream, IpAddr)>);
+
+impl Acceptor for LiveAcceptor {
+    fn pending(&mut self) -> bool {
+        if self.1.is_none()
+            && let Ok((sock, addr)) = self.0.accept()
+        {
+            self.1 = Some((sock, addr.ip()));
+        }
+        self.1.is_some()
+    }
+    fn accept(&mut self, timeout: Duration) -> Result<Option<Accepted>, LanError> {
+        if let Some((sock, ip)) = self.1.take() {
+            sock.set_nonblocking(false).ok();
+            sock.set_nodelay(true).ok();
+            return Ok(Some((Box::new(LiveStream(sock)), ip)));
+        }
+        let deadline = Instant::now() + timeout;
+        loop {
+            match self.0.accept() {
+                Ok((sock, addr)) => {
+                    sock.set_nonblocking(false).ok();
+                    sock.set_nodelay(true).ok();
+                    return Ok(Some((Box::new(LiveStream(sock)), addr.ip())));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return Ok(None);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => return Err(unavailable(e)),
+            }
+        }
+    }
+}
+
+fn read_with_timeout(r: &mut impl Read, max: usize) -> Result<Vec<u8>, LanError> {
+    let mut buf = vec![0; max.clamp(1, 64 * 1024)];
+    match r.read(&mut buf) {
+        Ok(0) => Err(LanError::Unavailable("connection closed by peer".into())),
+        Ok(n) => {
+            buf.truncate(n);
+            Ok(buf)
+        }
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Ok(vec![]),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+            Err(LanError::Unavailable("connection closed by peer".into()))
+        }
+        Err(e) => Err(unavailable(e)),
+    }
+}
+
+impl Stream for LiveStream {
+    fn write(&mut self, data: &[u8]) -> Result<(), LanError> {
+        self.0.write_all(data).map_err(unavailable)
+    }
+    fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, LanError> {
+        self.0.set_read_timeout(Some(timeout.max(Duration::from_millis(1)))).ok();
+        read_with_timeout(&mut self.0, max)
+    }
+    fn readable(&mut self) -> bool {
+        self.0.set_nonblocking(true).ok();
+        let r = self.0.peek(&mut [0u8; 1]);
+        self.0.set_nonblocking(false).ok();
+        !matches!(r, Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock)
+    }
+}
+
+// ------------------------------------------------------------------ tls ----
+
+mod live_tls {
+    use super::*;
+    use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+    use rustls::crypto::WebPkiSupportedAlgorithms;
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+    use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore, SignatureScheme, StreamOwned};
+
+    #[derive(Debug, Default)]
+    struct Seen {
+        fingerprint: Option<String>,
+        pin_error: Option<LanError>,
+    }
+
+    #[derive(Debug)]
+    struct Verifier {
+        trust: Trust,
+        verify_hostname: bool,
+        roots: RootCertStore,
+        algs: WebPkiSupportedAlgorithms,
+        pin: PinCheck,
+        seen: Arc<Mutex<Seen>>,
+    }
+
+    impl ServerCertVerifier for Verifier {
+        fn verify_server_cert(
+            &self,
+            ee: &CertificateDer<'_>,
+            inter: &[CertificateDer<'_>],
+            name: &ServerName<'_>,
+            _ocsp: &[u8],
+            now: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            let fp = sha256_hex(ee.as_ref());
+            self.seen.lock().unwrap().fingerprint = Some(fp.clone());
+            match self.trust {
+                Trust::PublicRoots | Trust::CaPem(_) => {
+                    let parsed = rustls::server::ParsedCertificate::try_from(ee)?;
+                    rustls::client::verify_server_cert_signed_by_trust_anchor(
+                        &parsed,
+                        &self.roots,
+                        inter,
+                        now,
+                        self.algs.all,
+                    )?;
+                    if self.verify_hostname {
+                        rustls::client::verify_server_name(&parsed, name)?;
+                    }
+                }
+                // Pinned modes: the leaf fingerprint is the trust decision.
+                // Checked here, inside the handshake, so nothing is sent to a
+                // device that fails it. TOFU without a pin yet accepts and the
+                // session records the fingerprint afterwards.
+                Trust::CertSha256(_) | Trust::TrustOnFirstUse => {
+                    if let Err(e) = self.pin.verify(&fp) {
+                        self.seen.lock().unwrap().pin_error = Some(e);
+                        return Err(rustls::Error::General("certificate pin mismatch".into()));
+                    }
+                }
+            }
+            Ok(ServerCertVerified::assertion())
+        }
+        fn verify_tls12_signature(
+            &self,
+            m: &[u8],
+            c: &CertificateDer<'_>,
+            d: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls12_signature(m, c, d, &self.algs)
+        }
+        fn verify_tls13_signature(
+            &self,
+            m: &[u8],
+            c: &CertificateDer<'_>,
+            d: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls13_signature(m, c, d, &self.algs)
+        }
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.algs.supported_schemes()
+        }
+    }
+
+    pub struct TlsStream(pub StreamOwned<ClientConnection, TcpStream>);
+
+    impl Stream for TlsStream {
+        fn write(&mut self, data: &[u8]) -> Result<(), LanError> {
+            self.0.write_all(data).and_then(|()| self.0.flush()).map_err(unavailable)
+        }
+        fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, LanError> {
+            self.0.sock.set_read_timeout(Some(timeout.max(Duration::from_millis(1)))).ok();
+            read_with_timeout(&mut self.0, max)
+        }
+    }
+
+    pub fn connect(
+        mut sock: TcpStream,
+        host: &str,
+        o: &TlsOptions,
+        id: Option<&Identity>,
+        pin: &PinCheck,
+        timeout: Duration,
+    ) -> Result<(TlsStream, PeerFingerprint), LanError> {
+        let err = |e: &dyn std::fmt::Display| LanError::Unavailable(format!("TLS: {e}"));
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let mut roots = RootCertStore::empty();
+        match &o.trust {
+            Trust::PublicRoots => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
+            Trust::CaPem(pem) => {
+                for c in CertificateDer::pem_slice_iter(pem.as_bytes()) {
+                    roots.add(c.map_err(|e| err(&e))?).map_err(|e| err(&e))?;
+                }
+            }
+            _ => {}
+        }
+        let seen = Arc::new(Mutex::new(Seen::default()));
+        let v = Verifier {
+            trust: o.trust.clone(),
+            verify_hostname: o.verify_hostname,
+            roots,
+            algs: provider.signature_verification_algorithms,
+            pin: pin.clone(),
+            seen: seen.clone(),
+        };
+        let b = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|e| err(&e))?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(v));
+        let cfg = match id {
+            Some(i) => {
+                let certs: Vec<_> = CertificateDer::pem_slice_iter(i.cert_pem.as_bytes())
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| err(&e))?;
+                let key = PrivateKeyDer::from_pem_slice(i.key_pem.as_bytes()).map_err(|e| err(&e))?;
+                b.with_client_auth_cert(certs, key).map_err(|e| err(&e))?
+            }
+            None => b.with_no_client_auth(),
+        };
+        let sni = o.server_name.clone().unwrap_or_else(|| host.to_string());
+        let name = ServerName::try_from(sni).map_err(|e| err(&e))?;
+        let mut conn = ClientConnection::new(Arc::new(cfg), name).map_err(|e| err(&e))?;
+        sock.set_read_timeout(Some(timeout)).ok();
+        sock.set_write_timeout(Some(timeout)).ok();
+        while conn.is_handshaking() {
+            if let Err(e) = conn.complete_io(&mut sock) {
+                if let Some(pin_err) = seen.lock().unwrap().pin_error.take() {
+                    return Err(pin_err);
+                }
+                return Err(err(&e));
+            }
+        }
+        let fp = seen.lock().unwrap().fingerprint.clone();
+        Ok((TlsStream(StreamOwned::new(conn, sock)), fp))
+    }
+}
+
+// ----------------------------------------------------------------- mdns ----
+
+mod live_mdns {
+    use super::*;
+    use std::sync::OnceLock;
+
+    fn daemon() -> Option<&'static mdns_sd::ServiceDaemon> {
+        static D: OnceLock<Option<mdns_sd::ServiceDaemon>> = OnceLock::new();
+        D.get_or_init(|| mdns_sd::ServiceDaemon::new().ok()).as_ref()
+    }
+
+    pub fn browse(service_type: &str, timeout: Duration) -> Vec<MdnsService> {
+        let Some(d) = daemon() else { return vec![] };
+        let Ok(rx) = d.browse(service_type) else { return vec![] };
+        let deadline = Instant::now() + timeout;
+        let mut out: Vec<MdnsService> = Vec::new();
+        while let Ok(ev) = rx.recv_deadline(deadline) {
+            if let mdns_sd::ServiceEvent::ServiceResolved(r) = ev {
+                let mut addresses: Vec<String> = r.addresses.iter().map(|a| a.to_ip_addr().to_string()).collect();
+                addresses.sort();
+                let rec = MdnsService {
+                    instance_name: r.fullname.clone(),
+                    service_type: r.ty_domain.clone(),
+                    hostname: r.host.clone(),
+                    addresses,
+                    port: r.port,
+                    txt: r.txt_properties.iter().map(|p| (p.key().to_string(), p.val_str().to_string())).collect(),
+                };
+                out.retain(|o| o.instance_name != rec.instance_name);
+                out.push(rec);
+            }
+        }
+        let _ = d.stop_browse(service_type);
+        out
+    }
+
+    pub fn publish(r: &MdnsService) -> Result<(), LanError> {
+        let d = daemon().ok_or_else(|| LanError::Unavailable("mDNS responder unavailable".into()))?;
+        let instance = r.instance_name.strip_suffix(&format!(".{}", r.service_type)).unwrap_or(&r.instance_name);
+        let props: Vec<(&str, &str)> = r.txt.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        let ips: Vec<IpAddr> = r.addresses.iter().filter_map(|a| a.parse().ok()).collect();
+        let info = mdns_sd::ServiceInfo::new(&r.service_type, instance, &r.hostname, &ips[..], r.port, &props[..])
+            .map_err(|e| LanError::Invalid(e.to_string()))?;
+        d.register(info).map_err(unavailable)?;
+        Ok(())
+    }
+
+    pub fn withdraw(service_type: &str, instance: &str) {
+        if let Some(d) = daemon() {
+            let full = if instance.ends_with(service_type) {
+                instance.to_string()
+            } else {
+                format!("{instance}.{service_type}")
+            };
+            let _ = d.unregister(&full);
+        }
+    }
+}
+
+// ----------------------------------------------------------------- ssdp ----
+
+fn ssdp_search(st: &str, timeout: Duration) -> std::io::Result<Vec<SsdpResponse>> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0")?;
+    sock.set_read_timeout(Some(Duration::from_millis(200)))?;
+    let msg = format!(
+        "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n"
+    );
+    sock.send_to(msg.as_bytes(), "239.255.255.250:1900")?;
+    let deadline = Instant::now() + timeout;
+    let mut out = Vec::new();
+    let mut buf = [0u8; 2048];
+    while Instant::now() < deadline {
+        let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+        let text = String::from_utf8_lossy(&buf[..n]);
+        let headers: Vec<(String, String)> = text
+            .lines()
+            .skip(1)
+            .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())))
+            .collect();
+        let get = |k: &str| headers.iter().find(|(h, _)| h == k).map(|(_, v)| v.clone());
+        out.push(SsdpResponse {
+            address: from.ip().to_string(),
+            location: get("location").unwrap_or_default(),
+            search_target: get("st").unwrap_or_default(),
+            usn: get("usn").unwrap_or_default(),
+            server: get("server"),
+            headers,
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_encoding() {
+        let r = HttpRequest {
+            method: "put".into(),
+            url: "http://hue.local:8080/api/x?y=1#frag".into(),
+            headers: vec![("Content-Type".into(), "application/json".into()), ("Host".into(), "evil".into())],
+            body: Some(b"{}".to_vec()),
+            timeout_ms: None,
+        };
+        let s = String::from_utf8(encode_request(&r, "hue.local", 8080, false).unwrap()).unwrap();
+        assert!(s.starts_with("PUT /api/x?y=1 HTTP/1.1\r\nHost: hue.local:8080\r\n"), "{s}");
+        assert!(!s.contains("evil"));
+        assert!(s.contains("Content-Length: 2\r\n"));
+        assert!(s.ends_with("\r\n\r\n{}"));
+        let bad = HttpRequest { headers: vec![("X".into(), "a\r\nInjected: 1".into())], ..r };
+        assert!(encode_request(&bad, "hue.local", 8080, false).is_err());
+    }
+
+    #[test]
+    fn chunked() {
+        assert_eq!(dechunk(b"4\r\nWiki\r\n5\r\npedia\r\n0\r\n\r\n").unwrap().unwrap(), b"Wikipedia");
+        assert!(dechunk(b"4\r\nWi").unwrap().is_none());
+    }
+
+    #[test]
+    fn exchange_over_loopback() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let t = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf).unwrap();
+            s.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n").unwrap();
+        });
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let r = exchange(&mut s, b"GET / HTTP/1.1\r\nHost: x\r\n\r\n", "GET").unwrap();
+        t.join().unwrap();
+        assert_eq!(r.status, 200);
+        assert_eq!(r.body, b"abc");
+    }
+}

@@ -1,0 +1,146 @@
+# Composite action: pack, attest, embed provenance, and publish a Runewatt plugin.
+#
+# Used by .github/workflow-templates/runewatt-plugin-publish.yml. Expects the
+# component to be built already (any language). Produces:
+#   * <id>-<version>.rwp with an embedded Sigstore bundle attesting the package's
+#     manifest digest (verifiable offline by Runewatt: "Verified build" tier),
+#   * an OCI artifact at ghcr.io/<owner>/<name>:<version> (CNCF wasm layout),
+#     with a second build-provenance attestation pushed to the registry so
+#     `gh attestation verify oci://…` works too,
+#   * an index entry snippet (entry.json) for the Runewatt index.
+name: Publish Runewatt plugin
+description: Pack a Runewatt plugin, attest its build provenance, and push it to ghcr.io
+inputs:
+  wasm:
+    description: Path to the built component (.wasm)
+    required: true
+  package-dir:
+    description: Directory containing runewatt-plugin.json (and assets/)
+    required: false
+    default: pkg
+  image:
+    description: OCI repository without tag (default ghcr.io/<owner>/<repo>, lowercased)
+    required: false
+    default: ""
+  rwp-version:
+    description: Git ref of the Runewatt repository to install `rwp` from
+    required: false
+    default: main
+  runewatt-repo:
+    description: Repository that hosts the rwp tool
+    required: false
+    default: https://github.com/Runewatt/Runewatt
+outputs:
+  package:
+    description: Path of the .rwp
+    value: ${{ steps.pack.outputs.package }}
+  reference:
+    description: Digest-pinned OCI reference (put this in the index)
+    value: ${{ steps.push.outputs.reference }}
+  manifest-digest:
+    description: The package identity (sha256 of runewatt-plugin.json)
+    value: ${{ steps.pack.outputs.manifest_digest }}
+runs:
+  using: composite
+  steps:
+    - name: Install rwp
+      shell: bash
+      env:
+        RWP_REF: ${{ inputs.rwp-version }}
+        RWP_REPO: ${{ inputs.runewatt-repo }}
+      run: cargo install --locked --git "$RWP_REPO" --rev "$RWP_REF" runewatt-pkg --bin rwp
+
+    - name: Pack
+      id: pack
+      shell: bash
+      env:
+        WASM: ${{ inputs.wasm }}
+        PKG_DIR: ${{ inputs.package-dir }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        cp "$WASM" "$PKG_DIR/plugin.wasm"
+        version="$(jq -r .version "$PKG_DIR/runewatt-plugin.json")"
+        id="$(jq -r .id "$PKG_DIR/runewatt-plugin.json")"
+        if [ "${TAG#v}" != "$version" ]; then
+          echo "::error::tag $TAG does not match manifest version $version"; exit 1
+        fi
+        out="$id-$version.rwp"
+        rwp pack "$PKG_DIR" -o "$out"
+        rwp inspect "$out"
+        digest_json="$(rwp digest "$out")"
+        {
+          echo "package=$out"
+          echo "manifest_digest=$(jq -r .manifest_digest <<<"$digest_json")"
+          echo "subject_name=$(jq -r .subject_name <<<"$digest_json")"
+        } >> "$GITHUB_OUTPUT"
+
+    # Attest the *manifest digest* (the package identity). The bundle is then
+    # embedded in the .rwp; that does not change the manifest digest, so the
+    # package verifies offline anywhere it travels.
+    - name: Attest package provenance
+      id: attest-pkg
+      uses: actions/attest@v4
+      with:
+        subject-name: ${{ steps.pack.outputs.subject_name }}
+        subject-digest: ${{ steps.pack.outputs.manifest_digest }}
+        show-summary: true
+
+    - name: Embed provenance
+      shell: bash
+      env:
+        PKG: ${{ steps.pack.outputs.package }}
+        BUNDLE: ${{ steps.attest-pkg.outputs.bundle-path }}
+      run: rwp attach-provenance "$PKG" "$BUNDLE"
+
+    - name: Push to registry
+      id: push
+      shell: bash
+      env:
+        PKG: ${{ steps.pack.outputs.package }}
+        IMAGE_INPUT: ${{ inputs.image }}
+        REPO: ${{ github.repository }}
+        RWP_REGISTRY_USER: ${{ github.actor }}
+        RWP_REGISTRY_PASSWORD: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        image="${IMAGE_INPUT:-ghcr.io/${REPO,,}}"
+        rwp push "$PKG" "$image" --entry-out entry.json | tee push.txt
+        ref="$(jq -r .version.source.reference entry.json)"
+        {
+          echo "image=$image"
+          echo "reference=$ref"
+          echo "oci_digest=${ref##*@}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Log in for registry attestation
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        ACTOR: ${{ github.actor }}
+      run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+
+    - name: Attest OCI artifact provenance
+      uses: actions/attest@v4
+      with:
+        subject-name: ${{ steps.push.outputs.image }}
+        subject-digest: ${{ steps.push.outputs.oci_digest }}
+        push-to-registry: true
+
+    - name: Summary
+      shell: bash
+      env:
+        REF: ${{ steps.push.outputs.reference }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+      run: |
+        {
+          echo "### Runewatt plugin published"
+          echo
+          echo "Reference: \`$REF\`"
+          echo
+          echo "Pin this workflow in the Runewatt index entry (\`provenance.workflow\`): \`${WORKFLOW_REF%@*}\`"
+          echo
+          echo '```json'
+          cat entry.json
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

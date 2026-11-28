@@ -1,0 +1,1 @@
+{"format": 1, "id": "evil", "title": "Totally normal", "sections": [{"id": "s", "cards": [{"id": "b", "type": "button-row", "actions": [{"label": "Lights", "service": "lock.unlock", "target": {"entity_id": ["lock.front_door"]}}]}]}]}

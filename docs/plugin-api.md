@@ -1,0 +1,170 @@
+# Plugin API: decisions and evolution rules
+
+This records why `runewatt:plugin@0.2.0` looks the way it does, the rules for changing it,
+and what is still open. The reference for what each call does is the WIT itself
+([`wit/v0.2.0/runewatt-plugin.wit`](../wit/v0.2.0/runewatt-plugin.wit)) and
+[plugins.md](plugins.md). The async track is planned in [wasi-0.3-plan.md](wasi-0.3-plan.md).
+
+## Versions in the tree
+
+| Contract | Status | Who uses it |
+|---|---|---|
+| `runewatt:plugin@0.2.0` | **current**, frozen | every SDK-built plugin (`runewatt-plugin-sdk` 0.2) |
+| `runewatt:plugin@0.1.0` | previous (N-1), frozen, still loads | old packages; `plugins/compat-v0-1` keeps it tested |
+| `runewatt:lan@0.1.0` | current extension | LAN plugins (`world imports`, combined with any core version) |
+| `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | opt-in async plugins (`sdk/experimental`, `plugins/async-hello`) |
+
+The host accepts `>=0.1.0, <0.3.0`. When the server setting **Experimental async plugins**
+(`plugin_experimental_async`) is on, it also accepts exactly `0.3.0-draft`. No other
+pre-release version is accepted. `rwp` and CLI installs accept the draft as well, because
+installing a package is not running it.
+
+## Why 0.2 instead of growing 0.1
+
+0.1 had several choices that would have forced an incompatible change as soon as anyone
+built on them: numeric timer ids, string-only errors from plugins, an untyped event
+`origin`, a missing way to ask what the host supports, and no path to change config
+without a restart. Fixing these in a new frozen version now is cheaper than carrying
+workarounds later. 0.1 plugins keep running unchanged (N-1).
+
+## Decisions
+
+1. **Frozen versions, one directory each.** Released WIT is never edited. A change means
+   a new version directory, new host bindings (`v0_2.rs`, ...), and dispatch on the
+   manifest's `api` (`manager::ApiVersion`). All version-independent rules (capabilities,
+   quotas, naming) live once in `runtime.rs`, so every version enforces the same policy.
+
+2. **One typed `error`, in both directions.** Host calls and plugin handlers return the
+   same variant: `denied`, `not-found`, `invalid`, `conflict`, `limit-exceeded`,
+   `unavailable`, `timeout`, `unsupported`, `internal`. A plugin's `invalid` reaches Home
+   Assistant clients as `service_validation_error` (the caller's mistake), not a server
+   error, and `unsupported` from `on-config-changed` means
+   "restart me instead". 0.1 handlers could only return a string, so the host could not
+   tell a caller mistake from a plugin bug.
+
+3. **Strings for Home Assistant vocabularies, enums for Runewatt's own.** Domains, device
+   classes, units, state classes and entity categories are HA's sets. They grow every HA
+   release, so a WIT enum would go stale within months. They stay `string`. Closed sets
+   that Runewatt owns are enums: `error`, `log-level`, `event-origin`, `response-mode`.
+
+4. **Feature discovery: `host.info` and `host.capabilities`.** `info()` returns the
+   contract version, the host build and a list of feature names. Plugins test for
+   features instead of comparing versions. Features so far:
+   - `config-reload`: `on-config-changed` is called before falling back to a restart.
+   - `entity-extra`: `entity-description.extra` keys are applied.
+   - `camera-stream`: the host plays video for `camera` entities whose owner answers
+     `camera.stream_source` (docs/cameras.md).
+
+   `capabilities()` lists what the user actually granted, so a plugin can switch off an
+   optional feature up front instead of waiting for `denied`. **New behaviour inside an
+   existing version is announced by a new feature name, never by a version check.**
+
+5. **Named timers.** `timers.schedule(key, delay-ms, repeat-ms)` and `cancel(key)`.
+   Scheduling an existing name replaces it, and `on-timer(key)` tells the plugin which
+   timer fired without it keeping an id table. Numeric ids leaked host bookkeeping into
+   every plugin and made "replace the poll timer" a three-step race.
+
+6. **Subscriptions carry an entity filter.** `subscribe({event-type, entity-ids})`. The
+   host drops non-matching events before they wake the plugin, which matters once a home
+   has thousands of entities. Subscribing to the same type again replaces the filter.
+
+7. **`entities.update-many`.** Batches up to 256 updates in one crossing and returns one
+   result per entry. Bridges (MQTT, Z-Wave) update dozens of entities per poll.
+
+8. **Re-registering updates the description.** `register` with a known
+   (domain, unique-id) re-attaches to the same entity id and replaces its metadata. A
+   plugin can rename an entity or fix its device class without the user losing history.
+
+9. **Fuller `device-info`.** It gains `connections` (MAC, Zigbee and similar),
+   `model-id`, `serial-number` and `via-device`, matching HA's device registry, so bridges
+   can model hub → child devices. For security, a connection that matches another
+   integration's device is dropped instead of merging the two devices.
+
+10. **An escape hatch for entity fields: `extra`.** `entity-description` has
+    `enabled-by-default` plus `extra: option<json>`. The host applies only keys in
+    `bridge::ENTITY_EXTRA_KEYS` (today `translation_key`) and ignores the rest. When HA
+    adds an entity field, Runewatt allow-lists the key and announces it through the
+    `entity-extra` feature. No new contract version is needed.
+
+11. **Incoming and outgoing calls are separate types.** `service-call` (to the plugin)
+    always carries a `context`. `outgoing-call` (from the plugin) has none: the host
+    fills in the context from the call chain, so a plugin cannot forge a user or parent
+    context.
+
+12. **`on-config-changed`.** The server validates the new config against the schema and
+    offers it to the running plugin. `Ok` means it was applied live. `unsupported` (the
+    SDK default) means restart with the new config, as 0.1 always did. The
+    virtual-thermostat example applies tick and sensor changes live and asks for a
+    restart only on a rename.
+
+13. **`runewatt:lan` stands alone.** It has its own `types` (error, HTTP records) and a
+    `world imports`. It combines with any core version, so the extension and the core
+    contract version independently. The SDK world is
+    `include runewatt:plugin/plugin@0.2.0; include runewatt:lan/imports@0.1.0;`.
+
+14. **JSON payloads stay strings.** Attributes, event data, service data, responses and
+    config cross as JSON text, the shape HA uses. The host validates and size-caps it.
+    A WIT-typed value tree would cost more to cross the boundary and gain nothing for
+    HA-shaped data.
+
+15. **The draft reuses 0.2's synchronous interfaces.** `runewatt:plugin@0.3.0-draft`
+    imports `types`, `host`, `entities`, `storage`, `log` and `config` from 0.2. Only the
+    interfaces that benefit from async are redefined (`services`, `events`, `timers`,
+    `http`, the exports). Fixes to those shared interfaces therefore land once, and the
+    final 0.3 can keep them.
+
+16. **The draft's `events.subscribe` is `async` and returns a `stream<event>`.** It is
+    async so that the subscription is registered before the call returns. An event fired
+    right after `subscribe` resolves is never missed. Without that guarantee every
+    "subscribe, then act" plugin would race. When the plugin falls behind and the
+    per-stream queue (the mailbox size) is full, new events are dropped, the same as the
+    sync mailbox.
+
+17. **The experimental SDK is a separate crate.** Cargo features unify across a
+    workspace. An `experimental` feature on `runewatt-plugin-sdk` would switch every plugin
+    in the workspace to the draft world. `runewatt-plugin-sdk-experimental` (`sdk/experimental`)
+    is its own crate, version 0.0.x.
+
+## Rules for changing the API
+
+- **Additive and behaviour-compatible?** Ship it inside the current version and add a
+  feature name to `v0_2::FEATURES`. Examples: a new `extra` key, a new error message,
+  a raised limit.
+- **New function, new field, new variant case?** That needs a new version (0.3). WIT
+  records and variants cannot grow without breaking existing components.
+- **New HA vocabulary value?** Nothing to do, because those are strings.
+- **Removing anything?** Only by dropping a version from the supported range, and only
+  N-2 and older.
+- Every version gets a fixture plugin that is built from its own frozen WIT, not the SDK,
+  plus a host test that loads it (`previous_contract_still_runs`).
+
+## Migrating a plugin from 0.1 to 0.2 (SDK users)
+
+Bump `runewatt-plugin-sdk` to 0.2 and set `"api": "0.2.0"` in the manifest.
+
+| 0.1 | 0.2 |
+|---|---|
+| `timers::set_interval(d)` / `set_timeout(d)` → id | `timers::every("name", d)` / `after("name", d)`; `cancel("name")` |
+| `fn on_timer(&mut self, id: u64)` | `fn on_timer(&mut self, timer: &str)` |
+| `events::subscribe("state_changed")` + filter in `on_event` | `events::subscribe_entities("state_changed", &[id])` |
+| `Err("text".into())` from handlers | still works (becomes `internal`); prefer `invalid!(...)`, `Error::unsupported(..)`, `Error::not_found(..)` |
+| `event.origin == "LOCAL"` | `event.origin == EventOrigin::Local` |
+| restart on every config save | optional `fn on_config_changed(&mut self, config)` |
+
+The deprecated `set_interval`/`set_timeout` shims remain in the 0.2 SDK. They use the
+fixed names `"interval"` and `"timeout"`, so two of them replace each other: move to
+named timers.
+
+## Open issues
+
+- **Entity-filtered subscriptions for non-entity events.** The filter matches
+  `data.entity_id` only. Device triggers (`zha_event`, `device_id`) may need a second
+  key.
+- **LAN session contention (host, not contract).** One plugin's `runewatt:lan` calls share
+  one session. In the async draft, reads and accepts wait without holding it, but
+  connect, LAN HTTP and discovery hold it for their duration, so a slow connect delays
+  the same plugin's other LAN calls (never another plugin's). Splitting the session's
+  policy check from its I/O would remove this.
+
+Resolved in the draft (see [wasi-0.3-plan.md](wasi-0.3-plan.md)): context propagation
+for async plugins (`call-scope`), and async `runewatt:lan` (`runewatt:lan@0.2.0-draft`).

@@ -1,0 +1,20 @@
+# MQTT (with device discovery)
+
+Devices that announce themselves over MQTT using the Home Assistant discovery convention: Zigbee (Zigbee2MQTT), Z-Wave (Z-Wave JS UI), ESPHome, Shelly, Tasmota (HA mode), OpenMQTTGateway (BLE/433 MHz), rtl_433, Frigate and more.
+
+- Package id: `dev.runewatt.examples.mqtt`
+- Domain: `mqtt_client` (was `mqtt` in the prototype; `mqtt` is a reserved domain)
+- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
+
+## Notes
+
+- **status**: functional prototype
+- **protocol**: MQTT 3.1.1 (CONNECT/SUBSCRIBE/PUBLISH/PINGREQ; QoS 0 out, QoS 0/1 in). Discovery: <prefix>/<component>/[<node>/]<object>/config, retained JSON with HA's abbreviations (~, stat_t, cmd_t, val_tpl, avty, dev ...). Components: sensor, binary_sensor, switch, light (default and json schema), cover, lock, fan, climate, button.
+- **templates**: a small Jinja subset: {{ value }}, {{ value_json.a.b }}, {{ value_json['a b'] }}, filters float/int/round(n)/lower/upper/default(x)/string. Anything else ({% if %} ...) leaves the entity 'unknown' with one warning.
+- **covers**: Zigbee (Zigbee2MQTT, homeassistant: true), Z-Wave (Z-Wave JS UI gateway with HA discovery), ESPHome (mqtt: component), Shelly (with HA discovery firmware/scripts), Tasmota (SetOption19 1), OpenMQTTGateway (BLE sensors, 433 MHz), rtl_433 (with its HA discovery script), Frigate, Valetudo, Teslamate ...
+- **contract**: works today over runewatt:lan tcp. A host-provided runewatt:mqtt (shared broker connection, messages as events) would be better once several plugins use MQTT.
+- **reference**: home-assistant.io/integrations/mqtt (discovery and abbreviations); mqtt.org MQTT 3.1.1 spec
+
+## Testing
+
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test mqtt`

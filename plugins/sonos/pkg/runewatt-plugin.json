@@ -1,0 +1,54 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.sonos",
+  "name": "Sonos",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Sonos speakers over their local UPnP API: play/pause/stop/skip, volume and mute, now-playing title/artist/album/art. Finds players by SSDP.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "sonos_upnp"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:ssdp:urn:schemas-upnp-org:device:ZonePlayer:1",
+      "reason": "Finds Sonos players on your network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Controls the Sonos players found by discovery through their local API on port 1400."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Controls the Sonos players whose addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Player IPs (optional; discovered via SSDP if empty)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  }
+}

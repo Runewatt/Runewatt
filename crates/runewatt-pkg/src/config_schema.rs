@@ -1,0 +1,438 @@
+//! The safe JSON-Schema subset a plugin's `config_schema` may use.
+//!
+//! The schema arrives from an untrusted publisher and is compiled by the host
+//! (and rendered by the UI) on every load. General JSON Schema is not safe to
+//! compile: recursive `$ref`s (`{"allOf":[{"$ref":"#"}]}`) make validators
+//! allocate without bound, which v0.2's gate review showed aborts the server and
+//! crash-loops it at boot. So the manifest only accepts a **flat** schema — the
+//! shape the UI's config form renders:
+//!
+//! ```json
+//! { "type": "object",
+//!   "properties": { "<name>": { "type": "string|number|integer|boolean|array", ... } },
+//!   "required": ["..."], "additionalProperties": false }
+//! ```
+//!
+//! No `$ref`/`$defs`/combinators/conditionals at any level; arrays only of
+//! primitives; hard caps on size, depth, node count and property count. With this
+//! subset, compiling and validating are linear in the (capped) schema size.
+
+use serde_json::{Map, Value};
+
+/// Serialized size cap for `config_schema`.
+pub const MAX_SCHEMA_BYTES: usize = 16 * 1024;
+/// Max JSON nesting depth of the schema document.
+pub const MAX_SCHEMA_DEPTH: usize = 6;
+/// Max JSON nodes in the schema document.
+pub const MAX_SCHEMA_NODES: usize = 1024;
+/// Max settings (top-level properties).
+pub const MAX_PROPERTIES: usize = 64;
+/// Max `enum` entries per setting.
+pub const MAX_ENUM: usize = 64;
+/// Max `pattern` length.
+pub const MAX_PATTERN: usize = 256;
+/// Compiled-size budget for one `pattern` (NFA and lazy-DFA cache), in bytes. Patterns are
+/// compiled with the linear-time `regex` engine, which has no lookaround or backreferences;
+/// with this cap and the 64 KiB config limit, matching cost is bounded by input size
+/// (v0.2-rerun L-A: fancy-regex backtracking cost 5.5 s of CPU per validation).
+pub const PATTERN_SIZE_LIMIT: usize = 1 << 20;
+/// `format` values a config schema may use. Runewatt's own UI hints plus cheap, well-known
+/// formats; not `regex`, which would compile attacker-chosen defaults as patterns.
+pub const ALLOWED_FORMATS: &[&str] = &[
+    "entity-id",
+    "area-id",
+    "device-id",
+    "service",
+    "password",
+    "color",
+    "multiline",
+    "date",
+    "time",
+    "date-time",
+    "duration",
+    "email",
+    "hostname",
+    "ipv4",
+    "ipv6",
+    "uri",
+    "uuid",
+];
+
+/// Compile `pattern` the way the host's validator does (linear-time engine, bounded size).
+pub fn compile_pattern(pat: &str) -> Result<regex::Regex, String> {
+    regex::RegexBuilder::new(pat)
+        .size_limit(PATTERN_SIZE_LIMIT)
+        .dfa_size_limit(PATTERN_SIZE_LIMIT)
+        .build()
+        .map_err(|e| e.to_string().lines().last().unwrap_or("invalid pattern").trim().to_string())
+}
+
+const TOP_KEYS: &[&str] =
+    &["$schema", "type", "title", "description", "properties", "required", "additionalProperties"];
+const PROP_KEYS: &[&str] = &[
+    "type",
+    "title",
+    "description",
+    "default",
+    "enum",
+    "const",
+    "examples",
+    "format",
+    "readOnly",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+    "minLength",
+    "maxLength",
+    "pattern",
+    "items",
+    "minItems",
+    "maxItems",
+    "uniqueItems",
+];
+const ITEM_KEYS: &[&str] = &[
+    "type",
+    "title",
+    "description",
+    "enum",
+    "const",
+    "format",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+    "minLength",
+    "maxLength",
+    "pattern",
+];
+const PRIMITIVE_TYPES: &[&str] = &["string", "number", "integer", "boolean"];
+
+/// One setting, as shown at consent and in the config form.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ConfigField {
+    pub name: String,
+    pub r#type: String,
+    pub title: Option<String>,
+    pub required: bool,
+}
+
+/// Check that `schema` is in the safe subset. Errors name the offending path.
+pub fn check(schema: &Value) -> Result<(), String> {
+    let (depth, nodes) = measure(schema);
+    if depth > MAX_SCHEMA_DEPTH {
+        return Err(format!("config_schema nests more than {MAX_SCHEMA_DEPTH} levels deep"));
+    }
+    if nodes > MAX_SCHEMA_NODES {
+        return Err(format!("config_schema has more than {MAX_SCHEMA_NODES} nodes"));
+    }
+    let bytes = serde_json::to_vec(schema).map_err(|e| e.to_string())?.len();
+    if bytes > MAX_SCHEMA_BYTES {
+        return Err(format!("config_schema is {bytes} bytes (max {MAX_SCHEMA_BYTES})"));
+    }
+    let top = schema.as_object().ok_or("config_schema must be a JSON object")?;
+    only_keys(top, TOP_KEYS, "config_schema")?;
+    if let Some(t) = top.get("type")
+        && t != "object"
+    {
+        return Err("config_schema.type must be \"object\"".into());
+    }
+    str_opt(top, "title", "config_schema")?;
+    str_opt(top, "description", "config_schema")?;
+    if let Some(s) = top.get("$schema") {
+        s.as_str().ok_or("config_schema.$schema must be a string")?;
+    }
+    if let Some(ap) = top.get("additionalProperties") {
+        ap.as_bool().ok_or("config_schema.additionalProperties must be true or false")?;
+    }
+    let empty = Map::new();
+    let props = match top.get("properties") {
+        None => &empty,
+        Some(p) => p.as_object().ok_or("config_schema.properties must be an object")?,
+    };
+    if props.len() > MAX_PROPERTIES {
+        return Err(format!("config_schema has {} settings (max {MAX_PROPERTIES})", props.len()));
+    }
+    for (name, p) in props {
+        if name.is_empty()
+            || name.len() > 64
+            || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(format!("config_schema: setting name {name:?} must be 1..=64 of [A-Za-z0-9_-]"));
+        }
+        let path = format!("config_schema.properties.{name}");
+        let p = p.as_object().ok_or_else(|| format!("{path} must be an object"))?;
+        only_keys(p, PROP_KEYS, &path)?;
+        let ty = p
+            .get("type")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("{path}.type is required (string|number|integer|boolean|array)"))?;
+        if ty == "array" {
+            let items = p
+                .get("items")
+                .and_then(Value::as_object)
+                .ok_or_else(|| format!("{path}.items is required for arrays"))?;
+            only_keys(items, ITEM_KEYS, &format!("{path}.items"))?;
+            let it = items.get("type").and_then(Value::as_str).unwrap_or("");
+            if !PRIMITIVE_TYPES.contains(&it) {
+                return Err(format!("{path}.items.type must be string|number|integer|boolean"));
+            }
+            check_scalar_keywords(items, &format!("{path}.items"))?;
+        } else if !PRIMITIVE_TYPES.contains(&ty) {
+            return Err(format!("{path}.type must be string|number|integer|boolean|array"));
+        } else if p.contains_key("items")
+            || p.contains_key("minItems")
+            || p.contains_key("maxItems")
+            || p.contains_key("uniqueItems")
+        {
+            return Err(format!("{path}: array keywords on a {ty} setting"));
+        }
+        check_scalar_keywords(p, &path)?;
+    }
+    if let Some(req) = top.get("required") {
+        let req = req.as_array().ok_or("config_schema.required must be an array of setting names")?;
+        for r in req {
+            let r = r.as_str().ok_or("config_schema.required must be an array of setting names")?;
+            if !props.contains_key(r) {
+                return Err(format!("config_schema.required names unknown setting {r:?}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The settings a (valid) schema declares, for the consent sheet.
+/// `config` with each top-level property's schema `default` filled in where the key is missing
+/// or null: what the plugin itself sees when it applies its defaults, so `{config.<key>}`
+/// grants resolve the same way (a port left at its default still matches).
+pub fn with_defaults(schema: Option<&Value>, config: &Value) -> Value {
+    let mut out = config.clone();
+    let (Some(props), Some(obj)) =
+        (schema.and_then(|s| s.get("properties")).and_then(Value::as_object), out.as_object_mut())
+    else {
+        return out;
+    };
+    for (k, p) in props {
+        if let Some(d) = p.get("default")
+            && obj.get(k).is_none_or(Value::is_null)
+        {
+            obj.insert(k.clone(), d.clone());
+        }
+    }
+    out
+}
+
+pub fn fields(schema: &Value) -> Vec<ConfigField> {
+    let required: Vec<&str> = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .map(|props| {
+            props
+                .iter()
+                .map(|(name, p)| ConfigField {
+                    name: name.clone(),
+                    r#type: p.get("type").and_then(Value::as_str).unwrap_or("?").to_string(),
+                    title: p.get("title").and_then(Value::as_str).map(str::to_string),
+                    required: required.contains(&name.as_str()),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn check_scalar_keywords(p: &Map<String, Value>, path: &str) -> Result<(), String> {
+    str_opt(p, "title", path)?;
+    str_opt(p, "description", path)?;
+    str_opt(p, "format", path)?;
+    if let Some(f) = p.get("format").and_then(Value::as_str)
+        && !ALLOWED_FORMATS.contains(&f)
+    {
+        return Err(format!("{path}.format \"{f}\" is not supported (allowed: {})", ALLOWED_FORMATS.join(", ")));
+    }
+    for k in ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"] {
+        if let Some(v) = p.get(k)
+            && !v.is_number()
+        {
+            return Err(format!("{path}.{k} must be a number"));
+        }
+    }
+    if let Some(m) = p.get("multipleOf")
+        && m.as_f64().is_none_or(|f| f <= 0.0 || !f.is_finite())
+    {
+        return Err(format!("{path}.multipleOf must be > 0"));
+    }
+    for k in ["minLength", "maxLength", "minItems", "maxItems"] {
+        if let Some(v) = p.get(k)
+            && v.as_u64().is_none_or(|n| n > 1_000_000)
+        {
+            return Err(format!("{path}.{k} must be a non-negative integer"));
+        }
+    }
+    for k in ["readOnly", "uniqueItems"] {
+        if let Some(v) = p.get(k)
+            && !v.is_boolean()
+        {
+            return Err(format!("{path}.{k} must be a boolean"));
+        }
+    }
+    if let Some(pat) = p.get("pattern") {
+        let pat = pat.as_str().ok_or_else(|| format!("{path}.pattern must be a string"))?;
+        if pat.len() > MAX_PATTERN {
+            return Err(format!("{path}.pattern is longer than {MAX_PATTERN} chars"));
+        }
+        // Lookaround and backreferences need a backtracking engine: refused, not timed out.
+        compile_pattern(pat).map_err(|e| format!("{path}.pattern is not allowed: {e}"))?;
+    }
+    if let Some(e) = p.get("enum") {
+        let e = e.as_array().ok_or_else(|| format!("{path}.enum must be an array"))?;
+        if e.is_empty() || e.len() > MAX_ENUM {
+            return Err(format!("{path}.enum must have 1..={MAX_ENUM} entries"));
+        }
+        if e.iter().any(|v| v.is_object() || v.is_array()) {
+            return Err(format!("{path}.enum entries must be scalars"));
+        }
+    }
+    for k in ["const", "default"] {
+        if let Some(v) = p.get(k)
+            && v.is_object()
+        {
+            return Err(format!("{path}.{k} must not be an object"));
+        }
+    }
+    Ok(())
+}
+
+fn only_keys(o: &Map<String, Value>, allowed: &[&str], path: &str) -> Result<(), String> {
+    for k in o.keys() {
+        if !allowed.contains(&k.as_str()) {
+            return Err(format!(
+                "{path}: keyword {k:?} is not allowed (config schemas are flat: no $ref, $defs, allOf/anyOf/oneOf/not, if/then/else, nested objects)"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn str_opt(o: &Map<String, Value>, k: &str, path: &str) -> Result<(), String> {
+    match o.get(k) {
+        Some(v) if !v.is_string() => Err(format!("{path}.{k} must be a string")),
+        Some(v) if v.as_str().is_some_and(|s| s.len() > 2000) => Err(format!("{path}.{k} is too long")),
+        _ => Ok(()),
+    }
+}
+
+/// (max depth, node count), iteratively so a deep document can't overflow the stack.
+fn measure(v: &Value) -> (usize, usize) {
+    let mut stack = vec![(v, 1usize)];
+    let (mut depth, mut nodes) = (0, 0);
+    while let Some((v, d)) = stack.pop() {
+        nodes += 1;
+        depth = depth.max(d);
+        if nodes > MAX_SCHEMA_NODES + 1 || depth > MAX_SCHEMA_DEPTH + 1 {
+            break;
+        }
+        match v {
+            Value::Array(a) => stack.extend(a.iter().map(|x| (x, d + 1))),
+            Value::Object(o) => stack.extend(o.values().map(|x| (x, d + 1))),
+            _ => {}
+        }
+    }
+    (depth, nodes)
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn defaults_fill_missing_keys_only() {
+        let schema = serde_json::json!({"type": "object", "properties": {
+            "host": {"type": "string"}, "port": {"type": "integer", "default": 554}, "path": {"type": "string", "default": "/s"}}});
+        let c = with_defaults(Some(&schema), &serde_json::json!({"host": "cam", "path": "/live", "port": null}));
+        assert_eq!(c, serde_json::json!({"host": "cam", "path": "/live", "port": 554}));
+        assert_eq!(with_defaults(None, &serde_json::json!({"a": 1})), serde_json::json!({"a": 1}));
+    }
+
+    use super::*;
+    use serde_json::json;
+
+    fn thermostat() -> Value {
+        json!({"type":"object","properties":{
+            "name":{"type":"string","title":"Room name","default":"Living Room"},
+            "ambient":{"type":"number","default":16},
+            "tick_ms":{"type":"integer","minimum":100,"default":5000},
+            "outdoor_sensor":{"type":"string","format":"entity-id"},
+            "modes":{"type":"array","items":{"type":"string","enum":["a","b"]},"maxItems":4}
+        },"required":["name"],"additionalProperties":false})
+    }
+
+    #[test]
+    fn accepts_flat_schemas() {
+        check(&thermostat()).unwrap();
+        check(&json!({})).unwrap();
+        let f = fields(&thermostat());
+        assert_eq!(f.len(), 5);
+        assert!(f.iter().any(|x| x.name == "name" && x.required && x.title.as_deref() == Some("Room name")));
+    }
+
+    #[test]
+    fn refuses_recursion_and_combinators() {
+        for bad in [
+            json!({"allOf":[{"$ref":"#"}]}),
+            json!({"$defs":{"a":{"$ref":"#/$defs/b"},"b":{"$ref":"#/$defs/a"}},"$ref":"#/$defs/a"}),
+            json!({"properties":{"x":{"$ref":"#"}}}),
+            json!({"properties":{"x":{"type":"string","anyOf":[{}]}}}),
+            json!({"properties":{"x":{"type":"object","properties":{}}}}),
+            json!({"properties":{"x":{"type":"array","items":{"type":"array"}}}}),
+            json!({"properties":{"x":{"type":"array","items":{"$ref":"#"}}}}),
+            json!({"properties":{"x":{"type":"string","$dynamicRef":"#"}}}),
+            json!({"properties":{"x":{"type":"string"}},"if":{},"then":{}}),
+            json!({"properties":{"x":{"type":"string","pattern":"a".repeat(300)}}}),
+            json!({"properties":{"x":{"type":"string"}},"required":["y"]}),
+            json!({"type":"array"}),
+            json!("string"),
+        ] {
+            assert!(check(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn refuses_oversized_and_deep() {
+        let mut props = Map::new();
+        for i in 0..65 {
+            props.insert(format!("p{i}"), json!({"type":"string"}));
+        }
+        assert!(check(&json!({"properties": props})).is_err());
+        let big = json!({"properties":{"x":{"type":"string","description":"d".repeat(1900),"enum":(0..60).map(|i| "e".repeat(300) + &i.to_string()).collect::<Vec<_>>()}}});
+        assert!(check(&big).unwrap_err().contains("bytes"));
+        let mut deep = json!(1);
+        for _ in 0..100 {
+            deep = json!([deep]);
+        }
+        assert!(check(&json!({"properties":{"x":{"type":"string","default":deep}}})).is_err());
+    }
+
+    #[test]
+    fn backtracking_patterns_and_regex_format_are_refused() {
+        // v0.2-rerun L-A: lookaround + backreference forced fancy-regex to its backtrack limit.
+        for pat in [r"^(?=(a+)+b)\1*$", r"(a)\1", r"(?<=x)y", r"(?!z).*"] {
+            let e = check(&json!({"properties":{"x":{"type":"string","pattern":pat}}})).unwrap_err();
+            assert!(e.contains("pattern is not allowed"), "{pat}: {e}");
+        }
+        // Linear-time patterns are fine.
+        check(&json!({"properties":{"x":{"type":"string","pattern":"^[a-z0-9_]+\\.[a-z0-9_]+$"}}})).unwrap();
+        // Patterns that compile to huge automata are refused by the size limit.
+        let huge = r"(\w{50}){50}".to_string();
+        assert!(check(&json!({"properties":{"x":{"type":"string","pattern":huge}}})).is_err());
+        // Formats come from an allowlist; `regex` would compile attacker-chosen defaults.
+        let e = check(&json!({"properties":{"x":{"type":"string","format":"regex"}}})).unwrap_err();
+        assert!(e.contains("not supported"), "{e}");
+        check(&json!({"properties":{"x":{"type":"string","format":"entity-id"}}})).unwrap();
+    }
+}

@@ -1,0 +1,923 @@
+{
+ "accept_cards": [
+  {
+   "id": "a1",
+   "type": "glance",
+   "entities": [
+    "light.kitchen",
+    "sensor.t"
+   ],
+   "options": {
+    "columns": 4,
+    "show_name": false
+   }
+  },
+  {
+   "id": "a2",
+   "type": "button",
+   "entity": "light.kitchen",
+   "tap_action": {
+    "action": "toggle"
+   },
+   "hold_action": {
+    "action": "more-info"
+   }
+  },
+  {
+   "id": "a3",
+   "type": "button",
+   "tap_action": {
+    "action": "navigate",
+    "dashboard": "rooms"
+   },
+   "options": {
+    "icon": "grid"
+   }
+  },
+  {
+   "id": "a4",
+   "type": "button",
+   "tap_action": {
+    "action": "call",
+    "call": {
+     "label": "Unlock",
+     "service": "lock.unlock",
+     "target": {
+      "entity_id": [
+       "lock.front_door"
+      ]
+     },
+     "confirm": true
+    }
+   }
+  },
+  {
+   "id": "a5",
+   "type": "button",
+   "entity": "scene.movie",
+   "tap_action": {
+    "action": "toggle"
+   }
+  },
+  {
+   "id": "a6",
+   "type": "area",
+   "options": {
+    "area": "living_room"
+   },
+   "entities": [
+    "sensor.extra"
+   ]
+  },
+  {
+   "id": "a7",
+   "type": "weather",
+   "entity": "weather.home",
+   "options": {
+    "forecast": "hourly",
+    "days": 7
+   }
+  },
+  {
+   "id": "a8",
+   "type": "markdown",
+   "options": {
+    "text": "# Hi\n- {{ state(sensor.t) | round(1) }}\u00b0\n**bold** *em* `code`"
+   }
+  },
+  {
+   "id": "a9",
+   "type": "logbook",
+   "entities": [
+    "light.kitchen"
+   ],
+   "options": {
+    "hours": 48,
+    "limit": 20
+   }
+  },
+  {
+   "id": "a10",
+   "type": "statistic",
+   "entity": "sensor.power",
+   "options": {
+    "stat": "change",
+    "hours": 168,
+    "unit": "kW",
+    "graph": true
+   }
+  },
+  {
+   "id": "a11",
+   "type": "alarm-panel",
+   "entity": "alarm_control_panel.home",
+   "options": {
+    "modes": [
+     "home",
+     "night"
+    ]
+   }
+  },
+  {
+   "id": "a12",
+   "type": "clock",
+   "options": {
+    "style": "analog",
+    "seconds": true,
+    "date": false,
+    "time_zone": "America/Argentina/Buenos_Aires"
+   }
+  },
+  {
+   "id": "a13",
+   "type": "list",
+   "entities": [
+    "light.kitchen"
+   ],
+   "options": {
+    "filter": "active",
+    "empty": "All off"
+   }
+  },
+  {
+   "id": "a14",
+   "type": "chart",
+   "entities": [
+    "sensor.t"
+   ],
+   "options": {
+    "style": "bar",
+    "hours": 6
+   }
+  },
+  {
+   "id": "a15",
+   "type": "image",
+   "entity": "camera.door",
+   "options": {
+    "camera_view": "live"
+   },
+   "entities": [
+    "light.kitchen",
+    "lock.front_door"
+   ]
+  },
+  {
+   "id": "a16",
+   "type": "tile",
+   "entity": "light.kitchen",
+   "visible": [
+    {
+     "state": "lock.front_door",
+     "is": [
+      "unlocked"
+     ]
+    },
+    {
+     "numeric": "sensor.t",
+     "above": 3,
+     "below": 30.5
+    },
+    {
+     "screen": [
+      "phone",
+      "tablet"
+     ]
+    },
+    {
+     "time": {
+      "after": "22:00",
+      "before": "06:30"
+     }
+    },
+    {
+     "any": [
+      {
+       "state": "light.kitchen",
+       "not": [
+        "off"
+       ]
+      },
+      {
+       "time": {
+        "before": "08:00"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "a17",
+   "type": "gauge",
+   "entity": "sensor.t",
+   "tap_action": {
+    "action": "more-info",
+    "entity": "sensor.other"
+   }
+  },
+  {
+   "id": "a18",
+   "type": "value-text",
+   "options": {
+    "template": "x"
+   },
+   "tap_action": {
+    "action": "none"
+   }
+  }
+ ],
+ "reject_cards": [
+  {
+   "why": "camera_view choices",
+   "card": {
+    "id": "r",
+    "type": "image",
+    "entity": "camera.door",
+    "options": {
+     "camera_view": "hls"
+    }
+   }
+  },
+  {
+   "why": "glance needs entities",
+   "card": {
+    "id": "r",
+    "type": "glance"
+   }
+  },
+  {
+   "why": "glance columns range",
+   "card": {
+    "id": "r",
+    "type": "glance",
+    "entities": [
+     "light.kitchen"
+    ],
+    "options": {
+     "columns": 9
+    }
+   }
+  },
+  {
+   "why": "unknown option for the type",
+   "card": {
+    "id": "r",
+    "type": "glance",
+    "entities": [
+     "light.kitchen"
+    ],
+    "options": {
+     "hours": 3
+    }
+   }
+  },
+  {
+   "why": "tile takes no options",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "options": {
+     "fit": "cover"
+    }
+   }
+  },
+  {
+   "why": "weather entity domain",
+   "card": {
+    "id": "r",
+    "type": "weather",
+    "entity": "sensor.t"
+   }
+  },
+  {
+   "why": "weather needs an entity",
+   "card": {
+    "id": "r",
+    "type": "weather"
+   }
+  },
+  {
+   "why": "statistic entity domain",
+   "card": {
+    "id": "r",
+    "type": "statistic",
+    "entity": "light.kitchen"
+   }
+  },
+  {
+   "why": "statistic stat value",
+   "card": {
+    "id": "r",
+    "type": "statistic",
+    "entity": "sensor.t",
+    "options": {
+     "stat": "median"
+    }
+   }
+  },
+  {
+   "why": "alarm entity domain",
+   "card": {
+    "id": "r",
+    "type": "alarm-panel",
+    "entity": "lock.front_door"
+   }
+  },
+  {
+   "why": "alarm modes",
+   "card": {
+    "id": "r",
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.home",
+    "options": {
+     "modes": [
+      "home",
+      "home"
+     ]
+    }
+   }
+  },
+  {
+   "why": "alarm modes value",
+   "card": {
+    "id": "r",
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.home",
+    "options": {
+     "modes": [
+      "party"
+     ]
+    }
+   }
+  },
+  {
+   "why": "area needs an area",
+   "card": {
+    "id": "r",
+    "type": "area"
+   }
+  },
+  {
+   "why": "area id shape",
+   "card": {
+    "id": "r",
+    "type": "area",
+    "options": {
+     "area": "Living Room"
+    }
+   }
+  },
+  {
+   "why": "markdown needs text",
+   "card": {
+    "id": "r",
+    "type": "markdown"
+   }
+  },
+  {
+   "why": "markdown placeholders are checked",
+   "card": {
+    "id": "r",
+    "type": "markdown",
+    "options": {
+     "text": "{{ states.sensor.t }}"
+    }
+   }
+  },
+  {
+   "why": "markdown has no jinja statements",
+   "card": {
+    "id": "r",
+    "type": "markdown",
+    "options": {
+     "text": "{% if x %}"
+    }
+   }
+  },
+  {
+   "why": "markdown length",
+   "card": {
+    "id": "r",
+    "type": "markdown",
+    "options": {
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   }
+  },
+  {
+   "why": "clock time zone",
+   "card": {
+    "id": "r",
+    "type": "clock",
+    "options": {
+     "time_zone": "../etc/passwd"
+    }
+   }
+  },
+  {
+   "why": "clock style",
+   "card": {
+    "id": "r",
+    "type": "clock",
+    "options": {
+     "style": "line"
+    }
+   }
+  },
+  {
+   "why": "chart style",
+   "card": {
+    "id": "r",
+    "type": "chart",
+    "entities": [
+     "sensor.t"
+    ],
+    "options": {
+     "style": "pie"
+    }
+   }
+  },
+  {
+   "why": "list filter",
+   "card": {
+    "id": "r",
+    "type": "list",
+    "entities": [
+     "light.kitchen"
+    ],
+    "options": {
+     "filter": "on"
+    }
+   }
+  },
+  {
+   "why": "logbook limit",
+   "card": {
+    "id": "r",
+    "type": "logbook",
+    "entities": [
+     "light.kitchen"
+    ],
+    "options": {
+     "limit": 500
+    }
+   }
+  },
+  {
+   "why": "image badges max",
+   "card": {
+    "id": "r",
+    "type": "image",
+    "entity": "camera.door",
+    "entities": [
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen"
+    ]
+   }
+  },
+  {
+   "why": "tap on a card with its own controls",
+   "card": {
+    "id": "r",
+    "type": "toggle",
+    "entity": "light.kitchen",
+    "tap_action": {
+     "action": "more-info"
+    }
+   }
+  },
+  {
+   "why": "tap action name",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "tap_action": {
+     "action": "url",
+     "url": "https://evil.example"
+    }
+   }
+  },
+  {
+   "why": "tap action extra key",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "tap_action": {
+     "action": "navigate",
+     "dashboard": "x",
+     "url": "https://evil.example"
+    }
+   }
+  },
+  {
+   "why": "navigate is a dashboard id",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "tap_action": {
+     "action": "navigate",
+     "dashboard": "https://evil.example"
+    }
+   }
+  },
+  {
+   "why": "toggle needs a toggleable entity",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "entity": "lock.front_door",
+    "tap_action": {
+     "action": "toggle"
+    }
+   }
+  },
+  {
+   "why": "toggle needs an entity",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "tap_action": {
+     "action": "toggle"
+    }
+   }
+  },
+  {
+   "why": "more-info needs an entity",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "tap_action": {
+     "action": "more-info"
+    }
+   }
+  },
+  {
+   "why": "sensitive tap call needs confirm",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "tap_action": {
+     "action": "call",
+     "call": {
+      "label": "Unlock",
+      "service": "lock.unlock",
+      "target": {
+       "entity_id": [
+        "lock.front_door"
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "why": "sensitive hold call needs confirm",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "hold_action": {
+     "action": "call",
+     "call": {
+      "label": "Unlock",
+      "service": "lock.unlock",
+      "target": {
+       "entity_id": [
+        "lock.front_door"
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "why": "call data can't widen targets",
+   "card": {
+    "id": "r",
+    "type": "button",
+    "tap_action": {
+     "action": "call",
+     "call": {
+      "label": "x",
+      "service": "light.turn_on",
+      "target": {
+       "entity_id": [
+        "light.kitchen"
+       ]
+      },
+      "data": {
+       "area_id": "all"
+      }
+     }
+    }
+   }
+  },
+  {
+   "why": "visible must be a list",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": {
+     "state": "light.kitchen",
+     "is": [
+      "on"
+     ]
+    }
+   }
+  },
+  {
+   "why": "visible needs a condition",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": []
+   }
+  },
+  {
+   "why": "condition kind",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "user": "admin"
+     }
+    ]
+   }
+  },
+  {
+   "why": "condition with two kinds",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "state": "light.kitchen",
+      "is": [
+       "on"
+      ],
+      "screen": [
+       "phone"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "state condition needs is or not",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "state": "light.kitchen"
+     }
+    ]
+   }
+  },
+  {
+   "why": "numeric condition needs a bound",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "numeric": "sensor.t"
+     }
+    ]
+   }
+  },
+  {
+   "why": "screen value",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "screen": [
+       "watch"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "time format",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "time": {
+       "after": "7:30"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "time range",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "time": {
+       "before": "24:00"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "any can't nest",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "any": [
+       {
+        "any": [
+         {
+          "screen": [
+           "phone"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "too many conditions",
+   "card": {
+    "id": "r",
+    "type": "tile",
+    "entity": "light.kitchen",
+    "visible": [
+     {
+      "screen": [
+       "phone"
+      ]
+     },
+     {
+      "screen": [
+       "phone"
+      ]
+     },
+     {
+      "screen": [
+       "phone"
+      ]
+     },
+     {
+      "screen": [
+       "phone"
+      ]
+     },
+     {
+      "screen": [
+       "phone"
+      ]
+     },
+     {
+      "screen": [
+       "phone"
+      ]
+     },
+     {
+      "screen": [
+       "phone"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "accept_sections": [
+  {
+   "id": "s",
+   "title": "Rooms",
+   "icon": "home",
+   "span": 2,
+   "badges": [
+    "light.kitchen",
+    "sensor.t"
+   ],
+   "visible": [
+    {
+     "screen": [
+      "desktop"
+     ]
+    }
+   ],
+   "cards": []
+  }
+ ],
+ "reject_sections": [
+  {
+   "why": "section span range",
+   "section": {
+    "id": "s",
+    "span": 5,
+    "cards": []
+   }
+  },
+  {
+   "why": "section icon",
+   "section": {
+    "id": "s",
+    "icon": "Not An Icon",
+    "cards": []
+   }
+  },
+  {
+   "why": "section badges max",
+   "section": {
+    "id": "s",
+    "badges": [
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen",
+     "light.kitchen"
+    ],
+    "cards": []
+   }
+  },
+  {
+   "why": "section badge ids",
+   "section": {
+    "id": "s",
+    "badges": [
+     "nope"
+    ],
+    "cards": []
+   }
+  },
+  {
+   "why": "section visible",
+   "section": {
+    "id": "s",
+    "visible": [
+     {
+      "screen": []
+     }
+    ],
+    "cards": []
+   }
+  },
+  {
+   "why": "section unknown key",
+   "section": {
+    "id": "s",
+    "html": "<b>",
+    "cards": []
+   }
+  }
+ ],
+ "accept_dashboard": {
+  "columns": 3,
+  "badges": [
+   "light.kitchen",
+   "sensor.t"
+  ]
+ },
+ "reject_dashboards": [
+  {
+   "why": "dashboard columns range",
+   "fields": {
+    "columns": 5
+   }
+  },
+  {
+   "why": "dashboard badges",
+   "fields": {
+    "badges": "sensor.t"
+   }
+  }
+ ]
+}

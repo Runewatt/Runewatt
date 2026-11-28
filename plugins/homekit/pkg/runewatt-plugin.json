@@ -1,0 +1,50 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.homekit",
+  "name": "HomeKit (controller)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Pair and control HomeKit (HAP over IP) accessories locally, with no Apple hub: thermostats (incl. ecobee), sensors, lights, switches, outlets, locks, window coverings and fans, with live event updates.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "hap_controller"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "climate",
+    "cover",
+    "fan",
+    "light",
+    "lock",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_hap._tcp.local.",
+      "reason": "Finds HomeKit accessories on your network."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:{discovered}",
+      "reason": "Talks to the HomeKit accessories it found, on the port each one advertises."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "rescan_seconds": {
+        "type": "integer",
+        "default": 300,
+        "minimum": 60
+      }
+    }
+  }
+}

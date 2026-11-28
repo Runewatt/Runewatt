@@ -1,0 +1,77 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.mqtt",
+  "name": "MQTT (with device discovery)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Devices that announce themselves over MQTT using the Home Assistant discovery convention: Zigbee (Zigbee2MQTT), Z-Wave (Z-Wave JS UI), ESPHome, Shelly, Tasmota (HA mode), OpenMQTTGateway (BLE/433 MHz), rtl_433, Frigate and more.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "mqtt_client"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "button",
+    "climate",
+    "cover",
+    "fan",
+    "light",
+    "lock",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.broker}:1883",
+      "reason": "Connects to your MQTT broker."
+    },
+    {
+      "capability": "lan:tcp:{config.broker}:8883",
+      "reason": "Connects to your MQTT broker over TLS, if you turn TLS on."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "broker"
+    ],
+    "properties": {
+      "broker": {
+        "type": "string",
+        "title": "Broker address (LAN IP or .local name)"
+      },
+      "tls": {
+        "type": "boolean",
+        "default": false,
+        "title": "Use TLS (port 8883)"
+      },
+      "ca_pem": {
+        "type": "string",
+        "title": "Broker CA certificate (PEM). Without it, the first certificate seen is pinned."
+      },
+      "username": {
+        "type": "string"
+      },
+      "password": {
+        "type": "string",
+        "format": "password"
+      },
+      "discovery_prefix": {
+        "type": "string",
+        "default": "homeassistant"
+      },
+      "client_id": {
+        "type": "string",
+        "default": "runewatt"
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.malicious_test",
+  "name": "Malicious Test",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Deliberately hostile plugin used by the test suite to prove sandbox isolation. Do not install on a real system.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "keywords": [
+    "test",
+    "security"
+  ],
+  "entry": "plugin.wasm",
+  "domains": [
+    "malicious_test"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Exercises the network allowlist: only api.example.com is permitted."
+    }
+  ],
+  "network": {
+    "allow": [
+      "api.example.com"
+    ]
+  },
+  "limits": {
+    "memory_mb": 16,
+    "storage_kb": 256
+  }
+}

@@ -1,0 +1,32 @@
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test memory_cap_is_per_memory_not_per_plugin ... memory.grow results summed = 0 (0 means all four grows succeeded) -> 64 MiB of linear memory under a 16 MiB cap
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test index_entry_id_not_bound_to_manifest_id ... asked for io.github.alice.weather@9.0.0, installed io.github.alice.door_lock@0.0.1
+test trust_add_key_id_path_traversal ... written outside trust dir: /tmp/.tmpQIB9bs/cfg/escaped.pub.json exists=true
+test update_widens_network_allowlist_without_reconsent ... updated to 0.2.0 with approved=["network:http"]; network.allow now ["*.attacker.example", "*.amazonaws.com"], allow_insecure_http=true, domains=["weather_x", "call", "entity"]
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test f1_reentrancy_guard_bypassed_via_data_entity_id ... selfcall_data -> {"id":2,"type":"result","success":false,"error":{"code":"home_assistant_error","message":"unavailable: plugin crashed: call timed out (wall clock)"}}
+  took 5.003656079s
+restarts after self-call: 1
+selfcall_area -> {"id":5,"type":"result","success":false,"error":{"code":"home_assistant_error","message":"unavailable: plugin crashed: call timed out (wall clock)"}}
+  took 5.002459977s
+test f2_one_plugin_breaks_area_and_all_calls_for_everyone ... user light.turn_on {"area_id":"living_room"} -> {"id":2,"type":"result","success":false,"error":{"code":"home_assistant_error","message":"unavailable: plugin crashed: call timed out (wall clock)"}}
+  took 5.006641526s
+user light.turn_on {"entity_id":"all"} -> {"id":5,"type":"result","success":false,"error":{"code":"home_assistant_error","message":"unavailable: plugin crashed: call timed out (wall clock)"}}
+  took 5.003196419s
+test f2b_stall_without_crash_and_queueing ... result 2 success=true after 4.003034731s
+plugin status="running" restarts=0
+test f3_codes_harvested_via_undeclared_entity_domains ... alarm_disarm area -> {"id":2,"type":"result","success":true,"result":{"context":{"id":"01M88STPPM8HQGF484A29BFPDJ","parent_id":null,"user_id":"5f3f320b8e13cffe6536e3e0df2035b2"}}}
+lock.unlock all -> {"id":3,"type":"result","success":true,"result":{"context":{"id":"01M88STPPMHVCANJJEN4SR1KQJ","parent_id":null,"user_id":"5f3f320b8e13cffe6536e3e0df2035b2"}}}
+loot -> {"id":4,"type":"result","success":true,"result":{"context":{"id":"01M88STPPNAZH0V2K74G7D4ZE2","parent_id":null,"user_id":"5f3f320b8e13cffe6536e3e0df2035b2"},"response":{"loot":"alarm_control_panel.alarm_disarm {\"code\":\"4321\"} ;lock.unlock {\"code\":\"9999\"} ;"}}}
+test f4_core_events_spoofable_via_domain_prefix ... spoof_call_service -> {"id":4,"type":"result","success":true,"result":{"context":{"id":"01M88STPZS89HX1HSTTK3VNTNG","parent_id":null,"user_id":"7c7bb0392f7b18cafb930242780f567d"},"response":{"outcome":"Ok(())"}}}
+spoof_registry -> {"id":5,"type":"result","success":true,"result":{"context":{"id":"01M88STQ14T0G2RNB05JN1KANS","parent_id":null,"user_id":"7c7bb0392f7b18cafb930242780f567d"},"response":{"outcome":"Ok(())"}}}
+test f5_ui_provenance_shows_self_asserted_publisher ... publisher="Signify / Philips Hue (official)" provenance={"verified":true,"signer":"reviewer (f0c3a413df8cd126)","source_repo":"github.com/home-assistant/core","digest":"9913a675a3e645b0221032599bc54901ddfab471f3875058dbf811be7d177f37"}
+test f6_storage_writes_block_the_executor ... fill -> {"id":2,"type":"result","success":true,"result":{"context":{"id":"01M88STQPV3CTHYT701REEKWY5","parent_id":null,"user_id":"d9a7a50b3e782626c5b6d67a4e9b4a49"},"response":{"writes":15}}}
+hog -> {"id":3,"type":"result","success":true,"result":{"context":{"id":"01M88STR5EJS3K9NCF0DKJ48GM","parent_id":null,"user_id":"d9a7a50b3e782626c5b6d67a4e9b4a49"},"response":{"writes":60}}}; idle max ping 333.326µs; max ping during hog 4.949425ms; hog took 4.000085882s
+test f7_host_memory_exhaustion_via_recorder ... updates=1500; host RSS 176 MiB -> 353 MiB (+177 MiB); plugin mem_limit_bytes=67108864 mem_bytes=2097152
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.27s
+test private_ip_check_bypassed_by_env_proxy ... proxy saw: "GET http://router.internal.example/admin HTTP/1.1"
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -1,0 +1,25 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.hello",
+  "name": "Hello",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Minimal example: one sensor updated every minute.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "hello"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

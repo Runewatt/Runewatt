@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { createApp, nextTick, type App } from 'vue'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import SettingsLayout from './SettingsLayout.vue'
+import ServerSettingsView from './ServerSettingsView.vue'
+import { useHass } from '@/stores/hass'
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function until(cond: () => boolean, ms = 3000) {
+  const end = Date.now() + ms
+  while (!cond()) {
+    if (Date.now() > end) throw new Error('timed out')
+    await wait(20)
+  }
+}
+
+let app: App | null = null
+afterEach(() => {
+  app?.unmount()
+  app = null
+  document.body.innerHTML = ''
+})
+
+async function mount(path: string) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', redirect: '/settings' },
+      {
+        path: '/settings',
+        component: SettingsLayout,
+        children: [
+          { path: '', component: { template: '<div>appearance</div>' } },
+          { path: 'tokens', component: { template: '<div>tokens</div>' } },
+          { path: 'developer', component: { template: '<div>developer</div>' } },
+          { path: 'connection', component: { template: '<div>connection</div>' } },
+          { path: ':page', component: ServerSettingsView, props: true },
+        ],
+      },
+    ],
+  })
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  app = createApp({ template: '<RouterView />' })
+  app.use(createPinia())
+  app.use(router)
+  await useHass().connectDemo()
+  await router.push(path)
+  app.mount(el)
+  await router.isReady()
+  return { el, router }
+}
+
+const visible = (el: HTMLElement, sel: string) =>
+  [...el.querySelectorAll<HTMLElement>(sel)].filter((x) => !x.classList.contains('unfound') && x.closest('[data-found="false"]') === null)
+
+async function type(el: HTMLElement, q: string) {
+  const box = el.querySelector<HTMLInputElement>('[data-testid="settings-find"]')!
+  box.value = q
+  box.dispatchEvent(new Event('input'))
+  await nextTick()
+  await wait(50)
+}
+
+describe('settings pages', () => {
+  it('builds a server page from the declared settings and saves a change', async () => {
+    const { el } = await mount('/settings/network')
+    await until(() => el.querySelector('[data-key="lan_advertise_ip"]') !== null)
+    expect(el.querySelector('.page-head h2')?.textContent).toBe('Local network')
+    const input = el.querySelector<HTMLInputElement>('#set-lan_advertise_ip')!
+    input.value = '192.168.1.20'
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new Event('change'))
+    await until(() => el.querySelector('[data-key="lan_advertise_ip"] .reset') !== null)
+    expect(el.querySelector('[data-key="lan_advertise_ip"]')?.textContent).toContain('Saved')
+
+    // A bad value is refused and explained, and nothing is saved.
+    const port = el.querySelector<HTMLInputElement>('#set-lan_listen_port_base')!
+    port.value = '80'
+    port.dispatchEvent(new Event('input'))
+    port.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(el.querySelector('[data-key="lan_listen_port_base"] .err')?.textContent).toContain('From 1024')
+
+    // Reset goes back to the default.
+    el.querySelector<HTMLButtonElement>('[data-key="lan_advertise_ip"] .reset')!.click()
+    await until(() => el.querySelector('[data-key="lan_advertise_ip"] .reset') === null)
+  })
+
+  it('the Home Assistant page takes a token without ever showing it, and shows the bridge status', async () => {
+    const { el } = await mount('/settings/homeassistant')
+    await until(() => el.querySelector('[data-key="ha_token"]') !== null)
+    await until(() => el.querySelector('[data-testid="ha-bridge-status"]') !== null)
+    expect(el.querySelector('[data-testid="ha-bridge-status"]')?.textContent).toContain('Bridge is off')
+    const tok = el.querySelector<HTMLInputElement>('#set-ha_token')!
+    expect(tok.type).toBe('password')
+    expect(tok.placeholder).toBe('Paste it here')
+
+    // Leaving it empty saves nothing.
+    tok.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(el.querySelector('[data-key="ha_token"] .reset')).toBeNull()
+
+    tok.value = 'abc.def.ghi'
+    tok.dispatchEvent(new Event('input'))
+    tok.dispatchEvent(new Event('change'))
+    await until(() => el.querySelector('[data-key="ha_token"] .reset') !== null)
+    // Saved, and the field is empty again: it's never read back.
+    expect(tok.value).toBe('')
+    expect(tok.placeholder).toContain('Saved')
+    expect(el.querySelector('[data-key="ha_token"] .reset')?.textContent).toContain('Remove')
+
+    el.querySelector<HTMLButtonElement>('[data-key="ha_token"] .reset')!.click()
+    await until(() => el.querySelector('[data-key="ha_token"] .reset') === null)
+  })
+
+  it('search shows only sections with every word, across pages', async () => {
+    const { el, router } = await mount('/settings/home')
+    await until(() => el.querySelector('[data-key="location_name"]') !== null)
+
+    await type(el, 'annóunce')
+    await until(() => visible(el, '[data-key="lan_advertise_ip"]').length === 1)
+    const pages = visible(el, '[data-page]').map((p) => p.dataset.page)
+    expect(pages).toContain('network')
+    expect(pages).not.toContain('limits')
+    expect(visible(el, '[data-key="max_entities"]')).toHaveLength(0)
+
+    await type(el, 'storage per plugin')
+    await until(() => visible(el, '[data-key="max_storage_mb"]').length === 1)
+    expect(visible(el, '[data-key="lan_advertise_ip"]')).toHaveLength(0)
+
+    // A page whose name matches keeps all its sections; name-only pages are listed too.
+    await type(el, 'tokens')
+    await until(() => visible(el, '[data-page="tokens"]').length === 1)
+
+    await type(el, 'zzz nothing like this')
+    await until(() => el.querySelector('.nothing') !== null)
+    expect(el.querySelector('.nothing')?.textContent).toContain('zzz nothing like this')
+
+    // Clicking a page name opens it and clears the search.
+    await type(el, 'announce')
+    el.querySelector<HTMLButtonElement>('[data-page="network"] .found-head')!.click()
+    await until(() => router.currentRoute.value.path === '/settings/network')
+    expect(el.querySelector<HTMLInputElement>('[data-testid="settings-find"]')!.value).toBe('')
+  })
+})

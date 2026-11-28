@@ -1,0 +1,97 @@
+/// EXPERIMENTAL: `runewatt:lan` for async plugins (`runewatt:plugin@0.3.0-draft`, WASI 0.3).
+///
+/// Not frozen. It changes with the core draft and becomes `runewatt:lan@0.2.0` when
+/// `runewatt:plugin@0.3.0` is frozen. See docs/wasi-0.3-plan.md.
+///
+/// Same extension, same rules: a plugin that imports it declares
+/// "runewatt:lan@0.1.0" in its manifest `extensions`, and the capability grammar,
+/// LAN-only targets, rate limits and audit log are exactly 0.1's (see
+/// wit/lan/v0.1.0). What changes is waiting:
+///
+/// - Everything that waits on the network is an `async func`: connect, read,
+///   read-until, write, accept, LAN HTTP and discovery. While one task waits,
+///   the plugin's other tasks and incoming service calls keep running.
+/// - `listener.accept` replaces the `runewatt.lan_ready` event: a plugin's server
+///   task awaits the next connection instead of being poked through `on-event`.
+/// - Timeouts stay explicit (clamped by the host as in 0.1), so a plugin never
+///   needs its own timer to give up on a silent device.
+///
+/// What doesn't wait is 0.1's, imported unchanged with the same types:
+/// `keystore`, `wake`, `advertise`, `tls`.
+///
+/// Host note (not part of the contract): one plugin's LAN calls share one
+/// session. Reads and accepts wait without holding it; connect, HTTP and
+/// discovery hold it for their duration, so they queue behind each other within
+/// a plugin (never across plugins).
+package runewatt:lan@0.2.0-draft;
+
+interface http-local {
+    use runewatt:lan/types@0.1.0.{error, http-request, http-response};
+    use runewatt:lan/http-local@0.1.0.{fetch-options};
+
+    /// Needs lan:http:<target>. No redirects, capped bodies, as in 0.1.
+    fetch: async func(request: http-request, options: fetch-options) -> result<http-response, error>;
+}
+
+interface tcp {
+    use runewatt:lan/types@0.1.0.{error};
+    use runewatt:lan/tcp@0.1.0.{connect-options};
+
+    /// Dropped (or plugin stopped) => socket closed by the host.
+    resource connection {
+        /// Needs lan:tcp:<target>:<port>.
+        connect: static async func(host: string, port: u16, options: connect-options) -> result<connection, error>;
+        write: async func(data: list<u8>) -> result<_, error>;
+        /// Up to `max` bytes, as soon as any arrive; waits at most `timeout-ms`.
+        /// Empty list = timed out with nothing to read. `unavailable` = peer closed.
+        read: async func(max: u32, timeout-ms: u32) -> result<list<u8>, error>;
+        /// Bytes up to and including `delimiter`. `timeout` if it hasn't arrived
+        /// within `timeout-ms` (what did arrive stays buffered for the next read),
+        /// `unavailable` if the peer closed, `limit-exceeded` past `max` bytes.
+        read-until: async func(delimiter: list<u8>, max: u32, timeout-ms: u32) -> result<list<u8>, error>;
+    }
+}
+
+/// Inbound connections, as in 0.1: the host owns the listening socket and only
+/// hands over connections from LAN addresses.
+interface listener {
+    use runewatt:lan/types@0.1.0.{error};
+    use tcp.{connection};
+
+    record inbound {
+        connection: connection,
+        /// The client's address (always a LAN address).
+        peer: string,
+    }
+
+    resource server {
+        /// Needs lan:listen:<name>.
+        open: static func(name: string) -> result<server, error>;
+        port: func() -> u16;
+        /// The next accepted connection; none if nothing arrived within `timeout-ms`.
+        accept: async func(timeout-ms: u32) -> result<option<inbound>, error>;
+    }
+}
+
+interface discovery {
+    use runewatt:lan/types@0.1.0.{error};
+    use runewatt:lan/discovery@0.1.0.{mdns-service, ssdp-response};
+
+    /// Needs lan:discover:mdns:<service-type>.
+    browse-mdns: async func(service-type: string, timeout-ms: u32) -> result<list<mdns-service>, error>;
+    /// Needs lan:discover:ssdp:<search-target>.
+    search-ssdp: async func(search-target: string, timeout-ms: u32) -> result<list<ssdp-response>, error>;
+}
+
+/// Everything, to `include` next to `runewatt:plugin/plugin@0.3.0-draft`.
+/// Imports a plugin doesn't use are dropped from its component.
+world imports {
+    import runewatt:lan/keystore@0.1.0;
+    import runewatt:lan/wake@0.1.0;
+    import runewatt:lan/advertise@0.1.0;
+
+    import http-local;
+    import tcp;
+    import listener;
+    import discovery;
+}

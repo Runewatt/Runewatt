@@ -1,0 +1,264 @@
+// runewatt:lan@0.1.0 — optional LAN-access extension for Runewatt plugins.
+// Frozen once released, like the core contract: never edit, add a new version.
+//
+// Self-contained: it defines its own `types` and never `use`s runewatt:plugin,
+// so it works with every core version the host links (0.1, 0.2, ...) and can
+// get new versions on its own schedule.
+//
+// A plugin whose component imports any `runewatt:lan/*` interface must list
+// "runewatt:lan@0.1.0" in its manifest `extensions`; the host refuses to load it
+// otherwise. Plugins that import nothing from here need not declare it.
+//
+// Answers the spec's open question "what is the right capability grammar for
+// mDNS, raw TCP to LAN devices ...". Most integrations in this repo (JVC,
+// Sonos, PowerView, Hue, Lutron, UniFi) talk to devices on the local network
+// over plain HTTP, self-signed HTTPS or raw TCP, none of which v0.1's
+// `http.fetch` (HTTPS, public roots, allowlisted internet hosts) permits.
+//
+// Design rules:
+//  * Host-mediated, like everything else in Runewatt. Raw wasi:sockets stays
+//    unlinked; every call goes through a capability check.
+//  * Import-only. No new exports, so the `handlers`/`lifecycle` surface is
+//    unchanged and a plugin that never calls these functions has none of
+//    these imports in its component (wit-component drops unused imports) and
+//    still loads on a host without the extension.
+//  * Sync, WASI 0.2 compatible. Blocking calls take explicit timeouts that
+//    the host clamps to the per-call wall-clock budget. The WASI 0.3 version
+//    (docs/wasi-0.3-plan.md) turns `connection.read` into a `stream<u8>`.
+//  * LAN only. Targets must resolve to private, loopback-free LAN ranges
+//    (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10). This is
+//    what makes allowing plain http:// and custom trust roots acceptable.
+//
+// Capability grammar (manifest `capabilities[].capability`):
+//   lan:http:<target>          http-local.fetch to <target>
+//   lan:tcp:<target>:<port>    tcp connections to <target>:<port>; <port> is a
+//                              number, {config.<key>}, or {discovered} (only the
+//                              port a discovery answer advertised for that address)
+//   lan:discover:mdns:<type>   discovery.browse-mdns for one service type
+//   lan:discover:ssdp:<st>     discovery.search-ssdp for one search target
+//   lan:wol:<target>           wake.send-magic-packet to one MAC ({config.<key>} only)
+//   lan:listen:<name>          a host-owned listening socket (stable port per plugin + name; LAN clients only)
+//   lan:advertise:mdns:<type>  announce this plugin's own listeners (host fills in its address)
+// where <target> is one of
+//   {config.<key>}             the host/IP the user typed into config field <key>
+//   {discovered}               any address returned by this plugin's discovery calls
+//   <cidr>                     e.g. 192.168.1.0/24 (shown as high risk if wider than /24)
+//
+// Host-enforced rules beyond the grants (see docs/plugins.md, "LAN safety"):
+//  * names are resolved by the host, every resolved address is checked, and
+//    the connection goes to that exact address (no DNS rebinding);
+//  * never: loopback, unspecified, multicast/broadcast, this machine's own
+//    addresses, cloud metadata (169.254.169.254, fd00:ec2::254);
+//  * the default gateway only through a {config.*} grant (typed by the user),
+//    never through {discovered} or a CIDR;
+//  * rate limits: concurrent sockets, connects/minute, new distinct targets
+//    per hour, discovery calls/minute;
+//  * every new (address, port) a plugin touches is audit-logged.
+
+package runewatt:lan@0.1.0;
+
+/// Shared types (the same shapes as the core contract's, owned here).
+interface types {
+    /// Why a call failed. Same cases as the core contract's `error`.
+    variant error {
+        /// Missing capability, or a refused target (the message says which).
+        denied(string),
+        not-found(string),
+        invalid(string),
+        conflict(string),
+        limit-exceeded(string),
+        /// Transient: network, peer closed, device offline.
+        unavailable(string),
+        timeout(string),
+        unsupported(string),
+        internal(string),
+    }
+
+    record http-request {
+        method: string,
+        url: string,
+        headers: list<tuple<string, string>>,
+        body: option<list<u8>>,
+        timeout-ms: option<u32>,
+    }
+
+    record http-response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+}
+
+interface tls {
+    variant trust {
+        /// Normal WebPKI validation.
+        public-roots,
+        /// Validate against this PEM CA bundle (e.g. a bridge's own root).
+        ca-pem(string),
+        /// Accept exactly the leaf certificate with this SHA-256 fingerprint (hex).
+        cert-sha256(string),
+        /// The host pins the first certificate seen per plugin and target and
+        /// refuses a different one later (error.denied). Shown in the UI.
+        trust-on-first-use,
+    }
+
+    record tls-options {
+        trust: trust,
+        /// SNI / name to verify; defaults to the URL or connect host.
+        server-name: option<string>,
+        /// False for devices whose certificate names don't match their address
+        /// (Lutron, many TVs). Chain/pin checks still apply.
+        verify-hostname: bool,
+        /// Name of a keystore entry to present as the client certificate.
+        /// The private key never enters the guest.
+        client-identity: option<string>,
+    }
+}
+
+/// Per-plugin key storage held by the host (baseline, no capability).
+interface keystore {
+    use types.{error};
+
+    enum key-algorithm { ecdsa-p256, rsa-2048, ed25519 }
+
+    /// Create (or replace) a private key; returns the public key as PEM.
+    generate: func(name: string, algorithm: key-algorithm) -> result<string, error>;
+    /// Import a shared, non-secret credential (e.g. a vendor's published
+    /// pairing identity). Prefer `generate` for anything personal.
+    import-shared: func(name: string, cert-pem: string, key-pem: string) -> result<_, error>;
+    /// Raw public key bytes (32 bytes for ed25519; SubjectPublicKeyInfo DER otherwise).
+    public-key: func(name: string) -> result<list<u8>, error>;
+    /// Sign a message with the named key (ed25519 only: protocols like HomeKit
+    /// sign their own handshake transcripts). The key never leaves the host.
+    sign: func(name: string, message: list<u8>) -> result<list<u8>, error>;
+    /// PKCS#10 request (PEM) signed by the named key.
+    certificate-request: func(name: string, common-name: string) -> result<string, error>;
+    /// Attach the certificate a device issued for this key.
+    set-certificate: func(name: string, cert-pem: string) -> result<_, error>;
+    certificate: func(name: string) -> result<option<string>, error>;
+    delete: func(name: string) -> result<_, error>;
+}
+
+/// Wake-on-LAN without raw UDP: the host sends the magic packet.
+interface wake {
+    use types.{error};
+
+    /// Needs lan:wol:{config.<key>} where that config field holds this MAC.
+    send-magic-packet: func(mac: string) -> result<_, error>;
+}
+
+interface http-local {
+    use types.{error, http-request, http-response};
+    use tls.{tls-options};
+
+    record fetch-options {
+        /// Used for https:// URLs. http:// is allowed because the target is LAN-only.
+        tls: tls-options,
+    }
+
+    /// Needs lan:http:<target>. No redirects, capped bodies, same as http.fetch.
+    fetch: func(request: http-request, options: fetch-options) -> result<http-response, error>;
+}
+
+interface tcp {
+    use types.{error};
+    use tls.{tls-options};
+
+    record connect-options {
+        tls: option<tls-options>,
+        connect-timeout-ms: u32,
+    }
+
+    /// Dropped (or plugin restarted) => socket closed by the host.
+    resource connection {
+        /// Needs lan:tcp:<target>:<port>.
+        connect: static func(host: string, port: u16, options: connect-options) -> result<connection, error>;
+        write: func(data: list<u8>) -> result<_, error>;
+        /// Up to `max` bytes; waits at most `timeout-ms`. Empty list = timed
+        /// out with nothing buffered. `unavailable` = peer closed.
+        read: func(max: u32, timeout-ms: u32) -> result<list<u8>, error>;
+        /// Bytes up to and including `delimiter`. `unavailable` on timeout or close.
+        read-until: func(delimiter: list<u8>, max: u32, timeout-ms: u32) -> result<list<u8>, error>;
+    }
+}
+
+/// Inbound connections. The host owns the listening socket and picks a stable
+/// port per plugin and listener name; the plugin only sees accepted
+/// connections, and only from LAN addresses (others are refused and audited).
+///
+/// Readiness: while a plugin has an open listener, the host delivers a
+/// `runewatt.lan_ready` event to its existing `on-event` handler (no subscription,
+/// no new export) whenever a connection is waiting or an accepted connection
+/// has unread data, so servers answer immediately instead of polling on a
+/// timer. (In an async WASI 0.3 world this becomes a future/stream.)
+interface listener {
+    use types.{error};
+    use tcp.{connection};
+
+    record inbound {
+        connection: connection,
+        /// The client's address (always a LAN address).
+        peer: string,
+    }
+
+    resource server {
+        /// Needs lan:listen:<name>.
+        open: static func(name: string) -> result<server, error>;
+        port: func() -> u16;
+        /// Next accepted connection; none if nothing arrived within timeout-ms.
+        accept: func(timeout-ms: u32) -> result<option<inbound>, error>;
+    }
+}
+
+/// Announcing this plugin's own listeners over mDNS.
+interface advertise {
+    use types.{error};
+
+    /// Publish or update a record. Needs lan:advertise:mdns:<service-type>.
+    /// `port` must belong to one of this plugin's open listeners, and the host
+    /// fills in the hostname and its own LAN addresses: a plugin can announce
+    /// itself, never another machine or another program's port.
+    publish-mdns: func(service-type: string, instance-name: string, port: u16, txt: list<tuple<string, string>>) -> result<_, error>;
+    withdraw-mdns: func(service-type: string, instance-name: string) -> result<_, error>;
+}
+
+interface discovery {
+    use types.{error};
+
+    record mdns-service {
+        instance-name: string,
+        service-type: string,
+        hostname: string,
+        addresses: list<string>,
+        port: u16,
+        txt: list<tuple<string, string>>,
+    }
+
+    record ssdp-response {
+        address: string,
+        location: string,
+        search-target: string,
+        usn: string,
+        server: option<string>,
+        headers: list<tuple<string, string>>,
+    }
+
+    /// Needs lan:discover:mdns:<service-type>, e.g. "_hue._tcp.local.".
+    browse-mdns: func(service-type: string, timeout-ms: u32) -> result<list<mdns-service>, error>;
+    /// Needs lan:discover:ssdp:<search-target>.
+    search-ssdp: func(search-target: string, timeout-ms: u32) -> result<list<ssdp-response>, error>;
+}
+
+/// Everything this extension offers, to `include` next to a core world (the
+/// SDK's world is `runewatt:plugin/plugin@0.2.0` plus this). Imports a plugin
+/// doesn't use are dropped from its component.
+world imports {
+
+    import http-local;
+    import tcp;
+    import discovery;
+    import keystore;
+    import wake;
+    import listener;
+    import advertise;
+}

@@ -1,0 +1,133 @@
+//! Simulated Hue Bridge (CLIP v2 subset).
+
+use runewatt_lan::{FakeHttp, Req, Resp};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+
+pub const BRIDGE_ID: &str = "001788fffe2a3b4c";
+
+#[derive(Debug, Clone)]
+pub struct State {
+    pub link_button: bool,
+    pub keys: Vec<String>,
+    /// CLIP v2 light resources as JSON.
+    pub lights: Vec<Value>,
+    pub puts: Vec<(String, Value)>,
+}
+
+#[derive(Clone)]
+pub struct Bridge(pub Arc<Mutex<State>>);
+
+impl Default for Bridge {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Bridge {
+    pub fn new() -> Self {
+        let lights = vec![
+            json!({
+                "id": "a1b2c3d4-0000-4000-8000-000000000001", "type": "light",
+                "owner": { "rid": "dev-0001", "rtype": "device" },
+                "metadata": { "name": "Kitchen Pendant", "archetype": "pendant_round" },
+                "on": { "on": true },
+                "dimming": { "brightness": 50.0, "min_dim_level": 0.2 },
+                "color_temperature": { "mirek": 370, "mirek_valid": true, "mirek_schema": { "mirek_minimum": 153, "mirek_maximum": 500 } },
+                "color": { "xy": { "x": 0.4573, "y": 0.41 }, "gamut_type": "C" },
+                "mode": "normal"
+            }),
+            json!({
+                "id": "a1b2c3d4-0000-4000-8000-000000000002", "type": "light",
+                "owner": { "rid": "dev-0002", "rtype": "device" },
+                "metadata": { "name": "Hall Bulb", "archetype": "classic_bulb" },
+                "on": { "on": false },
+                "dimming": { "brightness": 100.0 },
+                "mode": "normal"
+            }),
+        ];
+        Bridge(Arc::new(Mutex::new(State { link_button: false, keys: vec![], lights, puts: vec![] })))
+    }
+    pub fn state(&self) -> State {
+        self.0.lock().unwrap().clone()
+    }
+    pub fn press_link_button(&self) {
+        self.0.lock().unwrap().link_button = true;
+    }
+    pub fn light(&self, id: &str) -> Value {
+        self.state().lights.into_iter().find(|l| l["id"] == id).unwrap()
+    }
+    pub fn set_light(&self, id: &str, f: impl FnOnce(&mut Value)) {
+        let mut s = self.0.lock().unwrap();
+        f(s.lights.iter_mut().find(|l| l["id"] == id).unwrap());
+    }
+}
+
+fn merge(dst: &mut Value, src: &Value) {
+    match (dst, src) {
+        (Value::Object(d), Value::Object(s)) => {
+            for (k, v) in s {
+                merge(d.entry(k.clone()).or_insert(Value::Null), v);
+            }
+        }
+        (d, s) => *d = s.clone(),
+    }
+}
+
+impl FakeHttp for Bridge {
+    fn handle(&mut self, r: &Req) -> Resp {
+        let mut s = self.0.lock().unwrap();
+        if r.scheme != "https" {
+            return Resp::text(400, "HTTPS required");
+        }
+        if r.is("POST", "/api") {
+            if !s.link_button {
+                return Resp::json(
+                    200,
+                    &json!([{ "error": { "type": 101, "address": "", "description": "link button not pressed" } }]),
+                );
+            }
+            let key = format!("runewatt-key-{}", s.keys.len() + 1);
+            s.keys.push(key.clone());
+            s.link_button = false;
+            return Resp::json(
+                200,
+                &json!([{ "success": { "username": key, "clientkey": "0123456789ABCDEF0123456789ABCDEF" } }]),
+            );
+        }
+        let authed = r.header("hue-application-key").is_some_and(|k| s.keys.iter().any(|x| x == k));
+        if !authed {
+            return Resp::json(403, &json!({ "errors": [{ "description": "unauthorized user" }], "data": [] }));
+        }
+        match (r.method.as_str(), r.path.as_str()) {
+            ("GET", "/clip/v2/resource/light") => Resp::json(200, &json!({ "errors": [], "data": s.lights })),
+            ("GET", "/clip/v2/resource/bridge") => Resp::json(
+                200,
+                &json!({ "errors": [], "data": [{ "id": "bridge-res", "bridge_id": BRIDGE_ID, "type": "bridge" }] }),
+            ),
+            ("PUT", p) if p.starts_with("/clip/v2/resource/light/") => {
+                let id = &p["/clip/v2/resource/light/".len()..];
+                let body = r.json();
+                s.puts.push((id.to_string(), body.clone()));
+                let Some(l) = s.lights.iter_mut().find(|l| l["id"] == id) else {
+                    return Resp::json(404, &json!({ "errors": [{ "description": "not found" }], "data": [] }));
+                };
+                let mut patch = body.clone();
+                if let Some(o) = patch.as_object_mut() {
+                    o.remove("dynamics");
+                }
+                // Setting xy leaves CT mode; setting mirek enters it.
+                if patch.get("color").is_some() && l.get("color_temperature").is_some() {
+                    l["color_temperature"]["mirek"] = Value::Null;
+                    l["color_temperature"]["mirek_valid"] = json!(false);
+                }
+                if patch.get("color_temperature").is_some() {
+                    patch["color_temperature"]["mirek_valid"] = json!(true);
+                }
+                merge(l, &patch);
+                Resp::json(200, &json!({ "errors": [], "data": [{ "rid": id, "rtype": "light" }] }))
+            }
+            _ => Resp::json(404, &json!({ "errors": [{ "description": "resource not found" }], "data": [] })),
+        }
+    }
+}

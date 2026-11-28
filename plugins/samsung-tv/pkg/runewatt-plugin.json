@@ -1,0 +1,58 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.samsung_tv",
+  "name": "Samsung TV (local)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mute, playback keys, inputs and installed apps, any remote key. Pairs by accepting a prompt on the TV.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "samsung_tv"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads the TV's power state and model from its local API (port 8001)."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:8002",
+      "reason": "The TV's encrypted remote-control channel (port 8002)."
+    },
+    {
+      "capability": "lan:wol:{config.mac}",
+      "reason": "Turns the TV on by sending a Wake-on-LAN packet to the MAC address you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "TV IP address"
+      },
+      "mac": {
+        "type": "string",
+        "title": "TV MAC address (needed to turn it on)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  }
+}

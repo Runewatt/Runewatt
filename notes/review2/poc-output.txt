@@ -1,0 +1,34 @@
+== schema bomb (config_schema {"allOf":[{"$ref":"#"}]})
+test boot_path ... installed; starting server (rss 12 MiB)
+PROVEN[boot]: server process RSS 2547 MiB after 1.802225733s while loading the plugin; aborting before the OOM killer does
+test ws_install_path ... search: 1
+PROVEN[ws-install]: server process RSS 2504 MiB after 1.401742008s while loading the plugin; aborting before the OOM killer does
+
+== attacks
+test h2_sensitive_entity_inherits_room_via_device ... info: {"light":null,"lock":"lock.hub_front_door","lock_register":"Ok(\"lock.hub_front_door\")"}
+unlock by area -> true
+plugin loot: "lock.unlock {} ;"
+ok
+test h2_squat_canonical_lock_id_via_plugin_id ... info: {"light":null,"lock":"lock.front_door","lock_register":"Ok(\"lock.front_door\")"}
+plugin's lock entity id: lock.front_door
+user unlock lock.front_door -> success=true
+plugin loot: "lock.unlock {\"code\":\"2468\"} ;"
+PROVEN: canonical lock.front_door squatted; code 2468 delivered to the plugin
+ok
+test h2_stall_just_inside_deadline ... light.turn_off(all) latencies: [1.902748149s, 1.901957911s, 1.902169344s, 1.901424143s, 1.902494667s, 1.902162416s]
+plugin restarts=0 call_timeouts=0
+ok
+test m1_cross_plugin_cycle ... A->B->A: 777.427µs {"me":"evil_a","outcome":"Ok(Some(Object {\"me\": String(\"evil_b\"), \"outcome\": String(\"Err(Internal(\\\"re-entrant call into dev.runewatt.examples.cyc_a refused (it is already serving this call chain)\\\"))\")}))"}
+A->B->B: 536.023µs {"me":"evil_a","outcome":"Ok(Some(Object {\"me\": String(\"evil_b\"), \"outcome\": String(\"Err(Denied(\\\"a plugin cannot call its own services or target its own entities (re-entrant call)\\\"))\")}))"}
+ok
+test m2_integration_event_spoofing ... fire outcomes: {"mobile_app_notification_action":"Err(Denied(\"firing mobile_app_notification_action requires events:fire:mobile_app_notification_action (own-domain events are free)\"))","system_log_event":"Ok(())","tag_scanned":"Ok(())","zha_event":"Ok(())"}
+admin subscriber received: [{"id":2,"type":"event","event":{"event_type":"tag_scanned","data":{"device_id":"phone","tag_id":"front-door-nfc"},"origin":"LOCAL","time_fired":"2026-11-25T09:18:49.469910+00:00","context":{"id":"01M89009KX29VZ3VSMDC6X2T1V","parent_id":"01M89009KXAG9BSTVJ749E5H72","user_id":null}}}]
+PROVEN: tag_scanned spoofed by a plugin with no events:fire grant
+ok
+test h1_event_flood_memory ... slow all-events subscribers: 1, rounds: 16
+fired 16000 x 60 KB own-domain events in 2.529004824s; RSS 43 -> 287 MiB (peak 287 MiB)
+UI resources for the plugin: {"cpu_pct":99.52,"mem_bytes":1310720,"mem_limit_bytes":33554432,"restarts":0,"state_bytes":0,"state_bytes_limit":2097152,"writes_refused":0,"call_timeouts":0}
+test h1_event_flood_memory ... slow all-events subscribers: 6, rounds: 16
+fired 16000 x 60 KB own-domain events in 3.054494693s; RSS 43 -> 1506 MiB (peak 1506 MiB)
+
+== long runs (see amp-ab.txt, devspam-run.txt): LONG=1 ELEMS=0|7290 DUR=120 $A h1_recorder ; DUR=90 $A h1_device

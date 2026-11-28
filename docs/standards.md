@@ -1,0 +1,96 @@
+# Home automation standards: coverage map
+
+Which ecosystems and protocols Runewatt should speak, how each one is (or will
+be) covered by a Runewatt plugin, and what the plugin contract still lacks.
+Status as of 2026-11-25.
+
+The strategy has three layers, cheapest first:
+
+1. **Hub standards that many brands already speak**: Matter, HomeKit, MQTT
+   discovery, SmartThings. One plugin each covers hundreds of products, so
+   these came first.
+2. **Protocol bridges where a mature open-source stack exists**: Zigbee
+   (Zigbee2MQTT), Z-Wave (Z-Wave JS), Matter commissioning and Thread (the
+   OHF Matter Server). The plugin talks to the bridge; the bridge owns the
+   radio. Reimplementing these stacks in wasm is possible later but buys little.
+3. **Native vendor protocols**, only where no standard reaches the device or
+   the standard path loses features (JVC, Caséta LEAP, Samsung TV, Sonos...).
+
+## Implemented
+
+| Standard | Plugin | How | Tests |
+|---|---|---|---|
+| **Matter** (Wi-Fi, Ethernet, Thread) | `matter` | WebSocket client for the Open Home Foundation Matter Server (matter.js, CSA-certified; the archived python-matter-server has the same API). Commissioning with the manual or QR code, multi-admin with Apple/Google Home, bridges (Hue, Aqara, DIRIGERA, SwitchBot ...) | 5 |
+| **HomeKit** (HAP over IP) | `homekit` | Native controller in the plugin: mDNS `_hap._tcp`, pair-setup (SRP-6a 3072/SHA-512, Ed25519), pair-verify (X25519), ChaCha20-Poly1305 sessions, live events. The controller key lives in the host keystore. No Apple hub needed | 11 |
+| **MQTT + Home Assistant discovery** | `mqtt` | MQTT 3.1.1 client following `homeassistant/.../config` announcements: sensor, binary_sensor, switch, light (default + JSON schema), cover, lock, fan, climate, button, with availability | 6 |
+| **SmartThings** | `samsung-smartthings` | Cloud REST with OAuth (rotating refresh tokens): TVs, appliances, locks, sensors, anything on a SmartThings hub (including its Zigbee/Z-Wave/Matter devices) | 4 |
+| **ESPHome native API** | `esphome` | TCP 6053, protobuf frames, plaintext or Noise_NNpsk0 encryption (checked against the `snow` crate); mDNS discovery; all common entity types; ratgdo garage controllers | 7 |
+| **Bluetooth LE (BTHome v2)** | `esphome` | Raw advertisements from ESPHome Bluetooth proxies, decoded as BTHome v2: sensors, binary sensors, button events; duplicates across proxies dropped | (in the 7) |
+| **Z-Wave** | `zwave-js` | WebSocket client for Z-Wave JS Server (port 3000): node values, `node.set_value`, S2 inclusion with the DSK PIN, central-scene events | 6 |
+| **HomeKit bridge** (Runewatt *in* Apple Home) | `homekit-bridge` | HAP accessory server on a host-owned listener with a host-made mDNS announcement: setup code / QR pairing, encrypted sessions, live events; HomeKit writes become Runewatt service calls, so Siri and Home-app scenes control any exposed entity | 6 (+ 4 listener safety tests) |
+
+What those plugins already reach:
+
+| Through | Devices |
+|---|---|
+| `matter` | Most new devices since 2023: Eve, Nanoleaf, Aqara, IKEA, Meross, TP-Link Tapo/Kasa, Yale, Google Nest Thermostat, plus every Matter bridge |
+| `homekit` | ecobee (local, no cloud), Lutron Caséta, Hue, Eve, Aqara, Nanoleaf, VOCOlinc, Meross, Netatmo, many locks and sensors, any Homebridge or HOOBS instance (and the thousands of community plugins behind it) |
+| `mqtt` | **Zigbee** (Zigbee2MQTT), **Z-Wave** (Z-Wave JS UI gateway), **ESPHome** (`mqtt:`), Shelly, Tasmota (`SetOption19 1`), **ratgdo** MQTT firmware, OpenMQTTGateway (BLE sensors, 433 MHz, IR), rtl_433, Frigate, Valetudo, Teslamate |
+| `samsung-smartthings` | Samsung appliances and TVs, SmartThings-hub Zigbee/Z-Wave devices |
+| `esphome` | Every ESPHome device (sensors, relays, LED strips, air quality, mmWave presence), **ratgdo**, Bluetooth proxies and the BTHome sensors they hear (Shelly BLU, PVVX-flashed Xiaomi thermometers, b-parasite ...) |
+| `zwave-js` | Any Z-Wave Plus device on a Zooz, Aeotec or other controller run by Z-Wave JS: switches, dimmers, locks, thermostats, garage doors, sensors, scene controllers |
+
+### For your devices
+
+| Device | Best path today | Why |
+|---|---|---|
+| ecobee | `homekit` (local) or `ecobee` (cloud) | HomeKit is local and push-based; the cloud plugin adds remote sensors' names, schedules and comfort settings |
+| Lutron Caséta | `lutron` (LEAP) | LEAP has Pico button events and occupancy that HomeKit doesn't expose. `homekit` works as a fallback |
+| Hue | `hue` | The native API has scenes, groups and gradients. `matter` or `homekit` also work |
+| Zigbee | Zigbee2MQTT + `mqtt` | Mature stack with thousands of supported devices |
+| MyQ | ratgdo + `esphome` (or ratgdo's MQTT firmware + `mqtt`) | Chamberlain blocks third-party cloud access |
+| Samsung | `samsung-tv` (local) + `samsung-smartthings` (appliances) | |
+
+## Next, by priority
+
+| P | Standard | Plan | Contract needs |
+|---|---|---|---|
+| 1 | **More BLE formats via proxies** | Encrypted BTHome (AES-CCM bindkey), Xiaomi MiBeacon, Govee, SwitchBot, Inkbird, Qingping advertisement parsers on top of the `esphome` proxy feed; active BLE connections through the proxy | none |
+| 2 | **Shelly Gen2+ RPC** | Local JSON-RPC over HTTP/WebSocket, mDNS `_shelly._tcp`; power metering and inputs without MQTT setup | none |
+| 2 | **Google Cast** | TLS 8009, protobuf channel, mDNS `_googlecast._tcp`: media control for Chromecasts, Nest speakers and TVs | none |
+| 2 | **Roku ECP, LG webOS, Sony Bravia, Denon HEOS, Yamaha MusicCast** | Small LAN HTTP/WebSocket/TCP plugins | none |
+| 2 | **Modbus TCP** | Port 502 register maps for solar inverters, batteries, heat pumps and EV chargers, defined in config | none |
+| 2 | **WLED, Nanoleaf, Yeelight** | HTTP JSON + mDNS; Yeelight is TCP 55443 | none (Yeelight discovery needs UDP) |
+| 2 | **Tuya local** | TCP 6668, AES with device keys fetched once from the Tuya cloud | none |
+| 3 | **LIFX, WiZ, Govee LAN** | UDP request/response and broadcast | **`lan:udp`** |
+| 3 | **KNX** | KNXnet/IP tunnelling (UDP 3671, or TCP with KNX IP Secure) | `lan:udp` for most installs |
+| 3 | **ONVIF cameras** | SOAP over HTTP works today with a configured IP; WS-Discovery and RTSP streams don't | `lan:udp` (discovery), a host **media pipeline** (streams) |
+| 3 | **BACnet/IP**, **DALI** gateways, **EnOcean** | Commercial and niche; EnOcean is a USB stick | `lan:udp`; serial |
+| 3 | **Google Nest SDM**, **Alexa Smart Home** | Cloud APIs. Nest needs Google's one-time fee and a Pub/Sub topic; Alexa needs an inbound skill endpoint (`alexa` scaffold) | inbound **callbacks** |
+| — | **Native Zigbee** | ZHA-style stack (EZSP/ZNP + ZCL + quirks). Network coordinators (SMLIGHT SLZB-06, port 6638) are reachable over `lan:tcp`, so it is possible without USB, but it's a large project | none for network coordinators; **serial** for USB sticks |
+| — | **Native Matter controller** | Run matter.js-equivalent logic in the plugin. Needs UDP, IPv6 link-local, mDNS advertise/browse of operational records and BLE for commissioning | several (below) |
+
+## Contract gaps these standards expose
+
+| Gap | Blocks | Proposal |
+|---|---|---|
+| UDP | LIFX, WiZ, Govee, KNX, Yeelight discovery, WS-Discovery, native Matter/CoAP | `lan:udp:<target>:<port>` with the same target rules, plus a separate broadcast grant on the local subnet only |
+| Inbound listener | ~~HomeKit bridge~~ (done: `lan:listen`), Sonos GENA events | done for LAN clients; internet-facing endpoints (Alexa skill, webhooks) need a relay with its own consent |
+| mDNS advertise | ~~HomeKit bridge~~ (done: `lan:advertise:mdns`), Matter devices hosted by Runewatt | done |
+| Bluetooth LE | HAP-BLE, SwitchBot, BTHome, Matter commissioning | `lan:ble:scan:<service-uuid>` and GATT connect; until then, ESPHome Bluetooth proxies |
+| Serial / USB | Zigbee and Z-Wave sticks, EnOcean, Insteon PLM | device grammar `dev:serial:<vendor:product>`; until then, Zigbee2MQTT / Z-Wave JS bridges |
+| IPv6 link-local | native Matter/Thread | allow `fe80::/10` with interface scoping in the target rules |
+| Shared connections | several plugins on one MQTT broker | host `runewatt:mqtt` with subscriptions as events |
+| Media | cameras, intercoms | host media pipeline (RTSP/WebRTC); plugins hand over stream URLs |
+
+## Running the bridges next to Runewatt
+
+| Bridge | Port | Network | Note |
+|---|---|---|---|
+| Matter Server (matterjs-server) | 5580 WebSocket | **host networking** (IPv6 link-local + mDNS) | no authentication; bind `--listen-address` to an address only Runewatt can reach |
+| Z-Wave JS UI | 3000 WebSocket, or MQTT | bridge network | USB stick passed through, or a network controller |
+| Zigbee2MQTT | MQTT | bridge network | USB stick passed through, or a network coordinator on port 6638 |
+| Mosquitto | 1883 / 8883 | bridge network | one user per client; TLS if anything crosses VLANs |
+
+All of them run as plain containers beside Runewatt. [lan-deployment.md](lan-deployment.md) covers
+reaching the devices themselves from a bridge-networked Runewatt.

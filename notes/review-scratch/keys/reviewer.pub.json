@@ -1,0 +1,8 @@
+{
+  "key_id": "f0c3a413df8cd126",
+  "public_key": "nvbfL/zM/WQe1ZZPoDegHVCKUaeCSQ/N8Mogw2ZDC7w=",
+  "name": "reviewer",
+  "scopes": [
+    "dev.review.*"
+  ]
+}

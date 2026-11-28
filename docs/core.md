@@ -1,0 +1,185 @@
+# Runewatt core server (v0.1)
+
+Three crates: **runewatt-core** (runtime + data model), **runewatt-api** (HA-compatible HTTP/WS),
+**runewatt-server** (binary + wiring + built-in demo integration).
+
+```
+           ┌──────────────── runewatt-server ────────────────┐
+ clap/env ─┤ start(): load core → onboard → demo → serve   │
+           │            │                    ▲             │
+           │            ▼                    │             │
+           │   runewatt-api::router(AppState{Runewatt, AuthStore, LoginLimiter})
+           │     REST /api/*      WS /api/websocket   static SPA (--web-dir)
+           └────────────┬───────────────────────────────────┘
+                        ▼
+  runewatt-core::Runewatt { bus: EventBus, states: StateMachine, services: ServiceRegistry,
+                        registries: {entities, devices, areas}, config: CoreConfig }
+                        └── persisted to <config>/.storage/* (HA envelope, atomic, 0600)
+```
+
+## Module map
+
+| Crate / module | Purpose |
+|---|---|
+| `core::entity_id` | `EntityId` (HA `VALID_ENTITY_ID` rules, ≤255, domain ≤64), `slugify` |
+| `core::context` | `Context {id (ULID), parent_id, user_id}` |
+| `core::state` | `State` — exact HA JSON key order; `as_compressed()` / `compressed_diff()` for `subscribe_entities` |
+| `core::state_machine` | `StateMachine::set/remove/get/all` with HA `last_changed`/`last_updated`/`last_reported` semantics; fires `state_changed` (under the write lock, so bus order = write order) or `state_reported` |
+| `core::event` | `EventBus` (tokio broadcast, cap 8192), `Subscription` (type filter, lag-tolerant, listener counts) |
+| `core::service` | `ServiceRegistry` — `register`/`register_fn`/`remove`/`call`; `SupportsResponse`; required-field checks; target expansion (`entity_id` incl. `all`, `device_id`, `area_id` via device inheritance) |
+| `core::registry` | Entity / device (2026.8 shape: `config_entry_id`, `config_subentry_id`, `parent_device_id`; deprecated `config_entries`/`via_device_id` derived) / area registries |
+| `core::storage` | `.storage/<key>` JSON with `{version, minor_version, key, data}`, atomic writes, 0600 files / 0700 dir. `DebouncedStore`: registries mark themselves dirty and a background thread writes the latest snapshot at most every 2 s, flushed on shutdown (v0.2 gate H1-b) |
+| `core::config` | `CoreConfig` + `/api/config` payload |
+| `core::runewatt` | `Runewatt` handle, components list, run state |
+| `api::auth` | Users (`is_owner`, `is_admin`), scoped tokens (`runewatt_` + 43 base64url chars, SHA-256 at rest; kind, expiry, last used; legacy `hth_` = `admin`), minting/revocation rules, `LoginLimiter` (10 failures / 10 min → 15 min IP ban) |
+| `api::scope` | Scope grammar, `ScopeSet` (`can_read_entity`, `can_call`, `can_subscribe`, `covers_all`), `Need` (what a route/command requires) |
+| `api::routes` | `RouteSpec`: REST routes built from declarations + the enforcement layer (default deny) |
+| `api::tokens` | `runewatt/tokens/*` (WS) and `/api/runewatt/tokens` (REST) |
+| `api::openapi` | `/api/openapi.json` generated from the declarations |
+| `api::mcp` | `/api/mcp`, the four-tool MCP endpoint (see `docs/api.md`) |
+| `api::rest` | REST endpoints |
+| `api::ws` | WebSocket protocol |
+| `server::demo` | Demo light (dimmable), switch, sun-elevation sensor, two devices, "Living Room" area |
+
+## HA API coverage
+
+**REST** — `GET /api/`, `GET /api/config`, `GET /api/core/state`, `GET /api/states`,
+`GET|POST|DELETE /api/states/{entity_id}` (POST/DELETE admin-only; 201 + `Location` on create),
+`GET /api/services`, `POST /api/services/{domain}/{service}[?return_response]` (returns states
+changed in the call's context, or `{changed_states, service_response}`), `GET /api/events`,
+`POST /api/events/{event_type}` (admin-only; `state_changed` refused).
+
+**WebSocket** — `auth_required → auth → auth_ok | auth_invalid` (10 s timeout, close on failure),
+strictly increasing ids (`id_reuse`), batched (array) client messages accepted,
+`ping`, `supported_features` (accepted; server never batches), `auth/current_user`, `get_states`,
+`get_config`, `get_services`, `get_panels` (empty), `frontend/get_themes` (empty), `call_service`
+(runs concurrently; result `{context, response?}`), `fire_event` (admin), `subscribe_events`
+(no type = admin; non-admin limited to HA's allowlist), `unsubscribe_events`,
+`subscribe_entities` (initial `a`, then `a`/`c`/`r` diffs with `s/a/c/lc/lu`),
+`config/entity_registry/list|get|list_for_display`, `config/device_registry/list`,
+`config/area_registry/list`, and (from the server's recorder extension)
+`history/history_during_period`.
+Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, `unauthorized`,
+`not_allowed`, `service_validation_error`, `home_assistant_error`. Slow clients are disconnected once
+4096 messages **or 16 MiB** are queued (v0.2 gate N2).
+
+**Not yet**: login flow / OAuth2 `/auth/*` (tokens are minted by onboarding or
+`runewatt-server token create`), refresh tokens, non-admin user management API, registry
+*update* commands over WS, `subscribe_trigger`, `render_template`, `execute_script`,
+`/api/history` (REST; the WS history command exists), `/api/logbook`, `/api/template`, `/api/error_log`,
+`/api/calendars`, server-side message coalescing, labels/floors registries (`floor_id` /
+`label_id` targets are refused with `service_validation_error` rather than silently matching
+nothing), config entries, persistent history (the recorder is in memory).
+
+**HA fidelity details (v0.2).**
+- Area and device targets skip disabled, hidden and `entity_category` (config/diagnostic)
+  entities, as HA's `async_extract_referenced_entity_ids` does. Explicit entity ids still reach
+  them.
+- Match-all (`*`) event subscribers don't receive `state_reported` or `homeassistant_close`
+  (HA's `EVENTS_EXCLUDED_FROM_MATCH_ALL`).
+- **Restore state:** on shutdown and every 15 minutes, the last state of every *registered*
+  entity is saved to `.storage/core.restore_state`. On start, those entities come back as
+  `unavailable` with their attributes plus `"restored": true` until their integration sets
+  them, which is what HA shows. Unregistered states (`POST /api/states`) are not restored,
+  like HA.
+
+## Server-side pieces (runewatt-server)
+
+| Module | Purpose |
+|---|---|
+| `entity_services` | `EntityServiceRouter`: HA's entity-platform dispatch. Integrations *claim* entities with a handler; the router registers each domain's standard services (`light.turn_on`, `climate.set_temperature`, `cover.open_cover`, …) once, splits each call's resolved targets by owner and calls every owner with only its own entities. Owners run concurrently, each with a deadline; the call succeeds if any owner did (partial success, failures logged). Secret fields (`code`) only go to owners whose entities were named explicitly. The demo integration and every plugin use it. |
+| `recorder` | In-memory history fed by `state_changed`; serves `history/history_during_period` (minimal/compressed format, start-time state included). Bounded in bytes: attributes over 16 KiB aren't recorded, identical attributes are shared, ≤ 1 MiB and 2,880 points / 48 h per entity, ≤ 64 MiB total (evicting from the largest series). |
+| `restore` | `core.restore_state`: periodic + shutdown save, start-up placeholders (see above). |
+| `plugins` | `PluginSystem` (install/verify/load/unload, catalogs, stats) and the `runewatt/plugins/*` WS API; `plugins::bridge::CoreBridge` implements the plugin host's `HostBridge` on runewatt-core. See docs/plugins.md → Host integration. |
+| `settings` | Server settings changed from the web (`runewatt/settings/*`), on top of the start-up flags. See [Settings](#settings). |
+
+**WebSocket extensions.** Commands outside HA's core protocol are provided through
+`runewatt_api::ext::WsExtension` (one-shot `command` or validated `subscribe`), registered with
+`AppState::with_extension`. Unknown commands fall through every extension to `unknown_command`.
+
+## Security defaults
+
+- Binds `127.0.0.1:8123` unless told otherwise.
+- First run creates an owner/admin and prints a token once; it is also written to
+  `<config>/initial_token` (0600). Only SHA-256 digests are stored.
+- Everything under `/api` needs a bearer token (WS authenticates in-band, as HA does), and every
+  REST route and WS command declares the scope it needs; undeclared ones are refused. Limited
+  tokens only see entities their `states:read` globs match — see `docs/api.md`.
+- No CORS unless allowed origins are set (Settings › Server, or `--cors-origin`). 1 MiB request bodies, 4 MiB WS messages.
+- `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP, Permissions-Policy,
+  strict CSP with `connect-src 'self'`. The UI served by Runewatt can only talk to that server;
+  run the UI from the dev server to point it elsewhere.
+- Revoked tokens: the auth store is re-read when its file changes (so `runewatt-server token
+  revoke` takes effect in a running server), and every WebSocket re-checks its token every 10 s
+  and closes if it was revoked.
+- The failed-login ban table is capped at 10,000 addresses (expired entries first, then oldest
+  non-banned).
+
+## Settings
+
+Nearly every option is a **setting** you change in the web app (Settings), with a search box
+that finds it by name or description. Command-line flags only give starting values:
+
+- A setting saved in the web app wins over its flag. **Reset** clears it, going back to the flag.
+- Saved settings live in `<config>/.storage/runewatt.settings`, so backups and restores include
+  them. An unknown or invalid saved value is dropped with a warning instead of stopping Runewatt.
+- The home's own settings (name, location, units, time zone, currency, addresses) are HA's core
+  config and are saved in `core.config`; changing one fires `core_config_updated`.
+- Each setting says when it applies: **now**, **restarts plugins** (running plugins are reloaded
+  under the new value: Local network and Plugin limits), or **after restart** (Runewatt shows
+  "Restart Runewatt to apply" until it has restarted).
+- Only the config folder (`--config-dir`), the listen address (`--bind`), the web folder
+  (`--web-dir`) and `--allow-unsigned` are start-up only; they're shown read-only under
+  Settings › Server. These three folder and address flags also read `RUNEWATT_CONFIG_DIR`,
+  `RUNEWATT_BIND` and `RUNEWATT_WEB_DIR`, for containers. No other option reads the environment.
+
+| Page | Settings |
+|---|---|
+| Home | name; latitude, longitude, elevation, home radius; units, time zone, currency, country, language; external and internal address |
+| Local network | announce address (mDNS), extra LAN hosts, this machine's addresses, gateways, first listener port |
+| Plugins | run plugins, engine (Cranelift / Pulley); catalog address, name, refresh interval, system proxy; local catalogs |
+| Plugin limits | memory and work per call, call and start-up time; service-call deadline, calls at once, missed answers; restart back-off and crash limit; entities, state memory, update and event rates; timers and subscriptions; storage; log rate; message, attribute, request and response sizes |
+| Server | allowed web origins (CORS), demo house; read-only start-up values |
+
+Every setting is declared once in `crates/runewatt-server/src/settings.rs` (page, section, label,
+help, the values it takes, how it maps onto the server options, when it applies). The web pages
+are built from that declaration, so adding a setting needs no web code. WebSocket API (admin):
+
+```jsonc
+{"type": "runewatt/settings/get"}
+// -> {pages: [{id, label, blurb}],
+//     settings: [{key, page, section, label, help, unit, kind, applies, value, default, saved}],
+//     restart_pending: [key], startup: [{label, value, flag}]}
+{"type": "runewatt/settings/update", "changes": {"max_entities": 200, "lan_advertise_ip": null}}
+// -> the same view. null resets a setting. Values are checked first (ranges, addresses, and
+//    rules across settings); if any is refused nothing changes.
+```
+
+## Running
+
+```sh
+cargo run -p runewatt-server -- --config-dir ./runewatt-config            # demo entities on
+cargo run -p runewatt-server -- --web-dir web/dist --cors-origin http://localhost:5173
+cargo run -p runewatt-server -- token create --name "tablet" --scope 'states:read:*' --scope config:read
+TOKEN=$(cat runewatt-config/initial_token)
+curl -H "Authorization: Bearer $TOKEN" localhost:8123/api/states
+```
+
+## Integration points for the plugin `HostBridge`
+
+Everything goes through a cloned `runewatt_core::Runewatt`:
+
+| Plugin capability | Core call |
+|---|---|
+| set state | `runewatt.states.set(EntityId, state, Attributes, SetStateOptions{force_update, context})` |
+| remove state | `runewatt.states.remove(&EntityId, Option<Context>)` |
+| read state | `runewatt.states.get(&id)` / `all()` / `all_in_domain(d)` |
+| register entity | `runewatt.register_entity(EntityRegistration{domain, platform, unique_id, original_name, device_id, ..})` → `EntityEntry.entity_id` |
+| register device | `runewatt.registries.devices.get_or_create(DeviceInfo{identifiers, name, ..})` |
+| fire event | `runewatt.bus.fire(event_type, data, Context)` |
+| subscribe | `let mut sub = runewatt.bus.subscribe(Some("state_changed")); sub.recv().await` (drop = unsubscribe) |
+| claim an entity for entity services | `router.claim(entity_id, owner, handler)` (see `entity_services`) |
+| register service | `runewatt.services.register(domain, service, ServiceDescription{fields, target, supports_response, ..}, handler)` where `handler: Arc<dyn Fn(ServiceCall) -> BoxFuture<'static, Result<Option<Value>, ServiceError>>>`; `ServiceCall.targets()` gives resolved entity ids, `call.context` should be used for resulting state writes |
+| unregister service | `runewatt.services.remove(domain, service)` |
+| call service | `runewatt.services.call(domain, service, data, target, Context, return_response).await` |
+| mark loaded | `runewatt.add_component(name)` |

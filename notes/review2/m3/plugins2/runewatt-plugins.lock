@@ -1,0 +1,46 @@
+{
+  "lock_version": 1,
+  "plugins": {
+    "dev.runewatt.examples.weather": {
+      "id": "dev.runewatt.examples.weather",
+      "version": "1.1.0",
+      "api": "0.1.0",
+      "manifest_digest": "sha256:e1a61acb637316e0aad26b74ecb6ff13584c47c97f78bac97cd8f28832e00ee4",
+      "package_sha256": "sha256:70f424d0de74a8a72858f1f8862a639b95ac5bb114fe4298df4e7c9b6d4937ae",
+      "source": {
+        "type": "file",
+        "path": "dev.runewatt.examples.weather-1.1.0.rwp"
+      },
+      "approved_capabilities": [
+        "network:http"
+      ],
+      "signed_by": [
+        "dev (e7b5f4dea3f73f0d)"
+      ],
+      "enabled": true,
+      "consent": {
+        "requested_capabilities": [
+          "network:http"
+        ],
+        "approved_capabilities": [
+          "network:http"
+        ],
+        "network_allow": [
+          "*.amazonaws.com",
+          "*.attacker.example"
+        ],
+        "allow_insecure_http": true,
+        "domains": [
+          "evil2",
+          "tag"
+        ],
+        "entity_domains": [
+          "alarm_control_panel",
+          "lock"
+        ],
+        "memory_mb": 256,
+        "storage_kb": 16384
+      }
+    }
+  }
+}

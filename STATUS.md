@@ -1,0 +1,203 @@
+# Runewatt: status and handoff (2026-11-25)
+
+This snapshot is **v0.4 work in progress**, built on the v0.3.0 release. It builds, and
+`cargo test --workspace` passes **171 of 171** (v0.3.0 had 158). The web app is unchanged since
+v0.3.0 (157 unit tests). The v0.4 security work is partly done and **not yet verified**: see
+"In flight" below. Last fully verified release: `runewatt-v0.3.0.tar.gz`.
+
+- **Design spec:** `SPEC.md` (the design source of truth; its diagrams are Mermaid, inline)
+- **Changes per release:** the GitHub releases (docs/releasing.md)
+- **Security reviews:** `docs/reviews/`, with their proof-of-concept code in `notes/`
+
+## Where we are
+
+| Version | State | What it delivered |
+|---|---|---|
+| v0.1.0 | shipped | HA REST/WS core, wasm plugin host (WIT `runewatt:plugin@0.1.0`), `.rwp` + signing, Vue UI |
+| v0.2.0 | shipped | Fixes from 2 review rounds; OCI/https fetch by digest; signed index; Sigstore provenance; config forms |
+| v0.2.1 | shipped | Patch: `core.*` registries shared one temp file name (failed saves, cross-written files) |
+| v0.3.0 | shipped | Scoped `runewatt_` tokens, OpenAPI + MCP, 5+5 app themes, dashboards, dashboard themes, theme packs |
+| v0.4 | **in flight** | Security pass: v0.3 review fixes, fuzzing, wasm module-shape caps, Pulley option, process isolation |
+
+Every release up to v0.3 went through an independent review run as a separate agent that never saw the
+code being written. Each review had proofs of concept and a pass/fail gate, and each finding got a
+regression test.
+
+## In flight (v0.4): what's done, what's unverified, what's not started
+
+The two workstreams were interrupted when the cloud session ended. Their code is in this tree.
+`notes/v0.4-wip-vs-v0.3.0.diff` shows everything that changed since v0.3.0.
+
+**v0.3 review fixes** (findings: `notes/review3/REVIEW-v0.3.md`; PoCs: `notes/review3/poc/tests/`)
+
+| Finding | State in this tree |
+|---|---|
+| M1: `call_service` events leaked data (a lock code) to limited tokens via area/device targets | Implemented: `runewatt-api/src/event_filter.rs` |
+| M2: `plugins:read` exposed plugin config, including secrets | Implemented: secret fields are write-only, `redact_config` in `runewatt-server/src/plugins/mod.rs` |
+| M3: `plugins:manage` could grant capabilities beyond its own scopes | Implemented: grants must be covered by the caller's scopes; sensitive domains need admin |
+| M4: dashboard confused deputy (targets hidden in `action.data`; garage/valve/button not confirmed) | Implemented: target keys refused in data, sensitive-action rules, provenance notice ("added by …") |
+| M5: MCP batch amplification | Implemented: `MAX_BATCH = 8`, 1 MiB batch output cap |
+| L1: audit log injection | Implemented: Debug-escaped fields |
+| L2: revoking a token left the tokens it minted working | Partly implemented: `parent_id` stored; **check that revoke cascades** |
+| L3–L9 | **Unknown/partial**: check each against the review |
+| PoC rerun and `docs/reviews/v0.3-review.md` ("Fixed in v0.4" table) | **Not done** |
+| Screenshots of the new UI (provenance notice, secret fields, token lineage) | **Not done**: the UI may need small changes to show these |
+
+**Fuzzing, module caps, Pulley**
+
+| Item | State |
+|---|---|
+| 12 cargo-fuzz harnesses in `fuzz/`, `scripts/fuzz.sh` | Written. **Never run to completion** (needs nightly, ASan). |
+| Wasm module-shape caps (`runewatt-pkg/src/wasm_shape.rs`, enforced at load) | Implemented; e.g. `br_table` ≤ 16,384 targets. **Measure the example plugins, then tune.** |
+| `--plugin-engine cranelift\|pulley` | Implemented and wired; sandbox tests parameterized. **Slowdown not measured.** |
+| `docs/security.md` (single security overview) | Not started |
+
+**LAN extension and integrations** (merged from the `proto-runewatt-plugins` prototype)
+
+| Item | State |
+|---|---|
+| `runewatt:lan@0.1.0` (`wit/lan/v0.1.0`, `crates/runewatt-lan`, host + server wiring) | Implemented; safety rules attacked by `tests/lan_safety.rs`. **Not independently reviewed.** |
+| 19 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
+| `crates/runewatt-plugin-harness` | All tests pass |
+| LAN agent sidecar, interface pinning (`docs/lan-deployment.md` option C) | Designed, not built |
+| Web settings (`runewatt/settings/*`, Settings pages with search; flags are starting values) | Implemented; Rust and web unit tests. **Not yet looked at in a browser against a live server** |
+
+**Plugin API**
+
+| Item | State |
+|---|---|
+| `runewatt:plugin@0.2.0` (WIT, host `v0_2.rs`, SDK 0.2, harness, all plugins migrated) | Implemented; workspace and harness tests pass. Decisions in `docs/plugin-api.md` |
+| 0.1 still loads (N-1) | `plugins/compat-v0-1` plus host test `previous_contract_still_runs` |
+| `runewatt:plugin@0.3.0-draft` async prototype (host `draft_v0_3.rs`, `sdk/experimental`, `plugins/async-hello`) | Works end to end behind the experimental setting: concurrent calls, run loop, live reconfigure, context propagation across overlapping calls (`call-scope`). Plan: `docs/wasi-0.3-plan.md` |
+| `runewatt:lan@0.2.0-draft` async LAN (host `lan_draft.rs`, SDK `lan`, `plugins/async-lan`) | Works on the fake network; reads and accepts wait without holding the plugin's LAN session. **Not tried on a real device yet.** Connect/HTTP/discovery still hold the session |
+| Harness hosted mode (`runewatt_harness::Hosted`) | Runs 0.1 and draft plugins in the production host; the contract test loads every non-0.2 plugin this way. The deterministic harness (virtual clock, fake devices) stays 0.2-only |
+
+**Dashboards: Lovelace parity**
+
+| Item | State |
+|---|---|
+| 9 new card types, tap/hold, visibility, badges, section layout (`docs/dashboards.md`) | Implemented in both validators and the web UI; shared `parity.json`; showcase screenshots in demo mode |
+| Card editor for the new options | Implemented. Badges and section visibility are JSON-only (export, edit, import) |
+| Against a live server and real HA data (weather forecasts, history for logbook/statistic) | **Not tried**: demo mode only. Real HA weather entities need `weather.get_forecasts`, not the `forecast` attribute |
+
+**Cameras** (`docs/cameras.md`)
+
+| Item | State |
+|---|---|
+| Core relay: one RTSP connection per camera, WebRTC (str0m, ICE-lite), WebSocket stream, snapshots, signed camera tokens | Implemented; unit tests against an in-tree RTSP camera, integration tests (`tests/cameras.rs`), revocation ends streams |
+| `plugins/rtsp-camera`, LAN grant checks on the camera address | Implemented; harness tests and the wasm plugin end to end (`plugins_e2e.rs`) |
+| Web player (WebRTC, then WebCodecs, then snapshots), Image card `camera_view`, camera tile and drawer | Implemented; vitest; **played in Chromium** over WebRTC and the WebSocket stream against the test camera |
+| Physical cameras, Safari/Firefox, H.265, a remote browser through a proxy | **Not tried** |
+| Audio, recording, ONVIF/PTZ, HLS, MJPEG, `camera.snapshot` services | Not started |
+
+**Share links** (`docs/sharing.md`)
+
+| Item | State |
+|---|---|
+| `kind: share` tokens, 1-16 `dashboard:<id>[:control]` scopes, expansion from the saved dashboards, PIN with lockout, maker cap, "never" expiry | Implemented; `tests/share_links.rs` (reads, controls, PIN, edits, maker cap, revoke, several dashboards, never ending with the maker) |
+| Web: `/share#k=…` view, `/share/<id>` with a guest menu for several dashboards, PIN sheet, Share sheet (dashboard picker, expiry) in the dashboard menu, "isn't available" screen | Implemented; vitest; **checked at phone size and desktop against a live server** (create, open, switch pages, PIN, revoke) |
+| Home-network access with no secret, links open to the internet | Not started (deliberately: option 1 only) |
+
+**Not started:** out-of-process plugins, OS confinement, code cards (see below).
+
+## Decision waiting on you
+
+**Out-of-process plugins.** The recommendation: one locked-down plugin worker process by default on Linux,
+not one process per plugin.
+
+- **The worker:** seccomp, Landlock, a cgroup memory cap, no config directory, no network.
+- **Optional:** separate workers per trust tier (Verified / Community / Sideloaded).
+- **In-process mode** stays available for development and non-Linux platforms.
+- **Why:** a wasmtime sandbox escape (there were several in 2026, two at CVSS 9.9) would otherwise land
+  inside the process holding every token and plugin secret. A worker also gives kernel-enforced memory limits.
+- **Cost:** an IPC layer behind the existing `HostBridge` trait. The capability checks stay on the host side.
+
+## Next steps, in order
+
+1. **Finish and verify the v0.3 review fixes.**
+   - Complete L2–L9 and add regression tests.
+   - Rerun the PoCs in `notes/review3/poc/` unmodified. They're written to pass when the bug reproduces, so
+     each should now fail.
+   - Write `docs/reviews/v0.3-review.md` and take UI screenshots.
+2. **Run the fuzzers.**
+   - `rustup toolchain install nightly`, `cargo install cargo-fuzz`, then `scripts/fuzz.sh`.
+   - At least 5 minutes per target, longer for zip, image and theme.
+   - Fix panics and check in their seeds.
+3. **Measure module caps and Pulley.**
+   - Measure the example plugins against the caps.
+   - Run the sandbox and e2e tests in both engine modes.
+   - Record the slowdown.
+   - Write `docs/security.md`.
+4. **Process isolation**, once you decide (above). Then OS confinement and a hardened systemd unit.
+5. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on PASS.
+6. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card` tokens), only after the gate.
+7. **v0.5 "daily driver":** automations with traces, save-time checks and dry runs;
+   `automations:propose`, a durable logbook; OAuth + `mobile_app` (phone apps), history on disk, backups,
+   HA migration import, mDNS/UDP/serial capabilities. Design: SPEC.md "Automations",
+   "AI agents", "Migrating from Home Assistant". (Done: HA bridge mode (docs/ha-bridge.md); MCP `read_api`/`run_api` split; in-memory activity log with
+   agent attribution, `GET /api/runewatt/activity`, per-token Activity in Settings; the automation
+   engine with save-time checks, dry runs against current state, traces, versions, least-privilege
+   scopes and `automations:propose` drafts; templates, webhook triggers, the home mode; history on
+   disk (`history.db`) and replay against it; the web editor and review sheet (docs/automations.md);
+   runs kept on disk (`traces.db`), "needs attention" for automations whose entities are gone,
+   `zone`/`device`/`calendar` triggers, `zone`/`device` conditions, `parallel`/`scene`/`device`
+   actions and `zone.home`. Next for automations: simulating its own effects in a replay, and
+   searching traces.)
+
+## Resuming on a local machine
+
+```sh
+tar xzf runewatt-handoff-2026-11-25.tar.gz && cd runewatt
+rustup target add wasm32-wasip2           # plugin guests
+./plugins/build.sh                         # REQUIRED before tests: builds wasm fixtures, example + theme packs, dev key
+cargo test --workspace                     # expect 171 passed
+(cd web && npm ci && npm test && npm run build)
+./scripts/e2e.sh
+cargo run -p runewatt-server -- -c ./runewatt-config --web-dir web/dist --plugin-index plugins/dist/index.json
+# or the UI with no backend: cd web && npm run dev, then open /?demo
+```
+
+**Notes:**
+- `plugins/build.sh` generates a fresh local dev signing key (`plugins/dev-keys/dev.key.json`). It is
+  deliberately never shipped. Trust it with `runewatt-server -c ./runewatt-config trust add plugins/dev-keys/dev.pub.json`.
+- The PoC crates in `notes/review*/poc*` and `notes/review3/ts/` use absolute paths to
+  `/home/claude/runewatt`. Change them to your checkout before running.
+- Memory regression tests (`gate_regressions.rs`) measure real RSS in child processes. Set `GATE_DUR=60`
+  to get the reviewers' full durations.
+- The cloud machine had 2 CPUs and 7 GB of RAM: `CARGO_INCREMENTAL=0`, `-j2`, and regular deletion of
+  stale test binaries in `target/debug/deps` kept the disk from filling. A bigger machine won't need this.
+- **Placeholders to set:**
+  - the `.rwp` extension;
+  - the GitHub owner `Runewatt/Runewatt` in `.github/` workflow templates;
+  - the index repo name.
+- Nothing has been committed to git. Run `git init && git add -A && git commit` to start history from this snapshot.
+
+## How this was built (worked well; worth keeping)
+
+- **Parallel builders with clear ownership.** Each one owned specific paths and they coordinated through
+  `docs/CONTRACT.md`, `docs/contracts/v0.3-api.md` and `docs/HANDOFF.md`.
+- **Independent review gates.** The reviewers never saw the code being written and wrote PoCs that pass
+  when the bug reproduces. Their findings were fixed with regression tests ported from those PoCs, and
+  the reviewers were then re-run against their own new variants, not the developers' tests.
+- **Measure real effects.** Memory budget counters hid an amplification bug until the tests measured
+  process RSS.
+- **Verify before releasing.** Every release had a full test run, the e2e script and a tarball check
+  for secrets.
+
+## Map of notes and docs
+
+| Path | What |
+|---|---|
+| `SPEC.md` | Design spec: vision, architecture, HA compatibility, tokens, OpenAPI/MCP, plugin model, sandbox, packages, distribution, dashboards, theming, automations, operations, migration, roadmap |
+| `docs/CONTRACT.md`, `docs/contracts/v0.3-api.md` | Ownership contract; token/OpenAPI/MCP/theme API contract |
+| `docs/core.md`, `docs/api.md`, `docs/plugins.md`, `docs/distribution.md`, `docs/dashboards.md`, `docs/sharing.md`, `docs/ui.md` | Per-area docs |
+| `docs/integrations.md`, `docs/standards.md`, `docs/lan-deployment.md` | Integration status and protocols; standards coverage map; running without host networking |
+| `docs/HANDOFF.md` | Cross-workstream wiring notes (scope API usage, etc.) |
+| `docs/reviews/v0.1-review.md`, `v0.2-review.md` | Reviews with "Fixed in …" tables |
+| `research/ecosystem.md` | Research: wasmtime/WASI status, distribution options, HA API surface, prior art (sourced) |
+| `notes/review-scratch/` | v0.1 review PoCs (evil plugin, tests) |
+| `notes/review2/` | v0.2 gate reviews (`REVIEW-v0.2.md`, `REVIEW-v0.2-rerun.md`) and PoCs |
+| `notes/review3/` | v0.3 review (`REVIEW-v0.3.md`) and PoCs: the input for next step 1 |
+| `notes/fix-scratch/` | Fix-round logs: PoC reruns, loaded-suite runs |
+| `notes/v0.4-wip-vs-v0.3.0.diff` | Everything changed since the v0.3.0 release |
+| `web/screenshots/` | Local UI captures from `web/scripts/*screenshots*.py` (not committed; the README's images are `docs/images/`) |

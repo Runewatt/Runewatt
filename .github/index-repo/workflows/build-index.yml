@@ -1,0 +1,53 @@
+# Lives in the index repository (e.g. runewatt/index) as
+# .github/workflows/build-index.yml. Rebuilds, verifies, signs and publishes
+# index.json to GitHub Pages. Runewatt servers fetch that one file (plus .sig);
+# they never call the GitHub API themselves.
+name: Build index
+
+on:
+  schedule:
+    - cron: "17 * * * *"      # hourly: picks up new tags without author PRs
+  push:
+    branches: [main]
+    paths: ["listings/**", "revoked.json", "crawl/**", "trust/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install rwp
+        run: cargo install --locked --git https://github.com/Runewatt/Runewatt runewatt-pkg --bin rwp
+      - name: Build, verify and sign
+        env:
+          INDEX_NAME: community
+          OUT_DIR: site
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-index.sh
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

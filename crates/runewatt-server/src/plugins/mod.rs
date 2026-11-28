@@ -1,0 +1,1607 @@
+//! Plugin lifecycle inside the server: install/verify (runewatt-pkg), run (runewatt-plugin-host),
+//! connect to the home (CoreBridge), and the `runewatt/plugins/*` WebSocket API the UI uses.
+//!
+//! Layout under `<config>/plugins/`:
+//!
+//! ```text
+//! runewatt-plugins.lock      what is installed + approved capabilities (runewatt-pkg)
+//! store/<sha256>.rwp       content-addressed packages
+//! trust/*.pub.json         trusted publisher keys (nothing is trusted implicitly)
+//! config/<id>.json         per-plugin user config (defaults come from the manifest schema)
+//! data/<id>/kv.json        per-plugin private storage
+//! index.json               optional local catalog (plus any --plugin-index files)
+//! ```
+
+pub mod bridge;
+pub mod http;
+pub mod storage;
+
+use crate::entity_services::EntityServiceRouter;
+use anyhow::{Context as _, Result};
+use bridge::{CoreBridge, NetPolicy, PluginPolicy};
+use futures::FutureExt;
+use parking_lot::Mutex;
+use runewatt_api::ext::{EventSink, SubscriptionStarter, WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
+use runewatt_api::routes::RouteSpec;
+use runewatt_api::scope::Need;
+use runewatt_core::Runewatt;
+use runewatt_pkg::{
+    Approval, Capability, CommitOptions, ConsentDiff, Index, IndexVersion, Installer, LocalFetcher, LockEntry,
+    Manifest, Package, PackageLimits, PlanKind, ProvenanceInfo, Risk, TrustStore, TrustTier, Verification,
+    VerifyPolicy, sha256_digest,
+};
+use runewatt_plugin_host::{HostPolicy, PluginManager, PluginStatus};
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::broadcast;
+
+#[derive(Debug, Clone)]
+pub struct PluginOptions {
+    /// Run plugins at all.
+    pub enabled: bool,
+    /// Extra local `index.json` catalogs to browse (file sources resolve relative to each).
+    pub indexes: Vec<PathBuf>,
+    /// Dev mode: allow unsigned / untrusted packages (invalid signatures are still refused).
+    pub allow_unsigned: bool,
+    pub policy: HostPolicy,
+    /// How often `runewatt/plugins/subscribe` pushes stats.
+    pub stats_interval: Duration,
+    /// Network catalog: a signed `index.json` fetched over https (see docs/distribution.md).
+    pub remote_index: Option<RemoteIndex>,
+    /// How often the network catalog is refreshed (and revocations applied).
+    pub catalog_refresh: Duration,
+    /// Downloader settings for network catalogs and packages (https / OCI).
+    pub net: runewatt_pkg::net::NetConfig,
+}
+
+/// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
+/// `index:<name>`; if a fetched copy fails to verify, the last good cached copy is used
+/// until it expires.
+#[derive(Debug, Clone)]
+pub struct RemoteIndex {
+    pub name: String,
+    pub url: String,
+}
+
+impl Default for PluginOptions {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            indexes: vec![],
+            allow_unsigned: false,
+            policy: HostPolicy::default(),
+            stats_interval: Duration::from_secs(2),
+            remote_index: None,
+            catalog_refresh: Duration::from_secs(6 * 3600),
+            // The catalog fetcher ignores HTTP(S)_PROXY by default: through a proxy the
+            // public-address policy can't be enforced (gate L-7). Opt in explicitly.
+            net: runewatt_pkg::net::NetConfig { use_env_proxy: false, ..Default::default() },
+        }
+    }
+}
+
+pub fn plugins_dir(config_dir: &Path) -> PathBuf {
+    config_dir.join("plugins")
+}
+
+fn trust_dir(plugins: &Path) -> PathBuf {
+    plugins.join("trust")
+}
+
+/// Keys allowed to sign catalogs (`index:<name>` scopes), kept apart from publisher keys.
+pub fn index_trust_dir(plugins: &Path) -> PathBuf {
+    plugins.join("index-trust")
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// One browsable catalog.
+#[derive(Clone)]
+struct Catalog {
+    /// Directory `file` sources resolve against (local catalogs only).
+    base: Option<PathBuf>,
+    index: Index,
+    /// Signed by a trusted index key (needed for the "Verified build" tier).
+    signed: bool,
+}
+
+/// Network catalog state, for the UI's "stale catalog" banner.
+#[derive(Default, Clone)]
+struct RemoteState {
+    index: Option<runewatt_pkg::index::VerifiedIndex>,
+    fresh: bool,
+    last_attempt: Option<u64>,
+    problem: Option<String>,
+}
+
+/// Contract versions this server installs and loads. Draft (experimental) versions only
+/// when "Experimental async plugins" is on; the CLI, a developer tool, always accepts them
+/// (loading still checks the setting).
+fn supported_api(experimental: bool) -> semver::VersionReq {
+    runewatt_plugin_host::supported_api(experimental)
+}
+
+fn private_dir(p: &Path) -> Result<()> {
+    std::fs::create_dir_all(p).with_context(|| format!("creating {}", p.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// Defaults from the manifest's config schema (`properties.*.default`).
+pub fn default_config(m: &Manifest) -> Value {
+    let mut out = Map::new();
+    if let Some(props) = m.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object) {
+        for (k, p) in props {
+            if let Some(d) = p.get("default") {
+                out.insert(k.clone(), d.clone());
+            }
+        }
+    }
+    Value::Object(out)
+}
+
+/// UI capability request: `id` is the capability kind (for copy and risk), `capability` the
+/// exact grant string from the manifest grammar, `scope` its argument.
+pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> Value {
+    let (id, scope): (&str, Vec<String>) = match cap.parse::<Capability>() {
+        Ok(Capability::NetworkHttp) => ("network:http", network_allow.to_vec()),
+        Ok(Capability::Lan(l)) => (l.kind(), vec![l.scope()]),
+        Ok(Capability::EntitiesRead(p)) => ("entities:read", if p == "*" { vec![] } else { vec![p] }),
+        Ok(Capability::EventsSubscribe(p)) => ("events:subscribe", if p == "*" { vec![] } else { vec![p] }),
+        Ok(Capability::EventsFire(p)) => ("events:fire", vec![p]),
+        Ok(Capability::ServicesCall { domain, service }) => (
+            "services:call",
+            match (domain.as_str(), service) {
+                ("*", _) => vec![],
+                (d, Some(s)) => vec![format!("{d}.{s}")],
+                (d, None) => vec![format!("{d}.*")],
+            },
+        ),
+        Err(_) => (cap, vec![]),
+    };
+    let risk = cap.parse::<Capability>().map(|c| risk_str(c.risk())).unwrap_or("high");
+    // Every capability is optional at runtime: a denied call returns an error value and
+    // well-behaved plugins degrade (see docs/plugins.md).
+    json!({"id": id, "capability": cap, "scope": scope, "justification": reason, "optional": true, "risk": risk})
+}
+
+fn risk_str(r: Risk) -> &'static str {
+    match r {
+        Risk::Low => "low",
+        Risk::Review => "review",
+        Risk::High => "high",
+    }
+}
+
+/// Everything else the user consents to besides capabilities (review M5): the plugin's own
+/// service/event namespaces, the entity types it creates (sensitive ones flagged), plain HTTP
+/// and its resource limits.
+fn consent_json(m: &Manifest) -> Value {
+    let sensitive = m.sensitive_entity_domains();
+    json!({
+        "domains": m.domains,
+        "entity_domains": m.entity_domains.iter().map(|d| json!({"domain": d, "sensitive": sensitive.contains(d)})).collect::<Vec<_>>(),
+        "network_allow": m.network.allow,
+        "allow_insecure_http": m.network.allow_insecure_http,
+        "memory_mb": m.limits.memory_mb,
+        "storage_kb": m.limits.storage_kb,
+        "config_fields": m.config_schema.as_ref().map(runewatt_pkg::config_schema::fields).unwrap_or_default(),
+    })
+}
+
+/// A consent diff for the UI / CLI when an upgrade widens what was approved (review M3).
+pub fn diff_json(d: &ConsentDiff) -> Value {
+    json!({
+        "new_capabilities": d.new_capabilities.iter().map(|c| json!({"capability": c.capability, "risk": risk_str(c.risk), "justification": c.reason})).collect::<Vec<_>>(),
+        "removed_capabilities": d.removed_capabilities,
+        "network_allow_added": d.network_allow_added,
+        "insecure_http_enabled": d.insecure_http_enabled,
+        "domains_added": d.domains_added,
+        "entity_domains_added": d.entity_domains_added,
+        "sensitive_entity_domains_added": d.sensitive_entity_domains_added,
+        "summary": d.summary(),
+        "max_risk": risk_str(d.max_risk()),
+    })
+}
+
+fn category(m: &Manifest) -> &'static str {
+    if m.is_theme_pack() {
+        return "theme";
+    }
+    let words: Vec<String> = m.keywords.iter().map(|k| k.to_lowercase()).collect();
+    let has = |xs: &[&str]| words.iter().any(|w| xs.contains(&w.as_str()));
+    if has(&["climate", "thermostat", "hvac", "heating"]) {
+        "climate"
+    } else if has(&["light", "lights", "lighting", "hue"]) {
+        "lights"
+    } else if has(&["energy", "power", "solar"]) {
+        "energy"
+    } else if has(&["media", "music", "tv", "speaker"]) {
+        "media"
+    } else if has(&["security", "lock", "alarm", "camera"]) {
+        "security"
+    } else if has(&["weather", "forecast"]) {
+        "weather"
+    } else if has(&["presence", "location"]) {
+        "presence"
+    } else {
+        "utility"
+    }
+}
+
+fn mtime_iso(p: &Path) -> String {
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .map(|t| runewatt_core::time::isoformat(&chrono::DateTime::<chrono::Utc>::from(t)))
+        .unwrap_or_default()
+}
+
+/// `RegistryPlugin` JSON (see web/src/plugins/types.ts).
+///
+/// Provenance is reported honestly (review L4/F4): the publisher shown is the name of the
+/// trusted key that signed the package (or "Unverified publisher"); the manifest's `authors`
+/// and `repository` are only ever shown as *claimed*. "Verified build" is reserved for
+/// keyless build provenance (`TrustTier::Verified`), which needs `provenance`.
+fn registry_json(
+    pkg: &Package,
+    package_sha256: &str,
+    size: u64,
+    verification: &Verification,
+    provenance: Option<&ProvenanceInfo>,
+    listed_in_signed_index: bool,
+    updated: String,
+) -> Value {
+    let m = pkg.manifest();
+    let caps: Vec<Value> =
+        m.capabilities.iter().map(|c| capability_request(&c.capability, &c.reason, &m.network.allow)).collect();
+    let tier = TrustTier::assess(verification, provenance, listed_in_signed_index);
+    let signer = verification.trusted_signers.first().map(|s| s.split(" (").next().unwrap_or(s).to_string());
+    let publisher = signer.clone().unwrap_or_else(|| "Unverified publisher".into());
+    let mut prov = Map::new();
+    prov.insert("tier".into(), json!(tier));
+    prov.insert("label".into(), json!(tier.label(verification, provenance)));
+    prov.insert("verified".into(), json!(tier == TrustTier::Verified));
+    prov.insert("signed".into(), json!(verification.is_trusted()));
+    if let Some(s) = &signer {
+        prov.insert("signer".into(), json!(s));
+    }
+    if !verification.untrusted_signers.is_empty() {
+        prov.insert("untrusted_signers".into(), json!(verification.untrusted_signers));
+    }
+    if let Some(p) = provenance {
+        prov.insert("source_repo".into(), json!(format!("github.com/{}", p.repository)));
+        if let Some(c) = &p.commit {
+            prov.insert("commit".into(), json!(c));
+        }
+        if let Some(i) = p.log_index {
+            prov.insert("transparency_log_index".into(), json!(i));
+        }
+        prov.insert("workflow".into(), json!(p.workflow));
+    }
+    if let Some(a) = m.authors.first() {
+        prov.insert("claimed_author".into(), json!(a));
+    }
+    if let Some(r) = &m.repository {
+        prov.insert("claimed_repo".into(), json!(r.trim_start_matches("https://")));
+    }
+    prov.insert("digest".into(), json!(package_sha256.trim_start_matches("sha256:")));
+    let theme_pack = if m.is_theme_pack() {
+        match runewatt_pkg::theme_pack::summary(pkg) {
+            Ok(s) => json!({
+                "themes": s.themes.iter().map(|(id, name, scheme)| json!({"id": id, "name": name, "scheme": scheme})).collect::<Vec<_>>(),
+                "templates": s.templates.iter().map(|(id, title)| json!({"id": id, "title": title})).collect::<Vec<_>>(),
+                "actions": s.actions.iter().map(|(svc, sensitive)| json!({"service": svc, "sensitive": sensitive})).collect::<Vec<_>>(),
+                "images": s.images,
+            }),
+            Err(e) => json!({"error": e.to_string()}),
+        }
+    } else {
+        Value::Null
+    };
+    json!({
+        "kind": if m.is_theme_pack() { "theme" } else { "plugin" },
+        "theme_pack": theme_pack,
+        "ref": format!("{}@{}", m.id, m.version),
+        "id": m.id,
+        "name": m.name,
+        "version": m.version.to_string(),
+        "publisher": publisher,
+        "summary": m.description,
+        "category": category(m),
+        "capabilities": caps,
+        "consent": consent_json(m),
+        "config_schema": m.config_schema,
+        "provenance": Value::Object(prov),
+        "size_bytes": size,
+        "updated": updated,
+    })
+}
+
+fn pkg_err(e: runewatt_pkg::Error) -> WsError {
+    use runewatt_pkg::Error as E;
+    match e {
+        E::NotFound(m) => WsError::not_found(m),
+        E::Untrusted(m) => WsError::new(
+            "not_allowed",
+            format!("Untrusted package: {m}. Add the publisher's key with `runewatt-server trust add`."),
+        ),
+        E::Revoked { id, version, reason } => {
+            WsError::new("not_allowed", format!("{id} {version} was revoked by the catalog: {reason}"))
+        }
+        E::Downgrade { id, from, to } => {
+            WsError::new("not_allowed", format!("{id}: refusing to downgrade from {from} to {to}"))
+        }
+        E::IndexStale { name, reason } => {
+            WsError::new("home_assistant_error", format!("Catalog {name} is stale: {reason}"))
+        }
+        E::Fetch(m) => WsError::new("home_assistant_error", format!("Download failed: {m}")),
+        E::Provenance(m) => WsError::new("not_allowed", format!("Build provenance did not verify: {m}")),
+        E::NeedsConsent { id, diff } => WsError::new(
+            "needs_consent",
+            format!(
+                "{id}: this version asks for more than you approved: {}. Review and install again with accept_changes.",
+                diff.summary().join("; ")
+            ),
+        ),
+        E::Signature(m) => WsError::new("not_allowed", format!("Bad signature: {m}")),
+        e @ (E::Manifest(_) | E::Package(_) | E::Limit(_) | E::Digest { .. } | E::IncompatibleApi { .. }) => {
+            WsError::new("invalid_format", e.to_string())
+        }
+        e => WsError::new("home_assistant_error", e.to_string()),
+    }
+}
+
+pub struct PluginSystem {
+    dir: PathBuf,
+    opts: PluginOptions,
+    pub manager: PluginManager,
+    pub bridge: Arc<CoreBridge>,
+    ops: tokio::sync::Mutex<()>,
+    cpu: Mutex<HashMap<String, (Instant, u64, f64)>>,
+    load_errors: Mutex<HashMap<String, String>>,
+    stats_tx: broadcast::Sender<Value>,
+    net: runewatt_pkg::net::NetFetcher,
+    remote: Mutex<RemoteState>,
+    /// Enabled theme packs that passed verification (they have no wasm instance).
+    theme_packs: Mutex<std::collections::BTreeSet<String>>,
+}
+
+impl PluginSystem {
+    /// Create the plugin system and start every enabled installed plugin.
+    pub async fn start(
+        runewatt: &Runewatt,
+        router: Arc<EntityServiceRouter>,
+        config_dir: &Path,
+        opts: PluginOptions,
+    ) -> Result<(Arc<Self>, tokio::task::JoinHandle<()>)> {
+        let dir = plugins_dir(config_dir);
+        for d in [
+            dir.clone(),
+            trust_dir(&dir),
+            index_trust_dir(&dir),
+            dir.join("config"),
+            dir.join("data"),
+            dir.join("provenance"),
+        ] {
+            private_dir(&d)?;
+        }
+        let net =
+            runewatt_pkg::net::NetFetcher::new(runewatt_pkg::net::NetConfig { file_base: None, ..opts.net.clone() })?;
+        let bridge = CoreBridge::new(runewatt.clone(), router, dir.join("data"))?;
+        let manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
+        let (stats_tx, _) = broadcast::channel(256);
+        let me = Arc::new(Self {
+            dir,
+            opts,
+            manager,
+            bridge,
+            ops: tokio::sync::Mutex::new(()),
+            cpu: Mutex::new(HashMap::new()),
+            load_errors: Mutex::new(HashMap::new()),
+            stats_tx,
+            net,
+            remote: Mutex::new(RemoteState::default()),
+            theme_packs: Mutex::new(Default::default()),
+        });
+        #[allow(
+            clippy::redundant_closure_for_method_calls,
+            reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
+        )]
+        let lock = me.with_installer(|i| i.lockfile())?;
+        for (id, e) in &lock.plugins {
+            if e.enabled
+                && let Err(err) = me.load(id).await
+            {
+                tracing::error!(plugin = %id, "failed to start plugin: {err:#}");
+            }
+        }
+        if me.opts.remote_index.is_some() {
+            // Start from the cached copy right away; refresh in the background.
+            me.load_cached_catalog();
+            let weak = Arc::downgrade(&me);
+            let every = me.opts.catalog_refresh;
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(every);
+                loop {
+                    tick.tick().await;
+                    let Some(me) = weak.upgrade() else { break };
+                    if let Err(e) = me.refresh_catalog().await {
+                        tracing::warn!("catalog refresh: {}", e.message);
+                    }
+                }
+            });
+        }
+        let weak = Arc::downgrade(&me);
+        let interval = me.opts.stats_interval;
+        let task = tokio::spawn(async move {
+            let mut tick = tokio::time::interval(interval);
+            loop {
+                tick.tick().await;
+                let Some(me) = weak.upgrade() else { break };
+                if me.stats_tx.receiver_count() == 0 {
+                    continue;
+                }
+                for (info, _) in me.manager.list() {
+                    let _ = me.stats_tx.send(me.stats_event(&info.id, true));
+                }
+            }
+        });
+        Ok((me, task))
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Enabled, verified theme packs, re-read from the store (signatures checked against the
+    /// current trust store). The key changes whenever the set of installed packs changes, so
+    /// callers can cache what they derive from them.
+    pub fn theme_packages(&self) -> (String, Vec<(LockEntry, Package)>) {
+        let ids: Vec<String> = self.theme_packs.lock().iter().cloned().collect();
+        let mut key = String::new();
+        let mut out = Vec::new();
+        for id in ids {
+            let r = self.with_installer(|i| -> runewatt_pkg::Result<_> {
+                let (entry, pkg) = i.load(&id)?;
+                runewatt_pkg::sign::verify_with_policy(i.verifier, &pkg, i.policy)?;
+                Ok((entry, pkg))
+            });
+            match r {
+                Ok((entry, pkg)) if entry.enabled && pkg.manifest().is_theme_pack() => {
+                    key.push_str(&entry.package_sha256);
+                    key.push(';');
+                    out.push((entry, pkg));
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!(pack = %id, "theme pack no longer loads: {e}"),
+            }
+        }
+        (key, out)
+    }
+
+    fn verify_policy(&self) -> VerifyPolicy {
+        if self.opts.allow_unsigned { VerifyPolicy::AllowUnsigned } else { VerifyPolicy::RequireTrusted }
+    }
+
+    fn with_installer<R>(&self, f: impl FnOnce(&Installer<'_>) -> R) -> R {
+        let trust = TrustStore::load_dir(trust_dir(&self.dir)).unwrap_or_else(|e| {
+            tracing::error!("cannot read trust store: {e}");
+            TrustStore::default()
+        });
+        let inst = Installer::new(
+            &self.dir,
+            &trust,
+            self.verify_policy(),
+            supported_api(self.manager.policy().experimental_async),
+        );
+        f(&inst)
+    }
+
+    fn config_for(&self, m: &Manifest) -> Value {
+        let path = self.dir.join("config").join(format!("{}.json", m.id));
+        let mut cfg = default_config(m);
+        if let Ok(bytes) = std::fs::read(&path) {
+            match serde_json::from_slice::<Value>(&bytes) {
+                Ok(Value::Object(user)) => {
+                    if let Value::Object(c) = &mut cfg {
+                        c.extend(user);
+                    }
+                }
+                _ => tracing::warn!(path = %path.display(), "ignoring invalid plugin config"),
+            }
+        }
+        cfg
+    }
+
+    /// Verify (again — the store could have been tampered with) and start an installed plugin.
+    async fn load(&self, id: &str) -> Result<()> {
+        let r = async {
+            let (entry, pkg) = self.with_installer(|i| -> runewatt_pkg::Result<_> {
+                let (entry, pkg) = i.load(id)?;
+                runewatt_pkg::sign::verify_with_policy(i.verifier, &pkg, i.policy)?;
+                Ok((entry, pkg))
+            })?;
+            let m = pkg.manifest();
+            if m.is_theme_pack() {
+                // Appearance only: nothing runs. The dashboards module reads the package's themes,
+                // templates and (re-encoded) images through `theme_packages()`.
+                runewatt_pkg::theme_pack::check_files(m, pkg.files())?;
+                self.theme_packs.lock().insert(m.id.clone());
+                return anyhow::Ok(());
+            }
+            self.bridge.set_policy(&m.id, bridge_policy(m, &entry.approved_capabilities, &self.manager.policy()));
+            self.manager.load(&pkg, &entry.approved_capabilities, self.config_for(m)).await?;
+            anyhow::Ok(())
+        }
+        .await;
+        match &r {
+            Ok(()) => {
+                self.load_errors.lock().remove(id);
+            }
+            Err(e) => {
+                self.load_errors.lock().insert(id.to_owned(), format!("{e:#}"));
+            }
+        }
+        r
+    }
+
+    async fn unload(&self, id: &str) {
+        self.theme_packs.lock().remove(id);
+        if self.manager.status(id).is_some() {
+            let _ = self.manager.unload(id).await;
+        }
+        self.cpu.lock().remove(id);
+    }
+
+    pub async fn shutdown(&self) {
+        self.manager.unload_all().await;
+    }
+
+    /// The host policy plugins started from now on get.
+    pub fn policy(&self) -> Arc<HostPolicy> {
+        self.manager.policy()
+    }
+
+    /// Use a new host policy (limits, LAN settings) and restart every running plugin under it.
+    pub async fn set_policy(&self, policy: HostPolicy) {
+        let _g = self.ops.lock().await;
+        self.manager.set_policy(policy);
+        let running: Vec<String> = self.manager.list().into_iter().map(|(info, _)| info.id).collect();
+        for id in running {
+            self.unload(&id).await;
+            if let Err(e) = self.load(&id).await {
+                tracing::warn!(plugin = %id, "failed to restart under the new settings: {e:#}");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- catalog
+
+    fn index_trust(&self) -> TrustStore {
+        TrustStore::load_dir(index_trust_dir(&self.dir)).unwrap_or_else(|e| {
+            tracing::error!("cannot read index trust store: {e}");
+            TrustStore::default()
+        })
+    }
+
+    fn load_cached_catalog(&self) {
+        let Some(r) = &self.opts.remote_index else { return };
+        let cache = runewatt_pkg::IndexCache::new(self.dir.join("index-cache"), r.name.clone());
+        match cache.last_good(&self.index_trust(), unix_now(), runewatt_pkg::IndexPolicy::STRICT) {
+            Ok(Some(v)) => self.remote.lock().index = Some(v),
+            Ok(None) => {}
+            Err(e) => self.remote.lock().problem = Some(e.to_string()),
+        }
+    }
+
+    /// Fetch the network catalog, verify it, fall back to the last good copy if needed, and
+    /// apply its revocation list (revoked plugins are disabled and stopped).
+    pub async fn refresh_catalog(&self) -> Result<Value, WsError> {
+        let Some(r) = self.opts.remote_index.clone() else {
+            return Err(WsError::new("not_supported", "No network catalog is configured."));
+        };
+        // Serialize with install/set_* so the lockfile isn't written concurrently (gate L-5).
+        let _g = self.ops.lock().await;
+        let fetched = async {
+            let idx = self.net.fetch_https(&r.url, 16 << 20).await.map_err(|e| e.to_string())?;
+            let sig = self.net.fetch_https(&format!("{}.sig", r.url), 1 << 16).await.ok();
+            Ok::<_, String>((idx, sig))
+        }
+        .await;
+        let cache = runewatt_pkg::IndexCache::new(self.dir.join("index-cache"), r.name.clone());
+        let now = unix_now();
+        let outcome = cache.refresh(fetched, &self.index_trust(), now, runewatt_pkg::IndexPolicy::STRICT);
+        let revoked = {
+            let mut st = self.remote.lock();
+            st.last_attempt = Some(now);
+            match outcome {
+                Ok(o) => {
+                    st.fresh = o.fresh;
+                    st.problem = o.fallback_reason.clone();
+                    st.index = Some(o.index.clone());
+                    self.with_installer(|i| i.apply_revocations(&o.index.index)).unwrap_or_default()
+                }
+                Err(e) => {
+                    st.fresh = false;
+                    st.problem = Some(e.to_string());
+                    st.index = None;
+                    vec![]
+                }
+            }
+        };
+        for (id, reason) in &revoked {
+            tracing::warn!(plugin = %id, %reason, "plugin revoked by the catalog; stopping it");
+            self.unload(id).await;
+            self.load_errors.lock().insert(id.clone(), format!("revoked by the catalog: {reason}"));
+        }
+        Ok(self.catalog_status())
+    }
+
+    pub fn catalog_status(&self) -> Value {
+        let st = self.remote.lock().clone();
+        json!({
+            "configured": self.opts.remote_index.is_some(),
+            "name": self.opts.remote_index.as_ref().map(|r| r.name.clone()),
+            "fresh": st.fresh,
+            "stale": self.opts.remote_index.is_some() && (!st.fresh || st.index.is_none()),
+            "signer": st.index.as_ref().and_then(|v| v.signer.clone()),
+            "generated_at": st.index.as_ref().and_then(|v| v.index.generated_at),
+            "expires_at": st.index.as_ref().and_then(|v| v.index.expires_at),
+            "plugins": st.index.as_ref().map(|v| v.index.plugins.len()).unwrap_or(0),
+            "last_attempt": st.last_attempt,
+            "problem": st.problem,
+        })
+    }
+
+    /// All catalogs: local `--plugin-index` files / `plugins/index.json` (dev, unsigned
+    /// allowed) plus the verified network catalog.
+    fn catalogs(&self) -> Vec<Catalog> {
+        let mut paths = self.opts.indexes.clone();
+        let local = self.dir.join("index.json");
+        if local.exists() {
+            paths.push(local);
+        }
+        let mut out: Vec<Catalog> = paths
+            .iter()
+            .filter_map(|p| {
+                let bytes = std::fs::read(p).map_err(|e| tracing::warn!(path = %p.display(), "index: {e}")).ok()?;
+                let idx =
+                    Index::from_slice(&bytes).map_err(|e| tracing::warn!(path = %p.display(), "index: {e}")).ok()?;
+                Some(Catalog {
+                    base: Some(p.parent().map(Path::to_path_buf).unwrap_or_default()),
+                    index: idx,
+                    signed: false,
+                })
+            })
+            .collect();
+        if let Some(v) = self.remote.lock().index.clone() {
+            out.push(Catalog { base: None, signed: v.signer.is_some(), index: v.index });
+        }
+        out
+    }
+
+    /// Resolve `id@version` (or `id` = newest) to an index entry.
+    fn resolve(&self, r: &str) -> Result<(Catalog, IndexVersion), WsError> {
+        let (id, ver) = r.split_once('@').unwrap_or((r, "*"));
+        let req = if ver == "*" {
+            semver::VersionReq::STAR
+        } else {
+            format!("={ver}").parse().map_err(|_| WsError::invalid("bad version"))?
+        };
+        for c in self.catalogs() {
+            if let Ok((_, v)) = c.index.resolve(id, &req, &supported_api(self.manager.policy().experimental_async)) {
+                let v = v.clone();
+                return Ok((c, v));
+            }
+        }
+        Err(WsError::not_found(format!("No package {r} in the configured catalogs.")))
+    }
+
+    /// Download a source: local catalogs read files; network sources go through `NetFetcher`
+    /// (https, OCI by digest). Callers verify digests.
+    async fn fetch(&self, c: &Catalog, src: &runewatt_pkg::Source) -> Result<Vec<u8>, WsError> {
+        match (src, &c.base) {
+            (runewatt_pkg::Source::File { .. }, Some(base)) => {
+                LocalFetcher { base: base.clone() }.fetch_source(src).map_err(pkg_err)
+            }
+            (runewatt_pkg::Source::File { .. }, None) => {
+                Err(WsError::new("not_allowed", "network catalogs can't use file sources"))
+            }
+            _ => self.net.fetch(src).await.map_err(pkg_err),
+        }
+    }
+
+    /// Verify build provenance when the catalog pins it for this plugin. `Ok(None)` when not pinned.
+    async fn provenance(
+        &self,
+        c: &Catalog,
+        id: &str,
+        v: &IndexVersion,
+        pkg: &Package,
+        sha: &str,
+    ) -> Result<Option<ProvenanceInfo>, WsError> {
+        let Some(policy) = c.index.plugin(id).and_then(|p| p.provenance.clone()) else { return Ok(None) };
+        let bundle = match &v.attestation {
+            Some(src) => Some(self.fetch(c, src).await?),
+            None => None,
+        };
+        runewatt_pkg::provenance::verify_package(pkg, Some(sha), bundle.as_deref(), &policy).map(Some).map_err(pkg_err)
+    }
+
+    async fn catalog_entry(&self, c: &Catalog, id: &str, v: &IndexVersion) -> Result<Value, WsError> {
+        let bytes = self.fetch(c, &v.source).await?;
+        let sha = sha256_digest(&bytes);
+        if sha != v.package_sha256 {
+            return Err(WsError::new("invalid_format", format!("package digest mismatch for {}", v.version)));
+        }
+        let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
+        // The sheet must describe the package the entry names (gate L-10): install already
+        // refused a mismatch, but inspect could show package Y under X's provenance pin.
+        if pkg.manifest().id != id || pkg.manifest().version != v.version {
+            return Err(WsError::new(
+                "invalid_format",
+                format!("catalog entry {id}@{} points to {}", v.version, pkg.manifest().package_ref()),
+            ));
+        }
+        let ver: Verification = self.with_installer(|i| i.verifier.verify(&pkg)).map_err(pkg_err)?;
+        let prov = self.provenance(c, id, v, &pkg, &sha).await?;
+        let updated = match (&v.source, &c.base) {
+            (runewatt_pkg::Source::File { path }, Some(base)) => mtime_iso(&base.join(path)),
+            _ => String::new(),
+        };
+        Ok(registry_json(&pkg, &sha, bytes.len() as u64, &ver, prov.as_ref(), c.signed, updated))
+    }
+
+    /// Search results. Local packages are opened and verified; network entries are described
+    /// from the catalog's metadata (no download until inspect / install).
+    pub async fn search(&self, query: &str) -> Vec<Value> {
+        let mut out = Vec::new();
+        for c in self.catalogs() {
+            for p in c.index.search(query) {
+                let Ok((_, v)) = c.index.resolve(
+                    &p.id,
+                    &semver::VersionReq::STAR,
+                    &supported_api(self.manager.policy().experimental_async),
+                ) else {
+                    continue;
+                };
+                if c.base.is_some() {
+                    match self.catalog_entry(&c, &p.id, v).await {
+                        Ok(e) => out.push(e),
+                        Err(e) => tracing::warn!(plugin = %p.id, "catalog entry: {}", e.message),
+                    }
+                } else {
+                    out.push(listing_json(p, v, c.signed));
+                }
+            }
+        }
+        out
+    }
+
+    pub async fn inspect(&self, r: &str) -> Result<Value, WsError> {
+        let (c, v) = self.resolve(r)?;
+        let id = r.split('@').next().unwrap_or(r);
+        self.catalog_entry(&c, id, &v).await
+    }
+
+    // ------------------------------------------------------------- installed
+
+    fn status_of(&self, id: &str, enabled: bool) -> (&'static str, Option<String>) {
+        if !enabled {
+            return ("disabled", None);
+        }
+        if self.theme_packs.lock().contains(id) {
+            return ("active", None);
+        }
+        match self.manager.status(id) {
+            Some(PluginStatus::Running) => ("running", None),
+            Some(PluginStatus::Starting) => ("starting", None),
+            Some(PluginStatus::Restarting { last_error, .. }) => ("crashed", Some(last_error)),
+            Some(PluginStatus::Disabled { error }) => ("crashed", Some(error)),
+            Some(PluginStatus::Stopped) => ("stopped", None),
+            None => match self.load_errors.lock().get(id) {
+                Some(e) => ("crashed", Some(e.clone())),
+                None => ("stopped", None),
+            },
+        }
+    }
+
+    fn resources(&self, id: &str) -> Value {
+        let Some(s) = self.manager.stats(id) else {
+            return json!({"cpu_pct": 0.0, "mem_bytes": 0, "mem_limit_bytes": 0, "restarts": 0, "state_bytes": 0,
+                          "state_bytes_limit": 0, "writes_refused": 0, "call_timeouts": 0});
+        };
+        let now = Instant::now();
+        let pct = {
+            let mut g = self.cpu.lock();
+            let e = g.entry(id.to_owned()).or_insert((now, s.busy_ns, 0.0));
+            let dt = now.duration_since(e.0).as_nanos() as f64;
+            if dt >= 500e6 {
+                let pct = (s.busy_ns.saturating_sub(e.1)) as f64 / dt * 100.0;
+                *e = (now, s.busy_ns, pct);
+            }
+            e.2
+        };
+        json!({
+            "cpu_pct": (pct * 100.0).round() / 100.0,
+            "mem_bytes": s.mem_bytes,
+            "mem_limit_bytes": s.mem_limit_bytes,
+            "restarts": s.crashes,
+            // Host memory the plugin pins through entity state, and its budget (review H1).
+            "state_bytes": s.state_bytes,
+            "state_bytes_limit": s.state_bytes_limit,
+            "writes_refused": s.writes_refused,
+            "call_timeouts": s.call_timeouts,
+        })
+    }
+
+    fn stats_event(&self, id: &str, enabled: bool) -> Value {
+        let (status, last_error) = self.status_of(id, enabled);
+        let mut v = json!({"plugin_id": id, "status": status, "resources": self.resources(id)});
+        if let Some(e) = last_error {
+            v["last_error"] = json!(e);
+        }
+        v
+    }
+
+    fn installed_json(&self, entry: &LockEntry) -> Result<Value, WsError> {
+        let (_, pkg) = self.with_installer(|i| i.load(&entry.id)).map_err(pkg_err)?;
+        let store = self.dir.join("store").join(format!("{}.rwp", entry.package_sha256.trim_start_matches("sha256:")));
+        let size = std::fs::metadata(&store).map(|m| m.len()).unwrap_or(0);
+        // Recompute trust against the *current* trust store, not the install-time snapshot.
+        let ver = self.with_installer(|i| i.verifier.verify(&pkg)).unwrap_or_default();
+        let (prov, listed) = self.stored_provenance(entry);
+        let mut v = registry_json(&pkg, &entry.package_sha256, size, &ver, prov.as_ref(), listed, mtime_iso(&store));
+        if let Some(r) = &entry.revoked {
+            v["revoked"] = json!(r);
+        }
+        let (status, last_error) = self.status_of(&entry.id, entry.enabled);
+        let entities = match self.manager.stats(&entry.id) {
+            Some(s) if s.entities > 0 => s.entities,
+            _ => self.bridge.entities_of(&entry.id).len(),
+        };
+        v["plugin_id"] = json!(entry.id);
+        v["status"] = json!(status);
+        v["grants"] = json!(entry.approved_capabilities);
+        v["entities"] = json!(entities);
+        v["resources"] = self.resources(&entry.id);
+        // Secret fields (format "password", or named like one) are write-only for everybody,
+        // admins included: the listing says only whether each is set (v0.3 review M2).
+        let config = self.manager.config(&entry.id).unwrap_or_else(|| self.config_for(pkg.manifest()));
+        let (config, secrets) = redact_config(config, &secret_fields(pkg.manifest()));
+        v["config"] = config;
+        v["config_secrets"] = secrets;
+        if let Some(e) = last_error {
+            v["last_error"] = json!(e);
+        }
+        v["warnings"] = json!(self.bridge.warnings_of(&entry.id));
+        Ok(v)
+    }
+
+    /// A lockfile entry whose stored package no longer loads (corrupt, or refused by stricter
+    /// validation after an upgrade). Shown instead of failing the whole list (v0.2-rerun M-3),
+    /// so the owner can still see and remove it from the UI.
+    fn invalid_json(&self, entry: &LockEntry, err: &WsError) -> Value {
+        json!({
+            "plugin_id": entry.id,
+            "id": entry.id,
+            "name": entry.id,
+            "version": entry.version.to_string(),
+            "status": "invalid",
+            "last_error": format!("This installed package can no longer be loaded: {}", err.message),
+            "grants": entry.approved_capabilities,
+            "entities": self.bridge.entities_of(&entry.id).len(),
+            "resources": self.resources(&entry.id),
+            "warnings": self.bridge.warnings_of(&entry.id),
+            "package_sha256": entry.package_sha256,
+            // The rest of the registry shape, so any UI version can render the row.
+            "ref": entry.id,
+            "publisher": "",
+            "summary": "",
+            "category": "utility",
+            "capabilities": [],
+            "provenance": {"tier": "sideloaded", "label": "Unknown: the package can't be read", "verified": false, "signed": false},
+            "size_bytes": 0,
+            "updated": "",
+        })
+    }
+
+    fn entry(&self, id: &str) -> Result<LockEntry, WsError> {
+        #[allow(
+            clippy::redundant_closure_for_method_calls,
+            reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
+        )]
+        let lock = self.with_installer(|i| i.lockfile()).map_err(pkg_err)?;
+        lock.plugins.get(id).cloned().ok_or_else(|| WsError::not_found(format!("{id} is not installed")))
+    }
+
+    pub fn list(&self) -> Result<Vec<Value>, WsError> {
+        #[allow(
+            clippy::redundant_closure_for_method_calls,
+            reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
+        )]
+        let lock = self.with_installer(|i| i.lockfile()).map_err(pkg_err)?;
+        Ok(lock
+            .plugins
+            .values()
+            .map(|e| self.installed_json(e).unwrap_or_else(|err| self.invalid_json(e, &err)))
+            .collect())
+    }
+
+    pub fn installed(&self, id: &str) -> Result<Value, WsError> {
+        self.installed_json(&self.entry(id)?)
+    }
+
+    /// Install (or upgrade) from a catalog and start it.
+    ///
+    /// `grants` is the complete set the user approved on the install sheet. For an upgrade
+    /// that widens anything previously approved (capabilities, hosts, plain HTTP, domains,
+    /// entity domains, limits) the call fails with `needs_consent` and the diff, unless the
+    /// UI showed that diff and passes `accept_changes` (review M3).
+    pub async fn install(
+        &self,
+        r: &str,
+        grants: &[String],
+        accept_changes: bool,
+        expected_sha256: Option<&str>,
+    ) -> Result<Value, WsError> {
+        self.install_as(&Caller::admin(), r, grants, accept_changes, expected_sha256).await
+    }
+
+    /// [`install`](Self::install) on behalf of `caller`: a non-admin may approve only
+    /// capabilities its own scopes already cover (v0.3 review M3).
+    pub async fn install_as(
+        &self,
+        caller: &Caller,
+        r: &str,
+        grants: &[String],
+        accept_changes: bool,
+        expected_sha256: Option<&str>,
+    ) -> Result<Value, WsError> {
+        let _g = self.ops.lock().await;
+        let (c, v) = self.resolve(r)?;
+        let id = r.split('@').next().unwrap_or(r).to_owned();
+        let bytes = self.fetch(&c, &v.source).await?;
+        // Gate L-6: the consent sheet showed one package (inspect = fetch #1); if the catalog
+        // republished the same version since, refuse rather than install what wasn't shown.
+        let got = sha256_digest(&bytes);
+        if let Some(want) = expected_sha256
+            && got.trim_start_matches("sha256:") != want.trim_start_matches("sha256:")
+        {
+            return Err(WsError::new(
+                "package_changed",
+                format!("{r} changed since it was reviewed (expected {want}, got {got}); review it again"),
+            ));
+        }
+        // Provenance pinned by the catalog must verify before anything is installed.
+        let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
+        caller.authorize(pkg.manifest(), grants)?;
+        let prov = self.provenance(&c, &id, &v, &pkg, &sha256_digest(&bytes)).await?;
+        let entry = self
+            .with_installer(|i| -> runewatt_pkg::Result<LockEntry> {
+                let plan = i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v)))?;
+                if let Some(d) = &plan.consent_diff
+                    && d.needs_consent()
+                    && !accept_changes
+                {
+                    return Err(runewatt_pkg::Error::NeedsConsent { id: id.clone(), diff: Box::new(d.clone()) });
+                }
+                i.commit(plan, CommitOptions { approval: Approval::Grants(grants.to_vec()), allow_downgrade: false })
+            })
+            .map_err(pkg_err)?;
+        self.save_provenance(&entry, prov.as_ref(), c.signed);
+        self.unload(&entry.id).await;
+        if let Err(e) = self.load(&entry.id).await {
+            tracing::warn!(plugin = %entry.id, "installed but failed to start: {e:#}");
+        }
+        self.installed_json(&entry)
+    }
+
+    /// Remember what was verified at install time, bound to the exact package digest.
+    fn save_provenance(&self, entry: &LockEntry, prov: Option<&ProvenanceInfo>, listed_in_signed_index: bool) {
+        let path = self.dir.join("provenance").join(format!("{}.json", entry.id));
+        match prov {
+            Some(p) => {
+                let v = json!({"package_sha256": entry.package_sha256, "listed_in_signed_index": listed_in_signed_index, "provenance": p});
+                if let Err(e) = write_private(&path, v.to_string().as_bytes()) {
+                    tracing::warn!("saving provenance: {e}");
+                }
+            }
+            None => {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
+    fn stored_provenance(&self, entry: &LockEntry) -> (Option<ProvenanceInfo>, bool) {
+        let path = self.dir.join("provenance").join(format!("{}.json", entry.id));
+        let Ok(v) =
+            std::fs::read(&path).map_err(|_| ()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ()))
+        else {
+            return (None, false);
+        };
+        if v["package_sha256"] != json!(entry.package_sha256) {
+            return (None, false);
+        }
+        let prov: Option<ProvenanceInfo> = serde_json::from_value(v["provenance"].clone()).ok();
+        let listed = v["listed_in_signed_index"].as_bool().unwrap_or(false);
+        // Gate L-10: "Verified build" was saved at install and shown forever. When the network
+        // catalog is loaded, it must still list this exact release with the same pinned
+        // repository and workflow; otherwise (delisted, re-pinned, catalog key removed) the
+        // badge is withdrawn. Offline, the last verification stands.
+        if let (Some(p), Some(idx)) = (&prov, self.remote.lock().index.as_ref().map(|i| i.index.clone())) {
+            let still = idx.plugin(&entry.id).is_some_and(|ip| {
+                ip.provenance
+                    .as_ref()
+                    .is_some_and(|pin| pin.repository.eq_ignore_ascii_case(&p.repository) && pin.workflow == p.workflow)
+                    && ip
+                        .versions
+                        .iter()
+                        .any(|ver| ver.version == entry.version && ver.package_sha256 == entry.package_sha256)
+            });
+            if !still {
+                return (None, false);
+            }
+        }
+        (prov, listed)
+    }
+
+    /// What installing `r` would change: the full request for a fresh install, or the
+    /// consent diff for an upgrade.
+    pub async fn plan(&self, r: &str) -> Result<Value, WsError> {
+        let (c, v) = self.resolve(r)?;
+        let id = r.split('@').next().unwrap_or(r).to_owned();
+        let bytes = self.fetch(&c, &v.source).await?;
+        let plan = self
+            .with_installer(|i| i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v))))
+            .map_err(pkg_err)?;
+        Ok(json!({
+            "kind": plan.kind,
+            "needs_consent": plan.consent_diff.as_ref().is_none_or(ConsentDiff::needs_consent),
+            "diff": plan.consent_diff.as_ref().map(diff_json),
+            "consent": consent_json(&plan.manifest),
+        }))
+    }
+
+    /// Validate a new user config against the manifest schema, save it, restart the plugin.
+    pub async fn set_config(&self, id: &str, config: Value) -> Result<Value, WsError> {
+        let _g = self.ops.lock().await;
+        let entry = self.entry(id)?;
+        let (_, pkg) = self.with_installer(|i| i.load(id)).map_err(pkg_err)?;
+        let m = pkg.manifest();
+        // Secret fields are write-only: a missing or null secret keeps the stored value, so a
+        // settings form that never saw the secret doesn't wipe it.
+        let mut config = config;
+        let secrets = secret_fields(m);
+        if let Some(obj) = config.as_object_mut() {
+            let stored = self.manager.config(id).unwrap_or_else(|| self.config_for(m));
+            for k in &secrets {
+                if obj.get(k).is_none_or(Value::is_null) {
+                    match stored.get(k).filter(|v| !v.is_null()) {
+                        Some(old) => {
+                            obj.insert(k.clone(), old.clone());
+                        }
+                        None => {
+                            obj.remove(k);
+                        }
+                    }
+                }
+            }
+        }
+        runewatt_plugin_host::manager::validate_config_async(m.config_schema.as_ref(), &config)
+            .await
+            .map_err(|e| WsError::invalid(e.to_string()))?;
+        let path = self.dir.join("config").join(format!("{id}.json"));
+        let bytes = serde_json::to_vec_pretty(&config).map_err(|e| WsError::new("unknown_error", e.to_string()))?;
+        write_private(&path, &bytes).map_err(|e| WsError::new("unknown_error", e.to_string()))?;
+        if entry.enabled && self.manager.status(id).is_some() {
+            self.manager
+                .set_config(id, m.config_schema.as_ref(), config)
+                .await
+                .map_err(|e| WsError::new("home_assistant_error", e.to_string()))?;
+        } else if entry.enabled
+            && let Err(e) = self.load(id).await
+        {
+            tracing::warn!(plugin = %id, "failed to start: {e:#}");
+        }
+        self.installed(id)
+    }
+
+    pub async fn uninstall(&self, id: &str) -> Result<(), WsError> {
+        let _g = self.ops.lock().await;
+        self.entry(id)?;
+        self.unload(id).await;
+        self.with_installer(|i| i.uninstall(id)).map_err(pkg_err)?;
+        self.bridge.purge(id);
+        let _ = std::fs::remove_file(self.dir.join("config").join(format!("{id}.json")));
+        self.load_errors.lock().remove(id);
+        Ok(())
+    }
+
+    pub async fn set_enabled(&self, id: &str, enabled: bool) -> Result<Value, WsError> {
+        let _g = self.ops.lock().await;
+        self.entry(id)?;
+        self.with_installer(|i| i.set_enabled(id, enabled)).map_err(pkg_err)?;
+        self.unload(id).await;
+        if enabled && let Err(e) = self.load(id).await {
+            tracing::warn!(plugin = %id, "failed to start: {e:#}");
+        }
+        self.installed(id)
+    }
+
+    pub async fn set_grants(&self, id: &str, grants: &[String]) -> Result<Value, WsError> {
+        self.set_grants_as(&Caller::admin(), id, grants).await
+    }
+
+    pub async fn set_grants_as(&self, caller: &Caller, id: &str, grants: &[String]) -> Result<Value, WsError> {
+        let _g = self.ops.lock().await;
+        let (_, pkg) = self.with_installer(|i| i.load(id)).map_err(pkg_err)?;
+        caller.authorize(pkg.manifest(), grants)?;
+        let entry = self.with_installer(|i| i.set_approved(id, grants)).map_err(pkg_err)?;
+        // Grants are fixed for an instance's lifetime: restart with the new set.
+        if entry.enabled {
+            self.unload(id).await;
+            if let Err(e) = self.load(id).await {
+                tracing::warn!(plugin = %id, "failed to restart: {e:#}");
+            }
+        }
+        self.installed(id)
+    }
+}
+
+/// A network-catalog search result built from index metadata only (nothing downloaded yet).
+/// Capabilities are the catalog's *claim*; the real manifest is checked at install.
+fn listing_json(p: &runewatt_pkg::IndexPlugin, v: &IndexVersion, signed_index: bool) -> Value {
+    let caps: Vec<Value> = v.capabilities.iter().map(|c| capability_request(c, "", &[])).collect();
+    json!({
+        "ref": format!("{}@{}", p.id, v.version),
+        "id": p.id,
+        "name": p.name,
+        "version": v.version.to_string(),
+        "publisher": "Catalog listing",
+        "summary": p.description,
+        "category": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { "utility" },
+        "kind": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { "plugin" },
+        "capabilities": caps,
+        "provenance": {
+            "tier": if signed_index { "community" } else { "sideloaded" },
+            "label": if p.provenance.is_some() { "Build provenance pinned (verified at install)" } else { "Community listing (not verified)" },
+            "verified": false,
+            "signed": false,
+            "digest": v.package_sha256.trim_start_matches("sha256:"),
+            "claimed_repo": p.repository,
+        },
+        "size_bytes": 0,
+        "updated": "",
+        "listing_only": true,
+    })
+}
+
+/// Who is asking a plugin-management question.
+pub struct Caller {
+    pub scopes: Arc<runewatt_api::scope::ScopeSet>,
+    pub is_admin: bool,
+}
+
+impl Caller {
+    pub fn admin() -> Self {
+        Caller { scopes: Arc::new(runewatt_api::scope::ScopeSet::admin()), is_admin: true }
+    }
+
+    /// A non-admin may approve a capability only if its own token already holds the matching
+    /// power: `entities:read:G` needs `states:read:G`, `services:call:D[.s]` the same
+    /// `services:call`, `events:*` the same `events:*`. `network:http` and sensitive entity
+    /// domains (locks, alarms, covers, …) need admin. (v0.3 review M3)
+    pub fn authorize(&self, m: &Manifest, grants: &[String]) -> Result<(), WsError> {
+        use runewatt_api::scope::{Glob, Scope, ScopeSet};
+        if self.is_admin {
+            return Ok(());
+        }
+        let denied = |what: String| {
+            WsError::new("unauthorized", format!("{what} needs admin, or a token whose own scopes cover it"))
+        };
+        let sensitive = m.sensitive_entity_domains();
+        if !sensitive.is_empty() {
+            return Err(denied(format!("a plugin that creates {} entities", sensitive.join(", "))));
+        }
+        for g in grants {
+            let cap: Capability = g.parse().map_err(|_| denied(format!("granting {g}")))?;
+            let need = match &cap {
+                Capability::EntitiesRead(p) => Glob::parse(p).ok().map(Scope::StatesRead),
+                Capability::ServicesCall { domain, service } => {
+                    Some(Scope::ServicesCall { domain: domain.clone(), service: service.clone() })
+                }
+                Capability::EventsSubscribe(p) => Glob::parse(p).ok().map(Scope::EventsSubscribe),
+                Capability::EventsFire(p) => Glob::parse(p).ok().map(Scope::EventsFire),
+                // Network and LAN access have no token scope equivalent: admin only.
+                Capability::NetworkHttp | Capability::Lan(_) => None,
+            };
+            let covered = need.is_some_and(|n| self.scopes.covers_all(&ScopeSet::new(vec![n])).is_ok());
+            if !covered {
+                return Err(denied(format!("granting {g}")));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Config property names that hold secrets: `format: "password"`, or named like a secret.
+pub fn secret_fields(m: &Manifest) -> Vec<String> {
+    let Some(props) = m.config_schema.as_ref().and_then(|s| s.get("properties")).and_then(Value::as_object) else {
+        return vec![];
+    };
+    props
+        .iter()
+        .filter(|(k, p)| {
+            let k = k.to_ascii_lowercase();
+            p.get("format").and_then(Value::as_str) == Some("password")
+                || ["password", "passwd", "secret", "token", "api_key", "apikey", "credential"]
+                    .iter()
+                    .any(|n| k.contains(n))
+        })
+        .map(|(k, _)| k.clone())
+        .collect()
+}
+
+/// Replace secret values with nothing; report which secrets are set.
+pub fn redact_config(mut config: Value, secrets: &[String]) -> (Value, Value) {
+    let mut set = Map::new();
+    if let Some(obj) = config.as_object_mut() {
+        for k in secrets {
+            let present = obj.remove(k).is_some_and(|v| !v.is_null() && v != json!(""));
+            set.insert(k.clone(), json!(present));
+        }
+    }
+    (config, Value::Object(set))
+}
+
+/// What a caller may see of an installed-plugin record: plugin managers get the (masked)
+/// config, `plugins:read` alone gets none.
+pub fn view_for(scopes: &runewatt_api::scope::ScopeSet, mut v: Value) -> Value {
+    if !scopes.satisfies(Need::PluginsManage)
+        && let Some(o) = v.as_object_mut()
+    {
+        o.remove("config");
+        o.remove("config_secrets");
+        o.insert("config_hidden".into(), json!(true));
+    }
+    v
+}
+
+/// The bridge's independent copy of what a plugin was granted (review L11).
+pub fn bridge_policy(m: &Manifest, approved: &[String], host: &HostPolicy) -> PluginPolicy {
+    let g = runewatt_plugin_host::Grants::from_manifest(m, approved, host);
+    PluginPolicy {
+        net: NetPolicy { allow: g.network_allow.clone(), allow_insecure_http: g.allow_insecure_http },
+        entity_domains: g.entity_domains.clone(),
+        read: g
+            .capabilities
+            .iter()
+            .filter_map(|c| match c {
+                Capability::EntitiesRead(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect(),
+    }
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(tmp, path)
+}
+
+/// `LocalFetcher` lives in runewatt-pkg; give it a name that doesn't need the trait in scope.
+trait FetchExt {
+    fn fetch_source(&self, s: &runewatt_pkg::Source) -> runewatt_pkg::Result<Vec<u8>>;
+}
+impl FetchExt for LocalFetcher {
+    fn fetch_source(&self, s: &runewatt_pkg::Source) -> runewatt_pkg::Result<Vec<u8>> {
+        runewatt_pkg::Fetcher::fetch(self, s)
+    }
+}
+
+// ----------------------------------------------------------------- WebSocket API
+
+/// `runewatt/plugins/*` (admin only).
+pub struct PluginsExt(pub Arc<PluginSystem>);
+
+fn strings(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default()
+}
+
+fn obj(props: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": props, "required": required})
+}
+
+/// `GET /api/runewatt/plugins` — installed plugins over REST (for scripts and MCP agents).
+pub fn plugin_routes(sys: Arc<PluginSystem>) -> Vec<RouteSpec> {
+    vec![
+        RouteSpec::get(
+            "/api/runewatt/plugins",
+            "list_plugins",
+            "plugins",
+            Need::PluginsRead,
+            "Installed plugins with status, grants and resource use",
+            move || {
+                let sys = sys.clone();
+                axum::routing::get(move |runewatt_api::Authed(p): runewatt_api::Authed| {
+                    let sys = sys.clone();
+                    async move {
+                        use axum::response::IntoResponse;
+                        match sys.list() {
+                            Ok(v) => axum::Json(Value::from(
+                                v.into_iter().map(|x| view_for(&p.scopes, x)).collect::<Vec<_>>(),
+                            ))
+                            .into_response(),
+                            Err(e) => {
+                                runewatt_api::rest::message(axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.message)
+                            }
+                        }
+                    }
+                })
+            },
+        )
+        .response(json!({"type": "array", "items": {"type": "object", "additionalProperties": true}})),
+    ]
+}
+
+impl WsExtension for PluginsExt {
+    fn commands(&self) -> Vec<WsCommandSpec> {
+        let id = json!({"plugin_id": {"type": "string"}});
+        let pref = json!({"ref": {"type": "string", "description": "catalog id, index entry or file path"}});
+        vec![
+            WsCommandSpec::new("runewatt/plugins/list", Need::PluginsRead, "Installed plugins with status, grants and resource use"),
+            WsCommandSpec::new("runewatt/plugins/search", Need::PluginsRead, "Search the plugin catalogs")
+                .params(obj(json!({"query": {"type": "string"}}), &[])),
+            WsCommandSpec::new("runewatt/plugins/inspect", Need::PluginsRead, "Manifest, trust tier and provenance of a package").params(obj(pref.clone(), &["ref"])),
+            WsCommandSpec::new("runewatt/plugins/plan", Need::PluginsRead, "What installing a package would change (consent diff)").params(obj(pref.clone(), &["ref"])),
+            WsCommandSpec::new("runewatt/plugins/catalog_status", Need::PluginsRead, "Network catalog freshness"),
+            WsCommandSpec::new("runewatt/plugins/refresh_catalog", Need::PluginsManage, "Refresh the network catalog now"),
+            WsCommandSpec::new("runewatt/plugins/install", Need::PluginsManage, "Install or upgrade a plugin with the approved grants (non-admins may approve only capabilities their own scopes cover)")
+                .params(obj(json!({
+                    "ref": {"type": "string"}, "grants": {"type": "array", "items": {"type": "string"}},
+                    "accept_changes": {"type": "boolean"}, "expected_sha256": {"type": "string"}}), &["ref"])),
+            WsCommandSpec::new("runewatt/plugins/uninstall", Need::PluginsManage, "Remove a plugin").params(obj(id.clone(), &["plugin_id"])),
+            WsCommandSpec::new("runewatt/plugins/set_enabled", Need::PluginsManage, "Start or stop a plugin")
+                .params(obj(json!({"plugin_id": {"type": "string"}, "enabled": {"type": "boolean"}}), &["plugin_id", "enabled"])),
+            WsCommandSpec::new("runewatt/plugins/set_grants", Need::PluginsManage, "Change a plugin's approved capabilities (non-admins: only capabilities their own scopes cover)")
+                .params(obj(json!({"plugin_id": {"type": "string"}, "grants": {"type": "array", "items": {"type": "string"}}}), &["plugin_id", "grants"])),
+            WsCommandSpec::new("runewatt/plugins/set_config", Need::Admin, "Change a plugin's configuration (validated against its schema; admin only: config can point a plugin at other hosts)")
+                .params(obj(json!({"plugin_id": {"type": "string"}, "config": {"type": "object"}}), &["plugin_id", "config"])),
+            WsCommandSpec::new("runewatt/plugins/subscribe", Need::PluginsRead, "Live plugin status and resource-use events").subscription(),
+        ]
+    }
+
+    fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
+        let op = ty.strip_prefix("runewatt/plugins/")?.to_owned();
+        if !matches!(
+            op.as_str(),
+            "list"
+                | "search"
+                | "inspect"
+                | "plan"
+                | "install"
+                | "uninstall"
+                | "set_enabled"
+                | "set_grants"
+                | "set_config"
+                | "catalog_status"
+                | "refresh_catalog"
+        ) {
+            return None;
+        }
+        let sys = self.0.clone();
+        Some(
+            async move {
+                // Access was checked against the declared scope (commands()) before dispatch.
+                let plugin_id =
+                    || req.str("plugin_id").map(str::to_owned).ok_or_else(|| WsError::invalid("plugin_id is required"));
+                let caller = Caller { scopes: req.scopes.clone(), is_admin: req.is_admin };
+                // Config (even with secrets masked) is for plugin managers, not plugins:read.
+                let view = |v: Value| view_for(&req.scopes, v);
+                match op.as_str() {
+                    "list" => sys.list().map(|l| Value::from(l.into_iter().map(view).collect::<Vec<_>>())),
+                    "search" => Ok(Value::from(sys.search(req.str("query").unwrap_or("")).await)),
+                    "inspect" => sys.inspect(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,
+                    "plan" => sys.plan(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,
+                    "catalog_status" => Ok(sys.catalog_status()),
+                    "refresh_catalog" => sys.refresh_catalog().await,
+                    "install" => {
+                        let r = req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?.to_owned();
+                        let accept = req.msg.get("accept_changes").and_then(Value::as_bool).unwrap_or(false);
+                        let expected = req.str("expected_sha256").map(str::to_owned);
+                        sys.install_as(&caller, &r, &strings(req.msg.get("grants")), accept, expected.as_deref()).await
+                    }
+                    "set_config" => {
+                        let config =
+                            req.msg.get("config").cloned().ok_or_else(|| WsError::invalid("config is required"))?;
+                        sys.set_config(&plugin_id()?, config).await
+                    }
+                    "uninstall" => sys.uninstall(&plugin_id()?).await.map(|()| Value::Null),
+                    "set_enabled" => {
+                        let enabled = req
+                            .msg
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .ok_or_else(|| WsError::invalid("enabled is required"))?;
+                        sys.set_enabled(&plugin_id()?, enabled).await
+                    }
+                    "set_grants" => sys.set_grants_as(&caller, &plugin_id()?, &strings(req.msg.get("grants"))).await,
+                    _ => unreachable!(),
+                }
+            }
+            .boxed(),
+        )
+    }
+
+    fn subscribe(&self, ty: &str, req: &WsRequest) -> Option<Result<SubscriptionStarter, WsError>> {
+        if ty != "runewatt/plugins/subscribe" {
+            return None;
+        }
+        let _ = req; // scope (plugins:read) checked by the dispatcher
+        let sys = self.0.clone();
+        Some(Ok(Box::new(move |sink: EventSink| {
+            let mut rx = sys.stats_tx.subscribe();
+            tokio::spawn(async move {
+                loop {
+                    match rx.recv().await {
+                        Ok(ev) => {
+                            if !sink(ev) {
+                                break;
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            })
+        })))
+    }
+}
+
+// ----------------------------------------------------------------- offline CLI helpers
+
+/// Install a `.rwp` file directly (CLI). Takes effect on the next server start.
+///
+/// Upgrades go through the same consent check as the UI (review M3): with `Grants::Keep`
+/// the previous approvals carry over and any widening is refused; with explicit grants
+/// (`--grant`, `--grant-all`) a widening upgrade still needs `accept_changes`
+/// (`--accept-changes`), after the diff was shown.
+pub fn cli_install(
+    config_dir: &Path,
+    file: &Path,
+    grants: Grants,
+    allow_unsigned: bool,
+    config: Option<Value>,
+) -> Result<LockEntry> {
+    cli_install_with(config_dir, file, grants, allow_unsigned, config, false)
+}
+
+pub fn cli_install_with(
+    config_dir: &Path,
+    file: &Path,
+    grants: Grants,
+    allow_unsigned: bool,
+    config: Option<Value>,
+    accept_changes: bool,
+) -> Result<LockEntry> {
+    let dir = plugins_dir(config_dir);
+    for d in [dir.clone(), trust_dir(&dir), dir.join("config")] {
+        private_dir(&d)?;
+    }
+    let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+    let trust = TrustStore::load_dir(trust_dir(&dir))?;
+    let policy = if allow_unsigned { VerifyPolicy::AllowUnsigned } else { VerifyPolicy::RequireTrusted };
+    let inst = Installer::new(&dir, &trust, policy, supported_api(true));
+    let plan = inst.plan(bytes, Some(runewatt_pkg::Source::File { path: file.display().to_string() }), None)?;
+    let approval = match grants {
+        Grants::All => Approval::Grants(plan.manifest.capabilities.iter().map(|c| c.capability.clone()).collect()),
+        Grants::Some(v) => Approval::Grants(v),
+        Grants::Keep if plan.existing.is_some() => Approval::KeepExisting,
+        Grants::Keep => Approval::Grants(vec![]),
+    };
+    if let (Approval::Grants(_), Some(d)) = (&approval, &plan.consent_diff)
+        && d.needs_consent()
+        && !accept_changes
+    {
+        anyhow::bail!(
+            "{} {} asks for more than you approved:\n  - {}\nRe-run with --accept-changes to approve.",
+            plan.manifest.id,
+            plan.manifest.version,
+            d.summary().join("\n  - ")
+        );
+    }
+    let allow_downgrade = matches!(plan.kind, PlanKind::Downgrade { .. }) && accept_changes;
+    let id = plan.manifest.id.clone();
+    let entry = inst.commit(plan, CommitOptions { approval, allow_downgrade })?;
+    if let Some(cfg) = config {
+        write_private(&dir.join("config").join(format!("{id}.json")), &serde_json::to_vec_pretty(&cfg)?)?;
+    }
+    Ok(entry)
+}
+
+pub enum Grants {
+    /// Approve everything the manifest requests.
+    All,
+    /// Approve exactly these.
+    Some(Vec<String>),
+    /// Keep what was approved for the installed version; refuse if the new one asks for more.
+    Keep,
+}
+
+pub fn cli_list(config_dir: &Path) -> Result<Vec<LockEntry>> {
+    let dir = plugins_dir(config_dir);
+    let trust = TrustStore::default();
+    let inst = Installer::new(&dir, &trust, VerifyPolicy::RequireTrusted, supported_api(true));
+    Ok(inst.lockfile()?.plugins.into_values().collect())
+}
+
+pub fn cli_remove(config_dir: &Path, id: &str) -> Result<LockEntry> {
+    let dir = plugins_dir(config_dir);
+    let trust = TrustStore::default();
+    let inst = Installer::new(&dir, &trust, VerifyPolicy::RequireTrusted, supported_api(true));
+    Ok(inst.uninstall(id)?)
+}
+
+/// Trust a publisher key (`*.pub.json` from `rwp keygen`).
+///
+/// The file name is derived from the public key, never taken from the file (review L6), and
+/// a key whose scopes would let it vouch for every plugin needs `allow_wildcard`.
+pub fn cli_trust_add(config_dir: &Path, key_file: &Path) -> Result<runewatt_pkg::TrustedKey> {
+    cli_trust_add_with(config_dir, key_file, false)
+}
+
+pub fn cli_trust_add_with(
+    config_dir: &Path,
+    key_file: &Path,
+    allow_wildcard: bool,
+) -> Result<runewatt_pkg::TrustedKey> {
+    let key: runewatt_pkg::TrustedKey =
+        serde_json::from_slice(&std::fs::read(key_file)?).context("not a trusted-key file")?;
+    let dir = trust_dir(&plugins_dir(config_dir));
+    private_dir(&dir)?;
+    // Validates that key_id is derived from the public key (so it is safe as a file name),
+    // checks name/scopes, and refuses wildcard scopes unless asked (review L6).
+    TrustStore::write_key(&dir, &key, allow_wildcard).map_err(|e| match e {
+        runewatt_pkg::Error::Untrusted(m) => {
+            anyhow::anyhow!("{m}. Re-run with --allow-wildcard-scope if you really mean that.")
+        }
+        e => e.into(),
+    })?;
+    Ok(key)
+}
+
+/// Trust a key to sign catalogs. Only `index:<name>` scopes are accepted here, so a catalog
+/// key can never vouch for plugin packages (and vice versa: publisher keys live elsewhere).
+pub fn cli_trust_add_index(config_dir: &Path, key_file: &Path) -> Result<runewatt_pkg::TrustedKey> {
+    let key: runewatt_pkg::TrustedKey =
+        serde_json::from_slice(&std::fs::read(key_file)?).context("not a trusted-key file")?;
+    if key.scopes.iter().any(|s| !s.starts_with("index:") || s.len() <= "index:".len()) {
+        anyhow::bail!("catalog keys must only have `index:<name>` scopes, got {:?}", key.scopes);
+    }
+    let dir = index_trust_dir(&plugins_dir(config_dir));
+    private_dir(&dir)?;
+    TrustStore::write_key(&dir, &key, false)?;
+    Ok(key)
+}
+
+pub fn cli_trust_list(config_dir: &Path) -> Result<Vec<runewatt_pkg::TrustedKey>> {
+    Ok(TrustStore::load_dir(trust_dir(&plugins_dir(config_dir)))?.keys)
+}

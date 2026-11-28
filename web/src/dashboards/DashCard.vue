@@ -1,0 +1,308 @@
+<script setup lang="ts">
+import { computed, type Component } from 'vue'
+import Icon from '@/components/Icon.vue'
+import EntityCard from '@/components/cards/EntityCard.vue'
+import { useHass } from '@/stores/hass'
+import type { Card, CardType } from './types'
+import type { CompiledTheme } from './theme'
+import CardMissing from './cards/CardMissing.vue'
+import ToggleCard from './cards/ToggleCard.vue'
+import SliderCard from './cards/SliderCard.vue'
+import GaugeCard from './cards/GaugeCard.vue'
+import ChartCard from './cards/ChartCard.vue'
+import ListCard from './cards/ListCard.vue'
+import ButtonRowCard from './cards/ButtonRowCard.vue'
+import ValueTextCard from './cards/ValueTextCard.vue'
+import ImageCard from './cards/ImageCard.vue'
+import GlanceCard from './cards/GlanceCard.vue'
+import ButtonCard from './cards/ButtonCard.vue'
+import AreaCard from './cards/AreaCard.vue'
+import WeatherCard from './cards/WeatherCard.vue'
+import MarkdownCard from './cards/MarkdownCard.vue'
+import LogbookCard from './cards/LogbookCard.vue'
+import StatisticCard from './cards/StatisticCard.vue'
+import AlarmPanelCard from './cards/AlarmPanelCard.vue'
+import ClockCard from './cards/ClockCard.vue'
+import TapSurface from './TapSurface.vue'
+import { CARD_INFO, TAP_TYPES, allHold, describeConditions } from './model'
+import { useConditionContext } from './useVisibility'
+
+const props = defineProps<{
+  card: Card
+  compiled: CompiledTheme | null
+  cols: number
+  editing?: boolean
+  areaName?: string
+  dragging?: boolean
+}>()
+const emit = defineEmits<{ settings: []; remove: []; resize: [dw: number, dh: number]; dragstart: [ev: DragEvent]; dragend: [] }>()
+const hass = useHass()
+
+const BY_TYPE: Record<Exclude<CardType, 'tile'>, Component> = {
+  toggle: ToggleCard,
+  slider: SliderCard,
+  gauge: GaugeCard,
+  chart: ChartCard,
+  list: ListCard,
+  'button-row': ButtonRowCard,
+  'value-text': ValueTextCard,
+  image: ImageCard,
+  glance: GlanceCard,
+  button: ButtonCard,
+  area: AreaCard,
+  weather: WeatherCard,
+  markdown: MarkdownCard,
+  logbook: LogbookCard,
+  statistic: StatisticCard,
+  'alarm-panel': AlarmPanelCard,
+  clock: ClockCard,
+}
+// Area cards place their own tap surface (their light chip stays a separate control).
+const wrapsTap = computed(() => TAP_TYPES.includes(props.card.type) && props.card.type !== 'area')
+const cond = useConditionContext()
+const shown = computed(() => allHold(props.card.visible, cond.value))
+
+const w = computed(() => Math.min(props.card.w ?? 1, props.cols))
+const h = computed(() => props.card.h ?? 1)
+const vars = computed(() => (props.compiled ? props.compiled.card(props.card.type, props.card.theme_overrides) : {}))
+const entity = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))
+const label = computed(() => props.card.title || (entity.value?.attributes.friendly_name as string | undefined) || props.card.entity || CARD_INFO[props.card.type].title)
+</script>
+
+<template>
+  <div
+    v-if="shown || editing"
+    class="cell"
+    :class="{ editing, dragging, [`t-${card.type}`]: true, 'hidden-now': !shown }"
+    :style="{ ...vars, gridColumn: `span ${w}`, gridRow: `span ${h}` }"
+    :data-card-id="card.id"
+  >
+    <div class="content" :inert="editing || undefined">
+      <template v-if="card.type === 'tile'">
+        <EntityCard v-if="entity" :entity="entity" :area-name="areaName" class="fill" />
+        <CardMissing v-else :entity="card.entity" />
+      </template>
+      <TapSurface v-else-if="wrapsTap" :card="card">
+        <component :is="BY_TYPE[card.type]" :card="card" />
+      </TapSurface>
+      <component :is="BY_TYPE[card.type]" v-else :card="card" />
+    </div>
+    <span v-if="editing && card.visible" class="vis" :title="describeConditions(card.visible)">
+      <Icon name="eye" :size="13" /> {{ shown ? 'Shown when…' : 'Hidden now' }}
+    </span>
+    <div v-if="editing" class="chrome">
+      <div class="handle">
+        <button
+          class="grip"
+          type="button"
+          draggable="true"
+          :aria-label="`Move ${label}`"
+          title="Drag to move"
+          @dragstart="(e) => emit('dragstart', e)"
+          @dragend="emit('dragend')"
+        >
+          <Icon name="drag" :size="16" />
+          <span class="what">{{ CARD_INFO[card.type].title }}</span>
+        </button>
+      </div>
+      <div class="tools">
+        <button class="tool" type="button" :aria-label="`Narrower: ${label}`" :disabled="(card.w ?? 1) <= 1" @click="emit('resize', -1, 0)"><Icon name="minus" :size="15" /></button>
+        <span class="size" aria-live="polite">{{ card.w ?? 1 }}×{{ card.h ?? 1 }}</span>
+        <button class="tool" type="button" :aria-label="`Wider: ${label}`" :disabled="(card.w ?? 1) >= 12" @click="emit('resize', 1, 0)"><Icon name="plus" :size="15" /></button>
+        <button class="tool" type="button" :aria-label="`Taller: ${label}`" :disabled="(card.h ?? 1) >= 6" @click="emit('resize', 0, 1)"><Icon name="down" :size="15" /></button>
+        <button class="tool" type="button" :aria-label="`Shorter: ${label}`" :disabled="(card.h ?? 1) <= 1" @click="emit('resize', 0, -1)"><Icon name="up" :size="15" /></button>
+      </div>
+      <div class="corner">
+        <button class="tool solid" type="button" :aria-label="`Edit ${label}`" @click="emit('settings')"><Icon name="edit" :size="15" /></button>
+        <button class="tool solid danger" type="button" :aria-label="`Remove ${label}`" @click="emit('remove')"><Icon name="trash" :size="15" /></button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.cell {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  container-type: inline-size;
+}
+/* Narrow cards keep just the grip; the card type is in its accessible name. */
+@container (max-width: 230px) {
+  .what {
+    display: none;
+  }
+  .grip {
+    padding: 0 8px;
+  }
+}
+.content {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+.content > :deep(*) {
+  flex: 1;
+  min-width: 0;
+}
+.content :deep(.tile) {
+  height: 100%;
+  border-radius: var(--radius-m);
+  backdrop-filter: blur(var(--card-blur, 0px));
+}
+/* Device tiles span via the cell, not their own class. */
+.content :deep(.tile.span-2) {
+  grid-column: auto;
+}
+.editing .content {
+  opacity: 0.92;
+  transition: opacity 160ms;
+}
+.editing {
+  outline: 1.5px dashed color-mix(in oklab, var(--accent) 70%, transparent);
+  outline-offset: 3px;
+  border-radius: calc(var(--radius-m) + 3px);
+}
+.editing:hover,
+.editing:focus-within {
+  outline-style: solid;
+  outline-color: var(--accent);
+}
+.dragging {
+  opacity: 0.35;
+}
+.hidden-now .content {
+  opacity: 0.4;
+  filter: saturate(0.3);
+}
+.vis {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-1);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.chrome {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 8px;
+  pointer-events: none;
+  border-radius: var(--radius-m);
+  /* An even veil so the controls read clearly over any card or theme. */
+  background: color-mix(in oklab, var(--bg) 52%, transparent);
+}
+.chrome > * {
+  pointer-events: auto;
+}
+.handle {
+  justify-self: start;
+  max-width: calc(100% - 76px);
+  min-width: 0;
+}
+.grip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-1);
+  cursor: grab;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.what {
+  font-size: var(--t-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tools {
+  grid-row: 3;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--surface);
+  box-shadow: var(--elev-1);
+}
+/* Size controls appear on hover or focus; touch screens always show them. */
+.tools {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 140ms, transform 140ms;
+}
+.cell:hover .tools,
+.cell:focus-within .tools {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: none) {
+  .tools {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tools {
+    transition: none;
+  }
+}
+.size {
+  min-width: 34px;
+  text-align: center;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.corner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+.tool {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--ink);
+}
+.tool:hover {
+  background: var(--surface-2);
+}
+.tool[disabled] {
+  opacity: 0.35;
+}
+.tool.solid {
+  background: var(--surface);
+  box-shadow: var(--elev-1);
+}
+.tool.danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+</style>

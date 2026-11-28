@@ -1,0 +1,56 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.hue",
+  "name": "Philips Hue",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Philips Hue lights through the bridge's local CLIP v2 API: on/off, brightness, color temperature, xy/RGB color, transitions. Finds the bridge by mDNS and pairs with the link button.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "hue_bridge"
+  ],
+  "entity_domains": [
+    "light"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_hue._tcp.local.",
+      "reason": "Finds your Hue Bridge on the local network if you don't enter its address."
+    },
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Talks to the Hue Bridge at the address you entered using its local HTTPS API."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Talks to the Hue Bridge that was found by discovery."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Bridge IP (optional; discovered via mDNS if empty)"
+      },
+      "app_key": {
+        "type": "string",
+        "title": "Existing application key (optional; otherwise press the link button and call hue.pair)",
+        "format": "password"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 5,
+        "minimum": 2
+      }
+    }
+  }
+}

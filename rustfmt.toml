@@ -1,0 +1,9 @@
+# Applies to every Rust workspace in the repository (the server, plugins/, sdk/, fuzz/).
+edition = "2024"
+style_edition = "2024"
+max_width = 120
+# Use the whole width before wrapping calls, struct literals and chains.
+use_small_heuristics = "Max"
+newline_style = "Unix"
+use_field_init_shorthand = true
+use_try_shorthand = true

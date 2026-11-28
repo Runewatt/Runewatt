@@ -1,0 +1,311 @@
+/// Runewatt plugin API.
+///
+/// This package is the long-lived contract between the Runewatt host and sandboxed
+/// plugin components. It mirrors Home Assistant's core concepts (entities with
+/// state + attributes, an event bus, and domain/service actions) so plugins speak
+/// the same language the rest of the HA ecosystem does.
+///
+/// Versioning: the package follows semver. Within a 0.x minor (and within a 1.x+
+/// major) only additive, backwards-compatible changes are allowed (new functions
+/// in new interfaces, new optional record fields go into a *new* interface
+/// version). The host links every supported version side by side and supports
+/// the current version N and the previous version N-1. A plugin declares the
+/// version it was built against in its manifest (`api`) and is refused if the
+/// host no longer supports it.
+///
+/// Values that are open-ended in Home Assistant (state attributes, event data,
+/// service data, service responses, user config) cross the boundary as JSON
+/// text (`json`). Everything structural is a typed record.
+package runewatt:plugin@0.1.0;
+
+/// Shared types.
+interface types {
+    /// A UTF-8 JSON document. Hosts validate it; malformed JSON is rejected
+    /// with `host-error.invalid`.
+    type json = string;
+
+    /// Home Assistant context: ties state changes, events and service calls
+    /// together for tracing ("what caused this?").
+    record context {
+        id: string,
+        parent-id: option<string>,
+        user-id: option<string>,
+    }
+
+    /// Error returned by host calls. Never a trap: the plugin decides what to do.
+    variant host-error {
+        /// The plugin lacks the capability for this operation (message says which).
+        denied(string),
+        /// The referenced entity, service or key does not exist.
+        not-found(string),
+        /// Arguments were malformed (bad JSON, bad entity id, ...).
+        invalid(string),
+        /// The operation conflicts with existing state (e.g. duplicate unique-id
+        /// owned by another plugin).
+        conflict(string),
+        /// A quota or rate limit was exceeded.
+        limit-exceeded(string),
+        /// A transient failure (network, upstream service). Retrying may help.
+        unavailable(string),
+        /// Host-side bug or unexpected failure.
+        internal(string),
+    }
+
+    enum log-level { trace, debug, info, warn, error }
+
+    /// Device the entity belongs to (HA device registry).
+    record device-info {
+        /// Stable identifiers, unique within this plugin (e.g. serial numbers).
+        identifiers: list<string>,
+        name: string,
+        manufacturer: option<string>,
+        model: option<string>,
+        sw-version: option<string>,
+        hw-version: option<string>,
+        suggested-area: option<string>,
+    }
+
+    /// Static description of an entity (HA entity registry entry).
+    record entity-description {
+        /// HA domain / platform: "sensor", "switch", "light", "climate", ...
+        domain: string,
+        /// Stable id, unique within this plugin. Survives restarts and renames.
+        unique-id: string,
+        /// Friendly name. If `device` is set, this is the name *suffix*.
+        name: option<string>,
+        device-class: option<string>,
+        icon: option<string>,
+        unit-of-measurement: option<string>,
+        /// "measurement", "total", "total_increasing" for sensors.
+        state-class: option<string>,
+        /// Bitmask with HA semantics for the domain.
+        supported-features: u32,
+        /// "config" or "diagnostic".
+        entity-category: option<string>,
+        device: option<device-info>,
+    }
+
+    /// A state write.
+    record state-update {
+        /// The state string, exactly as HA represents it ("on", "21.5",
+        /// "unavailable", ...). Max 255 chars.
+        state: string,
+        /// Attributes object as JSON, e.g. `{"temperature": 21}`. Use "{}" for none.
+        attributes: json,
+    }
+
+    /// A state read: the HA state object.
+    record entity-state {
+        entity-id: string,
+        state: string,
+        attributes: json,
+        /// RFC 3339 timestamps.
+        last-changed: string,
+        last-updated: string,
+        context: context,
+    }
+
+    /// An event delivered from the HA event bus.
+    record event {
+        event-type: string,
+        data: json,
+        /// "LOCAL" or "REMOTE".
+        origin: string,
+        time-fired: string,
+        context: context,
+    }
+
+    /// Whether a service can or must return response data (HA SupportsResponse).
+    enum response-mode { none, optional, only }
+
+    /// A service (action) the plugin offers.
+    record service-description {
+        /// Must be one of the domains the plugin declared in its manifest.
+        domain: string,
+        service: string,
+        name: option<string>,
+        description: option<string>,
+        /// JSON schema for `data`, used for UI and validation. Optional.
+        fields-schema: option<json>,
+        response: response-mode,
+    }
+
+    /// A service call, either incoming (to the plugin) or outgoing (from it).
+    record service-call {
+        domain: string,
+        service: string,
+        /// Service data as a JSON object.
+        data: json,
+        /// Resolved target entity ids (from entity_id / device_id / area_id).
+        target-entity-ids: list<string>,
+        /// Ask for response data.
+        return-response: bool,
+        /// Populated by the host on incoming calls; ignored on outgoing calls
+        /// (the host creates a child context).
+        context: option<context>,
+    }
+
+    record http-request {
+        /// "GET", "POST", ...
+        method: string,
+        /// Absolute https:// URL (http:// only if the manifest allows it).
+        url: string,
+        headers: list<tuple<string, string>>,
+        body: option<list<u8>>,
+        /// Capped by host policy.
+        timeout-ms: option<u32>,
+    }
+
+    record http-response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+}
+
+/// Register and update entities. A plugin may only write entities it registered.
+interface entities {
+    use types.{host-error, entity-description, state-update, entity-state};
+
+    /// Register (or re-attach to, after a restart) an entity. Returns its
+    /// entity_id (e.g. "sensor.living_room_temperature"). Idempotent per unique-id.
+    register: func(description: entity-description, initial: state-update) -> result<string, host-error>;
+
+    /// Write a new state for an entity this plugin owns.
+    update: func(entity-id: string, update: state-update) -> result<_, host-error>;
+
+    /// Remove an owned entity from the state machine and registry.
+    remove: func(entity-id: string) -> result<_, host-error>;
+
+    /// Read an entity's state. Own entities are always readable; others need
+    /// an `entities:read:<pattern>` capability.
+    get-state: func(entity-id: string) -> result<option<entity-state>, host-error>;
+}
+
+/// Fire and subscribe to events on the HA event bus.
+interface events {
+    use types.{host-error, json};
+
+    /// Fire an event. Event types prefixed with one of the plugin's domains
+    /// (e.g. "my_domain_button_pressed") are always allowed; others need
+    /// `events:fire:<type>`.
+    fire: func(event-type: string, data: json) -> result<_, host-error>;
+
+    /// Start receiving `handlers.on-event` for this event type. Needs
+    /// `events:subscribe:<type>` (or `events:subscribe:*`).
+    subscribe: func(event-type: string) -> result<_, host-error>;
+
+    unsubscribe: func(event-type: string) -> result<_, host-error>;
+}
+
+/// Offer services (actions) and call other services.
+interface services {
+    use types.{host-error, json, service-description, service-call};
+
+    /// Offer a service under one of the plugin's declared domains. Calls arrive
+    /// via `handlers.on-service-call`.
+    register: func(description: service-description) -> result<_, host-error>;
+
+    /// Call a service. Needs `services:call:<domain>` or
+    /// `services:call:<domain>.<service>`. Returns response data if requested.
+    /// Calling one of the plugin's own services is refused (would deadlock).
+    call: func(call: service-call) -> result<option<json>, host-error>;
+}
+
+/// Small private key/value store, namespaced per plugin and quota-limited.
+interface storage {
+    use types.{host-error};
+
+    get: func(key: string) -> result<option<list<u8>>, host-error>;
+    set: func(key: string, value: list<u8>) -> result<_, host-error>;
+    delete: func(key: string) -> result<_, host-error>;
+    list-keys: func(prefix: string) -> result<list<string>, host-error>;
+}
+
+/// Structured logging into the host log (tagged with the plugin id).
+interface log {
+    use types.{log-level};
+
+    log: func(level: log-level, message: string);
+}
+
+/// Clock and timers. Timer callbacks arrive via `handlers.on-timer`.
+interface timers {
+    use types.{host-error};
+
+    /// Wall clock, milliseconds since the Unix epoch.
+    now-ms: func() -> u64;
+
+    /// Fire once after `delay-ms`. Returns a timer id.
+    set-timeout: func(delay-ms: u64) -> result<u64, host-error>;
+
+    /// Fire every `period-ms` (host enforces a minimum period).
+    set-interval: func(period-ms: u64) -> result<u64, host-error>;
+
+    cancel: func(timer-id: u64);
+}
+
+/// Outbound HTTP, filtered by the manifest's network allowlist.
+///
+/// v0.1 uses this host-mediated interface rather than raw `wasi:http` so the
+/// host can enforce the allowlist, timeouts, response size caps, and redirect
+/// policy in one place. `wasi:http` support is planned once WASI 0.3 async is
+/// stable, gated by the same allowlist.
+interface http {
+    use types.{host-error, http-request, http-response};
+
+    fetch: func(request: http-request) -> result<http-response, host-error>;
+}
+
+/// The plugin's validated user configuration (also passed to `init`).
+interface config {
+    use types.{json};
+
+    get: func() -> json;
+}
+
+/// Exported by the plugin: lifecycle.
+interface lifecycle {
+    use types.{json};
+
+    /// Called once after instantiation, with the user's config (validated
+    /// against the manifest's config schema). Register entities and services
+    /// here. Returning an error marks the plugin failed (shown in the UI).
+    init: func(config: json) -> result<_, string>;
+
+    /// Called before the plugin is stopped or reloaded. Best-effort; time-limited.
+    shutdown: func();
+}
+
+/// Exported by the plugin: callbacks.
+interface handlers {
+    use types.{json, event, service-call};
+
+    /// An event the plugin subscribed to.
+    on-event: func(event: event) -> result<_, string>;
+
+    /// A call to a service the plugin registered. Return response data (JSON)
+    /// if the call requested it.
+    on-service-call: func(call: service-call) -> result<option<json>, string>;
+
+    /// A timer the plugin created fired.
+    on-timer: func(timer-id: u64) -> result<_, string>;
+}
+
+/// The full plugin world. Every import is linked by the host; what a plugin may
+/// actually *do* is decided at runtime by its granted capabilities, so a plugin
+/// that only uses a subset of imports still targets this world.
+world plugin {
+    import types;
+    import entities;
+    import events;
+    import services;
+    import storage;
+    import log;
+    import timers;
+    import http;
+    import config;
+
+    export lifecycle;
+    export handlers;
+}

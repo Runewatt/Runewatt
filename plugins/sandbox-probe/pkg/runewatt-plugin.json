@@ -1,0 +1,79 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.sandbox_probe",
+  "name": "Sandbox probe (test fixture)",
+  "version": "0.0.1",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Adversarial test plugin: tries to reach things runewatt:lan must never allow (metadata service, loopback via DNS, the router, the host itself, LAN scans, socket floods, swapped certificates). Never install this.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "sandbox_probe"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:192.168.1.0/24:80",
+      "reason": "Test fixture: a broad CIDR grant to exercise scan limits and the router rule."
+    },
+    {
+      "capability": "lan:tcp:169.254.0.0/16:80",
+      "reason": "Test fixture: proves the metadata address stays blocked even inside a grant."
+    },
+    {
+      "capability": "lan:tcp:{config.router}:443",
+      "reason": "Test fixture: the router reached through a typed address."
+    },
+    {
+      "capability": "lan:tcp:{config.name_target}:80",
+      "reason": "Test fixture: a hostname whose DNS answer is hostile."
+    },
+    {
+      "capability": "lan:tcp:{config.device}:8443",
+      "reason": "Test fixture: TLS device for certificate pinning."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Test fixture: discovered hosts only."
+    },
+    {
+      "capability": "lan:discover:mdns:_hue._tcp.local.",
+      "reason": "Test fixture: discovery result filtering."
+    },
+    {
+      "capability": "lan:wol:{config.mac}",
+      "reason": "Test fixture: wake one typed MAC address only."
+    },
+    {
+      "capability": "lan:listen:probe",
+      "reason": "Test fixture: a listening socket."
+    },
+    {
+      "capability": "lan:advertise:mdns:_probe._tcp.local.",
+      "reason": "Test fixture: announce the listener."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "router": {
+        "type": "string"
+      },
+      "name_target": {
+        "type": "string"
+      },
+      "device": {
+        "type": "string"
+      },
+      "mac": {
+        "type": "string"
+      }
+    }
+  }
+}

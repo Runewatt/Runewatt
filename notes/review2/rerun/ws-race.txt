@@ -1,0 +1,32 @@
+# cargo test --workspace -j2 --no-fail-fast (twice); config_is_validated_against_schema fails both times under the normal 2-thread run:
+test config_is_validated_against_schema ... FAILED
+thread 'tokio-rt-worker' (11540) panicked at crates/runewatt-api/src/ws.rs:106:12:
+thread 'config_is_validated_against_schema' (11536) panicked at crates/runewatt-server/tests/review_regressions.rs:97:89:
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.52s
+
+# same test alone, 3 runs: passes (load-dependent race)
+ok x3
+
+        // Serialize once, here: the queue then holds compact text, and its size is known.
+        let text = msg.to_string();
+        let n = text.len();
+        if self.queued.load(Relaxed) + n > MAX_PENDING_BYTES {
+            tracing::warn!("websocket client too slow ({} bytes queued); closing connection", self.queued.load(Relaxed));
+            self.kill.notify_one();
+            return false;
+        }
+        match self.tx.try_send((text, close)) {
+            Ok(()) => {
+                self.queued.fetch_add(n, Relaxed);
+                true
+            }
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                tracing::warn!("websocket client too slow; closing connection");
+                self.kill.notify_one();
+    let writer = tokio::spawn(async move {
+        while let Some((text, close)) = rx.recv().await {
+            let n = text.len();
+            let sent = sink.send(Message::Text(Utf8Bytes::from(text))).await;
+            queued.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
+            if sent.is_err() {
+                break;

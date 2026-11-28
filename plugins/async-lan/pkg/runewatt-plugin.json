@@ -1,0 +1,45 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.async_lan",
+  "name": "Async LAN (experimental fixture)",
+  "version": "0.1.0",
+  "api": "0.3.0-draft",
+  "description": "Test fixture for the draft async LAN extension: a line server and a device client that wait without blocking each other. Needs \"Experimental async plugins\" turned on.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "domains": [
+    "async_lan"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:listen:control",
+      "reason": "Serves a line protocol to clients on the LAN."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:4998",
+      "reason": "async_lan.ask talks to the device at the configured address."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Device address"
+      }
+    },
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false
+  }
+}

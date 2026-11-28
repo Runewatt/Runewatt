@@ -1,0 +1,54 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/runewatt-core",
+    "crates/runewatt-api",
+    "crates/runewatt-automation",
+    "crates/runewatt-server",
+    "crates/runewatt-plugin-host",
+    "crates/runewatt-pkg",
+    "crates/runewatt-lan",
+    "crates/runewatt-plugin-harness",
+]
+# Guest-side code (SDK + example plugins) targets wasm32-wasip2 and lives in its own workspace under plugins/.
+exclude = ["sdk", "plugins", "web"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT-0"
+rust-version = "1.97"  # wasmtime 51 needs 1.97
+
+# Lints for every crate (each has `[lints] workspace = true`). Clippy's default groups stay on;
+# these add the ones that catch real mistakes or keep the code current, and that mostly fix
+# themselves (`cargo clippy --fix`). CI runs clippy with `-D warnings`.
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_code = "deny"            # the few places that need it say why: #[allow(unsafe_code, reason = "...")]
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+allow_attributes_without_reason = "warn"
+cloned_instead_of_copied = "warn"
+dbg_macro = "warn"
+explicit_iter_loop = "warn"
+flat_map_option = "warn"
+implicit_clone = "warn"
+inconsistent_struct_constructor = "warn"
+manual_let_else = "warn"
+manual_string_new = "warn"
+needless_for_each = "warn"
+redundant_closure_for_method_calls = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+todo = "warn"
+uninlined_format_args = "warn"
+unimplemented = "warn"
+unnested_or_patterns = "warn"
+
+[profile.dev]
+# Keep debug builds tolerable on small machines; wasmtime is large.
+debug = 1
+
+[profile.dev.package."*"]
+opt-level = 1

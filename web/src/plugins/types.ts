@@ -1,0 +1,279 @@
+// Proposed Runewatt plugin management API (served over the same WebSocket as HA's API,
+// under the `runewatt/` command namespace so real HA clients ignore it).
+//
+//   runewatt/plugins/list                      -> InstalledPlugin[]
+//   runewatt/plugins/search  {query?}          -> RegistryPlugin[]
+//   runewatt/plugins/inspect {ref}             -> RegistryPlugin          (full manifest + requested capabilities)
+//   runewatt/plugins/install {ref, grants[]}   -> InstalledPlugin
+//   runewatt/plugins/uninstall {plugin_id}     -> null
+//   runewatt/plugins/set_enabled {plugin_id, enabled} -> InstalledPlugin
+//   runewatt/plugins/set_grants {plugin_id, grants[]} -> InstalledPlugin
+//   runewatt/plugins/set_config {plugin_id, config}   -> InstalledPlugin  (validated against config_schema)
+//   runewatt/plugins/plan {ref}                -> InstallPlan  (fresh request or upgrade diff)
+//   runewatt/plugins/install {ref, grants[], accept_changes?, expected_sha256?} -> InstalledPlugin
+//     (expected_sha256: the digest the consent sheet showed; refused with
+//      `package_changed` if the catalog now serves different bytes)
+//        (an upgrade that widens what was approved fails with code `needs_consent` unless accept_changes)
+//   runewatt/plugins/catalog_status / refresh_catalog -> CatalogStatus
+//   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
+
+export type Risk = 'low' | 'medium' | 'high'
+
+export interface CapabilityRequest {
+  /** Capability kind, used for copy and risk: "network:http", "entities:read", "services:call", ... */
+  id: string
+  /**
+   * The exact capability string from the plugin manifest (runewatt-pkg grammar), e.g.
+   * "entities:read:light.*" or "services:call:light.turn_on". This is what gets granted.
+   * Absent for mock/demo entries, where `id` doubles as the grant key.
+   */
+  capability?: string
+  /** Scope the capability is limited to, e.g. a host list or a domain. */
+  scope?: string[]
+  /** Author's justification, shown verbatim in the approval sheet. */
+  justification: string
+  /** Optional capabilities can be declined without breaking the plugin. */
+  optional?: boolean
+  /** Server-assessed risk (runewatt-pkg `Capability::risk`). Wins over the client's guess. */
+  risk?: 'low' | 'review' | 'high'
+}
+
+/** How much a package can be trusted, strongest first (runewatt-pkg `TrustTier`). */
+export type TrustTier = 'verified' | 'signed' | 'community' | 'sideloaded'
+
+/** What the user consents to besides capabilities. */
+export interface Consent {
+  /** Service / event namespaces the plugin owns. */
+  domains: string[]
+  /** Entity types it creates; sensitive ones (locks, alarms, covers, cameras...) are flagged. */
+  entity_domains: { domain: string; sensitive: boolean }[]
+  network_allow: string[]
+  allow_insecure_http: boolean
+  memory_mb: number
+  storage_kb: number
+  /** Settings the plugin's (flat) config schema declares. Optional for older servers. */
+  config_fields?: { name: string; type: string; title: string | null; required: boolean }[]
+}
+
+export interface ConsentDiff {
+  new_capabilities: { capability: string; risk: 'low' | 'review' | 'high'; justification: string }[]
+  removed_capabilities: string[]
+  network_allow_added: string[]
+  insecure_http_enabled: boolean
+  domains_added: string[]
+  entity_domains_added: string[]
+  sensitive_entity_domains_added: string[]
+  summary: string[]
+  max_risk: 'low' | 'review' | 'high'
+}
+
+export interface InstallPlan {
+  kind: { kind: 'fresh' | 'upgrade' | 'downgrade' | 'reinstall' | 'replace'; from?: string }
+  needs_consent: boolean
+  diff: ConsentDiff | null
+  consent: Consent
+}
+
+export interface CatalogStatus {
+  configured: boolean
+  name: string | null
+  fresh: boolean
+  stale: boolean
+  signer: string | null
+  plugins: number
+  problem: string | null
+}
+
+export interface Provenance {
+  /** Trust tier; absent on old servers (derive with `trustTier`). */
+  tier?: TrustTier
+  /** Server-written one-line label, e.g. "Signed by Alice (3f2a...)". */
+  label?: string
+  /** Keyless build provenance verified (Sigstore attestation pinned by a signed catalog). */
+  verified: boolean
+  /** Signed by a key in the user's trust store. */
+  signed?: boolean
+  /** Name of the trusted key that signed it. */
+  signer?: string
+  /** Only set from verified build provenance, never from the manifest. */
+  source_repo?: string
+  commit?: string
+  workflow?: string
+  /** Rekor log index of the build attestation. */
+  transparency_log_index?: number
+  /** @deprecated v0.1 name of transparency_log_index */
+  log_index?: number
+  /** What the manifest *claims* (packager-controlled, unverified). */
+  claimed_author?: string
+  claimed_repo?: string
+  /** sha256 digest of the .rwp */
+  digest: string
+}
+
+export function trustTier(p: Provenance): TrustTier {
+  if (p.tier) return p.tier
+  if (p.verified && (p.transparency_log_index ?? p.log_index) != null) return 'verified'
+  if (p.verified || p.signed) return 'signed'
+  return 'sideloaded'
+}
+
+export interface RegistryPlugin {
+  /** OCI-style reference, e.g. "ghcr.io/acme/runewatt-hue:1.4.0" */
+  ref: string
+  id: string
+  name: string
+  version: string
+  publisher: string
+  summary: string
+  category: 'lights' | 'climate' | 'energy' | 'media' | 'security' | 'weather' | 'presence' | 'utility' | 'theme'
+  /** `theme`: a theme pack — appearance only, no wasm, no permissions (absent = plugin). */
+  kind?: 'plugin' | 'theme'
+  /** What a theme pack contains (themes, dashboard templates and the services they call). */
+  theme_pack?: ThemePackSummary | null
+  capabilities: CapabilityRequest[]
+  provenance: Provenance
+  /** Entity types, namespaces, network and limits (absent on old servers / mock data). */
+  consent?: Consent
+  /** JSON Schema of the plugin's user config. */
+  config_schema?: JsonSchema | null
+  /** A network-catalog result described from catalog metadata; inspect before installing. */
+  listing_only?: boolean
+  size_bytes: number
+  installs?: number
+  updated: string
+}
+
+export interface ThemePackSummary {
+  themes: { id: string; name: string; scheme: 'light' | 'dark'; palette?: Record<string, string> }[]
+  templates: { id: string; title: string }[]
+  /** Services the templates' buttons call; sensitive ones always ask for confirmation. */
+  actions: { service: string; sensitive: boolean }[]
+  images: number
+  error?: string
+}
+
+/**
+ * `invalid`: the installed package can no longer be loaded (e.g. refused by stricter validation
+ * after an upgrade). `active`: an enabled theme pack (nothing runs).
+ */
+export type PluginStatus = 'running' | 'starting' | 'stopped' | 'crashed' | 'disabled' | 'invalid' | 'active'
+
+export interface PluginResources {
+  cpu_pct: number
+  mem_bytes: number
+  mem_limit_bytes: number
+  /** Restarts in the last 24h */
+  restarts: number
+  /** Host memory pinned by its entity states, and the budget. */
+  state_bytes?: number
+  state_bytes_limit?: number
+  writes_refused?: number
+  call_timeouts?: number
+}
+
+/** The subset of JSON Schema the config form renders. */
+export interface JsonSchema {
+  type?: string
+  title?: string
+  description?: string
+  default?: unknown
+  enum?: unknown[]
+  minimum?: number
+  maximum?: number
+  format?: string
+  properties?: Record<string, JsonSchema>
+  required?: string[]
+  additionalProperties?: boolean
+}
+
+export interface InstalledPlugin extends RegistryPlugin {
+  plugin_id: string
+  status: PluginStatus
+  grants: string[]
+  entities: number
+  resources: PluginResources
+  last_error?: string
+  /** The config it runs with. */
+  config?: Record<string, unknown>
+  /** Revocation reason from the catalog, if revoked. */
+  revoked?: string
+  /** Problems the owner should look at, e.g. a sensitive entity id another plugin holds. */
+  warnings?: string[]
+}
+
+export interface PluginStatsEvent {
+  plugin_id: string
+  status: PluginStatus
+  resources: PluginResources
+}
+
+export interface CapabilityInfo {
+  title: string
+  describe: (scope?: string[]) => string
+  risk: Risk
+}
+
+export const CAPABILITY_INFO: Record<string, CapabilityInfo> = {
+  'entities:write': { title: 'Create and update its own devices', describe: () => 'Adds entities under its own name. It cannot change entities that belong to other plugins.', risk: 'low' },
+  'entities:read': { title: 'See the state of your home', describe: (s) => (s?.length ? `Reads the state of ${s.join(', ')}.` : 'Reads the state of every entity in your home.'), risk: 'medium' },
+  'events:subscribe': {
+    title: 'Listen to home events',
+    describe: (s) => {
+      if (!s?.length) return 'Receives every event on the event bus, including the state of every device.'
+      const notes: string[] = []
+      if (s.includes('state_changed')) notes.push('state changes of the entities it may read')
+      if (s.includes('call_service')) notes.push('every action anyone runs, including alarm and lock codes')
+      return notes.length ? `Receives ${notes.join(' and ')}.` : `Receives ${s.join(', ')} events.`
+    },
+    risk: 'medium',
+  },
+  'events:fire': { title: 'Announce events', describe: () => 'Fires events that automations can react to.', risk: 'low' },
+  'services:register': { title: 'Offer new actions', describe: () => 'Adds actions you can use in automations and scripts.', risk: 'low' },
+  'services:call': { title: 'Control other devices', describe: (s) => (s?.length ? `Can run actions in: ${s.join(', ')}.` : 'Can run any action in your home, including locks and alarms.'), risk: 'high' },
+  'network:http': { title: 'Talk to internet services', describe: (s) => (s?.length ? `Connects only to ${s.join(', ')}.` : 'Connects to any address on the internet.'), risk: 'medium' },
+  'net:lan': { title: 'Talk to devices on your network', describe: (s) => (s?.length ? `Connects to ${s.join(', ')} on your local network.` : 'Connects to any device on your local network.'), risk: 'high' },
+  'net:mdns': { title: 'Discover devices nearby', describe: (s) => (s?.length ? `Looks for ${s.join(', ')} on your network.` : 'Scans for devices announcing themselves on your network.'), risk: 'medium' },
+  'lan:http': { title: 'Talk to devices on your network', describe: (s) => `Makes web requests to ${lanTarget(s)} on your local network.`, risk: 'medium' },
+  'lan:tcp': { title: 'Connect to devices on your network', describe: (s) => `Opens connections to ${lanTarget(s)} on your local network.`, risk: 'medium' },
+  'lan:discover:mdns': { title: 'Discover devices nearby', describe: (s) => (s?.length ? `Looks for ${s.join(', ')} devices on your network.` : 'Looks for devices announcing themselves on your network.'), risk: 'low' },
+  'lan:discover:ssdp': { title: 'Discover devices nearby', describe: (s) => (s?.length ? `Looks for ${s.join(', ')} devices on your network.` : 'Looks for devices announcing themselves on your network.'), risk: 'low' },
+  'lan:wol': { title: 'Wake a device', describe: () => 'Sends a wake-up packet to the device whose address you enter.', risk: 'low' },
+  'lan:listen': { title: 'Accept connections from your network', describe: () => 'Opens a port that devices on your local network (never the internet) can connect to.', risk: 'medium' },
+  'lan:advertise:mdns': { title: 'Announce itself on your network', describe: (s) => (s?.length ? `Announces itself as ${s.join(', ')} so devices can find it.` : 'Announces itself so devices can find it.'), risk: 'medium' },
+  'storage:kv': { title: 'Remember settings', describe: () => 'Stores a small amount of private data for itself.', risk: 'low' },
+  'timers': { title: 'Run on a schedule', describe: () => 'Wakes up periodically to poll devices.', risk: 'low' },
+  'secrets:read': { title: 'Use saved credentials', describe: (s) => (s?.length ? `Reads the secrets ${s.join(', ')}.` : 'Reads secrets you assign to it.'), risk: 'medium' },
+  'serial': { title: 'Use a USB or serial device', describe: (s) => (s?.length ? `Opens ${s.join(', ')}.` : 'Opens a serial port.'), risk: 'high' },
+}
+
+/** Human copy for a `runewatt:lan` target scope like `{config.host}:20554`, `{discovered}` or a CIDR. */
+function lanTarget(s?: string[]): string {
+  if (!s?.length) return 'devices'
+  return s
+    .map((x) => {
+      const cfg = /^\{config\.(\w+)\}/.exec(x)
+      if (cfg) return `the address you enter for ${cfg[1]}`
+      if (x.startsWith('{discovered}')) return 'devices it discovers'
+      return `any device in ${x.split(':')[0]}`
+    })
+    .join(', ')
+}
+
+/** The string to put in `grants` for a requested capability. */
+export function grantKey(c: CapabilityRequest): string {
+  return c.capability ?? c.id
+}
+
+/** Risk to show for a requested capability: the server's assessment wins. */
+export function riskOf(c: CapabilityRequest): Risk {
+  if (c.risk) return c.risk === 'review' ? 'medium' : c.risk
+  const info = capabilityInfo(c.id)
+  const unscoped = !c.scope?.length
+  if (c.id === 'events:subscribe' && (unscoped || c.scope!.some((s) => ['state_changed', 'call_service', 'state_reported'].includes(s) || s.includes('*')))) return 'high'
+  if (unscoped && info.risk === 'medium' && ['network:http', 'entities:read'].includes(c.id)) return 'high'
+  return info.risk
+}
+
+export function capabilityInfo(id: string): CapabilityInfo {
+  return CAPABILITY_INFO[id] ?? { title: id, describe: () => 'A capability this version of Runewatt does not recognise.', risk: 'high' }
+}

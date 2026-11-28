@@ -1,0 +1,58 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.jvc_projector",
+  "name": "JVC Projector",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Control JVC D-ILA projectors (DLA-NZ/NX/RS series) over the LAN control port: power, input, picture mode, remote keys, light-source hours.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "jvc_projector"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "remote",
+    "select",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:20554",
+      "reason": "The projector is controlled through its TCP control port 20554 at the address you enter."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Projector IP address or hostname"
+      },
+      "password": {
+        "type": "string",
+        "title": "Network password (required on 2024+ models)",
+        "format": "password"
+      },
+      "name": {
+        "type": "string",
+        "default": "JVC Projector"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 15,
+        "minimum": 5
+      }
+    }
+  }
+}

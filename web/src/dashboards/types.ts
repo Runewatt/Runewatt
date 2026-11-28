@@ -1,0 +1,247 @@
+// Dashboard data model (format 1). Mirrors crates/runewatt-pkg/src/dashboard.rs and
+// dashboard_theme.rs; the server validates every save with the Rust rules.
+//
+//   runewatt/dashboards/list                         -> DashboardSummary[]
+//   runewatt/dashboards/get {dashboard_id}           -> Dashboard (generated: true for an unsaved home)
+//   runewatt/dashboards/save {dashboard}             -> Dashboard
+//   runewatt/dashboards/delete {dashboard_id}        -> null
+//   runewatt/dashboards/duplicate {dashboard_id, title?} -> Dashboard
+//   runewatt/dashboards/import {document}            -> Dashboard
+//   runewatt/dashboards/export {dashboard_id}        -> DashboardExport
+//   runewatt/dashboards/themes/list                  -> ThemeEntry[]
+//   runewatt/dashboards/themes/save {theme}          -> DashboardTheme
+//   runewatt/dashboards/themes/delete {theme_id}     -> null
+//   runewatt/dashboards/templates/list               -> TemplateEntry[]
+//   runewatt/dashboards/templates/adopt {pack_id, template_id, title?} -> Dashboard
+//   runewatt/dashboards/asset {asset_id}             -> {content_type, data (base64), width, height}
+
+export const CARD_TYPES = [
+  'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
+  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock',
+] as const
+export type CardType = (typeof CARD_TYPES)[number]
+
+export interface Shadow {
+  x: number
+  y: number
+  blur: number
+  spread: number
+  color: string
+  inset?: boolean
+}
+
+export interface CardStyle {
+  surface?: string
+  ink?: string
+  ink_muted?: string
+  border?: string
+  border_width?: number
+  radius?: number
+  shadow?: Shadow[]
+  blur?: number
+}
+
+export type Background =
+  | { kind: 'solid'; color: string }
+  | { kind: 'gradient'; angle: number; stops: { color: string; at: number }[] }
+  | { kind: 'image'; asset: string; fit: 'cover' | 'contain' | 'tile'; dim: number }
+
+export interface DashboardTheme {
+  format: 1
+  id: string
+  name: string
+  description?: string
+  scheme: 'light' | 'dark'
+  palette: Record<string, string>
+  radius?: { s?: number; m?: number; l?: number }
+  type?: {
+    display?: 'bricolage' | 'hyperlegible' | 'system' | 'serif'
+    body?: 'bricolage' | 'hyperlegible' | 'system' | 'serif'
+    scale?: number
+    display_weight?: number
+    body_weight?: number
+    tracking?: number
+    title_case?: 'none' | 'upper'
+  }
+  spacing?: { density?: 'compact' | 'comfortable' | 'spacious'; gap?: number; padding?: number }
+  effects?: { glow?: number; outline?: boolean; elevation?: number }
+  cards?: Partial<Record<'default' | CardType, CardStyle>>
+  states?: Partial<Record<'light' | 'heat' | 'cool' | 'open' | 'locked' | 'alarm' | 'motion', string>>
+  background?: Background
+  icons?: 'outline' | 'filled' | 'duotone'
+  motion?: 'none' | 'subtle' | 'lively'
+}
+
+/** Section/card-level override: a subset of a theme, cascading theme → section → card. */
+export interface ThemeOverride {
+  palette?: Record<string, string>
+  card?: CardStyle
+  background?: Exclude<Background, { kind: 'image' }>
+  scale?: number
+}
+
+export interface CardAction {
+  label: string
+  icon?: string
+  service: string
+  target: { entity_id: string[] }
+  data?: Record<string, string | number | boolean | number[]>
+  /** Required for sensitive services; the confirmation is drawn in the app theme. */
+  confirm?: boolean
+}
+
+/** What tapping (or holding) a card does. Service calls go through the same checks as
+ *  button-row actions (explicit targets, sensitive services confirmed). */
+export type TapAction =
+  | { action: 'none' }
+  | { action: 'more-info'; entity?: string }
+  /** Toggle the card's entity (lights, switches, fans…), or activate a scene or script. */
+  | { action: 'toggle' }
+  /** Open another dashboard by id. */
+  | { action: 'navigate'; dashboard: string }
+  | { action: 'call'; call: CardAction }
+
+/** Show a card or section only when every condition holds. */
+export type Condition =
+  | { state: string; is?: string[]; not?: string[] }
+  | { numeric: string; above?: number; below?: number }
+  | { screen: ('phone' | 'tablet' | 'desktop')[] }
+  /** Local time window, "HH:MM"; after > before wraps past midnight. */
+  | { time: { after?: string; before?: string } }
+  /** Any one of these (one level deep). */
+  | { any: Condition[] }
+
+export type AlarmMode = 'home' | 'away' | 'night' | 'vacation'
+
+export interface CardOptions {
+  attribute?: 'brightness' | 'position' | 'temperature' | 'volume' | 'value'
+  min?: number
+  max?: number
+  step?: number
+  unit?: string
+  bands?: { from: number; color: string }[]
+  hours?: number
+  template?: string
+  size?: 's' | 'm' | 'l'
+  fit?: 'cover' | 'contain'
+  /** image, for a camera: a refreshing snapshot (auto) or the live video. */
+  camera_view?: 'auto' | 'live'
+  /** chart: line | area | bar; clock: digital | analog */
+  style?: 'line' | 'area' | 'bar' | 'digital' | 'analog'
+  /** list: show only these rows. */
+  filter?: 'active' | 'inactive' | 'unavailable'
+  /** list: shown when the filter leaves nothing. */
+  empty?: string
+  /** button */
+  icon?: string
+  /** glance */
+  columns?: number
+  show_name?: boolean
+  show_state?: boolean
+  /** area */
+  area?: string
+  /** weather */
+  forecast?: 'daily' | 'hourly' | 'none'
+  days?: number
+  /** markdown */
+  text?: string
+  /** logbook */
+  limit?: number
+  /** statistic */
+  stat?: 'mean' | 'min' | 'max' | 'change' | 'current'
+  graph?: boolean
+  /** alarm-panel */
+  modes?: AlarmMode[]
+  /** clock */
+  seconds?: boolean
+  date?: boolean
+  time_zone?: string
+}
+
+export interface Card {
+  id: string
+  type: CardType
+  w?: number
+  h?: number
+  title?: string
+  entity?: string
+  entities?: string[]
+  options?: CardOptions
+  actions?: CardAction[]
+  tap_action?: TapAction
+  hold_action?: TapAction
+  visible?: Condition[]
+  theme_overrides?: ThemeOverride
+}
+
+export interface Section {
+  id: string
+  title?: string
+  columns?: number
+  /** How many dashboard columns the section spans (with `Dashboard.columns` > 1). */
+  span?: number
+  icon?: string
+  /** Live entity chips beside the title (at most 8). */
+  badges?: string[]
+  visible?: Condition[]
+  theme_overrides?: ThemeOverride
+  cards: Card[]
+}
+
+export interface Dashboard {
+  format: 1
+  id: string
+  title: string
+  icon?: string
+  /** `pack:<package id>/<theme id>` or `user:<theme id>`; absent = follow the app theme. */
+  theme?: string | null
+  theme_overrides?: ThemeOverride
+  /** Sections side by side on wide screens (1–4, default 1). */
+  columns?: number
+  /** Live entity chips at the top of the dashboard (at most 8). */
+  badges?: string[]
+  sections: Section[]
+  /** Set by the server for the not-yet-saved home dashboard. */
+  generated?: boolean
+}
+
+export interface DashboardSummary {
+  dashboard_id: string
+  title: string
+  icon?: string
+  generated: boolean
+  theme: string | null
+  cards: number
+}
+
+export interface ThemeEntry {
+  ref: string
+  source: 'user' | 'pack'
+  pack_id?: string
+  pack_name?: string
+  theme: DashboardTheme
+}
+
+export interface TemplateEntry {
+  pack_id: string
+  pack_name: string
+  template_id: string
+  title: string
+  actions: { service: string; sensitive: boolean }[]
+  dashboard: Dashboard
+}
+
+export interface DashboardExport {
+  format: 1
+  kind: 'runewatt-dashboard-export'
+  dashboard: Dashboard
+  themes: DashboardTheme[]
+}
+
+export interface AssetPayload {
+  asset_id: string
+  content_type: 'image/png' | 'image/jpeg'
+  width: number
+  height: number
+  data: string
+}

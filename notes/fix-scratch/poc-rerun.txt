@@ -1,0 +1,109 @@
+# SUMMARY (read first)
+# How to read: the reviewer's PoCs assert that the attack WORKED. "FAILED"/"panicked" below
+# therefore means the attack no longer works (or its malicious package can't even be built).
+#
+# finding  PoC                                    before (review)                      after
+# N1       schema_bomb boot / ws_install          RSS 2547 / 2504 MiB in <2 s, abort   package refused at pack (Package::build: config_schema "$ref" not allowed)
+# N1       schema_ref unit                        alloc abort under 3 GB ulimit        refused in 18 µs
+# H1-a     h1_recorder ELEMS=7290 (4 plugins)     +892 MiB @15 s, +2617 MiB @60 s      +7 MiB @60 s (every amplified write refused: ~580 KiB heap each)
+# H1-a     control ELEMS=0 (14.6 KB strings)      +75 MiB @60 s                        +79 MiB @60 s (recorder's 64 MiB budget; unchanged by design)
+# H1-b     h1_device DUR=60                       17 986 ids/device, 5.6 MB file, +115 MiB   1 id, 1-8 KiB file, +0 MiB
+# N2       h1_event_flood SLOW=1 / SLOW=6         +245 MiB / +1309..1462 MiB           fired 0 (60 KB > 16 KiB cap), +0 / +1 MiB
+# N3       h2_squat                               lock.front_door, code leaked         lock.front_1ead_front_door, no loot ("SQUAT NOT REPRODUCED")
+# L-1      m2_integration_event_spoofing          tag_scanned/zha_event fired          package refused: domain "tag" is reserved
+# L-2      h2_stall_just_inside_deadline          6 x 1.90 s, restarts=0               1.9 s x3, then 0.5 s, then restart (call_timeouts=3)
+# L-3      h2_sensitive_entity_inherits_room      area unlock reached the lock         loot null
+# M1       m1_cross_plugin_cycle (sanity)         refused                              refused (unchanged)
+# N4       m3 rwp transcript                      installed silently                   covered by runewatt-pkg tests/cli.rs::install_refuses_widening_upgrade_without_accept_changes
+# Note: "saving ... No such file" lines are a teardown race (debounced registry write after the
+# test deleted its temp dir); the writer now skips when the config dir is gone.
+
+# Reviewer v0.2 gate PoCs re-run against the fixed tree (2026-11-25T07:26:30-05:00)
+# Unmodified PoC sources from /home/claude/review2/poc; evil2.wasm rebuilt from /home/claude/review2/evil2.
+
+== N1 schema bomb, boot path (CASE=boot)
+thread 'boot_path' (7428) panicked at tests/common/mod.rs:37:42:
+   3: <core::result::Result<runewatt_pkg::package::Package, runewatt_pkg::error::Error>>::unwrap
+
+== N1 schema bomb, WS install path (CASE=ws)
+thread 'ws_install_path' (7436) panicked at tests/common/mod.rs:37:42:
+   3: <core::result::Result<runewatt_pkg::package::Package, runewatt_pkg::error::Error>>::unwrap
+
+== N1 schema_ref unit
+test mutual_ref ... : Err("invalid config: plugin's config_schema is not allowed: config_schema: keyword \"$ref\" is not allowed (config schemas are flat: no $ref, $defs, allOf/anyOf/oneOf/not, if/then/else, nested objects)") in 18.014µs
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== attacks: h2_squat m2_integration m1_cross h2_stall h2_sensitive
+test h2_sensitive_entity_inherits_room_via_device ... info: {"light":null,"lock":"lock.hub_f65c_hub_front_door","lock_register":"Ok(\"lock.hub_f65c_hub_front_door\")"}
+unlock by area -> true
+plugin loot: null
+ok
+test h2_squat_canonical_lock_id_via_plugin_id ... info: {"light":null,"lock":"lock.front_1ead_front_door","lock_register":"Ok(\"lock.front_1ead_front_door\")"}
+plugin's lock entity id: lock.front_1ead_front_door
+user unlock lock.front_door -> success=true
+plugin loot: null
+thread 'h2_squat_canonical_lock_id_via_plugin_id' (7461) panicked at tests/attacks.rs:30:5:
+assertion `left == right` failed: SQUAT NOT REPRODUCED
+  left: "lock.front_1ead_front_door"
+ right: "lock.front_door"
+stack backtrace:
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+test h2_stall_just_inside_deadline ... [2m2026-11-25T12:26:33.409621Z[0m [31mERROR[0m [2mrunewatt_core::storage[0m[2m:[0m saving /tmp/.tmp2kGo4u/.storage/core.area_registry: storage io error for /tmp/.tmp2kGo4u/.storage/core.area_registry: No such file or directory (os error 2)
+[2m2026-11-25T12:26:33.410006Z[0m [31mERROR[0m [2mrunewatt_core::storage[0m[2m:[0m saving /tmp/.tmp2kGo4u/.storage/core.entity_registry: storage io error for /tmp/.tmp2kGo4u/.storage/core.entity_registry: No such file or directory (os error 2)
+light.turn_off(all) latencies: [1.901787984s, 1.902314063s, 1.901499697s, 501.536754ms, 501.488488ms, 501.439354ms]
+plugin restarts=1 call_timeouts=3
+ok
+test m1_cross_plugin_cycle ... A->B->A: 611.092µs {"me":"evil_a","outcome":"Ok(Some(Object {\"me\": String(\"evil_b\"), \"outcome\": String(\"Err(Internal(\\\"re-entrant call into dev.runewatt.examples.cyc_a refused (it is already serving this call chain)\\\"))\")}))"}
+A->B->B: 667.292µs {"me":"evil_a","outcome":"Ok(Some(Object {\"me\": String(\"evil_b\"), \"outcome\": String(\"Err(Denied(\\\"a plugin cannot call its own services or target its own entities (re-entrant call)\\\"))\")}))"}
+ok
+test m2_integration_event_spoofing ... 
+thread 'm2_integration_event_spoofing' (7483) panicked at tests/common/mod.rs:37:42:
+called `Result::unwrap()` on an `Err` value: Manifest("domain \"tag\" is reserved")
+stack backtrace:
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+FAILED
+failures:
+failures:
+    h2_squat_canonical_lock_id_via_plugin_id
+    m2_integration_event_spoofing
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 3 filtered out; finished in 8.77s
+
+== N2 event flood, 1 slow subscriber
+test h1_event_flood_memory ... slow all-events subscribers: 1, rounds: 16
+fired 0 x 60 KB own-domain events in 2.218242714s; RSS 45 -> 45 MiB (peak 45 MiB)
+UI resources for the plugin: {"cpu_pct":99.45,"mem_bytes":1310720,"mem_limit_bytes":33554432,"restarts":0,"state_bytes":0,"state_bytes_limit":4194304,"writes_refused":0,"call_timeouts":0}
+
+== N2 event flood, 6 slow subscribers
+test h1_event_flood_memory ... slow all-events subscribers: 6, rounds: 16
+fired 0 x 60 KB own-domain events in 2.094509047s; RSS 46 -> 47 MiB (peak 47 MiB)
+UI resources for the plugin: {"cpu_pct":98.79,"mem_bytes":1310720,"mem_limit_bytes":33554432,"restarts":0,"state_bytes":0,"state_bytes_limit":4194304,"writes_refused":0,"call_timeouts":0}
+
+== H1-a JSON amplification, reviewer's attack (LONG=1 ELEMS=7290 DUR=60; before: +892 MiB @15s, +2617 MiB @60s)
+amp1: {"registered":100}
+amp2: {"registered":100}
+amp3: {"registered":100}
+t=  15s writes_ok=     0 recorder charged=   0 MiB  host RSS +    7 MiB  amp0 state_bytes=61700 (limit 4194304)
+t=  30s writes_ok=     0 recorder charged=   0 MiB  host RSS +    7 MiB  amp0 state_bytes=61700 (limit 4194304)
+t=  45s writes_ok=     0 recorder charged=   0 MiB  host RSS +    7 MiB  amp0 state_bytes=61700 (limit 4194304)
+t=  60s writes_ok=     0 recorder charged=   0 MiB  host RSS +    7 MiB  amp0 state_bytes=61700 (limit 4194304)
+history sensor.amp_0: 1 points, 0 with the big attribute; states ["a"]
+history sensor.amp_0_2: 1 points, 0 with the big attribute; states ["a"]
+current attr JSON size: 25 bytes
+
+== H1-a control (ELEMS=0, 14.6 KB string; before: +75 MiB @60s)
+amp1: {"registered":100}
+amp2: {"registered":100}
+amp3: {"registered":100}
+t=  15s writes_ok=  1200 recorder charged=  16 MiB  host RSS +   28 MiB  amp0 state_bytes=1536300 (limit 4194304)
+t=  30s writes_ok=  2400 recorder charged=  33 MiB  host RSS +   47 MiB  amp0 state_bytes=1536300 (limit 4194304)
+t=  45s writes_ok=  3600 recorder charged=  50 MiB  host RSS +   65 MiB  amp0 state_bytes=1536300 (limit 4194304)
+t=  60s writes_ok=  4800 recorder charged=  63 MiB  host RSS +   79 MiB  amp0 state_bytes=1536400 (limit 4194304)
+
+== H1-b device registry growth (DUR=60; before: 17 986 identifiers, 5.6 MB file, +115 MiB @60s)
+t= 15s registrations=0 devices=2 max identifiers on one device=1 registry file=1 KiB list=263.067µs ping=148.928µs RSS +0 MiB err="HostError::Invalid(\"invalid: invalid entity id: \\\"sensor.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_spam\\\"\")"
+t= 30s registrations=0 devices=2 max identifiers on one device=1 registry file=1 KiB list=284.812µs ping=176.78µs RSS +0 MiB err="HostError::Invalid(\"invalid: invalid entity id: \\\"sensor.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_spam\\\"\")"
+t= 45s registrations=0 devices=2 max identifiers on one device=1 registry file=8 KiB list=400.285µs ping=221.637µs RSS +0 MiB err="HostError::Invalid(\"invalid: invalid entity id: \\\"sensor.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_spam\\\"\")"
+t= 60s registrations=0 devices=2 max identifiers on one device=1 registry file=1 KiB list=346.579µs ping=139.756µs RSS +0 MiB err="HostError::Invalid(\"invalid: invalid entity id: \\\"sensor.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_spam\\\"\")"
+UI resources: {"cpu_pct":0.37,"mem_bytes":1114112,"mem_limit_bytes":33554432,"restarts":0,"state_bytes":0,"state_bytes_limit":4194304,"writes_refused":0,"call_timeouts":0}

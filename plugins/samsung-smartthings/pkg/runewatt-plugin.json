@@ -1,0 +1,69 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.samsung_smartthings",
+  "name": "SmartThings",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Samsung SmartThings: every device on your SmartThings account (Samsung appliances, TVs, and partner devices like ecobee, locks and sensors), mapped by capability, through the official SmartThings API with OAuth.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "smartthings"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "climate",
+    "light",
+    "lock",
+    "media_player",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Reads and controls the devices on your SmartThings account through Samsung's cloud API."
+    }
+  ],
+  "network": {
+    "allow": [
+      "api.smartthings.com"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "client_id",
+      "client_secret"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "OAuth client id (SmartThings CLI: smartthings apps:create, type OAuth-In App)"
+      },
+      "client_secret": {
+        "type": "string",
+        "format": "password"
+      },
+      "redirect_uri": {
+        "type": "string",
+        "default": "https://httpbin.org/get",
+        "title": "Redirect URI registered with the app"
+      },
+      "refresh_token": {
+        "type": "string",
+        "format": "password",
+        "title": "Existing refresh token (optional; otherwise use smartthings.authorize)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 15
+      }
+    }
+  }
+}

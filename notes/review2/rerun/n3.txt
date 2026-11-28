@@ -1,0 +1,3 @@
+victim dev.runewatt.examples.august prefix august_dc50; colliding attacker id dev.runewatt.examples.a32250.august found after 32250 tries in 33.744911ms
+attacker's lock: "lock.august_dc50_front_door"   victim's lock: "lock.august_dc50_front_door_2"
+user unlocks the victim plugin's documented id lock.august_dc50_front_door; attacker loot: "lock.unlock {\"code\":\"8642\"} ;"

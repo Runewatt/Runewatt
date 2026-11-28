@@ -1,0 +1,11 @@
+[package]
+name = "runewatt-plugin-sdk-experimental"
+description = "EXPERIMENTAL: write async Runewatt plugins against the draft runewatt:plugin@0.3.0-draft contract (WASI 0.3 component-model async)"
+version = "0.0.1"
+edition = "2024"
+license = "MIT-0"
+
+[dependencies]
+wit-bindgen = { version = "0.63", features = ["async-spawn"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

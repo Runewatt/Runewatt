@@ -1,0 +1,225 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { HassEntity } from '@/ha/types'
+import Icon from '../Icon.vue'
+import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+import { useNow } from '@/composables/useNow'
+import { entityName, stateLabel } from '@/utils/entity'
+
+const props = defineProps<{ entity: HassEntity; areaName?: string }>()
+const hass = useHass()
+const ui = useUi()
+const now = useNow(500)
+
+const a = computed(() => props.entity.attributes)
+const name = computed(() => entityName(props.entity, props.areaName))
+const playing = computed(() => props.entity.state === 'playing')
+const idle = computed(() => !['playing', 'paused'].includes(props.entity.state))
+const duration = computed(() => Number(a.value.media_duration ?? 0))
+const position = computed(() => {
+  const base = Number(a.value.media_position ?? 0)
+  if (!playing.value) return base
+  const updated = Date.parse(String(a.value.media_position_updated_at ?? ''))
+  return Math.min(duration.value, base + (Number.isFinite(updated) ? (now.value - updated) / 1000 : 0))
+})
+const progress = computed(() => (duration.value ? (position.value / duration.value) * 100 : 0))
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+// Deterministic "cover art" from the album name: two hues and an angle. No external images.
+const art = computed(() => {
+  const seed = String(a.value.media_album_name ?? a.value.media_title ?? 'x')
+  let h = 0
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  const h1 = h % 360
+  const h2 = (h1 + 40 + (h % 80)) % 360
+  return `linear-gradient(${h % 180}deg, hsl(${h1} 70% 58%), hsl(${h2} 65% 38%))`
+})
+
+const vol = ref(Number(a.value.volume_level ?? 0) * 100)
+const draggingVol = ref(false)
+watch(
+  () => a.value.volume_level,
+  (v) => {
+    if (!draggingVol.value) vol.value = Number(v ?? 0) * 100
+  },
+)
+let vt: ReturnType<typeof setTimeout> | null = null
+function onVol(e: Event) {
+  draggingVol.value = true
+  vol.value = Number((e.target as HTMLInputElement).value)
+  if (vt) clearTimeout(vt)
+  vt = setTimeout(() => {
+    hass.callService('media_player', 'volume_set', { volume_level: vol.value / 100 }, { entity_id: props.entity.entity_id }, { quiet: true }).catch(() => {})
+    draggingVol.value = false
+  }, 200)
+}
+const call = (svc: string, optimisticState?: string) =>
+  hass
+    .callService('media_player', svc, undefined, { entity_id: props.entity.entity_id }, optimisticState ? { optimistic: { entity_id: props.entity.entity_id, state: optimisticState } } : undefined)
+    .catch(() => {})
+</script>
+
+<template>
+  <article class="tile span-2 media" :class="{ playing }" :style="{ '--art': art }">
+    <div class="art" aria-hidden="true">
+      <span class="eq" :class="{ on: playing }"><i></i><i></i><i></i><i></i></span>
+    </div>
+    <div class="body">
+      <div class="head">
+        <span class="where">{{ name }}<template v-if="idle">, {{ stateLabel(entity).toLowerCase() }}</template></span>
+        <button class="icon-btn" type="button" :aria-label="`${name} details`" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
+      </div>
+      <template v-if="!idle">
+        <p class="title">{{ a.media_title ?? 'Unknown track' }}</p>
+        <p class="artist">{{ a.media_artist }}</p>
+        <div class="progress" role="progressbar" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="`${fmt(position)} of ${fmt(duration)}`">
+          <span :style="{ width: `${progress}%` }"></span>
+        </div>
+        <div class="times"><span>{{ fmt(position) }}</span><span>{{ fmt(duration) }}</span></div>
+      </template>
+      <div class="controls">
+        <button class="icon-btn" type="button" aria-label="Previous track" @click="call('media_previous_track')"><Icon name="prev" filled /></button>
+        <button class="play" type="button" :aria-label="playing ? 'Pause' : 'Play'" @click="call('media_play_pause', playing ? 'paused' : 'playing')">
+          <Icon :name="playing ? 'pause' : 'play'" :size="22" filled />
+        </button>
+        <button class="icon-btn" type="button" aria-label="Next track" @click="call('media_next_track')"><Icon name="next" filled /></button>
+        <label class="vol">
+          <Icon name="volume" :size="18" />
+          <input class="range" type="range" min="0" max="100" :value="vol" :style="{ '--pct': `${vol}%`, '--fill': 'var(--ink)' }" aria-label="Volume" @input="onVol" />
+        </label>
+      </div>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+.media {
+  flex-direction: row;
+  gap: 16px;
+  min-height: 220px;
+}
+.art {
+  flex: none;
+  width: clamp(96px, 34%, 168px);
+  aspect-ratio: 1;
+  align-self: center;
+  border-radius: var(--radius-s);
+  background: var(--art);
+  position: relative;
+  box-shadow: 0 16px 36px -18px rgba(0, 0, 0, 0.6);
+  transition: transform 500ms var(--ease-spring);
+}
+.playing .art {
+  transform: rotate(-2deg) scale(1.02);
+}
+.eq {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 18px;
+}
+.eq i {
+  width: 4px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 2px;
+}
+.eq.on i {
+  animation: eq 900ms ease-in-out infinite alternate;
+}
+.eq.on i:nth-child(2) { animation-delay: -300ms; }
+.eq.on i:nth-child(3) { animation-delay: -600ms; }
+.eq.on i:nth-child(4) { animation-delay: -150ms; }
+@keyframes eq {
+  from { height: 4px; }
+  to { height: 18px; }
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: -4px -6px 2px 0;
+}
+.where {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.title {
+  font-family: var(--font-display);
+  font-size: var(--t-l);
+  font-weight: 650;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.artist {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.progress {
+  margin-top: auto;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  border-radius: inherit;
+  transition: width 500ms linear;
+}
+.times {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+.play {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  transition: transform 180ms var(--ease-spring);
+}
+.play:active {
+  transform: scale(0.9);
+}
+.vol {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--ink-muted);
+  width: min(130px, 40%);
+}
+@media (max-width: 520px) {
+  .vol {
+    display: none;
+  }
+}
+</style>

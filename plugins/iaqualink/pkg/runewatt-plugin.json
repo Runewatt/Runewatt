@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.iaqualink",
+  "name": "Jandy iAqualink",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Jandy/Zodiac iAqualink pool and spa controllers via the iAqualink cloud: temperatures, pumps, heaters with set points, and auxiliary circuits (lights, cleaners, features).",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "iaqualink"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "climate",
+    "light",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Signs in to your iAqualink account and polls/controls your pool through Zodiac's cloud API (there is no local API on iAqualink controllers)."
+    }
+  ],
+  "network": {
+    "allow": [
+      "prod.zodiac-io.com",
+      "r-api.iaqualink.net",
+      "p-api.iaqualink.net"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "email",
+      "password"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "email": {
+        "type": "string",
+        "title": "iAqualink account e-mail"
+      },
+      "password": {
+        "type": "string",
+        "format": "password"
+      },
+      "serial": {
+        "type": "string",
+        "title": "System serial (optional; defaults to the first iAqua system)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 15
+      }
+    }
+  }
+}

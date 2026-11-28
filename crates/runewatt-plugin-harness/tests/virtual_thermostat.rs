@@ -1,0 +1,68 @@
+//! Contract 0.2 behaviour through the reference example: named timers, entity-filtered
+//! subscriptions, and live reconfiguration (`handlers.on-config-changed`).
+
+use runewatt_harness::*;
+use std::time::Duration;
+
+fn thermostat(config: Value) -> Harness {
+    let mut h = Harness::new("virtual-thermostat").config(config).build().unwrap();
+    h.init().unwrap();
+    h
+}
+
+#[test]
+fn named_timer_drives_the_simulation() {
+    let mut h = thermostat(json!({"name": "Den", "tick_ms": 1000, "ambient": 15}));
+    assert_eq!(h.host().timers.keys().collect::<Vec<_>>(), ["poll"]);
+    assert_eq!(h.host().timers["poll"].period_ms, Some(1000));
+    h.advance(Duration::from_secs(5)).unwrap();
+    assert!(h.timer_errors.is_empty(), "{:?}", h.timer_errors);
+    let stats = h.call("virtual_thermostat.stats", &[], json!({})).unwrap().unwrap();
+    assert_eq!(stats["ticks"], 5);
+}
+
+#[test]
+fn subscription_is_filtered_to_the_configured_sensor() {
+    let mut h = thermostat(json!({"name": "Den", "tick_ms": 1000, "outdoor_sensor": "sensor.outside"}));
+    assert_eq!(h.host().subscriptions.get("state_changed"), Some(&vec!["sensor.outside".to_string()]));
+    // Only the chosen sensor's changes reach the plugin.
+    h.set_foreign("sensor.kitchen", "30", json!({})).unwrap();
+    assert!(!h.event("state_changed", json!({"entity_id": "sensor.kitchen"})).unwrap());
+    assert!(h.event("state_changed", json!({"entity_id": "sensor.outside", "new_state": {"state": "4"}})).unwrap());
+}
+
+#[test]
+fn reconfigure_applies_live_and_renames_restart() {
+    let mut h = thermostat(json!({"name": "Den", "tick_ms": 1000, "outdoor_sensor": "sensor.outside"}));
+    h.call("climate.set_temperature", &["climate.den_thermostat"], json!({"temperature": 25})).unwrap();
+
+    // New tick and a different sensor: applied in place (no restart, state kept).
+    let live = h.reconfigure(json!({"name": "Den", "tick_ms": 250, "outdoor_sensor": "sensor.porch"})).unwrap();
+    assert!(live, "the thermostat applies tick and sensor changes live");
+    assert_eq!(h.host().timers["poll"].period_ms, Some(250));
+    assert_eq!(h.host().subscriptions.get("state_changed"), Some(&vec!["sensor.porch".to_string()]));
+    let stats = h.call("virtual_thermostat.stats", &[], json!({})).unwrap().unwrap();
+    assert_eq!(stats["target"], 25.0);
+
+    // Dropping the sensor unsubscribes.
+    assert!(h.reconfigure(json!({"name": "Den", "tick_ms": 250})).unwrap());
+    assert!(h.host().subscriptions.is_empty());
+
+    // A rename changes entity ids, so the plugin answers `unsupported` and the host restarts it.
+    assert!(!h.reconfigure(json!({"name": "Attic", "tick_ms": 250})).unwrap());
+    assert!(h.entity_ids().iter().any(|e| e == "climate.attic_thermostat"), "{:?}", h.entity_ids());
+}
+
+#[test]
+fn host_rejects_bad_config_before_the_plugin_sees_it() {
+    let mut h = thermostat(json!({"name": "Den"}));
+    let e = h.reconfigure(json!({"tick_ms": 5})).unwrap_err();
+    assert!(e.contains("config rejected"), "{e}");
+}
+
+#[test]
+fn out_of_range_is_a_typed_invalid_error() {
+    let mut h = thermostat(json!({"name": "Den"}));
+    let e = h.call("climate.set_temperature", &["climate.den_thermostat"], json!({"temperature": 99})).unwrap_err();
+    assert!(e.starts_with("invalid: "), "{e}");
+}

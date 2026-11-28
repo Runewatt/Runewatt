@@ -1,0 +1,122 @@
+# Security model
+
+v0.1 had an independent security review; every finding is fixed in v0.2 with a regression
+test. See [`docs/reviews/v0.1-review.md`](reviews/v0.1-review.md), including the
+"Fixed in v0.2" table at the end.
+
+- **Server:** binds to loopback by default. Everything under `/api` needs a bearer token.
+  Tokens are 256-bit and stored as SHA-256 only. Revoking a token, including with the CLI
+  while the server runs, closes the WebSocket sessions that use it within 10 s. Repeated
+  failures ban the IP, and the ban table is bounded. CORS is off unless configured. Requests
+  carry body limits, a strict CSP (`connect-src 'self'`) and hardening headers.
+- **Plugins get nothing by default:** no files, environment, arguments or sockets. WASI clocks
+  exist but are coarsened to 1 ms; sleeping is bounded by the call deadlines below.
+  - **Baseline:** their own entities, services and events in their own domain, private
+    storage, timers and logs.
+  - **Entity types must be declared** in the manifest (`entity_domains`) and are shown at
+    consent. Locks, alarm panels, covers, cameras, sirens, valves and device trackers are
+    flagged as sensitive. A plugin can't create entities of a type it didn't declare.
+  - **Everything else must be requested with a reason** and approved: `entities:read:<glob>`,
+    `services:call:<domain>[.<service>]`, `events:subscribe:<glob>`, `events:fire:<glob>`, and
+    `network:http` plus a host allowlist. Risk is assessed by the server. Subscribing to
+    `state_changed` only delivers entities the plugin may read, and is high risk, as is
+    `call_service`.
+  - **Re-consent on upgrade:** an upgrade that widens anything the user approved stops for
+    re-consent on every path (UI, WS, CLI). That covers capabilities, hosts, plain HTTP,
+    namespaces, entity types and limits.
+- **Isolation between plugins and the house:**
+  - **Namespaces:** HA core namespaces, entity-platform names and well-known integration
+    domains (`tag`, `zha`, `mqtt`, `system_log`, …) are reserved at pack, install and load.
+    So a plugin can't fire `call_service`, `*_registry_updated`, `tag_scanned` or other
+    trusted events, or add services like `light.foo`.
+  - **Sensitive entities:** these always get IDs prefixed with the plugin's last label plus 64
+    bits of a hash of its full id (`lock.front_1ead2c9b07f43e15_front_door`). The publisher
+    can't line the prefix up with `lock.front_door` or with another plugin's prefix. If another
+    integration already holds a sensitive ID, registration is refused and the plugin shows a
+    warning, instead of quietly becoming `_2`. They are never put into rooms automatically,
+    and a device that gains one leaves its room.
+  - **Codes:** secret fields such as `code` only reach a plugin whose entity the caller named
+    explicitly, never through `all`, area or device targeting.
+  - **House-wide calls:** these fan out concurrently with a per-plugin deadline and succeed if
+    any owner succeeded. A slow plugin can hold a caller for at most one deadline, and an
+    owner that is slow *on average* gets a quarter of the deadline and is then restarted.
+    Calls whose caller gave up are skipped, at most 4 calls per plugin can be in flight, and 3
+    missed deadlines in a row restart the plugin.
+  - **Re-entrancy:** a plugin's calls are resolved like core resolves them (typed ids,
+    `entity_id` in data, `all`, areas, devices), and its own entities are taken out.
+    Cross-plugin cycles are refused by call-chain tracking instead of deadlocking.
+- **Host resources are budgeted, not just guest memory:**
+  - **CPU:** fuel per call, plus a wall-clock timeout.
+  - **Memory:** the cap covers all linear memories together.
+  - **Entity state:** budgets charge the estimated *parsed* heap of attributes, not their
+    JSON length. A `[0,0,…]` array costs about 40× its text, which the v0.2 gate showed
+    could take 2.6 GiB with every counter green. Limits:
+    - up to 16 KiB of JSON, 2048 values and about 128 KiB of heap per attributes object;
+    - 4 MiB per plugin and 32 MiB for all plugins together;
+    - 20 writes per second (burst 200).
+  - **History:** the recorder stores attributes as compact JSON and charges bytes, not points.
+    It drops attributes over 16 KiB, shares identical ones, and keeps at most 1 MiB per
+    entity and 64 MiB in total in memory, evicting from the largest series. On disk
+    (`history.db`) it collapses attribute chatter, caps each entity at 120 rows a minute, and
+    purges by age and size (Settings → Server → History).
+  - **Events:** a fired event carries at most 16 KiB, and each plugin may fire 10 per second
+    (burst 50). Every WebSocket's send queue is capped at 16 MiB, and a slower client is
+    disconnected.
+  - **Registries:** a device has at most 16 identifiers, and a plugin at most 64 devices and
+    8 created areas. Orphaned devices are pruned, and registry saves are debounced.
+  - **Config schemas:** only a flat, `$ref`-free JSON-Schema subset is accepted (capped size,
+    depth and nodes). Validation runs off the runtime with a time budget, and a plugin that
+    fails to load at boot is marked crashed while the server comes up.
+  - **Logs:** rate-limited per plugin, with control characters escaped.
+  - **Storage:** quotas charge per-key overhead, and writes are serialized off the async
+    runtime.
+  - **Other caps:** entities, timers, subscriptions, description strings and JSON sizes.
+- **Outbound HTTP:**
+  - Redirects are never followed, and the allowlist is checked both by the host and by the
+    bridge, which uses its own copy of the *granted* (not requested) policy.
+  - Hosts that resolve to non-public addresses are refused, including NAT64, 6to4,
+    IPv4-compatible and other embedded-IPv4 forms.
+  - `HTTP(S)_PROXY` from the environment is ignored, so the filter can't be bypassed. The
+    catalog fetcher works the same way: it checks addresses at connect time and ignores
+    proxies unless Settings › Plugins › Use the system proxy is on.
+  - Response bodies are capped.
+- **Supply chain:**
+  - Every file in a package is pinned by SHA-256, and the manifest digest is the package
+    identity. Packages are signed with ed25519 and checked against a trust store scoped by
+    plugin-id globs. `trust add` derives the file name from the key, and broad scopes need a
+    flag. Broad means anything without two literal labels before a `*`, or three under
+    `io.github`. Packages are re-verified on every load.
+  - Trust is shown by tier:
+    - *Verified build*: Sigstore build provenance pinned by a signed catalog, showing repo,
+      commit, workflow and the transparency-log entry.
+    - *Signed by \<key\>*.
+    - *Community*.
+    - *Sideloaded*.
+
+    The manifest's author and repository only appear as unverified claims.
+  - **Network catalog:** a signed, expiring `index.json`, with the last good copy cached and
+    used if a fetched copy fails to verify. Packages are pulled by digest from OCI registries
+    or https. The catalog's revocation list stops revoked plugins and is remembered, so a
+    revoked release can't come back through a sideload. Installs are bound to the digest the
+    consent sheet showed. Every upgrade path re-asks consent when access widens, including
+    `rwp install` (`--accept-changes`).
+- **Restore state:** registered entities come back as `unavailable` (`restored: true`) after a
+  restart, until their integration re-asserts them (HA's `restore_state`).
+- wasmtime had critical sandbox-escape CVEs in 2026, so Runewatt tracks current wasmtime (51) and
+  should be run as an unprivileged user.
+
+## Upgrading to v0.2
+
+v0.2 validates plugin packages much more strictly than v0.1, and every package is re-checked
+each time it loads. A plugin installed under an earlier build may now be refused, for example
+if it:
+
+- uses a reserved domain (`tag`, `mqtt`, `zha`, an entity platform such as `light`, …);
+- has a `config_schema` outside the flat safe subset (`$ref`, `allOf`, nested objects,
+  `patternProperties`), a `pattern` that needs lookaround or backreferences, or an
+  unsupported `format`;
+- creates entity types it doesn't declare in `entity_domains`.
+
+The server still starts. Such a plugin is marked **invalid** on the Plugins page with the
+reason and a **Remove** button (`runewatt-server plugin remove <id>` on the CLI). Reinstall a
+current version of it from the catalog.

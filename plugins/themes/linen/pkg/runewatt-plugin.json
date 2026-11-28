@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "dev.runewatt.examples.theme_linen",
+  "name": "Linen",
+  "version": "1.0.0",
+  "api": "0.1.0",
+  "description": "A minimal light theme with a matching dark variant, and a Morning glance dashboard.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "minimal",
+    "light",
+    "serif"
+  ],
+  "themes": [
+    "themes/linen.json",
+    "themes/linen-night.json"
+  ],
+  "templates": [
+    "templates/morning.json"
+  ],
+  "icon": "assets/icon.png"
+}

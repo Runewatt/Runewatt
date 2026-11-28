@@ -1,0 +1,505 @@
+<script setup lang="ts">
+// Phones: a top app bar (menu, the page's name once its own heading scrolls away, the page's
+// actions, search) and a drawer with every place in the app. Wider screens use NavRail.
+// Pages put their actions in the bar with <Teleport to="#appbar-actions" defer :disabled="!phone">.
+// On a share link to several dashboards it lists only those, and nothing else.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import Icon from './Icon.vue'
+import { ICONS, type IconName } from './icons'
+import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+import { useDashboards } from '@/dashboards/store'
+import { useSettingsPages } from '@/settings/pages'
+import { useConnectionStatus } from '@/composables/useConnectionStatus'
+import { useAppThemeVars } from '@/themes/appVars'
+import { sharePath } from '@/share/link'
+
+const route = useRoute()
+const router = useRouter()
+const hass = useHass()
+const ui = useUi()
+const dashboards = useDashboards()
+const { groups: settingsGroups, pages: settingsPages, refresh: refreshSettings } = useSettingsPages()
+const { status, text: statusText } = useConnectionStatus()
+const appVars = useAppThemeVars()
+
+const burger = ref<HTMLButtonElement | null>(null)
+const panel = ref<HTMLElement | null>(null)
+
+const places: { to: string; label: string; icon: IconName }[] = [
+  { to: '/entities', label: 'Entities', icon: 'list' },
+  { to: '/automations', label: 'Automations', icon: 'bolt' },
+  { to: '/plugins', label: 'Plugins', icon: 'package' },
+]
+
+const guest = computed(() => hass.mode === 'share')
+const dashId = computed(() => {
+  if (route.name === 'share') return typeof route.params.id === 'string' && route.params.id ? route.params.id : (hass.share?.dashboards[0]?.id ?? null)
+  return route.name === 'home' ? 'home' : route.name === 'dashboard' ? String(route.params.id) : null
+})
+// A link lists its dashboards in its own order.
+const dashList = computed(() => {
+  if (!guest.value) return dashboards.list
+  const byId = new Map(dashboards.list.map((d) => [d.dashboard_id, d]))
+  return (hass.share?.dashboards ?? []).flatMap((s) => byId.get(s.id) ?? [])
+})
+const homeTo = computed(() => (guest.value ? '/share' : '/'))
+const settingsPage = computed(() => settingsPages.value.find((p) => p.to === route.path.replace(/\/$/, '')) ?? null)
+const title = computed(() => {
+  if (dashId.value) return dashboards.current?.id === dashId.value ? dashboards.current.title : dashId.value === 'home' ? 'Home' : ''
+  if (route.path.startsWith('/settings')) return settingsPage.value?.label ?? 'Settings'
+  return String(route.meta.title ?? 'Runewatt')
+})
+const iconOf = (n?: string | null): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
+const dashTo = (id: string) => (guest.value ? sharePath(hass.share, id) : id === 'home' ? '/' : `/d/${id}`)
+const server = computed(() => {
+  if (hass.mode === 'demo') return null
+  const base = hass.httpSession()?.baseUrl
+  try {
+    return base ? new URL(base).host : null
+  } catch {
+    return null
+  }
+})
+
+// The page title shows in the bar once the page's own heading has scrolled out of view.
+const scrolled = ref(false)
+const onScroll = () => (scrolled.value = window.scrollY > 56)
+onMounted(() => {
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+})
+onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
+
+// ---- the drawer ----
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+watch(
+  () => ui.menuOpen,
+  async (open) => {
+    if (open) {
+      document.addEventListener('keydown', onKey)
+      document.body.style.overflow = 'hidden'
+      if (hass.ready && dashboards.supported === null) void dashboards.refreshList()
+      if (hass.ready && !guest.value) void refreshSettings()
+      await nextTick()
+      const here = panel.value?.querySelector<HTMLElement>('[aria-current="page"]') ?? panel.value?.querySelector<HTMLElement>(FOCUSABLE)
+      here?.focus({ preventScroll: false })
+    } else {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+      burger.value?.focus()
+    }
+  },
+)
+watch(() => route.fullPath, () => (ui.menuOpen = false))
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKey)
+  if (ui.menuOpen) document.body.style.overflow = ''
+})
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.stopPropagation()
+    ui.menuOpen = false
+  } else if (e.key === 'Tab' && panel.value) {
+    const items = [...panel.value.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null)
+    if (!items.length) return
+    const first = items[0]!
+    const last = items[items.length - 1]!
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+}
+
+function search() {
+  ui.menuOpen = false
+  ui.paletteOpen = true
+}
+function newDashboard() {
+  ui.menuOpen = false
+  ui.newDashboard = true
+  if (!dashId.value) void router.push('/')
+}
+
+// A swipe to the left closes the drawer.
+let touchX: number | null = null
+function onTouchStart(e: TouchEvent) {
+  touchX = e.touches[0]?.clientX ?? null
+}
+function onTouchEnd(e: TouchEvent) {
+  const x = e.changedTouches[0]?.clientX
+  if (touchX !== null && x !== undefined && touchX - x > 60) ui.menuOpen = false
+  touchX = null
+}
+</script>
+
+<template>
+  <header class="appbar" :class="{ scrolled }">
+    <button ref="burger" class="bar-btn" type="button" aria-label="Menu" aria-controls="phone-menu" :aria-expanded="ui.menuOpen" @click="ui.menuOpen = true">
+      <Icon name="menu" :size="22" />
+    </button>
+    <div class="where">
+      <RouterLink :to="homeTo" class="mark" aria-label="Runewatt home" :tabindex="scrolled ? -1 : 0" :aria-hidden="scrolled">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+          <path d="M16 5.5 5.5 14v12.5h7.5v-7.5h6v7.5h7.5V14z" fill="currentColor" />
+          <circle cx="16" cy="15" r="3" class="ember" />
+        </svg>
+      </RouterLink>
+      <span class="title" :aria-hidden="!scrolled">{{ title }}</span>
+    </div>
+    <div id="appbar-actions" class="actions"></div>
+    <button v-if="!guest" class="bar-btn" type="button" aria-label="Search and quick actions" @click="search">
+      <Icon name="search" :size="20" />
+    </button>
+  </header>
+
+  <Teleport to="body">
+    <Transition name="menu">
+      <div v-if="ui.menuOpen" class="menu-root" data-app-theme :style="appVars">
+        <div class="scrim" @click="ui.menuOpen = false"></div>
+        <div id="phone-menu" ref="panel" class="drawer" role="dialog" aria-modal="true" aria-label="Menu" @touchstart.passive="onTouchStart" @touchend="onTouchEnd">
+          <div class="head">
+            <RouterLink :to="homeTo" class="brand">
+              <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+                <path d="M16 5.5 5.5 14v12.5h7.5v-7.5h6v7.5h7.5V14z" fill="currentColor" />
+                <circle cx="16" cy="15" r="3" class="ember" />
+              </svg>
+              Runewatt
+            </RouterLink>
+            <button class="bar-btn" type="button" aria-label="Close menu" @click="ui.menuOpen = false"><Icon name="close" :size="22" /></button>
+          </div>
+
+          <button v-if="!guest" class="search" type="button" @click="search">
+            <Icon name="search" :size="18" />
+            <span>Search or run a command</span>
+          </button>
+
+          <nav class="scroll" aria-label="Main">
+            <p class="group">Dashboards</p>
+            <ul>
+              <li v-for="d in dashList" :key="d.dashboard_id">
+                <RouterLink :to="dashTo(d.dashboard_id)" class="item" :aria-current="dashId === d.dashboard_id ? 'page' : undefined">
+                  <Icon :name="iconOf(d.icon)" :size="20" />
+                  <span>{{ d.title }}</span>
+                </RouterLink>
+              </li>
+              <li v-if="!dashList.length && !guest">
+                <RouterLink to="/" class="item" :aria-current="dashId === 'home' ? 'page' : undefined"><Icon name="home" :size="20" /><span>Home</span></RouterLink>
+              </li>
+              <li v-if="dashboards.supported && !guest">
+                <button class="item quiet" type="button" @click="newDashboard"><Icon name="plus" :size="20" /><span>New dashboard</span></button>
+              </li>
+            </ul>
+
+            <template v-if="!guest">
+            <ul class="places">
+              <li v-for="p in places" :key="p.to">
+                <RouterLink :to="p.to" class="item" :aria-current="route.path.startsWith(p.to) ? 'page' : undefined">
+                  <Icon :name="p.icon" :size="20" />
+                  <span>{{ p.label }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+
+            <p class="group">Settings</p>
+            <template v-for="g in settingsGroups" :key="g.title">
+              <ul>
+                <li v-for="p in g.pages" :key="p.id">
+                  <RouterLink :to="p.to" class="item" :aria-current="settingsPage?.id === p.id ? 'page' : undefined">
+                    <Icon :name="p.icon" :size="20" />
+                    <span>{{ p.label }}</span>
+                  </RouterLink>
+                </li>
+              </ul>
+            </template>
+            </template>
+            <p v-else class="shared-note">Shared with you by link</p>
+          </nav>
+
+          <div class="foot" :data-status="status" role="status">
+            <span class="dot" aria-hidden="true"></span>
+            <span>{{ statusText }}</span>
+            <span v-if="server" class="server">{{ server }}</span>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<style scoped>
+.appbar {
+  display: none;
+}
+@media (max-width: 760px) {
+  .appbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 6px 0;
+    background: color-mix(in oklab, var(--bg) 80%, transparent);
+    backdrop-filter: blur(16px) saturate(1.4);
+    border-bottom: 1px solid transparent;
+    transition: border-color 200ms;
+  }
+  .appbar.scrolled {
+    border-bottom-color: var(--line);
+  }
+}
+.bar-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 99px;
+  color: var(--ink);
+}
+.bar-btn:active {
+  background: var(--surface-2);
+}
+@media (hover: hover) {
+  .bar-btn:hover {
+    background: var(--surface-2);
+  }
+}
+.where {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+.mark,
+.title {
+  position: absolute;
+  left: 4px;
+  right: 0;
+  transition:
+    opacity 180ms,
+    transform 220ms var(--ease-out);
+}
+.mark {
+  display: flex;
+  color: var(--ink);
+}
+.title {
+  font-weight: 700;
+  font-size: var(--t-l, 1.1rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+.scrolled .mark {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+}
+.scrolled .title {
+  opacity: 1;
+  transform: none;
+}
+.ember {
+  fill: var(--glow);
+  filter: drop-shadow(0 0 4px var(--glow));
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.menu-root {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--bg) 40%, rgba(0, 0, 0, 0.5));
+  backdrop-filter: blur(2px);
+}
+.drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(320px, 86vw);
+  display: flex;
+  flex-direction: column;
+  padding: calc(8px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--ink);
+  border-right: 1px solid var(--line);
+  box-shadow: 20px 0 60px -20px rgba(0, 0, 0, 0.45);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 8px 8px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--t-xl, 1.35rem);
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  margin: 0 2px 10px;
+  padding: 0 14px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: var(--outline, 1px solid var(--line));
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  text-align: left;
+}
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -10px;
+  padding: 0 10px 12px;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.places {
+  margin: 10px 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.group {
+  margin: 12px 0 4px 14px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: var(--radius-m);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: var(--t-s);
+  text-align: left;
+}
+.item :deep(svg) {
+  color: var(--ink-muted);
+  flex: none;
+}
+.item:active {
+  background: var(--surface-2);
+}
+@media (hover: hover) {
+  .item:hover {
+    background: var(--surface-2);
+  }
+}
+.item[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.item[aria-current='page'] :deep(svg) {
+  color: var(--accent);
+}
+.shared-note {
+  margin: 14px 14px 0;
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.item.quiet {
+  color: var(--ink-muted);
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 4px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.server {
+  margin-left: auto;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  flex: none;
+}
+.foot[data-status='connected'] .dot {
+  background: var(--on);
+  box-shadow: 0 0 0 3px var(--on-soft);
+}
+.foot[data-status='reconnecting'] .dot,
+.foot[data-status='connecting'] .dot {
+  background: var(--warn);
+}
+.menu-enter-active,
+.menu-leave-active {
+  transition: opacity 220ms var(--ease-out);
+}
+.menu-enter-active .drawer,
+.menu-leave-active .drawer {
+  transition: transform 280ms var(--ease-out);
+}
+.menu-enter-from,
+.menu-leave-to {
+  opacity: 0;
+}
+.menu-enter-from .drawer,
+.menu-leave-to .drawer {
+  transform: translateX(-100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-enter-active .drawer,
+  .menu-leave-active .drawer {
+    transition: none;
+  }
+}
+</style>

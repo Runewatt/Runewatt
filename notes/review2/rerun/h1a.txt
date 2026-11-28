@@ -1,0 +1,12 @@
+amp0: {"registered":20}
+[ints x16] t= 15s writes ok=     0 refused=  4800 recorder=  0 MiB amp0 state_bytes=12340 RSS +4 MiB (peak +4 MiB)
+[ints x16] t= 30s writes ok=     0 refused=  9600 recorder=  0 MiB amp0 state_bytes=12340 RSS +5 MiB (peak +5 MiB)
+[ints x16] t= 45s writes ok=     0 refused= 14400 recorder=  0 MiB amp0 state_bytes=12340 RSS +5 MiB (peak +5 MiB)
+[ints x16] t= 60s writes ok=     0 refused= 19228 recorder=  0 MiB amp0 state_bytes=12340 RSS +5 MiB (peak +5 MiB)
+amp0: {"registered":20}
+[objs1 x16] t= 15s writes ok=  4110 refused=   690 recorder= 16 MiB amp0 state_bytes=2199646 RSS +138 MiB (peak +138 MiB)
+[objs1 x16] t= 30s writes ok=  8220 refused=  1380 recorder= 32 MiB amp0 state_bytes=2199646 RSS +138 MiB (peak +138 MiB)
+[objs1 x16] t= 45s writes ok= 12330 refused=  2070 recorder= 49 MiB amp0 state_bytes=2199646 RSS +142 MiB (peak +142 MiB)
+[objs1 x16] t= 60s writes ok= 16472 refused=  2760 recorder= 63 MiB amp0 state_bytes=2199646 RSS +160 MiB (peak +160 MiB)
+amp0: {"registered":20}
+[nested x16] t=177s writes ok=     0 refused=     0 recorder= 63 MiB amp0 state_bytes=1818055 RSS +162 MiB (peak +162 MiB)

@@ -1,0 +1,9 @@
+/// The world the experimental SDK compiles against: the draft core plus the draft LAN
+/// extension. wit-component drops imports a plugin never calls, so a plugin that doesn't
+/// use `lan` has no `runewatt:lan` imports and needs no `extensions` entry.
+package runewatt:sdk-experimental;
+
+world plugin {
+    include runewatt:plugin/plugin@0.3.0-draft;
+    include runewatt:lan/imports@0.2.0-draft;
+}

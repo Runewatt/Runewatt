@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useHass } from '@/stores/hass'
+import { useThemeStore } from '@/stores/theme'
+import { useUi } from '@/stores/ui'
+import NavRail from '@/components/NavRail.vue'
+import PhoneNav from '@/components/PhoneNav.vue'
+import ToastHost from '@/components/ToastHost.vue'
+import CommandPalette from '@/components/CommandPalette.vue'
+import EntityDrawer from '@/components/EntityDrawer.vue'
+import ConnectionBanner from '@/components/ConnectionBanner.vue'
+import LoginView from '@/views/LoginView.vue'
+import PinSheet from '@/share/PinSheet.vue'
+import ShareGone from '@/share/ShareGone.vue'
+import { takePendingShare } from '@/share/link'
+
+const hass = useHass()
+useThemeStore() // applies the active theme immediately
+const ui = useUi()
+const booting = ref(true)
+// A share link (/share#k=…): just the shared dashboards, no sign-in. A link to one dashboard
+// shows no navigation; a link to several gets a menu of only those.
+const isShare = typeof location !== 'undefined' && /^\/share(\/|$)/.test(location.pathname)
+const shareNav = computed(() => (hass.share?.dashboards.length ?? 0) > 1)
+
+async function openShare() {
+  const link = takePendingShare()
+  if (link) await hass.connectShare(link.server ?? location.origin, link.token)
+  else await hass.resumeShare()
+}
+
+// ?demo in the URL jumps straight into the demo house (handy for screenshots and sharing).
+onMounted(async () => {
+  const params = new URLSearchParams(location.search)
+  if (isShare) await openShare()
+  else if (params.has('demo')) await hass.connectDemo().catch(() => {})
+  else await hass.resume()
+  booting.value = false
+  window.addEventListener('keydown', onKey)
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
+function onKey(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    if (hass.ready && hass.mode !== 'share') ui.paletteOpen = !ui.paletteOpen
+  }
+}
+</script>
+
+<template>
+  <div v-if="booting" class="boot" aria-busy="true" aria-label="Loading Runewatt">
+    <svg viewBox="0 0 32 32" width="56" height="56" aria-hidden="true">
+      <path d="M16 6 6 14v12h7v-7h6v7h7V14z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+      <circle cx="16" cy="15" r="2.6" class="ember" />
+    </svg>
+  </div>
+  <template v-else-if="isShare">
+    <div v-if="hass.mode === 'share'" class="shell share" :class="{ 'with-nav': shareNav }">
+      <PhoneNav v-if="shareNav" />
+      <main id="main" class="main" tabindex="-1">
+        <ConnectionBanner />
+        <RouterView />
+      </main>
+      <EntityDrawer />
+      <PinSheet />
+    </div>
+    <ShareGone v-else :message="hass.shareError" @retry="openShare" />
+  </template>
+  <LoginView v-else-if="!hass.mode" />
+  <div v-else class="shell">
+    <a class="skip" href="#main">Skip to content</a>
+    <NavRail />
+    <PhoneNav />
+    <main id="main" class="main" tabindex="-1">
+      <ConnectionBanner />
+      <RouterView v-slot="{ Component }">
+        <Transition name="page" mode="out-in">
+          <component :is="Component" />
+        </Transition>
+      </RouterView>
+    </main>
+    <EntityDrawer />
+    <CommandPalette />
+  </div>
+  <ToastHost />
+</template>
+
+<style scoped>
+.boot {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+}
+.ember {
+  fill: var(--glow);
+  animation: ember 1.4s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 6px var(--glow));
+}
+@keyframes ember {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.shell {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--nav-w) 1fr;
+}
+.shell.share {
+  grid-template-columns: 1fr;
+  align-content: start;
+}
+.main {
+  min-width: 0;
+  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 56px) 96px;
+  outline: none;
+}
+.skip {
+  position: fixed;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 10px 16px;
+  border-radius: var(--radius-s);
+  font-weight: 700;
+}
+.skip:focus {
+  top: 12px;
+}
+.page-enter-active,
+.page-leave-active {
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.page-leave-to {
+  opacity: 0;
+}
+@media (max-width: 760px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .main {
+    padding-top: 12px;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  .share:not(.with-nav) .main {
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
+</style>

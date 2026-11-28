@@ -1,0 +1,13 @@
+[package]
+name = "async-hello"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# EXPERIMENTAL: built against the draft async contract (runewatt:plugin@0.3.0-draft).
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+runewatt-plugin-sdk-experimental = { path = "../../sdk/experimental" }

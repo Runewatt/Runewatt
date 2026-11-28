@@ -1,0 +1,53 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.matter",
+  "name": "Matter (via the Open Home Foundation Matter Server)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Matter devices over Wi-Fi, Ethernet and Thread, through the open-source Open Home Foundation Matter Server (matter.js; the same WebSocket API as the older python-matter-server): lights, plugs, switches, locks, blinds, thermostats and sensors, including Matter bridges (Hue, Aqara, SwitchBot, IKEA DIRIGERA ...).",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "matter_server"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "climate",
+    "cover",
+    "fan",
+    "light",
+    "lock",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:{config.port}",
+      "reason": "Talks to your Matter server over its WebSocket API."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "port"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Matter server address"
+      },
+      "port": {
+        "type": "integer",
+        "default": 5580
+      }
+    }
+  }
+}

@@ -1,0 +1,826 @@
+//! Engine tests. Tokio's clock is paused (sleeps finish as soon as everything else is idle) and
+//! the engine's wall clock is driven by hand with `tick_at`, so these are deterministic.
+
+use crate::engine::{AllowAll, DryTrigger, Engine, EngineError, Hooks, Override};
+use crate::model::{Automation, Severity, parse};
+use crate::trace::Outcome;
+use chrono::{DateTime, TimeZone, Utc};
+use parking_lot::Mutex;
+use runewatt_core::{Context, EntityId, Runewatt, ServiceDescription, SetStateOptions};
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+type Calls = Arc<Mutex<Vec<(String, Vec<String>, Context)>>>;
+
+/// A house with a few lights whose turn_on/turn_off write state in the caller's context, like a
+/// real integration, and record each call.
+fn house() -> (Runewatt, Calls) {
+    let h = Runewatt::new_in_memory();
+    h.config.write().time_zone = "Europe/Amsterdam".into();
+    for e in ["light.porch", "light.hall", "binary_sensor.door", "sensor.lux"] {
+        h.states.set(EntityId::new(e).unwrap(), "off", Map::new(), SetStateOptions::default()).unwrap();
+    }
+    let calls: Calls = Arc::default();
+    for (svc, to) in [("turn_on", "on"), ("turn_off", "off")] {
+        let (c, states) = (calls.clone(), h.states.clone());
+        h.services
+            .register_fn("light", svc, ServiceDescription::default(), move |call| {
+                let (c, states) = (c.clone(), states.clone());
+                async move {
+                    for e in call.targets() {
+                        states
+                            .set(
+                                e.clone(),
+                                to,
+                                Map::new(),
+                                SetStateOptions { context: Some(call.context.clone()), ..Default::default() },
+                            )
+                            .unwrap();
+                    }
+                    c.lock().push((
+                        format!("light.{}", call.service),
+                        call.targets().iter().map(ToString::to_string).collect(),
+                        call.context.clone(),
+                    ));
+                    Ok(None)
+                }
+            })
+            .unwrap();
+    }
+    (h, calls)
+}
+
+fn auto(v: Value) -> Automation {
+    let (a, p) = parse(&v);
+    assert!(p.iter().all(|p| p.severity != Severity::Error), "{p:#?}");
+    a.unwrap()
+}
+
+fn set(h: &Runewatt, e: &str, s: &str) {
+    h.states.set(EntityId::new(e).unwrap(), s, Map::new(), SetStateOptions::default()).unwrap();
+}
+
+async fn until(what: &str, f: impl Fn() -> bool) {
+    for _ in 0..20_000 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+fn t0() -> DateTime<Utc> {
+    // Thursday 2026-11-26 12:00 UTC = 13:00 in Amsterdam.
+    Utc.with_ymd_and_hms(2026, 11, 26, 12, 0, 0).unwrap()
+}
+
+fn engine(h: &Runewatt) -> Arc<Engine> {
+    let e = Engine::new(h.clone(), Arc::new(AllowAll));
+    e.start_manual_clock(t0());
+    e
+}
+
+fn outcomes(e: &Engine, id: &str) -> Vec<Outcome> {
+    e.traces(id)
+        .unwrap()
+        .iter()
+        .map(|t| serde_json::from_value::<String>(t["outcome"].clone()).unwrap())
+        .map(|s| match s.as_str() {
+            "running" => Outcome::Running,
+            "finished" => Outcome::Finished,
+            "condition_failed" => Outcome::ConditionFailed,
+            "error" => Outcome::Error,
+            "aborted" => Outcome::Aborted,
+            _ => Outcome::Refused,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn state_trigger_with_for_waits_and_cancels() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    e.set(
+        auto(json!({"id": "door", "alias": "Door left open",
+        "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on", "for": {"minutes": 2}}],
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]})),
+        true,
+    );
+
+    set(&h, "binary_sensor.door", "on");
+    until("the for timer", || e.status("door").unwrap().waiting == 1).await;
+    e.tick_at(t0() + chrono::Duration::seconds(60));
+    assert!(calls.lock().is_empty(), "not yet");
+    // Closed before two minutes: the timer is cancelled.
+    set(&h, "binary_sensor.door", "off");
+    until("the timer to be cancelled", || e.status("door").unwrap().waiting == 0).await;
+    e.tick_at(t0() + chrono::Duration::seconds(200));
+    assert!(calls.lock().is_empty());
+
+    // Open, and left open.
+    set(&h, "binary_sensor.door", "on");
+    until("the for timer", || e.status("door").unwrap().waiting == 1).await;
+    e.tick_at(t0() + chrono::Duration::seconds(200 + 121));
+    until("the light", || h.states.get_str("light.porch").unwrap().state == "on").await;
+    let traces = e.traces("door").unwrap();
+    assert_eq!(traces.len(), 1);
+    assert_eq!(traces[0]["trigger"]["entity_id"], "binary_sensor.door");
+    assert_eq!(traces[0]["trigger"]["to"], "on");
+    // The automation's entity says when it last ran.
+    let st = h.states.get_str("automation.door").unwrap();
+    assert_eq!(st.state, "on");
+    assert!(st.attributes["last_triggered"].is_string());
+}
+
+#[tokio::test(start_paused = true)]
+async fn conditions_are_traced_and_gate_the_run() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    e.set(
+        auto(json!({"id": "dark", "alias": "Porch when dark",
+        "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on"}],
+        "conditions": [{"condition": "numeric_state", "entity_id": "sensor.lux", "below": 10}],
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]})),
+        true,
+    );
+    set(&h, "sensor.lux", "50");
+    set(&h, "binary_sensor.door", "on");
+    until("a trace", || !e.traces("dark").unwrap().is_empty()).await;
+    assert_eq!(outcomes(&e, "dark"), [Outcome::ConditionFailed]);
+    let run = e.traces("dark").unwrap()[0]["run_id"].as_str().unwrap().to_owned();
+    let t = e.trace("dark", &run).unwrap();
+    assert_eq!(t.conditions[0].path, "/conditions/0");
+    assert_eq!(t.conditions[0].result, Some(false));
+    assert_eq!(t.conditions[0].detail["values"]["sensor.lux"], 50.0);
+    assert!(calls.lock().is_empty());
+
+    set(&h, "sensor.lux", "3");
+    set(&h, "binary_sensor.door", "off");
+    set(&h, "binary_sensor.door", "on");
+    until("the light", || calls.lock().len() == 1).await;
+}
+
+fn slow(mode: &str) -> Value {
+    json!({"id": "slow", "alias": "Slow", "mode": mode, "max": 2,
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}, {"delay": 10}, {"event": "slow_done"}]})
+}
+
+#[tokio::test(start_paused = true)]
+async fn modes_single_restart_queued_parallel() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    let done = || calls.lock().len();
+
+    e.set(auto(slow("single")), true);
+    e.trigger("slow", false, None).unwrap();
+    until("running", || e.status("slow").unwrap().running == 1).await;
+    assert!(matches!(e.trigger("slow", false, None), Err(EngineError::Skipped(_))));
+    until("finished", || e.status("slow").unwrap().running == 0).await;
+    assert_eq!(outcomes(&e, "slow"), [Outcome::Finished]);
+
+    e.set(auto(slow("restart")), true);
+    e.trigger("slow", false, None).unwrap();
+    until("running", || e.status("slow").unwrap().running == 1).await;
+    e.trigger("slow", false, None).unwrap();
+    until("finished", || e.status("slow").unwrap().running == 0).await;
+    assert_eq!(&outcomes(&e, "slow")[..2], [Outcome::Finished, Outcome::Aborted]);
+
+    e.set(auto(slow("queued")), true);
+    let before = done();
+    for _ in 0..3 {
+        e.trigger("slow", false, None).unwrap();
+    }
+    assert_eq!(e.status("slow").unwrap().queued, 2);
+    assert!(matches!(e.trigger("slow", false, None), Err(EngineError::Skipped(_))), "max 2 queued");
+    until("all three", || done() == before + 3 && e.status("slow").unwrap().running == 0).await;
+    assert_eq!(&outcomes(&e, "slow")[..3], [Outcome::Finished; 3]);
+
+    e.set(auto(slow("parallel")), true);
+    e.trigger("slow", false, None).unwrap();
+    e.trigger("slow", false, None).unwrap();
+    assert_eq!(e.status("slow").unwrap().running, 2);
+    assert!(matches!(e.trigger("slow", false, None), Err(EngineError::Skipped(_))), "max 2 at once");
+
+    // Turning it off stops what is running.
+    e.set_enabled("slow", false);
+    assert_eq!(e.status("slow").unwrap().running, 0);
+    assert_eq!(&outcomes(&e, "slow")[..2], [Outcome::Aborted; 2]);
+    assert_eq!(h.states.get_str("automation.slow").unwrap().state, "off");
+}
+
+#[tokio::test(start_paused = true)]
+async fn time_pattern_and_sun_triggers_follow_local_time() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "seven", "alias": "Seven", "triggers": [{"trigger": "time", "at": "07:00"}], "actions": [{"event": "seven"}]})), true);
+    e.set(auto(json!({"id": "quarter", "alias": "Quarter", "triggers": [{"trigger": "time_pattern", "minutes": "/15"}], "actions": [{"event": "q"}]})), true);
+    e.set(auto(json!({"id": "dusk", "alias": "Dusk", "triggers": [{"trigger": "sun", "event": "sunset", "offset": "-00:30:00"}], "actions": [{"event": "d"}]})), true);
+    // Amsterdam: 07:00 CET is 06:00 UTC the next morning.
+    let next_morning = Utc.with_ymd_and_hms(2026, 11, 27, 5, 59, 59).unwrap();
+    e.tick_at(t0() + chrono::Duration::seconds(1));
+    assert!(e.traces("seven").unwrap().is_empty());
+    assert!(e.traces("quarter").unwrap().is_empty());
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 12, 15, 0).unwrap());
+    assert_eq!(e.traces("quarter").unwrap().len(), 1, "13:15 local");
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 12, 16, 0).unwrap());
+    assert_eq!(e.traces("quarter").unwrap().len(), 1);
+    // Sunset in Amsterdam on 26 November is about 16:35 local (15:35 UTC); 30 minutes before.
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 14, 50, 0).unwrap());
+    assert!(e.traces("dusk").unwrap().is_empty());
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 15, 15, 0).unwrap());
+    assert_eq!(e.traces("dusk").unwrap().len(), 1);
+    assert!(e.traces("dusk").unwrap()[0]["trigger"]["description"].as_str().unwrap().starts_with("sunset -1800s"));
+
+    e.tick_at(next_morning);
+    assert!(e.traces("seven").unwrap().is_empty());
+    e.tick_at(next_morning + chrono::Duration::seconds(2));
+    assert_eq!(e.traces("seven").unwrap().len(), 1);
+    e.tick_at(next_morning + chrono::Duration::seconds(3));
+    assert_eq!(e.traces("seven").unwrap().len(), 1, "once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn event_triggers_choose_if_repeat_and_stop() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "bell", "alias": "Bell",
+        "triggers": [{"trigger": "event", "event_type": "doorbell", "event_data": {"button": "front"}, "id": "front"}],
+        "actions": [
+            {"choose": [
+                {"conditions": [{"condition": "trigger", "id": "back"}], "sequence": [{"event": "never"}]},
+                {"conditions": [{"condition": "trigger", "id": "front"}], "sequence": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]}
+            ]},
+            {"if": [{"condition": "state", "entity_id": "light.porch", "state": "on"}], "then": [{"action": "light.turn_on", "target": {"entity_id": "light.hall"}}], "else": [{"event": "never"}]},
+            {"repeat": {"count": 3, "sequence": [{"action": "light.turn_off", "target": {"entity_id": "light.hall"}}]}},
+            {"stop": "all done"},
+            {"event": "never"}
+        ]})), true);
+    let mut never = h.bus.subscribe(Some("never"));
+    h.bus.fire("doorbell", json!({"button": "back"}), Context::new());
+    h.bus.fire("doorbell", json!({"button": "front", "extra": 1}), Context::new());
+    until("the run", || e.traces("bell").unwrap().first().is_some_and(|t| t["outcome"] == "finished")).await;
+    assert_eq!(e.traces("bell").unwrap().len(), 1, "the back button doesn't match event_data");
+    let names: Vec<String> = calls.lock().iter().map(|c| format!("{} {}", c.0, c.1.join(","))).collect();
+    assert_eq!(
+        names,
+        [
+            "light.turn_on light.porch",
+            "light.turn_on light.hall",
+            "light.turn_off light.hall",
+            "light.turn_off light.hall",
+            "light.turn_off light.hall"
+        ]
+    );
+    assert!(never.try_recv().is_none());
+    let run = e.traces("bell").unwrap()[0]["run_id"].as_str().unwrap().to_owned();
+    let t = e.trace("bell", &run).unwrap();
+    assert_eq!(t.message.as_deref(), Some("all done"));
+    let paths: Vec<&str> = t.steps.iter().map(|s| s.path.as_str()).collect();
+    assert!(paths.contains(&"/actions/0/choose/0/conditions/0"));
+    assert!(paths.contains(&"/actions/0/choose/1/sequence/0"));
+    assert!(paths.contains(&"/actions/1/then/0"));
+    assert!(paths.contains(&"/actions/2/repeat/sequence/0"));
+    assert!(!paths.contains(&"/actions/4"));
+    // Every change the run made carries its context.
+    assert!(calls.lock().iter().all(|c| c.2.id == t.context_id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn loops_are_refused() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(
+        auto(json!({"id": "echo", "alias": "Echo", "mode": "parallel", "max": 100,
+        "triggers": [{"trigger": "event", "event_type": "ping"}], "actions": [{"event": "ping"}]})),
+        true,
+    );
+    h.bus.fire("ping", json!({}), Context::new());
+    until("the refusal", || outcomes(&e, "echo").contains(&Outcome::Refused)).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let o = outcomes(&e, "echo");
+    assert_eq!(o.iter().filter(|x| **x == Outcome::Finished).count(), crate::engine::MAX_CHAIN as usize + 1);
+    assert_eq!(o.iter().filter(|x| **x == Outcome::Refused).count(), 1, "and it stops there");
+}
+
+struct NoLocks;
+impl Hooks for NoLocks {
+    fn check_call(&self, _: &str, domain: &str, _: &str, _: &Map<String, Value>) -> Result<(), String> {
+        if domain == "light" { Err("this automation may not control lights".into()) } else { Ok(()) }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn hooks_can_refuse_a_call() {
+    let (h, calls) = house();
+    let e = Engine::new(h.clone(), Arc::new(NoLocks));
+    e.start_manual_clock(t0());
+    e.set(auto(json!({"id": "x", "alias": "x", "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}, "continue_on_error": true}, {"event": "after"}]})), true);
+    let run = e.trigger("x", false, None).unwrap();
+    until("the run", || e.status("x").unwrap().running == 0).await;
+    let t = e.trace("x", &run).unwrap();
+    assert_eq!(t.outcome, Outcome::Error, "a refused call isn't something continue_on_error skips");
+    assert!(t.steps[0].error.as_deref().unwrap().contains("may not control lights"));
+    assert!(calls.lock().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn wait_for_trigger_and_timeouts() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "w", "alias": "w", "actions": [
+        {"wait_for_trigger": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on"}], "timeout": 30, "continue_on_timeout": false},
+        {"action": "light.turn_on", "target": {"entity_id": "light.porch"}}
+    ]})), true);
+    let run = e.trigger("w", false, None).unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    set(&h, "binary_sensor.door", "on");
+    until("the light", || calls.lock().len() == 1).await;
+    assert_eq!(e.trace("w", &run).unwrap().steps[0].detail["fired"]["entity_id"], "binary_sensor.door");
+
+    let run = e.trigger("w", false, None).unwrap();
+    until("the timeout", || e.status("w").unwrap().running == 0).await;
+    let t = e.trace("w", &run).unwrap();
+    assert_eq!(t.outcome, Outcome::Finished);
+    assert_eq!(t.message.as_deref(), Some("wait_for_trigger timed out"));
+    assert_eq!(calls.lock().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dry_runs_change_nothing() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    let a = auto(json!({"id": "dry", "alias": "Dry",
+        "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on"}],
+        "conditions": [
+            {"condition": "state", "entity_id": "binary_sensor.door", "state": "on"},
+            {"condition": "state", "entity_id": "light.hall", "state": "on", "for": "00:05:00"}
+        ],
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}, {"delay": 3600}, {"event": "x"}, {"action": "vacuum.start"}]}));
+    // The hall light isn't on: the condition fails.
+    let t = e
+        .dry_run(&a, DryTrigger { to: Some("on".into()), ..Default::default() }, &HashMap::new(), crate::allow_all())
+        .await;
+    assert_eq!(t.outcome, Outcome::ConditionFailed);
+    assert_eq!(t.conditions.len(), 2, "the triggering entity is taken to be in its new state");
+    // Pretend it has been on for ten minutes.
+    let ov = HashMap::from([(
+        "light.hall".to_owned(),
+        Override { state: "on".into(), attributes: None, changed_seconds_ago: Some(600.0) },
+    )]);
+    let t = e.dry_run(&a, DryTrigger { to: Some("on".into()), ..Default::default() }, &ov, crate::allow_all()).await;
+    assert!(t.dry_run);
+    assert_eq!(t.outcome, Outcome::Error, "{t:#?}");
+    assert_eq!(t.steps[0].detail["resolved"], json!(["light.porch"]));
+    assert_eq!(t.steps[0].detail["dry_run"], "not called");
+    assert_eq!(t.steps[1].kind, "delay");
+    assert!(t.steps[3].error.as_deref().unwrap().contains("vacuum.start doesn't exist"));
+    assert!(calls.lock().is_empty());
+    assert_eq!(h.states.get_str("light.porch").unwrap().state, "off");
+    assert!(e.traces("dry").is_none(), "dry runs aren't stored");
+}
+
+#[tokio::test(start_paused = true)]
+async fn replacing_and_removing() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(auto(slow("single")), true);
+    e.trigger("slow", false, None).unwrap();
+    e.set(auto(slow("single")), true);
+    assert_eq!(outcomes(&e, "slow"), [Outcome::Aborted], "changing it stops the run; traces survive");
+    assert!(e.remove("slow"));
+    assert!(h.states.get_str("automation.slow").is_none());
+    assert_eq!(e.trigger("slow", false, None), Err(EngineError::NotFound));
+}
+
+// ---------------------------------------------------------------- templates, modes, webhooks
+
+fn last_trace(e: &Engine, id: &str) -> crate::trace::Trace {
+    let run = e.traces(id).unwrap()[0]["run_id"].as_str().unwrap().to_owned();
+    e.trace(id, &run).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn templates_in_variables_conditions_and_actions() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "t", "alias": "t",
+        "variables": {"room": "{{ 'porch' if trigger.to_state.state == 'on' else 'hall' }}", "level": 40},
+        "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door"}],
+        "conditions": "{{ is_state('sensor.lux', 'off') and level > 30 }}",
+        "actions": [
+            {"action": "light.turn_on", "target": {"entity_id": "light.{{ room }}"}, "data": {}},
+            {"variables": {"others": "{{ states.light | rejectattr('entity_id', 'eq', 'light.' ~ room) | map(attribute='entity_id') | list }}"}},
+            {"repeat": {"for_each": "{{ others }}", "sequence": [{"action": "light.turn_on", "target": {"entity_id": "{{ repeat.item }}"}}]}},
+            {"delay": "{{ level / 20 }}"},
+            {"event": "lit", "event_data": {"who": "{{ trigger.entity_id }}", "n": "{{ others | length }}"}}
+        ]})), true);
+    set(&h, "binary_sensor.door", "on");
+    until("the run", || e.traces("t").is_some_and(|t| !t.is_empty()) && e.status("t").unwrap().running == 0).await;
+    let t = last_trace(&e, "t");
+    assert_eq!(t.outcome, Outcome::Finished, "{t:#?}");
+    let lit: Vec<Vec<String>> = calls.lock().iter().map(|c| c.1.clone()).collect();
+    assert_eq!(lit, [vec!["light.porch".to_owned()], vec!["light.hall".to_owned()]]);
+    assert_eq!(t.steps[0].detail["target"]["entity_id"], "light.porch", "the trace shows rendered values");
+    let delay = t.steps.iter().find(|s| s.kind == "delay").unwrap();
+    assert_eq!(delay.detail["seconds"], 2.0);
+    let ev = t.steps.iter().find(|s| s.kind == "event").unwrap();
+    assert_eq!(
+        ev.detail["event_data"],
+        json!({"who": "binary_sensor.door", "n": 1}),
+        "single expressions keep their type"
+    );
+
+    // The condition is false now: lux isn't off.
+    set(&h, "sensor.lux", "12");
+    set(&h, "binary_sensor.door", "off");
+    until("the second trace", || e.traces("t").unwrap().len() == 2).await;
+    assert_eq!(last_trace(&e, "t").outcome, Outcome::ConditionFailed);
+}
+
+#[tokio::test(start_paused = true)]
+async fn template_triggers_fire_when_they_turn_true() {
+    let (h, _) = house();
+    set(&h, "light.porch", "on");
+    set(&h, "light.hall", "on");
+    let e = engine(&h);
+    e.set(auto(json!({"id": "both", "alias": "both",
+        "triggers": [{"trigger": "template", "value_template": "{{ is_state('light.porch', 'on') and is_state('light.hall', 'on') }}"}],
+        "actions": [{"event": "both_on", "event_data": {"by": "{{ trigger.entity_id }}"}}]})), true);
+    let runs = |e: &Engine| e.traces("both").map_or(0, |t| t.len());
+    // Already true when turned on: nothing until it turns false and true again.
+    set(&h, "sensor.lux", "5");
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(runs(&e), 0);
+    set(&h, "light.hall", "off");
+    set(&h, "light.hall", "on");
+    until("a run", || runs(&e) == 1).await;
+    assert_eq!(last_trace(&e, "both").trigger["kind"], "template");
+    until("its step", || !last_trace(&e, "both").steps.is_empty()).await;
+    assert_eq!(last_trace(&e, "both").steps[0].detail["event_data"]["by"], "light.hall");
+    set(&h, "light.porch", "on");
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(runs(&e), 1, "staying true doesn't fire again");
+
+    // Templates that use the time render once a minute.
+    e.set(
+        auto(json!({"id": "clock", "alias": "clock",
+        "triggers": [{"trigger": "template", "value_template": "{{ now().hour == 14 }}", "for": 120}],
+        "actions": [{"event": "two"}]})),
+        true,
+    );
+    e.tick_at(t0() + chrono::Duration::minutes(30));
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(e.traces("clock").unwrap().is_empty());
+    e.tick_at(t0() + chrono::Duration::minutes(60));
+    assert_eq!(e.status("clock").unwrap().waiting, 1, "true, waiting out its for");
+    e.tick_at(t0() + chrono::Duration::minutes(62));
+    until("the clock run", || e.traces("clock").unwrap().len() == 1).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn wait_template_waits_for_what_it_reads() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "w", "alias": "w", "actions": [
+        {"wait_template": "{{ is_state('binary_sensor.door', 'on') }}", "timeout": 30, "continue_on_timeout": false},
+        {"action": "light.turn_on", "target": {"entity_id": "light.porch"}},
+        {"event": "done", "event_data": {"completed": "{{ wait.completed }}"}}
+    ]})), true);
+    let run = e.trigger("w", false, None).unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert!(calls.lock().is_empty());
+    set(&h, "binary_sensor.door", "on");
+    until("the light", || calls.lock().len() == 1).await;
+    until("the end", || e.status("w").unwrap().running == 0).await;
+    assert_eq!(e.trace("w", &run).unwrap().steps[2].detail["event_data"]["completed"], true);
+
+    set(&h, "binary_sensor.door", "off");
+    let run = e.trigger("w", false, None).unwrap();
+    until("the timeout", || e.status("w").unwrap().running == 0).await;
+    let t = e.trace("w", &run).unwrap();
+    assert_eq!(t.message.as_deref(), Some("wait_template timed out"));
+    assert_eq!(calls.lock().len(), 1);
+}
+
+struct NoLockReads;
+impl Hooks for NoLockReads {
+    fn can_read(&self, _: &str, entity_id: &str) -> bool {
+        !entity_id.starts_with("lock.")
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn templates_read_only_what_the_automation_may() {
+    let (h, _) = house();
+    set(&h, "lock.front", "unlocked");
+    let e = Engine::new(h.clone(), Arc::new(NoLockReads));
+    e.start_manual_clock(t0());
+    e.set(
+        auto(json!({"id": "peek", "alias": "peek",
+        "conditions": [{"condition": "template", "value_template": "{{ states('lock.front') == 'unlocked' }}"}],
+        "actions": [{"event": "x"}]})),
+        true,
+    );
+    let run = e.trigger("peek", false, None).unwrap();
+    let t = e.trace("peek", &run).unwrap();
+    assert_eq!(t.outcome, Outcome::ConditionFailed);
+    assert!(t.conditions[0].detail["error"].as_str().unwrap().contains("permissions"), "{t:#?}");
+    // Dry runs read with the caller's permissions.
+    let a = auto(
+        json!({"id": "d", "alias": "d", "actions": [{"event": "x", "event_data": {"n": "{{ states.lock | list | length }}"}}]}),
+    );
+    let t = e.dry_run(&a, DryTrigger::default(), &HashMap::new(), Arc::new(|e: &str| !e.starts_with("lock."))).await;
+    assert_eq!(t.steps[0].detail["event_data"]["n"], 0, "iterating skips what it can't read");
+}
+
+#[tokio::test(start_paused = true)]
+async fn mode_sugar_and_webhooks() {
+    let (h, _) = house();
+    set(&h, "select.home_mode", "home");
+    let e = engine(&h);
+    e.set(
+        auto(json!({"id": "away", "alias": "away",
+        "triggers": [{"trigger": "mode", "to": "away"}],
+        "conditions": [{"condition": "mode", "mode": ["away", "vacation"]}],
+        "actions": [{"event": "left"}]})),
+        true,
+    );
+    set(&h, "select.home_mode", "away");
+    until("the mode run", || e.traces("away").is_some_and(|t| t.len() == 1)).await;
+    until("the end", || e.status("away").unwrap().running == 0).await;
+    let t = last_trace(&e, "away");
+    assert_eq!(t.trigger["kind"], "mode");
+    assert_eq!(t.outcome, Outcome::Finished);
+    let a = auto(json!({"id": "s", "alias": "s", "actions": [{"set_mode": "night"}]}));
+    match &a.actions[0].kind {
+        crate::model::ActionKind::Service(s) => {
+            assert_eq!((s.domain.as_str(), s.service.as_str()), ("select", "select_option"));
+            assert_eq!(s.entity_ids(), ["select.home_mode"]);
+            assert_eq!(s.data["option"], "night");
+        }
+        other => panic!("{other:?}"),
+    }
+
+    e.set(auto(json!({"id": "hook", "alias": "hook",
+        "triggers": [{"trigger": "webhook", "webhook_id": "k3y-0123456789abcdef"}],
+        "actions": [{"event": "hooked", "event_data": {"v": "{{ trigger.json.value }}", "q": "{{ trigger.query.x }}"}}]})), true);
+    let call = |method: &str, local: bool| crate::engine::WebhookCall {
+        method: method.into(),
+        json: json!({"value": 7}),
+        data: Value::Null,
+        query: json!({"x": "y"}).as_object().cloned().unwrap(),
+        local,
+    };
+    assert!(e.webhook("nope", &call("POST", true)).is_empty());
+    assert!(
+        matches!(&e.webhook("k3y-0123456789abcdef", &call("POST", false))[0].1, Err(EngineError::Refused(m)) if m.contains("local"))
+    );
+    assert!(
+        matches!(&e.webhook("k3y-0123456789abcdef", &call("GET", true))[0].1, Err(EngineError::Refused(m)) if m.contains("GET"))
+    );
+    let r = e.webhook("k3y-0123456789abcdef", &call("post", true));
+    let run = r[0].1.clone().unwrap();
+    until("the webhook run", || e.status("hook").unwrap().running == 0).await;
+    let t = e.trace("hook", &run).unwrap();
+    assert_eq!(t.trigger["kind"], "webhook");
+    assert_eq!(t.steps[0].detail["event_data"], json!({"v": 7, "q": "y"}));
+}
+
+#[test]
+fn template_problems_point_at_the_field() {
+    let (_, p) = parse(&json!({"id": "x", "alias": "x",
+        "triggers": [{"trigger": "state", "entity_id": "{{ x }}"}, {"trigger": "template", "value_template": "{{ states('a.b') "}],
+        "conditions": [{"condition": "state", "entity_id": "light.a", "state": "{{ 'on' }}"}, "{{ expand('group.all') }}"],
+        "actions": [{"action": "{{ svc }}"}, {"delay": "{{ 5 }}"}, {"event": "{{ name }}"}],
+        "description": "use {{ like this }} - not checked"}));
+    let errs: Vec<&str> = p.iter().filter(|x| x.severity == Severity::Error).map(|x| x.path.as_str()).collect();
+    for path in [
+        "/triggers/0/entity_id",
+        "/triggers/1/value_template",
+        "/conditions/0/state",
+        "/conditions/1/value_template",
+        "/actions/0/action",
+        "/actions/2/event",
+    ] {
+        assert!(errs.contains(&path), "missing {path} in {p:#?}");
+    }
+    assert!(!errs.iter().any(|e| e.starts_with("/actions/1") || e.starts_with("/description")), "{p:#?}");
+}
+
+// ---------------------------------------------------------------- replay
+
+fn hist(id: &str, state: &str, at: DateTime<Utc>) -> runewatt_core::State {
+    runewatt_core::State {
+        entity_id: EntityId::new(id).unwrap(),
+        state: state.into(),
+        attributes: Map::new(),
+        last_changed: at,
+        last_reported: at,
+        last_updated: at,
+        context: Context::new(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn replay_walks_history_with_a_simulated_clock() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    let day = Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap();
+    let at = |hh: i64, mm: i64, ss: i64| day + chrono::Duration::seconds(hh * 3600 + mm * 60 + ss);
+    let a = auto(json!({"id": "r", "alias": "r",
+        "triggers": [
+            {"trigger": "state", "entity_id": "binary_sensor.door", "to": "on", "for": {"minutes": 5}},
+            {"trigger": "time", "at": "20:00:00"},
+            {"trigger": "template", "value_template": "{{ is_state('binary_sensor.door', 'on') and is_state('sensor.lux', 'dark') }}"},
+            {"trigger": "event", "event_type": "doorbell"}
+        ],
+        "conditions": "{{ is_state('sensor.lux', 'dark') }}",
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]}));
+    let history = crate::replay::History {
+        start: day,
+        end: at(24, 0, 0),
+        initial: vec![
+            hist("binary_sensor.door", "off", day - chrono::Duration::hours(3)),
+            hist("sensor.lux", "bright", day - chrono::Duration::hours(3)),
+        ],
+        changes: vec![
+            hist("binary_sensor.door", "on", at(8, 0, 0)),
+            hist("binary_sensor.door", "off", at(8, 0, 30)),
+            hist("sensor.lux", "dark", at(17, 0, 0)),
+            hist("binary_sensor.door", "on", at(18, 0, 0)),
+            hist("binary_sensor.door", "off", at(18, 10, 0)),
+        ],
+        can_read: crate::allow_all(),
+    };
+    let r = e.replay(&a, history).await;
+    let fires: Vec<(String, DateTime<Utc>)> =
+        r.runs.iter().map(|t| (t.trigger["kind"].as_str().unwrap().to_owned(), t.started)).collect();
+    assert_eq!(
+        fires,
+        [("template".to_owned(), at(18, 0, 0)), ("state".to_owned(), at(18, 5, 0)), ("time".to_owned(), at(19, 0, 0))],
+        "the 08:00 opening didn't last 5 minutes; 20:00 in Amsterdam is 19:00 UTC"
+    );
+    assert_eq!((r.fired, r.would_run, r.changes), (3, 3, 5));
+    assert!(r.runs.iter().all(|t| t.dry_run && t.outcome == Outcome::Finished), "{:#?}", r.runs);
+    assert!(r.notes.iter().any(|n| n.contains("event")), "{:?}", r.notes);
+    assert!(calls.lock().is_empty(), "nothing is called");
+    assert_eq!(h.states.get_str("light.porch").unwrap().state, "off");
+
+    // Before dark the condition fails: it fires but wouldn't run.
+    let early = crate::replay::History {
+        start: day,
+        end: at(12, 0, 0),
+        initial: vec![hist("binary_sensor.door", "off", day), hist("sensor.lux", "bright", day)],
+        changes: vec![hist("binary_sensor.door", "on", at(9, 0, 0))],
+        can_read: crate::allow_all(),
+    };
+    let r = e.replay(&a, early).await;
+    assert_eq!((r.fired, r.would_run), (1, 0));
+    assert_eq!(r.runs[0].outcome, Outcome::ConditionFailed);
+}
+
+fn set_attrs(h: &Runewatt, e: &str, s: &str, a: Value) {
+    h.states
+        .set(EntityId::new(e).unwrap(), s, a.as_object().cloned().unwrap_or_default(), SetStateOptions::default())
+        .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn zone_and_device_triggers_and_device_and_scene_actions() {
+    let (h, calls) = house();
+    set_attrs(&h, "zone.home", "0", json!({"latitude": 52.37, "longitude": 4.90, "radius": 100}));
+    set_attrs(&h, "person.ann", "not_home", json!({"latitude": 52.40, "longitude": 4.95, "gps_accuracy": 20}));
+    let e = engine(&h);
+    e.set(auto(json!({"id": "arrive", "alias": "arrive",
+        "triggers": [{"trigger": "zone", "entity_id": "person.ann", "zone": "zone.home", "event": "enter"}],
+        "conditions": [{"condition": "zone", "entity_id": "person.ann", "zone": "zone.home"}],
+        "actions": [{"event": "arrived", "event_data": {"who": "{{ trigger.entity_id }}", "how": "{{ trigger.event }}"}}]})), true);
+    e.set(
+        auto(json!({"id": "leave", "alias": "leave",
+        "triggers": [{"trigger": "zone", "entity_id": "person.ann", "zone": "zone.home", "event": "leave"}],
+        "actions": [{"event": "left"}]})),
+        true,
+    );
+    // Moving around outside doesn't count; coming within the radius does.
+    set_attrs(&h, "person.ann", "not_home", json!({"latitude": 52.39, "longitude": 4.93, "gps_accuracy": 20}));
+    set_attrs(&h, "person.ann", "home", json!({"latitude": 52.3704, "longitude": 4.9001, "gps_accuracy": 20}));
+    until("the arrival", || e.traces("arrive").unwrap().len() == 1 && e.status("arrive").unwrap().running == 0).await;
+    let t = last_trace(&e, "arrive");
+    assert_eq!(t.outcome, Outcome::Finished, "{t:#?}");
+    assert_eq!(t.trigger["kind"], "zone");
+    assert_eq!(t.steps[0].detail["event_data"], json!({"who": "person.ann", "how": "enter"}));
+    assert!(e.traces("leave").unwrap().is_empty());
+    set_attrs(&h, "person.ann", "not_home", json!({"latitude": 52.38, "longitude": 4.90, "gps_accuracy": 20}));
+    until("leaving", || e.traces("leave").unwrap().len() == 1).await;
+
+    // Device blocks are state triggers and service calls on the device's entity.
+    e.set(auto(json!({"id": "door", "alias": "door",
+        "triggers": [{"trigger": "device", "device_id": "d1", "domain": "binary_sensor", "entity_id": "binary_sensor.door", "type": "opened"}],
+        "actions": [{"device_id": "d2", "domain": "light", "entity_id": "light.hall", "type": "turn_on"}]})), true);
+    set(&h, "binary_sensor.door", "on");
+    until("the hall light", || h.states.get_str("light.hall").unwrap().state == "on").await;
+    assert_eq!(last_trace(&e, "door").trigger["kind"], "device");
+    assert!(calls.lock().iter().any(|(s, t, _)| s == "light.turn_on" && t == &["light.hall"]));
+    let a = auto(
+        json!({"id": "s", "alias": "s", "actions": [{"scene": "scene.movie"}, {"device_id": "d3", "entity_id": "cover.blind", "type": "close"}]}),
+    );
+    let svc = |i: usize| match &a.actions[i].kind {
+        crate::model::ActionKind::Service(s) => (format!("{}.{}", s.domain, s.service), s.entity_ids()),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(svc(0), ("scene.turn_on".into(), vec!["scene.movie".to_owned()]));
+    assert_eq!(svc(1), ("cover.close_cover".into(), vec!["cover.blind".to_owned()]));
+    let (_, p) = parse(
+        &json!({"id": "x", "alias": "x", "actions": [{"device_id": "d", "entity_id": "light.x", "type": "lock"}]}),
+    );
+    assert!(p.iter().any(|p| p.path == "/actions/0/type" && p.message.contains("doesn't work on light.x")), "{p:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn calendar_triggers_fire_at_start_and_end_with_offsets() {
+    let (h, _) = house();
+    // Local (Amsterdam) times, as HA shows them: 13:30–14:00 local is 12:30–13:00 UTC.
+    set_attrs(
+        &h,
+        "calendar.family",
+        "off",
+        json!({"message": "Dentist", "start_time": "2026-11-26 13:30:00", "end_time": "2026-11-26 14:00:00", "all_day": false, "location": "Main St"}),
+    );
+    let e = engine(&h);
+    e.set(auto(json!({"id": "soon", "alias": "soon",
+        "triggers": [{"trigger": "calendar", "entity_id": "calendar.family", "event": "start", "offset": "-00:15:00"}],
+        "actions": [{"event": "reminder", "event_data": {"what": "{{ trigger.calendar_event.summary }}", "where": "{{ trigger.calendar_event.location }}"}}]})), true);
+    e.set(
+        auto(json!({"id": "over", "alias": "over",
+        "triggers": [{"trigger": "calendar", "entity_id": "calendar.family", "event": "end"}],
+        "actions": [{"event": "done"}]})),
+        true,
+    );
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 12, 14, 59).unwrap());
+    assert!(e.traces("soon").unwrap().is_empty());
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 12, 15, 0).unwrap());
+    until("the reminder", || e.traces("soon").unwrap().len() == 1 && e.status("soon").unwrap().running == 0).await;
+    let t = last_trace(&e, "soon");
+    assert_eq!(t.steps[0].detail["event_data"], json!({"what": "Dentist", "where": "Main St"}));
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 12, 16, 0).unwrap());
+    assert_eq!(e.traces("soon").unwrap().len(), 1, "once");
+
+    // The calendar moves on to the next event just as this one ends: `end` still fires.
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 12, 59, 59).unwrap());
+    set_attrs(
+        &h,
+        "calendar.family",
+        "off",
+        json!({"message": "Swim", "start_time": "2026-11-27 09:00:00", "end_time": "2026-11-27 10:00:00"}),
+    );
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 13, 0, 0).unwrap());
+    until("the end", || e.traces("over").unwrap().len() == 1).await;
+    assert!(
+        last_trace(&e, "over").trigger["description"].as_str().unwrap().starts_with("Dentist on calendar.family ends")
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn parallel_branches_run_together_and_the_first_error_stops_the_rest() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    e.set(
+        auto(json!({"id": "both", "alias": "both", "actions": [{"parallel": [
+        {"sequence": [{"delay": 5}, {"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]},
+        {"action": "light.turn_on", "target": {"entity_id": "light.hall"}}
+    ]}, {"event": "after"}]})),
+        true,
+    );
+    let run = e.trigger("both", false, None).unwrap();
+    until("both lights", || e.status("both").unwrap().running == 0).await;
+    let order: Vec<String> = calls.lock().iter().map(|(_, t, _)| t[0].clone()).collect();
+    assert_eq!(order, ["light.hall", "light.porch"], "the branch without a delay goes first");
+    let t = e.trace("both", &run).unwrap();
+    assert_eq!(t.outcome, Outcome::Finished);
+    let paths: Vec<&str> = t.steps.iter().map(|s| s.path.as_str()).collect();
+    assert!(
+        paths.contains(&"/actions/0/parallel/0/sequence/1")
+            && paths.contains(&"/actions/0/parallel/1")
+            && paths.contains(&"/actions/1"),
+        "{paths:?}"
+    );
+
+    e.set(
+        auto(json!({"id": "fail", "alias": "fail", "actions": [{"parallel": [
+        {"sequence": [{"delay": 60}, {"event": "never"}]},
+        {"stop": "nope", "error": true}
+    ]}, {"event": "after"}]})),
+        true,
+    );
+    let run = e.trigger("fail", false, None).unwrap();
+    until("the failure", || e.status("fail").unwrap().running == 0).await;
+    let t = e.trace("fail", &run).unwrap();
+    assert_eq!(t.outcome, Outcome::Error);
+    assert!(
+        !t.steps.iter().any(|s| s.path == "/actions/0/parallel/0/sequence/1" || s.path == "/actions/1"),
+        "{:?}",
+        t.steps
+    );
+}

@@ -1,0 +1,438 @@
+# Dashboards, dashboard themes and theme packs (v0.3)
+
+Runewatt has two theme layers. The **app theme** (see [ui.md](ui.md#theming-spec-app-theme-v03))
+dresses the owner's admin UI. **Dashboard themes** dress individual dashboards: they're more
+detailed, people can share them, and they come from strangers. This document covers dashboards and
+dashboard themes, and the `.rwp` **theme packs** used to share them.
+
+The rule for the whole design: **a theme is data, never code.** It's a JSON document of colours,
+numbers and choices from fixed lists. Runewatt validates it, then compiles it into CSS custom-property
+values. No CSS text, selectors, URLs, fonts or scripts from a theme ever reach the page.
+
+## Dashboard model
+
+A dashboard is a JSON document (`format: 1`):
+
+```json
+{
+  "format": 1, "id": "game-night", "title": "Game night", "icon": "sparkle",
+  "theme": "pack:dev.runewatt.examples.theme_neon_arcade/neon-arcade",
+  "theme_overrides": { "palette": { "accent": "#ff4fd8" } },
+  "sections": [
+    { "id": "vibe", "title": "Set the vibe", "columns": 6, "theme_overrides": { … },
+      "cards": [
+        { "id": "scenes", "type": "button-row", "w": 3, "title": "Lights",
+          "actions": [{ "label": "Party pink", "icon": "sparkle", "service": "light.turn_on",
+                        "target": { "entity_id": ["light.ceiling"] }, "data": { "rgb_color": [255, 79, 216] } }] },
+        { "id": "temp", "type": "value-text", "w": 3,
+          "options": { "template": "{{ state(sensor.living_room_temperature) | round(1) }}° in here", "size": "l" } }
+      ] }
+  ]
+}
+```
+
+- **Sections** are a responsive grid. `columns` (1–12) is the most a section uses. The view counts
+  how many columns fit (`ResizeObserver`), and a card's `w` is clamped to that count, so a dashboard
+  folds down to one column on a phone. `h` gives the height in rows (1–6).
+- **Card types:**
+  - `tile`: the rich device tile, picked by domain
+  - `toggle`, `slider`, `gauge`, `chart` (up to 6 sensors), `list` (up to 24 entities)
+  - `button-row`: up to 8 actions
+  - `value-text`: a safe template, see below
+  - `image`: a camera, media art, a person or an `image` entity. For a camera,
+    `options.camera_view` is `auto` (a snapshot every 10 s, the default) or `live` (the video;
+    docs/cameras.md)
+  - `glance`, `button`, `area`, `weather`, `markdown`, `logbook`, `statistic`, `alarm-panel`,
+    `clock`: see [Cards, taps and visibility](#cards-taps-and-visibility)
+- **Layout:** a dashboard's `columns` (1–4) puts sections side by side on wide screens, and a
+  section's `span` (1–4) lets it take more than one of them. The view drops to 3, 2 and then 1
+  column as the window narrows (1560, 1180 and 820 px), so phones always get one column.
+- **Headers:** a dashboard and each section can carry `badges` (up to 8 entity chips; tap for
+  details), and a section an `icon`.
+- **Actions** are service calls only. The target must be an explicit list of `entity_id` values:
+  `all`, areas and devices are refused, so you can always see what a button touches. A sensitive
+  service also needs `confirm: true`: `lock.unlock`, `lock.open`, alarm arm and disarm,
+  `cover.open_cover`, `valve.open_valve`, sirens and the related toggles. The confirmation sheet is
+  drawn in the app theme (see [Threat model](#threat-model)).
+- **Value-text templates** are a tiny grammar, not Jinja: literal text plus up to 20
+  `{{ fn(entity_id[, attribute]) | filter… }}` placeholders.
+  - Functions: `state`, `attr`, `name`.
+  - Filters: `round(n)`, `upper`, `lower`, `title`.
+  - `{% %}`, `{# #}`, nesting and unknown filters are rejected.
+  - The output is text, rendered with `{{ }}` interpolation in Vue, never as HTML.
+- **Theme cascade:** dashboard `theme`, then dashboard `theme_overrides`, then section
+  `theme_overrides`, then card `theme_overrides`. An override layer can set only `palette` (a partial
+  palette), `card` (a card style), `background` and `scale`. The same validator checks it.
+- **Home** is generated from areas until someone edits it. After the first save it's an ordinary
+  stored dashboard. Deleting it restores the generated one.
+- **Limits:**
+  - 256 KiB per dashboard
+  - 20 sections, 60 cards per section, 300 cards in total
+  - 50 dashboards and 100 user themes per home
+
+Validation is the same in Rust (`runewatt-pkg::dashboard`, `dashboard_theme`) and TypeScript
+(`web/src/dashboards/model.ts`, `theme.ts`). Both run the shared vectors in
+`crates/runewatt-pkg/tests/fixtures/dashboard-themes/{valid,invalid}`. The server is the authority, and
+the web copy gives instant feedback in the editors.
+
+## Cards, taps and visibility
+
+These close the gap with Home Assistant's Lovelace (see [Lovelace coverage](#lovelace-coverage)).
+Every option below is checked by both validators, and `parity.json` keeps them in step (see
+[Parity](#parity)).
+
+### Card types
+
+| Type | Shows | Needs | Options |
+|---|---|---|---|
+| `glance` | icon, name and state for many devices | `entities` (≤24) | `columns` 2–8, `show_name`, `show_state` |
+| `button` | one big button | optional `entity` | `icon`, `show_state` |
+| `area` | a room: temperature and humidity, climate, media and alert chips, a lights toggle | `options.area` | extra `entities` |
+| `weather` | conditions now and a forecast | a `weather.*` entity | `forecast` daily/hourly/none, `days` 1–7 |
+| `markdown` | formatted text with live values | `options.text` (≤2000 chars) | |
+| `logbook` | what changed recently, newest first | `entities` | `hours`, `limit` 1–50 |
+| `statistic` | mean, min, max, change or current over a period | a numeric entity | `stat`, `hours`, `unit`, `graph` |
+| `alarm-panel` | arm and disarm, with a keypad when the panel has a code | an `alarm_control_panel.*` | `modes`: home, away, night, vacation |
+| `clock` | digital or analog clock, here or in another zone | nothing | `style`, `seconds`, `date`, `time_zone` (IANA name) |
+
+The older cards got options too:
+
+- `list`: `filter` (active, inactive, unavailable) and an `empty` message, which together cover
+  Lovelace's entity-filter card.
+- `chart`: `style` line, area or bar. Bars are hourly averages.
+- `image`: `entities` (≤6) shown as badges over the picture, like a picture-glance card.
+
+Options are typed per card type. An option a type doesn't take is refused, not ignored.
+
+### Markdown
+
+`markdown` text uses the value-text template grammar (same placeholders and filters). The result
+is then read as a small markdown subset:
+
+- `#`, `##` and `###` headings, paragraphs, `-` and `1.` lists, `>` quotes and `---` rules
+- `**bold**`, `*italic*` and `` `code` ``
+
+It's parsed into blocks and runs and rendered as text nodes. There's no `v-html`, no links, no
+images and no raw HTML: `<script>` or `[x](https://…)` simply shows up as those characters.
+
+### Tap and hold
+
+`button`, `area`, `statistic`, `gauge`, `image`, `weather`, `value-text`, `markdown` and `clock`
+take `tap_action` and `hold_action`. Cards with their own controls (tiles, toggles, sliders) don't.
+
+| `action` | Does |
+|---|---|
+| `none` | nothing |
+| `more-info` | opens the details sheet for `entity`, or the card's own entity |
+| `toggle` | toggles the card's entity: light, switch, fan, input_boolean, cover, scene, script |
+| `navigate` | opens another dashboard by `dashboard` id (an id, never a URL) |
+| `call` | one service call, in the same shape as a `button-row` action, consent and `confirm` included |
+
+A hold is a 500 ms press. From the keyboard it's Shift+Enter, and a right-click also counts. Calls
+with `confirm` go through the same `ConfirmActionSheet` as buttons. Arming and disarming from an
+`alarm-panel` always asks first.
+
+### Visibility
+
+`visible` on a card or section is a list of up to 6 conditions, and all of them must hold:
+
+```json
+"visible": [
+  { "state": "lock.front_door", "is": ["unlocked"] },
+  { "numeric": "sensor.outdoor_temperature", "below": 5 },
+  { "screen": ["tablet", "desktop"] },
+  { "time": { "after": "17:00", "before": "02:00" } },
+  { "any": [{ "state": "light.porch", "not": ["off"] }, { "screen": ["phone"] }] }
+]
+```
+
+- **Screen** is decided by window width: under 600 px is a phone and under 1024 px a tablet.
+- **Time** windows may wrap past midnight.
+- **`any`** holds when one of its conditions holds. It can't be nested.
+
+Hidden cards aren't rendered. While editing they're shown dimmed, with a "Shown when…" or
+"Hidden now" badge, so nothing gets lost. Visibility only controls layout. It isn't access
+control: the entities a hidden card uses are still listed at consent and filtered by token scope.
+
+### Parity
+
+`crates/runewatt-pkg/tests/fixtures/dashboards/parity.json` holds cases both validators must agree
+on: 18 cards that must be accepted, and 44 cards plus some sections and dashboards that must be
+refused. Rust runs them in `shared_parity_cases`, and the web side in
+`web/src/dashboards/lovelace.test.ts`. Both also validate the showcase dashboards.
+
+## Lovelace coverage
+
+| Lovelace | Runewatt |
+|---|---|
+| entities | `list` |
+| entity-filter | `list` with `filter` and `empty` |
+| glance | `glance` |
+| button | `button` (toggle, navigate, call) and `button-row` |
+| tile, light, thermostat, media-control, humidifier | `tile` (picked by domain) |
+| entity, sensor | `tile`, `statistic` with `graph` |
+| gauge | `gauge` (coloured bands) |
+| history-graph, statistics-graph | `chart` (line, area, bar) |
+| statistic | `statistic` (time-weighted mean, min, max, change, current) |
+| area | `area` |
+| weather-forecast | `weather` (daily or hourly) |
+| markdown | `markdown` (safe subset, live values) |
+| logbook | `logbook` |
+| alarm-panel | `alarm-panel` (keypad, always confirmed) |
+| picture-entity, picture-glance | `image` with badges |
+| clock | `clock` (digital, analog, time zones) |
+| conditional, card `visibility` | `visible` on cards and sections |
+| vertical-, horizontal-stack, grid | sections with `columns`, card `w` and `h` |
+| sections view, max columns | dashboard `columns`, section `span` |
+| heading card, view badges | section `title`, `icon` and `badges`, dashboard `badges` |
+| tap, hold actions | `tap_action`, `hold_action` |
+| subviews | `navigate` |
+| themes, card-mod | dashboard themes with dashboard, section and card overrides |
+
+Left out on purpose:
+
+- **iframe, map, and url actions:** they load remote content or leave the app, and Runewatt has no
+  URLs in dashboards (see the threat model). A map would need tiles from the internet.
+- **double-tap:** it slows down every single tap and does little that hold doesn't.
+- **user conditions:** visibility isn't access control, and token scopes already decide what each
+  person can see.
+- **calendar, to-do, energy, plant:** there's no backend for them yet.
+- **picture-elements:** free placement over an image may come later as its own card.
+
+## Storage and commands
+
+- Dashboards are stored in `.storage/runewatt.dashboard.<id>`.
+- User themes are stored in `.storage/runewatt.dashboard_themes`.
+- Both use the HA storage envelope, atomic writes and mode 0600.
+- Themes, templates and images from theme packs are never copied into storage. They're read from
+  the installed packages, so uninstalling a pack removes them.
+
+All commands are WebSocket commands in the `runewatt/dashboards/` namespace. Each one is declared with
+the scope it needs, and the dispatcher refuses it if the token doesn't have that scope.
+
+| Command | Scope | Params |
+|---|---|---|
+| `list` | `dashboards:read` | – |
+| `get` | `dashboards:read` | `dashboard_id` |
+| `save` | `dashboards:write` | `dashboard` |
+| `delete` | `dashboards:write` | `dashboard_id` |
+| `duplicate` | `dashboards:write` | `dashboard_id`, `title?` |
+| `export` | `dashboards:read` | `dashboard_id` (returns the dashboard plus the user theme it uses) |
+| `import` | `dashboards:write` | `document` |
+| `themes/list` | `dashboards:read` | – (user themes and pack themes) |
+| `themes/save` | `dashboards:write` | `theme` |
+| `themes/delete` | `dashboards:write` | `theme_id` |
+| `templates/list` | `dashboards:read` | – |
+| `templates/adopt` | `dashboards:write` | `pack_id`, `template_id`, `title?` |
+| `asset` | `dashboards:read` | `asset_id` (a re-encoded pack image, base64 + content type) |
+| `subscribe` | `dashboards:read` | – (events when a dashboard is saved or deleted) |
+
+**Entity scopes apply:**
+
+- `get` and `export` drop cards whose entities the token can't read. This covers templates,
+  action targets, and entities in lists and charts.
+- `save` needs read access to all entities, so a narrowly scoped token can't save a dashboard
+  it can only see part of.
+
+There are no REST routes or MCP tools for dashboards yet. They'd map one-to-one onto these
+commands.
+
+## Dashboard theme format
+
+```json
+{
+  "format": 1, "id": "linen", "name": "Linen", "scheme": "light", "description": "…",
+  "palette": { "bg": "#f6f3ee", "surface": "#fffdf9", "surface-2": "…", "surface-3": "…", "ink": "…",
+               "ink-muted": "…", "line": "…", "accent": "…", "accent-ink": "…", "on": "…",
+               "warn": "…", "danger": "…", "glow": "…", "focus?": "…", "shadow?": "…" },
+  "states": { "light": "#d9922e", "heat": "…", "cool": "…", "open": "…", "locked": "…", "alarm": "…", "motion": "…" },
+  "radius": { "s": 6, "m": 10, "l": 14 },
+  "type": { "display": "serif", "body": "hyperlegible", "scale": 1.0, "display_weight": 500,
+            "body_weight": 400, "tracking": -0.01, "title_case": "none" },
+  "spacing": { "density": "compact", "gap": 10, "padding": 14 },
+  "effects": { "glow": 0.4, "outline": false, "elevation": 0 },
+  "cards": { "default": { "radius": 10, "border": "#ddd5c8", "border_width": 1, "shadow": [] },
+             "value-text": { "surface": "#f6f3ee", "ink": "#23201b" } },
+  "background": { "kind": "solid", "color": "#f6f3ee" },
+  "icons": "outline", "motion": "subtle"
+}
+```
+
+- **Colours** are `#rgb`, `#rrggbb` or `#rrggbbaa`. Named colours, `rgb()`, `var()` and anything
+  else are refused.
+- **Fonts** are built in only: `bricolage`, `hyperlegible`, `system`, `serif`.
+- **Choices** come from fixed lists:
+  - density: compact, comfortable, spacious
+  - icons: outline, filled, duotone
+  - motion: none, subtle, lively
+  - image fit: cover, contain, tile
+- **Every number has a range.** For example:
+  - type scale 0.875–1.35
+  - radii 0–48, gap 4–32, padding 8–32
+  - up to 3 shadows per card
+  - up to 6 gradient stops
+  - background image dim of at least 0.35
+- **Background** is one of:
+  - `solid`
+  - `gradient`: linear or radial, angle, 2–6 stops
+  - `image`: `asset` must name a raster file inside the same theme pack, with `fit` and `dim`
+- **Card styles** can be set per card type. Card types not listed use `default`.
+- **Contrast floors** (WCAG ratio) are enforced at validation, not just warned about:
+  - ink on bg and on surface: 4.5
+  - muted ink on surface: 3
+  - accent-ink on accent: 4.5
+  - each card style's ink: 4.5, and its muted ink: 3
+  - ink over a solid or gradient background: 4.5
+- **Size floors:** the type scale's floor (0.875) keeps body text at 14 px or more. Display weights are 300–900 and body weights 300–700.
+- **Size limit:** 32 KiB per theme. Unknown keys are errors, so a typo can't slip through as
+  "ignored".
+
+### How a theme reaches the page
+
+`compileTheme()` (`web/src/dashboards/theme.ts`) turns validated data into a map of custom properties
+such as `--bg`, `--accent`, `--radius-m` and `--card-pad`. It also re-declares derived variables
+(`--ink-faint`, `--accent-soft`, `--elev-*`) so they follow the theme rather than the app.
+
+The map is bound as an inline `style` on the dashboard's scope element. Vue sets each value with
+`style.setProperty`, so a value can't end a declaration.
+
+As defence in depth, every value passes `safeValue()` before binding:
+
+- It refuses `; { } < > " \` and backslashes.
+- It refuses the functions `url()`, `var()`, `attr()`, `env()`, `expression()`, `image()` and
+  `element()`.
+- The only `url()` allowed is the `blob:` URL that Runewatt made itself for a re-encoded pack image.
+
+Colours are re-normalised to hex, so even a validator bug can't pass through `var(--x)` or a URL.
+
+## Theme packs
+
+A theme pack is an `.rwp` with `"kind": "theme"` in `runewatt-plugin.json`:
+
+```json
+{ "manifest_version": 1, "kind": "theme", "id": "dev.runewatt.examples.theme_neon_arcade",
+  "name": "Neon Arcade", "version": "1.0.0", "api": "0.1.0", "description": "…",
+  "themes": ["themes/neon-arcade.json", "themes/neon-noir.json"],
+  "templates": ["templates/game-night.json"], "icon": "assets/icon.png" }
+```
+
+**What a pack can and can't contain:**
+
+- Allowed: theme JSON, dashboard templates (ordinary dashboard documents) and raster images (PNG,
+  JPEG, WebP).
+- Not allowed: wasm, `capabilities`, `domains`, `settings`, SVG, HTML, CSS or fonts.
+- Limits: 16 themes, 16 templates, 16 images, and 4 MiB per image.
+
+**How a pack is installed:**
+
+- It's signed, verified and installed through the same plan/commit path as plugins (digest,
+  publisher key, trust tier).
+- It's never loaded into wasmtime.
+- `PluginSystem::load` checks its files and records it as an active theme pack.
+
+**Consent:**
+
+- The install sheet says **"Changes appearance only — no permissions"** and lists what's inside:
+  each theme with its colours, and the templates.
+- It also lists every service a template's buttons call, and flags the sensitive ones.
+- Templates do nothing until you create a dashboard from one, and the result is validated like any
+  dashboard (sensitive actions still need `confirm: true`).
+
+### Image pipeline
+
+Every image is decoded and re-encoded by Runewatt before anything sees it
+(`runewatt-pkg::theme_pack::process_image`):
+
+1. **Sniff.** The magic bytes must match the extension and be PNG, JPEG or WebP. SVG, and SVG
+   renamed to `.png`, are refused.
+2. **Check the header.** Dimensions are read before decoding, at most 4096×4096. A 30000×30000
+   "decompression bomb" header is refused here.
+3. **Decode** with `image::Limits`: dimensions as above, and at most 96 MiB of allocation. A
+   truncated image is refused.
+4. **Re-encode.** Scale the long edge down to 1920 px. Write JPEG (q 85) for opaque images and PNG
+   when there's alpha. The output must be at most 3 MiB. Metadata, trailing polyglot payloads and
+   ICC/EXIF chunks don't survive.
+5. **Serve** by content id (sha256 of the output) through `runewatt/dashboards/asset` with the real
+   content type. The browser turns it into a `blob:` URL, which CSP allows as `img-src blob:`. Pack
+   images are never served from a path a page could guess or reach directly.
+
+## Threat model
+
+| Threat | Mitigation |
+|---|---|
+| CSS injection (`};body{…`, `expression()`, `url(javascript:…)`) | No CSS in the format. Every value is typed and range-checked, re-normalised to hex, then `safeValue()`, and bound with `setProperty`. |
+| Exfiltration through remote resources (fonts, `url()`, `@import`) | No URLs at all. Fonts are built in. Background images must be pack files, re-encoded and served as `blob:`. |
+| Malicious images (bombs, polyglots, SVG script) | Raster only, header limits before decoding, decoder limits, re-encoding. |
+| Unreadable or illegible themes used to hide or confuse | Contrast and font-size floors are validation errors. |
+| A theme restyling a security prompt (a fake "Cancel" that confirms, a hidden warning) | **Security-critical UI always renders in the app theme.** Sheets are teleported to `<body>`, outside the dashboard scope, and pin the app theme's variables with `useAppThemeVars()`. This covers the action confirmation, plugin and theme-pack consent, token creation and login. The lock tile switches to the app theme while armed. `web/src/dashboards/security.test.ts` mounts each of these inside a dashboard scope whose theme sets every variable and asserts the app values win. |
+| A template that quietly unlocks the door | Sensitive services need `confirm: true` (enforced in both validators). Services are listed and flagged at consent. Templates are inert until adopted. |
+| A theme pack carrying code or permissions | The manifest validator refuses wasm, capabilities, domains and settings when `kind` is `theme`. `verify_files` refuses `.wasm` and anything outside the allowed file types. |
+| Markdown used to inject markup or phish with links | It renders as text nodes only. There's no HTML, no links and no images. |
+| A tap that takes you off the app | `navigate` takes a dashboard id, never a URL, and there's no `url` action. |
+| A tap or hold that quietly unlocks the door | Tap and hold calls are ordinary actions: the same `confirm` rule, listed at consent. Alarm-panel arm and disarm always confirm. `data` can't carry `entity_id`, `device_id` or `area_id`, so it can't widen the target. |
+| A narrow token reading more than its scope through a dashboard | `get` and `export` filter cards by `can_read_entity`, and `save` needs full read access. |
+
+`plugins/themes/attack-fixture/` holds 16 hostile packs, built by `make.py`. They're tested in
+`crates/runewatt-pkg/tests/theme_packs.rs` both through the packer and as hand-crafted zips with
+correct digests. Each one is refused:
+
+- CSS injection, a `css` key, URL and `javascript:` backgrounds, an `expression()` colour, a named
+  colour
+- SVG, SVG disguised as PNG, an extension mismatch
+- a bomb header, a truncated image, an oversized file
+- wasm in the pack, capabilities in the pack
+- an unconfirmed unlock template
+- unreadable text, tiny text
+
+The polyglot case installs, but the re-encode strips its payload.
+
+## Example packs
+
+- **Neon Arcade** (`plugins/themes/neon-arcade`):
+  - *Neon Arcade*: a re-encoded synthwave skyline behind a 0.55 dim, Bricolage headings in capitals,
+    pink and cyan cards, duotone icons and lively motion.
+  - *Neon Noir*: a midnight gradient.
+  - A *Game night* template.
+- **Linen** (`plugins/themes/linen`):
+  - *Linen*: warm paper, sage, serif headings, compact spacing, flat cards.
+  - *Linen Night*.
+  - A *Morning glance* template.
+
+`plugins/build.sh` packs both into `dist/` with the dev key and adds them to `dist/index.json`.
+`plugins/themes/make-assets.py` regenerates their images.
+
+## Web UI
+
+- **Dashboard view** (`/`, `/d/:id`):
+  - a switcher with tabs and a new-dashboard sheet (blank, copy of Home, or a template)
+  - Theme, Edit, and a more-menu with duplicate, export, and delete (or reset for Home)
+- **Editor**:
+  - drag cards by their grip to move them
+  - ± buttons for width and height, shown on hover or focus and always on touch
+  - per-card settings sheet with an entity picker, live template preview, card colours and actions,
+    per-type options, tap and hold, and visibility rules (state, number, screen size, time of day;
+    `any` groups show read-only)
+  - sections: add, rename inline, set columns, set span (when the dashboard has more than one
+    column), move, delete
+  - the dock picks the dashboard layout: stacked, or 2 to 4 sections across
+  - badges and section visibility are edited in the JSON (export, edit, import) for now
+  - undo and redo (Ctrl+Z, Ctrl+Shift+Z) and Ctrl+S to save
+  - nothing is stored until **Save**
+- **Theme editor** (`/dashboards/themes`):
+  - a shelf of user and pack themes
+  - collapsible controls for every token, with contrast ratios shown live
+  - a sticky live preview built from your own devices
+  - import and export as JSON, and apply to a dashboard
+  - pack themes are read-only (**Duplicate to edit**)
+- **Plugins → Browse → Theme packs:** a Theme badge, theme swatches, and the consent sheet above.
+- **Demo mode** (`?demo`) implements all of it in the browser (`web/src/dashboards/mock.ts`). It
+  uses the real example packs, copied by `web/scripts/sync-demo-packs.py`. A drift test fails if
+  the copy and the packs disagree.
+
+`web/scripts/dash_screenshots.py` captures them locally as `web/screenshots/v03-dash-*.png` (not committed).
+
+**Showcase.** Demo mode also seeds six showcase dashboards and two themes from
+`web/src/dashboards/demo/showcase.json`. Between them they use every card type and option:
+Overview, Rooms, Wall tablet, Only when it matters, History & stats, and Styling.
+`web/scripts/showcase_screenshots.py` captures them as `web/screenshots/showcase-*.png`, in dark
+and light, wide, tablet and phone, and in the editor.

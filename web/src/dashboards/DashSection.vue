@@ -1,0 +1,294 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import Icon from '@/components/Icon.vue'
+import type { Card, Section } from './types'
+import { compileSectionOverride, type CompiledTheme } from './theme'
+import type { DashboardTheme } from './types'
+import DashCard from './DashCard.vue'
+import { allHold, describeConditions, sectionNote } from './model'
+import { ICONS, type IconName } from '@/components/icons'
+import EntityBadges from './EntityBadges.vue'
+import { useConditionContext } from './useVisibility'
+import { useHass } from '@/stores/hass'
+import { useDashboards } from './store'
+
+const props = defineProps<{
+  section: Section
+  compiled: CompiledTheme | null
+  theme: DashboardTheme | null
+  editing?: boolean
+  index: number
+  total: number
+}>()
+const emit = defineEmits<{ editCard: [card: Card | null]; drag: [payload: { section: string; card: string } | null] }>()
+const hass = useHass()
+const store = useDashboards()
+
+// Columns follow the section's setting, but never more than fit (~150px per column).
+const grid = ref<HTMLElement | null>(null)
+const width = ref(1200)
+let ro: ResizeObserver | null = null
+onMounted(() => {
+  if (!grid.value || typeof ResizeObserver === 'undefined') return
+  ro = new ResizeObserver(([e]) => (width.value = e!.contentRect.width))
+  ro.observe(grid.value)
+})
+onBeforeUnmount(() => ro?.disconnect())
+const cols = computed(() => Math.max(2, Math.min(props.section.columns ?? 6, Math.floor((width.value + 12) / 162))))
+
+const vars = computed(() => compileSectionOverride(props.theme, props.section.theme_overrides))
+const note = computed(() => sectionNote(props.section.cards, hass.entities))
+const cond = useConditionContext()
+const shown = computed(() => allHold(props.section.visible, cond.value))
+const icon = computed(() => (props.section.icon && props.section.icon in ICONS ? (props.section.icon as IconName) : null))
+const areaName = computed(() => (props.section.title && props.section.title !== 'Whole home' ? props.section.title : undefined))
+
+function setSpan(n: number) {
+  store.mutate((d) => {
+    const s = d.sections.find((x) => x.id === props.section.id)
+    if (!s) return
+    if (n > 1) s.span = n
+    else delete s.span
+  })
+}
+
+// ---- drag and drop (editing only) ----
+const dragId = ref<string | null>(null)
+const dropAt = ref<number | null>(null)
+function onDragStart(card: Card, ev: DragEvent) {
+  dragId.value = card.id
+  ev.dataTransfer?.setData('application/x-runewatt-card', JSON.stringify({ section: props.section.id, card: card.id }))
+  if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
+  emit('drag', { section: props.section.id, card: card.id })
+}
+function onDragOver(ev: DragEvent) {
+  if (!props.editing || !ev.dataTransfer?.types.includes('application/x-runewatt-card')) return
+  ev.preventDefault()
+  const cells = [...(grid.value?.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])]
+  let at = cells.length
+  for (const [i, el] of cells.entries()) {
+    const r = el.getBoundingClientRect()
+    if (ev.clientY < r.top + r.height / 2 && ev.clientX < r.right) {
+      at = i
+      break
+    }
+    if (ev.clientY < r.bottom && ev.clientX < r.left + r.width / 2) {
+      at = i
+      break
+    }
+  }
+  dropAt.value = at
+}
+function onDrop2(ev: DragEvent) {
+  const at = dropAt.value
+  const raw = ev.dataTransfer?.getData('application/x-runewatt-card')
+  dropAt.value = null
+  if (!raw) return
+  ev.preventDefault()
+  const { section, card } = JSON.parse(raw) as { section: string; card: string }
+  store.moveCard(section, card, props.section.id, at ?? undefined)
+}
+
+function rename(ev: Event) {
+  store.updateSection(props.section.id, { title: (ev.target as HTMLInputElement).value.slice(0, 60) })
+}
+</script>
+
+<template>
+  <section
+    v-if="shown || editing"
+    class="sec"
+    :class="{ editing, tinted: !!vars['--section-bg'], 'hidden-now': !shown }"
+    :style="{ ...vars, '--span': section.span ?? 1 }"
+    :aria-label="section.title || 'Section'"
+  >
+    <div class="head">
+      <template v-if="editing">
+        <input class="title-input" :value="section.title ?? ''" placeholder="Section title" aria-label="Section title" maxlength="60" @change="rename" />
+        <label class="cols">
+          <span class="visually-hidden">Columns</span>
+          <select :value="section.columns ?? 6" aria-label="Columns" @change="(e) => store.updateSection(section.id, { columns: Number((e.target as HTMLSelectElement).value) })">
+            <option v-for="n in [2, 3, 4, 5, 6, 8, 10, 12]" :key="n" :value="n">{{ n }} columns</option>
+          </select>
+        </label>
+        <label v-if="(store.current?.columns ?? 1) > 1" class="cols">
+          <span class="visually-hidden">Section width on wide screens</span>
+          <select :value="section.span ?? 1" aria-label="Section width on wide screens" title="On dashboards with more than one column" @change="(e) => setSpan(Number((e.target as HTMLSelectElement).value))">
+            <option v-for="n in 4" :key="n" :value="n">{{ n === 1 ? 'Spans 1' : `Spans ${n}` }}</option>
+          </select>
+        </label>
+        <div class="sec-tools">
+          <button class="icon-btn" type="button" :disabled="index === 0" aria-label="Move section up" @click="store.moveSection(section.id, -1)"><Icon name="up" :size="18" /></button>
+          <button class="icon-btn" type="button" :disabled="index === total - 1" aria-label="Move section down" @click="store.moveSection(section.id, 1)"><Icon name="down" :size="18" /></button>
+          <button class="icon-btn" type="button" aria-label="Delete section" @click="store.removeSection(section.id)"><Icon name="trash" :size="18" /></button>
+        </div>
+      </template>
+      <template v-else>
+        <h2 v-if="section.title"><Icon v-if="icon" :name="icon" :size="22" class="sec-ic" />{{ section.title }}</h2>
+        <span v-if="note" class="note">{{ note }}</span>
+        <EntityBadges v-if="section.badges?.length" :ids="section.badges" class="sec-badges" />
+      </template>
+    </div>
+    <p v-if="editing && section.visible" class="vis-note"><Icon name="eye" :size="14" /> {{ shown ? 'Shown when' : 'Hidden now. Shown when' }} {{ describeConditions(section.visible) }}</p>
+    <div
+      ref="grid"
+      class="grid"
+      :style="{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }"
+      @dragover="onDragOver"
+      @dragleave="dropAt = null"
+      @drop="onDrop2"
+    >
+      <template v-for="(c, i) in section.cards" :key="c.id">
+        <div v-if="editing && dropAt === i" class="drop-mark" aria-hidden="true"></div>
+        <DashCard
+          :card="c"
+          :compiled="compiled"
+          :cols="cols"
+          :editing="editing"
+          :area-name="areaName"
+          :dragging="dragId === c.id"
+          @settings="emit('editCard', c)"
+          @remove="store.removeCard(section.id, c.id)"
+          @resize="(dw, dh) => store.resizeCard(section.id, c.id, dw, dh)"
+          @dragstart="(e) => onDragStart(c, e)"
+          @dragend="(dragId = null), emit('drag', null)"
+        />
+      </template>
+      <div v-if="editing && dropAt === section.cards.length" class="drop-mark" aria-hidden="true"></div>
+      <button v-if="editing" class="add" type="button" @click="emit('editCard', null)">
+        <Icon name="plus" :size="22" />
+        <span>Add card</span>
+      </button>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.sec {
+  /* Re-read --ink here so a section palette override reaches inherited text. */
+  color: var(--ink);
+  margin-bottom: 40px;
+  grid-column: span min(var(--span, 1), var(--dash-cols, 1));
+  min-width: 0;
+}
+.hidden-now {
+  opacity: 0.55;
+}
+.vis-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 0 12px;
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sec-ic {
+  color: var(--accent);
+}
+.sec-badges {
+  margin-left: auto;
+  align-self: center;
+}
+.sec.tinted {
+  padding: 18px;
+  border-radius: var(--radius-l);
+  background: var(--section-bg);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 14px;
+  min-height: 36px;
+}
+.head h2 {
+  font-size: var(--t-xl);
+  font-stretch: 92%;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight, 650);
+  letter-spacing: var(--tracking, 0);
+  text-transform: var(--title-transform, none);
+}
+.note {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.editing .head {
+  align-items: center;
+}
+.title-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  font: inherit;
+  font-family: var(--font-display);
+  font-weight: var(--display-weight, 650);
+  font-size: var(--t-xl);
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  border-bottom: 1.5px dashed var(--line);
+  padding: 2px 0;
+}
+.title-input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+.cols select {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: var(--t-s);
+}
+.sec-tools {
+  display: flex;
+}
+.grid {
+  display: grid;
+  gap: var(--dash-gap, 12px);
+  grid-auto-rows: minmax(136px, auto);
+  grid-auto-flow: dense;
+}
+.editing .grid {
+  padding: 10px;
+  margin: -10px;
+  border-radius: var(--radius-l);
+  background-image: radial-gradient(color-mix(in oklab, var(--ink) 16%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+.drop-mark {
+  grid-column: span 1;
+  border-radius: var(--radius-m);
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+  min-height: 136px;
+}
+.add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-height: 136px;
+  border-radius: var(--radius-m);
+  border: 1.5px dashed color-mix(in oklab, var(--ink) 30%, transparent);
+  color: var(--ink-muted);
+  font-weight: 700;
+  font-size: var(--t-s);
+  transition: border-color 160ms, color 160ms, background-color 160ms;
+}
+.add:hover,
+.add:focus-visible {
+  border-color: var(--accent);
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+</style>

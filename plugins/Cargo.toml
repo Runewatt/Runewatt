@@ -1,0 +1,40 @@
+# Guest-side workspace: everything here builds for wasm32-wasip2.
+#   cargo build --target wasm32-wasip2 --release
+[workspace]
+resolver = "3"
+members = [
+    # SDK examples and security fixtures
+    "virtual-thermostat", "malicious-test", "attack-fixture", "gate-fixture", "hello", "sandbox-probe",
+    # Contract fixtures: the previous version (N-1) and the experimental async draft
+    "compat-v0-1", "async-hello", "async-lan",
+    # Integrations (cloud: network:http; LAN: runewatt:lan@0.1.0)
+    "alexa", "ecobee", "esphome", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "lutron",
+    "matter", "mqtt", "powerview", "rtsp-camera", "samsung-smartthings", "samsung-tv", "sonos", "unifi", "zwave-js",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[workspace.dependencies]
+runewatt-plugin-sdk = { path = "../sdk" }
+serde = { version = "1", features = ["derive"] }
+# Protocol crypto used by integrations (HomeKit SRP/pair-verify, Matter, Lutron, ...).
+sha2 = { version = "0.10", default-features = false }
+hmac = "0.12"
+sha1 = { version = "0.10", default-features = false }
+getrandom = "0.3"
+num-bigint = "0.4"
+hkdf = "0.12"
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+x25519-dalek = { version = "2", default-features = false, features = ["static_secrets", "zeroize"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "zeroize"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

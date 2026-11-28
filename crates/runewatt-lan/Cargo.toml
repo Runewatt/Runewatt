@@ -1,0 +1,26 @@
+[package]
+name = "runewatt-lan"
+description = "Host side of the runewatt:lan@0.1.0 extension: capability gate, LAN safety policy, TLS pinning, keystore and network backends"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+runewatt-pkg = { path = "../runewatt-pkg", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-pki-types = "1"
+webpki-roots = "1"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "x509-parser"] }
+rsa = "0.9"
+rand = "0.8"
+x509-parser = "0.18"
+ed25519-dalek = "2"
+mdns-sd = "0.18"
+if-addrs = "0.15"
+
+[lints]
+workspace = true

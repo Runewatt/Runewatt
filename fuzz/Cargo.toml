@@ -1,0 +1,114 @@
+[package]
+name = "runewatt-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Own workspace: the fuzz crate builds with nightly + sanitizer flags and must not join the
+# main workspace. Run with scripts/fuzz.sh.
+[workspace]
+members = ["."]
+
+[features]
+# Targets that drive the real HTTP/WebSocket API (runewatt-api + runewatt-core, no wasmtime).
+api = ["dep:runewatt-api", "dep:runewatt-core", "dep:tokio", "dep:tokio-tungstenite", "dep:tower", "dep:axum", "dep:futures-util", "dep:http-body-util"]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+runewatt-pkg = { path = "../crates/runewatt-pkg", default-features = false, features = ["sigstore"] }
+serde_json = "1"
+jsonschema = { version = "0.33", default-features = false }
+
+runewatt-api = { path = "../crates/runewatt-api", optional = true }
+runewatt-core = { path = "../crates/runewatt-core", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "sync"], optional = true }
+tokio-tungstenite = { version = "0.30", optional = true }
+tower = { version = "0.5", features = ["util"], optional = true }
+axum = { version = "0.8", optional = true }
+futures-util = { version = "0.3", optional = true }
+http-body-util = { version = "0.1", optional = true }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "rwp_package"
+path = "fuzz_targets/rwp_package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "manifest"
+path = "fuzz_targets/manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config_schema"
+path = "fuzz_targets/config_schema.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dashboard_theme"
+path = "fuzz_targets/dashboard_theme.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dashboard"
+path = "fuzz_targets/dashboard.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "index"
+path = "fuzz_targets/index.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sigstore_bundle"
+path = "fuzz_targets/sigstore_bundle.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image"
+path = "fuzz_targets/image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wasm_shape"
+path = "fuzz_targets/wasm_shape.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ws_frames"
+path = "fuzz_targets/ws_frames.rs"
+test = false
+doc = false
+bench = false
+required-features = ["api"]
+
+[[bin]]
+name = "mcp_jsonrpc"
+path = "fuzz_targets/mcp_jsonrpc.rs"
+test = false
+doc = false
+bench = false
+required-features = ["api"]

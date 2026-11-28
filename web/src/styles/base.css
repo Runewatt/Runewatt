@@ -1,0 +1,353 @@
+/* Runewatt base styles. Colour tokens are written by themes/apply.ts; these are fallbacks (Dusk). */
+:root {
+  --bg: #1c1f33;
+  --surface: #252944;
+  --surface-2: #2e3353;
+  --surface-3: #3a4066;
+  --ink: #eceaf6;
+  --ink-muted: #a3a5c2;
+  --line: #383d5e;
+  --accent: #8ea2ff;
+  --accent-ink: #12142a;
+  --on: #8ea2ff;
+  --warn: #f2b45a;
+  --danger: #ff7a8a;
+  --glow: #ffc874;
+  --focus: #afbdff;
+  --shadow: #07081a;
+  --state-light: #ffc874;
+  --state-heat: #ff9f6b;
+  --state-cool: #7cc4ff;
+  --state-open: #f2b45a;
+  --state-locked: #7fd8a8;
+  --state-alarm: #ff7a8a;
+  --state-motion: #c5a3ff;
+  --elev-1: 0 1px 2px color-mix(in oklab, var(--shadow) 10%, transparent), 0 2px 8px color-mix(in oklab, var(--shadow) 8%, transparent);
+  --elev-2: 0 2px 4px color-mix(in oklab, var(--shadow) 13%, transparent), 0 10px 28px color-mix(in oklab, var(--shadow) 16%, transparent);
+  --glow-k: 1;
+  --outline-w: 0px;
+  --radius-s: 8px;
+  --radius-m: 16px;
+  --radius-l: 26px;
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+
+  /* derived */
+  --ink-faint: color-mix(in oklab, var(--ink) 42%, transparent);
+  --accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
+  --on-soft: color-mix(in oklab, var(--on) 20%, transparent);
+  --danger-soft: color-mix(in oklab, var(--danger) 16%, transparent);
+  --warn-soft: color-mix(in oklab, var(--warn) 18%, transparent);
+  --outline: var(--outline-w) solid var(--line);
+
+  /* type scale: major third from 16px */
+  --t-xs: 0.8rem;
+  --t-s: 0.9rem;
+  --t-m: 1rem;
+  --t-l: 1.25rem;
+  --t-xl: 1.563rem;
+  --t-2xl: 1.953rem;
+  --t-3xl: 2.441rem;
+  --t-4xl: 3.052rem;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --nav-w: 92px;
+
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-m);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 650;
+  line-height: 1.15;
+  margin: 0;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* A link styled as a button looks like the button (.btn-primary and friends still set the color). */
+:where(a).btn {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- Buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: 44px;
+  padding: 0 1.1em;
+  border-radius: 999px;
+  font-weight: 700;
+  background: var(--surface-2);
+  border: var(--outline);
+  transition:
+    background-color 160ms,
+    transform 160ms var(--ease-spring),
+    box-shadow 160ms;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--surface-3);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.btn-primary:hover {
+  background: color-mix(in oklab, var(--accent) 88%, var(--ink));
+}
+.btn-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn-ghost:hover {
+  background: var(--surface-2);
+}
+.btn-small {
+  min-height: 34px;
+  padding: 0 0.85em;
+  font-size: var(--t-s);
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--ink-muted);
+  transition:
+    background-color 160ms,
+    color 160ms,
+    transform 160ms var(--ease-spring);
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* ---- Inputs ---- */
+.field {
+  display: grid;
+  gap: 6px;
+}
+.field > span {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-s);
+  transition: border-color 160ms;
+}
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+textarea.input {
+  padding: 12px 14px;
+  min-height: 140px;
+  resize: vertical;
+  font-size: var(--t-s);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* ---- Range slider ---- */
+.range {
+  --fill: var(--accent);
+  --pct: 50%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
+}
+.range::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(to right, var(--fill) var(--pct), var(--surface-3) var(--pct));
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--fill);
+  transition: transform 140ms var(--ease-spring);
+}
+.range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--fill);
+}
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.25);
+}
+.range:focus-visible {
+  outline: none;
+}
+.range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--accent);
+}
+
+/* ---- Pills ---- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.pill-on {
+  background: var(--on-soft);
+  color: var(--on);
+}
+.pill-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.pill-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.pill-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Theme switch cross-fade (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Numbers read best in the display face (tabular, no slashed zero). */
+.tile-state,
+.times,
+.mv,
+.when,
+.num {
+  font-family: var(--font-display);
+  font-stretch: 94%;
+  font-variant-numeric: tabular-nums;
+}

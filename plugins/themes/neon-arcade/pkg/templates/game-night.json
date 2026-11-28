@@ -1,0 +1,135 @@
+{
+  "format": 1,
+  "id": "game-night",
+  "title": "Game night",
+  "icon": "sparkles",
+  "theme": "pack:dev.runewatt.examples.theme_neon_arcade/neon-arcade",
+  "sections": [
+    {
+      "id": "vibe",
+      "title": "Set the vibe",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "party",
+          "type": "button-row",
+          "w": 4,
+          "title": "Lights",
+          "actions": [
+            {
+              "label": "Party pink",
+              "icon": "sparkles",
+              "service": "light.turn_on",
+              "target": {
+                "entity_id": [
+                  "light.living_room_ceiling",
+                  "light.living_room_lamp"
+                ]
+              },
+              "data": {
+                "rgb_color": [
+                  255,
+                  79,
+                  216
+                ],
+                "brightness_pct": 80
+              }
+            },
+            {
+              "label": "Arcade cyan",
+              "icon": "bulb",
+              "service": "light.turn_on",
+              "target": {
+                "entity_id": [
+                  "light.living_room_ceiling",
+                  "light.living_room_lamp"
+                ]
+              },
+              "data": {
+                "rgb_color": [
+                  34,
+                  228,
+                  255
+                ],
+                "brightness_pct": 70
+              }
+            },
+            {
+              "label": "All off",
+              "icon": "power",
+              "service": "light.turn_off",
+              "target": {
+                "entity_id": [
+                  "light.living_room_ceiling",
+                  "light.living_room_lamp",
+                  "light.hallway"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "temp",
+          "type": "value-text",
+          "w": 2,
+          "options": {
+            "template": "{{ state(sensor.living_room_temperature) | round(1) }}\u00b0 in here",
+            "size": "l"
+          }
+        }
+      ]
+    },
+    {
+      "id": "room",
+      "title": "Living room",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "speaker",
+          "type": "tile",
+          "w": 2,
+          "entity": "media_player.living_room_speaker"
+        },
+        {
+          "id": "ceiling",
+          "type": "slider",
+          "w": 2,
+          "title": "Ceiling",
+          "entity": "light.living_room_ceiling",
+          "options": {
+            "attribute": "brightness"
+          }
+        },
+        {
+          "id": "lamp",
+          "type": "toggle",
+          "entity": "light.living_room_lamp"
+        },
+        {
+          "id": "power",
+          "type": "gauge",
+          "entity": "sensor.home_power",
+          "options": {
+            "min": 0,
+            "max": 3000,
+            "unit": "W",
+            "bands": [
+              {
+                "from": 0,
+                "color": "#22e4ff"
+              },
+              {
+                "from": 1500,
+                "color": "#ffb347"
+              },
+              {
+                "from": 2500,
+                "color": "#ff5470"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

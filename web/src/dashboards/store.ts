@@ -1,0 +1,403 @@
+import { defineStore } from 'pinia'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { HassCommandError } from '@/ha/client'
+import { useHass } from '@/stores/hass'
+import { useToasts } from '@/stores/toasts'
+import { generateHome, newId, slugify, validateDashboard } from './model'
+import { validateDashboardTheme } from './theme'
+import type { AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, Section, TemplateEntry, ThemeEntry } from './types'
+
+const unsupported = (e: unknown) => e instanceof HassCommandError && e.code === 'unknown_command'
+const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+const MAX_UNDO = 60
+
+export const useDashboards = defineStore('dashboards', () => {
+  const hass = useHass()
+  const toasts = useToasts()
+
+  /** null = not asked yet; false = this server has no dashboard API (older Runewatt or Home Assistant). */
+  const supported = ref<boolean | null>(null)
+  const list = ref<DashboardSummary[]>([])
+  const stored = shallowRef<Dashboard | null>(null)
+  const themes = ref<ThemeEntry[]>([])
+  const templates = ref<TemplateEntry[]>([])
+  const loading = ref(false)
+  const assets = reactive(new Map<string, string>())
+  const pendingAssets = new Set<string>()
+
+  const editing = ref(false)
+  const draft = ref<Dashboard | null>(null)
+  const undoStack = ref<string[]>([])
+  const redoStack = ref<string[]>([])
+  const dirty = ref(false)
+  const saving = ref(false)
+
+  const generatedHome = computed<Dashboard>(() => {
+    const { groups, ungrouped } = hass.areaGroups
+    return generateHome({ areas: hass.areas, groups, ungrouped })
+  })
+
+  /** What's on screen: the draft while editing, else the stored dashboard (or generated home). */
+  const current = computed<Dashboard | null>(() => {
+    if (editing.value && draft.value) return draft.value
+    const s = stored.value
+    if (!s) return supported.value === false ? generatedHome.value : null
+    return s.generated ? generatedHome.value : s
+  })
+
+  const conn = () => {
+    const c = hass.conn
+    if (!c) throw new Error('Not connected')
+    return c
+  }
+  const send = <T>(msg: Record<string, unknown>) => conn().sendMessagePromise<T>(msg as { type: string })
+
+  async function refreshList() {
+    try {
+      list.value = await send<DashboardSummary[]>({ type: 'runewatt/dashboards/list' })
+      supported.value = true
+    } catch (e) {
+      if (unsupported(e)) {
+        supported.value = false
+        list.value = [{ dashboard_id: 'home', title: 'Home', icon: 'home', generated: true, theme: null, cards: 0 }]
+      } else toasts.push(msgOf(e), 'error')
+    }
+  }
+
+  async function refreshThemes() {
+    if (supported.value === false) return
+    try {
+      themes.value = await send<ThemeEntry[]>({ type: 'runewatt/dashboards/themes/list' })
+      templates.value = await send<TemplateEntry[]>({ type: 'runewatt/dashboards/templates/list' })
+    } catch (e) {
+      if (!unsupported(e)) toasts.push(msgOf(e), 'error')
+    }
+  }
+
+  async function open(id: string) {
+    if (editing.value && draft.value?.id !== id) cancelEdit()
+    loading.value = true
+    try {
+      if (supported.value === null) await refreshList()
+      if (supported.value === false) {
+        stored.value = { ...generatedHome.value }
+        return
+      }
+      stored.value = await send<Dashboard>({ type: 'runewatt/dashboards/get', dashboard_id: id })
+      void refreshThemes()
+    } catch (e) {
+      if (e instanceof HassCommandError && e.code === 'not_found') stored.value = null
+      else toasts.push(msgOf(e), 'error')
+      throw e
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // ------------------------------------------------------------ themes and assets
+
+  function themeFor(d: Dashboard | null): DashboardTheme | null {
+    if (!d?.theme) return null
+    return themes.value.find((t) => t.ref === d.theme)?.theme ?? null
+  }
+
+  /** `asset:<id>` → a blob URL Runewatt created from bytes the server re-encoded (or null while loading). */
+  function resolveAsset(ref: string): string | null {
+    const id = ref.startsWith('asset:') ? ref.slice(6) : ''
+    if (!/^[0-9a-f]{64}$/.test(id)) return null
+    const have = assets.get(id)
+    if (have) return have
+    if (!pendingAssets.has(id)) {
+      pendingAssets.add(id)
+      send<AssetPayload>({ type: 'runewatt/dashboards/asset', asset_id: id })
+        .then((p) => {
+          // Only the two types the server encodes; never trust a type from elsewhere.
+          const type = p.content_type === 'image/png' ? 'image/png' : 'image/jpeg'
+          const bin = atob(p.data)
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+          assets.set(id, URL.createObjectURL(new Blob([bytes], { type })))
+        })
+        .catch(() => {})
+        .finally(() => pendingAssets.delete(id))
+    }
+    return null
+  }
+
+  async function saveTheme(t: DashboardTheme): Promise<DashboardTheme | null> {
+    const r = validateDashboardTheme(t, null)
+    if (!r.ok) {
+      toasts.push(r.errors[0] ?? 'This theme is not valid.', 'error')
+      return null
+    }
+    try {
+      const saved = await send<DashboardTheme>({ type: 'runewatt/dashboards/themes/save', theme: r.value })
+      await refreshThemes()
+      toasts.push(`Saved theme “${saved.name}”`, 'success')
+      return saved
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
+    }
+  }
+
+  async function deleteTheme(id: string) {
+    try {
+      await send({ type: 'runewatt/dashboards/themes/delete', theme_id: id })
+      await refreshThemes()
+      return true
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return false
+    }
+  }
+
+  // ------------------------------------------------------------ editing
+
+  function beginEdit() {
+    const d = current.value
+    if (!d) return
+    const copy = clone(d)
+    delete copy.generated
+    draft.value = copy
+    undoStack.value = []
+    redoStack.value = []
+    dirty.value = false
+    editing.value = true
+  }
+
+  function cancelEdit() {
+    editing.value = false
+    draft.value = null
+    dirty.value = false
+  }
+
+  /** Apply a change to the draft, recording an undo step. */
+  function mutate(fn: (d: Dashboard) => void) {
+    if (!draft.value) return
+    undoStack.value.push(JSON.stringify(draft.value))
+    if (undoStack.value.length > MAX_UNDO) undoStack.value.shift()
+    redoStack.value = []
+    const next = clone(draft.value)
+    fn(next)
+    draft.value = next
+    dirty.value = true
+  }
+
+  function undo() {
+    const prev = undoStack.value.pop()
+    if (!prev || !draft.value) return
+    redoStack.value.push(JSON.stringify(draft.value))
+    draft.value = JSON.parse(prev) as Dashboard
+    dirty.value = true
+  }
+  function redo() {
+    const next = redoStack.value.pop()
+    if (!next || !draft.value) return
+    undoStack.value.push(JSON.stringify(draft.value))
+    draft.value = JSON.parse(next) as Dashboard
+    dirty.value = true
+  }
+
+  const allCardIds = (d: Dashboard) => d.sections.flatMap((s) => s.cards.map((c) => c.id))
+
+  function addSection(title = 'New section') {
+    mutate((d) => {
+      d.sections.push({ id: newId(slugify(title), d.sections.map((s) => s.id)), title, columns: 6, cards: [] })
+    })
+  }
+  function updateSection(id: string, patch: Partial<Section>) {
+    mutate((d) => {
+      const s = d.sections.find((x) => x.id === id)
+      if (s) Object.assign(s, patch)
+    })
+  }
+  function moveSection(id: string, delta: number) {
+    mutate((d) => {
+      const i = d.sections.findIndex((s) => s.id === id)
+      const j = i + delta
+      if (i < 0 || j < 0 || j >= d.sections.length) return
+      const [s] = d.sections.splice(i, 1)
+      d.sections.splice(j, 0, s!)
+    })
+  }
+  function removeSection(id: string) {
+    mutate((d) => {
+      d.sections = d.sections.filter((s) => s.id !== id)
+    })
+  }
+  function upsertCard(sectionId: string, card: Card) {
+    mutate((d) => {
+      const s = d.sections.find((x) => x.id === sectionId)
+      if (!s) return
+      const i = s.cards.findIndex((c) => c.id === card.id)
+      if (i >= 0) s.cards[i] = card
+      else s.cards.push({ ...card, id: card.id || newId('card', allCardIds(d)) })
+    })
+  }
+  function removeCard(sectionId: string, cardId: string) {
+    mutate((d) => {
+      const s = d.sections.find((x) => x.id === sectionId)
+      if (s) s.cards = s.cards.filter((c) => c.id !== cardId)
+    })
+  }
+  /** Move a card within or across sections (to index `to`, or the end). */
+  function moveCard(fromSection: string, cardId: string, toSection: string, to?: number) {
+    mutate((d) => {
+      const a = d.sections.find((s) => s.id === fromSection)
+      const b = d.sections.find((s) => s.id === toSection)
+      if (!a || !b) return
+      const i = a.cards.findIndex((c) => c.id === cardId)
+      if (i < 0) return
+      const [c] = a.cards.splice(i, 1)
+      const at = to === undefined ? b.cards.length : Math.max(0, Math.min(b.cards.length, a === b && to > i ? to - 1 : to))
+      b.cards.splice(at, 0, c!)
+    })
+  }
+  function resizeCard(sectionId: string, cardId: string, dw: number, dh: number) {
+    mutate((d) => {
+      const c = d.sections.find((s) => s.id === sectionId)?.cards.find((x) => x.id === cardId)
+      if (!c) return
+      c.w = Math.max(1, Math.min(12, (c.w ?? 1) + dw))
+      c.h = Math.max(1, Math.min(6, (c.h ?? 1) + dh))
+    })
+  }
+  function setTheme(ref: string | null) {
+    mutate((d) => {
+      if (ref) d.theme = ref
+      else delete d.theme
+    })
+  }
+
+  async function saveDraft(): Promise<boolean> {
+    if (!draft.value) return false
+    const r = validateDashboard(draft.value)
+    if (!r.ok) {
+      toasts.push(r.errors[0] ?? 'This dashboard is not valid.', 'error')
+      return false
+    }
+    saving.value = true
+    try {
+      const saved = await send<Dashboard>({ type: 'runewatt/dashboards/save', dashboard: draft.value })
+      stored.value = saved
+      cancelEdit()
+      await refreshList()
+      toasts.push(`Saved “${saved.title}”`, 'success')
+      return true
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return false
+    } finally {
+      saving.value = false
+    }
+  }
+
+  // ------------------------------------------------------------ dashboard CRUD
+
+  async function create(title: string): Promise<Dashboard | null> {
+    const taken = new Set(list.value.map((d) => d.dashboard_id))
+    let id = slugify(title)
+    for (let n = 2; taken.has(id) || id === 'home'; n++) id = `${slugify(title)}-${n}`
+    const d: Dashboard = { format: 1, id, title, icon: 'dashboard', sections: [{ id: 'main', title: '', columns: 6, cards: [] }] }
+    return saveNew(d)
+  }
+
+  async function saveNew(d: Dashboard): Promise<Dashboard | null> {
+    try {
+      const saved = await send<Dashboard>({ type: 'runewatt/dashboards/save', dashboard: d })
+      await refreshList()
+      return saved
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
+    }
+  }
+
+  async function duplicate(id: string, title?: string) {
+    try {
+      const d = await send<Dashboard>({ type: 'runewatt/dashboards/duplicate', dashboard_id: id, ...(title ? { title } : {}) })
+      await refreshList()
+      return d
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
+    }
+  }
+
+  async function remove(id: string) {
+    try {
+      await send({ type: 'runewatt/dashboards/delete', dashboard_id: id })
+      await refreshList()
+      return true
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return false
+    }
+  }
+
+  async function adopt(t: TemplateEntry, title?: string) {
+    try {
+      const d = await send<Dashboard>({ type: 'runewatt/dashboards/templates/adopt', pack_id: t.pack_id, template_id: t.template_id, ...(title ? { title } : {}) })
+      await refreshList()
+      return d
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
+    }
+  }
+
+  async function exportDoc(id: string): Promise<DashboardExport | null> {
+    try {
+      return await send<DashboardExport>({ type: 'runewatt/dashboards/export', dashboard_id: id })
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
+    }
+  }
+
+  async function importDoc(text: string): Promise<Dashboard | null> {
+    let doc: unknown
+    try {
+      doc = JSON.parse(text)
+    } catch {
+      toasts.push('That file isn’t valid JSON.', 'error')
+      return null
+    }
+    try {
+      const d = await send<Dashboard>({ type: 'runewatt/dashboards/import', document: doc })
+      await refreshList()
+      await refreshThemes()
+      toasts.push(`Imported “${d.title}”`, 'success')
+      return d
+    } catch (e) {
+      toasts.push(msgOf(e), 'error')
+      return null
+    }
+  }
+
+  // Reset when the connection changes (demo ↔ live).
+  watch(
+    () => hass.conn,
+    () => {
+      supported.value = null
+      stored.value = null
+      list.value = []
+      themes.value = []
+      templates.value = []
+      cancelEdit()
+      for (const url of assets.values()) URL.revokeObjectURL(url)
+      assets.clear()
+    },
+  )
+
+  return {
+    supported, list, stored, current, themes, templates, loading, editing, draft, dirty, saving, generatedHome,
+    canUndo: computed(() => undoStack.value.length > 0),
+    canRedo: computed(() => redoStack.value.length > 0),
+    refreshList, refreshThemes, open, themeFor, resolveAsset, saveTheme, deleteTheme,
+    beginEdit, cancelEdit, mutate, undo, redo, addSection, updateSection, moveSection, removeSection,
+    upsertCard, removeCard, moveCard, resizeCard, setTheme, saveDraft,
+    create, saveNew, duplicate, remove, adopt, exportDoc, importDoc,
+  }
+})

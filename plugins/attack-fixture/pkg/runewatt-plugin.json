@@ -1,0 +1,19 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.attack_fixture",
+  "name": "Attack Fixture",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Ports the v0.1 security review's proof-of-concept attacks (code harvesting, house-wide stalls, re-entrancy, event spoofing, host memory exhaustion). Test fixture only.",
+  "authors": ["Signify / Philips Hue (official)"],
+  "license": "MIT-0",
+  "repository": "https://github.com/home-assistant/core",
+  "keywords": ["test", "security"],
+  "entry": "plugin.wasm",
+  "domains": ["attack_fixture"],
+  "entity_domains": ["light", "sensor", "lock"],
+  "capabilities": [
+    { "capability": "services:call:light", "reason": "Used to try re-entrant calls into its own light." }
+  ],
+  "limits": { "memory_mb": 32, "storage_kb": 16384 }
+}

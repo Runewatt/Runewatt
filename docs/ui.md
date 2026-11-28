@@ -1,0 +1,354 @@
+# Runewatt web UI
+
+Vue 3 (`<script setup>`, Composition API) + TypeScript (strict) + Vite + Pinia + vue-router.
+No UI kit: every component is hand-built on CSS custom properties so themes can restyle all of it.
+
+```
+web/
+  src/
+    ha/            protocol layer (framework-free, unit-tested)
+      types.ts       HA WebSocket message + entity types
+      client.ts      HassConnection: auth, commands, subscriptions, reconnect, ping
+      entities.ts    subscribe_entities compressed-diff apply/diff
+      mock.ts        in-browser demo server (speaks the same protocol over a fake socket)
+      mockData.ts    the "Maple House" demo home
+    plugins/       plugin-management API types + mock registry (proposed runewatt/ API)
+    themes/        schema.ts (validation, contrast audit), builtin.ts (5 light + 5 dark), apply.ts (themeVars), appVars.ts (pins the app theme on security UI)
+    dashboards/    model, theme validator/compiler, store, demo mock, cards/, editor sheets (see dashboards.md)
+    tokens/        model.ts (scopes, risk, presets), mockTokens.ts
+    automations/   types.ts (API shapes), model.ts (block kinds, sentences, paths, diff), mock.ts (demo server)
+    dev/           openapi.ts (explorer helpers, MCP tools), sampleOpenapi.ts
+    stores/        hass (connection/entities/optimistic), theme, plugins, automations, toasts, ui
+    components/    shell, cards/, plugins/, automations/ (BlockCard, SectionEditor, TraceView, ReviewSheet, ModeSwitcher), Sheet, CommandPalette, Sparkline, Icon
+    views/         Login, Dashboard, ThemeEditor, Entities, Automations, AutomationEditor, Plugins, settings/ (Appearance, Tokens, Developer, Connection)
+  scripts/         screenshots.py, smoke.py (Playwright, run against `vite preview`)
+  screenshots/     local captures of each screen / theme (not committed; README images: docs/images/)
+```
+
+## Commands
+
+```sh
+cd web
+npm install
+npm run dev        # dev server; proxies /api and /api/websocket to $RUNEWATT_BACKEND (default http://127.0.0.1:8123)
+npm run build      # vue-tsc type check + production build to web/dist
+npm test           # vitest unit tests
+npm run preview    # serve dist on :4173
+python3 scripts/smoke.py        # end-to-end interaction checks against preview (demo mode)
+python3 scripts/screenshots.py  # regenerate screenshots/
+python3 scripts/screenshots_v03.py  # v0.3 screens: themes, tokens, API and MCP
+```
+
+Append `?demo` to any URL to jump straight into the demo house.
+
+## Connection layer
+
+`HassConnection` implements the Home Assistant WebSocket API exactly, so the UI works against
+Runewatt **and** against a stock Home Assistant server:
+
+- `auth_required` → `auth {access_token}` → `auth_ok` / `auth_invalid`
+- id-tagged commands resolved by `result` (`success`/`error {code,message}`)
+- `supported_features {coalesce_messages:1}` sent after auth; array-batched messages are handled
+- subscriptions (`subscribe_entities`, `subscribe_events`, any `subscribeMessage`) survive reconnects:
+  they are re-issued with new ids after re-auth; `unsubscribe_events {subscription}` to stop
+- keepalive `ping`/`pong` every 30 s; a missed pong (10 s) force-closes and triggers reconnect
+- exponential backoff with jitter (1 s → 30 s cap); in-flight commands reject with `connection_lost`
+- `subscribe_entities` compressed format: `a` (add, keys `s/a/c/lc/lu`), `c` (diff with `+`/`-`), `r` (remove).
+  Home Assistant always sends `lc` and omits `lu` when equal; the parser accepts either key
+  missing (fixed during integration: the first version assumed the opposite and failed against a
+  real server).
+- Rooms: an entity's area is its own `ai` from `list_for_display`, else its device's area from
+  `config/device_registry/list` (same rule as HA's frontend).
+  `applyEntitiesMessage` is immutable (new map; untouched entities keep identity) for cheap reactivity.
+
+Commands the UI uses: `get_config`, `get_services`, `subscribe_entities`, `call_service`,
+`config/area_registry/list`, `config/entity_registry/list_for_display` (optional — falls back to
+grouping by domain), `history/history_during_period` (minimal_response), plus the `runewatt/plugins/*`
+namespace below.
+
+**Optimistic UI.** `hass.callService(..., {optimistic})` overlays the expected state immediately.
+The overlay is dropped when the entity's `last_updated` changes (server confirmed), after 5 s, or on
+error (with an error toast) — so a failed toggle visibly snaps back.
+
+**Demo mode** swaps the socket factory for `MockSocket`. The mock runs a small state machine:
+lights (brightness, colour temp, hue/sat), switches, climate that converges on its target, covers
+that animate, a lock with transitional states, a media player with a playlist, drifting sensors with
+24 h of seeded history, motion events, scenes that change several devices, and the plugin API.
+
+## Design
+
+The memorable idea is **state as light**: a light that is on paints its own colour (from
+`rgb_color`, scaled by brightness and the theme's `effects.glow`) onto its tile and casts a soft
+shadow; everything that is off is matte. The dashboard opens with the house summarised in one
+sentence ("4 lights are on in 3 rooms. It's 20.6° inside and 7.8° out. The front door is locked.")
+where each phrase is tappable — the lights phrase turns them all off, the others open details.
+
+Type: Bricolage Grotesque (variable width/weight; condensed for readings and headlines) and
+Atkinson Hyperlegible for body text. Numbers render in the display face (`.num`, `.tile-state`).
+
+Cards by domain: light (toggle + brightness slider, glow), switch (toggle knob), sensor (reading +
+24 h sparkline), binary_sensor (state + "since"), climate (draggable 270° dial, stepper, mode radio
+group), cover (animated slats + open/stop/close), media player (generated art, live progress,
+transport, volume), lock (tap to lock, **tap twice within 3 s to unlock**), generic fallback.
+
+Accessibility: every control is a real button/input/slider with an accessible name; the dial knob is
+`role=slider` with arrow/Page/Home/End keys; sheets trap focus, close on Escape and restore focus;
+palette is a combobox/listbox with `aria-activedescendant`; toasts are `aria-live`; visible focus
+rings everywhere; `prefers-reduced-motion` disables animation; built-in themes pass WCAG AA text
+contrast (validated in tests). Keyboard: `Ctrl/⌘+K` command palette, `/` search on Entities,
+arrows + Enter in lists.
+
+Navigation: wider than 760 px, the side rail (`NavRail.vue`). On phones, a top app bar
+(`PhoneNav.vue`) holds the menu button, the Runewatt mark (it becomes the page's name once the
+page scrolls), the page's own actions and search. The menu is a left drawer with every
+dashboard, New dashboard, Entities, Automations, Plugins, every Settings page and the connection
+status. It traps focus and closes on Escape, a tap outside, a swipe left or navigation. A page puts
+actions in the bar with `<Teleport to="#appbar-actions" defer :disabled="!phone">` (`usePhone()`);
+the dashboard does this with Edit and its ⋯ menu, so its tab strip is hidden on phones. Keyboard
+hints are hidden on touch screens (`@media (hover: none)`).
+
+## Theming spec (app theme, v0.3)
+
+There are two theme layers. The **app theme** described here dresses the owner's admin UI. **Dashboard
+themes** dress individual dashboards: they're more detailed and can be shared as theme packs. Both
+compile theme data into plain CSS custom-property values. No CSS text, selectors or URLs from a theme
+ever reach the page. The app theme uses `themeVars()` in `src/themes/apply.ts`, and dashboard themes
+use `compileTheme()` in `src/dashboards/theme.ts`.
+
+### Dashboard themes
+
+The full format, validator and threat model are in [dashboards.md](dashboards.md). These are the
+rules that touch the rest of the UI:
+
+- **Scope.** A dashboard theme's variables are bound inline on the dashboard's scope element
+  (`DashboardCanvas.vue`), and nowhere else. The shell, navigation and every view other than the
+  dashboard keep the app theme. The scope re-declares derived variables (`--ink-faint`,
+  `--accent-soft`, `--elev-*`, type sizes) so they follow the dashboard theme instead of the
+  `:root` values.
+- **Security-critical UI always uses the app theme.** `Sheet.vue` teleports to `<body>` and pins the
+  app theme with `useAppThemeVars()` (`data-app-theme`). That covers action confirmation, plugin and
+  theme-pack consent, token creation and settings sheets. `LoginView` does the same, and so does an
+  armed `LockTile`. Whatever a dashboard theme sets, the prompts that guard your home look the way
+  you know them. `src/dashboards/security.test.ts` proves it.
+- **Follow the app theme** is the default for every dashboard. With no `theme` set, the canvas adds
+  no variables. Generated Home starts this way.
+- **Cards are built on the same tokens as app tiles,** so an app tile and a dashboard card look the
+  same under the same palette. Per-card-type styles (`cards.<type>`) and the override cascade
+  (dashboard, then section, then card) only change values, never structure.
+
+### Modes
+
+`light` | `dark` | `system`. The owner picks one **light theme** and one **dark theme**. `system`
+follows `prefers-color-scheme` live and switches between the two. Choosing a theme outside the
+scheme currently showing switches to that scheme, so every click has a visible effect. Settings saved
+by v0.1/v0.2 (`"auto"` or a theme id) are migrated on load (`migrate()` in `stores/theme.ts`).
+
+### Theme JSON
+
+A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme`).
+
+```jsonc
+{
+  "id": "midnight-garden",          // required, /^[a-z0-9][a-z0-9-]{1,40}$/, must not clash with built-ins
+  "name": "Midnight garden",        // required, 1–48 chars
+  "scheme": "dark",                 // required, "light" | "dark": which slot it can fill
+  "description": "…",               // optional, ≤120 chars, shown in the picker
+  "tokens": {
+    // ---- core (required) ----
+    "bg": "#141B2D",                // page background
+    "surface": "#1C2540",           // resting card surface
+    "surface-2": "#24304F",         // raised / hover / inputs
+    "surface-3": "#2F3D63",         // pressed / tracks / selected
+    "ink": "#EEF1FA",               // primary text (≥4.5:1 on bg and surface, enforced)
+    "ink-muted": "#A9B3CC",         // secondary text (warning below 3:1 on surface)
+    "line": "#2C3758",              // hairlines, outlines
+    "accent": "#7FE0C2",            // links, primary buttons
+    "accent-ink": "#0E2A22",        // text on accent (warning below 4.5:1)
+    "on": "#7FE0C2",                // "active" colour for switches, toggles, badges
+    "warn": "#F4C36A",
+    "danger": "#FF8A9A",
+    "glow": "#FFD48A",              // legacy bulb colour; also the default for state-light
+    // ---- optional (v0.3); derived from core tokens when omitted ----
+    "focus": "#AFBDFF",             // keyboard focus ring            (default: accent)
+    "shadow": "#07081A",            // elevation shadow tint          (default: black in dark, ink in light)
+    "state-light": "#FFC874",       // a light that is on             (default: glow)
+    "state-heat": "#FF9F6B",        // heating, warm temperatures     (default: warn)
+    "state-cool": "#7CC4FF",        // cooling, cold, humidity        (default: accent)
+    "state-open": "#F2B45A",        // open / unlocked                (default: warn)
+    "state-locked": "#7FD8A8",      // locked / closed / secured      (default: on)
+    "state-alarm": "#FF7A8A",       // alarms, smoke, leaks           (default: danger)
+    "state-motion": "#C5A3FF"       // motion and occupancy           (default: on)
+  },
+  "radius":  { "s": 10, "m": 18, "l": 28 },                       // optional, px 0–48
+  "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif
+  "effects": { "glow": 1.1, "outline": false, "elevation": 1 }    // glow 0–2; outline = strong borders; elevation 0 flat, 1 soft, 2 lifted
+}
+```
+
+Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
+`--font-body`, `--glow-k`, `--outline-w`, `--elev-1`, `--elev-2` (shadow stacks tinted by `--shadow`)
+and `--elev-k`. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
+`--danger-soft`, `--warn-soft`.
+
+Where the state tokens are used: climate dial and sensor graphs (`state-heat`, `state-cool`), lock
+arming (`state-open`), motion tiles (`state-motion`), light glow (`state-light`), token risk dots and
+API method badges (`state-cool` GET, `state-locked` POST, `state-open` PUT/PATCH, `state-alarm`
+DELETE, `state-motion` subscriptions).
+
+Rules:
+- Colours may be hex, `rgb()/rgba()`, `hsl()/hsla()` or `oklch()`. Anything else (including `url(`,
+  `;`, `{}`) is rejected, for optional tokens too, so a theme cannot inject CSS.
+- Contrast is checked for hex/rgb values; other forms get a warning that the check was skipped.
+- Unknown token keys are ignored with a warning. Stored custom themes are re-validated on load.
+- The accent override replaces `accent` (and `on`/`focus` when the theme sets them equal to it) and
+  picks a readable `accent-ink`.
+- `auditTheme()` runs the full WCAG AA audit: 4.5:1 for text (ink and ink-muted on bg, surface and
+  surface-2; accent-ink on accent), 3:1 for controls and state colours on surface. **Every built-in
+  theme passes every row** (`themes.test.ts`).
+
+### Built-in themes
+
+| Light | Character | Dark | Character |
+|---|---|---|---|
+| **Porcelain** (default) | Cool white and cobalt | **Dusk** (default) | Indigo evening |
+| **Risograph** | Pink paper, blue ink, printed outlines | **Sodium** | Streetlight amber monochrome |
+| **Meadow** | Sage paper, forest green, serif headings | **Terrarium** | Deep green glass, peach and lime |
+| **Lido** | Pool tiles and tomato red, rounder corners | **Nocturne** | True black for OLED, brass, serif headings |
+| **Signal** | Maximum contrast, outlined | **Arcade** | Purple night, pink and cyan neon |
+
+Theme changes cross-fade via the View Transitions API (skipped under `prefers-reduced-motion`).
+
+## Settings layout and search
+
+Settings has a side list of pages and a **Find a setting** box (press `/` to focus it). Typing
+shows every searchable page at once and hides each section that doesn't contain all the typed
+words (case and accents ignored); a page whose name matches keeps all of its sections. Click a
+page name to open it; Esc clears the search; "No setting matches" shows when nothing does.
+Pages found only by name (Access tokens, API and MCP) are listed without their contents.
+
+The server pages (Home, Local network, Plugins, Plugin limits, Server) are built from
+`runewatt/settings/get` by `ServerSettingsView`: one card per section, one field per setting with
+its help text, unit, default, a Reset button when saved, and when the change applies. Fields
+save on change (blur or Enter) and show the server's error under the field if it refuses. They
+appear only for admins. In demo mode the same settings come from
+`web/src/settings/demo-settings.json`, which a test in `crates/runewatt-server/src/settings.rs`
+keeps in step with the server.
+
+## Access tokens page (`/settings/tokens`)
+
+Implements docs/contracts/v0.3-api.md section 1 against these WebSocket commands:
+
+| Command | Sent | Expected result |
+|---|---|---|
+| `runewatt/tokens/scopes` | `{}` | `ScopeInfo[]` (falls back to the built-in catalog in `tokens/model.ts` if absent) |
+| `runewatt/tokens/list` | `{}` | `TokenRecord[]` |
+| `runewatt/tokens/create` | `{name, scopes[], expires_in_days: number \| "never", kind}` | `{token, record}` |
+| `runewatt/tokens/revoke` | `{token_id}` | `{}` |
+
+**Contract deviation:** revoke sends `token_id`, not `id`. On the Home Assistant WebSocket protocol
+`id` is already the message id on every command, so a parameter named `id` can't be told apart from
+it. The server must read `token_id`.
+
+`unknown_command` or `not_found` from `runewatt/tokens/list` marks the server as unsupported and the
+page explains how to make a Home Assistant long-lived token instead. Risk per scope is computed
+client-side (`scopeRisk()`) with the contract's rules on top of the catalog: `services:call:` on
+`lock`, `alarm_control_panel`, `cover`, `valve`, `siren`, `camera` or `*` is high; `states:read:*` is
+review, narrower reads are low; `events:subscribe:*` is high; unknown scopes are high. Creating a
+high-risk token requires an explicit acknowledgement. Presets: Read-only dashboard, Lights &
+switches control, MCP agent (read + call lights), Full admin, plus Custom. Deep links:
+`/settings/tokens?new=1`, `?preset=mcp`.
+
+**Activity** on each token opens its recent activity (`runewatt/activity/list {token_id, limit: 50}`,
+docs/api.md "Activity log"): "Called light.turn_on for Porch", "Porch: off → on", with the transport
+(MCP, app or WebSocket, REST API) and how long ago. Changes that followed from the token's request
+(a plugin handling its call) are indented and marked "as a result". A server without the command
+shows "This server doesn't keep an activity log". Demo mode has sample activity for the MCP token.
+
+## API and MCP page (`/settings/developer`)
+
+- **REST API**: renders `GET /api/openapi.json`, fetched with `Authorization: Bearer <session token>`.
+  Operations are grouped by their first tag ("area"), searchable over method, path, summary,
+  operationId and `x-runewatt-scope`; details show parameters, request body and response schemas
+  (local `#/components/schemas` refs only; remote refs are never followed).
+- **WebSocket**: renders `x-runewatt-websocket` (`{name, summary, scope, params, result, subscription}`).
+- **MCP**: endpoint `<server>/api/mcp`, the five tools (`read_api` and `run_api` split reads from changes), a generic MCP client JSON
+  config and curl JSON-RPC examples, and a button that opens the token builder on the MCP preset.
+- In demo mode, or after a fetch failure (on request), the page shows `src/dev/sampleOpenapi.ts` and
+  says so.
+
+## Automations pages (`/automations`, `/automations/:id`)
+
+The list, review queue, editor and the panels are described in
+[automations.md](automations.md#the-web-app). They use `runewatt/automations/*` over the WebSocket
+(`automation_id` for the id, because `id` is the message id) through `useAutomations`
+(`web/src/stores/automations.ts`). A server without that API shows a notice instead.
+`/automations/new` starts a blank automation; its id is made from the name and fixed once saved.
+Entity fields suggest ids from a `<datalist>` of the entities the token can see. Leaving with
+unsaved changes asks first.
+
+## Plugin-management API (implemented by runewatt-server)
+
+Served on the same WebSocket under a `runewatt/` prefix (HA clients never send these). The UI detects
+an unsupported server via `unknown_command` and shows an explanation instead of the plugin screens.
+
+| Command | Params | Result |
+|---|---|---|
+| `runewatt/plugins/list` | – | `InstalledPlugin[]` |
+| `runewatt/plugins/search` | `query?` | `RegistryPlugin[]` (from configured indexes) |
+| `runewatt/plugins/inspect` | `ref` | `RegistryPlugin` (manifest, requested capabilities, provenance) |
+| `runewatt/plugins/install` | `ref`, `grants: string[]` | `InstalledPlugin`; error `capabilities_required` if a non-optional capability is missing |
+| `runewatt/plugins/uninstall` | `plugin_id` | `null` |
+| `runewatt/plugins/set_enabled` | `plugin_id`, `enabled` | `InstalledPlugin` |
+| `runewatt/plugins/set_grants` | `plugin_id`, `grants` | `InstalledPlugin` |
+| `runewatt/plugins/subscribe` | – | events `{plugin_id, status, resources:{cpu_pct, mem_bytes, mem_limit_bytes, restarts}}` every ~2 s |
+
+Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply:
+- `capabilities[]: {id, capability?, scope?: string[], justification, optional?}`.
+  `capability` is the **exact grant string** from the manifest grammar (runewatt-pkg), e.g.
+  `entities:read:light.*`, `services:call:light.turn_on`, `network:http`; it is what goes into
+  `grants` (`grantKey()` in `types.ts` is the single place this is decided). `id` is the
+  capability *kind* used for copy and risk (`entities:read`, `services:call`,
+  `events:subscribe`, `events:fire`, `network:http`; future kinds `net:lan`, `net:mdns`,
+  `serial`, `secrets:read` are already described). `scope` is the kind's argument (glob, domain
+  or host allowlist). Unknown ids render as high-risk with the raw id, so new capabilities
+  degrade safely. Runewatt marks every capability `optional: true`: a denied call returns an error
+  value and plugins degrade, so users may decline any of them.
+- `provenance: {verified, signer?, source_repo?, commit?, log_index?, digest}`. v0.1 packages are
+  ed25519-signed by a trusted key (`signer` = key name, badge reads "Signed"); once Sigstore
+  verification lands, `commit` + `log_index` are filled and the badge reads "Verified build".
+- `status: running | starting | stopped | crashed | disabled`, `last_error?` (shown verbatim — write it as
+  an instruction, e.g. "Plug in the coordinator stick, then restart the plugin.").
+
+## Plugins page in v0.2 (trust, consent, settings)
+
+- **Trust tiers, not author claims.** `ProvenanceBlock` shows the server's `TrustTier`:
+  - *Verified build from github.com/owner/repo*: Sigstore build provenance pinned by a signed
+    catalog, with the workflow, the commit and the transparency-log entry.
+  - *Signed by \<key name\>*: an ed25519 key in your trust store.
+  - *Community*: listed in a trusted catalog only.
+  - *Unverified*: sideloaded.
+
+  The manifest's `authors` / `repository` only ever appear as "Claims to be from … (not
+  verified)". `trustTier()` maps v0.1 servers' `verified: true` to *Signed*, never to
+  *Verified build*.
+- **Risk comes from the server** (`capability.risk`, from `runewatt_pkg::Capability::risk`). The
+  client's table is only a fallback. `events:subscribe:state_changed` and `call_service` are
+  high risk.
+- **"What it adds to your home"** lists the declared entity types (sensitive ones in red), the
+  plugin's namespace, internet hosts (with a warning for plain http) and limits. Installing
+  needs an explicit acknowledgement for sensitive entity types, high-risk grants, untrusted
+  packages, plain http and upgrade diffs.
+- **Upgrades:** "Review and install" calls `runewatt/plugins/plan` first. If the new version
+  widens what was approved, the sheet shows the diff and installs with `accept_changes: true`
+  only after the user ticks "I reviewed what this update adds". Network-catalog results are
+  catalog claims (`listing_only`), so the sheet inspects the real package before showing it.
+- **Settings:** for plugins with a `config_schema`, the Permissions button becomes Settings and
+  the sheet adds a form generated from the schema. It handles string, number and integer (with
+  bounds), boolean and enum properties, validates client-side, and saves through
+  `runewatt/plugins/set_config`. The server re-validates against the schema and restarts the
+  plugin.
+- **Stale catalog banner:** shown when `runewatt/plugins/catalog_status` reports `stale` (the
+  fetched catalog didn't verify, so the last good copy is in use, or there is none), with a
+  Retry button (`refresh_catalog`).
+- Demo mode's catalog uses the same tiers, so `?demo` screenshots no longer overstate what
+  ships.

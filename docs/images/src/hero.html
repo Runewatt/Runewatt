@@ -1,0 +1,206 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Runewatt hero</title>
+<!--
+  The README banner and the social preview. build.py loads this with
+  ?kind=hero|social&lang=en|fr&theme=light|dark and captures it; ui/ holds its captures of the real UI.
+-->
+<style>
+  @font-face {
+    font-family: 'Bricolage';
+    font-style: normal;
+    font-weight: 200 800;
+    font-stretch: 75% 100%;
+    src: url(../../../web/node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2) format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: 'Bricolage';
+    font-style: normal;
+    font-weight: 200 800;
+    font-stretch: 75% 100%;
+    src: url(../../../web/node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-ext-standard-normal.woff2) format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: 'Atkinson';
+    font-weight: 400;
+    src: url(../../../web/node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2');
+  }
+  @font-face {
+    font-family: 'Atkinson';
+    font-weight: 700;
+    src: url(../../../web/node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2');
+  }
+
+  /* The app's own default themes: Dusk (dark) and Porcelain (light). */
+  :root[data-theme=dark] {
+    --bg: #1C1F33; --bg-deep: #14162a; --surface: #252944; --line: #383D5E;
+    --ink: #ECEAF6; --muted: #B0B2CD; --accent: #8EA2FF; --warm: #FFC874;
+    --glow-warm: rgba(255, 200, 116, .20); --glow-cool: rgba(142, 162, 255, .22);
+    --cell: rgba(142, 162, 255, .10); --shadow: rgba(4, 5, 16, .55);
+  }
+  :root[data-theme=light] {
+    --bg: #E9ECF2; --bg-deep: #dde2ec; --surface: #FFFFFF; --line: #D2D8E4;
+    --ink: #162036; --muted: #4E5873; --accent: #2747D6; --warm: #F2A33A;
+    --glow-warm: rgba(255, 186, 92, .30); --glow-cool: rgba(39, 71, 214, .14);
+    --cell: rgba(39, 71, 214, .09); --shadow: rgba(22, 32, 54, .22);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background:
+      radial-gradient(60% 80% at 78% 62%, var(--glow-warm), transparent 70%),
+      radial-gradient(50% 70% at 8% 10%, var(--glow-cool), transparent 70%),
+      linear-gradient(160deg, var(--bg) 0%, var(--bg-deep) 100%);
+    color: var(--ink);
+    font-family: 'Atkinson', system-ui, sans-serif;
+    position: relative;
+  }
+
+  /* Sandbox cells: a faint hex lattice, every integration in a cell of its own. */
+  .cells {
+    position: absolute; inset: 0;
+    -webkit-mask-image: radial-gradient(70% 90% at 62% 50%, #000 0%, transparent 75%);
+    mask-image: radial-gradient(70% 90% at 62% 50%, #000 0%, transparent 75%);
+  }
+  .cells svg { width: 100%; height: 100%; }
+  .cells path { fill: none; stroke: var(--cell); stroke-width: 1.2; }
+
+  .copy { position: absolute; z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand svg { width: 52px; height: 52px; flex: none; filter: drop-shadow(0 6px 18px var(--shadow)); }
+  .wordmark {
+    font-family: 'Bricolage', sans-serif; font-weight: 800; font-stretch: 88%;
+    font-size: 46px; letter-spacing: -0.02em; line-height: 1;
+  }
+  h1 {
+    font-family: 'Bricolage', sans-serif; font-weight: 750; font-stretch: 90%;
+    letter-spacing: -0.025em; line-height: .98; margin-top: 26px;
+  }
+  h1 em { font-style: normal; color: var(--accent); }
+  h1 .spark { color: var(--warm); }
+  .lead { color: var(--muted); line-height: 1.45; margin-top: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 12px 6px 10px; border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 80%, transparent);
+    border: 1px solid var(--line);
+    font-weight: 700; font-size: 13px; color: var(--ink);
+  }
+  .chip svg { width: 15px; height: 15px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The UI, staged. */
+  .stage { position: absolute; inset: 0; perspective: 1800px; }
+  .shot {
+    position: absolute; overflow: hidden; background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: 0 30px 60px -12px var(--shadow), 0 12px 24px -8px var(--shadow);
+  }
+  .shot img { display: block; position: absolute; }
+  .window { border-radius: 18px; transform-origin: 0 50%; }
+  .window img { width: 1440px; height: 1000px; }
+  .plugins { border-radius: 16px; }
+  .plugins img { width: 1440px; height: auto; }
+  .phone {
+    border-radius: 34px; border: 7px solid #0b0c16; background: #0b0c16;
+    box-shadow: 0 30px 60px -10px var(--shadow), 0 0 0 1px rgba(255, 255, 255, .08);
+  }
+  .phone img { width: 100%; height: auto; position: static; border-radius: 27px; }
+
+  /* ----- hero: 1280 × 480 ----- */
+  .hero .copy { left: 64px; top: 0; bottom: 0; width: 500px; display: flex; flex-direction: column; justify-content: center; }
+  .hero h1 { font-size: 50px; }
+  .hero .lead { font-size: 17px; max-width: 460px; }
+  .hero .window { left: 610px; top: 46px; width: 760px; height: 528px; transform: rotateY(-16deg) rotateX(4deg); }
+  .hero .window img { transform: scale(.66); transform-origin: 0 0; left: -60px; top: -120px; }
+  .hero .plugins { left: 560px; top: 290px; width: 470px; height: 224px; transform: rotateY(-10deg) rotateX(3deg) rotateZ(-1deg); }
+  .hero .plugins img { transform: scale(.5); transform-origin: 0 0; left: -66px; top: -112px; }
+  .hero .phone { left: 1060px; top: 120px; width: 176px; transform: rotateY(-8deg) rotateZ(2deg); }
+
+  /* ----- social: 1280 × 640 ----- */
+  .social .copy { left: 72px; top: 0; bottom: 0; width: 540px; display: flex; flex-direction: column; justify-content: center; }
+  .social .brand svg { width: 64px; height: 64px; }
+  .social .wordmark { font-size: 58px; }
+  .social h1 { font-size: 64px; margin-top: 32px; }
+  .social .lead { font-size: 21px; max-width: 520px; }
+  .social .chip { font-size: 15px; padding: 7px 14px 7px 11px; }
+  .social .window { left: 660px; top: 70px; width: 720px; height: 600px; transform: rotateY(-16deg) rotateX(4deg); }
+  .social .window img { transform: scale(.62); transform-origin: 0 0; left: -56px; top: -110px; }
+  .social .plugins { left: 610px; top: 386px; width: 470px; height: 224px; transform: rotateY(-10deg) rotateX(3deg) rotateZ(-1deg); }
+  .social .plugins img { transform: scale(.5); transform-origin: 0 0; left: -66px; top: -112px; }
+  .social .phone { left: 1070px; top: 150px; width: 180px; transform: rotateY(-8deg) rotateZ(2deg); }
+</style>
+</head>
+<body>
+<div class="cells"><svg id="cells"></svg></div>
+
+<div class="stage">
+  <div class="shot window"><img id="overview" alt=""></div>
+  <div class="shot plugins"><img id="plugins" alt=""></div>
+  <div class="shot phone"><img id="phone" alt=""></div>
+</div>
+
+<div class="copy">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1C1F33"/><path d="M16 6 6 14v12h7v-7h6v7h7V14z" fill="#8EA2FF"/><circle cx="16" cy="15" r="3" fill="#FFC874"/></svg>
+    <div class="wordmark">Runewatt</div>
+  </div>
+  <h1 id="headline"></h1>
+  <p class="lead" id="lead"></p>
+  <div class="chips" id="chips"></div>
+</div>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const kind = q.get('kind') || 'hero', lang = q.get('lang') || 'en', theme = q.get('theme') || 'dark';
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.lang = lang;
+  document.body.className = kind;
+
+  const ICONS = {
+    shield: '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    plug: '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/>',
+    code: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
+  };
+  const TEXT = {
+    en: {
+      headline: 'Home automation,<br><em>sandboxed</em><span class="spark">.</span>',
+      lead: "Speaks Home Assistant's API. Runs every integration as a signed WebAssembly plugin that can't touch anything in your home without asking.",
+      chips: [['shield', 'Sandboxed plugins'], ['plug', 'Home Assistant API'], ['code', 'Plugins in any language']],
+    },
+    fr: {
+      headline: 'La domotique,<br><em>bien isolée</em><span class="spark">.</span>',
+      lead: "Compatible avec l’API de Home Assistant. Chaque intégration tourne dans un plugin WebAssembly signé, qui ne touche à rien chez vous sans votre accord.",
+      chips: [['shield', 'Plugins isolés'], ['plug', 'API Home Assistant'], ['code', 'Plugins dans tous les langages']],
+    },
+  }[lang];
+  document.getElementById('headline').innerHTML = TEXT.headline;
+  document.getElementById('lead').textContent = TEXT.lead;
+  document.getElementById('chips').innerHTML = TEXT.chips
+    .map(([i, t]) => `<span class="chip"><svg viewBox="0 0 24 24">${ICONS[i]}</svg>${t}</span>`).join('');
+  if (kind === 'social') document.getElementById('chips').remove();
+
+  for (const id of ['overview', 'plugins', 'phone']) document.getElementById(id).src = `ui/${id}-${theme}.png`;
+
+  // Hex lattice.
+  const W = innerWidth, H = innerHeight, r = 26, w = Math.sqrt(3) * r, h = 1.5 * r;
+  let d = '';
+  for (let row = -1; row * h < H + r; row++) {
+    for (let col = -1; col * w < W + w; col++) {
+      const cx = col * w + (row % 2 ? w / 2 : 0), cy = row * h;
+      const pts = [...Array(6)].map((_, k) => {
+        const a = Math.PI / 180 * (60 * k - 30);
+        return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
+      });
+      d += `M${pts.join('L')}Z`;
+    }
+  }
+  document.getElementById('cells').innerHTML = `<path d="${d}"/>`;
+</script>
+</body>
+</html>

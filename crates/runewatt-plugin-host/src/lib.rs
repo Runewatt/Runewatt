@@ -1,0 +1,39 @@
+//! # runewatt-plugin-host
+//!
+//! Runs Runewatt plugins — WebAssembly components targeting `runewatt:plugin` —
+//! inside wasmtime with:
+//!
+//! * **no ambient authority**: WASI is linked with no filesystem, environment,
+//!   arguments or sockets; every effect goes through capability-checked
+//!   `runewatt:plugin` imports and then the [`HostBridge`];
+//! * **CPU limits** via fuel (per call) plus a wall-clock timeout;
+//! * **memory limits** via a per-store resource limiter;
+//! * **crash isolation**: a trap kills only that plugin's instance, which is
+//!   restarted with exponential backoff;
+//! * **versioned API**: bindings per frozen WIT version (`v0_1`, ...), chosen
+//!   from the manifest's `api` field.
+
+pub mod bridge;
+pub mod compat;
+mod draft_v0_3;
+mod lan_draft;
+mod lan_v0_1;
+pub mod manager;
+pub mod memcost;
+pub mod policy;
+mod runtime;
+pub mod testing;
+mod v0_1;
+mod v0_2;
+
+pub use bridge::{BridgeError, BridgeResult, HostBridge, PluginHandler, StopReason};
+pub use manager::{
+    ApiVersion, EXPERIMENTAL_API, HostError, LAN_READY_EVENT, LanNetworkFactory, PluginInfo, PluginManager,
+    PluginStatus, SUPPORTED_API, StatsSnapshot, supported_api,
+};
+pub use policy::{EngineKind, Grants, HostPolicy};
+pub use runewatt_lan;
+pub use runewatt_pkg::ShapeLimits;
+/// Limits and feature names the 0.2 contract exposes, for test hosts that mirror production.
+pub use runtime::{MAX_SUBSCRIPTION_FILTERS, MAX_TIMER_KEY, MAX_UPDATE_BATCH, check_subscription};
+pub use v0_2::FEATURES as API_FEATURES;

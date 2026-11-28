@@ -1,0 +1,87 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.esphome",
+  "name": "ESPHome",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "ESPHome devices over the native API (plaintext or encrypted), including ratgdo garage door controllers, and Bluetooth sensors (BTHome) heard through ESPHome Bluetooth proxies.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "esphome_native"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "button",
+    "climate",
+    "cover",
+    "fan",
+    "light",
+    "lock",
+    "number",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_esphomelib._tcp.local.",
+      "reason": "Finds ESPHome devices on your network."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:6053",
+      "reason": "Talks to the ESPHome devices it found."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:6053",
+      "reason": "Talks to the ESPHome devices you list."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Devices to add by address (discovered ones are added automatically)"
+      },
+      "encryption_keys": {
+        "type": "array",
+        "title": "Per-device API encryption keys",
+        "description": "One per device: device-name-or-address=base64-key (e.g. \"ratgdov25i-1a2b3c=…\").",
+        "items": {
+          "type": "string",
+          "format": "password",
+          "maxLength": 256
+        }
+      },
+      "encryption_key": {
+        "type": "string",
+        "format": "password",
+        "title": "API encryption key used for any device not listed above"
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "title": "Legacy API password"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true
+      },
+      "bluetooth": {
+        "type": "boolean",
+        "default": true,
+        "title": "Use Bluetooth proxies for BTHome sensors"
+      }
+    }
+  }
+}

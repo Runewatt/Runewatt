@@ -1,0 +1,161 @@
+import { defineStore } from 'pinia'
+import { ref, watch } from 'vue'
+import { HassCommandError } from '@/ha/client'
+import type { CatalogStatus, ConsentDiff, InstallPlan, InstalledPlugin, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
+import { useHass } from './hass'
+import { useToasts } from './toasts'
+
+export const usePlugins = defineStore('plugins', () => {
+  const hass = useHass()
+  const toasts = useToasts()
+  const installed = ref<InstalledPlugin[]>([])
+  const results = ref<RegistryPlugin[]>([])
+  const supported = ref<boolean | null>(null)
+  const loading = ref(false)
+  const catalog = ref<CatalogStatus | null>(null)
+  let unsub: (() => Promise<void>) | null = null
+
+  async function refresh() {
+    const c = hass.conn
+    if (!c) return
+    loading.value = true
+    try {
+      installed.value = await c.sendMessagePromise<InstalledPlugin[]>({ type: 'runewatt/plugins/list' })
+      supported.value = true
+      catalog.value = await c.sendMessagePromise<CatalogStatus>({ type: 'runewatt/plugins/catalog_status' }).catch(() => null)
+      if (!unsub) {
+        unsub = await c.subscribeMessage<PluginStatsEvent>((ev) => {
+          const p = installed.value.find((x) => x.plugin_id === ev.plugin_id)
+          if (p) {
+            p.status = ev.status
+            p.resources = ev.resources
+          }
+        }, { type: 'runewatt/plugins/subscribe' })
+      }
+    } catch (e) {
+      // A Home Assistant server (or older Runewatt) won't know these commands.
+      if (e instanceof HassCommandError && (e.code === 'unknown_command' || e.code === 'not_found')) supported.value = false
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function search(query = '') {
+    const c = hass.conn
+    if (!c || supported.value === false) return
+    try {
+      results.value = await c.sendMessagePromise<RegistryPlugin[]>({ type: 'runewatt/plugins/search', query })
+    } catch {
+      results.value = []
+    }
+  }
+
+  /** Real manifest (network listings are only catalog claims) and, for upgrades, the diff. */
+  async function prepare(p: RegistryPlugin): Promise<{ plugin: RegistryPlugin; diff: ConsentDiff | null } | null> {
+    const c = hass.conn!
+    try {
+      const full = p.listing_only ? await c.sendMessagePromise<RegistryPlugin>({ type: 'runewatt/plugins/inspect', ref: p.ref }) : p
+      let plan: InstallPlan | null = null
+      try {
+        plan = await c.sendMessagePromise<InstallPlan>({ type: 'runewatt/plugins/plan', ref: p.ref })
+      } catch (e) {
+        // Older servers (and demo mode) have no `plan`: fall back to the full request.
+        if (!(e instanceof HassCommandError && e.code === 'unknown_command')) throw e
+      }
+      const diff = plan && plan.kind.kind !== 'fresh' && plan.needs_consent ? plan.diff : null
+      return { plugin: { ...full, consent: plan?.consent ?? full.consent }, diff }
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return null
+    }
+  }
+
+  async function install(p: RegistryPlugin, grants: string[], acceptChanges = false) {
+    const c = hass.conn!
+    try {
+      const inst = await c.sendMessagePromise<InstalledPlugin>({
+        type: 'runewatt/plugins/install',
+        ref: p.ref,
+        grants,
+        accept_changes: acceptChanges,
+        // Install exactly the package the consent sheet showed (gate L-6).
+        expected_sha256: p.provenance?.digest || undefined,
+      })
+      installed.value = [...installed.value.filter((x) => x.plugin_id !== inst.plugin_id), inst]
+      toasts.push(`Installed ${p.name}`, 'success')
+      setTimeout(refresh, 2500)
+      return true
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return false
+    }
+  }
+
+  async function uninstall(p: InstalledPlugin) {
+    const c = hass.conn!
+    try {
+      await c.sendMessagePromise({ type: 'runewatt/plugins/uninstall', plugin_id: p.plugin_id })
+      installed.value = installed.value.filter((x) => x.plugin_id !== p.plugin_id)
+      toasts.push(`Removed ${p.name}`, 'success')
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    }
+  }
+
+  async function setEnabled(p: InstalledPlugin, enabled: boolean) {
+    const c = hass.conn!
+    try {
+      const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_enabled', plugin_id: p.plugin_id, enabled })
+      Object.assign(p, next)
+      toasts.push(enabled ? `Starting ${p.name}` : `Stopped ${p.name}`)
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    }
+  }
+
+  async function setGrants(p: InstalledPlugin, grants: string[]) {
+    const c = hass.conn!
+    try {
+      const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_grants', plugin_id: p.plugin_id, grants })
+      Object.assign(p, next)
+      toasts.push(`Updated permissions for ${p.name}`, 'success')
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    }
+  }
+
+  async function setConfig(p: InstalledPlugin, config: Record<string, unknown>) {
+    const c = hass.conn!
+    try {
+      const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_config', plugin_id: p.plugin_id, config })
+      Object.assign(p, next)
+      toasts.push(`Saved settings for ${p.name}`, 'success')
+      return true
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return false
+    }
+  }
+
+  async function refreshCatalog() {
+    const c = hass.conn!
+    try {
+      catalog.value = await c.sendMessagePromise<CatalogStatus>({ type: 'runewatt/plugins/refresh_catalog' })
+      await search('')
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    }
+  }
+
+  watch(
+    () => hass.conn,
+    () => {
+      unsub = null
+      installed.value = []
+      results.value = []
+      supported.value = null
+    },
+  )
+
+  return { installed, results, supported, loading, catalog, refresh, search, prepare, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+})

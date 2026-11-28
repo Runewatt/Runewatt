@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "id": "linen-night",
+  "name": "Linen Night",
+  "scheme": "dark",
+  "description": "The same calm layout after dark: charcoal paper and pale sage.",
+  "palette": {
+    "bg": "#1b1a17",
+    "surface": "#24221e",
+    "surface-2": "#2d2a25",
+    "surface-3": "#38342d",
+    "ink": "#f1ece2",
+    "ink-muted": "#b3aa9a",
+    "line": "#3a362f",
+    "accent": "#9cc3a0",
+    "accent-ink": "#14200f",
+    "on": "#9cc3a0",
+    "warn": "#e0b25a",
+    "danger": "#f08a8a",
+    "glow": "#e8a33d",
+    "focus": "#9cc3a0",
+    "shadow": "#000000"
+  },
+  "radius": {
+    "s": 6,
+    "m": 10,
+    "l": 14
+  },
+  "type": {
+    "display": "serif",
+    "body": "hyperlegible",
+    "scale": 1.0,
+    "display_weight": 500,
+    "body_weight": 400,
+    "tracking": -0.01,
+    "title_case": "none"
+  },
+  "spacing": {
+    "density": "compact",
+    "gap": 10,
+    "padding": 14
+  },
+  "effects": {
+    "glow": 0.5,
+    "outline": false,
+    "elevation": 0
+  },
+  "cards": {
+    "default": {
+      "radius": 10,
+      "border": "#3a362f",
+      "border_width": 1,
+      "shadow": []
+    }
+  },
+  "states": {
+    "light": "#e8a33d",
+    "heat": "#e08a5a",
+    "cool": "#7fb6d1",
+    "open": "#e0b25a",
+    "locked": "#9cc3a0",
+    "alarm": "#f08a8a",
+    "motion": "#b9a3d6"
+  },
+  "background": {
+    "kind": "solid",
+    "color": "#1b1a17"
+  },
+  "icons": "outline",
+  "motion": "subtle"
+}

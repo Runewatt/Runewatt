@@ -1,0 +1,247 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import Sheet from './Sheet.vue'
+import Icon from './Icon.vue'
+import Sparkline from './Sparkline.vue'
+import EntityCard from './cards/EntityCard.vue'
+import CameraPlayer from './CameraPlayer.vue'
+import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+import { useToasts } from '@/stores/toasts'
+import { useNumericHistory } from '@/composables/useHistory'
+import { useNow } from '@/composables/useNow'
+import { domainOf, entityName, iconFor, relativeTime, stateLabel } from '@/utils/entity'
+
+const hass = useHass()
+const ui = useUi()
+const toasts = useToasts()
+const now = useNow(15_000)
+
+const entity = computed(() => (ui.drawerEntity ? hass.entities[ui.drawerEntity] : undefined))
+const area = computed(() => (entity.value ? hass.areaName(entity.value.entity_id) : undefined))
+const numeric = computed(() => !!entity.value && entity.value.state.trim() !== '' && Number.isFinite(Number(entity.value.state)) && domainOf(entity.value.entity_id) === 'sensor')
+const { points } = useNumericHistory(entity)
+const isCamera = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'camera')
+
+// State timeline for non-numeric entities.
+const timeline = ref<{ t: number; v: string }[]>([])
+watch(
+  () => ui.drawerEntity,
+  async (id) => {
+    timeline.value = []
+    if (!id || numeric.value) return
+    timeline.value = await hass.fetchHistory(id, 24)
+  },
+  { immediate: true },
+)
+const segments = computed(() => {
+  const pts = timeline.value
+  if (!pts.length) return []
+  const start = Date.now() - 24 * 3600_000
+  const end = Date.now()
+  return pts.map((p, i) => {
+    const s = Math.max(start, p.t)
+    const e = i + 1 < pts.length ? pts[i + 1]!.t : end
+    return { v: p.v, left: ((s - start) / (end - start)) * 100, width: Math.max(0.4, ((e - s) / (end - start)) * 100) }
+  })
+})
+const activeStates = new Set(['on', 'open', 'playing', 'unlocked', 'heat', 'cool', 'auto', 'opening', 'closing'])
+
+const attrs = computed(() =>
+  entity.value
+    ? Object.entries(entity.value.attributes)
+        .filter(([k]) => k !== 'friendly_name')
+        .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)] as const)
+    : [],
+)
+const showCard = computed(() => entity.value && !['sensor', 'binary_sensor', 'weather', 'scene', 'camera'].includes(domainOf(entity.value.entity_id)))
+
+async function copyId() {
+  if (!entity.value) return
+  try {
+    await navigator.clipboard.writeText(entity.value.entity_id)
+    toasts.push('Copied entity ID', 'success')
+  } catch {
+    toasts.push("Couldn't copy. Select the ID and copy it manually.", 'error')
+  }
+}
+</script>
+
+<template>
+  <Sheet :open="!!entity" labelledby="drawer-title" @close="ui.closeEntity()">
+    <div v-if="entity" class="drawer">
+      <header class="top">
+        <span class="ic"><Icon :name="iconFor(entity)" :size="22" /></span>
+        <div class="titles">
+          <h2 id="drawer-title">{{ entityName(entity, area) }}</h2>
+          <p class="sub">{{ area ?? 'No area' }}</p>
+        </div>
+        <button class="icon-btn" type="button" aria-label="Close" @click="ui.closeEntity()"><Icon name="close" /></button>
+      </header>
+
+      <div class="state">
+        <span class="big">{{ stateLabel(entity) }}</span>
+        <span class="since">Changed {{ relativeTime(entity.last_changed, now) }}</span>
+      </div>
+
+      <div v-if="isCamera" class="live">
+        <CameraPlayer :key="entity.entity_id" :entity-id="entity.entity_id" live />
+      </div>
+
+      <div v-if="showCard" class="control">
+        <EntityCard :entity="entity" :area-name="area" />
+      </div>
+
+      <section v-if="numeric" class="block">
+        <h3>Last 24 hours</h3>
+        <Sparkline :points="points" :height="120" color="var(--accent)" show-axis :unit="String(entity.attributes.unit_of_measurement ?? '')" />
+      </section>
+      <section v-else-if="segments.length" class="block">
+        <h3>Last 24 hours</h3>
+        <div class="timeline" role="img" :aria-label="`State changes over the last 24 hours: ${timeline.length}`">
+          <span v-for="(s, i) in segments" :key="i" class="seg" :class="{ on: activeStates.has(s.v) }" :style="{ left: `${s.left}%`, width: `${s.width}%` }" :title="s.v"></span>
+        </div>
+        <div class="tl-labels"><span>24 h ago</span><span>Now</span></div>
+      </section>
+
+      <section class="block">
+        <h3>Attributes</h3>
+        <dl class="attrs">
+          <template v-for="[k, v] in attrs" :key="k">
+            <dt>{{ k }}</dt>
+            <dd>{{ v }}</dd>
+          </template>
+        </dl>
+      </section>
+
+      <footer class="foot">
+        <button class="eid" type="button" @click="copyId" :aria-label="`Copy entity ID ${entity.entity_id}`">
+          <code>{{ entity.entity_id }}</code>
+          <span>Copy</span>
+        </button>
+      </footer>
+    </div>
+  </Sheet>
+</template>
+
+<style scoped>
+.live {
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  background: #000;
+}
+.drawer {
+  padding: 18px 20px 24px;
+  display: grid;
+  gap: 22px;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ic {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.titles {
+  flex: 1;
+  min-width: 0;
+}
+.titles h2 {
+  font-size: var(--t-xl);
+}
+.sub {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.state {
+  display: grid;
+  gap: 2px;
+}
+.big {
+  font-family: var(--font-display);
+  font-stretch: 80%;
+  font-weight: 600;
+  font-size: var(--t-3xl);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.since {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.control :deep(.tile) {
+  background: var(--surface);
+}
+.control :deep(.tile.span-2) {
+  grid-column: auto;
+}
+.block h3 {
+  font-size: var(--t-m);
+  margin-bottom: 10px;
+}
+.timeline {
+  position: relative;
+  height: 28px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.seg.on {
+  background: var(--on);
+}
+.tl-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  margin-top: 6px;
+}
+.attrs {
+  display: grid;
+  grid-template-columns: minmax(110px, auto) 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  font-size: var(--t-s);
+}
+.attrs dt {
+  color: var(--ink-muted);
+}
+.attrs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.eid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  font-size: var(--t-s);
+}
+.eid span {
+  color: var(--accent);
+  font-weight: 700;
+}
+.eid code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+</style>

@@ -1,0 +1,162 @@
+# Running Runewatt in Docker
+
+The image holds the Runewatt server and its web UI, for `amd64` and `arm64`. The arm64 build runs
+on a 64-bit Raspberry Pi OS (Pi 4 or 5).
+
+```sh
+docker run -d --name runewatt --restart unless-stopped \
+  --network host \
+  -v runewatt-config:/config \
+  ghcr.io/runewatt/runewatt:latest
+```
+
+Then open `http://<the machine's address>:8123`. On first start Runewatt creates the owner and
+prints their access token once:
+
+```sh
+docker logs runewatt          # "Welcome to Runewatt! Your owner access token ..."
+docker exec runewatt cat /config/initial_token
+```
+
+Paste it into the sign-in page. Everything else is set in the web UI under **Settings**, and saved
+in `/config`.
+
+## Tags
+
+| Tag | What it is |
+|---|---|
+| `latest` | The newest release |
+| `0.4`, `0.4.0` | A release line, or one exact release |
+| `edge` | The newest build of `main`. It may be broken |
+| `sha-1a2b3c4` | One commit of `main` |
+
+The image is built by `.github/workflows/docker.yml`. Every build starts the image and checks it
+before anything is pushed. Releases come from the version number in `Cargo.toml`
+(docs/releasing.md). Each release also attaches the server and web UI as tarballs for amd64 and
+arm64, for running without Docker.
+
+## Docker Compose
+
+```yaml
+services:
+  runewatt:
+    image: ghcr.io/runewatt/runewatt:latest
+    container_name: runewatt
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - runewatt-config:/config
+
+volumes:
+  runewatt-config:
+```
+
+## Networking
+
+**Use host networking** (`--network host`, `network_mode: host`). Integrations find devices on
+the home network by multicast (mDNS: HomeKit, ESPHome, Hue and others), the HomeKit bridge
+announces itself the same way, and camera video in the browser uses WebRTC over UDP. None of these
+cross Docker's default bridge network.
+
+If you have to use bridge networking, publish the port and tell Runewatt its address on the home
+network. Device discovery won't work:
+
+```sh
+docker run -d --name runewatt -p 8123:8123 -v runewatt-config:/config \
+  ghcr.io/runewatt/runewatt:latest --lan-advertise-ip 192.168.1.20
+```
+
+**Home Assistant on the same machine.** Both use port 8123. To run Runewatt beside it (for bridge
+mode, docs/ha-bridge.md), move Runewatt to another port:
+
+```sh
+docker run -d --name runewatt --network host -e RUNEWATT_BIND=0.0.0.0:8124 \
+  -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```
+
+Inside the container Runewatt listens on every address (`0.0.0.0:8123`). With host networking that
+means every address of the machine. Put it behind a reverse proxy for access from outside your
+home (docs/lan-deployment.md).
+
+## The config folder
+
+`/config` holds everything: the registries, settings, tokens (as digests), dashboards,
+automations, history, installed plugins and their data. Back it up by copying it while Runewatt is
+stopped.
+
+The server runs as user and group `1000`, not root. A named volume (as above) gets the right owner
+by itself. To keep the folder in a directory on the host instead, create it first and run as
+its owner:
+
+```sh
+mkdir -p ~/runewatt-config
+docker run -d --name runewatt --network host --user "$(id -u):$(id -g)" \
+  -v ~/runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```
+
+## Updating
+
+```sh
+docker pull ghcr.io/runewatt/runewatt:latest
+docker rm -f runewatt
+# then the same `docker run` as before
+```
+
+With Compose, run `docker compose pull && docker compose up -d`. The config folder is kept.
+
+## Command line
+
+Arguments after the image name go to `runewatt-server`. While it runs, use `docker exec`:
+
+```sh
+docker exec runewatt runewatt-server token list
+docker exec runewatt runewatt-server token create --name "Wall tablet" --scope "states:read:*"
+```
+
+Command-line flags are only starting values. A value saved in Settings wins over its flag.
+The exceptions are the config folder, the address (`RUNEWATT_BIND`) and the web folder, which the
+image sets. The image starts without the demo house. **Settings → Server → Demo house** turns it
+on.
+
+## Plugins
+
+The image doesn't include any plugins yet, and there's no public plugin catalog to browse. Until
+there is, install a package from a file. Put it in the config folder, trust its publisher's key,
+then install it:
+
+```sh
+docker cp acme.pub.json runewatt:/config/
+docker cp thermo.rwp runewatt:/config/
+docker exec runewatt runewatt-server trust add /config/acme.pub.json
+docker exec runewatt runewatt-server plugin install /config/thermo.rwp
+docker restart runewatt
+```
+
+It starts with no capabilities. Approve the ones it asks for on the **Plugins** page, or add
+`--grant <capability>` (or `--grant-all`) to the install command.
+
+## Building it yourself
+
+```sh
+docker build -t runewatt .
+# both architectures, from an x86 machine (arm64 is cross-compiled, not emulated)
+docker buildx build --platform linux/amd64,linux/arm64 -t runewatt .
+```
+
+The Rust version is a build argument (`--build-arg RUST_VERSION=1.100`) and needs to be at least
+the workspace's `rust-version`.
+
+## Checking where an image came from
+
+Each pushed image has an SBOM and build provenance from BuildKit:
+
+```sh
+docker buildx imagetools inspect ghcr.io/runewatt/runewatt:latest --format '{{ json .Provenance }}'
+```
+
+When the repository is public, the workflow also signs a provenance attestation with GitHub's
+Sigstore identity:
+
+```sh
+gh attestation verify oci://ghcr.io/runewatt/runewatt:latest -R Runewatt/Runewatt
+```

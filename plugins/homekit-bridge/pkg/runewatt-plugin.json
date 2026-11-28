@@ -1,0 +1,88 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.homekit_bridge",
+  "name": "HomeKit Bridge (Runewatt in Apple Home)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Shows the Runewatt entities you choose in Apple Home, so Siri, Home app scenes and Apple TV / HomePod automations can control them. Runewatt appears as a HomeKit bridge you add with a setup code.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "homekit_bridge"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:listen:hap",
+      "reason": "Lets Apple devices on your network connect to Runewatt (the HomeKit accessory port)."
+    },
+    {
+      "capability": "lan:advertise:mdns:_hap._tcp.local.",
+      "reason": "Announces Runewatt on your network so the Home app can find it."
+    },
+    {
+      "capability": "entities:read:*",
+      "reason": "Reads the state of the entities you choose to show in Apple Home."
+    },
+    {
+      "capability": "events:subscribe:state_changed",
+      "reason": "Updates Apple Home when those entities change."
+    },
+    {
+      "capability": "services:call:light",
+      "reason": "Lets Apple Home control lights you expose."
+    },
+    {
+      "capability": "services:call:switch",
+      "reason": "Lets Apple Home control switches you expose."
+    },
+    {
+      "capability": "services:call:input_boolean",
+      "reason": "Lets Apple Home control helper toggles you expose."
+    },
+    {
+      "capability": "services:call:lock",
+      "reason": "Lets Apple Home lock and unlock locks you expose."
+    },
+    {
+      "capability": "services:call:cover",
+      "reason": "Lets Apple Home move shades and garage doors you expose."
+    },
+    {
+      "capability": "services:call:climate",
+      "reason": "Lets Apple Home change thermostats you expose."
+    },
+    {
+      "capability": "services:call:fan",
+      "reason": "Lets Apple Home control fans you expose."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "entities"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "default": "Runewatt Bridge",
+        "maxLength": 40
+      },
+      "entities": {
+        "type": "array",
+        "title": "Entities to show in Apple Home",
+        "description": "One per line: entity_id, optionally followed by :type and :Display Name (e.g. \"switch.coffee:outlet:Coffee Maker\"). Types: light, switch, outlet, lock, cover, garage, temperature, humidity, motion, occupancy, contact, thermostat, fan.",
+        "items": {
+          "type": "string",
+          "pattern": "^[a-z_]+\\.[a-z0-9_]+(:(light|switch|outlet|lock|cover|garage|temperature|humidity|motion|occupancy|contact|thermostat|fan)?(:.{1,64})?)?$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,218 @@
+# Runewatt API: scoped tokens, OpenAPI, MCP (v0.3)
+
+Everything a client can do goes through one declared API. Each REST route and WebSocket command
+declares the token scope it needs; the server enforces exactly that declaration, publishes it in
+`/api/openapi.json`, and exposes the same operations to AI agents through a thin MCP endpoint.
+Contract: [`docs/contracts/v0.3-api.md`](contracts/v0.3-api.md).
+
+## Tokens
+
+`runewatt_` + 43 base64url characters (256 random bits). Shown once; stored as SHA-256 only.
+
+| Field | Meaning |
+|---|---|
+| `id` | `tok_<ULID>` |
+| `name`, `kind` | label; `user` · `mcp` · `card` · `share` ([share links](sharing.md)) |
+| `hint` | last 4 characters of the secret (`""` for pre-v0.3 tokens) |
+| `scopes` | see below |
+| `expires_at` | default 90 days, max 365; `"never"` admin-only |
+| `last_used_at` | updated at most every 5 minutes |
+| `created_by` | the user the token acts as |
+
+Rules (all enforced in `AuthStore::mint` / `revoke_as`, tested in `tests/scopes.rs`):
+
+- a token never mints a scope it doesn't hold (`states:read:light.*` can mint `states:read:light.k*`,
+  not `states:read:*`, not `states:read:light*`), never mints `admin` unless it is an admin, and
+  never mints a token that outlives itself (or one that never expires, if it expires);
+- a non-admin token can only revoke its own user's tokens whose scopes it covers;
+- revoking closes that token's live WebSocket sessions immediately (expiry and CLI revocations
+  within 10 s);
+- `hth_…` tokens from v0.1/v0.2 keep working with scope `admin`;
+- HA's `auth/long_lived_access_token` needs `tokens:manage` and copies the caller's scopes.
+
+### Scopes
+
+| Scope | Grants |
+|---|---|
+| `states:read:<glob>` | states, `subscribe_entities`, events, history, registry entries for matching entity ids |
+| `services:call:<domain>[.<service>]` / `services:call:*` | call services — **every resolved target** (explicit, `area_id`, `device_id`, `entity_id: all`) must also be readable |
+| `events:subscribe:<glob>` / `events:fire:<glob>` | subscribe to / fire matching event types |
+| `history:read`, `config:read` | history (readable entities only); config, services list, event list |
+| `registry:read` / `registry:write` | full registry metadata (never states) / edits |
+| `plugins:read` / `plugins:manage` | plugin status / install, grants, config |
+| `dashboards:read` / `dashboards:write` | dashboards |
+| `dashboard:<id>[:control]` | share links only (1-16 per link): a dashboard, and its controls with `:control` ([sharing](sharing.md)) |
+| `automations:read` / `automations:propose` / `automations:write` | read automations whose entities the token can read / save drafts that stay off until approved / save, turn on and run ([automations](automations.md#permissions)) |
+| `tokens:manage` | create/revoke tokens |
+| `mcp` | use `/api/mcp` |
+| `admin` | everything (only for admin users) |
+
+Globs are lowercase ids with an optional single **trailing** `*` (`light.*`, `sensor.kitchen_*`,
+`*`), which keeps "does A cover B" exact.
+
+Without `states:read`, an entity is invisible: filtered from lists, `404` when asked for directly,
+dropped from event streams (including `state_changed` and `call_service` events that name it),
+skipped in history, and excluded from MCP `find_entities`.
+
+### Managing tokens
+
+| | WebSocket | REST |
+|---|---|---|
+| catalog | `runewatt/tokens/scopes` | `GET /api/runewatt/tokens/scopes` |
+| list | `runewatt/tokens/list` | `GET /api/runewatt/tokens` |
+| create | `runewatt/tokens/create {name, scopes, expires_in_days?, kind?, pin?}` → `{token, record}` | `POST /api/runewatt/tokens` |
+| revoke | `runewatt/tokens/revoke {token_id}` | `DELETE /api/runewatt/tokens/{token_id}` |
+
+CLI (acts as the owner, no policy limits):
+
+```sh
+runewatt-server token create --name "Kitchen tablet" --scope 'states:read:*' --scope config:read --expires 30
+runewatt-server token create --name agent --kind mcp --scope mcp --scope 'states:read:*' --scope services:call:light
+runewatt-server token list
+runewatt-server token revoke tok_01J…
+```
+
+## Activity log
+
+`GET /api/runewatt/activity` (and the WebSocket command `runewatt/activity/list`, same filters), scope
+`history:read`: who changed what, newest first.
+
+Every change made through the API (a service call, a state write, a fired event, a dashboard action)
+gets a fresh context that is registered with the person, token and transport behind it: `rest`,
+`websocket` or `mcp`. An automation run is registered too, as `via: "automation"` with
+`token_id: "automation.<id>"`, its alias as `token_name`, and whoever last saved it as the user. A request that `read_api` / `run_api` dispatches is marked as MCP inside the
+server (Hoard's `OVER_MCP`), so an agent's changes say "via MCP" even though they run through the
+REST router. The log follows the event bus and records `call_service` (with the entity ids the
+call resolved to), `state_changed` (old and new state; attribute-only updates are skipped) and
+other fired events whose context is attributed. Attribution passes down the causal chain: an event
+whose `parent_id` is attributed is attributed too, so the light a plugin turns on while handling an
+agent's call, or a service the plugin calls in turn, is listed under the agent with `direct: false`.
+
+```json
+{"time": "2026-11-26T21:38:39.285Z", "kind": "state_changed", "entity_id": "light.porch",
+ "from": "off", "to": "on", "direct": true, "context_id": "01M8CW…",
+ "actor": {"user_name": "Owner", "token_kind": "mcp", "via": "mcp",
+           "user_id": "…", "token_id": "tok_…", "token_name": "house-agent"}}
+```
+
+| Filter | |
+|---|---|
+| `entity_id` | entries about this entity (state changes, and calls that targeted it) |
+| `token_id` | changes made with this token (Settings → Access tokens → Activity uses it) |
+| `via` | `rest`, `websocket`, `mcp` or `automation` |
+| `since` | RFC 3339 time |
+| `limit` | 1–500, default 100 |
+
+Visibility: admins see everything. Other tokens see entries about entities they can read (every
+target, for a service call; a call with no entity targets if they may make that call), event types
+they may subscribe to, and everything their own token did. Other tokens' ids and names are shown
+only to admins (an automation's id and alias are always shown).
+
+The log is in memory (latest 4,000 entries, 16,384 known contexts, strings clipped to 128 bytes)
+and starts empty when the server starts. A plugin that writes very often inside one caller's
+context can push older entries out; it can't make the log grow. The activity log isn't on disk
+yet; state history is (below).
+
+## History
+
+`GET /api/runewatt/history?entity_ids=a,b&start_time=&end_time=&no_attributes=&minimal_response=`
+(scope `history:read`) and the HA WebSocket command `history/history_during_period` return state
+history in HA's format. Unreadable entities are skipped; at most 100 per call. `start_time`
+defaults to a day ago.
+
+The recorder keeps two layers:
+- **Memory**: the last 48 hours, bounded by bytes (1 MiB per entity, 64 MiB in total).
+- **Disk**: `history.db` (SQLite, WAL) in the config directory. A writer thread stores changes in
+  batches, so a slow disk never holds up a state change; if it falls far behind, points are
+  dropped and counted rather than queued without bound. Attribute-only updates within 5 seconds
+  of a change update that row instead of adding one, each entity is capped at 120 rows a minute
+  (the newest state always wins), and identical attributes are stored once. Every hour it
+  deletes rows older than **Keep history for**, then the oldest days until it is under **History
+  size limit** (Settings → Server → History; defaults 10 days and 1024 MiB; 0 days keeps history
+  in memory only). Both settings apply after a restart.
+
+A read uses memory alone when memory reaches back to the start of the window, and otherwise reads
+the older part from disk. One read returns at most 50,000 points. Automation replays
+([automations](automations.md#replay)) read the same history.
+
+## Cameras
+
+Full details in [cameras](cameras.md).
+
+| Route or command | Auth | Returns |
+|---|---|---|
+| WS `runewatt/camera/stream {entity_id}` | `states:read` covering the camera | a 5-minute camera token, `stream_path`, `snapshot_path`, whether WebRTC is on, the camera's status and stream parameters |
+| WS `runewatt/camera/webrtc {entity_id, offer}` | `states:read` covering the camera | `{answer}`: SDP from the ICE-lite server |
+| `GET /api/camera_proxy/{entity_id}` | `?token=` (camera token) or a bearer token that can read it | a still image (HA's route) |
+| `GET /api/runewatt/camera/{entity_id}/stream?token=` | camera token | WebSocket: `params`/`status` JSON and binary `[flags][u64 ts, 90 kHz][Annex B]` frames |
+
+A camera token is bound to one camera and to the API token that asked for it. Revoking that
+token ends its streams. Neither HTTP route is offered to MCP agents.
+
+## Declaring routes and commands (for contributors)
+
+- REST: `runewatt_api::routes::RouteSpec` — the router is built from the specs, an enforcement layer
+  checks the declared `Need` before the handler runs, undeclared routes are refused, and the same
+  specs generate OpenAPI and the MCP tools. Server-provided routes go through
+  `runewatt_api::router_with(state, &opts, extra)`.
+- WebSocket: `WsExtension::commands()` (required) returns `WsCommandSpec`s; the dispatcher checks
+  the `Need` before calling the extension and answers `unknown_command` for anything undeclared.
+- Inside handlers use `principal.scopes` / `req.scopes` (`can_read_entity`, `can_call`, …) for
+  entity-level filtering. See `docs/HANDOFF.md` → "v0.3 scope API".
+
+## OpenAPI
+
+`GET /api/openapi.json` (any valid token): OpenAPI 3.1 with `x-runewatt-scope` on every operation,
+tags = areas (`states`, `services`, `events`, `config`, `history`, `registries`, `plugins`,
+`dashboards`, `tokens`, `meta`), and the WebSocket commands under `x-runewatt-websocket`
+(`name, summary, scope, params, result, subscription`). It is generated from the same
+declarations the server enforces, so it can't drift.
+
+## MCP
+
+`POST /api/mcp` — MCP Streamable HTTP (JSON-RPC 2.0, protocol `2025-06-18`, also `2025-03-26`,
+`2024-11-05`), `Authorization: Bearer runewatt_…` with the `mcp` scope. `initialize` returns an
+`Mcp-Session-Id` (bound to the token); notifications get `202`; `GET` is `405` (no server stream);
+`DELETE` ends the session. Clients that accept only `text/event-stream` get a one-event stream.
+
+| Tool | |
+|---|---|
+| `list_api_areas` | areas, descriptions, operation counts, how many this token may call |
+| `describe_api {area? , operation_id?}` | an area's operations, or one operation's params, body/response schema (with referenced schemas), required scope, `you_can_call`, which `tool` runs it, an example invocation |
+| `read_api {operation_id, path_params?, query?}` | runs a `GET` operation through the same REST router and enforcement layer as the same token; refuses anything else. Annotated `readOnlyHint` |
+| `run_api {operation_id, path_params?, query?, body?}` | the same for every operation that changes something (`POST`, `PUT`, `PATCH`, `DELETE`); refuses `GET`s |
+| `find_entities {query, domain?, area?, limit?, offset?}` | search readable entities by id, name or area |
+
+Reads and changes are separate tools (the Hoard pattern) so an MCP client can allow `read_api`
+without asking and confirm each `run_api`. Path params are percent-encoded; the WebSocket, MCP and
+OpenAPI routes aren't callable. `call_api`, the single tool before the split, still works for
+existing clients (any method) but isn't listed.
+
+The `initialize` instructions describe the workflow for writing automations: `find_entities`,
+`validate_automation`, `dry_run_automation` (and `replay_automation` over recorded history),
+then `save_automation` (a draft, with `automations:propose`). See [automations](automations.md#for-ai-agents).
+
+Output over 128 KiB is cut (lists keep a prefix with `truncated: {returned, total}`). Every tool call
+is logged on the `runewatt::audit` target with the token name, kind, tool, operation and status.
+
+Client config (any MCP client that reads a JSON server list):
+
+```json
+{
+  "mcpServers": {
+    "runewatt": {
+      "type": "http",
+      "url": "http://127.0.0.1:8123/api/mcp",
+      "headers": { "Authorization": "Bearer runewatt_YOUR_TOKEN" }
+    }
+  }
+}
+```
+
+Smoke test:
+
+```sh
+curl -s http://127.0.0.1:8123/api/mcp -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_api_areas","arguments":{}}}'
+```

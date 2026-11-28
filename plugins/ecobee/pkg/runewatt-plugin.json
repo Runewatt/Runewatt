@@ -1,0 +1,57 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.ecobee",
+  "name": "ecobee",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "ecobee thermostats and room sensors via ecobee's cloud API. Signs in with your ecobee.com account (with MFA), no developer key needed: HVAC mode, set points, fan, resume schedule, remote sensor temperature and occupancy.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "ecobee_cloud"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "climate",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "network:http",
+      "reason": "Signs in to ecobee.com and reads/controls your thermostats through ecobee's cloud API."
+    }
+  ],
+  "network": {
+    "allow": [
+      "auth.ecobee.com",
+      "api.ecobee.com"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "username": {
+        "type": "string",
+        "title": "ecobee.com e-mail"
+      },
+      "password": {
+        "type": "string",
+        "format": "password"
+      },
+      "refresh_token": {
+        "type": "string",
+        "title": "Existing refresh token (alternative to username/password)",
+        "format": "password"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 180,
+        "minimum": 60
+      }
+    }
+  }
+}

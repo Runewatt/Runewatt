@@ -1,0 +1,14 @@
+# Only what the image needs (see Dockerfile): the Rust workspace, the WIT contracts the plugin
+# host compiles against, and the web UI.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!wit/
+!web/
+
+**/target/
+web/node_modules/
+web/dist/
+web/screenshots/
+web/scripts/

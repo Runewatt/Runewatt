@@ -1,0 +1,322 @@
+<script setup lang="ts">
+// Reviewing someone else's work before it runs: a draft proposed with automations:propose (an
+// agent, usually), or a pending version saved over a live automation. Says what it does in
+// plain sentences, shows the permissions it would run with as a consent sheet, and (for a
+// change) what changed.
+import { computed, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import Sheet from '@/components/Sheet.vue'
+import ScopeChip from '@/components/settings/ScopeChip.vue'
+import type { AutomationDetail, AutomationDoc, Problem } from '@/automations/types'
+import { ago, blocks, describe, lineDiff, pretty, type Section } from '@/automations/model'
+import { tokenRisk } from '@/tokens/model'
+import { useAutomations } from '@/stores/automations'
+import { useHass } from '@/stores/hass'
+
+const props = defineProps<{ id: string | null }>()
+const emit = defineEmits<{ close: []; done: [] }>()
+const store = useAutomations()
+const hass = useHass()
+
+const detail = ref<AutomationDetail | null>(null)
+const error = ref('')
+const busy = ref(false)
+const scopes = ref<string[]>([])
+const missing = ref<string[]>([])
+const problems = ref<Problem[]>([])
+const showDiff = ref(true)
+
+const name = (id: string) => {
+  const e = hass.entities[id]
+  return (e?.attributes.friendly_name as string | undefined) ?? id
+}
+
+watch(
+  () => props.id,
+  async (id) => {
+    detail.value = null
+    error.value = ''
+    problems.value = []
+    if (!id) return
+    try {
+      detail.value = await store.get(id)
+      const doc = reviewed.value
+      if (doc) {
+        const v = await store.validate(doc)
+        scopes.value = v?.scopes ?? detail.value.scopes
+        missing.value = v?.missing_scopes ?? []
+        problems.value = v?.problems ?? []
+      }
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+    }
+  },
+  { immediate: true },
+)
+
+/** A change to review (a pending version), or a whole proposed draft. */
+const isChange = computed(() => !!detail.value?.pending?.visible && !!detail.value.pending.config)
+const reviewed = computed<AutomationDoc | null>(() => (isChange.value ? detail.value!.pending!.config! : detail.value?.config) ?? null)
+const by = computed(() => (isChange.value ? detail.value?.pending?.edited : detail.value?.edited))
+const errors = computed(() => problems.value.filter((p) => p.severity === 'error'))
+const risk = computed(() => tokenRisk(scopes.value))
+const diff = computed(() => (isChange.value && detail.value?.config ? lineDiff(pretty(detail.value.config), pretty(reviewed.value)) : []))
+const changed = computed(() => diff.value.filter((l) => l.op !== ' ').length)
+const VIA: Record<string, string> = { mcp: 'an AI agent (MCP)', rest: 'the REST API', websocket: 'the web app', automation: 'an automation' }
+const sections: { key: Section; title: string }[] = [
+  { key: 'triggers', title: 'When' },
+  { key: 'conditions', title: 'And if' },
+  { key: 'actions', title: 'Then' },
+]
+
+async function approve() {
+  const d = detail.value
+  if (!d || !reviewed.value) return
+  busy.value = true
+  try {
+    if (isChange.value) {
+      // Saving the pending version as yourself makes it live (with your permissions).
+      const r = await store.save({ ...reviewed.value, id: d.id })
+      if (!r) return
+      if (!r.live) {
+        problems.value = r.problems
+        error.value = r.message
+        return
+      }
+      if (d.proposed) await store.setEnabled(d.id, true, 'Approved and turned on')
+    } else if (!(await store.setEnabled(d.id, true, 'Approved and turned on'))) return
+    emit('done')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function reject() {
+  const d = detail.value
+  if (!d) return
+  busy.value = true
+  try {
+    const ok = isChange.value ? await store.discardPending(d.id) : await store.remove(d.id)
+    if (ok) emit('done')
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <Sheet :open="!!id" labelledby="review-title" width="620px" @close="emit('close')">
+    <div class="review">
+      <header class="top">
+        <div>
+          <p class="eyebrow">{{ isChange ? 'Proposed change' : 'Proposed automation' }}</p>
+          <h2 id="review-title">{{ reviewed?.alias || id }}</h2>
+          <p v-if="by" class="sub">
+            From <strong>{{ by.user_name }}</strong> using “{{ by.token_name }}” through {{ VIA[by.via] ?? by.via }}, {{ ago(by.at) }}.
+          </p>
+        </div>
+        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+      </header>
+
+      <p v-if="error" class="err" role="alert"><Icon name="alert" :size="16" />{{ error }}</p>
+      <p v-if="!detail && !error" class="muted">Loading…</p>
+      <p v-else-if="detail && !reviewed" class="muted">This version names devices your access can't see, so it can't be shown here.</p>
+
+      <template v-if="reviewed">
+        <p v-if="reviewed.description" class="desc">{{ reviewed.description }}</p>
+
+        <section class="does" aria-labelledby="does-h">
+          <h3 id="does-h">What it does</h3>
+          <div v-for="s in sections" :key="s.key" class="sec">
+            <span class="sec-title">{{ s.title }}</span>
+            <ul v-if="blocks(reviewed, s.key).length">
+              <li v-for="(b, i) in blocks(reviewed, s.key)" :key="i">{{ describe(s.key, b, name) }}</li>
+            </ul>
+            <p v-else class="muted">{{ s.key === 'triggers' ? 'Only when run by hand' : s.key === 'conditions' ? 'Always' : 'Nothing' }}</p>
+          </div>
+        </section>
+
+        <section class="perms" :data-risk="risk" aria-labelledby="perm-h">
+          <h3 id="perm-h"><Icon name="shield" :size="18" />It would run with these permissions</h3>
+          <p class="muted">An automation can do only what these allow, never more than whoever approves it.</p>
+          <div class="chips">
+            <ScopeChip v-for="s in scopes" :key="s" :scope="s" />
+            <span v-if="!scopes.length" class="muted">None.</span>
+          </div>
+          <p v-if="missing.length" class="err"><Icon name="alert" :size="16" />Your access doesn't include {{ missing.join(', ') }}, so you can't approve it.</p>
+        </section>
+
+        <section v-if="errors.length" class="probs" aria-labelledby="prob-h">
+          <h3 id="prob-h">{{ errors.length }} {{ errors.length === 1 ? 'problem' : 'problems' }} to fix first</h3>
+          <ul>
+            <li v-for="p in errors" :key="p.path + p.message"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
+          </ul>
+        </section>
+
+        <section v-if="isChange && diff.length" class="diff" aria-labelledby="diff-h">
+          <h3 id="diff-h">
+            What changed <span class="muted">({{ changed }} {{ changed === 1 ? 'line' : 'lines' }})</span>
+            <button type="button" class="btn btn-small btn-ghost" @click="showDiff = !showDiff">{{ showDiff ? 'Hide' : 'Show' }}</button>
+          </h3>
+          <pre v-if="showDiff" class="lines"><span v-for="(l, i) in diff" :key="i" :data-op="l.op">{{ l.op }} {{ l.text }}
+</span></pre>
+        </section>
+      </template>
+
+      <footer class="foot">
+        <RouterLink v-if="id" :to="`/automations/${id}`" class="btn btn-small btn-ghost" @click="emit('close')"><Icon name="edit" :size="16" />Open in editor</RouterLink>
+        <span class="grow"></span>
+        <button type="button" class="btn" :disabled="busy || !detail" @click="reject">{{ isChange ? 'Discard change' : 'Delete draft' }}</button>
+        <button type="button" class="btn btn-primary" :disabled="busy || !reviewed || errors.length > 0 || missing.length > 0" data-autofocus @click="approve">
+          <Icon name="check" :size="16" />{{ isChange ? 'Make it live' : 'Approve and turn on' }}
+        </button>
+      </footer>
+    </div>
+  </Sheet>
+</template>
+
+<style scoped>
+.review {
+  display: grid;
+  gap: 18px;
+  padding: 22px 24px 0;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.eyebrow {
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.top h2 {
+  font-size: var(--t-2xl);
+  font-stretch: 85%;
+}
+.sub,
+.muted {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  flex: none;
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+}
+.desc {
+  font-size: var(--t-m);
+}
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-m);
+  margin-bottom: 8px;
+}
+.does {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.sec {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 10px;
+}
+.sec-title {
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.sec ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.perms {
+  padding: 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: inset 4px 0 0 var(--on);
+}
+.perms[data-risk='review'] {
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+.perms[data-risk='high'] {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.probs {
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: var(--danger-soft);
+}
+.probs ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--t-s);
+}
+.err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger);
+  font-size: var(--t-s);
+  margin-top: 8px;
+}
+.diff h3 .btn {
+  margin-left: auto;
+}
+.lines {
+  margin: 0;
+  padding: 10px 0;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  font-size: var(--t-xs);
+  max-height: 320px;
+  overflow: auto;
+}
+.lines span {
+  display: block;
+  padding: 0 12px;
+  white-space: pre-wrap;
+}
+.lines span[data-op='+'] {
+  background: color-mix(in oklab, var(--on) 16%, transparent);
+}
+.lines span[data-op='-'] {
+  background: var(--danger-soft);
+}
+.foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0 18px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 30%);
+}
+.grow {
+  flex: 1;
+}
+</style>

@@ -1,0 +1,27 @@
+[package]
+name = "runewatt-automation"
+description = "Runewatt's automation engine: triggers, conditions and actions, checked when saved, with traces and dry runs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", features = ["serde"] }
+chrono-tz = "0.10.4"
+futures = "0.3.34"
+runewatt-core = { path = "../runewatt-core" }
+minijinja = { version = "3", features = ["fuel", "json", "serde"] }
+regex = "1"
+parking_lot = "0.13.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+tokio = { version = "1.54.1", features = ["sync", "rt", "macros", "time"] }
+tracing = "0.1.44"
+ulid = "3.0.0"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "test-util"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,28 @@
+# LF everywhere, in the repository and in working copies, whatever core.autocrlf says.
+* text=auto eol=lf
+
+# Windows scripts need CRLF.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
+
+# Binary: never converted or diffed as text.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.wasm  binary
+*.rwp   binary
+*.h264  binary
+*.mp4   binary
+*.zip   binary
+*.gz    binary
+*.db    binary
+*.conda binary
+
+Cargo.lock linguist-generated=true
+web/package-lock.json linguist-generated=true

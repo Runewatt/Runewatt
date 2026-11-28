@@ -1,0 +1,30 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.async_hello",
+  "name": "Async Hello (experimental)",
+  "version": "0.1.0",
+  "api": "0.3.0-draft",
+  "description": "Experimental example for the draft async plugin API: a tick loop, overlapping service calls and relaying to notify. Needs \"Experimental async plugins\" turned on.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "async_hello"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "services:call:notify",
+      "reason": "async_hello.relay forwards a message to a notify service."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

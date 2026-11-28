@@ -1,0 +1,6 @@
+target/
+dist/
+dev-keys/*.key.json
+*/pkg/plugin.wasm
+*/config.json
+lutron/assets/*.pem

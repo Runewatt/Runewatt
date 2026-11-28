@@ -1,0 +1,848 @@
+//! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` for the harness.
+//!
+//! The plugin interfaces mirror the production host's rules (grants from
+//! `runewatt_plugin_host::Grants`, the same entity naming, quotas from
+//! `HostPolicy::default()`), but run synchronously on a virtual clock and record
+//! everything for assertions. Every `runewatt:lan` call goes through the same
+//! [`runewatt_lan::LanSession`] the production host uses, so the LAN safety rules
+//! tested here are the shipped ones.
+
+use crate::bindings::runewatt::lan::{
+    advertise, discovery, http_local, keystore, listener, tcp, tls, types as lt, wake,
+};
+use crate::bindings::runewatt::plugin::types::{
+    Context, EntityDescription, EntityState, EntityUpdate, Error as HostError, HostInfo, HttpRequest, HttpResponse,
+    LogLevel, OutgoingCall, ServiceDescription, StateUpdate, Subscription,
+};
+use crate::bindings::runewatt::plugin::{
+    config, entities, events, host as host_api, http, log, services, storage, timers, types,
+};
+use runewatt_lan::{Clock, LanError, LanSession, PinCheck};
+use runewatt_pkg::Manifest;
+use runewatt_plugin_host::{BridgeError, Grants, HostPolicy};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+use wasmtime::component::{Resource, ResourceTable};
+use wasmtime::{StoreLimits, StoreLimitsBuilder};
+use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
+
+pub const MAX_LOGS: usize = 5_000;
+/// 2026-01-01T00:00:00Z: deterministic start of the virtual clock.
+pub const EPOCH_MS: u64 = 1_767_225_600_000;
+
+/// Guest handle for a `runewatt:lan/tcp.connection` (a session connection id).
+pub struct Conn(pub u32);
+/// Guest handle for a `runewatt:lan/listener.server` (a session listener id).
+pub struct Listener(pub u32);
+
+#[derive(Debug, Clone)]
+pub struct EntityRecord {
+    pub entity_id: String,
+    pub domain: String,
+    pub unique_id: String,
+    pub name: Option<String>,
+    pub device_class: Option<String>,
+    pub unit: Option<String>,
+    pub supported_features: u32,
+    pub device: Option<String>,
+    pub state: String,
+    pub attributes: Value,
+    pub last_changed_ms: u64,
+    pub last_updated_ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Timer {
+    pub due_ms: u64,
+    pub period_ms: Option<u64>,
+    /// Scheduling order, to break ties between timers due at the same moment.
+    pub seq: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct HttpExchange {
+    pub method: String,
+    pub url: String,
+    pub lan: bool,
+    pub request_body: String,
+    pub status: Option<u16>,
+    pub response_body: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct OutboundCall {
+    pub domain: String,
+    pub service: String,
+    pub targets: Vec<String>,
+    pub data: Value,
+}
+
+pub struct HostState {
+    wasi: WasiCtx,
+    pub(crate) table: ResourceTable,
+    pub(crate) limits: StoreLimits,
+    pub manifest: Manifest,
+    pub grants: Grants,
+    pub policy: HostPolicy,
+    pub config: Value,
+    pub revoked: Vec<String>,
+    /// The plugin's runewatt:lan session (also the network backend for `http.fetch`).
+    pub lan: LanSession,
+    pub entities: BTreeMap<String, EntityRecord>,
+    /// Entities owned by others, visible via get-state with entities:read.
+    pub foreign: BTreeMap<String, EntityRecord>,
+    pub services: Vec<ServiceDescription>,
+    pub fired: Vec<(String, Value)>,
+    /// Event type (or glob) -> entity patterns; an empty list means every entity.
+    pub subscriptions: BTreeMap<String, Vec<String>>,
+    pub storage: BTreeMap<String, Vec<u8>>,
+    /// Timers by the name the plugin scheduled them under.
+    pub timers: BTreeMap<String, Timer>,
+    pub outbound_calls: Vec<OutboundCall>,
+    pub logs: Vec<(LogLevel, String)>,
+    pub http_log: Vec<HttpExchange>,
+    pub echo_logs: bool,
+    pub real_clock: bool,
+    pub clock_ms: u64,
+    next_id: u64,
+}
+
+impl WasiView for HostState {
+    fn ctx(&mut self) -> WasiCtxView<'_> {
+        WasiCtxView { ctx: &mut self.wasi, table: &mut self.table }
+    }
+}
+
+/// Wildcard match as in the manifest (`*` matches any run of characters).
+pub fn glob(pattern: &str, s: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == s,
+        Some((head, tail)) => {
+            let Some(rest) = s.strip_prefix(head) else { return false };
+            if tail.is_empty() {
+                return true;
+            }
+            (0..=rest.len()).filter(|&i| rest.is_char_boundary(i)).any(|i| glob(tail, &rest[i..]))
+        }
+    }
+}
+
+/// RFC 3339 UTC timestamp for `ms` since the epoch.
+pub fn rfc3339(ms: u64) -> String {
+    let secs = (ms / 1000) as i64;
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}+00:00",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60,
+        ms % 1000
+    )
+}
+
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+fn lan_err(e: LanError) -> lt::Error {
+    match e {
+        LanError::Denied(m) => lt::Error::Denied(m),
+        LanError::NotFound(m) => lt::Error::NotFound(m),
+        LanError::Invalid(m) => lt::Error::Invalid(m),
+        LanError::Conflict(m) => lt::Error::Conflict(m),
+        LanError::LimitExceeded(m) => lt::Error::LimitExceeded(m),
+        LanError::Unavailable(m) => lt::Error::Unavailable(m),
+        LanError::Internal(m) => lt::Error::Internal(m),
+    }
+}
+
+/// `http.fetch` shares the LAN network backend; its errors use the core error type.
+fn core_err(e: LanError) -> HostError {
+    match e {
+        LanError::Denied(m) => HostError::Denied(m),
+        LanError::NotFound(m) => HostError::NotFound(m),
+        LanError::Invalid(m) => HostError::Invalid(m),
+        LanError::Conflict(m) => HostError::Conflict(m),
+        LanError::LimitExceeded(m) => HostError::LimitExceeded(m),
+        LanError::Unavailable(m) => HostError::Unavailable(m),
+        LanError::Internal(m) => HostError::Internal(m),
+    }
+}
+
+fn bridge_err(e: BridgeError) -> HostError {
+    match e {
+        BridgeError::Denied(m) => HostError::Denied(m),
+        BridgeError::NotFound(m) => HostError::NotFound(m),
+        BridgeError::Invalid(m) => HostError::Invalid(m),
+        BridgeError::Conflict(m) => HostError::Conflict(m),
+        BridgeError::LimitExceeded(m) => HostError::LimitExceeded(m),
+        BridgeError::Unavailable(m) => HostError::Unavailable(m),
+        BridgeError::Timeout(m) => HostError::Timeout(m),
+        other => HostError::Internal(other.to_string()),
+    }
+}
+
+fn level(l: runewatt_lan::LogLevel) -> LogLevel {
+    match l {
+        runewatt_lan::LogLevel::Debug => LogLevel::Debug,
+        runewatt_lan::LogLevel::Info => LogLevel::Info,
+        runewatt_lan::LogLevel::Warn => LogLevel::Warn,
+        runewatt_lan::LogLevel::Error => LogLevel::Error,
+    }
+}
+
+fn lan_req(r: &lt::HttpRequest) -> runewatt_lan::HttpRequest {
+    runewatt_lan::HttpRequest {
+        method: r.method.clone(),
+        url: r.url.clone(),
+        headers: r.headers.clone(),
+        body: r.body.clone(),
+        timeout_ms: r.timeout_ms,
+    }
+}
+
+fn tls_from(o: tls::TlsOptions) -> runewatt_lan::TlsOptions {
+    runewatt_lan::TlsOptions {
+        trust: match o.trust {
+            tls::Trust::PublicRoots => runewatt_lan::Trust::PublicRoots,
+            tls::Trust::CaPem(p) => runewatt_lan::Trust::CaPem(p),
+            tls::Trust::CertSha256(f) => runewatt_lan::Trust::CertSha256(f),
+            tls::Trust::TrustOnFirstUse => runewatt_lan::Trust::TrustOnFirstUse,
+        },
+        server_name: o.server_name,
+        verify_hostname: o.verify_hostname,
+        client_identity: o.client_identity,
+    }
+}
+
+fn table_err(e: wasmtime::component::ResourceTableError) -> lt::Error {
+    lt::Error::Invalid(format!("resource table: {e}"))
+}
+
+impl HostState {
+    pub fn new(manifest: Manifest, grants: Grants, config: Value, lan: LanSession, revoked: Vec<String>) -> Self {
+        // No preopens, env, args or sockets: the production host's empty WASI context.
+        let wasi = WasiCtx::builder().allow_tcp(false).allow_udp(false).allow_ip_name_lookup(false).build();
+        let limits =
+            StoreLimitsBuilder::new().memory_size(grants.memory_bytes.max(1 << 20)).instances(8).tables(64).build();
+        Self {
+            wasi,
+            table: ResourceTable::new(),
+            limits,
+            manifest,
+            grants,
+            policy: HostPolicy::default(),
+            config,
+            revoked,
+            lan,
+            entities: BTreeMap::new(),
+            foreign: BTreeMap::new(),
+            services: vec![],
+            fired: vec![],
+            subscriptions: BTreeMap::new(),
+            storage: BTreeMap::new(),
+            timers: BTreeMap::new(),
+            outbound_calls: vec![],
+            logs: vec![],
+            http_log: vec![],
+            echo_logs: false,
+            real_clock: false,
+            clock_ms: EPOCH_MS,
+            next_id: 1,
+        }
+    }
+
+    pub fn now(&self) -> u64 {
+        if self.real_clock {
+            SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+        } else {
+            self.clock_ms
+        }
+    }
+
+    fn id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn json(&self, text: &str, what: &str) -> Result<Value, HostError> {
+        let max = self.policy.max_json_bytes;
+        if text.len() > max {
+            return Err(HostError::LimitExceeded(format!("{what} exceeds {max} bytes")));
+        }
+        serde_json::from_str(text).map_err(|e| HostError::Invalid(format!("{what} is not valid JSON: {e}")))
+    }
+
+    pub(crate) fn push_log(&mut self, level: LogLevel, msg: String) {
+        if self.echo_logs {
+            eprintln!("[{level:?}] {msg}");
+        }
+        if self.logs.len() < MAX_LOGS {
+            self.logs.push((level, msg));
+        }
+    }
+
+    fn record_http(&mut self, req: &runewatt_lan::HttpRequest, lan: bool, res: Result<(u16, &[u8]), String>) {
+        let body = |b: &[u8]| String::from_utf8_lossy(&b[..b.len().min(4096)]).into_owned();
+        self.http_log.push(HttpExchange {
+            method: req.method.clone(),
+            url: req.url.clone(),
+            lan,
+            request_body: req.body.as_deref().map(body).unwrap_or_default(),
+            status: res.as_ref().ok().map(|r| r.0),
+            response_body: match res {
+                Ok((_, b)) => body(b),
+                Err(e) => e,
+            },
+        });
+    }
+
+    /// Does a subscription cover this event? Mirrors the production filter: the type
+    /// matches (glob), and a non-empty entity filter matches `data.entity_id`.
+    pub fn subscribed(&self, event_type: &str, data: &Value) -> bool {
+        self.subscriptions.iter().any(|(g, ids)| {
+            glob(g, event_type)
+                && (ids.is_empty()
+                    || data.get("entity_id").and_then(Value::as_str).is_some_and(|e| ids.iter().any(|p| glob(p, e))))
+        })
+    }
+
+    /// Run one runewatt:lan operation: sync the session clock, forward its audit
+    /// log lines (tagged with the plugin id) and convert errors.
+    pub fn lan<R>(&mut self, f: impl FnOnce(&mut LanSession) -> Result<R, LanError>) -> Result<R, lt::Error> {
+        let clock = if self.real_clock { Clock::Real } else { Clock::Manual(self.clock_ms) };
+        self.lan.set_clock(clock);
+        let r = f(&mut self.lan);
+        self.drain_lan_logs();
+        r.map_err(lan_err)
+    }
+
+    pub(crate) fn drain_lan_logs(&mut self) {
+        for (l, m) in self.lan.take_logs() {
+            let tagged = format!("{}: {m}", self.manifest.id);
+            self.push_log(level(l), tagged);
+        }
+    }
+
+    /// A listener has a waiting connection, or a connection has unread data.
+    pub fn lan_ready(&mut self) -> bool {
+        self.lan.ready()
+    }
+
+    fn to_state(e: &EntityRecord) -> EntityState {
+        EntityState {
+            entity_id: e.entity_id.clone(),
+            state: e.state.clone(),
+            attributes: e.attributes.to_string(),
+            last_changed: rfc3339(e.last_changed_ms),
+            last_updated: rfc3339(e.last_updated_ms),
+            context: Context { id: format!("ctx-{}", e.last_updated_ms), parent_id: None, user_id: None },
+        }
+    }
+
+    fn attributes(&self, text: &str) -> Result<Value, HostError> {
+        let max = self.policy.max_attributes_bytes;
+        if text.len() > max {
+            return Err(HostError::LimitExceeded(format!("attributes exceed {max} bytes")));
+        }
+        let v = self.json(text, "attributes")?;
+        if !v.is_object() {
+            return Err(HostError::Invalid("attributes must be a JSON object".into()));
+        }
+        Ok(v)
+    }
+}
+
+impl types::Host for HostState {}
+
+impl host_api::Host for HostState {
+    fn info(&mut self) -> HostInfo {
+        HostInfo {
+            api_version: "0.2.0".into(),
+            host_version: concat!("harness-", env!("CARGO_PKG_VERSION")).into(),
+            features: runewatt_plugin_host::API_FEATURES.iter().map(ToString::to_string).collect(),
+        }
+    }
+    fn capabilities(&mut self) -> Vec<String> {
+        self.grants.capabilities.iter().map(ToString::to_string).collect()
+    }
+}
+
+impl entities::Host for HostState {
+    fn register(&mut self, d: EntityDescription, initial: StateUpdate) -> Result<String, HostError> {
+        if !self.grants.may_create_entity(&d.domain) {
+            return Err(HostError::Denied(format!(
+                "entity domain {} is not declared in the manifest's entity_domains",
+                d.domain
+            )));
+        }
+        if initial.state.len() > 255 {
+            return Err(HostError::Invalid("state is longer than 255 characters".into()));
+        }
+        let attrs = self.attributes(&initial.attributes)?;
+        if let Some(x) = &d.extra
+            && !self.json(x, "extra")?.is_object()
+        {
+            return Err(HostError::Invalid("extra must be a JSON object".into()));
+        }
+        let now = self.now();
+        // Same naming as the production bridge: friendly name (device name + entity
+        // name suffix) slugged, falling back to the unique id; collisions get `_2`, `_3`.
+        let friendly = match (&d.device, &d.name) {
+            (Some(dev), Some(n)) => Some(format!("{} {}", dev.name, n)),
+            (Some(dev), None) => Some(dev.name.clone()),
+            (None, n) => n.clone(),
+        };
+        // Idempotent per (domain, unique-id): re-attach after a restart. The entity id
+        // stays; the description is replaced (0.2: re-registering updates metadata).
+        if let Some(e) = self.entities.values_mut().find(|e| e.unique_id == d.unique_id && e.domain == d.domain) {
+            if e.state != initial.state {
+                e.last_changed_ms = now;
+            }
+            e.name = friendly;
+            e.device_class = d.device_class;
+            e.unit = d.unit_of_measurement;
+            e.supported_features = d.supported_features;
+            e.device = d.device.map(|x| x.name);
+            e.state = initial.state;
+            e.attributes = attrs;
+            e.last_updated_ms = now;
+            return Ok(e.entity_id.clone());
+        }
+        if self.entities.len() >= self.policy.max_entities {
+            return Err(HostError::LimitExceeded("entity cap reached".into()));
+        }
+        let base = friendly.as_deref().map(slug).filter(|s| !s.is_empty()).unwrap_or_else(|| slug(&d.unique_id));
+        let base = if base.is_empty() { "entity".to_string() } else { base };
+        let mut entity_id = format!("{}.{base}", d.domain);
+        let mut n = 2;
+        while self.entities.contains_key(&entity_id) || self.foreign.contains_key(&entity_id) {
+            entity_id = format!("{}.{base}_{n}", d.domain);
+            n += 1;
+        }
+        self.entities.insert(
+            entity_id.clone(),
+            EntityRecord {
+                entity_id: entity_id.clone(),
+                domain: d.domain,
+                unique_id: d.unique_id,
+                name: friendly,
+                device_class: d.device_class,
+                unit: d.unit_of_measurement,
+                supported_features: d.supported_features,
+                device: d.device.map(|x| x.name),
+                state: initial.state,
+                attributes: attrs,
+                last_changed_ms: now,
+                last_updated_ms: now,
+            },
+        );
+        Ok(entity_id)
+    }
+
+    fn update(&mut self, entity_id: String, u: StateUpdate) -> Result<(), HostError> {
+        if u.state.len() > 255 {
+            return Err(HostError::Invalid("state is longer than 255 characters".into()));
+        }
+        let attrs = self.attributes(&u.attributes)?;
+        let now = self.now();
+        let Some(e) = self.entities.get_mut(&entity_id) else {
+            return Err(if self.foreign.contains_key(&entity_id) {
+                HostError::Denied(format!("{entity_id} is owned by another integration; call a service instead"))
+            } else {
+                HostError::NotFound(entity_id)
+            });
+        };
+        if e.state != u.state {
+            e.last_changed_ms = now;
+        }
+        e.state = u.state;
+        e.attributes = attrs;
+        e.last_updated_ms = now;
+        Ok(())
+    }
+
+    fn update_many(&mut self, updates: Vec<EntityUpdate>) -> Vec<Result<(), HostError>> {
+        let max = runewatt_plugin_host::MAX_UPDATE_BATCH;
+        updates
+            .into_iter()
+            .enumerate()
+            .map(|(i, u)| {
+                if i >= max {
+                    return Err(HostError::LimitExceeded(format!("at most {max} updates per call")));
+                }
+                entities::Host::update(self, u.entity_id, u.update)
+            })
+            .collect()
+    }
+
+    fn remove(&mut self, entity_id: String) -> Result<(), HostError> {
+        self.entities.remove(&entity_id).map(|_| ()).ok_or(HostError::NotFound(entity_id))
+    }
+
+    fn get_state(&mut self, entity_id: String) -> Result<Option<EntityState>, HostError> {
+        if let Some(e) = self.entities.get(&entity_id) {
+            return Ok(Some(Self::to_state(e)));
+        }
+        if !self.grants.can_read(&entity_id) {
+            return Err(HostError::Denied(format!("entities:read:{entity_id}")));
+        }
+        Ok(self.foreign.get(&entity_id).map(Self::to_state))
+    }
+}
+
+impl events::Host for HostState {
+    fn fire(&mut self, event_type: String, data: String) -> Result<(), HostError> {
+        if !self.grants.can_fire(&event_type) {
+            return Err(HostError::Denied(format!("events:fire:{event_type}")));
+        }
+        let v = self.json(&data, "event data")?;
+        self.fired.push((event_type, v));
+        Ok(())
+    }
+    fn subscribe(&mut self, sub: Subscription) -> Result<(), HostError> {
+        runewatt_plugin_host::check_subscription(&self.grants, &sub.event_type, &sub.entity_ids).map_err(bridge_err)?;
+        if !self.subscriptions.contains_key(&sub.event_type)
+            && self.subscriptions.len() >= self.policy.max_subscriptions
+        {
+            return Err(HostError::LimitExceeded("subscription cap reached".into()));
+        }
+        // Subscribing again to the same type replaces its filter.
+        self.subscriptions.insert(sub.event_type, sub.entity_ids);
+        Ok(())
+    }
+    fn unsubscribe(&mut self, event_type: String) -> Result<(), HostError> {
+        self.subscriptions.remove(&event_type);
+        Ok(())
+    }
+}
+
+impl services::Host for HostState {
+    fn register(&mut self, d: ServiceDescription) -> Result<(), HostError> {
+        if !self.grants.owns_domain(&d.domain) {
+            return Err(HostError::Denied(format!("domain {} is not declared in the manifest", d.domain)));
+        }
+        if let Some(s) = &d.fields_schema {
+            self.json(s, "fields_schema")?;
+        }
+        self.services.retain(|s| !(s.domain == d.domain && s.service == d.service));
+        self.services.push(d);
+        Ok(())
+    }
+    fn call(&mut self, call: OutgoingCall) -> Result<Option<String>, HostError> {
+        if self.grants.owns_domain(&call.domain) {
+            return Err(HostError::Denied("a plugin may not call its own services (would deadlock)".into()));
+        }
+        if !self.grants.can_call(&call.domain, &call.service) {
+            return Err(HostError::Denied(format!("services:call:{}.{}", call.domain, call.service)));
+        }
+        let data = self.json(&call.data, "service data")?;
+        self.outbound_calls.push(OutboundCall {
+            domain: call.domain,
+            service: call.service,
+            targets: call.target_entity_ids,
+            data,
+        });
+        Ok(None)
+    }
+}
+
+impl storage::Host for HostState {
+    fn get(&mut self, key: String) -> Result<Option<Vec<u8>>, HostError> {
+        Ok(self.storage.get(&key).cloned())
+    }
+    fn set(&mut self, key: String, value: Vec<u8>) -> Result<(), HostError> {
+        if key.is_empty() || key.len() > 256 || key.starts_with("__runewatt") {
+            return Err(HostError::Invalid(format!("storage key {key:?} is not allowed")));
+        }
+        if value.len() > self.policy.max_storage_value {
+            return Err(HostError::LimitExceeded("storage value too large".into()));
+        }
+        let used: u64 = self.storage.iter().filter(|(k, _)| **k != key).map(|(k, v)| (k.len() + v.len()) as u64).sum();
+        if used + (key.len() + value.len()) as u64 > self.grants.storage_bytes {
+            return Err(HostError::LimitExceeded("storage quota".into()));
+        }
+        self.storage.insert(key, value);
+        Ok(())
+    }
+    fn delete(&mut self, key: String) -> Result<(), HostError> {
+        self.storage.remove(&key);
+        Ok(())
+    }
+    fn list_keys(&mut self, prefix: String) -> Result<Vec<String>, HostError> {
+        Ok(self.storage.keys().filter(|k| k.starts_with(&prefix)).cloned().collect())
+    }
+}
+
+impl timers::Host for HostState {
+    fn now_ms(&mut self) -> u64 {
+        self.now()
+    }
+    fn schedule(&mut self, key: String, delay_ms: u64, repeat_ms: Option<u64>) -> Result<(), HostError> {
+        let max_key = runewatt_plugin_host::MAX_TIMER_KEY;
+        if key.is_empty() || key.len() > max_key || key.chars().any(char::is_control) {
+            return Err(HostError::Invalid(format!("timer key must be 1-{max_key} printable characters")));
+        }
+        let min = self.policy.min_timer_period.as_millis() as u64;
+        if let Some(p) = repeat_ms
+            && p < min
+        {
+            return Err(HostError::Invalid(format!("interval must be at least {min} ms")));
+        }
+        // Scheduling an existing name replaces it, so it does not count against the cap.
+        if !self.timers.contains_key(&key) && self.timers.len() >= self.policy.max_timers {
+            return Err(HostError::LimitExceeded("timer cap".into()));
+        }
+        let seq = self.id();
+        let due_ms = self.now().saturating_add(delay_ms.max(1));
+        self.timers.insert(key, Timer { due_ms, period_ms: repeat_ms, seq });
+        Ok(())
+    }
+    fn cancel(&mut self, key: String) {
+        self.timers.remove(&key);
+    }
+}
+
+impl http::Host for HostState {
+    fn fetch(&mut self, req: HttpRequest) -> Result<HttpResponse, HostError> {
+        let r = runewatt_lan::HttpRequest {
+            method: req.method.clone(),
+            url: req.url.clone(),
+            headers: req.headers.clone(),
+            body: req.body.clone(),
+            timeout_ms: req.timeout_ms,
+        };
+        let res = (|| {
+            if !self.grants.has_network() {
+                return Err(HostError::Denied("network:http".into()));
+            }
+            let (scheme, host) =
+                runewatt_lan::url_host(&req.url).ok_or_else(|| HostError::Invalid(format!("bad url {}", req.url)))?;
+            match scheme.as_str() {
+                "https" => {}
+                "http" if self.grants.allow_insecure_http => {}
+                _ => {
+                    return Err(HostError::Denied(
+                        "http.fetch is HTTPS-only; use runewatt:lan http-local for LAN devices".into(),
+                    ));
+                }
+            }
+            if !self.grants.host_allowed(&host) {
+                return Err(HostError::Denied(format!("host {host} is not in network.allow")));
+            }
+            let (resp, _) = self.lan.net.fetch(&r, None, None, &PinCheck::None).map_err(core_err)?;
+            Ok(HttpResponse { status: resp.status, headers: resp.headers, body: resp.body })
+        })();
+        self.record_http(&r, false, res.as_ref().map(|r| (r.status, &r.body[..])).map_err(|e| format!("{e:?}")));
+        res
+    }
+}
+
+impl config::Host for HostState {
+    fn get(&mut self) -> String {
+        self.config.to_string()
+    }
+}
+
+impl log::Host for HostState {
+    fn log(&mut self, level: LogLevel, message: String) {
+        let tagged = format!("{}: {}", self.manifest.id, message.chars().take(2000).collect::<String>());
+        self.push_log(level, tagged);
+    }
+}
+
+// ------------------------------------------------------------------ runewatt:lan
+
+impl lt::Host for HostState {}
+
+impl tls::Host for HostState {}
+
+impl keystore::Host for HostState {
+    fn generate(&mut self, name: String, algorithm: keystore::KeyAlgorithm) -> Result<String, lt::Error> {
+        let alg = match algorithm {
+            keystore::KeyAlgorithm::EcdsaP256 => runewatt_lan::KeyAlgorithm::EcdsaP256,
+            keystore::KeyAlgorithm::Rsa2048 => runewatt_lan::KeyAlgorithm::Rsa2048,
+            keystore::KeyAlgorithm::Ed25519 => runewatt_lan::KeyAlgorithm::Ed25519,
+        };
+        self.lan(|s| s.key_generate(&name, alg))
+    }
+    fn import_shared(&mut self, name: String, cert_pem: String, key_pem: String) -> Result<(), lt::Error> {
+        self.lan(|s| s.key_import_shared(&name, cert_pem, key_pem))
+    }
+    fn public_key(&mut self, name: String) -> Result<Vec<u8>, lt::Error> {
+        self.lan(|s| s.key_public_key(&name))
+    }
+    fn sign(&mut self, name: String, message: Vec<u8>) -> Result<Vec<u8>, lt::Error> {
+        self.lan(|s| s.key_sign(&name, &message))
+    }
+    fn certificate_request(&mut self, name: String, common_name: String) -> Result<String, lt::Error> {
+        self.lan(|s| s.key_certificate_request(&name, &common_name))
+    }
+    fn set_certificate(&mut self, name: String, cert_pem: String) -> Result<(), lt::Error> {
+        self.lan(|s| s.key_set_certificate(&name, cert_pem))
+    }
+    fn certificate(&mut self, name: String) -> Result<Option<String>, lt::Error> {
+        self.lan(|s| Ok(s.key_certificate(&name)))
+    }
+    fn delete(&mut self, name: String) -> Result<(), lt::Error> {
+        self.lan(|s| {
+            s.key_delete(&name);
+            Ok(())
+        })
+    }
+}
+
+impl wake::Host for HostState {
+    fn send_magic_packet(&mut self, mac: String) -> Result<(), lt::Error> {
+        self.lan(|s| s.send_magic_packet(&mac))
+    }
+}
+
+impl http_local::Host for HostState {
+    fn fetch(
+        &mut self,
+        req: lt::HttpRequest,
+        options: http_local::FetchOptions,
+    ) -> Result<lt::HttpResponse, lt::Error> {
+        let r = lan_req(&req);
+        let tls = tls_from(options.tls);
+        let res = self.lan(|s| s.http_fetch(&r, &tls)).map(|resp| lt::HttpResponse {
+            status: resp.status,
+            headers: resp.headers,
+            body: resp.body,
+        });
+        self.record_http(&r, true, res.as_ref().map(|r| (r.status, &r.body[..])).map_err(|e| format!("{e:?}")));
+        res
+    }
+}
+
+impl tcp::Host for HostState {}
+
+impl tcp::HostConnection for HostState {
+    fn connect(&mut self, host: String, port: u16, options: tcp::ConnectOptions) -> Result<Resource<Conn>, lt::Error> {
+        let tls = options.tls.map(tls_from);
+        let timeout = options.connect_timeout_ms;
+        let h = self.lan(|s| s.tcp_connect(&host, port, tls.as_ref(), timeout))?;
+        self.table.push(Conn(h)).map_err(table_err)
+    }
+    fn write(&mut self, c: Resource<Conn>, data: Vec<u8>) -> Result<(), lt::Error> {
+        let h = self.table.get(&c).map_err(table_err)?.0;
+        self.lan(|s| s.tcp_write(h, &data))
+    }
+    fn read(&mut self, c: Resource<Conn>, max: u32, timeout_ms: u32) -> Result<Vec<u8>, lt::Error> {
+        let h = self.table.get(&c).map_err(table_err)?.0;
+        self.lan(|s| s.tcp_read(h, max, timeout_ms))
+    }
+    fn read_until(
+        &mut self,
+        c: Resource<Conn>,
+        delimiter: Vec<u8>,
+        max: u32,
+        timeout_ms: u32,
+    ) -> Result<Vec<u8>, lt::Error> {
+        let h = self.table.get(&c).map_err(table_err)?.0;
+        self.lan(|s| s.tcp_read_until(h, &delimiter, max, timeout_ms))
+    }
+    fn drop(&mut self, c: Resource<Conn>) -> wasmtime::Result<()> {
+        let h = self.table.delete(c)?.0;
+        let _ = self.lan(|s| {
+            s.tcp_close(h);
+            Ok(())
+        });
+        Ok(())
+    }
+}
+
+impl listener::Host for HostState {}
+
+impl listener::HostServer for HostState {
+    fn open(&mut self, name: String) -> Result<Resource<Listener>, lt::Error> {
+        let h = self.lan(|s| s.listen_open(&name))?;
+        self.table.push(Listener(h)).map_err(table_err)
+    }
+    fn port(&mut self, l: Resource<Listener>) -> u16 {
+        self.table.get(&l).map(|l| self.lan.listen_port(l.0)).unwrap_or(0)
+    }
+    fn accept(&mut self, l: Resource<Listener>, timeout_ms: u32) -> Result<Option<listener::Inbound>, lt::Error> {
+        let h = self.table.get(&l).map_err(table_err)?.0;
+        let Some(got) = self.lan(|s| s.listen_accept(h, timeout_ms))? else { return Ok(None) };
+        let connection = self.table.push(Conn(got.conn)).map_err(table_err)?;
+        Ok(Some(listener::Inbound { connection, peer: got.peer }))
+    }
+    fn drop(&mut self, l: Resource<Listener>) -> wasmtime::Result<()> {
+        let h = self.table.delete(l)?.0;
+        let _ = self.lan(|s| {
+            s.listen_close(h);
+            Ok(())
+        });
+        Ok(())
+    }
+}
+
+impl advertise::Host for HostState {
+    fn publish_mdns(
+        &mut self,
+        service_type: String,
+        instance_name: String,
+        port: u16,
+        txt: Vec<(String, String)>,
+    ) -> Result<(), lt::Error> {
+        self.lan(|s| s.publish_mdns(&service_type, &instance_name, port, txt))
+    }
+    fn withdraw_mdns(&mut self, service_type: String, instance_name: String) -> Result<(), lt::Error> {
+        self.lan(|s| s.withdraw_mdns(&service_type, &instance_name))
+    }
+}
+
+impl discovery::Host for HostState {
+    fn browse_mdns(&mut self, service_type: String, timeout_ms: u32) -> Result<Vec<discovery::MdnsService>, lt::Error> {
+        let found = self.lan(|s| s.browse_mdns(&service_type, timeout_ms))?;
+        Ok(found
+            .into_iter()
+            .map(|m| discovery::MdnsService {
+                instance_name: m.instance_name,
+                service_type: m.service_type,
+                hostname: m.hostname,
+                addresses: m.addresses,
+                port: m.port,
+                txt: m.txt,
+            })
+            .collect())
+    }
+    fn search_ssdp(
+        &mut self,
+        search_target: String,
+        timeout_ms: u32,
+    ) -> Result<Vec<discovery::SsdpResponse>, lt::Error> {
+        let found = self.lan(|s| s.search_ssdp(&search_target, timeout_ms))?;
+        Ok(found
+            .into_iter()
+            .map(|r| discovery::SsdpResponse {
+                address: r.address,
+                location: r.location,
+                search_target: r.search_target,
+                usn: r.usn,
+                server: r.server,
+                headers: r.headers,
+            })
+            .collect())
+    }
+}

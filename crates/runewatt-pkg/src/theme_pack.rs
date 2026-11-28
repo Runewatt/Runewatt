@@ -1,0 +1,385 @@
+//! Theme packs: `.rwp` packages with `"kind": "theme"`.
+//!
+//! A theme pack changes appearance only. It has no wasm, may request no capabilities, creates
+//! no entities and owns no domains. It contains dashboard themes (`themes/*.json`), optional
+//! dashboard templates (`templates/*.json`) and raster images (`assets/*.png|webp|jpg`).
+//!
+//! Images are the riskiest part (image decoders have a long CVE history), so:
+//! * only PNG, WebP and JPEG are accepted, sniffed by magic bytes and required to match the
+//!   file extension; SVG (which can carry script) is refused outright;
+//! * the header is checked against dimension caps before any pixel is decoded;
+//! * at install time every image is decoded by the memory-safe `image` crate under allocation
+//!   limits and **re-encoded** (PNG if it has alpha, else JPEG), which drops metadata and any
+//!   trailing or polyglot payload; the original bytes are never served.
+
+use crate::dashboard::validate_dashboard;
+use crate::dashboard_theme::{rewrite_assets, validate_theme};
+use crate::error::{Error, Result};
+use crate::manifest::Manifest;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::io::Cursor;
+
+pub const MAX_THEMES: usize = 16;
+pub const MAX_TEMPLATES: usize = 16;
+pub const MAX_IMAGES: usize = 16;
+pub const MAX_IMAGE_FILE_BYTES: usize = 4 << 20;
+pub const MAX_IMAGE_DIM: u32 = 4096;
+/// Re-encoded images are scaled down to this long edge.
+pub const OUTPUT_LONG_EDGE: u32 = 1920;
+pub const MAX_OUTPUT_BYTES: usize = 3 << 20;
+const MAX_DECODE_ALLOC: u64 = 96 << 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageKind {
+    Png,
+    Jpeg,
+    Webp,
+}
+
+impl ImageKind {
+    fn format(self) -> image::ImageFormat {
+        match self {
+            ImageKind::Png => image::ImageFormat::Png,
+            ImageKind::Jpeg => image::ImageFormat::Jpeg,
+            ImageKind::Webp => image::ImageFormat::WebP,
+        }
+    }
+}
+
+/// Identify a raster image by magic bytes, and require it to match the file extension.
+pub fn sniff(path: &str, bytes: &[u8]) -> Result<ImageKind> {
+    let lower = path.to_ascii_lowercase();
+    let head = &bytes[..bytes.len().min(512)];
+    let text = String::from_utf8_lossy(head).to_ascii_lowercase();
+    if lower.ends_with(".svg") || text.contains("<svg") || text.trim_start().starts_with("<?xml") {
+        return Err(Error::Package(format!(
+            "{path}: SVG images are not allowed in theme packs (they can contain script)"
+        )));
+    }
+    let kind = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        ImageKind::Png
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        ImageKind::Jpeg
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        ImageKind::Webp
+    } else {
+        return Err(Error::Package(format!("{path}: not a PNG, WebP or JPEG image")));
+    };
+    let ext_ok = match kind {
+        ImageKind::Png => lower.ends_with(".png"),
+        ImageKind::Jpeg => lower.ends_with(".jpg") || lower.ends_with(".jpeg"),
+        ImageKind::Webp => lower.ends_with(".webp"),
+    };
+    if !ext_ok {
+        return Err(Error::Package(format!("{path}: file contents ({kind:?}) don't match the extension")));
+    }
+    Ok(kind)
+}
+
+fn limits() -> image::Limits {
+    let mut l = image::Limits::default();
+    l.max_image_width = Some(MAX_IMAGE_DIM);
+    l.max_image_height = Some(MAX_IMAGE_DIM);
+    l.max_alloc = Some(MAX_DECODE_ALLOC);
+    l
+}
+
+/// Cheap checks done on every package parse: size, magic, header dimensions.
+pub fn check_image_header(path: &str, bytes: &[u8]) -> Result<(u32, u32)> {
+    if bytes.len() > MAX_IMAGE_FILE_BYTES {
+        return Err(Error::Limit(format!("{path}: images are limited to {} MiB", MAX_IMAGE_FILE_BYTES >> 20)));
+    }
+    let kind = sniff(path, bytes)?;
+    let mut r = image::ImageReader::with_format(Cursor::new(bytes), kind.format());
+    r.limits(limits());
+    let (w, h) = r.into_dimensions().map_err(|e| Error::Package(format!("{path}: unreadable image header: {e}")))?;
+    if w == 0 || h == 0 || w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM {
+        return Err(Error::Limit(format!("{path}: {w}x{h} exceeds the {MAX_IMAGE_DIM}px limit")));
+    }
+    Ok((w, h))
+}
+
+/// A re-encoded image, safe to serve.
+#[derive(Debug, Clone)]
+pub struct ProcessedImage {
+    /// `sha256` hex of `bytes`; the asset id (`asset:<id>`).
+    pub id: String,
+    pub content_type: &'static str,
+    pub bytes: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Fully decode (under allocation limits) and re-encode an image.
+pub fn process_image(path: &str, bytes: &[u8]) -> Result<ProcessedImage> {
+    check_image_header(path, bytes)?;
+    let kind = sniff(path, bytes)?;
+    let mut r = image::ImageReader::with_format(Cursor::new(bytes), kind.format());
+    r.limits(limits());
+    let img = r.decode().map_err(|e| Error::Package(format!("{path}: can't decode image: {e}")))?;
+    let img = if img.width().max(img.height()) > OUTPUT_LONG_EDGE {
+        img.resize(OUTPUT_LONG_EDGE, OUTPUT_LONG_EDGE, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let mut out = Vec::new();
+    let content_type = if img.color().has_alpha() {
+        img.to_rgba8()
+            .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .map_err(|e| Error::Package(format!("{path}: re-encoding failed: {e}")))?;
+        "image/png"
+    } else {
+        let rgb = img.to_rgb8();
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85);
+        enc.encode_image(&rgb).map_err(|e| Error::Package(format!("{path}: re-encoding failed: {e}")))?;
+        "image/jpeg"
+    };
+    if out.len() > MAX_OUTPUT_BYTES {
+        return Err(Error::Limit(format!("{path}: still {} bytes after re-encoding", out.len())));
+    }
+    let id = crate::util::sha256_digest(&out).trim_start_matches("sha256:").to_owned();
+    Ok(ProcessedImage { id, content_type, width: img.width(), height: img.height(), bytes: out })
+}
+
+fn json_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Result<Value> {
+    let bytes = files.get(path).ok_or_else(|| Error::Package(format!("{path} listed in the manifest but missing")))?;
+    serde_json::from_slice(bytes).map_err(|e| Error::Package(format!("{path}: not valid JSON: {e}")))
+}
+
+/// Manifest-level rules for theme packs (called from `Manifest::validate`).
+pub fn validate_manifest(m: &Manifest) -> std::result::Result<(), String> {
+    if !m.domains.is_empty() {
+        return Err("theme packs own no domains (domains must be empty)".into());
+    }
+    if !m.entity_domains.is_empty() {
+        return Err("theme packs create no entities (entity_domains must be empty)".into());
+    }
+    if !m.capabilities.is_empty() {
+        return Err("theme packs may not request capabilities".into());
+    }
+    if !m.network.allow.is_empty() || m.network.allow_insecure_http {
+        return Err("theme packs have no network access".into());
+    }
+    if m.config_schema.is_some() {
+        return Err("theme packs have no configuration".into());
+    }
+    if !m.translations.is_empty() {
+        return Err("theme packs carry no translation files".into());
+    }
+    if m.themes.is_empty() && m.templates.is_empty() {
+        return Err("a theme pack needs at least one theme or template".into());
+    }
+    if m.themes.len() > MAX_THEMES || m.templates.len() > MAX_TEMPLATES {
+        return Err(format!("at most {MAX_THEMES} themes and {MAX_TEMPLATES} templates"));
+    }
+    for t in &m.themes {
+        if !(t.starts_with("themes/") && t.ends_with(".json")) {
+            return Err(format!("theme file {t:?} must be themes/<name>.json"));
+        }
+    }
+    for t in &m.templates {
+        if !(t.starts_with("templates/") && t.ends_with(".json")) {
+            return Err(format!("template file {t:?} must be templates/<name>.json"));
+        }
+    }
+    if let Some(icon) = &m.icon {
+        let l = icon.to_ascii_lowercase();
+        if !(icon.starts_with("assets/")
+            && (l.ends_with(".png") || l.ends_with(".webp") || l.ends_with(".jpg") || l.ends_with(".jpeg")))
+        {
+            return Err("a theme pack's icon must be a PNG, WebP or JPEG under assets/".into());
+        }
+    }
+    let mut images = 0;
+    for path in m.files.keys() {
+        let ok_json = (path.starts_with("themes/") || path.starts_with("templates/")) && path.ends_with(".json");
+        let l = path.to_ascii_lowercase();
+        let ok_img = path.starts_with("assets/")
+            && (l.ends_with(".png") || l.ends_with(".webp") || l.ends_with(".jpg") || l.ends_with(".jpeg"));
+        if l.ends_with(".svg") {
+            return Err(format!("{path}: SVG images are not allowed in theme packs"));
+        }
+        if ok_img {
+            images += 1;
+        } else if !ok_json {
+            return Err(format!(
+                "{path}: theme packs may only contain themes/*.json, templates/*.json and PNG/WebP/JPEG under assets/"
+            ));
+        }
+        if ok_json && !m.themes.contains(path) && !m.templates.contains(path) {
+            return Err(format!("{path} is not listed in themes or templates"));
+        }
+    }
+    if images > MAX_IMAGES {
+        return Err(format!("at most {MAX_IMAGES} images"));
+    }
+    Ok(())
+}
+
+/// Content checks on every package parse (no pixel decoding).
+pub fn check_files(m: &Manifest, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    let names: Vec<String> = files.keys().cloned().collect();
+    let mut ids = std::collections::BTreeSet::new();
+    for path in &m.themes {
+        let t = json_file(files, path)?;
+        let t = validate_theme(&t, Some(&names)).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+        let id = t["id"].as_str().unwrap_or_default().to_owned();
+        if !ids.insert(id.clone()) {
+            return Err(Error::Package(format!("{path}: duplicate theme id {id}")));
+        }
+    }
+    for path in &m.templates {
+        let d = json_file(files, path)?;
+        validate_dashboard(&d).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+    }
+    for (path, bytes) in files {
+        if path.starts_with("assets/") {
+            check_image_header(path, bytes)?;
+        }
+    }
+    Ok(())
+}
+
+/// What a theme pack contains, for listings and the consent sheet. Cheap: no image decoding.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct ThemePackSummary {
+    /// `(id, name, scheme)`
+    pub themes: Vec<(String, String, String)>,
+    /// `(id, title)`
+    pub templates: Vec<(String, String)>,
+    /// Services the templates' card actions call: `(service, sensitive)`.
+    pub actions: Vec<(String, bool)>,
+    pub images: usize,
+}
+
+pub fn summary(pkg: &crate::Package) -> Result<ThemePackSummary> {
+    let m = pkg.manifest();
+    let files = pkg.files();
+    let names: Vec<String> = files.keys().cloned().collect();
+    let mut s =
+        ThemePackSummary { images: files.keys().filter(|k| k.starts_with("assets/")).count(), ..Default::default() };
+    for path in &m.themes {
+        let t = validate_theme(&json_file(files, path)?, Some(&names))
+            .map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+        let g = |k: &str| t[k].as_str().unwrap_or_default().to_owned();
+        s.themes.push((g("id"), g("name"), g("scheme")));
+    }
+    for path in &m.templates {
+        let d = validate_dashboard(&json_file(files, path)?)
+            .map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+        s.templates.push((d["id"].as_str().unwrap_or_default().into(), d["title"].as_str().unwrap_or_default().into()));
+        for a in crate::dashboard::dashboard_actions(&d) {
+            if !s.actions.contains(&a) {
+                s.actions.push(a);
+            }
+        }
+    }
+    Ok(s)
+}
+
+/// Everything a theme pack provides, with images re-encoded and theme image references
+/// rewritten to asset ids.
+#[derive(Debug, Clone, Default)]
+pub struct ThemePackContent {
+    pub themes: Vec<Value>,
+    pub templates: Vec<Value>,
+    /// asset id → image
+    pub images: BTreeMap<String, ProcessedImage>,
+    /// The services the templates' card actions call: (service, sensitive).
+    pub template_actions: Vec<(String, bool)>,
+}
+
+impl ThemePackContent {
+    pub fn extract(pkg: &crate::Package) -> Result<Self> {
+        let m = pkg.manifest();
+        if !m.is_theme_pack() {
+            return Err(Error::Package(format!("{} is not a theme pack", m.id)));
+        }
+        let files = pkg.files();
+        let names: Vec<String> = files.keys().cloned().collect();
+        let mut out = ThemePackContent::default();
+        let mut map = BTreeMap::new();
+        for (path, bytes) in files {
+            if path.starts_with("assets/") {
+                let img = process_image(path, bytes)?;
+                map.insert(path.clone(), img.id.clone());
+                out.images.insert(img.id.clone(), img);
+            }
+        }
+        for path in &m.themes {
+            let raw = json_file(files, path)?;
+            let mut t =
+                validate_theme(&raw, Some(&names)).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+            rewrite_assets(&mut t, &map);
+            out.themes.push(t);
+        }
+        for path in &m.templates {
+            let raw = json_file(files, path)?;
+            let d = validate_dashboard(&raw).map_err(|e| Error::Package(format!("{path}: {}", e.join("; "))))?;
+            for a in crate::dashboard::dashboard_actions(&d) {
+                if !out.template_actions.contains(&a) {
+                    out.template_actions.push(a);
+                }
+            }
+            out.templates.push(d);
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(w: u32, h: u32, alpha: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        if alpha {
+            image::RgbaImage::from_pixel(w, h, image::Rgba([10, 20, 30, 128]))
+                .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+                .unwrap();
+        } else {
+            image::RgbImage::from_pixel(w, h, image::Rgb([200, 100, 50]))
+                .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+                .unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn reencodes_and_strips_trailing_payload() {
+        let mut bytes = png(64, 32, false);
+        bytes.extend_from_slice(b"<script>alert(1)</script> polyglot tail");
+        let p = process_image("assets/bg.png", &bytes).unwrap();
+        assert_eq!(p.content_type, "image/jpeg");
+        assert!(!p.bytes.windows(8).any(|w| w == b"<script>"));
+        assert_eq!((p.width, p.height), (64, 32));
+        let a = process_image("assets/a.png", &png(8, 8, true)).unwrap();
+        assert_eq!(a.content_type, "image/png");
+    }
+
+    #[test]
+    fn refuses_svg_mismatch_and_garbage() {
+        assert!(sniff("assets/x.svg", b"<svg onload=alert(1)>").is_err());
+        assert!(sniff("assets/x.png", b"<?xml version='1.0'?><svg/>").is_err());
+        assert!(sniff("assets/x.jpg", &png(2, 2, false)).is_err(), "png bytes named .jpg");
+        assert!(sniff("assets/x.png", b"GIF89a....").is_err());
+    }
+
+    #[test]
+    fn header_dimension_cap_blocks_bombs() {
+        // A PNG whose header claims 20000x20000: rejected before decoding any pixel.
+        let mut bytes = png(1, 1, false);
+        // IHDR width/height live at offsets 16..24.
+        bytes[16..20].copy_from_slice(&20000u32.to_be_bytes());
+        bytes[20..24].copy_from_slice(&20000u32.to_be_bytes());
+        assert!(check_image_header("assets/bomb.png", &bytes).is_err());
+        assert!(process_image("assets/bomb.png", &bytes).is_err());
+    }
+
+    #[test]
+    fn downscales_large_images() {
+        let p = process_image("assets/big.png", &png(3000, 1000, false)).unwrap();
+        assert_eq!(p.width, OUTPUT_LONG_EDGE);
+    }
+}

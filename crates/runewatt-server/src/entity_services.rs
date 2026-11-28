@@ -1,0 +1,279 @@
+//! Entity-service routing (HA's "entity platform" dispatch).
+//!
+//! In Home Assistant, `light.turn_on` is registered once by the `light` component and each
+//! call is fanned out to whichever integration owns each targeted entity. Runewatt does the same:
+//! integrations (the built-in demo, every wasm plugin) *claim* entities with a handler, and the
+//! router registers each domain's standard services the first time an entity in that domain is
+//! claimed. A call is split by owner and every owner sees only its own entities.
+//!
+//! Hardening (review H2):
+//! * owners are called concurrently, each with its own deadline; a slow or hung owner can't
+//!   hold the caller for longer than [`OWNER_DEADLINE`] and the others still run. The call
+//!   succeeds if at least one owner did (partial success, the failures are logged);
+//! * secret fields (`code`) are only forwarded to owners whose entities the caller named
+//!   explicitly by entity id. An owner reached only through `all`, an area or a device never
+//!   sees the code.
+
+use futures::future::{BoxFuture, join_all};
+use parking_lot::{Mutex, RwLock};
+use runewatt_core::{EntityId, Runewatt, ServiceCall, ServiceDescription, ServiceError, ServiceHandler};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Default per-owner deadline for a routed entity-service call.
+pub const OWNER_DEADLINE: Duration = Duration::from_secs(10);
+
+/// Service-data keys that carry secrets and are only sent to explicitly targeted owners.
+pub const SECRET_KEYS: &[&str] = &["code"];
+
+/// Services HA defines for entities of a domain (the commonly used subset).
+pub fn standard_services(domain: &str) -> &'static [&'static str] {
+    match domain {
+        "light" | "switch" | "fan" | "input_boolean" | "siren" | "humidifier" | "remote" => match domain {
+            "fan" => {
+                &["turn_on", "turn_off", "toggle", "set_percentage", "oscillate", "set_direction", "set_preset_mode"]
+            }
+            "humidifier" => &["turn_on", "turn_off", "toggle", "set_humidity", "set_mode"],
+            _ => &["turn_on", "turn_off", "toggle"],
+        },
+        "climate" => &[
+            "turn_on",
+            "turn_off",
+            "toggle",
+            "set_temperature",
+            "set_hvac_mode",
+            "set_preset_mode",
+            "set_fan_mode",
+            "set_humidity",
+            "set_swing_mode",
+        ],
+        "cover" => &["open_cover", "close_cover", "stop_cover", "toggle", "set_cover_position"],
+        "valve" => &["open_valve", "close_valve", "stop_valve", "toggle", "set_valve_position"],
+        "lock" => &["lock", "unlock", "open"],
+        "media_player" => &[
+            "turn_on",
+            "turn_off",
+            "toggle",
+            "media_play",
+            "media_pause",
+            "media_play_pause",
+            "media_stop",
+            "media_next_track",
+            "media_previous_track",
+            "volume_set",
+            "volume_mute",
+            "select_source",
+        ],
+        "button" | "input_button" => &["press"],
+        "number" | "input_number" => &["set_value"],
+        "select" | "input_select" => &["select_option"],
+        "text" | "input_text" => &["set_value"],
+        "scene" => &["turn_on"],
+        "vacuum" => &["start", "stop", "pause", "return_to_base"],
+        "water_heater" => &["set_temperature", "set_operation_mode"],
+        "alarm_control_panel" => &["alarm_disarm", "alarm_arm_home", "alarm_arm_away", "alarm_arm_night"],
+        _ => &[],
+    }
+}
+
+fn describe(domain: &str, service: &str) -> ServiceDescription {
+    let field = |sel: Value| json!({"selector": sel});
+    let fields = match (domain, service) {
+        ("light", "turn_on" | "toggle") => json!({
+            "brightness": field(json!({"number": {"min": 0, "max": 255}})),
+            "brightness_pct": field(json!({"number": {"min": 0, "max": 100, "unit_of_measurement": "%"}})),
+            "rgb_color": field(json!({"color_rgb": {}})),
+            "color_temp_kelvin": field(json!({"color_temp": {"unit": "kelvin"}})),
+            "transition": field(json!({"number": {"min": 0, "max": 300, "unit_of_measurement": "seconds"}})),
+        }),
+        ("climate" | "water_heater", "set_temperature") => json!({
+            "temperature": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
+            "target_temp_high": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
+            "target_temp_low": field(json!({"number": {"min": 0, "max": 250, "step": 0.1}})),
+            "hvac_mode": field(json!({"select": {"options": ["off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"]}})),
+        }),
+        ("climate", "set_hvac_mode") => {
+            json!({"hvac_mode": field(json!({"select": {"options": ["off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"]}}))})
+        }
+        ("cover", "set_cover_position") => json!({"position": field(json!({"number": {"min": 0, "max": 100}}))}),
+        ("media_player", "volume_set") => {
+            json!({"volume_level": field(json!({"number": {"min": 0, "max": 1, "step": 0.01}}))})
+        }
+        ("number" | "input_number" | "text" | "input_text", "set_value") => {
+            json!({"value": field(json!({"text": {}}))})
+        }
+        ("select" | "input_select", "select_option") => json!({"option": field(json!({"text": {}}))}),
+        _ => json!({}),
+    };
+    let name = service.replace('_', " ");
+    let mut name_chars = name.chars();
+    let name =
+        name_chars.next().map(|c| c.to_uppercase().collect::<String>() + name_chars.as_str()).unwrap_or_default();
+    ServiceDescription {
+        name: Some(name),
+        description: Some(format!("{service} for {domain} entities")),
+        fields: fields.as_object().cloned().unwrap_or_default(),
+        target: Some(json!({"entity": [{"domain": [domain]}]})),
+        ..Default::default()
+    }
+}
+
+struct Owner {
+    key: String,
+    handler: ServiceHandler,
+}
+
+/// Routes entity services to the integration that owns each entity.
+pub struct EntityServiceRouter {
+    runewatt: Runewatt,
+    owners: RwLock<HashMap<EntityId, Arc<Owner>>>,
+    domains: Mutex<HashSet<String>>,
+    deadline: Duration,
+}
+
+impl EntityServiceRouter {
+    pub fn new(runewatt: Runewatt) -> Arc<Self> {
+        Self::with_deadline(runewatt, OWNER_DEADLINE)
+    }
+
+    pub fn with_deadline(runewatt: Runewatt, deadline: Duration) -> Arc<Self> {
+        Arc::new(Self { runewatt, owners: RwLock::new(HashMap::new()), domains: Mutex::new(HashSet::new()), deadline })
+    }
+
+    /// Whether `domain.service` is a router-managed entity service.
+    pub fn is_entity_service(domain: &str, service: &str) -> bool {
+        standard_services(domain).contains(&service)
+    }
+
+    /// Route entity services for `entity_id` to `handler`, owned by `owner` (an integration
+    /// or plugin id). Re-claiming replaces the handler (e.g. after a plugin restart).
+    pub fn claim(self: &Arc<Self>, entity_id: EntityId, owner: &str, handler: ServiceHandler) {
+        self.ensure_domain(entity_id.domain());
+        self.owners.write().insert(entity_id, Arc::new(Owner { key: owner.to_owned(), handler }));
+    }
+
+    pub fn release(&self, entity_id: &EntityId) {
+        self.owners.write().remove(entity_id);
+    }
+
+    /// Release every entity owned by `owner`.
+    pub fn release_owner(&self, owner: &str) {
+        self.owners.write().retain(|_, o| o.key != owner);
+    }
+
+    pub fn owner_of(&self, entity_id: &EntityId) -> Option<String> {
+        self.owners.read().get(entity_id).map(|o| o.key.clone())
+    }
+
+    /// Ask the owner of one entity directly, for a service that is *not* registered publicly
+    /// (such as `camera.stream_source`, whose answer holds the camera's credentials and must
+    /// only reach the core). Returns the owner's key and its answer.
+    pub async fn ask_owner(
+        &self,
+        entity_id: &EntityId,
+        service: &str,
+        data: serde_json::Map<String, Value>,
+    ) -> Result<(String, Option<Value>), ServiceError> {
+        let owner = self.owners.read().get(entity_id).cloned();
+        let owner = owner.ok_or_else(|| ServiceError::Failed(format!("nothing provides {entity_id}")))?;
+        let mut data = data;
+        data.insert("entity_id".into(), Value::String(entity_id.to_string()));
+        let call = ServiceCall {
+            domain: entity_id.domain().to_owned(),
+            service: service.to_owned(),
+            data,
+            context: Default::default(),
+            return_response: true,
+            entity_ids: Some(vec![entity_id.clone()]),
+        };
+        match tokio::time::timeout(self.deadline, (owner.handler)(call)).await {
+            Ok(r) => r.map(|v| (owner.key.clone(), v)),
+            Err(_) => Err(ServiceError::Failed(format!("{} did not answer within {:?}", owner.key, self.deadline))),
+        }
+    }
+
+    fn ensure_domain(self: &Arc<Self>, domain: &str) {
+        if !self.domains.lock().insert(domain.to_owned()) {
+            return;
+        }
+        for service in standard_services(domain) {
+            let me = Arc::downgrade(self);
+            let handler: ServiceHandler = Arc::new(move |call: ServiceCall| -> BoxFuture<'static, _> {
+                let me = me.upgrade();
+                Box::pin(async move {
+                    match me {
+                        Some(me) => me.dispatch(call).await,
+                        None => Err(ServiceError::Failed("router stopped".into())),
+                    }
+                })
+            });
+            if let Err(e) = self.runewatt.services.register(domain, service, describe(domain, service), handler) {
+                tracing::warn!(%domain, %service, error = %e, "could not register entity service");
+            }
+        }
+    }
+
+    async fn dispatch(&self, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        // Entities the caller named explicitly by id (as opposed to all/area/device expansion).
+        let explicit: HashSet<String> = match call.data.get("entity_id") {
+            Some(Value::String(s)) => s.split(',').map(|p| p.trim().to_lowercase()).collect(),
+            Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(|s| s.trim().to_lowercase()).collect(),
+            _ => HashSet::new(),
+        };
+        // Group targets by owner; entities of other domains or with no owner are ignored (HA too).
+        let mut groups: BTreeMap<String, (Arc<Owner>, Vec<EntityId>)> = BTreeMap::new();
+        {
+            let owners = self.owners.read();
+            for e in call.targets() {
+                if e.domain() != call.domain {
+                    continue;
+                }
+                if let Some(o) = owners.get(e) {
+                    groups.entry(o.key.clone()).or_insert_with(|| (o.clone(), vec![])).1.push(e.clone());
+                }
+            }
+        }
+        if groups.is_empty() {
+            return Ok(None);
+        }
+        let deadline = self.deadline;
+        let calls = groups.into_iter().map(|(key, (owner, entities))| {
+            let mut sub = ServiceCall { entity_ids: Some(entities.clone()), ..call.clone() };
+            if !entities.iter().any(|e| explicit.contains(e.as_str())) {
+                for k in SECRET_KEYS {
+                    sub.data.remove(*k);
+                }
+            }
+            async move {
+                let r = match tokio::time::timeout(deadline, (owner.handler)(sub)).await {
+                    Ok(r) => r,
+                    Err(_) => Err(ServiceError::Failed(format!("{key} did not answer within {deadline:?}"))),
+                };
+                (key, r)
+            }
+        });
+        let mut response = None;
+        let mut first_err = None;
+        let mut ok = 0usize;
+        for (key, r) in join_all(calls).await {
+            match r {
+                Ok(v) => {
+                    ok += 1;
+                    if v.is_some() {
+                        response = v;
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!(owner = %key, domain = %call.domain, service = %call.service, "entity service failed: {e}");
+                    first_err.get_or_insert(e);
+                }
+            }
+        }
+        match (ok, first_err) {
+            (0, Some(e)) => Err(e),
+            _ => Ok(response),
+        }
+    }
+}

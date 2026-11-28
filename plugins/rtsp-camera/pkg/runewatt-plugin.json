@@ -1,0 +1,88 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.rtsp_camera",
+  "name": "RTSP Camera",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Any camera with an RTSP stream (most IP cameras and NVRs): live video in the web app, and still pictures from its snapshot address. Runewatt connects to the camera itself; this plugin only says where it is.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "rtsp_camera"
+  ],
+  "entity_domains": [
+    "camera"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:{config.rtsp_port}",
+      "reason": "The camera's video comes from its RTSP port at the address you enter; Runewatt checks it answers, and streams from it."
+    },
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Still pictures come from the camera's snapshot address, if you enter one."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Camera IP address or hostname"
+      },
+      "name": {
+        "type": "string",
+        "title": "Name",
+        "default": "Camera"
+      },
+      "rtsp_port": {
+        "type": "integer",
+        "title": "RTSP port",
+        "default": 554,
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "path": {
+        "type": "string",
+        "title": "Stream path (from the camera's manual, e.g. /stream1 or /Streaming/Channels/101)",
+        "default": "/stream1"
+      },
+      "username": {
+        "type": "string",
+        "title": "User name"
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "format": "password"
+      },
+      "snapshot_path": {
+        "type": "string",
+        "title": "Snapshot path (optional, e.g. /snap.jpg or /ISAPI/Streaming/channels/101/picture)"
+      },
+      "http_port": {
+        "type": "integer",
+        "title": "Snapshot port",
+        "default": 80,
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "check_seconds": {
+        "type": "integer",
+        "title": "Check the camera answers every (seconds)",
+        "default": 60,
+        "minimum": 15
+      }
+    }
+  }
+}

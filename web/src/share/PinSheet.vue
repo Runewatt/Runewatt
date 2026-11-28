@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import Sheet from '@/components/Sheet.vue'
+import Icon from '@/components/Icon.vue'
+import { useUi } from '@/stores/ui'
+
+// A share link's PIN, asked for before a lock, alarm or door is used.
+const ui = useUi()
+const pin = ref('')
+const ask = computed(() => ui.pinAsk)
+const valid = computed(() => /^\d{4,8}$/.test(pin.value))
+
+watch(ask, () => (pin.value = ''))
+
+function onInput(e: Event) {
+  pin.value = (e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 8)
+}
+function submit() {
+  if (valid.value) ask.value?.resolve(pin.value)
+}
+function cancel() {
+  ask.value?.resolve(null)
+}
+</script>
+
+<template>
+  <Sheet :open="!!ask" labelledby="pin-title" width="380px" @close="cancel">
+    <form class="pin" @submit.prevent="submit">
+      <span class="badge" aria-hidden="true"><Icon name="lock" :size="22" /></span>
+      <h2 id="pin-title">Enter the PIN</h2>
+      <p class="what">{{ ask?.title }}</p>
+      <input
+        class="input code"
+        :value="pin"
+        inputmode="numeric"
+        autocomplete="off"
+        maxlength="8"
+        aria-label="PIN"
+        :aria-invalid="!!ask?.error"
+        aria-describedby="pin-help"
+        data-autofocus
+        @input="onInput"
+      />
+      <p id="pin-help" :class="ask?.error ? 'err' : 'help'" role="status">
+        {{ ask?.error ?? 'Whoever shared this dashboard can tell you the PIN.' }}
+      </p>
+      <div class="row">
+        <button class="btn btn-ghost" type="button" @click="cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" :disabled="!valid">Confirm</button>
+      </div>
+    </form>
+  </Sheet>
+</template>
+
+<style scoped>
+.pin {
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  justify-items: center;
+  text-align: center;
+}
+.badge {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+h2 {
+  font-size: var(--t-xl);
+}
+.what {
+  font-weight: 700;
+}
+.code {
+  max-width: 220px;
+  text-align: center;
+  font-size: 1.6rem;
+  letter-spacing: 0.4em;
+  font-variant-numeric: tabular-nums;
+}
+.help,
+.err {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+}
+.err {
+  color: var(--danger);
+  font-weight: 700;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  width: 100%;
+}
+.row .btn {
+  flex: 1;
+}
+</style>

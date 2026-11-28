@@ -1,0 +1,198 @@
+# Build the Runewatt image (Dockerfile) for amd64 and arm64 and publish it to GitHub's container
+# registry, ghcr.io/<owner>/<repo> (docs/docker.md):
+#
+#   push to main         → :edge and :sha-<commit>
+#   a release (release.yml calls this with its version)
+#                        → :1.2.3, :1.2 and :latest (no :latest for a pre-release such as 1.2.3-rc.1),
+#                          plus the server and web UI as tarballs for the release (artifact "dist")
+#   pull request         → built and checked, not pushed
+#
+# Every build is started and checked before anything is pushed: the web UI loads, the API
+# answers with the first-run owner token, the CLI works, and the server stops cleanly.
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - wit/**
+      - web/**
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version without the "v" (1.2.3 or 1.2.3-rc.1)
+        type: string
+        required: true
+
+concurrency:
+  group: docker-${{ github.ref }}-${{ inputs.version || 'branch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+      id-token: write # sign the provenance attestation
+      attestations: write
+    env:
+      PUSH: ${{ github.event_name != 'pull_request' }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image name
+        # Registry names must be lower case; the repository's may not be.
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=edge,branch=main,enable=${{ inputs.version == '' }}
+            type=sha,enable=${{ inputs.version == '' && github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{version}},value=v${{ inputs.version }},enable=${{ inputs.version != '' }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ inputs.version }},enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
+            type=raw,value=latest,enable=${{ inputs.version != '' && !contains(inputs.version, '-') }}
+            type=ref,event=pr
+          labels: |
+            org.opencontainers.image.title=Runewatt
+            org.opencontainers.image.description=A home automation server that speaks Home Assistant's API and runs every integration in a sandbox
+
+      # Only to run the arm64 image in the check below; the build itself cross-compiles.
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        if: env.PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (amd64) for the check
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: runewatt:check
+          cache-from: type=gha,scope=runewatt
+          cache-to: type=gha,scope=runewatt,mode=max
+
+      - name: Check the image
+        run: |
+          set -euo pipefail
+          docker run -d --name runewatt -p 127.0.0.1:8123:8123 runewatt:check
+          trap 'docker logs runewatt || true' EXIT
+
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:8123/ -o index.html 2>/dev/null && break
+            sleep 1
+          done
+          grep -q '<div id="app"' index.html || { echo "::error::the web UI didn't load"; exit 1; }
+
+          token="$(docker exec runewatt cat /config/initial_token)"
+          curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/ | grep -q 'API running' \
+            || { echo "::error::the API didn't answer with the owner token"; exit 1; }
+
+          # No demo devices in the image.
+          states="$(curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/states)"
+          if echo "$states" | grep -q '"entity_id": *"light\.'; then
+            echo "::error::the image started with the demo house"; exit 1
+          fi
+
+          docker exec runewatt runewatt-server token list | grep -qi owner \
+            || { echo "::error::the CLI couldn't read the config folder"; exit 1; }
+
+          if [ -n "$VERSION" ]; then
+            docker run --rm runewatt:check --version | grep -qx "runewatt-server $VERSION" \
+              || { echo "::error::runewatt-server --version doesn't say $VERSION"; exit 1; }
+          fi
+
+          docker stop --timeout 20 runewatt
+          code="$(docker inspect runewatt --format '{{.State.ExitCode}}')"
+          [ "$code" = 0 ] || { echo "::error::the server exited with $code on SIGTERM"; exit 1; }
+
+      - name: Build (both architectures) and push
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=runewatt
+          cache-to: type=gha,scope=runewatt,mode=max
+
+      - name: Check the arm64 image starts
+        if: env.PUSH == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: docker run --rm --platform linux/arm64 "$IMAGE@$DIGEST" --version
+
+      # Signed build provenance that `gh attestation verify oci://… -R <owner>/<repo>` checks.
+      # GitHub offers artifact attestations for public repositories (and Enterprise Cloud).
+      - uses: actions/attest-build-provenance@v4
+        if: env.PUSH == 'true' && !github.event.repository.private
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      # For a release: the same build as files (Dockerfile target "dist"), one tarball per
+      # architecture. Everything comes from the cache filled above.
+      - name: Release tarballs
+        if: env.VERSION != ''
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: dist
+          platforms: linux/amd64,linux/arm64
+          outputs: type=local,dest=out
+          cache-from: type=gha,scope=runewatt
+
+      - name: Pack the tarballs
+        if: env.VERSION != ''
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for arch in amd64 arm64; do
+            name="runewatt-$VERSION-linux-$arch"
+            mkdir "$name"
+            cp -r "out/linux_$arch/runewatt-server" "out/linux_$arch/web" "$name/"
+            cp README.md "$name/"
+            chmod +x "$name/runewatt-server"
+            tar -czf "dist/$name.tar.gz" "$name"
+          done
+          (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        if: env.VERSION != ''
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error

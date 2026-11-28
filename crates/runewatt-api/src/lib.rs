@@ -1,0 +1,258 @@
+//! Home Assistant–compatible HTTP API for Runewatt.
+//!
+//! * REST under `/api/...` (see [`rest`]).
+//! * WebSocket at `/api/websocket` speaking HA's protocol (see [`ws`]).
+//! * Optional static web UI with SPA fallback.
+//!
+//! Secure by default: every endpoint except `GET /api/websocket` (which authenticates in-band,
+//! exactly like HA) requires a bearer token; repeated failures ban the client IP for a while;
+//! CORS is closed unless origins are explicitly allowed; bodies are size-limited; responses carry
+//! hardening headers.
+
+pub mod activity;
+pub mod auth;
+pub mod event_filter;
+pub mod ext;
+pub mod mcp;
+pub mod openapi;
+pub mod rest;
+pub mod routes;
+pub mod scope;
+pub mod tokens;
+pub mod ws;
+
+use auth::{AuthStore, LoginLimiter, Principal};
+use axum::Router;
+use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header, request::Parts};
+use axum::response::{IntoResponse, Response};
+use routes::RouteSpec;
+use runewatt_core::Runewatt;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
+
+/// Shared state for all handlers.
+#[derive(Clone)]
+pub struct AppState {
+    pub runewatt: Runewatt,
+    pub auth: Arc<AuthStore>,
+    pub limiter: Arc<LoginLimiter>,
+    /// Extra WebSocket commands (Runewatt's `runewatt/*` namespace, recorder, ...).
+    pub extensions: Vec<Arc<dyn ext::WsExtension>>,
+    /// Every REST route (built-in + extra), as declared. Set by [`router_with`].
+    pub routes: Arc<Vec<RouteSpec>>,
+    /// Every WebSocket command, as declared. Set by [`router_with`].
+    pub ws_commands: Arc<ws::CommandTable>,
+    /// MCP sessions.
+    pub mcp: Arc<mcp::Sessions>,
+    /// Who changed what (see [`activity`]).
+    pub activity: Arc<activity::ActivityLog>,
+}
+
+impl AppState {
+    pub fn new(runewatt: Runewatt, auth: Arc<AuthStore>) -> Self {
+        let runewatt_bus = runewatt.bus.clone();
+        Self {
+            runewatt,
+            auth,
+            limiter: Arc::new(LoginLimiter::default()),
+            extensions: Vec::new(),
+            routes: Arc::new(Vec::new()),
+            ws_commands: Arc::new(ws::CommandTable::default()),
+            mcp: Arc::new(mcp::Sessions::default()),
+            activity: Self::start_activity(&runewatt_bus),
+        }
+    }
+
+    /// The activity log, following the bus when there is a runtime to follow it on.
+    fn start_activity(bus: &runewatt_core::EventBus) -> Arc<activity::ActivityLog> {
+        let log = Arc::new(activity::ActivityLog::default());
+        match tokio::runtime::Handle::try_current() {
+            Ok(rt) => {
+                rt.spawn(activity::ActivityLog::follow(Arc::downgrade(&log), bus.subscribe(None)));
+            }
+            Err(_) => tracing::warn!("no tokio runtime: the activity log won't record anything"),
+        }
+        log
+    }
+
+    /// Register a WebSocket command extension.
+    pub fn with_extension(mut self, ext: Arc<dyn ext::WsExtension>) -> Self {
+        self.extensions.push(ext);
+        self
+    }
+}
+
+/// HTTP layer options.
+#[derive(Debug, Clone)]
+pub struct ApiOptions {
+    /// Origins allowed to make cross-origin requests. Empty = same-origin only.
+    pub cors_origins: Vec<String>,
+    /// Directory with a built SPA (`index.html` + assets) to serve at `/`.
+    pub web_dir: Option<PathBuf>,
+    /// Maximum request body size.
+    pub max_body_bytes: usize,
+    /// Maximum WebSocket message size.
+    pub max_ws_message_bytes: usize,
+}
+
+impl Default for ApiOptions {
+    fn default() -> Self {
+        Self { cors_origins: vec![], web_dir: None, max_body_bytes: 1024 * 1024, max_ws_message_bytes: 4 * 1024 * 1024 }
+    }
+}
+
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; \
+object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+
+/// Build the full router. Serve it with
+/// `into_make_service_with_connect_info::<SocketAddr>()` so IP throttling works.
+pub fn router(state: AppState, opts: &ApiOptions) -> Router {
+    router_with(state, opts, Vec::new())
+}
+
+/// Every built-in REST route (HA REST API, tokens, registries, OpenAPI, MCP, WebSocket).
+pub fn builtin_routes() -> Vec<RouteSpec> {
+    let mut v = rest::routes();
+    v.extend(rest::registry_routes());
+    v.extend(activity::routes());
+    v.extend(tokens::routes());
+    v.extend(openapi::routes());
+    v.extend(mcp::routes());
+    v.push(ws::route());
+    v.extend(rest::catch_all());
+    v
+}
+
+/// Like [`router`], plus extra declared REST routes from the server (history, plugins, ...).
+pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>) -> Router {
+    let mut specs = builtin_routes();
+    // Extra routes go before the catch-alls (order doesn't matter to axum, but keeps docs tidy).
+    let catch_alls = specs.split_off(specs.len() - rest::catch_all().len());
+    specs.extend(extra);
+    specs.extend(catch_alls);
+    for (i, a) in specs.iter().enumerate() {
+        for b in &specs[i + 1..] {
+            assert!(!(a.method == b.method && a.path == b.path), "route {} {} declared twice", a.method, a.path);
+            assert!(a.operation_id != b.operation_id || a.hidden, "operationId {} declared twice", a.operation_id);
+        }
+    }
+    state.routes = Arc::new(specs);
+    // Token management is part of the core API.
+    state.extensions.insert(0, Arc::new(tokens::TokensExt(state.auth.clone())));
+    state.extensions.insert(1, Arc::new(activity::ActivityExt));
+    state.ws_commands = Arc::new(ws::CommandTable::build(&state.extensions));
+    let ws_opts = ws::WsOptions { max_message_bytes: opts.max_ws_message_bytes };
+    let mut app = routes::build(&state.routes, state.clone())
+        .layer(axum::Extension(ws_opts))
+        .layer(axum::extract::DefaultBodyLimit::max(opts.max_body_bytes))
+        .with_state(state);
+
+    if let Some(dir) = &opts.web_dir {
+        let index = dir.join("index.html");
+        app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
+    }
+
+    let h = |n: &'static str, v: &'static str| {
+        SetResponseHeaderLayer::if_not_present(HeaderName::from_static(n), HeaderValue::from_static(v))
+    };
+    app = app
+        .layer(h("x-content-type-options", "nosniff"))
+        .layer(h("x-frame-options", "DENY"))
+        .layer(h("referrer-policy", "no-referrer"))
+        .layer(h("cross-origin-opener-policy", "same-origin"))
+        .layer(h("permissions-policy", "camera=(), microphone=(), geolocation=()"))
+        .layer(h("content-security-policy", CSP));
+
+    if !opts.cors_origins.is_empty() {
+        let origins: Vec<HeaderValue> = opts.cors_origins.iter().filter_map(|o| o.parse().ok()).collect();
+        app = app.layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list(origins))
+                .allow_methods([Method::GET, Method::POST, Method::DELETE])
+                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
+        );
+    }
+    app
+}
+
+pub(crate) fn client_ip(parts: &Parts) -> IpAddr {
+    parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip()).unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+}
+
+/// Rejection for unauthenticated / banned requests (HA returns plain-text bodies here).
+pub struct AuthRejection(pub(crate) StatusCode);
+
+impl IntoResponse for AuthRejection {
+    fn into_response(self) -> Response {
+        let body = match self.0 {
+            StatusCode::FORBIDDEN => "403: Forbidden",
+            _ => "401: Unauthorized",
+        };
+        (self.0, body).into_response()
+    }
+}
+
+/// The bearer token presented with a request, if any.
+pub fn bearer(parts: &Parts) -> Option<&str> {
+    parts
+        .headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")))
+        .map(str::trim)
+}
+
+/// Authenticate `Authorization: Bearer <token>` (with IP throttling).
+pub(crate) fn authenticate_bearer(parts: &mut Parts, state: &AppState) -> Result<Principal, AuthRejection> {
+    let ip = client_ip(parts);
+    if state.limiter.is_banned(ip) {
+        return Err(AuthRejection(StatusCode::FORBIDDEN));
+    }
+    let token = bearer(parts);
+    match token.and_then(|t| state.auth.verify(t)) {
+        Some(p) => Ok(p),
+        None => {
+            if token.is_some() {
+                state.limiter.record_failure(ip);
+            }
+            Err(AuthRejection(StatusCode::UNAUTHORIZED))
+        }
+    }
+}
+
+/// Extractor: the authenticated principal. The enforcement layer ([`routes`]) has already
+/// authenticated the request and checked the route's declared scope.
+pub struct Authed(pub Principal);
+
+impl FromRequestParts<AppState> for Authed {
+    type Rejection = AuthRejection;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        if let Some(p) = parts.extensions.get::<Principal>() {
+            return Ok(Authed(p.clone()));
+        }
+        authenticate_bearer(parts, state).map(Authed)
+    }
+}
+
+/// Extractor: like [`Authed`] but the principal must be a full admin (admin user + `admin`
+/// scope).
+pub struct Admin(pub Principal);
+
+impl FromRequestParts<AppState> for Admin {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let Authed(p) = Authed::from_request_parts(parts, state).await.map_err(IntoResponse::into_response)?;
+        if !p.is_admin() {
+            return Err(rest::message(StatusCode::UNAUTHORIZED, "Unauthorized"));
+        }
+        Ok(Admin(p))
+    }
+}

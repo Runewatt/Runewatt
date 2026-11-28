@@ -1,0 +1,16 @@
+test h1_recorder_json_amplification ... amp0: {"registered":100}
+amp1: {"registered":100}
+amp2: {"registered":100}
+amp3: {"registered":100}
+t=  15s writes_ok=  1272 recorder charged=   5 MiB  host RSS +  492 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t=  30s writes_ok=  2472 recorder charged=   5 MiB  host RSS +  492 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t=  45s writes_ok=  3674 recorder charged=   5 MiB  host RSS +  493 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t=  60s writes_ok=  4874 recorder charged=   5 MiB  host RSS +  495 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t=  75s writes_ok=  6074 recorder charged=   5 MiB  host RSS +  495 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t=  90s writes_ok=  7274 recorder charged=   5 MiB  host RSS +  499 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t= 105s writes_ok=  8476 recorder charged=   5 MiB  host RSS +  499 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t= 120s writes_ok=  9676 recorder charged=   5 MiB  host RSS +  499 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t= 135s writes_ok= 10876 recorder charged=   5 MiB  host RSS +  500 MiB  amp0 state_bytes=1460800 (limit 2097152)
+t= 150s writes_ok= 12076 recorder charged=   5 MiB  host RSS +  500 MiB  amp0 state_bytes=1460800 (limit 2097152)
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 153.97s

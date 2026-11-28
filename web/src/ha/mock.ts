@@ -1,0 +1,723 @@
+// An in-browser stand-in for a Runewatt / Home Assistant server.
+// It speaks the real WebSocket protocol over a fake socket, so the app's client code
+// is identical in demo mode and against a real backend.
+
+import { diffEntities } from './entities'
+import { DEMO_AREAS, DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
+import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
+import { MOCK_REGISTRY, initialInstalled } from '@/plugins/mockRegistry'
+import type { InstalledPlugin } from '@/plugins/types'
+import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
+import { DashboardsMock } from '@/dashboards/mock'
+import { AutomationsMock } from '@/automations/mock'
+import type { CreateTokenRequest, TokenRecord } from '@/tokens/model'
+import { SettingsError, SettingsMock } from '@/settings/mock'
+
+type Sub =
+  | { kind: 'entities'; ids?: string[] }
+  | { kind: 'events'; eventType?: string }
+  | { kind: 'plugins' }
+
+interface Cmd {
+  id: number
+  type: string
+  [k: string]: unknown
+}
+
+class ServiceError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const rid = () => Math.random().toString(36).slice(2, 12).toUpperCase().padEnd(10, '0') + Date.now().toString(36).toUpperCase()
+const now = () => new Date().toISOString()
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const round = (v: number, step: number) => Math.round(v / step) * step
+const asArray = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : typeof v === 'string' ? [v] : [])
+
+export function kelvinToRgb(k: number): [number, number, number] {
+  const t = k / 100
+  let r: number, g: number, b: number
+  if (t <= 66) {
+    r = 255
+    g = 99.47 * Math.log(t) - 161.12
+    b = t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04
+  } else {
+    r = 329.7 * (t - 60) ** -0.1332
+    g = 288.12 * (t - 60) ** -0.0755
+    b = 255
+  }
+  return [r, g, b].map((x) => Math.round(clamp(x, 0, 255))) as [number, number, number]
+}
+
+export function hsToRgb(h: number, s: number): [number, number, number] {
+  const sat = s / 100
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6
+    return 1 - sat * Math.max(0, Math.min(k, 4 - k, 1))
+  }
+  return [f(5), f(3), f(1)].map((x) => Math.round(x * 255)) as [number, number, number]
+}
+
+class MockServer {
+  entities = new Map<string, HassEntity>()
+  history = new Map<string, { s: string; lu: number }[]>()
+  sockets = new Set<MockSocket>()
+  plugins: InstalledPlugin[] = initialInstalled()
+  dashboards = new DashboardsMock(() => this.plugins)
+  automations = new AutomationsMock({
+    state: (id) => this.entities.get(id)?.state,
+    friendlyName: (id) => (this.entities.get(id)?.attributes.friendly_name as string | undefined) ?? id,
+    history: (id) => this.history.get(id) ?? [],
+    call: (domain, service, data, target) => void this.callService(domain, service, data, target),
+  })
+  tokens: TokenRecord[] = initialTokens()
+  config = structuredClone(DEMO_CONFIG)
+  settings = new SettingsMock(this.config)
+  private timer: ReturnType<typeof setInterval> | null = null
+  private lastBrightness = new Map<string, number>()
+  private motionOffAt = 0
+  private coverTimers = new Map<string, ReturnType<typeof setInterval>>()
+
+  constructor() {
+    const t = now()
+    for (const seed of DEMO_SEEDS) {
+      this.entities.set(seed.entity_id, {
+        entity_id: seed.entity_id,
+        state: seed.state,
+        attributes: { ...seed.attributes },
+        last_changed: new Date(Date.now() - Math.random() * 3_600_000 * 5).toISOString(),
+        last_updated: t,
+        context: { id: rid(), parent_id: null, user_id: null },
+      })
+    }
+    this.seedHistory()
+  }
+
+  private seedHistory() {
+    const nowS = Date.now() / 1000
+    // On/off devices: a believable day of changes, so the logbook has a story to tell.
+    const SCRIPT: Record<string, [number, string][]> = {
+      'binary_sensor.hallway_motion': [[23.5, 'on'], [23.4, 'off'], [9.2, 'on'], [9.1, 'off'], [2.1, 'on'], [2.05, 'off'], [0.6, 'on'], [0.55, 'off']],
+      'binary_sensor.front_door': [[10.4, 'on'], [10.38, 'off'], [2.2, 'on'], [2.18, 'off']],
+      'lock.front_door': [[10.5, 'unlocked'], [10.3, 'locked'], [2.3, 'unlocked'], [2.1, 'locked']],
+      'light.kitchen_counter': [[12, 'on'], [9.5, 'off'], [1.4, 'on']],
+      'light.living_room_ceiling': [[5.5, 'on']],
+      'switch.coffee_machine': [[11.8, 'on'], [11.2, 'off']],
+      'cover.garage_door': [[10.2, 'open'], [10.1, 'closed']],
+      'binary_sensor.kitchen_window': [[6, 'on'], [4.5, 'off']],
+    }
+    for (const [id, steps] of Object.entries(SCRIPT)) {
+      const e = this.entities.get(id)
+      if (!e) continue
+      const first = steps[0]![1]
+      const before = first === 'on' ? 'off' : first === 'off' ? 'on' : first === 'locked' ? 'unlocked' : first === 'unlocked' ? 'locked' : first === 'open' ? 'closed' : 'open'
+      this.history.set(id, [{ s: before, lu: nowS - 24 * 3600 }, ...steps.map(([h, s]) => ({ s, lu: nowS - h * 3600 })), { s: e.state, lu: nowS }])
+    }
+    for (const e of this.entities.values()) {
+      if (!e.entity_id.startsWith('sensor.')) continue
+      const base = Number(e.state)
+      if (Number.isNaN(base)) continue
+      const pts: { s: string; lu: number }[] = []
+      const dc = e.attributes.device_class
+      for (let i = 144; i >= 1; i--) {
+        const ts = nowS - i * 600
+        const hour = new Date(ts * 1000).getHours() + new Date(ts * 1000).getMinutes() / 60
+        let v: number
+        if (dc === 'temperature') {
+          const amp = e.entity_id.includes('outdoor') ? 4 : 0.9
+          v = base + amp * Math.sin(((hour - 15) / 24) * Math.PI * 2) * 0.9 - amp * 0.2 + (Math.random() - 0.5) * 0.25
+          v = round(v, 0.1)
+        } else if (dc === 'power') {
+          const evening = hour > 17 && hour < 23 ? 380 : 0
+          const spike = Math.random() < 0.06 ? 1100 + Math.random() * 600 : 0
+          v = e.entity_id.includes('dishwasher') ? (hour > 20 && hour < 22 ? 1800 : 2 + Math.random() * 2) : 280 + evening + spike + Math.random() * 90
+          v = Math.round(v)
+        } else if (dc === 'carbon_dioxide') {
+          v = Math.round(480 + (hour > 9 && hour < 18 ? 250 * Math.sin(((hour - 9) / 9) * Math.PI) : 0) + Math.random() * 40)
+        } else if (dc === 'humidity') {
+          v = Math.round(base + 5 * Math.sin((hour / 24) * Math.PI * 2) + (Math.random() - 0.5) * 2)
+        } else {
+          v = base
+        }
+        pts.push({ s: String(v), lu: ts })
+      }
+      pts.push({ s: e.state, lu: nowS })
+      this.history.set(e.entity_id, pts)
+    }
+  }
+
+  attach(sock: MockSocket) {
+    this.sockets.add(sock)
+    if (!this.timer) this.timer = setInterval(() => this.tick(), 2000)
+  }
+
+  detach(sock: MockSocket) {
+    this.sockets.delete(sock)
+    if (this.sockets.size === 0 && this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+  }
+
+  // ---------- state machine ----------
+  setState(entityId: string, state: string, attrs: HassAttributes = {}, ctx?: HassContext, replaceAttrs = false) {
+    const prev = this.entities.get(entityId)
+    if (!prev) return
+    const t = now()
+    const next: HassEntity = {
+      ...prev,
+      state,
+      attributes: replaceAttrs ? attrs : { ...prev.attributes, ...attrs },
+      last_updated: t,
+      last_changed: prev.state !== state ? t : prev.last_changed,
+      context: ctx ?? { id: rid(), parent_id: null, user_id: null },
+    }
+    if (prev.state === state && JSON.stringify(prev.attributes) === JSON.stringify(next.attributes)) return
+    this.entities.set(entityId, next)
+    const h = this.history.get(entityId)
+    if (h && prev.state !== state) {
+      h.push({ s: state, lu: Date.parse(t) / 1000 })
+      if (h.length > 400) h.shift()
+    }
+    const diff = diffEntities(prev, next)
+    const event = {
+      event_type: 'state_changed',
+      data: { entity_id: entityId, old_state: prev, new_state: next },
+      origin: 'LOCAL',
+      time_fired: t,
+      context: next.context,
+    }
+    for (const sock of this.sockets) {
+      for (const [id, sub] of sock.subs) {
+        if (sub.kind === 'entities' && (!sub.ids || sub.ids.includes(entityId))) sock.push({ id, type: 'event', event: { c: diff } })
+        if (sub.kind === 'events' && (!sub.eventType || sub.eventType === 'state_changed')) sock.push({ id, type: 'event', event })
+      }
+    }
+  }
+
+  private fireEvent(eventType: string, data: Record<string, unknown>) {
+    const event = { event_type: eventType, data, origin: 'LOCAL', time_fired: now(), context: { id: rid(), parent_id: null, user_id: null } }
+    for (const sock of this.sockets)
+      for (const [id, sub] of sock.subs) if (sub.kind === 'events' && (!sub.eventType || sub.eventType === eventType)) sock.push({ id, type: 'event', event })
+  }
+
+  private get(id: string): HassEntity {
+    const e = this.entities.get(id)
+    if (!e) throw new ServiceError('not_found', `Entity ${id} not found.`)
+    return e
+  }
+
+  private tick() {
+    const jitter = (id: string, step: number, lo: number, hi: number, precision = 1) => {
+      const e = this.entities.get(id)
+      if (!e) return
+      const v = clamp(Number(e.state) + (Math.random() - 0.5) * step, lo, hi)
+      this.setState(id, v.toFixed(precision))
+    }
+    // climate converges on target
+    const climate = this.entities.get('climate.living_room')
+    if (climate) {
+      const cur = Number(climate.attributes.current_temperature)
+      const target = Number(climate.attributes.temperature)
+      const mode = climate.state
+      let next = cur
+      let action = 'idle'
+      if (mode === 'heat' || mode === 'auto') {
+        if (cur < target - 0.1) {
+          next = cur + 0.05
+          action = 'heating'
+        } else next = cur - 0.01
+      }
+      if (mode === 'cool' || mode === 'auto') {
+        if (cur > target + 0.1) {
+          next = cur - 0.05
+          action = 'cooling'
+        }
+      }
+      if (mode === 'off') {
+        next = cur - 0.01
+        action = 'off'
+      }
+      next = round(next, 0.01)
+      this.setState('climate.living_room', mode, { current_temperature: Number(next.toFixed(2)), hvac_action: action })
+      this.setState('sensor.living_room_temperature', next.toFixed(1))
+    }
+    jitter('sensor.bedroom_temperature', 0.08, 17, 23)
+    jitter('sensor.office_temperature', 0.08, 18, 25)
+    jitter('sensor.outdoor_temperature', 0.1, -20, 35)
+    jitter('sensor.living_room_humidity', 0.6, 30, 70, 0)
+    jitter('sensor.office_co2', 18, 420, 1400, 0)
+    const outdoor = this.entities.get('sensor.outdoor_temperature')
+    if (outdoor) this.setState('weather.home', 'partlycloudy', { temperature: Number(outdoor.state) })
+
+    // power draw follows what's on
+    let watts = 210
+    for (const e of this.entities.values()) {
+      if (e.entity_id.startsWith('light.') && e.state === 'on') watts += 4 + (Number(e.attributes.brightness ?? 0) / 255) * 9
+      if (e.entity_id === 'switch.coffee_machine' && e.state === 'on') watts += 1180
+      if (e.entity_id === 'switch.office_monitor' && e.state === 'on') watts += 38
+      if (e.entity_id === 'media_player.living_room_speaker' && e.state === 'playing') watts += 14
+      if (e.entity_id === 'climate.living_room' && e.attributes.hvac_action === 'heating') watts += 240
+    }
+    this.setState('sensor.home_power', String(Math.round(watts + Math.random() * 25)))
+
+    // motion
+    const motion = this.entities.get('binary_sensor.hallway_motion')
+    if (motion) {
+      if (motion.state === 'off' && Math.random() < 0.07) {
+        this.setState(motion.entity_id, 'on')
+        this.motionOffAt = Date.now() + 8000 + Math.random() * 10000
+      } else if (motion.state === 'on' && Date.now() > this.motionOffAt) this.setState(motion.entity_id, 'off')
+    }
+
+    // media track rollover
+    const mp = this.entities.get('media_player.living_room_speaker')
+    if (mp && mp.state === 'playing') {
+      const pos = Number(mp.attributes.media_position) + (Date.now() - Date.parse(String(mp.attributes.media_position_updated_at))) / 1000
+      if (pos >= Number(mp.attributes.media_duration)) this.changeTrack(1)
+    }
+
+    // plugin stats
+    for (const p of this.plugins) {
+      if (p.status === 'running') {
+        p.resources = {
+          ...p.resources,
+          cpu_pct: Number(clamp(p.resources.cpu_pct + (Math.random() - 0.5) * 0.3, 0.02, 4).toFixed(2)),
+          mem_bytes: Math.round(clamp(p.resources.mem_bytes + (Math.random() - 0.5) * 120_000, 1_000_000, p.resources.mem_limit_bytes * 0.9)),
+        }
+      }
+      for (const sock of this.sockets)
+        for (const [id, sub] of sock.subs)
+          if (sub.kind === 'plugins') sock.push({ id, type: 'event', event: { plugin_id: p.plugin_id, status: p.status, resources: p.resources } })
+    }
+  }
+
+  private changeTrack(delta: number) {
+    const mp = this.get('media_player.living_room_speaker')
+    const idx = PLAYLIST.findIndex((t) => t.title === mp.attributes.media_title)
+    const next = PLAYLIST[(idx + delta + PLAYLIST.length) % PLAYLIST.length]!
+    this.setState(mp.entity_id, mp.state, {
+      media_title: next.title,
+      media_artist: next.artist,
+      media_album_name: next.album,
+      entity_picture: next.art,
+      media_duration: next.duration,
+      media_position: 0,
+      media_position_updated_at: now(),
+    })
+  }
+
+  private animateCover(id: string, target: number) {
+    const existing = this.coverTimers.get(id)
+    if (existing) clearInterval(existing)
+    const e = this.get(id)
+    const start = Number(e.attributes.current_position ?? 0)
+    if (start === target) return
+    const opening = target > start
+    this.setState(id, opening ? 'opening' : 'closing')
+    const step = e.attributes.device_class === 'garage' ? 10 : 20
+    const timer = setInterval(() => {
+      const cur = Number(this.get(id).attributes.current_position ?? 0)
+      const next = opening ? Math.min(target, cur + step) : Math.max(target, cur - step)
+      const done = next === target
+      this.setState(id, done ? (next === 0 ? 'closed' : 'open') : opening ? 'opening' : 'closing', { current_position: next })
+      if (done) {
+        clearInterval(timer)
+        this.coverTimers.delete(id)
+      }
+    }, 600)
+    this.coverTimers.set(id, timer)
+  }
+
+  private stopCover(id: string) {
+    const t = this.coverTimers.get(id)
+    if (t) clearInterval(t)
+    this.coverTimers.delete(id)
+    const pos = Number(this.get(id).attributes.current_position ?? 0)
+    this.setState(id, pos === 0 ? 'closed' : 'open')
+  }
+
+  private lightOn(id: string, data: Record<string, unknown>, ctx: HassContext) {
+    const e = this.get(id)
+    const attrs: HassAttributes = {}
+    let brightness = Number(e.attributes.brightness ?? this.lastBrightness.get(id) ?? 255)
+    if (typeof data.brightness === 'number') brightness = data.brightness
+    if (typeof data.brightness_pct === 'number') brightness = Math.round((data.brightness_pct / 100) * 255)
+    if (typeof data.brightness_step_pct === 'number') brightness = brightness + Math.round((data.brightness_step_pct / 100) * 255)
+    brightness = Math.min(255, brightness)
+    if (brightness <= 0) return this.lightOff(id, ctx)
+    attrs.brightness = brightness
+    const modes = (e.attributes.supported_color_modes as string[] | undefined) ?? []
+    if (Array.isArray(data.hs_color) && modes.includes('hs')) {
+      const [h, s] = data.hs_color as [number, number]
+      Object.assign(attrs, { color_mode: 'hs', hs_color: [h, s], rgb_color: hsToRgb(h, s), color_temp_kelvin: null })
+    } else if (typeof data.color_temp_kelvin === 'number' && modes.includes('color_temp')) {
+      const k = clamp(data.color_temp_kelvin, 2000, 6500)
+      Object.assign(attrs, { color_mode: 'color_temp', color_temp_kelvin: k, rgb_color: kelvinToRgb(k), hs_color: null })
+    } else if (!e.attributes.color_mode) {
+      if (modes.includes('color_temp')) Object.assign(attrs, { color_mode: 'color_temp', color_temp_kelvin: 2700, rgb_color: kelvinToRgb(2700) })
+      else Object.assign(attrs, { color_mode: 'brightness', rgb_color: kelvinToRgb(2700) })
+    }
+    this.setState(id, 'on', attrs, ctx)
+  }
+
+  private lightOff(id: string, ctx: HassContext) {
+    const e = this.get(id)
+    if (typeof e.attributes.brightness === 'number') this.lastBrightness.set(id, e.attributes.brightness)
+    this.setState(id, 'off', { brightness: null, color_mode: null }, ctx)
+  }
+
+  callService(domain: string, service: string, data: Record<string, unknown>, target: Record<string, unknown> | undefined): HassContext {
+    if (!DEMO_SERVICES[domain]?.[service]) throw new ServiceError('not_found', `Action ${domain}.${service} not found.`)
+    const ctx: HassContext = { id: rid(), parent_id: null, user_id: 'demo-user' }
+    let ids = [...asArray(target?.entity_id), ...asArray(data.entity_id)]
+    const areas = [...asArray(target?.area_id), ...asArray(data.area_id)]
+    if (areas.length) {
+      for (const seed of DEMO_SEEDS) if (seed.area && areas.includes(seed.area)) ids.push(seed.entity_id)
+    }
+    ids = [...new Set(ids)]
+    const { entity_id: _e, area_id: _a, ...rest } = data
+    void _e
+    void _a
+
+    if (domain === 'homeassistant') {
+      for (const id of ids) {
+        const d = id.split('.')[0]!
+        const svc = service === 'toggle' ? 'toggle' : service
+        if (DEMO_SERVICES[d]?.[svc]) this.callService(d, svc, rest, { entity_id: id })
+        else if (d === 'cover') this.callService('cover', service === 'turn_on' ? 'open_cover' : service === 'turn_off' ? 'close_cover' : this.get(id).state === 'closed' ? 'open_cover' : 'close_cover', {}, { entity_id: id })
+        else if (d === 'lock') this.callService('lock', this.get(id).state === 'locked' ? 'unlock' : 'lock', {}, { entity_id: id })
+      }
+      return ctx
+    }
+
+    for (const id of ids) {
+      if (!id.startsWith(domain + '.') && domain !== 'scene') throw new ServiceError('invalid_format', `${id} is not a ${domain} entity.`)
+      const e = this.get(id)
+      switch (`${domain}.${service}`) {
+        case 'light.turn_on': this.lightOn(id, rest, ctx); break
+        case 'light.turn_off': this.lightOff(id, ctx); break
+        case 'light.toggle': e.state === 'on' ? this.lightOff(id, ctx) : this.lightOn(id, rest, ctx); break
+        case 'switch.turn_on': this.setState(id, 'on', {}, ctx); break
+        case 'switch.turn_off': this.setState(id, 'off', {}, ctx); break
+        case 'switch.toggle': this.setState(id, e.state === 'on' ? 'off' : 'on', {}, ctx); break
+        case 'climate.set_temperature': {
+          const t = Number(rest.temperature)
+          if (Number.isNaN(t)) throw new ServiceError('invalid_format', 'temperature is required.')
+          this.setState(id, typeof rest.hvac_mode === 'string' ? rest.hvac_mode : e.state, { temperature: clamp(round(t, 0.5), 7, 30) }, ctx)
+          break
+        }
+        case 'climate.set_hvac_mode': {
+          const mode = String(rest.hvac_mode)
+          if (!(e.attributes.hvac_modes as string[]).includes(mode)) throw new ServiceError('invalid_format', `Mode ${mode} is not supported.`)
+          this.setState(id, mode, { hvac_action: mode === 'off' ? 'off' : 'idle' }, ctx)
+          break
+        }
+        case 'cover.open_cover': this.animateCover(id, 100); break
+        case 'cover.close_cover': this.animateCover(id, 0); break
+        case 'cover.stop_cover': this.stopCover(id); break
+        case 'cover.set_cover_position': this.animateCover(id, clamp(Number(rest.position), 0, 100)); break
+        case 'media_player.media_play_pause': {
+          const pos = Number(e.attributes.media_position) + (e.state === 'playing' ? (Date.now() - Date.parse(String(e.attributes.media_position_updated_at))) / 1000 : 0)
+          this.setState(id, e.state === 'playing' ? 'paused' : 'playing', { media_position: Math.round(pos), media_position_updated_at: now() }, ctx)
+          break
+        }
+        case 'media_player.media_next_track': this.changeTrack(1); break
+        case 'media_player.media_previous_track': this.changeTrack(-1); break
+        case 'media_player.volume_set': this.setState(id, e.state, { volume_level: clamp(Number(rest.volume_level), 0, 1) }, ctx); break
+        case 'lock.lock':
+        case 'lock.unlock': {
+          const final = service === 'lock' ? 'locked' : 'unlocked'
+          this.setState(id, service === 'lock' ? 'locking' : 'unlocking', {}, ctx)
+          setTimeout(() => this.setState(id, final, {}, ctx), 900)
+          break
+        }
+        case 'scene.turn_on': this.activateScene(id, ctx); break
+        case 'fan.turn_on': this.setState(id, 'on', { percentage: 66 }, ctx); break
+        case 'fan.turn_off': this.setState(id, 'off', { percentage: 0 }, ctx); break
+        case 'fan.toggle': this.setState(id, e.state === 'on' ? 'off' : 'on', { percentage: e.state === 'on' ? 0 : 66 }, ctx); break
+        case 'alarm_control_panel.alarm_arm_home':
+        case 'alarm_control_panel.alarm_arm_away':
+        case 'alarm_control_panel.alarm_arm_night':
+        case 'alarm_control_panel.alarm_arm_vacation': {
+          const mode = service.replace('alarm_arm_', '')
+          this.setState(id, 'arming', {}, ctx)
+          setTimeout(() => this.setState(id, `armed_${mode}`, {}, ctx), 1200)
+          break
+        }
+        case 'alarm_control_panel.alarm_disarm':
+          // The demo code is 1234.
+          if (e.attributes.code_format && rest.code !== '1234') throw new ServiceError('invalid_code', 'Wrong code. (The demo code is 1234.)')
+          this.setState(id, 'disarmed', {}, ctx)
+          break
+        case 'select.select_option': {
+          const options = asArray(e.attributes.options)
+          if (!options.includes(String(rest.option))) throw new ServiceError('invalid_format', `${String(rest.option)} isn't one of ${options.join(', ')}.`)
+          this.setState(id, String(rest.option), {}, ctx)
+          break
+        }
+        default: throw new ServiceError('not_supported', `${domain}.${service} is not supported in demo mode.`)
+      }
+    }
+    return ctx
+  }
+
+  private activateScene(id: string, ctx: HassContext) {
+    this.setState(id, now(), {}, ctx)
+    const off = (eid: string) => this.entities.get(eid)?.state === 'on' && this.lightOff(eid, ctx)
+    const lights = [...this.entities.keys()].filter((k) => k.startsWith('light.'))
+    if (id === 'scene.movie_night') {
+      lights.forEach(off)
+      this.lightOn('light.living_room_lamp', { brightness_pct: 18, hs_color: [265, 70] }, ctx)
+      this.animateCover('cover.bedroom_blinds', 0)
+    } else if (id === 'scene.good_night') {
+      lights.forEach(off)
+      this.callService('lock', 'lock', {}, { entity_id: 'lock.front_door' })
+      this.callService('media_player', 'media_play_pause', {}, { entity_id: 'media_player.living_room_speaker' })
+    } else if (id === 'scene.morning') {
+      this.lightOn('light.kitchen_counter', { brightness_pct: 100, color_temp_kelvin: 4500 }, ctx)
+      this.lightOn('light.kitchen_pendants', { brightness_pct: 70, color_temp_kelvin: 3500 }, ctx)
+      this.animateCover('cover.bedroom_blinds', 100)
+      this.setState('switch.coffee_machine', 'on', {}, ctx)
+    }
+    this.fireEvent('call_service', { domain: 'scene', service: 'turn_on', service_data: { entity_id: id } })
+  }
+
+  // ---------- protocol ----------
+  handle(sock: MockSocket, msg: Cmd) {
+    const ok = (result: unknown = null) => sock.push({ id: msg.id, type: 'result', success: true, result })
+    const fail = (code: string, message: string) => sock.push({ id: msg.id, type: 'result', success: false, error: { code, message } })
+    try {
+      switch (msg.type) {
+        case 'ping': return sock.push({ id: msg.id, type: 'pong' })
+        case 'supported_features': return ok()
+        case 'get_config': return ok(this.config)
+        case 'get_services': return ok(DEMO_SERVICES)
+        case 'get_states': return ok([...this.entities.values()])
+        case 'config/area_registry/list': return ok(DEMO_AREAS)
+        case 'config/device_registry/list': return ok([])
+        case 'config/entity_registry/list_for_display':
+          return ok({ entity_categories: { 0: 'config', 1: 'diagnostic' }, entities: DEMO_SEEDS.map((s) => ({ ei: s.entity_id, ...(s.area ? { ai: s.area } : {}), pl: 'demo' })) })
+        case 'call_service': {
+          const ctx = this.callService(String(msg.domain), String(msg.service), (msg.service_data as Record<string, unknown>) ?? {}, msg.target as Record<string, unknown> | undefined)
+          return ok({ context: ctx })
+        }
+        case 'subscribe_entities': {
+          const ids = msg.entity_ids as string[] | undefined
+          sock.subs.set(msg.id, { kind: 'entities', ids })
+          ok()
+          const a: Record<string, unknown> = {}
+          for (const e of this.entities.values()) {
+            if (ids && !ids.includes(e.entity_id)) continue
+            const lu = Date.parse(e.last_updated) / 1000
+            const lc = Date.parse(e.last_changed) / 1000
+            a[e.entity_id] = { s: e.state, a: e.attributes, c: e.context.id, lc, ...(lu !== lc ? { lu } : {}) }
+          }
+          return sock.push({ id: msg.id, type: 'event', event: { a } })
+        }
+        case 'subscribe_events':
+          sock.subs.set(msg.id, { kind: 'events', eventType: msg.event_type as string | undefined })
+          return ok()
+        case 'unsubscribe_events': {
+          const sid = Number(msg.subscription)
+          if (!sock.subs.delete(sid)) return fail('not_found', 'Subscription not found.')
+          return ok()
+        }
+        case 'history/history_during_period': {
+          const start = Date.parse(String(msg.start_time)) / 1000
+          const out: Record<string, { s: string; lu: number; a?: HassAttributes }[]> = {}
+          for (const id of asArray(msg.entity_ids)) {
+            const pts = (this.history.get(id) ?? []).filter((p) => p.lu >= start)
+            if (pts.length) out[id] = pts.map((p, i) => (i === 0 ? { ...p, a: {} } : p))
+          }
+          return ok(out)
+        }
+        // ---- Runewatt plugin API (proposed) ----
+        case 'runewatt/plugins/list': return ok(this.plugins)
+        case 'runewatt/plugins/search': {
+          const q = String(msg.query ?? '').toLowerCase()
+          return ok(MOCK_REGISTRY.filter((p) => !q || `${p.name} ${p.summary} ${p.publisher} ${p.category}`.toLowerCase().includes(q)))
+        }
+        case 'runewatt/plugins/inspect': {
+          const p = MOCK_REGISTRY.find((r) => r.ref === msg.ref)
+          return p ? ok(p) : fail('not_found', `No package at ${String(msg.ref)}.`)
+        }
+        case 'runewatt/plugins/install': {
+          const p = MOCK_REGISTRY.find((r) => r.ref === msg.ref)
+          if (!p) return fail('not_found', `No package at ${String(msg.ref)}.`)
+          if (this.plugins.some((i) => i.id === p.id)) return fail('already_installed', `${p.name} is already installed.`)
+          const grants = asArray(msg.grants)
+          const missing = p.capabilities.filter((c) => !c.optional && !grants.includes(c.capability ?? c.id))
+          if (missing.length) return fail('capabilities_required', `${p.name} needs ${missing.map((m) => m.id).join(', ')} to run.`)
+          if (p.kind === 'theme') {
+            const pack: InstalledPlugin = { ...p, plugin_id: p.id, status: 'active', grants: [], entities: 0, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 0, restarts: 0 } }
+            this.plugins = [...this.plugins, pack]
+            return ok(pack)
+          }
+          const inst: InstalledPlugin = { ...p, plugin_id: p.id, status: 'starting', grants, entities: 0, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 32 * 1024 * 1024, restarts: 0 } }
+          this.plugins = [...this.plugins, inst]
+          setTimeout(() => {
+            inst.status = 'running'
+            inst.entities = 3
+            inst.resources = { ...inst.resources, cpu_pct: 0.3, mem_bytes: 3_400_000 }
+          }, 2200)
+          return ok(inst)
+        }
+        case 'runewatt/plugins/uninstall': {
+          const before = this.plugins.length
+          this.plugins = this.plugins.filter((p) => p.plugin_id !== msg.plugin_id)
+          return before === this.plugins.length ? fail('not_found', 'Plugin not installed.') : ok()
+        }
+        case 'runewatt/plugins/set_enabled': {
+          const p = this.plugins.find((x) => x.plugin_id === msg.plugin_id)
+          if (!p) return fail('not_found', 'Plugin not installed.')
+          if (msg.enabled && p.kind === 'theme') p.status = 'active'
+          else if (msg.enabled) {
+            p.status = 'starting'
+            p.last_error = undefined
+            setTimeout(() => {
+              if (p.id === 'zigbee') {
+                p.status = 'crashed'
+                p.resources.restarts++
+                p.last_error = 'serial: /dev/ttyUSB0 not found. Plug in the coordinator stick, then restart the plugin.'
+              } else p.status = 'running'
+            }, 1800)
+          } else {
+            p.status = 'disabled'
+            p.resources = { ...p.resources, cpu_pct: 0, mem_bytes: 0 }
+          }
+          return ok(p)
+        }
+        case 'runewatt/plugins/set_grants': {
+          const p = this.plugins.find((x) => x.plugin_id === msg.plugin_id)
+          if (!p) return fail('not_found', 'Plugin not installed.')
+          p.grants = asArray(msg.grants)
+          return ok(p)
+        }
+        case 'runewatt/plugins/plan': {
+          const p = MOCK_REGISTRY.find((r) => r.ref === msg.ref)
+          if (!p) return fail('not_found', `No package at ${String(msg.ref)}.`)
+          return ok({ kind: { kind: 'fresh' }, needs_consent: true, diff: null, consent: p.consent ?? null })
+        }
+        case 'runewatt/plugins/set_config': {
+          const p = this.plugins.find((x) => x.plugin_id === msg.plugin_id)
+          if (!p) return fail('not_found', 'Plugin not installed.')
+          p.config = (msg.config ?? {}) as Record<string, unknown>
+          return ok(p)
+        }
+        case 'runewatt/plugins/catalog_status':
+          return ok({ configured: true, name: 'demo', fresh: true, stale: false, signer: 'Demo catalog key', plugins: MOCK_REGISTRY.length, problem: null })
+        case 'runewatt/plugins/subscribe':
+          sock.subs.set(msg.id, { kind: 'plugins' })
+          return ok()
+        case 'runewatt/tokens/scopes': return ok(mockScopes())
+        case 'runewatt/tokens/list': return ok(this.tokens)
+        case 'runewatt/activity/list': return ok(mockActivity(this.tokens, msg.token_id as string | undefined))
+        case 'runewatt/tokens/create': {
+          const req = msg as unknown as CreateTokenRequest
+          if (!Array.isArray(req.scopes) || req.scopes.length === 0) return fail('invalid_format', 'Pick at least one permission.')
+          if (typeof req.name !== 'string' || !req.name.trim()) return fail('invalid_format', 'Give the token a name.')
+          const res = mockCreate(req)
+          this.tokens = [res.record, ...this.tokens]
+          return ok(res)
+        }
+        case 'runewatt/tokens/revoke': {
+          // Not `id`: that field is the WebSocket message id on every command.
+          const tokenId = String(msg.token_id ?? '')
+          if (!this.tokens.some((t) => t.id === tokenId)) return fail('not_found', 'No token with that id.')
+          this.tokens = this.tokens.filter((t) => t.id !== tokenId)
+          return ok({})
+        }
+        case 'runewatt/settings/get': return ok(this.settings.view())
+        case 'runewatt/settings/update': {
+          const changes = msg.changes
+          if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return fail('invalid_format', 'changes must be an object')
+          return ok(this.settings.update(changes as Record<string, unknown>))
+        }
+        case 'runewatt/ha_bridge/status':
+        case 'runewatt/ha_bridge/reconnect':
+          return ok(this.settings.bridgeStatus())
+        default:
+          if (msg.type.startsWith('runewatt/automations/')) {
+            this.automations
+              .handle(msg as unknown as Record<string, unknown>)
+              .then((r) => ok(r))
+              .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
+            return
+          }
+          if (msg.type.startsWith('runewatt/dashboards/')) {
+            this.dashboards
+              .handle(msg as unknown as Record<string, unknown>)
+              .then((r) => ok(r))
+              .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
+            return
+          }
+          return fail('unknown_command', `Unknown command: ${msg.type}`)
+      }
+    } catch (e) {
+      if (e instanceof ServiceError || e instanceof SettingsError) return fail(e.code, e.message)
+      return fail('unknown_error', e instanceof Error ? e.message : String(e))
+    }
+  }
+}
+
+let server: MockServer | null = null
+const getServer = () => (server ??= new MockServer())
+
+export class MockSocket implements SocketLike {
+  readyState = 0
+  onopen: SocketLike['onopen'] = null
+  onmessage: SocketLike['onmessage'] = null
+  onclose: SocketLike['onclose'] = null
+  onerror: SocketLike['onerror'] = null
+  subs = new Map<number, Sub>()
+  private authed = false
+  private server = getServer()
+
+  constructor(_url: string) {
+    setTimeout(() => {
+      this.readyState = 1
+      this.server.attach(this)
+      this.onopen?.({})
+      this.push({ type: 'auth_required', ha_version: DEMO_CONFIG.version })
+    }, 60)
+  }
+
+  push(msg: unknown) {
+    if (this.readyState !== 1) return
+    this.onmessage?.({ data: JSON.stringify(msg) })
+  }
+
+  send(data: string) {
+    if (this.readyState !== 1) throw new Error('socket not open')
+    const msg = JSON.parse(data) as Cmd & { access_token?: string }
+    const latency = 25 + Math.random() * 90
+    setTimeout(() => {
+      if (!this.authed) {
+        if (msg.type === 'auth') {
+          if (!msg.access_token || msg.access_token === 'bad') this.push({ type: 'auth_invalid', message: 'Invalid access token' })
+          else {
+            this.authed = true
+            this.push({ type: 'auth_ok', ha_version: DEMO_CONFIG.version })
+          }
+        }
+        return
+      }
+      this.server.handle(this, msg)
+    }, latency)
+  }
+
+  close() {
+    if (this.readyState === 3) return
+    this.readyState = 3
+    this.server.detach(this)
+    setTimeout(() => this.onclose?.({ code: 1000, reason: '' }), 0)
+  }
+}
+
+export const mockSocketFactory = (url: string) => new MockSocket(url)

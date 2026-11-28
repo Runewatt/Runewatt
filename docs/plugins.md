@@ -1,0 +1,784 @@
+# Runewatt plugins
+
+Runewatt integrations are **WebAssembly components** that run inside wasmtime with
+no ambient authority. A plugin can only affect your home through a small,
+versioned API (`runewatt:plugin`), and every call is checked against the
+capabilities you approved. A buggy or hostile plugin can't read your files,
+your environment or the network, can't touch devices it doesn't own, and can't
+take the server down: if it spins, leaks memory or crashes, only that plugin is
+restarted.
+
+Contents: [WIT API](#the-wit-api) · [Capabilities](#capability-model) ·
+[Sandbox](#sandbox--resource-limits) · [LAN access](#lan-access-runewattlan) · [Package format](#package-format-rwp) ·
+[Signing & trust](#signing--trust) · [Registry](#registry--discovery) ·
+[Writing a plugin](#author-workflow) · [Testing](#testing-plugins-with-the-harness) · [Host integration](#host-integration)
+
+---
+
+## The WIT API
+
+Source: [`wit/v0.2.0/runewatt-plugin.wit`](../wit/v0.2.0/runewatt-plugin.wit), package
+`runewatt:plugin@0.2.0`, world `plugin`. 0.1 plugins still load (N-1). Why the API looks the
+way it does, and the rules for changing it, are in [plugin-api.md](plugin-api.md).
+
+It mirrors Home Assistant's core model so plugins and HA clients speak the same
+language: **entities** (state string + attributes), the **event bus**, and
+**services** (actions) addressed as `domain.service`.
+
+| Import (host → plugin) | What it does |
+|---|---|
+| `host` | `info()` (contract version, host build, feature names) and `capabilities()` (what the user granted) |
+| `entities` | `register(description, initial) -> entity_id` (re-registering updates the description), `update`, `update-many` (up to 256 per call), `remove`, `get-state` |
+| `events` | `fire`, `subscribe({event-type, entity-ids})` with an optional entity filter, `unsubscribe` (deliveries arrive via `handlers.on-event`) |
+| `services` | `register` a service under your domain; `call` other services (`outgoing-call`; the host sets the context) |
+| `storage` | private per-plugin key/value store (quota-limited) |
+| `timers` | `now-ms`, `schedule(name, delay-ms, repeat-ms)`, `cancel(name)`; scheduling a name again replaces it (fires `handlers.on-timer(name)`) |
+| `http` | `fetch`: outbound HTTPS filtered by the manifest allowlist |
+| `config` | the user's validated config |
+| `log` | structured logs tagged with the plugin id |
+
+| Export (plugin → host) | When it's called |
+|---|---|
+| `lifecycle.init(config)` | once per instance; register entities/services here |
+| `lifecycle.shutdown()` | before stop/reload (best effort, time-limited) |
+| `handlers.on-event(event)` | an event you subscribed to (`origin` is `local` or `remote`) |
+| `handlers.on-service-call(call) -> option<json>` | a call to your service **or an entity service on an entity you own** (e.g. `climate.set_temperature` targeting your thermostat) |
+| `handlers.on-timer(name)` | a timer you scheduled fired |
+| `handlers.on-config-changed(config)` | the user saved a new, validated config. Return `ok` once applied, or `unsupported` (the SDK default) to be restarted with it |
+
+Design choices:
+
+- **Typed structure, JSON payloads.** Records describe entities, devices,
+  services and calls; open-ended data (attributes, event data, service data,
+  responses, config) crosses as JSON text, exactly the shape HA uses. Hosts
+  validate it (must be an object, size-capped).
+- **Errors are values, not traps, in both directions.** Host calls and plugin handlers
+  return the same `error` variant (`denied`, `not-found`, `invalid`, `conflict`,
+  `limit-exceeded`, `unavailable`, `timeout`, `unsupported`, `internal`), so plugins can
+  degrade gracefully. For example, the thermostat keeps working if you didn't grant its
+  optional event subscription. A handler's `invalid` reaches HA clients as a
+  `service_validation_error`, not a server error.
+- **Ask, don't guess.** New behaviour inside a version is announced as a feature name in
+  `host.info().features` (today `config-reload`, `entity-extra` and `camera-stream`). Plugins check
+  features, not version numbers.
+- **Room to grow without a new version.** HA vocabularies (domains, device classes,
+  units) are strings, not enums. `entity-description.extra` carries newer HA entity
+  fields; the host applies the keys it knows (`translation_key`) and ignores the rest.
+- **No re-entrancy.** Calls into a plugin are serialized through one mailbox.
+  A plugin calling its own service, or targeting its own entities by any route (typed
+  ids, `entity_id` in the data, `all`, an area or a device), has those targets taken
+  out. If nothing is left, the call is refused rather than deadlocking. Cycles through
+  other plugins are refused by call-chain tracking.
+- **WASI 0.2 compatible.** No `async`/`stream`/`future` in the stable world,
+  so guests in any language with p2 tooling (Rust, C/C++, Go, Python via
+  componentize-py, JS via jco, C#) can target it. The host side is fully async.
+
+### Versioning
+
+- Each released WIT version lives in its own frozen directory
+  (`wit/v0.1.0/`, `wit/v0.2.0/`). **Released WIT is never edited.**
+- The host generates bindings per version (`crates/runewatt-plugin-host/src/v0_1.rs`,
+  `v0_2.rs`) and dispatches on the manifest's `api` field (`manager::ApiVersion`).
+  Version-independent host logic (capability checks, limits) lives in one place
+  (`runtime.rs`) so every version enforces the same rules.
+- The host supports the current version **N and N-1** (`>=0.1.0, <0.3.0` today).
+  `plugins/compat-v0-1` is built from the frozen 0.1 WIT, not the SDK, and a host test
+  keeps it running.
+- Migrating an SDK plugin from 0.1 to 0.2 is mostly mechanical: named timers, a typed
+  `on_timer(&str)` and filtered subscriptions. See the table in
+  [plugin-api.md](plugin-api.md#migrating-a-plugin-from-01-to-02-sdk-users).
+
+### Experimental: async plugins (`runewatt:plugin@0.3.0-draft`)
+
+A draft of the WASI 0.3 contract lives in
+[`wit/experimental/v0.3.0-draft`](../wit/experimental/v0.3.0-draft/runewatt-plugin.wit). In it,
+`services.call`, `http.fetch` and `timers.sleep` are `async`, `events.subscribe` returns a
+`stream<event>`, and the plugin exports a long-running `lifecycle.run` and async
+handlers that the host runs concurrently. The host loads such plugins only when
+**Settings → Plugins → Experimental async plugins** is on. Their CPU budget is a rate
+(**Work per second (async plugins)**), not a per-call allowance. Write them with
+`runewatt-plugin-sdk-experimental` (`sdk/experimental`):
+
+```rust
+use runewatt_plugin_sdk_experimental::prelude::*;
+
+struct Hello { ticks: Cell<u64> }
+
+impl AsyncPlugin for Hello {
+    async fn init(_config: Config) -> Result<Self> { Ok(Hello { ticks: Cell::new(0) }) }
+    async fn run(&self) -> Result<()> {
+        loop {
+            time::sleep(Duration::from_secs(1)).await;   // other calls keep being served
+            self.ticks.set(self.ticks.get() + 1);
+        }
+    }
+}
+export_async_plugin!(Hello);
+```
+
+Service calls run concurrently, and the SDK keeps track of which call each piece of
+work belongs to (`spawn` included). The state writes, events and service calls a handler
+makes after an `.await` are still linked to the call that caused them in the logbook, and
+a service-call loop through an async plugin is refused like any other.
+
+LAN access is async too: `lan::TcpConn::connect(..).await`, `read_line`, `read_until`,
+`lan::Server::accept`, `lan::fetch`, discovery. It is the draft extension
+`runewatt:lan@0.2.0-draft` ([`wit/lan/experimental`](../wit/lan/experimental/v0.2.0-draft/runewatt-lan.wit)),
+with the same manifest entry (`"extensions": ["runewatt:lan@0.1.0"]`), grants and safety
+rules as 0.1. A task waiting on a quiet device doesn't hold up the plugin's other work.
+
+The draft changes without notice, and a draft plugin may stop loading after a Runewatt
+update. `plugins/async-hello` and `plugins/async-lan` are the working examples. The road
+to a frozen 0.3 is in [wasi-0.3-plan.md](wasi-0.3-plan.md).
+
+### Why not raw `wasi:http`?
+
+The contract exposes outbound HTTP through `runewatt:plugin/http` so the host can enforce
+the allowlist, scheme policy, header rules, timeouts, body caps and "no
+redirects" in one place. `wasi:http/outgoing-handler` is **not linked**, so a
+component importing it fails at load time with a clear link error.
+When it's added (with WASI 0.3), it will be gated by the same allowlist inside
+`WasiHttpView::send_request`.
+
+---
+
+## Capability model
+
+Every plugin gets a **baseline** without asking:
+
+- log, clock and timers;
+- its own storage namespace (quota from `limits.storage_kb`, capped by host);
+- its config, validated against `config_schema` (a flat JSON-Schema subset) before `init`;
+- registering, updating and removing **its own** entities, **in the entity domains it
+  declared** (`entity_domains`, shown on the consent sheet);
+- registering services under **its own** declared `domains`;
+- firing events named `<domain>` or `<domain>_*`, **except core event types**
+  (`call_service`, `*_registry_updated`, `homeassistant_*`, `state_*`, ...).
+
+`domains` may not be HA core namespaces or entity platforms (`call`, `entity`, `light`,
+`lock`, ...), so the own-domain rule can never be used to spoof core events or add
+`light.foo` services.
+
+**Entity domains.** A plugin can only create entities of the types listed in
+`entity_domains`. Sensitive types are `lock`, `alarm_control_panel`, `cover`, `camera`,
+`device_tracker`, `siren` and `valve`. They are flagged on the consent sheet and get IDs
+namespaced by the plugin (`lock.<plugin>_front_door`), so nothing can squat on canonical
+names. They are never placed into an existing room on the plugin's say-so. Secret service
+fields (`code`) are only forwarded to a plugin when the caller named its entity
+explicitly, never through `all`, area or device targets.
+
+Everything else must be requested in the manifest **with a reason**, shown to
+the user, and approved:
+
+| Capability | Grants | Risk shown |
+|---|---|---|
+| `entities:read:<glob>` | read state of matching entities you don't own | high for `*` or sensitive domains, else review |
+| `services:call:<domain>` | call any service in a domain | high for `*`, `lock`, `alarm_control_panel`, `cover`, `camera`, `valve`, `siren` |
+| `services:call:<domain>.<service>` | call one service | as above |
+| `events:subscribe:<glob>` | receive matching events. `state_changed`/`state_reported` are filtered to entities you own or may read | high for `state_changed`, `call_service` (carries codes), globs |
+| `events:fire:<glob>` | fire event types outside your own domains | high for globs and core events |
+| `network:http` | outbound HTTP to hosts listed in `network.allow` | review |
+| `lan:*` | LAN devices through the `runewatt:lan` extension; see [LAN capabilities](#lan-capabilities) | low to high |
+
+Risk comes from `runewatt_pkg::Capability::risk()` and the server sends it to the UI, so the
+two can't disagree.
+
+There is intentionally **no** capability to write other plugins' entities. To
+change something you don't own, call a service — the same path a user or
+automation takes, with the same context/audit trail.
+
+**How it's enforced.** All `runewatt:plugin` interfaces are always linked;
+capability-gated calls return `host-error.denied` at runtime with a message
+naming the missing capability. We chose runtime denial over "don't link
+ungranted interfaces" because capabilities are finer-grained than interfaces
+(globs over entity ids, per-service grants), and because it lets one component
+run under different user choices and degrade gracefully instead of failing to
+instantiate. Approvals are stored in the lockfile; **updates that request new
+capabilities stop for re-consent** (the installer checks the real manifest, not
+the index's claim).
+
+---
+
+## Sandbox & resource limits
+
+| Threat | Defence |
+|---|---|
+| Read host files / env / args | WASI context has no preopens, no env, no args |
+| Open sockets | `allow_tcp/udp/ip_name_lookup(false)`; HTTP only via allowlisted `http.fetch`; LAN only via host-mediated, capability-checked [`runewatt:lan`](#lan-access-runewattlan) calls |
+| Infinite loop | fuel per call (default 4e9) → trap; plus wall-clock `call_timeout` |
+| Slow / sleeping plugin | Service calls have a deadline (`service_call_deadline`, 10 s), and at most 4 can be in flight per plugin. Calls whose caller gave up are skipped. 3 missed deadlines in a row restart the instance. Answer latency is tracked as a moving average: a plugin slow on average gets a quarter of the deadline, and its slow answers don't reset the miss count. House-wide calls fan out concurrently and succeed partially. WASI clocks are coarsened to 1 ms |
+| Starving other plugins | async fuel yielding (every 1e7 units) |
+| Memory bomb | memory cap on the **sum** of all linear memories (manifest request, clamped by host; trap on grow failure) |
+| Host memory via state | Writes are charged the **estimated parsed heap** (`memcost.rs`), not JSON length. Per attributes object: ≤ 16 KiB of JSON, ≤ 2048 values, ≤ 128 KiB of heap. Budgets: 4 MiB per plugin, 32 MiB for all plugins, 20 state writes/s (burst 200). The recorder stores compact JSON and is byte-bounded (16 KiB attributes, 1 MiB per entity, 64 MiB total). Regression tests measure real RSS |
+| Host memory via events | Event data ≤ 16 KiB, at most 10 fires/s per plugin (burst 50). WebSocket send queues are capped at 16 MiB per client, and slower clients are disconnected |
+| Host memory via registries | ≤ 16 identifiers per device, ≤ 64 devices and ≤ 8 created areas per plugin. Failed registrations and removed entities leave no orphan devices. Saves are debounced |
+| Config-schema bombs | `config_schema` must be a flat, `$ref`-free subset (see the manifest section), checked at pack, install and load. Validation runs on a blocking thread with a 2 s budget, and a plugin that fails to load at boot doesn't stop the server |
+| Log forging / flooding | 20 lines/s per plugin (burst 200, drops counted); control characters escaped |
+| Stack overflow | wasm stack cap; guest shadow-stack overflow traps as OOB access |
+| Crash | instance discarded, entities → `unavailable`, restart with exponential backoff; `Disabled` after N consecutive failures |
+| Flooding | caps on entities (500), timers (and min interval), subscriptions, storage (per-key overhead charged), description strings, JSON size, state length, log length, HTTP bodies/headers; bounded mailboxes drop events for slow plugins |
+| Event spoofing | core event types can't be fired via own domains; core namespaces, entity platforms and well-known integration domains (`tag`, `zha`, `mqtt`, …) are refused as plugin domains at pack, install and load |
+| SSRF | no redirects; public addresses only (one strict check shared with the package fetcher, enforced in the resolver at connect time), including embedded-IPv4 forms (NAT64, 6to4, IPv4-compatible); environment proxies ignored |
+| Entity-id squatting | sensitive entities always get `<domain>.<last label>_<16 hex of sha256(plugin id)>_<name>`; if another integration holds that id, registration is refused with an owner-visible warning (never silently `_2`); codes reach only explicitly named entities |
+| Tampered package | sha256 of every file pinned in manifest; zip-slip/symlink/bomb checks |
+| Untrusted publisher | ed25519 signatures + scoped trust store (Sigstore planned) |
+
+Guest stdout/stderr is captured (last 8 KiB) and appended to failure reasons,
+so a Rust panic message shows up in the UI instead of just "unreachable".
+
+All of this is exercised by `plugins/malicious-test` and
+`crates/runewatt-plugin-host/tests/sandbox.rs`.
+
+---
+
+## LAN access (`runewatt:lan`)
+
+Source: [`wit/lan/v0.1.0/`](../wit/lan/v0.1.0/), package `runewatt:lan@0.1.0`, world
+`imports`. Implementation: `crates/runewatt-lan` (`LanSession`), shared by the server's
+plugin host and the test harness, so both enforce the same rules.
+
+Most home devices live on the LAN and speak plain HTTP (PowerView, Sonos), HTTPS with a
+self-signed certificate (Hue, UniFi), raw TCP (JVC, ESPHome, MQTT) or TLS with client
+certificates (Lutron). `runewatt:plugin/http` deliberately reaches only public HTTPS hosts,
+so LAN access is a separate, opt-in extension:
+
+- **Import-only and self-contained.** `world imports` holds the interfaces below and
+  `runewatt:lan`'s own `types`; it adds no exports, so the handler surface is unchanged. It
+  combines with any core version (`include runewatt:plugin/plugin@0.2.0;
+  include runewatt:lan/imports@0.1.0;`), so the two version independently.
+- **Opt-in per plugin.** The SDK compiles every plugin against that combined world, and
+  wit-component drops imports a plugin never calls, so a cloud-only plugin has no
+  `runewatt:lan` imports and loads on a host without the extension. A component that does import
+  `runewatt:lan/*` must declare `"extensions": ["runewatt:lan@0.1.0"]`, or it is refused at
+  load. Raw `wasi:sockets` stays unavailable either way.
+- **Host-mediated.** The plugin never holds a socket. Every operation is a host call,
+  checked against a `lan:*` grant and then against the [safety rules](#lan-safety).
+- **Sync with explicit timeouts**, clamped by the host (≤ 15 s per I/O). Connections and
+  listeners are resources: they close when the plugin drops them, traps or restarts.
+
+| Interface | What it does |
+|---|---|
+| `http-local` | `fetch` over `http://` or `https://` with explicit TLS trust |
+| `tcp` | `connection.connect` (plain or TLS), `read`/`write`/`close` |
+| `discovery` | `browse-mdns(type)`, `search-ssdp(st)`; answers filtered to LAN addresses |
+| `keystore` | host-held keys (ECDSA P-256, RSA-2048, Ed25519): generate, CSR, attach a device-issued certificate, use as a TLS client identity, Ed25519 `sign`. Private keys never enter guest memory |
+| `wake` | Wake-on-LAN magic packet to a configured MAC |
+| `listener` | a host-owned listening socket; the plugin gets only accepted LAN connections, as ordinary `tcp` connections |
+| `advertise` | mDNS announcement of one of the plugin's own listeners; the host fills in hostname and address |
+
+**TLS trust is data:** `public-roots | ca-pem(pem) | cert-sha256(hex) |
+trust-on-first-use`, plus optional `server-name`, `verify-hostname` (Lutron bridges and TVs
+present certificates that don't name their IP; chain and pin checks still apply) and
+`client-identity` (a keystore entry). Pins are checked by the host before any request
+bytes are sent, and survive restarts.
+
+**Listeners and push.** A listener's port is chosen by the host (stable per plugin and
+name, from 21070 up, so paired clients find it again). While a plugin has a listener, the
+host delivers a `runewatt.lan_ready` event to its existing `on-event` export whenever a client
+is waiting or an accepted connection has data, so servers can answer immediately
+(timers can't go below one second, and a HomeKit pairing is six round trips).
+
+### LAN capabilities
+
+| Capability | Grants | Risk shown |
+|---|---|---|
+| `lan:http:<target>` | `http-local.fetch` to `<target>` | review; high for wide CIDRs (shorter than /24, IPv6 /64) |
+| `lan:tcp:<target>:<port>` | `tcp` connections to `<target>:<port>` | as above |
+| `lan:discover:mdns:<type>` | browse one service type (`_hue._tcp.local.`) | low |
+| `lan:discover:ssdp:<st>` | search one SSDP target | low |
+| `lan:wol:{config.<key>}` | magic packets to the MAC in that config field | low |
+| `lan:listen:<name>` | one host-owned listener | review |
+| `lan:advertise:mdns:<type>` | announce the plugin's own listeners under one type | review |
+
+`<target>` is `{config.<key>}` (the host, or list of hosts, the user typed into that config
+field), `{discovered}` (addresses this plugin's own discovery calls returned) or a CIDR.
+`<port>` is a number, `{config.<key>}` or `{discovered}`, meaning only the port a discovery
+answer advertised for that same address (HomeKit accessories and Matter devices pick their
+own ports). A `{discovered}` port requires a `{discovered}` target, so one device's
+advertisement can't be used to open arbitrary ports on another. A `{config.<key>}` the user
+left empty takes the default from the plugin's config schema, so `lan:tcp:{config.host}:{config.port}`
+with `"port": {"default": 554}` grants port 554 until the user changes it.
+
+The same grants cover a camera's video: when the core connects to a camera on a plugin's behalf
+(docs/cameras.md), it checks the address with these rules first.
+
+### LAN safety
+
+Plugin code is untrusted, and the LAN is where that matters most. These rules apply on
+every call, on top of the grants (`crates/runewatt-lan/src/policy.rs`,
+`LanSession::check_lan_target`). `crates/runewatt-plugin-harness/tests/lan_safety.rs`
+attacks each one with the `sandbox-probe` fixture.
+
+| Rule | Stops |
+|---|---|
+| Targets must be private / link-local / ULA addresses or `.local`/`.lan`/`.home.arpa`/single-label names (plus operator-declared `--lan-extra-host`) | using LAN grants to reach the internet |
+| The host resolves names; **every** answer must pass; the connection goes to that exact IP | DNS rebinding (`printer.local` → 8.8.8.8 or 127.0.0.1) |
+| Never: loopback, unspecified, multicast/broadcast | reaching Runewatt's own API and other services on the host |
+| Never: cloud metadata (`169.254.169.254`, `169.254.170.2`, `fd00:ec2::254`) | stealing cloud credentials on a cloud VM |
+| Never: this machine's own addresses | the same, via its LAN IP |
+| Default gateway only through `{config.*}` (typed by the user), never via CIDR or `{discovered}` | attacking the router admin page |
+| Discovery returns only LAN addresses, only for the declared type | using mDNS/SSDP to map the network |
+| ≤ 8 open sockets, ≤ 30 connects/min, ≤ 32 *new* targets/hour, ≤ 6 discovery calls/min, ≤ 300 LAN HTTP/min, ≤ 4 WoL/min | scanning, socket floods |
+| Trust-on-first-use and `cert-sha256` pins enforced by the host, persisted | a swapped device or man in the middle |
+| Every new (kind, address, port) audited and logged | silent lateral movement |
+| Listeners: host-chosen ports, LAN clients only (no loopback, public or metadata peers), ≤ 4 listeners, ≤ 16 inbound connections, ≤ 120 accepts/min, new clients audited | a backdoor to the internet or to local programs |
+| Announcements: only the plugin's own listener ports, only declared types, host-filled addresses, bounded TXT, ≤ 4 records, ≤ 20 updates/min; closing a listener withdraws them | spoofing other devices or services, mDNS floods |
+| Keystore: ≤ 16 keys per plugin, kept under the host-reserved storage prefix (the plugin's `storage` calls can't read it); `set-certificate` refuses a certificate for a different key | key exfiltration, confused pairings |
+
+Server settings: `--lan-advertise-ip` (the address put in announcements when Runewatt can't
+see its own, e.g. on a Docker bridge) and `--lan-extra-host` (extra names/IPs to treat as
+LAN). Running Runewatt without host networking, on a macvlan/IoT VLAN, or with a separate LAN
+agent is covered in [lan-deployment.md](lan-deployment.md).
+
+### Gaps and open questions
+
+| Gap | Examples | Direction |
+|---|---|---|
+| Long-lived streams | Hue SSE, Lutron LEAP, UniFi websocket, ESPHome, MQTT | drain `read(…, 0)` on a fast timer today; `stream<u8>` in an async (WASI 0.3) world |
+| Inbound HTTP callbacks | Sonos UPnP GENA, webhooks | possible on `listener` today; a host-side HTTP router with per-path grants would be lighter |
+| Internet-reachable endpoints | Alexa Smart Home skill, SmartThings webhooks | not `listener` (LAN-only by design): a host-managed relay with its own consent |
+| UDP | LIFX, WiZ, KNX, Yeelight discovery | `lan:udp:<target>:<port>` with the same target rules, plus a local-subnet broadcast grant |
+| Shared brokers | several plugins on one MQTT broker | host `runewatt:mqtt` with subscriptions as events |
+| Secrets | OAuth refresh tokens (keys are in `keystore`) | a host secret store for tokens |
+| Serial/USB, Bluetooth LE | Zigbee/Z-Wave sticks, BLE sensors | a device grammar; until then Zigbee2MQTT, Z-Wave JS, ESPHome BLE proxies |
+| IPv6 link-local | native Matter/Thread | `fe80::/10` with interface scoping |
+
+Open questions: should `{discovered}` expire or need the user's confirmation; how does a
+user re-pin after replacing a bridge (TOFU in the consent sheet); and should vendor pairing
+credentials (Lutron's LAP certificate) ship signed inside the package rather than in plugin
+code? [standards.md](standards.md) maps which ecosystems each gap blocks, and
+[integrations.md](integrations.md) records how each integration uses the extension.
+
+---
+
+## Package format (`.rwp`)
+
+A zip archive:
+
+```text
+runewatt-plugin.json        manifest (pins sha256 of every other file)
+plugin.wasm               the component (path set by "entry")
+assets/icon.svg           optional icon, translations, UI assets
+signatures/<key-id>.json  zero or more detached signatures (not part of the digest)
+```
+
+### Manifest
+
+```jsonc
+{
+  "manifest_version": 1,
+  "id": "io.github.alice.virtual_thermostat",   // reverse-DNS, lowercase
+  "name": "Virtual Thermostat",
+  "version": "0.1.0",                            // semver
+  "api": "0.2.0",                                // runewatt:plugin version built against
+  "extensions": ["runewatt:lan@0.1.0"],            // optional: only if it imports runewatt:lan
+  "description": "…", "authors": ["…"], "license": "MIT-0",
+  "homepage": "https://…", "repository": "https://github.com/…", "keywords": ["climate"],
+  "entry": "plugin.wasm",
+  "domains": ["virtual_thermostat"],             // services/events namespace
+  "entity_domains": ["climate", "sensor"],       // entity types it creates (consented)
+  "capabilities": [
+    { "capability": "events:subscribe:state_changed",
+      "reason": "Be told when the outdoor sensor you pick changes." },
+    { "capability": "entities:read:sensor.*",
+      "reason": "Read that sensor (state changes are only delivered for readable entities)." }
+  ],
+  "network": { "allow": ["api.weather.gov", "*.example.com"], "allow_insecure_http": false },
+  "limits": { "memory_mb": 16, "storage_kb": 64 },
+  "config_schema": { "type": "object", "properties": { … } },   // JSON Schema → config UI
+  "icon": "assets/icon.svg",
+  "translations": { "en": "assets/translations/en.json" },
+  "files": { "plugin.wasm": "sha256:…", "assets/icon.svg": "sha256:…" }   // filled by `rwp pack`
+}
+```
+
+`config_schema` is a **flat** JSON-Schema subset, the shape the settings form renders:
+`{"type":"object","properties":{"<name>":{"type":"string|number|integer|boolean|array",…}},
+"required":[…],"additionalProperties":false}`. Rules:
+- no `$ref`, `$defs`, `allOf`/`anyOf`/`oneOf`/`not`, `if`/`then`/`else` or nested objects;
+- arrays only of primitives;
+- caps: 16 KiB, depth 6, 1024 nodes, 64 settings;
+- `pattern` (≤ 256 chars) must compile with the linear-time `regex` engine within a 1 MiB
+  automaton budget, so lookaround and backreferences are refused;
+- `format` must be one of `entity-id`, `area-id`, `device-id`, `service`, `password`, `color`,
+  `multiline`, `date`, `time`, `date-time`, `duration`, `email`, `hostname`, `ipv4`, `ipv6`,
+  `uri`, `uuid` (not `regex`).
+
+Recursive schemas made general validators allocate without bound (v0.2 gate finding N1), and
+backtracking patterns cost seconds of CPU per validation (v0.2-rerun L-A). With these rules the
+worst schema the subset allows validates a 64 KiB config in about 33 ms (debug build), so the
+2 s timeout is only a backstop.
+
+Validation is strict (`deny_unknown_fields`): reserved domains are refused,
+every capability must parse and have a reason, `network.allow` requires
+`network:http` (and vice versa), host patterns can't contain schemes/ports.
+
+### Archive rules
+
+- Relative `/`-separated paths only; no `..`, empty segments, backslashes,
+  drive letters or odd characters; no symlinks; no duplicates.
+- Every file except the manifest and `signatures/*.json` must be pinned in
+  `files` with a matching sha256, and every pinned file must be present.
+- Size caps (archive 64 MiB, total uncompressed 128 MiB, 1024 entries) are
+  enforced while reading, never trusting declared sizes (zip bombs).
+- `entry` must be a **component** (component-model header), not a core module.
+- `rwp pack` is deterministic (sorted entries, fixed timestamps), so the same
+  inputs always give the same package digest.
+
+**Identity.** The *manifest digest* (`sha256:` of the manifest bytes) is the
+package's content address. Since the manifest pins every file, signing the
+manifest digest signs the whole package, and signatures can be added later
+without changing its identity.
+
+---
+
+## Signing & trust
+
+```
+signature = ed25519( "runewatt-rwp-signature-v1\n" || manifest_digest )
+```
+
+stored as `signatures/<key_id>.json` (`key_id` = first 16 hex of sha256(pubkey)).
+
+The **trust store** is a directory of `*.pub.json` keys, each with **scopes**
+— plugin-id globs the key may vouch for (`io.github.alice.*`). A valid
+signature from a trusted key that is out of scope does not count. Installs
+default to `RequireTrusted`; `--allow-unsigned` is a dev mode that still
+rejects *invalid* signatures.
+
+**Roadmap: keyless provenance.** The `Verifier` trait is the hook for Sigstore
+bundles: CI (GitHub Actions OIDC) attests the package digest, Rekor logs it, and
+Runewatt checks the signing identity is a workflow in the manifest's
+`repository`. That gives "this exact package was built from this repo at this
+commit" without anyone managing keys. ed25519 stays for self-hosted and
+air-gapped use.
+
+---
+
+## Registry & discovery
+
+An **index** is a JSON document (served from a git repo / GitHub Pages, like a
+Homebrew tap or HACS' default list) that *points to* immutable packages:
+
+```jsonc
+{
+  "index_version": 1,
+  "name": "runewatt-community",
+  "plugins": [{
+    "id": "io.github.alice.virtual_thermostat", "name": "Virtual Thermostat",
+    "description": "…", "repository": "https://github.com/alice/…", "keywords": ["climate"],
+    "versions": [{
+      "version": "0.1.0", "api": "0.2.0",
+      "source": { "type": "oci", "reference": "ghcr.io/alice/virtual-thermostat@sha256:…" },
+      "package_sha256": "sha256:…",       // bytes of the .rwp
+      "manifest_digest": "sha256:…",      // package identity
+      "capabilities": ["events:subscribe:state_changed"],   // consent before download
+      "yanked": false
+    }]
+  }]
+}
+```
+
+- Sources: `oci` (must be **digest-pinned**), `https` (e.g. a GitHub release
+  asset), `file` (dev / air-gapped).
+- **OCI layout.** A package is also a CNCF wasm OCI artifact: config
+  `application/vnd.wasm.config.v0+json`, layer 0 `application/wasm` (the
+  component, so generic wasm tooling works), layer 1
+  `application/vnd.runewatt.package.v1+zip` (the `.rwp` Runewatt installs). Free
+  hosting on ghcr.io for any GitHub user, pushed with `oras` from CI.
+- The index is **discovery only, never trusted for integrity**: downloads are
+  checked against `package_sha256` and `manifest_digest`, then the signature
+  policy is applied. An index that understates capabilities is caught when the
+  real manifest is read.
+
+**Installer layout** (`crates/runewatt-pkg/src/install.rs`):
+
+```text
+<plugins>/store/<sha256>.rwp     content-addressed, immutable
+<plugins>/runewatt-plugins.lock    id → version, digests, source, approved capabilities, signers, enabled
+```
+
+Writes are atomic (temp + rename); unreferenced store files are garbage
+collected; packages are re-validated every time they're loaded.
+
+---
+
+## Author workflow
+
+```bash
+# 1. Write the plugin (Rust)
+cargo new --lib my-plugin && cd my-plugin
+# Cargo.toml: [lib] crate-type = ["cdylib"]; runewatt-plugin-sdk = { path = "…/sdk" }
+```
+
+```rust
+use runewatt_plugin_sdk::prelude::*;
+
+struct Hello { sensor: Entity }
+
+impl Plugin for Hello {
+    fn init(_config: Config) -> Result<Self> {
+        let desc = EntityDescription::new("sensor", "greeting").name("Greeting");
+        let sensor = Entity::register(desc, "hello", json!({}))?;
+        timers::every("refresh", Duration::from_secs(60))?;
+        Ok(Hello { sensor })
+    }
+    fn on_timer(&mut self, _timer: &str) -> Result<()> {
+        self.sensor.set("still here", json!({}))?;   // no host call if unchanged
+        Ok(())
+    }
+}
+
+export_plugin!(Hello);
+```
+
+The SDK wraps the WIT: `Entity` (register/set/remove; skips unchanged writes),
+`Request`/`Response` (`send()` for public HTTPS, `send_lan(trust)` for `runewatt:lan`),
+`lan::{TcpConn, Server, browse_mdns, search_ssdp, wake_on_lan, keystore, advertise_mdns}`,
+`ws` (a WebSocket client over `TcpConn`), `services`, `events` (`subscribe_entities` for a
+filtered subscription), `storage`, `timers` (named: `every`, `after`, `cancel`), `host_info`
+(`has_feature`, `capabilities`) and `log`. Errors are `runewatt_plugin_sdk::Error`
+(`is_denied()`, `is_limited()`, `is_unsupported()`); return `invalid!("...")` for a caller's
+mistake, and implement `on_config_changed` to apply config changes without a restart.
+
+When an entity belongs to a device, its `name` is the part after the device name (Home
+Assistant's rule). The SDK strips a leading device name for you, so on device
+"Main Floor", `.name("Main Floor")` gives `climate.main_floor` and
+`.name("Main Floor Temperature")` gives `sensor.main_floor_temperature`, not a doubled id.
+
+```bash
+# 2. Build — plain cargo, no cargo-component needed
+cargo build --release --target wasm32-wasip2
+
+# 3. Package and sign
+mkdir pkg && cp target/wasm32-wasip2/release/my_plugin.wasm pkg/plugin.wasm
+$EDITOR pkg/runewatt-plugin.json          # see manifest above
+rwp keygen me --scope 'io.github.me.*'   # once; keep me.key.json secret
+rwp pack pkg -o my-plugin.rwp --key me.key.json
+rwp inspect my-plugin.rwp               # shows capabilities as users will see them
+rwp verify my-plugin.rwp --trust .
+
+# 4. Try it locally
+rwp install my-plugin.rwp --trust . --plugins-dir ./plugins --approve-all
+# upgrading to a version that asks for more (capabilities, hosts, entity domains, limits)
+# stops and lists the changes; accept them explicitly:
+rwp install my-plugin-1.1.rwp --trust . --plugins-dir ./plugins --approve-all --accept-changes
+```
+
+The examples in `plugins/` are built, packed, signed and indexed by
+`plugins/build.sh`:
+
+- `virtual-thermostat`: climate + temperature sensor on one device, entity
+  services, a domain service with a response, named timers, storage, an optional
+  capability-gated subscription filtered to one entity, and live reconfiguration.
+- `malicious-test`: tries every forbidden thing; used by the test suite.
+- `attack-fixture`: the v0.1 security review's proof-of-concept attacks under a legal
+  domain; `crates/runewatt-server/tests/review_regressions.rs` proves each one fails.
+- `hello`: the minimal example above.
+- `compat-v0-1` (test fixture): built from the frozen `runewatt:plugin@0.1.0` WIT without the
+  SDK, to prove N-1 plugins keep loading.
+- `async-hello` (experimental): the `runewatt:plugin@0.3.0-draft` example. A run loop, service
+  calls that overlap, relaying to another service, and live reconfigure. Loads only with
+  the experimental setting on.
+- `async-lan` (experimental fixture): async `runewatt:lan`. A line server that serves each
+  client in its own task, and a device client, waiting without blocking each other.
+- Integrations, 19 plugins: Alexa, ecobee, ESPHome, HomeKit controller and bridge, Hue,
+  iAqualink, JVC, Lutron Caséta, Matter, MQTT, PowerView, SmartThings, Samsung TV, Sonos,
+  UniFi, Z-Wave JS. Status, protocols and how each fits the contract are in
+  [integrations.md](integrations.md); each has a `README.md`, and some have a
+  `config.example.json`. Their package ids are `dev.runewatt.examples.*`.
+- `sandbox-probe` (test fixture): tries everything `runewatt:lan` must stop.
+
+`scripts/new-plugin.sh <name> [domain]` scaffolds a LAN plugin (crate, manifest, workspace
+entry) with a harness test that passes. For Caséta, run `scripts/fetch-lutron-lap.sh` once
+before building, or pairing with a real Smart Bridge fails.
+
+`rwp` subcommands: `keygen`, `pack`, `sign`, `inspect`, `verify`, `install`,
+`list`, `remove`, `search`, `index`.
+
+### Testing plugins with the harness
+
+`crates/runewatt-plugin-harness` (`runewatt-harness`) runs one plugin **in isolation through
+its WIT interface**, with no server. It is a second, synchronous host built from the same
+parts as the real one: `Grants` and `validate_config` from `runewatt-plugin-host`, manifest
+validation from `runewatt-pkg`, and `runewatt-lan`'s `LanSession` for every LAN call. The
+capability checks run for real, so a plugin that reaches a host it didn't declare fails
+its test with `denied`.
+
+Each test loads the plugin's wasm with an empty WASI context, a virtual clock, in-memory
+entities and storage, and a network backed by fake devices (`src/fakes/`: JVC TCP protocol,
+Zodiac cloud, Hue bridge, HomeKit accessory, ...). It drives the exports and asserts on
+entity states, the bytes sent to the fake device, and the calls made:
+
+```rust
+let p = fakes::jvc::Projector::new();
+let mut h = Harness::new("jvc-projector")
+    .config(json!({ "host": "192.168.1.50" }))
+    .net(FakeNet::new().tcp("192.168.1.50", 20554, p.factory()))
+    .build()?;
+h.init()?;
+h.call("remote.turn_on", &[&h.find("remote", "E0DADC0A1B2C-remote")], json!({}))?;
+h.advance(Duration::from_secs(15))?;            // fires the poll timer
+assert_eq!(p.state().ops, vec!["PW1"]);
+```
+
+```bash
+cargo test -p runewatt-plugin-harness                     # builds the plugins it needs, then tests
+cargo test -p runewatt-plugin-harness --test hue           # one plugin
+```
+
+A plugin is rebuilt only when its crate, the SDK, the WIT files or `plugins/Cargo.lock`
+changed since its wasm was built.
+
+`tests/contract.rs` holds every plugin to the rules: valid manifest, usable config schema,
+imports matching the declared extensions, and plugins without `runewatt:lan` loadable on a
+host without the extension.
+
+The deterministic harness hosts `runewatt:plugin@0.2.0`. For the others (the 0.1 compat
+fixture, async draft plugins) use **hosted mode**, `Hosted`: the plugin runs in the
+production host over the in-memory bridge, in real time, with the same kind of API
+(`call`, `state`, `wait_for`, `events`, `logs`, `outbound_calls`, `reconfigure`). The
+contract test loads every non-0.2 plugin this way.
+
+```rust
+let h = Hosted::new("async-hello").build()?;
+h.wait_for("sensor.async_ticks", |s| s.state != "0", Duration::from_secs(2))?;
+assert_eq!(h.call("async_hello.echo", &[], json!({"hi": 1}))?, Some(json!({"hi": 1})));
+```
+ `Harness::reconfigure` exercises
+`on-config-changed` the way the server does, and `tests/virtual_thermostat.rs` covers named
+timers, filtered subscriptions and live reconfiguration. `tests/lan_safety.rs` attacks the [LAN safety](#lan-safety) rules.
+
+The CLI drives a plugin against its built-in fake or a **real device**:
+
+```bash
+cp plugins/jvc-projector/config.example.json plugins/jvc-projector/config.json  # fill in
+cargo run -p runewatt-plugin-harness -- run jvc-projector --config plugins/jvc-projector/config.json
+> states
+> call remote.turn_on remote.jvc_projector
+> tcp 20          # exact bytes on the wire
+> audit           # every LAN address and port the plugin touched
+cargo run -p runewatt-plugin-harness -- run jvc-projector --demo   # fake device, virtual clock
+```
+
+Plugin storage (tokens, app keys), certificate pins and keystore entries persist in
+`.runewatt-harness/` between runs. That folder and `plugins/*/config.json` are git-ignored
+because they hold secrets.
+
+Live runs have network settings that match the server's
+[Local network settings](#server-settings-for-lan-plugins). Save them once with
+`runewatt-harness settings set`, or give one to a single run as a flag:
+
+| Setting | Flag for one run | Use |
+|---|---|---|
+| `advertise_ip` | `--advertise-ip 192.168.1.20` | address announced over mDNS instead of this machine's own |
+| `extra_lan` | `--extra-lan vpn-bridge,10.8.0.5` | hosts to treat as LAN although they aren't private |
+| `gateways` | `--gateways 192.168.1.1` | your router, besides the detected one |
+| `self_ips` | `--self-ips 192.168.1.2` | this machine's addresses, besides the detected ones |
+| `listen_base` | `--listen-base 21170` | first port plugin listeners get |
+| `allow_self` | `--allow-self` | let plugins reach stand-in devices on this machine (the real host never does) |
+
+```bash
+cargo run -p runewatt-plugin-harness -- settings                          # show them
+cargo run -p runewatt-plugin-harness -- settings set advertise_ip 192.168.1.20
+cargo run -p runewatt-plugin-harness -- settings reset advertise_ip
+```
+
+In tests, use the builder: `Harness::new("homekit").advertise_ip("192.168.1.20").extra_lan("vpn-bridge")`.
+
+### Server settings for LAN plugins
+
+The server's settings for `runewatt:lan` are under **Settings › Local network** in the web
+app: the announce address, extra LAN hosts, this machine's addresses, gateways and the
+first listener port. Changing one restarts the running plugins under the new value.
+**Settings › Plugin limits** holds the per-plugin ceilings (memory, work per call, timers,
+storage, rates, request sizes). See [Settings](core.md#settings).
+
+---
+
+## Host integration
+
+`runewatt-plugin-host` doesn't depend on `runewatt-core`. The server implements
+`HostBridge` (state machine, registry, bus, services, storage, HTTP client) and
+routes service calls to plugins through the `PluginHandler` it receives in
+`plugin_started`:
+
+```rust
+#[async_trait]
+pub trait HostBridge: Send + Sync + 'static {
+    async fn plugin_started(&self, plugin_id: &str, handler: Arc<dyn PluginHandler>) -> BridgeResult<()>;
+    async fn plugin_stopped(&self, plugin_id: &str, reason: StopReason);
+    async fn register_entity(&self, plugin_id: &str, desc: EntityDescription, initial: StateUpdate) -> BridgeResult<String>;
+    async fn set_state(&self, plugin_id: &str, entity_id: &str, update: StateUpdate) -> BridgeResult<()>;
+    async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()>;
+    async fn get_state(&self, entity_id: &str) -> BridgeResult<Option<EntityState>>;
+    async fn fire_event(&self, plugin_id: &str, event_type: &str, data: Value) -> BridgeResult<()>;
+    async fn subscribe_events(&self, plugin_id: &str, event_type: &str) -> BridgeResult<mpsc::Receiver<Event>>;
+    async fn register_service(&self, plugin_id: &str, desc: ServiceDescription) -> BridgeResult<()>;
+    async fn call_service(&self, plugin_id: &str, call: ServiceCall) -> BridgeResult<Option<Value>>;
+    async fn storage_get(&self, plugin_id: &str, key: &str) -> BridgeResult<Option<Vec<u8>>>;
+    async fn storage_set(&self, plugin_id: &str, key: &str, value: Vec<u8>) -> BridgeResult<()>;
+    async fn storage_delete(&self, plugin_id: &str, key: &str) -> BridgeResult<()>;
+    async fn storage_list(&self, plugin_id: &str, prefix: &str) -> BridgeResult<Vec<String>>;
+    async fn storage_usage(&self, plugin_id: &str) -> BridgeResult<u64>;
+    async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse>;
+    fn log(&self, plugin_id: &str, level: LogLevel, message: &str) { /* tracing */ }
+}
+
+#[async_trait]
+pub trait PluginHandler: Send + Sync {
+    async fn handle_service_call(&self, call: ServiceCall) -> BridgeResult<Option<Value>>;
+}
+```
+
+Bridge obligations: keep (plugin, unique_id) → entity_id stable across
+restarts; refuse `set_state` for entities the plugin doesn't own (defence in
+depth); route both domain services and entity services on owned entities to the
+handler; mark entities `unavailable` on `plugin_stopped`; use bounded channels
+for subscriptions; **never follow HTTP redirects** and cap response bodies.
+
+`testing::MemoryBridge` is a complete in-memory reference implementation.
+
+### The server's bridge (`runewatt-server/src/plugins/bridge.rs`)
+
+| Concern | How `CoreBridge` does it |
+|---|---|
+| Entity identity | Registered in the entity registry with **platform = plugin id**, so `(plugin, domain, unique_id)` → the same `entity_id` across restarts and reinstalls. Devices get identifiers `(plugin id, identifier)`; `suggested_area` creates/assigns the area. |
+| Attributes | `friendly_name` (device name + entity name), `unit_of_measurement`, `device_class`, `state_class`, `icon`, `supported_features` are derived from the description and merged under the plugin's own attributes. |
+| Entity services | Owned entities are claimed in the `EntityServiceRouter`; e.g. `climate.set_temperature` targeting the plugin's thermostat reaches `on-service-call` with `target_entity_ids` filtered to that plugin's entities. Target keys are stripped from `data`. |
+| Domain services | Registered in core with fields derived from the plugin's JSON Schema; entity-service names (`light.turn_on`, …) and services owned by others are refused with `conflict`. |
+| Contexts | While a plugin serves a call, its state writes carry the **caller's context** (so `POST /api/services/...` returns the states the plugin changed); events it fires and calls it makes get child contexts. |
+| Re-entrancy | Calling its own service, or an entity service on its own entity, is refused (`denied`): the plugin's mailbox is busy serving the current call. Cross-plugin cycles are bounded by the call timeout. |
+| Stop / crash | Handlers dropped, subscriptions aborted, services unregistered, entities set to `unavailable` (registry entries kept). |
+| Storage | `<config>/plugins/data/<id>/kv.json`, atomic writes, 0600/0700; quota enforced by the host via `storage_usage`. |
+| HTTP | reqwest with **redirects disabled**, allowlist re-checked on the final URL, scheme policy, DNS resolver that refuses non-public addresses (loopback, RFC 1918, link-local, CGNAT, ULA), IP-literal check, body streamed with a hard cap, hop-by-hop headers dropped. |
+| Uninstall | `purge`: states, registry entries, devices, storage and config removed. |
+
+### Server lifecycle and API
+
+`PluginSystem` (in `runewatt-server/src/plugins/mod.rs`) loads every enabled plugin from the
+lockfile at startup, **re-verifying digests and signatures on each load**, and exposes (admin
+only) `runewatt/plugins/list`, `search`, `inspect`, `install {ref, grants[]}`, `uninstall`,
+`set_enabled`, `set_grants` and `subscribe` (status + CPU/memory every 2 s). `ref` is
+`<id>@<version>` resolved against `--plugin-index` catalogs and `<config>/plugins/index.json`.
+Grants are fixed for an instance's lifetime, so changing them restarts the plugin.
+
+Resource stats come from the host: memory via a tracking `ResourceLimiter`, CPU % as wall time
+spent inside plugin calls over the sampling window, restarts as crash count.
+
+CLI (offline; takes effect on next start):
+
+```sh
+runewatt-server trust add plugins/dev-keys/dev.pub.json
+runewatt-server plugin install my.rwp --grant events:subscribe:state_changed   # or --grant-all
+runewatt-server plugin list
+runewatt-server plugin remove io.github.me.my_plugin
+```
+
+Plugin config lives in `<config>/plugins/config/<id>.json`, merged over the schema defaults.
+
+```rust
+let mgr = PluginManager::new(bridge, HostPolicy::default())?;
+mgr.load(&package, &approved_capabilities, config_json).await?;  // returns once running and routable
+mgr.status(id); mgr.list(); mgr.reload(id).await?; mgr.unload(id).await?;
+```

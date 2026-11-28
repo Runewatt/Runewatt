@@ -1,0 +1,8 @@
+{
+  "key_id": "d7953d66954b54ae",
+  "public_key": "+JKlCy6qzB3mAzDYLZ1kgdjI6bCnoeWwA2IFNps1d90=",
+  "name": "dev",
+  "scopes": [
+    "dev.runewatt.examples.*"
+  ]
+}

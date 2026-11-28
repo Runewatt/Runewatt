@@ -1,0 +1,238 @@
+use runewatt_harness::fakes::esphome::{Device, F};
+use runewatt_harness::*;
+use std::time::Duration;
+
+const RATGDO_IP: &str = "192.168.1.80";
+const PROXY_IP: &str = "192.168.1.81";
+const KEY_B64: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="; // bytes 0..31
+const KEY: [u8; 32] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    31,
+];
+
+struct Home {
+    ratgdo: Device,
+    proxy: Device,
+}
+
+fn home() -> Home {
+    Home { ratgdo: Device::ratgdo(KEY), proxy: Device::proxy() }
+}
+
+fn net(h: &Home) -> FakeNet {
+    FakeNet::new()
+        .mdns(h.ratgdo.mdns(RATGDO_IP))
+        .mdns(h.proxy.mdns(PROXY_IP))
+        .tcp(RATGDO_IP, 6053, h.ratgdo.session())
+        .tcp(PROXY_IP, 6053, h.proxy.session())
+}
+
+fn start(h: &Home, config: Value) -> Harness {
+    let mut x = Harness::new("esphome").config(config).net(net(h)).build().unwrap();
+    x.init().unwrap();
+    x
+}
+
+fn running(h: &Home) -> Harness {
+    start(h, json!({ "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")] }))
+}
+
+fn uid(mac: &str, domain: &str, key: u32) -> String {
+    format!("{}-{domain}-{key:08x}", mac.replace(':', "").to_lowercase())
+}
+const R: &str = "AA:BB:CC:1A:2B:3C";
+const P: &str = "11:22:33:44:55:66";
+
+#[test]
+fn ratgdo_over_noise_and_proxy_in_plaintext() {
+    let h = home();
+    let x = running(&h);
+    assert!(x.timer_errors.is_empty(), "{:?}", x.timer_errors);
+    assert!(
+        x.host().logs.iter().any(|(_, m)| m.contains("connected to Garage Door") && m.contains("encrypted")),
+        "{:?}",
+        x.host().logs
+    );
+
+    let door = x.find("cover", &uid(R, "cover", 0x1001));
+    assert_eq!(door, "cover.garage_door_door");
+    assert_eq!(x.state(&door).state, "closed");
+    assert_eq!(x.attr(&door, "current_position"), json!(0));
+    assert_eq!(x.state(&x.find("light", &uid(R, "light", 0x1002))).state, "off");
+    assert_eq!(x.state(&x.find("lock", &uid(R, "lock", 0x1003))).state, "unlocked");
+    assert_eq!(x.state(&x.find("binary_sensor", &uid(R, "binary_sensor", 0x1004))).state, "off");
+    assert_eq!(x.state(&x.find("sensor", &uid(R, "sensor", 0x1006))).state, "1234");
+    assert_eq!(x.state(&x.find("number", &uid(R, "number", 0x1008))).state, "14.5");
+
+    let t = x.find("sensor", &uid(P, "sensor", 0x2001));
+    assert_eq!(x.state(&t).state, "21.4", "rounded to accuracy_decimals");
+    let lamp = x.find("light", &uid(P, "light", 0x2002));
+    assert_eq!(x.attr(&lamp, "supported_color_modes"), json!(["color_temp", "rgb"]), "packed repeated enum");
+    assert_eq!((x.attr(&lamp, "brightness"), x.attr(&lamp, "color_temp_kelvin")), (json!(128), json!(4000)));
+    let hp = x.find("climate", &uid(P, "climate", 0x2004));
+    assert_eq!(x.state(&hp).state, "heat");
+    assert_eq!(x.attr(&hp, "hvac_modes"), json!(["off", "heat", "cool", "auto"]));
+    assert_eq!((x.attr(&hp, "current_temperature"), x.attr(&hp, "hvac_action")), (json!(20.5), json!("heating")));
+    assert_eq!(x.attr(&x.find("fan", &uid(P, "fan", 0x2005)), "percentage"), json!(67.0));
+    assert_eq!(x.state(&x.find("sensor", &uid(P, "text_sensor", 0x2006))).state, "192.168.1.81");
+    // Devices asked for the time and got an answer.
+    assert!(h.ratgdo.0.lock().unwrap().time_received.is_some());
+}
+
+#[test]
+fn garage_door_commands() {
+    let h = home();
+    let mut x = running(&h);
+    let door = x.find("cover", &uid(R, "cover", 0x1001));
+    x.call("cover.open_cover", &[&door], json!({})).unwrap();
+    let c = h.ratgdo.last_command(30).unwrap();
+    assert!(c.b(4) && c.f(5) == 1.0, "position-based open");
+    assert_eq!(x.state(&door).state, "open");
+    x.call("cover.set_cover_position", &[&door], json!({ "position": 40 })).unwrap();
+    assert_eq!(x.attr(&door, "current_position"), json!(40));
+    x.call("cover.stop_cover", &[&door], json!({})).unwrap();
+    assert!(h.ratgdo.last_command(30).unwrap().b(8));
+
+    let lock = x.find("lock", &uid(R, "lock", 0x1003));
+    x.call("lock.lock", &[&lock], json!({})).unwrap();
+    assert_eq!(x.state(&lock).state, "locked");
+    x.call("button.press", &[&x.find("button", &uid(R, "button", 0x1007))], json!({})).unwrap();
+    assert_eq!(h.ratgdo.last_command(62).unwrap().u(1), 0x1007);
+    let dur = x.find("number", &uid(R, "number", 0x1008));
+    x.call("number.set_value", &[&dur], json!({ "value": 16.2 })).unwrap();
+    assert_eq!(x.state(&dur).state, "16.2");
+}
+
+#[test]
+fn proxy_device_commands() {
+    let h = home();
+    let mut x = running(&h);
+    let lamp = x.find("light", &uid(P, "light", 0x2002));
+    x.call("light.turn_on", &[&lamp], json!({ "rgb_color": [255, 0, 0], "brightness": 255, "transition": 2 })).unwrap();
+    let c = h.proxy.last_command(32).unwrap();
+    assert_eq!((c.f(7), c.f(8), c.u(15)), (1.0, 0.0, 2000));
+    assert_eq!((x.attr(&lamp, "color_mode"), x.attr(&lamp, "rgb_color")), (json!("rgb"), json!([255, 0, 0])));
+    x.call("light.turn_on", &[&lamp], json!({ "color_temp_kelvin": 2500 })).unwrap();
+    assert_eq!(x.attr(&lamp, "color_mode"), "color_temp");
+    x.call("light.turn_off", &[&lamp], json!({})).unwrap();
+    assert_eq!(x.state(&lamp).state, "off");
+
+    let relay = x.find("switch", &uid(P, "switch", 0x2003));
+    x.call("switch.turn_on", &[&relay], json!({})).unwrap();
+    assert_eq!(x.state(&relay).state, "on");
+    let hp = x.find("climate", &uid(P, "climate", 0x2004));
+    x.call("climate.set_temperature", &[&hp], json!({ "temperature": 23.5 })).unwrap();
+    x.call("climate.set_hvac_mode", &[&hp], json!({ "hvac_mode": "cool" })).unwrap();
+    assert_eq!((x.state(&hp).state.as_str(), x.attr(&hp, "temperature")), ("cool", json!(23.5)));
+    let fan = x.find("fan", &uid(P, "fan", 0x2005));
+    x.call("fan.set_percentage", &[&fan], json!({ "percentage": 100 })).unwrap();
+    assert_eq!(h.proxy.last_command(31).unwrap().u(11), 3);
+    x.call("fan.turn_off", &[&fan], json!({})).unwrap();
+    assert_eq!(x.state(&fan).state, "off");
+}
+
+#[test]
+fn pushes_pings_and_reconnect() {
+    let h = home();
+    let mut x = running(&h);
+    let obstruction = x.find("binary_sensor", &uid(R, "binary_sensor", 0x1004));
+    h.ratgdo.set(0x1004, 2, F::B(true));
+    h.ratgdo.ping_client();
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.state(&obstruction).state, "on");
+    x.advance(Duration::from_secs(20)).unwrap();
+    assert!(h.ratgdo.0.lock().unwrap().pings_from_client >= 1, "client keepalive");
+
+    let before = x.entity_ids().len();
+    h.ratgdo.kick();
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.state(&obstruction).state, "unavailable");
+    h.ratgdo.set(0x1004, 2, F::B(false));
+    x.advance(Duration::from_secs(31)).unwrap();
+    assert_eq!(x.state(&obstruction).state, "off");
+    assert_eq!(x.entity_ids().len(), before, "entities reused after reconnect");
+}
+
+#[test]
+fn encryption_errors_are_clear() {
+    // Wrong key.
+    let h = home();
+    let x = start(&h, json!({ "encryption_keys": ["ratgdov25i-1a2b3c=//////////////////////////////////////////8="] }));
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("invalid encryption key")), "{:?}", x.host().logs);
+    assert_eq!(h.ratgdo.0.lock().unwrap().handshake_failures, 1);
+    assert!(!x.entity_ids().iter().any(|e| e.starts_with("cover.")));
+    assert!(x.entity_ids().iter().any(|e| e.starts_with("climate.")), "the plaintext proxy is unaffected");
+
+    // Discovered as encrypted but no key: says so instead of trying.
+    let h = home();
+    let x = start(&h, json!({}));
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("needs an API encryption key")), "{:?}", x.host().logs);
+    assert_eq!(h.ratgdo.0.lock().unwrap().handshake_failures, 0);
+
+    // Configured by address only (no mDNS hint), no key: the device's answer explains it.
+    let h = home();
+    let x = start(&h, json!({ "discover": false, "hosts": [RATGDO_IP] }));
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("requires encryption")), "{:?}", x.host().logs);
+}
+
+#[test]
+fn legacy_password() {
+    let h = home();
+    h.proxy.0.lock().unwrap().password = Some("secret".into());
+    let x = start(&h, json!({ "discover": false, "hosts": [PROXY_IP], "password": "wrong" }));
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("invalid API password")), "{:?}", x.host().logs);
+    let x = start(&h, json!({ "discover": false, "hosts": [PROXY_IP], "password": "secret" }));
+    assert_eq!(x.state(&x.find("switch", &uid(P, "switch", 0x2003))).state, "off");
+}
+
+fn bthome_adv(name: &str, payload: &[u8]) -> Vec<u8> {
+    let mut d = vec![0x02, 0x01, 0x06, (name.len() + 1) as u8, 0x09];
+    d.extend(name.as_bytes());
+    d.extend([(payload.len() + 3) as u8, 0x16, 0xD2, 0xFC]);
+    d.extend(payload);
+    d
+}
+
+#[test]
+fn bthome_sensors_through_the_bluetooth_proxy() {
+    let h = home();
+    let mut x = running(&h);
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("Living Room Proxy") && m.contains("Bluetooth proxy")));
+    // Shelly BLU H&T style: packet id 1, battery 90 %, humidity 45.67 %, temperature 21.5 °C (0x45, 0.1 °C)
+    let adv = bthome_adv("SBHT-003C", &[0x44, 0x00, 0x01, 0x01, 0x5A, 0x03, 0xD7, 0x11, 0x45, 0xD7, 0x00]);
+    h.proxy.advertise(0x3C2EF5A1B2C3, -67, &adv);
+    x.advance(Duration::from_secs(1)).unwrap();
+    let temp = x.find("sensor", "bthome-3c2ef5a1b2c3-temperature");
+    assert_eq!(temp, "sensor.sbht_003c_temperature");
+    assert_eq!(x.state(&temp).state, "21.5");
+    assert_eq!(x.attr(&temp, "rssi"), json!(-67));
+    assert_eq!(x.state(&x.find("sensor", "bthome-3c2ef5a1b2c3-humidity")).state, "45.67");
+    assert_eq!(x.state(&x.find("sensor", "bthome-3c2ef5a1b2c3-battery")).state, "90");
+
+    // Same packet id again (another proxy, or a repeat): ignored. A new one updates.
+    h.proxy.advertise(0x3C2EF5A1B2C3, -80, &bthome_adv("SBHT-003C", &[0x44, 0x00, 0x01, 0x45, 0x00, 0x01]));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.state(&temp).state, "21.5");
+    h.proxy.advertise(0x3C2EF5A1B2C3, -66, &bthome_adv("SBHT-003C", &[0x44, 0x00, 0x02, 0x45, 0x00, 0x01]));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.state(&temp).state, "25.6");
+
+    // A button: press fires an event, window sensor becomes a binary sensor.
+    h.proxy.advertise(0xA4C138000001, -50, &bthome_adv("BLU Button", &[0x44, 0x00, 0x09, 0x2D, 0x01, 0x3A, 0x01]));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert!(x.host().fired.iter().any(|(t, d)| t == "esphome_native_ble_button"
+        && d["event"] == "press"
+        && d["address"] == "A4:C1:38:00:00:01"));
+    assert_eq!(x.state(&x.find("binary_sensor", "bthome-a4c138000001-window")).state, "on");
+
+    // Encrypted BTHome (no bindkey) and non-BTHome adverts are ignored.
+    let before = x.entity_ids().len();
+    h.proxy.advertise(0x010203040506, -70, &bthome_adv("Enc", &[0x45, 0xAA, 0xBB, 0xCC]));
+    h.proxy.advertise(0x010203040507, -70, &[0x02, 0x01, 0x06, 0x03, 0xFF, 0x4C, 0x00]);
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.entity_ids().len(), before);
+
+    // Out of range for 15 minutes: unavailable.
+    x.advance(Duration::from_secs(16 * 60)).unwrap();
+    assert_eq!(x.state(&temp).state, "unavailable");
+}

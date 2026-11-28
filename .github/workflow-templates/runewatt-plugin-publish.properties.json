@@ -1,0 +1,7 @@
+{
+  "name": "Publish Runewatt plugin",
+  "description": "Build a Runewatt wasm plugin, attest its provenance with Sigstore, and publish it to ghcr.io on every version tag.",
+  "iconName": "octicon package",
+  "categories": ["Rust", "WebAssembly"],
+  "filePatterns": ["runewatt-plugin.json$", "pkg/runewatt-plugin.json$"]
+}

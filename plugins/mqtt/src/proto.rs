@@ -1,0 +1,141 @@
+//! MQTT 3.1.1 packets (the subset a discovery client needs).
+
+use runewatt_plugin_sdk::{Error, Result};
+
+pub enum Packet {
+    ConnAck { code: u8 },
+    Publish { topic: String, payload: Vec<u8>, qos: u8, id: Option<u16> },
+    SubAck,
+    PingResp,
+    Other,
+}
+
+fn remaining_len(mut n: usize) -> Vec<u8> {
+    let mut out = vec![];
+    loop {
+        let mut b = (n % 128) as u8;
+        n /= 128;
+        if n > 0 {
+            b |= 0x80;
+        }
+        out.push(b);
+        if n == 0 {
+            return out;
+        }
+    }
+}
+
+fn string(s: &[u8]) -> Vec<u8> {
+    let mut v = (s.len() as u16).to_be_bytes().to_vec();
+    v.extend_from_slice(s);
+    v
+}
+
+fn packet(header: u8, body: Vec<u8>) -> Vec<u8> {
+    let mut out = vec![header];
+    out.extend(remaining_len(body.len()));
+    out.extend(body);
+    out
+}
+
+pub fn connect(client_id: &str, user: Option<&str>, pass: Option<&str>, keepalive: u16) -> Vec<u8> {
+    let mut flags = 0x02; // clean session
+    if user.is_some() {
+        flags |= 0x80;
+    }
+    if pass.is_some() {
+        flags |= 0x40;
+    }
+    let mut body = string(b"MQTT");
+    body.push(4); // protocol level 3.1.1
+    body.push(flags);
+    body.extend(keepalive.to_be_bytes());
+    body.extend(string(client_id.as_bytes()));
+    if let Some(u) = user {
+        body.extend(string(u.as_bytes()));
+    }
+    if let Some(p) = pass {
+        body.extend(string(p.as_bytes()));
+    }
+    packet(0x10, body)
+}
+
+pub fn subscribe(id: u16, topics: &[String]) -> Vec<u8> {
+    let mut body = id.to_be_bytes().to_vec();
+    for t in topics {
+        body.extend(string(t.as_bytes()));
+        body.push(0); // QoS 0
+    }
+    packet(0x82, body)
+}
+
+pub fn publish(topic: &str, payload: &[u8], retain: bool) -> Vec<u8> {
+    let mut body = string(topic.as_bytes());
+    body.extend_from_slice(payload);
+    packet(0x30 | retain as u8, body)
+}
+
+pub fn puback(id: u16) -> Vec<u8> {
+    packet(0x40, id.to_be_bytes().to_vec())
+}
+
+pub fn pingreq() -> Vec<u8> {
+    vec![0xC0, 0]
+}
+
+/// Take one complete packet off the front of `buf`.
+pub fn parse(buf: &mut Vec<u8>) -> Result<Option<Packet>> {
+    if buf.len() < 2 {
+        return Ok(None);
+    }
+    let (mut len, mut mult, mut i) = (0usize, 1usize, 1usize);
+    loop {
+        let Some(&b) = buf.get(i) else { return Ok(None) };
+        len += (b & 0x7f) as usize * mult;
+        mult *= 128;
+        i += 1;
+        if b & 0x80 == 0 {
+            break;
+        }
+        if i > 4 {
+            return Err(Error::msg("malformed MQTT length"));
+        }
+    }
+    if buf.len() < i + len {
+        return Ok(None);
+    }
+    let header = buf[0];
+    let body: Vec<u8> = buf[i..i + len].to_vec();
+    buf.drain(..i + len);
+    Ok(Some(match header >> 4 {
+        2 => Packet::ConnAck { code: body.get(1).copied().unwrap_or(255) },
+        3 => {
+            let qos = (header >> 1) & 3;
+            let tl = u16::from_be_bytes([*body.first().unwrap_or(&0), *body.get(1).unwrap_or(&0)]) as usize;
+            let topic = String::from_utf8_lossy(body.get(2..2 + tl).unwrap_or_default()).to_string();
+            let mut p = 2 + tl;
+            let id = if qos > 0 {
+                let id = u16::from_be_bytes([body[p], body[p + 1]]);
+                p += 2;
+                Some(id)
+            } else {
+                None
+            };
+            Packet::Publish { topic, payload: body.get(p..).unwrap_or_default().to_vec(), qos, id }
+        }
+        9 => Packet::SubAck,
+        13 => Packet::PingResp,
+        _ => Packet::Other,
+    }))
+}
+
+pub fn connack_text(code: u8) -> &'static str {
+    match code {
+        1 => "unacceptable protocol version",
+        2 => "client id rejected",
+        3 => "broker unavailable",
+        4 => "bad username or password",
+        5 => "not authorized",
+        _ => "refused",
+    }
+}

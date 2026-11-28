@@ -1,0 +1,525 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
+import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
+import { usePlugins } from '@/stores/plugins'
+import { useHass } from '@/stores/hass'
+import type { ConsentDiff, InstalledPlugin, RegistryPlugin } from '@/plugins/types'
+import { capabilityInfo, riskOf } from '@/plugins/types'
+import { cap } from '@/utils/entity'
+
+const plugins = usePlugins()
+const hass = useHass()
+const route = useRoute()
+// ?browse=theme opens the catalog on theme packs (linked from the dashboard theme picker).
+const tab = ref<'installed' | 'browse'>(route.query.browse ? 'browse' : 'installed')
+const onlyThemes = ref(route.query.browse === 'theme')
+const isTheme = (p: RegistryPlugin) => p.kind === 'theme' || p.category === 'theme'
+const shown = computed(() => (onlyThemes.value ? plugins.results.filter(isTheme) : plugins.results))
+const q = ref('')
+const sheet = ref<{ plugin: RegistryPlugin | InstalledPlugin; mode: 'install' | 'edit'; diff?: ConsentDiff | null } | null>(null)
+
+/** Open the install sheet with the real manifest (network listings are inspected first) and,
+ *  for an upgrade, the consent diff. */
+async function openInstall(p: RegistryPlugin) {
+  const prepared = await plugins.prepare(p)
+  if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
+}
+
+onMounted(async () => {
+  await plugins.refresh()
+  await plugins.search('')
+})
+watch(
+  () => hass.conn,
+  async () => {
+    await plugins.refresh()
+    await plugins.search('')
+  },
+)
+
+let st: ReturnType<typeof setTimeout> | null = null
+watch(q, (v) => {
+  if (st) clearTimeout(st)
+  st = setTimeout(() => plugins.search(v), 180)
+})
+
+const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
+const mb = (b: number) => (b / 1024 / 1024).toFixed(1)
+const statusClass = (s: string) => (s === 'running' || s === 'active' ? 'pill-on' : s === 'crashed' || s === 'invalid' ? 'pill-danger' : s === 'starting' ? 'pill-warn' : '')
+const highRisk = (p: RegistryPlugin) =>
+  p.capabilities.some((c) => riskOf(c) === 'high') || !!p.consent?.entity_domains.some((d) => d.sensitive)
+
+async function confirm(grants: string[]) {
+  if (!sheet.value) return
+  const { plugin, mode, diff } = sheet.value
+  if (mode === 'install') {
+    if (await plugins.install(plugin, grants, !!diff)) {
+      sheet.value = null
+      tab.value = 'installed'
+    }
+  } else {
+    await plugins.setGrants(plugin as InstalledPlugin, grants)
+    sheet.value = null
+  }
+}
+
+async function saveConfig(config: Record<string, unknown>) {
+  if (sheet.value?.mode === 'edit' && (await plugins.setConfig(sheet.value.plugin as InstalledPlugin, config))) sheet.value = null
+}
+</script>
+
+<template>
+  <div class="page">
+    <header class="head">
+      <h1>Plugins</h1>
+      <p class="sub">Integrations run as sandboxed WebAssembly. Each one only gets the permissions you approve.</p>
+    </header>
+
+    <div v-if="plugins.supported === false" class="unsupported">
+      <Icon name="package" :size="28" />
+      <div>
+        <h2>This server doesn't manage plugins</h2>
+        <p>You're connected to a server that speaks the Home Assistant API but not Runewatt's plugin API. Manage integrations from that server's own interface.</p>
+      </div>
+    </div>
+
+    <template v-else>
+      <div v-if="plugins.catalog?.stale" class="stale" role="status">
+        <Icon name="alert" :size="20" />
+        <p>
+          <strong>Stale catalog.</strong>
+          {{ plugins.catalog.plugins ? 'Showing the last copy that verified.' : 'The plugin catalog could not be verified.' }}
+          <template v-if="plugins.catalog.problem"> ({{ plugins.catalog.problem }})</template>
+        </p>
+        <button class="btn btn-small" type="button" @click="plugins.refreshCatalog()">Retry</button>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Plugins">
+        <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
+          Installed <span class="count">{{ plugins.installed.length }}</span>
+        </button>
+        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">Browse</button>
+      </div>
+
+      <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
+        <ul class="installed">
+          <li v-for="p in plugins.installed" :key="p.plugin_id" class="inst" :data-status="p.status">
+            <div class="inst-main">
+              <div class="inst-head">
+                <h2 class="pname">{{ p.name }}</h2>
+                <span class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ cap(p.status) }}</span>
+                <ProvenanceBlock :provenance="p.provenance" compact />
+              </div>
+              <p v-if="isTheme(p)" class="meta">
+                {{ p.publisher }}, version {{ p.version }}. Theme pack: {{ p.theme_pack?.themes.length ?? 0 }} {{ p.theme_pack?.themes.length === 1 ? 'theme' : 'themes' }}<template v-if="p.theme_pack?.templates.length">, {{ p.theme_pack.templates.length }} dashboard {{ p.theme_pack.templates.length === 1 ? 'template' : 'templates' }}</template>. Changes appearance only.
+                <RouterLink to="/dashboards/themes" class="link">Open in themes</RouterLink>
+              </p>
+              <p v-else class="meta">{{ p.publisher }}, version {{ p.version }}. {{ p.entities }} {{ p.entities === 1 ? 'entity' : 'entities' }}, {{ p.grants.length }} of {{ p.capabilities.length }} permissions granted.</p>
+              <p v-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ p.last_error }}</p>
+              <p v-if="p.status === 'invalid'" class="meta">Remove it, then reinstall a current version from the catalog.</p>
+              <p v-for="w in p.warnings ?? []" :key="w" class="err warn" role="alert"><Icon name="alert" :size="16" />{{ w }}</p>
+            </div>
+            <div v-if="isTheme(p)" class="meters swatch-row" aria-hidden="true">
+              <span v-for="t in p.theme_pack?.themes ?? []" :key="t.id" class="mini-theme" :style="{ background: t.palette?.bg, color: t.palette?.ink }">
+                <i :style="{ background: t.palette?.accent }"></i>{{ t.name }}
+              </span>
+            </div>
+            <div v-else class="meters" :aria-label="`${p.name} resource use`">
+              <div class="meter">
+                <span class="mk"><Icon name="cpu" :size="15" /> CPU</span>
+                <span class="mv">{{ p.resources.cpu_pct.toFixed(1) }}%</span>
+                <span class="bar"><span :style="{ width: `${Math.min(100, p.resources.cpu_pct * 10)}%` }"></span></span>
+              </div>
+              <div class="meter">
+                <span class="mk"><Icon name="memory" :size="15" /> Memory</span>
+                <span class="mv">{{ mb(p.resources.mem_bytes) }} of {{ mb(p.resources.mem_limit_bytes) }} MB</span>
+                <span class="bar"><span :style="{ width: `${p.resources.mem_limit_bytes ? (p.resources.mem_bytes / p.resources.mem_limit_bytes) * 100 : 0}%` }"></span></span>
+              </div>
+            </div>
+            <div class="actions">
+              <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />Remove</button>
+              <button v-else-if="p.status === 'crashed'" class="btn btn-small btn-primary" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />Restart</button>
+              <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />Start</button>
+              <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ isTheme(p) ? 'Turn off' : 'Stop' }}</button>
+              <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon name="shield" :size="16" />{{ p.config_schema?.properties ? 'Settings' : 'Permissions' }}</button>
+              <button v-if="p.status !== 'invalid'" class="btn btn-small btn-ghost" type="button" :aria-label="`Remove ${p.name}`" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
+            </div>
+          </li>
+          <li v-if="!plugins.installed.length && !plugins.loading" class="none">
+            No plugins yet. <button class="link" type="button" @click="tab = 'browse'">Browse the catalog</button> to add your first integration.
+          </li>
+        </ul>
+      </section>
+
+      <section v-show="tab === 'browse'" id="panel-browse" role="tabpanel" aria-labelledby="tab-browse">
+        <label class="searchbox">
+          <Icon name="search" :size="18" />
+          <span class="visually-hidden">Search plugins</span>
+          <input v-model="q" type="search" class="sinput" placeholder="Search lights, weather, Zigbee…" />
+        </label>
+        <div class="filters" role="group" aria-label="Show">
+          <button type="button" class="fchip" :aria-pressed="!onlyThemes" @click="onlyThemes = false">Everything</button>
+          <button type="button" class="fchip" :aria-pressed="onlyThemes" @click="onlyThemes = true"><Icon name="brush" :size="14" /> Theme packs</button>
+        </div>
+        <ul class="catalog">
+          <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
+            <div class="entry-head">
+              <span v-if="isTheme(p)" class="cat theme-badge"><Icon name="brush" :size="13" /> Theme</span>
+              <span v-else class="cat">{{ cap(p.category) }}</span>
+              <ProvenanceBlock :provenance="p.provenance" compact />
+            </div>
+            <h2 class="pname">{{ p.name }}</h2>
+            <p class="psum">{{ p.summary }}</p>
+            <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">, {{ p.installs.toLocaleString() }} homes</template></p>
+            <div v-if="isTheme(p)" class="theme-strip" aria-hidden="true">
+              <span v-for="t in p.theme_pack?.themes ?? []" :key="t.id" class="mini-theme" :style="{ background: t.palette?.bg, color: t.palette?.ink }"><i :style="{ background: t.palette?.accent }"></i>{{ t.name }}</span>
+            </div>
+            <div v-else class="caps" :aria-label="`${p.capabilities.length} permissions requested`">
+              <span v-for="c in p.capabilities" :key="c.capability ?? c.id" class="cap-chip" :data-risk="riskOf(c)">{{ capabilityInfo(c.id).title }}</span>
+            </div>
+            <div class="entry-foot">
+              <span v-if="isTheme(p)" class="pill">No permissions</span>
+              <span v-else-if="highRisk(p)" class="pill pill-danger">Sensitive permissions</span>
+              <button v-if="installedIds.has(p.id)" class="btn btn-small" type="button" disabled><Icon name="check" :size="16" />Installed</button>
+              <button v-else class="btn btn-small btn-primary" type="button" @click="openInstall(p)">Review and install</button>
+            </div>
+          </li>
+          <li v-if="!shown.length" class="none">{{ onlyThemes ? 'No theme packs match' : 'Nothing in the catalog matches' }} “{{ q }}”.</li>
+        </ul>
+      </section>
+    </template>
+
+    <CapabilitySheet
+      :plugin="sheet?.plugin ?? null"
+      :mode="sheet?.mode ?? 'install'"
+      :diff="sheet?.diff ?? null"
+      @close="sheet = null"
+      @confirm="confirm"
+      @config="saveConfig"
+    />
+  </div>
+</template>
+
+<style scoped>
+.stale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-m);
+  background: var(--warn-soft);
+}
+.stale p {
+  flex: 1;
+  font-size: var(--t-s);
+}
+.page {
+  max-width: 1100px;
+}
+.head h1 {
+  font-size: var(--t-3xl);
+  font-stretch: 85%;
+}
+.sub {
+  color: var(--ink-muted);
+  margin-top: 6px;
+  max-width: 60ch;
+}
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 26px 0 18px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: var(--outline);
+}
+.tab {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 99px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tab[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.count {
+  font-size: var(--t-xs);
+  opacity: 0.7;
+}
+.installed,
+.catalog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.installed {
+  display: grid;
+  gap: 12px;
+}
+.inst {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 14px 24px;
+  padding: 18px 20px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+}
+.inst[data-status='crashed'],
+.inst[data-status='invalid'] {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+.inst-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.pname {
+  font-size: var(--t-l);
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.inst[data-status='starting'] .dot {
+  animation: blink 0.8s infinite alternate;
+}
+@keyframes blink {
+  to { opacity: 0.25; }
+}
+.meta {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  margin-top: 4px;
+}
+.err {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--danger-soft);
+  font-size: var(--t-s);
+}
+.err .icon {
+  color: var(--danger);
+  margin-top: 2px;
+}
+.err.warn {
+  background: var(--warn-soft);
+}
+.err.warn .icon {
+  color: var(--warn);
+}
+.meters {
+  display: grid;
+  gap: 10px;
+  align-content: center;
+}
+.meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  font-size: var(--t-xs);
+}
+.mk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.mv {
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  grid-column: 1 / -1;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 600ms var(--ease-out);
+}
+.actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.none {
+  padding: 24px 4px;
+  color: var(--ink-muted);
+}
+.link {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.searchbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  color: var(--ink-muted);
+  max-width: 560px;
+  margin-bottom: 18px;
+}
+.searchbox:focus-within {
+  border-color: var(--accent);
+}
+.sinput {
+  flex: 1;
+  min-height: 50px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: var(--ink);
+}
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+}
+.entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cat {
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--accent);
+}
+.psum {
+  font-size: var(--t-s);
+}
+.caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.cap-chip {
+  font-size: var(--t-xs);
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.cap-chip[data-risk='high'] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.entry-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.entry-foot > .btn {
+  margin-left: auto;
+}
+.unsupported {
+  display: flex;
+  gap: 16px;
+  margin-top: 26px;
+  padding: 22px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  max-width: 640px;
+}
+.unsupported p {
+  color: var(--ink-muted);
+  margin-top: 6px;
+}
+@media (max-width: 760px) {
+  .inst {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+  margin: -6px 0 18px;
+}
+.fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 99px;
+  font-weight: 700;
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.fchip[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.theme-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+.theme-strip,
+.swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mini-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 6px;
+  border-radius: 99px;
+  font-weight: 700;
+  font-size: var(--t-xs);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
+}
+.mini-theme i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+</style>

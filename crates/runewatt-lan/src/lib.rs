@@ -1,0 +1,29 @@
+//! Host side of the `runewatt:lan@0.1.0` extension (see `wit/lan/v0.1.0`).
+//!
+//! Everything a host needs to serve a plugin's LAN imports, independent of
+//! wasmtime: the capability gate and LAN safety rules ([`policy`]), TLS
+//! pinning, the per-plugin keystore, and the network backends — [`LiveNet`]
+//! for real sockets and [`FakeNet`] (device simulators) for tests.
+//!
+//! A host keeps one [`LanSession`] per plugin instance and forwards each WIT
+//! call to the method of the same name. The session is synchronous; async
+//! hosts call it from a blocking thread.
+
+pub mod fake;
+pub mod keystore;
+pub mod live;
+pub mod net;
+pub mod policy;
+pub mod session;
+pub mod sysnet;
+pub mod types;
+
+pub use fake::{Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, Inbound, Req, Resp, parse_query};
+pub use keystore::{KeyEntry, Keystore};
+pub use live::LiveNet;
+pub use net::{Acceptor, Identity, Network, PinCheck, Stream, parse_mac, sha256_hex, url_host};
+pub use session::{Clock, LanConfig, LanSession, LanState};
+pub use types::*;
+
+/// The extension name plugins list in their manifest `extensions`.
+pub use runewatt_pkg::lan::EXTENSION;

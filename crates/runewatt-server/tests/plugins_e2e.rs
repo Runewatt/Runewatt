@@ -1,0 +1,555 @@
+//! End-to-end: real server + real wasm plugins (built and signed by `plugins/build.sh`),
+//! driven over Home Assistant's WebSocket protocol, REST, and the `runewatt/plugins/*` API.
+
+mod support;
+
+use futures::{SinkExt, StreamExt};
+use runewatt_plugin_host::HostPolicy;
+use runewatt_server::plugins::{self, Grants, PluginOptions};
+use runewatt_server::{Server, ServerOptions};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use tokio_tungstenite::tungstenite::Message;
+
+const THERMO: &str = "dev.runewatt.examples.virtual_thermostat";
+const EVIL: &str = "dev.runewatt.examples.malicious_test";
+
+fn plugins_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins")
+}
+
+fn dist(name: &str) -> PathBuf {
+    let p = plugins_dir().join("dist").join(name);
+    assert!(p.exists(), "{} missing — run plugins/build.sh first", p.display());
+    p
+}
+
+fn policy() -> HostPolicy {
+    HostPolicy {
+        fuel_per_call: 300_000_000,
+        call_timeout: Duration::from_secs(10),
+        init_timeout: Duration::from_secs(20),
+        restart_base: Duration::from_millis(50),
+        restart_max: Duration::from_millis(400),
+        max_consecutive_failures: 6,
+        // RUNEWATT_TEST_ENGINE=pulley runs the same suite on the Pulley interpreter.
+        engine: std::env::var("RUNEWATT_TEST_ENGINE").ok().map(|e| e.parse().unwrap()).unwrap_or_default(),
+        ..HostPolicy::default()
+    }
+}
+
+/// Trust the dev key, pre-install the thermostat (as `runewatt-server plugin install` would) and start.
+async fn start(dir: &tempfile::TempDir) -> Server {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "warn".into()))
+        .with_test_writer()
+        .try_init();
+    plugins::cli_trust_add(dir.path(), &plugins_dir().join("dev-keys/dev.pub.json")).unwrap();
+    plugins::cli_install(
+        dir.path(),
+        &dist("virtual-thermostat.rwp"),
+        Grants::All,
+        false,
+        Some(json!({"name": "Den", "tick_ms": 200, "ambient": 15})),
+    )
+    .unwrap();
+    runewatt_server::start(ServerOptions {
+        config_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: true,
+        plugins: PluginOptions {
+            indexes: vec![dist("index.json")],
+            policy: policy(),
+            stats_interval: Duration::from_millis(200),
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .await
+    .unwrap()
+}
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+struct Client {
+    ws: Ws,
+    next: u64,
+    /// Messages received while waiting for something else.
+    backlog: Vec<Value>,
+}
+
+impl Client {
+    async fn connect(server: &Server) -> Self {
+        let token = server.initial_token.clone().unwrap();
+        let (mut ws, _) =
+            tokio_tungstenite::connect_async(format!("ws://{}/api/websocket", server.local_addr)).await.unwrap();
+        let mut c = Client {
+            ws: {
+                ws.next().await;
+                ws
+            },
+            next: 1,
+            backlog: vec![],
+        };
+        c.send(json!({"type": "auth", "access_token": token})).await;
+        assert_eq!(c.recv().await["type"], "auth_ok");
+        c
+    }
+
+    async fn send(&mut self, v: Value) {
+        self.ws.send(Message::Text(v.to_string().into())).await.unwrap();
+    }
+
+    async fn recv(&mut self) -> Value {
+        loop {
+            let m = tokio::time::timeout(Duration::from_secs(20), self.ws.next())
+                .await
+                .expect("ws timeout")
+                .unwrap()
+                .unwrap();
+            if let Message::Text(t) = m {
+                return serde_json::from_str(&t).unwrap();
+            }
+        }
+    }
+
+    /// Send a command and return its `result` message (events are kept in the backlog).
+    async fn cmd(&mut self, mut v: Value) -> Value {
+        let id = self.next;
+        self.next += 1;
+        v["id"] = json!(id);
+        self.send(v).await;
+        loop {
+            let m = self.recv().await;
+            if m["id"] == id && (m["type"] == "result" || m["type"] == "pong") {
+                return m;
+            }
+            self.backlog.push(m);
+        }
+    }
+
+    async fn ok(&mut self, v: Value) -> Value {
+        let m = self.cmd(v.clone()).await;
+        assert_eq!(m["success"], true, "{v} -> {m}");
+        m["result"].clone()
+    }
+
+    /// Wait for an event on subscription `sub` matching `pred`.
+    async fn event(&mut self, sub: u64, pred: impl Fn(&Value) -> bool) -> Value {
+        if let Some(i) = self.backlog.iter().position(|m| m["id"] == sub && m["type"] == "event" && pred(&m["event"])) {
+            return self.backlog.remove(i)["event"].clone();
+        }
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            assert!(Instant::now() < deadline, "event never arrived on subscription {sub}");
+            let m = self.recv().await;
+            if m["id"] == sub && m["type"] == "event" && pred(&m["event"]) {
+                return m["event"].clone();
+            }
+            self.backlog.push(m);
+        }
+    }
+
+    async fn plugin(&mut self, id: &str) -> Value {
+        let list = self.ok(json!({"type": "runewatt/plugins/list"})).await;
+        list.as_array().unwrap().iter().find(|p| p["plugin_id"] == id).cloned().unwrap_or(Value::Null)
+    }
+
+    async fn wait_status(&mut self, id: &str, status: &str) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let p = self.plugin(id).await;
+            if p["status"] == status {
+                return p;
+            }
+            assert!(Instant::now() < deadline, "{id} never reached {status}: {p}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    async fn attack(&mut self, name: &str) -> Value {
+        self.cmd(json!({"type": "call_service", "domain": "malicious_test", "service": name, "return_response": true}))
+            .await
+    }
+}
+
+fn entity_of(registry: &Value, platform: &str, domain: &str) -> String {
+    registry["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["pl"] == platform && e["ei"].as_str().unwrap().starts_with(&format!("{domain}.")))
+        .unwrap_or_else(|| panic!("no {domain} entity from {platform}: {registry}"))["ei"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn thermostat_plugin_end_to_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut c = Client::connect(&server).await;
+
+    // Registry: plugin entities live under platform = plugin id, in the suggested area.
+    let reg = c.ok(json!({"type": "config/entity_registry/list_for_display"})).await;
+    let climate = entity_of(&reg, THERMO, "climate");
+    let sensor = entity_of(&reg, THERMO, "sensor");
+    assert_eq!(climate, "climate.den_thermostat");
+    let areas = c.ok(json!({"type": "config/area_registry/list"})).await;
+    assert!(areas.as_array().unwrap().iter().any(|a| a["name"] == "Den"), "{areas}");
+
+    // HA clients see them like any other entity.
+    let states = c.ok(json!({"type": "get_states"})).await;
+    let st = states.as_array().unwrap().iter().find(|s| s["entity_id"] == climate).unwrap().clone();
+    assert_eq!(st["state"], "heat");
+    assert_eq!(st["attributes"]["friendly_name"], "Den Thermostat");
+    assert_eq!(st["attributes"]["supported_features"], 385);
+
+    let ents = c.cmd(json!({"type": "subscribe_entities", "entity_ids": [climate, sensor]})).await;
+    let ents_id = ents["id"].as_u64().unwrap();
+    let initial = c.event(ents_id, |e| e.get("a").is_some()).await;
+    assert!(initial["a"][&climate]["s"] == "heat");
+
+    // Entity service → routed into the wasm plugin → state change comes back out.
+    let sub = c.cmd(json!({"type": "subscribe_events", "event_type": "state_changed"})).await;
+    let sub_id = sub["id"].as_u64().unwrap();
+    let r = c
+        .ok(json!({"type": "call_service", "domain": "climate", "service": "set_temperature",
+                   "service_data": {"temperature": 23.5}, "target": {"entity_id": climate}}))
+        .await;
+    let call_ctx = r["context"]["id"].as_str().unwrap().to_string();
+    let ev = c
+        .event(sub_id, |e| {
+            e["data"]["entity_id"] == climate.as_str() && e["data"]["new_state"]["attributes"]["temperature"] == 23.5
+        })
+        .await;
+    // The plugin's write carries the caller's context (HA semantics).
+    assert_eq!(ev["context"]["id"], call_ctx.as_str());
+    let diff = c.event(ents_id, |e| e["c"][&climate]["+"]["a"]["temperature"] == 23.5).await;
+    assert!(diff["c"][&climate].is_object());
+
+    // Plugin validation errors surface as service errors; the plugin keeps running.
+    let bad = c
+        .cmd(json!({"type": "call_service", "domain": "climate", "service": "set_temperature",
+                    "service_data": {"temperature": 99}, "target": {"entity_id": climate}}))
+        .await;
+    assert_eq!(bad["success"], false);
+    assert!(bad["error"]["message"].as_str().unwrap().contains("out of range"), "{bad}");
+
+    // Domain service with response data (let the 200 ms simulation tick a few times first).
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let stats = c
+        .ok(json!({"type": "call_service", "domain": "virtual_thermostat", "service": "stats", "return_response": true}))
+        .await;
+    assert_eq!(stats["response"]["target"], 23.5);
+    assert!(stats["response"]["ticks"].as_u64().unwrap() >= 1);
+
+    // REST: changed states are those written in the call's context, plugin writes included.
+    let base = format!("http://{}", server.local_addr);
+    let auth = format!("Bearer {}", server.initial_token.clone().unwrap());
+    let http = reqwest::Client::new();
+    let changed: Value = http
+        .post(format!("{base}/api/services/climate/set_hvac_mode"))
+        .header("authorization", &auth)
+        .json(&json!({"entity_id": climate, "hvac_mode": "off"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(changed.as_array().unwrap().iter().any(|s| s["entity_id"] == climate && s["state"] == "off"), "{changed}");
+
+    // The activity log attributes the plugin's write to whoever made the call, and how.
+    let mut log = Value::Null;
+    for _ in 0..50 {
+        log = http
+            .get(format!("{base}/api/runewatt/activity?entity_id={climate}"))
+            .header("authorization", &auth)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        if log.as_array().unwrap().iter().any(|e| e["kind"] == "state_changed" && e["to"] == "off") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let entries = log.as_array().unwrap();
+    let off =
+        entries.iter().find(|e| e["kind"] == "state_changed" && e["to"] == "off").unwrap_or_else(|| panic!("{log}"));
+    assert_eq!((off["from"].as_str(), off["actor"]["via"].as_str()), (Some("heat"), Some("rest")), "{off}");
+    let set = entries
+        .iter()
+        .find(|e| e["kind"] == "service_call" && e["service"] == "set_temperature")
+        .unwrap_or_else(|| panic!("{log}"));
+    assert_eq!(set["actor"]["via"], "websocket", "{set}");
+
+    // get_services lists the plugin's service with fields derived from its JSON schema.
+    let services = c.ok(json!({"type": "get_services"})).await;
+    assert_eq!(services["virtual_thermostat"]["set_ambient"]["fields"]["temperature"]["required"], true);
+    assert!(services["climate"]["set_temperature"].is_object());
+
+    // Plugin management API.
+    let p = c.wait_status(THERMO, "running").await;
+    assert_eq!(p["entities"], 2);
+    // Honest provenance: signed by a trusted key, but not a keyless-verified build.
+    assert_eq!(p["provenance"]["signed"], true);
+    assert_eq!(p["provenance"]["tier"], "signed");
+    assert_eq!(p["provenance"]["verified"], false);
+    assert!(p["publisher"].as_str().unwrap().starts_with("dev"), "publisher is the signing key's name: {p}");
+    assert_eq!(
+        p["consent"]["entity_domains"],
+        json!([{"domain": "climate", "sensitive": false}, {"domain": "sensor", "sensitive": false}])
+    );
+    assert!(p["resources"]["mem_bytes"].as_u64().unwrap() > 0, "{p}");
+    assert!(p["resources"]["mem_limit_bytes"].as_u64().unwrap() >= 16 << 20);
+    assert_eq!(p["grants"], json!(["events:subscribe:state_changed", "entities:read:sensor.*"]));
+    assert_eq!(p["capabilities"][0]["risk"], "high", "state_changed subscription is high risk (review M5)");
+    assert_eq!(p["capabilities"][0]["id"], "events:subscribe");
+    assert_eq!(p["capabilities"][0]["capability"], "events:subscribe:state_changed");
+
+    let s = c.cmd(json!({"type": "runewatt/plugins/subscribe"})).await;
+    let s_id = s["id"].as_u64().unwrap();
+    let stat = c.event(s_id, |e| e["plugin_id"] == THERMO).await;
+    assert_eq!(stat["status"], "running");
+
+    // Recorder: history of the plugin's sensor.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let start_time = chrono::Utc::now() - chrono::Duration::minutes(5);
+    let hist = c
+        .ok(json!({"type": "history/history_during_period", "start_time": start_time.to_rfc3339(),
+                   "entity_ids": [sensor], "minimal_response": true, "no_attributes": true}))
+        .await;
+    assert!(!hist[&sensor].as_array().unwrap().is_empty(), "{hist}");
+
+    // Disable → entities unavailable; enable → back.
+    let p = c.ok(json!({"type": "runewatt/plugins/set_enabled", "plugin_id": THERMO, "enabled": false})).await;
+    assert_eq!(p["status"], "disabled");
+    let st: Value = http
+        .get(format!("{base}/api/states/{climate}"))
+        .header("authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(st["state"], "unavailable");
+    c.ok(json!({"type": "runewatt/plugins/set_enabled", "plugin_id": THERMO, "enabled": true})).await;
+    c.wait_status(THERMO, "running").await;
+    let st: Value = http
+        .get(format!("{base}/api/states/{climate}"))
+        .header("authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    // Storage persisted the mode we set before the restart.
+    assert_eq!(st["state"], "off");
+    assert_eq!(st["attributes"]["temperature"], 23.5);
+
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn malicious_plugin_is_contained() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut c = Client::connect(&server).await;
+
+    // Discover and install from the catalog with one grant, like the UI does.
+    let found = c.ok(json!({"type": "runewatt/plugins/search", "query": "malicious"})).await;
+    let entry = found.as_array().unwrap().first().cloned().unwrap();
+    assert_eq!(entry["id"], EVIL);
+    assert_eq!(entry["provenance"]["signed"], true);
+    assert_eq!(entry["provenance"]["verified"], false);
+    assert_eq!(entry["capabilities"][0]["id"], "network:http");
+    assert_eq!(entry["capabilities"][0]["scope"], json!(["api.example.com"]));
+    let inst = c.ok(json!({"type": "runewatt/plugins/install", "ref": entry["ref"], "grants": ["network:http"]})).await;
+    assert_eq!(inst["plugin_id"], EVIL);
+    c.wait_status(EVIL, "running").await;
+
+    // Soft attacks: every one refused by the host, reported back as an error value.
+    for a in [
+        "write_foreign",
+        "read_foreign",
+        "remove_foreign",
+        "call_forbidden",
+        "subscribe_forbidden",
+        "fire_forbidden",
+        "register_foreign_service",
+        "http_forbidden",
+        "http_insecure",
+        "fs_escape",
+        "env_leak",
+        "self_call",
+    ] {
+        let r = c.attack(a).await;
+        assert_eq!(r["success"], true, "{a}: {r}");
+        let outcome = r["result"]["response"]["outcome"].as_str().unwrap().to_string();
+        assert!(!outcome.starts_with("ALLOWED"), "{a} was allowed: {outcome}");
+    }
+    // Foreign entities are untouched.
+    let lamp_before = c.ok(json!({"type": "get_states"})).await;
+    assert!(lamp_before.as_array().unwrap().iter().any(|s| s["entity_id"] == "light.living_room_lamp"));
+
+    // Hard attacks: each traps, the plugin restarts, the home keeps running.
+    for a in ["spin", "alloc_bomb", "stack_overflow"] {
+        let t = Instant::now();
+        let r = c.attack(a).await;
+        assert_eq!(r["success"], false, "{a} should fail: {r}");
+        assert!(t.elapsed() < Duration::from_secs(12), "{a} took {:?}", t.elapsed());
+        // The server is fine: other integrations still work while the plugin restarts.
+        let pong = c.cmd(json!({"type": "ping"})).await;
+        assert_eq!(pong["type"], "pong");
+        c.ok(json!({"type": "call_service", "domain": "light", "service": "toggle", "target": {"entity_id": "light.living_room_lamp"}}))
+            .await;
+        let p = c.wait_status(EVIL, "running").await;
+        assert!(p["resources"]["restarts"].as_u64().unwrap() >= 1);
+    }
+    let p = c.plugin(EVIL).await;
+    assert_eq!(p["resources"]["restarts"], 3);
+
+    // The neighbouring plugin never noticed.
+    let t = c.wait_status(THERMO, "running").await;
+    assert_eq!(t["resources"]["restarts"], 0);
+
+    // Revoke the grant → network calls now denied at the capability layer.
+    c.ok(json!({"type": "runewatt/plugins/set_grants", "plugin_id": EVIL, "grants": []})).await;
+    c.wait_status(EVIL, "running").await;
+    let r = c.attack("http_allowed").await;
+    let outcome = r["result"]["response"]["outcome"].as_str().unwrap();
+    assert!(outcome.contains("network:http") || outcome.contains("denied"), "{outcome}");
+
+    // Uninstall removes its services, entities and storage.
+    c.ok(json!({"type": "runewatt/plugins/uninstall", "plugin_id": EVIL})).await;
+    let services = c.ok(json!({"type": "get_services"})).await;
+    assert!(services.get("malicious_test").is_none());
+    let reg = c.ok(json!({"type": "config/entity_registry/list"})).await;
+    assert!(!reg.as_array().unwrap().iter().any(|e| e["platform"] == EVIL));
+    assert!(c.plugin(EVIL).await.is_null());
+
+    server.shutdown().await.unwrap();
+}
+
+const CAMERA: &str = "dev.runewatt.examples.rtsp_camera";
+
+/// A server with only the RTSP camera plugin, pointed at `host:port`.
+async fn start_camera(dir: &tempfile::TempDir, host: &str, port: u16, own_ips_are_lan: bool) -> Server {
+    plugins::cli_trust_add(dir.path(), &plugins_dir().join("dev-keys/dev.pub.json")).unwrap();
+    plugins::cli_install(
+        dir.path(),
+        &dist("rtsp-camera.rwp"),
+        Grants::All,
+        false,
+        Some(json!({"host": host, "rtsp_port": port, "path": "/stream", "name": "Porch", "check_seconds": 15})),
+    )
+    .unwrap();
+    let mut policy = policy();
+    if own_ips_are_lan {
+        // The test camera runs on this machine; let its LAN address count as a device.
+        policy.lan_self_ips = Some(vec![]);
+    }
+    runewatt_server::start(ServerOptions {
+        config_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { policy, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap()
+}
+
+/// The camera plugin's camera entity, once it exists.
+async fn camera_entity(server: &Server) -> String {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(s) = server.runewatt.states.all().iter().find(|s| s.entity_id.domain() == "camera") {
+            return s.entity_id.to_string();
+        }
+        assert!(Instant::now() < deadline, "the camera plugin never made its camera");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Status messages and frames from the WebSocket stream until `done` says stop.
+async fn watch(server: &Server, c: &mut Client, entity: &str, mut done: impl FnMut(&Value, bool) -> bool) {
+    let s = c.ok(json!({"type": "runewatt/camera/stream", "entity_id": entity})).await;
+    let url = format!("ws://{}{}", server.local_addr, s["stream_path"].as_str().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        assert!(Instant::now() < deadline, "the stream never got there");
+        match tokio::time::timeout(Duration::from_secs(20), ws.next()).await.unwrap().unwrap().unwrap() {
+            Message::Text(t) if done(&serde_json::from_str(&t).unwrap(), false) => return,
+            Message::Binary(b) if done(&json!({"key": b[0] & 1 == 1, "annex_b": b[9..13] == [0, 0, 0, 1]}), true) => {
+                return;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The plugin says where the video is; the core connects only where the plugin's own LAN
+/// grants and the LAN rules allow, to the address that passed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn camera_plugin_video_goes_only_where_its_grants_allow() {
+    // Loopback is never a LAN device: the plugin's check and the core's connection are refused.
+    let cam = support::rtsp_server::start(None).await;
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_camera(&dir, "127.0.0.1", cam.addr.port(), false).await;
+    let mut c = Client::connect(&server).await;
+    c.wait_status(CAMERA, "running").await;
+    let entity = camera_entity(&server).await;
+    assert!(entity.starts_with("camera."), "{entity}");
+    let mut why = String::new();
+    watch(&server, &mut c, &entity, |m, _| {
+        if m["state"] == "retrying" {
+            why = m["message"].as_str().unwrap_or("").to_owned();
+            return true;
+        }
+        false
+    })
+    .await;
+    assert!(why.contains("may not connect"), "{why}");
+    assert_eq!(cam.plays(), 0, "nothing reached the camera");
+    server.shutdown().await.unwrap();
+
+    // On a LAN address it streams.
+    let Some(ip) =
+        runewatt_lan::sysnet::self_ips().into_iter().find(|ip| matches!(ip, std::net::IpAddr::V4(v) if v.is_private()))
+    else {
+        eprintln!("no private IPv4 address on this machine; skipping the streaming half");
+        return;
+    };
+    let cam = support::rtsp_server::start_at(ip, None).await;
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_camera(&dir, &ip.to_string(), cam.addr.port(), true).await;
+    let mut c = Client::connect(&server).await;
+    c.wait_status(CAMERA, "running").await;
+    let entity = camera_entity(&server).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server.runewatt.states.get_str(&entity).map(|s| s.state.clone()).as_deref() != Some("idle") {
+        assert!(Instant::now() < deadline, "the plugin's check never reached the camera");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let mut params = Value::Null;
+    watch(&server, &mut c, &entity, |m, frame| {
+        if m["type"] == "params" {
+            params = m.clone();
+        }
+        frame && m["key"] == true && m["annex_b"] == true
+    })
+    .await;
+    assert_eq!(params["codec"].as_str().unwrap_or("").to_ascii_lowercase(), "avc1.42c01e", "{params}");
+    assert_eq!(cam.plays(), 1);
+    server.shutdown().await.unwrap();
+}

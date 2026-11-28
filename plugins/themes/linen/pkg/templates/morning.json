@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "id": "morning",
+  "title": "Morning glance",
+  "icon": "sun",
+  "theme": "pack:dev.runewatt.examples.theme_linen/linen",
+  "sections": [
+    {
+      "id": "today",
+      "title": "Today",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "hello",
+          "type": "value-text",
+          "w": 3,
+          "options": {
+            "template": "Good morning. It's {{ state(sensor.outdoor_temperature) | round(0) }}\u00b0 outside and {{ state(sensor.living_room_temperature) | round(1) }}\u00b0 inside.",
+            "size": "m"
+          }
+        },
+        {
+          "id": "temps",
+          "type": "chart",
+          "w": 3,
+          "title": "Temperature, last 24 hours",
+          "entities": [
+            "sensor.outdoor_temperature",
+            "sensor.living_room_temperature"
+          ],
+          "options": {
+            "hours": 24
+          }
+        }
+      ]
+    },
+    {
+      "id": "kitchen",
+      "title": "Kitchen",
+      "columns": 6,
+      "cards": [
+        {
+          "id": "coffee",
+          "type": "toggle",
+          "entity": "switch.coffee_machine",
+          "title": "Coffee"
+        },
+        {
+          "id": "co2",
+          "type": "gauge",
+          "entity": "sensor.office_co2",
+          "title": "Office air",
+          "options": {
+            "min": 400,
+            "max": 2000,
+            "unit": "ppm",
+            "bands": [
+              {
+                "from": 400,
+                "color": "#3a5a40"
+              },
+              {
+                "from": 1000,
+                "color": "#8a5a00"
+              },
+              {
+                "from": 1500,
+                "color": "#a8323e"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lights",
+          "type": "list",
+          "w": 2,
+          "title": "Lights",
+          "entities": [
+            "light.kitchen_counter",
+            "light.kitchen_pendants",
+            "light.hallway",
+            "light.porch"
+          ]
+        },
+        {
+          "id": "leave",
+          "type": "button-row",
+          "w": 2,
+          "title": "Heading out",
+          "actions": [
+            {
+              "label": "Lock up",
+              "icon": "lock",
+              "service": "lock.lock",
+              "target": {
+                "entity_id": [
+                  "lock.front_door"
+                ]
+              }
+            },
+            {
+              "label": "Lights off",
+              "icon": "power",
+              "service": "light.turn_off",
+              "target": {
+                "entity_id": [
+                  "light.kitchen_counter",
+                  "light.kitchen_pendants",
+                  "light.hallway"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

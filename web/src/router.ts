@@ -1,0 +1,34 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', name: 'home', component: () => import('./views/DashboardView.vue'), meta: { title: 'Home' } },
+    { path: '/d/:id', name: 'dashboard', component: () => import('./views/DashboardView.vue'), meta: { title: 'Dashboard' } },
+    // A share link: its first dashboard at /share, any others it covers at /share/<id>.
+    { path: '/share/:id?', name: 'share', component: () => import('./views/DashboardView.vue'), meta: { title: 'Shared dashboard' } },
+    { path: '/dashboards/themes', name: 'dashboard-themes', component: () => import('./views/ThemeEditorView.vue'), meta: { title: 'Dashboard themes' } },
+    { path: '/entities', name: 'entities', component: () => import('./views/EntitiesView.vue'), meta: { title: 'Entities' } },
+    { path: '/automations', name: 'automations', component: () => import('./views/AutomationsView.vue'), meta: { title: 'Automations' } },
+    { path: '/automations/:id', name: 'automation', component: () => import('./views/AutomationEditorView.vue'), meta: { title: 'Automation' } },
+    { path: '/plugins', name: 'plugins', component: () => import('./views/PluginsView.vue'), meta: { title: 'Plugins' } },
+    {
+      path: '/settings',
+      component: () => import('./views/settings/SettingsLayout.vue'),
+      children: [
+        { path: '', name: 'settings', component: () => import('./views/settings/AppearanceView.vue'), meta: { title: 'Appearance' } },
+        { path: 'tokens', name: 'tokens', component: () => import('./views/settings/TokensView.vue'), meta: { title: 'Access tokens' } },
+        { path: 'developer', name: 'developer', component: () => import('./views/settings/DeveloperView.vue'), meta: { title: 'API and MCP' } },
+        { path: 'connection', name: 'connection', component: () => import('./views/settings/ConnectionView.vue'), meta: { title: 'Connection' } },
+        // Server settings pages (home, network, plugins, limits, server, ...), declared by the server.
+        { path: ':page', name: 'server-settings', component: () => import('./views/settings/ServerSettingsView.vue'), props: true, meta: { title: 'Settings' } },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${String(to.meta.title)} · Runewatt` : 'Runewatt'
+})

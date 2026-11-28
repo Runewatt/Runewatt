@@ -1,0 +1,47 @@
+# Runewatt WIT packages
+
+Each released version lives in its own directory and is **frozen**: never edit a released
+WIT file. New versions are new directories. The host generates bindings per version and
+dispatches on the manifest's `api` field. It supports the current version N and the
+previous version N-1. The decisions behind the current contract, and the rules for
+changing it, are in [docs/plugin-api.md](../docs/plugin-api.md).
+
+| dir | package | status |
+|---|---|---|
+| `v0.2.0/` | `runewatt:plugin@0.2.0` | **current** |
+| `v0.1.0/` | `runewatt:plugin@0.1.0` | previous (N-1), still loads |
+| `lan/v0.1.0/` | `runewatt:lan@0.1.0` | current optional extension |
+| `experimental/v0.3.0-draft/` | `runewatt:plugin@0.3.0-draft` | experimental async (WASI 0.3); **not frozen**, changes without notice |
+| `lan/experimental/v0.2.0-draft/` | `runewatt:lan@0.2.0-draft` | async LAN for draft plugins; reuses 0.1's types; **not frozen** |
+
+The stable worlds are WASI-0.2 compatible (no `async` functions, `stream` or `future`
+types), so guests in any language with p2 tooling can target them. The draft is the
+exception: it is the WASI 0.3 track, loaded only when the server setting
+**Experimental async plugins** is on. See [docs/wasi-0.3-plan.md](../docs/wasi-0.3-plan.md).
+
+## Extensions
+
+`runewatt:lan` is an **import-only** extension with its own `types` (error and HTTP
+records) and a `world imports` (`http-local`, `tcp`, `discovery`, `keystore`, `wake`,
+`listener`, `advertise`). It adds no exports, so the handler surface is unchanged, and it
+combines with any core version:
+
+```wit
+world plugin {
+    include runewatt:plugin/plugin@0.2.0;
+    include runewatt:lan/imports@0.1.0;
+}
+```
+
+The SDK ([`sdk/wit/world.wit`](../sdk/wit/world.wit)) and the harness
+([`crates/runewatt-plugin-harness/wit/world.wit`](../crates/runewatt-plugin-harness/wit/world.wit))
+both use that world. wit-component drops the imports a plugin never calls, so a
+cloud-only plugin's component contains no `runewatt:lan` imports and loads on a host
+without the extension. A plugin that does import `runewatt:lan/*` must declare
+`"extensions": ["runewatt:lan@0.1.0"]` in its manifest and request `lan:*` capabilities;
+see [docs/plugins.md](../docs/plugins.md#lan-access-runewattlan).
+
+Bindings that need several packages pass every directory, e.g.
+`path: ["wit/v0.2.0", "wit/lan/v0.1.0", "wit"]`. The draft also needs `wit/v0.2.0`,
+because it imports 0.2's synchronous interfaces, and the LAN draft needs `wit/lan/v0.1.0`
+for the same reason (`sdk/experimental/wit/world.wit` combines the two drafts).

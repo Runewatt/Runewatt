@@ -1,0 +1,69 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.virtual_thermostat",
+  "name": "Virtual Thermostat",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "A simulated room with a heater and thermostat. Great for trying out dashboards and automations without hardware.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "climate",
+    "thermostat",
+    "demo",
+    "simulation"
+  ],
+  "entry": "plugin.wasm",
+  "domains": [
+    "virtual_thermostat"
+  ],
+  "entity_domains": [
+    "climate",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "events:subscribe:state_changed",
+      "reason": "Optional: be told when the outdoor temperature sensor you pick in the config changes."
+    },
+    {
+      "capability": "entities:read:sensor.*",
+      "reason": "Optional: read that outdoor sensor's temperature (state changes are only delivered for entities you let the plugin read)."
+    }
+  ],
+  "limits": {
+    "memory_mb": 16,
+    "storage_kb": 64
+  },
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "title": "Room name",
+        "default": "Living Room"
+      },
+      "ambient": {
+        "type": "number",
+        "title": "Ambient temperature (°C)",
+        "default": 16
+      },
+      "tick_ms": {
+        "type": "integer",
+        "title": "Simulation tick (ms)",
+        "minimum": 100,
+        "default": 5000
+      },
+      "outdoor_sensor": {
+        "type": "string",
+        "title": "Outdoor temperature sensor",
+        "format": "entity-id"
+      }
+    },
+    "additionalProperties": false
+  },
+  "icon": "assets/icon.svg"
+}

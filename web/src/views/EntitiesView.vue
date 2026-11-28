@@ -1,0 +1,309 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import Icon from '@/components/Icon.vue'
+import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+import { useNow } from '@/composables/useNow'
+import { cap, domainOf, entityName, iconFor, isActive, relativeTime, stateLabel } from '@/utils/entity'
+import { fuzzyScore } from '@/utils/fuzzy'
+
+const hass = useHass()
+const ui = useUi()
+const now = useNow(30_000)
+const q = ref('')
+const domain = ref<string | null>(null)
+const active = ref(0)
+const search = ref<HTMLInputElement | null>(null)
+const listEl = ref<HTMLElement | null>(null)
+
+const domains = computed(() => {
+  const counts = new Map<string, number>()
+  for (const e of hass.entityList) counts.set(domainOf(e.entity_id), (counts.get(domainOf(e.entity_id)) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])
+})
+
+const rows = computed(() => {
+  const base = hass.entityList.filter((e) => !domain.value || domainOf(e.entity_id) === domain.value)
+  const withText = base.map((e) => {
+    const area = hass.areaName(e.entity_id)
+    return { e, area, name: entityName(e, area) }
+  })
+  if (!q.value.trim()) return withText
+  return withText
+    .map((r) => ({ r, s: fuzzyScore(q.value, `${r.name} ${r.area ?? ''} ${r.e.entity_id} ${stateLabel(r.e)}`) }))
+    .filter((x) => x.s >= 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.r)
+})
+
+watch([q, domain], () => (active.value = 0))
+
+function onListKey(e: KeyboardEvent) {
+  const n = rows.value.length
+  if (!n) return
+  if (e.key === 'ArrowDown' || e.key === 'j') active.value = Math.min(n - 1, active.value + 1)
+  else if (e.key === 'ArrowUp' || e.key === 'k') active.value = Math.max(0, active.value - 1)
+  else if (e.key === 'Home') active.value = 0
+  else if (e.key === 'End') active.value = n - 1
+  else if (e.key === 'Enter') {
+    const r = rows.value[active.value]
+    if (r) ui.openEntity(r.e.entity_id)
+    return
+  } else return
+  e.preventDefault()
+  nextTick(() => {
+    const el = listEl.value?.querySelector<HTMLElement>(`[data-idx="${active.value}"]`)
+    el?.focus()
+    el?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function onSearchKey(e: KeyboardEvent) {
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    listEl.value?.querySelector<HTMLElement>('[data-idx="0"]')?.focus()
+  } else if (e.key === 'Enter') {
+    const r = rows.value[0]
+    if (r) ui.openEntity(r.e.entity_id)
+  }
+}
+
+function slash(e: KeyboardEvent) {
+  const tag = (e.target as HTMLElement)?.tagName
+  if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+    e.preventDefault()
+    search.value?.focus()
+  }
+}
+onMounted(() => window.addEventListener('keydown', slash))
+onBeforeUnmount(() => window.removeEventListener('keydown', slash))
+</script>
+
+<template>
+  <div class="page">
+    <header class="head">
+      <h1>Entities</h1>
+      <p class="sub">{{ hass.entityList.length }} things Runewatt knows about.<span class="keys"> Press <kbd>/</kbd> to search, arrow keys to move, Enter to open.</span></p>
+    </header>
+
+    <div class="tools">
+      <label class="searchbox">
+        <Icon name="search" :size="18" />
+        <span class="visually-hidden">Search entities</span>
+        <input ref="search" v-model="q" class="sinput" type="search" placeholder="Search by name, room, ID or state" @keydown="onSearchKey" />
+      </label>
+      <div class="chips" role="radiogroup" aria-label="Filter by type">
+        <button type="button" role="radio" class="chip" :aria-checked="domain === null" @click="domain = null">All <span>{{ hass.entityList.length }}</span></button>
+        <button v-for="[d, n] in domains" :key="d" type="button" role="radio" class="chip" :aria-checked="domain === d" @click="domain = domain === d ? null : d">
+          {{ cap(d.replace(/_/g, ' ')) }} <span>{{ n }}</span>
+        </button>
+      </div>
+    </div>
+
+    <ul ref="listEl" class="list" role="listbox" aria-label="Entities" @keydown="onListKey">
+      <li
+        v-for="(r, i) in rows"
+        :key="r.e.entity_id"
+        :data-idx="i"
+        role="option"
+        :aria-selected="i === active"
+        :tabindex="i === active ? 0 : -1"
+        class="row"
+        :class="{ on: isActive(r.e) }"
+        @click="active = i; ui.openEntity(r.e.entity_id)"
+        @focus="active = i"
+      >
+        <span class="ic"><Icon :name="iconFor(r.e)" :size="18" /></span>
+        <span class="who">
+          <span class="name">{{ r.name }}</span>
+          <span class="eid">{{ r.e.entity_id }}</span>
+        </span>
+        <span class="area">{{ r.area ?? '' }}</span>
+        <span class="state num">{{ stateLabel(r.e) }}</span>
+        <span class="when">{{ relativeTime(r.e.last_changed, now) }}</span>
+      </li>
+      <li v-if="!rows.length" class="none" role="presentation">No entities match “{{ q }}”. Clear the search or pick another type.</li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+.page {
+  max-width: 1100px;
+}
+.head h1 {
+  font-size: var(--t-3xl);
+  font-stretch: 85%;
+}
+.sub {
+  color: var(--ink-muted);
+  margin-top: 6px;
+}
+kbd {
+  font: inherit;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0 6px;
+}
+.tools {
+  margin: 26px 0 16px;
+  display: grid;
+  gap: 14px;
+}
+.searchbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  color: var(--ink-muted);
+  max-width: 560px;
+  transition: border-color 160ms;
+}
+.searchbox:focus-within {
+  border-color: var(--accent);
+}
+.sinput {
+  flex: 1;
+  min-height: 50px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: var(--ink);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: var(--outline);
+  font-size: var(--t-s);
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.chip span {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.chip[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.chip[aria-checked='true'] span {
+  color: color-mix(in oklab, var(--bg) 60%, transparent);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+  overflow: hidden;
+}
+.row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 90px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  cursor: pointer;
+  border-top: 1px solid var(--line);
+  outline: none;
+}
+.row:first-child {
+  border-top: 0;
+}
+.row:hover {
+  background: var(--surface-2);
+}
+.row[aria-selected='true']:focus-visible,
+.row:focus-visible {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.ic {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.row.on .ic {
+  background: var(--on-soft);
+  color: var(--on);
+}
+.who {
+  display: grid;
+  min-width: 0;
+}
+.name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eid {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.area,
+.when {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.state {
+  font-variant-numeric: tabular-nums;
+}
+.when {
+  text-align: right;
+}
+.none {
+  padding: 24px 16px;
+  color: var(--ink-muted);
+}
+/* Keyboard hints mean nothing on a touch screen. */
+@media (hover: none) {
+  .keys {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  /* One row of filters that scrolls sideways, edge to edge, instead of seven wrapped rows. */
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    scroll-padding-inline: 16px;
+  }
+  .chip {
+    flex: none;
+  }
+  .row {
+    grid-template-columns: 36px 1fr auto;
+  }
+  .area,
+  .when {
+    display: none;
+  }
+}
+</style>

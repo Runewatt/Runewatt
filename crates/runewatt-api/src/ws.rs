@@ -1,0 +1,1031 @@
+//! HA WebSocket API (`/api/websocket`).
+//!
+//! Protocol: server sends `auth_required`; client answers `{"type":"auth","access_token":..}`;
+//! server replies `auth_ok` or `auth_invalid` (and closes). Afterwards every client message is
+//! `{"id": <increasing int>, "type": "...", ...}` and is answered with a `result` (or `pong`);
+//! subscriptions push `{"id", "type":"event", "event": ...}` messages.
+
+use crate::auth::Principal;
+use crate::ext::{WsCommandSpec, WsExtension};
+use crate::routes::RouteSpec;
+use crate::scope::{Need, ScopeSet};
+use crate::{AppState, client_ip};
+use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
+use axum::extract::{FromRequestParts, State};
+use axum::http::request::Parts;
+use axum::response::Response;
+use futures::{SinkExt, StreamExt};
+use runewatt_core::event::event_types::{self, STATE_CHANGED};
+use runewatt_core::{Context, ServiceError, State as HState};
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{Notify, mpsc};
+use tokio::task::JoinHandle;
+
+/// Max queued outbound messages before we consider the client too slow and disconnect
+/// (HA uses 4096 too).
+const MAX_PENDING: usize = 4096;
+/// Max queued outbound **bytes** per socket (gate N2: 4096 messages of up to 64 KiB each let
+/// one plugin pin ~250 MiB per slow subscriber). A client this far behind is disconnected.
+pub const MAX_PENDING_BYTES: usize = 16 << 20;
+const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Clone, Copy)]
+pub struct WsOptions {
+    pub max_message_bytes: usize,
+}
+
+/// The `/api/websocket` route (authenticates in-band, like HA).
+pub fn route() -> RouteSpec {
+    RouteSpec::get("/api/websocket", "websocket", "meta", Need::Public, "Home Assistant WebSocket API", || {
+        axum::routing::get(handler)
+    })
+    .describe(
+        "Upgrade to a WebSocket and speak Home Assistant's protocol: auth_required → auth {access_token} → \
+         auth_ok, then id-tagged commands. The commands and their required scopes are listed in x-runewatt-websocket.",
+    )
+    .not_for_agents()
+}
+
+/// Where a declared command is handled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Handler {
+    Core,
+    Extension(usize),
+}
+
+/// Every WebSocket command with its declared requirement. Undeclared = refused.
+#[derive(Default)]
+pub struct CommandTable {
+    entries: HashMap<String, (WsCommandSpec, Handler)>,
+    order: Vec<String>,
+}
+
+impl CommandTable {
+    pub(crate) fn build(exts: &[Arc<dyn WsExtension>]) -> Self {
+        let mut t = Self::default();
+        for spec in core_commands() {
+            t.insert(spec, Handler::Core);
+        }
+        for (i, ext) in exts.iter().enumerate() {
+            for spec in ext.commands() {
+                t.insert(spec, Handler::Extension(i));
+            }
+        }
+        t
+    }
+
+    fn insert(&mut self, spec: WsCommandSpec, h: Handler) {
+        assert!(!self.entries.contains_key(&spec.name), "WebSocket command {} declared twice", spec.name);
+        self.order.push(spec.name.clone());
+        self.entries.insert(spec.name.clone(), (spec, h));
+    }
+
+    fn get(&self, name: &str) -> Option<&(WsCommandSpec, Handler)> {
+        self.entries.get(name)
+    }
+
+    /// Declarations in registration order (for `x-runewatt-websocket`).
+    pub fn specs(&self) -> impl Iterator<Item = &WsCommandSpec> {
+        self.order.iter().filter_map(|n| self.entries.get(n).map(|(s, _)| s))
+    }
+}
+
+fn obj(props: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": props, "required": required})
+}
+
+/// The HA protocol commands Runewatt implements, with their scopes.
+fn core_commands() -> Vec<WsCommandSpec> {
+    let states = json!({"type": "array", "items": {"$ref": "#/components/schemas/State"}});
+    let target = json!({"type": "object", "properties": {
+        "entity_id": {"type": ["string", "array"]}, "device_id": {"type": ["string", "array"]}, "area_id": {"type": ["string", "array"]}}});
+    vec![
+        WsCommandSpec::new("ping", Need::Authenticated, "Keepalive; answered with pong"),
+        WsCommandSpec::new("supported_features", Need::Authenticated, "Negotiate optional features (coalesce_messages)")
+            .params(obj(json!({"features": {"type": "object"}}), &["features"])),
+        WsCommandSpec::new("auth/current_user", Need::Authenticated, "The user behind this token"),
+        WsCommandSpec::new("auth/long_lived_access_token", Need::TokensManage, "Create a token with this token's scopes (HA compatibility)")
+            .params(obj(json!({"client_name": {"type": "string"}, "lifespan": {"type": "integer", "description": "days"}}), &["client_name"]))
+            .result(json!({"type": "string"})),
+        WsCommandSpec::new("get_states", Need::StatesRead, "All states the token may read").result(states.clone()),
+        WsCommandSpec::new("get_config", Need::ConfigRead, "Server configuration"),
+        WsCommandSpec::new("get_services", Need::ConfigRead, "Registered services (actions) by domain"),
+        WsCommandSpec::new("get_panels", Need::Authenticated, "Frontend panels (always empty)"),
+        WsCommandSpec::new("frontend/get_themes", Need::Authenticated, "HA frontend themes (always empty)"),
+        WsCommandSpec::new("call_service", Need::ServicesCall, "Call a service; every target must be readable by the token")
+            .params(obj(json!({
+                "domain": {"type": "string"}, "service": {"type": "string"},
+                "service_data": {"type": "object"}, "target": target, "return_response": {"type": "boolean"}}), &["domain", "service"]))
+            .result(json!({"type": "object", "properties": {"context": {"$ref": "#/components/schemas/Context"}, "response": {"type": "object"}}})),
+        WsCommandSpec::new("runewatt/share/info", Need::Authenticated, "For a share link: its dashboard and the controls it offers (null for other tokens)"),
+        WsCommandSpec::new("runewatt/share/call", Need::ServicesCall, "For a share link: call a service that needs the link's PIN (locks, alarms, doors)")
+            .params(obj(json!({
+                "domain": {"type": "string"}, "service": {"type": "string"},
+                "service_data": {"type": "object"}, "target": target.clone(), "pin": {"type": "string"}}), &["domain", "service", "pin"]))
+            .result(json!({"type": "object", "properties": {"context": {"$ref": "#/components/schemas/Context"}}})),
+        WsCommandSpec::new("fire_event", Need::EventsFire, "Fire an event (events:fire glob must match)")
+            .params(obj(json!({"event_type": {"type": "string"}, "event_data": {"type": "object"}}), &["event_type"])),
+        WsCommandSpec::new("subscribe_events", Need::EventsSubscribe, "Subscribe to events; payloads about unreadable entities are dropped")
+            .params(obj(json!({"event_type": {"type": "string", "description": "omit for all events (needs events:subscribe:*)"}}), &[]))
+            .subscription(),
+        WsCommandSpec::new("unsubscribe_events", Need::Authenticated, "End a subscription")
+            .params(obj(json!({"subscription": {"type": "integer"}}), &["subscription"])),
+        WsCommandSpec::new("subscribe_entities", Need::StatesRead, "Compressed state stream (a/c/r) of readable entities")
+            .params(obj(json!({"entity_ids": {"type": "array", "items": {"type": "string"}}}), &[]))
+            .subscription(),
+        WsCommandSpec::new("config/entity_registry/list", Need::Browse, "Entity registry (filtered to readable entities unless registry:read)"),
+        WsCommandSpec::new("config/entity_registry/get", Need::Browse, "One entity registry entry")
+            .params(obj(json!({"entity_id": {"type": "string"}}), &["entity_id"])),
+        WsCommandSpec::new("config/entity_registry/list_for_display", Need::Browse, "Compact entity registry for UIs"),
+        WsCommandSpec::new("config/device_registry/list", Need::Browse, "Device registry"),
+        WsCommandSpec::new("config/area_registry/list", Need::Browse, "Area registry"),
+    ]
+}
+
+/// Client IP captured during the upgrade request.
+pub struct ClientIp(IpAddr);
+
+impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
+    type Rejection = std::convert::Infallible;
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(ClientIp(client_ip(parts)))
+    }
+}
+
+pub async fn handler(
+    ws: WebSocketUpgrade,
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    axum::Extension(opts): axum::Extension<WsOptions>,
+) -> Response {
+    ws.max_message_size(opts.max_message_bytes)
+        .max_frame_size(opts.max_message_bytes)
+        .on_upgrade(move |socket| run(socket, state, ip))
+}
+
+fn result(id: u64, value: Value) -> Value {
+    json!({"id": id, "type": "result", "success": true, "result": value})
+}
+
+fn error(id: Option<u64>, code: &str, message: impl Into<String>) -> Value {
+    json!({"id": id, "type": "result", "success": false, "error": {"code": code, "message": message.into()}})
+}
+
+fn event_msg(id: u64, event: Value) -> Value {
+    json!({"id": id, "type": "event", "event": event})
+}
+
+/// Byte budget for one connection's outbound queue.
+///
+/// Correct by construction (review v0.2-rerun M-1): bytes are *reserved* with a single
+/// compare-and-swap before a message is queued and *released* only after the writer has
+/// taken it, so the counter can never go below zero and never overshoots `max` — a
+/// concurrent sender is only refused when the queue really holds `max` bytes.
+#[derive(Debug)]
+pub(crate) struct ByteBudget {
+    used: std::sync::atomic::AtomicUsize,
+    max: usize,
+}
+
+impl ByteBudget {
+    pub(crate) fn new(max: usize) -> Self {
+        Self { used: std::sync::atomic::AtomicUsize::new(0), max }
+    }
+
+    /// Reserve `n` bytes; `false` (and nothing reserved) if that would exceed the budget.
+    pub(crate) fn try_reserve(&self, n: usize) -> bool {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire};
+        let max = self.max;
+        self.used.try_update(AcqRel, Acquire, |u| u.checked_add(n).filter(|&t| t <= max)).is_ok()
+    }
+
+    /// Release bytes previously reserved with [`try_reserve`](Self::try_reserve).
+    pub(crate) fn release(&self, n: usize) {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire};
+        // Saturating so that even a caller bug could never wrap the counter.
+        let _ = self.used.try_update(AcqRel, Acquire, |u| Some(u.saturating_sub(n)));
+    }
+
+    pub(crate) fn used(&self) -> usize {
+        self.used.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+/// Outbound handle shared by the connection and its subscription tasks.
+#[derive(Clone)]
+struct Outbox {
+    tx: mpsc::Sender<(String, bool)>,
+    kill: Arc<Notify>,
+    /// Bytes queued and not yet written to the socket.
+    queued: Arc<ByteBudget>,
+}
+
+impl Outbox {
+    /// Queue a message; if the client can't keep up, tear the connection down.
+    fn send(&self, msg: Value) -> bool {
+        let close = msg.get("type").and_then(Value::as_str) == Some("auth_invalid");
+        // Serialize once, here: the queue then holds compact text, and its size is known.
+        let text = msg.to_string();
+        let n = text.len();
+        // Reserve first, then queue: the writer can only release bytes that were reserved.
+        if !self.queued.try_reserve(n) {
+            tracing::warn!("websocket client too slow ({} bytes queued); closing connection", self.queued.used());
+            self.kill.notify_one();
+            return false;
+        }
+        match self.tx.try_send((text, close)) {
+            Ok(()) => true,
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                self.queued.release(n);
+                tracing::warn!("websocket client too slow; closing connection");
+                self.kill.notify_one();
+                false
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => {
+                self.queued.release(n);
+                false
+            }
+        }
+    }
+}
+
+async fn run(socket: WebSocket, state: AppState, ip: IpAddr) {
+    let (mut sink, mut stream) = socket.split();
+    let (tx, mut rx) = mpsc::channel::<(String, bool)>(MAX_PENDING);
+    let kill = Arc::new(Notify::new());
+    let queued = Arc::new(ByteBudget::new(MAX_PENDING_BYTES));
+    let out = Outbox { tx, kill: kill.clone(), queued: queued.clone() };
+
+    let writer = tokio::spawn(async move {
+        while let Some((text, close)) = rx.recv().await {
+            let n = text.len();
+            let sent = sink.send(Message::Text(Utf8Bytes::from(text))).await;
+            queued.release(n);
+            if sent.is_err() {
+                break;
+            }
+            if close {
+                let _ = sink
+                    .send(Message::Close(Some(CloseFrame { code: 1000, reason: Utf8Bytes::from_static("") })))
+                    .await;
+                break;
+            }
+        }
+        let _ = sink.close().await;
+    });
+
+    out.send(json!({"type": "auth_required", "ha_version": runewatt_core::HA_COMPAT_VERSION}));
+
+    let principal = match authenticate(&mut stream, &state, ip).await {
+        Ok(p) => p,
+        Err(msg) => {
+            out.send(json!({"type": "auth_invalid", "message": msg}));
+            drop(out);
+            let _ = writer.await;
+            return;
+        }
+    };
+    out.send(json!({"type": "auth_ok", "ha_version": runewatt_core::HA_COMPAT_VERSION}));
+    tracing::debug!(user = %principal.user.name, %ip, "websocket authenticated");
+
+    let token_id = principal.token_id.clone();
+    let mut revocations = state.auth.subscribe_revocations();
+    let mut principal = principal;
+    principal.via = crate::activity::Via::WebSocket;
+    let mut conn = Connection { state, principal, out, subs: HashMap::new(), last_id: 0 };
+    // A revoked or expired token must not keep a live session (review L9; HA closes them too).
+    // Revocations through this server arrive immediately; the periodic recheck catches expiry
+    // and revocations made by another process (the CLI).
+    let mut recheck = tokio::time::interval(TOKEN_RECHECK);
+    recheck.tick().await;
+    loop {
+        tokio::select! {
+            _ = recheck.tick() => {
+                if !conn.state.auth.token_active(&token_id) {
+                    tracing::info!("closing websocket: its access token was revoked or expired");
+                    break;
+                }
+                // A share link sees its dashboard as it is now: when the dashboard (or what
+                // its maker may do) changes, the session ends and the client reconnects.
+                if conn.principal.scopes.is_share()
+                    && conn.state.auth.principal_by_token_id(&token_id).is_none_or(|p| p.scopes != conn.principal.scopes)
+                {
+                    tracing::info!("closing websocket: the shared dashboard changed");
+                    break;
+                }
+            }
+            r = revocations.recv() => {
+                match r {
+                    Ok(id) if id == token_id => {
+                        tracing::info!("closing websocket: its access token was revoked");
+                        break;
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) if !conn.state.auth.token_active(&token_id) => break,
+                    _ => {}
+                }
+            }
+            msg = stream.next() => {
+                let Some(Ok(msg)) = msg else { break };
+                let text = match msg {
+                    Message::Text(t) => t,
+                    Message::Close(_) => break,
+                    Message::Binary(_) => {
+                        conn.out.send(error(None, "invalid_format", "Binary messages are not supported"));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                match serde_json::from_str::<Value>(&text) {
+                    Ok(Value::Array(msgs)) => for m in msgs { conn.handle(m) },
+                    Ok(m) => conn.handle(m),
+                    Err(_) => {
+                        conn.out.send(error(None, "invalid_format", "Message incorrectly formatted."));
+                    }
+                }
+            }
+            () = kill.notified() => break,
+        }
+    }
+    for (_, h) in conn.subs.drain() {
+        h.abort();
+    }
+    drop(conn);
+    writer.abort();
+}
+
+/// How often a live WebSocket re-checks that its token is still valid.
+pub const TOKEN_RECHECK: Duration = Duration::from_secs(10);
+
+async fn authenticate(
+    stream: &mut futures::stream::SplitStream<WebSocket>,
+    state: &AppState,
+    ip: IpAddr,
+) -> Result<Principal, &'static str> {
+    if state.limiter.is_banned(ip) {
+        return Err("Too many failed login attempts");
+    }
+    let first = tokio::time::timeout(AUTH_TIMEOUT, async {
+        loop {
+            match stream.next().await {
+                Some(Ok(Message::Text(t))) => return Some(t),
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                _ => return None,
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or("Auth message not received")?;
+
+    let msg: Value = serde_json::from_str(&first).map_err(|_| "Auth message incorrectly formatted")?;
+    if msg.get("type").and_then(Value::as_str) != Some("auth") {
+        return Err("Auth message incorrectly formatted");
+    }
+    let token = msg.get("access_token").and_then(Value::as_str).unwrap_or_default();
+    match state.auth.verify(token) {
+        Some(p) => {
+            state.limiter.record_success(ip);
+            Ok(p)
+        }
+        None => {
+            state.limiter.record_failure(ip);
+            Err("Invalid access token or password")
+        }
+    }
+}
+
+struct Connection {
+    state: AppState,
+    principal: Principal,
+    out: Outbox,
+    subs: HashMap<u64, JoinHandle<()>>,
+    last_id: u64,
+}
+
+impl Connection {
+    fn is_admin(&self) -> bool {
+        self.principal.is_admin()
+    }
+
+    fn scopes(&self) -> &Arc<ScopeSet> {
+        &self.principal.scopes
+    }
+
+    /// A new context for a change this connection makes, recorded in the activity log.
+    fn context(&self) -> Context {
+        self.state.activity.context(&self.principal)
+    }
+
+    fn handle(&mut self, msg: Value) {
+        let id = msg.get("id").and_then(Value::as_u64);
+        let ty = msg.get("type").and_then(Value::as_str);
+        let (Some(id), Some(ty)) = (id, ty) else {
+            self.out.send(error(id, "invalid_format", "Message incorrectly formatted."));
+            return;
+        };
+        if id <= self.last_id {
+            self.out.send(error(Some(id), "id_reuse", "Identifier values have to increase."));
+            return;
+        }
+        self.last_id = id;
+        let ty = ty.to_owned();
+        // Default deny: only declared commands run, and only with the declared scope.
+        let table = self.state.ws_commands.clone();
+        let Some((spec, handler)) = table.get(&ty) else {
+            self.out.send(error(Some(id), "unknown_command", "Unknown command."));
+            return;
+        };
+        if !self.scopes().satisfies(spec.need) || (spec.need == Need::Admin && !self.is_admin()) {
+            self.out.send(error(
+                Some(id),
+                "unauthorized",
+                format!("Unauthorized: this token lacks the {} scope", spec.need.as_scope_str()),
+            ));
+            return;
+        }
+        if let Handler::Extension(i) = *handler {
+            self.extension(id, i, &ty, msg);
+            return;
+        }
+        let h = &self.state.runewatt;
+        let scopes = self.principal.scopes.clone();
+        match ty.as_str() {
+            "ping" => {
+                self.out.send(json!({"id": id, "type": "pong"}));
+            }
+            "supported_features" => {
+                // We accept the negotiation (e.g. coalesce_messages) and simply never batch,
+                // which is valid: batching is optional for the server.
+                self.out.send(result(id, Value::Null));
+            }
+            "auth/current_user" => {
+                // A share link isn't a person: never show who made it.
+                let me = if scopes.is_share() {
+                    json!({"id": self.principal.token_id, "name": self.principal.token_name, "is_owner": false, "is_admin": false,
+                           "credentials": [], "mfa_modules": []})
+                } else {
+                    self.principal.user.as_current_user_json()
+                };
+                self.out.send(result(id, me));
+            }
+            "auth/long_lived_access_token" => self.long_lived_token(id, &msg),
+            "get_states" => {
+                let states: Vec<_> = h
+                    .states
+                    .all()
+                    .iter()
+                    .filter(|s| scopes.can_read_entity(s.entity_id.as_str()))
+                    .map(|s| json!(&**s))
+                    .collect();
+                self.out.send(result(id, Value::Array(states)));
+            }
+            "get_config" => {
+                let cfg = h.config_json();
+                self.out.send(result(id, if scopes.is_share() { crate::rest::share_config(cfg) } else { cfg }));
+            }
+            "get_services" => {
+                self.out.send(result(id, crate::rest::visible_services(h, &scopes)));
+            }
+            "runewatt/share/info" => {
+                let info = scopes.share().map(|g| {
+                    let mut v = g.to_json();
+                    v["name"] = json!(self.principal.token_name);
+                    v["expires_at"] = json!(self.principal.expires_at.as_ref().map(runewatt_core::time::isoformat));
+                    v
+                });
+                self.out.send(result(id, info.unwrap_or(Value::Null)));
+            }
+            "runewatt/share/call" => self.share_call(id, &msg),
+            "get_panels" => {
+                self.out.send(result(id, json!({})));
+            }
+            "frontend/get_themes" => {
+                self.out
+                    .send(result(id, json!({"themes": {}, "default_theme": "default", "default_dark_theme": null})));
+            }
+            "call_service" => self.call_service(id, &msg),
+            "fire_event" => self.fire_event(id, &msg),
+            "subscribe_events" => self.subscribe_events(id, &msg),
+            "unsubscribe_events" => {
+                let sub = msg.get("subscription").and_then(Value::as_u64);
+                match sub.and_then(|s| self.subs.remove(&s)) {
+                    Some(handle) => {
+                        handle.abort();
+                        self.out.send(result(id, Value::Null));
+                    }
+                    None => {
+                        self.out.send(error(Some(id), "not_found", "Subscription not found."));
+                    }
+                }
+            }
+            "subscribe_entities" => self.subscribe_entities(id, &msg),
+            "config/entity_registry/list" => {
+                self.out.send(result(id, entity_registry_json(h, &scopes)));
+            }
+            "config/entity_registry/get" => {
+                let entry = msg
+                    .get("entity_id")
+                    .and_then(Value::as_str)
+                    .filter(|e| scopes.reads_registry() || scopes.can_read_entity(e))
+                    .and_then(|e| runewatt_core::EntityId::new(e).ok())
+                    .and_then(|e| h.registries.entities.get(&e));
+                match entry {
+                    Some(e) => self.out.send(result(id, json!(e))),
+                    None => self.out.send(error(Some(id), "not_found", "Entity not found")),
+                };
+            }
+            "config/entity_registry/list_for_display" => {
+                self.out.send(result(id, list_for_display(h, &scopes)));
+            }
+            "config/device_registry/list" => {
+                self.out.send(result(id, device_registry_json(h, &scopes)));
+            }
+            "config/area_registry/list" => {
+                self.out.send(result(id, area_registry_json(h, &scopes)));
+            }
+            other => {
+                // A core command declared in the table but not implemented here is a bug;
+                // refuse rather than guess.
+                tracing::error!(command = other, "declared core WebSocket command has no handler");
+                self.out.send(error(Some(id), "unknown_command", "Unknown command."));
+            }
+        }
+    }
+
+    fn request(&self, id: u64, msg: Value) -> crate::ext::WsRequest {
+        crate::ext::WsRequest {
+            id,
+            msg,
+            user_id: self.principal.user.id.clone(),
+            is_admin: self.is_admin(),
+            scopes: self.principal.scopes.clone(),
+            token_id: self.principal.token_id.clone(),
+            token_name: self.principal.token_name.clone(),
+            principal: self.principal.clone(),
+            activity: self.state.activity.clone(),
+        }
+    }
+
+    /// HA's `auth/long_lived_access_token`: a token with *this* token's scopes.
+    fn long_lived_token(&mut self, id: u64, msg: &Value) {
+        let name = msg.get("client_name").and_then(Value::as_str).unwrap_or("").to_owned();
+        let days = msg.get("lifespan").and_then(Value::as_f64).unwrap_or(crate::auth::DEFAULT_TOKEN_DAYS);
+        // HA allows multi-year tokens; we cap non-admins at the contract's maximum.
+        let expiry = if self.is_admin() && days > crate::auth::MAX_TOKEN_DAYS {
+            crate::auth::Expiry::Never
+        } else {
+            crate::auth::Expiry::Days(days.min(crate::auth::MAX_TOKEN_DAYS))
+        };
+        let req = crate::auth::MintRequest {
+            name,
+            scopes: self.principal.scopes.to_strings(),
+            expiry,
+            kind: crate::auth::TokenKind::User,
+            pin: None,
+        };
+        match self.state.auth.mint(&self.principal, req) {
+            Ok((_, token)) => self.out.send(result(id, json!(token))),
+            Err(e) => self.out.send(error(Some(id), crate::tokens::ws_code(&e), e.to_string())),
+        };
+    }
+
+    /// Commands provided by server extensions (`runewatt/*`, `history/*`, ...).
+    fn extension(&mut self, id: u64, index: usize, ty: &str, msg: Value) {
+        let req = self.request(id, msg);
+        let exts = self.state.extensions.clone();
+        if let Some(ext) = exts.get(index) {
+            if let Some(start) = ext.subscribe(ty, &req) {
+                match start {
+                    Ok(starter) => {
+                        self.out.send(result(id, Value::Null));
+                        let out = self.out.clone();
+                        let sink: crate::ext::EventSink = Arc::new(move |payload| out.send(event_msg(id, payload)));
+                        self.subs.insert(id, starter(sink));
+                    }
+                    Err(e) => {
+                        self.out.send(error(Some(id), e.code, e.message));
+                    }
+                }
+                return;
+            }
+            if let Some(fut) = ext.command(ty, req) {
+                let out = self.out.clone();
+                tokio::spawn(async move {
+                    out.send(match fut.await {
+                        Ok(v) => result(id, v),
+                        Err(e) => error(Some(id), e.code, e.message),
+                    });
+                });
+                return;
+            }
+        }
+        self.out.send(error(Some(id), "unknown_command", "Unknown command."));
+    }
+
+    fn call_service(&mut self, id: u64, msg: &Value) {
+        let (Some(domain), Some(service)) =
+            (msg.get("domain").and_then(Value::as_str), msg.get("service").and_then(Value::as_str))
+        else {
+            self.out.send(error(Some(id), "invalid_format", "required key not provided: domain/service"));
+            return;
+        };
+        let data = match msg.get("service_data") {
+            None | Some(Value::Null) => Map::new(),
+            Some(Value::Object(m)) => m.clone(),
+            Some(_) => {
+                self.out.send(error(Some(id), "invalid_format", "service_data must be an object"));
+                return;
+            }
+        };
+        let target = match msg.get("target") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(m)) => Some(m.clone()),
+            Some(_) => {
+                self.out.send(error(Some(id), "invalid_format", "target must be an object"));
+                return;
+            }
+        };
+        if let Err(e) = crate::rest::check_service_call(
+            &self.state.runewatt,
+            self.scopes(),
+            domain,
+            service,
+            &data,
+            target.as_ref(),
+        ) {
+            let verdict = crate::rest::share_verdict(
+                &self.state.runewatt,
+                self.scopes(),
+                domain,
+                service,
+                &data,
+                target.as_ref(),
+            );
+            match verdict {
+                Some(crate::scope::ShareVerdict::NeedsPin) => {
+                    self.out.send(error(Some(id), "pin_required", "Enter this shared dashboard's PIN to do that."));
+                }
+                Some(_) => {
+                    self.out.send(error(Some(id), "unauthorized", "This shared dashboard can't do that."));
+                }
+                None => {
+                    self.out.send(error(
+                        Some(id),
+                        e.ws_code(),
+                        format!("Unauthorized: this token may not call {domain}.{service} on these targets"),
+                    ));
+                }
+            }
+            return;
+        }
+        let return_response = msg.get("return_response").and_then(Value::as_bool).unwrap_or(false);
+        let (domain, service) = (domain.to_owned(), service.to_owned());
+        let services = self.state.runewatt.services.clone();
+        let context = self.context();
+        let out = self.out.clone();
+        // Run concurrently so a slow action never blocks pings or other commands.
+        tokio::spawn(async move {
+            let res = services.call(&domain, &service, data, target, context.clone(), return_response).await;
+            out.send(match res {
+                Ok(resp) => {
+                    let mut r = json!({"context": context});
+                    if return_response {
+                        r["response"] = resp.unwrap_or(json!({}));
+                    }
+                    result(id, r)
+                }
+                Err(e @ ServiceError::NotFound { .. }) => error(Some(id), "not_found", e.to_string()),
+                Err(e) => error(Some(id), e.ws_code(), e.to_string()),
+            });
+        });
+    }
+
+    /// `runewatt/share/call`: a share link's sensitive control, with its PIN.
+    fn share_call(&mut self, id: u64, msg: &Value) {
+        if !self.scopes().is_share() {
+            self.out.send(error(
+                Some(id),
+                "unauthorized",
+                "Only share links use runewatt/share/call; use call_service.",
+            ));
+            return;
+        }
+        let (Some(domain), Some(service)) =
+            (msg.get("domain").and_then(Value::as_str), msg.get("service").and_then(Value::as_str))
+        else {
+            self.out.send(error(Some(id), "invalid_format", "required key not provided: domain/service"));
+            return;
+        };
+        let data = msg.get("service_data").and_then(Value::as_object).cloned().unwrap_or_default();
+        let target = msg.get("target").and_then(Value::as_object).cloned();
+        let pin = msg.get("pin").and_then(Value::as_str).unwrap_or_default();
+        let verdict =
+            crate::rest::share_verdict(&self.state.runewatt, self.scopes(), domain, service, &data, target.as_ref());
+        if verdict != Some(crate::scope::ShareVerdict::NeedsPin) && verdict != Some(crate::scope::ShareVerdict::Allowed)
+        {
+            self.out.send(error(Some(id), "unauthorized", "This shared dashboard can't do that."));
+            return;
+        }
+        if let Err(e) = self.state.auth.check_pin(&self.principal.token_id, pin) {
+            self.out.send(error(Some(id), e.code(), e.message()));
+            return;
+        }
+        if crate::rest::check_service_call_pin(
+            &self.state.runewatt,
+            self.scopes(),
+            domain,
+            service,
+            &data,
+            target.as_ref(),
+            true,
+        )
+        .is_err()
+        {
+            self.out.send(error(Some(id), "unauthorized", "This shared dashboard can't do that."));
+            return;
+        }
+        tracing::info!(target: "runewatt::audit", token = ?self.principal.token_name, %domain, %service, "share link used its PIN");
+        let (domain, service) = (domain.to_owned(), service.to_owned());
+        let services = self.state.runewatt.services.clone();
+        let context = self.context();
+        let out = self.out.clone();
+        tokio::spawn(async move {
+            let res = services.call(&domain, &service, data, target, context.clone(), false).await;
+            out.send(match res {
+                Ok(_) => result(id, json!({"context": context})),
+                Err(e) => error(Some(id), e.ws_code(), e.to_string()),
+            });
+        });
+    }
+
+    fn fire_event(&mut self, id: u64, msg: &Value) {
+        let Some(event_type) = msg.get("event_type").and_then(Value::as_str).filter(|t| !t.is_empty() && t.len() <= 64)
+        else {
+            self.out.send(error(Some(id), "invalid_format", "event_type is required (max 64 chars)"));
+            return;
+        };
+        if !self.scopes().can_fire(event_type) {
+            self.out.send(error(
+                Some(id),
+                "unauthorized",
+                format!("Unauthorized: this token may not fire {event_type}"),
+            ));
+            return;
+        }
+        if event_type == STATE_CHANGED {
+            self.out.send(error(Some(id), "not_allowed", "Firing state_changed is not allowed"));
+            return;
+        }
+        let data = match msg.get("event_data") {
+            None | Some(Value::Null) => json!({}),
+            Some(v @ Value::Object(_)) => v.clone(),
+            Some(_) => {
+                self.out.send(error(Some(id), "invalid_format", "event_data must be an object"));
+                return;
+            }
+        };
+        let context = self.context();
+        self.state.runewatt.bus.fire(event_type, data, context.clone());
+        self.out.send(result(id, json!({"context": context})));
+    }
+
+    fn subscribe_events(&mut self, id: u64, msg: &Value) {
+        let event_type = msg.get("event_type").and_then(Value::as_str).filter(|t| *t != event_types::MATCH_ALL);
+        let allowed = match event_type {
+            Some(t) => self.scopes().can_subscribe(t),
+            None => self.scopes().can_subscribe_all(),
+        };
+        if !allowed {
+            self.out.send(error(Some(id), "unauthorized", "Unauthorized"));
+            return;
+        }
+        let mut sub = self.state.runewatt.bus.subscribe(event_type);
+        self.out.send(result(id, Value::Null));
+        let out = self.out.clone();
+        let scopes = self.principal.scopes.clone();
+        let runewatt = self.state.runewatt.clone();
+        let handle = tokio::spawn(async move {
+            while let Some(ev) = sub.recv().await {
+                // Judged on what the event is about (resolved call targets, devices, areas);
+                // call_service secrets are stripped for non-admins.
+                let Some(payload) = crate::event_filter::filter_event(&scopes, &runewatt, &ev) else { continue };
+                if !out.send(event_msg(id, payload)) {
+                    break;
+                }
+            }
+        });
+        self.subs.insert(id, handle);
+    }
+
+    fn subscribe_entities(&mut self, id: u64, msg: &Value) {
+        let filter: Option<HashSet<String>> = msg
+            .get("entity_ids")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect());
+        let scopes = self.principal.scopes.clone();
+        let wanted = move |e: &str| filter.as_ref().is_none_or(|f| f.contains(e)) && scopes.can_read_entity(e);
+
+        // Subscribe before taking the snapshot so no change is lost in between.
+        let mut sub = self.state.runewatt.bus.subscribe(Some(STATE_CHANGED));
+        self.out.send(result(id, Value::Null));
+        let mut initial = Map::new();
+        for s in self.state.runewatt.states.all() {
+            if wanted(s.entity_id.as_str()) {
+                initial.insert(s.entity_id.to_string(), s.as_compressed());
+            }
+        }
+        self.out.send(event_msg(id, json!({"a": initial})));
+
+        let out = self.out.clone();
+        let handle = tokio::spawn(async move {
+            while let Some(ev) = sub.recv().await {
+                let Some(entity_id) = ev.data.get("entity_id").and_then(Value::as_str) else { continue };
+                if !wanted(entity_id) {
+                    continue;
+                }
+                let old: Option<HState> = serde_json::from_value(ev.data["old_state"].clone()).ok();
+                let new: Option<HState> = serde_json::from_value(ev.data["new_state"].clone()).ok();
+                let payload = match (old, new) {
+                    (_, None) => json!({"r": [entity_id]}),
+                    (None, Some(n)) => json!({"a": {entity_id: n.as_compressed()}}),
+                    (Some(o), Some(n)) => json!({"c": {entity_id: HState::compressed_diff(&o, &n)}}),
+                };
+                if !out.send(event_msg(id, payload)) {
+                    break;
+                }
+            }
+        });
+        self.subs.insert(id, handle);
+    }
+}
+
+/// Entity registry, filtered to readable entities unless the token has `registry:read`.
+pub(crate) fn entity_registry_json(h: &runewatt_core::Runewatt, scopes: &ScopeSet) -> Value {
+    let all = h.registries.entities.list();
+    if scopes.reads_registry() {
+        return json!(all);
+    }
+    json!(all.into_iter().filter(|e| scopes.can_read_entity(e.entity_id.as_str())).collect::<Vec<_>>())
+}
+
+/// Devices: all with `registry:read`, else those with at least one readable entity.
+pub(crate) fn device_registry_json(h: &runewatt_core::Runewatt, scopes: &ScopeSet) -> Value {
+    let devices = h.registries.devices.list();
+    if scopes.reads_registry() || scopes.reads_all_entities() {
+        return json!(devices);
+    }
+    let visible: HashSet<String> = h
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .filter(|e| scopes.can_read_entity(e.entity_id.as_str()))
+        .filter_map(|e| e.device_id)
+        .collect();
+    json!(devices.into_iter().filter(|d| visible.contains(&d.id)).collect::<Vec<_>>())
+}
+
+/// Areas: all with `registry:read` (or for tokens that read every entity), otherwise only
+/// areas holding at least one readable entity, so area names don't reveal unreadable rooms.
+pub(crate) fn area_registry_json(h: &runewatt_core::Runewatt, scopes: &ScopeSet) -> Value {
+    let visible = crate::event_filter::visible_area_ids(h, scopes);
+    json!(h.registries.areas.list().into_iter().filter(|a| visible.contains(&a.area_id)).collect::<Vec<_>>())
+}
+
+/// HA's `config/entity_registry/list_for_display`: abbreviated keys, nulls omitted.
+pub(crate) fn list_for_display(h: &runewatt_core::Runewatt, scopes: &ScopeSet) -> Value {
+    const CATEGORIES: [&str; 2] = ["config", "diagnostic"];
+    let entities: Vec<Value> = h
+        .registries
+        .entities
+        .list()
+        .into_iter()
+        .filter(|e| e.disabled_by.is_none())
+        .filter(|e| scopes.reads_registry() || scopes.can_read_entity(e.entity_id.as_str()))
+        .map(|e| {
+            let mut m = Map::new();
+            m.insert("ei".into(), json!(e.entity_id));
+            m.insert("pl".into(), json!(e.platform));
+            if let Some(v) = &e.area_id {
+                m.insert("ai".into(), json!(v));
+            }
+            if let Some(v) = &e.device_id {
+                m.insert("di".into(), json!(v));
+            }
+            if let Some(v) = e.icon.as_ref().or(e.original_icon.as_ref()) {
+                m.insert("ic".into(), json!(v));
+            }
+            if let Some(v) = &e.name {
+                m.insert("en".into(), json!(v));
+            }
+            if let Some(v) = &e.translation_key {
+                m.insert("tk".into(), json!(v));
+            }
+            if let Some(i) = e.entity_category.as_deref().and_then(|c| CATEGORIES.iter().position(|x| *x == c)) {
+                m.insert("ec".into(), json!(i));
+            }
+            if e.hidden_by.is_some() {
+                m.insert("hb".into(), json!(true));
+            }
+            if e.has_entity_name {
+                m.insert("hn".into(), json!(true));
+            }
+            if !e.labels.is_empty() {
+                m.insert("lb".into(), json!(e.labels));
+            }
+            Value::Object(m)
+        })
+        .collect();
+    json!({"entity_categories": {"0": CATEGORIES[0], "1": CATEGORIES[1]}, "entities": entities})
+}
+
+#[cfg(test)]
+mod outbox_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Review v0.2-rerun M-1: the writer can take a message before the sender has finished
+    /// queueing it. With reserve-before-queue the counter never underflows (which used to
+    /// panic in debug builds) and never falsely reports a full queue.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_senders_never_underflow_or_falsely_disconnect() {
+        const PRODUCERS: usize = 8;
+        const PER_PRODUCER: usize = 5_000;
+        let (tx, mut rx) = mpsc::channel::<(String, bool)>(PRODUCERS * PER_PRODUCER);
+        let budget = Arc::new(ByteBudget::new(MAX_PENDING_BYTES));
+        let out = Outbox { tx, kill: Arc::new(Notify::new()), queued: budget.clone() };
+
+        // A fast writer, releasing bytes as soon as it pops each message.
+        let writer_budget = budget.clone();
+        let writer = tokio::spawn(async move {
+            let mut n = 0usize;
+            while let Some((text, _)) = rx.recv().await {
+                writer_budget.release(text.len());
+                n += 1;
+            }
+            n
+        });
+
+        let refused = Arc::new(AtomicUsize::new(0));
+        let mut producers = Vec::new();
+        for p in 0..PRODUCERS {
+            let out = out.clone();
+            let refused = refused.clone();
+            producers.push(tokio::spawn(async move {
+                for i in 0..PER_PRODUCER {
+                    // ~200 bytes each: 8 MB in total, well under the 16 MiB budget, so any
+                    // refusal is a false "too slow" verdict.
+                    let ok = out.send(json!({"id": i, "type": "event", "event": {"p": p, "pad": "x".repeat(150)}}));
+                    if !ok {
+                        refused.fetch_add(1, Ordering::Relaxed);
+                    }
+                    if i % 64 == 0 {
+                        tokio::task::yield_now().await;
+                    }
+                }
+            }));
+        }
+        for p in producers {
+            p.await.unwrap();
+        }
+        drop(out);
+        let written = writer.await.unwrap();
+        assert_eq!(refused.load(Ordering::Relaxed), 0, "no sender may be told the client is too slow");
+        assert_eq!(written, PRODUCERS * PER_PRODUCER);
+        assert_eq!(budget.used(), 0, "every reserved byte is released exactly once");
+    }
+
+    #[test]
+    fn budget_never_exceeds_max_under_contention() {
+        let budget = Arc::new(ByteBudget::new(10_000));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let threads: Vec<_> = (0..8)
+            .map(|t| {
+                let budget = budget.clone();
+                let peak = peak.clone();
+                std::thread::spawn(move || {
+                    for i in 0..20_000 {
+                        let n = 1 + (t * 31 + i) % 997;
+                        if budget.try_reserve(n) {
+                            peak.fetch_max(budget.used(), Ordering::Relaxed);
+                            budget.release(n);
+                        }
+                    }
+                })
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        assert!(peak.load(Ordering::Relaxed) <= 10_000);
+        assert_eq!(budget.used(), 0);
+        // A message bigger than the whole budget is refused and reserves nothing.
+        assert!(!budget.try_reserve(10_001));
+        assert_eq!(budget.used(), 0);
+    }
+}

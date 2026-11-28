@@ -1,0 +1,2 @@
+[n2 x1 plugins, 6 slow subs] fired 346 events of 15 KB in 30.172034617s: RSS +10 MiB (peak +10 MiB)
+[n2 x8 plugins, 6 slow subs] fired 2757 events of 15 KB in 30.086343787s: RSS +123 MiB (peak +123 MiB)

@@ -1,0 +1,593 @@
+//! `runewatt-plugin.json`.
+
+use crate::capability::{Capability, CapabilityRequest};
+use crate::error::{Error, Result};
+use crate::util::validate_rel_path;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const MANIFEST_FILE: &str = "runewatt-plugin.json";
+pub const MANIFEST_VERSION: u32 = 1;
+
+/// Domains a plugin may never claim as its own service/event namespace: core
+/// integrations, and names that would let "own-domain" events collide with core
+/// event types (`call_service`, `entity_registry_updated`, `state_changed`, ...).
+pub const RESERVED_DOMAINS: &[&str] = &[
+    "homeassistant",
+    "runewatt",
+    "system",
+    "persistent_notification",
+    "recorder",
+    "auth",
+    "config",
+    "frontend",
+    "api",
+    "websocket_api",
+    "http",
+    "onboarding",
+    "cloud",
+    "mobile_app",
+    "webhook",
+    "lovelace",
+    "panel",
+    "themes",
+    "logbook",
+    "history",
+    "backup",
+    "repairs",
+    "update",
+    "group",
+    "template",
+    "automation",
+    "script",
+    "scene",
+    "zone",
+    "person",
+    "sun",
+    "input",
+    // prefixes of core event types
+    "call",
+    "service",
+    "services",
+    "state",
+    "states",
+    "entity",
+    "device",
+    "area",
+    "floor",
+    "label",
+    "component",
+    "core",
+    "user",
+    "event",
+    "events",
+    "config_entry",
+    "data_entry_flow",
+    "lovelace_updated",
+    "input_boolean",
+    "input_button",
+    "input_datetime",
+    "input_number",
+    "input_select",
+    "input_text",
+    "counter",
+    "timer",
+    "logger",
+    "system_log",
+    "diagnostics",
+    "analytics",
+    "energy",
+    "hassio",
+    "supervisor",
+    "hardware",
+    "network",
+    "usb",
+    "zeroconf",
+    "ssdp",
+    "dhcp",
+    "bluetooth",
+    // Well-known integrations whose events external consumers (Node-RED flows, AppDaemon)
+    // trust, e.g. `tag_scanned`, `zha_event` (gate L-1). A plugin owning one of these domains
+    // could fire them without an `events:fire` grant. This is a denylist and so incomplete by
+    // nature; the long-term fix is namespacing plugin events (roadmap).
+    "tag",
+    "nfc",
+    "zha",
+    "zigbee",
+    "zigbee2mqtt",
+    "deconz",
+    "zwave",
+    "zwave_js",
+    "matter",
+    "thread",
+    "knx",
+    "mqtt",
+    "esphome",
+    "homekit",
+    "homekit_controller",
+    "hue",
+    "ios",
+    "android",
+    "alexa",
+    "google_assistant",
+    "conversation",
+    "assist_pipeline",
+    "intent",
+    "tts",
+    "stt",
+    "wake_word",
+    "shelly",
+    "tasmota",
+    "unifi",
+    "sonos",
+    "cast",
+    "nest",
+    "ring",
+    "ecobee",
+    "tuya",
+    "lifx",
+    "wled",
+];
+
+/// WIT extensions a manifest may declare in `extensions`.
+pub const KNOWN_EXTENSIONS: &[&str] = &[crate::lan::EXTENSION];
+
+/// Home Assistant entity platforms a plugin may create entities in (declared in
+/// `entity_domains`). Plugins can never create entities in other domains.
+pub const KNOWN_ENTITY_DOMAINS: &[&str] = &[
+    "air_quality",
+    "alarm_control_panel",
+    "binary_sensor",
+    "button",
+    "calendar",
+    "camera",
+    "climate",
+    "cover",
+    "date",
+    "datetime",
+    "device_tracker",
+    "event",
+    "fan",
+    "humidifier",
+    "image",
+    "lawn_mower",
+    "light",
+    "lock",
+    "media_player",
+    "notify",
+    "number",
+    "remote",
+    "select",
+    "sensor",
+    "siren",
+    "switch",
+    "text",
+    "time",
+    "todo",
+    "update",
+    "vacuum",
+    "valve",
+    "water_heater",
+    "weather",
+];
+
+/// Entity domains whose entities receive security-relevant service calls
+/// (codes, unlock/open commands) or reveal presence/video. Creating entities in
+/// these domains is flagged high-risk at consent time.
+pub const SENSITIVE_ENTITY_DOMAINS: &[&str] =
+    &["alarm_control_panel", "camera", "cover", "device_tracker", "lock", "siren", "valve"];
+
+/// What a package is: a wasm plugin (the default) or a theme pack (appearance only).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PackageKind {
+    #[default]
+    Plugin,
+    Theme,
+}
+
+impl PackageKind {
+    pub fn is_plugin(&self) -> bool {
+        *self == PackageKind::Plugin
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    pub manifest_version: u32,
+    /// `plugin` (default, omitted when serialized so existing package digests don't change)
+    /// or `theme` (a theme pack: dashboard themes, templates and images; no wasm, no
+    /// capabilities). See [`crate::theme_pack`].
+    #[serde(default, skip_serializing_if = "PackageKind::is_plugin")]
+    pub kind: PackageKind,
+    /// Reverse-DNS id, e.g. `io.github.alice.virtual_thermostat`.
+    pub id: String,
+    pub name: String,
+    pub version: semver::Version,
+    /// The `runewatt:plugin` WIT version the component was built against.
+    pub api: semver::Version,
+    /// Optional WIT extensions the component imports, e.g. `runewatt:lan@0.1.0`
+    /// (see [`KNOWN_EXTENSIONS`]). Required for `lan:*` capabilities; the host
+    /// refuses a component that imports an undeclared extension.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<String>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub authors: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homepage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    #[serde(default)]
+    pub keywords: Vec<String>,
+    /// Path of the component inside the package.
+    #[serde(default = "default_entry")]
+    pub entry: String,
+    /// HA domains this plugin provides (services/events namespace). At least one for plugins;
+    /// none for theme packs.
+    #[serde(default)]
+    pub domains: Vec<String>,
+    /// Entity platforms the plugin may create entities in, e.g. `["climate", "sensor"]`.
+    /// Shown at consent; enforced by the host. Empty = the plugin creates no entities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entity_domains: Vec<String>,
+    #[serde(default)]
+    pub capabilities: Vec<CapabilityRequest>,
+    #[serde(default)]
+    pub network: Network,
+    #[serde(default)]
+    pub limits: Limits,
+    /// JSON Schema for the user config.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_schema: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// language -> path of a translations JSON file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: BTreeMap<String, String>,
+    /// Theme packs: dashboard theme files (`themes/*.json`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<String>,
+    /// Theme packs: dashboard template files (`templates/*.json`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<String>,
+    /// path -> `sha256:<hex>` for every file in the package except the manifest
+    /// and signatures. Filled in by `rwp pack`.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
+}
+
+fn default_entry() -> String {
+    "plugin.wasm".into()
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Network {
+    /// Host patterns: `api.example.com` or `*.example.com`. Requires `network:http`.
+    #[serde(default)]
+    pub allow: Vec<String>,
+    /// Permit plain `http://` (e.g. LAN devices). Off by default.
+    #[serde(default)]
+    pub allow_insecure_http: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    /// Requested linear-memory ceiling. The host clamps to its own policy.
+    #[serde(default = "default_memory_mb")]
+    pub memory_mb: u32,
+    /// Storage quota in KiB.
+    #[serde(default = "default_storage_kb")]
+    pub storage_kb: u32,
+}
+
+fn default_memory_mb() -> u32 {
+    32
+}
+fn default_storage_kb() -> u32 {
+    1024
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits { memory_mb: default_memory_mb(), storage_kb: default_storage_kb() }
+    }
+}
+
+fn valid_domain(d: &str) -> bool {
+    !d.is_empty()
+        && d.len() <= 64
+        && d.starts_with(|c: char| c.is_ascii_lowercase())
+        && d.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn valid_id(id: &str) -> bool {
+    let segs: Vec<&str> = id.split('.').collect();
+    id.len() <= 128
+        && segs.len() >= 2
+        && segs.iter().all(|s| {
+            !s.is_empty()
+                && s.starts_with(|c: char| c.is_ascii_lowercase())
+                && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        })
+}
+
+fn valid_host_pattern(h: &str) -> bool {
+    let body = h.strip_prefix("*.").unwrap_or(h);
+    !body.is_empty()
+        && body.contains('.')
+        && body.len() <= 253
+        && body.split('.').all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
+}
+
+impl Manifest {
+    pub fn from_slice(bytes: &[u8]) -> Result<Self> {
+        let m: Manifest = serde_json::from_slice(bytes).map_err(|e| Error::Manifest(e.to_string()))?;
+        m.validate()?;
+        Ok(m)
+    }
+
+    /// Is this a theme pack (appearance only, no wasm)?
+    pub fn is_theme_pack(&self) -> bool {
+        self.kind == PackageKind::Theme
+    }
+
+    /// `id@version`.
+    pub fn package_ref(&self) -> String {
+        format!("{}@{}", self.id, self.version)
+    }
+
+    /// May this plugin create entities in `domain`?
+    pub fn allows_entity_domain(&self, domain: &str) -> bool {
+        self.entity_domains.iter().any(|d| d == domain)
+    }
+
+    /// The declared entity domains that are high-risk (locks, alarms, covers, ...).
+    pub fn sensitive_entity_domains(&self) -> Vec<String> {
+        self.entity_domains.iter().filter(|d| SENSITIVE_ENTITY_DOMAINS.contains(&d.as_str())).cloned().collect()
+    }
+
+    /// May this plugin fire `event_type` without an `events:fire` grant? Only
+    /// `<domain>` or `<domain>_<suffix>` for one of its own domains, and never a
+    /// core event type.
+    pub fn allows_own_event(&self, event_type: &str) -> bool {
+        !crate::capability::is_core_event(event_type)
+            && self.domains.iter().any(|d| {
+                event_type == d
+                    || event_type.strip_prefix(d.as_str()).is_some_and(|rest| rest.starts_with('_') && rest.len() > 1)
+            })
+    }
+
+    /// Does the manifest declare `extension` (e.g. [`crate::lan::EXTENSION`])?
+    pub fn has_extension(&self, extension: &str) -> bool {
+        self.extensions.iter().any(|e| e == extension)
+    }
+
+    pub fn parsed_capabilities(&self) -> Result<Vec<Capability>> {
+        self.capabilities.iter().map(|r| r.capability.parse().map_err(Error::Manifest)).collect()
+    }
+
+    /// Structural validation (does not check file digests; see `Package`).
+    pub fn validate(&self) -> Result<()> {
+        let err = |m: String| Err(Error::Manifest(m));
+        if self.manifest_version != MANIFEST_VERSION {
+            return err(format!("unsupported manifest_version {}", self.manifest_version));
+        }
+        if !valid_id(&self.id) {
+            return err(format!("id {:?} must be reverse-DNS, lowercase (e.g. io.github.you.plugin)", self.id));
+        }
+        if self.name.trim().is_empty() || self.name.len() > 100 {
+            return err("name must be 1..=100 chars".into());
+        }
+        if self.description.len() > 2000 {
+            return err("description too long".into());
+        }
+        if self.is_theme_pack() {
+            crate::theme_pack::validate_manifest(self).map_err(Error::Manifest)?;
+            for (path, digest) in &self.files {
+                validate_rel_path(path).map_err(Error::Manifest)?;
+                let ok = digest.strip_prefix("sha256:").is_some_and(|h| {
+                    h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                });
+                if !ok {
+                    return err(format!("bad digest for {path}: {digest}"));
+                }
+            }
+            if !self.files.is_empty() {
+                let referenced = self.themes.iter().chain(self.templates.iter()).chain(self.icon.iter());
+                for r in referenced {
+                    if !self.files.contains_key(r) {
+                        return err(format!("{r} is referenced but not in files"));
+                    }
+                }
+            }
+            return Ok(());
+        }
+        if !self.themes.is_empty() || !self.templates.is_empty() {
+            return err("themes and templates are only allowed in theme packs (\"kind\": \"theme\")".into());
+        }
+        validate_rel_path(&self.entry).map_err(Error::Manifest)?;
+        if !self.entry.ends_with(".wasm") {
+            return err("entry must be a .wasm file".into());
+        }
+        if self.domains.is_empty() {
+            return err("at least one domain is required".into());
+        }
+        for d in &self.domains {
+            if !valid_domain(d) {
+                return err(format!("invalid domain {d:?}"));
+            }
+            if RESERVED_DOMAINS.contains(&d.as_str()) {
+                return err(format!("domain {d:?} is reserved"));
+            }
+            // Entity platforms (`light`, `lock`, ...) aren't plugin namespaces: owning one would
+            // let a plugin register `light.*` services and fire `light_*` events. The host
+            // refused these at load; refuse them at pack/install too.
+            if KNOWN_ENTITY_DOMAINS.contains(&d.as_str()) {
+                return err(format!("domain {d:?} is an entity platform; declare it in entity_domains instead"));
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for d in &self.entity_domains {
+            if !KNOWN_ENTITY_DOMAINS.contains(&d.as_str()) {
+                return err(format!("entity_domains: {d:?} is not a known entity platform"));
+            }
+            if !seen.insert(d) {
+                return err(format!("entity_domains: duplicate {d:?}"));
+            }
+        }
+        let mut seen_ext = std::collections::BTreeSet::new();
+        for e in &self.extensions {
+            if !KNOWN_EXTENSIONS.contains(&e.as_str()) {
+                return err(format!("unknown extension {e:?} (known: {})", KNOWN_EXTENSIONS.join(", ")));
+            }
+            if !seen_ext.insert(e) {
+                return err(format!("extensions: duplicate {e:?}"));
+            }
+        }
+        let caps = self.parsed_capabilities()?;
+        for (r, c) in self.capabilities.iter().zip(&caps) {
+            if r.reason.trim().is_empty() {
+                return err(format!("capability {} needs a reason", r.capability));
+            }
+            if c.as_lan().is_some() && !self.has_extension(crate::lan::EXTENSION) {
+                return err(format!(
+                    "capability {} requires \"extensions\": [\"{}\"]",
+                    r.capability,
+                    crate::lan::EXTENSION
+                ));
+            }
+        }
+        let has_net = caps.contains(&Capability::NetworkHttp);
+        if has_net && self.network.allow.is_empty() {
+            return err("network:http requires a non-empty network.allow list".into());
+        }
+        if !has_net && !self.network.allow.is_empty() {
+            return err("network.allow is set but network:http is not requested".into());
+        }
+        for h in &self.network.allow {
+            if !valid_host_pattern(h) {
+                return err(format!("invalid network host pattern {h:?} (use host or *.host, no scheme/port)"));
+            }
+        }
+        if self.limits.memory_mb == 0 || self.limits.memory_mb > 4096 {
+            return err("limits.memory_mb out of range".into());
+        }
+        if let Some(schema) = &self.config_schema {
+            crate::config_schema::check(schema).map_err(Error::Manifest)?;
+        }
+        for (path, digest) in &self.files {
+            validate_rel_path(path).map_err(Error::Manifest)?;
+            if path == MANIFEST_FILE || path.starts_with("signatures/") {
+                return err(format!("{path} may not be listed in files"));
+            }
+            let ok = digest
+                .strip_prefix("sha256:")
+                .is_some_and(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+            if !ok {
+                return err(format!("bad digest for {path}: {digest}"));
+            }
+        }
+        if !self.files.is_empty() {
+            let mut referenced: Vec<&String> = vec![&self.entry];
+            referenced.extend(self.icon.iter());
+            referenced.extend(self.translations.values());
+            for r in referenced {
+                if !self.files.contains_key(r) {
+                    return err(format!("{r} is referenced but not in files"));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base() -> serde_json::Value {
+        serde_json::json!({
+            "manifest_version": 1,
+            "id": "io.github.alice.demo",
+            "name": "Demo",
+            "version": "0.1.0",
+            "api": "0.1.0",
+            "domains": ["demo"],
+        })
+    }
+
+    #[test]
+    fn minimal_ok() {
+        Manifest::from_slice(base().to_string().as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn entity_domains_and_own_events() {
+        let mut m = base();
+        m["entity_domains"] = serde_json::json!(["climate", "lock"]);
+        let m = Manifest::from_slice(m.to_string().as_bytes()).unwrap();
+        assert!(m.allows_entity_domain("climate"));
+        assert!(!m.allows_entity_domain("light"));
+        assert_eq!(m.sensitive_entity_domains(), vec!["lock"]);
+        assert!(m.allows_own_event("demo"));
+        assert!(m.allows_own_event("demo_button_pressed"));
+        assert!(!m.allows_own_event("demo_"));
+        assert!(!m.allows_own_event("demonstration"));
+        assert!(!m.allows_own_event("call_service"));
+    }
+
+    #[test]
+    fn lan_extension() {
+        let mut m = base();
+        m["extensions"] = serde_json::json!(["runewatt:lan@0.1.0"]);
+        m["capabilities"] = serde_json::json!([
+            {"capability": "lan:tcp:{config.host}:20554", "reason": "Talks to the projector"},
+            {"capability": "lan:discover:mdns:_hue._tcp.local.", "reason": "Finds the bridge"},
+        ]);
+        let m = Manifest::from_slice(m.to_string().as_bytes()).unwrap();
+        assert!(m.has_extension(crate::lan::EXTENSION));
+        let caps = m.parsed_capabilities().unwrap();
+        assert!(caps.iter().all(|c| c.as_lan().is_some()));
+        // extensions round-trips; omitted when empty so existing digests don't change
+        let back: serde_json::Value = serde_json::to_value(&m).unwrap();
+        assert_eq!(back["extensions"], serde_json::json!(["runewatt:lan@0.1.0"]));
+        let plain: serde_json::Value =
+            serde_json::to_value(Manifest::from_slice(base().to_string().as_bytes()).unwrap()).unwrap();
+        assert!(plain.get("extensions").is_none());
+    }
+
+    #[test]
+    fn rejects() {
+        let cases: Vec<(&str, serde_json::Value)> = vec![
+            ("id", serde_json::json!("Demo")),
+            ("domains", serde_json::json!(["homeassistant"])),
+            ("entry", serde_json::json!("../x.wasm")),
+            ("capabilities", serde_json::json!([{"capability": "network:http", "reason": "x"}])),
+            ("capabilities", serde_json::json!([{"capability": "root:all", "reason": "x"}])),
+            ("unknown_field", serde_json::json!(1)),
+            ("domains", serde_json::json!(["call"])),
+            ("domains", serde_json::json!(["entity"])),
+            ("entity_domains", serde_json::json!(["not_a_platform"])),
+            ("entity_domains", serde_json::json!(["light", "light"])),
+            ("extensions", serde_json::json!(["runewatt:lan@0.1.0-draft"])),
+            ("extensions", serde_json::json!(["runewatt:lan@0.1.0", "runewatt:lan@0.1.0"])),
+            ("capabilities", serde_json::json!([{"capability": "lan:http:{config.host}", "reason": "x"}])),
+        ];
+        for (k, v) in cases {
+            let mut m = base();
+            m[k] = v;
+            assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err(), "{k} should be rejected");
+        }
+    }
+}

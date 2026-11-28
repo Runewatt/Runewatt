@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "id": "neon-noir",
+  "name": "Neon Noir",
+  "scheme": "dark",
+  "description": "Midnight gradient with cyan accents and magenta switches.",
+  "palette": {
+    "bg": "#140a2b",
+    "surface": "#1f1242",
+    "surface-2": "#2a1856",
+    "surface-3": "#3a2270",
+    "ink": "#fbf4ff",
+    "ink-muted": "#c9b6e8",
+    "line": "#3d2672",
+    "accent": "#22e4ff",
+    "accent-ink": "#031a1f",
+    "on": "#ff4fd8",
+    "warn": "#ffb347",
+    "danger": "#ff5470",
+    "glow": "#ffd36e",
+    "focus": "#ff4fd8",
+    "shadow": "#000000"
+  },
+  "radius": {
+    "s": 8,
+    "m": 16,
+    "l": 24
+  },
+  "type": {
+    "display": "bricolage",
+    "body": "hyperlegible",
+    "scale": 1.0,
+    "display_weight": 700,
+    "body_weight": 400,
+    "tracking": 0.0,
+    "title_case": "none"
+  },
+  "effects": {
+    "glow": 1.3,
+    "outline": false,
+    "elevation": 2
+  },
+  "cards": {
+    "default": {
+      "radius": 16,
+      "border": "#22e4ff33",
+      "border_width": 1,
+      "shadow": [
+        {
+          "x": 0,
+          "y": 6,
+          "blur": 24,
+          "spread": -6,
+          "color": "#22e4ff26"
+        }
+      ]
+    }
+  },
+  "states": {
+    "light": "#ffd36e",
+    "heat": "#ff7a45",
+    "cool": "#22e4ff",
+    "open": "#ffb347",
+    "locked": "#6dffb5",
+    "alarm": "#ff5470",
+    "motion": "#b98cff"
+  },
+  "background": {
+    "kind": "gradient",
+    "angle": 165,
+    "stops": [
+      {
+        "color": "#0b0618",
+        "at": 0
+      },
+      {
+        "color": "#1a0b33",
+        "at": 55
+      },
+      {
+        "color": "#2b0b3a",
+        "at": 100
+      }
+    ]
+  },
+  "icons": "outline",
+  "motion": "subtle"
+}

@@ -1,0 +1,88 @@
+# syntax=docker/dockerfile:1
+#
+# The Runewatt server with its web UI (docs/docker.md).
+#
+#   docker build -t runewatt .
+#   docker run -d --name runewatt --network host -v runewatt-config:/config runewatt
+#
+# Multi-arch without emulation: the web UI is built once, and the server is cross-compiled for
+# each target on the build machine (tonistiigi/xx), so
+#   docker buildx build --platform linux/amd64,linux/arm64 .
+# runs at native speed on an x86 machine.
+#
+# `--target dist` exports the server and the web UI as files instead (what a release attaches):
+#   docker buildx build --target dist --platform linux/amd64,linux/arm64 -o out .
+
+ARG RUST_VERSION=1.100
+ARG NODE_VERSION=24
+ARG DEBIAN=trixie
+# The server is built on an older Debian so the binary also runs on systems with glibc 2.36
+# (Debian 12, Raspberry Pi OS bookworm, Ubuntu 23.04 and later).
+ARG BUILD_DEBIAN=bookworm
+
+# ---- Web UI (the same bundle for every architecture) ---------------------------------------
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-${DEBIAN}-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+# Only the bundle. Type checking and tests need fixtures from the rest of the repository and
+# belong in CI, not in the image build.
+RUN npx vite build
+
+# ---- Rust toolchain that cross-compiles for the target platform ----------------------------
+FROM --platform=$BUILDPLATFORM tonistiigi/xx:1.10.0 AS xx
+
+FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-${BUILD_DEBIAN} AS chef
+COPY --from=xx / /
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends clang lld cmake \
+ && rm -rf /var/lib/apt/lists/*
+RUN cargo install cargo-chef --locked --version 0.1.78
+WORKDIR /src
+
+# The dependency list, so dependencies stay cached until Cargo.toml or Cargo.lock change.
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS build
+ARG TARGETPLATFORM
+RUN xx-apt-get install -y --no-install-recommends xx-c-essentials xx-cxx-essentials
+COPY --from=planner /src/recipe.json recipe.json
+RUN xx-cargo chef cook --release --locked --recipe-path recipe.json -p runewatt-server
+COPY . .
+RUN xx-cargo build --release --locked -p runewatt-server --bin runewatt-server \
+ && out="target/$(xx-cargo --print-target-triple)/release/runewatt-server" \
+ && xx-verify "$out" \
+ && cp "$out" /runewatt-server
+
+# ---- Files for a release archive ------------------------------------------------------------
+FROM scratch AS dist
+COPY --from=build /runewatt-server /runewatt-server
+COPY --from=web /src/web/dist /web
+
+# ---- Runtime --------------------------------------------------------------------------------
+FROM debian:${DEBIAN}-slim
+# ca-certificates: plugin catalogs and HTTPS integrations check certificates against the
+# system's roots.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 1000 runewatt \
+ && useradd --system --uid 1000 --gid runewatt --home-dir /config --no-create-home --shell /usr/sbin/nologin runewatt \
+ && mkdir /config \
+ && chown runewatt:runewatt /config
+COPY --from=build /runewatt-server /usr/local/bin/runewatt-server
+COPY --from=web /src/web/dist /usr/share/runewatt/web
+
+# Everything else is a setting in the web UI (Settings), saved in /config.
+ENV RUNEWATT_CONFIG_DIR=/config \
+    RUNEWATT_BIND=0.0.0.0:8123 \
+    RUNEWATT_WEB_DIR=/usr/share/runewatt/web
+VOLUME /config
+EXPOSE 8123
+USER runewatt
+# No demo devices in a real home; Settings → Server → Demo house turns them on. Arguments after
+# the image name are added: `docker run … runewatt token list`.
+ENTRYPOINT ["runewatt-server", "--no-demo"]

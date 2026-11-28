@@ -1,0 +1,367 @@
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+use runewatt_api::auth::AuthStore;
+use runewatt_server::{INITIAL_TOKEN_FILE, ServerOptions};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use tracing_subscriber::EnvFilter;
+
+/// Runewatt — a fast, sandboxed, Home Assistant–compatible home automation server.
+///
+/// Apart from the config folder, the address, the web folder and --allow-unsigned, every option is only a
+/// starting value: change it in the web app under Settings, where a saved setting wins over
+/// its flag (and Reset goes back to the flag).
+#[derive(Parser, Debug)]
+#[command(version, about, long_about)]
+struct Cli {
+    /// Configuration / state directory.
+    #[arg(long, short = 'c', env = "RUNEWATT_CONFIG_DIR", default_value = "./runewatt-config", global = true)]
+    config_dir: PathBuf,
+
+    /// Address to listen on. Defaults to loopback only; expose deliberately.
+    #[arg(long, env = "RUNEWATT_BIND", default_value = "127.0.0.1:8123")]
+    bind: SocketAddr,
+
+    /// Serve a built web UI (e.g. web/dist) at `/`.
+    #[arg(long, env = "RUNEWATT_WEB_DIR")]
+    web_dir: Option<PathBuf>,
+
+    /// Allow cross-origin requests from this origin (repeatable). Default: none.
+    #[arg(long = "cors-origin")]
+    cors_origins: Vec<String>,
+
+    /// Disable the built-in demo entities.
+    #[arg(long)]
+    no_demo: bool,
+
+    /// Don't start the plugin runtime.
+    #[arg(long)]
+    no_plugins: bool,
+
+    /// Extra local plugin catalog (`index.json`) to browse in the UI (repeatable).
+    #[arg(long = "plugin-index")]
+    plugin_indexes: Vec<PathBuf>,
+
+    /// Network plugin catalog: URL of a signed `index.json` (its `.sig` is fetched alongside).
+    /// Trust its signing key with `runewatt-server trust add --index <key>`.
+    #[arg(long = "plugin-catalog-url", requires = "plugin_catalog_name")]
+    plugin_catalog_url: Option<String>,
+
+    /// Name of that catalog (must match the index's `name` and the key's `index:<name>` scope).
+    #[arg(long = "plugin-catalog-name")]
+    plugin_catalog_name: Option<String>,
+
+    /// Fetch the catalog and packages through HTTP(S)_PROXY. Off by default: through a proxy
+    /// Runewatt can't enforce its public-address policy (the proxy resolves names).
+    #[arg(long = "plugin-catalog-use-proxy")]
+    plugin_catalog_use_proxy: bool,
+
+    /// How plugin code runs: `cranelift` (native code, default) or `pulley` (wasmtime's
+    /// portable interpreter: no native code generated from plugin input; slower). See
+    /// docs/security.md.
+    #[arg(long = "plugin-engine", default_value = "cranelift")]
+    plugin_engine: runewatt_plugin_host::EngineKind,
+
+    /// Extra host names or IP addresses to treat as part of the LAN for `runewatt:lan`
+    /// plugins (containers, tunnels, a device on another routed subnet). Hard blocks
+    /// (loopback, cloud metadata, this host) still apply. Repeat or comma-separate.
+    #[arg(long = "lan-extra-host", value_delimiter = ',')]
+    lan_extra_hosts: Vec<String>,
+
+    /// Address announced in plugin mDNS records (e.g. the HomeKit bridge) when Runewatt
+    /// can't tell its own LAN address, such as behind Docker bridge networking.
+    #[arg(long = "lan-advertise-ip")]
+    lan_advertise_ip: Option<std::net::IpAddr>,
+
+    /// DEV ONLY: run unsigned/untrusted plugins (invalid signatures are still refused).
+    #[arg(long, global = true)]
+    allow_unsigned: bool,
+
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Run the server (default).
+    Serve,
+    /// Manage long-lived access tokens.
+    Token {
+        #[command(subcommand)]
+        action: TokenCmd,
+    },
+    /// Manage installed plugins (takes effect on next start; the UI applies changes live).
+    Plugin {
+        #[command(subcommand)]
+        action: PluginCmd,
+    },
+    /// Manage trusted plugin publisher keys.
+    Trust {
+        #[command(subcommand)]
+        action: TrustCmd,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum PluginCmd {
+    /// Install a .rwp package file.
+    Install {
+        file: PathBuf,
+        /// Approve one requested capability (repeatable).
+        #[arg(long = "grant")]
+        grants: Vec<String>,
+        /// Approve every capability the package requests.
+        #[arg(long, conflicts_with = "grants")]
+        grant_all: bool,
+        /// JSON config file for the plugin.
+        #[arg(long)]
+        config: Option<PathBuf>,
+        /// Approve an upgrade that asks for more than the installed version was granted
+        /// (new capabilities, hosts, plain HTTP, domains, entity types). Without --grant /
+        /// --grant-all an upgrade keeps the existing grants and refuses any widening.
+        #[arg(long)]
+        accept_changes: bool,
+    },
+    /// List installed plugins.
+    List,
+    /// Uninstall a plugin by id.
+    Remove { id: String },
+}
+
+#[derive(Subcommand, Debug)]
+enum TrustCmd {
+    /// Trust a publisher key file (`<name>.pub.json` from `rwp keygen`).
+    Add {
+        key_file: PathBuf,
+        /// Accept a key whose scope covers every plugin id (`*`).
+        #[arg(long)]
+        allow_wildcard_scope: bool,
+        /// Trust it to sign plugin *catalogs* (`index:<name>` scopes) instead of packages.
+        #[arg(long)]
+        index: bool,
+    },
+    /// List trusted keys.
+    List,
+}
+
+#[derive(Subcommand, Debug)]
+enum TokenCmd {
+    /// Create a token for the owner and print it once.
+    Create {
+        #[arg(long)]
+        name: String,
+        /// Scope to grant (repeatable), e.g. --scope states:read:light.* --scope services:call:light.
+        /// Default: admin.
+        #[arg(long = "scope")]
+        scopes: Vec<String>,
+        /// Lifetime in days, or "never". Default: never for admin tokens, 90 days otherwise.
+        #[arg(long)]
+        expires: Option<String>,
+        /// user, mcp or card.
+        #[arg(long, default_value = "user")]
+        kind: String,
+    },
+    /// List tokens (secrets are never stored).
+    List,
+    /// Revoke a token by id.
+    Revoke { id: String },
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=warn")))
+        .init();
+    let cli = Cli::parse();
+    match cli.command {
+        Some(Command::Token { action }) => token_cmd(&cli.config_dir, action),
+        Some(Command::Plugin { action }) => plugin_cmd(&cli.config_dir, action, cli.allow_unsigned),
+        Some(Command::Trust { action }) => trust_cmd(&cli.config_dir, action),
+        None | Some(Command::Serve) => serve(cli).await,
+    }
+}
+
+fn token_cmd(dir: &std::path::Path, action: TokenCmd) -> Result<()> {
+    let auth = AuthStore::load(Some(dir)).context("loading auth store")?;
+    match action {
+        TokenCmd::Create { name, scopes, expires, kind } => {
+            use runewatt_api::auth::{DEFAULT_TOKEN_DAYS, MAX_TOKEN_DAYS, TokenKind};
+            use runewatt_api::scope::ScopeSet;
+            let Some(owner) = auth.users().into_iter().find(|u| u.is_owner) else {
+                bail!("no owner yet — start the server once to onboard");
+            };
+            let scopes = if scopes.is_empty() { vec!["admin".to_owned()] } else { scopes };
+            let set = ScopeSet::parse_all(&scopes).map_err(|e| anyhow::anyhow!(e.0))?;
+            let kind = TokenKind::parse(&kind).context("--kind must be user, mcp or card")?;
+            let days = match expires.as_deref() {
+                Some("never") => None,
+                Some(d) => {
+                    let d: f64 = d.parse().context("--expires must be a number of days or \"never\"")?;
+                    if !(d > 0.0 && d <= MAX_TOKEN_DAYS) {
+                        bail!("--expires must be between 0 and {MAX_TOKEN_DAYS} days, or \"never\"");
+                    }
+                    Some(d)
+                }
+                None if set.is_admin() => None,
+                None => Some(DEFAULT_TOKEN_DAYS),
+            };
+            let expires_at =
+                days.map(|d| runewatt_core::time::now() + chrono::TimeDelta::milliseconds((d * 86_400_000.0) as i64));
+            let (rec, token) = auth.create_token_with(&owner.id, &name, &set, kind, expires_at)?;
+            eprintln!(
+                "Created token {} ({name}) with scopes: {}. It will not be shown again:",
+                rec.id,
+                rec.scopes.join(" ")
+            );
+            println!("{token}");
+        }
+        TokenCmd::List => {
+            println!("ID\tCREATED\tEXPIRES\tKIND\tNAME\tSCOPES");
+            for t in auth.tokens() {
+                let exp = t.expires_at.as_ref().map(runewatt_core::time::isoformat).unwrap_or_else(|| "never".into());
+                println!(
+                    "{}\t{}\t{}\t{}\t{}\t{}",
+                    t.id,
+                    runewatt_core::time::isoformat(&t.created_at),
+                    exp,
+                    t.kind.as_str(),
+                    t.name,
+                    t.scopes.join(" ")
+                );
+            }
+        }
+        TokenCmd::Revoke { id } => {
+            if !auth.revoke(&id)? {
+                bail!("no token with id {id}");
+            }
+            eprintln!("Revoked {id}");
+        }
+    }
+    Ok(())
+}
+
+fn plugin_cmd(dir: &std::path::Path, action: PluginCmd, allow_unsigned: bool) -> Result<()> {
+    use runewatt_server::plugins::{self, Grants};
+    match action {
+        PluginCmd::Install { file, grants, grant_all, config, accept_changes } => {
+            let config = match config {
+                Some(p) => Some(
+                    serde_json::from_slice(&std::fs::read(&p)?).with_context(|| format!("parsing {}", p.display()))?,
+                ),
+                None => None,
+            };
+            let g = match (grant_all, grants.is_empty()) {
+                (true, _) => Grants::All,
+                (false, false) => Grants::Some(grants),
+                (false, true) => Grants::Keep,
+            };
+            let e = plugins::cli_install_with(dir, &file, g, allow_unsigned, config, accept_changes)?;
+            eprintln!(
+                "Installed {} {} (signed by: {})",
+                e.id,
+                e.version,
+                if e.signed_by.is_empty() { "nobody".into() } else { e.signed_by.join(", ") }
+            );
+            eprintln!(
+                "Approved capabilities: {}",
+                if e.approved_capabilities.is_empty() { "none".into() } else { e.approved_capabilities.join(", ") }
+            );
+        }
+        PluginCmd::List => {
+            for e in plugins::cli_list(dir)? {
+                println!(
+                    "{}\t{}\t{}\t{}",
+                    e.id,
+                    e.version,
+                    if e.enabled { "enabled" } else { "disabled" },
+                    e.approved_capabilities.join(",")
+                );
+            }
+        }
+        PluginCmd::Remove { id } => {
+            let e = plugins::cli_remove(dir, &id)?;
+            eprintln!("Removed {} {}", e.id, e.version);
+        }
+    }
+    Ok(())
+}
+
+fn trust_cmd(dir: &std::path::Path, action: TrustCmd) -> Result<()> {
+    use runewatt_server::plugins;
+    match action {
+        TrustCmd::Add { key_file, allow_wildcard_scope, index } => {
+            let k = if index {
+                plugins::cli_trust_add_index(dir, &key_file)?
+            } else {
+                plugins::cli_trust_add_with(dir, &key_file, allow_wildcard_scope)?
+            };
+            eprintln!("Trusting key {} ({}) for plugins matching: {}", k.key_id, k.name, k.scopes.join(", "));
+        }
+        TrustCmd::List => {
+            for k in plugins::cli_trust_list(dir)? {
+                println!("{}\t{}\t{}", k.key_id, k.name, k.scopes.join(","));
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn serve(cli: Cli) -> Result<()> {
+    let opts = ServerOptions {
+        config_dir: cli.config_dir.clone(),
+        bind: cli.bind,
+        web_dir: cli.web_dir,
+        cors_origins: cli.cors_origins,
+        demo: !cli.no_demo,
+        plugins: runewatt_server::plugins::PluginOptions {
+            enabled: !cli.no_plugins,
+            indexes: cli.plugin_indexes,
+            allow_unsigned: cli.allow_unsigned,
+            remote_index: cli
+                .plugin_catalog_url
+                .zip(cli.plugin_catalog_name)
+                .map(|(url, name)| runewatt_server::plugins::RemoteIndex { name, url }),
+            net: runewatt_pkg::net::NetConfig {
+                use_env_proxy: cli.plugin_catalog_use_proxy,
+                ..runewatt_server::plugins::PluginOptions::default().net
+            },
+            policy: runewatt_plugin_host::HostPolicy {
+                engine: cli.plugin_engine,
+                lan_extra_hosts: cli.lan_extra_hosts,
+                lan_advertise_ip: cli.lan_advertise_ip,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    if cli.allow_unsigned {
+        tracing::warn!("--allow-unsigned: untrusted plugins can be installed (development only)");
+    }
+    let server = runewatt_server::start(opts).await?;
+    if let Some(token) = &server.initial_token {
+        println!(
+            "\n  Welcome to Runewatt! Your owner access token (also saved to {}):\n\n  {token}\n",
+            cli.config_dir.join(INITIAL_TOKEN_FILE).display()
+        );
+    }
+    println!("  Listening on http://{}", server.local_addr);
+    shutdown_signal().await;
+    tracing::info!("shutting down");
+    server.shutdown().await
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { () = ctrl_c => {}, () = term => {} }
+}

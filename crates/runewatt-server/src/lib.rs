@@ -1,0 +1,287 @@
+//! Runewatt server wiring: load core, onboard, mount the API, run until shutdown.
+
+pub mod automations;
+pub mod camera;
+pub mod dashboards;
+pub mod demo;
+pub mod entity_services;
+pub mod ha_bridge;
+pub mod home_mode;
+pub mod plugins;
+pub mod recorder;
+pub mod restore;
+pub mod run_log;
+pub mod settings;
+pub mod webhooks;
+pub mod zone;
+
+use anyhow::{Context as _, Result};
+use entity_services::EntityServiceRouter;
+use plugins::{PluginOptions, PluginSystem, PluginsExt};
+use recorder::{HistoryExt, Recorder};
+use runewatt_api::auth::{AuthStore, write_secret_file};
+use runewatt_api::{ApiOptions, AppState};
+use runewatt_core::Runewatt;
+use runewatt_core::event::event_types;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
+
+#[derive(Debug, Clone)]
+pub struct ServerOptions {
+    pub config_dir: PathBuf,
+    pub bind: SocketAddr,
+    pub web_dir: Option<PathBuf>,
+    pub cors_origins: Vec<String>,
+    pub demo: bool,
+    pub plugins: PluginOptions,
+    /// How long state history is kept on disk (`history.db` in the config dir); 0 keeps it in
+    /// memory only (48 hours, lost on restart).
+    pub history_days: u32,
+    /// Largest the history database may grow; the oldest days go first.
+    pub history_max_mb: u32,
+    /// How long automation runs are kept on disk (`traces.db`); 0 keeps each automation's
+    /// last 20 in memory only.
+    pub trace_days: u32,
+    /// Largest the runs database may grow; the oldest runs go first.
+    pub trace_max_mb: u32,
+    /// Cameras: WebRTC on or off, the address it offers, viewers per camera.
+    pub cameras: camera::CameraOptions,
+    /// Bridge mode: mirror a running Home Assistant (off unless turned on in Settings).
+    pub ha: ha_bridge::HaOptions,
+}
+
+impl Default for ServerOptions {
+    fn default() -> Self {
+        Self {
+            config_dir: PathBuf::from("./runewatt-config"),
+            bind: SocketAddr::from(([127, 0, 0, 1], 8123)),
+            web_dir: None,
+            cors_origins: vec![],
+            demo: true,
+            plugins: PluginOptions::default(),
+            history_days: 10,
+            history_max_mb: 1024,
+            trace_days: 30,
+            trace_max_mb: 256,
+            cameras: camera::CameraOptions::default(),
+            ha: ha_bridge::HaOptions::default(),
+        }
+    }
+}
+
+/// A running server.
+pub struct Server {
+    pub runewatt: Runewatt,
+    config_dir: PathBuf,
+    pub auth: Arc<AuthStore>,
+    pub local_addr: SocketAddr,
+    /// Plaintext owner token if this start performed first-run onboarding.
+    pub initial_token: Option<String>,
+    /// The plugin runtime (None when plugins are disabled).
+    pub plugins: Option<Arc<PluginSystem>>,
+    pub recorder: Arc<Recorder>,
+    pub automations: Arc<automations::AutomationSystem>,
+    /// Entity-service router. Services hold it weakly, so the server keeps it alive (without
+    /// this, `--no-plugins` left nothing holding it and every entity service failed).
+    router: Arc<EntityServiceRouter>,
+    /// Camera streams and snapshots.
+    pub cameras: Arc<camera::Cameras>,
+    /// Bridge mode (Home Assistant's entities, mirrored).
+    pub bridge: Arc<ha_bridge::HaBridge>,
+    shutdown: Option<oneshot::Sender<()>>,
+    join: JoinHandle<std::io::Result<()>>,
+    background: Vec<JoinHandle<()>>,
+}
+
+/// Name of the file (inside the config dir) holding the first-run owner token.
+pub const INITIAL_TOKEN_FILE: &str = "initial_token";
+
+/// Load state, onboard if needed, bind, and start serving in the background.
+pub async fn start(flags: ServerOptions) -> Result<Server> {
+    // Settings saved from the web sit on top of the flags.
+    let config_dir = flags.config_dir.clone();
+    let (settings, opts) = settings::Settings::load(&config_dir, flags);
+    if opts.plugins.enabled && opts.plugins.policy.engine == runewatt_plugin_host::EngineKind::Pulley {
+        tracing::info!("plugins run on the Pulley interpreter (no native code generated from plugin input)");
+    }
+    // TLS for plugin HTTP; a no-op if a provider was already installed.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let runewatt = Runewatt::load(&opts.config_dir).context("loading core state")?;
+    runewatt.set_run_state("STARTING");
+    let auth = Arc::new(AuthStore::load(Some(&opts.config_dir)).context("loading auth store")?);
+
+    let initial_token = auth.ensure_owner().context("creating owner")?;
+    if let Some(token) = &initial_token {
+        let path = opts.config_dir.join(INITIAL_TOKEN_FILE);
+        write_secret_file(&path, &format!("{token}\n")).context("writing initial token")?;
+        tracing::warn!(path = %path.display(), "first run: created owner account and access token");
+    }
+
+    for c in ["api", "websocket_api", "http"] {
+        runewatt.add_component(c);
+    }
+    let mut background = Vec::new();
+    // Entities come back as `unavailable` placeholders until their integration re-asserts them.
+    restore::restore(&runewatt, &opts.config_dir);
+    background.push(restore::spawn_saver(runewatt.clone(), opts.config_dir.clone()));
+    // Owners get the plugin service-call deadline plus a little slack (plugins enforce their
+    // own deadline first; this one also covers built-in integrations).
+    let owner_deadline = opts.plugins.policy.service_call_deadline.min(opts.plugins.policy.call_timeout)
+        + std::time::Duration::from_secs(1);
+    let router = EntityServiceRouter::with_deadline(runewatt.clone(), owner_deadline);
+    let disk = (opts.history_days > 0).then(|| recorder::DiskOptions {
+        path: opts.config_dir.join(recorder::HISTORY_DB),
+        keep_days: opts.history_days,
+        max_bytes: u64::from(opts.history_max_mb) << 20,
+    });
+    let (recorder, rec_task) = Recorder::start_with(&runewatt, disk);
+    background.push(rec_task);
+    runewatt.add_component("history");
+    home_mode::setup(&runewatt, &router, Some(&opts.config_dir));
+    background.extend(zone::setup(&runewatt));
+    if opts.demo {
+        background.push(demo::setup(&runewatt, &router).context("demo setup")?);
+    }
+    let plugins = if opts.plugins.enabled {
+        let (sys, task) = PluginSystem::start(&runewatt, router.clone(), &opts.config_dir, opts.plugins.clone())
+            .await
+            .context("starting plugin runtime")?;
+        background.push(task);
+        Some(sys)
+    } else {
+        None
+    };
+
+    let mut state =
+        AppState::new(runewatt.clone(), auth.clone()).with_extension(Arc::new(HistoryExt(recorder.clone())));
+    let mut extra_routes = recorder::history_routes(recorder.clone());
+    // Automations run as the actor the activity log knows them by, so they start after it.
+    let automations = automations::AutomationSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));
+    automations.set_recorder(recorder.clone());
+    if opts.trace_days > 0 {
+        let o = run_log::RunLogOptions {
+            path: opts.config_dir.join(run_log::TRACES_DB),
+            keep_days: opts.trace_days,
+            max_bytes: u64::from(opts.trace_max_mb) << 20,
+        };
+        match run_log::RunLog::open(&o) {
+            Ok(log) => automations.set_run_log(Arc::new(log)),
+            Err(e) => tracing::error!("automation runs won't be kept on disk: {e}"),
+        }
+    }
+    state = state.with_extension(Arc::new(automations::AutomationsExt(automations.clone())));
+    extra_routes.extend(automations::routes(automations.clone()));
+    extra_routes.extend(webhooks::routes(automations.clone()));
+    if let Some(p) = &plugins {
+        state = state.with_extension(Arc::new(PluginsExt(p.clone())));
+        extra_routes.extend(plugins::plugin_routes(p.clone()));
+    }
+    let cameras = camera::Cameras::new(
+        runewatt.clone(),
+        router.clone(),
+        plugins.clone(),
+        Some(auth.clone()),
+        opts.cameras.clone(),
+    );
+    state = state.with_extension(Arc::new(camera::CameraExt(cameras.clone())));
+    extra_routes.extend(camera::routes(cameras.clone()));
+    // Bridge mode: Home Assistant's entities, mirrored (does nothing until turned on).
+    let bridge = ha_bridge::HaBridge::new(runewatt.clone(), router.clone(), Some(opts.config_dir.clone()));
+    bridge.configure(opts.ha.clone());
+    state = state.with_extension(Arc::new(ha_bridge::HaBridgeExt(bridge.clone())));
+    state = state.with_extension(Arc::new(settings::SettingsExt {
+        settings,
+        runewatt: runewatt.clone(),
+        plugins: plugins.clone(),
+        bridge: Some(bridge.clone()),
+    }));
+    // Dashboards, dashboard themes and theme packs (`runewatt/dashboards/*`).
+    let dash = dashboards::DashboardSystem::load(&opts.config_dir, plugins.clone());
+    dash.set_runewatt(runewatt.clone());
+    dash.set_auth(auth.clone());
+    auth.set_share_resolver(dash.clone());
+    state = state.with_extension(Arc::new(dashboards::DashboardsExt(dash)));
+    let api_opts =
+        ApiOptions { cors_origins: opts.cors_origins.clone(), web_dir: opts.web_dir.clone(), ..Default::default() };
+    let app = runewatt_api::router_with(state, &api_opts, extra_routes);
+
+    let listener = tokio::net::TcpListener::bind(opts.bind).await.with_context(|| format!("binding {}", opts.bind))?;
+    let local_addr = listener.local_addr()?;
+    let (tx, rx) = oneshot::channel::<()>();
+    let join = tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+            .with_graceful_shutdown(async {
+                let _ = rx.await;
+            })
+            .await
+    });
+
+    runewatt.set_run_state("RUNNING");
+    runewatt.bus.fire(event_types::HOMEASSISTANT_START, serde_json::json!({}), Default::default());
+    runewatt.bus.fire(event_types::HOMEASSISTANT_STARTED, serde_json::json!({}), Default::default());
+    tracing::info!(addr = %local_addr, "Runewatt is running");
+
+    Ok(Server {
+        runewatt,
+        config_dir: opts.config_dir.clone(),
+        auth,
+        local_addr,
+        initial_token,
+        plugins,
+        recorder,
+        automations,
+        router,
+        cameras,
+        bridge,
+        shutdown: Some(tx),
+        join,
+        background,
+    })
+}
+
+impl Server {
+    /// Routes entity services to their owners (for built-in integrations and tests).
+    pub fn entity_router(&self) -> &Arc<EntityServiceRouter> {
+        &self.router
+    }
+
+    /// Graceful shutdown: stop accepting, drain connections, stop background tasks.
+    pub async fn shutdown(mut self) -> Result<()> {
+        self.runewatt.set_run_state("STOPPING");
+        self.runewatt.bus.fire(event_types::HOMEASSISTANT_STOP, serde_json::json!({}), Default::default());
+        // Save last states before plugins stop (which marks their entities unavailable).
+        restore::save(&self.runewatt, &self.config_dir);
+        self.bridge.stop();
+        if let Some(p) = &self.plugins {
+            // Lets plugins run `shutdown` (and persist their state) before we exit.
+            p.shutdown().await;
+        }
+        for b in &self.background {
+            b.abort();
+        }
+        // History is written in batches; wait for the last one.
+        let rec = self.recorder.clone();
+        let _ = tokio::task::spawn_blocking(move || rec.flush(std::time::Duration::from_secs(5))).await;
+        if let Some(log) = self.automations.run_log().cloned() {
+            let _ = tokio::task::spawn_blocking(move || log.flush(std::time::Duration::from_secs(5))).await;
+        }
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
+        // WebSocket connections are long-lived; don't wait forever for them.
+        match tokio::time::timeout(std::time::Duration::from_secs(5), &mut self.join).await {
+            Ok(r) => r??,
+            Err(_) => {
+                tracing::warn!("timed out waiting for connections to close");
+                self.join.abort();
+            }
+        }
+        // Registry writes are debounced; persist whatever is pending.
+        self.runewatt.registries.flush();
+        self.runewatt.set_run_state("NOT_RUNNING");
+        Ok(())
+    }
+}

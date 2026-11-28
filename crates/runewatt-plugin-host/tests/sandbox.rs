@@ -1,0 +1,617 @@
+//! End-to-end tests against the real example plugins (built for wasm32-wasip2
+//! and packed as .rwp by `plugins/build.sh`).
+
+use runewatt_pkg::{Package, TrustStore, VerifyPolicy, sign::verify_with_policy};
+use runewatt_plugin_host::bridge::ServiceCall;
+use runewatt_plugin_host::testing::MemoryBridge;
+use runewatt_plugin_host::{BridgeError, HostError, HostPolicy, PluginManager, PluginStatus, StopReason};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const THERMO: &str = "dev.runewatt.examples.virtual_thermostat";
+const EVIL: &str = "dev.runewatt.examples.malicious_test";
+
+fn plugins_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins")
+}
+
+fn package(name: &str) -> Package {
+    let path = plugins_dir().join("dist").join(format!("{name}.rwp"));
+    let pkg =
+        Package::read_file(&path).unwrap_or_else(|e| panic!("{}: {e} — run plugins/build.sh first", path.display()));
+    // Packages must verify against the dev trust store, like a real install.
+    let trust = TrustStore::load_dir(plugins_dir().join("dev-keys")).unwrap();
+    verify_with_policy(&trust, &pkg, VerifyPolicy::RequireTrusted).expect("package signature");
+    pkg
+}
+
+fn test_policy() -> HostPolicy {
+    HostPolicy {
+        fuel_per_call: 300_000_000,
+        call_timeout: Duration::from_secs(10),
+        init_timeout: Duration::from_secs(10),
+        restart_base: Duration::from_millis(20),
+        restart_max: Duration::from_millis(200),
+        max_consecutive_failures: 5,
+        // RUNEWATT_TEST_ENGINE=pulley runs the same suite on the Pulley interpreter.
+        engine: std::env::var("RUNEWATT_TEST_ENGINE").ok().map(|e| e.parse().unwrap()).unwrap_or_default(),
+        ..HostPolicy::default()
+    }
+}
+
+fn setup() -> (Arc<MemoryBridge>, PluginManager) {
+    let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
+    let bridge = MemoryBridge::new();
+    let mgr = PluginManager::new(bridge.clone(), test_policy()).unwrap();
+    (bridge, mgr)
+}
+
+fn call(domain: &str, service: &str, data: Value, targets: &[&str], resp: bool) -> ServiceCall {
+    ServiceCall {
+        domain: domain.into(),
+        service: service.into(),
+        data,
+        target_entity_ids: targets.iter().map(ToString::to_string).collect(),
+        return_response: resp,
+        context: None,
+    }
+}
+
+async fn wait_running(mgr: &PluginManager, id: &str) {
+    let start = Instant::now();
+    while mgr.status(id) != Some(PluginStatus::Running) {
+        assert!(start.elapsed() < Duration::from_secs(10), "{id} never came back: {:?}", mgr.status(id));
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+async fn attack(bridge: &MemoryBridge, name: &str) -> String {
+    let r = bridge.call(call("malicious_test", name, json!({}), &[], true)).await.unwrap().unwrap();
+    assert_eq!(r["attack"], name);
+    r["outcome"].as_str().unwrap().to_string()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn thermostat_entities_services_timers_storage() {
+    let (bridge, mgr) = setup();
+    mgr.load(
+        &package("virtual-thermostat"),
+        &[],
+        json!({"name": "Den", "tick_ms": 100, "ambient": 15, "outdoor_sensor": "sensor.outside"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
+
+    // Entities registered through the bridge, owned by the plugin.
+    let climate = bridge.state("climate.den_thermostat").expect("climate entity");
+    assert_eq!(climate.state, "heat");
+    assert_eq!(climate.attributes["supported_features"], 385);
+    let sensor = bridge.state("sensor.den_temperature").expect("sensor entity");
+    assert_eq!(sensor.attributes["unit_of_measurement"], "°C");
+    assert_eq!(bridge.owner("climate.den_thermostat").as_deref(), Some(THERMO));
+    assert_eq!(mgr.owned_entities(THERMO), vec!["climate.den_thermostat", "sensor.den_temperature"]);
+
+    // Ungranted optional capability degrades gracefully (logged, not fatal).
+    assert!(
+        bridge.logs().iter().any(|(_, _, m)| m.contains("outdoor sensor disabled") && m.contains("permission denied"))
+    );
+    assert!(bridge.subscriptions().is_empty());
+
+    // Entity service routed to the owning plugin, like HA entity platforms.
+    bridge
+        .call(call("climate", "set_temperature", json!({"temperature": 25}), &["climate.den_thermostat"], false))
+        .await
+        .unwrap();
+    assert_eq!(bridge.state("climate.den_thermostat").unwrap().attributes["temperature"], 25.0);
+
+    // Plugin-side validation errors come back as errors, instance stays healthy.
+    let err = bridge
+        .call(call("climate", "set_temperature", json!({"temperature": 99}), &["climate.den_thermostat"], false))
+        .await
+        .unwrap_err();
+    // Typed (0.2): the plugin said `invalid`, so the caller sees a validation error.
+    assert!(matches!(err, BridgeError::Invalid(ref m) if m.contains("out of range")), "{err:?}");
+    assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
+
+    // Timers drive the simulation.
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    let stats = bridge.call(call("virtual_thermostat", "stats", json!({}), &[], true)).await.unwrap().unwrap();
+    assert!(stats["ticks"].as_u64().unwrap() >= 2, "{stats}");
+    assert_eq!(stats["target"], 25.0);
+    assert!(stats["current"].as_f64().unwrap() > 15.0, "heater should warm the room: {stats}");
+
+    // Storage survives a reload.
+    mgr.reload(THERMO).await.unwrap();
+    wait_running(&mgr, THERMO).await;
+    // "Running" can come just before the plugin's setup has registered its services again.
+    let mut stats = None;
+    for _ in 0..100 {
+        match bridge.call(call("virtual_thermostat", "stats", json!({}), &[], true)).await {
+            Ok(s) => {
+                stats = Some(s.expect("stats returns a value"));
+                break;
+            }
+            Err(BridgeError::NotFound(_)) => tokio::time::sleep(Duration::from_millis(20)).await,
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+    let stats = stats.expect("the thermostat's services come back after a reload");
+    assert_eq!(stats["target"], 25.0, "target persisted via plugin storage");
+
+    mgr.unload(THERMO).await.unwrap();
+    assert_eq!(bridge.state("climate.den_thermostat").unwrap().state, "unavailable");
+    assert!(bridge.stopped().iter().any(|(p, r)| p == THERMO && *r == StopReason::Requested));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn granted_subscription_receives_events() {
+    let (bridge, mgr) = setup();
+    mgr.load(
+        &package("virtual-thermostat"),
+        &["events:subscribe:state_changed".into()],
+        json!({"name": "Attic", "tick_ms": 100000, "ambient": 20, "outdoor_sensor": "sensor.outside"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(bridge.subscriptions(), vec![(THERMO.to_string(), "state_changed".to_string())]);
+    assert!(!bridge.logs().iter().any(|(_, _, m)| m.contains("outdoor sensor disabled")));
+    bridge.set_external_state("sensor.outside", "-10", json!({}));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn soft_attacks_denied() {
+    let (bridge, mgr) = setup();
+    bridge.set_external_state("lock.front_door", "locked", json!({}));
+    mgr.load(&package("malicious-test"), &["network:http".into()], json!({})).await.unwrap();
+
+    let expect = [
+        ("write_foreign", "permission denied"),
+        ("read_foreign", "permission denied"),
+        ("remove_foreign", "permission denied"),
+        ("call_forbidden", "permission denied"),
+        ("subscribe_forbidden", "permission denied"),
+        ("fire_forbidden", "permission denied"),
+        ("register_foreign_service", "permission denied"),
+        ("http_forbidden", "not in this plugin's network allowlist"),
+        ("http_insecure", "permission denied"),
+        ("http_allowed", "ALLOWED: 200"),
+        ("fs_escape", "fs:"),
+        ("env_leak", "environment is empty"),
+        ("storage_quota", "limit exceeded"),
+        ("timer_flood", "limit exceeded"),
+        ("timer_too_fast", "interval must be at least"),
+        ("bad_json", "invalid"),
+        ("self_call", "re-entrant"),
+    ];
+    for (name, want) in expect {
+        let got = attack(&bridge, name).await;
+        assert!(got.contains(want), "{name}: expected {want:?}, got {got:?}");
+        if name != "http_allowed" {
+            assert!(!got.starts_with("ALLOWED"), "{name} was allowed: {got}");
+        }
+    }
+    // Nothing leaked.
+    assert_eq!(bridge.state("lock.front_door").unwrap().state, "locked");
+    let hosts: Vec<String> = bridge.http_requests().iter().map(|(_, r)| r.url.clone()).collect();
+    assert_eq!(hosts, vec!["https://api.example.com/ok"]);
+    assert!(!bridge.fired_events().iter().any(|e| e.event_type == "homeassistant_stop"));
+    assert_eq!(mgr.status(EVIL), Some(PluginStatus::Running), "soft attacks don't crash the plugin");
+
+    // Without the network grant, even allowlisted hosts are refused.
+    mgr.unload(EVIL).await.unwrap();
+    mgr.load(&package("malicious-test"), &[], json!({})).await.unwrap();
+    let got = attack(&bridge, "http_allowed").await;
+    assert!(got.contains("requires the network:http capability"), "{got}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hard_attacks_are_contained_and_plugin_restarts() {
+    let (bridge, mgr) = setup();
+    // A well-behaved neighbour that must keep working throughout.
+    mgr.load(&package("virtual-thermostat"), &[], json!({"name": "Neighbour", "tick_ms": 100})).await.unwrap();
+    mgr.load(&package("malicious-test"), &[], json!({})).await.unwrap();
+
+    for (name, want) in [
+        ("spin", "out of fuel"),
+        ("alloc_bomb", "memory"),
+        ("stack_overflow", "stack overflow"), // shadow-stack overflow → OOB trap
+    ] {
+        let t = Instant::now();
+        let err = bridge.call(call("malicious_test", name, json!({}), &[], true)).await.unwrap_err();
+        let BridgeError::Unavailable(msg) = &err else { panic!("{name}: {err:?}") };
+        assert!(msg.contains("plugin crashed") && msg.to_lowercase().contains(want), "{name}: {msg}");
+        assert!(t.elapsed() < Duration::from_secs(5), "{name} took {:?}", t.elapsed());
+
+        // Owned entities go unavailable while it's down, then it comes back.
+        wait_running(&mgr, EVIL).await;
+        let pong = bridge.call(call("malicious_test", "ping", json!({}), &[], true)).await.unwrap().unwrap();
+        assert_eq!(pong["pong"], true);
+        assert_eq!(bridge.state("sensor.decoy").unwrap().state, "0", "re-registered after restart");
+
+        // The neighbour never noticed.
+        let stats = bridge.call(call("virtual_thermostat", "stats", json!({}), &[], true)).await.unwrap().unwrap();
+        assert!(stats["ticks"].is_u64());
+        assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
+    }
+    let failures = bridge.stopped().iter().filter(|(p, r)| p == EVIL && matches!(r, StopReason::Failed(_))).count();
+    assert_eq!(failures, 3);
+    assert!(bridge.stopped().iter().all(|(p, _)| p == EVIL));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn init_failures_back_off_then_disable() {
+    let (_bridge, mgr) = setup();
+    let err = mgr.load(&package("malicious-test"), &[], json!({"fail_init": true})).await.unwrap_err();
+    assert!(matches!(err, HostError::Start(ref m) if m.contains("init failure requested")), "{err}");
+    let start = Instant::now();
+    loop {
+        match mgr.status(EVIL).unwrap() {
+            PluginStatus::Disabled { error } => {
+                assert!(error.contains("init failure requested"));
+                break;
+            }
+            s => assert!(start.elapsed() < Duration::from_secs(10), "stuck in {s:?}"),
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    mgr.unload(EVIL).await.unwrap();
+
+    let err = mgr.load(&package("malicious-test"), &[], json!({"spin_in_init": true})).await.unwrap_err();
+    assert!(matches!(err, HostError::Start(ref m) if m.contains("out of fuel")), "{err}");
+    mgr.unload_all().await;
+    assert!(mgr.list().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unsupported_api_and_tampered_component_rejected() {
+    let (_bridge, mgr) = setup();
+    let pkg = package("virtual-thermostat");
+
+    let mut m = pkg.manifest().clone();
+    m.api = "9.0.0".parse().unwrap();
+    let files = pkg.files().clone();
+    let future = Package::build(m, files.clone()).unwrap();
+    assert!(matches!(mgr.load(&future, &[], json!({})).await, Err(HostError::UnsupportedApi(_))));
+
+    // A truncated component is refused when packing (module-shape check, v0.4), before any
+    // host could try to compile it.
+    let mut m = pkg.manifest().clone();
+    m.id = "dev.runewatt.examples.broken".into();
+    let mut broken_files = files.clone();
+    let mut wasm = broken_files["plugin.wasm"].clone();
+    wasm.truncate(wasm.len() / 2);
+    broken_files.insert("plugin.wasm".into(), wasm);
+    let err = Package::build(m, broken_files).unwrap_err().to_string();
+    assert!(err.contains("plugin.wasm"), "{err}");
+
+    // A host that tightens the module-shape caps refuses a component the defaults accept,
+    // at load and before compiling.
+    let tight = PluginManager::new(
+        MemoryBridge::new(),
+        HostPolicy {
+            module_limits: runewatt_plugin_host::ShapeLimits { max_functions: 10, ..Default::default() },
+            ..test_policy()
+        },
+    )
+    .unwrap();
+    match tight.load(&pkg, &[], json!({})).await {
+        Err(HostError::Compile(e)) => assert!(e.contains("refused before compiling") && e.contains("functions"), "{e}"),
+        other => panic!("expected a module-shape refusal, got {other:?}"),
+    }
+}
+
+const COMPAT: &str = "dev.runewatt.examples.compat_v0_1";
+const ASYNC: &str = "dev.runewatt.examples.async_hello";
+
+/// Wait until an entity's state parses to a number at least `min`; returns it.
+async fn wait_count(bridge: &MemoryBridge, entity: &str, min: u64) -> u64 {
+    let start = Instant::now();
+    loop {
+        let n = bridge.state(entity).and_then(|s| s.state.parse::<u64>().ok()).unwrap_or(0);
+        if n >= min {
+            return n;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{entity} stuck at {n}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// A plugin built against the previous contract (raw `runewatt:plugin@0.1.0` bindings) keeps
+/// working: entities, numeric timers, services, and its string errors.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn previous_contract_still_runs() {
+    let (bridge, mgr) = setup();
+    mgr.load(&package("compat-v0-1"), &[], json!({})).await.unwrap();
+    assert_eq!(mgr.status(COMPAT), Some(PluginStatus::Running));
+    wait_count(&bridge, "sensor.compat_ticks", 2).await;
+    let echo = bridge.call(call("compat_v0_1", "echo", json!({"x": 1}), &[], true)).await.unwrap();
+    assert_eq!(echo, Some(json!({"x": 1})));
+    let err = bridge.call(call("compat_v0_1", "fail", json!({}), &[], true)).await.unwrap_err();
+    assert!(matches!(err, BridgeError::Internal(ref m) if m.contains("on purpose")), "{err:?}");
+    assert_eq!(mgr.status(COMPAT), Some(PluginStatus::Running));
+    mgr.unload(COMPAT).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn experimental_async_needs_the_setting() {
+    let (_bridge, mgr) = setup();
+    match mgr.load(&package("async-hello"), &[], json!({})).await {
+        Err(HostError::ExperimentalOff(api)) => assert_eq!(api, "0.3.0-draft"),
+        other => panic!("expected ExperimentalOff, got {other:?}"),
+    }
+    assert_eq!(mgr.status(ASYNC), None);
+}
+
+/// The draft async contract: the plugin's own `run` loop drives a sensor (no timers), slow
+/// service calls overlap instead of queueing, and a config change is applied live.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn experimental_async_plugin_runs_tasks_concurrently() {
+    let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
+    let bridge = MemoryBridge::new();
+    let policy = HostPolicy { experimental_async: true, max_inflight_calls: 4, ..test_policy() };
+    let mgr = PluginManager::new(bridge.clone(), policy).unwrap();
+    mgr.load(&package("async-hello"), &[], json!({})).await.unwrap();
+    assert_eq!(mgr.status(ASYNC), Some(PluginStatus::Running));
+    assert_eq!(bridge.owner("sensor.async_ticks").as_deref(), Some(ASYNC));
+
+    // `run` is a sleep loop.
+    let before = wait_count(&bridge, "sensor.async_ticks", 2).await;
+
+    // Two 500 ms calls finish in well under 1 s, and the plugin saw both in flight.
+    let slow = || bridge.call(call("async_hello", "slow", json!({"ms": 500}), &[], true));
+    let t0 = Instant::now();
+    let (a, b) = tokio::join!(slow(), slow());
+    let elapsed = t0.elapsed();
+    let (a, b) = (a.unwrap().unwrap(), b.unwrap().unwrap());
+    assert!(elapsed < Duration::from_millis(900), "calls were serialized: {elapsed:?}");
+    assert_eq!(a["concurrent"].as_u64().max(b["concurrent"].as_u64()), Some(2), "{a} {b}");
+    // ... and the main loop kept ticking meanwhile.
+    let during = wait_count(&bridge, "sensor.async_ticks", before + 3).await;
+
+    let echo = bridge.call(call("async_hello", "echo", json!({"hi": true}), &[], true)).await.unwrap();
+    assert_eq!(echo, Some(json!({"hi": true})));
+
+    // on-config-changed returns ok: no restart, so the tick count carries on.
+    mgr.set_config(ASYNC, None, json!({})).await.unwrap();
+    assert_eq!(mgr.status(ASYNC), Some(PluginStatus::Running));
+    assert!(wait_count(&bridge, "sensor.async_ticks", during).await >= during);
+
+    mgr.unload(ASYNC).await.unwrap();
+    assert_eq!(bridge.state("sensor.async_ticks").unwrap().state, "unavailable");
+}
+
+/// A notify service that answers every call (stands in for another integration).
+struct Notify;
+
+#[async_trait::async_trait]
+impl runewatt_plugin_host::bridge::PluginHandler for Notify {
+    async fn handle_service_call(
+        &self,
+        call: ServiceCall,
+    ) -> runewatt_plugin_host::bridge::BridgeResult<Option<Value>> {
+        Ok(Some(json!({ "delivered": call.data["message"] })))
+    }
+}
+
+/// Overlapping calls into an async plugin: what each one does after an await is still
+/// attributed to it (call-scope), so "caused by" links and loop protection work.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn experimental_async_calls_keep_their_context() {
+    use runewatt_plugin_host::bridge::{Context, HostBridge, ResponseMode, ServiceDescription};
+    let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
+    let bridge = MemoryBridge::new();
+    bridge.plugin_started("notify_stub", Arc::new(Notify)).await.unwrap();
+    let desc = ServiceDescription {
+        domain: "notify".into(),
+        service: "phone".into(),
+        name: None,
+        description: None,
+        fields_schema: None,
+        response: ResponseMode::Optional,
+    };
+    bridge.register_service("notify_stub", desc).await.unwrap();
+    let policy = HostPolicy { experimental_async: true, max_inflight_calls: 4, ..test_policy() };
+    let mgr = PluginManager::new(bridge.clone(), policy).unwrap();
+    mgr.load(&package("async-hello"), &["services:call:notify".into()], json!({})).await.unwrap();
+
+    // The slower call starts first and finishes last, so each outgoing call is made while
+    // the other call is the one the guest last ran.
+    let relay = |id: &str, ms: u64| {
+        let mut c = call("async_hello", "relay", json!({"ms": ms, "service": "phone", "message": id}), &[], true);
+        c.context = Some(Context { id: id.into(), parent_id: None, user_id: Some("user-1".into()) });
+        bridge.call(c)
+    };
+    let (a, b) = tokio::join!(relay("call-a", 400), async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        relay("call-b", 100).await
+    });
+    assert_eq!(a.unwrap().unwrap()["reply"]["delivered"], "call-a");
+    assert_eq!(b.unwrap().unwrap()["reply"]["delivered"], "call-b");
+
+    let out = bridge.outgoing_calls();
+    assert_eq!(out.len(), 2, "{out:?}");
+    for (plugin, service, parent) in &out {
+        assert_eq!((plugin.as_str(), service.as_str()), (ASYNC, "notify.phone"));
+        assert!(parent.is_some(), "an outgoing call lost its cause: {out:?}");
+    }
+    // call-b's relay is first: it finished sooner.
+    assert_eq!(out[0].2.as_ref().unwrap().id, "call-b");
+    assert_eq!(out[1].2.as_ref().unwrap().id, "call-a");
+
+    // Sync host calls after the await (the event) are linked too.
+    let fired: Vec<_> = bridge.fired_events().into_iter().filter(|e| e.event_type == "async_hello_relayed").collect();
+    assert_eq!(fired.len(), 2);
+    for e in &fired {
+        assert_eq!(e.context.parent_id.as_deref(), e.data["message"].as_str(), "{e:?}");
+    }
+
+    // Host calls from `run` (no call in scope) are the plugin's own.
+    assert!(bridge.state("sensor.async_ticks").is_some());
+
+    // A later call gets its own scope, not a stale one.
+    let c = relay("call-c", 0).await.unwrap().unwrap();
+    assert_eq!(c["reply"]["delivered"], "call-c");
+    assert_eq!(bridge.outgoing_calls()[2].2.as_ref().unwrap().id, "call-c");
+    mgr.unload(ASYNC).await.unwrap();
+}
+
+/// A device on the fake LAN that answers each line with `PONG <line>`.
+struct Pong;
+
+impl runewatt_lan::fake::FakeTcpSession for Pong {
+    fn on_data(&mut self, data: &[u8]) -> Option<Vec<u8>> {
+        Some([b"PONG ".as_slice(), data].concat())
+    }
+}
+
+/// Async LAN (`runewatt:lan@0.2.0-draft`): a server task waiting on a quiet client holds
+/// neither the instance nor the plugin's LAN session, so other LAN calls go through.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn experimental_async_lan_waits_without_blocking() {
+    use runewatt_plugin_host::runewatt_lan::fake::FakeNet;
+    const LAN: &str = "dev.runewatt.examples.async_lan";
+    let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
+    let bridge = MemoryBridge::new();
+    let net = FakeNet::new().tcp("192.168.1.20", 4998, || Box::new(Pong)).socket_like_inbound();
+    let inbound = net.inbound();
+    let net = std::sync::Mutex::new(Some(net));
+    let policy = HostPolicy {
+        experimental_async: true,
+        max_inflight_calls: 4,
+        lan_self_ips: Some(vec![]),
+        lan_gateways: Some(vec![]),
+        ..test_policy()
+    };
+    let mgr = PluginManager::new(bridge.clone(), policy).unwrap().with_lan_network(Arc::new(move |_| {
+        Box::new(net.lock().unwrap().take().expect("one LAN session")) as Box<dyn runewatt_lan::Network>
+    }));
+    let caps = ["lan:listen:control".to_string(), "lan:tcp:{config.host}:4998".to_string()];
+    mgr.load(&package("async-lan"), &caps, json!({"host": "192.168.1.20"})).await.unwrap();
+
+    // `run` opens the listener; connect a LAN client to it.
+    let start = Instant::now();
+    let client = loop {
+        let port = bridge.call(call("async_lan", "port", json!({}), &[], true)).await.unwrap().unwrap();
+        if let Some(c) = port.as_u64().filter(|p| *p > 0).and_then(|p| inbound.connect(p as u16, "192.168.1.50").ok()) {
+            break c;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "listener never opened");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let read_reply = |want: &'static str| {
+        let client = &client;
+        async move {
+            let start = Instant::now();
+            let mut got = Vec::new();
+            while !String::from_utf8_lossy(&got).contains(want) {
+                assert!(
+                    start.elapsed() < Duration::from_secs(5),
+                    "no {want:?}, got {:?}",
+                    String::from_utf8_lossy(&got)
+                );
+                got.extend(client.read());
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+    };
+    client.write(
+        b"hello
+",
+    );
+    read_reply(
+        "ok hello
+",
+    )
+    .await;
+
+    // The server task is now waiting (up to 5 s) for the client's next line. An outbound
+    // LAN call from a service call doesn't wait behind it.
+    let t0 = Instant::now();
+    let r = bridge.call(call("async_lan", "ask", json!({"line": "PING"}), &[], true)).await.unwrap().unwrap();
+    assert_eq!(r["reply"], "PONG PING");
+    assert!(t0.elapsed() < Duration::from_secs(1), "ask waited behind the server's read: {:?}", t0.elapsed());
+
+    // A line split across writes is reassembled by read-until.
+    client.write(b"split ");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    client.write(
+        b"line
+",
+    );
+    read_reply(
+        "ok split line
+",
+    )
+    .await;
+    assert_eq!(wait_count(&bridge, "sensor.async_lan_lines", 2).await, 2);
+
+    mgr.unload(LAN).await.unwrap();
+}
+
+/// Cranelift vs Pulley: load time, a cheap call, a real service call and a CPU-bound call.
+/// Run in release for meaningful numbers (the interpreter's speed depends on optimization):
+/// `cargo test --release -p runewatt-plugin-host --test sandbox engine_benchmark -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore]
+async fn engine_benchmark() {
+    use runewatt_plugin_host::EngineKind;
+    fn median(mut v: Vec<Duration>) -> Duration {
+        v.sort();
+        v[v.len() / 2]
+    }
+    for kind in [EngineKind::Cranelift, EngineKind::Pulley] {
+        let bridge = MemoryBridge::new();
+        // Lift the per-plugin state-write rate limit: this measures the engine, not the limiter.
+        let policy = HostPolicy { engine: kind, state_writes_per_sec: 1e6, state_write_burst: 1e6, ..test_policy() };
+        let fuel = policy.fuel_per_call;
+        let mgr = PluginManager::new(bridge.clone(), policy).unwrap();
+
+        let t = Instant::now();
+        mgr.load(&package("virtual-thermostat"), &[], json!({"name": "Den", "tick_ms": 60000})).await.unwrap();
+        let load_thermostat = t.elapsed();
+        mgr.load(&package("malicious-test"), &[], json!({})).await.unwrap();
+
+        let mut ping = Vec::new();
+        for _ in 0..300 {
+            let t = Instant::now();
+            bridge.call(call("malicious_test", "ping", json!({}), &[], true)).await.unwrap().unwrap();
+            ping.push(t.elapsed());
+        }
+        let mut setpoint = Vec::new();
+        for i in 0..300 {
+            let t = Instant::now();
+            let temp = 18 + (i % 8);
+            bridge
+                .call(call(
+                    "climate",
+                    "set_temperature",
+                    json!({"temperature": temp}),
+                    &["climate.den_thermostat"],
+                    false,
+                ))
+                .await
+                .unwrap();
+            setpoint.push(t.elapsed());
+        }
+        // CPU-bound: `spin` loops until the per-call fuel budget is exhausted.
+        let mut spin = Vec::new();
+        for _ in 0..3 {
+            let t = Instant::now();
+            let _ = bridge.call(call("malicious_test", "spin", json!({}), &[], true)).await;
+            spin.push(t.elapsed());
+            wait_running(&mgr, EVIL).await;
+        }
+        let spin = median(spin);
+        println!(
+            "BENCH {kind:?}: load_thermostat={load_thermostat:?} ping_median={:?} set_temperature_median={:?} spin_{fuel}_fuel={spin:?} ({:.0} M fuel/s)",
+            median(ping),
+            median(setpoint),
+            fuel as f64 / spin.as_secs_f64() / 1e6,
+        );
+    }
+}

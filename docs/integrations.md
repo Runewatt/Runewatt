@@ -1,0 +1,374 @@
+# Integrations roadmap
+
+Every device on the list, with how it talks, what Runewatt contract it needs,
+and where the prototype stands. Status as of 2026-11-25.
+
+| # | Device | Plugin crate | Status | Transport | Contract |
+|---|---|---|---|---|---|
+| 1 | JVC projector | `jvc-projector` | **functional** (8 tests) | LAN TCP 20554 | needs `runewatt:lan` |
+| 2 | Jandy iAqualink pool | `iaqualink` | **functional** (8 tests) | cloud HTTPS | **v0.1 as-is** |
+| 3 | Sonos | `sonos` | **functional** (5 tests) | LAN HTTP :1400 (UPnP/SOAP) + SSDP | needs `runewatt:lan` |
+| 4 | Alexa / Echo | `alexa` | scaffold | cloud HTTPS (unofficial) | v0.1 as-is |
+| 5 | ecobee | `ecobee` | **functional** (6 tests) | cloud HTTPS (Auth0 login) | **v0.1 as-is** |
+| 6 | UniFi | `unifi` | scaffold | LAN HTTPS (self-signed) | needs `runewatt:lan` |
+| 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
+| 7b | Samsung appliances | `samsung-smartthings` | **functional** (4 tests) | cloud HTTPS (OAuth) | **v0.1 as-is** |
+| 8 | PowerView shades | `powerview` | **functional** (4 tests) | LAN HTTP | needs `runewatt:lan` |
+| 9 | Lutron Caséta | `lutron` | **functional** (6 tests) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
+| 10 | Philips Hue | `hue` | **functional** (6 tests) | LAN HTTPS (private CA) + mDNS | needs `runewatt:lan` |
+| 11 | Zigbee | `mqtt` (via Zigbee2MQTT) | **functional** (6 tests) | MQTT over LAN TCP | needs `runewatt:lan` |
+| 12 | MyQ garage | `esphome` (ratgdo) | **functional** (7 tests) | LAN TCP 6053 (ESPHome API, Noise) | needs `runewatt:lan` |
+| S1 | HomeKit accessories | `homekit` | **functional** (11 tests) | LAN TCP (HAP, encrypted) + mDNS | needs `runewatt:lan` (+ keystore signing) |
+| S2 | Matter / Thread | `matter` | **functional** (5 tests) | LAN WebSocket to the Matter Server | needs `runewatt:lan` |
+| S3 | MQTT discovery | `mqtt` | **functional** (6 tests) | LAN TCP 1883/8883 | needs `runewatt:lan` |
+| S4 | ESPHome + BLE (BTHome) | `esphome` | **functional** (7 tests) | LAN TCP 6053 + mDNS | needs `runewatt:lan` |
+| S5 | Z-Wave | `zwave-js` | **functional** (6 tests) | LAN WebSocket to Z-Wave JS | needs `runewatt:lan` |
+| S6 | Runewatt in Apple Home | `homekit-bridge` | **functional** (6 tests, end to end with `homekit`) | inbound LAN TCP + mDNS announcement | needs `runewatt:lan` listener + advertise |
+
+Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
+map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
+
+Plus `hello` (minimal SDK example), `sandbox-probe` (an adversarial fixture
+that attacks the LAN rules; 10 tests in `lan_safety.rs`) and `contract` tests
+that hold every plugin to the manifest/import rules.
+
+The headline finding: **most of these need LAN access that the frozen v0.1
+contract can't express** (v0.1's only network path is HTTPS to allowlisted internet
+hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-access-runewattlan).
+
+---
+
+## 1. JVC projector (`jvc-projector`): functional
+
+- **Protocol:** JVC D-ILA external control, TCP 20554. Device sends `PJ_OK`; client sends
+  `PJREQ` (or `PJREQ_<auth>`); device answers `PJACK`/`PJNAK`. Frames: `!` op / `?` ref,
+  unit `0x89 0x01`, 2–4 char command, `\n`. Refs answer with an ack line then `@…<value>\n`.
+- **Auth:** 2024+ models (NZ series and later firmware) require a network password. The plugin
+  tries the password NUL-padded to 16 bytes, and on `PJNAK` retries with
+  `hex(sha256(password + "JVCKWPJ"))`, then remembers which worked (same as pyjvcprojector).
+- **Entities:** `remote` (power, `send_command` with menu/arrows/ok/back…), power-status
+  `sensor` (standby/on/warming/cooling/error), `select` for input and picture mode,
+  light-source hours, signal `binary_sensor`. Service `jvc_projector.send_raw` (`{"op": "PMPM01"}`
+  or `{"ref": "IFLT"}`) returns the response.
+- **Behaviour:** connects per poll (projectors accept one client), refuses input/picture changes
+  unless powered on, goes `unavailable` after 3 failed polls.
+- **Next:** model-specific picture-mode tables (CS20191 vs CS20241), lens memory, laser power,
+  HDR status; a test against your actual model's responses.
+
+## 2. Jandy iAqualink (`iaqualink`): functional
+
+- **Protocol:** Zodiac login `POST prod.zodiac-io.com/users/v1/login` → session id + Cognito
+  IdToken + refresh token; system list `GET r-api.iaqualink.net/v2/devices.json` signed with
+  HMAC-SHA1(`user_id,timestamp`); state/control via `p-api.iaqualink.net/v2/mobile/session.json`
+  (`get_home`, `get_devices`, `set_pool_pump`, `set_aux_N`, `set_temps`…). 401 → refresh → re-login.
+- **Gotcha handled:** every on/off command is a **toggle**, so the plugin only sends one when the
+  current state differs (a naive "turn on" would turn an already-running pump off).
+- **Entities:** pool/spa/air temperature sensors, pool/spa pump switches, pool/spa heater
+  `climate` (heat/off + set point; heater state 3 = enabled-idle), freeze protection, chemistry
+  sensors if reported, every aux circuit as `switch` or `light`.
+- **Next:** eXO/i2d systems (different API), variable-speed pump speeds, IntelliBrite/ICL light
+  colors, chlorinator boost. Validate against your system's `get_devices` output.
+
+## 3. Sonos (`sonos`): functional
+
+- **Protocol:** UPnP SOAP to `http://<ip>:1400` (AVTransport + RenderingControl),
+  `device_description.xml` for room/model/UDN, SSDP `ZonePlayer:1` discovery.
+- **Entities:** `media_player` per player with play/pause/stop/next/previous, volume set/step,
+  mute, now-playing (title/artist/album/art/duration/position; double-escaped DIDL decoded).
+- **Gaps:** grouping (ZoneGroupTopology: only coordinators accept transport commands, members
+  answer UPnP 800, which the plugin surfaces), queue/favorites/TTS. Real-time updates need UPnP
+  GENA event subscriptions = inbound HTTP NOTIFY callbacks, which **no contract offers**; the
+  prototype polls every 10 s. Sonos also has a cloud Control API (OAuth) that would fit v0.1.
+
+## 4. Alexa (`alexa`): scaffold
+
+- **Two different asks:** (a) control Echo devices (announce/TTS, media, DND), or (b) let Alexa
+  control Runewatt (voice). (a) has no official API: mirror HA's core `alexa_devices`
+  integration (aioamazondevices: Amazon sign-in + OTP, device registration, then
+  alexa.amazon.com APIs). It fits v0.1 the same way ecobee does (plugin-managed redirects and
+  cookies), but it's unofficial, region-specific and rate-limited. (b) Smart Home Skill needs
+  **inbound** HTTPS from AWS, which is a host-level cloud relay, not a plugin capability.
+- **Question for you:** which of (a)/(b) matters more?
+
+## 5. ecobee (`ecobee`): functional
+
+- **Context:** ecobee closed new developer API keys in 2024. Home Assistant 2026.3 switched to
+  signing in with your ecobee.com username/password (via pyecobee), and this plugin does the same.
+- **Protocol:** Auth0 universal login on `auth.ecobee.com` with ecobee's web client id: PKCE
+  (S256), identifier-first then password, optional TOTP/SMS MFA, authorization code read from the
+  `Location` of the off-domain callback; tokens via `/oauth/token`; data via
+  `api.ecobee.com/1/thermostat` (tenths of °F; `setHold` needs both set points ≥ `heatCoolMinDelta`
+  apart; status code 14 = expired token → refresh).
+- **Contract finding:** this runs on **frozen v0.1**. The host never follows redirects, so the
+  plugin walks Auth0's 302 chain itself with its own cookie jar, and PKCE randomness comes from
+  `wasi:random`.
+- **Entities:** `climate` (heat_cool/heat/cool/off, range or single set point, fan auto/on,
+  hvac_action from equipmentStatus), humidity, remote-sensor temperature + occupancy.
+  Services `ecobee_cloud.submit_mfa_code`, `ecobee_cloud.resume_program`.
+- **Risk:** scraping-adjacent; breaks if ecobee changes its login pages.
+- **Alternatives:**
+  - *HomeKit (best local option, now built: `homekit`).* ecobee thermostats speak HomeKit
+    natively, so the HomeKit controller gives fully local, push-based control including remote
+    sensors (S1 below; its tests use an ecobee-shaped accessory). Remove the thermostat from Apple
+    Home first (or reset its HomeKit pairing) so Runewatt can pair with the code on the thermostat.
+  - *Matter (`matter`).* Reports conflict on which models support it; check your thermostat's
+    settings first.
+  - *SmartThings (`samsung-smartthings`).* ecobee is a SmartThings partner, so it can come
+    through the SmartThings plugin (cloud, but an official route).
+
+## 6. UniFi (`unifi`): scaffold, closest to functional
+
+- **Protocol:** official Network Integration API: `https://<console>/proxy/network/integration/v1/
+  sites`, `/sites/{id}/devices`, `/sites/{id}/clients` with `X-API-KEY`. Protect shares the key at
+  `/proxy/protect/integration/v1`.
+- **Plan:** `device_tracker` presence for chosen client MACs, AP/switch status sensors, later WLAN
+  toggle / PoE cycle. Self-signed cert → trust-on-first-use like Hue. Live events need the legacy
+  websocket (needs a websocket client over `runewatt:lan` tcp or a WASI 0.3 stream).
+
+## 7a. Samsung TV (`samsung-tv`): functional
+
+- **Protocol:** `GET http://<tv>:8001/api/v2/` for PowerState/model/MAC (no answer = deep
+  standby); remote control over `wss://<tv>:8002/api/v2/channels/samsung.remote.control` with a
+  token the TV issues after you accept a prompt (`samsung_tv.pair`); key clicks
+  (`ms.remote.control`), installed apps and app launch (`ed.installedApp.get`, `ed.apps.launch`).
+- **Power on:** Wake-on-LAN through the new `wake` interface: the host sends the magic packet,
+  only to the MAC you typed (`lan:wol:{config.mac}`). Without a MAC configured, turn_on explains
+  what to add (and shows the MAC the TV reports).
+- **Entities:** `media_player` (on/off, volume step, mute, play/pause/stop, ff/rewind, source =
+  TV/HDMI1-4 + installed apps). Services `samsung_tv.send_key`, `samsung_tv.launch_app`.
+- **Security:** the TV's self-signed certificate is pinned on first use; an impostor fails.
+  WebSocket framing runs in the guest (`runewatt_sdk::ws`, reusable for UniFi).
+- **Gap:** real volume level/mute state and current input aren't exposed locally; SmartThings has them.
+
+## 7b. Samsung appliances (`samsung-smartthings`): functional
+
+- **Protocol:** SmartThings cloud REST: `/v1/devices`, `/devices/{id}/status`,
+  `POST /devices/{id}/commands`. Personal access tokens made after Dec 2024 expire in 24 h,
+  so it uses an OAuth app (create one with the SmartThings CLI): `smartthings.authorize`
+  returns the approval URL, `smartthings.finish {code}` completes it. Refresh tokens rotate
+  and are persisted, as with ecobee. Fits v0.1 unchanged.
+- **Entities:** classified by capability: TV (power, input source, volume), climate, lock,
+  appliance (washer/dryer/dishwasher job state and completion time), light, switch,
+  binary and numeric sensors, plus battery, power, energy and humidity extras.
+- **Next:** SmartThings subscriptions (webhook or SSE) instead of polling, which needs a host
+  callback endpoint.
+
+## 8. PowerView (`powerview`): functional
+
+- **Protocol:** Gen 2 hub `/api/shades` (positions 0–65535, base64 names); Gen 3 gateway
+  `/home/shades`, `PUT /home/shades/positions?ids=` (`primary` 0–1), `PUT /home/shades/stop?ids=`.
+  Auto-detects via `/gateway/info` vs `/api/fwversion`. Plain HTTP on port 80.
+- **Entities:** `cover` per shade (open/close/position/stop, battery). Optimistic position on
+  move, confirmed by polling.
+- **Next:** scenes, tilt/secondary rail (top-down/bottom-up, vanes), multi-gateway Gen 3
+  (only the primary answers `/home/*`). Gen 3 also speaks Matter now.
+
+## 9. Lutron Caséta (`lutron`): functional
+
+- **Pairing (`lutron.pair`, once):** the plugin imports Lutron's published pairing credential
+  into the host keystore, has the host **generate an RSA-2048 key** and a CSR, opens TLS to
+  :8083 and waits (up to 3 minutes) for the bridge-button press, then sends the CSR. The bridge's
+  signed certificate goes into the keystore and its CA into storage. The private key never
+  enters the plugin.
+- **Control:** TLS to :8081 with that certificate, verifying the bridge against its CA (no
+  hostname check: bridge certs don't name the IP). LEAP requests for `/device`, `/button`, zone
+  status; subscriptions to Pico buttons and occupancy; `CreateRequest` commands (`GoToLevel`,
+  `GoToDimmedLevel` with fade, `GoToFanSpeed`, `Stop`).
+- **Entities:** dimmers → `light` (brightness, transition), switches → `switch`, fan controllers →
+  `fan` (25% steps), Serena/Triathlon shades → `cover`, occupancy groups → `binary_sensor`. Pico
+  presses/releases fire `lutron_button_event` (device, area, button number, action).
+- **Live updates:** the bridge pushes zone changes on the open connection; the plugin drains it
+  every second and pings every minute. If the connection drops, entities go unavailable and it
+  reconnects after 30 s.
+- **Setup:** run `scripts/fetch-lutron-lap.sh` once (it pulls the pairing credential from
+  pylutron-caseta into a git-ignored folder), rebuild, then call `lutron.pair` and press the button.
+- **Next:** scenes (`/virtualbutton`), Pico LED states, RA3/HomeWorks QSX (same LEAP, area/control
+  station model).
+
+## 10. Philips Hue (`hue`): functional
+
+- **Protocol:** CLIP v2 `https://<bridge>/clip/v2/resource/light` with `hue-application-key`;
+  link-button pairing `POST /api` with `generateclientkey` via `hue_bridge.pair`; mDNS `_hue._tcp`.
+- **TLS:** bridge certs come from Signify's private CA with CN = bridge id, so public-roots can't
+  work; the plugin uses trust-on-first-use. Upgrade: `ca-pem` (Signify root) + `server-name`.
+- **Entities:** `light` with HA attributes (brightness 0–255, color_mode, color_temp_kelvin with
+  min/max, xy_color; RGB → xy conversion), transitions.
+- **Next:** grouped lights/rooms/zones, scenes, motion/button sensors via `/eventstream/clip/v2`
+  (SSE needs a streaming read; it polls every 5 s for now).
+
+## 11. Zigbee (`mqtt` via Zigbee2MQTT): functional
+
+- **Approach:** run Zigbee2MQTT next to Runewatt (USB stick, or a network coordinator such as an
+  SMLIGHT SLZB-06 on port 6638) with `homeassistant: true`. Z2M announces every device with
+  MQTT discovery and the generic `mqtt` plugin turns those announcements into entities. A native
+  Zigbee stack in wasm is possible later (network coordinators are reachable over `lan:tcp`) but
+  would duplicate a very mature project.
+- **The `mqtt` plugin:** MQTT 3.1.1 (user/password, optional TLS with a CA or TOFU pin),
+  discovery for sensor, binary_sensor, switch, light (default and JSON schema), cover, lock, fan,
+  climate and button; availability topics (all of a Z2M network goes unavailable when the bridge
+  is offline); a small template subset (`{{ value_json.x | round(1) }}`); removal via empty
+  retained configs; reconnect with resubscription. The same plugin covers Z-Wave JS UI, ESPHome,
+  Shelly, Tasmota, ratgdo, OpenMQTTGateway and rtl_433.
+- **Next:** `json_attributes_topic`, color (xy/hs) lights, `select`/`number`/`event` components,
+  device triggers (Z2M `action`), and a host `runewatt:mqtt` once several plugins share a broker.
+
+## S1. HomeKit (`homekit`): functional
+
+- **Protocol:** HAP over IP. mDNS `_hap._tcp` (TXT `id`, `md`, `ci`, `sf`, `c#`). Pair-setup:
+  SRP-6a (RFC 5054 3072-bit group, SHA-512, user `Pair-Setup`, the setup code as password),
+  then an encrypted exchange of Ed25519 long-term keys with HKDF-SHA512-derived keys.
+  Pair-verify: X25519 with signatures from both sides, then every byte is ChaCha20-Poly1305
+  framed (2-byte length as AAD, 1024-byte frames, counter nonces). HTTP inside:
+  `GET /accessories`, `GET/PUT /characteristics`, `EVENT/1.0` pushes, `POST /pairings` to unpair.
+- **Security:** the controller's Ed25519 key is generated in the host keystore and never enters
+  the plugin, which asks the host to sign (`keystore.sign`). Accessories are pinned by their
+  long-term public key; an impostor with the same id fails pair-verify (tested). The TCP grant
+  is `lan:tcp:{discovered}:{discovered}`: only the port an accessory advertised, on its own address.
+- **Entities:** thermostat (ecobee-style, with remote sensors as bridged accessories), temperature,
+  humidity, occupancy, motion, contact, light (brightness, colour temperature), switch, outlet,
+  lock, window covering (with hold position), fan.
+- **Verification:** the fake accessory in `crates/runewatt-plugin-harness/src/fakes/homekit.rs` is an independent
+  server-side implementation; the SRP constants were also checked against aiohomekit's.
+- **Next:** colour (hue/saturation) lights, security systems, garage doors, buttons
+  (programmable switch events), HAP-BLE (needs a BLE capability), and the reverse direction:
+  a HomeKit *bridge* exposing Runewatt to Apple Home (needs an inbound listener + mDNS advertise).
+
+## S2. Matter (`matter`): functional
+
+- **Protocol:** WebSocket client for the Open Home Foundation Matter Server (port 5580). The
+  server (matter.js since mid-2026; the archived python-matter-server has the same API) holds the
+  fabric and does commissioning over BLE/Wi-Fi/Thread; the plugin follows node attributes
+  (`"endpoint/cluster/attribute"`), reacts to `attribute_updated` and node events, and sends
+  `device_command` / `write_attribute`.
+- **Entities:** by cluster: OnOff/Level/ColorControl lights, plugs and switches; DoorLock (timed
+  invokes); WindowCovering (Matter's 0 = open is flipped to Runewatt's 100 = open); Thermostat;
+  temperature, humidity, illuminance, occupancy, contact/leak and battery sensors. Bridged
+  devices (endpoint-level BridgedDeviceBasicInformation) become their own devices.
+- **Services:** `matter_server.commission {code}` (manual code with dashes or `MT:` QR payload;
+  asynchronous, result as a `matter_server_commissioning` event), `matter_server.remove`, `matter_server.set_wifi`,
+  `matter_server.set_thread`. Switch presses arrive as `matter_server_event`.
+- **Next:** colour (hue/sat, xy), fans, energy metering, robot vacuums, Matter 1.4 device types,
+  open commissioning windows (share a device back to Apple/Google Home).
+
+## 12. MyQ (`esphome` with ratgdo): functional
+
+- **Reality check:** Chamberlain has actively blocked third-party MyQ API access since Nov 2023
+  (bot detection), and Home Assistant removed MyQ in 2023.12. A cloud MyQ plugin would be broken by
+  design. The local path is **ratgdo**: a ~$30 board on the opener's Security+ terminals running
+  ESPHome (or MQTT) firmware.
+- **Plugin:** the generic `esphome` plugin (section S4). ratgdo's ESPHome firmware exposes the door
+  as a `garage` cover with position, the opener light, a lock for the wireless remotes, obstruction,
+  motion and wall-button sensors, an openings counter, sync/toggle buttons and the open/close
+  duration numbers; the tests use a ratgdo-shaped fake with API encryption on.
+- **Alternative:** ratgdo's MQTT firmware works through `mqtt`.
+
+## S4. ESPHome (`esphome`): functional
+
+- **Protocol:** native API on TCP 6053. Plaintext frames (`0x00`, varint length, varint type,
+  protobuf) or Noise_NNpsk0_25519_ChaChaPoly_SHA256 (prologue `NoiseAPIInit\0\0`, PSK = the
+  base64 API key): an empty hello frame, `0x00 + e/psk` handshake message, the server hello (name,
+  MAC), then encrypted `type | length | protobuf` frames. Message ids and fields were taken from
+  ESPHome's `api.proto`; framing from aioesphomeapi. The test device runs the responder side with
+  the `snow` crate, so the hand-written client is checked against an independent implementation.
+- **Session:** Hello + Authentication (always sent, empty without a legacy password), DeviceInfo,
+  ListEntities, SubscribeStates; answers the device's pings and time requests, pings every 20 s,
+  drops the link after 90 s of silence and reconnects, reusing entities.
+- **Entities:** binary_sensor, sensor (rounded to the device's accuracy), text_sensor, switch,
+  light (brightness, colour temperature, RGB, effects, transitions), cover, fan, lock, button,
+  number, climate. Keys are stable, so unique ids are `mac-domain-key`.
+- **Discovery and keys:** mDNS `_esphomelib._tcp`; the TXT `api_encryption` flag tells it a key is
+  needed, and keys are looked up by device name or address (or one default key). Clear errors for
+  a wrong key, a missing key and a key on a plaintext device.
+- **Bluetooth:** devices that advertise passive-scan proxy support get
+  `SubscribeBluetoothLEAdvertisements(raw)`; BTHome v2 service data (UUID 0xFCD2) becomes sensors
+  and binary sensors per BLE address, buttons fire `esphome_native_ble_button`, repeats of a packet id
+  (several proxies hear the same advert) are dropped, and silent sensors go unavailable after 15 min.
+  The object table was checked against an independent BTHome decoder.
+- **Next:** encrypted BTHome, other BLE formats, `select`/`event`/`valve`/`media_player` entities,
+  user-defined actions, voice assistant streams.
+
+## S5. Z-Wave (`zwave-js`): functional
+
+- **Protocol:** WebSocket client for Z-Wave JS Server (Z-Wave JS UI's "WS Server", default port
+  3000): version banner, `initialize` with a schema (falls back to `set_api_schema`),
+  `start_listening` for the full node dump, then `value updated` / `value added` /
+  `value notification` / `dead` / `alive` / `ready` and controller events. Writes are
+  `node.set_value`; devices report the resulting `currentValue`.
+- **Entities by command class:** Binary Switch → switch; Multilevel Switch → light (or a shade for
+  motor-control devices); Door Lock → lock; Barrier Operator → garage-door cover; Thermostat Mode +
+  Setpoint + Operating State (+ the endpoint's temperature) → climate; Multilevel Sensor, Meter
+  and Battery → sensors; Binary Sensor and Notification (motion, door, leak, smoke) → binary
+  sensors; other notification values as text sensors. Central Scene presses fire
+  `zwave_js_server_central_scene`.
+- **Inclusion:** `zwave_js_server.include {pin}` starts S2 inclusion; the plugin grants the requested
+  security classes and answers the DSK prompt with the PIN, or fires
+  `zwave_js_server_inclusion {stage: pin_needed, dsk}` and waits for `zwave_js_server.provide_pin`.
+  `zwave_js_server.exclude`, `zwave_js_server.stop`.
+- **Next:** configuration parameters, colour switches, multilevel covers with tilt, sirens, firmware
+  updates, SmartStart QR provisioning.
+
+## S6. HomeKit bridge (`homekit-bridge`): functional
+
+- **What it does:** Runewatt appears in the Home app as a bridge with one accessory per entity you
+  list in its config, so Siri, Home-app scenes, Apple Watch and HomePod/Apple TV automations can
+  control anything Runewatt controls (a Z-Wave lock, a Caséta dimmer, a ratgdo garage door).
+  Equivalent to Home Assistant's HomeKit Bridge integration.
+- **Protocol:** the accessory side of HAP over IP: pair-setup as SRP-6a *server* with the setup
+  code, Ed25519 long-term keys (the bridge key lives in the host keystore), pair-verify, encrypted
+  sessions, `GET /accessories`, `GET/PUT /characteristics` with `ev` subscriptions, `EVENT/1.0`
+  notifications, `POST /pairings` so the first iPhone can share access with the household.
+- **Contract:** the first plugin that accepts connections: `lan:listen:hap` (host-owned socket,
+  LAN clients only, stable port) and `lan:advertise:mdns:_hap._tcp.local.` (host-made announcement
+  with the host's address), plus `entities:read`, `events:subscribe:state_changed` and
+  `services:call` for the domains it can control. Requests are answered on `runewatt.lan_ready`
+  events rather than by polling.
+- **Accessories:** light (on, brightness), switch, outlet, lock, window covering, garage door,
+  temperature/humidity, motion/occupancy/contact, thermostat (°F entities converted both ways),
+  fan. Accessory ids are stable per entity (Apple Home keeps rooms and scenes), and `c#` bumps when
+  the set changes so iOS refetches.
+- **Safety:** one pair-setup at a time, back-off after 10 wrong codes and lock-out after 100,
+  forbidden trivial setup codes never generated, only admin controllers can manage pairings, and
+  removing the last admin makes it pairable again.
+- **Verification:** driven end to end by the `homekit` controller plugin (which was itself
+  checked against an independent fake accessory): pairing, all accessory types, Apple-side writes
+  becoming Runewatt service calls, Runewatt changes arriving as events, wrong codes, a second admin,
+  restarts and unpairing. **Not yet tried with a real iPhone**; the harness's live mode can do that
+  (`run homekit-bridge`, real listener + mDNS responder).
+- **Next:** colour lights, security systems, TVs (HomeKit TV accessory with inputs), cameras
+  (HomeKit Secure Video needs its own SRTP pipeline), per-accessory names/rooms from Runewatt areas, an accessory-mode option
+  for single devices.
+
+## S7. RTSP camera (`rtsp-camera`): functional
+
+- **What it does:** any camera with an RTSP stream (most IP cameras: Reolink, Amcrest, Hikvision,
+  Dahua, TP-Link Tapo, UniFi Protect's RTSP output, an NVR's restream) becomes a `camera` entity that
+  plays live in the web app. Equivalent to Home Assistant's Generic Camera, with the video relayed
+  by Runewatt (docs/cameras.md).
+- **Config:** `host` (required), `name`, `rtsp_port` (554), `path` (`/stream1`), `username`,
+  `password` (stored write-only), `snapshot_path` with `http_port` (80) for stills, and
+  `check_seconds` (60, at least 15).
+- **Contract:** `lan:tcp:{config.host}:{config.rtsp_port}` and `lan:http:{config.host}`, plus the
+  `camera` entity domain. The plugin itself only sends RTSP `OPTIONS` every `check_seconds` (the
+  entity shows `unavailable` after two misses, and `brand` comes from the camera's `Server`
+  header). It answers `camera.stream_source` with the addresses and login; the core connects,
+  after checking them against those same grants. The password never reaches a browser.
+- **Verification:** harness tests (the answer, other ports, no login, offline), and end to end in
+  `crates/runewatt-server/tests/plugins_e2e.rs`: the real wasm plugin's camera is refused on loopback
+  (not granted) and streams H.264 from a LAN address. Played in Chromium over WebRTC and over the
+  WebSocket stream against the test camera. **Not yet tried with a physical camera.**
+- **Next:** ONVIF discovery and PTZ, `rtsps://`, a sub-stream for dashboards and main stream when
+  opened, MJPEG cameras.
+
+---
+
+## Contract gaps found while building these
+
+| Gap | Who needs it | Proposal |
+|---|---|---|
+| LAN HTTP/HTTPS, raw TCP/TLS, discovery | JVC, Sonos, PowerView, Hue, UniFi, Lutron, Zigbee, ratgdo/ESPHome, Z-Wave | `runewatt:lan@0.1.0` (implemented in `crates/runewatt-lan`, shared by the server and the harness) |
+| Long-lived streams / push | Hue SSE, Lutron LEAP, UniFi ws, ESPHome, MQTT | drain-on-timer now; `stream<u8>` in a WASI 0.3 world |
+| Inbound callbacks | Sonos GENA, Alexa skill, webhooks | `callback.register` in the LAN agent design (lan-deployment.md) |
+| UDP broadcast / WoL | Samsung TV power-on, LIFX/WiZ-style devices | WoL: `wake` interface (done); general UDP: not designed yet |
+| Shared MQTT | Zigbee2MQTT, ratgdo-MQTT, Tasmota… | host `runewatt:mqtt` interface |
+| Key storage | Lutron client certs, tokens | `keystore` interface (done for keys/certs; tokens still in storage) |
+| Serial/USB | native Zigbee/Z-Wave | device capability grammar (spec open question) |

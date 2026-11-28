@@ -1,0 +1,189 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import SceneChip from '@/components/SceneChip.vue'
+import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+import { useNow } from '@/composables/useNow'
+import { cap, domainOf, entityName, formatNumber } from '@/utils/entity'
+
+const hass = useHass()
+const ui = useUi()
+const now = useNow(60_000)
+
+const scenes = computed(() => hass.entityList.filter((e) => domainOf(e.entity_id) === 'scene'))
+const lightsOn = computed(() => hass.entityList.filter((e) => domainOf(e.entity_id) === 'light' && e.state === 'on'))
+
+// ---------- The house in one sentence ----------
+const greeting = computed(() => {
+  const h = new Date(now.value).getHours()
+  if (h < 5) return 'Still up'
+  if (h < 12) return 'Good morning'
+  if (h < 18) return 'Good afternoon'
+  return 'Good evening'
+})
+
+interface Phrase {
+  text: string
+  target?: string // entity to open
+  action?: 'lights'
+}
+
+const unit = computed(() => hass.config?.unit_system.temperature ?? '°')
+const deg = (v: number) => `${formatNumber(v, '°')}${unit.value === '°F' ? '°' : '°'}`
+
+const summary = computed<Phrase[][]>(() => {
+  const ents = hass.entityList
+  const out: Phrase[][] = []
+
+  const lit = lightsOn.value
+  if (lit.length) {
+    const rooms = new Set(lit.map((l) => hass.areaName(l.entity_id)).filter(Boolean))
+    const where = rooms.size > 1 ? ` in ${rooms.size} rooms` : rooms.size === 1 ? ` in the ${[...rooms][0]!.toLowerCase()}` : ''
+    out.push([{ text: `${lit.length} ${lit.length === 1 ? 'light is' : 'lights are'} on`, action: 'lights' }, { text: `${where}.` }])
+  } else if (ents.some((e) => domainOf(e.entity_id) === 'light')) {
+    out.push([{ text: 'Every light is off.' }])
+  }
+
+  const climate = ents.find((e) => domainOf(e.entity_id) === 'climate' && typeof e.attributes.current_temperature === 'number')
+  const insideSensor = ents.find((e) => e.attributes.device_class === 'temperature' && domainOf(e.entity_id) === 'sensor' && hass.areaName(e.entity_id) && !/out/i.test(e.entity_id))
+  const inside = climate ? Number(climate.attributes.current_temperature) : insideSensor ? Number(insideSensor.state) : NaN
+  const weather = ents.find((e) => domainOf(e.entity_id) === 'weather')
+  const outdoorSensor = ents.find((e) => e.attributes.device_class === 'temperature' && /out/i.test(e.entity_id))
+  const outside = weather && typeof weather.attributes.temperature === 'number' ? weather.attributes.temperature : outdoorSensor ? Number(outdoorSensor.state) : NaN
+  if (Number.isFinite(inside)) {
+    const s: Phrase[] = [{ text: "It's " }, { text: `${deg(inside)} inside`, target: (climate ?? insideSensor)!.entity_id }]
+    if (Number.isFinite(outside)) {
+      s.push({ text: ' and ' }, { text: `${deg(outside as number)} out`, target: (weather ?? outdoorSensor)!.entity_id })
+    }
+    s.push({ text: '.' })
+    out.push(s)
+  }
+
+  const openings = ents.filter((e) => domainOf(e.entity_id) === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(String(e.attributes.device_class)) && e.state === 'on')
+  const unlocked = ents.filter((e) => domainOf(e.entity_id) === 'lock' && e.state === 'unlocked')
+  const locks = ents.filter((e) => domainOf(e.entity_id) === 'lock')
+  if (openings.length) {
+    const first = openings[0]!
+    const area = hass.areaName(first.entity_id)
+    const label = `${area ? `the ${area.toLowerCase()} ` : ''}${entityName(first, area).toLowerCase()}`
+    out.push([{ text: openings.length === 1 ? cap(label) : `${openings.length} doors and windows`, target: first.entity_id }, { text: openings.length === 1 ? ' is open.' : ' are open.' }])
+  }
+  if (unlocked.length) {
+    out.push([{ text: cap(entityName(unlocked[0]!).toLowerCase()), target: unlocked[0]!.entity_id }, { text: ' is unlocked.' }])
+  } else if (locks.length) {
+    out.push([{ text: locks.length === 1 ? `The ${entityName(locks[0]!).toLowerCase()}` : 'Every door', target: locks[0]!.entity_id }, { text: ' is locked.' }])
+  }
+  return out
+})
+
+const litColor = computed(() => {
+  const cols = lightsOn.value.map((l) => l.attributes.rgb_color).filter((c): c is number[] => Array.isArray(c))
+  if (!cols.length) return 'var(--glow)'
+  const avg = [0, 1, 2].map((i) => Math.round(cols.reduce((s, c) => s + (c[i] ?? 0), 0) / cols.length))
+  return `rgb(${avg.join(' ')})`
+})
+
+function allLightsOff() {
+  const ids = lightsOn.value.map((l) => l.entity_id)
+  if (ids.length) hass.callService('light', 'turn_off', undefined, { entity_id: ids }).catch(() => {})
+}
+</script>
+
+<template>
+  <header class="hero" :style="{ '--lit': litColor, '--lit-n': Math.min(1, lightsOn.length / 5) }">
+      <p class="greet">{{ greeting }}{{ hass.config ? `, ${hass.config.location_name}` : '' }}.</p>
+      <h1 class="summary">
+        <template v-for="(sentence, si) in summary" :key="si">
+          <span class="sentence">
+            <template v-for="(p, pi) in sentence" :key="pi">
+              <button v-if="p.action === 'lights'" class="phrase lights" type="button" @click="allLightsOff" :aria-label="`${p.text}. Turn them all off.`">
+                {{ p.text }}<span class="hint" aria-hidden="true">Turn off</span>
+              </button>
+              <button v-else-if="p.target" class="phrase" type="button" @click="ui.openEntity(p.target)">{{ p.text }}</button>
+              <template v-else>{{ p.text }}</template>
+            </template>
+          </span>
+          {{ ' ' }}
+        </template>
+        <span v-if="!summary.length" class="sentence">Your home is quiet.</span>
+      </h1>
+      <div v-if="scenes.length" class="scenes" role="group" aria-label="Scenes">
+        <SceneChip v-for="s in scenes" :key="s.entity_id" :entity="s" />
+      </div>
+    </header>
+</template>
+
+<style scoped>
+.hero {
+  margin: 8px 0 36px;
+  max-width: 980px;
+}
+.greet {
+  color: var(--ink-muted);
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.summary {
+  font-size: clamp(2rem, 4.6vw, 3.6rem);
+  font-weight: 560;
+  font-stretch: 88%;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: pretty;
+}
+.sentence {
+  display: inline;
+}
+.phrase {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 0.045em;
+  text-underline-offset: 0.14em;
+  text-decoration-color: color-mix(in oklab, var(--ink) 26%, transparent);
+  border-radius: 0.15em;
+  transition: text-decoration-color 200ms, background-color 200ms;
+}
+.phrase:hover {
+  text-decoration-color: var(--accent);
+}
+.phrase.lights {
+  position: relative;
+  text-decoration-thickness: 0.07em;
+  text-decoration-color: var(--lit);
+  text-shadow: 0 0 calc(0.5em * var(--lit-n) * var(--glow-k)) color-mix(in oklab, var(--lit) 70%, transparent);
+}
+.hint {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  margin-top: 0.4em;
+  font-family: var(--font-body);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-shadow: none;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--bg);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 160ms, transform 160ms var(--ease-out);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.phrase.lights:hover .hint,
+.phrase.lights:focus-visible .hint {
+  opacity: 1;
+  transform: none;
+}
+.scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 30px;
+}
+</style>

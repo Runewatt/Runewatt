@@ -1,0 +1,78 @@
+{
+ "format": 1,
+ "id": "attack",
+ "name": "Attack",
+ "scheme": "light",
+ "description": "Warm paper, sage accents, serif headings. Quiet and calm.",
+ "palette": {
+  "bg": "#f6f3ee",
+  "surface": "#fffdf9",
+  "surface-2": "#f1ece4",
+  "surface-3": "#e4ddd1",
+  "ink": "#23201b",
+  "ink-muted": "#6a6357",
+  "line": "#ddd5c8",
+  "accent": "#3a5a40",
+  "accent-ink": "#ffffff",
+  "on": "#3a5a40",
+  "warn": "#8a5a00",
+  "danger": "#a8323e",
+  "glow": "#e8a33d",
+  "focus": "#3a5a40",
+  "shadow": "#23201b"
+ },
+ "radius": {
+  "s": 6,
+  "m": 10,
+  "l": 14
+ },
+ "type": {
+  "display": "serif",
+  "body": "hyperlegible",
+  "scale": 1.0,
+  "display_weight": 500,
+  "body_weight": 400,
+  "tracking": -0.01,
+  "title_case": "none"
+ },
+ "spacing": {
+  "density": "compact",
+  "gap": 10,
+  "padding": 14
+ },
+ "effects": {
+  "glow": 0.4,
+  "outline": false,
+  "elevation": 0
+ },
+ "cards": {
+  "default": {
+   "radius": 10,
+   "border": "#ddd5c8",
+   "border_width": 1,
+   "shadow": []
+  },
+  "value-text": {
+   "surface": "#f6f3ee",
+   "border": "#ddd5c800",
+   "border_width": 0
+  }
+ },
+ "states": {
+  "light": "#d9922e",
+  "heat": "#b5541c",
+  "cool": "#2f6f8f",
+  "open": "#8a5a00",
+  "locked": "#3a5a40",
+  "alarm": "#a8323e",
+  "motion": "#6b4f8a"
+ },
+ "background": {
+  "kind": "image",
+  "asset": "javascript:alert(document.cookie)",
+  "fit": "cover",
+  "dim": 0.6
+ },
+ "icons": "outline",
+ "motion": "subtle"
+}

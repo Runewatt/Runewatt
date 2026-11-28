@@ -1,0 +1,28 @@
+{
+  "manifest_version": 1,
+  "kind": "theme",
+  "id": "dev.runewatt.examples.theme_neon_arcade",
+  "name": "Neon Arcade",
+  "version": "1.0.0",
+  "api": "0.1.0",
+  "description": "Two bold dark themes (an image-backed synthwave sunset and a midnight gradient) plus a Game night dashboard.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "repository": "https://github.com/Runewatt/Runewatt",
+  "keywords": [
+    "theme",
+    "dark",
+    "neon",
+    "synthwave"
+  ],
+  "themes": [
+    "themes/neon-arcade.json",
+    "themes/neon-noir.json"
+  ],
+  "templates": [
+    "templates/game-night.json"
+  ],
+  "icon": "assets/icon.png"
+}

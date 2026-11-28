@@ -1,0 +1,8 @@
+// What the harness links: the stable plugin contract plus the LAN extension's imports.
+// Same shape as the SDK's world (sdk/wit/world.wit), so every SDK-built plugin loads.
+package runewatt:harness;
+
+world plugin {
+    include runewatt:plugin/plugin@0.2.0;
+    include runewatt:lan/imports@0.1.0;
+}

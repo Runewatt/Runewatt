@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+  Executable unittests src/lib.rs (target/debug/deps/runewatt_api-f60bd342b02f9c86)
+  Executable unittests src/lib.rs (target/debug/deps/runewatt_core-83defb926242f8fa)
+  Executable unittests src/lib.rs (target/debug/deps/runewatt_pkg-27a56009666b63c7)
+  Executable unittests src/bin/rwp.rs (target/debug/deps/rwp-74226cfeea443ce7)
+  Executable tests/cli.rs (target/debug/deps/cli-1e1effd84c5aab52)
+  Executable tests/registry.rs (target/debug/deps/registry-796a1c06b7e5dc05)
+  Executable tests/sigstore.rs (target/debug/deps/sigstore-94706c5726276f72)
+  Executable unittests src/lib.rs (target/debug/deps/runewatt_plugin_host-dc88e43ffdd4b643)
+  Executable tests/sandbox.rs (target/debug/deps/sandbox-e85c89f0e36db865)
+  Executable unittests src/lib.rs (target/debug/deps/runewatt_server-88a74aaf4141af0f)
+  Executable unittests src/main.rs (target/debug/deps/runewatt_server-0415bd75df8f7056)
+  Executable tests/api.rs (target/debug/deps/api-a0b4b5de706efe75)
+  Executable tests/gate_regressions.rs (target/debug/deps/gate_regressions-2775f73fb0fb8be1)
+  Executable tests/http_proxy.rs (target/debug/deps/http_proxy-7344a015848ff87c)
+  Executable tests/plugins_e2e.rs (target/debug/deps/plugins_e2e-e78996708eca0239)
+  Executable tests/review_regressions.rs (target/debug/deps/review_regressions-b7fade9706102a21)
+EXIT 0

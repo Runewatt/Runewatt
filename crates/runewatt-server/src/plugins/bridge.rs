@@ -1,0 +1,886 @@
+//! [`CoreBridge`]: the plugin host's [`HostBridge`] implemented on top of `runewatt-core`.
+//!
+//! The plugin host has already checked capabilities before calling in here; the bridge
+//! re-checks ownership (defence in depth), maps plugin entities into the entity/device
+//! registries (platform = plugin id, so ids are stable across restarts), routes service calls
+//! back into plugins, persists per-plugin storage and performs outbound HTTP with redirects
+//! disabled, a body cap and a second allowlist check.
+
+use super::http::HttpClient;
+use super::storage::PluginStorage;
+use crate::entity_services::EntityServiceRouter;
+use async_trait::async_trait;
+use futures::future::BoxFuture;
+use parking_lot::{Mutex, RwLock};
+use runewatt_core::registry::MAX_DEVICE_IDENTIFIERS;
+use runewatt_core::registry::{DeviceInfo as CoreDevice, EntityRegistration};
+use runewatt_core::service::TARGET_KEYS;
+use runewatt_core::{
+    Attributes, Context, EntityId, Runewatt, ServiceCall as CoreCall, ServiceDescription as CoreDesc, ServiceError,
+    ServiceHandler, SetStateOptions, SupportsResponse, time,
+};
+use runewatt_plugin_host::bridge::*;
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Weak};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+/// Attributes derived from an entity's description (HA entity properties).
+#[derive(Debug, Clone)]
+struct EntityMeta {
+    plugin: String,
+    friendly_name: Option<String>,
+    unit: Option<String>,
+    device_class: Option<String>,
+    state_class: Option<String>,
+    icon: Option<String>,
+    supported_features: u32,
+}
+
+impl EntityMeta {
+    fn decorate(&self, mut attrs: Attributes) -> Attributes {
+        let mut put = |k: &str, v: Option<Value>| {
+            if let Some(v) = v
+                && !attrs.contains_key(k)
+            {
+                attrs.insert(k.into(), v);
+            }
+        };
+        put("state_class", self.state_class.clone().map(Value::from));
+        put("unit_of_measurement", self.unit.clone().map(Value::from));
+        put("device_class", self.device_class.clone().map(Value::from));
+        put("icon", self.icon.clone().map(Value::from));
+        put("friendly_name", self.friendly_name.clone().map(Value::from));
+        put("supported_features", (self.supported_features != 0).then(|| json!(self.supported_features)));
+        attrs
+    }
+}
+
+/// Network policy the server re-checks before every request.
+#[derive(Debug, Clone, Default)]
+pub struct NetPolicy {
+    pub allow: Vec<String>,
+    pub allow_insecure_http: bool,
+}
+
+/// What the bridge independently enforces for a plugin (defence in depth: the plugin host
+/// checks the same grants first). Built from the *granted* capabilities, never from the
+/// manifest's requests alone (review L11).
+#[derive(Debug, Clone, Default)]
+pub struct PluginPolicy {
+    /// Empty unless `network:http` was granted.
+    pub net: NetPolicy,
+    /// Entity domains the plugin declared (and the user saw on the consent sheet).
+    pub entity_domains: Vec<String>,
+    /// `entities:read:<glob>` patterns granted.
+    pub read: Vec<String>,
+}
+
+impl PluginPolicy {
+    pub fn can_read(&self, entity_id: &str) -> bool {
+        self.read.iter().any(|p| runewatt_pkg::glob_match(p, entity_id))
+    }
+}
+
+pub struct CoreBridge {
+    me: Weak<CoreBridge>,
+    runewatt: Runewatt,
+    router: Arc<EntityServiceRouter>,
+    handlers: RwLock<HashMap<String, Arc<dyn PluginHandler>>>,
+    entities: RwLock<HashMap<EntityId, EntityMeta>>,
+    services: RwLock<HashMap<(String, String), String>>,
+    subs: Mutex<HashMap<String, Vec<JoinHandle<()>>>>,
+    /// Context of the service call a plugin is currently serving, so the state writes it
+    /// causes carry that context (calls into a plugin are serialized, so one is enough).
+    call_ctx: Mutex<HashMap<String, Context>>,
+    policies: RwLock<HashMap<String, PluginPolicy>>,
+    /// Plugins on the call stack of a context id: a call that would re-enter one of them is
+    /// refused instead of deadlocking on its mailbox (review M1, cross-plugin cycles).
+    chains: Mutex<HashMap<String, Vec<String>>>,
+    /// Areas each plugin created through `suggested_area` (gate H1-b).
+    areas_created: Mutex<HashMap<String, usize>>,
+    /// Problems the owner should see on the Plugins page (e.g. a sensitive entity id that
+    /// another plugin already holds, review v0.2-rerun M-2). Bounded per plugin.
+    warnings: Mutex<HashMap<String, Vec<String>>>,
+    storage: PluginStorage,
+    http: HttpClient,
+}
+
+fn bad(e: impl std::fmt::Display) -> BridgeError {
+    BridgeError::Invalid(e.to_string())
+}
+
+fn to_ctx(c: &Context) -> runewatt_plugin_host::bridge::Context {
+    runewatt_plugin_host::bridge::Context {
+        id: c.id.clone(),
+        parent_id: c.parent_id.clone(),
+        user_id: c.user_id.clone(),
+    }
+}
+
+fn from_ctx(c: &runewatt_plugin_host::bridge::Context) -> Context {
+    Context { id: c.id.clone(), parent_id: c.parent_id.clone(), user_id: c.user_id.clone() }
+}
+
+/// Devices one plugin may own (devices whose identifiers are all in its namespace).
+pub const MAX_DEVICES_PER_PLUGIN: usize = 64;
+/// Areas a plugin may create through `suggested_area` (per server run); afterwards it can
+/// only join existing areas. Plugins never create areas once [`MAX_AREAS_TOTAL`] exist.
+pub const MAX_AREAS_PER_PLUGIN: usize = 8;
+pub const MAX_AREAS_TOTAL: usize = 128;
+
+/// Object-id prefix for a plugin's **sensitive** entities: the last label of its id plus 16
+/// hex digits (64 bits) of a hash of the full id, e.g. `lock.front_3f9a0c1d2e3b4a5f_front_door`.
+/// The publisher chooses the plugin id, so the prefix must not be alignable with canonical
+/// names such as `lock.front_door` (v0.2 gate N3), nor with *another plugin's* prefix: with
+/// 4 hex digits a squatter found a colliding id inside its own key scope in 32k tries
+/// (v0.2-rerun M-2). 64 bits puts a targeted collision out of reach (~2^63 tries).
+pub const SENSITIVE_PREFIX_HEX: usize = 16;
+
+pub fn sensitive_prefix(plugin_id: &str) -> String {
+    let short = slug(plugin_id.rsplit('.').next().unwrap_or(plugin_id));
+    let h = runewatt_pkg::sha256_digest(plugin_id.as_bytes());
+    let hex = h.strip_prefix("sha256:").unwrap_or(&h);
+    format!("{}_{}", if short.is_empty() { "plugin" } else { &short }, &hex[..SENSITIVE_PREFIX_HEX])
+}
+
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+fn service_err(e: BridgeError) -> ServiceError {
+    match e {
+        BridgeError::Invalid(m) => ServiceError::Validation(m),
+        BridgeError::Unsupported(m) => ServiceError::Validation(format!("not supported: {m}")),
+        BridgeError::Denied(_) => ServiceError::Unauthorized,
+        other => ServiceError::Failed(other.to_string()),
+    }
+}
+
+fn bridge_err(e: ServiceError) -> BridgeError {
+    match e {
+        ServiceError::NotFound { .. } => BridgeError::NotFound(e.to_string()),
+        ServiceError::Validation(_) | ServiceError::ResponseNotSupported | ServiceError::ResponseRequired => {
+            BridgeError::Invalid(e.to_string())
+        }
+        ServiceError::Unauthorized => BridgeError::Denied(e.to_string()),
+        ServiceError::Failed(m) => BridgeError::Internal(m),
+    }
+}
+
+/// JSON Schema (`{"type":"object","properties":..,"required":[..]}`) → HA `fields`.
+fn fields_from_schema(schema: Option<&Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    let Some(schema) = schema else { return out };
+    let required: Vec<&str> = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+        for (k, p) in props {
+            let selector = match (p.get("enum"), p.get("type").and_then(Value::as_str)) {
+                (Some(Value::Array(opts)), _) => json!({"select": {"options": opts}}),
+                (_, Some("number" | "integer")) => {
+                    let mut n = Map::new();
+                    for (from, to) in [("minimum", "min"), ("maximum", "max")] {
+                        if let Some(v) = p.get(from) {
+                            n.insert(to.into(), v.clone());
+                        }
+                    }
+                    json!({"number": n})
+                }
+                (_, Some("boolean")) => json!({"boolean": {}}),
+                (_, Some("object" | "array")) => json!({"object": {}}),
+                _ => json!({"text": {}}),
+            };
+            let mut f = Map::new();
+            if let Some(t) = p.get("title") {
+                f.insert("name".into(), t.clone());
+            }
+            if let Some(d) = p.get("description") {
+                f.insert("description".into(), d.clone());
+            }
+            f.insert("required".into(), json!(required.contains(&k.as_str())));
+            f.insert("selector".into(), selector);
+            out.insert(k.clone(), Value::Object(f));
+        }
+    }
+    out
+}
+
+impl CoreBridge {
+    pub fn new(runewatt: Runewatt, router: Arc<EntityServiceRouter>, data_dir: PathBuf) -> anyhow::Result<Arc<Self>> {
+        let http = HttpClient::new()?;
+        Ok(Arc::new_cyclic(|me| CoreBridge {
+            me: me.clone(),
+            runewatt,
+            router,
+            handlers: RwLock::new(HashMap::new()),
+            entities: RwLock::new(HashMap::new()),
+            services: RwLock::new(HashMap::new()),
+            subs: Mutex::new(HashMap::new()),
+            call_ctx: Mutex::new(HashMap::new()),
+            policies: RwLock::new(HashMap::new()),
+            chains: Mutex::new(HashMap::new()),
+            areas_created: Mutex::new(HashMap::new()),
+            warnings: Mutex::new(HashMap::new()),
+            storage: PluginStorage::new(data_dir),
+            http,
+        }))
+    }
+
+    /// Set (before loading) what the bridge enforces for a plugin.
+    pub fn set_policy(&self, plugin_id: &str, policy: PluginPolicy) {
+        self.policies.write().insert(plugin_id.to_owned(), policy);
+    }
+
+    /// Set only the network allowlist (kept for callers that predate [`PluginPolicy`]).
+    pub fn set_net_policy(&self, plugin_id: &str, net: NetPolicy) {
+        self.policies.write().entry(plugin_id.to_owned()).or_default().net = net;
+    }
+
+    fn policy(&self, plugin_id: &str) -> PluginPolicy {
+        self.policies.read().get(plugin_id).cloned().unwrap_or_default()
+    }
+
+    /// The incoming call `plugin_id` is acting for right now: the scope an async host call
+    /// started in if there is one, else the call the plugin is serving (if any).
+    fn parent_of(&self, plugin_id: &str) -> Option<Context> {
+        match call_context_override(plugin_id) {
+            Some(scoped) => scoped.as_ref().map(from_ctx),
+            None => self.call_ctx.lock().get(plugin_id).cloned(),
+        }
+    }
+
+    /// A context for something a plugin does on its own behalf while serving `parent`: linked
+    /// by `parent_id`, but not attributed to the user who made the original call (review L12).
+    fn plugin_ctx(parent: Option<&Context>) -> Context {
+        match parent {
+            Some(p) => Context { user_id: None, ..p.child() },
+            None => Context::new(),
+        }
+    }
+
+    /// Entity ids currently owned by a plugin.
+    /// Owner-visible warnings recorded for a plugin (newest last).
+    pub fn warnings_of(&self, plugin_id: &str) -> Vec<String> {
+        self.warnings.lock().get(plugin_id).cloned().unwrap_or_default()
+    }
+
+    fn warn(&self, plugin_id: &str, msg: String) {
+        tracing::warn!(plugin = plugin_id, "{msg}");
+        let mut w = self.warnings.lock();
+        let list = w.entry(plugin_id.to_owned()).or_default();
+        if !list.contains(&msg) {
+            list.push(msg);
+            if list.len() > 16 {
+                list.remove(0);
+            }
+        }
+    }
+
+    pub fn entities_of(&self, plugin_id: &str) -> Vec<EntityId> {
+        self.entities.read().iter().filter(|(_, m)| m.plugin == plugin_id).map(|(e, _)| e.clone()).collect()
+    }
+
+    /// Forget a plugin entirely (uninstall): states, registry entries, devices, storage.
+    pub fn purge(&self, plugin_id: &str) {
+        self.warnings.lock().remove(plugin_id);
+        self.router.release_owner(plugin_id);
+        self.entities.write().retain(|_, m| m.plugin != plugin_id);
+        for e in self.runewatt.registries.entities.list().into_iter().filter(|e| e.platform == plugin_id) {
+            self.runewatt.states.remove(&e.entity_id, None);
+            let _ = self.runewatt.registries.entities.remove(&e.entity_id);
+        }
+        for d in self.runewatt.registries.devices.list() {
+            if !d.identifiers.is_empty() && d.identifiers.iter().all(|(dom, _)| dom == plugin_id) {
+                let _ = self.runewatt.registries.devices.remove(&d.id);
+            }
+        }
+        self.policies.write().remove(plugin_id);
+        self.storage.purge(plugin_id);
+    }
+
+    fn handler(&self, plugin_id: &str) -> Result<Arc<dyn PluginHandler>, ServiceError> {
+        self.handlers
+            .read()
+            .get(plugin_id)
+            .cloned()
+            .ok_or_else(|| ServiceError::Failed(format!("plugin {plugin_id} is not running")))
+    }
+
+    /// Deliver a core service call to a plugin.
+    async fn deliver(&self, plugin_id: &str, call: CoreCall) -> Result<Option<Value>, ServiceError> {
+        if self.chains.lock().get(&call.context.id).is_some_and(|c| c.iter().any(|p| p == plugin_id)) {
+            return Err(ServiceError::Failed(format!(
+                "re-entrant call into {plugin_id} refused (it is already serving this call chain)"
+            )));
+        }
+        let handler = self.handler(plugin_id)?;
+        let mut data = call.data.clone();
+        for k in TARGET_KEYS {
+            data.remove(k);
+        }
+        let pcall = ServiceCall {
+            domain: call.domain.clone(),
+            service: call.service.clone(),
+            data: Value::Object(data),
+            target_entity_ids: call.targets().iter().map(ToString::to_string).collect(),
+            return_response: call.return_response,
+            context: Some(to_ctx(&call.context)),
+        };
+        // The context is published by the plugin's actor when it starts the call
+        // (`call_started`), not here: several calls may be queued at once (gate L-4).
+        handler.handle_service_call(pcall).await.map_err(service_err)
+    }
+
+    /// A core service handler that forwards to `plugin_id`.
+    fn forwarder(&self, plugin_id: &str) -> ServiceHandler {
+        let me = self.me.clone();
+        let plugin = plugin_id.to_owned();
+        Arc::new(move |call: CoreCall| -> BoxFuture<'static, Result<Option<Value>, ServiceError>> {
+            let me = me.clone();
+            let plugin = plugin.clone();
+            Box::pin(async move {
+                match me.upgrade() {
+                    Some(b) => b.deliver(&plugin, call).await,
+                    None => Err(ServiceError::Failed("server shutting down".into())),
+                }
+            })
+        })
+    }
+
+    fn owned(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<(EntityId, EntityMeta)> {
+        let id = EntityId::new(entity_id).map_err(bad)?;
+        match self.entities.read().get(&id) {
+            Some(m) if m.plugin == plugin_id => Ok((id, m.clone())),
+            _ => Err(BridgeError::Denied(format!("{entity_id} is not owned by {plugin_id}"))),
+        }
+    }
+
+    fn write(&self, plugin_id: &str, id: EntityId, meta: &EntityMeta, update: StateUpdate) -> BridgeResult<()> {
+        let attrs = match update.attributes {
+            Value::Object(m) => m,
+            Value::Null => Map::new(),
+            _ => return Err(BridgeError::Invalid("attributes must be an object".into())),
+        };
+        let context = self.parent_of(plugin_id);
+        self.runewatt
+            .states
+            .set(id, update.state, meta.decorate(attrs), SetStateOptions { force_update: false, context })
+            .map(|_| ())
+            .map_err(bad)
+    }
+}
+
+impl CoreBridge {
+    /// Area for a plugin's `suggested_area`: an existing one by name, or a new one within the
+    /// per-plugin and global caps (gate H1-b); otherwise none.
+    fn area_for(&self, plugin_id: &str, name: &str) -> BridgeResult<Option<String>> {
+        let areas = &self.runewatt.registries.areas;
+        if let Some(a) = areas.get_by_name(name) {
+            return Ok(Some(a.area_id));
+        }
+        let mut created = self.areas_created.lock();
+        let n = created.entry(plugin_id.to_owned()).or_default();
+        if *n >= MAX_AREAS_PER_PLUGIN || areas.list().len() >= MAX_AREAS_TOTAL {
+            return Ok(None);
+        }
+        *n += 1;
+        Ok(Some(areas.create(name).map_err(bad)?.area_id))
+    }
+
+    /// Remove a device no entity refers to any more (orphans used to pile up, gate H1-b).
+    fn prune_device_if_orphan(&self, device_id: &str) {
+        let r = &self.runewatt.registries;
+        if r.entities.entities_for_device(device_id).is_empty() && r.devices.get(device_id).is_some() {
+            let _ = r.devices.remove(device_id);
+        }
+    }
+
+    fn register_entity_on_device(
+        &self,
+        plugin_id: &str,
+        desc: &EntityDescription,
+        initial: StateUpdate,
+        device_id: Option<String>,
+        sensitive: bool,
+    ) -> BridgeResult<String> {
+        let h = &self.runewatt;
+        let friendly_name = match (&desc.device, &desc.name) {
+            (Some(d), Some(n)) => Some(format!("{} {}", d.name, n)),
+            (Some(d), None) => Some(d.name.clone()),
+            (None, n) => n.clone(),
+        };
+        // Sensitive entities get ids namespaced by the plugin (`lock.<short>_<hash>_front_door`)
+        // so a plugin can't pre-empt canonical names such as `lock.front_door` that automations
+        // and dashboards refer to (review H2, gate N3). The prefix is always added and includes
+        // a hash of the full plugin id, so the publisher can't align it with a canonical name.
+        // Other domains keep HA-style ids. Any id already used by a registry entry (any
+        // platform) or a live state is never taken: the registry suffixes `_2` — except for
+        // sensitive ids, where a foreign holder makes registration fail loudly instead
+        // (v0.2-rerun M-2): silently moving the real lock to `_2` would hand the canonical
+        // id, and the codes users send to it, to whoever registered first.
+        let base = friendly_name.as_deref().map(slug).filter(|s| !s.is_empty());
+        let suggested_object_id = if sensitive {
+            let prefix = sensitive_prefix(plugin_id);
+            Some(format!("{prefix}_{}", base.unwrap_or_else(|| slug(&desc.unique_id))))
+        } else {
+            base
+        };
+        let entry = h
+            .register_entity(EntityRegistration {
+                domain: desc.domain.clone(),
+                platform: plugin_id.to_owned(),
+                unique_id: desc.unique_id.clone(),
+                suggested_object_id,
+                original_name: desc.name.clone(),
+                original_icon: desc.icon.clone(),
+                original_device_class: desc.device_class.clone(),
+                device_id,
+                entity_category: desc.entity_category.clone(),
+                has_entity_name: desc.device.is_some(),
+                supported_features: u64::from(desc.supported_features),
+                unit_of_measurement: desc.unit_of_measurement.clone(),
+                translation_key: desc.extra.get("translation_key").and_then(Value::as_str).map(str::to_owned),
+                // Only applies when the entry is created; afterwards the user's choice stands.
+                disabled_by: (!desc.enabled_by_default).then(|| "integration".to_owned()),
+                exclusive_id: sensitive,
+                ..Default::default()
+            })
+            .map_err(|e| match e {
+                runewatt_core::registry::RegistryError::AlreadyExists(what) if sensitive => {
+                    let msg = format!(
+                        "refused to create sensitive entity {what}: another integration already holds that id. \
+                         Check the Entities page for an impostor before trusting it."
+                    );
+                    self.warn(plugin_id, msg.clone());
+                    BridgeError::Conflict(msg)
+                }
+                other => bad(other),
+            })?;
+        if entry.platform != plugin_id {
+            return Err(BridgeError::Conflict(format!("{} belongs to {}", entry.entity_id, entry.platform)));
+        }
+        let id = entry.entity_id.clone();
+        if let Some(m) = self.entities.read().get(&id)
+            && m.plugin != plugin_id
+        {
+            return Err(BridgeError::Conflict(format!("{id} belongs to {}", m.plugin)));
+        }
+        let meta = EntityMeta {
+            plugin: plugin_id.to_owned(),
+            // A user-set registry name wins over the plugin's.
+            friendly_name: entry.name.clone().or(friendly_name),
+            unit: desc.unit_of_measurement.clone(),
+            device_class: desc.device_class.clone(),
+            state_class: desc.state_class.clone(),
+            icon: entry.icon.clone().or(desc.icon.clone()),
+            supported_features: desc.supported_features,
+        };
+        self.entities.write().insert(id.clone(), meta.clone());
+        self.router.claim(id.clone(), plugin_id, self.forwarder(plugin_id));
+        self.write(plugin_id, id.clone(), &meta, initial)?;
+        Ok(id.to_string())
+    }
+}
+
+#[async_trait]
+impl HostBridge for CoreBridge {
+    async fn plugin_started(&self, plugin_id: &str, handler: Arc<dyn PluginHandler>) -> BridgeResult<()> {
+        self.handlers.write().insert(plugin_id.to_owned(), handler);
+        self.runewatt.add_component(plugin_id);
+        Ok(())
+    }
+
+    fn call_started(&self, plugin_id: &str, context: Option<runewatt_plugin_host::bridge::Context>) {
+        match context {
+            Some(c) => {
+                self.call_ctx
+                    .lock()
+                    .insert(plugin_id.to_owned(), Context { id: c.id, parent_id: c.parent_id, user_id: c.user_id });
+            }
+            None => {
+                self.call_ctx.lock().remove(plugin_id);
+            }
+        }
+    }
+
+    fn call_finished(&self, plugin_id: &str) {
+        self.call_ctx.lock().remove(plugin_id);
+    }
+
+    async fn plugin_stopped(&self, plugin_id: &str, reason: StopReason) {
+        if let StopReason::Failed(e) = &reason {
+            tracing::warn!(plugin = plugin_id, "plugin stopped: {e}");
+        }
+        self.handlers.write().remove(plugin_id);
+        self.call_ctx.lock().remove(plugin_id);
+        if matches!(reason, StopReason::Requested) {
+            // Re-read from disk on next start instead of caching every store forever.
+            self.storage.evict(plugin_id);
+        }
+        if let Some(subs) = self.subs.lock().remove(plugin_id) {
+            for s in subs {
+                s.abort();
+            }
+        }
+        let mine: Vec<(String, String)> =
+            self.services.read().iter().filter(|(_, p)| *p == plugin_id).map(|(k, _)| k.clone()).collect();
+        for (d, s) in mine {
+            self.runewatt.services.remove(&d, &s);
+            self.services.write().remove(&(d, s));
+        }
+        // Entities stay registered (same ids on restart) but show as unavailable meanwhile.
+        // The plugin's own attributes are dropped (only the registry decorations stay), so a
+        // stopped plugin pins no attribute memory: the host's state budget is released on
+        // unload (gate H1-a).
+        for (id, meta) in self.entities.read().iter().filter(|(_, m)| m.plugin == plugin_id) {
+            let _ = self.runewatt.states.set(
+                id.clone(),
+                "unavailable",
+                meta.decorate(Default::default()),
+                SetStateOptions::default(),
+            );
+        }
+    }
+
+    async fn register_entity(
+        &self,
+        plugin_id: &str,
+        desc: EntityDescription,
+        initial: StateUpdate,
+    ) -> BridgeResult<String> {
+        let h = &self.runewatt;
+        // Entity domains are part of what the user consented to (review H2).
+        if !self.policy(plugin_id).entity_domains.contains(&desc.domain) {
+            return Err(BridgeError::Denied(format!("{plugin_id} did not declare entity domain {}", desc.domain)));
+        }
+        let sensitive = runewatt_plugin_host::compat::is_sensitive_entity_domain(&desc.domain);
+        let device_id = match &desc.device {
+            None => None,
+            Some(d) => {
+                let identifiers: Vec<(String, String)> =
+                    d.identifiers.iter().map(|i| (plugin_id.to_owned(), i.clone())).collect();
+                // Connections (MAC addresses, ...) are matched across all integrations by the
+                // registry. A plugin may only add ones no other integration's device holds, so it
+                // can't attach its entities to a device it doesn't own.
+                let devices = h.registries.devices.list();
+                let mut connections = Vec::new();
+                for (kind, value) in d.connections.iter().take(MAX_DEVICE_IDENTIFIERS) {
+                    if kind.is_empty() || kind.len() > 32 || value.is_empty() || value.len() > 128 {
+                        return Err(BridgeError::Invalid(format!("bad device connection ({kind:?}, {value:?})")));
+                    }
+                    let c = (kind.to_ascii_lowercase(), value.to_ascii_lowercase());
+                    let foreign = devices.iter().any(|dev| {
+                        dev.connections.contains(&c) && !dev.identifiers.iter().any(|(dom, _)| dom == plugin_id)
+                    });
+                    if foreign {
+                        self.warn(
+                            plugin_id,
+                            format!("ignored device connection {}={}: another integration's device has it", c.0, c.1),
+                        );
+                    } else if !connections.contains(&c) {
+                        connections.push(c);
+                    }
+                }
+                // `via-device` names one of the plugin's own identifiers, never someone else's device.
+                let parent_device_id = match &d.via_device {
+                    Some(via) => devices
+                        .iter()
+                        .find(|dev| dev.identifiers.iter().any(|(dom, id)| dom == plugin_id && id == via))
+                        .map(|dev| dev.id.clone()),
+                    None => None,
+                };
+                let info = CoreDevice {
+                    identifiers,
+                    connections,
+                    name: Some(d.name.clone()),
+                    manufacturer: d.manufacturer.clone(),
+                    model: d.model.clone(),
+                    model_id: d.model_id.clone(),
+                    serial_number: d.serial_number.clone(),
+                    sw_version: d.sw_version.clone(),
+                    hw_version: d.hw_version.clone(),
+                    parent_device_id,
+                    ..Default::default()
+                };
+                let existing = h.registries.devices.find(&info);
+                // Devices are charged to the plugin (gate H1-b): a capped number of them...
+                if existing.is_none()
+                    && h.registries.devices.count_with_identifier_domain(plugin_id) >= MAX_DEVICES_PER_PLUGIN
+                {
+                    return Err(BridgeError::LimitExceeded(format!("max {MAX_DEVICES_PER_PLUGIN} devices per plugin")));
+                }
+                // ...each with a capped identifier set (enforced in the registry).
+                // Never drop a lock/alarm/camera/... (or a device that already carries one) into
+                // a room on the plugin's say-so: area-targeted calls would reach it. The user
+                // assigns those rooms.
+                let carries_sensitive = existing.as_ref().is_some_and(|dev| {
+                    h.registries
+                        .entities
+                        .entities_for_device(&dev.id)
+                        .iter()
+                        .any(|e| runewatt_plugin_host::compat::is_sensitive_entity_domain(e.entity_id.domain()))
+                });
+                let suggested_area_id = match &d.suggested_area {
+                    Some(name) if !sensitive && !carries_sensitive && existing.is_none() => {
+                        self.area_for(plugin_id, name)?
+                    }
+                    _ => None,
+                };
+                let dev = h.registries.devices.get_or_create(CoreDevice { suggested_area_id, ..info }).map_err(bad)?;
+                // A sensitive entity joining a device that was placed in a room: take the device
+                // out of the room so `area_id` targets can't reach the new entity (gate L-3).
+                if sensitive
+                    && dev.area_id.is_some()
+                    && let Err(e) = h.registries.devices.set_area(&dev.id, None)
+                {
+                    tracing::warn!("clearing area of {}: {e}", dev.id);
+                }
+                Some(dev.id)
+            }
+        };
+        let r = self.register_entity_on_device(plugin_id, &desc, initial, device_id.clone(), sensitive);
+        if r.is_err()
+            && let Some(dev) = &device_id
+        {
+            // Nothing may stay behind from a failed registration (gate H1-b).
+            self.prune_device_if_orphan(dev);
+        }
+        r
+    }
+
+    async fn set_state(&self, plugin_id: &str, entity_id: &str, update: StateUpdate) -> BridgeResult<()> {
+        let (id, meta) = self.owned(plugin_id, entity_id)?;
+        self.write(plugin_id, id, &meta, update)
+    }
+
+    async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()> {
+        let (id, _) = self.owned(plugin_id, entity_id)?;
+        let ctx = self.parent_of(plugin_id);
+        self.runewatt.states.remove(&id, ctx);
+        let device = self.runewatt.registries.entities.get(&id).and_then(|e| e.device_id);
+        let _ = self.runewatt.registries.entities.remove(&id);
+        self.router.release(&id);
+        self.entities.write().remove(&id);
+        if let Some(dev) = device {
+            self.prune_device_if_orphan(&dev);
+        }
+        Ok(())
+    }
+
+    async fn get_state(&self, entity_id: &str) -> BridgeResult<Option<EntityState>> {
+        Ok(self.runewatt.states.get_str(entity_id).map(|s| EntityState {
+            entity_id: s.entity_id.to_string(),
+            state: s.state.clone(),
+            attributes: Value::Object(s.attributes.clone()),
+            last_changed: time::isoformat(&s.last_changed),
+            last_updated: time::isoformat(&s.last_updated),
+            context: to_ctx(&s.context),
+        }))
+    }
+
+    async fn fire_event(&self, plugin_id: &str, event_type: &str, data: Value) -> BridgeResult<()> {
+        if matches!(event_type, "state_changed" | "state_reported") {
+            return Err(BridgeError::Denied(format!("{event_type} can only be fired by the state machine")));
+        }
+        let parent = self.parent_of(plugin_id);
+        let ctx = Self::plugin_ctx(parent.as_ref());
+        self.runewatt.bus.fire(event_type, data, ctx);
+        Ok(())
+    }
+
+    async fn subscribe_events(&self, plugin_id: &str, event_type: &str) -> BridgeResult<mpsc::Receiver<Event>> {
+        let filter = (event_type != "*").then_some(event_type);
+        let mut sub = self.runewatt.bus.subscribe(filter);
+        let (tx, rx) = mpsc::channel(64);
+        let plugin = plugin_id.to_owned();
+        let me = self.me.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                // Exit as soon as the plugin side goes away (unsubscribe or restart), not on
+                // the next matching event (review L3).
+                let ev = tokio::select! {
+                    ev = sub.recv() => match ev { Some(ev) => ev, None => break },
+                    _ = tx.closed() => break,
+                };
+                // State events carry an entity's full state: only entities the plugin owns or
+                // was granted `entities:read` for (review M5).
+                if matches!(ev.event_type.as_str(), "state_changed" | "state_reported") {
+                    let Some(me) = me.upgrade() else { break };
+                    let eid = ev.data.get("entity_id").and_then(Value::as_str).unwrap_or_default();
+                    let owned =
+                        EntityId::new(eid).ok().and_then(|id| me.entities.read().get(&id).map(|m| m.plugin == plugin));
+                    if owned != Some(true) && !me.policy(&plugin).can_read(eid) {
+                        continue;
+                    }
+                }
+                // call_service events: only when the plugin owns or may read every entity the call
+                // resolved to, and never with secrets (`code`, `pin`, …) in the payload. The
+                // owning plugin gets the code through its own service handler, not the bus
+                // (v0.3 review M1, applied to plugins too).
+                let mut raw = json!(&*ev);
+                if ev.event_type == "call_service" {
+                    let Some(me) = me.upgrade() else { break };
+                    let readable = |eid: &str| {
+                        let owned = EntityId::new(eid)
+                            .ok()
+                            .and_then(|id| me.entities.read().get(&id).map(|m| m.plugin == plugin));
+                        owned == Some(true) || me.policy(&plugin).can_read(eid)
+                    };
+                    let ok = match &ev.resolved_targets {
+                        Some(t) if t.is_empty() => me.policy(&plugin).can_read("*"),
+                        Some(t) => t.iter().all(|e| readable(e.as_str())),
+                        None => false,
+                    };
+                    if !ok {
+                        continue;
+                    }
+                    if let Some(sd) = raw.pointer_mut("/data/service_data") {
+                        runewatt_api::event_filter::strip_secrets(sd);
+                    }
+                }
+                let Ok(ev) = serde_json::from_value::<Event>(raw) else { continue };
+                match tx.try_send(ev) {
+                    Ok(()) => {}
+                    // Slow plugin: drop the event rather than stall the bus.
+                    Err(mpsc::error::TrySendError::Full(_)) => tracing::debug!(plugin = %plugin, "dropping event"),
+                    Err(mpsc::error::TrySendError::Closed(_)) => break,
+                }
+            }
+        });
+        let mut subs = self.subs.lock();
+        let list = subs.entry(plugin_id.to_owned()).or_default();
+        list.retain(|t| !t.is_finished());
+        list.push(task);
+        Ok(rx)
+    }
+
+    async fn register_service(&self, plugin_id: &str, desc: ServiceDescription) -> BridgeResult<()> {
+        let key = (desc.domain.clone(), desc.service.clone());
+        if EntityServiceRouter::is_entity_service(&desc.domain, &desc.service) {
+            return Err(BridgeError::Conflict(format!("{}.{} is an entity service", desc.domain, desc.service)));
+        }
+        match self.services.read().get(&key) {
+            Some(p) if p != plugin_id => {
+                return Err(BridgeError::Conflict(format!("{}.{} belongs to {p}", desc.domain, desc.service)));
+            }
+            Some(_) => {}
+            None if self.runewatt.services.has_service(&desc.domain, &desc.service) => {
+                return Err(BridgeError::Conflict(format!("{}.{} already exists", desc.domain, desc.service)));
+            }
+            None => {}
+        }
+        let core = CoreDesc {
+            name: desc.name.clone(),
+            description: desc.description.clone(),
+            fields: fields_from_schema(desc.fields_schema.as_ref()),
+            target: None,
+            supports_response: match desc.response {
+                ResponseMode::None => SupportsResponse::None,
+                ResponseMode::Optional => SupportsResponse::Optional,
+                ResponseMode::Only => SupportsResponse::Only,
+            },
+        };
+        self.runewatt
+            .services
+            .register(&desc.domain, &desc.service, core, self.forwarder(plugin_id))
+            .map_err(bridge_err)?;
+        self.services.write().insert(key, plugin_id.to_owned());
+        Ok(())
+    }
+
+    async fn call_service(&self, plugin_id: &str, call: ServiceCall) -> BridgeResult<Option<Value>> {
+        // A plugin's calls are serialized: calling itself would wait on its own mailbox.
+        if self.services.read().get(&(call.domain.clone(), call.service.clone())).map(String::as_str) == Some(plugin_id)
+        {
+            return Err(BridgeError::Denied("a plugin cannot call its own service".into()));
+        }
+        let mut data = match call.data {
+            Value::Object(m) => m,
+            Value::Null => Map::new(),
+            _ => return Err(BridgeError::Invalid("service data must be an object".into())),
+        };
+        if !call.target_entity_ids.is_empty() {
+            data.insert("entity_id".into(), json!(call.target_entity_ids));
+        }
+        // Resolve *all* target forms (typed ids, `entity_id` in data, `all`, areas, devices)
+        // exactly as core will, and take the plugin's own entities out (review M1). If nothing
+        // is left, the call would only have re-entered the plugin: refuse it.
+        if let Some(resolved) = self.runewatt.services.resolve_targets(&call.domain, &data).map_err(bridge_err)? {
+            let mine: Vec<EntityId> = {
+                let ents = self.entities.read();
+                resolved
+                    .iter()
+                    .filter(|e| e.domain() == call.domain && ents.get(*e).is_some_and(|m| m.plugin == plugin_id))
+                    .cloned()
+                    .collect()
+            };
+            if !mine.is_empty() {
+                let rest: Vec<String> =
+                    resolved.iter().filter(|e| !mine.contains(e)).map(ToString::to_string).collect();
+                if rest.is_empty() {
+                    return Err(BridgeError::Denied(format!(
+                        "{} only targets this plugin's own entities; update them directly",
+                        mine.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+                    )));
+                }
+                for k in TARGET_KEYS {
+                    data.remove(k);
+                }
+                data.insert("entity_id".into(), json!(rest));
+            }
+        }
+        let parent = self.parent_of(plugin_id);
+        let ctx = match (parent.as_ref(), call.context.as_ref()) {
+            (Some(p), _) => Self::plugin_ctx(Some(p)),
+            (None, Some(c)) => from_ctx(c),
+            (None, None) => Context::new(),
+        };
+        // Record the call chain so a cycle back into this plugin is refused, not deadlocked.
+        let mut chain = parent.as_ref().and_then(|p| self.chains.lock().get(&p.id).cloned()).unwrap_or_default();
+        chain.push(plugin_id.to_owned());
+        self.chains.lock().insert(ctx.id.clone(), chain);
+        let r = self
+            .runewatt
+            .services
+            .call(&call.domain, &call.service, data, None, ctx.clone(), call.return_response)
+            .await
+            .map_err(bridge_err);
+        self.chains.lock().remove(&ctx.id);
+        r
+    }
+
+    async fn storage_get(&self, plugin_id: &str, key: &str) -> BridgeResult<Option<Vec<u8>>> {
+        self.storage.get(plugin_id, key)
+    }
+    async fn storage_set(&self, plugin_id: &str, key: &str, value: Vec<u8>) -> BridgeResult<()> {
+        self.storage.set(plugin_id, key, value).await
+    }
+    async fn storage_delete(&self, plugin_id: &str, key: &str) -> BridgeResult<()> {
+        self.storage.delete(plugin_id, key).await
+    }
+    async fn storage_list(&self, plugin_id: &str, prefix: &str) -> BridgeResult<Vec<String>> {
+        self.storage.list(plugin_id, prefix)
+    }
+    async fn storage_usage(&self, plugin_id: &str) -> BridgeResult<u64> {
+        self.storage.usage(plugin_id)
+    }
+
+    async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse> {
+        let policy = self.policy(plugin_id).net;
+        self.http.fetch(&policy, req).await
+    }
+}

@@ -1,0 +1,115 @@
+# Developing Runewatt
+
+How the code is laid out, how to build it from source and how it's tested. For the design itself, see [SPEC.md](../SPEC.md); for where things stand, [STATUS.md](../STATUS.md).
+
+## Architecture
+
+```
+           Home Assistant clients (dashboards, libraries, Node-RED)    Runewatt web UI (Vue 3)
+                         │  REST /api/*      WebSocket /api/websocket  │  + runewatt/plugins/*
+┌────────────────────────▼────────────────────────────────────────────▼──────────────────────┐
+│ runewatt-api      HA-compatible REST + WS, token auth, bans, CSP │ WsExtension hook           │
+├─────────────────────────────────────────────────────────────────┴───────────────────────────┤
+│ runewatt-core     StateMachine · EventBus · ServiceRegistry · entity/device/area registries   │
+├──────────────────────────────┬────────────────────────────┬─────────────────────────────────┤
+│ runewatt-server                │ EntityServiceRouter        │ Recorder (memory + SQLite)      │
+│  demo integration            │ light.turn_on → owner      │                                 │
+│  PluginSystem ───────────────┴─► CoreBridge (HostBridge) ◄─ storage · HTTP (no redirects)   │
+├─────────────────────────────────────────────▲───────────────────────────────────────────────┤
+│ runewatt-plugin-host   wasmtime 51 · component model · fuel + wall-clock limits · memory caps │
+│                      capability checks on every call · crash → restart with backoff        │
+├─────────────────────────────────────────────┴───────────────────────────────────────────────┤
+│ runewatt-pkg      .rwp format · manifest · ed25519 signatures + scoped trust · index · lockfile│
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+           ▲ plugin.wasm (wasm32-wasip2 component, any language) built against wit/v0.1.0
+```
+
+## Building from source
+
+Requirements: Rust 1.97+, the `wasm32-wasip2` target (`rustup target add wasm32-wasip2`),
+and Node 20+ for the UI.
+
+```sh
+# 1. Build the example plugins: compile to wasm, pack, sign with a local dev key, index
+./plugins/build.sh
+
+# 2. Build the web UI
+(cd web && npm ci && npm run build)
+
+# 3. Trust the dev key (nothing is trusted implicitly) and install the thermostat plugin
+cargo run -p runewatt-server -- -c ./runewatt-config trust add plugins/dev-keys/dev.pub.json
+cargo run -p runewatt-server -- -c ./runewatt-config plugin install plugins/dist/virtual-thermostat.rwp --grant-all
+
+# 4. Run. First start prints an owner access token (also saved to runewatt-config/initial_token)
+cargo run -p runewatt-server -- -c ./runewatt-config --web-dir web/dist --plugin-index plugins/dist/index.json
+```
+
+Open <http://127.0.0.1:8123>, paste the token, and you'll see the demo devices plus the
+plugin's thermostat in the Living Room. The **Plugins** page lists running plugins with live
+CPU and memory, and **Browse** installs from the catalog with a permission review.
+
+- **No backend?** Open the UI with `?demo` (or run `npm run dev` in `web/`) for an in-browser
+  mock house.
+- **Already have Home Assistant?** Turn on bridge mode (Settings → Home Assistant) and Runewatt
+  mirrors its entities and controls them through it, so you can switch over a piece at a time
+  (docs/ha-bridge.md). The UI also speaks HA's protocol, so you can point it at a real HA
+  instance with a long-lived token, and HA clients can point at Runewatt.
+
+```sh
+TOKEN=$(cat runewatt-config/initial_token)
+curl -H "Authorization: Bearer $TOKEN" localhost:8123/api/states
+curl -H "Authorization: Bearer $TOKEN" -X POST localhost:8123/api/services/climate/set_temperature \
+     -d '{"entity_id": "climate.living_room_thermostat", "temperature": 22}'
+```
+
+## Repository map
+
+| Path | What |
+|---|---|
+| `crates/runewatt-core` | HA-faithful data model and runtime: states (exact JSON, `last_changed`/`last_updated`/`last_reported` rules), event bus, services with target expansion, registries |
+| `crates/runewatt-api` | REST `/api/*` and WebSocket `/api/websocket` (HA protocol incl. compressed `subscribe_entities`), auth, `WsExtension` hook |
+| `crates/runewatt-plugin-host` | wasmtime embedding: per-plugin store, capability checks, fuel, memory limiter, crash isolation and restart, stats |
+| `crates/runewatt-pkg` | `.rwp` packages, manifest validation, signing and trust store, catalog index, installer + lockfile, `rwp` CLI |
+| `crates/runewatt-lan` | the `runewatt:lan` implementation: LAN target rules, rate limits, TLS pinning, keystore, discovery, listeners |
+| `crates/runewatt-automation` | the automation engine: HA-syntax parsing and save-time checks, triggers, conditions, actions, run modes, dry runs, traces, sun times |
+| `crates/runewatt-plugin-harness` | test host that runs one plugin against fake (or real) devices; per-plugin tests |
+| `crates/runewatt-server` | the binary: wiring, demo integration, entity-service router, recorder, `CoreBridge`, plugin lifecycle and `runewatt/plugins/*` API |
+| `wit/v0.2.0`, `wit/v0.1.0` | the frozen plugin contracts (`runewatt:plugin@0.2.0` current, `@0.1.0` still loads) |
+| `wit/experimental/v0.3.0-draft` | the experimental async contract (WASI 0.3), behind a setting |
+| `wit/lan/v0.1.0` | the optional LAN extension (`runewatt:lan@0.1.0`) |
+| `sdk/` | Rust guest SDK (`impl Plugin` + `export_plugin!`); `sdk/experimental` is the async SDK for the draft contract |
+| `plugins/` | example plugins: `virtual-thermostat`, `hello`, the integrations in `docs/integrations.md`, and security fixtures `malicious-test` (attacks the sandbox), `attack-fixture` (the v0.1 review's PoCs), `gate-fixture` (the v0.2 gate review's PoCs) and `sandbox-probe` (attacks `runewatt:lan`) |
+| `web/` | Vue 3 + TypeScript UI: dashboard, entities, plugins, six themes, command palette |
+| `docs/` | `core.md`, `plugins.md`, `plugin-api.md`, `wasi-0.3-plan.md`, `integrations.md`, `standards.md`, `lan-deployment.md`, `ui.md`, `distribution.md`, `api.md`, `automations.md`, `cameras.md`, `home-assistant-comparison.md`, `reviews/` |
+| `research/ecosystem.md` | the research behind the design (wasmtime/WASI status, distribution, HA API surface) |
+| `scripts/e2e.sh` | black-box end-to-end check against the real binary |
+
+## Testing
+
+```sh
+./plugins/build.sh                       # REQUIRED first: tests load the wasm fixtures and signed packages it builds
+cargo test --workspace -j2               # 158 Rust tests: core, API, scopes, MCP, dashboards, sandbox, plugin e2e, review + gate regressions
+cargo fmt --all                          # rustfmt.toml: 120 columns
+cargo clippy --workspace --all-targets -- -D warnings   # lint levels: [workspace.lints] in Cargo.toml
+(cd web && npm test && npm run build)    # 157 unit tests + type-checked production build
+./scripts/e2e.sh                         # black-box: CLI install → binary → REST
+```
+
+CI (`.github/workflows/ci.yml`) runs the format check, clippy with `-D warnings`, the Rust
+tests and the web checks on every push and pull request. Files use LF line endings
+(`.gitattributes`, `.editorconfig`), whatever `core.autocrlf` says. Releases come from the
+version number in `Cargo.toml` (docs/releasing.md).
+
+- `crates/runewatt-server/tests/plugins_e2e.rs` starts the real server with the real thermostat
+  and malicious plugins:
+  - An entity service round-trips through wasm.
+  - Twelve capability attacks are refused.
+  - An infinite loop, a memory bomb and a stack overflow each trap and restart while the
+    server carries on.
+- `crates/runewatt-server/tests/review_regressions.rs` ports every proof of concept from the
+  v0.1 security review against `plugins/attack-fixture`, plus the M3 re-consent, L6
+  trust-add, L9 revocation, config schema, restore-state and network-catalog checks.
+- `crates/runewatt-server/tests/gate_regressions.rs` ports the v0.2 release-gate review's PoCs
+  (`plugins/gate-fixture`). Every memory test measures **real process RSS** in its own child
+  process, not Runewatt's counters. Set `GATE_DUR=60` for the reviewer's full durations.
+  Results are in [`docs/reviews/v0.2-review.md`](reviews/v0.2-review.md) ("Fixed after gate").

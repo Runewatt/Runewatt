@@ -1,0 +1,318 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import { matchesAll, queryWords } from '@/settings/model'
+import { useSettingsPages, type SettingsPage } from '@/settings/pages'
+import AppearanceView from './AppearanceView.vue'
+import ConnectionView from './ConnectionView.vue'
+import ServerSettingsView from './ServerSettingsView.vue'
+
+type NavPage = SettingsPage
+
+const route = useRoute()
+const router = useRouter()
+const { groups, pages: allPages, refresh } = useSettingsPages()
+onMounted(() => void refresh())
+
+const current = computed(() => allPages.value.find((p) => p.to === route.path.replace(/\/$/, '')) ?? null)
+
+// ---- find ----
+const query = ref('')
+const words = computed(() => queryWords(query.value))
+const searching = computed(() => words.value.length > 0)
+const results = ref<HTMLElement | null>(null)
+const nothing = ref(false)
+const findBox = ref<HTMLInputElement | null>(null)
+
+/** Hide every top-level section that doesn't contain all the words (a page whose name matches keeps all of its own). */
+function filter() {
+  const root = results.value
+  if (!root) return
+  let found = 0
+  for (const page of root.querySelectorAll<HTMLElement>('[data-page]')) {
+    const pageHit = matchesAll(`${page.dataset.label} ${page.dataset.blurb}`, words.value)
+    const secs = [...page.querySelectorAll<HTMLElement>('.found-body section')].filter((s) => !s.parentElement?.closest('section'))
+    let shown = 0
+    for (const s of secs) {
+      const hit = pageHit || matchesAll(`${s.getAttribute('aria-label') ?? ''} ${s.textContent ?? ''}`, words.value)
+      s.classList.toggle('unfound', !hit)
+      if (hit) shown++
+    }
+    const any = shown > 0 || (pageHit && secs.length === 0)
+    page.dataset.found = String(any)
+    if (any) found++
+  }
+  nothing.value = found === 0
+}
+
+let observer: MutationObserver | null = null
+watch(
+  [words, results],
+  async () => {
+    await nextTick()
+    filter()
+    observer?.disconnect()
+    observer = null
+    // Pages load their content after they mount; filter again when it arrives.
+    if (results.value) {
+      observer = new MutationObserver(() => filter())
+      observer.observe(results.value, { childList: true, subtree: true, characterData: true })
+    }
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => observer?.disconnect())
+
+function open(p: NavPage) {
+  query.value = ''
+  void router.push(p.to)
+}
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && query.value) {
+    e.preventDefault()
+    query.value = ''
+  }
+}
+
+function onGlobalKey(e: KeyboardEvent) {
+  const t = e.target as HTMLElement | null
+  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+  if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault()
+    findBox.value?.focus()
+  }
+}
+onMounted(() => window.addEventListener('keydown', onGlobalKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
+</script>
+
+<template>
+  <div class="settings">
+    <aside class="side">
+      <h1>Settings</h1>
+      <label class="find">
+        <Icon name="search" :size="18" />
+        <span class="visually-hidden">Find a setting</span>
+        <input
+          ref="findBox"
+          v-model="query"
+          type="search"
+          placeholder="Find a setting"
+          autocomplete="off"
+          spellcheck="false"
+          data-testid="settings-find"
+          @keydown="onKey"
+        />
+        <kbd v-if="!query" aria-hidden="true">/</kbd>
+      </label>
+      <nav aria-label="Settings pages">
+        <div v-for="g in groups" :key="g.title" class="group">
+          <p class="group-title">{{ g.title }}</p>
+          <a
+            v-for="p in g.pages"
+            :key="p.id"
+            :href="p.to"
+            class="nav-item"
+            :class="{ current: !searching && current?.id === p.id }"
+            :aria-current="!searching && current?.id === p.id ? 'page' : undefined"
+            @click.prevent="open(p)"
+          >
+            <Icon :name="p.icon" :size="18" />
+            <span>{{ p.label }}</span>
+          </a>
+        </div>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <div v-if="searching" ref="results" class="results" aria-live="polite">
+        <div v-for="p in allPages" :key="p.id" class="found-page" :data-page="p.id" :data-label="p.label" :data-blurb="p.blurb" data-found="true">
+          <button type="button" class="found-head" @click="open(p)">
+            <Icon :name="p.icon" :size="18" />
+            <span class="found-label">{{ p.label }}</span>
+            <span class="found-blurb">{{ p.blurb }}</span>
+            <Icon name="chevron" :size="16" />
+          </button>
+          <div v-if="p.body" class="found-body">
+            <AppearanceView v-if="p.body === 'appearance'" />
+            <ServerSettingsView v-else-if="p.body === 'server'" :page="p.id" />
+            <ConnectionView v-else />
+          </div>
+        </div>
+        <p v-if="nothing" class="nothing">No setting matches “{{ query.trim() }}”.</p>
+      </div>
+      <template v-else>
+        <header v-if="current && !current.ownHead" class="page-head">
+          <h2>{{ current.label }}</h2>
+          <p>{{ current.blurb }}</p>
+        </header>
+        <RouterView />
+      </template>
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.settings {
+  max-width: 1200px;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+}
+.side {
+  position: sticky;
+  top: 24px;
+  display: grid;
+  gap: 16px;
+}
+.side h1 {
+  font-size: var(--t-3xl);
+  font-stretch: 85%;
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  min-height: 44px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: var(--outline);
+  color: var(--ink-muted);
+}
+.find:focus-within {
+  border-color: var(--accent);
+}
+.find input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ink);
+}
+.find kbd {
+  font-size: var(--t-xs);
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.group {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.group-title {
+  margin: 0 0 4px 12px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-m);
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: var(--t-s);
+  transition:
+    background-color 160ms,
+    color 160ms;
+}
+.nav-item:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.nav-item.current {
+  background: var(--ink);
+  color: var(--bg);
+}
+.page-head {
+  margin-bottom: 24px;
+}
+.page-head h2 {
+  font-size: var(--t-2xl, 1.6rem);
+}
+.page-head p {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+}
+.results {
+  display: grid;
+  gap: 32px;
+}
+.found-page[data-found='false'] {
+  display: none;
+}
+.found-page :deep(section.unfound) {
+  display: none;
+}
+.found-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0;
+  text-align: left;
+  color: var(--ink);
+}
+.found-head:hover .found-label {
+  text-decoration: underline;
+}
+.found-label {
+  font-size: var(--t-l);
+  font-weight: 700;
+}
+.found-blurb {
+  flex: 1;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.nothing {
+  color: var(--ink-muted);
+}
+@media (max-width: 860px) {
+  .settings {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .side {
+    position: static;
+  }
+  nav {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .group {
+    display: flex;
+    gap: 4px;
+    margin: 0;
+  }
+  .group-title {
+    display: none;
+  }
+  .nav-item {
+    white-space: nowrap;
+  }
+}
+/* Phones: the app bar names the page and the menu lists every Settings page. */
+@media (max-width: 760px) {
+  .side h1,
+  .side nav,
+  .find kbd {
+    display: none;
+  }
+}
+</style>

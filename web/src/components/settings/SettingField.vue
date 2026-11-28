@@ -1,0 +1,286 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import Icon from '@/components/Icon.vue'
+import { display, parse, sameValue, type Setting, type SettingValue } from '@/settings/model'
+import { useServerSettings } from '@/stores/settings'
+
+const props = defineProps<{ setting: Setting; pending: boolean }>()
+const store = useServerSettings()
+
+const id = computed(() => `set-${props.setting.key}`)
+const k = computed(() => props.setting.kind)
+const isList = computed(() => ['ip_list', 'host_list', 'lines'].includes(k.value.type))
+/** Written, never read back: the field stays empty and says whether one is saved. */
+const isSecret = computed(() => k.value.type === 'secret')
+
+const toText = (v: SettingValue) => (Array.isArray(v) ? v.join('\n') : String(v))
+const draft = ref<string>(toText(props.setting.value))
+watch(
+  () => props.setting.value,
+  (v) => {
+    draft.value = toText(v)
+    error.value = null
+  },
+)
+
+const error = ref<string | null>(null)
+const justSaved = ref(false)
+let savedTimer: ReturnType<typeof setTimeout> | undefined
+
+async function send(value: SettingValue | null) {
+  const msg = await store.update({ [props.setting.key]: value })
+  if (msg) {
+    error.value = msg
+    return
+  }
+  error.value = null
+  if (isSecret.value) draft.value = ''
+  justSaved.value = true
+  clearTimeout(savedTimer)
+  savedTimer = setTimeout(() => (justSaved.value = false), 1800)
+}
+
+function commit(raw: string | boolean) {
+  // Leaving a secret's field empty keeps the saved one; Remove clears it.
+  if (isSecret.value && String(raw).trim() === '') {
+    error.value = null
+    return
+  }
+  const r = parse(raw, k.value)
+  if (!r.ok) {
+    error.value = r.error
+    return
+  }
+  if (sameValue(r.value, props.setting.value)) {
+    error.value = null
+    draft.value = toText(props.setting.value)
+    return
+  }
+  void send(r.value)
+}
+
+const busy = computed(() => store.saving.has(props.setting.key))
+const showDefault = computed(() => !isSecret.value && !sameValue(props.setting.value, props.setting.default))
+const defaultText = computed(() => {
+  const d = props.setting.default
+  if ((Array.isArray(d) && d.length === 0) || d === '') return 'none'
+  const t = display(d, k.value).replace(/\n/g, ', ')
+  return props.setting.unit && typeof d === 'number' ? `${t} ${props.setting.unit}` : t
+})
+const placeholder = computed(() => {
+  switch (k.value.type) {
+    case 'ip':
+      return 'None'
+    case 'ip_list':
+      return 'One address per line'
+    case 'host_list':
+      return 'One host name or address per line'
+    case 'lines':
+      return 'One per line'
+    case 'secret':
+      // Short enough for a phone; the help says how to replace or remove it.
+      return props.setting.saved ? 'Saved (hidden)' : 'Paste it here'
+    default:
+      return ''
+  }
+})
+const step = computed(() => (k.value.type === 'float' ? 'any' : '1'))
+const describedBy = computed(() => [props.setting.help && `${id.value}-help`, error.value && `${id.value}-err`].filter(Boolean).join(' ') || undefined)
+</script>
+
+<template>
+  <div class="setting" :class="{ invalid: error }" :data-key="setting.key">
+    <div class="top">
+      <label :for="id" class="label">{{ setting.label }}</label>
+      <span v-if="setting.applies === 'plugins'" class="pill" title="Running plugins restart under the new value">Restarts plugins</span>
+      <span v-else-if="pending" class="pill pill-warn">Restart Runewatt to apply</span>
+      <span v-else-if="setting.applies === 'restart'" class="pill">Applies after restart</span>
+      <span class="status" aria-live="polite">
+        <span v-if="busy">Saving…</span>
+        <span v-else-if="justSaved" class="ok"><Icon name="check" :size="14" />Saved</span>
+      </span>
+    </div>
+
+    <div class="control">
+      <label v-if="k.type === 'bool'" class="switch">
+        <input :id="id" type="checkbox" role="switch" :checked="Boolean(setting.value)" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLInputElement).checked)" />
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span class="state">{{ setting.value ? 'On' : 'Off' }}</span>
+      </label>
+
+      <select v-else-if="k.type === 'choice'" :id="id" class="input" :value="setting.value" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLSelectElement).value)">
+        <option v-for="c in k.choices" :key="c.value" :value="c.value">{{ c.label }}</option>
+      </select>
+
+      <textarea
+        v-else-if="isList"
+        :id="id"
+        v-model="draft"
+        class="input list"
+        rows="3"
+        spellcheck="false"
+        :placeholder="placeholder"
+        :aria-describedby="describedBy"
+        :aria-invalid="Boolean(error)"
+        @change="commit(draft)"
+      ></textarea>
+
+      <div v-else class="with-unit">
+        <input
+          :id="id"
+          v-model="draft"
+          class="input"
+          :type="k.type === 'int' || k.type === 'float' ? 'number' : k.type === 'secret' ? 'password' : k.type === 'text' && k.format === 'url' ? 'url' : 'text'"
+          :autocomplete="isSecret ? 'new-password' : undefined"
+          :min="k.type === 'int' || k.type === 'float' ? k.min : undefined"
+          :max="k.type === 'int' || k.type === 'float' ? k.max : undefined"
+          :step="k.type === 'int' || k.type === 'float' ? step : undefined"
+          :maxlength="k.type === 'text' || k.type === 'secret' ? k.max_len : undefined"
+          :placeholder="placeholder"
+          :inputmode="k.type === 'ip' ? 'decimal' : undefined"
+          spellcheck="false"
+          :aria-describedby="describedBy"
+          :aria-invalid="Boolean(error)"
+          @change="commit(draft)"
+          @keydown.enter="commit(draft)"
+        />
+        <span v-if="setting.unit" class="unit">{{ setting.unit }}</span>
+      </div>
+
+      <button v-if="setting.saved && isSecret" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="`Remove the saved ${setting.label.toLowerCase()}`" @click="send(null)">
+        <Icon name="trash" :size="16" />Remove
+      </button>
+      <button v-else-if="setting.saved" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="`Back to ${defaultText}`" @click="send(null)">
+        <Icon name="undo" :size="16" />Reset
+      </button>
+    </div>
+
+    <p v-if="error" :id="`${id}-err`" class="err" role="alert">{{ error }}</p>
+    <p v-if="setting.help" :id="`${id}-help`" class="help">{{ setting.help }}</p>
+    <p v-if="showDefault" class="default">Default: {{ defaultText }}</p>
+  </div>
+</template>
+
+<style scoped>
+.setting {
+  display: grid;
+  gap: 6px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.setting:first-of-type {
+  border-top: none;
+  padding-top: 4px;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.label {
+  font-weight: 700;
+}
+.status {
+  margin-left: auto;
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+}
+.status .ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--on);
+}
+.control {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.control > .input,
+.with-unit {
+  flex: 1;
+  max-width: 460px;
+}
+.with-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unit {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  white-space: nowrap;
+}
+.input.list {
+  min-height: 84px;
+}
+.invalid .input {
+  border-color: var(--danger);
+}
+.reset {
+  min-height: 46px;
+}
+.help,
+.default {
+  margin: 0;
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  max-width: 68ch;
+}
+.default {
+  font-size: var(--t-xs);
+}
+.err {
+  margin: 0;
+  font-size: var(--t-s);
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.track {
+  position: relative;
+  width: 46px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  transition: background-color 160ms;
+}
+.thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 180ms var(--ease-spring);
+}
+.switch input:checked + .track {
+  background: var(--accent);
+}
+.switch input:checked + .track .thumb {
+  transform: translateX(18px);
+  background: var(--accent-ink);
+}
+.switch input:focus-visible + .track {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--accent);
+}
+.state {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+}
+</style>

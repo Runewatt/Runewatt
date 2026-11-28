@@ -1,0 +1,113 @@
+<script setup lang="ts">
+import { computed, onMounted } from 'vue'
+import Icon from '@/components/Icon.vue'
+import HaBridgeStatus from '@/components/settings/HaBridgeStatus.vue'
+import SettingField from '@/components/settings/SettingField.vue'
+import { sections } from '@/settings/model'
+import { useServerSettings } from '@/stores/settings'
+
+const props = defineProps<{ page: string }>()
+const store = useServerSettings()
+
+onMounted(() => {
+  if (!store.view) void store.refresh()
+})
+
+const known = computed(() => store.view?.pages.some((p) => p.id === props.page) ?? false)
+const groups = computed(() => (store.view ? sections(store.view, props.page) : []))
+const pending = computed(() => new Set(store.view?.restart_pending ?? []))
+const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filter((s) => pending.value.has(s.key)))
+</script>
+
+<template>
+  <div class="server-settings">
+    <p v-if="store.supported === false" class="note">
+      These settings are on the server, and only an administrator can change them. Sign in with an admin token to see them.
+    </p>
+    <p v-else-if="!store.view" class="note">Loading settings…</p>
+    <p v-else-if="!known" class="note">There's no settings page called “{{ page }}”.</p>
+    <template v-else>
+      <HaBridgeStatus v-if="page === 'homeassistant'" />
+      <div v-if="pendingHere.length" class="banner" role="status">
+        <Icon name="restart" :size="18" />
+        <span>Restart Runewatt to apply {{ pendingHere.map((s) => s.label).join(', ') }}.</span>
+      </div>
+      <section v-for="g in groups" :key="g.title" class="card" :aria-label="g.title">
+        <h2>{{ g.title }}</h2>
+        <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
+      </section>
+      <section v-if="page === 'server'" class="card" aria-label="Set when Runewatt starts">
+        <h2>Set when Runewatt starts</h2>
+        <p class="hint">These can only be given on the command line, because Runewatt needs them before it can read its settings.</p>
+        <dl class="kv">
+          <template v-for="s in store.view.startup" :key="s.flag">
+            <dt>{{ s.label }}</dt>
+            <dd>
+              <span>{{ s.value }}</span>
+              <code>{{ s.flag }}</code>
+            </dd>
+          </template>
+        </dl>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.server-settings {
+  display: grid;
+  gap: 20px;
+}
+.card {
+  display: grid;
+  padding: 20px 24px 8px;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  border: var(--outline);
+  box-shadow: var(--elev-1);
+}
+.card h2 {
+  font-size: var(--t-l);
+  margin-bottom: 8px;
+}
+.note,
+.hint {
+  color: var(--ink-muted);
+  margin: 0;
+}
+.card .hint {
+  font-size: var(--t-s);
+  margin-bottom: 12px;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--radius-m);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 700;
+}
+.kv {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) 1fr;
+  gap: 10px 16px;
+  margin: 0 0 16px;
+}
+.kv dt {
+  color: var(--ink-muted);
+}
+.kv dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  word-break: break-all;
+}
+.kv code {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+}
+</style>

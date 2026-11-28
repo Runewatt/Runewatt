@@ -1,0 +1,291 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import ModeSwitcher from '@/components/automations/ModeSwitcher.vue'
+import ReviewSheet from '@/components/automations/ReviewSheet.vue'
+import { ago, missingItems, missingText } from '@/automations/model'
+import type { AutomationSummary } from '@/automations/types'
+import { useAutomations } from '@/stores/automations'
+import { useHass } from '@/stores/hass'
+
+const store = useAutomations()
+const hass = useHass()
+const router = useRouter()
+const reviewing = ref<string | null>(null)
+const q = ref('')
+
+onMounted(() => store.refresh())
+watch(() => hass.conn, () => store.refresh())
+
+/** Drafts an agent proposed, and changes saved over live automations through the API. */
+const toReview = computed(() => store.list.filter((a) => a.proposed || (a.pending && a.live && (a.edited.via === 'mcp' || a.edited.via === 'rest'))))
+const shown = computed(() => {
+  const s = q.value.trim().toLowerCase()
+  const all = store.list.filter((a) => !toReview.value.includes(a))
+  return s ? all.filter((a) => `${a.alias} ${a.description} ${a.id}`.toLowerCase().includes(s)) : all
+})
+
+function state(a: AutomationSummary): { text: string; pill: string } {
+  if (!a.live) return { text: 'Not live yet', pill: 'pill-danger' }
+  if (missingItems(a.missing).length) return { text: 'Needs attention', pill: 'pill-warn' }
+  if (a.pending) return { text: 'Unsaved problems', pill: 'pill-warn' }
+  if (a.running) return { text: 'Running', pill: 'pill-accent' }
+  return { text: a.enabled ? 'On' : 'Off', pill: a.enabled ? 'pill-on' : '' }
+}
+
+async function done() {
+  reviewing.value = null
+  await store.refresh()
+}
+</script>
+
+<template>
+  <div class="page">
+    <header class="head">
+      <div>
+        <h1>Automations</h1>
+        <p class="sub">When something happens, check a few things, then do something. Each automation runs with only the permissions it needs.</p>
+      </div>
+      <RouterLink v-if="store.supported !== false" to="/automations/new" class="btn btn-primary"><Icon name="plus" :size="18" />New automation</RouterLink>
+    </header>
+
+    <ModeSwitcher class="mode-row" />
+
+    <div v-if="store.supported === false" class="unsupported">
+      <Icon name="bolt" :size="28" />
+      <div>
+        <h2>This server doesn't run Runewatt automations</h2>
+        <p>You're connected to a server that speaks the Home Assistant API but not Runewatt's automation API. Manage automations from that server's own interface.</p>
+      </div>
+    </div>
+
+    <template v-else>
+      <section v-if="toReview.length" class="queue" aria-labelledby="queue-h">
+        <h2 id="queue-h"><Icon name="shield" :size="20" />Waiting for your review <span class="count">{{ toReview.length }}</span></h2>
+        <ul>
+          <li v-for="a in toReview" :key="a.id" class="proposal">
+            <div>
+              <p class="alias">{{ a.alias || a.id }}</p>
+              <p class="meta">
+                {{ a.proposed ? 'New automation' : 'Change to a live automation' }} from {{ a.edited.user_name }} using “{{ a.edited.token_name }}”, {{ ago(a.edited.at) }}.
+                {{ a.proposed ? 'It stays off until you approve it.' : 'The live version keeps running meanwhile.' }}
+              </p>
+            </div>
+            <button type="button" class="btn btn-small btn-primary" @click="reviewing = a.id">Review</button>
+          </li>
+        </ul>
+      </section>
+
+      <label v-if="store.list.length > 6" class="searchbox">
+        <Icon name="search" :size="18" />
+        <span class="visually-hidden">Search automations</span>
+        <input v-model="q" type="search" class="sinput" placeholder="Search automations" />
+      </label>
+
+      <ul class="list">
+        <li v-for="a in shown" :key="a.id" class="row" :class="{ off: !a.enabled }">
+          <button
+            type="button"
+            class="switch"
+            role="switch"
+            :aria-checked="a.enabled"
+            :disabled="!a.live"
+            :aria-label="`${a.alias}: ${a.enabled ? 'on' : 'off'}`"
+            :title="a.live ? '' : 'Fix its problems first'"
+            @click="store.setEnabled(a.id, !a.enabled)"
+          >
+            <span class="knob"></span>
+          </button>
+          <button type="button" class="main" @click="router.push(`/automations/${a.id}`)">
+            <span class="alias">{{ a.alias || a.id }}</span>
+            <span v-if="a.description" class="desc">{{ a.description }}</span>
+          </button>
+          <span class="pill" :class="state(a).pill" :title="missingText(a.missing)">{{ state(a).text }}</span>
+          <span class="when" :title="a.last_triggered ? new Date(a.last_triggered).toLocaleString() : ''">{{ a.last_triggered ? `Ran ${ago(a.last_triggered)}` : 'Not run yet' }}</span>
+        </li>
+        <li v-if="!store.list.length && !store.loading" class="none">
+          No automations yet. <RouterLink to="/automations/new" class="link">Make your first one</RouterLink>, or ask an AI agent connected over MCP to propose one: it shows up here for you to review.
+        </li>
+      </ul>
+    </template>
+
+    <ReviewSheet :id="reviewing" @close="reviewing = null" @done="done" />
+  </div>
+</template>
+
+<style scoped>
+.page {
+  max-width: 1100px;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.head h1 {
+  font-size: var(--t-3xl);
+  font-stretch: 85%;
+}
+.sub {
+  color: var(--ink-muted);
+  margin-top: 6px;
+  max-width: 62ch;
+}
+.mode-row {
+  margin: 22px 0 18px;
+}
+.unsupported {
+  display: flex;
+  gap: 16px;
+  padding: 22px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.unsupported p {
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+.queue {
+  margin-bottom: 22px;
+  padding: 16px 18px;
+  border-radius: var(--radius-m);
+  background: color-mix(in oklab, var(--accent) 10%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--line));
+}
+.queue h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-l);
+  margin-bottom: 10px;
+}
+.count {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+}
+.queue ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.proposal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+.meta {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+}
+.searchbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  margin-bottom: 12px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-muted);
+}
+.sinput {
+  flex: 1;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  outline: none;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 130px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+}
+.main {
+  display: grid;
+  text-align: left;
+  padding: 6px 0;
+  min-width: 0;
+}
+.alias {
+  font-weight: 700;
+}
+.desc {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row.off .alias {
+  color: var(--ink-muted);
+}
+.when {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  text-align: right;
+}
+.switch {
+  width: 46px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  position: relative;
+  flex: none;
+  transition: background-color 200ms;
+}
+.switch[aria-checked='true'] {
+  background: var(--on);
+}
+.switch[disabled] {
+  opacity: 0.4;
+}
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 220ms var(--ease-spring);
+}
+.switch[aria-checked='true'] .knob {
+  transform: translateX(18px);
+  background: var(--accent-ink);
+}
+.none {
+  padding: 22px;
+  border-radius: var(--radius-m);
+  border: 1.5px dashed var(--line);
+  color: var(--ink-muted);
+}
+@media (max-width: 720px) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .when {
+    display: none;
+  }
+}
+</style>

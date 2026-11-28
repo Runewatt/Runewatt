@@ -1,0 +1,227 @@
+# Runewatt plugin distribution
+
+How a plugin gets from an author's repository to your home server, and why you
+can trust what arrives. Three layers:
+
+| Layer | Holds | Trusted for |
+|---|---|---|
+| **OCI registry** (ghcr.io) | the bytes, content-addressed | nothing (every byte is digest-checked) |
+| **Signed index** (`index.json` + `.sig`) | discovery, review status, the pinned build identity, revocations | listing, pins, revocations: never integrity |
+| **Sigstore provenance** (embedded in the `.rwp`) | proof that the pinned GitHub workflow built this exact package | the *Verified build* badge |
+
+Runewatt servers download one small signed file and pull packages by digest. They
+never call the GitHub API, so there are no per-user rate limits (the HACS
+failure mode).
+
+---
+
+## 1. Author → registry
+
+Copy `.github/workflow-templates/runewatt-plugin-publish.yml` to
+`.github/workflows/release.yml` in your plugin repo, set the path of your built
+`.wasm`, and push a tag that matches the manifest version (`v1.2.0` ↔
+`"version": "1.2.0"`). The composite action
+(`.github/actions/publish-plugin/action.yml`) then:
+
+1. `rwp pack` → `<id>-<version>.rwp` (deterministic zip, every file pinned by
+   sha256 in the manifest; the manifest's sha256 is the **package identity**).
+2. `actions/attest@v4` attests the **manifest digest** (subject
+   `<id>@<version>`), giving a Sigstore bundle: a Fulcio certificate for the
+   workflow's OIDC identity, a DSSE/in-toto SLSA provenance statement, and a
+   Rekor transparency-log entry.
+3. `rwp attach-provenance` embeds that bundle at
+   `signatures/sigstore-bundle.json`. Signatures sit outside the manifest
+   digest, so the identity does not change and the package now verifies
+   **offline**, including air-gapped and sideloaded installs.
+4. `rwp push` publishes a CNCF wasm OCI artifact to
+   `ghcr.io/<owner>/<repo>:<version>`:
+   - config `application/vnd.wasm.config.v0+json` (`architecture: wasm`,
+     `os: wasip2`, `component.target: runewatt:plugin/plugin@<api>`);
+   - layer 0 `application/wasm`: the component, so generic wasm tooling works;
+   - layer 1 `application/vnd.runewatt.package.v1+zip`: the `.rwp` Runewatt installs.
+   It prints the digest-pinned reference and writes an `entry.json` index snippet.
+5. A second attestation over the OCI manifest digest is pushed to the registry,
+   so `gh attestation verify oci://ghcr.io/<owner>/<repo>@sha256:… -R <owner>/<repo>`
+   works with GitHub's own tooling.
+6. The `.rwp` and `entry.json` are mirrored to the GitHub release as a fallback.
+
+Requirements: a GitHub-hosted runner (self-hosted runners weaken provenance
+and are surfaced from the certificate's `runner_environment` claim), and the
+permissions in the template (`id-token`, `attestations`, `packages`).
+
+## 2. Registry → index
+
+The index repository (`.github/index-repo/` holds its workflows and script) contains:
+
+```text
+listings/<plugin-id>.json   reviewed listing: image + pinned provenance
+revoked.json                yanked releases
+crawl/*.json                unreviewed entries from the topic crawl
+trust/                      public key(s) for verifying the built index
+```
+
+```json
+{
+  "id": "io.github.alice.thermo",
+  "image": "ghcr.io/alice/thermo",
+  "provenance": { "repository": "alice/thermo", "workflow": ".github/workflows/release.yml" },
+  "category": "climate",
+  "maintainers": ["alice"]
+}
+```
+
+Listing is **one PR per plugin, ever**. `build-index.yml` runs hourly. For every
+version tag of every listed image it:
+
+1. resolves the tag to a digest, then `rwp fetch` pulls the package **by digest**;
+2. checks the package id equals the listing id;
+3. `rwp verify-provenance` checks the embedded bundle against the **pinned**
+   repository and workflow, with tag refs only;
+4. runs `gh attestation verify` as a second opinion;
+5. `rwp index build` writes all passing versions plus pins and revocations,
+   `expires_at` 7 days out; `rwp index sign` signs it with the index key (a
+   repository secret); both files are published to GitHub Pages.
+
+A release that fails any check never reaches the index, and the job logs why.
+`topic-crawl.yml` runs nightly. It searches the `runewatt-plugin` topic (server
+side, within the Search API's 30 requests/min), collects `entry.json` from each
+repo's latest release, and opens a PR adding them to `crawl/` as **Community**
+entries (no provenance pin).
+
+## 3. Index → your home
+
+```text
+fetch index.json + index.json.sig   (one small file, ETag-cacheable)
+  └─ verify_index: ed25519 signature by a key scoped `index:<name>`,
+     generated_at not in the future, expires_at in the future
+  └─ IndexCache.refresh: refuse an older generated_at (rollback); on any
+     failure keep the last good copy until it expires, then "stale catalog"
+  └─ Installer.apply_revocations: installed revoked releases → disabled
+browse → consent sheet (from the manifest, not the index's claim)
+install: fetch by digest → package_sha256 + manifest_digest + id + version
+         must match the entry → signature policy → provenance (if pinned)
+         → Installer.plan → user approves → Installer.commit
+```
+
+### Trust tiers
+
+| Tier | Condition | Badge text |
+|---|---|---|
+| **Verified** | listed in a signed index with a provenance pin, *and* the package's Sigstore bundle verified against that pin | "Verified build from github.com/alice/thermo at 1a2b3c4 (refs/tags/v1.2.0)" |
+| **Signed** | valid ed25519 signature from a key in your trust store whose scope covers the plugin id | "Signed by <key name>" |
+| **Community** | listed in a signed index, no pin and no trusted signature (crawl results) | "Community listing (not verified)" |
+| **Sideloaded** | a file or URL you supplied | "Sideloaded (unverified)" |
+
+`TrustTier::assess` and `TrustTier::label` compute these. UIs must not show the
+manifest's `authors` or `repository` as the publisher: the packager writes those
+(v0.1 review L4). Show the badge text.
+
+### What re-consent covers
+
+The lockfile stores a `ConsentProfile`: requested and approved capabilities,
+`network.allow`, `allow_insecure_http`, `domains`, `entity_domains`, and memory
+and storage limits. An update stops with `Error::NeedsConsent { diff }` if any
+of these widens. That includes a wider host list under the same `network:http`
+string (v0.1 review M3), switching on plain HTTP, new domains (which can mean
+new event names), new entity platforms (sensitive ones such as `lock` and
+`alarm_control_panel` are flagged), and larger limits. A capability the user
+already declined is not asked again unless it changes.
+
+---
+
+## What Sigstore verification checks
+
+`provenance::verify_bundle(subject_digest, bundle, policy)` uses
+`sigstore-verify` 0.17 with Sigstore's **production trusted root embedded at
+build time** (no network). It verifies:
+
+- the Fulcio certificate chain to the trusted root, its validity window at the
+  authenticated log time, its EKU, and its embedded SCT;
+- the DSSE envelope signature with the certificate key, and that the in-toto
+  statement's subject digest equals the digest we pass (manifest digest or
+  `.rwp` sha256);
+- the Rekor entry: inclusion proof against a signed checkpoint, the signed
+  entry timestamp, and consistency between the log entry and the bundle;
+- issuer `https://token.actions.githubusercontent.com`;
+- SAN `https://github.com/<repo>/<workflow>@<ref>` for the pinned repo
+  (case-insensitive) and workflow, with `ref` matching the pinned globs
+  (default `refs/tags/*`);
+- the certificate's `source_repository_uri` CI claim equals the pinned repo.
+
+Tested offline against a real GitHub Actions attestation
+(`tests/fixtures/sigstore/`, from `prefix-dev/sigstore-example`): the genuine
+bundle verifies, while wrong repo, wrong workflow, branch-vs-tag refs, wrong
+digest, a tampered DSSE signature, and a bundle without its Rekor entry are all
+rejected.
+
+**Not checked (yet):**
+
+- **Trusted-root refresh.** The root is a snapshot. When Sigstore rotates
+  Fulcio or Rekor keys, Runewatt needs a release (or TUF refresh, a crate
+  feature, not enabled) to verify new bundles.
+- **Repository renames.** Pins use names, not GitHub's immutable repository and
+  owner IDs (available as CI claims). Pinning IDs would stop rename/re-register
+  attacks.
+- **Runner type.** `runner_environment` (`self-hosted`) is reported but not
+  enforced.
+- **Reusable workflows.** The pin is the SAN workflow. If an author calls a
+  reusable workflow, the SAN is that workflow's repo, and the pin must name it.
+- **No real end-to-end run.** The template has not run on GitHub; it is linted
+  with actionlint (and the script with shellcheck) only.
+
+## Threat model
+
+| Threat | Mitigation |
+|---|---|
+| Registry / CDN / MITM serves different bytes | OCI pull by digest only; manifest bytes and layer bytes hashed; `package_sha256` and `manifest_digest` from the signed index |
+| Malicious or compromised mirror serves an old index (hides a revocation) | `expires_at` (7 days), `generated_at` rollback check, last-good cache |
+| Index entry points at a different package (disguised downgrade or swap) | Entry id, version, api and digests must match the fetched manifest (review L5) |
+| Author account compromised, attacker publishes from a laptop | No Rekor-logged attestation from the pinned workflow, so it fails provenance and is never indexed |
+| Attacker edits the release workflow | The SAN includes the workflow path; only the pinned file counts. Tag-only refs block branch builds. |
+| Update quietly widens permissions | Full `ConsentDiff`; `commit(KeepExisting)` refuses any widening |
+| Known-bad release already installed | Signed `revoked` list; `apply_revocations` disables it and blocks re-enabling |
+| Downloaded trust key escapes the trust dir or claims `*` | `TrustStore::write_key` derives the file name from the recomputed key id and refuses wildcard scopes; `load_dir` fails closed on id mismatch (review L6) |
+| SSRF via index-supplied URLs | https only; redirects only to the same host or GitHub release CDNs; non-public addresses refused by a resolver at **connect time** (no DNS-rebinding gap), using the same strict check as plugin HTTP. The server ignores `HTTP(S)_PROXY` for catalog fetches unless Settings › Plugins › Use the system proxy is on (`--plugin-catalog-use-proxy`); through a proxy only https and IP-literal checks apply |
+| Revoked release reinstalled by sideload | revocations from every verified index are remembered (`plugins/revocations.json`) and refused on every install path |
+| Catalog changes between review and install | the UI sends the reviewed digest (`expected_sha256`); different bytes fail with `package_changed` |
+| Widening upgrade via CLI | `rwp install` refuses unless `--accept-changes` |
+| Zip bombs, path traversal, oversized layers | Package limits enforced while reading; layer size checked before download; capped streaming reads |
+
+## Failure modes
+
+| Failure | Behaviour |
+|---|---|
+| ghcr.io down | Index entries can use `https` sources (GitHub release mirror); offline `.rwp` + embedded bundle still installs |
+| Index host down | Last good index until `expires_at`, then `IndexStale` ("stale catalog"); installed plugins keep running |
+| Index key compromised | Rotate: ship a new `index:<name>` key in the trust dir; old signatures stop verifying |
+| Plugin pulled from the index | Already installed copies keep working unless revoked |
+| Sigstore root rotation | New bundles fail with a clear provenance error until Runewatt updates its embedded root |
+
+---
+
+## CLI reference (`rwp`)
+
+```text
+keygen NAME --scope GLOB...           ed25519 key (plugin-id globs or index:<name>; no implicit "*")
+pack DIR -o OUT [--key K]             build a .rwp (optionally signed)
+sign PKG --key K                      add an ed25519 signature
+digest PKG                            JSON: id, version, manifest_digest, package_sha256, subject_name
+attach-provenance PKG BUNDLE          embed a Sigstore bundle (identity unchanged)
+inspect PKG [--json]                  manifest, risk tiers, entity domains, files, signatures, provenance
+verify PKG [--trust DIR]              ed25519 signature policy
+verify-provenance PKG|sha256:… --repo O/R --workflow PATH [--ref GLOB] [--bundle B]
+push PKG REGISTRY/REPO[:TAG] [--entry-out entry.json]     publish as a wasm OCI artifact
+fetch REF|URL -o OUT [--sha256 D]     download by digest and validate
+install PKG|ID [--index PATH|URL --index-trust DIR] [--trust DIR] [--approve CAP|--approve-all] [--allow-downgrade]
+update ID --index … --index-trust …   keep grants; stops with a consent diff; applies revocations
+list | remove ID                      lockfile management
+index build [PKGS] [--entry E] [--provenance id=o/r:wf] [--revoked F] --name N [--expires-in-days D] -o OUT
+index sign INDEX --key K              writes INDEX.sig
+index verify INDEX --trust DIR [--dev]
+search QUERY --index …
+```
+
+Network flags: `--insecure-loopback` (local registries and tests);
+`--registry-user` / `--registry-password`, or `RWP_REGISTRY_USER` /
+`RWP_REGISTRY_PASSWORD` (for ghcr.io: `github.actor` / `GITHUB_TOKEN`). The
+legacy `rwp index PKGS --name N -o OUT` form still works.

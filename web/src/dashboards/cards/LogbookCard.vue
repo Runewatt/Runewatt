@@ -1,0 +1,131 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import Icon from '@/components/Icon.vue'
+import type { Card } from '../types'
+import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+import { entityName, iconFor, relativeTime } from '@/utils/entity'
+
+interface Entry {
+  id: string
+  t: number
+  s: string
+}
+
+const props = defineProps<{ card: Card }>()
+const hass = useHass()
+const ui = useUi()
+const ids = computed(() => props.card.entities ?? [])
+const hours = computed(() => props.card.options?.hours ?? 24)
+const limit = computed(() => props.card.options?.limit ?? 12)
+const loaded = ref<Entry[]>([])
+const tick = ref(Date.now())
+
+async function load() {
+  const all: Entry[] = []
+  for (const id of ids.value) {
+    const pts = await hass.fetchHistory(id, hours.value)
+    // Keep only changes of state (the first point is where the window starts).
+    for (let i = 1; i < pts.length; i++) if (pts[i]!.v !== pts[i - 1]!.v) all.push({ id, t: pts[i]!.t, s: pts[i]!.v })
+  }
+  loaded.value = all
+}
+onMounted(load)
+watch([ids, hours], load)
+
+// Live changes are added as they happen.
+watch(
+  () => ids.value.map((id) => `${id}=${hass.entities[id]?.state}`).join(),
+  (_now, before) => {
+    tick.value = Date.now()
+    if (!before) return
+    const prev = new Map(before.split(',').map((p) => p.split('=') as [string, string]))
+    for (const id of ids.value) {
+      const s = hass.entities[id]?.state
+      if (s !== undefined && prev.get(id) !== s) loaded.value = [...loaded.value, { id, t: Date.now(), s }]
+    }
+  },
+)
+
+function say(id: string, s: string): string {
+  const e = hass.entities[id]
+  const dc = String(e?.attributes.device_class ?? '')
+  const d = id.split('.')[0]
+  if (d === 'binary_sensor') {
+    if (dc === 'motion' || dc === 'occupancy') return s === 'on' ? 'detected motion' : 'cleared'
+    if (dc === 'door' || dc === 'window' || dc === 'garage_door' || dc === 'opening') return s === 'on' ? 'opened' : 'closed'
+  }
+  if (d === 'lock') return s === 'locked' ? 'locked' : s === 'unlocked' ? 'unlocked' : s
+  if (d === 'cover') return s
+  if (d === 'alarm_control_panel') return s.replace(/_/g, ' ')
+  if (s === 'on' || s === 'off') return `turned ${s}`
+  return `changed to ${s}`
+}
+const rows = computed(() =>
+  [...loaded.value]
+    .sort((a, b) => b.t - a.t)
+    .slice(0, limit.value)
+    .map((r) => ({ ...r, e: hass.entities[r.id] })),
+)
+</script>
+
+<template>
+  <div class="dcard logbook">
+    <span class="dcard-title">{{ card.title || 'Logbook' }}</span>
+    <ol v-if="rows.length">
+      <li v-for="r in rows" :key="`${r.id}-${r.t}`">
+        <span class="ic"><Icon :name="r.e ? iconFor(r.e) : 'dot'" :size="16" /></span>
+        <span class="what">
+          <button type="button" class="who" @click="ui.openEntity(r.id)">{{ r.e ? entityName(r.e) : r.id }}</button>
+          {{ say(r.id, r.s) }}
+        </span>
+        <time class="when" :datetime="new Date(r.t).toISOString()">{{ relativeTime(new Date(r.t).toISOString(), tick) }}</time>
+      </li>
+    </ol>
+    <p v-else class="dcard-state">Nothing happened in the last {{ hours }} hours.</p>
+  </div>
+</template>
+
+<style src="./card.css"></style>
+<style scoped>
+ol {
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  overflow: auto;
+  align-content: start;
+}
+li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: var(--t-s);
+}
+.ic {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+.who {
+  font-weight: 700;
+  color: var(--ink);
+}
+.when {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+</style>

@@ -1,0 +1,195 @@
+# Runewatt compared with Home Assistant
+
+Where Runewatt stands against Home Assistant, area by area, as of 2026-11-27. "Runewatt" means this
+tree: the v0.4 work in progress, which is **not released or independently reviewed** (the last
+verified release is v0.3.0). "Against fakes" means tested against simulated devices in the
+plugin harness, not real hardware.
+
+**Legend:** ✅ comparable to HA · 🟡 partly there · ❌ not built · ➕ Runewatt goes further than HA
+
+## At a glance
+
+| Area | | Summary |
+|---|---|---|
+| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work. The login flow, `render_template`, `subscribe_trigger` and the HA frontend's config commands are missing. |
+| Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
+| AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
+| Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no scripts, blueprints or `mqtt`/`tag` triggers. |
+| Scripts, scenes, helpers | ❌ | Not built. There's no scene store or script engine, and you can't create input_* helpers, timers or counters. |
+| Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy or picture-elements. |
+| Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
+| Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
+| History | 🟡 | State history on disk (10 days by default). No long-term statistics, no durable logbook. |
+| Energy | ❌ | Not built. |
+| Users and login | ❌ | One owner plus scoped tokens. There are no per-person accounts, OAuth login or refresh tokens; you sign in by pasting a token. |
+| Mobile apps, push, location | ❌ | Not built. The web app is responsive. |
+| Voice (Assist) | ❌ | Not built. Siri through the HomeKit bridge is untested on a real iPhone. |
+| Notifications | ❌ | No `notify` platform, persistent notifications or push. |
+| Backups | ❌ | Not built. You copy the config directory by hand. |
+| Remote access | ❌ | No cloud relay and no TLS in the server; use a reverse proxy. |
+| Install and updates | ❌ | Build from source only. No image, OS, add-ons or updater. |
+| Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. There's no import of HA's `.storage` or backups. |
+
+## Area by area
+
+### HA API compatibility
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| State model, events, services, target expansion | ✅ | ✅ The state JSON matches, including `last_reported` and ULID contexts; `entity_id`, `device_id`, `area_id` and `all` targets. |
+| REST: states, services (with `return_response`), events, config | ✅ | ✅ |
+| WebSocket: auth, `subscribe_events`, compressed `subscribe_entities`, registries list/get, history | ✅ | ✅ |
+| `render_template`, `subscribe_trigger`, `execute_script` | ✅ | ❌ |
+| `/api/template`, `/api/logbook`, `/api/calendars`, `/api/error_log` | ✅ | ❌ |
+| `/api/camera_proxy` | ✅ | ✅ The same route, with a 5-minute token bound to the camera and the caller. |
+| Registry update commands (rename an entity, create an area) | ✅ | ❌ Read-only. Areas come only from plugins and the demo. |
+| Floors, labels, config entries | ✅ | ❌ `floor_id`/`label_id` targets are refused rather than silently matching nothing. |
+| HA frontend commands (`config/*`, `lovelace/*`, `frontend/*`) | ✅ | Out of scope on purpose. Runewatt has its own web app. |
+
+### Security, tokens and agents
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Integration isolation | None (Python in-process) | ➕ Signed wasm plugins. No files, sockets or environment unless granted. Fuel, memory and time limits. LAN rules block SSRF and router pages. |
+| Plugin permissions | None (all or nothing) | ➕ Each capability states a reason and needs the user's consent. Sensitive domains are flagged. Upgrades show a diff of what changed. |
+| Tokens | Long-lived, with all of the user's rights | ➕ Scoped `runewatt_` tokens (per domain or entity, read or write). They can expire, record when they were last used, and revoking one closes its sessions. |
+| Activity log (who changed what, including agents and automations) | Logbook "changed by" | 🟡 Exists, but in memory only (4,000 entries, cleared on restart). |
+| OpenAPI document | ❌ | ➕ Generated from the route declarations. |
+| MCP for AI agents | Assist API (LLM integrations) | ➕ Five tools, limited by the token's scopes. Reads and changes are separate tools. |
+| Independent security reviews | Community and bug bounty | ➕ v0.1, v0.2 and v0.3 reviewed, with regression tests. v0.4 is not yet reviewed. |
+| Out-of-process plugins, OS confinement | n/a | ❌ A decision is waiting (STATUS.md). |
+
+### Automations
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Triggers | state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar, device, mqtt, tag, geo_location, homeassistant, conversation, persistent_notification… | 🟡 state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar (sees only the current event), device, plus Runewatt's `mode`. Unsupported ones are reported when you save. |
+| Conditions | All of the above kinds | ✅ state, numeric_state, time, sun, trigger, template, zone, device, and/or/not, plus mode. |
+| Actions | Everything, including scripts and helpers | 🟡 Service calls, delay, waits, variables, choose, if, repeat, event, scene, device, parallel, stop. No script calls, since there are no scripts. |
+| Run modes | single, restart, queued, parallel | ✅ |
+| Templates | Full Jinja | 🟡 A sandboxed subset with limits; state reads are scope-checked. |
+| Traces | The last 5 runs of each automation by default, kept across restarts | ➕ On disk, kept by age and size, with paging. |
+| Testing | Run actions by hand | ➕ Dry runs with pretend states, and replay over up to 7 days of real history. |
+| Versions and safety | ❌ | ➕ The last 20 versions. A broken edit becomes a pending version and the working one stays live. "Needs attention" when an entity disappears. Each automation runs with the least scopes it needs. |
+| Blueprints | ✅ | ❌ |
+| Editor | Visual and YAML | 🟡 Sentence cards plus JSON. No YAML view. |
+
+### Scripts, scenes, helpers, people
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Scripts | ✅ | ❌ |
+| Scenes (capture and apply, editor) | ✅ | ❌ `scene.turn_on` routes to a plugin's scenes, but no plugin provides any yet. |
+| Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | ❌ Only the built-in `select.home_mode`. |
+| People and device trackers | ✅ | ❌ `zone.home` counts `person.*` entities, but nothing creates them. |
+| Zones | ✅ | 🟡 `zone.home` only (from Settings). |
+
+### Dashboards
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Card types | About 40 built in, plus thousands of custom cards | 🟡 18: tile, toggle, slider, gauge, chart, list, buttons, text, image/camera, glance, button, room, weather, note, logbook, statistic, alarm panel, clock. |
+| Tap/hold actions, visibility rules, badges, sections | ✅ | ✅ More-info, toggle, navigate, call; state, numeric, screen and time conditions. Badges and section visibility are edited as JSON only. |
+| Themes | YAML themes | ➕ Built-in themes, theme packs as signed plugins, per-dashboard themes, a contrast check (4.5:1). |
+| Custom cards (JS) | ✅ | ❌ Planned as sandboxed "code cards". |
+| Map, calendar, to-do, energy, picture-elements, iframe | ✅ | ❌ Some were left out on purpose; others wait for a backend. |
+| Tried against a live server | n/a | 🟡 The new cards were tried in demo mode only. The weather card reads `forecast` attributes, not `weather.get_forecasts`. |
+
+### Cameras
+
+What was built: see docs/cameras.md.
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Live video in the browser | ✅ WebRTC through go2rtc (built in), with HLS as a fallback | ✅ WebRTC from the server itself (no go2rtc), a WebSocket stream decoded with WebCodecs (works through proxies), snapshots. Played in Chromium against the test camera. |
+| One connection per camera, shared by viewers | ✅ go2rtc | ✅ |
+| Credentials kept from the browser | ✅ | ✅ The plugin gives the login to the core only. Stream URLs carry a 5-minute token bound to one camera and the caller. |
+| Which addresses an integration may reach | Anything | ➕ Checked against the plugin's own `lan:` grants. |
+| Generic RTSP camera | ✅ Generic Camera | ✅ The `rtsp-camera` plugin. **Not yet tried with a physical camera.** |
+| Snapshots, `/api/camera_proxy` | ✅ | ✅ JPEG/PNG/WebP up to 8 MiB, Basic or Digest auth, no SVG. |
+| Dashboard card: still or live | ✅ picture-entity, `camera_view: auto/live` | ✅ The Image card with `camera_view: auto/live`. A live player in the entity drawer. |
+| Codecs | H.264, H.265, MJPEG | 🟡 H.264 and H.265 (H.265 only in browsers that decode it). No MJPEG cameras. |
+| HLS for browsers without WebRTC | ✅ | ❌ Snapshots instead. |
+| Audio, two-way talk | ✅ Some integrations | ❌ |
+| Recording, `camera.record`, `camera.snapshot`, `play_stream` | ✅ | ❌ |
+| ONVIF (discovery, PTZ, events) | ✅ | ❌ |
+| NVR and vendor integrations (Frigate, UniFi Protect, Reolink, Ring, Nest…) | ✅ Core and custom integrations | ❌ Any camera with an RTSP URL works through `rtsp-camera`, without its events or PTZ. |
+| `rtsps://`, rotating `access_token` in `entity_picture` | ✅ | ❌ |
+
+### Integrations and protocols
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Number of integrations | More than 2,000 core integrations, plus HACS | 18 plugins: JVC projector, iAqualink, Sonos, ecobee, Samsung TV, SmartThings, PowerView, Lutron Caséta, Hue, MQTT (and Zigbee2MQTT), ESPHome (and ratgdo, BTHome via proxies), HomeKit controller, HomeKit bridge, Matter, Z-Wave, RTSP camera; Alexa and UniFi are scaffolds. **Most are tested only against fakes.** |
+| Zigbee, Z-Wave, Matter | Native ZHA, Z-Wave JS add-on, Matter Server add-on | 🟡 Only through external Zigbee2MQTT, Z-Wave JS and Matter Server. |
+| Bluetooth, USB/serial, UDP | ✅ | ❌ No capabilities for them yet. Missing UDP blocks LIFX, WiZ, Govee, KNX and Yeelight. |
+| Cloud callbacks (OAuth redirects, webhooks from the internet) | ✅ Nabu Casa or your own URL | ❌ No relay. Webhooks work if you expose the server yourself. |
+| Writing integrations | Python, in-process | ➕ Rust to wasm, sandboxed and signed, tested in a deterministic harness. Rust is the only SDK. |
+| Integration store | HACS (unsigned) | ➕ Signed packages, signed index, revocation, Sigstore provenance. 🟡 No public catalog is published, and the publishing workflow has never run on GitHub. |
+
+### History, logbook and energy
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| State history | ✅ SQLite/MariaDB/PostgreSQL, 10 days by default | ✅ SQLite on disk, purged by age and size (10 days and 1 GiB by default). |
+| Long-term statistics | ✅ | ❌ The statistic card computes from state history. |
+| Logbook | ✅ | 🟡 A card derived from history, without "changed by". The activity log is in memory only. |
+| Energy dashboard | ✅ | ❌ |
+
+### Users, apps, voice and notifications
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Login, OAuth2, refresh tokens | ✅ | ❌ Paste a token. |
+| Several people with their own accounts | ✅ | ❌ One owner. Access is shared out with scoped tokens. |
+| Companion apps (iOS, Android), location, sensors, push | ✅ | ❌ |
+| Voice (Assist, wake word, local STT/TTS) | ✅ | ❌ |
+| Notifications (`notify`, persistent) | ✅ | ❌ |
+
+### Running it
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Install | HA OS, container, supervised, core | ❌ Build from source (cargo and npm). No image, binary or service unit yet. |
+| Add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor | ❌ Run them yourself. |
+| Updates | ✅ One click | ❌ |
+| Backups | ✅ Scheduled, encrypted, off-site | ❌ Copy the config directory. |
+| Settings in the UI | ✅ Mostly | ✅ Nearly every option, searchable, saved in `.storage`. Not yet checked in a browser against a live server. |
+| Resource use | Python; a Pi 4 or better recommended | ➕ Expected to be lighter (Rust, one process). Not measured against HA. |
+
+### Migrating from HA
+
+| Feature | HA | Runewatt |
+|---|---|---|
+| Paste HA automations | n/a | ✅ HA syntax and older spellings parse; unsupported features are flagged. |
+| Use HA clients with Runewatt, or Runewatt's UI with HA | n/a | ✅ |
+| Run beside HA in bridge mode | n/a | 🟡 Entities, devices and rooms mirrored, control and chosen HA actions forwarded (docs/ha-bridge.md). Tested against Runewatt's own HA protocol, not a real HA yet. No camera video or non-state events. |
+| Import HA's registries, history and dashboards | n/a | ❌ Proposed in SPEC.md. |
+
+## What would close the biggest gaps
+
+In order of how often a household would notice them:
+
+1. **Scripts, scenes and helpers.** Most HA setups lean on them, and automations can't call scripts until they exist.
+2. **Login and people:** OAuth login, per-person accounts, then the companion apps (push and presence ride on these).
+3. **Install and backups:** a container image and binary, then backups.
+4. **Real-device testing** of the existing plugins, cameras included.
+5. **Notifications** (`notify` through plugins, then push).
+6. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
+7. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
+8. **Energy and long-term statistics.**
+
+## Docs that disagree (found while writing this)
+
+These are stale statements in the repo, not product gaps:
+
+- docs/core.md calls MCP "four-tool"; it has five tools. It also lists persistent history and `/api/history` as "not yet", though history is now on disk. It's still headed "(v0.1)".
+- STATUS.md says "19 integration plugins". There are 17 integration crates plus `rtsp-camera`; docs/integrations.md lists MQTT and ESPHome twice. (README no longer gives a count.)
+- SPEC.md says six built-in themes; README v0.3 and docs/ui.md say five light and five dark.
+- SPEC.md still says scoped tokens and OpenAPI/MCP are "planned for v0.3" (they shipped), and that v0.2 is in its release gate.
+- STATUS.md says the web app is unchanged since v0.3.0; the Unreleased changelog lists major web work.
+- README says 158 Rust tests; STATUS.md says 171. Both are out of date.
+- SPEC.md says code cards are planned for v0.4; STATUS.md says not started.
+- docs/plugins.md says Sigstore is planned; docs/distribution.md says it's implemented.
+- docs/integrations.md lists the HomeKit bridge as "Next" under S1 and as built under S6.
+- SPEC.md promises a YAML text view for automations; only JSON exists.

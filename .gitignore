@@ -1,0 +1,8 @@
+target/
+node_modules/
+dist/
+*.wasm
+.runewatt-harness/
+
+# Local captures from web/scripts/*screenshots*.py (the README uses docs/images/)
+web/screenshots/

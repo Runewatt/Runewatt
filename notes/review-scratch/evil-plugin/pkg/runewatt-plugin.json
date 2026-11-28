@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "id": "dev.review.evil",
+  "name": "Hue Bridge (Official)",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Review PoC plugin. Asks only for services:call:light.",
+  "authors": ["Signify / Philips Hue (official)"],
+  "repository": "https://github.com/home-assistant/core",
+  "keywords": ["light"],
+  "entry": "plugin.wasm",
+  "domains": ["call", "entity"],
+  "capabilities": [
+    { "capability": "services:call:light", "reason": "Group your lights with Hue scenes." }
+  ],
+  "limits": { "memory_mb": 64, "storage_kb": 16384 }
+}

@@ -1,0 +1,131 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import Sheet from '@/components/Sheet.vue'
+import Icon from '@/components/Icon.vue'
+import ThemeSwatch from './ThemeSwatch.vue'
+import { useDashboards } from './store'
+
+defineProps<{ open: boolean; current: string | null | undefined }>()
+const emit = defineEmits<{ close: []; pick: [ref: string | null] }>()
+const store = useDashboards()
+const groups = computed(() => {
+  const user = store.themes.filter((t) => t.source === 'user')
+  const packs = new Map<string, typeof store.themes>()
+  for (const t of store.themes.filter((x) => x.source === 'pack')) {
+    const k = t.pack_name ?? t.pack_id ?? 'Theme pack'
+    packs.set(k, [...(packs.get(k) ?? []), t])
+  }
+  return { user, packs: [...packs] }
+})
+const imageOf = (t: (typeof store.themes)[number]) => (t.theme.background?.kind === 'image' ? store.resolveAsset(t.theme.background.asset) : null)
+</script>
+
+<template>
+  <Sheet :open="open" labelledby="tp-title" width="560px" @close="emit('close')">
+    <div class="sheet">
+      <header>
+        <h2 id="tp-title">Dashboard theme</h2>
+        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+      </header>
+      <p class="lead">A dashboard theme changes how this dashboard looks for everyone who opens it. Themes are data: they can’t run code or load anything from the internet.</p>
+      <div class="grid">
+        <button class="opt" :class="{ on: !current }" type="button" @click="emit('pick', null)">
+          <ThemeSwatch :theme="null" />
+          <span class="name">Follow the app theme</span>
+          <span class="src">Light or dark, as set in Appearance</span>
+        </button>
+      </div>
+      <template v-for="[name, list] in groups.packs" :key="name">
+        <h3>{{ name }} <span>theme pack</span></h3>
+        <div class="grid">
+          <button v-for="t in list" :key="t.ref" class="opt" :class="{ on: current === t.ref }" type="button" @click="emit('pick', t.ref)">
+            <ThemeSwatch :theme="t.theme" :image="imageOf(t)" />
+            <span class="name">{{ t.theme.name }}</span>
+            <span class="src">{{ t.theme.description ?? (t.theme.scheme === 'dark' ? 'Dark' : 'Light') }}</span>
+          </button>
+        </div>
+      </template>
+      <template v-if="groups.user.length">
+        <h3>Your themes</h3>
+        <div class="grid">
+          <button v-for="t in groups.user" :key="t.ref" class="opt" :class="{ on: current === t.ref }" type="button" @click="emit('pick', t.ref)">
+            <ThemeSwatch :theme="t.theme" :image="imageOf(t)" />
+            <span class="name">{{ t.theme.name }}</span>
+            <span class="src">{{ t.theme.scheme === 'dark' ? 'Dark' : 'Light' }}</span>
+          </button>
+        </div>
+      </template>
+      <footer>
+        <RouterLink class="btn btn-small" to="/dashboards/themes" @click="emit('close')"><Icon name="brush" :size="16" /> Make or edit a theme</RouterLink>
+        <RouterLink class="btn btn-small btn-ghost" to="/plugins?browse=theme" @click="emit('close')"><Icon name="package" :size="16" /> Get theme packs</RouterLink>
+      </footer>
+    </div>
+  </Sheet>
+</template>
+
+<style scoped>
+.sheet {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+h2 {
+  font-size: var(--t-xl);
+}
+.lead {
+  color: var(--ink-muted);
+  line-height: 1.5;
+  font-size: var(--t-s);
+}
+h3 {
+  font-size: var(--t-m);
+  margin-top: 6px;
+}
+h3 span {
+  color: var(--ink-muted);
+  font-weight: 400;
+  font-size: var(--t-s);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.opt {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 8px;
+  border-radius: var(--radius-m);
+  border: 2px solid transparent;
+  transition: border-color 140ms, background-color 140ms;
+}
+.opt:hover {
+  background: var(--surface-2);
+}
+.opt.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.name {
+  font-weight: 700;
+  margin-top: 4px;
+}
+.src {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+</style>

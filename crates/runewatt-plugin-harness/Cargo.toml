@@ -1,0 +1,41 @@
+[package]
+name = "runewatt-plugin-harness"
+description = "Isolated, deterministic test host for Runewatt plugins: runewatt:plugin@0.2.0 + runewatt:lan@0.1.0 over wasmtime, with fake devices and a virtual clock (plus a hosted mode for every contract the production host runs)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "runewatt_harness"
+
+[[bin]]
+name = "runewatt-harness"
+path = "src/main.rs"
+
+[dependencies]
+runewatt-pkg = { path = "../runewatt-pkg" }
+runewatt-lan = { path = "../runewatt-lan" }
+runewatt-plugin-host = { path = "../runewatt-plugin-host" }
+wasmtime = "51"
+wasmtime-wasi = "51"
+anyhow = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Device fakes (protocol crypto the real devices speak).
+sha2 = "0.10"
+hmac = "0.12"
+sha1 = "0.10"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "x509-parser"] }
+rand = "0.8"
+ed25519-dalek = "2"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+num-bigint = "0.4"
+snow = "0.9"
+
+[lints]
+workspace = true

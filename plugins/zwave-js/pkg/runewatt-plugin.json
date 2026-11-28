@@ -1,0 +1,53 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.zwave_js",
+  "name": "Z-Wave (via Z-Wave JS)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Z-Wave devices through Z-Wave JS Server (built into Z-Wave JS UI and the Home Assistant add-on): switches, dimmers, shades, locks, garage doors, thermostats, sensors, meters and scene controllers, with S2 inclusion.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "zwave_js_server"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "climate",
+    "cover",
+    "fan",
+    "light",
+    "lock",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:{config.port}",
+      "reason": "Talks to your Z-Wave JS server over its WebSocket API."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "port"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Z-Wave JS server address"
+      },
+      "port": {
+        "type": "integer",
+        "default": 3000
+      }
+    }
+  }
+}

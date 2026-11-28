@@ -1,0 +1,517 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import Sheet from '@/components/Sheet.vue'
+import Icon from '@/components/Icon.vue'
+import { useHass } from '@/stores/hass'
+import { domainOf, entityName } from '@/utils/entity'
+import { CARD_TYPES, type Card, type CardAction, type CardType } from './types'
+import { CARD_INFO, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, isSensitiveService, parseTemplate, renderTemplate, validateDashboard } from './model'
+import { contrast, normalizeHex } from './theme'
+import CardExtras from './CardExtras.vue'
+
+const props = defineProps<{ open: boolean; card: Card | null; takenIds: string[] }>()
+const emit = defineEmits<{ close: []; save: [card: Card] }>()
+const hass = useHass()
+
+const draft = ref<Card | null>(null)
+const step = ref<'type' | 'form'>('type')
+const query = ref('')
+
+watch(
+  () => [props.open, props.card] as const,
+  ([open, card]) => {
+    if (!open) return
+    query.value = ''
+    if (card) {
+      draft.value = JSON.parse(JSON.stringify(card)) as Card
+      step.value = 'form'
+    } else {
+      draft.value = null
+      step.value = 'type'
+    }
+  },
+  { immediate: true },
+)
+
+function pickType(t: CardType) {
+  let id = 'card'
+  for (let i = 1; ; i++) if (!props.takenIds.includes((id = `card-${i}`))) break
+  const c: Card = { id, type: t, ...defaultSize(t) }
+  if (t === 'value-text') c.options = { template: 'It’s {{ state(sensor.outdoor_temperature) | round(0) }}° outside.', size: 'm' }
+  if (t === 'button-row') c.actions = []
+  if (t === 'chart') c.options = { hours: 24 }
+  if (t === 'glance' || t === 'logbook') c.entities = []
+  if (t === 'markdown') c.options = { text: '## Good evening\nIt’s **{{ state(sensor.outdoor_temperature) | round(0) }}°** outside.' }
+  if (t === 'area') c.options = { area: hass.areas[0]?.area_id ?? 'living_room' }
+  if (t === 'statistic') c.options = { stat: 'mean', hours: 24 }
+  if (t === 'logbook') c.options = { hours: 24, limit: 12 }
+  if (t === 'alarm-panel') c.options = { modes: ['home', 'away'] }
+  if (t === 'weather') c.options = { forecast: 'daily', days: 5 }
+  draft.value = c
+  step.value = 'form'
+}
+
+const allowed = computed<string[] | null>(() => {
+  switch (draft.value?.type) {
+    case 'toggle':
+      return TOGGLE_DOMAINS
+    case 'gauge':
+      return GAUGE_DOMAINS
+    case 'image':
+      return IMAGE_DOMAINS
+    case 'slider':
+      return ['light', 'cover', 'climate', 'media_player', 'number', 'input_number']
+    case 'chart':
+      return ['sensor', 'number', 'input_number']
+    case 'statistic':
+      return GAUGE_DOMAINS
+    case 'weather':
+      return ['weather']
+    case 'alarm-panel':
+      return ['alarm_control_panel']
+    default:
+      return null
+  }
+})
+const candidates = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return hass.entityList
+    .filter((e) => !allowed.value || allowed.value.includes(domainOf(e.entity_id)))
+    .filter((e) => !q || `${entityName(e)} ${e.entity_id}`.toLowerCase().includes(q))
+    .slice(0, 60)
+})
+const needs = computed(() => (draft.value ? CARD_INFO[draft.value.type].needs : 'entity'))
+// Buttons work without a device (navigate, call) but can show and toggle one.
+const picksOne = computed(() => needs.value === 'entity' || draft.value?.type === 'button')
+function pickOne(id: string) {
+  const d = draft.value!
+  if (d.type === 'button' && d.entity === id) delete d.entity
+  else Object.assign(d, { entity: id }, defaultSize(d.type, id))
+}
+
+function toggleEntity(id: string) {
+  const d = draft.value!
+  const list = new Set(d.entities ?? [])
+  if (list.has(id)) list.delete(id)
+  else if (list.size < (d.type === 'chart' ? 6 : 24)) list.add(id)
+  d.entities = [...list]
+}
+
+// ---- options ----
+const opt = computed(() => (draft.value!.options ??= {}))
+const templateError = computed(() => {
+  const t = draft.value?.options?.template
+  if (draft.value?.type !== 'value-text' || t === undefined) return ''
+  try {
+    parseTemplate(t)
+    return ''
+  } catch (e) {
+    return (e as Error).message
+  }
+})
+const templatePreview = computed(() => (draft.value?.options?.template ? renderTemplate(draft.value.options.template, hass.entities) : ''))
+
+// ---- actions ----
+const services = computed(() => Object.entries(hass.services).flatMap(([d, svcs]) => Object.keys(svcs).map((s) => `${d}.${s}`)).sort())
+function addAction() {
+  const d = draft.value!
+  const first = d.entity ?? hass.entityList.find((e) => domainOf(e.entity_id) === 'light')?.entity_id ?? ''
+  const a: CardAction = { label: 'Turn off', icon: 'power', service: `${first ? domainOf(first) : 'light'}.turn_off`, target: { entity_id: first ? [first] : [] } }
+  d.actions = [...(d.actions ?? []), a]
+}
+function setService(a: CardAction, s: string) {
+  a.service = s
+  if (isSensitiveService(s)) a.confirm = true
+}
+function setTargets(a: CardAction, ev: Event) {
+  a.target.entity_id = [...(ev.target as HTMLSelectElement).selectedOptions].map((o) => o.value).slice(0, 24)
+}
+
+// ---- style override ----
+const style = computed(() => draft.value?.theme_overrides?.card ?? {})
+function setStyle(key: 'surface' | 'ink', value: string) {
+  const d = draft.value!
+  const v = normalizeHex(value, false)
+  d.theme_overrides = { ...(d.theme_overrides ?? {}), card: { ...(d.theme_overrides?.card ?? {}) } }
+  if (v) d.theme_overrides.card![key] = v
+  else delete d.theme_overrides.card![key]
+  if (!Object.keys(d.theme_overrides.card!).length) delete d.theme_overrides.card
+  if (!Object.keys(d.theme_overrides).length) delete d.theme_overrides
+}
+const styleContrast = computed(() => {
+  const s = style.value
+  return s.surface && s.ink ? contrast(s.ink, s.surface) : null
+})
+
+const errors = computed(() => {
+  if (!draft.value) return []
+  const r = validateDashboard({ format: 1, id: 'check', title: 'Check', sections: [{ id: 's', cards: [draft.value] }] })
+  return r.ok ? [] : r.errors.map((e) => e.replace(/^sections\[0\]\.cards\[0\]\.?/, '') || e)
+})
+
+function save() {
+  if (!draft.value || errors.value.length) return
+  const c = draft.value
+  if (c.title === '') delete c.title
+  if (c.options && !Object.keys(c.options).length) delete c.options
+  emit('save', c)
+}
+</script>
+
+<template>
+  <Sheet :open="open" labelledby="card-sheet-title" width="560px" @close="emit('close')">
+    <div class="sheet">
+      <header>
+        <h2 id="card-sheet-title">{{ card ? 'Edit card' : step === 'type' ? 'Add a card' : `New ${CARD_INFO[draft!.type].title.toLowerCase()}` }}</h2>
+        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+      </header>
+
+      <div v-if="step === 'type'" class="types">
+        <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
+          <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
+          <span class="tn">{{ CARD_INFO[t].title }}</span>
+          <span class="tb">{{ CARD_INFO[t].blurb }}</span>
+        </button>
+      </div>
+
+      <form v-else-if="draft" class="form" @submit.prevent="save">
+        <label class="field">
+          <span>Title</span>
+          <input v-model="draft.title" class="input" maxlength="60" :placeholder="needs === 'entity' ? 'Uses the device name' : 'Optional'" />
+        </label>
+
+        <div v-if="picksOne || needs === 'entities'" class="field">
+          <span>{{ picksOne ? (needs === 'none' ? 'Device (optional)' : 'Device') : `Devices (${draft.entities?.length ?? 0} picked)` }}</span>
+          <input v-model="query" class="input" type="search" placeholder="Search by name or id" aria-label="Search devices" />
+          <ul class="picker" role="listbox" :aria-multiselectable="!picksOne">
+            <li v-for="e in candidates" :key="e.entity_id">
+              <button
+                type="button"
+                role="option"
+                :aria-selected="picksOne ? draft.entity === e.entity_id : (draft.entities ?? []).includes(e.entity_id)"
+                :class="{ picked: picksOne ? draft.entity === e.entity_id : (draft.entities ?? []).includes(e.entity_id) }"
+                @click="picksOne ? pickOne(e.entity_id) : toggleEntity(e.entity_id)"
+              >
+                <span class="pn">{{ entityName(e) }}</span>
+                <span class="pid">{{ e.entity_id }}</span>
+                <Icon v-if="picksOne ? draft.entity === e.entity_id : (draft.entities ?? []).includes(e.entity_id)" name="check" :size="16" />
+              </button>
+            </li>
+            <li v-if="!candidates.length" class="none">No matching devices.</li>
+          </ul>
+        </div>
+
+        <div class="row2">
+          <label class="field">
+            <span>Width</span>
+            <select v-model.number="draft.w" class="input">
+              <option v-for="n in 12" :key="n" :value="n">{{ n }} {{ n === 1 ? 'column' : 'columns' }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Height</span>
+            <select v-model.number="draft.h" class="input">
+              <option v-for="n in 6" :key="n" :value="n">{{ n }} {{ n === 1 ? 'row' : 'rows' }}</option>
+            </select>
+          </label>
+        </div>
+
+        <template v-if="draft.type === 'slider'">
+          <label class="field">
+            <span>Controls</span>
+            <select v-model="opt.attribute" class="input">
+              <option :value="undefined">Automatic for the device</option>
+              <option value="brightness">Brightness</option>
+              <option value="position">Position</option>
+              <option value="temperature">Target temperature</option>
+              <option value="volume">Volume</option>
+              <option value="value">Value</option>
+            </select>
+          </label>
+        </template>
+
+        <template v-if="draft.type === 'gauge'">
+          <div class="row3">
+            <label class="field"><span>Minimum</span><input v-model.number="opt.min" class="input" type="number" /></label>
+            <label class="field"><span>Maximum</span><input v-model.number="opt.max" class="input" type="number" /></label>
+            <label class="field"><span>Unit</span><input v-model="opt.unit" class="input" maxlength="8" /></label>
+          </div>
+        </template>
+
+        <label v-if="draft.type === 'image' && draft.entity && domainOf(draft.entity) === 'camera'" class="field">
+          <span>Camera</span>
+          <select v-model="opt.camera_view" class="input">
+            <option :value="undefined">A snapshot every few seconds</option>
+            <option value="live">Live video</option>
+          </select>
+        </label>
+
+        <label v-if="draft.type === 'chart'" class="field">
+          <span>Time span</span>
+          <select v-model.number="opt.hours" class="input">
+            <option :value="6">6 hours</option>
+            <option :value="24">24 hours</option>
+            <option :value="72">3 days</option>
+            <option :value="168">A week</option>
+          </select>
+        </label>
+
+        <template v-if="draft.type === 'value-text'">
+          <label class="field">
+            <span>Text</span>
+            <textarea v-model="opt.template" class="input area" rows="3" maxlength="500" spellcheck="false"></textarea>
+          </label>
+          <p class="hint">
+            Insert live values with <code v-pre>{{ state(sensor.id) }}</code>, <code v-pre>{{ attr(light.id, brightness) }}</code> or
+            <code v-pre>{{ name(sensor.id) }}</code>, then optionally <code>| round(1)</code>, <code>| upper</code>, <code>| lower</code> or <code>| title</code>.
+          </p>
+          <p v-if="templateError" class="err" role="alert">{{ templateError }}</p>
+          <p v-else class="preview">“{{ templatePreview }}”</p>
+          <label class="field">
+            <span>Size</span>
+            <select v-model="opt.size" class="input">
+              <option value="s">Small</option>
+              <option value="m">Medium</option>
+              <option value="l">Large</option>
+            </select>
+          </label>
+        </template>
+
+        <template v-if="draft.type === 'button-row'">
+          <div class="field">
+            <span>Buttons</span>
+            <div v-for="(a, i) in draft.actions ?? []" :key="i" class="action">
+              <input v-model="a.label" class="input" maxlength="40" aria-label="Button label" />
+              <select :value="a.service" class="input" aria-label="Service" @change="(e) => setService(a, (e.target as HTMLSelectElement).value)">
+                <option v-if="!services.includes(a.service)" :value="a.service">{{ a.service }}</option>
+                <option v-for="s in services" :key="s" :value="s">{{ s }}{{ isSensitiveService(s) ? ' (asks first)' : '' }}</option>
+              </select>
+              <select multiple class="input targets" aria-label="Devices it acts on" @change="(e) => setTargets(a, e)">
+                <option v-for="e in hass.entityList.filter((x) => domainOf(x.entity_id) === a.service.split('.')[0])" :key="e.entity_id" :value="e.entity_id" :selected="a.target.entity_id.includes(e.entity_id)">
+                  {{ entityName(e) }}
+                </option>
+              </select>
+              <label class="check">
+                <input v-model="a.confirm" type="checkbox" :disabled="isSensitiveService(a.service)" />
+                Ask before running{{ isSensitiveService(a.service) ? ' (required for this action)' : '' }}
+              </label>
+              <button class="btn btn-ghost btn-small" type="button" @click="draft.actions!.splice(i, 1)"><Icon name="trash" :size="15" /> Remove</button>
+            </div>
+            <button class="btn btn-small" type="button" :disabled="(draft.actions?.length ?? 0) >= 8" @click="addAction"><Icon name="plus" :size="15" /> Add a button</button>
+          </div>
+        </template>
+
+        <CardExtras :card="draft" />
+
+        <details class="look">
+          <summary>Card colours</summary>
+          <p class="hint">Overrides this dashboard’s theme for this card only. Text must stay readable (4.5:1).</p>
+          <div class="row2">
+            <label class="field color">
+              <span>Background</span>
+              <span class="cpair">
+                <input type="color" :value="style.surface ?? '#ffffff'" aria-label="Background colour" @input="(e) => setStyle('surface', (e.target as HTMLInputElement).value)" />
+                <button v-if="style.surface" type="button" class="btn btn-ghost btn-small" @click="setStyle('surface', '')">Reset</button>
+              </span>
+            </label>
+            <label class="field color">
+              <span>Text</span>
+              <span class="cpair">
+                <input type="color" :value="style.ink ?? '#111111'" aria-label="Text colour" @input="(e) => setStyle('ink', (e.target as HTMLInputElement).value)" />
+                <button v-if="style.ink" type="button" class="btn btn-ghost btn-small" @click="setStyle('ink', '')">Reset</button>
+              </span>
+            </label>
+          </div>
+          <p v-if="styleContrast !== null" :class="styleContrast >= 4.5 ? 'ok' : 'err'">Contrast {{ styleContrast.toFixed(1) }}:1{{ styleContrast >= 4.5 ? '' : ' — too low; pick darker text or a lighter background' }}</p>
+        </details>
+
+        <p v-if="errors.length" class="err" role="alert">{{ errors[0] }}</p>
+        <div class="foot">
+          <button v-if="!card" class="btn btn-ghost" type="button" @click="step = 'type'">Change type</button>
+          <span class="grow"></span>
+          <button class="btn btn-ghost" type="button" @click="emit('close')">Cancel</button>
+          <button class="btn btn-primary" type="submit" :disabled="errors.length > 0">{{ card ? 'Update card' : 'Add card' }}</button>
+        </div>
+      </form>
+    </div>
+  </Sheet>
+</template>
+
+<style scoped>
+.sheet {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+h2 {
+  font-size: var(--t-xl);
+}
+.types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.type {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  text-align: left;
+  padding: 14px;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  border: 1.5px solid transparent;
+  transition: border-color 140ms, transform 140ms var(--ease-spring);
+}
+.type:hover,
+.type:focus-visible {
+  border-color: var(--accent);
+}
+.type:active {
+  transform: scale(0.98);
+}
+.ti {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tn {
+  font-weight: 700;
+}
+.tb {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+.form {
+  display: grid;
+  gap: 14px;
+}
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.row3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+.picker {
+  list-style: none;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  padding: 4px;
+}
+.picker button {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.picker button:hover {
+  background: var(--surface-2);
+}
+.picker button.picked {
+  background: var(--accent-soft);
+}
+.pn {
+  font-weight: 700;
+  font-size: var(--t-s);
+}
+.pid {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.none {
+  padding: 10px;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.area {
+  min-height: 84px;
+  padding: 10px 14px;
+  resize: vertical;
+  font-family: inherit;
+}
+.hint {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+.hint code {
+  color: var(--ink);
+}
+.preview {
+  font-family: var(--font-display);
+  font-size: var(--t-l);
+}
+.err {
+  color: var(--danger);
+  font-size: var(--t-s);
+  font-weight: 700;
+}
+.ok {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.action {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+.targets {
+  min-height: 84px;
+  padding: 6px;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--t-s);
+}
+.look summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.look {
+  display: grid;
+  gap: 10px;
+}
+.cpair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cpair input[type='color'] {
+  width: 48px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+}
+.foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.grow {
+  flex: 1;
+}
+</style>

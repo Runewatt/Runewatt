@@ -1,0 +1,336 @@
+//! The seam between the plugin runtime and the rest of Runewatt.
+//!
+//! `runewatt-plugin-host` never touches the state machine, event bus or service
+//! registry directly. Every effect a plugin has on the home goes through a
+//! [`HostBridge`], *after* the plugin host has checked the plugin's
+//! capabilities. `runewatt-server` implements the bridge on top of `runewatt-core`;
+//! [`crate::testing::MemoryBridge`] implements it in memory for tests.
+//!
+//! In the other direction, the server calls into a running plugin through the
+//! [`PluginHandler`] it receives in [`HostBridge::plugin_started`].
+
+use async_trait::async_trait;
+
+/// Bytes charged per storage key on top of key and value length, so many tiny keys can't
+/// cost the host far more memory than the quota says (review L2).
+pub const STORAGE_KEY_OVERHEAD: u64 = 64;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+tokio::task_local! {
+    /// (plugin id, the call it acts for) while an async host call of that plugin runs.
+    static CALL_CONTEXT: (String, Option<Context>);
+}
+
+/// The incoming call `plugin_id`'s host call is made on behalf of, when the host knows it
+/// better than the ambient [`HostBridge::call_started`] state can.
+///
+/// `None`: no override, use the ambient state. `Some(None)`: the plugin acted on its own
+/// (ignore the ambient state). `Some(Some(ctx))`: on behalf of the call with `ctx`.
+///
+/// Async plugins have several calls in flight, so the ambient per-plugin context is only
+/// right while the guest is running inside one call's scope. An async host call keeps the
+/// scope it started in across its awaits through this override. Bridges that link contexts
+/// (logbook "caused by", loop protection) should check it before the ambient state. It
+/// answers only for the plugin that made the call, so code that runs inside that call on
+/// behalf of another plugin still sees that plugin's own state.
+pub fn call_context_override(plugin_id: &str) -> Option<Option<Context>> {
+    CALL_CONTEXT.try_with(|(p, c)| (p == plugin_id).then(|| c.clone())).ok().flatten()
+}
+
+/// Run `f` with [`call_context_override`] returning `Some(ctx)` for `plugin_id`.
+pub(crate) async fn in_call_context<F: Future>(plugin_id: &str, ctx: Option<Context>, f: F) -> F::Output {
+    CALL_CONTEXT.scope((plugin_id.to_owned(), ctx), f).await
+}
+
+/// Home Assistant context.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Context {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub user_id: Option<String>,
+}
+
+/// A device as a plugin describes it. Fields added after contract 0.1 are `serde(default)`
+/// and left empty by older contract versions.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    pub identifiers: Vec<String>,
+    pub name: String,
+    pub manufacturer: Option<String>,
+    pub model: Option<String>,
+    pub sw_version: Option<String>,
+    pub hw_version: Option<String>,
+    pub suggested_area: Option<String>,
+    /// `("mac", "aa:bb:...")` and similar (0.2+).
+    #[serde(default)]
+    pub connections: Vec<(String, String)>,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub serial_number: Option<String>,
+    /// One of the plugin's own identifiers for the parent device (0.2+).
+    #[serde(default)]
+    pub via_device: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntityDescription {
+    pub domain: String,
+    pub unique_id: String,
+    pub name: Option<String>,
+    pub device_class: Option<String>,
+    pub icon: Option<String>,
+    pub unit_of_measurement: Option<String>,
+    pub state_class: Option<String>,
+    pub supported_features: u32,
+    pub entity_category: Option<String>,
+    pub device: Option<DeviceInfo>,
+    /// False: register disabled until the user enables it (0.2+).
+    #[serde(default = "yes")]
+    pub enabled_by_default: bool,
+    /// Extra HA entity-description fields (0.2+ `extra`), already parsed and reduced to the
+    /// keys in [`ENTITY_EXTRA_KEYS`].
+    #[serde(default)]
+    pub extra: serde_json::Map<String, Value>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// `entity-description.extra` keys the host applies. Others are dropped (and logged once).
+pub const ENTITY_EXTRA_KEYS: &[&str] = &["translation_key"];
+
+impl EntityDescription {
+    /// A description with only the required fields set.
+    pub fn new(domain: impl Into<String>, unique_id: impl Into<String>) -> Self {
+        EntityDescription {
+            domain: domain.into(),
+            unique_id: unique_id.into(),
+            name: None,
+            device_class: None,
+            icon: None,
+            unit_of_measurement: None,
+            state_class: None,
+            supported_features: 0,
+            entity_category: None,
+            device: None,
+            enabled_by_default: true,
+            extra: Default::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StateUpdate {
+    pub state: String,
+    /// Always a JSON object.
+    pub attributes: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EntityState {
+    pub entity_id: String,
+    pub state: String,
+    pub attributes: Value,
+    pub last_changed: String,
+    pub last_updated: String,
+    pub context: Context,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Event {
+    pub event_type: String,
+    pub data: Value,
+    pub origin: String,
+    pub time_fired: String,
+    pub context: Context,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResponseMode {
+    None,
+    Optional,
+    Only,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServiceDescription {
+    pub domain: String,
+    pub service: String,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub fields_schema: Option<Value>,
+    pub response: ResponseMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServiceCall {
+    pub domain: String,
+    pub service: String,
+    /// Always a JSON object.
+    pub data: Value,
+    pub target_entity_ids: Vec<String>,
+    pub return_response: bool,
+    pub context: Option<Context>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<Vec<u8>>,
+    /// Already clamped by host policy.
+    pub timeout_ms: u32,
+    /// Max response body the bridge should read (larger → `LimitExceeded`).
+    pub max_response_bytes: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LogLevel {
+    Trace,
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+/// Errors surfaced to plugins as `host-error` (never traps).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+pub enum BridgeError {
+    #[error("permission denied: {0}")]
+    Denied(String),
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error("invalid: {0}")]
+    Invalid(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
+    #[error("limit exceeded: {0}")]
+    LimitExceeded(String),
+    #[error("unavailable: {0}")]
+    Unavailable(String),
+    /// Took too long (contract 0.2+ `error.timeout`).
+    #[error("timed out: {0}")]
+    Timeout(String),
+    /// A valid request the target can't do (contract 0.2+ `error.unsupported`). Reported to
+    /// HA clients as a validation error, like HA's `ServiceNotSupported`.
+    #[error("not supported: {0}")]
+    Unsupported(String),
+    #[error("internal: {0}")]
+    Internal(String),
+}
+
+pub type BridgeResult<T> = Result<T, BridgeError>;
+
+/// Why a plugin stopped (for UI / repairs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StopReason {
+    /// Stopped or reloaded on request.
+    Requested,
+    /// Trapped, timed out, or failed init. The manager may restart it.
+    Failed(String),
+}
+
+/// Implemented by the plugin host; called by the server to deliver service
+/// calls to a running plugin.
+///
+/// The server must route here:
+/// * calls to services the plugin registered (`<own domain>.<service>`), and
+/// * *entity* service calls (e.g. `climate.set_temperature`) whose targets
+///   include entities the plugin owns — with `target_entity_ids` filtered to
+///   the plugin's entities — just as HA routes entity services to the owning
+///   integration.
+#[async_trait]
+pub trait PluginHandler: Send + Sync {
+    async fn handle_service_call(&self, call: ServiceCall) -> BridgeResult<Option<Value>>;
+}
+
+/// What a plugin is allowed to ask of the home, after capability checks.
+///
+/// All methods take the calling plugin's id so the implementation can
+/// attribute changes (context.user_id / integration) and enforce ownership a
+/// second time (defence in depth). Implementations must be cheap to call
+/// concurrently from many plugins.
+#[async_trait]
+pub trait HostBridge: Send + Sync + 'static {
+    /// The plugin instance is up. Keep `handler` to route service calls to it.
+    async fn plugin_started(&self, plugin_id: &str, handler: Arc<dyn PluginHandler>) -> BridgeResult<()>;
+
+    /// The plugin instance is gone. Mark its entities `unavailable`, unregister
+    /// its services and drop its event subscriptions. On restart the plugin
+    /// re-registers (same unique ids → same entity ids).
+    async fn plugin_stopped(&self, plugin_id: &str, reason: StopReason);
+
+    /// The plugin's actor started handling a routed service call with `context`. Calls are
+    /// handled one at a time, so this is the context of every host call the plugin makes
+    /// until [`HostBridge::call_finished`]. (Async plugins: the guest is inside that call's
+    /// scope; an async host call that outlives the scope carries it in
+    /// [`call_context_override`], which takes precedence.)
+    fn call_started(&self, _plugin_id: &str, _context: Option<Context>) {}
+
+    /// The call announced by [`HostBridge::call_started`] finished.
+    fn call_finished(&self, _plugin_id: &str) {}
+
+    /// Register an entity or re-attach to an existing registry entry with the
+    /// same (plugin, unique_id). Returns the entity_id. Must fail with
+    /// `Conflict` if the unique id belongs to another plugin.
+    async fn register_entity(
+        &self,
+        plugin_id: &str,
+        desc: EntityDescription,
+        initial: StateUpdate,
+    ) -> BridgeResult<String>;
+
+    async fn set_state(&self, plugin_id: &str, entity_id: &str, update: StateUpdate) -> BridgeResult<()>;
+
+    async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()>;
+
+    async fn get_state(&self, entity_id: &str) -> BridgeResult<Option<EntityState>>;
+
+    async fn fire_event(&self, plugin_id: &str, event_type: &str, data: Value) -> BridgeResult<()>;
+
+    /// Subscribe to an event type (`*` = all). Dropping the receiver ends the
+    /// subscription. The bridge should use a bounded channel and drop events
+    /// for slow plugins rather than block the bus.
+    async fn subscribe_events(&self, plugin_id: &str, event_type: &str) -> BridgeResult<mpsc::Receiver<Event>>;
+
+    async fn register_service(&self, plugin_id: &str, desc: ServiceDescription) -> BridgeResult<()>;
+
+    async fn call_service(&self, plugin_id: &str, call: ServiceCall) -> BridgeResult<Option<Value>>;
+
+    async fn storage_get(&self, plugin_id: &str, key: &str) -> BridgeResult<Option<Vec<u8>>>;
+    async fn storage_set(&self, plugin_id: &str, key: &str, value: Vec<u8>) -> BridgeResult<()>;
+    async fn storage_delete(&self, plugin_id: &str, key: &str) -> BridgeResult<()>;
+    async fn storage_list(&self, plugin_id: &str, prefix: &str) -> BridgeResult<Vec<String>>;
+    /// Total bytes (keys + values) used by the plugin, for quota checks.
+    async fn storage_usage(&self, plugin_id: &str) -> BridgeResult<u64>;
+
+    /// Perform an HTTP request the host has already allowlisted. The bridge
+    /// must not follow redirects (return 3xx to the plugin) so the allowlist
+    /// can't be bypassed, and must cap the body at `max_response_bytes`.
+    async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse>;
+
+    fn log(&self, plugin_id: &str, level: LogLevel, message: &str) {
+        match level {
+            LogLevel::Trace => tracing::trace!(plugin = plugin_id, "{message}"),
+            LogLevel::Debug => tracing::debug!(plugin = plugin_id, "{message}"),
+            LogLevel::Info => tracing::info!(plugin = plugin_id, "{message}"),
+            LogLevel::Warn => tracing::warn!(plugin = plugin_id, "{message}"),
+            LogLevel::Error => tracing::error!(plugin = plugin_id, "{message}"),
+        }
+    }
+}

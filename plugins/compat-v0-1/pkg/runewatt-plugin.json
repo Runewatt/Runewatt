@@ -1,0 +1,25 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.compat_v0_1",
+  "name": "Compat 0.1 fixture",
+  "version": "0.1.0",
+  "api": "0.1.0",
+  "description": "Test fixture built against the previous plugin contract (runewatt:plugin@0.1.0).",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "compat_v0_1"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

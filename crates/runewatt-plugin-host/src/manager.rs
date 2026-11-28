@@ -1,0 +1,1393 @@
+//! Plugin lifecycle: compile, instantiate, supervise, restart.
+//!
+//! Each plugin runs as an actor task that owns its `Store`. All calls into the
+//! plugin (events, service calls, timers) are serialized through the actor's
+//! mailbox, so a plugin never sees re-entrant calls and a slow plugin only slows
+//! itself down. If the instance traps, runs out of fuel, exceeds its memory
+//! limit or times out, the instance is discarded, the bridge is told
+//! (`plugin_stopped(Failed)`), and the actor restarts it with exponential
+//! backoff. After `max_consecutive_failures` it is `Disabled` until reloaded.
+
+use crate::bridge::*;
+use crate::policy::{Grants, HostPolicy};
+use crate::runtime::{Msg, PluginState, PluginStats, Shared};
+use crate::{draft_v0_3, lan_draft, lan_v0_1, v0_1, v0_2};
+use async_trait::async_trait;
+use runewatt_pkg::Package;
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
+use wasmtime::component::{Component, Linker};
+use wasmtime::{Config, Engine, Store};
+
+/// Plugin API versions this host runs: the current contract (0.2) and the previous one (0.1).
+/// See docs/plugin-api.md for the support policy.
+pub const SUPPORTED_API: &str = ">=0.1.0, <0.3.0";
+
+/// The experimental async contract (`wit/experimental/v0.3.0-draft`). Runs only with
+/// [`HostPolicy::experimental_async`] on. A semver pre-release, so no stable requirement
+/// (`^0.3`, `>=0.1`) ever matches it by accident.
+pub const EXPERIMENTAL_API: &str = "0.3.0-draft";
+
+/// The versions a host accepts at install and catalog time.
+pub fn supported_api(experimental_async: bool) -> semver::VersionReq {
+    let req = if experimental_async { ">=0.1.0, <=0.3.0-draft" } else { SUPPORTED_API };
+    req.parse().expect("valid version req")
+}
+
+/// The contract a plugin's component is bound to, from its manifest's `api`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiVersion {
+    /// `runewatt:plugin@0.1.x`, kept for plugins built before 0.2 (N-1).
+    V0_1,
+    /// `runewatt:plugin@0.2.x`, the current contract.
+    V0_2,
+    /// `runewatt:plugin@0.3.0-draft`, experimental async.
+    Draft0_3,
+}
+
+impl ApiVersion {
+    pub fn select(api: &semver::Version, experimental_async: bool) -> Result<Self, HostError> {
+        if api.to_string() == EXPERIMENTAL_API {
+            return if experimental_async {
+                Ok(ApiVersion::Draft0_3)
+            } else {
+                Err(HostError::ExperimentalOff(api.to_string()))
+            };
+        }
+        if !api.pre.is_empty() {
+            return Err(HostError::UnsupportedApi(api.to_string()));
+        }
+        match (api.major, api.minor) {
+            (0, 1) => Ok(ApiVersion::V0_1),
+            (0, 2) => Ok(ApiVersion::V0_2),
+            _ => Err(HostError::UnsupportedApi(api.to_string())),
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum HostError {
+    #[error("plugin {0} is already loaded")]
+    AlreadyLoaded(String),
+    #[error("plugin {0} is not loaded")]
+    NotLoaded(String),
+    #[error("unsupported plugin API {0} (host supports {SUPPORTED_API})")]
+    UnsupportedApi(String),
+    #[error(
+        "plugin API {0} is the experimental async contract: turn on \"Experimental async plugins\" in Settings > Plugins to run it"
+    )]
+    ExperimentalOff(String),
+    #[error("invalid config: {0}")]
+    Config(String),
+    #[error("failed to compile component: {0}")]
+    Compile(String),
+    #[error("component does not match the runewatt:plugin world: {0}")]
+    Link(String),
+    #[error("plugin failed to start: {0}")]
+    Start(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum PluginStatus {
+    Starting,
+    Running,
+    Restarting { attempt: u32, last_error: String, retry_in_ms: u64 },
+    Disabled { error: String },
+    Stopped,
+}
+
+/// Point-in-time resource usage of one plugin.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct StatsSnapshot {
+    pub mem_bytes: u64,
+    pub mem_limit_bytes: u64,
+    /// Cumulative wall time spent inside plugin calls; diff two snapshots for a CPU %.
+    pub busy_ns: u64,
+    pub calls: u64,
+    pub crashes: u64,
+    pub entities: usize,
+    /// Host bytes pinned by this plugin's entity states, and the budget.
+    pub state_bytes: u64,
+    pub state_bytes_limit: u64,
+    /// State writes refused by the rate limiter / state budget.
+    pub writes_refused: u64,
+    /// Service calls that missed their deadline.
+    pub call_timeouts: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginInfo {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub api: String,
+    pub digest: String,
+    pub domains: Vec<String>,
+    pub entity_domains: Vec<String>,
+    pub granted: Vec<String>,
+}
+
+struct Record {
+    info: PluginInfo,
+    shared: Arc<Shared>,
+    status: Arc<Mutex<PluginStatus>>,
+    task: JoinHandle<()>,
+}
+
+/// The experimental contract's engine and linker.
+type AsyncRuntime = (Engine, Arc<Linker<PluginState>>);
+
+pub struct PluginManager {
+    engine: Engine,
+    linker: Arc<Linker<PluginState>>,
+    /// Engine and linker for the experimental async contract, built on first use (only
+    /// with [`HostPolicy::experimental_async`]). Separate so stable plugins never run on an
+    /// engine with component-model async turned on.
+    async_rt: std::sync::OnceLock<Result<AsyncRuntime, String>>,
+    /// Swapped by [`PluginManager::set_policy`]; each plugin keeps the policy it was loaded with.
+    policy: std::sync::RwLock<Arc<HostPolicy>>,
+    bridge: Arc<dyn HostBridge>,
+    plugins: Mutex<HashMap<String, Record>>,
+    components: Mutex<HashMap<String, Component>>,
+    /// Estimated host heap pinned by entity state across all plugins (gate H1-a).
+    global_state_bytes: Arc<std::sync::atomic::AtomicUsize>,
+    /// Makes the network backend for each `runewatt:lan` plugin (real sockets by default).
+    lan_network: LanNetworkFactory,
+    /// This machine's addresses and gateways, detected once when a LAN plugin first loads
+    /// (reset when the policy changes).
+    lan_host: Mutex<Option<(Vec<std::net::IpAddr>, Vec<std::net::IpAddr>)>>,
+    /// The address announced in plugin mDNS records, read by the default network backend.
+    advertise_ip: Arc<std::sync::RwLock<Option<std::net::IpAddr>>>,
+}
+
+/// Builds the network backend for one plugin's `runewatt:lan` session.
+pub type LanNetworkFactory = Arc<dyn Fn(&str) -> Box<dyn runewatt_lan::Network> + Send + Sync>;
+
+/// Build the (Cranelift) engine every plugin shares.
+pub fn engine() -> anyhow::Result<Engine> {
+    engine_for(crate::policy::EngineKind::Cranelift)
+}
+
+/// Build the engine every plugin shares, compiling to native code or to Pulley bytecode.
+///
+/// Component-model async (and the concurrency machinery behind it) is turned off
+/// explicitly: wasmtime 51 enables it by default, and no stable contract uses it, so a
+/// stable plugin can't reach that code at all.
+pub fn engine_for(kind: crate::policy::EngineKind) -> anyhow::Result<Engine> {
+    let mut cfg = base_config(kind)?;
+    cfg.concurrency_support(false);
+    cfg.wasm_component_model_async(false);
+    Ok(Engine::new(&cfg)?)
+}
+
+/// The engine for the experimental async contract: the same limits plus component-model
+/// async (WASI 0.3 `async func`, `stream`, `future`). Nothing beyond that: stackful async,
+/// threading, error-context and the other "very incomplete" proposals stay off.
+pub fn async_engine_for(kind: crate::policy::EngineKind) -> anyhow::Result<Engine> {
+    let mut cfg = base_config(kind)?;
+    cfg.concurrency_support(true);
+    cfg.wasm_component_model_async(true);
+    Ok(Engine::new(&cfg)?)
+}
+
+fn base_config(kind: crate::policy::EngineKind) -> anyhow::Result<Config> {
+    let mut cfg = Config::new();
+    cfg.wasm_component_model(true);
+    cfg.consume_fuel(true);
+    cfg.max_wasm_stack(1 << 20);
+    if kind == crate::policy::EngineKind::Pulley {
+        cfg.target(if cfg!(target_pointer_width = "64") { "pulley64" } else { "pulley32" })?;
+    }
+    Ok(cfg)
+}
+
+impl PluginManager {
+    pub fn new(bridge: Arc<dyn HostBridge>, policy: HostPolicy) -> anyhow::Result<Self> {
+        let engine = engine_for(policy.engine)?;
+        let mut linker: Linker<PluginState> = Linker::new(&engine);
+        // WASI p2 is linked so std-based guests work, but the context has no
+        // preopens, env, args or sockets: it's an empty room.
+        wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
+        // Every supported contract version side by side (they use distinct versioned
+        // interface names), plus the extensions, which are version-independent.
+        v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        v0_2::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        let advertise_ip = Arc::new(std::sync::RwLock::new(policy.lan_advertise_ip));
+        let live_ip = advertise_ip.clone();
+        Ok(PluginManager {
+            engine,
+            linker: Arc::new(linker),
+            async_rt: std::sync::OnceLock::new(),
+            policy: std::sync::RwLock::new(Arc::new(policy)),
+            bridge,
+            plugins: Mutex::new(HashMap::new()),
+            components: Mutex::new(HashMap::new()),
+            global_state_bytes: Default::default(),
+            lan_network: Arc::new(move |_| Box::new(runewatt_lan::LiveNet { advertise_ip: *live_ip.read().unwrap() })),
+            lan_host: Default::default(),
+            advertise_ip,
+        })
+    }
+
+    /// Use a different network backend for `runewatt:lan` plugins (e.g. device simulators
+    /// in tests). The factory gets the plugin id.
+    pub fn with_lan_network(mut self, factory: LanNetworkFactory) -> Self {
+        self.lan_network = factory;
+        self
+    }
+
+    /// The `runewatt:lan` session for a plugin whose manifest declares the extension, with
+    /// its persisted pins, keystore and listener ports restored.
+    async fn lan_session(
+        &self,
+        m: &runewatt_pkg::Manifest,
+        grants: &Grants,
+        config: &Value,
+    ) -> Option<Arc<Mutex<runewatt_lan::LanSession>>> {
+        if !grants.lan_extension {
+            return None;
+        }
+        let p = self.policy();
+        let (self_ips, gateways) = self
+            .lan_host
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| {
+                let ips = p.lan_self_ips.clone().unwrap_or_else(runewatt_lan::sysnet::self_ips);
+                let gws = p.lan_gateways.clone().unwrap_or_else(runewatt_lan::sysnet::gateways);
+                (ips, gws)
+            })
+            .clone();
+        // `{config.<key>}` grants see the schema defaults the plugin itself applies.
+        let config = runewatt_pkg::config_schema::with_defaults(m.config_schema.as_ref(), config);
+        let mut cfg = runewatt_lan::LanConfig::new(m.id.clone(), grants.lan(), config);
+        cfg.self_ips = self_ips;
+        cfg.gateways = gateways;
+        cfg.extra_lan = p.lan_extra_hosts.clone();
+        cfg.listen_port_base = p.lan_listen_port_base;
+        // A blocking LAN call must finish well inside the export call's wall-clock cap.
+        cfg.max_io_timeout_ms =
+            (p.call_timeout.as_millis() as u32 / 2).clamp(100, runewatt_lan::session::MAX_IO_TIMEOUT_MS);
+        let mut session = runewatt_lan::LanSession::new(cfg, (self.lan_network)(&m.id));
+        match self.bridge.storage_get(&m.id, crate::runtime::LAN_STATE_KEY).await {
+            Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
+                Ok(state) => session.import_state(state),
+                Err(e) => tracing::warn!(plugin = %m.id, "ignoring unreadable LAN state: {e}"),
+            },
+            Ok(None) => {}
+            Err(e) => tracing::warn!(plugin = %m.id, "could not read LAN state: {e}"),
+        }
+        Some(Arc::new(Mutex::new(session)))
+    }
+
+    /// The policy plugins loaded from now on get.
+    pub fn policy(&self) -> Arc<HostPolicy> {
+        self.policy.read().unwrap().clone()
+    }
+
+    /// Replace the policy. Running plugins keep the one they were loaded with until they are
+    /// unloaded and loaded again; the engine (Cranelift or Pulley) can't change while running.
+    pub fn set_policy(&self, policy: HostPolicy) {
+        *self.advertise_ip.write().unwrap() = policy.lan_advertise_ip;
+        *self.lan_host.lock().unwrap() = None;
+        *self.policy.write().unwrap() = Arc::new(policy);
+    }
+
+    /// The async engine and linker, built on first use.
+    fn async_runtime(&self) -> Result<(Engine, Arc<Linker<PluginState>>), HostError> {
+        let kind = self.policy().engine;
+        self.async_rt
+            .get_or_init(|| {
+                let build = || -> anyhow::Result<(Engine, Arc<Linker<PluginState>>)> {
+                    let engine = async_engine_for(kind)?;
+                    let mut linker: Linker<PluginState> = Linker::new(&engine);
+                    wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
+                    draft_v0_3::add_to_linker(&mut linker)?;
+                    lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+                    lan_draft::add_to_linker(&mut linker)?;
+                    Ok((engine, Arc::new(linker)))
+                };
+                build().map_err(|e| format!("{e:#}"))
+            })
+            .clone()
+            .map_err(HostError::Compile)
+    }
+
+    async fn component(&self, pkg: &Package, engine: &Engine, cache_key: &str) -> Result<Component, HostError> {
+        if let Some(c) = self.components.lock().unwrap().get(cache_key) {
+            return Ok(c.clone());
+        }
+        let engine = engine.clone();
+        let wasm = pkg.wasm().to_vec();
+        // Module-shape caps before Cranelift sees the bytes (v0.4). Packages were checked
+        // against the defaults at install; this re-checks at every load, with the host's
+        // (possibly tighter) limits.
+        let limits = self.policy().module_limits.clamp_to(&runewatt_pkg::ShapeLimits::default());
+        runewatt_pkg::check_component(&wasm, &limits)
+            .map_err(|e| HostError::Compile(format!("refused before compiling: {e}")))?;
+        let c = tokio::task::spawn_blocking(move || Component::new(&engine, &wasm))
+            .await
+            .map_err(|e| HostError::Compile(e.to_string()))?
+            .map_err(|e| HostError::Compile(format!("{e:#}")))?;
+        self.components.lock().unwrap().insert(cache_key.to_string(), c.clone());
+        Ok(c)
+    }
+
+    /// Load and start a plugin. Returns once the first `init` has completed.
+    /// If `init` fails or traps, the error is returned and the plugin stays
+    /// registered in `Restarting`/`Disabled` state (visible in the UI).
+    pub async fn load(&self, pkg: &Package, approved: &[String], config: Value) -> Result<(), HostError> {
+        let m = pkg.manifest();
+        let version = ApiVersion::select(&m.api, self.policy().experimental_async)?;
+        for d in &m.domains {
+            if crate::compat::is_reserved_domain(d) {
+                return Err(HostError::Config(format!("domain {d:?} is reserved for Home Assistant core namespaces")));
+            }
+        }
+        validate_config_async(m.config_schema.as_ref(), &config).await?;
+        if self.plugins.lock().unwrap().contains_key(&m.id) {
+            return Err(HostError::AlreadyLoaded(m.id.clone()));
+        }
+        let (engine, linker, cache_key) = match version {
+            ApiVersion::Draft0_3 => {
+                let (e, l) = self.async_runtime()?;
+                (e, l, format!("async:{}", pkg.digest()))
+            }
+            _ => (self.engine.clone(), self.linker.clone(), pkg.digest().to_string()),
+        };
+        let component = self.component(pkg, &engine, &cache_key).await?;
+        // Type-check imports/exports now so mismatches fail at load, not at start.
+        let pre = linker.instantiate_pre(&component).map_err(|e| HostError::Link(format!("{e:#}")))?;
+        let link = |e: wasmtime::Error| HostError::Link(format!("{e:#} (manifest api {})", m.api));
+        let pre = match version {
+            ApiVersion::V0_1 => BoundPre::V0_1(v0_1::Pre::new(pre).map_err(link)?),
+            ApiVersion::V0_2 => BoundPre::V0_2(v0_2::Pre::new(pre).map_err(link)?),
+            ApiVersion::Draft0_3 => BoundPre::Draft(draft_v0_3::Pre::new(pre).map_err(link)?),
+        };
+        // LAN imports are an opt-in extension the user saw on the consent sheet.
+        if !m.has_extension(runewatt_lan::EXTENSION) {
+            let ty = component.component_type();
+            if let Some((name, _)) = ty.imports(&engine).find(|(n, _)| n.starts_with(runewatt_pkg::lan::WIT_PACKAGE)) {
+                return Err(HostError::Link(format!(
+                    "component imports {name} but the manifest does not declare \"extensions\": [\"{}\"]",
+                    runewatt_lan::EXTENSION
+                )));
+            }
+        }
+
+        let policy = self.policy();
+        let grants = Grants::from_manifest(m, approved, &policy);
+        let lan = self.lan_session(m, &grants, &config).await;
+        let (tx, rx) = mpsc::channel(policy.mailbox);
+        let shared = Arc::new(Shared {
+            id: m.id.clone(),
+            grants: grants.clone(),
+            policy: policy.clone(),
+            bridge: self.bridge.clone(),
+            config_json: Mutex::new(config.to_string()),
+            owned: Mutex::new(Default::default()),
+            mailbox: tx,
+            next_timer: AtomicU64::new(1),
+            stats: Default::default(),
+            state_bytes: Mutex::new(Default::default()),
+            global_state_bytes: self.global_state_bytes.clone(),
+            write_bucket: Mutex::new(crate::runtime::TokenBucket::new(
+                policy.state_writes_per_sec,
+                policy.state_write_burst,
+            )),
+            event_bucket: Mutex::new(crate::runtime::TokenBucket::new(
+                policy.event_fires_per_sec,
+                policy.event_fire_burst,
+            )),
+            log_bucket: Mutex::new(crate::runtime::TokenBucket::new(policy.log_lines_per_sec, policy.log_burst)),
+            logs_dropped: Default::default(),
+            inflight: Default::default(),
+            consecutive_timeouts: Default::default(),
+            latency_ewma_ms: Default::default(),
+            abort: tokio::sync::Notify::new(),
+            lan,
+        });
+        let status = Arc::new(Mutex::new(PluginStatus::Starting));
+        let (ready_tx, ready_rx) = oneshot::channel();
+        let actor = Actor { engine, pre, shared: shared.clone(), status: status.clone() };
+        let task = tokio::spawn(actor.run(rx, ready_tx));
+        let info = PluginInfo {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            version: m.version.to_string(),
+            api: m.api.to_string(),
+            digest: pkg.digest().to_string(),
+            domains: m.domains.clone(),
+            entity_domains: grants.entity_domains.clone(),
+            granted: grants.capabilities.iter().map(ToString::to_string).collect(),
+        };
+        self.plugins.lock().unwrap().insert(m.id.clone(), Record { info, shared, status, task });
+        match ready_rx.await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(e)) => Err(HostError::Start(e)),
+            Err(_) => Err(HostError::Start("plugin actor exited".into())),
+        }
+    }
+
+    fn mailbox(&self, id: &str) -> Result<mpsc::Sender<Msg>, HostError> {
+        self.plugins
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|r| r.shared.mailbox.clone())
+            .ok_or_else(|| HostError::NotLoaded(id.into()))
+    }
+
+    /// Restart the plugin instance (re-runs `init`; config is unchanged).
+    pub async fn reload(&self, id: &str) -> Result<(), HostError> {
+        let (ack, rx) = oneshot::channel();
+        self.mailbox(id)?.send(Msg::Reload(ack)).await.map_err(|_| HostError::NotLoaded(id.into()))?;
+        let _ = rx.await;
+        Ok(())
+    }
+
+    /// Validate and apply a new user config. A 0.2+ plugin is offered it through
+    /// `on-config-changed`; if it declines (or is 0.1), the instance restarts so `init` sees it.
+    pub async fn set_config(&self, id: &str, schema: Option<&Value>, config: Value) -> Result<(), HostError> {
+        validate_config_async(schema, &config).await?;
+        let shared = self
+            .plugins
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|r| r.shared.clone())
+            .ok_or_else(|| HostError::NotLoaded(id.into()))?;
+        let text = config.to_string();
+        *shared.config_json.lock().unwrap() = text.clone();
+        let (ack, rx) = oneshot::channel();
+        self.mailbox(id)?.send(Msg::Reconfigure(text, ack)).await.map_err(|_| HostError::NotLoaded(id.into()))?;
+        let _ = rx.await;
+        Ok(())
+    }
+
+    /// The config a plugin is running with.
+    pub fn config(&self, id: &str) -> Option<Value> {
+        let g = self.plugins.lock().unwrap();
+        let s = g.get(id)?.shared.config_json.lock().unwrap().clone();
+        serde_json::from_str(&s).ok()
+    }
+
+    /// Stop and forget a plugin.
+    pub async fn unload(&self, id: &str) -> Result<(), HostError> {
+        let (ack, rx) = oneshot::channel();
+        let _ = self.mailbox(id)?.send(Msg::Stop(ack)).await;
+        let _ = tokio::time::timeout(Duration::from_secs(10), rx).await;
+        if let Some(r) = self.plugins.lock().unwrap().remove(id) {
+            r.task.abort();
+            // Its entities are no longer charged: the bridge drops their attributes when the
+            // plugin stops (they show as `unavailable`).
+            let mine: usize = r.shared.state_bytes.lock().unwrap().drain().map(|(_, b)| b).sum();
+            self.global_state_bytes.fetch_sub(
+                mine.min(self.global_state_bytes.load(std::sync::atomic::Ordering::Relaxed)),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        Ok(())
+    }
+
+    /// Estimated host heap pinned by entity state across all plugins.
+    pub fn global_state_bytes(&self) -> usize {
+        self.global_state_bytes.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub async fn unload_all(&self) {
+        let ids: Vec<String> = self.plugins.lock().unwrap().keys().cloned().collect();
+        for id in ids {
+            let _ = self.unload(&id).await;
+        }
+    }
+
+    pub fn status(&self, id: &str) -> Option<PluginStatus> {
+        self.plugins.lock().unwrap().get(id).map(|r| r.status.lock().unwrap().clone())
+    }
+
+    pub fn list(&self) -> Vec<(PluginInfo, PluginStatus)> {
+        let mut v: Vec<_> =
+            self.plugins.lock().unwrap().values().map(|r| (r.info.clone(), r.status.lock().unwrap().clone())).collect();
+        v.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+        v
+    }
+
+    /// Resource usage snapshot for a loaded plugin.
+    pub fn stats(&self, id: &str) -> Option<StatsSnapshot> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let g = self.plugins.lock().unwrap();
+        let r = g.get(id)?;
+        let s: &PluginStats = &r.shared.stats;
+        Some(StatsSnapshot {
+            mem_bytes: s.mem_bytes.load(Relaxed),
+            mem_limit_bytes: r.shared.grants.memory_bytes as u64,
+            busy_ns: s.busy_ns.load(Relaxed),
+            calls: s.calls.load(Relaxed),
+            crashes: s.crashes.load(Relaxed),
+            entities: r.shared.owned.lock().unwrap().len(),
+            state_bytes: s.state_bytes.load(Relaxed),
+            state_bytes_limit: r.shared.policy.max_state_bytes_total as u64,
+            writes_refused: s.writes_refused.load(Relaxed),
+            call_timeouts: s.call_timeouts.load(Relaxed),
+        })
+    }
+
+    /// Entity ids owned by a plugin.
+    pub fn owned_entities(&self, id: &str) -> Vec<String> {
+        self.plugins
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|r| {
+                let mut v: Vec<String> = r.shared.owned.lock().unwrap().iter().cloned().collect();
+                v.sort();
+                v
+            })
+            .unwrap_or_default()
+    }
+
+    /// Check an address against a plugin's `lan:*` grants exactly as the plugin's own
+    /// connections are checked (name rules, host-side resolution, hard blocks, the grant, the
+    /// gateway rule, audit and the new-target budget), for the core to connect on the plugin's
+    /// behalf, e.g. to a camera stream the plugin describes. `kind` is `"tcp"` or `"http"`.
+    /// Returns the address to connect to; a plugin without LAN access is refused.
+    pub async fn check_lan_target(
+        &self,
+        id: &str,
+        kind: &str,
+        host: &str,
+        port: u16,
+    ) -> Result<std::net::IpAddr, String> {
+        let lan = self.plugins.lock().unwrap().get(id).and_then(|r| r.shared.lan.clone());
+        let lan = lan.ok_or_else(|| format!("plugin {id} has no LAN access"))?;
+        let (kind, host) = (kind.to_owned(), host.to_owned());
+        // Resolution can block, so it runs off the async runtime.
+        tokio::task::spawn_blocking(move || {
+            crate::runtime::lock_lan(&lan).check_lan_target(&kind, &host, port).map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
+    /// Deliver a service call directly (the server normally goes through the
+    /// `PluginHandler` it got from `plugin_started`).
+    pub async fn call_service(&self, id: &str, call: ServiceCall) -> BridgeResult<Option<Value>> {
+        let shared = self.plugins.lock().unwrap().get(id).map(|r| r.shared.clone());
+        let shared = shared.ok_or_else(|| BridgeError::NotFound(format!("plugin {id} is not loaded")))?;
+        ActorHandle { shared }.handle_service_call(call).await
+    }
+}
+
+/// Max serialized size of a plugin's user config.
+pub const MAX_CONFIG_BYTES: usize = 64 * 1024;
+/// Wall-clock budget for compiling the schema and validating a config.
+pub const CONFIG_VALIDATION_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Validate a config object against the manifest's JSON Schema (if any).
+///
+/// The schema must be in the flat safe subset (`runewatt_pkg::config_schema`);
+/// manifests are checked when parsed, and checked again here so no path can hand
+/// the validator a recursive schema (v0.2 gate finding N1). Prefer
+/// [`validate_config_async`] from async code: it runs off the runtime with a
+/// time budget.
+pub fn validate_config(schema: Option<&Value>, config: &Value) -> Result<(), HostError> {
+    if !config.is_object() {
+        return Err(HostError::Config("config must be a JSON object".into()));
+    }
+    let size = serde_json::to_vec(config).map(|v| v.len()).unwrap_or(usize::MAX);
+    if size > MAX_CONFIG_BYTES {
+        return Err(HostError::Config(format!("config is {size} bytes (max {MAX_CONFIG_BYTES})")));
+    }
+    let Some(schema) = schema else { return Ok(()) };
+    runewatt_pkg::config_schema::check(schema)
+        .map_err(|e| HostError::Config(format!("plugin's config_schema is not allowed: {e}")))?;
+    // Linear-time pattern engine with a compiled-size cap, matching `config_schema::check`:
+    // matching cost is bounded by input size, so the timeout below is a backstop, not the
+    // defence (v0.2-rerun L-A).
+    let limit = runewatt_pkg::config_schema::PATTERN_SIZE_LIMIT;
+    let v = jsonschema::options()
+        .with_pattern_options(jsonschema::PatternOptions::regex().size_limit(limit).dfa_size_limit(limit))
+        .build(schema)
+        .map_err(|e| HostError::Config(format!("plugin's config_schema is invalid: {e}")))?;
+    let errors: Vec<String> = v
+        .iter_errors(config)
+        .take(5)
+        .map(|e| {
+            let path = e.instance_path.to_string();
+            if path.is_empty() { e.to_string() } else { format!("{path}: {e}") }
+        })
+        .collect();
+    if errors.is_empty() { Ok(()) } else { Err(HostError::Config(errors.join("; "))) }
+}
+
+/// [`validate_config`] on a blocking thread with [`CONFIG_VALIDATION_TIMEOUT`].
+pub async fn validate_config_async(schema: Option<&Value>, config: &Value) -> Result<(), HostError> {
+    let (schema, config) = (schema.cloned(), config.clone());
+    let task = tokio::task::spawn_blocking(move || validate_config(schema.as_ref(), &config));
+    match tokio::time::timeout(CONFIG_VALIDATION_TIMEOUT, task).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => Err(HostError::Config(format!("config validation failed: {e}"))),
+        Err(_) => Err(HostError::Config("config validation took too long".into())),
+    }
+}
+
+/// The `PluginHandler` given to the bridge.
+///
+/// Every routed call has a deadline (`service_call_deadline`, capped by `call_timeout`)
+/// and a plugin may only have `max_inflight_calls` outstanding, so a slow or hostile plugin
+/// can hold a caller for at most one deadline and can't make calls stack up. Missed
+/// deadlines count towards health: after `max_call_timeouts` in a row the instance is
+/// abandoned and restarted like a crash.
+struct ActorHandle {
+    shared: Arc<Shared>,
+}
+
+struct InflightGuard<'a>(&'a std::sync::atomic::AtomicUsize);
+
+impl Drop for InflightGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
+#[async_trait]
+impl PluginHandler for ActorHandle {
+    async fn handle_service_call(&self, call: ServiceCall) -> BridgeResult<Option<Value>> {
+        use std::sync::atomic::Ordering::{AcqRel, Relaxed};
+        let s = &self.shared;
+        if s.inflight.fetch_add(1, AcqRel) >= s.policy.max_inflight_calls {
+            s.inflight.fetch_sub(1, AcqRel);
+            return Err(BridgeError::Unavailable(format!(
+                "plugin {} is busy ({} calls in flight)",
+                s.id, s.policy.max_inflight_calls
+            )));
+        }
+        let _guard = InflightGuard(&s.inflight);
+        let full = s.policy.service_call_deadline.min(s.policy.call_timeout);
+        // Gate L-2: a plugin that answers every routed call just inside the deadline used to
+        // hold house-wide calls (`entity_id: all`, areas) for ~deadline each, forever, with no
+        // health penalty. Track a moving average of answer latency: an owner that is slow on
+        // average gets a quarter of the deadline, and slow answers no longer reset the
+        // missed-deadline count, so it is restarted (and eventually disabled) like a hung one.
+        let slow_ms = (full.as_millis() / 2) as u64;
+        let degraded = s.latency_ewma_ms.load(Relaxed) > slow_ms;
+        let deadline = if degraded { full / 4 } else { full };
+        let started = Instant::now();
+        let (tx, rx) = oneshot::channel();
+        let work = async {
+            s.mailbox
+                .send(Msg::ServiceCall(call, tx))
+                .await
+                .map_err(|_| BridgeError::Unavailable("plugin is not running".into()))?;
+            rx.await.map_err(|_| BridgeError::Unavailable("plugin stopped".into()))?
+        };
+        let ewma = |sample: u64| {
+            let old = s.latency_ewma_ms.load(Relaxed);
+            s.latency_ewma_ms.store((old * 3 + sample) / 4, Relaxed);
+        };
+        match tokio::time::timeout(deadline, work).await {
+            Ok(r) => {
+                let ms = started.elapsed().as_millis() as u64;
+                ewma(ms);
+                if ms <= slow_ms {
+                    s.consecutive_timeouts.store(0, Relaxed);
+                }
+                r
+            }
+            Err(_) => {
+                ewma(full.as_millis() as u64);
+                s.stats.call_timeouts.fetch_add(1, Relaxed);
+                let n = s.consecutive_timeouts.fetch_add(1, Relaxed) + 1;
+                if n >= s.policy.max_call_timeouts {
+                    tracing::warn!(plugin = %s.id, "{n} service calls in a row missed their deadline{}; restarting", if degraded { " (slow owner)" } else { "" });
+                    s.consecutive_timeouts.store(0, Relaxed);
+                    s.abort.notify_one();
+                }
+                Err(BridgeError::Unavailable(format!("plugin {} did not answer within {deadline:?}", s.id)))
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ instance
+
+pub(crate) enum CallError {
+    /// The plugin returned an error; the instance is healthy.
+    Plugin(BridgeError),
+    /// Trap / out of fuel / out of memory / timeout. The instance is dead.
+    Crash(String),
+}
+
+impl CallError {
+    fn message(&self) -> String {
+        match self {
+            CallError::Plugin(e) => e.to_string(),
+            CallError::Crash(m) => m.clone(),
+        }
+    }
+}
+
+/// A component type-checked against one contract version.
+pub(crate) enum BoundPre {
+    V0_1(v0_1::Pre<PluginState>),
+    V0_2(v0_2::Pre<PluginState>),
+    Draft(draft_v0_3::Pre<PluginState>),
+}
+
+/// A live instance of a sync contract version.
+enum Bound {
+    V0_1(v0_1::World),
+    V0_2(v0_2::World),
+}
+
+struct Instance {
+    store: Store<PluginState>,
+    world: Bound,
+}
+
+/// A store with the plugin's memory limiter and fuel settings.
+pub(crate) fn new_store(engine: &Engine, shared: &Arc<Shared>) -> Result<Store<PluginState>, String> {
+    let mut store = Store::new(engine, PluginState::new(shared.clone()));
+    store.limiter(|s| &mut s.limits);
+    store.set_fuel(shared.policy.fuel_per_call).map_err(|e| e.to_string())?;
+    store.fuel_async_yield_interval(Some(shared.policy.fuel_yield_interval)).map_err(|e| e.to_string())?;
+    Ok(store)
+}
+
+/// 0.1 handlers return plain strings: the caller sees an internal error.
+fn v1<R>(r: wasmtime::Result<Result<R, String>>) -> wasmtime::Result<Result<R, BridgeError>> {
+    r.map(|r| r.map_err(BridgeError::Internal))
+}
+
+/// 0.2 handlers return a typed error.
+fn v2<R>(
+    r: wasmtime::Result<Result<R, v0_2::runewatt::plugin::types::Error>>,
+) -> wasmtime::Result<Result<R, BridgeError>> {
+    r.map(|r| r.map_err(v0_2::error_from))
+}
+
+impl Instance {
+    async fn new(engine: &Engine, pre: &BoundPre, shared: Arc<Shared>) -> Result<Self, String> {
+        let mut store = new_store(engine, &shared)?;
+        let world = match pre {
+            BoundPre::V0_1(p) => p.instantiate_async(&mut store).await.map(Bound::V0_1),
+            BoundPre::V0_2(p) => p.instantiate_async(&mut store).await.map(Bound::V0_2),
+            BoundPre::Draft(_) => unreachable!("async plugins run in draft_v0_3"),
+        }
+        .map_err(|e| describe_trap(&e, &store))?;
+        Ok(Instance { store, world })
+    }
+
+    fn refuel(&mut self) {
+        let fuel = self.store.data().shared.policy.fuel_per_call;
+        let _ = self.store.set_fuel(fuel);
+    }
+
+    async fn init(&mut self, config: &String, timeout: Duration) -> Result<(), CallError> {
+        self.refuel();
+        let t0 = Instant::now();
+        let Instance { store, world } = self;
+        let abort = store.data().shared.clone();
+        let r = match world {
+            Bound::V0_1(w) => {
+                guarded(
+                    async { v1(w.runewatt_plugin_lifecycle().call_init(&mut *store, config).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+            Bound::V0_2(w) => {
+                guarded(
+                    async { v2(w.runewatt_plugin_lifecycle().call_init(&mut *store, config).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+        };
+        finish(r, store, t0)
+    }
+
+    async fn shutdown(&mut self, timeout: Duration) {
+        self.refuel();
+        let Instance { store, world } = self;
+        let _ = match world {
+            Bound::V0_1(w) => {
+                tokio::time::timeout(timeout, w.runewatt_plugin_lifecycle().call_shutdown(&mut *store)).await
+            }
+            Bound::V0_2(w) => {
+                tokio::time::timeout(timeout, w.runewatt_plugin_lifecycle().call_shutdown(&mut *store)).await
+            }
+        };
+    }
+
+    async fn on_event(&mut self, ev: Event, timeout: Duration) -> Result<(), CallError> {
+        self.refuel();
+        let t0 = Instant::now();
+        let Instance { store, world } = self;
+        let abort = store.data().shared.clone();
+        let r = match world {
+            Bound::V0_1(w) => {
+                let ev = v0_1::event_to(ev);
+                guarded(
+                    async { v1(w.runewatt_plugin_handlers().call_on_event(&mut *store, &ev).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+            Bound::V0_2(w) => {
+                let ev = v0_2::event_to(ev);
+                guarded(
+                    async { v2(w.runewatt_plugin_handlers().call_on_event(&mut *store, &ev).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+        };
+        finish(r, store, t0)
+    }
+
+    async fn on_service_call(&mut self, call: ServiceCall, timeout: Duration) -> Result<Option<String>, CallError> {
+        self.refuel();
+        let t0 = Instant::now();
+        let Instance { store, world } = self;
+        let abort = store.data().shared.clone();
+        let r = match world {
+            Bound::V0_1(w) => {
+                let call = v0_1::call_to(call);
+                guarded(
+                    async { v1(w.runewatt_plugin_handlers().call_on_service_call(&mut *store, &call).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+            Bound::V0_2(w) => {
+                let call = v0_2::call_to(call);
+                guarded(
+                    async { v2(w.runewatt_plugin_handlers().call_on_service_call(&mut *store, &call).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+        };
+        finish(r, store, t0)
+    }
+
+    async fn on_timer(&mut self, id: u64, timeout: Duration) -> Result<(), CallError> {
+        self.refuel();
+        let t0 = Instant::now();
+        let Instance { store, world } = self;
+        let abort = store.data().shared.clone();
+        let r = match world {
+            Bound::V0_1(w) => {
+                guarded(
+                    async { v1(w.runewatt_plugin_handlers().call_on_timer(&mut *store, id).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+            Bound::V0_2(w) => {
+                // Timers are named in 0.2; one that lost its name was replaced or cancelled.
+                let Some(key) = store.data().timer_key(id) else { return Ok(()) };
+                guarded(
+                    async { v2(w.runewatt_plugin_handlers().call_on_timer(&mut *store, &key).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+        };
+        store.data_mut().timer_done(id);
+        finish(r, store, t0)
+    }
+
+    /// Offer a new config. `Ok(true)`: the plugin is running with it. `Ok(false)`: restart.
+    async fn on_config_changed(&mut self, config: &String, timeout: Duration) -> Result<bool, CallError> {
+        self.refuel();
+        let t0 = Instant::now();
+        let Instance { store, world } = self;
+        let abort = store.data().shared.clone();
+        let r = match world {
+            Bound::V0_1(_) => return Ok(false),
+            Bound::V0_2(w) => {
+                guarded(
+                    async { v2(w.runewatt_plugin_handlers().call_on_config_changed(&mut *store, config).await) },
+                    timeout,
+                    &abort,
+                )
+                .await
+            }
+        };
+        match finish(r, store, t0) {
+            Ok(()) => Ok(true),
+            Err(CallError::Plugin(_)) => Ok(false),
+            Err(crash) => Err(crash),
+        }
+    }
+}
+
+pub(crate) fn describe_trap(e: &wasmtime::Error, store: &Store<PluginState>) -> String {
+    describe_error(e, &store.data().output.text())
+}
+
+/// A trap or host error as the user sees it, with the tail of the guest's output.
+pub(crate) fn describe_error(e: &wasmtime::Error, tail: &str) -> String {
+    let mut msg = format!("{e:#}");
+    if let Some(t) = e.downcast_ref::<wasmtime::Trap>() {
+        msg = match t {
+            wasmtime::Trap::OutOfFuel => "CPU budget exhausted (out of fuel)".to_string(),
+            wasmtime::Trap::StackOverflow => "stack overflow (wasm call stack exhausted)".to_string(),
+            // Rust/C guests keep their shadow stack at the bottom of linear
+            // memory, so overflowing it shows up as an out-of-bounds access.
+            wasmtime::Trap::MemoryOutOfBounds => {
+                "out-of-bounds memory access (often a guest shadow-stack overflow)".to_string()
+            }
+            other => format!("trap: {other}"),
+        };
+    } else if msg.contains("forcing trap when growing memory") || msg.contains("memory") && msg.contains("limit") {
+        msg = format!("memory limit exceeded ({msg})");
+    }
+    if !tail.is_empty() {
+        let tail: String =
+            tail.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+        msg.push_str("\nguest output:\n");
+        msg.push_str(&tail);
+    }
+    msg
+}
+
+pub(crate) enum Interrupted {
+    Timeout,
+    Aborted,
+}
+
+/// Run an export call with the wall-clock cap, abandoning it early if the plugin was
+/// flagged for too many missed service-call deadlines.
+pub(crate) async fn guarded<F: Future>(fut: F, timeout: Duration, shared: &Shared) -> Result<F::Output, Interrupted> {
+    tokio::select! {
+        r = tokio::time::timeout(timeout, fut) => r.map_err(|_| Interrupted::Timeout),
+        () = shared.abort.notified() => Err(Interrupted::Aborted),
+    }
+}
+
+pub(crate) fn finish<R>(
+    r: Result<wasmtime::Result<Result<R, BridgeError>>, Interrupted>,
+    store: &Store<PluginState>,
+    started: Instant,
+) -> Result<R, CallError> {
+    {
+        use std::sync::atomic::Ordering::Relaxed;
+        let stats = &store.data().shared.stats;
+        stats.busy_ns.fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+        stats.calls.fetch_add(1, Relaxed);
+    }
+    match r {
+        Err(Interrupted::Timeout) => Err(CallError::Crash("call timed out (wall clock)".into())),
+        Err(Interrupted::Aborted) => {
+            Err(CallError::Crash("abandoned after repeatedly missing service-call deadlines".into()))
+        }
+        Ok(Err(e)) => Err(CallError::Crash(describe_trap(&e, store))),
+        Ok(Ok(Err(m))) => Err(CallError::Plugin(m)),
+        Ok(Ok(Ok(v))) => Ok(v),
+    }
+}
+
+// ------------------------------------------------------------------ actor
+
+/// Event delivered to `on-event` when a LAN listener or connection has something to read.
+pub const LAN_READY_EVENT: &str = "runewatt.lan_ready";
+const LAN_READY_POLL_MS: u64 = 50;
+const LAN_READY_MAX_PER_TICK: usize = 8;
+
+pub(crate) struct Actor {
+    pub engine: Engine,
+    pub pre: BoundPre,
+    pub shared: Arc<Shared>,
+    status: Arc<Mutex<PluginStatus>>,
+}
+
+pub(crate) type Reply = oneshot::Sender<BridgeResult<Option<Value>>>;
+
+pub(crate) enum Outcome {
+    /// The instance died. If it died serving a call, the caller is answered
+    /// only after the bridge and status reflect the crash (no stale "Running").
+    Crashed(String, Option<Reply>),
+    Reload,
+    Stop(Option<oneshot::Sender<()>>),
+}
+
+enum Wait {
+    Restart,
+    Stop,
+}
+
+impl Actor {
+    pub(crate) fn set(&self, s: PluginStatus) {
+        tracing::debug!(plugin = %self.shared.id, status = ?s, "plugin status");
+        *self.status.lock().unwrap() = s;
+    }
+
+    async fn start(&self) -> Result<Instance, String> {
+        // Drop a stale abort request aimed at the previous instance.
+        let _ = tokio::time::timeout(Duration::ZERO, self.shared.abort.notified()).await;
+        self.shared.consecutive_timeouts.store(0, std::sync::atomic::Ordering::Relaxed);
+        let mut inst = Instance::new(&self.engine, &self.pre, self.shared.clone()).await?;
+        let config = self.shared.config_json.lock().unwrap().clone();
+        // The LAN allowlist includes hosts named in config fields, so track reconfigures.
+        self.sync_lan_config(&config).await;
+        match inst.init(&config, self.shared.policy.init_timeout).await {
+            Ok(()) => Ok(inst),
+            Err(CallError::Plugin(m)) => Err(format!("init failed: {m}")),
+            Err(CallError::Crash(m)) => Err(format!("init crashed: {m}")),
+        }
+    }
+
+    /// Point the LAN session's config-derived allowlist at the current config.
+    pub(crate) async fn sync_lan_config(&self, config: &str) {
+        if let Some(lan) = self.shared.lan.clone() {
+            let cfg: Value = serde_json::from_str(config).unwrap_or(Value::Null);
+            let _ = tokio::task::spawn_blocking(move || crate::runtime::lock_lan(&lan).cfg.config = cfg).await;
+        }
+    }
+
+    /// Tell the bridge the plugin is live and answer `load()`.
+    pub(crate) async fn announce_running(&self, ready: &mut Option<oneshot::Sender<Result<(), String>>>) {
+        let id = &self.shared.id;
+        let handler = Arc::new(ActorHandle { shared: self.shared.clone() });
+        if let Err(e) = self.shared.bridge.plugin_started(id, handler).await {
+            tracing::error!(plugin = %id, "bridge rejected plugin start: {e}");
+        }
+        self.set(PluginStatus::Running);
+        tracing::info!(plugin = %id, "plugin running");
+        // Only now is the plugin routable: `load()` must not return earlier.
+        if let Some(r) = ready.take() {
+            let _ = r.send(Ok(()));
+        }
+    }
+
+    async fn run(self, mut rx: mpsc::Receiver<Msg>, ready: oneshot::Sender<Result<(), String>>) {
+        let id = self.shared.id.clone();
+        let bridge = self.shared.bridge.clone();
+        let policy = self.shared.policy.clone();
+        let mut ready = Some(ready);
+        let mut failures: u32 = 0;
+        loop {
+            self.set(PluginStatus::Starting);
+            let started = Instant::now();
+            let outcome = if let BoundPre::Draft(pre) = &self.pre {
+                draft_v0_3::run_instance(&self, pre, &mut rx, &mut ready).await
+            } else {
+                match self.start().await {
+                    Err(e) => {
+                        if let Some(r) = ready.take() {
+                            let _ = r.send(Err(e.clone()));
+                        }
+                        Outcome::Crashed(e, None)
+                    }
+                    Ok(mut inst) => {
+                        self.announce_running(&mut ready).await;
+                        self.serve(&mut inst, &mut rx).await
+                    }
+                }
+            };
+            // Sockets, listeners and adverts belong to the instance that opened them; close
+            // them before the next instance starts so it can rebind the same ports.
+            if let Some(lan) = self.shared.lan.clone() {
+                let _ = tokio::task::spawn_blocking(move || crate::runtime::lock_lan(&lan).close_all()).await;
+            }
+            match outcome {
+                Outcome::Stop(ack) => {
+                    bridge.plugin_stopped(&id, StopReason::Requested).await;
+                    self.set(PluginStatus::Stopped);
+                    if let Some(ack) = ack {
+                        let _ = ack.send(());
+                    }
+                    return;
+                }
+                Outcome::Reload => {
+                    bridge.plugin_stopped(&id, StopReason::Requested).await;
+                    failures = 0;
+                }
+                Outcome::Crashed(err, reply) => {
+                    tracing::warn!(plugin = %id, "plugin failed: {err}");
+                    self.shared.stats.crashes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    self.shared.stats.mem_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
+                    bridge.plugin_stopped(&id, StopReason::Failed(err.clone())).await;
+                    if started.elapsed() > Duration::from_secs(60) {
+                        failures = 0;
+                    }
+                    failures += 1;
+                    let answer = |reply: Option<Reply>| {
+                        if let Some(r) = reply {
+                            let _ = r.send(Err(BridgeError::Unavailable(format!("plugin crashed: {err}"))));
+                        }
+                    };
+                    if failures >= policy.max_consecutive_failures {
+                        self.set(PluginStatus::Disabled { error: err.clone() });
+                        answer(reply);
+                        match self.wait(&mut rx, None).await {
+                            Wait::Stop => return self.set(PluginStatus::Stopped),
+                            Wait::Restart => failures = 0,
+                        }
+                    } else {
+                        let backoff =
+                            policy.restart_base.saturating_mul(1u32 << (failures - 1).min(16)).min(policy.restart_max);
+                        self.set(PluginStatus::Restarting {
+                            attempt: failures,
+                            last_error: err.clone(),
+                            retry_in_ms: backoff.as_millis() as u64,
+                        });
+                        answer(reply);
+                        if let Wait::Stop = self.wait(&mut rx, Some(backoff)).await {
+                            return self.set(PluginStatus::Stopped);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Run one routed service call. Gate L-4: the call's context is published when the actor
+    /// *starts* it, not when it is queued, so up to `max_inflight_calls` queued calls can't
+    /// overwrite each other's context (wrong user on state writes, missed cycle detection).
+    async fn run_service_call(
+        &self,
+        inst: &mut Instance,
+        call: ServiceCall,
+        t: Duration,
+    ) -> Result<Option<String>, CallError> {
+        let bridge = self.shared.bridge.clone();
+        bridge.call_started(&self.shared.id, call.context.clone());
+        let r = inst.on_service_call(call, t).await;
+        bridge.call_finished(&self.shared.id);
+        r
+    }
+
+    /// Handle messages for a live instance until it stops or crashes.
+    async fn serve(&self, inst: &mut Instance, rx: &mut mpsc::Receiver<Msg>) -> Outcome {
+        let t = self.shared.policy.call_timeout;
+        let id = &self.shared.id;
+        let mut lan_tick = tokio::time::interval(Duration::from_millis(LAN_READY_POLL_MS));
+        lan_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            let msg = tokio::select! {
+                m = rx.recv() => match m {
+                    Some(m) => m,
+                    None => break,
+                },
+                // Flagged while idle (its late answers already timed out): restart now.
+                () = self.shared.abort.notified() => {
+                    return Outcome::Crashed("abandoned after repeatedly missing service-call deadlines".into(), None);
+                }
+                _ = lan_tick.tick(), if self.lan_listening() => {
+                    if let Err(m) = self.deliver_lan_ready(inst, t).await {
+                        return Outcome::Crashed(m, None);
+                    }
+                    continue;
+                }
+            };
+            match msg {
+                Msg::Event(ev) => match inst.on_event(ev, t).await {
+                    Ok(()) => {}
+                    Err(CallError::Plugin(m)) => tracing::warn!(plugin = %id, "on-event error: {m}"),
+                    Err(CallError::Crash(m)) => return Outcome::Crashed(m, None),
+                },
+                Msg::Timer(timer) => {
+                    if !inst.store.data_mut().timer_fired(timer) {
+                        continue;
+                    }
+                    match inst.on_timer(timer, t).await {
+                        Ok(()) => {}
+                        Err(CallError::Plugin(m)) => tracing::warn!(plugin = %id, "on-timer error: {m}"),
+                        Err(CallError::Crash(m)) => return Outcome::Crashed(m, None),
+                    }
+                }
+                // The caller already gave up (deadline passed): don't run it at all.
+                Msg::ServiceCall(_, reply) if reply.is_closed() => continue,
+                Msg::ServiceCall(call, reply) => match self.run_service_call(inst, call, t).await {
+                    Ok(resp) => {
+                        let resp = match resp {
+                            None => Ok(None),
+                            Some(s) => serde_json::from_str(&s)
+                                .map(Some)
+                                .map_err(|e| BridgeError::Internal(format!("plugin returned invalid JSON: {e}"))),
+                        };
+                        let _ = reply.send(resp);
+                    }
+                    Err(CallError::Plugin(e)) => {
+                        let _ = reply.send(Err(e));
+                    }
+                    Err(CallError::Crash(m)) => return Outcome::Crashed(m, Some(reply)),
+                },
+                Msg::Stop(ack) => {
+                    inst.shutdown(Duration::from_secs(5)).await;
+                    // run() tells the bridge, then acks.
+                    return Outcome::Stop(Some(ack));
+                }
+                Msg::Reload(ack) => {
+                    inst.shutdown(Duration::from_secs(5)).await;
+                    let _ = ack.send(());
+                    return Outcome::Reload;
+                }
+                Msg::Reconfigure(config, ack) => {
+                    self.sync_lan_config(&config).await;
+                    match inst.on_config_changed(&config, t).await {
+                        Ok(true) => {
+                            tracing::info!(plugin = %id, "applied new config without a restart");
+                            let _ = ack.send(());
+                        }
+                        Ok(false) => {
+                            inst.shutdown(Duration::from_secs(5)).await;
+                            let _ = ack.send(());
+                            return Outcome::Reload;
+                        }
+                        Err(e) => {
+                            let _ = ack.send(());
+                            return Outcome::Crashed(e.message(), None);
+                        }
+                    }
+                }
+            }
+        }
+        Outcome::Stop(None)
+    }
+
+    /// Whether this plugin has open LAN listeners worth polling. Never blocks the actor:
+    /// a session busy with a blocking LAN call is simply skipped this tick.
+    fn lan_listening(&self) -> bool {
+        self.shared.lan.as_ref().is_some_and(|l| l.try_lock().is_ok_and(|s| s.has_listeners()))
+    }
+
+    /// Deliver `runewatt.lan_ready` (up to [`LAN_READY_MAX_PER_TICK`] times) while a listener has
+    /// a pending inbound connection or a connection has unread data. Errors are crashes.
+    async fn deliver_lan_ready(&self, inst: &mut Instance, t: Duration) -> Result<(), String> {
+        let Some(lan) = self.shared.lan.as_ref() else { return Ok(()) };
+        for _ in 0..LAN_READY_MAX_PER_TICK {
+            let ready = match lan.try_lock() {
+                Ok(mut s) => s.ready(),
+                Err(_) => false,
+            };
+            if !ready {
+                break;
+            }
+            let ev = Event {
+                event_type: LAN_READY_EVENT.into(),
+                data: serde_json::json!({}),
+                origin: "LOCAL".into(),
+                time_fired: crate::testing::now_rfc3339(),
+                context: Context { id: format!("lan-{}", self.shared.id), parent_id: None, user_id: None },
+            };
+            match inst.on_event(ev, t).await {
+                Ok(()) => {}
+                Err(CallError::Plugin(m)) => {
+                    tracing::warn!(plugin = %self.shared.id, "on-event (lan ready) error: {m}");
+                }
+                Err(CallError::Crash(m)) => return Err(m),
+            }
+        }
+        Ok(())
+    }
+
+    /// Wait out a backoff (or forever when disabled) while keeping the mailbox
+    /// responsive: service calls get `Unavailable`, events/timers are dropped.
+    async fn wait(&self, rx: &mut mpsc::Receiver<Msg>, dur: Option<Duration>) -> Wait {
+        let deadline = dur.map(|d| tokio::time::Instant::now() + d);
+        loop {
+            let sleep = async {
+                match deadline {
+                    Some(d) => tokio::time::sleep_until(d).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = sleep => return Wait::Restart,
+                msg = rx.recv() => match msg {
+                    None => return Wait::Stop,
+                    Some(Msg::ServiceCall(_, reply)) => {
+                        let _ = reply.send(Err(BridgeError::Unavailable("plugin is restarting".into())));
+                    }
+                    Some(Msg::Event(_) | Msg::Timer(_)) => {}
+                    Some(Msg::Stop(ack)) => {
+                        let _ = ack.send(());
+                        return Wait::Stop;
+                    }
+                    // The config is already saved: the restart picks it up.
+                    Some(Msg::Reload(ack) | Msg::Reconfigure(_, ack)) => {
+                        let _ = ack.send(());
+                        return Wait::Restart;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(s: &str) -> semver::Version {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn version_policy() {
+        let stable = supported_api(false);
+        let all = supported_api(true);
+        for ok in ["0.1.0", "0.1.3", "0.2.0", "0.2.9"] {
+            assert!(stable.matches(&v(ok)) && all.matches(&v(ok)), "{ok}");
+        }
+        for no in ["0.0.9", "0.3.0", "1.0.0", "0.2.0-rc.1"] {
+            assert!(!stable.matches(&v(no)) && !all.matches(&v(no)), "{no}");
+        }
+        // The draft only when opted in, and never through a stable requirement.
+        assert!(!stable.matches(&v(EXPERIMENTAL_API)));
+        assert!(all.matches(&v(EXPERIMENTAL_API)));
+        assert!(!"^0.3".parse::<semver::VersionReq>().unwrap().matches(&v(EXPERIMENTAL_API)));
+    }
+
+    #[test]
+    fn select_binds_each_contract() {
+        assert_eq!(ApiVersion::select(&v("0.1.2"), false).unwrap(), ApiVersion::V0_1);
+        assert_eq!(ApiVersion::select(&v("0.2.0"), false).unwrap(), ApiVersion::V0_2);
+        assert_eq!(ApiVersion::select(&v(EXPERIMENTAL_API), true).unwrap(), ApiVersion::Draft0_3);
+        assert!(matches!(ApiVersion::select(&v(EXPERIMENTAL_API), false), Err(HostError::ExperimentalOff(_))));
+        // Another pre-release of 0.3 is not the draft this host implements.
+        assert!(matches!(ApiVersion::select(&v("0.3.0-alpha"), true), Err(HostError::UnsupportedApi(_))));
+        assert!(matches!(ApiVersion::select(&v("0.3.0"), true), Err(HostError::UnsupportedApi(_))));
+    }
+
+    /// The stable engine must refuse component-model async outright (wasmtime enables it by
+    /// default), so a plugin can't reach async machinery without the experimental setting.
+    #[test]
+    fn stable_engine_has_no_component_async() {
+        // An async-lifted export: `(canon lift ... async)` needs CM async.
+        let wat = r#"(component
+            (core module $m
+                (func (export "f") (result i32) i32.const 0)
+                (func (export "cb") (param i32 i32 i32) (result i32) i32.const 0))
+            (core instance $i (instantiate $m))
+            (type $t (func async))
+            (func (export "f") (type $t) (canon lift (core func $i "f") async (callback (core func $i "cb")))))"#;
+        let stable = engine_for(crate::policy::EngineKind::Cranelift).unwrap();
+        let err = Component::new(&stable, wat).expect_err("stable engine accepted an async component");
+        assert!(format!("{err:#}").contains("async"), "{err:#}");
+        let experimental = async_engine_for(crate::policy::EngineKind::Cranelift).unwrap();
+        Component::new(&experimental, wat).expect("async engine compiles it");
+    }
+}

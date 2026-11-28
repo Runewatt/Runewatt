@@ -1,0 +1,48 @@
+# Nightly discovery of unlisted plugins: repositories tagged with the
+# `runewatt-plugin` topic whose latest release carries an entry.json produced by
+# the publish template. Results land in crawl/ as *Community* entries (no
+# provenance pin, shown as unverified) via a pull request, so a human sees
+# every addition. Runs server-side within the Search API's 30 requests/min;
+# clients never crawl.
+name: Topic crawl
+
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Search and collect entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p crawl
+          gh api -X GET search/repositories -f q='topic:runewatt-plugin fork:false archived:false' -f per_page=100 --paginate \
+            --jq '.items[].full_name' | sort -u > repos.txt
+          while read -r repo; do
+            listed="$(jq -r --arg r "$repo" 'select(.provenance.repository == $r) | .id' listings/*.json 2>/dev/null || true)"
+            [ -z "$listed" ] || continue   # already reviewed
+            tmp="$(mktemp -d)"
+            if gh release download --repo "$repo" --pattern entry.json --dir "$tmp" 2>/dev/null; then
+              jq -e '.id and .version.source.reference and .version.package_sha256' "$tmp/entry.json" >/dev/null \
+                && cp "$tmp/entry.json" "crawl/$(jq -r .id "$tmp/entry.json").json"
+            fi
+            sleep 2   # stay well under API rate limits
+          done < repos.txt
+          rm repos.txt
+      - name: Open pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: topic-crawl
+          title: "Topic crawl: community plugins"
+          commit-message: "crawl: update community entries"
+          body: Unreviewed entries found via the runewatt-plugin topic. They are published as Community (unverified) once merged.

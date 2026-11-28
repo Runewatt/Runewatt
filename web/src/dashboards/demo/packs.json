@@ -1,0 +1,635 @@
+[
+ {
+  "id": "dev.runewatt.examples.theme_neon_arcade",
+  "name": "Neon Arcade",
+  "version": "1.0.0",
+  "description": "Two bold dark themes (an image-backed synthwave sunset and a midnight gradient) plus a Game night dashboard.",
+  "keywords": [
+   "theme",
+   "dark",
+   "neon",
+   "synthwave"
+  ],
+  "themes": [
+   {
+    "format": 1,
+    "id": "neon-arcade",
+    "name": "Neon Arcade",
+    "scheme": "dark",
+    "description": "Synthwave sunset, hot pink edges, cyan glow. Loud on purpose.",
+    "palette": {
+     "bg": "#140a2b",
+     "surface": "#1f1242",
+     "surface-2": "#2a1856",
+     "surface-3": "#3a2270",
+     "ink": "#fbf4ff",
+     "ink-muted": "#c9b6e8",
+     "line": "#3d2672",
+     "accent": "#ff4fd8",
+     "accent-ink": "#1a0420",
+     "on": "#22e4ff",
+     "warn": "#ffb347",
+     "danger": "#ff5470",
+     "glow": "#ffd36e",
+     "focus": "#22e4ff",
+     "shadow": "#000000"
+    },
+    "radius": {
+     "s": 10,
+     "m": 20,
+     "l": 28
+    },
+    "type": {
+     "display": "bricolage",
+     "body": "hyperlegible",
+     "scale": 1.05,
+     "display_weight": 800,
+     "body_weight": 400,
+     "tracking": 0.02,
+     "title_case": "upper"
+    },
+    "spacing": {
+     "density": "comfortable",
+     "gap": 14,
+     "padding": 18
+    },
+    "effects": {
+     "glow": 1.6,
+     "outline": false,
+     "elevation": 2
+    },
+    "cards": {
+     "default": {
+      "radius": 20,
+      "border": "#ff4fd855",
+      "border_width": 1,
+      "blur": 10,
+      "surface": "#1d1140",
+      "shadow": [
+       {
+        "x": 0,
+        "y": 10,
+        "blur": 30,
+        "spread": -6,
+        "color": "#ff4fd833"
+       }
+      ]
+     },
+     "gauge": {
+      "surface": "#170c33"
+     },
+     "value-text": {
+      "surface": "#ff4fd8",
+      "ink": "#1a0420",
+      "ink_muted": "#4a0d40",
+      "border": "#ffffff40",
+      "shadow": [
+       {
+        "x": 0,
+        "y": 12,
+        "blur": 36,
+        "spread": -8,
+        "color": "#ff4fd866"
+       }
+      ]
+     },
+     "button-row": {
+      "surface": "#22e4ff",
+      "ink": "#031a1f",
+      "ink_muted": "#0a3d47",
+      "border": "#ffffff50"
+     }
+    },
+    "states": {
+     "light": "#ffd36e",
+     "heat": "#ff7a45",
+     "cool": "#22e4ff",
+     "open": "#ffb347",
+     "locked": "#6dffb5",
+     "alarm": "#ff5470",
+     "motion": "#b98cff"
+    },
+    "background": {
+     "kind": "image",
+     "asset": "assets/skyline.jpg",
+     "fit": "cover",
+     "dim": 0.55
+    },
+    "icons": "duotone",
+    "motion": "lively"
+   },
+   {
+    "format": 1,
+    "id": "neon-noir",
+    "name": "Neon Noir",
+    "scheme": "dark",
+    "description": "Midnight gradient with cyan accents and magenta switches.",
+    "palette": {
+     "bg": "#140a2b",
+     "surface": "#1f1242",
+     "surface-2": "#2a1856",
+     "surface-3": "#3a2270",
+     "ink": "#fbf4ff",
+     "ink-muted": "#c9b6e8",
+     "line": "#3d2672",
+     "accent": "#22e4ff",
+     "accent-ink": "#031a1f",
+     "on": "#ff4fd8",
+     "warn": "#ffb347",
+     "danger": "#ff5470",
+     "glow": "#ffd36e",
+     "focus": "#ff4fd8",
+     "shadow": "#000000"
+    },
+    "radius": {
+     "s": 8,
+     "m": 16,
+     "l": 24
+    },
+    "type": {
+     "display": "bricolage",
+     "body": "hyperlegible",
+     "scale": 1.0,
+     "display_weight": 700,
+     "body_weight": 400,
+     "tracking": 0.0,
+     "title_case": "none"
+    },
+    "effects": {
+     "glow": 1.3,
+     "outline": false,
+     "elevation": 2
+    },
+    "cards": {
+     "default": {
+      "radius": 16,
+      "border": "#22e4ff33",
+      "border_width": 1,
+      "shadow": [
+       {
+        "x": 0,
+        "y": 6,
+        "blur": 24,
+        "spread": -6,
+        "color": "#22e4ff26"
+       }
+      ]
+     }
+    },
+    "states": {
+     "light": "#ffd36e",
+     "heat": "#ff7a45",
+     "cool": "#22e4ff",
+     "open": "#ffb347",
+     "locked": "#6dffb5",
+     "alarm": "#ff5470",
+     "motion": "#b98cff"
+    },
+    "background": {
+     "kind": "gradient",
+     "angle": 165,
+     "stops": [
+      {
+       "color": "#0b0618",
+       "at": 0
+      },
+      {
+       "color": "#1a0b33",
+       "at": 55
+      },
+      {
+       "color": "#2b0b3a",
+       "at": 100
+      }
+     ]
+    },
+    "icons": "outline",
+    "motion": "subtle"
+   }
+  ],
+  "templates": [
+   {
+    "format": 1,
+    "id": "game-night",
+    "title": "Game night",
+    "icon": "sparkles",
+    "theme": "pack:dev.runewatt.examples.theme_neon_arcade/neon-arcade",
+    "sections": [
+     {
+      "id": "vibe",
+      "title": "Set the vibe",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "party",
+        "type": "button-row",
+        "w": 4,
+        "title": "Lights",
+        "actions": [
+         {
+          "label": "Party pink",
+          "icon": "sparkles",
+          "service": "light.turn_on",
+          "target": {
+           "entity_id": [
+            "light.living_room_ceiling",
+            "light.living_room_lamp"
+           ]
+          },
+          "data": {
+           "rgb_color": [
+            255,
+            79,
+            216
+           ],
+           "brightness_pct": 80
+          }
+         },
+         {
+          "label": "Arcade cyan",
+          "icon": "bulb",
+          "service": "light.turn_on",
+          "target": {
+           "entity_id": [
+            "light.living_room_ceiling",
+            "light.living_room_lamp"
+           ]
+          },
+          "data": {
+           "rgb_color": [
+            34,
+            228,
+            255
+           ],
+           "brightness_pct": 70
+          }
+         },
+         {
+          "label": "All off",
+          "icon": "power",
+          "service": "light.turn_off",
+          "target": {
+           "entity_id": [
+            "light.living_room_ceiling",
+            "light.living_room_lamp",
+            "light.hallway"
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "temp",
+        "type": "value-text",
+        "w": 2,
+        "options": {
+         "template": "{{ state(sensor.living_room_temperature) | round(1) }}\u00b0 in here",
+         "size": "l"
+        }
+       }
+      ]
+     },
+     {
+      "id": "room",
+      "title": "Living room",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "speaker",
+        "type": "tile",
+        "w": 2,
+        "entity": "media_player.living_room_speaker"
+       },
+       {
+        "id": "ceiling",
+        "type": "slider",
+        "w": 2,
+        "title": "Ceiling",
+        "entity": "light.living_room_ceiling",
+        "options": {
+         "attribute": "brightness"
+        }
+       },
+       {
+        "id": "lamp",
+        "type": "toggle",
+        "entity": "light.living_room_lamp"
+       },
+       {
+        "id": "power",
+        "type": "gauge",
+        "entity": "sensor.home_power",
+        "options": {
+         "min": 0,
+         "max": 3000,
+         "unit": "W",
+         "bands": [
+          {
+           "from": 0,
+           "color": "#22e4ff"
+          },
+          {
+           "from": 1500,
+           "color": "#ffb347"
+          },
+          {
+           "from": 2500,
+           "color": "#ff5470"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "images": [
+   "assets/skyline.jpg"
+  ],
+  "dir": "neon-arcade"
+ },
+ {
+  "id": "dev.runewatt.examples.theme_linen",
+  "name": "Linen",
+  "version": "1.0.0",
+  "description": "A minimal light theme with a matching dark variant, and a Morning glance dashboard.",
+  "keywords": [
+   "theme",
+   "minimal",
+   "light",
+   "serif"
+  ],
+  "themes": [
+   {
+    "format": 1,
+    "id": "linen",
+    "name": "Linen",
+    "scheme": "light",
+    "description": "Warm paper, sage accents, serif headings. Quiet and calm.",
+    "palette": {
+     "bg": "#f6f3ee",
+     "surface": "#fffdf9",
+     "surface-2": "#f1ece4",
+     "surface-3": "#e4ddd1",
+     "ink": "#23201b",
+     "ink-muted": "#6a6357",
+     "line": "#ddd5c8",
+     "accent": "#3a5a40",
+     "accent-ink": "#ffffff",
+     "on": "#3a5a40",
+     "warn": "#8a5a00",
+     "danger": "#a8323e",
+     "glow": "#e8a33d",
+     "focus": "#3a5a40",
+     "shadow": "#23201b"
+    },
+    "radius": {
+     "s": 6,
+     "m": 10,
+     "l": 14
+    },
+    "type": {
+     "display": "serif",
+     "body": "hyperlegible",
+     "scale": 1.0,
+     "display_weight": 500,
+     "body_weight": 400,
+     "tracking": -0.01,
+     "title_case": "none"
+    },
+    "spacing": {
+     "density": "compact",
+     "gap": 10,
+     "padding": 14
+    },
+    "effects": {
+     "glow": 0.4,
+     "outline": false,
+     "elevation": 0
+    },
+    "cards": {
+     "default": {
+      "radius": 10,
+      "border": "#ddd5c8",
+      "border_width": 1,
+      "shadow": []
+     },
+     "value-text": {
+      "surface": "#f6f3ee",
+      "border": "#ddd5c800",
+      "border_width": 0
+     }
+    },
+    "states": {
+     "light": "#d9922e",
+     "heat": "#b5541c",
+     "cool": "#2f6f8f",
+     "open": "#8a5a00",
+     "locked": "#3a5a40",
+     "alarm": "#a8323e",
+     "motion": "#6b4f8a"
+    },
+    "background": {
+     "kind": "solid",
+     "color": "#f6f3ee"
+    },
+    "icons": "outline",
+    "motion": "subtle"
+   },
+   {
+    "format": 1,
+    "id": "linen-night",
+    "name": "Linen Night",
+    "scheme": "dark",
+    "description": "The same calm layout after dark: charcoal paper and pale sage.",
+    "palette": {
+     "bg": "#1b1a17",
+     "surface": "#24221e",
+     "surface-2": "#2d2a25",
+     "surface-3": "#38342d",
+     "ink": "#f1ece2",
+     "ink-muted": "#b3aa9a",
+     "line": "#3a362f",
+     "accent": "#9cc3a0",
+     "accent-ink": "#14200f",
+     "on": "#9cc3a0",
+     "warn": "#e0b25a",
+     "danger": "#f08a8a",
+     "glow": "#e8a33d",
+     "focus": "#9cc3a0",
+     "shadow": "#000000"
+    },
+    "radius": {
+     "s": 6,
+     "m": 10,
+     "l": 14
+    },
+    "type": {
+     "display": "serif",
+     "body": "hyperlegible",
+     "scale": 1.0,
+     "display_weight": 500,
+     "body_weight": 400,
+     "tracking": -0.01,
+     "title_case": "none"
+    },
+    "spacing": {
+     "density": "compact",
+     "gap": 10,
+     "padding": 14
+    },
+    "effects": {
+     "glow": 0.5,
+     "outline": false,
+     "elevation": 0
+    },
+    "cards": {
+     "default": {
+      "radius": 10,
+      "border": "#3a362f",
+      "border_width": 1,
+      "shadow": []
+     }
+    },
+    "states": {
+     "light": "#e8a33d",
+     "heat": "#e08a5a",
+     "cool": "#7fb6d1",
+     "open": "#e0b25a",
+     "locked": "#9cc3a0",
+     "alarm": "#f08a8a",
+     "motion": "#b9a3d6"
+    },
+    "background": {
+     "kind": "solid",
+     "color": "#1b1a17"
+    },
+    "icons": "outline",
+    "motion": "subtle"
+   }
+  ],
+  "templates": [
+   {
+    "format": 1,
+    "id": "morning",
+    "title": "Morning glance",
+    "icon": "sun",
+    "theme": "pack:dev.runewatt.examples.theme_linen/linen",
+    "sections": [
+     {
+      "id": "today",
+      "title": "Today",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "hello",
+        "type": "value-text",
+        "w": 3,
+        "options": {
+         "template": "Good morning. It's {{ state(sensor.outdoor_temperature) | round(0) }}\u00b0 outside and {{ state(sensor.living_room_temperature) | round(1) }}\u00b0 inside.",
+         "size": "m"
+        }
+       },
+       {
+        "id": "temps",
+        "type": "chart",
+        "w": 3,
+        "title": "Temperature, last 24 hours",
+        "entities": [
+         "sensor.outdoor_temperature",
+         "sensor.living_room_temperature"
+        ],
+        "options": {
+         "hours": 24
+        }
+       }
+      ]
+     },
+     {
+      "id": "kitchen",
+      "title": "Kitchen",
+      "columns": 6,
+      "cards": [
+       {
+        "id": "coffee",
+        "type": "toggle",
+        "entity": "switch.coffee_machine",
+        "title": "Coffee"
+       },
+       {
+        "id": "co2",
+        "type": "gauge",
+        "entity": "sensor.office_co2",
+        "title": "Office air",
+        "options": {
+         "min": 400,
+         "max": 2000,
+         "unit": "ppm",
+         "bands": [
+          {
+           "from": 400,
+           "color": "#3a5a40"
+          },
+          {
+           "from": 1000,
+           "color": "#8a5a00"
+          },
+          {
+           "from": 1500,
+           "color": "#a8323e"
+          }
+         ]
+        }
+       },
+       {
+        "id": "lights",
+        "type": "list",
+        "w": 2,
+        "title": "Lights",
+        "entities": [
+         "light.kitchen_counter",
+         "light.kitchen_pendants",
+         "light.hallway",
+         "light.porch"
+        ]
+       },
+       {
+        "id": "leave",
+        "type": "button-row",
+        "w": 2,
+        "title": "Heading out",
+        "actions": [
+         {
+          "label": "Lock up",
+          "icon": "lock",
+          "service": "lock.lock",
+          "target": {
+           "entity_id": [
+            "lock.front_door"
+           ]
+          }
+         },
+         {
+          "label": "Lights off",
+          "icon": "power",
+          "service": "light.turn_off",
+          "target": {
+           "entity_id": [
+            "light.kitchen_counter",
+            "light.kitchen_pendants",
+            "light.hallway"
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "images": [],
+  "dir": "linen"
+ }
+]

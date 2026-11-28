@@ -1,0 +1,106 @@
+//! Core configuration (`/api/config`, WS `get_config`).
+
+use crate::storage::Store;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CoreConfig {
+    pub location_name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub elevation: i64,
+    pub radius: i64,
+    /// `"metric"` or `"us_customary"`.
+    pub unit_system: String,
+    pub time_zone: String,
+    pub currency: String,
+    pub country: Option<String>,
+    pub language: String,
+    pub external_url: Option<String>,
+    pub internal_url: Option<String>,
+}
+
+impl Default for CoreConfig {
+    fn default() -> Self {
+        Self {
+            location_name: "Home".into(),
+            latitude: 52.3731339,
+            longitude: 4.8903147,
+            elevation: 0,
+            radius: 100,
+            unit_system: "metric".into(),
+            time_zone: "UTC".into(),
+            currency: "EUR".into(),
+            country: None,
+            language: "en".into(),
+            external_url: None,
+            internal_url: None,
+        }
+    }
+}
+
+impl CoreConfig {
+    /// Load `<config>/.storage/core.config`, writing defaults on first run.
+    pub fn load_or_init(dir: Option<&Path>) -> Result<Self, crate::storage::StorageError> {
+        let Some(store) = Store::new(dir, "core.config", 1, 4) else { return Ok(Self::default()) };
+        match store.load()? {
+            Some(c) => Ok(c),
+            None => {
+                let c = Self::default();
+                store.save(&c)?;
+                Ok(c)
+            }
+        }
+    }
+
+    /// Write `<config>/.storage/core.config` (no-op without a config dir).
+    pub fn save(&self, dir: Option<&Path>) -> Result<(), crate::storage::StorageError> {
+        match Store::new(dir, "core.config", 1, 4) {
+            Some(store) => store.save(self),
+            None => Ok(()),
+        }
+    }
+
+    fn unit_system_json(&self) -> Value {
+        if self.unit_system == "us_customary" {
+            json!({"length": "mi", "accumulated_precipitation": "in", "area": "ft²", "mass": "lb",
+                   "pressure": "psi", "temperature": "°F", "volume": "gal", "wind_speed": "mph"})
+        } else {
+            json!({"length": "km", "accumulated_precipitation": "mm", "area": "m²", "mass": "g",
+                   "pressure": "Pa", "temperature": "°C", "volume": "L", "wind_speed": "m/s"})
+        }
+    }
+
+    /// The HA `/api/config` payload.
+    pub fn as_api_json(&self, components: &[String], config_dir: &str, state: &str) -> Value {
+        json!({
+            "allowlist_external_dirs": [],
+            "allowlist_external_urls": [],
+            "components": components,
+            "config_dir": config_dir,
+            "config_source": "storage",
+            "country": self.country,
+            "currency": self.currency,
+            "debug": false,
+            "elevation": self.elevation,
+            "external_url": self.external_url,
+            "internal_url": self.internal_url,
+            "language": self.language,
+            "latitude": self.latitude,
+            "location_name": self.location_name,
+            "longitude": self.longitude,
+            "radius": self.radius,
+            "recovery_mode": false,
+            "safe_mode": false,
+            "state": state,
+            "time_zone": self.time_zone,
+            "unit_system": self.unit_system_json(),
+            "version": crate::HA_COMPAT_VERSION,
+            "whitelist_external_dirs": [],
+            "runewatt_version": crate::RUNEWATT_VERSION,
+        })
+    }
+}

@@ -1,0 +1,1040 @@
+//! Settings changed from the web (Settings), on top of the flags Runewatt started with.
+//!
+//! A saved setting wins over its flag; clearing it (`null`) goes back to the flag. Saved
+//! settings live in `<config>/.storage/runewatt.settings`, so they survive restarts and backups.
+//! The home's own settings (name, location, units, ...) are Home Assistant's core config and
+//! stay in `core.config`, where HA clients expect them.
+//!
+//! Every setting is declared once, in [`specs`]: the page and section it shows in, the values
+//! it takes, how it reads and writes the server options, and when a change takes effect. The
+//! web Settings pages are built from these declarations (`runewatt/settings/get`), so adding a
+//! setting needs no web code, and the settings search finds it by its label and help.
+
+use crate::ServerOptions;
+use crate::ha_bridge::HaBridge;
+use crate::plugins::{PluginSystem, RemoteIndex};
+use futures::FutureExt;
+use parking_lot::Mutex;
+use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
+use runewatt_api::scope::Need;
+use runewatt_core::{CoreConfig, Runewatt};
+use runewatt_plugin_host::EngineKind;
+use serde_json::{Map, Value, json};
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
+
+const STORE_KEY: &str = "runewatt.settings";
+
+/// When a change takes effect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Applies {
+    /// Immediately.
+    Now,
+    /// Running plugins are restarted under the new value.
+    Plugins,
+    /// When Runewatt next starts.
+    Restart,
+}
+
+impl Applies {
+    fn as_str(self) -> &'static str {
+        match self {
+            Applies::Now => "now",
+            Applies::Plugins => "plugins",
+            Applies::Restart => "restart",
+        }
+    }
+}
+
+/// The values a setting takes. Optional values are an empty string or list.
+#[derive(Debug, Clone)]
+pub enum Kind {
+    Bool,
+    Int {
+        min: i64,
+        max: i64,
+    },
+    Float {
+        min: f64,
+        max: f64,
+    },
+    /// `min_len` 0 allows an empty value. `format` is a hint for the input (`url`, ...).
+    Text {
+        min_len: usize,
+        max_len: usize,
+        format: Option<&'static str>,
+    },
+    Choice(&'static [(&'static str, &'static str)]),
+    /// An IP address, or empty for none.
+    Ip,
+    IpList,
+    /// Host names or IP addresses.
+    HostList,
+    /// Free-form lines (origins, paths).
+    Lines {
+        max_items: usize,
+        max_len: usize,
+    },
+    /// A password or token: written from the web, never read back (the view only says
+    /// whether one is saved). Saving an empty one removes it.
+    Secret {
+        max_len: usize,
+    },
+}
+
+type GetServer = fn(&ServerOptions) -> Value;
+type SetServer = fn(&mut ServerOptions, &Value);
+type GetCore = fn(&CoreConfig) -> Value;
+type SetCore = fn(&mut CoreConfig, &Value);
+
+#[derive(Clone, Copy)]
+enum Target {
+    Server(GetServer, SetServer),
+    Core(GetCore, SetCore),
+}
+
+/// One setting.
+pub struct Spec {
+    pub key: &'static str,
+    pub page: &'static str,
+    pub section: &'static str,
+    pub label: &'static str,
+    pub help: &'static str,
+    pub unit: Option<&'static str>,
+    pub kind: Kind,
+    pub applies: Applies,
+    target: Target,
+}
+
+impl Spec {
+    fn server(key: &'static str, label: &'static str, kind: Kind, get: GetServer, set: SetServer) -> Self {
+        Spec {
+            key,
+            page: "",
+            section: "",
+            label,
+            help: "",
+            unit: None,
+            kind,
+            applies: Applies::Restart,
+            target: Target::Server(get, set),
+        }
+    }
+    fn core(key: &'static str, label: &'static str, kind: Kind, get: GetCore, set: SetCore) -> Self {
+        Spec {
+            key,
+            page: "home",
+            section: "",
+            label,
+            help: "",
+            unit: None,
+            kind,
+            applies: Applies::Now,
+            target: Target::Core(get, set),
+        }
+    }
+    fn at(mut self, page: &'static str, section: &'static str) -> Self {
+        self.page = page;
+        self.section = section;
+        self
+    }
+    fn help(mut self, help: &'static str) -> Self {
+        self.help = help;
+        self
+    }
+    fn unit(mut self, unit: &'static str) -> Self {
+        self.unit = Some(unit);
+        self
+    }
+    fn applies(mut self, applies: Applies) -> Self {
+        self.applies = applies;
+        self
+    }
+
+    fn kind_json(&self) -> Value {
+        match &self.kind {
+            Kind::Bool => json!({"type": "bool"}),
+            Kind::Int { min, max } => json!({"type": "int", "min": min, "max": max}),
+            Kind::Float { min, max } => json!({"type": "float", "min": min, "max": max}),
+            Kind::Text { min_len, max_len, format } => {
+                json!({"type": "text", "min_len": min_len, "max_len": max_len, "format": format})
+            }
+            Kind::Choice(c) => {
+                json!({"type": "choice", "choices": c.iter().map(|(v, l)| json!({"value": v, "label": l})).collect::<Vec<_>>()})
+            }
+            Kind::Ip => json!({"type": "ip"}),
+            Kind::IpList => json!({"type": "ip_list"}),
+            Kind::HostList => json!({"type": "host_list"}),
+            Kind::Lines { max_items, max_len } => json!({"type": "lines", "max_items": max_items, "max_len": max_len}),
+            Kind::Secret { max_len } => json!({"type": "secret", "max_len": max_len}),
+        }
+    }
+
+    /// Check a value from the web and put it in its stored form (trimmed, deduplicated).
+    fn check(&self, v: &Value) -> Result<Value, String> {
+        let bad = |why: &str| format!("{}: {why}", self.label);
+        match &self.kind {
+            Kind::Bool => v.as_bool().map(Value::from).ok_or_else(|| bad("expected on or off")),
+            Kind::Int { min, max } => {
+                match v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64)) {
+                    Some(n) if (*min..=*max).contains(&n) => Ok(json!(n)),
+                    Some(_) => Err(bad(&format!("must be from {min} to {max}"))),
+                    None => Err(bad("expected a whole number")),
+                }
+            }
+            Kind::Float { min, max } => match v.as_f64() {
+                Some(n) if n.is_finite() && (*min..=*max).contains(&n) => Ok(json!(n)),
+                Some(_) => Err(bad(&format!("must be from {min} to {max}"))),
+                None => Err(bad("expected a number")),
+            },
+            Kind::Text { min_len, max_len, format } => {
+                let Some(s) = v.as_str().map(str::trim) else { return Err(bad("expected text")) };
+                let n = s.chars().count();
+                if n < *min_len {
+                    return Err(bad(if *min_len == 1 { "can't be empty" } else { "is too short" }));
+                }
+                if n > *max_len {
+                    return Err(bad(&format!("at most {max_len} characters")));
+                }
+                if s.chars().any(char::is_control) {
+                    return Err(bad("control characters aren't allowed"));
+                }
+                if *format == Some("url") && !s.is_empty() && !(s.starts_with("https://") || s.starts_with("http://")) {
+                    return Err(bad("must start with http:// or https://"));
+                }
+                Ok(json!(s))
+            }
+            Kind::Choice(c) => match v.as_str() {
+                Some(s) if c.iter().any(|(k, _)| *k == s) => Ok(json!(s)),
+                _ => Err(bad(&format!("one of {}", c.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")))),
+            },
+            Kind::Ip => match v.as_str().map(str::trim) {
+                Some("") => Ok(json!("")),
+                Some(s) => s
+                    .parse::<IpAddr>()
+                    .map(|ip| json!(ip.to_string()))
+                    .map_err(|_| bad(&format!("{s:?} isn't an IP address"))),
+                None => Err(bad("expected an IP address")),
+            },
+            Kind::IpList => {
+                let items = lines(v).ok_or_else(|| bad("expected a list of IP addresses"))?;
+                let mut out = Vec::new();
+                for s in items {
+                    let ip: IpAddr = s.parse().map_err(|_| bad(&format!("{s:?} isn't an IP address")))?;
+                    push_unique(&mut out, ip.to_string());
+                }
+                if out.len() > 64 {
+                    return Err(bad("at most 64 addresses"));
+                }
+                Ok(json!(out))
+            }
+            Kind::HostList => {
+                let items = lines(v).ok_or_else(|| bad("expected a list of host names or IP addresses"))?;
+                let mut out = Vec::new();
+                for s in items {
+                    let ok = s.parse::<IpAddr>().is_ok()
+                        || (s.len() <= 253
+                            && s.split('.').all(|l| {
+                                !l.is_empty()
+                                    && l.len() <= 63
+                                    && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                            }));
+                    if !ok {
+                        return Err(bad(&format!("{s:?} isn't a host name or IP address")));
+                    }
+                    push_unique(&mut out, s.to_ascii_lowercase());
+                }
+                if out.len() > 64 {
+                    return Err(bad("at most 64 hosts"));
+                }
+                Ok(json!(out))
+            }
+            Kind::Lines { max_items, max_len } => {
+                let items = lines(v).ok_or_else(|| bad("expected a list"))?;
+                let mut out = Vec::new();
+                for s in items {
+                    if s.chars().count() > *max_len || s.chars().any(char::is_control) {
+                        return Err(bad(&format!("each entry at most {max_len} characters, no control characters")));
+                    }
+                    push_unique(&mut out, s);
+                }
+                if out.len() > *max_items {
+                    return Err(bad(&format!("at most {max_items} entries")));
+                }
+                Ok(json!(out))
+            }
+            Kind::Secret { max_len } => {
+                let Some(s) = v.as_str().map(str::trim) else { return Err(bad("expected text")) };
+                if s.chars().count() > *max_len {
+                    return Err(bad(&format!("at most {max_len} characters")));
+                }
+                if s.chars().any(|c| c.is_control() || c.is_whitespace()) {
+                    return Err(bad("spaces and control characters aren't allowed"));
+                }
+                Ok(json!(s))
+            }
+        }
+    }
+}
+
+/// A list from the web: an array of strings, or text with one entry per line or comma.
+fn lines(v: &Value) -> Option<Vec<String>> {
+    let raw: Vec<String> = match v {
+        Value::Array(a) => a.iter().map(|x| x.as_str().map(str::to_owned)).collect::<Option<_>>()?,
+        Value::String(s) => s.split(['\n', ',']).map(str::to_owned).collect(),
+        _ => return None,
+    };
+    Some(raw.into_iter().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect())
+}
+
+fn push_unique(out: &mut Vec<String>, s: String) {
+    if !out.contains(&s) {
+        out.push(s);
+    }
+}
+
+// Readers for values that already passed `Spec::check`.
+fn int(v: &Value) -> i64 {
+    v.as_i64().unwrap_or_default()
+}
+fn uint(v: &Value) -> u64 {
+    v.as_i64().unwrap_or_default().max(0) as u64
+}
+fn float(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_default()
+}
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_owned()
+}
+fn opt_text(v: &Value) -> Option<String> {
+    Some(text(v)).filter(|s| !s.is_empty())
+}
+fn strings(v: &Value) -> Vec<String> {
+    lines(v).unwrap_or_default()
+}
+fn ips(v: &Value) -> Vec<IpAddr> {
+    strings(v).iter().filter_map(|s| s.parse().ok()).collect()
+}
+fn secs(d: Duration) -> Value {
+    json!(d.as_secs())
+}
+fn ms(d: Duration) -> Value {
+    json!(d.as_millis() as u64)
+}
+const MIB: usize = 1 << 20;
+const KIB: usize = 1 << 10;
+
+const PAGES: &[(&str, &str, &str)] = &[
+    ("home", "Home", "Your home's name, location, units, time zone and addresses."),
+    ("network", "Local network", "How plugins reach devices on your network: addresses, gateways, announcements."),
+    ("plugins", "Plugins", "Running plugins, the engine they run on, and where new ones come from."),
+    ("limits", "Plugin limits", "How much memory, time, storage and traffic each plugin may use."),
+    ("server", "Server", "Web access, history, automation runs, the demo house, and what Runewatt was started with."),
+    (
+        "homeassistant",
+        "Home Assistant",
+        "Bridge mode: use a running Home Assistant's devices in Runewatt while you switch over.",
+    ),
+];
+
+/// Every setting, in the order the web shows them.
+pub fn specs() -> &'static [Spec] {
+    static SPECS: LazyLock<Vec<Spec>> = LazyLock::new(build_specs);
+    &SPECS
+}
+
+fn spec(key: &str) -> Option<&'static Spec> {
+    specs().iter().find(|s| s.key == key)
+}
+
+#[rustfmt::skip]
+fn build_specs() -> Vec<Spec> {
+    use Applies::{Now, Plugins};
+    let int_k = |min, max| Kind::Int { min, max };
+    let float_k = |min, max| Kind::Float { min, max };
+    let text_k = |min_len, max_len| Kind::Text { min_len, max_len, format: None };
+    vec![
+        // ---------------------------------------------------------------- home
+        Spec::core("location_name", "Name", text_k(1, 64),
+            |c| json!(c.location_name), |c, v| c.location_name = text(v))
+            .at("home", "Home").help("What your home is called in the app, in Home Assistant clients and in notifications."),
+        Spec::core("latitude", "Latitude", float_k(-90.0, 90.0),
+            |c| json!(c.latitude), |c, v| c.latitude = float(v))
+            .at("home", "Location").help("Used for sun-based automations and weather.").unit("°"),
+        Spec::core("longitude", "Longitude", float_k(-180.0, 180.0),
+            |c| json!(c.longitude), |c, v| c.longitude = float(v))
+            .at("home", "Location").unit("°"),
+        Spec::core("elevation", "Elevation", int_k(-500, 9000),
+            |c| json!(c.elevation), |c, v| c.elevation = int(v))
+            .at("home", "Location").help("Height above sea level, for sunrise and sunset times.").unit("m"),
+        Spec::core("radius", "Home radius", int_k(0, 100_000),
+            |c| json!(c.radius), |c, v| c.radius = int(v))
+            .at("home", "Location").help("How close a tracked device must be to count as home.").unit("m"),
+        Spec::core("unit_system", "Units", Kind::Choice(&[("metric", "Metric (°C, km)"), ("us_customary", "US customary (°F, mi)")]),
+            |c| json!(c.unit_system), |c, v| c.unit_system = text(v))
+            .at("home", "Units and region"),
+        Spec::core("time_zone", "Time zone", text_k(1, 64),
+            |c| json!(c.time_zone), |c, v| c.time_zone = text(v))
+            .at("home", "Units and region").help("An IANA time zone, such as Europe/Amsterdam or America/New_York."),
+        Spec::core("currency", "Currency", text_k(3, 3),
+            |c| json!(c.currency), |c, v| c.currency = text(v).to_ascii_uppercase())
+            .at("home", "Units and region").help("ISO 4217 code, such as EUR or USD."),
+        Spec::core("country", "Country", text_k(0, 2),
+            |c| json!(c.country.clone().unwrap_or_default()), |c, v| c.country = opt_text(v).map(|s| s.to_ascii_uppercase()))
+            .at("home", "Units and region").help("Two-letter code, such as NL or US. Empty: not set."),
+        Spec::core("language", "Language", text_k(2, 16),
+            |c| json!(c.language), |c, v| c.language = text(v))
+            .at("home", "Units and region").help("Language code, such as en or nl."),
+        Spec::core("external_url", "External address", Kind::Text { min_len: 0, max_len: 256, format: Some("url") },
+            |c| json!(c.external_url.clone().unwrap_or_default()), |c, v| c.external_url = opt_text(v))
+            .at("home", "Addresses").help("Where Runewatt is reached from outside your home, if it is. Empty: not reachable from outside."),
+        Spec::core("internal_url", "Internal address", Kind::Text { min_len: 0, max_len: 256, format: Some("url") },
+            |c| json!(c.internal_url.clone().unwrap_or_default()), |c, v| c.internal_url = opt_text(v))
+            .at("home", "Addresses").help("Where Runewatt is reached on your own network. Empty: worked out from the request."),
+
+        // ------------------------------------------------------------- network
+        Spec::server("lan_advertise_ip", "Announce address", Kind::Ip,
+            |o| json!(o.plugins.policy.lan_advertise_ip.map(|ip| ip.to_string()).unwrap_or_default()),
+            |o, v| o.plugins.policy.lan_advertise_ip = text(v).parse().ok())
+            .at("network", "Announcements").applies(Plugins)
+            .help("The address plugins announce over mDNS (the HomeKit bridge, for example). Set it when Runewatt runs in a container on a bridge network and can't see its own LAN address. Empty: Runewatt's own address."),
+        Spec::server("lan_extra_hosts", "Extra LAN hosts", Kind::HostList,
+            |o| json!(o.plugins.policy.lan_extra_hosts), |o, v| o.plugins.policy.lan_extra_hosts = strings(v))
+            .at("network", "What counts as local").applies(Plugins)
+            .help("Host names or addresses to treat as part of your LAN although they aren't private addresses: a device behind a tunnel, or on a routed subnet. Loopback, cloud metadata and Runewatt's own addresses stay blocked."),
+        Spec::server("lan_self_ips", "This machine's addresses", Kind::IpList,
+            |o| json!(o.plugins.policy.lan_self_ips.iter().flatten().map(IpAddr::to_string).collect::<Vec<_>>()),
+            |o, v| o.plugins.policy.lan_self_ips = Some(ips(v)).filter(|l| !l.is_empty()))
+            .at("network", "What counts as local").applies(Plugins)
+            .help("Addresses plugins may never connect to, because they reach Runewatt itself. Empty: detected automatically."),
+        Spec::server("lan_gateways", "Gateways", Kind::IpList,
+            |o| json!(o.plugins.policy.lan_gateways.iter().flatten().map(IpAddr::to_string).collect::<Vec<_>>()),
+            |o, v| o.plugins.policy.lan_gateways = Some(ips(v)).filter(|l| !l.is_empty()))
+            .at("network", "What counts as local").applies(Plugins)
+            .help("Your router's addresses. Plugins reach them only when you type one into a plugin's settings. Empty: detected automatically (Linux)."),
+        Spec::server("lan_listen_port_base", "First listener port", int_k(1024, 65000),
+            |o| json!(o.plugins.policy.lan_listen_port_base), |o, v| o.plugins.policy.lan_listen_port_base = uint(v) as u16)
+            .at("network", "Listeners").applies(Plugins)
+            .help("Plugins that accept connections (the HomeKit bridge) get ports from here up, the same port each time."),
+
+        // ------------------------------------------------------------- plugins
+        Spec::server("plugins_enabled", "Run plugins", Kind::Bool,
+            |o| json!(o.plugins.enabled), |o, v| o.plugins.enabled = v.as_bool().unwrap_or(true))
+            .at("plugins", "Runtime").help("Off: no plugin runs and the Plugins page is empty."),
+        Spec::server("plugin_engine", "Engine", Kind::Choice(&[("cranelift", "Cranelift (native code, fastest)"), ("pulley", "Pulley (interpreter, no native code from plugins)")]),
+            |o| json!(match o.plugins.policy.engine { EngineKind::Cranelift => "cranelift", EngineKind::Pulley => "pulley" }),
+            |o, v| o.plugins.policy.engine = text(v).parse().unwrap_or_default())
+            .at("plugins", "Runtime").help("How plugin code runs. Pulley is slower but never turns plugin input into native code, an extra layer against compiler bugs."),
+        Spec::server("plugin_experimental_async", "Experimental async plugins", Kind::Bool,
+            |o| json!(o.plugins.policy.experimental_async), |o, v| o.plugins.policy.experimental_async = v.as_bool().unwrap_or(false))
+            .at("plugins", "Runtime").help("Install and run plugins built for the draft runewatt:plugin@0.3.0-draft API (WASI 0.3 async). The draft changes without notice, so these plugins can stop loading after a Runewatt update."),
+        Spec::server("catalog_url", "Catalog address", Kind::Text { min_len: 0, max_len: 512, format: Some("url") },
+            |o| json!(o.plugins.remote_index.as_ref().map(|r| r.url.clone()).unwrap_or_default()),
+            |o, v| o.plugins.remote_index.get_or_insert_with(|| RemoteIndex { name: String::new(), url: String::new() }).url = text(v))
+            .at("plugins", "Catalog").help("A signed index.json to browse and install plugins from (https). Empty: no network catalog."),
+        Spec::server("catalog_name", "Catalog name", text_k(0, 64),
+            |o| json!(o.plugins.remote_index.as_ref().map(|r| r.name.clone()).unwrap_or_default()),
+            |o, v| o.plugins.remote_index.get_or_insert_with(|| RemoteIndex { name: String::new(), url: String::new() }).name = text(v))
+            .at("plugins", "Catalog").help("Its signature must come from a key in plugins/index-trust/ scoped index:<name>."),
+        Spec::server("catalog_refresh_hours", "Refresh every", int_k(1, 168),
+            |o| json!(o.plugins.catalog_refresh.as_secs() / 3600), |o, v| o.plugins.catalog_refresh = Duration::from_secs(uint(v) * 3600))
+            .at("plugins", "Catalog").unit("h").help("How often the catalog is fetched again, which also applies revocations."),
+        Spec::server("catalog_use_proxy", "Use the system proxy", Kind::Bool,
+            |o| json!(o.plugins.net.use_env_proxy), |o, v| o.plugins.net.use_env_proxy = v.as_bool().unwrap_or(false))
+            .at("plugins", "Catalog").help("Fetch catalogs and packages through HTTPS_PROXY. Through a proxy Runewatt can't check that downloads only reach public addresses."),
+        Spec::server("plugin_indexes", "Local catalogs", Kind::Lines { max_items: 32, max_len: 1024 },
+            |o| json!(o.plugins.indexes.iter().map(|p| p.display().to_string()).collect::<Vec<_>>()),
+            |o, v| o.plugins.indexes = strings(v).into_iter().map(PathBuf::from).collect())
+            .at("plugins", "Catalog").help("index.json files on this machine to browse, one path per line (plugins/build.sh writes plugins/dist/index.json)."),
+
+        // -------------------------------------------------------------- limits
+        Spec::server("max_memory_mb", "Memory per plugin", int_k(1, 4096),
+            |o| json!(o.plugins.policy.max_memory_bytes / MIB), |o, v| o.plugins.policy.max_memory_bytes = uint(v) as usize * MIB)
+            .at("limits", "Memory and time").unit("MiB").applies(Plugins).help("Ceiling for a plugin's memory, whatever its manifest asks for."),
+        Spec::server("fuel_per_call_millions", "Work per call", int_k(1, 1_000_000),
+            |o| json!(o.plugins.policy.fuel_per_call / 1_000_000), |o, v| o.plugins.policy.fuel_per_call = uint(v) * 1_000_000)
+            .at("limits", "Memory and time").unit("million instructions").applies(Plugins).help("A call that runs longer is stopped, so a plugin stuck in a loop can't hold a CPU."),
+        Spec::server("async_fuel_per_sec_millions", "Work per second (async plugins)", int_k(1, 1_000_000),
+            |o| json!(o.plugins.policy.async_fuel_per_sec / 1_000_000), |o, v| o.plugins.policy.async_fuel_per_sec = uint(v) * 1_000_000)
+            .at("limits", "Memory and time").unit("million instructions").applies(Plugins).help("Experimental async plugins run continuously, so their CPU budget is a rate. A plugin that uses more is stopped and restarted."),
+        Spec::server("call_timeout_s", "Time per call", int_k(1, 600),
+            |o| secs(o.plugins.policy.call_timeout), |o, v| o.plugins.policy.call_timeout = Duration::from_secs(uint(v)))
+            .at("limits", "Memory and time").unit("s").applies(Plugins).help("Wall-clock limit for one call into a plugin, including the time its network calls take."),
+        Spec::server("init_timeout_s", "Time to start", int_k(1, 600),
+            |o| secs(o.plugins.policy.init_timeout), |o, v| o.plugins.policy.init_timeout = Duration::from_secs(uint(v)))
+            .at("limits", "Memory and time").unit("s").applies(Plugins),
+        Spec::server("service_call_deadline_s", "Answer within", int_k(1, 600),
+            |o| secs(o.plugins.policy.service_call_deadline), |o, v| o.plugins.policy.service_call_deadline = Duration::from_secs(uint(v)))
+            .at("limits", "Service calls").unit("s").applies(Plugins).help("How long a caller waits for a plugin to answer a service call. Plugins that are slow on average get less."),
+        Spec::server("max_inflight_calls", "Calls at once", int_k(1, 64),
+            |o| json!(o.plugins.policy.max_inflight_calls), |o, v| o.plugins.policy.max_inflight_calls = uint(v) as usize)
+            .at("limits", "Service calls").applies(Plugins).help("Service calls a plugin may have waiting or running; more are refused straight away."),
+        Spec::server("max_call_timeouts", "Missed answers before restart", int_k(1, 100),
+            |o| json!(o.plugins.policy.max_call_timeouts), |o, v| o.plugins.policy.max_call_timeouts = uint(v) as u32)
+            .at("limits", "Service calls").applies(Plugins),
+        Spec::server("restart_base_s", "First restart after", int_k(1, 60),
+            |o| secs(o.plugins.policy.restart_base), |o, v| o.plugins.policy.restart_base = Duration::from_secs(uint(v)))
+            .at("limits", "Crashes").unit("s").applies(Plugins).help("A crashed plugin restarts after this, then twice as long each time it crashes again."),
+        Spec::server("restart_max_s", "Longest wait between restarts", int_k(1, 86_400),
+            |o| secs(o.plugins.policy.restart_max), |o, v| o.plugins.policy.restart_max = Duration::from_secs(uint(v)))
+            .at("limits", "Crashes").unit("s").applies(Plugins),
+        Spec::server("max_consecutive_failures", "Crashes before giving up", int_k(1, 1000),
+            |o| json!(o.plugins.policy.max_consecutive_failures), |o, v| o.plugins.policy.max_consecutive_failures = uint(v) as u32)
+            .at("limits", "Crashes").applies(Plugins).help("After this many crashes in a row the plugin is disabled until you start it again."),
+        Spec::server("max_entities", "Entities per plugin", int_k(1, 100_000),
+            |o| json!(o.plugins.policy.max_entities), |o, v| o.plugins.policy.max_entities = uint(v) as usize)
+            .at("limits", "Entities and state").applies(Plugins),
+        Spec::server("max_state_mb", "State memory per plugin", int_k(1, 1024),
+            |o| json!(o.plugins.policy.max_state_bytes_total / MIB), |o, v| o.plugins.policy.max_state_bytes_total = uint(v) as usize * MIB)
+            .at("limits", "Entities and state").unit("MiB").applies(Plugins).help("Host memory a plugin's entity states and attributes may take."),
+        Spec::server("max_state_global_mb", "State memory, all plugins", int_k(1, 16_384),
+            |o| json!(o.plugins.policy.max_state_bytes_global / MIB), |o, v| o.plugins.policy.max_state_bytes_global = uint(v) as usize * MIB)
+            .at("limits", "Entities and state").unit("MiB").applies(Plugins),
+        Spec::server("state_writes_per_sec", "State updates", float_k(0.1, 1000.0),
+            |o| json!(o.plugins.policy.state_writes_per_sec), |o, v| o.plugins.policy.state_writes_per_sec = float(v))
+            .at("limits", "Entities and state").unit("per second").applies(Plugins).help("Sustained rate per plugin; short bursts may go above it."),
+        Spec::server("state_write_burst", "State update burst", int_k(1, 100_000),
+            |o| json!(o.plugins.policy.state_write_burst as i64), |o, v| o.plugins.policy.state_write_burst = float(v))
+            .at("limits", "Entities and state").applies(Plugins),
+        Spec::server("max_attributes_kb", "Attributes per entity", int_k(1, 1024),
+            |o| json!(o.plugins.policy.max_attributes_bytes / KIB), |o, v| o.plugins.policy.max_attributes_bytes = uint(v) as usize * KIB)
+            .at("limits", "Entities and state").unit("KiB").applies(Plugins).help("Home Assistant's recorder drops attributes over 16 KiB."),
+        Spec::server("event_fires_per_sec", "Events", float_k(0.1, 1000.0),
+            |o| json!(o.plugins.policy.event_fires_per_sec), |o, v| o.plugins.policy.event_fires_per_sec = float(v))
+            .at("limits", "Events and timers").unit("per second").applies(Plugins),
+        Spec::server("event_fire_burst", "Event burst", int_k(1, 100_000),
+            |o| json!(o.plugins.policy.event_fire_burst as i64), |o, v| o.plugins.policy.event_fire_burst = float(v))
+            .at("limits", "Events and timers").applies(Plugins),
+        Spec::server("max_event_kb", "Event size", int_k(1, 1024),
+            |o| json!(o.plugins.policy.max_event_bytes / KIB), |o, v| o.plugins.policy.max_event_bytes = uint(v) as usize * KIB)
+            .at("limits", "Events and timers").unit("KiB").applies(Plugins),
+        Spec::server("max_subscriptions", "Event subscriptions", int_k(1, 1024),
+            |o| json!(o.plugins.policy.max_subscriptions), |o, v| o.plugins.policy.max_subscriptions = uint(v) as usize)
+            .at("limits", "Events and timers").applies(Plugins),
+        Spec::server("max_timers", "Timers", int_k(1, 4096),
+            |o| json!(o.plugins.policy.max_timers), |o, v| o.plugins.policy.max_timers = uint(v) as usize)
+            .at("limits", "Events and timers").applies(Plugins),
+        Spec::server("min_timer_period_ms", "Shortest timer", int_k(10, 60_000),
+            |o| ms(o.plugins.policy.min_timer_period), |o, v| o.plugins.policy.min_timer_period = Duration::from_millis(uint(v)))
+            .at("limits", "Events and timers").unit("ms").applies(Plugins),
+        Spec::server("max_storage_mb", "Storage per plugin", int_k(1, 1024),
+            |o| json!(o.plugins.policy.max_storage_bytes / MIB as u64), |o, v| o.plugins.policy.max_storage_bytes = uint(v) * MIB as u64)
+            .at("limits", "Storage and messages").unit("MiB").applies(Plugins).help("Ceiling for a plugin's private storage, whatever its manifest asks for."),
+        Spec::server("max_storage_value_kb", "Largest stored value", int_k(1, 65_536),
+            |o| json!(o.plugins.policy.max_storage_value / KIB), |o, v| o.plugins.policy.max_storage_value = uint(v) as usize * KIB)
+            .at("limits", "Storage and messages").unit("KiB").applies(Plugins),
+        Spec::server("max_json_kb", "Message size", int_k(1, 4096),
+            |o| json!(o.plugins.policy.max_json_bytes / KIB), |o, v| o.plugins.policy.max_json_bytes = uint(v) as usize * KIB)
+            .at("limits", "Storage and messages").unit("KiB").applies(Plugins).help("Largest service data, response or config a plugin sends or gets."),
+        Spec::server("mailbox", "Queued messages", int_k(16, 65_536),
+            |o| json!(o.plugins.policy.mailbox), |o, v| o.plugins.policy.mailbox = uint(v) as usize)
+            .at("limits", "Storage and messages").applies(Plugins).help("Events waiting for a busy plugin beyond this are dropped."),
+        Spec::server("log_lines_per_sec", "Log lines", float_k(0.1, 1000.0),
+            |o| json!(o.plugins.policy.log_lines_per_sec), |o, v| o.plugins.policy.log_lines_per_sec = float(v))
+            .at("limits", "Logs").unit("per second").applies(Plugins).help("Lines over the limit are dropped and counted."),
+        Spec::server("log_burst", "Log burst", int_k(1, 100_000),
+            |o| json!(o.plugins.policy.log_burst as i64), |o, v| o.plugins.policy.log_burst = float(v))
+            .at("limits", "Logs").applies(Plugins),
+        Spec::server("max_log_len", "Log line length", int_k(64, 65_536),
+            |o| json!(o.plugins.policy.max_log_len), |o, v| o.plugins.policy.max_log_len = uint(v) as usize)
+            .at("limits", "Logs").unit("characters").applies(Plugins),
+        Spec::server("http_timeout_s", "Request time", int_k(1, 300),
+            |o| secs(o.plugins.policy.http_max_timeout), |o, v| o.plugins.policy.http_max_timeout = Duration::from_secs(uint(v)))
+            .at("limits", "Internet requests").unit("s").applies(Plugins),
+        Spec::server("http_max_request_kb", "Request size", int_k(1, 65_536),
+            |o| json!(o.plugins.policy.http_max_request_body / KIB), |o, v| o.plugins.policy.http_max_request_body = uint(v) as usize * KIB)
+            .at("limits", "Internet requests").unit("KiB").applies(Plugins),
+        Spec::server("http_max_response_mb", "Response size", int_k(1, 256),
+            |o| json!(o.plugins.policy.http_max_response_body / MIB), |o, v| o.plugins.policy.http_max_response_body = uint(v) as usize * MIB)
+            .at("limits", "Internet requests").unit("MiB").applies(Plugins),
+
+        // -------------------------------------------------------------- server
+        Spec::server("cors_origins", "Allowed web origins", Kind::Lines { max_items: 32, max_len: 256 },
+            |o| json!(o.cors_origins), |o, v| o.cors_origins = strings(v))
+            .at("server", "Web access").help("Other web apps allowed to call Runewatt's API from a browser, one origin per line (https://dashboard.example.com)."),
+        Spec::server("demo", "Demo house", Kind::Bool,
+            |o| json!(o.demo), |o, v| o.demo = v.as_bool().unwrap_or(true))
+            .at("server", "Demo").help("Add the built-in demo devices, for trying Runewatt out."),
+        Spec::server("history_days", "Keep history for", int_k(0, 3650),
+            |o| json!(o.history_days), |o, v| o.history_days = uint(v) as u32)
+            .at("server", "History").unit("days")
+            .help("State changes are saved to history.db in the config folder, for graphs, logbooks and replaying automations. 0: keep the last 48 hours in memory only."),
+        Spec::server("history_max_mb", "History size limit", int_k(16, 1_048_576),
+            |o| json!(o.history_max_mb), |o, v| o.history_max_mb = uint(v) as u32)
+            .at("server", "History").unit("MiB").help("When history.db grows past this, the oldest days are removed first."),
+        Spec::server("trace_days", "Keep automation runs for", int_k(0, 3650),
+            |o| json!(o.trace_days), |o, v| o.trace_days = uint(v) as u32)
+            .at("server", "Automation runs").unit("days")
+            .help("Each run (what triggered it, every condition and step) is saved to traces.db in the config folder, up to 1000 per automation. 0: keep each automation's last 20 runs in memory only."),
+        Spec::server("trace_max_mb", "Automation runs size limit", int_k(4, 65_536),
+            |o| json!(o.trace_max_mb), |o, v| o.trace_max_mb = uint(v) as u32)
+            .at("server", "Automation runs").unit("MiB").help("When traces.db grows past this, the oldest runs are removed first."),
+        Spec::server("camera_webrtc", "WebRTC video", Kind::Bool,
+            |o| json!(o.cameras.webrtc), |o, v| o.cameras.webrtc = v.as_bool().unwrap_or(true))
+            .at("server", "Cameras")
+            .help("Live camera video with the least delay, on the home network. Browsers that can't reach Runewatt directly (through a proxy, or from outside) use the WebSocket stream instead."),
+        Spec::server("camera_webrtc_ip", "WebRTC address", Kind::Ip,
+            |o| json!(o.cameras.webrtc_ip.map(|ip| ip.to_string()).unwrap_or_default()),
+            |o, v| o.cameras.webrtc_ip = text(v).parse().ok())
+            .at("server", "Cameras")
+            .help("The address browsers connect to for WebRTC video. Set it when Runewatt runs in a container on a bridge network. Empty: every address this machine has."),
+        Spec::server("camera_viewers", "Viewers per camera", int_k(1, 64),
+            |o| json!(o.cameras.max_viewers), |o, v| o.cameras.max_viewers = uint(v) as usize)
+            .at("server", "Cameras")
+            .help("Runewatt connects to each camera once, however many people watch; this is how many may watch one camera at a time."),
+
+        // ------------------------------------------------------- home assistant
+        Spec::server("ha_bridge", "Bridge to Home Assistant", Kind::Bool,
+            |o| json!(o.ha.enabled), |o, v| o.ha.enabled = v.as_bool().unwrap_or(false))
+            .at("homeassistant", "Connection").applies(Now)
+            .help("Mirror a running Home Assistant's entities into Runewatt. Their states flow in as they change, and controlling one here asks Home Assistant to do it. Keep Home Assistant's integrations (a Zigbee stick, something Runewatt has no plugin for yet) while you move everything else over."),
+        Spec::server("ha_url", "Home Assistant address", Kind::Text { min_len: 0, max_len: 512, format: Some("url") },
+            |o| json!(o.ha.url), |o, v| o.ha.url = text(v))
+            .at("homeassistant", "Connection").applies(Now)
+            .help("Such as http://homeassistant.local:8123. Behind a reverse proxy, the address you open Home Assistant at."),
+        Spec::server("ha_token", "Access token", Kind::Secret { max_len: 1024 },
+            |o| json!(o.ha.token), |o, v| o.ha.token = text(v))
+            .at("homeassistant", "Connection").applies(Now)
+            .help("A long-lived access token: in Home Assistant, open your profile, then Security, then Create token. An administrator's token also brings over devices and rooms. Runewatt keeps it in its config folder and never shows it again; paste a new one to replace it."),
+        Spec::server("ha_include", "Entities to mirror", Kind::Lines { max_items: 64, max_len: 255 },
+            |o| json!(o.ha.include), |o, v| o.ha.include = strings(v))
+            .at("homeassistant", "What to mirror").applies(Now)
+            .help("Entity ids, one per line. * matches anything: light.*, sensor.kitchen_*. Entities keep their Home Assistant ids when Runewatt doesn't already use them, so automations written for Home Assistant work unchanged."),
+        Spec::server("ha_exclude", "Entities to leave out", Kind::Lines { max_items: 64, max_len: 255 },
+            |o| json!(o.ha.exclude), |o, v| o.ha.exclude = strings(v))
+            .at("homeassistant", "What to mirror").applies(Now)
+            .help("Checked after the list above. Zones are left out because Runewatt has its own. Entities you leave out are removed from Runewatt."),
+        Spec::server("ha_diagnostic", "Diagnostic and configuration entities", Kind::Bool,
+            |o| json!(o.ha.diagnostic), |o, v| o.ha.diagnostic = v.as_bool().unwrap_or(false))
+            .at("homeassistant", "What to mirror").applies(Now)
+            .help("Off: leave out what Home Assistant files under Diagnostic and Configuration (signal strength, firmware, device settings). Needs an administrator's token to tell them apart."),
+        Spec::server("ha_actions", "Home Assistant actions to offer", Kind::Lines { max_items: 64, max_len: 255 },
+            |o| json!(o.ha.actions), |o, v| o.ha.actions = strings(v))
+            .at("homeassistant", "Actions").applies(Now)
+            .help("Actions Runewatt doesn't have itself that automations, dashboards and apps may call on Home Assistant, one per line: notify.* sends phone notifications through Home Assistant's app. Controlling a mirrored entity always works. A wildcard never offers actions that restart or change Home Assistant itself (homeassistant, hassio, backup, shell_command, ...); write the domain out to offer them."),
+    ]
+}
+
+/// What `update` changed, for the caller to apply.
+#[derive(Debug, Default)]
+pub struct Changed {
+    pub core: bool,
+    pub plugins: bool,
+    /// A Home Assistant bridge setting changed.
+    pub bridge: bool,
+}
+
+/// The saved settings, the flags they sit on, and what was in effect at startup.
+pub struct Settings {
+    dir: Option<PathBuf>,
+    flags: ServerOptions,
+    boot: ServerOptions,
+    saved: Mutex<Map<String, Value>>,
+}
+
+impl Settings {
+    /// Load the saved settings and return them with the options to start with.
+    pub fn load(config_dir: &Path, flags: ServerOptions) -> (Arc<Self>, ServerOptions) {
+        let store = runewatt_core::storage::Store::new(Some(config_dir), STORE_KEY, 1, 1).expect("config dir given");
+        let raw: Map<String, Value> = match store.load::<Map<String, Value>>() {
+            Ok(m) => m.unwrap_or_default(),
+            Err(e) => {
+                tracing::warn!("ignoring unreadable settings: {e}");
+                Map::new()
+            }
+        };
+        // A setting this build doesn't know (saved by a newer one) or that no longer passes its
+        // checks is dropped rather than refusing to start.
+        let mut saved = Map::new();
+        for (k, v) in raw {
+            match spec(&k).filter(|s| matches!(s.target, Target::Server(..))).map(|s| s.check(&v)) {
+                Some(Ok(v)) => {
+                    saved.insert(k, v);
+                }
+                Some(Err(e)) => tracing::warn!("ignoring saved setting {k}: {e}"),
+                None => tracing::warn!("ignoring unknown saved setting {k}"),
+            }
+        }
+        let mut boot = overlay(&flags, &saved);
+        if let Err(e) = validate(&boot) {
+            tracing::warn!("ignoring saved settings: {e}");
+            saved.clear();
+            boot = flags.clone();
+        }
+        let me = Arc::new(Settings {
+            dir: Some(config_dir.to_owned()),
+            flags,
+            boot: boot.clone(),
+            saved: Mutex::new(saved),
+        });
+        (me, boot)
+    }
+
+    /// Options as they are now (flags + saved), whether or not a restart has applied them.
+    pub fn effective(&self) -> ServerOptions {
+        overlay(&self.flags, &self.saved.lock())
+    }
+
+    /// Everything the Settings pages show.
+    pub fn view(&self, core: &CoreConfig) -> Value {
+        let saved = self.saved.lock().clone();
+        let now = overlay(&self.flags, &saved);
+        let core_default = CoreConfig::default();
+        let settings: Vec<Value> = specs()
+            .iter()
+            .map(|s| {
+                let (value, default, is_saved) = match s.target {
+                    // A secret is never read back; `saved` says whether there is one.
+                    Target::Server(..) if matches!(s.kind, Kind::Secret { .. }) => {
+                        (json!(""), json!(""), saved.contains_key(s.key))
+                    }
+                    Target::Server(get, _) => (get(&now), get(&self.flags), saved.contains_key(s.key)),
+                    Target::Core(get, _) => {
+                        let (v, d) = (get(core), get(&core_default));
+                        let differs = v != d;
+                        (v, d, differs)
+                    }
+                };
+                json!({
+                    "key": s.key, "page": s.page, "section": s.section, "label": s.label, "help": s.help,
+                    "unit": s.unit, "kind": s.kind_json(), "applies": s.applies.as_str(),
+                    "value": value, "default": default, "saved": is_saved,
+                })
+            })
+            .collect();
+        let restart_pending: Vec<&str> = specs()
+            .iter()
+            .filter(|s| s.applies == Applies::Restart)
+            .filter(|s| matches!(s.target, Target::Server(get, _) if get(&now) != get(&self.boot)))
+            .map(|s| s.key)
+            .collect();
+        let pages: Vec<Value> =
+            PAGES.iter().map(|(id, label, blurb)| json!({"id": id, "label": label, "blurb": blurb})).collect();
+        json!({
+            "pages": pages,
+            "settings": settings,
+            "restart_pending": restart_pending,
+            "startup": self.startup(),
+        })
+    }
+
+    /// What can only be set when Runewatt starts, shown so it can be found.
+    fn startup(&self) -> Value {
+        let f = &self.flags;
+        json!([
+            {"label": "Config folder", "value": f.config_dir.display().to_string(), "flag": "--config-dir"},
+            {"label": "Listening on", "value": f.bind.to_string(), "flag": "--bind"},
+            {"label": "Web app folder", "value": f.web_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| "none (API only)".into()), "flag": "--web-dir"},
+            {"label": "Unsigned plugins", "value": if f.plugins.allow_unsigned { "allowed (development only)" } else { "refused" }, "flag": "--allow-unsigned"},
+        ])
+    }
+
+    /// Check and apply `changes` (`key: value`, `null` resets one). Server settings are saved
+    /// to `runewatt.settings`; home settings are written to `core` (the caller saves and
+    /// announces it). Nothing changes if any value is refused.
+    pub fn update(&self, changes: &Map<String, Value>, core: &mut CoreConfig) -> Result<Changed, String> {
+        let mut saved = self.saved.lock();
+        let mut next = saved.clone();
+        let mut next_core = core.clone();
+        let mut changed = Changed::default();
+        for (k, v) in changes {
+            let s = spec(k).ok_or_else(|| format!("unknown setting {k:?}"))?;
+            match s.target {
+                Target::Server(..) => {
+                    let v = if v.is_null() { Value::Null } else { s.check(v)? };
+                    let empty_secret = matches!(s.kind, Kind::Secret { .. }) && v.as_str() == Some("");
+                    if v.is_null() || empty_secret {
+                        next.remove(k);
+                    } else {
+                        next.insert(k.clone(), v);
+                    }
+                }
+                Target::Core(get, set) => {
+                    let v = if v.is_null() { get(&CoreConfig::default()) } else { s.check(v)? };
+                    set(&mut next_core, &v);
+                    changed.core = true;
+                }
+            }
+        }
+        if changed.core {
+            check_core(&next_core)?;
+        }
+        let before = overlay(&self.flags, &saved);
+        let after = overlay(&self.flags, &next);
+        validate(&after)?;
+        changed.plugins = specs()
+            .iter()
+            .filter(|s| s.applies == Applies::Plugins)
+            .any(|s| matches!(s.target, Target::Server(get, _) if get(&before) != get(&after)));
+        changed.bridge = before.ha != after.ha;
+        if *saved != next
+            && let Some(store) = runewatt_core::storage::Store::new(self.dir.as_deref(), STORE_KEY, 1, 1)
+        {
+            store.save(&next).map_err(|e| format!("saving settings: {e}"))?;
+        }
+        *saved = next;
+        if changed.core {
+            *core = next_core;
+        }
+        Ok(changed)
+    }
+}
+
+/// The flags with the saved settings on top.
+fn overlay(flags: &ServerOptions, saved: &Map<String, Value>) -> ServerOptions {
+    let mut o = flags.clone();
+    for s in specs() {
+        if let (Target::Server(_, set), Some(v)) = (s.target, saved.get(s.key)) {
+            set(&mut o, v);
+        }
+    }
+    if o.plugins.remote_index.as_ref().is_some_and(|r| r.url.is_empty() && r.name.is_empty()) {
+        o.plugins.remote_index = None;
+    }
+    o
+}
+
+/// Rules that involve more than one setting.
+fn validate(o: &ServerOptions) -> Result<(), String> {
+    let p = &o.plugins.policy;
+    if p.restart_max < p.restart_base {
+        return Err("Longest wait between restarts can't be shorter than the first restart".into());
+    }
+    if p.max_state_bytes_global < p.max_state_bytes_total {
+        return Err("State memory for all plugins can't be less than for one plugin".into());
+    }
+    if let Some(r) = &o.plugins.remote_index {
+        if r.url.is_empty() {
+            return Err("Give the catalog an address, or clear its name".into());
+        }
+        if !r.url.starts_with("https://") {
+            return Err("The catalog address must start with https://".into());
+        }
+        if r.name.is_empty() {
+            return Err("Give the catalog a name (its signing key is scoped to it)".into());
+        }
+    }
+    Ok(())
+}
+
+fn check_core(c: &CoreConfig) -> Result<(), String> {
+    let tz_ok = c.time_zone == "UTC"
+        || c.time_zone
+            .split('/')
+            .all(|p| !p.is_empty() && p.chars().all(|ch| ch.is_ascii_alphanumeric() || "_-+".contains(ch)));
+    if !tz_ok {
+        return Err(format!("Time zone: {:?} isn't a time zone name such as Europe/Amsterdam", c.time_zone));
+    }
+    if !c.currency.chars().all(|ch| ch.is_ascii_uppercase()) {
+        return Err("Currency: three letters, such as EUR".into());
+    }
+    if c.country.as_ref().is_some_and(|k| k.len() != 2 || !k.chars().all(|ch| ch.is_ascii_uppercase())) {
+        return Err("Country: two letters, such as NL".into());
+    }
+    if !c.language.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') {
+        return Err("Language: a code such as en or pt-BR".into());
+    }
+    Ok(())
+}
+
+/// `runewatt/settings/*`: read and change settings (admin only).
+pub struct SettingsExt {
+    pub settings: Arc<Settings>,
+    pub runewatt: Runewatt,
+    pub plugins: Option<Arc<PluginSystem>>,
+    pub bridge: Option<Arc<HaBridge>>,
+}
+
+impl WsExtension for SettingsExt {
+    fn commands(&self) -> Vec<WsCommandSpec> {
+        vec![
+            WsCommandSpec::new(
+                "runewatt/settings/get",
+                Need::Admin,
+                "Every server setting: value, default, whether it's saved, and when a change applies",
+            ),
+            WsCommandSpec::new(
+                "runewatt/settings/update",
+                Need::Admin,
+                "Change settings ({key: value}; null goes back to the default) and apply them",
+            )
+            .params(json!({"type": "object", "properties": {"changes": {"type": "object"}}, "required": ["changes"]})),
+        ]
+    }
+
+    fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
+        let settings = self.settings.clone();
+        let runewatt = self.runewatt.clone();
+        let plugins = self.plugins.clone();
+        let bridge = self.bridge.clone();
+        match ty {
+            "runewatt/settings/get" => Some(async move { Ok(settings.view(&runewatt.config.read())) }.boxed()),
+            "runewatt/settings/update" => Some(
+                async move {
+                    let changes = req
+                        .msg
+                        .get("changes")
+                        .and_then(Value::as_object)
+                        .ok_or_else(|| WsError::invalid("changes must be an object"))?;
+                    let mut core = runewatt.config.read().clone();
+                    let changed = settings.update(changes, &mut core).map_err(WsError::invalid)?;
+                    if changed.core {
+                        core.save(runewatt.config_dir.as_deref())
+                            .map_err(|e| WsError::new("unknown_error", e.to_string()))?;
+                        *runewatt.config.write() = core;
+                        runewatt.bus.fire("core_config_updated", json!({}), Default::default());
+                    }
+                    if changed.plugins
+                        && let Some(p) = &plugins
+                    {
+                        p.set_policy(settings.effective().plugins.policy).await;
+                    }
+                    if changed.bridge
+                        && let Some(b) = &bridge
+                    {
+                        b.configure(settings.effective().ha);
+                    }
+                    tracing::info!(user = %req.user_id, keys = ?changes.keys().collect::<Vec<_>>(), "settings changed");
+                    Ok(settings.view(&runewatt.config.read()))
+                }
+                .boxed(),
+            ),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp() -> tempfile::TempDir {
+        tempfile::tempdir().unwrap()
+    }
+
+    #[test]
+    fn every_setting_reads_back_what_it_writes() {
+        let flags = ServerOptions::default();
+        for s in specs() {
+            assert!(PAGES.iter().any(|(p, ..)| *p == s.page), "{} has no page", s.key);
+            assert!(!s.section.is_empty(), "{} has no section", s.key);
+            if let Target::Server(get, set) = s.target {
+                let v = get(&flags);
+                let checked = s.check(&v).unwrap_or_else(|e| panic!("default of {} fails its own check: {e}", s.key));
+                let mut o = flags.clone();
+                set(&mut o, &checked);
+                assert_eq!(get(&o), v, "{} doesn't round-trip", s.key);
+            }
+        }
+        let core = CoreConfig::default();
+        for s in specs() {
+            if let Target::Core(get, _) = s.target {
+                s.check(&get(&core)).unwrap_or_else(|e| panic!("default of {} fails its own check: {e}", s.key));
+            }
+        }
+        let keys: std::collections::HashSet<_> = specs().iter().map(|s| s.key).collect();
+        assert_eq!(keys.len(), specs().len(), "duplicate keys");
+    }
+
+    #[test]
+    fn saved_settings_win_over_flags_and_reset_goes_back() {
+        let dir = tmp();
+        let flags = ServerOptions { config_dir: dir.path().into(), ..Default::default() };
+        let (s, boot) = Settings::load(dir.path(), flags.clone());
+        assert_eq!(boot.plugins.policy.max_entities, 500);
+        let mut core = CoreConfig::default();
+        let c = s
+            .update(
+                json!({"max_entities": 20, "lan_advertise_ip": "192.168.1.5", "demo": false}).as_object().unwrap(),
+                &mut core,
+            )
+            .unwrap();
+        assert!(c.plugins && !c.core);
+        let now = s.effective();
+        assert_eq!(now.plugins.policy.max_entities, 20);
+        assert_eq!(now.plugins.policy.lan_advertise_ip, Some("192.168.1.5".parse().unwrap()));
+        let view = s.view(&core);
+        assert_eq!(view["restart_pending"], json!(["demo"]));
+
+        // Saved across restarts.
+        let (_, boot) = Settings::load(dir.path(), flags.clone());
+        assert_eq!(boot.plugins.policy.max_entities, 20);
+        assert!(!boot.demo);
+
+        let c = s.update(json!({"max_entities": null}).as_object().unwrap(), &mut core).unwrap();
+        assert!(c.plugins);
+        assert_eq!(s.effective().plugins.policy.max_entities, 500);
+    }
+
+    #[test]
+    fn bad_values_change_nothing() {
+        let dir = tmp();
+        let (s, _) = Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
+        let mut core = CoreConfig::default();
+        for bad in [
+            json!({"max_entities": 0}),
+            json!({"max_entities": "many"}),
+            json!({"lan_advertise_ip": "not-an-ip"}),
+            json!({"lan_extra_hosts": ["ok.lan", "bad host"]}),
+            json!({"restart_base_s": 60, "restart_max_s": 5}),
+            json!({"catalog_url": "http://insecure.example/index.json", "catalog_name": "x"}),
+            json!({"catalog_url": "https://example.com/index.json"}),
+            json!({"nope": 1}),
+            json!({"time_zone": "Mars Standard"}),
+            json!({"max_entities": 7, "location_name": ""}),
+        ] {
+            assert!(s.update(bad.as_object().unwrap(), &mut core).is_err(), "accepted {bad}");
+        }
+        assert_eq!(s.effective().plugins.policy.max_entities, 500);
+        assert_eq!(core, CoreConfig::default());
+    }
+
+    #[test]
+    fn home_settings_change_the_core_config() {
+        let dir = tmp();
+        let (s, _) = Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
+        let mut core = CoreConfig::default();
+        let c = s
+            .update(
+                json!({"location_name": "Cabin", "country": "nl", "external_url": ""}).as_object().unwrap(),
+                &mut core,
+            )
+            .unwrap();
+        assert!(c.core && !c.plugins);
+        assert_eq!(core.location_name, "Cabin");
+        assert_eq!(core.country.as_deref(), Some("NL"));
+        let v = s.view(&core);
+        let name = v["settings"].as_array().unwrap().iter().find(|x| x["key"] == "location_name").unwrap();
+        assert_eq!((name["value"].clone(), name["saved"].clone()), (json!("Cabin"), json!(true)));
+        s.update(json!({"location_name": null}).as_object().unwrap(), &mut core).unwrap();
+        assert_eq!(core.location_name, "Home");
+    }
+
+    #[test]
+    fn unknown_or_invalid_saved_settings_are_dropped() {
+        let dir = tmp();
+        let store = runewatt_core::storage::Store::new(Some(dir.path()), STORE_KEY, 1, 1).unwrap();
+        store.save(&json!({"max_entities": 42, "from_the_future": true, "max_timers": -3})).unwrap();
+        let (_, boot) =
+            Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
+        assert_eq!(boot.plugins.policy.max_entities, 42);
+        assert_eq!(boot.plugins.policy.max_timers, 64);
+    }
+
+    /// The web app's demo mode shows the real settings: `web/src/settings/demo-settings.json`
+    /// is this view with default values. Rewritten (and the test fails once) when it drifts.
+    #[test]
+    fn web_demo_settings_are_current() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/settings/demo-settings.json");
+        let flags = ServerOptions { config_dir: "/config".into(), ..Default::default() };
+        let s = Settings { dir: None, boot: flags.clone(), flags, saved: Mutex::new(Map::new()) };
+        let text = serde_json::to_string_pretty(&s.view(&CoreConfig::default())).unwrap() + "\n";
+        let old = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+        if old != text {
+            std::fs::write(&path, &text).unwrap();
+            panic!("{} was out of date and has been rewritten; check it in", path.display());
+        }
+    }
+}

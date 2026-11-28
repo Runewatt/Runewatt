@@ -1,0 +1,55 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.powerview",
+  "name": "Hunter Douglas PowerView",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Hunter Douglas / Luxaflex PowerView shades through the local hub (Gen 2) or gateway (Gen 3): open, close, position, stop, battery.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "powerview"
+  ],
+  "entity_domains": [
+    "cover"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Controls shades through the PowerView hub/gateway's local HTTP API at the address you enter (plain HTTP on port 80)."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Hub/gateway IP or hostname (Gen 3: the primary gateway, e.g. powerview-g3.local)"
+      },
+      "generation": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "2",
+          "3"
+        ],
+        "default": "auto"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10
+      }
+    }
+  }
+}

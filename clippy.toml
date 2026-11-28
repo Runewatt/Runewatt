@@ -1,0 +1,4 @@
+# The MSRV comes from `rust-version` in Cargo.toml; lint levels are in [workspace.lints].
+allow-dbg-in-tests = true
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

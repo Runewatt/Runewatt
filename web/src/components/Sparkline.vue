@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import { computed, useId } from 'vue'
+
+const props = withDefaults(
+  defineProps<{ points: { t: number; v: number }[]; height?: number; color?: string; showAxis?: boolean; unit?: string }>(),
+  { height: 44, color: 'var(--accent)', showAxis: false, unit: '' },
+)
+
+const gid = useId()
+const W = 300
+
+const geom = computed(() => {
+  const pts = props.points
+  if (pts.length < 2) return null
+  const t0 = pts[0]!.t
+  const t1 = pts[pts.length - 1]!.t
+  let lo = Infinity
+  let hi = -Infinity
+  for (const p of pts) {
+    lo = Math.min(lo, p.v)
+    hi = Math.max(hi, p.v)
+  }
+  const pad = (hi - lo) * 0.15 || 1
+  const vlo = lo - pad
+  const vhi = hi + pad
+  const H = props.height
+  const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W
+  const y = (v: number) => H - ((v - vlo) / (vhi - vlo)) * H
+  // Step-free smooth-ish line: simple polyline with rounded joins reads cleanly at this size.
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('')
+  const area = `${line}L${W},${H}L0,${H}Z`
+  const last = pts[pts.length - 1]!
+  return { line, area, lo, hi, lastX: x(last.t), lastY: y(last.v), t0, t1 }
+})
+
+const fmtTime = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const fmt = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 1 })
+</script>
+
+<template>
+  <div class="spark" :class="{ axis: showAxis }">
+    <svg v-if="geom" :viewBox="`0 0 ${W} ${height}`" preserveAspectRatio="none" :height="height" aria-hidden="true">
+      <defs>
+        <linearGradient :id="gid" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" :stop-color="color" stop-opacity="0.28" />
+          <stop offset="1" :stop-color="color" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path :d="geom.area" :fill="`url(#${gid})`" />
+      <path :d="geom.line" fill="none" :stroke="color" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
+    </svg>
+    <div v-if="geom && showAxis" class="labels">
+      <span>{{ fmtTime(geom.t0) }}</span>
+      <span>Low {{ fmt(geom.lo) }}{{ unit }}, high {{ fmt(geom.hi) }}{{ unit }}</span>
+      <span>Now</span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.spark svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+</style>

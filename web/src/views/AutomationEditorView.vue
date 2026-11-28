@@ -1,0 +1,1019 @@
+<script setup lang="ts">
+// The automation editor: When / And if / Then as plain-sentence cards with forms (or the JSON),
+// problems shown where they are as you type, and panels to check, test (dry run and replay),
+// see runs and go back to earlier versions. Saving never loses work: a version with problems
+// is kept as the pending version while the live one keeps running.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import ScopeChip from '@/components/settings/ScopeChip.vue'
+import SectionEditor from '@/components/automations/SectionEditor.vue'
+import TraceView from '@/components/automations/TraceView.vue'
+import ReviewSheet from '@/components/automations/ReviewSheet.vue'
+import type { AutomationDetail, AutomationDoc, Block, DryRunResult, Problem, ReplayResult, Trace, TraceSummary, Version } from '@/automations/types'
+import { TRACE_PAGE } from '@/automations/types'
+import {
+  OUTCOME_PILL,
+  OUTCOME_WORDS,
+  VALID_ID,
+  ago,
+  blankAutomation,
+  blocks,
+  describeTrigger,
+  generalProblems,
+  lineDiff,
+  missingItems,
+  missingText,
+  pathLabel,
+  pretty,
+  slugify,
+  withBlocks,
+  type Section,
+} from '@/automations/model'
+import { useAutomations } from '@/stores/automations'
+import { useHass } from '@/stores/hass'
+import { useToasts } from '@/stores/toasts'
+
+const route = useRoute()
+const router = useRouter()
+const store = useAutomations()
+const hass = useHass()
+const toasts = useToasts()
+
+const isNew = computed(() => !route.params.id || route.params.id === 'new')
+const id = ref('')
+const idTouched = ref(false)
+const detail = ref<AutomationDetail | null>(null)
+const loadError = ref('')
+const doc = ref<AutomationDoc>(blankAutomation())
+const base = ref(pretty(doc.value))
+const editingPending = ref(false)
+const problems = ref<Problem[]>([])
+const scopes = ref<string[]>([])
+const missing = ref<string[]>([])
+const checking = ref(false)
+const saving = ref(false)
+const view = ref<'visual' | 'text'>('visual')
+const panel = ref<'check' | 'test' | 'runs' | 'versions'>('check')
+const reviewing = ref<string | null>(null)
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+const dirty = computed(() => pretty(doc.value) !== base.value)
+const name = (eid: string) => (hass.entities[eid]?.attributes.friendly_name as string | undefined) ?? eid
+const errors = computed(() => problems.value.filter((p) => p.severity === 'error'))
+const warnings = computed(() => problems.value.filter((p) => p.severity === 'warning'))
+const effectiveId = computed(() => (isNew.value ? id.value || slugify(String(doc.value.alias ?? '')) : id.value))
+
+// ------------------------------------------------------------------ loading
+
+async function load() {
+  loadError.value = ''
+  results.value = { dry: null, replay: null }
+  traceList.value = []
+  openTrace.value = null
+  versionList.value = []
+  if (isNew.value) {
+    detail.value = null
+    id.value = ''
+    idTouched.value = false
+    editingPending.value = false
+    doc.value = blankAutomation()
+    base.value = pretty(doc.value)
+    return
+  }
+  const rid = String(route.params.id)
+  try {
+    detail.value = await store.get(rid)
+  } catch (e) {
+    loadError.value = e instanceof Error ? e.message : String(e)
+    return
+  }
+  id.value = rid
+  const d = detail.value
+  if (d.pending?.visible && d.pending.config) {
+    editPending()
+  } else {
+    editLive()
+  }
+  if (route.query.review === '1' && (d.proposed || d.pending)) reviewing.value = rid
+}
+
+function strip(c: AutomationDoc): AutomationDoc {
+  const { id: _id, ...rest } = clone(c)
+  return rest
+}
+
+function editPending() {
+  const p = detail.value?.pending
+  if (!p?.config) return
+  doc.value = strip(p.config)
+  base.value = pretty(doc.value)
+  problems.value = p.problems ?? []
+  editingPending.value = true
+}
+
+function editLive() {
+  const c = detail.value?.config
+  doc.value = c ? strip(c) : blankAutomation()
+  base.value = pretty(doc.value)
+  editingPending.value = false
+}
+
+
+// ------------------------------------------------------------------ checking as you type
+
+let timer: ReturnType<typeof setTimeout> | null = null
+let seq = 0
+watch(
+  doc,
+  () => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(check, 450)
+  },
+  { deep: true, immediate: true },
+)
+onBeforeUnmount(() => timer && clearTimeout(timer))
+
+async function check() {
+  if (!hass.conn) return
+  const mine = ++seq
+  checking.value = true
+  const r = await store.validate({ ...doc.value, id: VALID_ID.test(effectiveId.value) ? effectiveId.value : 'draft' })
+  if (mine !== seq || !r) return
+  checking.value = false
+  problems.value = r.problems
+  scopes.value = r.scopes ?? []
+  missing.value = r.missing_scopes ?? []
+}
+
+// ------------------------------------------------------------------ editing
+
+const sections: Section[] = ['triggers', 'conditions', 'actions']
+const setBlocks = (s: Section, list: Block[]) => (doc.value = withBlocks(doc.value, s, list))
+const set = (k: string, v: unknown) => {
+  const next = { ...doc.value }
+  if (v === undefined || v === '') delete next[k]
+  else next[k] = v
+  doc.value = next
+}
+
+const text = ref('')
+const textError = ref('')
+watch(view, (v) => {
+  if (v === 'text') {
+    text.value = pretty(doc.value)
+    textError.value = ''
+  }
+})
+function onText(v: string) {
+  text.value = v
+  try {
+    const parsed = JSON.parse(v)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('an automation is a JSON object')
+    textError.value = ''
+    doc.value = strip(parsed)
+  } catch (e) {
+    textError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+const variablesText = ref('')
+const variablesError = ref('')
+watch(
+  () => doc.value.variables,
+  (v) => {
+    if (!variablesError.value) variablesText.value = v ? pretty(v) : ''
+  },
+  { immediate: true },
+)
+function onVariables(v: string) {
+  variablesText.value = v
+  if (!v.trim()) {
+    variablesError.value = ''
+    return set('variables', undefined)
+  }
+  try {
+    variablesError.value = ''
+    set('variables', JSON.parse(v))
+  } catch {
+    variablesError.value = 'Not valid JSON yet.'
+  }
+}
+
+// ------------------------------------------------------------------ saving
+
+async function save() {
+  const sid = effectiveId.value
+  if (!VALID_ID.test(sid)) {
+    toasts.push('The id is lowercase letters, digits and _ (up to 64 characters).', 'error')
+    return
+  }
+  if (isNew.value && store.list.some((a) => a.id === sid)) {
+    toasts.push(`There is already an automation called ${sid}. Pick another id.`, 'error')
+    return
+  }
+  saving.value = true
+  try {
+    const r = await store.save({ ...doc.value, id: sid })
+    if (!r) return
+    problems.value = r.problems
+    if (r.live) scopes.value = r.scopes
+    toasts.push(r.message, r.live ? 'success' : 'info')
+    base.value = pretty(doc.value)
+    if (isNew.value) {
+      await router.replace(`/automations/${sid}`)
+      return
+    }
+    detail.value = await store.get(sid)
+    editingPending.value = !r.live
+  } finally {
+    saving.value = false
+  }
+}
+
+async function discardPending() {
+  if (!detail.value || !confirm('Throw away the pending version? The live version stays as it is.')) return
+  const r = await store.discardPending(detail.value.id)
+  if (!r) return
+  if (r.deleted) {
+    base.value = pretty(doc.value)
+    return router.push('/automations')
+  }
+  detail.value = await store.get(detail.value.id)
+  editLive()
+}
+
+async function remove() {
+  if (!detail.value || !confirm(`Delete “${doc.value.alias || detail.value.id}”? This can't be undone.`)) return
+  if (await store.remove(detail.value.id)) {
+    base.value = pretty(doc.value)
+    router.push('/automations')
+  }
+}
+
+async function toggle() {
+  const d = detail.value
+  if (!d) return
+  if (await store.setEnabled(d.id, !d.enabled)) detail.value = await store.get(d.id)
+}
+
+async function runNow() {
+  const d = detail.value
+  if (!d) return
+  const r = await store.trigger(d.id)
+  if (r) setTimeout(() => panel.value === 'runs' && loadTraces(), 600)
+}
+
+onBeforeRouteLeave(() => (dirty.value ? confirm('Leave without saving your changes?') : true))
+
+// ------------------------------------------------------------------ testing
+
+const dry = ref({ index: 0 as number | -1, entity_id: '', to: '', skip: false })
+const replayDays = ref(1)
+const results = ref<{ dry: DryRunResult | string | null; replay: ReplayResult | string | null }>({ dry: null, replay: null })
+const testing = ref<'' | 'dry' | 'replay'>('')
+const openRun = ref<number | null>(null)
+
+async function dryRun() {
+  testing.value = 'dry'
+  const t = dry.value
+  const trigger = t.index < 0 ? { index: 99999 } : { index: t.index, entity_id: t.entity_id || undefined, to: t.to || undefined, skip_conditions: t.skip }
+  results.value.dry = await store.dryRun({ automation: { ...doc.value, id: effectiveId.value || 'draft' }, trigger: t.index < 0 ? { skip_conditions: t.skip } : trigger })
+  testing.value = ''
+}
+
+async function replay() {
+  testing.value = 'replay'
+  openRun.value = null
+  const end = new Date()
+  const start = new Date(end.getTime() - replayDays.value * 86400_000)
+  results.value.replay = await store.replay({ automation: { ...doc.value, id: effectiveId.value || 'draft' }, start: start.toISOString(), end: end.toISOString() })
+  testing.value = ''
+}
+
+// ------------------------------------------------------------------ runs and versions
+
+const traceList = ref<TraceSummary[]>([])
+const openTrace = ref<Trace | null>(null)
+const moreTraces = ref(false)
+async function loadTraces() {
+  if (!detail.value) return
+  traceList.value = await store.traces(detail.value.id)
+  moreTraces.value = traceList.value.length >= TRACE_PAGE
+}
+async function loadOlderTraces() {
+  const last = traceList.value[traceList.value.length - 1]
+  if (!detail.value || !last) return
+  const older = await store.traces(detail.value.id, last.run_id)
+  traceList.value = [...traceList.value, ...older.filter((t) => !traceList.value.some((x) => x.run_id === t.run_id))]
+  moreTraces.value = older.length >= TRACE_PAGE
+}
+async function showTrace(runId: string) {
+  if (!detail.value) return
+  try {
+    openTrace.value = await store.trace(detail.value.id, runId)
+  } catch (e) {
+    toasts.push(e instanceof Error ? e.message : String(e), 'error')
+  }
+}
+
+const versionList = ref<Version[]>([])
+const comparing = ref<number | null>(null)
+async function loadVersions() {
+  if (!detail.value) return
+  versionList.value = await store.versions(detail.value.id)
+}
+function restore(v: Version) {
+  doc.value = strip(v.config)
+  view.value = 'visual'
+  toasts.push('Restored into the editor. Save to make it the live version.')
+}
+const versionDiff = computed(() => (comparing.value === null || !versionList.value[comparing.value] ? [] : lineDiff(pretty(strip(versionList.value[comparing.value]!.config)), pretty(doc.value))))
+
+watch(panel, (p) => {
+  if (p === 'runs') loadTraces()
+  if (p === 'versions') loadVersions()
+})
+
+const statusLine = computed(() => {
+  const d = detail.value
+  if (!d) return 'Not saved yet'
+  if (!d.live) return 'Not live: it won’t run until it’s saved without problems'
+  if (d.proposed) return 'Proposed: off until someone approves it'
+  return d.enabled ? `On · ${d.status?.last_triggered ? `ran ${ago(d.status.last_triggered)}` : 'not run yet'}` : 'Off'
+})
+
+// Last, so everything load() resets already exists.
+watch(() => route.params.id, load, { immediate: true })
+</script>
+
+<template>
+  <div class="editor">
+    <datalist id="runewatt-entity-ids">
+      <option v-for="e in hass.entityList" :key="e.entity_id" :value="e.entity_id">{{ e.attributes.friendly_name }}</option>
+    </datalist>
+
+    <RouterLink to="/automations" class="back"><Icon name="chevron" :size="16" class="flip" />Automations</RouterLink>
+
+    <div v-if="loadError" class="unsupported" role="alert">
+      <Icon name="alert" :size="26" />
+      <div>
+        <h2>Can't open this automation</h2>
+        <p>{{ loadError }}</p>
+      </div>
+    </div>
+
+    <template v-else>
+      <header class="head">
+        <div class="title">
+          <label class="visually-hidden" for="alias">Name</label>
+          <input id="alias" class="alias" :value="doc.alias ?? ''" placeholder="Name this automation" @input="set('alias', ($event.target as HTMLInputElement).value)" />
+          <p class="status">
+            <span class="pill" :class="detail?.live ? (detail.enabled ? 'pill-on' : '') : 'pill-danger'">{{ statusLine }}</span>
+            <span v-if="dirty" class="pill pill-accent">Unsaved changes</span>
+            <span v-if="checking" class="checking">Checking…</span>
+          </p>
+        </div>
+        <div class="actions">
+          <button v-if="detail?.live && !detail.proposed" type="button" class="switch" role="switch" :aria-checked="detail.enabled" aria-label="Turned on" @click="toggle">
+            <span class="knob"></span>
+          </button>
+          <button v-if="detail?.live && !detail.proposed" type="button" class="btn btn-small" @click="runNow"><Icon name="play" :size="14" filled />Run now</button>
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" aria-label="Delete" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button type="button" class="btn btn-primary" :disabled="saving || (!dirty && !isNew && !editingPending)" @click="save">
+            <Icon name="check" :size="16" />{{ errors.length ? 'Save as pending' : 'Save' }}
+          </button>
+        </div>
+      </header>
+
+      <!-- Banners: what saving will do, and work waiting elsewhere. -->
+      <div v-if="detail?.proposed" class="banner info">
+        <Icon name="shield" :size="20" />
+        <p><strong>Proposed by {{ detail.edited.user_name }}</strong> using “{{ detail.edited.token_name }}”. It stays off until someone with permission to run it approves it.</p>
+        <button type="button" class="btn btn-small btn-primary" @click="reviewing = detail.id">Review</button>
+      </div>
+      <div v-if="detail?.live && missingItems(detail.missing).length" class="banner warn" role="status">
+        <Icon name="alert" :size="20" />
+        <p><strong>Needs attention:</strong> {{ missingText(detail.missing) }}. It still runs, but steps that use {{ missingItems(detail.missing).length === 1 ? 'it' : 'them' }} do nothing or fail. Edit it to use what the house has now.</p>
+      </div>
+      <div v-if="editingPending && detail?.pending" class="banner warn" role="status">
+        <Icon name="alert" :size="20" />
+        <p v-if="detail.live">
+          <strong>You're editing the pending version</strong> saved by {{ detail.pending.edited.user_name }} {{ ago(detail.pending.edited.at) }}.
+          The live version keeps running unchanged until this one is saved without problems.
+        </p>
+        <p v-else><strong>Not live yet.</strong> Saved {{ ago(detail.pending.edited.at) }} with problems; it won't run until they're fixed and it's saved again.</p>
+        <button v-if="detail.live" type="button" class="btn btn-small" @click="editLive">Edit the live version</button>
+        <button type="button" class="btn btn-small btn-ghost" @click="discardPending">Discard</button>
+      </div>
+      <div v-else-if="detail?.pending" class="banner" role="status">
+        <Icon name="edit" :size="20" />
+        <p>There's a pending version saved by {{ detail.pending.edited.user_name }} {{ ago(detail.pending.edited.at) }}. Saving here replaces it.</p>
+        <button v-if="detail.pending.visible" type="button" class="btn btn-small" @click="editPending">Edit it instead</button>
+        <button v-if="detail.pending.visible && detail.pending.edited.via !== 'websocket'" type="button" class="btn btn-small btn-primary" @click="reviewing = detail.id">Review</button>
+      </div>
+
+      <div class="layout">
+        <main class="main">
+          <div class="viewbar">
+            <div class="tabs" role="tablist" aria-label="Editor view">
+              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />Visual</button>
+              <button role="tab" type="button" class="tab" :aria-selected="view === 'text'" @click="view = 'text'"><Icon name="code" :size="16" />JSON</button>
+            </div>
+          </div>
+
+          <template v-if="view === 'visual'">
+            <SectionEditor v-for="s in sections" :key="s" :section="s" :blocks="blocks(doc, s)" :problems="problems" :name="name" @update="setBlocks(s, $event)" />
+
+            <details class="more" :open="isNew">
+              <summary>Name, id and how it runs</summary>
+              <div class="more-grid">
+                <label class="field">
+                  <span>Id</span>
+                  <input
+                    class="input mono"
+                    :value="isNew ? effectiveId : id"
+                    :disabled="!isNew"
+                    @input="(id = ($event.target as HTMLInputElement).value), (idTouched = true)"
+                  />
+                  <small class="help">{{ isNew ? 'Made from the name; lowercase letters, digits and _. It can’t change later.' : 'Ids can’t change.' }}</small>
+                </label>
+                <label class="field">
+                  <span>When it's already running</span>
+                  <select class="input" :value="doc.mode ?? 'single'" @change="set('mode', ($event.target as HTMLSelectElement).value)">
+                    <option value="single">Ignore the new trigger (single)</option>
+                    <option value="restart">Start over (restart)</option>
+                    <option value="queued">Run again afterwards (queued)</option>
+                    <option value="parallel">Run alongside (parallel)</option>
+                  </select>
+                </label>
+                <label v-if="doc.mode === 'queued' || doc.mode === 'parallel'" class="field">
+                  <span>At most</span>
+                  <input class="input" type="number" min="1" max="100" :value="doc.max ?? 10" @change="set('max', Number(($event.target as HTMLInputElement).value))" />
+                </label>
+                <label class="field wide">
+                  <span>Description</span>
+                  <textarea class="input" rows="2" :value="doc.description ?? ''" @input="set('description', ($event.target as HTMLTextAreaElement).value)"></textarea>
+                </label>
+                <label class="field wide">
+                  <span>Variables</span>
+                  <textarea class="input mono" rows="3" placeholder='{"room": "living_room"}' :value="variablesText" @input="onVariables(($event.target as HTMLTextAreaElement).value)"></textarea>
+                  <small v-if="variablesError" class="bad">{{ variablesError }}</small>
+                  <small v-else class="help">Values (templates allowed) every condition and action can use, worked out when it starts.</small>
+                </label>
+              </div>
+            </details>
+          </template>
+
+          <div v-else class="textview">
+            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" aria-label="Automation JSON" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
+            <p v-if="textError" class="bad">Not valid JSON yet: {{ textError }}</p>
+            <ul v-if="problems.length" class="plist">
+              <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
+            </ul>
+          </div>
+        </main>
+
+        <aside class="side">
+          <div class="tabs small" role="tablist" aria-label="Panels">
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'check'" @click="panel = 'check'">
+              Check<span v-if="errors.length" class="badge">{{ errors.length }}</span>
+            </button>
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'test'" @click="panel = 'test'">Test</button>
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'runs'" :disabled="!detail" @click="panel = 'runs'">Runs</button>
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'versions'" :disabled="!detail" @click="panel = 'versions'">Versions</button>
+          </div>
+
+          <!-- Check: problems and permissions -->
+          <section v-if="panel === 'check'" class="card">
+            <p v-if="!errors.length" class="ok"><Icon name="check" :size="18" />{{ warnings.length ? 'No problems; see the warnings below.' : 'No problems. Saving makes it live.' }}</p>
+            <p v-else class="bad-line"><Icon name="alert" :size="18" />{{ errors.length }} {{ errors.length === 1 ? 'problem' : 'problems' }}. You can still save: it's kept as a pending version{{ detail?.live ? ' and the live one keeps running' : '' }}.</p>
+            <ul v-if="problems.length" class="plist">
+              <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity">
+                <strong>{{ pathLabel(p.path) }}</strong>
+                <span>{{ p.message }}</span>
+              </li>
+            </ul>
+            <p v-if="generalProblems(problems).length && view === 'visual'" class="help">Problems that belong to a trigger, condition or action are also shown on it.</p>
+            <h3><Icon name="shield" :size="16" />It will run with</h3>
+            <p class="help">The least it needs, worked out from what it reads and does. Whoever saves it must have all of these.</p>
+            <div class="chips">
+              <ScopeChip v-for="s in scopes" :key="s" :scope="s" :data-missing="missing.includes(s) || undefined" />
+              <span v-if="!scopes.length" class="help">Shown once it has no problems.</span>
+            </div>
+            <p v-if="missing.length" class="bad-line"><Icon name="alert" :size="16" />Your access lacks {{ missing.join(', ') }}: saving keeps it pending for someone who has it.</p>
+          </section>
+
+          <!-- Test: dry run and replay -->
+          <section v-else-if="panel === 'test'" class="card">
+            <h3><Icon name="play" :size="16" />Dry run</h3>
+            <p class="help">Runs it now as if a trigger fired, against the house as it is. Nothing is switched, fired or waited for.</p>
+            <div class="form">
+              <label class="field">
+                <span>Pretend this happened</span>
+                <select v-model.number="dry.index" class="input">
+                  <option v-for="(t, i) in blocks(doc, 'triggers')" :key="i" :value="i">{{ describeTrigger(t, name) }}</option>
+                  <option :value="-1">Started by hand</option>
+                </select>
+              </label>
+              <div v-if="dry.index >= 0" class="row2">
+                <label class="field"><span>Entity</span><input v-model="dry.entity_id" class="input" list="runewatt-entity-ids" placeholder="as in the trigger" /></label>
+                <label class="field"><span>Changed to</span><input v-model="dry.to" class="input" placeholder="as in the trigger" /></label>
+              </div>
+              <label class="check"><input v-model="dry.skip" type="checkbox" />Skip the conditions</label>
+              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="dryRun">{{ testing === 'dry' ? 'Running…' : 'Dry run' }}</button>
+            </div>
+            <p v-if="typeof results.dry === 'string'" class="bad-line" role="alert">{{ results.dry }}</p>
+            <TraceView v-else-if="results.dry" :trace="results.dry.trace" class="result" />
+
+            <h3 class="gap"><Icon name="restart" :size="16" />Replay history</h3>
+            <p class="help">What it would have done: walks the recorded history of what it reads and dry-runs every time a trigger would have fired.</p>
+            <div class="form inline">
+              <select v-model.number="replayDays" class="input" aria-label="How far back">
+                <option :value="1">Last 24 hours</option>
+                <option :value="3">Last 3 days</option>
+                <option :value="7">Last 7 days</option>
+              </select>
+              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="replay">{{ testing === 'replay' ? 'Replaying…' : 'Replay' }}</button>
+            </div>
+            <p v-if="typeof results.replay === 'string'" class="bad-line" role="alert">{{ results.replay }}</p>
+            <div v-else-if="results.replay" class="replay result">
+              <p class="big">
+                Would have fired <strong class="num">{{ results.replay.report.fired }}</strong> {{ results.replay.report.fired === 1 ? 'time' : 'times' }}
+                and run <strong class="num">{{ results.replay.report.would_run }}</strong>.
+              </p>
+              <p class="help">{{ results.replay.report.changes.toLocaleString() }} changes to {{ results.replay.entities.length }} {{ results.replay.entities.length === 1 ? 'entity' : 'entities' }} replayed.</p>
+              <ul v-if="results.replay.report.notes.length" class="notes">
+                <li v-for="n in results.replay.report.notes" :key="n">{{ n }}</li>
+              </ul>
+              <ol class="runs">
+                <li v-for="(t, i) in results.replay.report.runs" :key="t.run_id">
+                  <button type="button" class="run" :aria-expanded="openRun === i" @click="openRun = openRun === i ? null : i">
+                    <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ OUTCOME_WORDS[t.outcome] }}</span>
+                    <time class="when" :datetime="t.started">{{ new Date(t.started).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</time>
+                    <span class="rdesc">{{ t.trigger.description }}</span>
+                  </button>
+                  <TraceView v-if="openRun === i" :trace="t" compact class="nested" />
+                </li>
+              </ol>
+              <p v-if="results.replay.report.truncated" class="help">Only the first {{ results.replay.report.runs.length }} runs are shown.</p>
+            </div>
+          </section>
+
+          <!-- Runs -->
+          <section v-else-if="panel === 'runs'" class="card">
+            <div class="row-head">
+              <h3>Last runs</h3>
+              <button type="button" class="btn btn-small btn-ghost" @click="loadTraces"><Icon name="restart" :size="14" />Refresh</button>
+            </div>
+            <ol v-if="traceList.length" class="runs">
+              <li v-for="t in traceList" :key="t.run_id">
+                <button type="button" class="run" :aria-expanded="openTrace?.run_id === t.run_id" @click="openTrace?.run_id === t.run_id ? (openTrace = null) : showTrace(t.run_id)">
+                  <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ OUTCOME_WORDS[t.outcome] }}</span>
+                  <time class="when" :datetime="t.started">{{ ago(t.started) }}</time>
+                  <span class="rdesc">{{ t.trigger.description }}</span>
+                </button>
+                <TraceView v-if="openTrace?.run_id === t.run_id" :trace="openTrace" class="nested" />
+              </li>
+            </ol>
+            <button v-if="traceList.length && moreTraces" type="button" class="btn btn-small btn-ghost more" @click="loadOlderTraces">Load more</button>
+            <p v-if="!traceList.length" class="help">No runs yet. Runs are kept as long as Settings → Server → Automation runs says.</p>
+          </section>
+
+          <!-- Versions -->
+          <section v-else class="card">
+            <h3>Earlier versions</h3>
+            <ol v-if="versionList.length" class="versions">
+              <li v-for="(v, i) in versionList" :key="i">
+                <div>
+                  <p class="vtitle">{{ v.config.alias }}</p>
+                  <p class="help">{{ v.edited.user_name }} via {{ v.edited.via }}, {{ ago(v.edited.at) }}</p>
+                </div>
+                <button type="button" class="btn btn-small btn-ghost" :aria-pressed="comparing === i" @click="comparing = comparing === i ? null : i">Compare</button>
+                <button type="button" class="btn btn-small" @click="restore(v)">Restore</button>
+                <pre v-if="comparing === i" class="lines"><span v-for="(l, j) in versionDiff" :key="j" :data-op="l.op">{{ l.op }} {{ l.text }}
+</span></pre>
+              </li>
+            </ol>
+            <p v-else class="help">No earlier versions. Each time a changed version goes live, the one before it is kept here (the last 20).</p>
+          </section>
+        </aside>
+      </div>
+    </template>
+
+    <ReviewSheet :id="reviewing" @close="reviewing = null" @done="(reviewing = null), load()" />
+  </div>
+</template>
+
+<style scoped>
+.editor {
+  max-width: 1320px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: var(--t-s);
+  margin-bottom: 10px;
+}
+.back .flip {
+  transform: scaleX(-1);
+}
+.back:hover {
+  color: var(--ink);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.title {
+  flex: 1;
+  min-width: 260px;
+}
+.alias {
+  width: 100%;
+  font-family: var(--font-display);
+  font-size: var(--t-3xl);
+  font-stretch: 85%;
+  font-weight: 700;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0;
+  outline: none;
+  color: var(--ink);
+}
+.alias:focus {
+  border-bottom-color: var(--accent);
+}
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.checking {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.switch {
+  width: 46px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  position: relative;
+  transition: background-color 200ms;
+}
+.switch[aria-checked='true'] {
+  background: var(--on);
+}
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 220ms var(--ease-spring);
+}
+.switch[aria-checked='true'] .knob {
+  transform: translateX(18px);
+  background: var(--accent-ink);
+}
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.banner p {
+  flex: 1;
+  min-width: 240px;
+  font-size: var(--t-s);
+}
+.banner.warn {
+  background: var(--warn-soft);
+  border-color: color-mix(in oklab, var(--warn) 40%, transparent);
+}
+.banner.info {
+  background: var(--accent-soft);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 28px;
+  margin-top: 22px;
+  align-items: start;
+}
+.main {
+  display: grid;
+  gap: 26px;
+}
+.side {
+  position: sticky;
+  top: 18px;
+  display: grid;
+  gap: 12px;
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+}
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: var(--outline);
+  justify-self: start;
+}
+.tab {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 99px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tab[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.tab[disabled] {
+  opacity: 0.4;
+}
+.tabs.small .tab {
+  padding: 0 12px;
+  font-size: var(--t-s);
+}
+.badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--danger);
+  color: var(--bg);
+  font-size: 11px;
+  display: inline-grid;
+  place-items: center;
+}
+.card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+}
+.card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-m);
+}
+.card h3.gap {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.help {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.ok,
+.bad-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--t-s);
+  font-weight: 700;
+}
+.ok {
+  color: var(--on);
+}
+.bad-line,
+.bad {
+  color: var(--danger);
+  font-size: var(--t-s);
+}
+.plist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: var(--t-s);
+}
+.plist li {
+  display: grid;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 3px solid var(--danger);
+}
+.plist li[data-severity='warning'] {
+  border-left-color: var(--warn);
+}
+.plist code {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips [data-missing] {
+  outline: 2px solid var(--danger);
+}
+.form {
+  display: grid;
+  gap: 10px;
+}
+.form.inline {
+  grid-template-columns: 1fr auto;
+}
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-s);
+  font-weight: 700;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.form .btn {
+  justify-self: start;
+}
+.result {
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+}
+.big {
+  font-size: var(--t-m);
+}
+.notes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--t-xs);
+  color: var(--warn);
+}
+.more {
+  margin-top: 8px;
+}
+.runs,
+.versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.run {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-s);
+  text-align: left;
+  font-size: var(--t-s);
+}
+.run:hover {
+  background: var(--surface-2);
+}
+.when {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.rdesc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nested {
+  padding: 8px 8px 12px 16px;
+}
+.row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.versions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vtitle {
+  font-weight: 700;
+  font-size: var(--t-s);
+}
+.lines {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding: 8px 0;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  font-size: var(--t-xs);
+  max-height: 300px;
+  overflow: auto;
+}
+.lines span {
+  display: block;
+  padding: 0 10px;
+  white-space: pre-wrap;
+}
+.lines span[data-op='+'] {
+  background: color-mix(in oklab, var(--on) 16%, transparent);
+}
+.lines span[data-op='-'] {
+  background: var(--danger-soft);
+}
+.more {
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+  padding: 4px 16px;
+}
+.more summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 10px 0;
+}
+.more-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px 14px;
+  padding: 6px 0 16px;
+}
+.field.wide {
+  grid-column: 1 / -1;
+}
+.input.mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: var(--t-s);
+}
+textarea.input.mono {
+  min-height: 0;
+}
+.textview {
+  display: grid;
+  gap: 10px;
+}
+.code {
+  min-height: 60vh;
+  line-height: 1.5;
+  tab-size: 2;
+}
+.unsupported {
+  display: flex;
+  gap: 16px;
+  padding: 22px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  margin-top: 16px;
+}
+@media (max-width: 1080px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    position: static;
+    max-height: none;
+  }
+}
+</style>

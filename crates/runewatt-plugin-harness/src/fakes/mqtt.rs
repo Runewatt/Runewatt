@@ -1,0 +1,245 @@
+//! A small MQTT 3.1.1 broker: CONNECT (with optional credentials), SUBSCRIBE
+//! with + and # wildcards, retained messages, PUBLISH fan-out, PINGREQ.
+//! Tests publish as "devices" and inspect what the plugin published.
+
+use runewatt_lan::FakeTcpSession;
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
+
+/// (subscriptions, outbox, closed)
+type BrokerSession = (Vec<String>, VecDeque<Vec<u8>>, bool);
+
+#[derive(Default)]
+pub struct State {
+    pub credentials: Option<(String, String)>,
+    pub retained: BTreeMap<String, Vec<u8>>,
+    /// Everything clients published: (topic, payload)
+    pub published: Vec<(String, String)>,
+    pub client_ids: Vec<String>,
+    sessions: BTreeMap<u64, BrokerSession>,
+    next: u64,
+}
+
+#[derive(Clone, Default)]
+pub struct Broker(pub Arc<Mutex<State>>);
+
+pub fn topic_matches(filter: &str, topic: &str) -> bool {
+    let (f, t): (Vec<&str>, Vec<&str>) = (filter.split('/').collect(), topic.split('/').collect());
+    for (i, part) in f.iter().enumerate() {
+        match *part {
+            "#" => return true,
+            "+" if i < t.len() => {}
+            p if t.get(i) == Some(&p) => {}
+            _ => return false,
+        }
+    }
+    f.len() == t.len()
+}
+
+fn enc_len(mut n: usize) -> Vec<u8> {
+    let mut out = vec![];
+    loop {
+        let mut b = (n % 128) as u8;
+        n /= 128;
+        if n > 0 {
+            b |= 0x80;
+        }
+        out.push(b);
+        if n == 0 {
+            return out;
+        }
+    }
+}
+
+fn publish_packet(topic: &str, payload: &[u8], retain: bool) -> Vec<u8> {
+    let mut body = (topic.len() as u16).to_be_bytes().to_vec();
+    body.extend(topic.as_bytes());
+    body.extend(payload);
+    let mut out = vec![0x30 | retain as u8];
+    out.extend(enc_len(body.len()));
+    out.extend(body);
+    out
+}
+
+impl Broker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_credentials(user: &str, pass: &str) -> Self {
+        let b = Self::default();
+        b.0.lock().unwrap().credentials = Some((user.into(), pass.into()));
+        b
+    }
+
+    /// Publish as a device/bridge would.
+    pub fn publish(&self, topic: &str, payload: &str, retain: bool) {
+        self.0.lock().unwrap().route(topic, payload.as_bytes(), retain);
+    }
+
+    pub fn published(&self) -> Vec<(String, String)> {
+        self.0.lock().unwrap().published.clone()
+    }
+    pub fn last_to(&self, topic: &str) -> Option<String> {
+        self.published().into_iter().rev().find(|(t, _)| t == topic).map(|(_, p)| p)
+    }
+    pub fn kick(&self) {
+        for s in self.0.lock().unwrap().sessions.values_mut() {
+            s.2 = true;
+        }
+    }
+    pub fn subscriptions(&self) -> Vec<String> {
+        self.0.lock().unwrap().sessions.values().filter(|s| !s.2).flat_map(|s| s.0.clone()).collect()
+    }
+
+    pub fn session(&self) -> impl FnMut() -> Box<dyn FakeTcpSession> + Send + 'static {
+        let me = self.clone();
+        move || {
+            let mut s = me.0.lock().unwrap();
+            s.next += 1;
+            let id = s.next;
+            s.sessions.insert(id, (vec![], VecDeque::new(), false));
+            Box::new(Session { broker: me.clone(), id, buf: vec![], connected: false })
+        }
+    }
+}
+
+impl State {
+    fn route(&mut self, topic: &str, payload: &[u8], retain: bool) {
+        if retain {
+            if payload.is_empty() {
+                self.retained.remove(topic);
+            } else {
+                self.retained.insert(topic.into(), payload.to_vec());
+            }
+        }
+        for (subs, out, closed) in self.sessions.values_mut() {
+            if !*closed && subs.iter().any(|f| topic_matches(f, topic)) {
+                out.push_back(publish_packet(topic, payload, false));
+            }
+        }
+    }
+}
+
+struct Session {
+    broker: Broker,
+    id: u64,
+    buf: Vec<u8>,
+    connected: bool,
+}
+
+fn read_str(b: &[u8], at: &mut usize) -> String {
+    let l = u16::from_be_bytes([b[*at], b[*at + 1]]) as usize;
+    let s = String::from_utf8_lossy(&b[*at + 2..*at + 2 + l]).to_string();
+    *at += 2 + l;
+    s
+}
+
+impl FakeTcpSession for Session {
+    fn on_data(&mut self, data: &[u8]) -> Option<Vec<u8>> {
+        self.buf.extend_from_slice(data);
+        let mut out = vec![];
+        loop {
+            if self.buf.len() < 2 {
+                break;
+            }
+            let (mut len, mut mult, mut i) = (0usize, 1usize, 1usize);
+            loop {
+                let b = *self.buf.get(i)?;
+                len += (b & 0x7f) as usize * mult;
+                mult *= 128;
+                i += 1;
+                if b & 0x80 == 0 {
+                    break;
+                }
+            }
+            if self.buf.len() < i + len {
+                break;
+            }
+            let header = self.buf[0];
+            let body: Vec<u8> = self.buf[i..i + len].to_vec();
+            self.buf.drain(..i + len);
+            let mut st = self.broker.0.lock().unwrap();
+            match header >> 4 {
+                1 => {
+                    let mut at = 0;
+                    let _proto = read_str(&body, &mut at);
+                    let flags = body[at + 1];
+                    at += 4;
+                    let client = read_str(&body, &mut at);
+                    let user = (flags & 0x80 != 0).then(|| read_str(&body, &mut at));
+                    let pass = (flags & 0x40 != 0).then(|| read_str(&body, &mut at));
+                    let ok = match &st.credentials {
+                        Some((u, p)) => user.as_deref() == Some(u) && pass.as_deref() == Some(p),
+                        None => true,
+                    };
+                    out.extend([0x20, 2, 0, if ok { 0 } else { 4 }]);
+                    if !ok {
+                        return Some(out);
+                    }
+                    st.client_ids.push(client);
+                    self.connected = true;
+                }
+                _ if !self.connected => return None,
+                3 => {
+                    let mut at = 0;
+                    let topic = read_str(&body, &mut at);
+                    if (header >> 1) & 3 > 0 {
+                        at += 2;
+                    }
+                    let payload = body[at..].to_vec();
+                    st.published.push((topic.clone(), String::from_utf8_lossy(&payload).to_string()));
+                    st.route(&topic, &payload, header & 1 == 1);
+                }
+                8 => {
+                    let id = [body[0], body[1]];
+                    let mut at = 2;
+                    let mut filters = vec![];
+                    while at < body.len() {
+                        filters.push(read_str(&body, &mut at));
+                        at += 1;
+                    }
+                    let retained: Vec<Vec<u8>> = st
+                        .retained
+                        .iter()
+                        .filter(|(t, _)| filters.iter().any(|f| topic_matches(f, t)))
+                        .map(|(t, p)| publish_packet(t, p, true))
+                        .collect();
+                    let me = st.sessions.get_mut(&self.id).unwrap();
+                    me.0.extend(filters.iter().cloned());
+                    let mut ack = vec![0x90, (2 + filters.len()) as u8, id[0], id[1]];
+                    ack.extend(std::iter::repeat_n(0u8, filters.len()));
+                    out.extend(ack);
+                    for r in retained {
+                        out.extend(r);
+                    }
+                }
+                12 => out.extend([0xD0, 0]),
+                14 => return None,
+                _ => {}
+            }
+        }
+        Some(out)
+    }
+
+    fn poll(&mut self) -> Vec<u8> {
+        let mut st = self.broker.0.lock().unwrap();
+        st.sessions.get_mut(&self.id).map(|s| s.1.drain(..).flatten().collect()).unwrap_or_default()
+    }
+
+    fn is_closed(&self) -> bool {
+        self.broker.0.lock().unwrap().sessions.get(&self.id).is_none_or(|s| s.2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::topic_matches;
+    #[test]
+    fn wildcards() {
+        assert!(topic_matches("homeassistant/+/+/config", "homeassistant/light/x/config"));
+        assert!(!topic_matches("homeassistant/+/+/config", "homeassistant/light/n/x/config"));
+        assert!(topic_matches("a/#", "a/b/c"));
+        assert!(topic_matches("a/b", "a/b"));
+        assert!(!topic_matches("a/b", "a/b/c"));
+    }
+}

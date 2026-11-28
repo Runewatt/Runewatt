@@ -1,0 +1,49 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.lutron",
+  "name": "Lutron Caséta",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Lutron Caséta Smart Bridge (and Smart Bridge Pro) over its local LEAP API: dimmers, switches, fans, shades, occupancy sensors and Pico remotes, with instant updates. Pairs with the button on the bridge.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "lutron"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "cover",
+    "fan",
+    "light",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.host}:8083",
+      "reason": "One-time pairing with your Smart Bridge after you press its button."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:8081",
+      "reason": "The encrypted control connection to your Smart Bridge (LEAP)."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Smart Bridge IP address"
+      }
+    }
+  }
+}

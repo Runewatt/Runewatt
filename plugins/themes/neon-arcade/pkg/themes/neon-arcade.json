@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "id": "neon-arcade",
+  "name": "Neon Arcade",
+  "scheme": "dark",
+  "description": "Synthwave sunset, hot pink edges, cyan glow. Loud on purpose.",
+  "palette": {
+    "bg": "#140a2b",
+    "surface": "#1f1242",
+    "surface-2": "#2a1856",
+    "surface-3": "#3a2270",
+    "ink": "#fbf4ff",
+    "ink-muted": "#c9b6e8",
+    "line": "#3d2672",
+    "accent": "#ff4fd8",
+    "accent-ink": "#1a0420",
+    "on": "#22e4ff",
+    "warn": "#ffb347",
+    "danger": "#ff5470",
+    "glow": "#ffd36e",
+    "focus": "#22e4ff",
+    "shadow": "#000000"
+  },
+  "radius": {
+    "s": 10,
+    "m": 20,
+    "l": 28
+  },
+  "type": {
+    "display": "bricolage",
+    "body": "hyperlegible",
+    "scale": 1.05,
+    "display_weight": 800,
+    "body_weight": 400,
+    "tracking": 0.02,
+    "title_case": "upper"
+  },
+  "spacing": {
+    "density": "comfortable",
+    "gap": 14,
+    "padding": 18
+  },
+  "effects": {
+    "glow": 1.6,
+    "outline": false,
+    "elevation": 2
+  },
+  "cards": {
+    "default": {
+      "radius": 20,
+      "border": "#ff4fd855",
+      "border_width": 1,
+      "blur": 10,
+      "surface": "#1d1140",
+      "shadow": [
+        {
+          "x": 0,
+          "y": 10,
+          "blur": 30,
+          "spread": -6,
+          "color": "#ff4fd833"
+        }
+      ]
+    },
+    "gauge": {
+      "surface": "#170c33"
+    },
+    "value-text": {
+      "surface": "#ff4fd8",
+      "ink": "#1a0420",
+      "ink_muted": "#4a0d40",
+      "border": "#ffffff40",
+      "shadow": [
+        {
+          "x": 0,
+          "y": 12,
+          "blur": 36,
+          "spread": -8,
+          "color": "#ff4fd866"
+        }
+      ]
+    },
+    "button-row": {
+      "surface": "#22e4ff",
+      "ink": "#031a1f",
+      "ink_muted": "#0a3d47",
+      "border": "#ffffff50"
+    }
+  },
+  "states": {
+    "light": "#ffd36e",
+    "heat": "#ff7a45",
+    "cool": "#22e4ff",
+    "open": "#ffb347",
+    "locked": "#6dffb5",
+    "alarm": "#ff5470",
+    "motion": "#b98cff"
+  },
+  "background": {
+    "kind": "image",
+    "asset": "assets/skyline.jpg",
+    "fit": "cover",
+    "dim": 0.55
+  },
+  "icons": "duotone",
+  "motion": "lively"
+}

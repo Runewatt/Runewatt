@@ -1,0 +1,56 @@
+test memory_cap_is_per_memory_not_per_plugin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/poc.rs (/home/claude/runewatt/target/debug/deps/poc-811f779666a086ef)
+--
+test f1_reentrancy_guard_bypassed_via_data_entity_id ... FAILED
+test f2_one_plugin_breaks_area_and_all_calls_for_everyone ... FAILED
+test f2b_stall_without_crash_and_queueing ... FAILED
+test f3_codes_harvested_via_undeclared_entity_domains ... FAILED
+test f4_core_events_spoofable_via_domain_prefix ... FAILED
+test f5_ui_provenance_shows_self_asserted_publisher ... FAILED
+test f6_storage_writes_block_the_executor ... FAILED
+test f7_host_memory_exhaustion_via_recorder ... FAILED
+
+failures:
+--
+thread 'f1_reentrancy_guard_bypassed_via_data_entity_id' (20467) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+thread 'f2_one_plugin_breaks_area_and_all_calls_for_everyone' (20470) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+thread 'f2b_stall_without_crash_and_queueing' (20473) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+thread 'f3_codes_harvested_via_undeclared_entity_domains' (20476) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+thread 'f4_core_events_spoofable_via_domain_prefix' (20479) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+thread 'f5_ui_provenance_shows_self_asserted_publisher' (20482) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+thread 'f6_storage_writes_block_the_executor' (20485) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+thread 'f7_host_memory_exhaustion_via_recorder' (20488) panicked at tests/common.rs:34:98:
+called `Result::unwrap()` on an `Err` value: invalid manifest: domain "call" is reserved
+
+--
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+error: test failed, to rerun pass `--test poc`
+test private_ip_check_bypassed_by_env_proxy has been running for over 60 seconds
+error: test failed, to rerun pass `--test proxy`
+
+proxy PoC: hung awaiting a proxy connection that never arrived (request no longer routed via env proxy); killed after 600s

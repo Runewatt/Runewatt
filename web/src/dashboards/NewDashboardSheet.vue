@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import Sheet from '@/components/Sheet.vue'
+import Icon from '@/components/Icon.vue'
+import type { TemplateEntry } from './types'
+import { useDashboards } from './store'
+
+const props = defineProps<{ open: boolean }>()
+const emit = defineEmits<{ close: []; created: [id: string] }>()
+const store = useDashboards()
+const title = ref('')
+const busy = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
+watch(
+  () => props.open,
+  (o) => {
+    if (o) {
+      title.value = ''
+      void store.refreshThemes()
+    }
+  },
+)
+
+async function blank() {
+  if (!title.value.trim()) return
+  busy.value = true
+  const d = await store.create(title.value.trim())
+  busy.value = false
+  if (d) emit('created', d.id)
+}
+async function fromTemplate(t: TemplateEntry) {
+  busy.value = true
+  const d = await store.adopt(t, title.value.trim() || undefined)
+  busy.value = false
+  if (d) emit('created', d.id)
+}
+async function onFile(ev: Event) {
+  const f = (ev.target as HTMLInputElement).files?.[0]
+  if (!f) return
+  if (f.size > 512 * 1024) return
+  const d = await store.importDoc(await f.text())
+  if (d) emit('created', d.id)
+}
+</script>
+
+<template>
+  <Sheet :open="open" labelledby="nd-title" width="560px" @close="emit('close')">
+    <div class="sheet">
+      <header>
+        <h2 id="nd-title">New dashboard</h2>
+        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+      </header>
+      <form class="blank" @submit.prevent="blank">
+        <label class="field">
+          <span>Name</span>
+          <input v-model="title" class="input" maxlength="60" placeholder="e.g. Upstairs, Wall tablet, Garden" data-autofocus />
+        </label>
+        <button class="btn btn-primary" type="submit" :disabled="!title.trim() || busy">Create an empty dashboard</button>
+      </form>
+      <h3>Start from a template</h3>
+      <p v-if="!store.templates.length" class="muted">
+        Templates come with theme packs.
+        <RouterLink to="/plugins?browse=theme" @click="emit('close')">Browse theme packs</RouterLink>
+      </p>
+      <ul class="tpls">
+        <li v-for="t in store.templates" :key="`${t.pack_id}/${t.template_id}`">
+          <button class="tpl" type="button" :disabled="busy" @click="fromTemplate(t)">
+            <span class="tn">{{ t.title }}</span>
+            <span class="tp">from {{ t.pack_name }} · {{ t.dashboard.sections.reduce((n, s) => n + s.cards.length, 0) }} cards</span>
+            <span v-if="t.actions.length" class="ta">
+              Buttons call
+              <span v-for="a in t.actions" :key="a.service" class="svc" :class="{ sensitive: a.sensitive }">{{ a.service }}<template v-if="a.sensitive"> (asks first)</template></span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      <h3>Import</h3>
+      <p class="muted">A dashboard exported from Runewatt (.json). It’s checked before anything is saved.</p>
+      <input ref="fileInput" class="visually-hidden" type="file" accept="application/json,.json" @change="onFile" />
+      <button class="btn btn-small" type="button" @click="fileInput?.click()"><Icon name="upload" :size="16" /> Choose a file</button>
+    </div>
+  </Sheet>
+</template>
+
+<style scoped>
+.sheet {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+h2 {
+  font-size: var(--t-xl);
+}
+h3 {
+  font-size: var(--t-m);
+  margin-top: 8px;
+}
+.blank {
+  display: grid;
+  gap: 10px;
+}
+.muted {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.muted a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.tpls {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.tpl {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  border: 1.5px solid transparent;
+}
+.tpl:hover {
+  border-color: var(--accent);
+}
+.tn {
+  font-weight: 700;
+}
+.tp,
+.ta {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.ta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.svc {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  color: var(--ink);
+  font-family: ui-monospace, monospace;
+}
+.svc.sensitive {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+</style>

@@ -1,0 +1,45 @@
+/* Shared look for declarative dashboard cards. Every visual value comes from variables the
+   dashboard theme compiler sets (or the app theme when the dashboard has none). */
+.dcard {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 136px;
+  padding: var(--card-pad, 14px);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--ink);
+  border: var(--outline);
+  box-shadow: var(--elev-1);
+  backdrop-filter: blur(var(--card-blur, 0px));
+  overflow: hidden;
+}
+.dcard-title {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight, 650);
+  letter-spacing: var(--tracking, 0);
+  text-transform: var(--title-transform, none);
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+.dcard-name {
+  font-weight: 700;
+  font-size: var(--t-m);
+  line-height: 1.2;
+}
+.dcard-state {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.dcard-missing {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  gap: 6px;
+}

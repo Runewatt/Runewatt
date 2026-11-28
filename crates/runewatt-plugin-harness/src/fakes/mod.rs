@@ -1,0 +1,17 @@
+//! Device simulators used by the tests. Each is Clone over shared state so a
+//! test can keep a handle and assert on what the plugin did to the device.
+pub mod caseta;
+pub mod ecobee;
+pub mod esphome;
+pub mod homekit;
+pub mod hue;
+pub mod iaqualink;
+pub mod jvc;
+pub mod matter;
+pub mod mqtt;
+pub mod powerview;
+pub mod samsung;
+pub mod smartthings;
+pub mod sonos;
+pub mod wsserver;
+pub mod zwave;

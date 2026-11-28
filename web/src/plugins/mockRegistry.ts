@@ -1,0 +1,107 @@
+import type { InstalledPlugin, RegistryPlugin } from './types'
+import { demoPackRegistry } from '@/dashboards/mock'
+
+// Demo-mode catalog. Trust tiers are shown the way the real server reports them: "Verified
+// build" only for keyless build provenance, "Signed by <key>" for trusted ed25519 keys, and
+// manifest authorship only ever as a claim (v0.1 review L4 / F4).
+
+const sha = (seed: string) => {
+  let h = 0x811c9dc5
+  let out = ''
+  for (let round = 0; round < 8; round++) {
+    for (const ch of seed + round) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0
+    out += h.toString(16).padStart(8, '0')
+  }
+  return `sha256:${out}`
+}
+
+export const MOCK_REGISTRY: RegistryPlugin[] = [
+  {
+    ref: 'ghcr.io/lumen-labs/runewatt-hue:1.4.0', id: 'hue', name: 'Philips Hue', version: '1.4.0', publisher: 'lumen-labs',
+    summary: 'Lights, rooms and scenes from a Hue Bridge on your network. Push updates over the bridge event stream, no polling.',
+    category: 'lights', size_bytes: 1_840_000, installs: 41_200, updated: '2026-11-12',
+    capabilities: [
+      { id: 'entities:write', justification: 'Each Hue light, room and scene becomes an entity.' },
+      { id: 'net:mdns', scope: ['_hue._tcp'], justification: 'Finds your Hue Bridge automatically.' },
+      { id: 'net:lan', scope: ['Hue Bridge (port 443)'], justification: 'Talks to the bridge’s local API.' },
+      { id: 'storage:kv', justification: 'Remembers the bridge pairing key.' },
+    ],
+    provenance: { tier: 'verified', verified: true, signed: false, source_repo: 'github.com/lumen-labs/runewatt-hue', workflow: '.github/workflows/release.yml', commit: '9f3c2ab', transparency_log_index: 148_220_913, digest: sha('hue') },
+    consent: { domains: ['hue'], entity_domains: [{ domain: 'light', sensitive: false }, { domain: 'scene', sensitive: false }, { domain: 'sensor', sensitive: false }], network_allow: [], allow_insecure_http: false, memory_mb: 32, storage_kb: 64 },
+  },
+  {
+    ref: 'ghcr.io/runewatt-community/open-meteo:0.9.2', id: 'open_meteo', name: 'Open-Meteo weather', version: '0.9.2', publisher: 'Runewatt community',
+    summary: 'Free hourly forecasts and current conditions for your home’s location. No account needed.',
+    category: 'weather', size_bytes: 610_000, installs: 18_900, updated: '2026-10-30',
+    capabilities: [
+      { id: 'entities:write', justification: 'Creates a weather entity and a few sensors.' },
+      { id: 'network:http', scope: ['api.open-meteo.com'], justification: 'Downloads the forecast.' },
+      { id: 'timers', justification: 'Refreshes the forecast every 15 minutes.' },
+    ],
+    provenance: { tier: 'signed', verified: false, signed: true, signer: 'Runewatt community', claimed_author: 'runewatt-community', claimed_repo: 'github.com/runewatt-community/open-meteo', digest: sha('meteo') },
+    consent: { domains: ['open_meteo'], entity_domains: [{ domain: 'weather', sensitive: false }, { domain: 'sensor', sensitive: false }], network_allow: ['api.open-meteo.com'], allow_insecure_http: false, memory_mb: 16, storage_kb: 64 },
+  },
+  {
+    ref: 'ghcr.io/voltwise/runewatt-energy:2.1.0', id: 'energy_tariffs', name: 'Energy tariffs', version: '2.1.0', publisher: 'Catalog listing',
+    summary: 'Time-of-use electricity prices and a cost sensor for your whole-home power meter.',
+    category: 'energy', size_bytes: 920_000, installs: 6_310, updated: '2026-11-03',
+    capabilities: [
+      { id: 'entities:write', justification: 'Adds price and cost sensors.' },
+      { id: 'entities:read', scope: ['sensor.home_power'], justification: 'Reads your power meter to calculate cost.' },
+      { id: 'network:http', scope: ['api.voltwise.io'], justification: 'Fetches tomorrow’s prices.' },
+      { id: 'secrets:read', scope: ['voltwise_api_key'], justification: 'Signs in to your utility account.', optional: true },
+    ],
+    provenance: { tier: 'community', verified: false, signed: false, claimed_author: 'Voltwise Energy Ltd', claimed_repo: 'github.com/voltwise/runewatt-energy', digest: sha('energy') },
+  },
+  {
+    ref: 'ghcr.io/nightjar/away-mode:0.3.1', id: 'away_mode', name: 'Away mode', version: '0.3.1', publisher: 'nightjar',
+    summary: 'Makes the house look lived-in while you travel by replaying last week’s lighting pattern.',
+    category: 'security', size_bytes: 380_000, installs: 2_150, updated: '2026-09-18',
+    capabilities: [
+      { id: 'entities:read', scope: ['light.*'], justification: 'Learns when your lights are normally on.' },
+      { id: 'services:call', scope: ['light.turn_on', 'light.turn_off'], justification: 'Switches lights while you are away.' },
+      { id: 'events:subscribe', scope: ['state_changed'], justification: 'Records the lighting pattern.' },
+      { id: 'timers', justification: 'Schedules the replay.' },
+    ],
+    provenance: { tier: 'signed', verified: false, signed: true, signer: 'nightjar', claimed_author: 'nightjar', claimed_repo: 'github.com/nightjar/away-mode', digest: sha('away') },
+    consent: { domains: ['away_mode'], entity_domains: [{ domain: 'switch', sensitive: false }], network_allow: [], allow_insecure_http: false, memory_mb: 16, storage_kb: 256 },
+  },
+  {
+    ref: 'ghcr.io/zz-tinker/everything-bridge:0.0.7', id: 'everything_bridge', name: 'Everything bridge', version: '0.0.7', publisher: 'Unverified publisher',
+    summary: 'Mirrors every entity to an MQTT broker of your choice.',
+    category: 'utility', size_bytes: 2_400_000, installs: 310, updated: '2026-08-02',
+    capabilities: [
+      { id: 'entities:read', justification: 'Mirrors everything.' },
+      { id: 'services:call', justification: 'Lets MQTT commands control the house.' },
+      { id: 'net:lan', justification: 'Connects to your broker.' },
+    ],
+    provenance: { tier: 'sideloaded', verified: false, signed: false, claimed_author: 'zz-tinker', digest: sha('everything') },
+  },
+  {
+    ref: 'ghcr.io/runewatt-community/zigbee-serial:1.0.0', id: 'zigbee', name: 'Zigbee coordinator', version: '1.0.0', publisher: 'runewatt-community',
+    summary: 'Pair Zigbee sensors, bulbs and switches through a USB coordinator stick.',
+    category: 'utility', size_bytes: 3_100_000, installs: 22_800, updated: '2026-11-20',
+    capabilities: [
+      { id: 'entities:write', justification: 'Each paired device becomes entities.' },
+      { id: 'serial', scope: ['/dev/ttyUSB0'], justification: 'Talks to the coordinator stick.' },
+      { id: 'services:register', justification: 'Adds “permit join” and “remove device” actions.' },
+      { id: 'storage:kv', justification: 'Stores the network key and device table.' },
+    ],
+    provenance: { tier: 'verified', verified: true, signed: false, source_repo: 'github.com/runewatt-community/zigbee-serial', workflow: '.github/workflows/release.yml', commit: 'a1b2c3d', transparency_log_index: 149_001_550, digest: sha('zigbee') },
+    consent: { domains: ['zigbee'], entity_domains: [{ domain: 'light', sensitive: false }, { domain: 'sensor', sensitive: false }, { domain: 'binary_sensor', sensitive: false }, { domain: 'switch', sensitive: false }, { domain: 'lock', sensitive: true }, { domain: 'cover', sensitive: true }], network_allow: [], allow_insecure_http: false, memory_mb: 64, storage_kb: 1024 },
+  },
+  // Theme packs (appearance only): the real example packs from plugins/themes.
+  ...demoPackRegistry(),
+]
+
+const MB = 1024 * 1024
+
+export function initialInstalled(): InstalledPlugin[] {
+  const find = (id: string) => MOCK_REGISTRY.find((p) => p.id === id)!
+  return [
+    { ...find('hue'), plugin_id: 'hue', status: 'running', grants: find('hue').capabilities.map((c) => c.id), entities: 9, resources: { cpu_pct: 0.4, mem_bytes: 6.2 * MB, mem_limit_bytes: 32 * MB, restarts: 0 } },
+    { ...find('open_meteo'), plugin_id: 'open_meteo', status: 'running', grants: find('open_meteo').capabilities.map((c) => c.id), entities: 4, resources: { cpu_pct: 0.1, mem_bytes: 2.8 * MB, mem_limit_bytes: 16 * MB, restarts: 0 } },
+    { ...find('dev.runewatt.examples.theme_linen'), plugin_id: 'dev.runewatt.examples.theme_linen', status: 'active', grants: [], entities: 0, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 0, restarts: 0 } },
+    { ...find('zigbee'), plugin_id: 'zigbee', status: 'crashed', grants: find('zigbee').capabilities.map((c) => c.id), entities: 14, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 64 * MB, restarts: 3 }, last_error: 'serial: /dev/ttyUSB0 not found. Plug in the coordinator stick, then restart the plugin.' },
+  ]
+}

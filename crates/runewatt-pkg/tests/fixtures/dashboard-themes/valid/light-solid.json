@@ -1,0 +1,25 @@
+{
+ "format": 1,
+ "id": "paper",
+ "name": "Paper",
+ "scheme": "light",
+ "palette": {
+  "bg": "#f4f1ea",
+  "surface": "#ffffff",
+  "surface-2": "#f0ece3",
+  "surface-3": "#e2dccf",
+  "ink": "#1d1b16",
+  "ink-muted": "#5c574c",
+  "line": "#d8d1c2",
+  "accent": "#2747d6",
+  "accent-ink": "#ffffff",
+  "on": "#2747d6",
+  "warn": "#9a5a00",
+  "danger": "#b3263e",
+  "glow": "#ffae3d"
+ },
+ "background": {
+  "kind": "solid",
+  "color": "#f4f1ea"
+ }
+}

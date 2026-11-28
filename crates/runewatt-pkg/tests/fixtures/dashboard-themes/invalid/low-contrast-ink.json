@@ -1,0 +1,101 @@
+{
+ "format": 1,
+ "id": "harbor-full",
+ "name": "Harbor",
+ "scheme": "dark",
+ "description": "Navy water, brass fittings.",
+ "palette": {
+  "bg": "#0f1b2d",
+  "surface": "#172840",
+  "surface-2": "#1f3452",
+  "surface-3": "#294266",
+  "ink": "#1a2a40",
+  "ink-muted": "#a9b8cf",
+  "line": "#2c4466",
+  "accent": "#e5b45a",
+  "accent-ink": "#1a1206",
+  "on": "#e5b45a",
+  "warn": "#f2b45a",
+  "danger": "#ff7a8a",
+  "glow": "#ffd48a"
+ },
+ "radius": {
+  "s": 6,
+  "m": 14,
+  "l": 24
+ },
+ "type": {
+  "display": "serif",
+  "body": "hyperlegible",
+  "scale": 1.1,
+  "display_weight": 700,
+  "body_weight": 400,
+  "tracking": -0.01,
+  "title_case": "upper"
+ },
+ "spacing": {
+  "density": "spacious",
+  "gap": 20,
+  "padding": 20
+ },
+ "effects": {
+  "glow": 1.2,
+  "outline": false,
+  "elevation": 2
+ },
+ "cards": {
+  "default": {
+   "radius": 18,
+   "border": "#ffffff1a",
+   "border_width": 1,
+   "shadow": [
+    {
+     "x": 0,
+     "y": 8,
+     "blur": 24,
+     "spread": -4,
+     "color": "#00000066"
+    }
+   ]
+  },
+  "gauge": {
+   "surface": "#10233b",
+   "ink": "#ffffff",
+   "ink_muted": "#b7c6dc"
+  },
+  "value-text": {
+   "surface": "#e5b45a",
+   "ink": "#1a1206",
+   "ink_muted": "#3d2a08"
+  }
+ },
+ "states": {
+  "light": "#ffcf70",
+  "heat": "#ff8a4c",
+  "cool": "#5cc8ff",
+  "open": "#f2b45a",
+  "locked": "#4fd1a5",
+  "alarm": "#ff5d73",
+  "motion": "#a78bfa"
+ },
+ "background": {
+  "kind": "gradient",
+  "angle": 160,
+  "stops": [
+   {
+    "color": "#0f1b2d",
+    "at": 0
+   },
+   {
+    "color": "#14243c",
+    "at": 60
+   },
+   {
+    "color": "#1a1530",
+    "at": 100
+   }
+  ]
+ },
+ "icons": "duotone",
+ "motion": "lively"
+}

@@ -1,0 +1,18 @@
+# Sonos
+
+Sonos speakers over their local UPnP API: play/pause/stop/skip, volume and mute, now-playing title/artist/album/art. Finds players by SSDP.
+
+- Package id: `dev.runewatt.examples.sonos`
+- Domain: `sonos_upnp` (was `sonos` in the prototype; `sonos` is a reserved domain)
+- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
+
+## Notes
+
+- **status**: functional prototype (per-player control; grouping/queue/favorites next)
+- **protocol**: UPnP SOAP to http://<ip>:1400 (AVTransport, RenderingControl), device_description.xml for room names, SSDP ZonePlayer discovery
+- **contract**: needs runewatt:lan (plain HTTP on the LAN, SSDP). Real Sonos integrations also use UPnP GENA event subscriptions (inbound HTTP NOTIFY callbacks), which no contract offers yet; this prototype polls.
+- **reference**: github.com/SoCo/SoCo
+
+## Testing
+
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test sonos`

@@ -1,0 +1,577 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import Sheet from '@/components/Sheet.vue'
+import { ICONS, type IconName } from '@/components/icons'
+import { useHass } from '@/stores/hass'
+import DashboardCanvas from '@/dashboards/DashboardCanvas.vue'
+import HomeHero from '@/dashboards/HomeHero.vue'
+import CardSheet from '@/dashboards/CardSheet.vue'
+import ThemePickerSheet from '@/dashboards/ThemePickerSheet.vue'
+import NewDashboardSheet from '@/dashboards/NewDashboardSheet.vue'
+import ShareSheet from '@/share/ShareSheet.vue'
+import { relative } from '@/utils/time'
+import { sharePath } from '@/share/link'
+import { useDashboards } from '@/dashboards/store'
+import { useUi } from '@/stores/ui'
+import { usePhone } from '@/composables/usePhone'
+import type { Card } from '@/dashboards/types'
+
+const route = useRoute()
+const router = useRouter()
+const hass = useHass()
+const store = useDashboards()
+const ui = useUi()
+const phone = usePhone()
+
+// A share link shows only the dashboards it was made for: the first at /share, others by id.
+const shared = computed(() => (hass.mode === 'share' ? hass.share : null))
+const routeId = computed(() => (typeof route.params.id === 'string' && route.params.id ? route.params.id : null))
+const id = computed(() => {
+  const s = shared.value
+  if (!s) return routeId.value ?? 'home'
+  return s.dashboards.find((d) => d.id === routeId.value)?.id ?? s.dashboards[0]?.id ?? ''
+})
+/** "Controls work" on the dashboard being shown. */
+const sharedControl = computed(() => !!shared.value?.dashboards.find((d) => d.id === id.value)?.control)
+// The tabs: every dashboard, or a link's own in its order (none for a link to just one).
+const tabs = computed(() => {
+  const s = shared.value
+  if (!s) return store.list.map((d) => ({ ...d, to: d.dashboard_id === 'home' ? '/' : `/d/${d.dashboard_id}` }))
+  if (s.dashboards.length < 2) return []
+  const byId = new Map(store.list.map((d) => [d.dashboard_id, d]))
+  return s.dashboards.flatMap((x) => {
+    const d = byId.get(x.id)
+    return d ? [{ ...d, to: sharePath(s, x.id) }] : []
+  })
+})
+const dash = computed(() => store.current)
+const theme = computed(() => store.themeFor(dash.value))
+const isHome = computed(() => dash.value?.id === 'home')
+const canEdit = computed(() => store.supported === true && !shared.value)
+const missing = ref(false)
+const iconOf = (n?: string): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
+
+async function load() {
+  missing.value = false
+  try {
+    await store.open(id.value)
+  } catch {
+    if (shared.value) missing.value = true
+    else if (id.value !== 'home') void router.replace('/')
+  }
+}
+onMounted(() => {
+  if (hass.ready) void load()
+  window.addEventListener('keydown', onKey)
+  window.addEventListener('beforeunload', onBeforeUnload)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
+watch(() => hass.ready, (r) => r && void load())
+// A link opened at a dashboard it doesn't cover: show the address of the one it opens.
+watch(
+  [shared, routeId],
+  ([s, r]) => {
+    if (s && r && !s.dashboards.some((d) => d.id === r)) void router.replace('/share')
+  },
+  { immediate: true },
+)
+watch(id, () => void load())
+// A shared dashboard was edited: the link reconnected, show the new version (and names).
+watch(
+  () => hass.shareEpoch,
+  () => {
+    if (!hass.ready) return
+    void store.refreshList()
+    void load()
+  },
+)
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (store.editing && store.dirty) e.preventDefault()
+}
+function onKey(e: KeyboardEvent) {
+  if (!store.editing) return
+  const mod = e.metaKey || e.ctrlKey
+  const inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '')
+  if (mod && e.key.toLowerCase() === 'z' && !inField) {
+    e.preventDefault()
+    if (e.shiftKey) store.redo()
+    else store.undo()
+  } else if (mod && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    void store.saveDraft()
+  }
+}
+
+// ---- sheets ----
+const cardSheet = ref<{ section: string; card: Card | null } | null>(null)
+function setColumns(n: number) {
+  store.mutate((d) => {
+    if (n > 1) d.columns = n
+    else delete d.columns
+  })
+}
+const themeSheet = ref(false)
+const newSheet = ref(false)
+const shareSheet = ref(false)
+// The phone menu's "New dashboard" asks for the sheet through the ui store.
+watch(
+  [() => ui.newDashboard, canEdit],
+  ([want, can]) => {
+    if (!want || !can) return
+    ui.newDashboard = false
+    newSheet.value = true
+  },
+  { immediate: true },
+)
+const confirmDelete = ref(false)
+const menuOpen = ref(false)
+// Close the actions menu on a tap or click anywhere outside it.
+const menuWrap = ref<HTMLElement | null>(null)
+function onPointerAway(e: PointerEvent) {
+  if (menuWrap.value && !menuWrap.value.contains(e.target as Node)) menuOpen.value = false
+}
+watch(menuOpen, (open) => {
+  if (open) document.addEventListener('pointerdown', onPointerAway, true)
+  else document.removeEventListener('pointerdown', onPointerAway, true)
+})
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerAway, true))
+const takenIds = computed(() => dash.value?.sections.flatMap((s) => s.cards.map((c) => c.id)) ?? [])
+
+function saveCard(c: Card) {
+  if (!cardSheet.value) return
+  store.upsertCard(cardSheet.value.section, c)
+  cardSheet.value = null
+}
+function pickTheme(ref: string | null) {
+  themeSheet.value = false
+  if (store.editing) store.setTheme(ref)
+  else {
+    store.beginEdit()
+    store.setTheme(ref)
+    void store.saveDraft()
+  }
+}
+function openTheme() {
+  void store.refreshThemes()
+  themeSheet.value = true
+}
+async function duplicate() {
+  menuOpen.value = false
+  const d = await store.duplicate(id.value)
+  if (d) void router.push(`/d/${d.id}`)
+}
+async function exportIt() {
+  menuOpen.value = false
+  const doc = await store.exportDoc(id.value)
+  if (!doc) return
+  const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${doc.dashboard.id}.runewatt-dashboard.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+async function removeIt() {
+  confirmDelete.value = false
+  const ok = await store.remove(id.value)
+  if (ok) {
+    if (id.value === 'home') await load()
+    else void router.push('/')
+  }
+}
+function created(newId: string) {
+  newSheet.value = false
+  void router.push(`/d/${newId}`)
+}
+function rename(ev: Event) {
+  const v = (ev.target as HTMLInputElement).value.trim().slice(0, 60)
+  if (v) store.mutate((d) => (d.title = v))
+}
+</script>
+
+<template>
+  <div class="view">
+    <DashboardCanvas v-if="dash" :dashboard="dash" :theme="theme" :editing="store.editing" :resolve-asset="store.resolveAsset" @edit-card="(section, card) => (cardSheet = { section, card })">
+      <template #before>
+        <nav class="bar" aria-label="Dashboards">
+          <div v-if="tabs.length" class="tabs" role="tablist">
+            <RouterLink
+              v-for="d in tabs"
+              :key="d.dashboard_id"
+              :to="d.to"
+              class="tab"
+              role="tab"
+              :aria-selected="d.dashboard_id === id"
+              :class="{ on: d.dashboard_id === id }"
+            >
+              <Icon :name="iconOf(d.icon)" :size="16" />
+              {{ d.title }}
+            </RouterLink>
+            <button v-if="canEdit && !store.editing" class="tab add" type="button" aria-label="New dashboard" @click="newSheet = true"><Icon name="plus" :size="16" /></button>
+          </div>
+          <Teleport to="#appbar-actions" defer :disabled="!phone || !!shared">
+            <div v-if="canEdit && !store.editing" class="acts">
+              <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> Theme</button>
+              <button v-if="phone" class="icon-btn" type="button" aria-label="Edit dashboard" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
+              <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> Edit</button>
+              <div ref="menuWrap" class="menu-wrap">
+                <button class="icon-btn" type="button" aria-label="More dashboard actions" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
+                <template v-if="menuOpen">
+                  <div class="menu" role="menu" @keydown.esc="menuOpen = false">
+                    <button v-if="phone" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> Theme</button>
+                    <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> Share…</button>
+                    <button role="menuitem" type="button" @click="duplicate"><Icon name="copy" :size="16" /> Duplicate</button>
+                    <button role="menuitem" type="button" :disabled="dash.generated" @click="exportIt"><Icon name="download" :size="16" /> Export</button>
+                    <button v-if="!dash.generated" role="menuitem" type="button" class="danger" @click="(menuOpen = false), (confirmDelete = true)">
+                      <Icon :name="isHome ? 'restart' : 'trash'" :size="16" /> {{ isHome ? 'Reset to automatic' : 'Delete' }}
+                    </button>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </Teleport>
+        </nav>
+        <p v-if="shared" class="shared-pill">
+          <Icon :name="sharedControl ? 'power' : 'eye'" :size="14" />
+          {{ sharedControl ? 'Shared · controls work' : 'Shared · view only' }}
+          <template v-if="shared.expires_at"> · ends {{ relative(shared.expires_at, '') }}</template>
+        </p>
+        <HomeHero v-if="isHome && !store.editing && !shared" />
+        <div v-else class="title-row">
+          <input v-if="store.editing" class="title-input" :value="dash.title" aria-label="Dashboard name" maxlength="60" @change="rename" />
+          <h1 v-else class="dtitle">{{ dash.title }}</h1>
+        </div>
+        <p v-if="store.editing && dash.id === 'home' && store.stored?.generated" class="note">
+          This dashboard was laid out automatically from your rooms. Saving keeps your changes; “Reset to automatic” brings it back.
+        </p>
+      </template>
+
+      <div v-if="!dash.sections.some((s) => s.cards.length) && !store.editing" class="empty">
+        <Icon :name="isHome ? 'package' : 'dashboard'" :size="32" />
+        <template v-if="shared">
+          <h2>Nothing to show yet</h2>
+          <p>This dashboard is empty, or its cards aren’t shared with this link.</p>
+        </template>
+        <template v-else-if="isHome">
+          <h2>No devices yet</h2>
+          <p>Install a plugin to bring your lights, sensors and switches into Runewatt.</p>
+          <RouterLink to="/plugins" class="btn btn-primary">Browse plugins</RouterLink>
+        </template>
+        <template v-else>
+          <h2>This dashboard is empty</h2>
+          <p>Add cards for the devices you want on it.</p>
+          <button class="btn btn-primary" type="button" @click="store.beginEdit()">Add cards</button>
+        </template>
+      </div>
+      <button v-if="store.editing" class="add-section" type="button" @click="store.addSection()"><Icon name="plus" :size="18" /> Add a section</button>
+    </DashboardCanvas>
+    <div v-else-if="!hass.ready || store.loading" class="loading" aria-busy="true">{{ shared ? 'Loading…' : 'Loading your home…' }}</div>
+    <div v-else-if="missing" class="empty">
+      <Icon name="dashboard" :size="32" />
+      <h2>This dashboard was removed</h2>
+      <p>Ask whoever shared it for a new link.</p>
+    </div>
+
+    <Transition name="dock">
+      <div v-if="store.editing" class="dock" role="toolbar" aria-label="Editing dashboard">
+        <span class="editing-label"><span class="dot" aria-hidden="true"></span> Editing</span>
+        <button class="icon-btn" type="button" :disabled="!store.canUndo" aria-label="Undo" title="Undo (Ctrl+Z)" @click="store.undo()"><Icon name="undo" /></button>
+        <button class="icon-btn" type="button" :disabled="!store.canRedo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" @click="store.redo()"><Icon name="redo" /></button>
+        <span v-if="!phone" class="sep" aria-hidden="true"></span>
+        <select v-if="!phone" class="dock-select" :value="dash?.columns ?? 1" aria-label="Section layout" title="Sections side by side on wide screens" @change="(e) => setColumns(Number((e.target as HTMLSelectElement).value))">
+          <option v-for="n in 4" :key="n" :value="n">{{ n === 1 ? 'Stacked' : `${n} across` }}</option>
+        </select>
+        <button v-if="phone" class="icon-btn" type="button" aria-label="Theme" @click="openTheme"><Icon name="brush" /></button>
+        <button v-else class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> Theme</button>
+        <span v-if="phone" class="grow" aria-hidden="true"></span>
+        <button class="btn btn-small btn-ghost" type="button" @click="store.cancelEdit()">Cancel</button>
+        <button class="btn btn-small btn-primary" type="button" :disabled="store.saving" @click="store.saveDraft()">{{ store.dirty ? 'Save' : 'Done' }}</button>
+      </div>
+    </Transition>
+
+    <CardSheet :open="!!cardSheet" :card="cardSheet?.card ?? null" :taken-ids="takenIds" @close="cardSheet = null" @save="saveCard" />
+    <ThemePickerSheet :open="themeSheet" :current="dash?.theme" @close="themeSheet = false" @pick="pickTheme" />
+    <NewDashboardSheet :open="newSheet" @close="newSheet = false" @created="created" />
+    <ShareSheet v-if="dash" :open="shareSheet" :dashboard-id="dash.id" :title="dash.title" :generated="!!dash.generated" @close="shareSheet = false" />
+    <Sheet :open="confirmDelete" labelledby="del-title" width="420px" @close="confirmDelete = false">
+      <div class="confirm">
+        <h2 id="del-title">{{ isHome ? 'Reset Home to automatic?' : `Delete “${dash?.title}”?` }}</h2>
+        <p>{{ isHome ? 'Your layout is replaced by one generated from your rooms.' : 'The dashboard is removed for everyone. Its devices aren’t affected.' }}</p>
+        <div class="row">
+          <button class="btn btn-ghost" type="button" data-autofocus @click="confirmDelete = false">Cancel</button>
+          <button class="btn btn-danger" type="button" @click="removeIt">{{ isHome ? 'Reset' : 'Delete' }}</button>
+        </div>
+      </div>
+    </Sheet>
+  </div>
+</template>
+
+<style scoped>
+.view {
+  max-width: 1280px;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 26px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--surface) 82%, transparent);
+  backdrop-filter: blur(8px);
+  max-width: 100%;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 99px;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  text-decoration: none;
+  transition: background-color 160ms, color 160ms;
+}
+.tab:hover {
+  color: var(--ink);
+}
+.tab.on {
+  background: var(--ink);
+  color: var(--bg);
+}
+.tab.add {
+  padding: 0 10px;
+}
+.acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.acts .btn-ghost {
+  background: color-mix(in oklab, var(--surface) 70%, transparent);
+}
+.menu-wrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: var(--elev-2);
+  border: 1px solid var(--line);
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: var(--t-s);
+  text-align: left;
+}
+.menu button:hover {
+  background: var(--surface-2);
+}
+.menu button[disabled] {
+  opacity: 0.45;
+}
+.menu .danger {
+  color: var(--danger);
+}
+.title-row {
+  margin: 4px 0 30px;
+}
+.shared-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+.dtitle,
+.title-input {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight, 650);
+  letter-spacing: calc(var(--tracking, 0em) - 0.02em);
+  text-transform: var(--title-transform, none);
+  font-size: clamp(2rem, 4.6vw, 3.4rem);
+  line-height: 1.05;
+}
+.title-input {
+  width: 100%;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  border-bottom: 2px dashed var(--line);
+}
+.title-input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+.note {
+  margin: -14px 0 28px;
+  max-width: 62ch;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 420px;
+  padding: 32px 0;
+  color: var(--ink-muted);
+}
+.empty h2 {
+  color: var(--ink);
+}
+.add-section {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 64px;
+  border-radius: var(--radius-l);
+  border: 1.5px dashed color-mix(in oklab, var(--ink) 30%, transparent);
+  color: var(--ink-muted);
+  font-weight: 700;
+  margin-bottom: 40px;
+}
+.add-section:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.loading {
+  color: var(--ink-muted);
+}
+.dock {
+  position: fixed;
+  left: calc(50% + var(--nav-w) / 2);
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--elev-2), 0 18px 50px color-mix(in oklab, var(--shadow) 30%, transparent);
+}
+.dock-select {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: var(--t-s);
+}
+.editing-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: var(--t-s);
+  margin-right: 6px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.sep {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+  margin: 0 4px;
+}
+.dock-enter-active,
+.dock-leave-active {
+  transition: transform 260ms var(--ease-spring), opacity 200ms;
+}
+.dock-enter-from,
+.dock-leave-to {
+  transform: translate(-50%, 24px);
+  opacity: 0;
+}
+.confirm {
+  display: grid;
+  gap: 12px;
+  padding: 26px;
+}
+.confirm h2 {
+  font-size: var(--t-xl);
+}
+.confirm p {
+  color: var(--ink-muted);
+}
+.confirm .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  /* The phone menu lists the dashboards; their actions are in the app bar. */
+  .bar {
+    display: none;
+  }
+  .dock {
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+  }
+  .dock {
+    left: 12px;
+    right: 12px;
+    transform: none;
+    padding-left: 8px;
+  }
+  .dock-enter-from,
+  .dock-leave-to {
+    transform: translateY(24px);
+  }
+  .grow {
+    flex: 1;
+  }
+  .editing-label {
+    display: none;
+  }
+}
+</style>

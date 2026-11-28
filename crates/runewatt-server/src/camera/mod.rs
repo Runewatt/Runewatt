@@ -1,0 +1,648 @@
+//! Cameras: live video and snapshots from `camera.*` entities.
+//!
+//! A camera entity belongs to an integration (usually a plugin). When someone wants to watch,
+//! the core asks the owner, through the hidden `camera.stream_source` service, where the video
+//! is: an `rtsp://` URL, an optional snapshot URL, and the user name and password. That answer
+//! never leaves the server. If the owner is a plugin, each address must pass the plugin's own
+//! `lan:tcp` / `lan:http` grants (the same checks as the plugin's own connections), and the
+//! core connects to the exact address that passed.
+//!
+//! The core holds one connection per camera and fans it out ([`hub`]):
+//! * WebRTC ([`webrtc`]): lowest latency, on the local network;
+//! * a WebSocket stream of the same frames, for browsers to decode with WebCodecs, which
+//!   works through a reverse proxy and from outside the house;
+//! * snapshots (`/api/camera_proxy/{entity_id}`), as HA has.
+//!
+//! Who may watch: anyone whose token may read the camera entity (`states:read` matching it).
+
+pub mod hub;
+pub mod rtsp;
+pub mod snapshot;
+#[cfg(test)]
+mod tests;
+pub mod token;
+pub mod webrtc;
+
+use crate::entity_services::EntityServiceRouter;
+use crate::plugins::PluginSystem;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{FromRequestParts, Path, Query, Request, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use hub::{Stream, Viewer};
+use parking_lot::Mutex;
+use runewatt_api::auth::AuthStore;
+use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
+use runewatt_api::routes::RouteSpec;
+use runewatt_api::scope::Need;
+use runewatt_api::{AppState, Authed};
+use runewatt_core::{EntityId, Runewatt};
+use serde_json::{Map, Value, json};
+use snapshot::SnapshotSource;
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+use tokio::sync::broadcast;
+use tokio::task::JoinHandle;
+use url::Url;
+
+/// The hidden service the core asks a camera's owner for its addresses.
+pub const STREAM_SOURCE: &str = "stream_source";
+/// Largest WebRTC offer accepted.
+const MAX_OFFER: usize = 64 * 1024;
+/// Live WebRTC sessions across all cameras.
+const MAX_WEBRTC: usize = 64;
+
+#[derive(Debug, Clone)]
+pub struct CameraOptions {
+    /// Offer WebRTC at all.
+    pub webrtc: bool,
+    /// The address to offer for WebRTC; `None`: every local address.
+    pub webrtc_ip: Option<IpAddr>,
+    /// Viewers per camera, over all ways of watching.
+    pub max_viewers: usize,
+}
+
+impl Default for CameraOptions {
+    fn default() -> Self {
+        Self { webrtc: true, webrtc_ip: None, max_viewers: 8 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CameraError {
+    NotFound(String),
+    Unavailable(String),
+    Denied(String),
+    Busy(String),
+}
+
+impl std::fmt::Display for CameraError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound(m) | Self::Unavailable(m) | Self::Denied(m) | Self::Busy(m) => f.write_str(m),
+        }
+    }
+}
+
+impl From<CameraError> for WsError {
+    fn from(e: CameraError) -> Self {
+        match e {
+            CameraError::NotFound(m) => WsError::not_found(m),
+            CameraError::Denied(m) => WsError::new("unauthorized", m),
+            CameraError::Unavailable(m) | CameraError::Busy(m) => WsError::new("home_assistant_error", m),
+        }
+    }
+}
+
+/// What the owner said, after the checks.
+#[derive(Debug, Clone)]
+pub struct Source {
+    pub stream: Option<rtsp::StreamSource>,
+    pub snapshot: Option<SnapshotSource>,
+}
+
+pub struct Cameras {
+    runewatt: Runewatt,
+    router: Arc<EntityServiceRouter>,
+    plugins: Option<Arc<PluginSystem>>,
+    auth: Option<Arc<AuthStore>>,
+    pub tokens: token::Signer,
+    streams: Mutex<HashMap<EntityId, Arc<Stream>>>,
+    webrtc_sessions: Mutex<Vec<JoinHandle<()>>>,
+    opts: CameraOptions,
+    me: Weak<Cameras>,
+}
+
+/// Credentials from the answer, or else from the URL; the URL loses them either way.
+fn take_creds(url: &mut Url, user: Option<&str>, pass: Option<&str>) -> Option<(String, String)> {
+    let decode = |s: &str| percent_decode(s);
+    let from_url = (!url.username().is_empty()).then(|| (decode(url.username()), decode(url.password().unwrap_or(""))));
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    match user.filter(|u| !u.is_empty()) {
+        Some(u) => Some((u.to_owned(), pass.unwrap_or("").to_owned())),
+        None => from_url,
+    }
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz"), 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+impl Cameras {
+    pub fn new(
+        runewatt: Runewatt,
+        router: Arc<EntityServiceRouter>,
+        plugins: Option<Arc<PluginSystem>>,
+        auth: Option<Arc<AuthStore>>,
+        opts: CameraOptions,
+    ) -> Arc<Self> {
+        let me = Arc::new_cyclic(|me| Self {
+            runewatt,
+            router,
+            plugins,
+            auth,
+            tokens: token::Signer::new(),
+            streams: Mutex::new(HashMap::new()),
+            webrtc_sessions: Mutex::new(Vec::new()),
+            opts,
+            me: me.clone(),
+        });
+        me.watch_removals();
+        me
+    }
+
+    pub fn options(&self) -> &CameraOptions {
+        &self.opts
+    }
+
+    /// Close a camera's stream when its entity goes away.
+    fn watch_removals(self: &Arc<Self>) {
+        let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+        let me = Arc::downgrade(self);
+        let mut sub = self.runewatt.bus.subscribe(Some(runewatt_core::event::event_types::STATE_CHANGED));
+        rt.spawn(async move {
+            while let Some(ev) = sub.recv().await {
+                let gone = ev.data.get("new_state").is_none_or(Value::is_null);
+                let Some(id) = ev.data.get("entity_id").and_then(Value::as_str) else { continue };
+                if gone && id.starts_with("camera.") {
+                    let Some(me) = me.upgrade() else { return };
+                    if let Ok(id) = EntityId::new(id)
+                        && let Some(s) = me.streams.lock().remove(&id)
+                    {
+                        s.close();
+                    }
+                }
+            }
+        });
+    }
+
+    fn camera(&self, entity_id: &str) -> Result<EntityId, CameraError> {
+        let not_found = || CameraError::NotFound(format!("there is no camera {entity_id}"));
+        let id = EntityId::new(entity_id).map_err(|_| not_found())?;
+        if id.domain() != "camera" || self.runewatt.states.get(&id).is_none() {
+            return Err(not_found());
+        }
+        Ok(id)
+    }
+
+    /// Ask the camera's owner where its video is, and check those addresses.
+    pub async fn resolve(&self, id: &EntityId) -> Result<Source, CameraError> {
+        let (owner, answer) = self
+            .router
+            .ask_owner(id, STREAM_SOURCE, Map::new())
+            .await
+            .map_err(|e| CameraError::Unavailable(format!("{id}: {e}")))?;
+        let a = answer.unwrap_or(Value::Null);
+        if !a.is_object() {
+            return Err(CameraError::Unavailable(format!("{owner} didn't say where {id}'s video is")));
+        }
+        let s = |k: &str| a.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        let (user, pass) = (s("username"), a.get("password").and_then(Value::as_str));
+        let plugin = self.plugins.as_ref().filter(|p| p.manager.status(&owner).is_some());
+
+        let stream = match s("stream_url") {
+            None => None,
+            Some(raw) => {
+                let mut url = Url::parse(raw).map_err(|e| {
+                    CameraError::Unavailable(format!("{owner} gave a bad stream address for {id}: {e}"))
+                })?;
+                if url.scheme() != "rtsp" {
+                    return Err(CameraError::Unavailable(format!(
+                        "{id}: only rtsp:// streams are supported, not {}://",
+                        url.scheme()
+                    )));
+                }
+                let creds = take_creds(&mut url, user, pass);
+                let host = url
+                    .host_str()
+                    .ok_or_else(|| CameraError::Unavailable(format!("{id}: the stream address has no host")))?
+                    .to_owned();
+                let port = url.port().unwrap_or(554);
+                if let Some(p) = plugin {
+                    let ip =
+                        p.manager.check_lan_target(&owner, "tcp", host.trim_matches(['[', ']']), port).await.map_err(
+                            |e| CameraError::Denied(format!("{owner} may not connect to {host}:{port}: {e}")),
+                        )?;
+                    url.set_ip_host(ip).map_err(|_| CameraError::Unavailable(format!("{id}: can't use {ip}")))?;
+                    url.set_port(Some(port)).ok();
+                }
+                Some(rtsp::StreamSource { url, creds })
+            }
+        };
+        let snapshot = match s("snapshot_url") {
+            None => None,
+            Some(raw) => {
+                let mut url = Url::parse(raw).map_err(|e| {
+                    CameraError::Unavailable(format!("{owner} gave a bad snapshot address for {id}: {e}"))
+                })?;
+                if !matches!(url.scheme(), "http" | "https") {
+                    return Err(CameraError::Unavailable(format!("{id}: snapshots must be http:// or https://")));
+                }
+                let creds = take_creds(&mut url, user, pass);
+                let host = url
+                    .host_str()
+                    .ok_or_else(|| CameraError::Unavailable(format!("{id}: the snapshot address has no host")))?
+                    .to_owned();
+                let port = url.port_or_known_default().unwrap_or(80);
+                let mut pin = None;
+                if let Some(p) = plugin {
+                    let ip =
+                        p.manager.check_lan_target(&owner, "http", host.trim_matches(['[', ']']), port).await.map_err(
+                            |e| CameraError::Denied(format!("{owner} may not connect to {host}:{port}: {e}")),
+                        )?;
+                    pin = Some(SocketAddr::new(ip, port));
+                }
+                Some(SnapshotSource { url, pin, creds })
+            }
+        };
+        if stream.is_none() && snapshot.is_none() {
+            return Err(CameraError::Unavailable(format!("{owner} has no video or snapshot address for {id}")));
+        }
+        Ok(Source { stream, snapshot })
+    }
+
+    fn stream_for(&self, id: &EntityId) -> Arc<Stream> {
+        let mut g = self.streams.lock();
+        g.entry(id.clone())
+            .or_insert_with(|| {
+                let me = self.me.clone();
+                let eid = id.clone();
+                let source: hub::SourceFn = Arc::new(move || {
+                    let (me, eid) = (me.clone(), eid.clone());
+                    Box::pin(async move {
+                        let me = me.upgrade().ok_or("server stopping")?;
+                        match me.resolve(&eid).await {
+                            Ok(Source { stream: Some(s), .. }) => Ok(s),
+                            Ok(_) => Err(format!("{eid} has no video stream, only snapshots")),
+                            Err(e) => Err(e.to_string()),
+                        }
+                    })
+                });
+                Stream::new(id.to_string(), source)
+            })
+            .clone()
+    }
+
+    /// Start watching a camera.
+    pub fn watch(&self, entity_id: &str) -> Result<Viewer, CameraError> {
+        let id = self.camera(entity_id)?;
+        let s = self.stream_for(&id);
+        if s.viewers() >= self.opts.max_viewers {
+            return Err(CameraError::Busy(format!("{id} already has {} viewers", self.opts.max_viewers)));
+        }
+        Ok(s.join())
+    }
+
+    pub async fn snapshot(&self, entity_id: &str) -> Result<snapshot::Snapshot, CameraError> {
+        let id = self.camera(entity_id)?;
+        let src = self.resolve(&id).await?;
+        let Some(snap) = src.snapshot else {
+            return Err(CameraError::NotFound(format!("{id} has no snapshot address")));
+        };
+        snapshot::fetch(&snap).await.map_err(|e| CameraError::Unavailable(format!("{id}: {e}")))
+    }
+
+    /// Answer a WebRTC offer for a camera; the session ends when `token_id` is revoked.
+    pub async fn webrtc(&self, entity_id: &str, offer: &str, token_id: &str) -> Result<String, CameraError> {
+        if !self.opts.webrtc {
+            return Err(CameraError::Unavailable("WebRTC is turned off in Settings".into()));
+        }
+        {
+            let mut live = self.webrtc_sessions.lock();
+            live.retain(|h| !h.is_finished());
+            if live.len() >= MAX_WEBRTC {
+                return Err(CameraError::Busy(format!("{MAX_WEBRTC} WebRTC viewers are already watching")));
+            }
+        }
+        let viewer = self.watch(entity_id)?;
+        let ips = webrtc::candidate_ips(self.opts.webrtc_ip);
+        let (answer, task) = webrtc::answer(offer, viewer, ips).await.map_err(CameraError::Unavailable)?;
+        let abort = task.abort_handle();
+        self.end_on_revoke(token_id, abort.clone());
+        self.webrtc_sessions.lock().push(task);
+        Ok(answer)
+    }
+
+    /// Abort `task` when the API token `token_id` is revoked.
+    fn end_on_revoke(&self, token_id: &str, task: tokio::task::AbortHandle) {
+        let Some(auth) = self.auth.clone() else { return };
+        let mut rx = auth.subscribe_revocations();
+        let token_id = token_id.to_owned();
+        tokio::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(t) if t == token_id => break,
+                    Ok(_) => {}
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        if !auth.token_active(&token_id) {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Closed) => return,
+                }
+                if task.is_finished() {
+                    return;
+                }
+            }
+            task.abort();
+        });
+    }
+
+    fn token_ok(&self, token: &str, entity_id: &str) -> Option<String> {
+        let tok = self.tokens.verify(token, entity_id)?;
+        match &self.auth {
+            Some(a) if !a.token_active(&tok) => None,
+            _ => Some(tok),
+        }
+    }
+
+    /// `runewatt/camera/stream`: what the player needs to start.
+    fn session(&self, entity_id: &str, token_id: &str) -> Result<Value, CameraError> {
+        let id = self.camera(entity_id)?;
+        let (token, expires) = self.tokens.issue(id.as_str(), token_id);
+        let s = self.streams.lock().get(&id).cloned();
+        let status = s.as_ref().map(|s| match s.status() {
+            hub::Status::Idle => json!({"state": "idle"}),
+            hub::Status::Connecting => json!({"state": "connecting"}),
+            hub::Status::Live => json!({"state": "live"}),
+            hub::Status::Retrying(why) => json!({"state": "retrying", "message": why}),
+        });
+        let params =
+            s.and_then(|s| s.params()).map(|p| json!({"codec": p.codec, "width": p.width, "height": p.height}));
+        Ok(json!({
+            "entity_id": id.as_str(),
+            "token": token,
+            "expires_at": expires,
+            "stream_path": format!("/api/runewatt/camera/{id}/stream?token={token}"),
+            "snapshot_path": format!("/api/camera_proxy/{id}?token={token}"),
+            "webrtc": self.opts.webrtc,
+            "status": status.unwrap_or(json!({"state": "idle"})),
+            "params": params,
+        }))
+    }
+}
+
+// ------------------------------------------------------------------------- WebSocket commands
+
+pub struct CameraExt(pub Arc<Cameras>);
+
+fn entity_param(req: &WsRequest) -> Result<String, WsError> {
+    let id = req.str("entity_id").ok_or_else(|| WsError::invalid("entity_id is required"))?.to_owned();
+    if !req.scopes.can_read_entity(&id) {
+        // Same answer as a camera that doesn't exist.
+        return Err(WsError::not_found(format!("there is no camera {id}")));
+    }
+    Ok(id)
+}
+
+impl WsExtension for CameraExt {
+    fn commands(&self) -> Vec<WsCommandSpec> {
+        let entity =
+            json!({"type": "object", "required": ["entity_id"], "properties": {"entity_id": {"type": "string"}}});
+        vec![
+            WsCommandSpec::new(
+                "runewatt/camera/stream",
+                Need::StatesRead,
+                "Start watching a camera: a token (5 minutes) for its WebSocket stream and snapshot URLs, and whether WebRTC is on",
+            )
+            .params(entity.clone()),
+            WsCommandSpec::new("runewatt/camera/webrtc", Need::StatesRead, "Answer a WebRTC offer (receive-only video) for a camera")
+                .params(json!({"type": "object", "required": ["entity_id", "offer"], "properties": {
+                    "entity_id": {"type": "string"}, "offer": {"type": "string", "description": "SDP offer"}}})),
+        ]
+    }
+
+    fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
+        let cams = self.0.clone();
+        match ty {
+            "runewatt/camera/stream" => Some(Box::pin(async move {
+                let id = entity_param(&req)?;
+                cams.session(&id, &req.token_id).map_err(Into::into)
+            })),
+            "runewatt/camera/webrtc" => Some(Box::pin(async move {
+                let id = entity_param(&req)?;
+                let offer = req.str("offer").ok_or_else(|| WsError::invalid("offer is required"))?;
+                if offer.len() > MAX_OFFER {
+                    return Err(WsError::invalid("the offer is too big"));
+                }
+                let answer = cams.webrtc(&id, offer, &req.token_id).await?;
+                Ok(json!({"answer": answer}))
+            })),
+            _ => None,
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------- HTTP routes
+
+fn plain(status: StatusCode, msg: impl Into<String>) -> Response {
+    (status, msg.into()).into_response()
+}
+
+fn error_response(e: CameraError) -> Response {
+    match e {
+        CameraError::NotFound(m) => plain(StatusCode::NOT_FOUND, m),
+        CameraError::Denied(m) => plain(StatusCode::FORBIDDEN, m),
+        CameraError::Busy(m) => plain(StatusCode::TOO_MANY_REQUESTS, m),
+        CameraError::Unavailable(m) => plain(StatusCode::BAD_GATEWAY, m),
+    }
+}
+
+/// The caller may see this camera: a camera token for it, or a bearer token that may read it.
+async fn allowed(
+    cams: &Cameras,
+    state: &AppState,
+    entity_id: &str,
+    token: Option<&str>,
+    parts: &mut axum::http::request::Parts,
+) -> Option<String> {
+    if let Some(t) = token {
+        return cams.token_ok(t, entity_id);
+    }
+    match Authed::from_request_parts(parts, state).await {
+        Ok(Authed(p)) if p.scopes.can_read_entity(entity_id) => Some(p.token_id.clone()),
+        _ => None,
+    }
+}
+
+async fn camera_proxy(
+    cams: Arc<Cameras>,
+    state: AppState,
+    entity_id: String,
+    q: HashMap<String, String>,
+    req: Request,
+) -> Response {
+    let (mut parts, _) = req.into_parts();
+    if allowed(&cams, &state, &entity_id, q.get("token").map(String::as_str), &mut parts).await.is_none() {
+        return plain(StatusCode::UNAUTHORIZED, "a camera token or a token that may read this camera is required");
+    }
+    match cams.snapshot(&entity_id).await {
+        Ok(s) => (
+            [
+                (header::CONTENT_TYPE, s.content_type),
+                (header::CACHE_CONTROL, "no-store".to_owned()),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+                (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".to_owned()),
+            ],
+            s.body,
+        )
+            .into_response(),
+        Err(e) => error_response(e),
+    }
+}
+
+async fn stream_ws(
+    cams: Arc<Cameras>,
+    entity_id: String,
+    q: HashMap<String, String>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let Some(token_id) = q.get("token").and_then(|t| cams.token_ok(t, &entity_id)) else {
+        return plain(StatusCode::UNAUTHORIZED, "a camera token is required (from runewatt/camera/stream)");
+    };
+    let viewer = match cams.watch(&entity_id) {
+        Ok(v) => v,
+        Err(e) => return error_response(e),
+    };
+    let me = cams.clone();
+    ws.max_message_size(4096).on_upgrade(move |socket| async move {
+        let task = tokio::spawn(send_frames(socket, viewer));
+        me.end_on_revoke(&token_id, task.abort_handle());
+        let _ = task.await;
+    })
+}
+
+/// The WebSocket stream: a text `params` message (codec, size) whenever they change, then one
+/// binary message per frame: a flags byte (bit 0: key frame), the 90 kHz timestamp as 8 bytes
+/// big-endian, then the frame in Annex B form. While nothing is coming, a text `status`
+/// message every 2 seconds says why.
+async fn send_frames(mut socket: WebSocket, mut viewer: Viewer) {
+    let mut params: Option<Arc<rtsp::Params>> = None;
+    let mut need_key = true;
+    let backlog = std::mem::take(&mut viewer.backlog);
+    let mut quiet = tokio::time::interval(Duration::from_secs(2));
+    quiet.reset();
+    let mut sent_since_tick = !backlog.is_empty();
+    for f in backlog {
+        if !send_one(&mut socket, &mut params, &mut need_key, &f).await {
+            return;
+        }
+    }
+    loop {
+        tokio::select! {
+            r = viewer.rx.recv() => match r {
+                Ok(f) => {
+                    if !send_one(&mut socket, &mut params, &mut need_key, &f).await {
+                        return;
+                    }
+                    sent_since_tick = true;
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => need_key = true,
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
+            m = socket.recv() => match m {
+                // The client only ever closes.
+                None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => {}
+            },
+            _ = quiet.tick() => {
+                if !std::mem::take(&mut sent_since_tick) {
+                    let st = match viewer.stream().status() {
+                        hub::Status::Retrying(why) => json!({"type": "status", "state": "retrying", "message": why}),
+                        hub::Status::Live => json!({"type": "status", "state": "waiting"}),
+                        _ => json!({"type": "status", "state": "connecting"}),
+                    };
+                    if socket.send(Message::Text(st.to_string().into())).await.is_err() {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+async fn send_one(
+    socket: &mut WebSocket,
+    params: &mut Option<Arc<rtsp::Params>>,
+    need_key: &mut bool,
+    f: &hub::Frame,
+) -> bool {
+    if *need_key && !f.key {
+        return true;
+    }
+    *need_key = false;
+    if params.as_ref().is_none_or(|p| !Arc::ptr_eq(p, &f.params)) {
+        let p = json!({"type": "params", "codec": f.params.codec, "width": f.params.width, "height": f.params.height});
+        if socket.send(Message::Text(p.to_string().into())).await.is_err() {
+            return false;
+        }
+        *params = Some(f.params.clone());
+    }
+    let mut buf = Vec::with_capacity(9 + f.data.len());
+    buf.push(u8::from(f.key));
+    buf.extend_from_slice(&f.ts.to_be_bytes());
+    buf.extend_from_slice(&f.data);
+    socket.send(Message::Binary(buf.into())).await.is_ok()
+}
+
+pub fn routes(cams: Arc<Cameras>) -> Vec<RouteSpec> {
+    let c1 = cams.clone();
+    let proxy = RouteSpec::get(
+        "/api/camera_proxy/{entity_id}",
+        "camera_proxy",
+        "cameras",
+        Need::Public,
+        "A still picture from a camera (as HA): ?token= from runewatt/camera/stream, or a bearer token that may read the camera",
+        move || {
+            let c = c1.clone();
+            axum::routing::get(move |State(s): State<AppState>, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>, req: Request| {
+                camera_proxy(c.clone(), s, id, q, req)
+            })
+        },
+    )
+    .path_param("entity_id", "The camera entity")
+    .query("token", false, "A camera token from runewatt/camera/stream", json!({"type": "string"}))
+    .not_for_agents();
+    let c2 = cams.clone();
+    let stream = RouteSpec::get(
+        "/api/runewatt/camera/{entity_id}/stream",
+        "camera_stream",
+        "cameras",
+        Need::Public,
+        "A camera's live video over a WebSocket (H.264 or H.265, Annex B), for decoding with WebCodecs",
+        move || {
+            let c = c2.clone();
+            axum::routing::get(move |Path(id): Path<String>, Query(q): Query<HashMap<String, String>>, ws: WebSocketUpgrade| {
+                stream_ws(c.clone(), id, q, ws)
+            })
+        },
+    )
+    .path_param("entity_id", "The camera entity")
+    .query("token", true, "A camera token from runewatt/camera/stream", json!({"type": "string"}))
+    .describe(
+        "Text messages: {\"type\":\"params\",\"codec\",\"width\",\"height\"} when the stream starts or changes, and \
+         {\"type\":\"status\",\"state\",\"message\"} while no video is coming. Binary messages: one per frame, a flags byte \
+         (bit 0: key frame), the 90 kHz timestamp (8 bytes, big-endian), then the frame (Annex B, parameter sets before \
+         each key frame). The first frame is always a key frame.",
+    )
+    .not_for_agents();
+    vec![proxy, stream]
+}
