@@ -380,7 +380,25 @@ pub struct PluginSystem {
     remote: Mutex<RemoteState>,
     /// Enabled theme packs that passed verification (they have no wasm instance).
     theme_packs: Mutex<std::collections::BTreeSet<String>>,
+    /// The verified theme packs, and the state of the store they were verified against.
+    theme_cache: Mutex<Option<ThemeCache>>,
+    /// How many times theme packs were read and verified from disk (for tests and stats).
+    theme_verifications: std::sync::atomic::AtomicU64,
 }
+
+/// Verified theme packs, reused until the lockfile, trust store, package store or the set of
+/// enabled packs changes, or [`THEME_RECHECK`] passes. Every themes, templates or asset request
+/// used to re-read and re-verify every pack (v0.3 review L4).
+struct ThemeCache {
+    stamp: Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)>,
+    ids: Vec<String>,
+    at: Instant,
+    key: String,
+    packs: Arc<[(LockEntry, Package)]>,
+}
+
+/// Verify theme packs again at least this often, even if nothing on disk seems to change.
+const THEME_RECHECK: Duration = Duration::from_secs(300);
 
 impl PluginSystem {
     /// Create the plugin system and start every enabled installed plugin.
@@ -418,6 +436,8 @@ impl PluginSystem {
             net,
             remote: Mutex::new(RemoteState::default()),
             theme_packs: Mutex::new(Default::default()),
+            theme_cache: Mutex::new(None),
+            theme_verifications: std::sync::atomic::AtomicU64::new(0),
         });
         #[allow(
             clippy::redundant_closure_for_method_calls,
@@ -469,16 +489,57 @@ impl PluginSystem {
         &self.dir
     }
 
-    /// Enabled, verified theme packs, re-read from the store (signatures checked against the
-    /// current trust store). The key changes whenever the set of installed packs changes, so
-    /// callers can cache what they derive from them.
-    pub fn theme_packages(&self) -> (String, Vec<(LockEntry, Package)>) {
+    /// Enabled, verified theme packs (signatures checked against the current trust store).
+    /// The key changes whenever the set of installed packs changes, so callers can cache what
+    /// they derive from them.
+    pub fn theme_packages(&self) -> (String, Arc<[(LockEntry, Package)]>) {
         let ids: Vec<String> = self.theme_packs.lock().iter().cloned().collect();
+        let stamp = self.store_stamp();
+        let mut cache = self.theme_cache.lock();
+        if let Some(c) = cache.as_ref()
+            && c.ids == ids
+            && c.stamp == stamp
+            && c.at.elapsed() < THEME_RECHECK
+        {
+            return (c.key.clone(), c.packs.clone());
+        }
+        let (key, packs) = self.verify_theme_packages(&ids);
+        let packs: Arc<[(LockEntry, Package)]> = packs.into();
+        *cache = Some(ThemeCache { stamp, ids, at: Instant::now(), key: key.clone(), packs: packs.clone() });
+        (key, packs)
+    }
+
+    /// How many times theme packs were read and verified from disk.
+    pub fn theme_verifications(&self) -> u64 {
+        self.theme_verifications.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Size and modification time of every file a theme pack's verification depends on: the
+    /// lockfile, the trust store and the package store. Only `stat` calls.
+    fn store_stamp(&self) -> Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)> {
+        let stat = |p: &Path| std::fs::metadata(p).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        let mut out = vec![(self.dir.join(runewatt_pkg::install::LOCKFILE), None)];
+        out[0].1 = stat(&out[0].0);
+        for d in [trust_dir(&self.dir), self.dir.join("store")] {
+            let mut files: Vec<PathBuf> =
+                std::fs::read_dir(&d).into_iter().flatten().flatten().map(|e| e.path()).collect();
+            files.sort();
+            out.push((d.clone(), stat(&d)));
+            out.extend(files.into_iter().map(|f| {
+                let s = stat(&f);
+                (f, s)
+            }));
+        }
+        out
+    }
+
+    fn verify_theme_packages(&self, ids: &[String]) -> (String, Vec<(LockEntry, Package)>) {
+        self.theme_verifications.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut key = String::new();
         let mut out = Vec::new();
         for id in ids {
             let r = self.with_installer(|i| -> runewatt_pkg::Result<_> {
-                let (entry, pkg) = i.load(&id)?;
+                let (entry, pkg) = i.load(id)?;
                 runewatt_pkg::sign::verify_with_policy(i.verifier, &pkg, i.policy)?;
                 Ok((entry, pkg))
             });

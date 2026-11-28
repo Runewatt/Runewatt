@@ -119,7 +119,10 @@ pub fn process_image(path: &str, bytes: &[u8]) -> Result<ProcessedImage> {
     r.limits(limits());
     let img = r.decode().map_err(|e| Error::Package(format!("{path}: can't decode image: {e}")))?;
     let img = if img.width().max(img.height()) > OUTPUT_LONG_EDGE {
-        img.resize(OUTPUT_LONG_EDGE, OUTPUT_LONG_EDGE, image::imageops::FilterType::Triangle)
+        // `thumbnail` box-filters straight into the output buffer. `resize` allocated an f32
+        // intermediate of width × new height (about 125 MB for 4096², outside `Limits`;
+        // v0.3 review L9).
+        img.thumbnail(OUTPUT_LONG_EDGE, OUTPUT_LONG_EDGE)
     } else {
         img
     };

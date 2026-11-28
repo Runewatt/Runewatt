@@ -198,9 +198,9 @@ impl DashboardSystem {
             return;
         }
         let mut next = PackCache { key: Some(key), ..Default::default() };
-        for (entry, pkg) in pkgs {
+        for (entry, pkg) in pkgs.iter() {
             let m = pkg.manifest();
-            match ThemePackContent::extract(&pkg) {
+            match ThemePackContent::extract(pkg) {
                 Ok(c) => {
                     for t in c.themes {
                         next.themes.push(json!({

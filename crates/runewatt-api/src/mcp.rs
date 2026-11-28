@@ -790,3 +790,22 @@ fn find_entities(s: &AppState, p: &Principal, args: &Value) -> Value {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// v0.3 review L8: one `mcp` token opening sessions in a loop must not push other agents'
+    /// sessions out of the table.
+    #[test]
+    fn one_token_cannot_evict_other_agents_sessions() {
+        let s = Sessions::default();
+        let theirs: Vec<String> = (0..3).map(|_| s.create("tok_other")).collect();
+        for _ in 0..(MAX_SESSIONS * 2) {
+            s.create("tok_churn");
+        }
+        let m = s.inner.lock();
+        assert!(theirs.iter().all(|id| m.contains_key(id)), "another agent's session was evicted");
+        assert_eq!(m.values().filter(|x| x.token_id == "tok_churn").count(), MAX_SESSIONS_PER_TOKEN);
+    }
+}

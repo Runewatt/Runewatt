@@ -130,7 +130,7 @@ impl V {
         }
     }
     pub fn int(&mut self, path: &str, v: &Value, min: i64, max: i64) -> Option<i64> {
-        match v.as_i64() {
+        match whole_number(v) {
             Some(n) if n >= min && n <= max => Some(n),
             _ => {
                 self.err(path, format!("must be a whole number from {min} to {max}"));
@@ -159,9 +159,11 @@ impl V {
     pub fn text(&mut self, path: &str, v: &Value, min: usize, max: usize) -> Option<String> {
         match v.as_str() {
             Some(s)
-                if s.trim().chars().count() >= min && s.chars().count() <= max && !s.chars().any(char::is_control) =>
+                if js_trim(s).chars().count() >= min
+                    && s.chars().count() <= max
+                    && !s.chars().any(char::is_control) =>
             {
-                Some(s.trim().to_owned())
+                Some(js_trim(s).to_owned())
             }
             _ => {
                 self.err(path, format!("must be text of {min} to {max} characters, without control characters"));
@@ -187,13 +189,28 @@ impl V {
     }
 }
 
+/// Trim the way JavaScript's `String.prototype.trim` does, so the server and the UI agree on
+/// what's blank: Rust's `trim` keeps U+FEFF, which JS strips (v0.3 review L5).
+pub fn js_trim(s: &str) -> &str {
+    s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+/// A JSON whole number. `16.0` and `8e0` count, as they do in the UI, where JSON numbers are
+/// all doubles (v0.3 review L5).
+pub fn whole_number(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| {
+        let f = v.as_f64()?;
+        (f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_991.0).then_some(f as i64)
+    })
+}
+
 pub(crate) fn truncate(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
 /// `#rgb` / `#rrggbb` (and `#rrggbbaa` when `alpha`) → lowercase `#rrggbb[aa]`.
 pub fn normalize_hex(s: &str, alpha: bool) -> Option<String> {
-    let h = s.trim().strip_prefix('#')?;
+    let h = js_trim(s).strip_prefix('#')?;
     if !h.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
     }
@@ -498,7 +515,7 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
         ],
     );
     let mut out = Map::new();
-    match o.get("format").and_then(Value::as_u64) {
+    match whole_number(o.get("format").unwrap_or(&Value::Null)).map(|n| n as u64) {
         Some(THEME_FORMAT) => {
             out.insert("format".into(), THEME_FORMAT.into());
         }

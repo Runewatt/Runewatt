@@ -679,3 +679,45 @@ async fn network_catalog_install_and_revocation() {
     assert_eq!(r["success"], false, "revoked plugins can't be re-enabled: {r}");
     server.shutdown().await.unwrap();
 }
+
+/// v0.3 review L6: a limited token sees only the areas that hold an entity it can read, so area
+/// names don't reveal rooms it has no business in. `registry:read` sees them all.
+#[tokio::test]
+async fn v03_l6_area_registry_is_filtered_for_limited_tokens() {
+    use runewatt_api::auth::TokenKind;
+    use runewatt_api::scope::ScopeSet;
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_with(&dir, &[], false).await;
+    server.runewatt.registries.areas.create("Vault").unwrap();
+    let owner = server.auth.users().into_iter().find(|u| u.is_owner).unwrap();
+    let names = |v: Value| -> Vec<String> {
+        let mut n: Vec<String> =
+            v.as_array().unwrap().iter().map(|a| a["area_id"].as_str().unwrap().to_owned()).collect();
+        n.sort();
+        n
+    };
+    let list = json!({"type": "config/area_registry/list"});
+    let mint = |scopes: &[&str]| {
+        let s = ScopeSet::parse_all(scopes).unwrap();
+        server.auth.create_token_with(&owner.id, "t", &s, TokenKind::User, None).unwrap().1
+    };
+
+    let (_, admin) = server.auth.create_token(&owner.id, "admin").unwrap();
+    let all = names(Client::connect_with(&server, &admin).await.ok(list.clone()).await);
+    assert!(all.contains(&"vault".to_string()) && all.contains(&"living_room".to_string()), "{all:?}");
+
+    let lights = names(Client::connect_with(&server, &mint(&["states:read:light.*"])).await.ok(list.clone()).await);
+    assert!(lights.contains(&"living_room".to_string()), "{lights:?}");
+    assert!(!lights.contains(&"vault".to_string()), "an empty room leaked: {lights:?}");
+    assert!(lights.len() < all.len());
+
+    let nothing =
+        names(Client::connect_with(&server, &mint(&["states:read:sensor.nonexistent"])).await.ok(list.clone()).await);
+    assert!(nothing.is_empty(), "{nothing:?}");
+
+    let reg = names(
+        Client::connect_with(&server, &mint(&["states:read:sensor.nonexistent", "registry:read"])).await.ok(list).await,
+    );
+    assert_eq!(reg, all);
+    server.shutdown().await.unwrap();
+}

@@ -103,3 +103,38 @@ describe('security-critical UI ignores dashboard theme variables', () => {
     expectAppTheme(host.querySelector('.tile.lock.arming'))
   })
 })
+
+// v0.3 review L7: the server refuses to save a sensitive action without `confirm`, but a
+// button card must not trust the stored flag alone.
+describe('button row card', () => {
+  async function click(action: Record<string, unknown>) {
+    const { useHass } = await import('@/stores/hass')
+    const ButtonRowCard = (await import('./cards/ButtonRowCard.vue')).default
+    const hass = useHass()
+    const calls: string[] = []
+    hass.callService = (async (d: string, s: string) => void calls.push(`${d}.${s}`)) as typeof hass.callService
+    await mountInDashboard(ButtonRowCard, { card: { type: 'buttons', actions: [action] } })
+    ;(host.querySelector('button.act') as HTMLButtonElement).click()
+    await nextTick()
+    await nextTick()
+    return { calls, sheet: document.querySelector('#confirm-title') }
+  }
+
+  it('asks before a sensitive action even when the stored flag is missing', async () => {
+    const r = await click({ label: 'Unlock', service: 'lock.unlock', target: { entity_id: ['lock.front_door'] }, confirm: false })
+    expect(r.calls).toEqual([])
+    expect(r.sheet?.textContent).toContain('Unlock')
+  })
+
+  it('asks before a harmless service aimed at a sensitive entity', async () => {
+    const r = await click({ label: 'Open', service: 'homeassistant.turn_on', target: { entity_id: ['lock.front_door'] } })
+    expect(r.calls).toEqual([])
+    expect(r.sheet).not.toBeNull()
+  })
+
+  it('runs a harmless action right away', async () => {
+    const r = await click({ label: 'Lights', service: 'light.turn_on', target: { entity_id: ['light.den'] } })
+    expect(r.calls).toEqual(['light.turn_on'])
+    expect(r.sheet).toBeNull()
+  })
+})

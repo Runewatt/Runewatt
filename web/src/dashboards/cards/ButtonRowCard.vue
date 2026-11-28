@@ -6,6 +6,7 @@ import type { Card, CardAction } from '../types'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import ConfirmActionSheet from '../ConfirmActionSheet.vue'
+import { isSensitiveAction } from '../model'
 
 defineProps<{ card: Card }>()
 const hass = useHass()
@@ -14,8 +15,12 @@ const pending = ref<CardAction | null>(null)
 const busy = ref<number | null>(null)
 const iconOf = (a: CardAction): IconName => (a.icon && a.icon in ICONS ? (a.icon as IconName) : 'sparkle')
 
+// The server refuses to save a sensitive action without `confirm`, but don't rely on the stored
+// flag alone: ask again here for anything that unlocks, opens or disarms.
+const asks = (a: CardAction) => a.confirm || isSensitiveAction(a.service, a.target.entity_id)
+
 async function run(a: CardAction, i: number) {
-  if (a.confirm) {
+  if (asks(a)) {
     pending.value = a
     return
   }
@@ -42,7 +47,7 @@ async function call(a: CardAction, i = -1) {
       <button v-for="(a, i) in card.actions ?? []" :key="i" class="act" :class="{ busy: busy === i }" type="button" @click="run(a, i)">
         <Icon :name="iconOf(a)" :size="18" />
         <span>{{ a.label }}</span>
-        <Icon v-if="a.confirm" name="shield" :size="14" class="conf" label="Asks for confirmation" />
+        <Icon v-if="asks(a)" name="shield" :size="14" class="conf" label="Asks for confirmation" />
       </button>
     </div>
     <ConfirmActionSheet :action="pending" @close="pending = null" @confirm="(a) => (pending = null, call(a))" />

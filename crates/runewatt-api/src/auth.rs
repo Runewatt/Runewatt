@@ -890,6 +890,37 @@ impl LoginLimiter {
 mod tests {
     use super::*;
 
+    /// v0.3 review L2: revoking a (stolen) token revokes every token it minted, transitively,
+    /// and nothing else. Survives a reload.
+    #[test]
+    fn revoking_a_token_revokes_what_it_minted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AuthStore::load(Some(dir.path())).unwrap();
+        let owner = store.ensure_owner().unwrap().unwrap();
+        let p = store.verify(&owner).unwrap();
+        let mint = |name: &str, parent: &str| {
+            store
+                .insert_token(&p.user.id, name, vec!["admin".into()], TokenKind::User, None, Some(parent.into()), None)
+                .unwrap()
+        };
+        let (stolen, stolen_t) = mint("stolen", &p.token_id);
+        let (child, child_t) = mint("child", &stolen.id);
+        let (_, grand_t) = mint("grandchild", &child.id);
+        let (_, sibling_t) = mint("sibling", &p.token_id);
+        let mut gone = store.revoked.subscribe();
+        assert!(store.revoke(&stolen.id).unwrap());
+        for t in [&stolen_t, &child_t, &grand_t] {
+            assert!(store.verify(t).is_none(), "a descendant still works");
+        }
+        assert!(store.verify(&sibling_t).is_some() && store.verify(&owner).is_some());
+        let mut ids: Vec<String> = std::iter::from_fn(|| gone.try_recv().ok()).collect();
+        ids.sort();
+        assert_eq!(ids.len(), 3, "live sessions of all three are closed");
+        let reloaded = AuthStore::load(Some(dir.path())).unwrap();
+        assert!(reloaded.verify(&grand_t).is_none());
+        assert!(reloaded.verify(&sibling_t).is_some());
+    }
+
     #[test]
     fn tokens_hashed_and_verifiable() {
         let dir = tempfile::tempdir().unwrap();

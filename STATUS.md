@@ -38,8 +38,14 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | M4: dashboard confused deputy (targets hidden in `action.data`; garage/valve/button not confirmed) | Implemented: target keys refused in data, sensitive-action rules, provenance notice ("added by …") |
 | M5: MCP batch amplification | Implemented: `MAX_BATCH = 8`, 1 MiB batch output cap |
 | L1: audit log injection | Implemented: Debug-escaped fields |
-| L2: revoking a token left the tokens it minted working | Partly implemented: `parent_id` stored; **check that revoke cascades** |
-| L3–L9 | **Unknown/partial**: check each against the review |
+| L2: revoking a token left the tokens it minted working | Implemented: `parent_id` stored, revoke cascades to descendants and closes their sessions; unit test |
+| L3: a filtered `dashboards:write` token could delete dashboards and overwrite themes; `import` wrote themes before refusing | Implemented: every dashboard and theme write needs `states:read:*`; `import` checks everything first |
+| L4: every themes/templates/asset call re-read and re-verified every theme pack | Implemented: verified packs cached until the lockfile, trust store or package store changes (or 5 minutes pass); test counts verifications |
+| L5: Rust and TS validators disagreed (U+FEFF, `16.0`, BOM in colors) | Implemented: one definition of blank (JS `trim`) and of whole numbers; shared fixtures run by both |
+| L6: area registry unfiltered for limited tokens | Implemented: areas with no readable entity are hidden (unless `registry:read`). The area-target oracle in `check_service_call` stays, documented |
+| L7: `ButtonRowCard` trusted the stored `confirm` flag | Implemented: the card also asks for any sensitive service or target; component tests |
+| L8: any `mcp` token could churn the session table | Implemented: 8 sessions per token; unit test |
+| L9: image `resize` intermediates outside `image::Limits` | Implemented: `thumbnail` (no f32 intermediate); a counting-allocator test holds the 4096² peak under 112 MiB (was 198) |
 | PoC rerun and `docs/reviews/v0.3-review.md` ("Fixed in v0.4" table) | **Not done** |
 | Screenshots of the new UI (provenance notice, secret fields, token lineage) | **Not done**: the UI may need small changes to show these |
 

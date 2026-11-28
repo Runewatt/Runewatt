@@ -96,6 +96,38 @@ impl Client {
 }
 
 #[tokio::test]
+async fn theme_packs_are_verified_once_until_the_store_changes() {
+    // v0.3 review L4: every themes, templates or asset request used to re-read and re-verify
+    // every pack from disk.
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let owner = server.initial_token.clone().unwrap();
+    let mut c = Client::connect(&server, &owner).await;
+    let p = server.plugins.clone().unwrap();
+    let mut seen = Vec::new();
+
+    seen.push(c.ok(json!({"type": "runewatt/dashboards/themes/list"})).await);
+    let base = p.theme_verifications();
+    for _ in 0..20 {
+        seen.push(c.ok(json!({"type": "runewatt/dashboards/themes/list"})).await);
+        seen.push(c.ok(json!({"type": "runewatt/dashboards/templates/list"})).await);
+    }
+    assert_eq!(p.theme_verifications(), base, "nothing changed, so nothing is re-verified");
+    let packs = |v: &Value| v.as_array().unwrap().iter().filter(|t| t["source"] == "pack").count();
+    assert_eq!(packs(&seen[0]), 2);
+
+    // Remove the pack's signer from the trust store: the next request verifies again, and the
+    // pack's themes are gone.
+    for e in std::fs::read_dir(dir.path().join("plugins/trust")).unwrap() {
+        std::fs::remove_file(e.unwrap().path()).unwrap();
+    }
+    let themes = c.ok(json!({"type": "runewatt/dashboards/themes/list"})).await;
+    assert_eq!(p.theme_verifications(), base + 1);
+    assert_eq!(packs(&themes), 0, "an untrusted pack's themes must not be served from the cache");
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn theme_pack_install_themes_templates_assets_and_crud() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(&dir).await;

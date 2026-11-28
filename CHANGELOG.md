@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.4 (2026-11-28)
+
+The rest of the v0.3 review's low-severity findings, each with a regression test.
+
+- Theme packs are verified once and reused until something on disk changes, instead of on
+  every themes, templates or image request. Removing a signer from the trust store still
+  takes effect on the next request.
+- Re-encoding a large theme-pack image uses about half the memory it did (a 4096 × 4096 PNG
+  peaked at 198 MiB; it now stays under 112 MiB).
+- The dashboard editor and the server agree on what's blank and what's a whole number:
+  a title of only U+FEFF is refused on both sides, and `16.0` is accepted on both.
+- Button cards ask for confirmation before any sensitive action, even if the saved card
+  doesn't say to.
+- Tests for revoking minted tokens, area filtering and MCP session limits.
+
 ## v0.3.3 (2026-11-28)
 
 - The common dictionary now has German, Japanese, Korean and Simplified Chinese as well as

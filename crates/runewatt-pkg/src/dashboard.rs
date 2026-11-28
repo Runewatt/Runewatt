@@ -967,7 +967,7 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
         &["format", "id", "title", "icon", "theme", "theme_overrides", "columns", "badges", "sections"],
     );
     let mut out = Map::new();
-    match o.get("format").and_then(Value::as_u64) {
+    match crate::dashboard_theme::whole_number(o.get("format").unwrap_or(&Value::Null)).map(|n| n as u64) {
         Some(DASHBOARD_FORMAT) => {
             out.insert("format".into(), DASHBOARD_FORMAT.into());
         }
@@ -1209,6 +1209,31 @@ mod tests {
             target.as_object_mut().unwrap().insert(key.to_string(), val.clone());
             assert!(validate_dashboard(&d).is_err(), "{ptr} = {val} should be rejected");
         }
+    }
+
+    /// v0.3 review L5: the server and the UI must agree on what's blank and what's a whole
+    /// number, or the owner can save something the UI then refuses to re-save (or the reverse).
+    #[test]
+    fn agrees_with_the_ui_validator() {
+        for (ptr, val) in [
+            ("/title", json!("\u{feff}")),
+            ("/title", json!(" \u{feff} ")),
+            ("/sections/0/cards/2/actions/0/label", json!("\u{feff}")),
+        ] {
+            let mut d = base();
+            *d.pointer_mut(ptr).unwrap() = val.clone();
+            assert!(validate_dashboard(&d).is_err(), "{ptr} = {val:?} should be blank");
+        }
+        let mut d = base();
+        d["title"] = json!("\u{feff}Home\u{feff}");
+        d["sections"][0]["cards"][1]["w"] = serde_json::from_str("2.0").unwrap();
+        d["format"] = serde_json::from_str("1e0").unwrap();
+        let d = validate_dashboard(&d).unwrap();
+        assert_eq!(d["title"], "Home");
+        assert_eq!(d["sections"][0]["cards"][1]["w"], 2);
+        let mut d = base();
+        d["sections"][0]["cards"][1]["w"] = json!(2.5);
+        assert!(validate_dashboard(&d).is_err());
     }
 
     #[test]

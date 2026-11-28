@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "id": "bom-name",
+ "name": "\ufeff",
+ "scheme": "dark",
+ "description": "Navy water, brass fittings.",
+ "palette": {
+  "bg": "#0f1b2d",
+  "surface": "#172840",
+  "surface-2": "#1f3452",
+  "surface-3": "#294266",
+  "ink": "#eef3fb",
+  "ink-muted": "#a9b8cf",
+  "line": "#2c4466",
+  "accent": "#e5b45a",
+  "accent-ink": "#1a1206",
+  "on": "#e5b45a",
+  "warn": "#f2b45a",
+  "danger": "#ff7a8a",
+  "glow": "#ffd48a"
+ }
+}
