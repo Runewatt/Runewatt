@@ -24,8 +24,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   <nav class="rail" aria-label="Main">
     <RouterLink to="/" class="mark" aria-label="Runewatt home">
       <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true">
-        <rect x="9.125" y="5.875" width="3.375" height="20" rx=".75" fill="currentColor" />
-        <path d="M12.375 5.875h4.125l5.25 8.25h-4.375l5.375 12-9.875-10.125h4.375l-4.875-6.75z" class="ember" stroke-width=".5" stroke-linejoin="round" />
+        <rect x="9.125" y="5.5" width="2.875" height="20" fill="currentColor" />
+        <path d="M9.57 7.48 16.86 12.22 9.66 16.41 22.75 26.38 14.84 17.09 24.39 12.53 11.43 4.52z" fill="currentColor" stroke="currentColor" stroke-width=".375" stroke-linejoin="round" />
       </svg>
     </RouterLink>
     <ul class="links">
@@ -68,10 +68,6 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   color: var(--ink);
   display: grid;
   place-items: center;
-}
-.ember {
-  fill: var(--glow);
-  filter: drop-shadow(0 0 5px var(--glow));
 }
 .links {
   list-style: none;

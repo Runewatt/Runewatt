@@ -24,7 +24,7 @@ language and theme. The banner's text lives in `src/hero.html` (`TEXT`): to add 
 add an entry there and a line to the `render()` jobs in `build.py`. oxipng shrinks the PNGs
 when it's on PATH.
 
-The icon's source is `src/icon.svg`: the rune R (ᚱ), its front struck as a lightning bolt. The
+The icon's source is `src/icon.svg`: the rune R (ᚱ), its whole front one tapering lightning bolt. The
 script exports it to the PNGs above and to `web/public/apple-touch-icon.png`; `web/public/favicon.svg`
 is a copy of it, and the app's own nav mark (`NavRail.vue`, `PhoneNav.vue`) is the same glyph,
 themed, on a 32 grid.
