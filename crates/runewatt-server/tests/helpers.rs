@@ -307,3 +307,71 @@ async fn timers_run_out_and_dates_are_set() {
     assert_eq!(state(&s, TEA).as_deref(), Some("idle"));
     s.shutdown().await.unwrap();
 }
+
+/// A helpers file that can't be read (here, a folder where the file should be: a disk or
+/// permissions error) isn't saved over: making one of that kind is refused, other kinds work,
+/// and once the file is back the helpers in it are too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unreadable_helpers_file_is_never_saved_over() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut c = Client::connect(&s, &owner).await;
+    for name in ["Away", "Guests"] {
+        c.ok(json!({"type": "input_boolean/create", "name": name})).await;
+    }
+    drop(c);
+    s.shutdown().await.unwrap();
+
+    let file = tmp.path().join(".storage").join("input_boolean");
+    let kept = std::fs::read(&file).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let s = start(tmp.path()).await;
+    let mut c = Client::connect(&s, &owner).await;
+    let r = c.cmd(json!({"type": "input_boolean/create", "name": "Party"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    assert!(r["error"]["message"].as_str().unwrap().contains("couldn't be read"), "{r}");
+    c.ok(json!({"type": "counter/create", "name": "Cups"})).await;
+    assert!(file.is_dir(), "nothing was saved in its place");
+    drop(c);
+    s.shutdown().await.unwrap();
+
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, kept).unwrap();
+    let s = start(tmp.path()).await;
+    let mut c = Client::connect(&s, &owner).await;
+    let list = c.ok(json!({"type": "input_boolean/list"})).await;
+    assert_eq!(list.as_array().unwrap().len(), 2, "{list}");
+    drop(c);
+    s.shutdown().await.unwrap();
+}
+
+/// Helpers made at the same moment from different connections are all kept.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn helpers_made_at_once_are_all_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut clients = Vec::new();
+    for _ in 0..12 {
+        clients.push(Client::connect(&s, &owner).await);
+    }
+    let made = futures::future::join_all(
+        clients
+            .iter_mut()
+            .enumerate()
+            .map(|(i, c)| c.ok(json!({"type": "counter/create", "name": format!("Count {i}")}))),
+    )
+    .await;
+    assert_eq!(made.len(), 12);
+    let list = clients[0].ok(json!({"type": "counter/list"})).await;
+    assert_eq!(list.as_array().unwrap().len(), 12, "{list}");
+    drop(clients);
+    s.shutdown().await.unwrap();
+    let s = start(tmp.path()).await;
+    let mut c = Client::connect(&s, &owner).await;
+    assert_eq!(c.ok(json!({"type": "counter/list"})).await.as_array().unwrap().len(), 12);
+    drop(c);
+    s.shutdown().await.unwrap();
+}

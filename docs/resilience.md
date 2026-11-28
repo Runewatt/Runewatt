@@ -32,6 +32,12 @@ Tests: `runewatt-core/src/storage.rs` (`recovery_tests`):
 
 `runewatt-server/tests/resilience.rs` starts real servers on damaged config directories.
 
+Helpers follow the same rule as home settings: a damaged file with no usable backup starts that
+kind empty (the damaged copy is kept). If a disk or permissions error stops Runewatt reading it,
+the server still starts, without that kind, and refuses to save over the file until a restart
+can read it. `runewatt import-ha` stops rather than write over a helpers file it can't read.
+Test: `an_unreadable_helpers_file_is_never_saved_over` in `tests/helpers.rs`.
+
 ## Databases (`history.db`, `traces.db`)
 
 If SQLite says a database is damaged (not a database, or corrupt), it's moved aside as
@@ -148,6 +154,9 @@ replace the other. Never a mix, and never a confirmed change that is quietly und
 - **Automations.** A save, delete or on/off switch updates the stored record and then the
   running engine in one step, so the engine always runs what is stored. Test:
   `racing_saves_leave_the_engine_running_what_is_stored` in `tests/automations.rs`.
+- **Helpers.** A create, change or delete holds one lock from reading the list to saving it.
+  Test: `helpers_made_at_once_are_all_kept` in `tests/helpers.rs`, where twelve connections
+  each make one; before, some were lost every time.
 - **Dashboards and server settings** already took one lock for the whole change.
 
 ## Connections

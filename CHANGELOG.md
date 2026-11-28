@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.28 (2026-11-28)
+
+**Helpers are never lost to a bad disk or a race**
+
+- If the stored helpers can't be read (a disk or permissions error), Runewatt starts without
+  that kind and won't save over the file, instead of starting empty and overwriting every
+  helper there with the next one made. `runewatt import-ha` stops in the same case.
+- Helpers made, changed or deleted at the same moment are all kept. Before, making several at
+  once could lose some.
+
 ## v0.3.27 (2026-11-28)
 
 **Stopping never loses a backup**

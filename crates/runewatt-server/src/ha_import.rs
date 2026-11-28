@@ -389,9 +389,12 @@ pub fn preview(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     let mut src = src;
     let helpers = std::mem::take(&mut src.helpers);
     let (mut report, _) = import_into(&mem, src);
-    plan_helpers(config_dir, helpers, &mut report);
+    plan_helpers(config_dir, helpers, &mut report)?;
     Ok(report)
 }
+
+/// Helpers by kind, as stored.
+type HelperKinds = Vec<(&'static str, Vec<Map<String, Value>>)>;
 
 /// Each kind's helpers with HA's added, for the kinds that gain any. A helper whose id is
 /// already here, or whose settings don't check out, is left out.
@@ -399,11 +402,13 @@ fn plan_helpers(
     config_dir: &Path,
     ha: Vec<(&'static str, Vec<Map<String, Value>>)>,
     report: &mut Report,
-) -> Vec<(&'static str, Vec<Map<String, Value>>)> {
+) -> Result<HelperKinds> {
     let mut out = Vec::new();
     for (domain, items) in ha {
         report.found_helpers += items.len();
-        let mut have = crate::helpers::load_items(config_dir, domain);
+        // Unreadable: stop rather than save HA's helpers over the ones already here.
+        let mut have = crate::helpers::load_items(config_dir, domain)
+            .with_context(|| format!("reading the {domain} helpers already here"))?;
         let before = have.len();
         for item in items {
             let id = item.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -427,7 +432,7 @@ fn plan_helpers(
             out.push((domain, have));
         }
     }
-    out
+    Ok(out)
 }
 
 /// Import into `config_dir`. The server must be stopped.
@@ -443,7 +448,7 @@ pub fn apply(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     let helpers = std::mem::take(&mut src.helpers);
     let (mut report, states) = import_into(&runewatt, src);
     runewatt.registries.close();
-    for (domain, items) in plan_helpers(config_dir, helpers, &mut report) {
+    for (domain, items) in plan_helpers(config_dir, helpers, &mut report)? {
         crate::helpers::save_items(config_dir, domain, &items)
             .with_context(|| format!("saving the {domain} helpers"))?;
     }

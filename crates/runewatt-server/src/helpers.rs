@@ -29,7 +29,7 @@ use runewatt_core::registry::EntityRegistration;
 use runewatt_core::storage::Store;
 use runewatt_core::{Context, EntityId, Runewatt, ServiceCall, ServiceError, SetStateOptions, State};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
@@ -62,6 +62,9 @@ pub struct Helpers {
     router: Arc<EntityServiceRouter>,
     config_dir: Option<PathBuf>,
     inner: Mutex<Inner>,
+    /// Held across each create, update or delete, from reading the items to saving them, so
+    /// two at once can't lose one.
+    edits: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -76,6 +79,9 @@ struct Inner {
     timers: HashMap<String, Run>,
     /// The task that finishes each running timer.
     timer_tasks: HashMap<String, tokio::task::AbortHandle>,
+    /// Kinds whose stored file couldn't be read (a disk or permissions error): nothing is saved
+    /// over it, since what's in it isn't known.
+    unreadable: HashSet<&'static str>,
 }
 
 /// A timer that isn't idle. `running` is how long this run was started for.
@@ -103,11 +109,19 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
         router: router.clone(),
         config_dir: config_dir.map(Path::to_path_buf),
         inner: Mutex::new(Inner::default()),
+        edits: Mutex::new(()),
     });
     let saved = config_dir.map(restore::saved).unwrap_or_default();
     let mut count = 0;
     for &domain in DOMAINS {
-        let items = h.load(domain);
+        let items = match h.load(domain) {
+            Ok(items) => items,
+            Err(e) => {
+                tracing::error!(%domain, "the helpers can't be read, so they're not set up, and changes to them won't be saved until Runewatt can read them: {e}");
+                h.inner.lock().unreadable.insert(domain);
+                Vec::new()
+            }
+        };
         h.inner.lock().items.insert(domain, items.clone());
         for raw in items {
             match normalize(domain, raw.clone()) {
@@ -139,20 +153,16 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
     h
 }
 
-/// The stored helpers of one kind, as stored.
-pub fn load_items(config_dir: &Path, domain: &str) -> Vec<Item> {
-    let Some(store) = Store::new(Some(config_dir), domain, 1, 1) else { return Vec::new() };
-    match store.load::<Value>() {
-        Ok(Some(v)) => v["items"]
-            .as_array()
-            .map(|a| a.iter().take(MAX_ITEMS).filter_map(|i| i.as_object().cloned()).collect())
-            .unwrap_or_default(),
-        Ok(None) => Vec::new(),
-        Err(e) => {
-            tracing::error!(%domain, "the helpers can't be read: {e}");
-            Vec::new()
-        }
-    }
+/// The stored helpers of one kind, as stored. A damaged file with no usable backup reads as
+/// none (a copy of it is kept aside, so saving over it loses nothing); a disk or permissions
+/// error is an error, as saving over a file that only couldn't be read would destroy it.
+pub fn load_items(config_dir: &Path, domain: &str) -> Result<Vec<Item>, runewatt_core::storage::StorageError> {
+    let Some(store) = Store::new(Some(config_dir), domain, 1, 1) else { return Ok(Vec::new()) };
+    let v: Value = store.load_or_default()?;
+    Ok(v["items"]
+        .as_array()
+        .map(|a| a.iter().take(MAX_ITEMS).filter_map(|i| i.as_object().cloned()).collect())
+        .unwrap_or_default())
 }
 
 /// Store the helpers of one kind.
@@ -169,12 +179,20 @@ pub fn check(domain: &str, item: Item) -> Result<Item, String> {
 }
 
 impl Helpers {
-    fn load(&self, domain: &str) -> Vec<Item> {
-        self.config_dir.as_deref().map(|d| load_items(d, domain)).unwrap_or_default()
+    fn load(&self, domain: &str) -> Result<Vec<Item>, runewatt_core::storage::StorageError> {
+        self.config_dir.as_deref().map_or(Ok(Vec::new()), |d| load_items(d, domain))
     }
 
     fn save(&self, domain: &str, items: &[Item]) -> Result<(), WsError> {
         let Some(dir) = &self.config_dir else { return Ok(()) };
+        if self.inner.lock().unreadable.contains(domain) {
+            return Err(WsError::new(
+                "unknown_error",
+                format!(
+                    "the stored {domain} helpers couldn't be read when Runewatt started, so nothing is saved over them; see the log, then restart"
+                ),
+            ));
+        }
         save_items(dir, domain, items).map_err(|e| WsError::new("unknown_error", format!("saving: {e}")))
     }
 
@@ -536,6 +554,7 @@ impl Helpers {
     fn create(self: &Arc<Self>, domain: &'static str, mut fields: Item, ctx: Context) -> Result<Value, WsError> {
         fields.remove("id");
         let mut item = normalize(domain, fields).map_err(WsError::invalid)?;
+        let _edit = self.edits.lock();
         let mut items = self.inner.lock().items.get(domain).cloned().unwrap_or_default();
         if items.len() >= MAX_ITEMS {
             return Err(WsError::invalid(format!("there are already {MAX_ITEMS} of these")));
@@ -558,6 +577,7 @@ impl Helpers {
     }
 
     fn update(&self, domain: &'static str, id: &str, fields: Item, ctx: Context) -> Result<Value, WsError> {
+        let _edit = self.edits.lock();
         let mut items = self.inner.lock().items.get(domain).cloned().unwrap_or_default();
         let at = items
             .iter()
@@ -600,6 +620,7 @@ impl Helpers {
     }
 
     fn delete(&self, domain: &'static str, id: &str, ctx: Context) -> Result<(), WsError> {
+        let _edit = self.edits.lock();
         let mut items = self.inner.lock().items.get(domain).cloned().unwrap_or_default();
         let before = items.len();
         items.retain(|i| i.get("id").and_then(Value::as_str) != Some(id));
@@ -1081,7 +1102,7 @@ fn check_options(o: &[String]) -> Result<(), String> {
     if o.iter().any(|x| x.trim().is_empty() || x.len() > MAX_NAME) {
         return Err(format!("each option must be 1 to {MAX_NAME} characters"));
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     if let Some(d) = o.iter().find(|x| !seen.insert(x.as_str())) {
         return Err(format!("{d:?} is listed twice"));
     }
