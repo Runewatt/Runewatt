@@ -1,5 +1,6 @@
 import type { AreaRegistryEntry, HassAttributes, HassConfig, HassServices } from './types'
 import { publicUrl } from '@/utils/demoSite'
+import { sunState } from './sun'
 
 export interface Seed {
   entity_id: string
@@ -64,9 +65,6 @@ const light = (name: string, extra: HassAttributes = {}): HassAttributes => ({
   ...extra,
 })
 
-/** A time `h` hours from now, as `sun.sun` gives its next events. */
-const inHours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString()
-
 export const DEMO_SEEDS: Seed[] = [
   // Living room
   { entity_id: 'light.living_room_ceiling', state: 'on', area: 'living_room', attributes: light('Ceiling', { brightness: 204, color_mode: 'color_temp', color_temp_kelvin: 2700, rgb_color: [255, 167, 87] }) },
@@ -107,7 +105,8 @@ export const DEMO_SEEDS: Seed[] = [
   // Whole home
   { entity_id: 'sensor.home_power', state: '642', attributes: { friendly_name: 'Home power draw', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' } },
   { entity_id: 'select.home_mode', state: 'home', attributes: { friendly_name: 'Home mode', icon: 'mdi:home-switch', options: ['home', 'away', 'night', 'guests', 'vacation'] } },
-  { entity_id: 'sun.sun', state: 'above_horizon', attributes: { friendly_name: 'Sun', next_dawn: inHours(14.2), next_dusk: inHours(6.6), next_midnight: inHours(10.4), next_noon: inHours(-1.6 + 24), next_rising: inHours(14.7), next_setting: inHours(6.1), elevation: 24.31, azimuth: 214.07, rising: false } },
+  // Where the sun really is over the demo house right now.
+  { entity_id: 'sun.sun', ...sunState(Date.now(), 45.5, -73.57) },
   { entity_id: 'person.alex', state: 'home', attributes: { friendly_name: 'Alex', icon: 'mdi:account' } },
   { entity_id: 'zone.home', state: '1', attributes: { friendly_name: 'Home', icon: 'mdi:home', latitude: 45.5, longitude: -73.57, radius: 100, passive: false, editable: false, persons: ['person.alex'] } },
   { entity_id: 'scene.movie_night', state: '2026-11-24T21:14:00+00:00', attributes: { friendly_name: 'Movie night', icon: 'mdi:movie-open' } },

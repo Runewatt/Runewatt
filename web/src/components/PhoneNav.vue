@@ -6,6 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
+import NewPip from './NewPip.vue'
 import { ICONS, type IconName } from './icons'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
@@ -14,6 +15,7 @@ import { useSettingsPages } from '@/settings/pages'
 import { useConnectionStatus } from '@/composables/useConnectionStatus'
 import { useAppThemeVars } from '@/themes/appVars'
 import { sharePath } from '@/share/link'
+import { newOn, newsTray, newUnder, unseen } from '@/news'
 
 const route = useRoute()
 const router = useRouter()
@@ -206,7 +208,15 @@ function onTouchEnd(e: TouchEvent) {
                 <RouterLink :to="p.to" class="item" :aria-current="route.path.startsWith(p.to) ? 'page' : undefined">
                   <Icon :name="p.icon" :size="20" />
                   <span>{{ p.label }}</span>
+                  <NewPip :ids="newUnder(p.to)" />
                 </RouterLink>
+              </li>
+              <li v-if="unseen.length">
+                <button class="item" type="button" @click="ui.menuOpen = false; newsTray = true">
+                  <Icon name="sparkle" :size="20" />
+                  <span>What's new</span>
+                  <NewPip :ids="unseen.map((n) => n.id)" />
+                </button>
               </li>
             </ul>
 
@@ -217,6 +227,7 @@ function onTouchEnd(e: TouchEvent) {
                   <RouterLink :to="p.to" class="item" :aria-current="settingsPage?.id === p.id ? 'page' : undefined">
                     <Icon :name="p.icon" :size="20" />
                     <span>{{ p.label }}</span>
+                    <NewPip :ids="newOn(p.to)" />
                   </RouterLink>
                 </li>
               </ul>

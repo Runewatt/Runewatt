@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import RunForm from '@/components/scripts/RunForm.vue'
 import { ago } from '@/automations/model'
 import { fieldList } from '@/scripts/model'
@@ -41,7 +42,7 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
   <div class="page">
     <header class="head">
       <div>
-        <h1>Scripts</h1>
+        <h1>Scripts<NewPip id="scripts" /></h1>
         <p class="sub">Named lists of steps to run by hand, from a dashboard, or from an automation. Like automations, each runs with only the permissions it needs.</p>
       </div>
       <RouterLink v-if="store.supported !== false" to="/scripts/new" class="btn btn-primary"><Icon name="plus" :size="18" />New script</RouterLink>

@@ -1,0 +1,208 @@
+<script setup lang="ts">
+// The "N new" tray: what's new in Runewatt still to see, each with the way to it, what's been seen lately, and Mark
+// all seen (with Undo on its note) or turning the pips off altogether.
+import { useRouter } from 'vue-router'
+import Icon from './Icon.vue'
+import Sheet from './Sheet.vue'
+import { markAllSeenWithUndo, markSeen, news, newsTray, type NewThing, seenLately, setPointingOut, unseen } from '@/news'
+
+const router = useRouter()
+
+function close() {
+  newsTray.value = false
+}
+function go(n: NewThing) {
+  markSeen(n.id)
+  close()
+  void router.push(n.where)
+}
+</script>
+
+<template>
+  <Sheet :open="newsTray" labelledby="news-title" width="540px" @close="close">
+    <div class="tray" data-testid="news-tray">
+      <header class="top">
+        <h2 id="news-title">What's new</h2>
+        <span v-if="unseen.length" class="count">{{ unseen.length }} to see</span>
+        <button class="icon-btn" type="button" aria-label="Close" @click="close"><Icon name="close" /></button>
+      </header>
+
+      <div class="body">
+        <ul v-if="unseen.length" class="rows">
+          <li v-for="n in unseen" :key="n.id" :data-news="n.id">
+            <span class="mark gold" aria-hidden="true" />
+            <div class="what">
+              <strong>{{ n.title }}</strong>
+              <p>{{ n.body }}</p>
+              <small>{{ n.crumb.join(' › ') }}</small>
+            </div>
+            <button type="button" class="btn btn-ghost there" @click="go(n)">Take me there</button>
+          </li>
+        </ul>
+        <p v-else class="none">You've seen everything new.</p>
+
+        <template v-if="seenLately.length">
+          <h3>Seen lately</h3>
+          <ul class="rows seen">
+            <li v-for="n in seenLately" :key="n.id">
+              <span class="mark ring" aria-hidden="true" />
+              <div class="what">
+                <strong>{{ n.title }}</strong>
+                <small>{{ n.crumb.join(' › ') }}</small>
+              </div>
+              <button type="button" class="btn btn-ghost there" @click="go(n)">Look again</button>
+            </li>
+          </ul>
+        </template>
+      </div>
+
+      <footer>
+        <button type="button" class="linkish" data-testid="news-pointing" @click="setPointingOut(news.off)">
+          {{ news.off ? 'Point out new things' : 'Stop pointing out new things' }}
+        </button>
+        <button type="button" class="btn btn-primary" :disabled="!unseen.length" data-testid="news-mark-all" @click="markAllSeenWithUndo">
+          Mark all seen
+        </button>
+      </footer>
+    </div>
+  </Sheet>
+</template>
+
+<style scoped>
+.tray {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.top h2 {
+  margin: 0;
+  font-size: var(--t-xl);
+}
+/* Gold leaning toward the text color: brighter on dark themes, deeper on light ones, readable on both. */
+.count {
+  color: color-mix(in srgb, #f2c55c 65%, var(--ink));
+  font-size: var(--t-s);
+  font-weight: 600;
+}
+.icon-btn {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--ink-muted);
+  cursor: pointer;
+  padding: 4px;
+}
+.body {
+  flex: 1 1 auto;
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rows li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 10px 2px;
+}
+.rows li + li {
+  border-top: 1px solid var(--line);
+}
+.what {
+  display: grid;
+  gap: 2px;
+}
+.what strong {
+  font-weight: 650;
+}
+.what p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  line-height: 1.4;
+}
+.what small {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+.mark {
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+.mark.gold {
+  background: #f2c55c;
+  outline: 1px solid rgb(150 105 10 / 0.35);
+  animation: glint 2.2s ease-in-out infinite;
+}
+.mark.ring {
+  border: 1.5px solid var(--ink-faint);
+}
+@keyframes glint {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(242 197 92 / 0.55);
+  }
+  60% {
+    box-shadow: 0 0 0 7px rgb(242 197 92 / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark.gold {
+    animation: none;
+  }
+}
+.there {
+  white-space: nowrap;
+}
+.there::after {
+  content: ' →';
+}
+.seen .what strong {
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.none {
+  margin: 6px 0 12px;
+  color: var(--ink-muted);
+}
+h3 {
+  margin: 16px 0 2px;
+  font-size: var(--t-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.linkish {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: var(--t-s);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.linkish:hover {
+  color: var(--ink);
+}
+</style>

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.42 (2026-11-28)
+
+**What's new, in the app** ([docs/ui.md](docs/ui.md#whats-new))
+
+- New features glint with a gold pip where they are, and on the way there. The **N new** button
+  at the bottom of the navigation (**What's new** in the phone menu) lists them, with **Take me
+  there**. Each stops glinting once you've used it, pressed **Got it**, or gone to it from the
+  list; **Mark all seen** clears them all, with Undo, and they can be turned off.
+- It starts with this week's: the home's location and the sun, scenes, scripts, timers and the
+  clearer plugin risk ratings. Server settings are only pointed out to admins.
+- The demo's sun is where it really is over the demo house, so its sunrise and sunset are right.
+
 ## v0.3.41 (2026-11-28)
 
 - `timer.canceled` is accepted wherever Home Assistant's `timer.cancelled` is: in event

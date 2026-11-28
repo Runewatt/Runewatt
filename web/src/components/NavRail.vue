@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
+import NewPip from './NewPip.vue'
 import type { IconName } from './icons'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useConnectionStatus } from '@/composables/useConnectionStatus'
+import { newsTray, newUnder, unseen } from '@/news'
 
 const hass = useHass()
 const ui = useUi()
@@ -33,12 +35,15 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
     <ul class="links">
       <li v-for="l in links" :key="l.to">
         <RouterLink :to="l.to" class="link" :active-class="l.to === '/' ? '' : 'active'" exact-active-class="active">
-          <span class="link-icon"><Icon :name="l.icon" :size="22" /></span>
+          <span class="link-icon"><Icon :name="l.icon" :size="22" /><span v-if="l.to !== '/'" class="link-pip"><NewPip :ids="newUnder(l.to)" /></span></span>
           <span class="link-label">{{ l.label }}</span>
         </RouterLink>
       </li>
     </ul>
     <div class="foot">
+      <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" @click="newsTray = true">
+        <span class="news-dot" aria-hidden="true"></span>{{ unseen.length }} new
+      </button>
       <button class="palette-btn" type="button" @click="ui.paletteOpen = true" :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'">
         <Icon name="search" :size="18" />
         <span class="kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</span>
@@ -104,6 +109,37 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 .link:hover .link-icon {
   background: var(--surface-2);
   color: var(--ink);
+}
+.link-icon {
+  position: relative;
+}
+.link-pip {
+  position: absolute;
+  top: -2px;
+  right: 2px;
+  display: flex;
+}
+.news-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, #f2c55c 55%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, #f2c55c 14%, transparent);
+  color: color-mix(in srgb, #f2c55c 55%, var(--ink));
+  font-size: var(--t-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+.news-btn:hover {
+  background: color-mix(in srgb, #f2c55c 24%, transparent);
+}
+.news-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f2c55c;
 }
 .link.active {
   color: var(--ink);

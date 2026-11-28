@@ -218,6 +218,25 @@ Rules:
 
 Theme changes cross-fade via the View Transitions API (skipped under `prefers-reduced-motion`).
 
+## What's new
+
+`web/src/news.ts` lists what recent releases added that people will see. Each new thing gets a
+glinting gold pip where it lives (by a page's heading, or on the button it's about), a counting
+pip on the navigation that leads there (the rail, the phone menu and the settings list), and a
+row in the **N new** tray at the bottom of the rail (**What's new** in the phone menu). The tray
+has **Take me there**, what's been seen lately, **Mark all seen** with Undo, and a switch to stop
+pointing things out.
+
+A thing is new for 60 days after its release, until it's seen: used, dismissed with **Got it**
+on its pip, or gone to from the tray. What's been seen is kept in this browser
+(`runewatt.news`), and follows between tabs. Things on server settings pages are only pointed
+out to people who can change them; nothing is pointed out on a share link.
+
+Adding one: put an entry at the top of `NEWS` (a new `id`, the release date, the page it's on,
+and `need: 'admin'` if it's a server setting), and a `<NewPip id="…" />` by the feature, calling
+`markSeen(id)` where using it should count as seeing it. The test checks every entry's page is
+real.
+
 ## Settings layout and search
 
 Settings has a side list of pages and a **Find a setting** box (press `/` to focus it). Typing

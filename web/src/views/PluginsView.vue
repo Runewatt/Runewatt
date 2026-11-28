@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import { usePlugins } from '@/stores/plugins'
@@ -74,7 +75,7 @@ async function saveConfig(config: Record<string, unknown>) {
 <template>
   <div class="page">
     <header class="head">
-      <h1>Plugins</h1>
+      <h1>Plugins<NewPip id="risk-ratings" /></h1>
       <p class="sub">Integrations run as sandboxed WebAssembly. Each one only gets the permissions you approve.</p>
     </header>
 

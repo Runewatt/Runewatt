@@ -10,15 +10,18 @@ import CommandPalette from '@/components/CommandPalette.vue'
 import EntityDrawer from '@/components/EntityDrawer.vue'
 import ConnectionBanner from '@/components/ConnectionBanner.vue'
 import LocationNudge from '@/components/LocationNudge.vue'
+import NewsTray from '@/components/NewsTray.vue'
 import LoginView from '@/views/LoginView.vue'
 import PinSheet from '@/share/PinSheet.vue'
 import ShareGone from '@/share/ShareGone.vue'
 import { takePendingShare } from '@/share/link'
 import { demoSite } from '@/utils/demoSite'
+import { watchNews } from '@/news'
 
 const hass = useHass()
 useThemeStore() // applies the active theme immediately
 const ui = useUi()
+watchNews()
 const booting = ref(true)
 // A share link (/share#k=…): just the shared dashboards, no sign-in. A link to one dashboard
 // shows no navigation; a link to several gets a menu of only those.
@@ -86,6 +89,7 @@ function onKey(e: KeyboardEvent) {
     </main>
     <EntityDrawer />
     <CommandPalette />
+    <NewsTray />
   </div>
   <ToastHost />
 </template>

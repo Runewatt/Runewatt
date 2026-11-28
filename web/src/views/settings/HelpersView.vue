@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
@@ -86,7 +87,7 @@ const groups = computed(() =>
     <p v-if="unsupported" class="note">This server doesn't keep helpers, or this token can't manage them. Sign in with an admin token.</p>
     <template v-else>
       <section class="card" aria-label="Make a helper">
-        <h2>Make a helper</h2>
+        <h2>Make a helper<NewPip id="timers" /></h2>
         <p class="hint">Helpers are values of your own that automations and dashboards can read and change.</p>
         <div class="kinds" role="radiogroup" aria-label="Kind of helper">
           <button

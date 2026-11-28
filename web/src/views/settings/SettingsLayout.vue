@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
+import { newOn } from '@/news'
 import { matchesAll, queryWords } from '@/settings/model'
 import { useSettingsPages, type SettingsPage } from '@/settings/pages'
 import AppearanceView from './AppearanceView.vue'
@@ -121,6 +123,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
           >
             <Icon :name="p.icon" :size="18" />
             <span>{{ p.label }}</span>
+            <NewPip :ids="newOn(p.to)" />
           </a>
         </div>
       </nav>

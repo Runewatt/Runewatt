@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
+import { markSeen } from '@/news'
 import { browserTimeZone, currentPosition, homeTime, isDefaultHome } from '@/settings/location'
 
 const store = useServerSettings()
@@ -23,6 +25,7 @@ const error = ref<string | null>(null)
 const done = ref<string | null>(null)
 
 async function useHere() {
+  markSeen('home-location')
   busy.value = 'here'
   error.value = done.value = null
   try {
@@ -52,13 +55,13 @@ async function useBrowserTz() {
 
 <template>
   <section class="card location" aria-labelledby="location-title">
-    <h2 id="location-title"><Icon name="sun" :size="18" />Where your home is</h2>
+    <h2 id="location-title"><Icon name="sun" :size="18" />Where your home is<NewPip id="home-location" /></h2>
     <p v-if="unset" class="unset" role="status">
       Sunrise, sunset and the home zone are worked out for Amsterdam until you set where your home is.
     </p>
     <p v-else-if="rise && set" class="sun">
       Next sunrise <strong>{{ rise }}</strong>, next sunset <strong>{{ set }}</strong>
-      <template v-if="timeZone">({{ timeZone }})</template>.
+      <template v-if="timeZone">{{ ' ' }}({{ timeZone }})</template>.
     </p>
     <div class="actions">
       <button class="btn" :class="{ 'btn-primary': unset }" type="button" :disabled="busy !== null" data-testid="use-here" @click="useHere">

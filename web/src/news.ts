@@ -1,0 +1,192 @@
+// What's new in Runewatt: a short list of things recent releases added, each pointed out with a glinting gold pip
+// where it lives until it's been seen (used, dismissed from its pip, or gone to from the tray), and gathered in the
+// navigation's "N new" tray.
+//
+// Add one with each release that brings something people will see (docs/development.md). Only what this person may
+// use is pointed out: a server setting never glints for someone who can't change it.
+import { computed, reactive, ref, watch } from 'vue'
+import { useHass } from '@/stores/hass'
+import { useServerSettings } from '@/stores/settings'
+import { useToasts } from '@/stores/toasts'
+import { loadJSON, saveJSON } from '@/utils/storage'
+
+export interface NewThing {
+  /** Kept in the record of what's been seen: short, lowercase, never reused. */
+  id: string
+  /** When the release that brought it came out (YYYY-MM-DD). It's new for NEW_FOR_DAYS after. */
+  date: string
+  /** Only for those who can change the server's settings. */
+  need?: 'admin'
+  /** The page it's on. */
+  where: string
+  title: string
+  body: string
+  /** Where it is, as the tray shows it ("Settings › Home"). */
+  crumb: string[]
+}
+
+/** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
+export const NEWS: NewThing[] = [
+  {
+    id: 'home-location', date: '2026-11-28', need: 'admin', where: '/settings/home', crumb: ['Settings', 'Home'],
+    title: 'Where your home is, and the sun',
+    body: "Fill in the home's location and time zone from this device, and see the next sunrise and sunset. sun.sun works as it does in Home Assistant, worked out on your server.",
+  },
+  {
+    id: 'risk-ratings', date: '2026-11-28', where: '/plugins', crumb: ['Plugins'],
+    title: 'Risk ratings that match what a plugin can see',
+    body: 'Following state changes is low risk now, because a plugin only hears about what it may read. Listening to every event still gets a closer look.',
+  },
+  {
+    id: 'scenes', date: '2026-11-28', where: '/scenes', crumb: ['Scenes'],
+    title: 'Scenes',
+    body: 'Save how a room should look and bring it back in one go. Start from how things are now, then adjust. Automations and scripts can use them too.',
+  },
+  {
+    id: 'scripts', date: '2026-11-28', where: '/scripts', crumb: ['Scripts'],
+    title: 'Scripts',
+    body: 'A sequence of actions to run by hand or from an automation, with fields for what changes each time. Edit it with the same steps as automations.',
+  },
+  {
+    id: 'timers', date: '2026-11-28', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
+    title: 'Timers and dates',
+    body: 'Timer helpers count down by themselves and tell automations when they finish. Date and time helpers hold a date, a time or both.',
+  },
+]
+
+/** How long after its release a thing counts as new, and how long the tray keeps what's been seen. */
+export const NEW_FOR_DAYS = 60
+const SEEN_FOR_DAYS = 30
+const DAY = 24 * 60 * 60 * 1000
+
+interface NewsRecord {
+  /** Each new thing seen, with when (ISO). */
+  seen: Record<string, string>
+  /** Asked not to have new things pointed out. */
+  off: boolean
+}
+
+const KEY = 'runewatt.news'
+
+function stored(): NewsRecord {
+  const r = loadJSON<Partial<NewsRecord> | null>(KEY, null)
+  return { seen: r?.seen && typeof r.seen === 'object' ? { ...r.seen } : {}, off: !!r?.off }
+}
+
+export const news = reactive<NewsRecord>(stored())
+/** The tray is open. */
+export const newsTray = ref(false)
+
+function save() {
+  // Only what's still on the list is worth keeping.
+  const ids = new Set(NEWS.map((n) => n.id))
+  saveJSON(KEY, { seen: Object.fromEntries(Object.entries(news.seen).filter(([id]) => ids.has(id))), off: news.off })
+}
+
+const now = ref(Date.now())
+setInterval(() => (now.value = Date.now()), 60 * 60 * 1000)
+
+/**
+ * Starts pointing out what's new, from the app's shell. Whether this person may change the server's settings (only
+ * admins may) decides whether those are pointed out, so it asks once signed in.
+ */
+export function watchNews() {
+  const hass = useHass()
+  const settings = useServerSettings()
+  watch(
+    () => hass.ready && hass.mode !== 'share',
+    (signedIn) => {
+      if (signedIn && settings.supported === null) void settings.refresh()
+    },
+    { immediate: true },
+  )
+}
+
+/** A new thing this person may use, still within its time. */
+function mine(n: NewThing, admin: boolean): boolean {
+  if (n.need === 'admin' && !admin) return false
+  return now.value - Date.parse(n.date) < NEW_FOR_DAYS * DAY
+}
+
+function forMe() {
+  const hass = useHass()
+  if (!hass.ready || hass.mode === 'share') return []
+  const admin = useServerSettings().supported === true
+  return NEWS.filter((n) => mine(n, admin))
+}
+
+/** New things still to see, newest first. */
+export const unseen = computed(() => forMe().filter((n) => !news.seen[n.id]))
+/** New things seen lately, most recently seen first. */
+export const seenLately = computed(() =>
+  forMe()
+    .filter((n) => news.seen[n.id] && now.value - Date.parse(news.seen[n.id]!) < SEEN_FOR_DAYS * DAY)
+    .sort((a, b) => news.seen[b.id]!.localeCompare(news.seen[a.id]!)),
+)
+const unseenIds = computed(() => new Set(unseen.value.map((n) => n.id)))
+
+/** Whether to point out this new thing. */
+export function isNew(id: string): boolean {
+  return !news.off && unseenIds.value.has(id)
+}
+/** The new thing with this id. */
+export function newThing(id: string): NewThing | undefined {
+  return NEWS.find((n) => n.id === id)
+}
+/** The new things still to see on this page or under it (`/settings` covers every settings page). */
+export function newUnder(path: string): string[] {
+  const p = path.replace(/\/$/, '')
+  return unseen.value.filter((n) => n.where === p || (p !== '' && n.where.startsWith(`${p}/`))).map((n) => n.id)
+}
+
+/** The new things still to see on exactly this page. */
+export function newOn(path: string): string[] {
+  const p = path.replace(/\/$/, '')
+  return unseen.value.filter((n) => n.where === p).map((n) => n.id)
+}
+
+export function markSeen(id: string) {
+  if (!unseenIds.value.has(id)) return
+  news.seen = { ...news.seen, [id]: new Date().toISOString() }
+  save()
+}
+/** Mark everything new as seen; answers with what was, for Undo. */
+export function markAllSeen(): string[] {
+  const ids = unseen.value.map((n) => n.id)
+  if (!ids.length) return ids
+  const when = new Date().toISOString()
+  news.seen = { ...news.seen, ...Object.fromEntries(ids.map((id) => [id, when])) }
+  save()
+  return ids
+}
+/** Mark everything new as seen, with Undo on the note that says so. */
+export function markAllSeenWithUndo() {
+  const ids = markAllSeen()
+  if (ids.length) {
+    useToasts().push(ids.length === 1 ? 'Marked 1 new thing seen' : `Marked ${ids.length} new things seen`, 'info', {
+      label: 'Undo',
+      run: () => unsee(ids),
+    })
+  }
+}
+/** Point these out again (Undo). */
+export function unsee(ids: string[]) {
+  const seen = { ...news.seen }
+  for (const id of ids) delete seen[id]
+  news.seen = seen
+  save()
+}
+export function setPointingOut(on: boolean) {
+  news.off = !on
+  save()
+}
+
+// Another tab marked something seen: follow it.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return
+    const r = stored()
+    news.seen = r.seen
+    news.off = r.off
+  })
+}

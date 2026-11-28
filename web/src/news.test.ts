@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, defineComponent, h, nextTick, type App } from 'vue'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import NavRail from '@/components/NavRail.vue'
+import NewsTray from '@/components/NewsTray.vue'
+import { useHass } from '@/stores/hass'
+import { useServerSettings } from '@/stores/settings'
+import { useToasts } from '@/stores/toasts'
+import { router as appRouter } from '@/router'
+import { NEWS, isNew, markAllSeenWithUndo, markSeen, news, newsTray, newOn, newUnder, setPointingOut, unseen, watchNews } from './news'
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+async function until(cond: () => boolean, ms = 3000) {
+  const end = Date.now() + ms
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out: ${document.body.textContent}`)
+    await wait(20)
+  }
+}
+
+/** A localStorage that keeps what it's given, to see what's remembered. */
+function fakeStorage(): Storage {
+  const m = new Map<string, string>()
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+    clear: () => m.clear(),
+    key: (i: number) => [...m.keys()][i] ?? null,
+    get length() {
+      return m.size
+    },
+  }
+}
+
+let app: App | null = null
+beforeEach(() => {
+  news.seen = {}
+  news.off = false
+  newsTray.value = false
+})
+afterEach(() => {
+  app?.unmount()
+  app = null
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+})
+
+async function mount(before?: () => void): Promise<{ el: HTMLElement; router: Router }> {
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  const Shell = defineComponent({
+    setup() {
+      before?.()
+      watchNews()
+      return () => h('div', [h(NavRail), h(NewsTray)])
+    },
+  })
+  app = createApp(Shell).use(createPinia()).use(router)
+  app.mount(el)
+  await router.isReady()
+  return { el, router }
+}
+
+describe("what's new", () => {
+  it('points it out, and the tray takes you there', async () => {
+    vi.stubGlobal('localStorage', fakeStorage())
+    const { el, router } = await mount()
+    await useHass().connectDemo()
+    // The demo can change settings, so the home's location is among what's new.
+    await until(() => useServerSettings().supported === true)
+    await nextTick()
+    const count = NEWS.length
+    expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count} new`)
+    expect(newUnder('/scenes')).toEqual(['scenes'])
+    expect(newUnder('/settings')).toEqual(['home-location', 'timers'])
+    // Appearance is /settings itself: it has nothing new of its own.
+    expect(newOn('/settings')).toEqual([])
+    expect(el.querySelector('a[href="/scenes"] .newpip')).not.toBeNull()
+
+    ;(el.querySelector('[data-testid="news-open"]') as HTMLButtonElement).click()
+    await nextTick()
+    const tray = document.querySelector('[data-testid="news-tray"]')!
+    expect(tray.textContent).toContain('Where your home is, and the sun')
+    const row = tray.querySelector('[data-news="home-location"]')!
+    ;(row.querySelector('button') as HTMLButtonElement).click()
+    await until(() => router.currentRoute.value.path === '/settings/home')
+    expect(newsTray.value).toBe(false)
+    expect(isNew('home-location')).toBe(false)
+    expect(unseen.value).toHaveLength(count - 1)
+    expect(JSON.parse(localStorage.getItem('runewatt.news')!).seen).toHaveProperty('home-location')
+    await nextTick()
+    expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count - 1} new`)
+  })
+
+  it("doesn't point out settings to someone who can't change them", async () => {
+    await mount(() => {
+      // As for a token without admin: the server refused its settings.
+      useServerSettings().supported = false
+    })
+    await useHass().connectDemo()
+    await nextTick()
+    const ids = unseen.value.map((n) => n.id)
+    expect(ids).not.toContain('home-location')
+    expect(ids).toContain('scenes')
+  })
+
+  it('marks everything seen, with Undo, and can stop pointing things out', async () => {
+    await mount()
+    await useHass().connectDemo()
+    await until(() => unseen.value.length === NEWS.length)
+    markSeen('scenes')
+    expect(isNew('scenes')).toBe(false)
+    markAllSeenWithUndo()
+    expect(unseen.value).toEqual([])
+    const toast = useToasts().items.at(-1)!
+    expect(toast.message).toBe(`Marked ${NEWS.length - 1} new things seen`)
+    toast.action!.run()
+    // Undo brings back what Mark all seen took, not what was seen before.
+    expect(unseen.value.map((n) => n.id)).not.toContain('scenes')
+    expect(unseen.value).toHaveLength(NEWS.length - 1)
+    setPointingOut(false)
+    expect(isNew('scripts')).toBe(false)
+    setPointingOut(true)
+    expect(isNew('scripts')).toBe(true)
+  })
+
+  it('nothing is new on a share link', async () => {
+    await mount()
+    const hass = useHass()
+    await hass.connectDemo()
+    await until(() => unseen.value.length > 0)
+    hass.mode = 'share'
+    expect(unseen.value).toEqual([])
+  })
+
+  it('every new thing is somewhere real', () => {
+    const ids = new Set<string>()
+    for (const n of NEWS) {
+      expect(n.id).toMatch(/^[a-z0-9-]+$/)
+      expect(ids.has(n.id), n.id).toBe(false)
+      ids.add(n.id)
+      expect(n.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(Number.isNaN(Date.parse(n.date))).toBe(false)
+      expect(n.title && n.body && n.crumb.length).toBeTruthy()
+      // A page of the app, not the catch-all that sends unknown paths home.
+      const route = appRouter.resolve(n.where)
+      expect(route.matched.at(-1)?.path, n.where).not.toContain('pathMatch')
+    }
+    // Newest first.
+    expect([...NEWS].sort((a, b) => b.date.localeCompare(a.date)).map((n) => n.id)).toEqual(NEWS.map((n) => n.id))
+  })
+})

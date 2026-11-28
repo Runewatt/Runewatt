@@ -100,7 +100,8 @@ python3 scripts/check-words.py           # US spelling; Home Assistant's own nam
 CI (`.github/workflows/ci.yml`) runs the spelling check, the format check, clippy with `-D warnings`, the Rust
 tests and the web checks on every push and pull request. Files use LF line endings
 (`.gitattributes`, `.editorconfig`), whatever `core.autocrlf` says. Releases come from the
-version number in `Cargo.toml` (docs/releasing.md).
+version number in `Cargo.toml` (docs/releasing.md). A release that adds something people will see
+in the web app also adds it to What's new (`web/src/news.ts`, docs/ui.md#whats-new).
 
 - `crates/runewatt-server/tests/plugins_e2e.rs` starts the real server with the real thermostat
   and malicious plugins:

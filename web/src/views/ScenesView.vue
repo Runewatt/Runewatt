@@ -3,6 +3,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import { ago } from '@/automations/model'
 import { entitiesOf } from '@/scenes/model'
 import type { SceneSummary } from '@/scenes/types'
@@ -35,7 +36,7 @@ function summary(s: SceneSummary): string {
   <div class="page">
     <header class="head">
       <div>
-        <h1>Scenes</h1>
+        <h1>Scenes<NewPip id="scenes" /></h1>
         <p class="sub">How a set of lights and devices should be, set all at once: “movie night”, “good night”. Set a room up, capture it, and it’s a scene.</p>
       </div>
       <RouterLink v-if="store.supported !== false" to="/scenes/new" class="btn btn-primary"><Icon name="plus" :size="18" />New scene</RouterLink>
