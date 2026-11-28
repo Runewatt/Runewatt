@@ -148,7 +148,8 @@ not one process per plugin.
    - ~~Complete L2–L9 and add regression tests.~~ Done in v0.3.4.
    - ~~Rerun the PoCs and write `docs/reviews/v0.3-review.md`.~~ Done in v0.3.6.
    - ~~Take UI screenshots.~~ Done in v0.3.10.
-2. ~~**Run the fuzzers.**~~ Done in v0.3.7 on cloud runners (`fuzz.yml`). Next: longer `ws_frames` runs.
+2. ~~**Run the fuzzers.**~~ Done in v0.3.7 on cloud runners (`fuzz.yml`). A 90-minute `ws_frames` run (1.8 M
+   inputs) was clean too.
 3. ~~**Measure module caps and Pulley.**~~ Done in v0.3.7 (`measure.yml`, `docs/security.md`).
 4. **Process isolation**, once you decide (above). Then OS confinement. (~~A hardened systemd unit~~: done in v0.3.13, `packaging/runewatt.service`, docs/systemd.md, tested on amd64 and arm64 by `systemd.yml`.)
 5. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on PASS.

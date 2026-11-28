@@ -198,10 +198,11 @@ with a unit test and a regression input. The other targets ran clean:
 | `rwp_package` | 1.1 M | 11,335 | 650 MB |
 | `image` | 1.0 M | 4,273 | 446 MB |
 | `wasm_shape` | 260 k | 2,325 | 619 MB |
-| `ws_frames` | 28 k | 5,988 | 51 MB |
+| `ws_frames` | 1.8 M | n/a | 62 MB |
 
-`ws_frames` runs a whole WebSocket session per input, so it's slow (about 31 inputs a second).
-It needs longer runs.
+`ws_frames` runs a whole WebSocket session per input, so it's the slowest. Its first 15-minute
+run reached 28 k inputs (coverage 5,988). A 90-minute run on 2026-11-28 ran 1.8 M inputs at about
+340 a second, also clean. Its summary didn't record coverage.
 
 ## Upgrading to v0.2
 
