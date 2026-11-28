@@ -704,3 +704,103 @@ async fn racing_saves_leave_the_engine_running_what_is_stored() {
     }
     server.shutdown().await.unwrap();
 }
+
+/// "Why didn't the lamp come on?": runs across automations by entity, outcome and time. An
+/// automation whose condition stopped it shows the failed run; one that never fired shows up
+/// with no runs and how often what its trigger watches changed (never); one that reached the
+/// lamp only through a template is found from its run. The same answers come from disk after
+/// a restart.
+#[tokio::test]
+async fn searching_runs_across_automations_explains_an_entity() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let owner = owner(&dir);
+    rest(&server, &owner, "POST", "/api/services/light/turn_on", Some(json!({"entity_id": LAMP}))).await;
+    rest(&server, &owner, "POST", "/api/states/binary_sensor.test_motion", Some(json!({"state": "off"}))).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let since = urlencoding(&chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true));
+
+    let docs = [
+        porch("porch"),
+        json!({"id": "motion", "alias": "Lamp on motion",
+            "triggers": [{"trigger": "state", "entity_id": "binary_sensor.test_motion", "to": "on"}],
+            "actions": [{"action": "light.turn_on", "target": {"entity_id": LAMP}}]}),
+        json!({"id": "other", "alias": "Unrelated",
+            "triggers": [{"trigger": "event", "event_type": "test_ping"}],
+            "actions": [{"event": "pinged"}]}),
+        json!({"id": "templated", "alias": "Lamp by template",
+            "triggers": [{"trigger": "event", "event_type": "test_tmpl"}],
+            "actions": [{"action": "light.turn_on", "target": {"entity_id": "{{ 'light.living_room_' ~ 'lamp' }}"}}]}),
+    ];
+    for d in docs {
+        let id = d["id"].as_str().unwrap().to_owned();
+        let (code, r) = rest(&server, &owner, "PUT", &format!("/api/runewatt/automations/{id}"), Some(d)).await;
+        assert_eq!(code, 200, "{id}: {r}");
+    }
+    for ev in ["test_go", "test_ping", "test_tmpl"] {
+        rest(&server, &owner, "POST", &format!("/api/events/{ev}"), Some(json!({}))).await;
+    }
+    until("three runs", || async {
+        let (_, r) = rest(&server, &owner, "GET", &format!("/api/runewatt/automation_runs?start={since}"), None).await;
+        r["runs"].as_array().is_some_and(|a| a.len() == 3 && a.iter().all(|t| t["outcome"] != "running"))
+    })
+    .await;
+
+    let check = |r: &Value| {
+        let mut ran: Vec<&str> =
+            r["runs"].as_array().unwrap().iter().map(|t| t["automation_id"].as_str().unwrap()).collect();
+        ran.sort();
+        assert_eq!(ran, ["porch", "templated"], "{r:#}");
+        let porch = r["runs"].as_array().unwrap().iter().find(|t| t["automation_id"] == "porch").unwrap();
+        assert_eq!(porch["outcome"], "condition_failed", "{porch}");
+        assert_eq!(porch["alias"], "Lamp on go");
+        let autos = r["automations"].as_array().unwrap();
+        let get = |id: &str| autos.iter().find(|a| a["id"] == id).unwrap_or_else(|| panic!("no {id} in {r:#}"));
+        assert_eq!(get("porch")["uses"], true);
+        assert_eq!(get("porch")["runs"], 1);
+        assert_eq!(get("motion")["runs"], 0);
+        assert_eq!(get("motion")["trigger_changes"]["binary_sensor.test_motion"], 0, "{r:#}");
+        assert_eq!(get("templated")["uses"], false);
+        assert_eq!(get("templated")["runs"], 1);
+        assert!(!autos.iter().any(|a| a["id"] == "other"), "{r:#}");
+    };
+    let by_lamp = format!("/api/runewatt/automation_runs?entity_id={LAMP}&start={since}");
+    let (code, r) = rest(&server, &owner, "GET", &by_lamp, None).await;
+    assert_eq!(code, 200, "{r}");
+    check(&r);
+
+    let (_, r) = rest(
+        &server,
+        &owner,
+        "GET",
+        &format!("/api/runewatt/automation_runs?outcome=condition_failed&start={since}"),
+        None,
+    )
+    .await;
+    let ran: Vec<&str> = r["runs"].as_array().unwrap().iter().map(|t| t["automation_id"].as_str().unwrap()).collect();
+    assert_eq!(ran, ["porch"], "{r:#}");
+    let (code, _) = rest(&server, &owner, "GET", "/api/runewatt/automation_runs?outcome=sideways", None).await;
+    assert_eq!(code, 400);
+    let (code, _) = rest(
+        &server,
+        &owner,
+        "GET",
+        "/api/runewatt/automation_runs?start=2026-01-01T00:00:00Z&end=2026-03-01T00:00:00Z",
+        None,
+    )
+    .await;
+    assert_eq!(code, 400, "more than 31 days");
+
+    // A token that can't read the lamp can't ask about it.
+    let limited = mint(&server, &["automations:read", "states:read:sensor.*"]);
+    let (code, _) = rest(&server, &limited, "GET", &by_lamp, None).await;
+    assert_eq!(code, 403);
+
+    // After a restart only the disk has them.
+    server.shutdown().await.unwrap();
+    let server = start(&dir).await;
+    let (code, r) = rest(&server, &owner, "GET", &by_lamp, None).await;
+    assert_eq!(code, 200, "{r}");
+    check(&r);
+    server.shutdown().await.unwrap();
+}

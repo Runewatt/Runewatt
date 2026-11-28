@@ -47,6 +47,8 @@ pub const MAX_AUTOMATIONS: usize = 500;
 const MAX_VERSIONS: usize = 20;
 /// Largest automation document accepted (bytes of JSON).
 pub const MAX_DOC_BYTES: usize = 128 * 1024;
+/// The longest window one search of runs covers.
+pub const MAX_SEARCH_DAYS: i64 = 31;
 
 /// Who saved something, and when.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -939,6 +941,201 @@ impl AutomationSystem {
             .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "not_found", format!("no run {run_id} ({kept})")))
     }
 
+    /// Runs across every automation this token can see, newest first, that started between
+    /// `start` and `end` (default: the last day), optionally with one `outcome`. With an
+    /// `entity_id`, only runs of automations that use it, or whose trace mentions it (a target
+    /// by area or device), plus each automation that uses it with how many times it ran and
+    /// how often its trigger entities changed: "why didn't the porch light come on?".
+    pub fn search_runs(&self, p: &Principal, q: &HashMap<String, String>) -> ApiResult {
+        use crate::run_log::RunQuery;
+        const OUTCOMES: [&str; 5] = ["finished", "condition_failed", "error", "aborted", "refused"];
+        let time = |k: &str| -> Result<Option<DateTime<Utc>>, ApiError> {
+            q.get(k)
+                .map(|s| {
+                    DateTime::parse_from_rfc3339(s)
+                        .map(|t| t.with_timezone(&Utc))
+                        .map_err(|_| ApiError::bad(format!("{k} must be an RFC 3339 date-time")))
+                })
+                .transpose()
+        };
+        let now = Utc::now();
+        let end = time("end")?.unwrap_or(now);
+        let start = time("start")?.unwrap_or(end - chrono::Duration::days(1));
+        if start >= end {
+            return Err(ApiError::bad("start must be before end"));
+        }
+        if end - start > chrono::Duration::days(MAX_SEARCH_DAYS) {
+            return Err(ApiError::bad(format!("a search covers at most {MAX_SEARCH_DAYS} days")));
+        }
+        let outcome = q.get("outcome").map(String::as_str);
+        if let Some(o) = outcome
+            && !OUTCOMES.contains(&o)
+        {
+            return Err(ApiError::bad(format!("outcome must be one of {}", OUTCOMES.join(", "))));
+        }
+        let limit = q.get("limit").and_then(|l| l.parse().ok()).unwrap_or(100).clamp(1, MAX_PAGE);
+        let entity = match q.get("entity_id") {
+            None => None,
+            Some(e) => {
+                let id =
+                    runewatt_core::EntityId::new(e).map_err(|_| ApiError::bad(format!("{e} isn't an entity id")))?;
+                if !p.scopes.can_read_entity(id.as_str()) {
+                    return Err(ApiError::forbidden(format!("this token can't read {id}")));
+                }
+                Some(id.to_string())
+            }
+        };
+        let quoted = entity.as_ref().map(|e| format!("\"{e}\""));
+
+        // The automations it may see, and for each whether it uses the entity (by id, in a
+        // trigger, condition or target) and which entities its triggers watch.
+        struct Seen {
+            alias: Value,
+            enabled: bool,
+            triggers: Value,
+            uses: bool,
+            watches: Vec<String>,
+        }
+        let seen: BTreeMap<String, Seen> = {
+            let recs = self.records.lock();
+            recs.iter()
+                .filter(|(_, r)| r.config.is_some() && self.visible(p, r))
+                .map(|(id, r)| {
+                    let c = r.current_config();
+                    let auto = r.config.as_ref().and_then(|c| parse(c).0);
+                    let uses = match (&entity, &auto) {
+                        (Some(e), Some(a)) => requirements(a).entities.contains(e),
+                        _ => false,
+                    };
+                    let watches = auto
+                        .iter()
+                        .flat_map(|a| a.triggers.iter().flat_map(|t| validate::trigger_entities(&t.kind)))
+                        .collect();
+                    let s = Seen {
+                        alias: c.get("alias").cloned().unwrap_or(json!("")),
+                        enabled: r.shown_enabled(),
+                        triggers: c.get("triggers").cloned().unwrap_or(json!([])),
+                        uses,
+                        watches,
+                    };
+                    (id.clone(), s)
+                })
+                .collect()
+        };
+
+        let in_window = |t: &Value| {
+            t["started"]
+                .as_str()
+                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                .is_some_and(|s| s >= start && s < end)
+        };
+        let mut found: BTreeMap<String, (String, Value)> = BTreeMap::new(); // run id → (automation, summary)
+        let mut truncated = false;
+        for (id, s) in &seen {
+            // Recent and running ones, which may not be on disk yet.
+            for t in self.engine.traces(id).unwrap_or_default() {
+                let Some(run) = t["run_id"].as_str().map(str::to_owned) else { continue };
+                if !in_window(&t) || outcome.is_some_and(|o| t["outcome"] != o) {
+                    continue;
+                }
+                let matches = match &quoted {
+                    None => true,
+                    Some(q) => {
+                        s.uses
+                            || self
+                                .engine
+                                .trace(id, &run)
+                                .and_then(|full| serde_json::to_string(&full).ok())
+                                .is_some_and(|text| text.contains(q.as_str()))
+                    }
+                };
+                if matches {
+                    found.insert(run, (id.clone(), t));
+                }
+            }
+        }
+        if let Some(log) = self.runs.get() {
+            let mut take = |rows: Vec<(String, Value)>, asked: usize| {
+                truncated |= rows.len() >= asked;
+                for (automation, t) in rows {
+                    if let (true, Some(run)) = (seen.contains_key(&automation), t["run_id"].as_str()) {
+                        found.entry(run.to_owned()).or_insert((automation, t));
+                    }
+                }
+            };
+            let base = RunQuery { start, end, automation: None, outcome, mentions: None };
+            match &quoted {
+                None => take(log.search(&base, limit), limit),
+                Some(q) => {
+                    for (id, _) in seen.iter().filter(|(_, s)| s.uses) {
+                        take(log.search(&RunQuery { automation: Some(id), ..base }, limit), limit);
+                    }
+                    take(log.search(&RunQuery { mentions: Some(q), ..base }, limit), limit);
+                }
+            }
+        }
+        let mut runs: Vec<(String, Value)> = found.into_values().collect();
+        runs.sort_by(|a, b| b.1["run_id"].as_str().cmp(&a.1["run_id"].as_str()));
+        truncated |= runs.len() > limit;
+        runs.truncate(limit);
+
+        let mut out = json!({
+            "start": start,
+            "end": end,
+            "runs": runs.iter().map(|(id, t)| {
+                let mut t = t.clone();
+                t["automation_id"] = json!(id);
+                t["alias"] = seen.get(id).map_or(json!(""), |s| s.alias.clone());
+                t
+            }).collect::<Vec<_>>(),
+            "truncated": truncated,
+        });
+        if let Some(e) = &entity {
+            // Every automation that uses it or ran with it, ran or not, so "it never fired"
+            // shows up too, with how often what it watches changed meanwhile.
+            let ran: HashMap<&str, usize> = runs.iter().fold(HashMap::new(), |mut m, (id, _)| {
+                *m.entry(id.as_str()).or_default() += 1;
+                m
+            });
+            let involved: Vec<(&String, &Seen)> =
+                seen.iter().filter(|(id, s)| s.uses || ran.contains_key(id.as_str())).collect();
+            let mut watched: Vec<String> = involved
+                .iter()
+                .flat_map(|(_, s)| s.watches.iter().filter(|w| p.scopes.can_read_entity(w)).cloned())
+                .collect();
+            watched.sort();
+            watched.dedup();
+            let changes: Option<HashMap<String, usize>> = self.recorder.get().map(|rec| {
+                rec.series(&watched, start, Some(end)).into_iter().map(|(id, h)| (id, h.points.len())).collect()
+            });
+            out["entity_id"] = json!(e);
+            out["automations"] = json!(
+                involved
+                    .iter()
+                    .map(|(id, s)| {
+                        let mut a = json!({
+                            "id": id,
+                            "alias": s.alias,
+                            "enabled": s.enabled,
+                            "uses": s.uses,
+                            "runs": ran.get(id.as_str()).copied().unwrap_or(0),
+                            "triggers": s.triggers,
+                        });
+                        if let Some(ch) = &changes {
+                            let mut m = Map::new();
+                            for w in s.watches.iter().filter(|w| p.scopes.can_read_entity(w)) {
+                                m.insert(w.clone(), json!(ch.get(w).copied().unwrap_or(0)));
+                            }
+                            a["trigger_changes"] = Value::Object(m);
+                        }
+                        a
+                    })
+                    .collect::<Vec<_>>()
+            );
+        }
+        Ok(out)
+    }
+
     pub fn versions(&self, p: &Principal, id: &str) -> ApiResult {
         Ok(json!(self.record(p, id)?.versions))
     }
@@ -1313,6 +1510,31 @@ pub fn routes(sys: Arc<AutomationSystem>) -> Vec<RouteSpec> {
         let s = s.clone();
         v.push(
             RouteSpec::get(
+                "/api/runewatt/automation_runs",
+                "search_automation_runs",
+                tag,
+                Need::AutomationsRead,
+                "Runs across all automations, newest first, by time, outcome and entity. With entity_id it also lists every automation that uses the entity, how often each ran, and how often what its triggers watch changed: the answer to \"why didn't the porch light come on last night?\"",
+                move || {
+                    let s = s.clone();
+                    get(move |Authed(p): Authed, axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| {
+                        let s = s.clone();
+                        async move { respond(s.search_runs(&p, &q)) }
+                    })
+                },
+            )
+            .query("entity_id", false, "Only runs of automations that use this entity, or whose run mentions it", json!({"type": "string"}))
+            .query("start", false, "From this time (RFC 3339; default a day before end)", json!({"type": "string", "format": "date-time"}))
+            .query("end", false, "Until this time (RFC 3339; default now). At most 31 days after start", json!({"type": "string", "format": "date-time"}))
+            .query("outcome", false, "Only runs that ended this way", json!({"type": "string", "enum": ["finished", "condition_failed", "error", "aborted", "refused"]}))
+            .query("limit", false, "Most runs to return (default 100, up to 500)", json!({"type": "integer", "minimum": 1, "maximum": 500}))
+            .response(OBJ()),
+        );
+    }
+    {
+        let s = s.clone();
+        v.push(
+            RouteSpec::get(
                 "/api/runewatt/automations/{id}/traces/{run_id}",
                 "get_automation_trace",
                 tag,
@@ -1383,6 +1605,18 @@ impl WsExtension for AutomationsExt {
                 .params(id(json!({"before": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 500}}))),
             WsCommandSpec::new("runewatt/automations/trace", Need::AutomationsRead, "One run step by step").params(id(json!({"run_id": {"type": "string"}}))),
             WsCommandSpec::new("runewatt/automations/versions", Need::AutomationsRead, "Earlier versions").params(id(json!({}))),
+            WsCommandSpec::new(
+                "runewatt/automations/search_runs",
+                Need::AutomationsRead,
+                "Runs across all automations by time, outcome and entity, with the automations that use the entity (search_automation_runs)",
+            )
+            .params(json!({"type": "object", "properties": {
+                "entity_id": {"type": "string"},
+                "start": {"type": "string", "format": "date-time"},
+                "end": {"type": "string", "format": "date-time"},
+                "outcome": {"type": "string", "enum": ["finished", "condition_failed", "error", "aborted", "refused"]},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 500}
+            }})),
         ]
     }
 
@@ -1431,6 +1665,16 @@ impl WsExtension for AutomationsExt {
                 }),
                 "trace" => id().and_then(|i| s.trace(p, &i, req.str("run_id").unwrap_or_default())),
                 "versions" => id().and_then(|i| s.versions(p, &i)),
+                "search_runs" => {
+                    let q: HashMap<String, String> = ["entity_id", "start", "end", "outcome", "limit"]
+                        .into_iter()
+                        .filter_map(|k| {
+                            let v = req.msg.get(k)?;
+                            Some((k.to_owned(), v.as_str().map_or_else(|| v.to_string(), str::to_owned)))
+                        })
+                        .collect();
+                    s.search_runs(p, &q)
+                }
                 _ => return Err(WsError::new("unknown_command", "Unknown command.")),
             };
             r.map_err(ApiError::into_ws)

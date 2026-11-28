@@ -420,6 +420,38 @@ most 1,000 runs are kept per automation, a trace bigger than 512 KiB keeps fewer
 `truncated`), and deleting an automation deletes its runs. Page back with `before` (the oldest
 `run_id` you have) and `limit`.
 
+**Searching runs.** `GET /api/runewatt/automation_runs` (`search_automation_runs`; WebSocket
+`runewatt/automations/search_runs`) lists runs across every automation you can see, newest
+first. The filters:
+- `start` and `end` (RFC 3339; default the last day, at most 31 days);
+- `outcome`;
+- `entity_id`;
+- `limit` (default 100, up to 500).
+
+With `entity_id` it answers "why didn't the porch light come on last night?":
+
+```json
+{"entity_id": "light.porch", "start": "…", "end": "…", "truncated": false,
+ "runs": [{"automation_id": "porch_sunset", "alias": "Porch at sunset", "run_id": "01M…",
+           "outcome": "condition_failed", "message": "…", "trigger": {…}, …}],
+ "automations": [
+   {"id": "porch_sunset", "alias": "Porch at sunset", "enabled": true, "uses": true, "runs": 1,
+    "triggers": […], "trigger_changes": {}},
+   {"id": "porch_motion", "alias": "Porch motion", "enabled": true, "uses": true, "runs": 0,
+    "triggers": […], "trigger_changes": {"binary_sensor.porch_motion": 0}}]}
+```
+
+The fields:
+- `runs`: the runs of automations that name the entity (`uses`), and runs whose trace mentions
+  it, such as a call that targeted its area.
+- `automations`: every automation that uses the entity, so one that never fired shows up with
+  `runs: 0`.
+- `trigger_changes`: how often each entity its triggers watch changed in the window, from
+  history. In the example, the motion sensor never changed, so its automation had nothing to
+  react to.
+
+Asking about an entity needs a token that can read it.
+
 **Attribution.** Every change a run makes carries the run's context (`context_id`). The activity
 log records those changes under the automation: `actor.via: "automation"`,
 `token_id: "automation.<id>"`, `token_name` is its alias, and the user is whoever last saved it.
@@ -466,5 +498,6 @@ The workflow the MCP instructions suggest:
 4. `save_automation`. With `automations:propose`, this leaves a draft for the owner to review and
    turn on. If the response says `"live": false`, the version was kept as pending because of the
    problems listed. Whatever was live before is still running.
-5. Afterwards, `list_automation_traces` / `get_automation_trace` and the activity log answer "why
-   did (or didn't) it run?".
+5. Afterwards, `search_automation_runs` with an `entity_id` lists the automations that use it,
+   what each run did and how often their triggers' entities changed. Together with
+   `get_automation_trace` and the activity log, that answers "why did (or didn't) it run?".

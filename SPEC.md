@@ -439,7 +439,7 @@ The goal: hold a scoped token, connect Claude (or any MCP client) and say "when 
 
 Changes are attributed: every change made through the API is recorded in the activity log (`GET /api/runewatt/activity`, docs/api.md) with the person, token and transport (REST, WebSocket or MCP) behind it, and the state changes that follow from a call (a plugin handling it, a service it calls in turn) inherit its actor. Settings → Access tokens shows each token's recent activity, so an owner can see exactly what an agent did. The log is in memory for now; it becomes the durable logbook with history on disk.
 
-Agents can write automations. With `automations:propose`, an agent validates a draft, dry-runs it and saves it. The draft stays off, and it can only use devices and actions the agent's own token has. Turning it on needs `automations:write` and the draft's scopes. Traces (`list_automation_traces`, `get_automation_trace`) and the activity log (`via=automation`) let an agent answer "why did (or didn't) it run?". The MCP `instructions` string teaches this workflow.
+Agents can write automations. With `automations:propose`, an agent validates a draft, dry-runs it and saves it. The draft stays off, and it can only use devices and actions the agent's own token has. Turning it on needs `automations:write` and the draft's scopes. Traces (`search_automation_runs`, `list_automation_traces`, `get_automation_trace`) and the activity log (`via=automation`) let an agent answer "why did (or didn't) it run?". The MCP `instructions` string teaches this workflow.
 
 **Next.**
 

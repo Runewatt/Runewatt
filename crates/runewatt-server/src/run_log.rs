@@ -42,6 +42,19 @@ CREATE INDEX IF NOT EXISTS runs_automation ON runs(automation, run_id);
 CREATE INDEX IF NOT EXISTS runs_started ON runs(started);
 ";
 
+/// What [`RunLog::search`] looks for.
+#[derive(Debug, Clone, Copy)]
+pub struct RunQuery<'a> {
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+    pub automation: Option<&'a str>,
+    /// `finished`, `condition_failed`, `error`, `aborted` or `refused`.
+    pub outcome: Option<&'a str>,
+    /// Text the stored trace must contain, such as `"light.porch"` (quoted, so it doesn't
+    /// also match `light.porch_2`).
+    pub mentions: Option<&'a str>,
+}
+
 #[derive(Debug, Clone)]
 pub struct RunLogOptions {
     pub path: PathBuf,
@@ -183,6 +196,47 @@ impl RunLog {
         })();
         r.unwrap_or_else(|e| {
             tracing::warn!("reading automation runs failed: {e}");
+            self.read_failed(&e);
+            Vec::new()
+        })
+    }
+
+    /// Runs that started in `[q.start, q.end)`, newest first, up to `limit`, as
+    /// (automation, summary): of `q.automation` if given, with `q.outcome` if given, and whose
+    /// trace contains `q.mentions` if given.
+    pub fn search(&self, q: &RunQuery<'_>, limit: usize) -> Vec<(String, Value)> {
+        let conn = self.read.lock();
+        let r = (|| -> rusqlite::Result<Vec<(String, Value)>> {
+            let mut st = conn.prepare_cached(
+                "SELECT automation, summary FROM runs
+                 WHERE started >= ?1 AND started < ?2
+                   AND (?3 IS NULL OR automation = ?3)
+                   AND (?4 IS NULL OR json_extract(summary, '$.outcome') = ?4)
+                   AND (?5 IS NULL OR instr(trace, ?5) > 0)
+                 ORDER BY started DESC LIMIT ?6",
+            )?;
+            let rows = st.query_map(
+                params![
+                    q.start.timestamp_micros(),
+                    q.end.timestamp_micros(),
+                    q.automation,
+                    q.outcome,
+                    q.mentions,
+                    limit as i64
+                ],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (automation, s) = row?;
+                if let Ok(v) = serde_json::from_str(&s) {
+                    out.push((automation, v));
+                }
+            }
+            Ok(out)
+        })();
+        r.unwrap_or_else(|e| {
+            tracing::warn!("searching automation runs failed: {e}");
             self.read_failed(&e);
             Vec::new()
         })

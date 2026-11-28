@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.15 (2026-11-28)
+
+**"Why didn't the porch light come on?"** ([docs/automations.md](docs/automations.md#traces))
+
+- `GET /api/runewatt/automation_runs` (`search_automation_runs`, WebSocket
+  `runewatt/automations/search_runs`) searches runs across every automation by time, outcome
+  and entity. Given an entity, it also lists every automation that uses it, including ones
+  that never ran in the window, with how often the entities their triggers watch changed. It
+  also finds runs that reached the entity indirectly, such as a call to its area. AI agents
+  are pointed at it for "why did or didn't this happen?".
+
 ## v0.3.14 (2026-11-28)
 
 **Misbehaving clients can't hold the server down** ([docs/resilience.md](docs/resilience.md#connections))

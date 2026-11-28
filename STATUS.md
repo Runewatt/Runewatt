@@ -163,8 +163,8 @@ not one process per plugin.
    disk (`history.db`) and replay against it; the web editor and review sheet (docs/automations.md);
    runs kept on disk (`traces.db`), "needs attention" for automations whose entities are gone,
    `zone`/`device`/`calendar` triggers, `zone`/`device` conditions, `parallel`/`scene`/`device`
-   actions and `zone.home`. Next for automations: simulating its own effects in a replay, and
-   searching traces.)
+   actions and `zone.home`; searching runs across automations by entity (`search_automation_runs`, v0.3.15). Next for
+   automations: the search in the web app, and simulating its own effects in a replay.)
 
 ## Resuming on a local machine
 

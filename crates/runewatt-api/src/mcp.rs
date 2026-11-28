@@ -383,9 +383,10 @@ To write an automation (Home Assistant syntax), get exact entity ids with find_e
 until it reports no errors, dry_run_automation it with the states that matter, and replay_automation it over the \
 last few days of history (needs history:read) to see how often it would really have fired, then save_automation; with \
 automations:propose it is saved as a draft for the person to review and turn on. A save with errors is kept as a \
-pending version (live: false) and the version that was running keeps running. list_automation_traces and \
-get_automation_trace explain why an automation did or didn't run; an automation's missing field names entities, \
-devices or actions it uses that are gone.";
+pending version (live: false) and the version that was running keeps running. To explain why something did or \
+didn't happen, search_automation_runs with its entity_id lists the automations that use it, their runs and how \
+often their triggers' entities changed; get_automation_trace shows one run step by step. An automation's missing \
+field names entities, devices or actions it uses that are gone.";
 
 /// The arguments `read_api` and `run_api` take.
 fn operation_input_schema(with_body: bool) -> Value {

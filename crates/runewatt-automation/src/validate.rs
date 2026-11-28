@@ -31,7 +31,7 @@ pub struct Requirements {
     pub reads_all: bool,
 }
 
-fn trigger_entities(k: &TriggerKind) -> Vec<String> {
+pub fn trigger_entities(k: &TriggerKind) -> Vec<String> {
     match k {
         TriggerKind::State { entity_ids, .. } | TriggerKind::NumericState { entity_ids, .. } => entity_ids.clone(),
         TriggerKind::Zone { entity_ids, zone, .. } => entity_ids.iter().chain(std::iter::once(zone)).cloned().collect(),
