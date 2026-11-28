@@ -899,7 +899,7 @@ mod tests {
         let p = store.verify(&token).unwrap();
         assert!(p.user.is_admin && p.user.is_owner);
         assert!(store.verify("hth_nope").is_none());
-        assert!(token.starts_with("runewatt_") && token.len() == 7 + 43);
+        assert!(token.starts_with("runewatt_") && token.len() == "runewatt_".len() + 43);
         let raw = std::fs::read_to_string(dir.path().join(".storage/auth")).unwrap();
         assert!(!raw.contains(&token));
         #[cfg(unix)]

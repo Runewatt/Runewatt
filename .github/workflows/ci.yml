@@ -55,7 +55,7 @@ jobs:
       - name: Build the example plugins
         run: ./plugins/build.sh
       - name: Test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
   web:
     name: Web UI type check and tests
