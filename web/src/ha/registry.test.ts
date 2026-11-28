@@ -206,3 +206,19 @@ describe('template sensors', () => {
     expect(canChangeId(entry, false)).toBe(true)
   })
 })
+
+describe('groups', () => {
+  it('reads the form, and its entity is in its members’ domain', async () => {
+    const { helperEntityDomain } = await import('./registry')
+    expect(helperFields('group', { name: 'G', group_type: 'light' })).toMatch(/member/)
+    expect(helperFields('group', { name: 'G', group_type: 'light', entities: 'light.a\nlight.b\nlight.a', all: 'true', aggregate: 'max' })).toEqual({
+      name: 'G', group_type: 'light', entities: ['light.a', 'light.b'], all: true,
+    })
+    expect(helperFields('group', { name: 'G', group_type: 'sensor', entities: 'sensor.a', aggregate: 'max', all: 'true', unit_of_measurement: '°C' })).toEqual({
+      name: 'G', group_type: 'sensor', entities: ['sensor.a'], aggregate: 'max', unit_of_measurement: '°C',
+    })
+    expect(helperEntityDomain('group', { group_type: 'fan' })).toBe('fan')
+    expect(helperEntityId('group', { id: 'downstairs', name: 'Downstairs', group_type: 'light' }, [])).toBe('light.downstairs')
+    expect(canChangeId({ entity_id: 'light.downstairs', platform: 'group', unique_id: 'downstairs' } as EntityRegistryEntry, false)).toBe(true)
+  })
+})

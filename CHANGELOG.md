@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.67 (2026-11-28)
+
+**Groups** ([docs/helpers.md](docs/helpers.md))
+
+- A group puts lights, switches, fans, binary sensors or sensors together as one entity, as in
+  Home Assistant. A light, switch or fan group is on when any member is (or only when all are),
+  and turning it on or off does that to every member. A sensor group shows its members' average,
+  median, lowest, highest, range, sum or most recent value.
+- Make one on **Settings › Helpers** by picking its members, or with `group/create`, `/update`,
+  `/delete` and `/list`. Groups can hold groups, but never themselves.
+
 ## v0.3.66 (2026-11-28)
 
 **Fixed**

@@ -204,7 +204,8 @@ not one process per plugin.
    A running HA as an import source, by address and token or the bridge's (v0.3.63).
    `schedule` helpers: on at the week's times, with HA's storage, commands and `get_schedule`,
    made on the Helpers page and imported from HA (v0.3.64). Template sensors, a value or on
-   and off, following what they read (v0.3.65). Next: groups.
+   and off, following what they read (v0.3.65). Groups of lights, switches, fans and sensors,
+   on the Helpers page (v0.3.67). Next: install and off-site backups.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

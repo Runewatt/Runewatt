@@ -509,3 +509,107 @@ async fn template_sensors_follow_what_they_read() {
     assert_eq!(state(&s, "sensor.feels_like").as_deref(), Some("21.0"));
     s.shutdown().await.unwrap();
 }
+
+/// A light that turns on and off when told to. (The router asks an owner once for all its
+/// entities, so the handler sets each one it's given.)
+fn add_light(s: &Server, entity_id: &str) {
+    use runewatt_core::{EntityId, ServiceCall, ServiceError, ServiceHandler, SetStateOptions};
+    let id = EntityId::new(entity_id).unwrap();
+    s.runewatt.states.set(id.clone(), "off", Default::default(), SetStateOptions::default()).unwrap();
+    let states = s.runewatt.states.clone();
+    let handler: ServiceHandler = std::sync::Arc::new(move |call: ServiceCall| {
+        let states = states.clone();
+        Box::pin(async move {
+            let to = if call.service == "turn_on" { "on" } else { "off" };
+            for e in call.targets() {
+                states
+                    .set(e.clone(), to, Default::default(), SetStateOptions::default())
+                    .map_err(|e| ServiceError::Failed(e.to_string()))?;
+            }
+            Ok::<_, ServiceError>(None)
+        })
+    });
+    s.entity_router().claim(id, "test", handler);
+}
+
+/// Groups show their members together, follow them, pass a light group's services on, and never
+/// hold themselves.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn groups_follow_their_members() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+    let until = |id: &'static str, want: &'static str| {
+        let s = &s;
+        async move {
+            for _ in 0..100 {
+                if state(s, id).as_deref() == Some(want) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("{id} is {:?}, not {want}", state(s, id));
+        }
+    };
+
+    add_light(&s, "light.kitchen");
+    add_light(&s, "light.hall");
+    let made = ws
+        .ok(json!({"type": "group/create", "name": "Downstairs", "group_type": "light",
+            "entities": ["light.kitchen", "light.hall"]}))
+        .await;
+    assert_eq!(made["all"], false);
+    assert_eq!(state(&s, "light.downstairs").as_deref(), Some("off"));
+    assert_eq!(attr(&s, "light.downstairs", "entity_id"), json!(["light.kitchen", "light.hall"]));
+
+    // Turning the group on turns its members on; one member on is enough to show it on.
+    assert_eq!(call(&s, &owner, "light.turn_on", json!({"entity_id": "light.downstairs"})).await, 200);
+    until("light.hall", "on").await;
+    until("light.downstairs", "on").await;
+    assert_eq!(call(&s, &owner, "light.turn_off", json!({"entity_id": "light.kitchen"})).await, 200);
+    until("light.kitchen", "off").await;
+    assert_eq!(state(&s, "light.downstairs").as_deref(), Some("on"));
+    ws.ok(json!({"type": "group/update", "group_id": "downstairs", "all": true})).await;
+    until("light.downstairs", "off").await;
+    // A toggle of a group that's off turns every member on.
+    assert_eq!(call(&s, &owner, "light.toggle", json!({"entity_id": "light.downstairs"})).await, 200);
+    until("light.kitchen", "on").await;
+    until("light.downstairs", "on").await;
+
+    // A group of groups follows through; one can't hold itself.
+    ws.ok(json!({"type": "group/create", "name": "House", "group_type": "light", "entities": ["light.downstairs"]}))
+        .await;
+    assert_eq!(state(&s, "light.house").as_deref(), Some("on"));
+    let bad = ws.cmd(json!({"type": "group/update", "group_id": "downstairs", "entities": ["light.house"]})).await;
+    assert_eq!(bad["success"], false, "{bad}");
+    let bad = ws
+        .cmd(json!({"type": "group/update", "group_id": "house", "group_type": "switch", "entities": ["switch.a"]}))
+        .await;
+    assert_eq!(bad["success"], false, "{bad}");
+
+    // A sensor group of template sensors.
+    ws.ok(json!({"type": "input_number/create", "name": "Lounge", "min": 0, "max": 40})).await;
+    ws.ok(json!({"type": "template/create", "name": "Lounge temp", "unit_of_measurement": "°C",
+        "state": "{{ states('input_number.lounge') | float(0) }}"}))
+        .await;
+    ws.ok(json!({"type": "template/create", "name": "Bed temp", "unit_of_measurement": "°C", "state": "21.5"})).await;
+    ws.ok(json!({"type": "group/create", "name": "Warmest", "group_type": "sensor", "aggregate": "max",
+        "entities": ["sensor.lounge_temp", "sensor.bed_temp"]}))
+        .await;
+    assert_eq!(state(&s, "sensor.warmest").as_deref(), Some("21.5"));
+    assert_eq!(attr(&s, "sensor.warmest", "max_entity_id"), "sensor.bed_temp");
+    assert_eq!(attr(&s, "sensor.warmest", "unit_of_measurement"), "°C");
+    assert_eq!(
+        call(&s, &owner, "input_number.set_value", json!({"entity_id": "input_number.lounge", "value": 25})).await,
+        200
+    );
+    until("sensor.warmest", "25").await;
+
+    // Kept across a restart.
+    s.shutdown().await.unwrap();
+    let s = start(tmp.path()).await;
+    assert_eq!(state(&s, "sensor.warmest").as_deref(), Some("25"));
+    assert_eq!(attr(&s, "light.house", "entity_id"), json!(["light.downstairs"]));
+    s.shutdown().await.unwrap();
+}

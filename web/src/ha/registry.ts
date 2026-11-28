@@ -19,7 +19,7 @@ export interface EntityRegistryEntry {
 }
 
 /** The kinds of helper, in the order the Helpers page shows them. */
-export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template'] as const
+export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template', 'group'] as const
 export type HelperDomain = (typeof HELPER_DOMAINS)[number]
 
 export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string }> = {
@@ -33,10 +33,32 @@ export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string 
   timer: { label: 'Timer', blurb: 'Counts down and lets automations know when it runs out.' },
   schedule: { label: 'Schedule', blurb: 'On at the times you set for each day of the week, like heating hours.' },
   template: { label: 'Template sensor', blurb: 'A value worked out from other entities, like the warmest room.' },
+  group: { label: 'Group', blurb: 'Several lights, switches, fans or sensors as one, like all the downstairs lights.' },
 }
+
+/** What a group can be a group of, with how the form names each. */
+export const GROUP_TYPES = [
+  ['light', 'Lights'],
+  ['switch', 'Switches'],
+  ['fan', 'Fans'],
+  ['binary_sensor', 'On-or-off sensors'],
+  ['sensor', 'Sensors'],
+] as const
+/** How a sensor group combines its members, with how the form names each. */
+export const GROUP_AGGREGATES = [
+  ['mean', 'Average'],
+  ['median', 'Median'],
+  ['min', 'Lowest'],
+  ['max', 'Highest'],
+  ['range', 'Range'],
+  ['sum', 'Sum'],
+  ['last', 'Most recent'],
+] as const
+const groupType = (t: unknown): string | undefined => GROUP_TYPES.find(([g]) => g === t)?.[0]
 
 /** The domain a helper's entity is in: its kind's, except a template sensor's (`sensor` or `binary_sensor`). */
 export function helperEntityDomain(domain: HelperDomain, item: Record<string, unknown>): string {
+  if (domain === 'group') return groupType(item.group_type) ?? 'binary_sensor'
   if (domain !== 'template') return domain
   return item.template_type === 'binary_sensor' ? 'binary_sensor' : 'sensor'
 }
@@ -116,7 +138,10 @@ export function helperEntityId(domain: HelperDomain, item: HelperItem, registry:
  */
 export function canChangeId(entry: EntityRegistryEntry, restored: boolean): boolean {
   const domain = entry.entity_id.split('.')[0]
-  const own = entry.platform === domain || (entry.platform === 'template' && (domain === 'sensor' || domain === 'binary_sensor'))
+  const own =
+    entry.platform === domain ||
+    (entry.platform === 'template' && (domain === 'sensor' || domain === 'binary_sensor')) ||
+    (entry.platform === 'group' && groupType(domain) !== undefined)
   return (isHelperDomain(entry.platform) && own) || restored
 }
 
@@ -206,6 +231,19 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
       if (!state) err = 'Give the template, like {{ states(\'sensor.outside\') | float(0) + 1 }}.'
       out.state = state
       if (out.template_type === 'sensor' && f.unit_of_measurement?.trim()) out.unit_of_measurement = f.unit_of_measurement.trim()
+      break
+    }
+    case 'group': {
+      const t = groupType(f.group_type) ?? 'light'
+      out.group_type = t
+      const members = [...new Set((f.entities ?? '').split('\n').map((s) => s.trim()).filter(Boolean))]
+      if (!members.length) err = 'Pick at least one member.'
+      out.entities = members
+      if (t === 'sensor') {
+        out.aggregate = GROUP_AGGREGATES.find(([a]) => a === f.aggregate)?.[0] ?? 'mean'
+        if (f.ignore_non_numeric === 'true') out.ignore_non_numeric = true
+        if (f.unit_of_measurement?.trim()) out.unit_of_measurement = f.unit_of_measurement.trim()
+      } else if (f.all === 'true') out.all = true
       break
     }
     case 'schedule':

@@ -6,7 +6,19 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { stateLabel } from '@/utils/entity'
-import { HELPER_DOMAINS, HELPER_LABELS, WEEK, dayText, helperEntityId, helperFields, type HelperDomain, type HelperItem, type ScheduleBlock } from '@/ha/registry'
+import {
+  GROUP_AGGREGATES,
+  GROUP_TYPES,
+  HELPER_DOMAINS,
+  HELPER_LABELS,
+  WEEK,
+  dayText,
+  helperEntityId,
+  helperFields,
+  type HelperDomain,
+  type HelperItem,
+  type ScheduleBlock,
+} from '@/ha/registry'
 
 const hass = useHass()
 const ui = useUi()
@@ -19,9 +31,11 @@ async function load() {
   const c = hass.conn
   if (!c) return
   try {
-    // A server older than a kind (schedules came in v0.3.64) has none of it.
+    // A server older than a kind (schedules came in v0.3.64, template sensors in v0.3.65, groups
+    // in v0.3.67) has none of it.
+    const late: string[] = ['schedule', 'template', 'group']
     const all = await Promise.all(
-      HELPER_DOMAINS.map((d) => c.sendMessagePromise<HelperItem[]>({ type: `${d}/list` }).catch((e: unknown) => (d === 'schedule' ? [] : Promise.reject(e)))),
+      HELPER_DOMAINS.map((d) => c.sendMessagePromise<HelperItem[]>({ type: `${d}/list` }).catch((e: unknown) => (late.includes(d) ? [] : Promise.reject(e)))),
     )
     lists.value = Object.fromEntries(HELPER_DOMAINS.map((d, i) => [d, all[i]]))
     unsupported.value = false
@@ -40,6 +54,7 @@ const creating = ref(false)
 watch(kind, (k) => {
   for (const f of Object.keys(fields)) if (f !== 'name' && f !== 'icon') delete fields[f]
   if (k === 'template') fields.template_type = 'sensor'
+  if (k === 'group') Object.assign(fields, { group_type: 'light', aggregate: 'mean' })
   problem.value = ''
 })
 
@@ -62,6 +77,28 @@ async function create() {
     creating.value = false
   }
 }
+
+/** The entities a group of the form's type can hold, by name. */
+const candidates = computed(() => {
+  const t = fields.group_type ?? 'light'
+  return Object.values(hass.entities)
+    .filter((e) => e.entity_id.startsWith(`${t}.`))
+    .map((e) => ({ id: e.entity_id, name: String(e.attributes.friendly_name ?? e.entity_id) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+})
+const picked = computed(() => new Set((fields.entities ?? '').split('\n').filter(Boolean)))
+function pick(id: string, on: boolean) {
+  const s = new Set(picked.value)
+  if (on) s.add(id)
+  else s.delete(id)
+  fields.entities = [...s].join('\n')
+}
+watch(
+  () => fields.group_type,
+  () => {
+    fields.entities = ''
+  },
+)
 
 /** Copy Monday's times to Tuesday through Friday. */
 function sameAsMonday() {
@@ -117,7 +154,7 @@ const groups = computed(() =>
             :data-kind="d"
             @click="kind = d"
           >
-            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /><NewPip v-if="d === 'template'" id="template-sensors" /></strong>
+            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /><NewPip v-if="d === 'template'" id="template-sensors" /><NewPip v-if="d === 'group'" id="groups" /></strong>
             <span>{{ HELPER_LABELS[d].blurb }}</span>
           </button>
         </div>
@@ -186,6 +223,43 @@ const groups = computed(() =>
               it uses <code>now()</code>. A value that can't be worked out shows as unavailable. Anyone who can see the sensor sees
               what it works out, even from entities they can't see themselves.
             </p>
+          </template>
+          <template v-else-if="kind === 'group'">
+            <label class="field">
+              <span>Of</span>
+              <select v-model="fields.group_type" class="input" data-testid="helper-group-type">
+                <option v-for="[t, label] in GROUP_TYPES" :key="t" :value="t">{{ label }}</option>
+              </select>
+            </label>
+            <template v-if="fields.group_type === 'sensor'">
+              <label class="field">
+                <span>Shows</span>
+                <select v-model="fields.aggregate" class="input" data-testid="helper-group-aggregate">
+                  <option v-for="[a, label] in GROUP_AGGREGATES" :key="a" :value="a">{{ label }}</option>
+                </select>
+              </label>
+              <label class="field"><span>Unit</span><input v-model="fields.unit_of_measurement" class="input" placeholder="Its members'" /></label>
+              <label class="check wide">
+                <input
+                  type="checkbox"
+                  :checked="fields.ignore_non_numeric === 'true'"
+                  @change="fields.ignore_non_numeric = ($event.target as HTMLInputElement).checked ? 'true' : ''"
+                />
+                Leave out members without a number, instead of showing unknown
+              </label>
+            </template>
+            <label v-else class="check wide">
+              <input type="checkbox" :checked="fields.all === 'true'" @change="fields.all = ($event.target as HTMLInputElement).checked ? 'true' : ''" />
+              On only when every member is on
+            </label>
+            <fieldset class="field wide members" data-testid="helper-group-members">
+              <legend>Members</legend>
+              <p v-if="!candidates.length" class="hint">Nothing of this kind yet.</p>
+              <label v-for="c in candidates" :key="c.id" class="check">
+                <input type="checkbox" :checked="picked.has(c.id)" @change="pick(c.id, ($event.target as HTMLInputElement).checked)" />
+                {{ c.name }} <code class="eid">{{ c.id }}</code>
+              </label>
+            </fieldset>
           </template>
           <template v-else-if="kind === 'schedule'">
             <p class="hint wide">
@@ -294,6 +368,19 @@ const groups = computed(() =>
 .options {
   min-height: 100px;
   font-family: inherit;
+}
+.members {
+  display: grid;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+  border: var(--outline);
+  border-radius: var(--radius-m);
+  padding: 8px 12px;
+  margin: 0;
+}
+.members legend {
+  padding: 0 4px;
 }
 .options.code {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;

@@ -136,12 +136,34 @@ describe('home settings', () => {
     // A value is a sensor; the demo shows the state it reads.
     await until(() => el.querySelector('[data-helper="sensor.front_door_copy"]') !== null)
     expect(hass.entities['sensor.front_door_copy']?.state).toBe(hass.entities['light.living_room_ceiling']?.state)
+    // The list can show it before the form is ready for the next one.
+    await until(() => !el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.disabled)
     fill(el, '[data-testid="helper-name"]', 'Anyone home')
     fill(el, '[data-testid="helper-template-type"]', 'binary_sensor', 'change')
     fill(el, '[data-testid="helper-template"]', "{{ is_state('person.alex', 'home') }}")
     await nextTick()
     el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
     await until(() => el.querySelector('[data-helper="binary_sensor.anyone_home"]') !== null)
+  })
+
+  it('makes a group from the entities picked', async () => {
+    const { el, hass } = await mount('/settings/helpers')
+    await until(() => el.querySelector('[data-kind="group"]') !== null)
+    el.querySelector<HTMLButtonElement>('[data-kind="group"]')!.click()
+    await nextTick()
+    fill(el, '[data-testid="helper-name"]', 'Downstairs')
+    await nextTick()
+    el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
+    await until(() => el.querySelector('[role="alert"]')?.textContent?.includes('member') ?? false)
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('[data-testid="helper-group-members"] input[type="checkbox"]')]
+    expect(boxes.length).toBeGreaterThan(1)
+    const ceiling = boxes.find((b) => b.parentElement!.textContent!.includes('light.living_room_ceiling'))!
+    ceiling.click()
+    await nextTick()
+    el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
+    await until(() => el.querySelector('[data-helper="light.downstairs"]') !== null)
+    expect(hass.entities['light.downstairs']?.state).toBe(hass.entities['light.living_room_ceiling']?.state)
+    expect(hass.entities['light.downstairs']?.attributes.entity_id).toEqual(['light.living_room_ceiling'])
   })
 
   it("names an entity from its settings, and disabling takes away its state", async () => {

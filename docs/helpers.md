@@ -1,7 +1,7 @@
 # Helpers
 
 Helpers are entities that hold a value you set: a "guest mode" switch, a target temperature, a
-list of scenes, an alarm time, a counter, a timer, heating hours. Automations, dashboards and agents use them like any other entity.
+list of scenes, an alarm time, a counter, a timer, heating hours, all the downstairs lights. Automations, dashboards and agents use them like any other entity.
 They work as in Home Assistant, with the same services, attributes and storage.
 
 | Kind | State | Services |
@@ -16,6 +16,7 @@ They work as in Home Assistant, with the same services, attributes and storage.
 | `timer` | `idle`, `active` or `paused` | `start` (`duration` for this run), `pause`, `cancel`, `finish`, `change` (add or take away `duration`) |
 | `schedule` | `on` during its times for the day, `off` between them | `get_schedule` (answers with each one's week) |
 | `template` | a `sensor.*` with what its template works out, or a `binary_sensor.*` that's `on` or `off` | none |
+| `group` | an entity like its members (`light.*`, `switch.*`, `fan.*`, `binary_sensor.*` or `sensor.*`) showing them together | a light, switch or fan group's services go to its members |
 
 A value that doesn't fit (a number out of range, an option that isn't listed, text that's too
 long) is refused with an error, and the helper keeps its value. `input_select.set_options`
@@ -56,6 +57,18 @@ helper's id as its unique id, as in Home Assistant.
 A template sensor reads every entity, whoever made it, so anyone who can see the sensor sees what
 it works out. Only admins make them.
 
+A group puts entities of one kind together, as Home Assistant's group helpers do. A light,
+switch, fan or binary sensor group is `on` when any member is, or with `all` only when every one
+is; it's `unavailable` when every member is, and `unknown` when none has a state yet. Turning a
+light, switch or fan group on or off does it to every member, passing the call's settings
+(`brightness` and so on) along; `toggle` turns them all off if the group is on, else all on.
+A sensor group shows its members' `mean` (the default), `median`, `min`, `max`, `range`, `sum` or
+`last` (the one that changed most recently), to two places; `min`, `max` and `last` add which
+member it came from (`max_entity_id`). A member that isn't a number makes it `unknown`, unless
+`ignore_non_numeric` leaves it out. It takes its members' unit unless given one. The `entity_id`
+attribute lists the members. A group can hold groups, but never itself, however deep. Lock,
+cover and media player groups aren't here.
+
 ## Making them
 
 In the web app, **Settings → Helpers** makes and deletes them; open one to rename it, give it an
@@ -82,6 +95,7 @@ Settings, with their defaults:
 | `input_datetime` | `has_date`, `has_time` (at least one true), `initial` |
 | `counter` | `initial` (0), `step` (1), `minimum`, `maximum`, `restore` (true) |
 | `timer` | `duration` (`0:00:00`; `H:MM:SS` or a number of seconds, at most a year), `restore` (false) |
+| `group` | `group_type` (required: `light`, `switch`, `fan`, `binary_sensor` or `sensor`; can't change later), `entities` (required, 1 to 500 of that kind), `all` (false; not for `sensor`), and for `sensor`: `aggregate` (`mean`), `ignore_non_numeric` (false), `unit_of_measurement`, `device_class`, `state_class` |
 | `template` | `state` (required, the template), `template_type` (`sensor` or `binary_sensor`; can't change later), `unit_of_measurement`, `device_class`, `state_class` (`measurement`, `total` or `total_increasing`; not for `binary_sensor`) |
 | `schedule` | `monday` to `sunday`: each a list of `{from, to, data}` (`07:00:00`; `to` up to `24:00:00`), none overlapping; up to 100 a day |
 
@@ -111,7 +125,7 @@ entity ids, names and last values ([migrating-from-home-assistant.md](migrating-
 
 - Changing a helper's settings (its range, options and so on) from the web app. Delete and make it
   again, or use `<kind>/update`.
-- Groups.
-- Bringing template sensors over from Home Assistant: it keeps them with its integrations'
-  settings and passwords, which an import doesn't read. Make them again here.
+- Bringing template sensors and groups over from Home Assistant: it keeps them with its
+  integrations' settings and passwords, which an import doesn't read. Make them again here.
+- Lock, cover, media player and other kinds of groups.
 - Helpers defined in Home Assistant's YAML (`input_boolean:` in `configuration.yaml`).

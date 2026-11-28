@@ -1,6 +1,6 @@
 //! Helpers: entities that hold a value the owner sets (HA's `input_boolean`, `input_number`,
 //! `input_select`, `input_text`, `input_button`, `input_datetime`, `counter`, `timer` and
-//! `schedule`), and template sensors.
+//! `schedule`), template sensors and groups.
 //!
 //! Each kind is kept in `.storage/<domain>` in Home Assistant's format (`{"items": [...]}`) and
 //! managed with HA's WebSocket commands (`input_boolean/list`, `/create`, `/update`, `/delete`,
@@ -26,6 +26,12 @@
 //! template, as Home Assistant's template helpers are. It's worked out again when an entity it
 //! read changes (at most once a second each, so two that read each other can't race), and each
 //! minute if it reads the time or every state (`follow_templates`). It has no services.
+//!
+//! A group (kind `group`) is an entity of its members' domain (`light.*`, `switch.*`, `fan.*`,
+//! `binary_sensor.*` or `sensor.*`) whose state comes from theirs, as Home Assistant's group
+//! helpers work: on if any member is on (or only if all are, with `all`), or for sensors their
+//! lowest, highest, mean, ... A light, switch or fan group passes its services to its members.
+//! A group can hold groups, but never itself, however deep.
 
 use crate::entity_services::EntityServiceRouter;
 use crate::restore;
@@ -57,7 +63,15 @@ pub const DOMAINS: &[&str] = &[
     "timer",
     "schedule",
     "template",
+    "group",
 ];
+
+/// What a group can be a group of.
+const GROUP_TYPES: &[&str] = &["binary_sensor", "sensor", "light", "switch", "fan"];
+/// How a sensor group combines its members.
+const SENSOR_TYPES: &[&str] = &["min", "max", "mean", "median", "last", "range", "sum"];
+/// The most members a group can have.
+const MAX_MEMBERS: usize = 500;
 
 /// A schedule's days, as HA names them, Monday first.
 const DAYS: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -103,8 +117,75 @@ fn entity_domain<'a>(domain: &'a str, item: &Item) -> &'a str {
     match domain {
         "template" if str_of(item, "template_type") == Some("binary_sensor") => "binary_sensor",
         "template" => "sensor",
+        "group" => {
+            let t = str_of(item, "group_type").unwrap_or_default();
+            GROUP_TYPES.iter().copied().find(|g| *g == t).unwrap_or("binary_sensor")
+        }
         d => d,
     }
+}
+
+/// A group's members.
+fn members(item: &Item) -> impl Iterator<Item = &str> {
+    item.get("entities").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
+}
+
+/// An on-or-off group's state from its members' (`None` for one that isn't there).
+fn on_off_group(states: &[Option<&str>], all: bool) -> &'static str {
+    let known: Vec<&str> =
+        states.iter().flatten().copied().filter(|s| !matches!(*s, "unknown" | "unavailable")).collect();
+    if states.iter().all(|s| s.is_none_or(|s| s == "unavailable")) {
+        return "unavailable";
+    }
+    if known.is_empty() {
+        return "unknown";
+    }
+    if all {
+        if known.iter().any(|s| *s != "on") {
+            "off"
+        } else if known.len() < states.len() {
+            "unknown"
+        } else {
+            "on"
+        }
+    } else if known.contains(&"on") {
+        "on"
+    } else {
+        "off"
+    }
+}
+
+/// A sensor group's state from its members' numbers (`(entity, value, last updated)`), and the
+/// member it came from for `min`, `max` and `last`.
+fn sensor_group(how: &str, values: &[(String, f64, DateTime<Utc>)]) -> Option<(f64, Option<String>)> {
+    if values.is_empty() {
+        return None;
+    }
+    let cmp = |a: &&(String, f64, DateTime<Utc>), b: &&(String, f64, DateTime<Utc>)| a.1.total_cmp(&b.1);
+    let n = values.len() as f64;
+    Some(match how {
+        "min" => values.iter().min_by(cmp).map(|v| (v.1, Some(v.0.clone())))?,
+        "max" => values.iter().max_by(cmp).map(|v| (v.1, Some(v.0.clone())))?,
+        "last" => values.iter().max_by_key(|v| v.2).map(|v| (v.1, Some(v.0.clone())))?,
+        "sum" => (values.iter().map(|v| v.1).sum(), None),
+        "range" => {
+            let (lo, hi) = (values.iter().min_by(cmp)?.1, values.iter().max_by(cmp)?.1);
+            (hi - lo, None)
+        }
+        "median" => {
+            let mut v: Vec<f64> = values.iter().map(|v| v.1).collect();
+            v.sort_by(f64::total_cmp);
+            let mid = v.len() / 2;
+            (if v.len().is_multiple_of(2) { (v[mid - 1] + v[mid]) / 2.0 } else { v[mid] }, None)
+        }
+        _ => (values.iter().map(|v| v.1).sum::<f64>() / n, None),
+    })
+}
+
+/// A number as a sensor group shows it: to two places at most.
+fn group_number(v: f64) -> String {
+    let r = (v * 100.0).round() / 100.0;
+    if r.fract() == 0.0 && r.abs() < 1e15 { format!("{r:.0}") } else { format!("{r}") }
 }
 
 /// The most characters a state can have, as in Home Assistant.
@@ -274,11 +355,19 @@ impl Helpers {
         let entry = self.runewatt.register_entity(reg).ok()?;
         let eid = entry.entity_id;
         self.inner.lock().entities.insert(eid.clone(), (domain, id.to_owned()));
-        // A template sensor has no services.
-        if domain == "template" {
-            return Some(eid);
+        self.claim(&eid, domain, item);
+        Some(eid)
+    }
+
+    /// Route the helper's entity's services here. A template sensor, or a group of sensors, has
+    /// none; a light, switch or fan group passes them to its members.
+    fn claim(self: &Arc<Self>, eid: &EntityId, domain: &'static str, item: &Item) {
+        let in_domain = entity_domain(domain, item);
+        if domain == "template" || (domain == "group" && matches!(in_domain, "sensor" | "binary_sensor")) {
+            return;
         }
         let weak = Arc::downgrade(self);
+        let group = domain == "group";
         self.router.claim(
             eid.clone(),
             domain,
@@ -286,11 +375,10 @@ impl Helpers {
                 let weak: Weak<Helpers> = weak.clone();
                 Box::pin(async move {
                     let h = weak.upgrade().ok_or_else(|| ServiceError::Failed("shutting down".into()))?;
-                    h.handle(call)
+                    if group { h.group_call(call).await } else { h.handle(call) }
                 })
             }),
         );
-        Some(eid)
     }
 
     fn tz(&self) -> Tz {
@@ -362,6 +450,15 @@ impl Helpers {
             "template" => {
                 copy(&mut a, &["unit_of_measurement", "device_class", "state_class"]);
             }
+            "group" => {
+                a.insert("entity_id".into(), json!(members(item).collect::<Vec<_>>()));
+                copy(&mut a, &["unit_of_measurement", "device_class", "state_class"]);
+                if entity_domain(domain, item) == "light" {
+                    // Shown as a light that turns on and off.
+                    a.insert("supported_color_modes".into(), json!(["onoff"]));
+                    a.insert("color_mode".into(), if value == "on" { json!("onoff") } else { Value::Null });
+                }
+            }
             "schedule" => {
                 let (_, next, data) = schedule_now(item, Utc::now().with_timezone(&self.tz()));
                 // While on, the block's data first, so it can't hide the schedule's own.
@@ -423,15 +520,21 @@ impl Helpers {
         ctx: Option<Context>,
     ) {
         // A schedule's state is the time of day, whatever it was set to.
+        let mut extra = Map::new();
         let value = if domain == "schedule" {
             let on = schedule_now(item, Utc::now().with_timezone(&self.tz())).0;
             if on { "on" } else { "off" }.to_owned()
         } else if domain == "template" {
             self.render_template(eid, item)
+        } else if domain == "group" {
+            self.group_state(item, &mut extra)
         } else {
             value
         };
-        let attrs = self.attributes(eid, domain, item, inner, &value);
+        let mut attrs = self.attributes(eid, domain, item, inner, &value);
+        for (k, v) in extra {
+            attrs.entry(k).or_insert(v);
+        }
         let _ =
             self.runewatt.states.set(eid.clone(), value, attrs, SetStateOptions { context: ctx, ..Default::default() });
     }
@@ -483,6 +586,126 @@ impl Helpers {
             self.publish_locked(&inner, eid, domain, &item, value, Some(call.context.clone()));
         }
         Ok((call.service == "get_schedule").then_some(Value::Object(response)))
+    }
+
+    // ------------------------------------------------------------------------------ groups
+
+    /// A group's state from its members', and attributes it adds (which member it came from, a
+    /// sensor group's unit when it has none of its own).
+    fn group_state(&self, item: &Item, extra: &mut Map<String, Value>) -> String {
+        let states: Vec<Option<Arc<State>>> = members(item).map(|m| self.runewatt.states.get_str(m)).collect();
+        if entity_domain("group", item) != "sensor" {
+            let all = item.get("all").and_then(Value::as_bool).unwrap_or(false);
+            let s: Vec<Option<&str>> = states.iter().map(|s| s.as_ref().map(|s| s.state.as_str())).collect();
+            return on_off_group(&s, all).to_owned();
+        }
+        if states.iter().all(|s| s.as_ref().is_none_or(|s| s.state == "unavailable")) {
+            return "unavailable".into();
+        }
+        let ignore = item.get("ignore_non_numeric").and_then(Value::as_bool).unwrap_or(false);
+        let mut values = Vec::new();
+        for s in states.iter().flatten() {
+            match s.state.parse::<f64>().ok().filter(|v| v.is_finite()) {
+                Some(v) => values.push((s.entity_id.to_string(), v, s.last_updated)),
+                None if ignore => {}
+                None => return "unknown".into(),
+            }
+        }
+        if item.get("unit_of_measurement").is_none_or(Value::is_null)
+            && let Some(u) = states.iter().flatten().find_map(|s| s.attributes.get("unit_of_measurement").cloned())
+        {
+            extra.insert("unit_of_measurement".into(), u);
+        }
+        let how = str_of(item, "aggregate").unwrap_or("mean");
+        match sensor_group(how, &values) {
+            Some((v, from)) => {
+                if let Some(from) = from {
+                    extra.insert(format!("{how}_entity_id"), json!(from));
+                }
+                group_number(v)
+            }
+            None => "unknown".into(),
+        }
+    }
+
+    /// The groups that have `entity_id` as a member, by id.
+    fn groups_of(&self, entity_id: &str) -> Vec<String> {
+        let inner = self.inner.lock();
+        inner
+            .items
+            .get("group")
+            .into_iter()
+            .flatten()
+            .filter(|g| members(g).any(|m| m == entity_id))
+            .map(|g| item_id(g).to_owned())
+            .collect()
+    }
+
+    /// Show groups again from their members.
+    fn regroup(&self, ids: &[String]) {
+        let inner = self.inner.lock();
+        for id in ids {
+            let Some(eid) = inner.entity_of("group", id) else { continue };
+            let Some(item) = inner.item("group", id).cloned().and_then(|i| normalize("group", i).ok()) else {
+                continue;
+            };
+            self.publish_locked(&inner, &eid, "group", &item, String::new(), None);
+        }
+    }
+
+    /// Whether a group that is `eid`, with these members, would hold itself: directly, or
+    /// through groups it holds.
+    fn holds_itself(&self, eid: &str, item: &Item) -> bool {
+        let inner = self.inner.lock();
+        let mut todo: Vec<String> = members(item).map(str::to_owned).collect();
+        let mut seen = HashSet::new();
+        while let Some(m) = todo.pop() {
+            if m == eid {
+                return true;
+            }
+            if !seen.insert(m.clone()) {
+                continue;
+            }
+            let Ok(e) = m.parse::<EntityId>() else { continue };
+            if let Some((d, id)) = inner.entities.get(&e)
+                && *d == "group"
+                && let Some(g) = inner.item("group", id)
+            {
+                todo.extend(members(g).map(str::to_owned));
+            }
+        }
+        false
+    }
+
+    /// A light, switch or fan group's service, passed to its members. `toggle` turns them all
+    /// off if the group is on, else all on, as in Home Assistant.
+    async fn group_call(self: Arc<Self>, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        for eid in call.targets() {
+            let found = {
+                let inner = self.inner.lock();
+                match inner.entities.get(eid) {
+                    Some(("group", id)) => {
+                        inner.item("group", id).map(|g| members(g).map(str::to_owned).collect::<Vec<_>>())
+                    }
+                    _ => None,
+                }
+            };
+            let Some(list) = found.filter(|l| !l.is_empty()) else { continue };
+            let service = match call.service.as_str() {
+                "toggle" => {
+                    let on = self.runewatt.states.get(eid).is_some_and(|s| s.state == "on");
+                    if on { "turn_off" } else { "turn_on" }
+                }
+                s => s,
+            };
+            let mut data = call.data.clone();
+            for k in ["entity_id", "device_id", "area_id", "floor_id", "label_id"] {
+                data.remove(k);
+            }
+            data.insert("entity_id".into(), json!(list));
+            self.runewatt.services.call(&call.domain, service, data, None, call.context.clone(), false).await?;
+        }
+        Ok(None)
     }
 
     // ------------------------------------------------------------------- template sensors
@@ -544,6 +767,10 @@ impl Helpers {
         use runewatt_core::event::event_types::STATE_CHANGED;
         let weak = Arc::downgrade(self);
         let mut sub = self.runewatt.bus.subscribe(Some(STATE_CHANGED));
+        // Members that changed before this listened.
+        let ids: Vec<String> =
+            self.inner.lock().items.get("group").into_iter().flatten().map(|g| item_id(g).to_owned()).collect();
+        self.regroup(&ids);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -555,6 +782,10 @@ impl Helpers {
                         let Some(ev) = ev else { return };
                         let Some(h) = weak.upgrade() else { return };
                         let Some(e) = ev.data["entity_id"].as_str() else { continue };
+                        let groups = h.groups_of(e);
+                        if !groups.is_empty() {
+                            runewatt_core::guard::guard("showing groups", || h.regroup(&groups));
+                        }
                         pending.extend(h.templates_reading(e, false));
                         let due: Vec<String> = {
                             let rendered = h.templates.lock();
@@ -854,6 +1085,9 @@ impl Helpers {
         let id =
             (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}_{n}") }).find(|id| !taken(id)).unwrap();
         item.insert("id".into(), json!(id));
+        if domain == "group" && self.holds_itself(&format!("{in_domain}.{id}"), &item) {
+            return Err(WsError::invalid("a group can't hold itself, or a group that holds it"));
+        }
         items.push(item.clone());
         self.save(domain, &items)?;
         self.inner.lock().items.insert(domain, items);
@@ -879,7 +1113,12 @@ impl Helpers {
         }
         let item = normalize(domain, merged).map_err(WsError::invalid)?;
         if entity_domain(domain, &item) != entity_domain(domain, &items[at]) {
-            return Err(WsError::invalid("a template sensor's template_type can't change: make a new one"));
+            return Err(WsError::invalid(format!("what a {domain} gives can't change: make a new one")));
+        }
+        let own = self.inner.lock().entity_of(domain, id).map(|e| e.to_string());
+        let own = own.unwrap_or_else(|| format!("{}.{id}", entity_domain(domain, &item)));
+        if domain == "group" && self.holds_itself(&own, &item) {
+            return Err(WsError::invalid("a group can't hold itself, or a group that holds it"));
         }
         items[at] = item.clone();
         self.save(domain, &items)?;
@@ -985,18 +1224,7 @@ impl Helpers {
         } else if old.is_some() {
             self.router.release(&from);
             self.runewatt.states.remove(&from, None);
-            let weak = Arc::downgrade(self);
-            self.router.claim(
-                eid.clone(),
-                domain,
-                Arc::new(move |call: ServiceCall| {
-                    let weak: Weak<Helpers> = weak.clone();
-                    Box::pin(async move {
-                        let h = weak.upgrade().ok_or_else(|| ServiceError::Failed("shutting down".into()))?;
-                        h.handle(call)
-                    })
-                }),
-            );
+            self.claim(&eid, domain, &item);
         }
         let value = value.and_then(|v| fit(domain, &item, &v)).unwrap_or_else(|| start_value(domain, &item, None));
         self.publish(&eid, domain, &item, value, None);
@@ -1316,7 +1544,7 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
         "timer" => "idle".into(),
         // Worked out from the time (or its template) when shown.
         "schedule" => "off".into(),
-        "template" => "unknown".into(),
+        "template" | "group" => "unknown".into(),
         _ => {
             let initial = match (domain, item.get("initial")) {
                 ("input_boolean", Some(Value::Bool(b))) => Some(if *b { "on" } else { "off" }.to_owned()),
@@ -1369,7 +1597,7 @@ fn valid_value(domain: &str, item: &Item, v: &str) -> bool {
         "input_datetime" => parse_dt(item, v).is_some(),
         "timer" => matches!(v, "idle" | "active" | "paused"),
         "schedule" => v == "on" || v == "off",
-        "template" => true,
+        "template" | "group" => true,
         _ => false,
     }
 }
@@ -1558,6 +1786,55 @@ fn normalize(domain: &str, mut m: Item) -> Result<Item, String> {
             m.insert("duration".into(), json!(fmt_duration(d)));
             if !m.get("restore").is_some_and(Value::is_boolean) {
                 return Err("restore must be true or false".into());
+            }
+        }
+        "group" => {
+            let t = m.get("group_type").and_then(Value::as_str).unwrap_or("");
+            let Some(t) = GROUP_TYPES.iter().copied().find(|g| *g == t) else {
+                return Err(format!("group_type must be one of {}", GROUP_TYPES.join(", ")));
+            };
+            let list = match m.get("entities") {
+                Some(Value::Array(a)) => {
+                    a.iter().map(|e| e.as_str().map(|s| s.trim().to_lowercase())).collect::<Option<Vec<_>>>()
+                }
+                _ => None,
+            }
+            .ok_or("entities is required: the members, like [\"light.kitchen\", \"light.hall\"]")?;
+            let mut seen = HashSet::new();
+            let list: Vec<String> = list.into_iter().filter(|e| seen.insert(e.clone())).collect();
+            if list.is_empty() || list.len() > MAX_MEMBERS {
+                return Err(format!("a group has 1 to {MAX_MEMBERS} members"));
+            }
+            if let Some(bad) = list.iter().find(|e| e.parse::<EntityId>().map_or(true, |id| id.domain() != t)) {
+                return Err(format!("{bad} isn't a {t}: a group's members are all {t} entities"));
+            }
+            m.insert("entities".into(), json!(list));
+            let flag = |m: &mut Item, k: &str| match m.get(k) {
+                None | Some(Value::Null) => {
+                    m.insert(k.into(), json!(false));
+                    Ok(())
+                }
+                Some(Value::Bool(_)) => Ok(()),
+                _ => Err(format!("{k} must be true or false")),
+            };
+            if t == "sensor" {
+                set(&mut m, "aggregate", json!("mean"));
+                if !m.get("aggregate").and_then(Value::as_str).is_some_and(|x| SENSOR_TYPES.contains(&x)) {
+                    return Err(format!("aggregate must be one of {}", SENSOR_TYPES.join(", ")));
+                }
+                flag(&mut m, "ignore_non_numeric")?;
+                for k in ["unit_of_measurement", "device_class", "state_class"] {
+                    match m.get(k) {
+                        None | Some(Value::Null) => {}
+                        Some(Value::String(s)) if s.is_empty() => {
+                            m.remove(k);
+                        }
+                        Some(Value::String(s)) if s.len() <= MAX_NAME => {}
+                        _ => return Err(format!("{k} must be text")),
+                    }
+                }
+            } else {
+                flag(&mut m, "all")?;
             }
         }
         "template" => {
@@ -1829,6 +2106,54 @@ mod tests {
 
     fn item(v: Value) -> Item {
         v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn groups_combine_their_members_as_home_assistant_does() {
+        let (on, off, gone) = (Some("on"), Some("off"), None);
+        assert_eq!(on_off_group(&[on, off], false), "on");
+        assert_eq!(on_off_group(&[off, off], false), "off");
+        assert_eq!(on_off_group(&[on, off], true), "off");
+        assert_eq!(on_off_group(&[on, on], true), "on");
+        assert_eq!(on_off_group(&[on, Some("unavailable")], true), "unknown");
+        assert_eq!(on_off_group(&[Some("unavailable"), gone], false), "unavailable");
+        assert_eq!(on_off_group(&[Some("unknown"), gone], false), "unknown");
+
+        let t = |s: i64| DateTime::<Utc>::from_timestamp(s, 0).unwrap();
+        let v = vec![
+            ("sensor.a".to_owned(), 18.0, t(3)),
+            ("sensor.b".to_owned(), 21.5, t(1)),
+            ("sensor.c".to_owned(), 20.0, t(2)),
+        ];
+        assert_eq!(sensor_group("min", &v), Some((18.0, Some("sensor.a".into()))));
+        assert_eq!(sensor_group("max", &v), Some((21.5, Some("sensor.b".into()))));
+        assert_eq!(sensor_group("last", &v), Some((18.0, Some("sensor.a".into()))));
+        assert_eq!(sensor_group("median", &v), Some((20.0, None)));
+        assert_eq!(sensor_group("range", &v), Some((3.5, None)));
+        assert_eq!(sensor_group("sum", &v), Some((59.5, None)));
+        assert_eq!(group_number(sensor_group("mean", &v).unwrap().0), "19.83");
+        assert_eq!(group_number(20.0), "20");
+        assert_eq!(sensor_group("mean", &[]), None);
+
+        let g = normalize(
+            "group",
+            item(json!({"name": "Downstairs", "group_type": "light", "entities": ["light.a", "Light.A", "light.b"]})),
+        )
+        .unwrap();
+        assert_eq!(g["entities"], json!(["light.a", "light.b"]));
+        assert_eq!(g["all"], false);
+        assert_eq!(entity_domain("group", &g), "light");
+        let s = normalize("group", item(json!({"name": "Temps", "group_type": "sensor", "entities": ["sensor.a"]})))
+            .unwrap();
+        assert_eq!(s["aggregate"], "mean");
+        let bad = |v: Value| normalize("group", item(v)).unwrap_err();
+        assert!(bad(json!({"name": "G", "group_type": "lock", "entities": ["lock.a"]})).contains("group_type"));
+        assert!(bad(json!({"name": "G", "group_type": "light", "entities": ["switch.a"]})).contains("isn't a light"));
+        assert!(bad(json!({"name": "G", "group_type": "light", "entities": []})).contains("members"));
+        assert!(
+            bad(json!({"name": "G", "group_type": "sensor", "entities": ["sensor.a"], "aggregate": "mode"}))
+                .contains("aggregate")
+        );
     }
 
     #[test]

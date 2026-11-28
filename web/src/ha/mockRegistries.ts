@@ -287,6 +287,20 @@ export class RegistriesMock {
         const read = only ? this.host.entities.get(only[1]!)?.state : undefined
         return [item.template_type === 'binary_sensor' ? 'off' : (read ?? 'unknown'), attrs]
       }
+      case 'group': {
+        // On if any member is (or all, with `all`); a sensor group shows its members' average.
+        const members = (item.entities as string[] | undefined) ?? []
+        attrs.entity_id = members
+        delete attrs.editable
+        const states = members.map((m) => this.host.entities.get(m)?.state).filter((s): s is string => !!s && s !== 'unavailable' && s !== 'unknown')
+        if (!states.length) return ['unknown', attrs]
+        if (item.group_type === 'sensor') {
+          const nums = states.map(Number).filter(Number.isFinite)
+          return [nums.length ? String(Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100) : 'unknown', attrs]
+        }
+        const on = item.all ? states.length === members.length && states.every((s) => s === 'on') : states.includes('on')
+        return [on ? 'on' : 'off', attrs]
+      }
       case 'schedule': {
         // On in one of today's blocks, in this browser's time (the server uses the home's).
         const now = new Date()
@@ -406,6 +420,17 @@ export class RegistriesMock {
       case 'schedule':
         for (const [day] of WEEK) n[day] ??= []
         break
+      case 'group': {
+        const t = String(n.group_type ?? '')
+        if (!['light', 'switch', 'fan', 'binary_sensor', 'sensor'].includes(t)) fail('group_type must be one of binary_sensor, sensor, light, switch, fan')
+        const list = n.entities as string[] | undefined
+        if (!Array.isArray(list) || !list.length) fail('a group has 1 to 500 members')
+        const bad = list!.find((e) => e.split('.')[0] !== t)
+        if (bad) fail(`${bad} isn't a ${t}: a group's members are all ${t} entities`)
+        if (t === 'sensor') n.aggregate ??= 'mean'
+        else n.all ??= false
+        break
+      }
       case 'template':
         n.template_type ??= 'sensor'
         if (n.template_type !== 'sensor' && n.template_type !== 'binary_sensor') fail('template_type must be sensor or binary_sensor')
