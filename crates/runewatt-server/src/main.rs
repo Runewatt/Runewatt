@@ -100,6 +100,38 @@ enum Command {
         #[command(subcommand)]
         action: TrustCmd,
     },
+    /// Back up the config directory, or restore it from a backup.
+    Backup {
+        #[command(subcommand)]
+        action: BackupCmd,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum BackupCmd {
+    /// Write an encrypted backup (works while the server runs).
+    Create {
+        /// Where to write it: a file, or a directory for a dated file. Default: backups/ in the
+        /// config directory.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Include history and automation runs (history.db, traces.db).
+        #[arg(long)]
+        history: bool,
+    },
+    /// Replace the config directory with a backup. Stop the server first. The old directory is
+    /// kept next to it as <dir>.before-restore-<time>.
+    Restore {
+        file: PathBuf,
+        /// The backup key. Default: the config directory's own key (backup.key).
+        #[arg(long, env = "RUNEWATT_BACKUP_KEY", hide_env_values = true)]
+        key: Option<String>,
+    },
+    /// Show what a backup holds (no key needed).
+    Info { file: PathBuf },
+    /// Show the backup key, making one if there isn't one yet. Keep a copy somewhere other than
+    /// this machine: restoring on another needs it.
+    Key,
 }
 
 #[derive(Subcommand, Debug)]
@@ -177,8 +209,62 @@ async fn main() -> Result<()> {
         Some(Command::Token { action }) => token_cmd(&cli.config_dir, action),
         Some(Command::Plugin { action }) => plugin_cmd(&cli.config_dir, action, cli.allow_unsigned),
         Some(Command::Trust { action }) => trust_cmd(&cli.config_dir, action),
+        Some(Command::Backup { action }) => backup_cmd(&cli.config_dir, action),
         None | Some(Command::Serve) => serve(cli).await,
     }
+}
+
+fn backup_cmd(dir: &std::path::Path, action: BackupCmd) -> Result<()> {
+    use runewatt_server::backup;
+    let say_key = |key: &backup::BackupKey| {
+        println!("Backup key: {}", key.show());
+        println!("Keep a copy somewhere other than this machine: restoring on another one needs it.");
+    };
+    match action {
+        BackupCmd::Create { out, history } => {
+            let (key, made) = backup::load_or_create_key(dir)?;
+            if made {
+                say_key(&key);
+            }
+            let name = backup::file_name(chrono::Utc::now());
+            let out = match out {
+                None => dir.join(backup::BACKUP_DIR).join(name),
+                Some(p) if p.is_dir() => p.join(name),
+                Some(p) => p,
+            };
+            let h = backup::create(dir, &out, &key, &backup::Options { history })?;
+            println!("{} ({} files, {} bytes before compression, key {})", out.display(), h.files, h.bytes, h.key_id);
+        }
+        BackupCmd::Restore { file, key } => {
+            let key = match key {
+                Some(k) => backup::BackupKey::parse(&k)?,
+                None => backup::load_or_create_key(dir)?.0,
+            };
+            let r = backup::restore(&file, dir, &key)?;
+            println!(
+                "Restored the backup from {} (Runewatt {}) into {}.",
+                r.header.created.format("%Y-%m-%d %H:%M UTC"),
+                r.header.runewatt,
+                dir.display()
+            );
+            if let Some(p) = r.previous {
+                println!("The directory it replaced is at {}.", p.display());
+            }
+        }
+        BackupCmd::Info { file } => {
+            let h = backup::read_header(&file)?;
+            println!("Made {} by Runewatt {}", h.created.format("%Y-%m-%d %H:%M UTC"), h.runewatt);
+            println!("{} files, {} bytes before compression", h.files, h.bytes);
+            println!("History and automation runs: {}", if h.history { "yes" } else { "no" });
+            println!("Opens with key {}", h.key_id);
+        }
+        BackupCmd::Key => {
+            let (key, _) = backup::load_or_create_key(dir)?;
+            say_key(&key);
+            println!("Key id: {}", key.id());
+        }
+    }
+    Ok(())
 }
 
 fn token_cmd(dir: &std::path::Path, action: TokenCmd) -> Result<()> {

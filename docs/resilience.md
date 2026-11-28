@@ -203,6 +203,21 @@ and `a_clock_set_back_keeps_time_triggers_running` in `runewatt-automation/src/t
 The systemd unit starts after `time-sync.target`, so where the system waits for the network
 time, Runewatt starts on the corrected clock.
 
+## One server per directory
+
+Two servers on one config directory would each save their own view of the registries over the
+other's, and write to the same databases. At start the server takes an OS lock on
+`.runewatt.lock` in the directory, and a second server refuses to start
+(`runewatt-server/src/dir_lock.rs`). A server that crashes or is killed releases the lock with
+the process. The token and plugin commands of the CLI still work against a running server.
+Restoring a backup takes the same lock, so it can't happen under a running server.
+
+Backups themselves are in docs/backups.md. Tests: `tests/backup.rs` checks that a backup taken
+while the server runs restores into a working house on another machine, with the owner's token
+and the history. The unit tests in `backup.rs` check that a wrong key, a changed byte, a missing
+end, extra data and a file outside the directory each restore nothing and leave the old
+directory as it was.
+
 ## Not covered yet
 
 - Power loss. Saves sync the file and, on unix, the directory, and SQLite runs in WAL mode with

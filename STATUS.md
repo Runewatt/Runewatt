@@ -126,6 +126,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | Racing changes to tokens, home settings and automations: both land, or the engine runs what's stored | Implemented (v0.3.11, v0.3.12): two lost updates fixed, each with a test that failed before the fix |
 | Killing the process under load: nothing damaged, nothing confirmed lost | Implemented (v0.3.11): `tests/crash.rs`, 5 kills in CI, 200 weekly in `soak.yml`. Found and fixed an auth store race that could lose a just-created token |
 | Clients that connect and misbehave: stalled sockets closed, connections capped below the open-file limit | Implemented (v0.3.14): `serve.rs`, `tests/connections.rs`, `tests/file_limit.rs` (256 handles, 400 clients) |
+| Two servers on one config directory; losing the machine: encrypted backups and restore | Implemented (v0.3.19): `dir_lock.rs`, `backup.rs` (docs/backups.md), `tests/backup.rs` |
 | WebSocket clients that vanish without closing (a phone out of range): pinged every 30 s, closed after 90 s silent | Implemented (v0.3.16): `ws.rs`, a test in `tests/connections.rs` that failed before the fix |
 | The clock jumping (a Raspberry Pi corrected at boot, the clock set by hand): skipped triggers don't all fire, `for` timers keep their time | Implemented (v0.3.14): `ClockWatch` in the automation engine, three tests that failed before the fix |
 
@@ -168,7 +169,8 @@ not one process per plugin.
    actions and `zone.home`; searching runs across automations by entity (`search_automation_runs`
    and the "Why didn't it happen?" panel, v0.3.15); replays that simulate its own effects
    (v0.3.17); calendar triggers that see every event the calendar lists (`calendar.get_events`,
-   v0.3.18).)
+   v0.3.18); encrypted backups and restore from the command line (docs/backups.md, v0.3.19).
+   Next: backups from the web app and on a schedule.)
 
 ## Resuming on a local machine
 
@@ -217,6 +219,7 @@ cargo run -p runewatt-server -- -c ./runewatt-config --web-dir web/dist --plugin
 | `SPEC.md` | Design spec: vision, architecture, HA compatibility, tokens, OpenAPI/MCP, plugin model, sandbox, packages, distribution, dashboards, theming, automations, operations, migration, roadmap |
 | `docs/CONTRACT.md`, `docs/contracts/v0.3-api.md` | Ownership contract; token/OpenAPI/MCP/theme API contract |
 | `docs/core.md`, `docs/api.md`, `docs/plugins.md`, `docs/distribution.md`, `docs/dashboards.md`, `docs/sharing.md`, `docs/ui.md` | Per-area docs |
+| `docs/backups.md` | Backups: the key, what's in one, restoring, the format |
 | `docs/localization.md` | Translating plugins: file format, the common dictionary, fallback |
 | `docs/integrations.md`, `docs/standards.md`, `docs/lan-deployment.md` | Integration status and protocols; standards coverage map; running without host networking |
 | `docs/HANDOFF.md` | Cross-workstream wiring notes (scope API usage, etc.) |

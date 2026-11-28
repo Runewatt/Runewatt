@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.19 (2026-11-28)
+
+**Backups** ([docs/backups.md](docs/backups.md))
+
+- `runewatt backup create` writes one encrypted file holding the config directory: registries,
+  dashboards, automations, settings, plugins and their data, and token digests. `--history`
+  adds history and automation runs. It's safe while the server runs: databases are copied
+  with `VACUUM INTO`.
+- Backups use a random key (no passphrase to guess). It's kept in the config directory, never
+  put in a backup, and shown once to keep somewhere else.
+- `runewatt backup restore` checks the whole backup before changing anything. A wrong key or a
+  damaged, cut-short or edited file restores nothing. It refuses while a server is running,
+  and keeps the replaced directory as `<dir>.before-restore-<time>`. Existing access tokens
+  work on the restored house.
+- **Fixed: two servers could run on one config directory**, each overwriting the other's saves.
+  A second server now refuses to start.
+
 ## v0.3.18 (2026-11-28)
 
 **Calendar triggers see every event** ([docs/automations.md](docs/automations.md#calendars))

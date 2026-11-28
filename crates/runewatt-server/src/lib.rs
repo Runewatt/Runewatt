@@ -1,9 +1,11 @@
 //! Runewatt server wiring: load core, onboard, mount the API, run until shutdown.
 
 pub mod automations;
+pub mod backup;
 pub mod camera;
 pub mod dashboards;
 pub mod demo;
+pub mod dir_lock;
 pub mod entity_services;
 pub mod ha_bridge;
 pub mod home_mode;
@@ -98,6 +100,8 @@ pub struct Server {
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
+    /// The config directory is ours until the server is dropped (`dir_lock.rs`).
+    _lock: dir_lock::DirLock,
 }
 
 /// Name of the file (inside the config dir) holding the first-run owner token.
@@ -107,6 +111,7 @@ pub const INITIAL_TOKEN_FILE: &str = "initial_token";
 pub async fn start(flags: ServerOptions) -> Result<Server> {
     // Settings saved from the web sit on top of the flags.
     let config_dir = flags.config_dir.clone();
+    let lock = dir_lock::acquire(&config_dir)?;
     let (settings, opts) = settings::Settings::load(&config_dir, flags);
     if opts.plugins.enabled && opts.plugins.policy.engine == runewatt_plugin_host::EngineKind::Pulley {
         tracing::info!("plugins run on the Pulley interpreter (no native code generated from plugin input)");
@@ -247,6 +252,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         shutdown: Some(tx),
         join,
         background,
+        _lock: lock,
     })
 }
 
