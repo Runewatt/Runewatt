@@ -220,6 +220,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(ha_bridge::HaBridgeExt(bridge.clone())));
     // Backups on a schedule and from the web app (`runewatt/backups/*`).
     let backups = backups::Backups::new(&opts.config_dir, settings.clone(), runewatt.clone());
+    backups.sweep();
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
@@ -302,6 +303,8 @@ impl Server {
             // Lets plugins run `shutdown` (and persist their state) before we exit.
             p.shutdown().await;
         }
+        // A backup being made finishes first: cut short, it would leave nothing.
+        self.backups.stop(backups::SHUTDOWN_WAIT).await;
         for b in &self.background {
             b.abort();
         }

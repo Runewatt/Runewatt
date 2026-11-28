@@ -464,7 +464,7 @@ impl Helpers {
             let task = tokio::spawn(async move {
                 tokio::time::sleep(wait).await;
                 if let Some(h) = weak.upgrade() {
-                    h.timer_ended(&key, ends);
+                    runewatt_core::guard::guard("finishing a timer", || h.timer_ended(&key, ends));
                 }
             });
             inner.timer_tasks.insert(id.to_owned(), task.abort_handle());
@@ -643,7 +643,7 @@ impl Helpers {
                     continue;
                 };
                 let old = ev.data["old_entity_id"].as_str().and_then(|s| s.parse::<EntityId>().ok());
-                h.follow_rename(old, eid);
+                runewatt_core::guard::guard("following a helper's entity", || h.follow_rename(old, eid));
             }
         })
     }

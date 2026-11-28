@@ -96,7 +96,15 @@ pub struct Backups {
     last: Mutex<Option<LastRun>>,
     /// One backup at a time.
     busy: tokio::sync::Mutex<()>,
+    /// The server is stopping: no new backups.
+    stopping: std::sync::atomic::AtomicBool,
 }
+
+/// How long shutdown waits for a backup being made to finish.
+pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(120);
+
+/// A backup's temporary file older than this was left by a server that stopped mid-backup.
+const STALE_TEMP: Duration = Duration::from_secs(24 * 3600);
 
 /// Whether `name` is a backup file name this server makes (so listing, downloading and deleting
 /// never reach anything else).
@@ -164,7 +172,38 @@ impl Backups {
             runewatt,
             last: Mutex::new(None),
             busy: tokio::sync::Mutex::new(()),
+            stopping: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+
+    /// For shutdown: refuse new backups and wait (up to `wait`) for one being made to finish.
+    /// Returns false if it didn't finish in time; its file is then left unfinished under a
+    /// temporary name, never as a backup.
+    pub async fn stop(&self, wait: Duration) -> bool {
+        self.stopping.store(true, std::sync::atomic::Ordering::SeqCst);
+        match tokio::time::timeout(wait, self.busy.lock()).await {
+            Ok(_) => true,
+            Err(_) => {
+                tracing::warn!("a backup was still being made after {}s; stopping without it", wait.as_secs());
+                false
+            }
+        }
+    }
+
+    /// Remove temporary files that a server stopped mid-backup left in the backups folder
+    /// (only old ones, in case another server shares the folder).
+    pub fn sweep(&self) {
+        let Ok(rd) = std::fs::read_dir(self.folder()) else { return };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok());
+            if name.starts_with(".tmp") && e.path().is_file() && old.is_some_and(|age| age > STALE_TEMP) {
+                match std::fs::remove_file(e.path()) {
+                    Ok(()) => tracing::info!(name, "removed an unfinished backup"),
+                    Err(err) => tracing::warn!(name, "couldn't remove an unfinished backup: {err}"),
+                }
+            }
+        }
     }
 
     fn options(&self) -> BackupOptions {
@@ -232,6 +271,9 @@ impl Backups {
     /// Make a backup now. The oldest beyond the number to keep are deleted afterwards.
     pub async fn create(&self, history: bool, scheduled: bool) -> Result<(String, Header)> {
         let _busy = self.busy.lock().await;
+        if self.stopping.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(anyhow!("Runewatt is stopping; make the backup once it's running again"));
+        }
         let dir = self.config_dir.clone();
         let folder = self.folder();
         let keep = self.options().keep.max(1) as usize;

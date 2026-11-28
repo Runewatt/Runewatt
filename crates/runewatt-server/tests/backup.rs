@@ -183,3 +183,50 @@ async fn a_failed_scheduled_backup_is_tried_again_later() {
     assert_eq!(std::fs::read(&blocker).unwrap(), b"a file where the backup folder should be");
     s.shutdown().await.unwrap();
 }
+
+/// Stopping while a backup is being made waits for it, so it isn't lost; no new one starts once
+/// stopping has begun; and the next start clears what a server killed mid-backup left behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stopping_waits_for_a_backup_being_made() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    // Enough that the backup is still going when shutdown begins (random, so it won't compress).
+    let mut big = vec![0u8; 30 << 20];
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+    for b in &mut big {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        *b = x as u8;
+    }
+    std::fs::write(dir.join("big.bin"), &big).unwrap();
+    let s = start(dir).await.unwrap();
+    let b = s.backups.clone();
+    let making = tokio::spawn({
+        let b = b.clone();
+        async move { b.create(false, false).await }
+    });
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    s.shutdown().await.unwrap();
+    // Checked the moment shutdown returns: a process exits then, and would cut the backup short.
+    let folder = dir.join(backup::BACKUP_DIR);
+    let names: Vec<String> =
+        std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let (name, _) = making.await.unwrap().expect("the backup finished");
+    assert_eq!(names, vec![name.clone()], "only the finished backup, no temporary file");
+    assert!(backup::read_header(&folder.join(&name)).is_ok());
+    assert!(b.create(false, false).await.is_err(), "no new backups once stopping");
+
+    // Leftovers of a killed server: an old temporary file goes, a fresh one (another server
+    // sharing the folder might be writing it) stays.
+    let old = folder.join(".tmpOLD123");
+    let fresh = folder.join(".tmpNEW456");
+    std::fs::write(&old, b"half").unwrap();
+    std::fs::write(&fresh, b"half").unwrap();
+    let two_days = std::time::SystemTime::now() - Duration::from_secs(2 * 24 * 3600);
+    std::fs::File::options().write(true).open(&old).unwrap().set_modified(two_days).unwrap();
+    let s = start(dir).await.unwrap();
+    assert!(!old.exists() && fresh.exists());
+    assert_eq!(s.backups.list().len(), 1);
+    s.shutdown().await.unwrap();
+}

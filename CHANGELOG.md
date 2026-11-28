@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.27 (2026-11-28)
+
+**Stopping never loses a backup**
+
+- Stopping Runewatt while a backup is being made waits for it to finish (up to two minutes)
+  instead of cutting it short, and no new backup starts once stopping has begun.
+- Unfinished backup files left by a server that was killed are cleared at the next start.
+- A bug in following a renamed helper, or in finishing a timer, is logged and counted instead
+  of stopping that work for good.
+
 ## v0.3.26 (2026-11-28)
 
 **Timers and dates** ([docs/helpers.md](docs/helpers.md))

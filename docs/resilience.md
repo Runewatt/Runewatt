@@ -81,6 +81,13 @@ Elsewhere:
   next request would fail.
 - **WebSocket** handlers run per connection, so a panic closes only that connection.
 - **Restore-state saves** run on a blocking task whose panics are caught.
+- **Helpers:** the loop that follows renamed helper entities, and the task that finishes each
+  timer, run their work under `guard` too.
+- **Backups and stopping:** stopping waits (up to two minutes) for a backup being made, and no
+  new one starts once stopping has begun. A backup is written under a temporary name and
+  renamed when complete, so one cut short (the process killed, or that wait running out) never
+  looks like a backup; the next start removes such leftovers once they're a day old. Tested in
+  `tests/backup.rs` (`stopping_waits_for_a_backup_being_made`), which fails without the wait.
 
 ## Soak runs
 
