@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.18 (2026-11-28)
+
+**Calendar triggers see every event** ([docs/automations.md](docs/automations.md#calendars))
+
+- A `calendar` trigger now asks the calendar for its coming events (`calendar.get_events`,
+  30 minutes ahead, refreshed every 15 minutes and whenever the calendar changes). Before, it
+  saw only the one event in the calendar entity's attributes, so of two overlapping events only
+  one fired. Home Assistant's calendars answer through the bridge. Calendars that don't answer
+  still fire from their attributes.
+- The file-limit test connects its 400 clients side by side, which takes it from about 70
+  seconds to a few.
+
 ## v0.3.17 (2026-11-28)
 
 **Replays play in what the automation would have switched** ([docs/automations.md](docs/automations.md#replay))

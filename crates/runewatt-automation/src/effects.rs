@@ -149,12 +149,19 @@ mod tests {
         assert_eq!(after("light.toggle", "light.hall", json!({}), Some("on")), s("off"));
         assert_eq!(after("light.toggle", "light.hall", json!({}), Some("unavailable")), Some(None));
         assert_eq!(after("cover.toggle", "cover.blinds", json!({}), Some("closed")), s("open"));
-        assert_eq!(after("alarm_control_panel.alarm_arm_night", "alarm_control_panel.home", json!({}), None), s("armed_night"));
+        assert_eq!(
+            after("alarm_control_panel.alarm_arm_night", "alarm_control_panel.home", json!({}), None),
+            s("armed_night")
+        );
         assert_eq!(after("input_number.set_value", "input_number.target", json!({"value": 21.5}), None), s("21.5"));
         assert_eq!(after("select.select_option", "select.mode", json!({"option": "eco"}), None), s("eco"));
         assert_eq!(after("climate.turn_off", "climate.hall", json!({}), None), s("off"));
         assert_eq!(after("input_button.press", "input_button.bell", json!({}), None), s("2026-11-28T12:00:00+00:00"));
         assert_eq!(after("climate.set_temperature", "climate.hall", json!({"temperature": 20}), None), None);
-        assert_eq!(after("climate.turn_on", "climate.hall", json!({}), None), None, "which mode it turns on to isn't known");
+        assert_eq!(
+            after("climate.turn_on", "climate.hall", json!({}), None),
+            None,
+            "which mode it turns on to isn't known"
+        );
     }
 }

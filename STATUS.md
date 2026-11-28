@@ -167,8 +167,8 @@ not one process per plugin.
    `zone`/`device`/`calendar` triggers, `zone`/`device` conditions, `parallel`/`scene`/`device`
    actions and `zone.home`; searching runs across automations by entity (`search_automation_runs`
    and the "Why didn't it happen?" panel, v0.3.15); replays that simulate its own effects
-   (v0.3.17). Next for automations: calendar triggers that see every event, not only the one in
-   the calendar entity's attributes.)
+   (v0.3.17); calendar triggers that see every event the calendar lists (`calendar.get_events`,
+   v0.3.18).)
 
 ## Resuming on a local machine
 

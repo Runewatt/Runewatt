@@ -23,7 +23,7 @@ use parking_lot::Mutex;
 use runewatt_core::{Context, EntityId, Event, Runewatt, SetStateOptions, State};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Weak};
 use tokio::task::JoinHandle;
 
@@ -211,6 +211,10 @@ struct Inner {
     /// Each watched calendar's attributes at the last tick, so an event that ends just as the
     /// calendar moves on to the next one still fires its `end` trigger.
     calendars: HashMap<String, Map<String, Value>>,
+    /// Each watched calendar's coming events, from `calendar.get_events` (see [`Upcoming`]).
+    upcoming: HashMap<String, Upcoming>,
+    /// Calendars being asked for their events right now.
+    fetching: HashSet<String>,
 }
 
 impl Inner {
@@ -346,6 +350,37 @@ impl Engine {
                 e.tick_at(now);
             }
         });
+    }
+
+    /// Ask `entity_id` for its events from just before `now` to [`CALENDAR_AHEAD_MINUTES`] on.
+    /// A calendar that can't answer keeps firing from its attributes.
+    async fn fetch_calendar(self: Arc<Self>, entity_id: String, now: DateTime<Utc>) {
+        let mut data = Map::new();
+        data.insert("start_date_time".into(), json!(runewatt_core::time::isoformat(&(now - Cd::minutes(1)))));
+        data.insert(
+            "end_date_time".into(),
+            json!(runewatt_core::time::isoformat(&(now + Cd::minutes(CALENDAR_AHEAD_MINUTES)))),
+        );
+        let mut target = Map::new();
+        target.insert("entity_id".into(), json!(entity_id));
+        let call = self.runewatt.services.call("calendar", "get_events", data, Some(target), Context::new(), true);
+        let events = match tokio::time::timeout(std::time::Duration::from_secs(20), call).await {
+            Ok(Ok(Some(v))) => events_from_response(&v, &entity_id),
+            Ok(Ok(None)) => Vec::new(),
+            Ok(Err(e)) => {
+                tracing::debug!(calendar = %entity_id, "calendar.get_events failed: {e}");
+                Vec::new()
+            }
+            Err(_) => {
+                tracing::debug!(calendar = %entity_id, "calendar.get_events took too long");
+                Vec::new()
+            }
+        };
+        let mut inner = self.inner.lock();
+        inner.fetching.remove(&entity_id);
+        if inner.calendars.contains_key(&entity_id) {
+            inner.upcoming.insert(entity_id, Upcoming { fetched: now, events });
+        }
     }
 
     /// Follow the bus only; the caller moves the clock with [`Engine::tick_at`] (tests).
@@ -717,6 +752,7 @@ impl Engine {
         let (tz, lat, lon) = self.place();
         let mut fires: Vec<(String, TriggerInfo)> = Vec::new();
         let mut templates: Vec<(String, Arc<Automation>, usize)> = Vec::new();
+        let mut to_fetch: Vec<String> = Vec::new();
         let minute = now.timestamp().div_euclid(60);
         {
             let mut inner = self.inner.lock();
@@ -732,6 +768,7 @@ impl Engine {
                 }
             };
             let prev = std::mem::take(&mut inner.calendars);
+            let upcoming = std::mem::take(&mut inner.upcoming);
             let mut seen_calendars = HashMap::new();
             let cal = |e: &str| -> Vec<Map<String, Value>> {
                 let mut v: Vec<Map<String, Value>> = prev.get(e).cloned().into_iter().collect();
@@ -740,6 +777,7 @@ impl Engine {
                 {
                     v.push(s.attributes.clone());
                 }
+                v.extend(upcoming.get(e).into_iter().flat_map(|u| u.events.iter().cloned()));
                 v
             };
             for (id, slot) in inner.slots.iter_mut().filter(|(_, s)| s.enabled) {
@@ -761,14 +799,39 @@ impl Engine {
                 }
                 let Some(last) = last else { continue };
                 for (i, t) in slot.auto.triggers.iter().enumerate() {
-                    if let Some((description, vars)) = clock_hit(&t.kind, last, now, &tz, lat, lon, &cal) {
+                    let hits = match t.kind {
+                        TriggerKind::Calendar { .. } => calendar_hits(&t.kind, last, now, &tz, &cal),
+                        _ => clock_hit(&t.kind, last, now, &tz, lat, lon, &cal).into_iter().collect(),
+                    };
+                    for (description, vars) in hits {
                         let mut info = triggers::info_for(t, i, description);
                         info.vars = vars;
                         fires.push((id.clone(), info));
                     }
                 }
             }
+            // Ask each watched calendar for its coming events when they're due, or when it
+            // changed (an event was added or moved on).
+            let mut upcoming = upcoming;
+            upcoming.retain(|e, _| seen_calendars.contains_key(e));
+            if self.runewatt.services.has_service("calendar", "get_events") {
+                for (e, attrs) in &seen_calendars {
+                    let changed = prev.get(e).is_some_and(|p| p != attrs);
+                    let stale = upcoming
+                        .get(e)
+                        .is_none_or(|u| now - u.fetched >= Cd::minutes(CALENDAR_REFRESH_MINUTES) || u.fetched > now);
+                    if (changed || stale) && inner.fetching.insert(e.clone()) {
+                        to_fetch.push(e.clone());
+                    }
+                }
+            }
+            inner.upcoming = upcoming;
             inner.calendars = seen_calendars;
+        }
+        if let Some(me) = self.me.upgrade() {
+            for e in to_fetch {
+                tokio::spawn(me.clone().fetch_calendar(e, now));
+            }
         }
         for (id, info) in fires {
             let _ = self.fire(&id, info, false);
@@ -1561,8 +1624,81 @@ impl Engine {
     }
 }
 
-/// A calendar's attributes as they were, then as they are (see [`Inner::calendars`]).
+/// A calendar's events, each shaped like a calendar entity's attributes: as they were, as they
+/// are, and those coming up (see [`Inner::calendars`] and [`Upcoming`]).
 pub(crate) type Calendars<'a> = &'a dyn Fn(&str) -> Vec<Map<String, Value>>;
+
+/// A calendar's events in the next [`CALENDAR_AHEAD_MINUTES`], as `calendar.get_events` gave
+/// them. A calendar entity's attributes show only its current or next event, so of two
+/// overlapping events only one would fire; asking the calendar sees every one. Calendars without
+/// `calendar.get_events` (or when it fails) still fire from their attributes.
+struct Upcoming {
+    fetched: DateTime<Utc>,
+    events: Vec<Map<String, Value>>,
+}
+
+/// How far ahead a calendar's events are fetched.
+pub const CALENDAR_AHEAD_MINUTES: i64 = 30;
+/// How often they're fetched again (and whenever the calendar entity changes).
+pub const CALENDAR_REFRESH_MINUTES: i64 = 15;
+
+/// `calendar.get_events`'s answer for `entity_id` (`{entity_id: {events: [...]}}`), shaped like
+/// calendar attributes.
+fn events_from_response(v: &Value, entity_id: &str) -> Vec<Map<String, Value>> {
+    let Some(events) = v.get(entity_id).and_then(|c| c.get("events")).and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    events
+        .iter()
+        .take(200)
+        .filter_map(|ev| {
+            let start = ev.get("start")?.as_str()?;
+            let end = ev.get("end")?.as_str()?;
+            let mut a = Map::new();
+            a.insert("message".into(), ev.get("summary").cloned().unwrap_or(Value::Null));
+            a.insert("start_time".into(), json!(start));
+            a.insert("end_time".into(), json!(end));
+            a.insert("all_day".into(), json!(start.len() == 10));
+            a.insert("description".into(), ev.get("description").cloned().unwrap_or(Value::Null));
+            a.insert("location".into(), ev.get("location").cloned().unwrap_or(Value::Null));
+            Some(a)
+        })
+        .collect()
+}
+
+/// Every event of a calendar trigger that starts (or ends) between `last` (exclusive) and `now`
+/// (inclusive), once each even when both the attributes and the fetched events have it.
+pub(crate) fn calendar_hits(
+    kind: &TriggerKind,
+    last: DateTime<Utc>,
+    now: DateTime<Utc>,
+    tz: &Tz,
+    cal: Calendars<'_>,
+) -> Vec<(String, Map<String, Value>)> {
+    let TriggerKind::Calendar { entity_id, event, offset } = kind else { return Vec::new() };
+    let key = if *event == CalendarEdge::Start { "start_time" } else { "end_time" };
+    let mut seen: Vec<(DateTime<Utc>, String)> = Vec::new();
+    let mut out = Vec::new();
+    for a in cal(entity_id) {
+        let Some(at) = calendar_time(a.get(key), tz).map(|t| t + Cd::seconds(*offset)) else { continue };
+        if at <= last || at > now {
+            continue;
+        }
+        let summary = a.get("message").and_then(Value::as_str).unwrap_or("an event").to_owned();
+        if seen.contains(&(at, summary.clone())) {
+            continue;
+        }
+        seen.push((at, summary.clone()));
+        let off = if *offset != 0 { format!(" ({offset:+}s)") } else { String::new() };
+        let mut vars = Map::new();
+        vars.insert("event".into(), json!(event.as_str()));
+        vars.insert("offset".into(), json!(offset));
+        vars.insert("entity_id".into(), json!(entity_id));
+        vars.insert("calendar_event".into(), calendar_event(&a));
+        out.push((format!("{summary} on {entity_id} {}s{off}", event.as_str()), vars));
+    }
+    out
+}
 
 /// A calendar attribute time: RFC 3339, or local `YYYY-MM-DD HH:MM:SS` (what HA shows), or a
 /// date (all-day events, from local midnight).
@@ -1604,22 +1740,8 @@ pub(crate) fn clock_hit(
     let today = now.with_timezone(tz).date_naive();
     let days: Vec<NaiveDate> = [today.pred_opt(), Some(today), today.succ_opt()].into_iter().flatten().collect();
     let crossed = |t: DateTime<Utc>| t > last && t <= now;
-    if let TriggerKind::Calendar { entity_id, event, offset } = kind {
-        let key = if *event == CalendarEdge::Start { "start_time" } else { "end_time" };
-        return cal(entity_id).into_iter().find_map(|a| {
-            let at = calendar_time(a.get(key), tz)? + Cd::seconds(*offset);
-            if !crossed(at) {
-                return None;
-            }
-            let summary = a.get("message").and_then(Value::as_str).unwrap_or("an event").to_owned();
-            let off = if *offset != 0 { format!(" ({offset:+}s)") } else { String::new() };
-            let mut vars = Map::new();
-            vars.insert("event".into(), json!(event.as_str()));
-            vars.insert("offset".into(), json!(offset));
-            vars.insert("entity_id".into(), json!(entity_id));
-            vars.insert("calendar_event".into(), calendar_event(&a));
-            Some((format!("{summary} on {entity_id} {}s{off}", event.as_str()), vars))
-        });
+    if matches!(kind, TriggerKind::Calendar { .. }) {
+        return calendar_hits(kind, last, now, tz, cal).into_iter().next();
     }
     let hit = match kind {
         TriggerKind::Time { at } => at

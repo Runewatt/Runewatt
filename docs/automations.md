@@ -132,8 +132,13 @@ it. Times are RFC 3339, local `YYYY-MM-DD HH:MM:SS`, or a date (an all-day event
 midnight). It is checked every second, and an event that ends just as the calendar moves on to the
 next one still fires its `end`.
 
-Only the event in the attributes is seen, so of two overlapping events only the current one
-fires. Like other time-based triggers, a calendar trigger missed while the server was down doesn't
+If the calendar answers `calendar.get_events` (as Home Assistant's calendars do through the
+bridge), the trigger also asks it for every event in the next 30 minutes. It asks again every 15
+minutes, and whenever the calendar entity changes. Overlapping events then each fire, as does
+an event that never appears in the attributes. An event that shows up in both fires once.
+Calendars that can't answer only see the event in their attributes, so of two overlapping
+events only the current one fires. An event added less than 15 minutes before it starts
+may be missed until the next refresh (Home Assistant has the same limit). Like other time-based triggers, a calendar trigger missed while the server was down doesn't
 fire late. `trigger.calendar_event` has `summary`, `start`, `end`, `all_day`, `description` and
 `location`.
 

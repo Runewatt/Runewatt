@@ -393,9 +393,6 @@ To the question of whether a theme becomes an attack vector because it isn't con
 - Searching runs across automations by time, outcome and entity ("why didn't the porch light come on last night?").
 - The web editor: sentence cards with forms or JSON, checks as you type, save as pending, dry run and replay panels, traces, versions with compare and restore, and a review sheet for agent drafts and API changes.
 
-**Still to build.**
-- Calendar triggers that see every event, not only the one in the calendar entity's attributes.
-
 The design below is the target.
 
 Home Assistant's automation model (triggers, conditions, actions) is right; its experience is not. Everything is a string, so a typo in an entity id fails silently at 3 am; Jinja turns up everywhere; the run modes confuse people; there is no way to test an automation; only the last five traces are kept; and there is no history of edits. Many HA users move to Node-RED (a visual, flow-based tool where nodes are wired together and messages travel along the wires) to escape the YAML, and then find that large flows turn into spaghetti with the real logic hidden in JavaScript function nodes. Runewatt keeps HA's model, so knowledge and imported automations carry over, and fixes the experience.

@@ -870,6 +870,80 @@ async fn calendar_triggers_fire_at_start_and_end_with_offsets() {
     );
 }
 
+/// A calendar that answers `calendar.get_events` fires every event, including two that overlap
+/// and one its attributes never showed. It's asked again every 15 minutes (or when it
+/// changes), not every second.
+#[tokio::test(start_paused = true)]
+async fn calendar_triggers_see_every_event_the_calendar_lists() {
+    let (h, _) = house();
+    let asked: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let a2 = asked.clone();
+    h.services
+        .register_fn(
+            "calendar",
+            "get_events",
+            ServiceDescription { supports_response: runewatt_core::service::SupportsResponse::Only, ..Default::default() },
+            move |call| {
+                let a2 = a2.clone();
+                async move {
+                    a2.lock().push((
+                        call.data["start_date_time"].as_str().unwrap_or_default().to_owned(),
+                        call.data["end_date_time"].as_str().unwrap_or_default().to_owned(),
+                    ));
+                    Ok(Some(json!({"calendar.family": {"events": [
+                        {"start": "2026-11-26T12:30:00+00:00", "end": "2026-11-26T13:00:00+00:00", "summary": "Dentist"},
+                        {"start": "2026-11-26T12:30:00+00:00", "end": "2026-11-26T12:45:00+00:00", "summary": "School run", "location": "School"},
+                        {"start": "2026-11-26T12:40:00+00:00", "end": "2026-11-26T12:50:00+00:00", "summary": "Call"}
+                    ]}})))
+                }
+            },
+        )
+        .unwrap();
+    // The attributes show only the dentist.
+    set_attrs(
+        &h,
+        "calendar.family",
+        "off",
+        json!({"message": "Dentist", "start_time": "2026-11-26 13:30:00", "end_time": "2026-11-26 14:00:00"}),
+    );
+    let e = engine(&h);
+    e.set(
+        auto(json!({"id": "starts", "alias": "starts", "mode": "parallel",
+        "triggers": [{"trigger": "calendar", "entity_id": "calendar.family", "event": "start"}],
+        "actions": [{"event": "began", "event_data": {"what": "{{ trigger.calendar_event.summary }}"}}]})),
+        true,
+    );
+    let at = |m: u32, s: u32| Utc.with_ymd_and_hms(2026, 11, 26, 12, m, s).unwrap();
+    e.tick_at(at(20, 0));
+    until("the calendar is asked", || asked.lock().len() == 1).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+    for s in 1..60 {
+        e.tick_at(at(20, s));
+    }
+    assert_eq!(asked.lock().len(), 1, "not asked again every second");
+    e.tick_at(at(30, 0));
+    assert_eq!(asked.lock().len(), 1);
+    until("both 12:30 events", || e.traces("starts").unwrap().len() == 2).await;
+    e.tick_at(at(40, 0));
+    until("the call", || e.traces("starts").unwrap().len() == 3 && e.status("starts").unwrap().running == 0).await;
+    let mut what: Vec<String> = e
+        .traces("starts")
+        .unwrap()
+        .iter()
+        .map(|t| {
+            e.trace("starts", t["run_id"].as_str().unwrap()).unwrap().steps[0].detail["event_data"]["what"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    what.sort();
+    assert_eq!(what, ["Call", "Dentist", "School run"], "the dentist fires once, though the attributes show it too");
+    // 12:30 was within 15 minutes of asking; by 12:40 it's asked again.
+    until("asked again", || asked.lock().len() == 2).await;
+    assert_eq!(asked.lock()[0], ("2026-11-26T12:19:00+00:00".to_owned(), "2026-11-26T12:50:00+00:00".to_owned()));
+}
+
 #[tokio::test(start_paused = true)]
 async fn parallel_branches_run_together_and_the_first_error_stops_the_rest() {
     let (h, calls) = house();
