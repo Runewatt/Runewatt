@@ -2,15 +2,17 @@
 # [workspace.package] in Cargo.toml (and commit the Cargo.lock that cargo updates with it),
 # push to main, and this workflow:
 #
-#   1. checks the version is new: changed by this push, no tag for it yet, not a -dev version;
-#   2. runs CI (ci.yml) and builds, checks and pushes the image (docker.yml), which also
+#   1. checks the version is new: changed by this push, no release for it yet, not a -dev
+#      version;
+#   2. tags the commit v<version> right away (the tag job says why first);
+#   3. runs CI (ci.yml) and builds, checks and pushes the image (docker.yml), which also
 #      builds the release tarballs;
-#   3. tags the commit v<version> and publishes a GitHub release with the tarballs and notes
-#      (the version's section of CHANGELOG.md if there is one, else the merged pull requests).
+#   4. publishes a GitHub release on that tag with the tarballs and notes (the version's
+#      section of CHANGELOG.md if there is one, else the merged pull requests).
 #
 # A version with a suffix (1.2.0-rc.1) becomes a pre-release; -dev versions are never released.
-# If a run fails, fix the cause and run this workflow again from the Actions tab (it releases
-# the version on main when that version has no tag yet).
+# If a run fails, re-run it, or fix the cause and run this workflow from the Actions tab (it
+# releases the version on main when that version has no release yet).
 name: Release
 
 on:
@@ -42,6 +44,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version_of() {
@@ -57,8 +60,8 @@ jobs:
           fi
           if [[ "$version" == *-dev* ]]; then
             echo "::notice::$version is a development version: not released"; release=false
-          elif git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
-            echo "::notice::v$version is already tagged: nothing to release"; release=false
+          elif gh release view "v$version" > /dev/null 2>&1; then
+            echo "::notice::v$version is already released: nothing to release"; release=false
           elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
             git fetch --quiet --depth=1 origin "$BEFORE"
             previous="$(git show FETCH_HEAD:Cargo.toml | version_of)"
@@ -75,6 +78,34 @@ jobs:
           fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+
+  # The tag is made first, seconds after the push. The workflow token can't create a ref on a
+  # commit whose .github/workflows differ from main's (GitHub counts it as changing workflows:
+  # "403 Resource not accessible by integration"). Tagging at the end failed whenever main's
+  # workflows changed during the build, and re-runs of older versions always did. Publishing a
+  # release on a tag that already exists creates no ref, so that part can wait for the build.
+  tag:
+    name: Tag the commit
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: v${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Tag
+        run: |
+          set -euo pipefail
+          if at="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null)"; then
+            # A re-run, or the run of a version whose release failed: the tag is already there.
+            [ "$at" = "$GITHUB_SHA" ] || { echo "::error::$TAG already points at $at, not $GITHUB_SHA"; exit 1; }
+            echo "$TAG is already on $GITHUB_SHA"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+            echo "tagged $GITHUB_SHA as $TAG"
+          fi
 
   ci:
     needs: version
@@ -95,7 +126,7 @@ jobs:
 
   release:
     name: Tag and publish
-    needs: [version, ci, docker]
+    needs: [version, tag, ci, docker]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -155,7 +186,7 @@ jobs:
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           [ "$PRERELEASE" = true ] || flags+=(--latest)
           gh release create "v$VERSION" dist/* \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "Runewatt $VERSION" \
             --notes-file notes.md \
             "${flags[@]}"

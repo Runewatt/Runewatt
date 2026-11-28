@@ -16,18 +16,19 @@ A release comes from the version number. Change it, push to `main`, and
 
 The workflow then:
 
-1. checks that the push changed the version, that no `v0.5.0` tag exists, and that it isn't a
-   `-dev` version;
-2. runs CI (`ci.yml`): formatting, clippy, the Rust tests and the web checks;
-3. builds the image for amd64 and arm64, starts it and checks it, and pushes
+1. checks that the push changed the version, that `v0.5.0` isn't released yet, and that it
+   isn't a `-dev` version;
+2. tags the commit `v0.5.0`;
+3. runs CI (`ci.yml`): formatting, clippy, the Rust tests and the web checks;
+4. builds the image for amd64 and arm64, starts it and checks it, and pushes
    `ghcr.io/runewatt/runewatt:0.5.0`, `:0.5` and `:latest` (`docker.yml`);
-4. builds `runewatt-0.5.0-linux-amd64.tar.gz` and `-arm64.tar.gz` (the server and the web UI)
+5. builds `runewatt-0.5.0-linux-amd64.tar.gz` and `-arm64.tar.gz` (the server and the web UI)
    with a `SHA256SUMS` file;
-5. tags the commit `v0.5.0` and publishes the GitHub release with the archives.
+6. publishes the GitHub release on the tag, with the archives.
 
-If any step fails, nothing is tagged or released. The image may already have been pushed by
-then. Fix the cause, and either push again or run **Release** from the Actions tab, which
-releases the version on `main` if it has no tag yet.
+If any step after the tag fails, nothing is released, though the image may already have been
+pushed. If the failure was a fluke, **Re-run** the run. Otherwise fix the cause and release a
+new version: the tag stays on the commit that failed.
 
 ## Releasing several versions in a row
 
@@ -36,14 +37,21 @@ you push a second version while the first is still waiting, the first one's run 
 and that version is never released. Before you push the next version, wait until the current
 release run has *started*, not waiting.
 
-**A re-run can't publish.** In a re-run (attempt 2 or later), creating the GitHub release fails
-with `HTTP 403: Resource not accessible by integration`, even though CI and the image succeed.
-To release a version whose run was cancelled or failed after `main` moved on:
-1. Use **Re-run** on that run. It rebuilds the same commit and pushes its image.
-2. Publish the release by hand from the run's `dist` artifact:
+**Re-running a failed run publishes it.** The tag is made at the start of the run, seconds
+after the push, and the release is published on it at the end. (The workflow token can't create
+a tag on a commit whose `.github/workflows` differ from `main`'s: GitHub counts that as changing
+workflows and answers `HTTP 403: Resource not accessible by integration`. Tagging at the end
+failed whenever a workflow changed on `main` during the build.) So a version whose run failed
+after tagging only needs **Re-run**.
+
+A version whose run was cancelled before it tagged can't be tagged by the workflow once `main`'s
+workflows have moved on. Publish it by hand:
+1. Use **Re-run** on that run. It rebuilds the same commit and pushes its image, then fails to
+   tag.
+2. Publish the release from the run's `dist` artifact (`--target` takes the full commit hash):
    ```sh
    gh run download <run-id> -n dist -D dist && (cd dist && sha256sum -c SHA256SUMS)
-   gh release create v0.5.0 dist/* --target <commit> --title "Runewatt 0.5.0"      --notes-file notes.md --latest=false
+   gh release create v0.5.0 dist/* --target "$(git rev-parse <commit>)" --title "Runewatt 0.5.0" --notes-file notes.md --latest=false
    ```
    Take the notes from the version's `CHANGELOG.md` section, plus the Install section the
    workflow adds.
