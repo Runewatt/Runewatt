@@ -289,6 +289,11 @@ pub struct AutomationSystem {
     engine: Arc<Engine>,
     store: Option<Store>,
     records: Mutex<BTreeMap<String, Record>>,
+    /// Held by every change that updates a record and then the engine, from the record until
+    /// the engine is updated, so two racing changes reach the engine in the order they were
+    /// stored. (The engine isn't updated under `records`: it publishes states, and listeners
+    /// may read automations.)
+    apply: Mutex<()>,
     grants: Grants,
     activity: Arc<ActivityLog>,
     /// Where replays read history from.
@@ -328,6 +333,7 @@ impl AutomationSystem {
             engine: engine.clone(),
             store,
             records: Mutex::new(BTreeMap::new()),
+            apply: Mutex::new(()),
             grants,
             activity,
             recorder: Default::default(),
@@ -578,6 +584,7 @@ impl AutomationSystem {
             c.ready = None;
         }
         let writer = Self::can_write(p);
+        let _apply = self.apply.lock();
         let mut recs = self.records.lock();
         let existing = recs.get(id).cloned();
         if let Some(e) = &existing {
@@ -665,6 +672,7 @@ impl AutomationSystem {
     }
 
     pub fn delete(&self, p: &Principal, id: &str) -> ApiResult {
+        let _apply = self.apply.lock();
         let mut recs = self.records.lock();
         let r = recs.get(id).filter(|r| self.visible(p, r)).ok_or_else(|| ApiError::not_found(id))?;
         if !Self::can_write(p) && !r.proposed {
@@ -685,6 +693,7 @@ impl AutomationSystem {
 
     /// Turn on (approving a draft) or off.
     pub fn set_enabled(&self, p: Option<&Principal>, id: &str, enabled: bool) -> ApiResult {
+        let _apply = self.apply.lock();
         let mut recs = self.records.lock();
         let r = recs
             .get(id)

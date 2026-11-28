@@ -878,12 +878,20 @@ impl WsExtension for SettingsExt {
                         .get("changes")
                         .and_then(Value::as_object)
                         .ok_or_else(|| WsError::invalid("changes must be an object"))?;
-                    let mut core = runewatt.config.read().clone();
-                    let changed = settings.update(changes, &mut core).map_err(WsError::invalid)?;
+                    // Copy, change, save and swap in under one lock: two changes racing each
+                    // other (different fields) must both land, not the second over the first.
+                    let changed = {
+                        let mut config = runewatt.config.write();
+                        let mut core = config.clone();
+                        let changed = settings.update(changes, &mut core).map_err(WsError::invalid)?;
+                        if changed.core {
+                            core.save(runewatt.config_dir.as_deref())
+                                .map_err(|e| WsError::new("unknown_error", e.to_string()))?;
+                            *config = core;
+                        }
+                        changed
+                    };
                     if changed.core {
-                        core.save(runewatt.config_dir.as_deref())
-                            .map_err(|e| WsError::new("unknown_error", e.to_string()))?;
-                        *runewatt.config.write() = core;
                         runewatt.bus.fire("core_config_updated", json!({}), Default::default());
                     }
                     if changed.plugins

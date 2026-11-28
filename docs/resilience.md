@@ -128,6 +128,21 @@ a race in the auth store: a check for changes made by another process (`runewatt
 had just been confirmed stopped working. Fixed in v0.3.11, with a stress test
 (`auth::tests::a_reload_never_loses_a_token_minted_meanwhile`).
 
+## Changes that race each other
+
+Two requests changing the same store at the same time must both land, or one must cleanly
+replace the other. Never a mix, and never a confirmed change that is quietly undone.
+
+- **Tokens.** Every save holds the auth store's lock, and so does the check for changes made
+  by another process. Test: `auth::tests::a_reload_never_loses_a_token_minted_meanwhile`.
+- **Home settings** (name, location, units). A change copies, edits, saves and swaps in the
+  settings under one lock. Test: `racing_home_setting_changes_both_land` in
+  `tests/resilience.rs`. Before, two changes to different fields could lose one.
+- **Automations.** A save, delete or on/off switch updates the stored record and then the
+  running engine in one step, so the engine always runs what is stored. Test:
+  `racing_saves_leave_the_engine_running_what_is_stored` in `tests/automations.rs`.
+- **Dashboards and server settings** already took one lock for the whole change.
+
 ## Not covered yet
 
 - Power loss. Saves sync the file and, on unix, the directory, and SQLite runs in WAL mode with

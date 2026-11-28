@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.12 (2026-11-28)
+
+**Changes that race each other** ([docs/resilience.md](docs/resilience.md#changes-that-race-each-other))
+
+- **Fixed: two home settings changed at the same time could lose one.** Each change copied the
+  settings before taking a lock, so the second save could put back a field the first had just
+  changed. Now the whole change happens under one lock.
+- **Fixed: racing automation changes could leave the older one running.** The engine was
+  updated after the stored record was unlocked, so two saves, or a save and an on/off switch,
+  could reach the engine in the opposite order. It would run a version other than the one
+  stored until the next restart.
+- Shutdown now stops the registries' save threads. A process that starts another server, as
+  the soak test does, no longer collects three idle threads per restart.
+
 ## v0.3.11 (2026-11-28)
 
 **Killing the server loses nothing it confirmed** ([docs/resilience.md](docs/resilience.md#killing-the-process))

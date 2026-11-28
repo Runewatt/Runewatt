@@ -133,3 +133,56 @@ async fn a_damaged_auth_store_with_no_backup_fails_closed() {
         assert_eq!(std::fs::read(&auth).unwrap(), b"\0\0\0\0", "the damaged file is left in place");
     }
 }
+
+/// Connects over WebSocket and sends `key = value` for each value in turn, waiting for each
+/// result.
+async fn change_setting(url: String, token: String, key: &'static str, values: Vec<serde_json::Value>) {
+    use futures::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+    let reply = async |ws: &mut tokio_tungstenite::WebSocketStream<_>| loop {
+        if let Some(Ok(Message::Text(t))) = ws.next().await {
+            let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+            if v["type"] != "event" {
+                return v;
+            }
+        }
+    };
+    assert_eq!(reply(&mut ws).await["type"], "auth_required");
+    ws.send(Message::text(serde_json::json!({"type": "auth", "access_token": token}).to_string())).await.unwrap();
+    assert_eq!(reply(&mut ws).await["type"], "auth_ok");
+    for (i, v) in values.into_iter().enumerate() {
+        let msg = serde_json::json!({"id": i + 1, "type": "runewatt/settings/update", "changes": {key: v}});
+        ws.send(Message::text(msg.to_string())).await.unwrap();
+        let r = reply(&mut ws).await;
+        assert_eq!(r["success"], true, "{r}");
+    }
+}
+
+/// Two people changing different home settings at the same time: both changes land, in memory
+/// and on disk. Before, each change copied the settings before taking any lock, so the second
+/// save could put back the field the first had just changed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn racing_home_setting_changes_both_land() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = start(dir.path()).await.unwrap();
+    let token = s.initial_token.clone().unwrap();
+    let url = format!("ws://{}/api/websocket", s.local_addr);
+    let names: Vec<_> = (0..40).map(|i| serde_json::json!(format!("Home {i}"))).collect();
+    let heights: Vec<_> = (0..40).map(|i| serde_json::json!(100 + i)).collect();
+    let a = tokio::spawn(change_setting(url.clone(), token.clone(), "location_name", names));
+    let b = tokio::spawn(change_setting(url, token, "elevation", heights));
+    a.await.unwrap();
+    b.await.unwrap();
+    {
+        let c = s.runewatt.config.read();
+        assert_eq!((c.location_name.as_str(), c.elevation), ("Home 39", 139), "in memory");
+    }
+    s.shutdown().await.unwrap();
+    let s = start(dir.path()).await.unwrap();
+    {
+        let c = s.runewatt.config.read();
+        assert_eq!((c.location_name.as_str(), c.elevation), ("Home 39", 139), "on disk");
+    }
+    s.shutdown().await.unwrap();
+}

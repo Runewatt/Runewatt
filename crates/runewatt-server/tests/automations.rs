@@ -652,3 +652,55 @@ async fn automations_whose_entities_disappear_need_attention() {
     assert_eq!(one["missing"]["entities"][1], "sensor.garden_temp");
     server.shutdown().await.unwrap();
 }
+
+/// Saves and on/off switches of one automation racing each other: whichever lands last in the
+/// stored record is also what runs. Before, the engine was updated after the record's lock was
+/// released, so an older save could be installed last and keep running until a restart.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn racing_saves_leave_the_engine_running_what_is_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let token = owner(&dir);
+    let base = format!("http://{}", server.local_addr);
+    let doc = |n: usize| {
+        json!({"id": "race", "alias": format!("Race {n}"),
+            "triggers": [{"trigger": "event", "event_type": format!("race_{n}")}],
+            "actions": [{"event": "race_done"}]})
+    };
+    for round in 0..5 {
+        let tasks: Vec<_> = (0..8)
+            .map(|t| {
+                let (base, token, doc) = (base.clone(), token.clone(), doc(round * 100 + t));
+                tokio::spawn(async move {
+                    let c = reqwest::Client::new();
+                    for i in 0..6 {
+                        let r = if (t + i) % 3 == 0 {
+                            c.post(format!("{base}/api/runewatt/automations/race/enable"))
+                                .bearer_auth(&token)
+                                .json(&json!({"enabled": (t + i) % 2 == 0}))
+                                .send()
+                                .await
+                        } else {
+                            c.put(format!("{base}/api/runewatt/automations/race"))
+                                .bearer_auth(&token)
+                                .json(&doc)
+                                .send()
+                                .await
+                        };
+                        let _ = r.unwrap().status();
+                    }
+                })
+            })
+            .collect();
+        for t in tasks {
+            t.await.unwrap();
+        }
+        let (status, v) = rest(&server, &token, "GET", "/api/runewatt/automations/race", None).await;
+        assert_eq!(status, 200, "{v}");
+        let running = server.automations.engine().get("race").expect("installed");
+        assert_eq!(v["config"]["alias"], json!(running.alias), "round {round}: stored and running versions differ");
+        let state = server.runewatt.states.get_str("automation.race").map(|s| s.state.clone()).unwrap_or_default();
+        assert_eq!(v["enabled"] == json!(true), state == "on", "round {round}: stored {} but {state}", v["enabled"]);
+    }
+    server.shutdown().await.unwrap();
+}
