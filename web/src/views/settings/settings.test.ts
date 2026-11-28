@@ -89,6 +89,38 @@ describe('settings pages', () => {
     await until(() => el.querySelector('[data-key="lan_advertise_ip"] .reset') === null)
   })
 
+  // Where the home is goes in one field, pasted from a map.
+  it('takes coordinates pasted from a map, and saves them as soon as they read as a place', async () => {
+    const { el } = await mount('/settings/home')
+    await until(() => el.querySelector('#set-coordinates') !== null)
+    const box = el.querySelector<HTMLInputElement>('#set-coordinates')!
+    const paste = (text: string) => {
+      const e = new Event('paste', { cancelable: true }) as ClipboardEvent
+      Object.defineProperty(e, 'clipboardData', { value: { getData: () => text } })
+      box.dispatchEvent(e)
+      return e
+    }
+    const shown = () => el.querySelector<HTMLInputElement>('#set-coordinates')!.value
+    expect(paste('https://www.google.com/maps/place/Willis+Tower/@41.87,-87.63,17z/data=!3m1!4b1!8m2!3d41.8788764!4d-87.6359149').defaultPrevented).toBe(true)
+    await until(() => shown() === '41.8788764, -87.6359149')
+    await until(() => useHass().config?.latitude === 41.8788764)
+    expect(el.querySelector('a[data-testid="see-on-map"]')?.getAttribute('href')).toContain('mlat=41.8788764&mlon=-87.6359149')
+
+    // Typed in degrees, minutes and seconds, it's saved when you leave the field.
+    box.value = '33°52′07.7″S 151°12′33.5″E'
+    box.dispatchEvent(new Event('input'))
+    box.dispatchEvent(new Event('change'))
+    await until(() => shown() === '-33.8688056, 151.2093056')
+
+    // Something that isn't a place is pasted as usual, and explained when you leave the field.
+    expect(paste('my house').defaultPrevented).toBe(false)
+    box.value = 'my house'
+    box.dispatchEvent(new Event('input'))
+    box.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(el.querySelector('[data-key="coordinates"] .err')?.textContent).toContain('link from a map')
+  })
+
   it('the Home Assistant page takes a token without ever showing it, and shows the bridge status', async () => {
     const { el } = await mount('/settings/homeassistant')
     await until(() => el.querySelector('[data-key="ha_token"]') !== null)

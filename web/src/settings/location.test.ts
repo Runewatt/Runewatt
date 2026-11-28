@@ -84,15 +84,15 @@ describe('setting where the home is', () => {
     const store = useServerSettings()
     await store.refresh()
     // As a new server starts.
-    expect(await store.update({ latitude: DEFAULT_HOME.latitude, longitude: DEFAULT_HOME.longitude, time_zone: 'UTC' })).toBeNull()
+    expect(await store.update({ coordinates: `${DEFAULT_HOME.latitude}, ${DEFAULT_HOME.longitude}`, time_zone: 'UTC' })).toBeNull()
     await nextTick()
     expect(el.textContent).toContain('worked out for Amsterdam')
     expect(el.querySelector('[data-testid="use-browser-tz"]')?.textContent).toContain('America/Chicago')
 
     ;(el.querySelector('[data-testid="use-here"]') as HTMLButtonElement).click()
     const value = (k: string) => store.view?.settings.find((s) => s.key === k)?.value
-    await until(() => value('latitude') === 41.8781)
-    expect([value('longitude'), value('elevation'), value('time_zone')]).toEqual([-87.6298, 182, 'America/Chicago'])
+    await until(() => value('coordinates') === '41.8781, -87.6298')
+    expect([value('elevation'), value('time_zone')]).toEqual([182, 'America/Chicago'])
     await until(() => hass.config?.latitude === 41.8781)
     await nextTick()
     expect(el.textContent).not.toContain('worked out for Amsterdam')
@@ -106,11 +106,11 @@ describe('setting where the home is', () => {
     await hass.connectDemo()
     const store = useServerSettings()
     await store.refresh()
-    expect(await store.update({ latitude: 45.5, longitude: -73.57, time_zone: 'America/Toronto' })).toBeNull()
+    expect(await store.update({ coordinates: '45.5, -73.57', time_zone: 'America/Toronto' })).toBeNull()
     await nextTick()
     ;(el.querySelector('[data-testid="use-here"]') as HTMLButtonElement).click()
     const value = (k: string) => store.view?.settings.find((s) => s.key === k)?.value
-    await until(() => value('latitude') === 35.6762 && !!el.querySelector('.done'))
+    await until(() => value('coordinates') === '35.6762, 139.6503' && !!el.querySelector('.done'))
     expect(value('time_zone')).toBe('America/Toronto')
     ;(el.querySelector('[data-testid="use-browser-tz"]') as HTMLButtonElement).click()
     await until(() => value('time_zone') === 'Asia/Tokyo')

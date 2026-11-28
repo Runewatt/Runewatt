@@ -6,12 +6,20 @@ import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
 import { markSeen } from '@/news'
 import { browserTimeZone, currentPosition, homeTime, isDefaultHome } from '@/settings/location'
+import { formatCoordinates, parseCoordinates } from '@/settings/coordinates'
 
 const store = useServerSettings()
 const hass = useHass()
 
 const value = (key: string) => store.view?.settings.find((s) => s.key === key)?.value
-const home = computed(() => ({ latitude: value('latitude') as number, longitude: value('longitude') as number }))
+const home = computed(() => {
+  const p = parseCoordinates(String(value('coordinates') ?? ''))
+  return p ? { latitude: p[0], longitude: p[1] } : null
+})
+/** To check a pasted place: opened only when clicked. */
+const mapLink = computed(() =>
+  home.value ? `https://www.openstreetmap.org/?mlat=${home.value.latitude}&mlon=${home.value.longitude}#map=17/${home.value.latitude}/${home.value.longitude}` : null,
+)
 const timeZone = computed(() => value('time_zone') as string | undefined)
 const unset = computed(() => isDefaultHome(home.value))
 const browserTz = browserTimeZone()
@@ -30,7 +38,7 @@ async function useHere() {
   error.value = done.value = null
   try {
     const p = await currentPosition()
-    const changes: Record<string, number | string> = { latitude: p.latitude, longitude: p.longitude }
+    const changes: Record<string, number | string> = { coordinates: formatCoordinates(p.latitude, p.longitude) }
     if (p.elevation != null) changes.elevation = Math.max(-500, Math.min(9000, p.elevation))
     // A new home is usually also on the wrong time zone.
     if (unset.value && otherTz.value && browserTz) changes.time_zone = browserTz
@@ -62,6 +70,9 @@ async function useBrowserTz() {
     <p v-else-if="rise && set" class="sun">
       Next sunrise <strong>{{ rise }}</strong>, next sunset <strong>{{ set }}</strong>
       <template v-if="timeZone">{{ ' ' }}({{ timeZone }})</template>.
+    </p>
+    <p v-if="mapLink && !unset" class="check">
+      <a :href="mapLink" target="_blank" rel="noopener noreferrer" data-testid="see-on-map">See it on a map</a> to check it's your home.
     </p>
     <div class="actions">
       <button class="btn" :class="{ 'btn-primary': unset }" type="button" :disabled="busy !== null" data-testid="use-here" @click="useHere">
@@ -106,6 +117,10 @@ async function useBrowserTz() {
   color: var(--danger);
 }
 .done {
+  color: var(--ink-muted);
+}
+.check {
+  font-size: var(--t-s);
   color: var(--ink-muted);
 }
 .hint {

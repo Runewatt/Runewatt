@@ -44,6 +44,16 @@ async function send(value: SettingValue | null) {
   savedTimer = setTimeout(() => (justSaved.value = false), 1800)
 }
 
+/** Coordinates are pasted far more than typed: a paste that reads as a place is saved at once. */
+function onPaste(e: ClipboardEvent) {
+  if (k.value.type !== 'coordinates') return
+  const text = e.clipboardData?.getData('text') ?? ''
+  if (!parse(text, k.value).ok) return
+  e.preventDefault()
+  draft.value = text
+  commit(text)
+}
+
 function commit(raw: string | boolean) {
   // Leaving a secret's field empty keeps the saved one; Remove clears it.
   if (isSecret.value && String(raw).trim() === '') {
@@ -81,6 +91,8 @@ const placeholder = computed(() => {
       return 'One host name or address per line'
     case 'lines':
       return 'One per line'
+    case 'coordinates':
+      return 'Paste from a map: 52.37313, 4.89031'
     case 'secret':
       // Short enough for a phone; the help says how to replace or remove it.
       return props.setting.saved ? 'Saved (hidden)' : 'Paste it here'
@@ -148,6 +160,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
           :aria-invalid="Boolean(error)"
           @change="commit(draft)"
           @keydown.enter="commit(draft)"
+          @paste="onPaste"
         />
         <span v-if="setting.unit" class="unit">{{ setting.unit }}</span>
       </div>

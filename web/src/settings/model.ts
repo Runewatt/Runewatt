@@ -2,6 +2,8 @@
 // label, help, the values it takes), so the Settings pages are built from that and adding a
 // setting needs no web code.
 
+import { formatCoordinates, parseCoordinates } from './coordinates'
+
 export type SettingKind =
   | { type: 'bool' }
   | { type: 'int'; min: number; max: number }
@@ -12,6 +14,8 @@ export type SettingKind =
   | { type: 'ip_list' }
   | { type: 'host_list' }
   | { type: 'lines'; max_items: number; max_len: number }
+  /** Latitude and longitude as one value ("52.37313, 4.89031"), from whatever is pasted (coordinates.ts). */
+  | { type: 'coordinates' }
   /** A password or token: never read back; `saved` says whether one is set. */
   | { type: 'secret'; max_len: number }
 
@@ -153,6 +157,10 @@ export function parse(raw: string | boolean, kind: SettingKind): { ok: true; val
       if (items.length > kind.max_items) return err(`At most ${kind.max_items} entries.`)
       if (items.some((s) => s.length > kind.max_len)) return err(`Each entry at most ${kind.max_len} characters.`)
       return { ok: true, value: [...new Set(items)] }
+    }
+    case 'coordinates': {
+      const p = parseCoordinates(String(raw))
+      return p ? { ok: true, value: formatCoordinates(...p) } : err('Paste coordinates such as 52.37313, 4.89031, or a link from a map.')
     }
   }
 }

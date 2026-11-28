@@ -140,7 +140,7 @@ that finds it by name or description. Command-line flags only give starting valu
 
 | Page | Settings |
 |---|---|
-| Home | name; latitude, longitude, elevation, home radius; units, time zone, currency, country, language; external and internal address |
+| Home | name; coordinates (one field: latitude and longitude, pasted from a map, a map link or degrees-minutes-seconds), elevation, home radius; units, time zone, currency, country, language; external, internal and other addresses |
 | Local network | announce address (mDNS), extra LAN hosts, this machine's addresses, gateways, first listener port |
 | Plugins | run plugins, engine (Cranelift / Pulley); catalog address, name, refresh interval, system proxy; local catalogs |
 | Plugin limits | memory and work per call, call and start-up time; service-call deadline, calls at once, missed answers; restart back-off and crash limit; entities, state memory, update and event rates; timers and subscriptions; storage; log rate; message, attribute, request and response sizes |

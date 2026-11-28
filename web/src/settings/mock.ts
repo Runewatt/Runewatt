@@ -3,6 +3,7 @@
 
 import type { HassConfig } from '@/ha/types'
 import demo from './demo-settings.json'
+import { formatCoordinates, parseCoordinates } from './coordinates'
 import { parse, sameValue, type Setting, type SettingValue, type SettingsView } from './model'
 
 const base = demo as unknown as SettingsView
@@ -20,8 +21,7 @@ export class SettingsMock {
     const c = config
     this.saved = {
       location_name: c.location_name,
-      ...(c.latitude !== undefined && { latitude: c.latitude }),
-      ...(c.longitude !== undefined && { longitude: c.longitude }),
+      ...(c.latitude !== undefined && c.longitude !== undefined && { coordinates: formatCoordinates(c.latitude, c.longitude) }),
       ...(c.elevation !== undefined && { elevation: c.elevation }),
       time_zone: c.time_zone,
       ...(c.currency && { currency: c.currency }),
@@ -91,10 +91,10 @@ export class SettingsMock {
   private applyHome() {
     const get = (k: string) => this.value(base.settings.find((s) => s.key === k)!)
     const us = get('unit_system') === 'us_customary'
+    const where = parseCoordinates(String(get('coordinates')))
     Object.assign(this.config, {
       location_name: String(get('location_name')),
-      latitude: Number(get('latitude')),
-      longitude: Number(get('longitude')),
+      ...(where && { latitude: where[0], longitude: where[1] }),
       elevation: Number(get('elevation')),
       time_zone: String(get('time_zone')),
       currency: String(get('currency')),

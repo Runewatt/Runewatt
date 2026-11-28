@@ -74,6 +74,8 @@ pub enum Kind {
     IpList,
     /// Host names or IP addresses.
     HostList,
+    /// Latitude and longitude, from text people paste (crate::coordinates).
+    Coordinates,
     /// http(s) addresses, one per line.
     UrlList {
         max_items: usize,
@@ -175,6 +177,7 @@ impl Spec {
             Kind::HostList => json!({"type": "host_list"}),
             Kind::Lines { max_items, max_len } => json!({"type": "lines", "max_items": max_items, "max_len": max_len}),
             Kind::UrlList { max_items } => json!({"type": "lines", "max_items": max_items, "max_len": URL_MAX}),
+            Kind::Coordinates => json!({"type": "coordinates"}),
             Kind::Secret { max_len } => json!({"type": "secret", "max_len": max_len}),
         }
     }
@@ -257,6 +260,22 @@ impl Spec {
                     return Err(bad("at most 64 hosts"));
                 }
                 Ok(json!(out))
+            }
+            Kind::Coordinates => {
+                let pair = match v {
+                    Value::String(s) => crate::coordinates::parse(s),
+                    Value::Array(a) => match a.as_slice() {
+                        [lat, lon] => lat
+                            .as_f64()
+                            .zip(lon.as_f64())
+                            .and_then(|(a, b)| crate::coordinates::parse(&crate::coordinates::format(a, b))),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let (lat, lon) =
+                    pair.ok_or_else(|| bad("paste coordinates such as 52.37313, 4.89031, or a link from a map"))?;
+                Ok(json!(crate::coordinates::format(lat, lon)))
             }
             Kind::UrlList { max_items } => {
                 let items = lines(v).ok_or_else(|| bad("expected a list of addresses"))?;
@@ -385,12 +404,13 @@ fn build_specs() -> Vec<Spec> {
         Spec::core("location_name", "Name", text_k(1, 64),
             |c| json!(c.location_name), |c, v| c.location_name = text(v))
             .at("home", "Home").help("What your home is called in the app, in Home Assistant clients and in notifications."),
-        Spec::core("latitude", "Latitude", float_k(-90.0, 90.0),
-            |c| json!(c.latitude), |c, v| c.latitude = float(v))
-            .at("home", "Location").help("For sunrise and sunset, the sun entity, and the home zone. Worked out on this server, with no outside service.").unit("°"),
-        Spec::core("longitude", "Longitude", float_k(-180.0, 180.0),
-            |c| json!(c.longitude), |c, v| c.longitude = float(v))
-            .at("home", "Location").unit("°"),
+        Spec::core("coordinates", "Coordinates", Kind::Coordinates,
+            |c| json!(crate::coordinates::format(c.latitude, c.longitude)),
+            |c, v| if let Some((lat, lon)) = v.as_str().and_then(crate::coordinates::parse) {
+                c.latitude = lat;
+                c.longitude = lon;
+            })
+            .at("home", "Location").help("Latitude and longitude, for sunrise and sunset, the sun entity, and the home zone. Paste them from a map: in Google Maps, right-click your home and click the numbers at the top, or paste the link. 52°22'23\"N 4°53'25\"E works too."),
         Spec::core("elevation", "Elevation", int_k(-500, 9000),
             |c| json!(c.elevation), |c, v| c.elevation = int(v))
             .at("home", "Location").help("Height above sea level, for Home Assistant clients that use it.").unit("m"),
@@ -1079,6 +1099,31 @@ mod tests {
         assert_eq!((name["value"].clone(), name["saved"].clone()), (json!("Cabin"), json!(true)));
         s.update(json!({"location_name": null}).as_object().unwrap(), &mut core).unwrap();
         assert_eq!(core.location_name, "Home");
+    }
+
+    /// One field for where the home is, filled by pasting from a map.
+    #[test]
+    fn coordinates_take_what_a_map_gives() {
+        let dir = tmp();
+        let (s, _) = Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
+        let mut core = CoreConfig::default();
+        let shown = |s: &Settings, core: &CoreConfig| {
+            let v = s.view(core);
+            v["settings"].as_array().unwrap().iter().find(|x| x["key"] == "coordinates").unwrap()["value"].clone()
+        };
+        let link = "https://www.google.com/maps/place/Dam/@52.37,4.88,17z/data=!3m1!4b1!8m2!3d41.8781136!4d-87.6297982";
+        s.update(json!({"coordinates": link}).as_object().unwrap(), &mut core).unwrap();
+        assert_eq!((core.latitude, core.longitude), (41.8781136, -87.6297982));
+        assert_eq!(shown(&s, &core), json!("41.8781136, -87.6297982"));
+        s.update(json!({"coordinates": [-33.8688, 151.2093]}).as_object().unwrap(), &mut core).unwrap();
+        assert_eq!((core.latitude, core.longitude), (-33.8688, 151.2093));
+
+        let e = s.update(json!({"coordinates": "my house"}).as_object().unwrap(), &mut core).unwrap_err();
+        assert!(e.contains("Coordinates: paste coordinates"), "{e}");
+        assert_eq!((core.latitude, core.longitude), (-33.8688, 151.2093));
+        s.update(json!({"coordinates": null}).as_object().unwrap(), &mut core).unwrap();
+        let home = CoreConfig::default();
+        assert_eq!((core.latitude, core.longitude), (home.latitude, home.longitude));
     }
 
     #[test]

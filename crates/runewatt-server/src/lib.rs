@@ -4,6 +4,7 @@ pub mod automations;
 pub mod backup;
 pub mod backups;
 pub mod camera;
+pub mod coordinates;
 pub mod dashboards;
 pub mod demo;
 pub mod dir_lock;

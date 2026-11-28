@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.49 (2026-11-28)
+
+**Paste where your home is** (Settings › Home › Coordinates)
+
+- Latitude and longitude are one field. Paste what Google Maps copies when you right-click your
+  home (`52.37313, 4.89031`), or a Google Maps, Apple Maps or OpenStreetMap link, or a `geo:` link.
+  Degrees, minutes and seconds (`52°22'23"N 4°53'25"E`), N/S/E/W and decimal commas work too.
+- A paste that reads as a place is saved at once. Anything else is explained, and nothing changes.
+- **See it on a map** opens the saved place on OpenStreetMap, to check it's your home.
+- `runewatt/settings/update` takes `coordinates` as text or as `[latitude, longitude]`. Home
+  Assistant clients still see `latitude` and `longitude` in `get_config`.
+
 ## v0.3.48 (2026-11-28)
 
 **More than one address for your home** (Settings › Home › Addresses)
