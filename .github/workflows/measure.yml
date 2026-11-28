@@ -94,9 +94,9 @@ jobs:
           {
             echo "### ${{ matrix.engine }}"
             echo '```'
-            cat out/timings.txt 2>/dev/null
-            grep -h "^BENCH" out/bench.txt 2>/dev/null
-            grep -h "test result" out/sandbox.txt out/plugins_e2e.txt 2>/dev/null
+            cat out/timings.txt 2>/dev/null || true
+            grep -h "^BENCH" out/bench.txt 2>/dev/null || true
+            grep -h "test result" out/sandbox.txt out/plugins_e2e.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
