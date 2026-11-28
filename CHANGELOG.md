@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.44 (2026-11-28)
+
+**Plugins speak five more languages** ([docs/localization.md](docs/localization.md#the-common-dictionary))
+
+- The common dictionary of phrases plugins can point at (`@common.state.locked`,
+  `@common.message.cant_connect`, …) now comes in Spanish, Italian, Dutch, Brazilian Portuguese
+  and Traditional Chinese, as well as English, German, French, Japanese, Korean and Simplified
+  Chinese. A plugin that already uses it is translated into them with no change.
+- Regional tags find them: `es-419` and `es-MX` read Spanish, `nl-BE` Dutch, `pt-BR` Portuguese,
+  and `zh-TW`, `zh-HK` and `zh-MO` Traditional Chinese.
+
 ## v0.3.43 (2026-11-28)
 
 **Import from Home Assistant in the web app** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md))

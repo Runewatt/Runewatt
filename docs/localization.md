@@ -16,7 +16,8 @@ The server also ships a **common dictionary**: a few hundred phrases every integ
 (states like *Locked* and *Away*, device classes like *Humidity*, settings like *Password* or
 *Polling interval*, and messages like *Can't reach {host}.*), already translated. Point at
 an entry instead of writing the text, and the plugin is translated into every language the
-dictionary has: today English, German, French, Japanese, Korean and Simplified Chinese.
+dictionary has: today English, German, Spanish, French, Italian, Japanese, Korean, Dutch,
+Portuguese (Brazilian), and Simplified and Traditional Chinese.
 
 ## Shipping translations
 
@@ -203,6 +204,6 @@ which extension is missing. The harness runs it too: `Harness::new("my-plugin").
 
 ## Not yet
 
-- More languages in the common dictionary (Spanish, Italian, Dutch, Portuguese, Traditional
-  Chinese, …).
+- More languages in the common dictionary (Polish, Swedish, Danish, Norwegian, Czech,
+  Turkish, …), and a European Portuguese one (`pt-PT` reads the Brazilian `pt` for now).
 - Translating the Runewatt web app itself, which is English only.

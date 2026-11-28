@@ -51,16 +51,21 @@ pub const SECTIONS: &[&str] = &["name", "description", "capabilities", "config",
 const PLURAL_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other"];
 
 /// Languages the common dictionary ships in.
-pub const COMMON_LANGUAGES: &[&str] = &["en", "de", "fr", "ja", "ko", "zh-Hans"];
+pub const COMMON_LANGUAGES: &[&str] = &["en", "de", "es", "fr", "it", "ja", "ko", "nl", "pt", "zh-Hans", "zh-Hant"];
 
 fn common_source(lang: &str) -> Option<&'static str> {
     match lang {
         "en" => Some(include_str!("../locales/common/en.json")),
         "de" => Some(include_str!("../locales/common/de.json")),
+        "es" => Some(include_str!("../locales/common/es.json")),
         "fr" => Some(include_str!("../locales/common/fr.json")),
+        "it" => Some(include_str!("../locales/common/it.json")),
         "ja" => Some(include_str!("../locales/common/ja.json")),
         "ko" => Some(include_str!("../locales/common/ko.json")),
+        "nl" => Some(include_str!("../locales/common/nl.json")),
+        "pt" => Some(include_str!("../locales/common/pt.json")),
         "zh-Hans" => Some(include_str!("../locales/common/zh-Hans.json")),
+        "zh-Hant" => Some(include_str!("../locales/common/zh-Hant.json")),
         _ => None,
     }
 }
@@ -735,7 +740,15 @@ mod tests {
     #[test]
     fn rendering() {
         assert_eq!(render(&json!("@common.state.on"), "fr-CA", &[]), "Allumé");
-        assert_eq!(render(&json!("@common.state.on"), "nl", &[]), "On");
+        // A language the dictionary doesn't have reads English.
+        assert_eq!(render(&json!("@common.state.on"), "sv", &[]), "On");
+        assert_eq!(render(&json!("@common.state.on"), "nl-BE", &[]), "Aan");
+        assert_eq!(render(&json!("@common.state.locked"), "zh-TW", &[]), "已上鎖");
+        assert_eq!(render(&json!("@common.state.locked"), "zh-HK", &[]), "已上鎖");
+        assert_eq!(render(&json!("@common.time.days"), "es-419", &[("count", "1")]), "1 día");
+        assert_eq!(render(&json!("@common.time.hours"), "it", &[("count", "2")]), "2 ore");
+        // Brazilian Portuguese, like French, counts 0 as singular.
+        assert_eq!(render(&json!("@common.time.minutes"), "pt-BR", &[("count", "0")]), "0 minuto");
         assert_eq!(render(&json!("@common.state.on"), "de-AT", &[]), "An");
         assert_eq!(render(&json!("@common.state.locked"), "zh-CN", &[]), "已上锁");
         assert_eq!(render(&json!("@common.time.minutes"), "ja", &[("count", "1")]), "1分");
