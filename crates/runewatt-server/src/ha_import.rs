@@ -8,6 +8,12 @@
 //! entry over (registration matches on domain, platform and unique id), so the entity keeps the
 //! id that dashboards and automations use.
 //!
+//! Automations, scripts and scenes come from the YAML files HA's editors write
+//! (`automations.yaml`, `scripts.yaml`, `scenes.yaml`), checked as if saved here, each with the
+//! least it needs to run. Automations come over turned off, so they don't run twice while HA
+//! still does; one with problems is kept as a draft to fix. Anything using `!secret` or
+//! `!include` is left out, with the reason.
+//!
 //! The HA folder is only read. Nothing already in Runewatt changes: an area with the same id or
 //! name, a device with the same id or a shared identifier, and an entity with the same entity id
 //! or unique id are left out, and what was imported refers to the one already here. Running it
@@ -49,8 +55,38 @@ pub struct Source {
     pub states: HashMap<String, State>,
     /// Helpers made in HA's UI (`.storage/input_boolean`, ...), by kind.
     pub helpers: Vec<(&'static str, Vec<Map<String, Value>>)>,
+    /// Automations, scripts and scenes from HA's YAML files, each with the id it gets here.
+    pub automations: Vec<(String, Value)>,
+    pub scripts: Vec<(String, Value)>,
+    pub scenes: Vec<(String, Value)>,
+    /// How many automations, scripts and scenes the YAML files have, counting ones left out.
+    pub found_yaml: [usize; 3],
     /// Entries that couldn't be read.
     pub skipped: Vec<Skipped>,
+}
+
+/// What became of one automation, script or scene from HA.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fate {
+    Added,
+    /// Kept as a draft, with its problems (automations only).
+    Draft(String),
+    /// Not brought over, and why.
+    Left(String),
+}
+
+/// A document's first few errors, for the report.
+pub(crate) fn summary(problems: &[runewatt_automation::Problem]) -> String {
+    let errors: Vec<String> = problems
+        .iter()
+        .filter(|p| p.severity == runewatt_automation::Severity::Error)
+        .map(|p| if p.path.is_empty() { p.message.clone() } else { format!("{}: {}", p.path, p.message) })
+        .collect();
+    let mut s = errors.iter().take(3).cloned().collect::<Vec<_>>().join("; ");
+    if errors.len() > 3 {
+        s.push_str(&format!("; and {} more", errors.len() - 3));
+    }
+    if s.is_empty() { "has problems".into() } else { s }
 }
 
 /// What an import added (or, for a preview, would add).
@@ -69,6 +105,15 @@ pub struct Report {
     /// How many helpers HA has, and the ones added (`input_boolean.guest_mode`).
     pub found_helpers: usize,
     pub helpers: Vec<String>,
+    /// How many automations, scripts and scenes HA has, and the ids added. Automations with
+    /// problems are added as drafts, listed in `automation_drafts` too.
+    pub found_automations: usize,
+    pub automations: Vec<String>,
+    pub automation_drafts: Vec<String>,
+    pub found_scripts: usize,
+    pub scripts: Vec<String>,
+    pub found_scenes: usize,
+    pub scenes: Vec<String>,
     pub skipped: Vec<Skipped>,
 }
 
@@ -162,7 +207,195 @@ pub fn read(ha_dir: &Path) -> Result<Source> {
             src.states.insert(st.entity_id.to_string(), st);
         }
     }
+    read_yaml_items(ha_dir, &mut src);
     Ok(src)
+}
+
+/// A YAML file in HA's folder, or `None` if there's no such file.
+fn read_yaml(path: &Path) -> Result<Option<Value>> {
+    let meta = match std::fs::metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    if meta.len() > crate::ha_yaml::MAX_BYTES {
+        bail!("larger than {} MiB", crate::ha_yaml::MAX_BYTES >> 20);
+    }
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    crate::ha_yaml::parse(&text).map(Some).map_err(|e| anyhow!("not valid YAML: {e}"))
+}
+
+/// The id HA's entity registry gives the entity a YAML item made (`automation.wake_up` for the
+/// automation whose `id` is 1700000000000), as its object id.
+fn registered_id(entities: &[EntityEntry], domain: &str, platform: &str, unique_id: &str) -> Option<String> {
+    entities
+        .iter()
+        .find(|e| {
+            e.platform == platform
+                && e.unique_id == unique_id
+                && e.entity_id.as_str().starts_with(&format!("{domain}."))
+        })
+        .and_then(|e| e.entity_id.as_str().split_once('.').map(|(_, o)| o.to_owned()))
+        .filter(|o| runewatt_automation::valid_id(o))
+}
+
+/// A value's text, for ids HA writes as strings or numbers.
+fn text_of(v: Option<&Value>) -> Option<String> {
+    match v? {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// The first of `choices` that's a valid id and not taken, else the first with `_2`, `_3`, ...
+fn unique_id(choices: &[Option<String>], fallback: &str, taken: &mut HashSet<String>) -> String {
+    let valid: Vec<&String> = choices.iter().flatten().filter(|c| runewatt_automation::valid_id(c)).collect();
+    let id = valid.iter().find(|c| !taken.contains(c.as_str())).map(|c| (*c).clone()).unwrap_or_else(|| {
+        let base = valid.first().map_or(fallback, |c| c.as_str());
+        let base = &base[..base.len().min(56)];
+        (2..).map(|n| format!("{base}_{n}")).find(|c| !taken.contains(c)).expect("some suffix is free")
+    });
+    taken.insert(id.clone());
+    id
+}
+
+/// Automations, scripts and scenes from the YAML files HA's editors write.
+fn read_yaml_items(ha_dir: &Path, src: &mut Source) {
+    let file = |name: &str, src: &mut Source| match read_yaml(&ha_dir.join(name)) {
+        Ok(v) => v.unwrap_or(Value::Null),
+        Err(e) => {
+            src.skipped.push(Skipped { kind: "file", what: name.to_owned(), why: format!("{e:#}") });
+            Value::Null
+        }
+    };
+    // Each item, unless it uses a tag that can't be followed from here.
+    let usable = |kind: &'static str, what: &str, v: &Value, skipped: &mut Vec<Skipped>| -> bool {
+        if !v.is_object() {
+            skipped.push(Skipped { kind, what: what.to_owned(), why: "isn't a mapping".into() });
+            return false;
+        }
+        let tags = crate::ha_yaml::tags(v);
+        if !tags.is_empty() {
+            let why = format!("uses {}, which isn't brought over", tags.join(" and "));
+            skipped.push(Skipped { kind, what: what.to_owned(), why });
+            return false;
+        }
+        true
+    };
+    let list = |v: Value, name: &str, src: &mut Source| match v {
+        Value::Array(a) => a,
+        Value::Null => Vec::new(),
+        _ => {
+            src.skipped.push(Skipped { kind: "file", what: name.to_owned(), why: "isn't a list".into() });
+            Vec::new()
+        }
+    };
+
+    let autos = list(file("automations.yaml", src), "automations.yaml", src);
+    src.found_yaml[0] = autos.len();
+    let mut taken = HashSet::new();
+    for v in autos.into_iter().take(MAX_ENTRIES) {
+        let ha_id = text_of(v.get("id"));
+        let alias = text_of(v.get("alias"));
+        let what = alias.clone().or_else(|| ha_id.clone()).unwrap_or_else(|| "(no name)".into());
+        if !usable("automation", &what, &v, &mut src.skipped) {
+            continue;
+        }
+        let registered = ha_id.as_deref().and_then(|u| registered_id(&src.entities, "automation", "automation", u));
+        let id = unique_id(
+            &[registered, ha_id, alias.as_deref().map(runewatt_core::entity_id::slugify)],
+            "automation",
+            &mut taken,
+        );
+        src.automations.push((id, v));
+    }
+
+    match file("scripts.yaml", src) {
+        Value::Object(m) => {
+            src.found_yaml[1] = m.len();
+            for (key, v) in m.into_iter().take(MAX_ENTRIES) {
+                if usable("script", &key, &v, &mut src.skipped) {
+                    src.scripts.push((key, v));
+                }
+            }
+        }
+        Value::Null => {}
+        _ => src.skipped.push(Skipped {
+            kind: "file",
+            what: "scripts.yaml".into(),
+            why: "isn't a mapping of scripts".into(),
+        }),
+    }
+
+    let scenes = list(file("scenes.yaml", src), "scenes.yaml", src);
+    src.found_yaml[2] = scenes.len();
+    let mut taken = HashSet::new();
+    for v in scenes.into_iter().take(MAX_ENTRIES) {
+        let ha_id = text_of(v.get("id"));
+        let name = text_of(v.get("name"));
+        let what = name.clone().or_else(|| ha_id.clone()).unwrap_or_else(|| "(no name)".into());
+        if !usable("scene", &what, &v, &mut src.skipped) {
+            continue;
+        }
+        // The entity HA made for it keeps its id, so dashboards and automations still find it.
+        let registered = ha_id.as_deref().and_then(|u| registered_id(&src.entities, "scene", "homeassistant", u));
+        let id = unique_id(
+            &[registered, name.as_deref().map(runewatt_core::entity_id::slugify), ha_id],
+            "scene",
+            &mut taken,
+        );
+        src.scenes.push((id, v));
+    }
+}
+
+/// Bring HA's automations, scripts and scenes into `config_dir` (or, with `write` false, work
+/// out what would come). `runewatt` has the registries with HA's entities already in.
+fn import_yaml(
+    runewatt: &Runewatt,
+    config_dir: &Path,
+    (items, found): Yaml,
+    write: bool,
+    report: &mut Report,
+) -> Result<()> {
+    let [autos, scripts, scenes] = items;
+    [report.found_automations, report.found_scripts, report.found_scenes] = found;
+    let names = |items: &[(String, Value)], key: &str| -> HashMap<String, String> {
+        items.iter().map(|(id, v)| (id.clone(), text_of(v.get(key)).unwrap_or_else(|| id.clone()))).collect()
+    };
+    let (an, sn, cn) = (names(&autos, "alias"), names(&scripts, "alias"), names(&scenes, "name"));
+    let record =
+        |kind: &'static str, names: &HashMap<String, String>, fates: Vec<(String, Fate)>, report: &mut Report| {
+            for (id, fate) in fates {
+                let what = names.get(&id).cloned().unwrap_or_else(|| id.clone());
+                match fate {
+                    Fate::Added => match kind {
+                        "automation" => report.automations.push(id),
+                        "script" => report.scripts.push(id),
+                        _ => report.scenes.push(id),
+                    },
+                    Fate::Draft(why) => {
+                        report.automations.push(id.clone());
+                        report.automation_drafts.push(id);
+                        report.skipped.push(Skipped { kind: "automation draft", what, why });
+                    }
+                    Fate::Left(why) => report.skipped.push(Skipped { kind, what, why }),
+                }
+            }
+        };
+    if !autos.is_empty() {
+        let f = crate::automations::import_ha(runewatt, config_dir, autos, write)?;
+        record("automation", &an, f, report);
+    }
+    if !scripts.is_empty() {
+        let f = crate::scripts::import_ha(runewatt, config_dir, scripts, write)?;
+        record("script", &sn, f, report);
+    }
+    if !scenes.is_empty() {
+        let f = crate::scenes::import_ha(runewatt, config_dir, scenes, write)?;
+        record("scene", &cn, f, report);
+    }
+    Ok(())
 }
 
 /// The `data.<list>` array of an HA storage file (`data` itself when `list` is empty), or `None`
@@ -388,9 +621,21 @@ pub fn preview(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     }
     let mut src = src;
     let helpers = std::mem::take(&mut src.helpers);
+    let yaml = take_yaml(&mut src);
     let (mut report, _) = import_into(&mem, src);
     plan_helpers(config_dir, helpers, &mut report)?;
+    import_yaml(&mem, config_dir, yaml, false, &mut report)?;
     Ok(report)
+}
+
+/// Automations, scripts and scenes with their ids, and how many of each HA has.
+type Yaml = ([Vec<(String, Value)>; 3], [usize; 3]);
+
+fn take_yaml(src: &mut Source) -> Yaml {
+    (
+        [std::mem::take(&mut src.automations), std::mem::take(&mut src.scripts), std::mem::take(&mut src.scenes)],
+        src.found_yaml,
+    )
 }
 
 /// Helpers by kind, as stored.
@@ -446,12 +691,16 @@ pub fn apply(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     let runewatt = Runewatt::load(config_dir).context("reading Runewatt's registries")?;
     let mut src = src;
     let helpers = std::mem::take(&mut src.helpers);
+    let yaml = take_yaml(&mut src);
     let (mut report, states) = import_into(&runewatt, src);
-    runewatt.registries.close();
     for (domain, items) in plan_helpers(config_dir, helpers, &mut report)? {
         crate::helpers::save_items(config_dir, domain, &items)
             .with_context(|| format!("saving the {domain} helpers"))?;
     }
+    // Checked against the registries with HA's entities in.
+    let done = import_yaml(&runewatt, config_dir, yaml, true, &mut report);
+    runewatt.registries.close();
+    done?;
     if !states.is_empty() {
         save_states(config_dir, states)?;
     }

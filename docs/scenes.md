@@ -92,5 +92,4 @@ runs with the same permissions, worked out when it's saved.
 
 ## Not yet
 
-- Bringing scenes over from Home Assistant with `runewatt import-ha`.
 - When a scene was last turned on, kept across a restart.

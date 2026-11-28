@@ -28,7 +28,7 @@ plugin harness, not real hardware.
 | Backups | ❌ | Not built. You copy the config directory by hand. |
 | Remote access | ❌ | No cloud relay and no TLS in the server; use a reverse proxy. |
 | Install and updates | ❌ | Build from source only. No image, OS, add-ons or updater. |
-| Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. `runewatt import-ha` brings areas, devices, entities and helpers over from `.storage`; not yet automations, history or backups. |
+| Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. `runewatt import-ha` brings areas, devices, entities and helpers over from `.storage`, and automations (turned off), scripts and scenes from their YAML files; not yet history or backups. |
 
 ## Area by area
 

@@ -122,6 +122,69 @@ fn not_found(id: &str) -> ApiError {
 
 /// Problem paths from the engine's checks point at `/actions`; a script's actions are its
 /// `/sequence`.
+/// Parse and check a script document (any size).
+fn check_doc(runewatt: &Runewatt, doc: &Value) -> Checked {
+    let (auto, mut problems) = parse_script(doc);
+    let Some(auto) = auto else { return Checked { problems, ready: None } };
+    problems.extend(script_paths(validate::check(runewatt, &auto)));
+    let scopes = derive_scopes(&requirements(&auto)).map_err(|p| problems.extend(script_paths(p))).ok();
+    let ready = if has_errors(&problems) { None } else { scopes.map(|s| (auto, s)) };
+    Checked { problems, ready }
+}
+
+/// Add Home Assistant's scripts to the ones stored in `config_dir` (`runewatt import-ha`, with
+/// the server stopped), each with the least it needs to run. One with problems, or whose id is
+/// already here, is left out. With `write` false nothing is saved (a preview).
+pub(crate) fn import_ha(
+    runewatt: &Runewatt,
+    config_dir: &FsPath,
+    items: Vec<(String, Value)>,
+    write: bool,
+) -> anyhow::Result<Vec<(String, crate::ha_import::Fate)>> {
+    use crate::ha_import::{Fate, summary};
+    let store = Store::new(Some(config_dir), STORE_KEY, 1, 1).ok_or_else(|| anyhow::anyhow!("no storage"))?;
+    let mut stored: Stored =
+        store.load().map_err(|e| anyhow::anyhow!("reading the scripts already here: {e}"))?.unwrap_or_default();
+    let ed = Editor::imported();
+    let mut out = Vec::new();
+    for (id, mut doc) in items {
+        let fate = if !runewatt_automation::valid_id(&id) {
+            Fate::Left("its id isn't lowercase letters, digits and _".into())
+        } else if SHARED_SERVICES.contains(&id.as_str()) {
+            Fate::Left(format!("{id} is one of the script.* services"))
+        } else if stored.scripts.contains_key(&id) {
+            Fate::Left("already here".into())
+        } else if stored.scripts.len() >= MAX_SCRIPTS {
+            Fate::Left(format!("at most {MAX_SCRIPTS} scripts"))
+        } else if serde_json::to_vec(&doc).map_or(usize::MAX, |b| b.len()) > MAX_DOC_BYTES {
+            Fate::Left(format!("larger than {} KiB", MAX_DOC_BYTES / 1024))
+        } else if let Some(m) = doc.as_object_mut() {
+            m.insert("id".into(), json!(id));
+            let c = check_doc(runewatt, &doc);
+            match c.ready {
+                Some((auto, scopes)) => {
+                    let rec = Record {
+                        config: auto.source,
+                        scopes: scopes.to_strings(),
+                        created: ed.clone(),
+                        edited: ed.clone(),
+                    };
+                    stored.scripts.insert(id.clone(), rec);
+                    Fate::Added
+                }
+                None => Fate::Left(summary(&c.problems)),
+            }
+        } else {
+            Fate::Left("not a script (a mapping)".into())
+        };
+        out.push((id, fate));
+    }
+    if write && out.iter().any(|(_, f)| matches!(f, Fate::Added)) {
+        store.save(&stored).map_err(|e| anyhow::anyhow!("saving the scripts: {e}"))?;
+    }
+    Ok(out)
+}
+
 fn script_paths(problems: Vec<Problem>) -> Vec<Problem> {
     problems
         .into_iter()
@@ -258,12 +321,7 @@ impl ScriptSystem {
         if serde_json::to_vec(doc).map(|b| b.len()).unwrap_or(usize::MAX) > MAX_DOC_BYTES {
             return Err(ApiError::bad(format!("scripts are limited to {} KiB", MAX_DOC_BYTES / 1024)));
         }
-        let (auto, mut problems) = parse_script(doc);
-        let Some(auto) = auto else { return Ok(Checked { problems, ready: None }) };
-        problems.extend(script_paths(validate::check(&self.runewatt, &auto)));
-        let scopes = derive_scopes(&requirements(&auto)).map_err(|p| problems.extend(script_paths(p))).ok();
-        let ready = if has_errors(&problems) { None } else { scopes.map(|s| (auto, s)) };
-        Ok(Checked { problems, ready })
+        Ok(check_doc(&self.runewatt, doc))
     }
 
     /// Whether `p` may see this script: it can read every entity the script uses.

@@ -72,6 +72,18 @@ impl Editor {
             at: runewatt_core::time::now(),
         }
     }
+
+    /// For what `runewatt import-ha` brought over.
+    pub(crate) fn imported() -> Self {
+        Self {
+            user_id: String::new(),
+            user_name: "Home Assistant import".into(),
+            token_id: String::new(),
+            token_name: "runewatt import-ha".into(),
+            via: "import".into(),
+            at: runewatt_core::time::now(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,6 +141,75 @@ struct Checked {
     source: Value,
     problems: Vec<Problem>,
     ready: Option<(Automation, ScopeSet)>,
+}
+
+/// Parse and check a document (any size).
+fn check_doc(runewatt: &Runewatt, doc: &Value) -> Checked {
+    let (auto, mut problems) = parse(doc);
+    let Some(auto) = auto else { return Checked { source: normalize(doc), problems, ready: None } };
+    problems.extend(validate::check(runewatt, &auto));
+    let scopes = derive_scopes(&requirements(&auto)).map_err(|p| problems.extend(p)).ok();
+    let ready = if has_errors(&problems) { None } else { scopes.map(|s| (auto.clone(), s)) };
+    Checked { source: auto.source, problems, ready }
+}
+
+/// Add Home Assistant's automations to the ones stored in `config_dir` (`runewatt import-ha`,
+/// with the server stopped). They come over turned off, so they don't run twice while HA still
+/// runs them, and one with problems is kept as a draft to fix. An id already here is left
+/// alone. With `write` false nothing is saved (a preview).
+pub(crate) fn import_ha(
+    runewatt: &Runewatt,
+    config_dir: &FsPath,
+    items: Vec<(String, Value)>,
+    write: bool,
+) -> anyhow::Result<Vec<(String, crate::ha_import::Fate)>> {
+    use crate::ha_import::{Fate, summary};
+    let store = Store::new(Some(config_dir), STORE_KEY, 1, 1).ok_or_else(|| anyhow::anyhow!("no storage"))?;
+    // Unreadable: stop rather than save HA's over the ones already here.
+    let mut stored: Stored =
+        store.load().map_err(|e| anyhow::anyhow!("reading the automations already here: {e}"))?.unwrap_or_default();
+    let ed = Editor::imported();
+    let mut out = Vec::new();
+    for (id, mut doc) in items {
+        let fate = if stored.automations.contains_key(&id) {
+            Fate::Left("already here".into())
+        } else if stored.automations.len() >= MAX_AUTOMATIONS {
+            Fate::Left(format!("at most {MAX_AUTOMATIONS} automations"))
+        } else if serde_json::to_vec(&doc).map_or(usize::MAX, |b| b.len()) > MAX_DOC_BYTES {
+            Fate::Left(format!("larger than {} KiB", MAX_DOC_BYTES / 1024))
+        } else if let Some(m) = doc.as_object_mut() {
+            m.insert("id".into(), json!(id));
+            let c = check_doc(runewatt, &doc);
+            let base = Record {
+                config: None,
+                pending: None,
+                enabled: false,
+                proposed: false,
+                scopes: Vec::new(),
+                created: ed.clone(),
+                edited: ed.clone(),
+                versions: Vec::new(),
+            };
+            let (rec, fate) = match c.ready {
+                Some((_, scopes)) => {
+                    (Record { config: Some(c.source), scopes: scopes.to_strings(), ..base }, Fate::Added)
+                }
+                None => (
+                    Record { pending: Some(Pending { config: c.source, edited: ed.clone() }), ..base },
+                    Fate::Draft(summary(&c.problems)),
+                ),
+            };
+            stored.automations.insert(id.clone(), rec);
+            fate
+        } else {
+            Fate::Left("not an automation (a mapping)".into())
+        };
+        out.push((id, fate));
+    }
+    if write && out.iter().any(|(_, f)| !matches!(f, Fate::Left(_))) {
+        store.save(&stored).map_err(|e| anyhow::anyhow!("saving the automations: {e}"))?;
+    }
+    Ok(out)
 }
 
 pub(crate) fn has_errors(problems: &[Problem]) -> bool {
@@ -448,12 +529,7 @@ impl AutomationSystem {
         if serde_json::to_vec(doc).map(|b| b.len()).unwrap_or(usize::MAX) > MAX_DOC_BYTES {
             return Err(ApiError::bad(format!("automations are limited to {} KiB", MAX_DOC_BYTES / 1024)));
         }
-        let (auto, mut problems) = parse(doc);
-        let Some(auto) = auto else { return Ok(Checked { source: normalize(doc), problems, ready: None }) };
-        problems.extend(validate::check(&self.runewatt, &auto));
-        let scopes = derive_scopes(&requirements(&auto)).map_err(|p| problems.extend(p)).ok();
-        let ready = if has_errors(&problems) { None } else { scopes.map(|s| (auto.clone(), s)) };
-        Ok(Checked { source: auto.source, problems, ready })
+        Ok(check_doc(&self.runewatt, doc))
     }
 
     /// Check a document that must be runnable (validate, dry run): errors come back as `Err`.

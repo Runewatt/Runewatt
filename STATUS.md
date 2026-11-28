@@ -186,8 +186,9 @@ not one process per plugin.
    least-privilege scopes (v0.3.32), and a Scripts page to run and edit them (v0.3.33).
    Scenes in HA's syntax, with `scene.turn_on`, `apply`, `create` (snapshots), `delete` and
    `reload`, capture, and least-privilege checks on all of them (v0.3.34), and a Scenes page
-   to activate and edit them (v0.3.35). Next: scripts, scenes and automations in the importer,
-   a backup archive or a running HA as the import source.)
+   to activate and edit them (v0.3.35). The importer reads HA's `automations.yaml` (turned
+   off, drafts for ones with problems), `scripts.yaml` and `scenes.yaml`, keeping their ids
+   (v0.3.36). Next: a backup archive or a running HA as the import source.)
 
 ## Resuming on a local machine
 

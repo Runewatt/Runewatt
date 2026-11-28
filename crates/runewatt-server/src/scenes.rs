@@ -205,6 +205,56 @@ pub fn check(runewatt: &Runewatt, doc: &Value) -> Checked {
     Checked { problems, ready: Some((Value::Object(config), scene, scopes)) }
 }
 
+/// Add Home Assistant's scenes to the ones stored in `config_dir` (`runewatt import-ha`, with
+/// the server stopped), each needing the calls that set it. One with problems, or whose id is
+/// already here, is left out. With `write` false nothing is saved (a preview).
+pub(crate) fn import_ha(
+    runewatt: &Runewatt,
+    config_dir: &FsPath,
+    items: Vec<(String, Value)>,
+    write: bool,
+) -> anyhow::Result<Vec<(String, crate::ha_import::Fate)>> {
+    use crate::ha_import::{Fate, summary};
+    let store = Store::new(Some(config_dir), STORE_KEY, 1, 1).ok_or_else(|| anyhow::anyhow!("no storage"))?;
+    let mut stored: Stored =
+        store.load().map_err(|e| anyhow::anyhow!("reading the scenes already here: {e}"))?.unwrap_or_default();
+    let ed = Editor::imported();
+    let mut out = Vec::new();
+    for (id, mut doc) in items {
+        let fate = if !valid_id(&id) {
+            Fate::Left("its id isn't lowercase letters, digits and _".into())
+        } else if SHARED_SERVICES.contains(&id.as_str()) {
+            Fate::Left(format!("{id} is one of the scene.* services"))
+        } else if stored.scenes.contains_key(&id) {
+            Fate::Left("already here".into())
+        } else if stored.scenes.len() >= MAX_SCENES {
+            Fate::Left(format!("at most {MAX_SCENES} scenes"))
+        } else if serde_json::to_vec(&doc).map_or(usize::MAX, |b| b.len()) > MAX_DOC_BYTES {
+            Fate::Left(format!("larger than {} KiB", MAX_DOC_BYTES / 1024))
+        } else if let Some(m) = doc.as_object_mut() {
+            // HA's id is its own unique id; ours is the entity's.
+            m.remove("id");
+            let Checked { problems, ready } = check(runewatt, &doc);
+            match ready {
+                Some((config, _, scopes)) => {
+                    stored
+                        .scenes
+                        .insert(id.clone(), Record { config, scopes, created: ed.clone(), edited: ed.clone() });
+                    Fate::Added
+                }
+                None => Fate::Left(summary(&problems)),
+            }
+        } else {
+            Fate::Left("not a scene (a mapping)".into())
+        };
+        out.push((id, fate));
+    }
+    if write && out.iter().any(|(_, f)| matches!(f, Fate::Added)) {
+        store.save(&stored).map_err(|e| anyhow::anyhow!("saving the scenes: {e}"))?;
+    }
+    Ok(out)
+}
+
 pub struct SceneSystem {
     runewatt: Runewatt,
     router: Arc<EntityServiceRouter>,

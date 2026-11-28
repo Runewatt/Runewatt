@@ -27,6 +27,8 @@ runewatt-core = { path = "../runewatt-core" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 serde_urlencoded = "0.7.1"
+# Home Assistant's automations.yaml, scripts.yaml and scenes.yaml (ha_yaml.rs).
+yaml-rust2 = { version = "0.13.2", default-features = false }
 tokio = { version = "1.54.1", features = ["full"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

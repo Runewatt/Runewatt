@@ -74,6 +74,5 @@ script does, and nothing more. Changes a script makes show in the activity log a
 
 ## Not yet
 
-- Bringing scripts over from Home Assistant with `runewatt import-ha`.
 - `response_variable` (a script returning a value to its caller).
 - Runs kept on disk across restarts, as automation runs are.

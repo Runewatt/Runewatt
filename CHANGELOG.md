@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.36 (2026-11-28)
+
+**Automations, scripts and scenes from Home Assistant**
+([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md))
+
+- `runewatt import-ha` reads Home Assistant's `automations.yaml`, `scripts.yaml` and
+  `scenes.yaml`, as Home Assistant reads them (YAML 1.1, anchors and merges).
+- Automations come over turned off, so they don't run twice while Home Assistant still runs
+  them. One with problems is kept as a draft to fix in the editor. Scripts and scenes work
+  straight away; ones with problems are left out, with the reason in the report.
+- Ids stay as Home Assistant had them, so `automation.wake_up`, `script.dim` and
+  `scene.movie_night` keep their names. Running it again adds only what's new.
+- Entries using `!secret` or `!include` are left out, so secrets never land in Runewatt's files.
+  A damaged YAML file is reported, not fatal, and a damaged automations file in Runewatt stops
+  the import rather than being saved over.
+
 ## v0.3.35 (2026-11-28)
 
 **Scenes in the web app**

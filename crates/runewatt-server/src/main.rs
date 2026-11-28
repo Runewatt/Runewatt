@@ -246,6 +246,25 @@ fn import_ha_cmd(dir: &std::path::Path, ha_dir: &std::path::Path, apply: bool, v
     if r.found_helpers > 0 {
         println!("{verb} {} of Home Assistant's {}.", r.helpers.len(), count(r.found_helpers, "helper", "helpers"));
     }
+    if r.found_automations > 0 {
+        let drafts = if r.automation_drafts.is_empty() {
+            String::new()
+        } else {
+            format!(", {} of them as drafts with problems to fix", r.automation_drafts.len())
+        };
+        println!(
+            "{verb} {} of Home Assistant's {}{drafts}. They're off until you turn them on, so they don't run \
+             twice while Home Assistant still runs them.",
+            r.automations.len(),
+            count(r.found_automations, "automation", "automations"),
+        );
+    }
+    if r.found_scripts > 0 {
+        println!("{verb} {} of Home Assistant's {}.", r.scripts.len(), count(r.found_scripts, "script", "scripts"));
+    }
+    if r.found_scenes > 0 {
+        println!("{verb} {} of Home Assistant's {}.", r.scenes.len(), count(r.found_scenes, "scene", "scenes"));
+    }
     if r.states > 0 {
         println!(
             "{} {} as unavailable, with names, icons and units, until an integration or plugin that provides \
