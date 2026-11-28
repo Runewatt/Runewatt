@@ -18,8 +18,12 @@
 //! the server runs ([`backup::stage`]), then the server restarts and swaps it in before loading
 //! anything ([`backup::apply_staged`]). A backup made elsewhere is uploaded first
 //! (`POST /api/runewatt/backups`).
+//!
+//! After each backup a copy can go off the machine (offsite.rs): checked every minute, so a copy
+//! that failed is tried again an hour later, and a new destination gets the newest backup at once.
 
 use crate::backup::{self, BackupKey, Header};
+use crate::offsite::{Offsite, OffsiteOptions};
 use crate::settings::Settings;
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Datelike, Duration as Cd, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
@@ -60,11 +64,20 @@ pub struct BackupOptions {
     /// Where backups go; empty is `backups/` in the config directory, a relative path is
     /// inside it.
     pub folder: String,
+    /// Where copies go off the machine.
+    pub offsite: OffsiteOptions,
 }
 
 impl Default for BackupOptions {
     fn default() -> Self {
-        Self { every: "daily".into(), hour: 3, keep: 7, history: false, folder: String::new() }
+        Self {
+            every: "daily".into(),
+            hour: 3,
+            keep: 7,
+            history: false,
+            folder: String::new(),
+            offsite: OffsiteOptions::default(),
+        }
     }
 }
 
@@ -81,6 +94,17 @@ pub struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_id: Option<String>,
     pub history: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// The last off-site copy, or try.
+#[derive(Debug, Clone, Serialize)]
+pub struct CopyRun {
+    pub at: DateTime<Utc>,
+    /// The backup that's there now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -107,6 +131,10 @@ pub struct Backups {
     stopping: std::sync::atomic::AtomicBool,
     /// Notified to restart the server (a restore is waiting).
     restart: tokio::sync::Notify,
+    /// The last off-site copy, and the settings it went with.
+    copied: Mutex<Option<(CopyRun, OffsiteOptions)>>,
+    /// One off-site copy at a time.
+    copying: tokio::sync::Mutex<()>,
 }
 
 /// How long shutdown waits for a backup being made to finish.
@@ -183,6 +211,8 @@ impl Backups {
             busy: tokio::sync::Mutex::new(()),
             stopping: std::sync::atomic::AtomicBool::new(false),
             restart: tokio::sync::Notify::new(),
+            copied: Mutex::new(None),
+            copying: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -418,9 +448,102 @@ impl Backups {
             tokio::time::sleep(first).await;
             loop {
                 me.run_due(Utc::now()).await;
+                if me.offsite_due(Utc::now()) {
+                    let _ = me.copy_offsite().await;
+                }
                 tokio::time::sleep(CHECK_EVERY).await;
             }
         })
+    }
+
+    /// Whether the newest backup should be copied off-site now: it hasn't been, or the
+    /// destination changed, or the last try failed over an hour ago.
+    pub fn offsite_due(&self, now: DateTime<Utc>) -> bool {
+        let o = self.options().offsite;
+        if matches!(o.kind.trim(), "" | "off") {
+            return false;
+        }
+        let Some(newest) = self.list().into_iter().find(|e| e.error.is_none()) else { return false };
+        match &*self.copied.lock() {
+            Some((_, was)) if *was != o => true,
+            Some((c, _)) if c.error.is_some() => now - c.at >= RETRY_AFTER,
+            Some((c, _)) => c.name.as_deref() != Some(newest.name.as_str()),
+            None => true,
+        }
+    }
+
+    /// Copy the newest backup off-site if it isn't there yet, then delete the oldest there
+    /// beyond what's kept. The name of the newest backup there, or `None` when copies are off.
+    pub async fn copy_offsite(&self) -> Result<Option<String>> {
+        let _one = self.copying.lock().await;
+        let o = self.options().offsite;
+        let result = async {
+            let Some(off) = Offsite::from_options(&o)? else { return Ok(None) };
+            let newest = self
+                .list()
+                .into_iter()
+                .find(|e| e.error.is_none())
+                .ok_or_else(|| anyhow!("there's no backup to copy yet"))?;
+            let mut there = off.list().await?;
+            if !there.contains(&newest.name) {
+                off.put(&newest.name, &self.folder().join(&newest.name)).await?;
+                tracing::info!(name = %newest.name, "backup copied off-site");
+                there.push(newest.name.clone());
+                there.sort();
+                there.reverse();
+            }
+            for old in there.iter().skip(off.keep) {
+                off.delete(old).await.with_context(|| format!("deleting the old copy {old}"))?;
+            }
+            Ok(Some(newest.name))
+        }
+        .await;
+        let mut run = CopyRun { at: Utc::now(), name: None, error: None };
+        match &result {
+            Ok(Some(name)) => run.name = Some(name.clone()),
+            Ok(None) => return result,
+            Err(e) => {
+                tracing::warn!("the off-site copy failed: {e:#}");
+                run.error = Some(format!("{e:#}"));
+            }
+        }
+        *self.copied.lock() = Some((run, o));
+        result
+    }
+
+    /// The backups off-site, newest first, and where they are.
+    pub async fn offsite_list(&self) -> Result<(String, Vec<String>)> {
+        let off = Offsite::from_options(&self.options().offsite)?.ok_or_else(|| anyhow!("off-site copies are off"))?;
+        Ok((off.place(), off.list().await?))
+    }
+
+    /// Bring an off-site copy back into the backup folder, to restore it.
+    pub async fn fetch_offsite(self: &Arc<Self>, name: &str) -> Result<(String, Header)> {
+        if !is_backup_name(name) {
+            bail!("{name:?} isn't a backup's name");
+        }
+        let off = Offsite::from_options(&self.options().offsite)?.ok_or_else(|| anyhow!("off-site copies are off"))?;
+        let folder = self.folder();
+        std::fs::create_dir_all(&folder).with_context(|| format!("making {}", folder.display()))?;
+        // Starts with .tmp, so `sweep` clears one left by a download that was cut off.
+        let tmp = tempfile::Builder::new().prefix(".tmp-upload-").tempfile_in(&folder)?;
+        off.get(name, tokio::fs::File::from_std(tmp.reopen()?)).await?;
+        let b = self.clone();
+        tokio::task::spawn_blocking(move || b.adopt_upload(tmp))
+            .await
+            .map_err(|e| anyhow!("bringing it back stopped: {e}"))?
+    }
+
+    /// The off-site part of the Settings page: where copies go and how the last one went.
+    fn offsite_view(&self) -> Value {
+        let o = self.options().offsite;
+        let (place, problem) = match Offsite::from_options(&o) {
+            Ok(Some(off)) => (Some(off.place()), None),
+            Ok(None) => (None, None),
+            Err(e) => (None, Some(format!("{e:#}"))),
+        };
+        let last = self.copied.lock().as_ref().filter(|(_, was)| *was == o).map(|(c, _)| c.clone());
+        json!({"kind": o.kind, "place": place, "problem": problem, "keep": o.keep, "last": last})
     }
 
     /// Whether there's a key, which one, and whether it was shown through the web app.
@@ -457,6 +580,7 @@ impl Backups {
             "next": next_slot(&o, now, &self.tz()),
             "due": self.due(now).is_some(),
             "last": *self.last.lock(),
+            "offsite": self.offsite_view(),
         })
     }
 }
@@ -499,7 +623,7 @@ impl WsExtension for BackupsExt {
                 "Make a backup now (history: also history and automation runs)",
             )
             .params(json!({"type": "object", "properties": {"history": {"type": "boolean"}}})),
-            WsCommandSpec::new("runewatt/backups/delete", Need::Admin, "Delete a backup").params(name),
+            WsCommandSpec::new("runewatt/backups/delete", Need::Admin, "Delete a backup").params(name.clone()),
             WsCommandSpec::new(
                 "runewatt/backups/restore",
                 Need::Admin,
@@ -508,6 +632,18 @@ impl WsExtension for BackupsExt {
             .params(json!({"type": "object", "required": ["name", "key"], "properties": {
                 "name": {"type": "string"}, "key": {"type": "string", "description": "The backup key that opens it"},
             }})),
+            WsCommandSpec::new(
+                "runewatt/backups/offsite/copy",
+                Need::Admin,
+                "Copy the newest backup off-site now, if it isn't there, and delete the oldest copies there beyond what's kept",
+            ),
+            WsCommandSpec::new("runewatt/backups/offsite/list", Need::Admin, "The backups off-site, newest first, and where they are"),
+            WsCommandSpec::new(
+                "runewatt/backups/offsite/fetch",
+                Need::Admin,
+                "Bring an off-site backup back into the backup folder, to restore it",
+            )
+            .params(name.clone()),
             WsCommandSpec::new(
                 "runewatt/backups/key",
                 Need::Admin,
@@ -541,6 +677,24 @@ impl WsExtension for BackupsExt {
                 let header = b.restore(name, key).await.map_err(|e| WsError::invalid(format!("{e:#}")))?;
                 b.request_restart();
                 Ok(json!({"header": header, "restarting": true}))
+            }
+            .boxed(),
+            "runewatt/backups/offsite/copy" => async move {
+                match b.copy_offsite().await.map_err(fail)? {
+                    Some(name) => Ok(json!({"name": name})),
+                    None => Err(WsError::invalid("off-site copies are off: choose where they go first")),
+                }
+            }
+            .boxed(),
+            "runewatt/backups/offsite/list" => async move {
+                let (place, names) = b.offsite_list().await.map_err(fail)?;
+                Ok(json!({"place": place, "backups": names}))
+            }
+            .boxed(),
+            "runewatt/backups/offsite/fetch" => async move {
+                let name = req.str("name").ok_or_else(|| WsError::invalid("name is required"))?;
+                let (name, header) = b.fetch_offsite(name).await.map_err(fail)?;
+                Ok(json!({"name": name, "header": header}))
             }
             .boxed(),
             "runewatt/backups/key" => async move {
@@ -625,7 +779,7 @@ pub fn routes(b: Arc<Backups>) -> Vec<RouteSpec> {
 }
 
 /// The largest backup that can be uploaded.
-const MAX_UPLOAD: u64 = 16 << 30;
+pub(crate) const MAX_UPLOAD: u64 = 16 << 30;
 
 async fn upload(b: &Arc<Backups>, body: axum::body::Body) -> Result<(String, Header)> {
     use futures::StreamExt;
@@ -652,7 +806,7 @@ async fn upload(b: &Arc<Backups>, body: axum::body::Body) -> Result<(String, Hea
     tokio::task::spawn_blocking(move || b.adopt_upload(tmp)).await.map_err(|e| anyhow!("the upload stopped: {e}"))?
 }
 
-fn file_stream(file: tokio::fs::File) -> impl futures::Stream<Item = std::io::Result<bytes::Bytes>> {
+pub(crate) fn file_stream(file: tokio::fs::File) -> impl futures::Stream<Item = std::io::Result<bytes::Bytes>> {
     use tokio::io::AsyncReadExt;
     futures::stream::unfold(Some(file), |f| async move {
         let mut f = f?;

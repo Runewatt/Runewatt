@@ -19,6 +19,15 @@ interface Backup {
   error?: string
 }
 
+/** Where copies go off the machine, and how the last one went (`offsite` in the list). */
+interface Offsite {
+  kind: string
+  place: string | null
+  problem: string | null
+  keep: number
+  last: { at: string; name?: string; error?: string } | null
+}
+
 /** `runewatt/backups/list`. */
 interface BackupsView {
   folder: string
@@ -27,6 +36,8 @@ interface BackupsView {
   next: string | null
   due: boolean
   last: { at: string; scheduled: boolean; name?: string; error?: string } | null
+  /** Servers before v0.3.68 have none. */
+  offsite?: Offsite
 }
 
 const hass = useHass()
@@ -207,6 +218,72 @@ async function upload(e: Event) {
   }
 }
 
+// ---- off-site copies (docs/backups.md#off-site-copies) ----
+const copying = ref(false)
+/** What's off-site, once asked for. */
+const offsiteList = ref<string[] | null>(null)
+const fetching = ref<string | null>(null)
+const offsiteOn = computed(() => !!view.value?.offsite && view.value.offsite.kind !== 'off')
+
+async function copyNow() {
+  const c = hass.conn
+  if (!c) return
+  copying.value = true
+  try {
+    await c.sendMessagePromise({ type: 'runewatt/backups/offsite/copy' })
+    toasts.push('Copied off-site', 'success')
+    if (offsiteList.value) await seeOffsite()
+  } catch (e) {
+    toasts.push(`The copy failed: ${why(e)}`, 'error')
+  } finally {
+    copying.value = false
+    void load()
+  }
+}
+
+async function seeOffsite() {
+  const c = hass.conn
+  if (!c) return
+  try {
+    offsiteList.value = (await c.sendMessagePromise<{ backups: string[] }>({ type: 'runewatt/backups/offsite/list' })).backups
+  } catch (e) {
+    toasts.push(`Couldn't see what's there: ${why(e)}`, 'error')
+  }
+}
+
+/** Bring a copy back into the backup folder, then offer to restore it. */
+async function bringBack(name: string) {
+  const c = hass.conn
+  if (!c) return
+  fetching.value = name
+  try {
+    await c.sendMessagePromise({ type: 'runewatt/backups/offsite/fetch', name })
+    await load()
+    toasts.push('Brought back', 'success')
+    const b = view.value?.backups.find((x) => x.name === name)
+    if (b) askRestore(b)
+  } catch (e) {
+    toasts.push(`Bringing it back failed: ${why(e)}`, 'error')
+  } finally {
+    fetching.value = null
+  }
+}
+
+/** A backup's time from its name (`runewatt-20261128-030000.rwbackup`, in UTC). */
+function nameTime(name: string): string {
+  const m = /^runewatt-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(name)
+  return m ? dateTime(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`) : name
+}
+
+const offsiteStatus = computed(() => {
+  const o = view.value?.offsite
+  if (!o || o.kind === 'off') return null
+  if (o.problem) return { bad: true, text: `Off-site copies can't start: ${o.problem}.` }
+  if (o.last?.error) return { bad: true, text: `The last copy, at ${dateTime(o.last.at)}, failed: ${o.last.error}. It's tried again within the hour.` }
+  if (o.last?.name) return { bad: false, text: `The newest backup, from ${nameTime(o.last.name)}, is there. The newest ${o.keep} are kept.` }
+  return { bad: false, text: 'The newest backup is copied there within a minute of being made.' }
+})
+
 const dateTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const when = (b: Backup) => (b.created ? dateTime(b.created) : b.name)
 function size(n: number) {
@@ -309,7 +386,40 @@ const status = computed(() => {
       </div>
       <p class="hint folder">
         In <code>{{ view.folder }}</code
-        >.<template v-if="view.key.id"> Backups here open with key {{ view.key.id }}.</template>
+        >.<template v-if="view.key.id"> Backups here open with key {{ view.key.id }}.</template
+        ><template v-if="view.offsite && !offsiteOn"> To keep a copy away from this machine, choose where under Off-site copies below.</template>
+      </p>
+    </section>
+
+    <section v-if="offsiteOn && view.offsite" class="card" aria-label="Off-site copies" data-testid="offsite">
+      <h2>Off-site copies<NewPip id="offsite-backups" /></h2>
+      <p v-if="offsiteStatus" class="status" :class="{ bad: offsiteStatus.bad }" role="status" data-testid="offsite-status">
+        <Icon :name="offsiteStatus.bad ? 'alert' : 'check'" :size="18" />
+        <span>{{ offsiteStatus.text }}</span>
+      </p>
+      <div class="make">
+        <button type="button" class="btn btn-small" :disabled="copying || !!view.offsite.problem" data-testid="offsite-copy" @click="copyNow">
+          <Icon name="upload" :size="16" />{{ copying ? 'Copying…' : 'Copy now' }}
+        </button>
+        <button type="button" class="btn btn-small" :disabled="!!view.offsite.problem" data-testid="offsite-see" @click="seeOffsite">
+          See what's there
+        </button>
+      </div>
+      <ul v-if="offsiteList?.length" class="list" data-testid="offsite-list">
+        <li v-for="n in offsiteList" :key="n">
+          <div class="what">
+            <span class="date">{{ nameTime(n) }}</span>
+            <span class="meta">{{ view.backups.some((b) => b.name === n) ? 'Also here' : 'Only off-site' }}</span>
+          </div>
+          <button type="button" class="btn btn-small" :disabled="fetching === n" :data-testid="`offsite-fetch-${n}`" @click="bringBack(n)">
+            <Icon name="download" :size="16" />Bring back
+          </button>
+        </li>
+      </ul>
+      <p v-else-if="offsiteList" class="hint">Nothing there yet.</p>
+      <p v-if="view.offsite.place" class="hint folder">
+        In <code>{{ view.offsite.place }}</code
+        >. Bring one back to restore it here, such as on a new machine.
       </p>
     </section>
 

@@ -284,3 +284,177 @@ async fn a_backup_uploaded_and_restored_from_the_web_app_goes_in_at_restart() {
     assert!(s.backups.path_of(&name).is_some(), "the backups folder stays");
     s.shutdown().await.unwrap();
 }
+
+/// A pretend storage service on this machine: S3 (path-style, `/<bucket>/<key>`, signed) or
+/// WebDAV (Basic, a folder that must be made first). It refuses everything while `refuse` is set.
+#[derive(Default)]
+struct Storage {
+    objects: parking_lot::Mutex<std::collections::BTreeMap<String, Vec<u8>>>,
+    folder_made: std::sync::atomic::AtomicBool,
+    refuse: std::sync::atomic::AtomicBool,
+}
+
+async fn storage(dav: bool) -> (std::sync::Arc<Storage>, std::net::SocketAddr) {
+    use axum::http::{HeaderMap, Method, StatusCode, Uri};
+    use axum::response::IntoResponse;
+    use sha2::Digest;
+    use std::sync::atomic::Ordering::SeqCst;
+    let st = std::sync::Arc::new(Storage::default());
+    let s2 = st.clone();
+    let app = axum::Router::new().fallback(move |method: Method, uri: Uri, headers: HeaderMap, body: axum::body::Bytes| {
+        let st = s2.clone();
+        async move {
+            let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+            let path = uri.path().to_owned();
+            if st.refuse.load(SeqCst) {
+                return (StatusCode::FORBIDDEN, "<Error><Message>Access Denied</Message></Error>").into_response();
+            }
+            if dav {
+                // "me:pw", in Basic.
+                if auth != "Basic bWU6cHc=" {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                let made = st.folder_made.load(SeqCst);
+                return match method.as_str() {
+                    "PROPFIND" if !made => StatusCode::NOT_FOUND.into_response(),
+                    "PROPFIND" => {
+                        let hrefs: String =
+                            st.objects.lock().keys().map(|k| format!("<d:response><d:href>{k}</d:href></d:response>")).collect();
+                        let xml = format!(
+                            "<d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/dav/</d:href></d:response>{hrefs}</d:multistatus>"
+                        );
+                        (StatusCode::MULTI_STATUS, xml).into_response()
+                    }
+                    "MKCOL" => {
+                        st.folder_made.store(true, SeqCst);
+                        StatusCode::CREATED.into_response()
+                    }
+                    "PUT" if !made => StatusCode::CONFLICT.into_response(),
+                    "PUT" => {
+                        st.objects.lock().insert(path, body.to_vec());
+                        StatusCode::CREATED.into_response()
+                    }
+                    "GET" => st.objects.lock().get(&path).cloned().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response),
+                    "DELETE" => {
+                        st.objects.lock().remove(&path);
+                        StatusCode::NO_CONTENT.into_response()
+                    }
+                    _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+                };
+            }
+            if !auth.starts_with("AWS4-HMAC-SHA256 Credential=key/") || !auth.contains("/auto/s3/aws4_request") {
+                return (StatusCode::FORBIDDEN, "<Error><Message>bad signature</Message></Error>").into_response();
+            }
+            let sha = headers.get("x-amz-content-sha256").and_then(|v| v.to_str().ok()).unwrap_or_default();
+            if sha != hex::encode(sha2::Sha256::digest(&body)) {
+                return (StatusCode::BAD_REQUEST, "<Error><Message>XAmzContentSHA256Mismatch</Message></Error>").into_response();
+            }
+            let key = path.trim_start_matches("/bucket/").to_owned();
+            match method.as_str() {
+                "GET" if path == "/bucket" => {
+                    let query = uri.query().unwrap_or_default().to_owned();
+                    let prefix = query.split('&').find_map(|kv| kv.strip_prefix("prefix=")).unwrap_or_default().replace("%2F", "/");
+                    let keys: String = st
+                        .objects
+                        .lock()
+                        .keys()
+                        .filter(|k| k.starts_with(&prefix))
+                        .map(|k| format!("<Contents><Key>{k}</Key></Contents>"))
+                        .collect();
+                    format!("<ListBucketResult><IsTruncated>false</IsTruncated>{keys}</ListBucketResult>").into_response()
+                }
+                "PUT" => {
+                    st.objects.lock().insert(key, body.to_vec());
+                    StatusCode::OK.into_response()
+                }
+                "GET" => st.objects.lock().get(&key).cloned().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response),
+                "DELETE" => {
+                    st.objects.lock().remove(&key);
+                    StatusCode::NO_CONTENT.into_response()
+                }
+                _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+            }
+        }
+    });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    (st, addr)
+}
+
+/// Backups are copied off the machine, the oldest there go, a failure is shown and tried again,
+/// and a copy comes back to restore from: to S3-compatible storage and to WebDAV.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn backups_are_copied_off_site_and_brought_back() {
+    use runewatt_server::offsite::OffsiteOptions;
+    use std::sync::atomic::Ordering::SeqCst;
+    for dav in [false, true] {
+        let (st, addr) = storage(dav).await;
+        let offsite = if dav {
+            OffsiteOptions {
+                kind: "webdav".into(),
+                url: format!("http://{addr}/dav"),
+                user: "me".into(),
+                secret: "pw".into(),
+                keep: 2,
+                ..Default::default()
+            }
+        } else {
+            OffsiteOptions {
+                kind: "s3".into(),
+                url: format!("http://{addr}/bucket/house"),
+                region: "auto".into(),
+                user: "key".into(),
+                secret: "s3cret".into(),
+                keep: 2,
+            }
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let s = runewatt_server::start(ServerOptions {
+            config_dir: tmp.path().to_path_buf(),
+            bind: "127.0.0.1:0".parse().unwrap(),
+            plugins: PluginOptions { enabled: false, ..Default::default() },
+            backups: BackupOptions { every: "off".into(), offsite, ..Default::default() },
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let b = s.backups.clone();
+        assert!(!b.offsite_due(chrono::Utc::now()), "nothing to copy yet");
+        for _ in 0..3 {
+            b.create(false, false).await.unwrap();
+            assert!(b.offsite_due(chrono::Utc::now()));
+            b.copy_offsite().await.unwrap();
+            assert!(!b.offsite_due(chrono::Utc::now()), "copied");
+        }
+        let local: Vec<String> = b.list().into_iter().map(|e| e.name).collect();
+        let (place, there) = b.offsite_list().await.unwrap();
+        assert_eq!(there, local[..2], "the newest two are kept there ({place})");
+        assert_eq!(st.objects.lock().len(), 2);
+        if !dav {
+            assert!(st.objects.lock().keys().all(|k| k.starts_with("house/")), "in the folder");
+        }
+
+        // A failure is shown, and the copy is tried again (an hour later, or now when asked).
+        b.create(false, false).await.unwrap();
+        st.refuse.store(true, SeqCst);
+        let err = format!("{:#}", b.copy_offsite().await.unwrap_err());
+        assert!(err.contains("403"), "{err}");
+        assert!(!b.offsite_due(chrono::Utc::now()));
+        assert!(b.offsite_due(chrono::Utc::now() + chrono::Duration::minutes(61)));
+        let view = b.view();
+        assert!(view["offsite"]["last"]["error"].as_str().unwrap().contains("Access Denied"), "{view}");
+        st.refuse.store(false, SeqCst);
+        b.copy_offsite().await.unwrap();
+        let newest = b.list()[0].name.clone();
+        assert_eq!(b.view()["offsite"]["last"]["name"].as_str(), Some(newest.as_str()));
+
+        // On a new machine: bring one back, then restore it as any other.
+        b.delete(&newest).unwrap();
+        let (name, _) = b.fetch_offsite(&newest).await.unwrap();
+        assert_eq!(name, newest);
+        assert!(b.list().iter().any(|e| e.name == newest && e.error.is_none()));
+        assert!(b.fetch_offsite("../secrets").await.is_err());
+        s.shutdown().await.unwrap();
+    }
+}

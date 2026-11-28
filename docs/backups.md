@@ -11,8 +11,9 @@ the backup when it next starts. Old backups are deleted only after a new one is 
 backup that fails (a full disk, a folder that's gone) leaves the earlier ones alone. It's tried
 again an hour later, and Settings shows why it failed.
 
-Backups in the config folder are lost with the machine. Point **Folder** at a disk or network
-share mounted on this machine, or download one now and then.
+Backups in the config folder are lost with the machine. Copy each one off it
+([Off-site copies](#off-site-copies)), point **Folder** at a disk or network share mounted on
+this machine, or download one now and then.
 
 From the command line:
 
@@ -58,6 +59,39 @@ Everything in the config directory except:
 Making a backup while the server runs is safe. Settings files are always written whole, and
 SQLite databases are copied with `VACUUM INTO`, which gives a consistent copy of a database
 in use.
+
+## Off-site copies
+
+After each backup, Runewatt can copy it to storage away from this machine:
+
+- **S3-compatible storage:** Backblaze B2, Cloudflare R2, Wasabi, MinIO, Amazon S3 and others.
+  The address is the endpoint, the bucket and a folder if you like:
+  `https://s3.eu-central-003.backblazeb2.com/my-bucket/runewatt`. The region comes from the
+  address (`s3.<region>.<provider>`, `auto` for R2, else `us-east-1`) unless you give one. The
+  user name is the access key id, the password the secret key.
+- **A WebDAV folder:** Nextcloud, ownCloud, or a NAS that serves WebDAV (Synology, QNAP). The
+  address is the folder's: `https://cloud.example.com/remote.php/dav/files/me/Runewatt`. The
+  folder is made if it isn't there. Use an app password where the service has them.
+
+Set them up in **Settings, Backups, Off-site copies**. The newest backup is copied within a
+minute of being made, or of choosing a new place; the newest seven copies there are
+kept (**Keep the newest there**). A copy that fails is tried again an hour later, and the
+Backups page says why it failed. **Copy now** copies straight away, which also checks the
+settings.
+
+Backups are encrypted before they leave, and the backup key never goes with them, so the
+storage holds files nobody can open without the key. Give Runewatt a bucket or folder of its own,
+since copies there beyond the number kept are deleted, and a key that can only reach that
+bucket or folder. The password is kept in the config folder (and so in backups, encrypted) and
+never shown again. Requests don't follow redirects, so credentials only go to the address given.
+Amazon takes at most 5 GiB in one go, so a larger backup (with a lot of history) isn't copied to
+S3.
+
+### Restoring from an off-site copy
+
+On a new machine: install Runewatt, sign in with the first-run token, set up the same off-site
+copies, then on the Backups page press **See what's there** and **Bring back** next to a backup.
+It comes into the backup folder, and Runewatt offers to restore it, which takes the backup key.
 
 ## Restoring
 
@@ -118,6 +152,9 @@ swapped or reordered, or has its header changed won't open.
 | Keep the newest | 7 | Older backups in the folder are deleted after a new one is made |
 | History and automation runs | Off | In scheduled backups too |
 | Folder | (empty) | Empty: `backups/` in the config directory; relative paths are inside it |
+| Copy each backup to | Nowhere else | S3-compatible storage, or a WebDAV folder |
+| Address, Region, Access key or user name, Secret key or password | (empty) | Where off-site copies go, and how to sign in there |
+| Keep the newest there | 7 | Older off-site copies are deleted after a new one is copied |
 
 `runewatt backup create` without `--out` writes to `backups/` in the config directory,
 whatever the folder setting says.
@@ -126,10 +163,13 @@ whatever the folder setting says.
 
 `runewatt/backups/list`, `runewatt/backups/create` (`history`), `runewatt/backups/delete`
 (`name`), `runewatt/backups/restore` (`name`, `key`; Runewatt restarts half a second after it
-answers) and `runewatt/backups/key` over the WebSocket; `GET /api/runewatt/backups/{name}` to
+answers), `runewatt/backups/key`, and for off-site copies `runewatt/backups/offsite/copy`,
+`runewatt/backups/offsite/list` and `runewatt/backups/offsite/fetch` (`name`) over the WebSocket; `GET /api/runewatt/backups/{name}` to
 download one and `POST /api/runewatt/backups` (the file as the body, up to 16 GiB) to upload one.
 All need an admin token. Downloads and uploads aren't offered to agents over MCP.
 
 ## Not yet
 
-- Destinations other than a path (a plugin-provided one, such as a NAS or cloud storage).
+- Off-site storage provided by a plugin, or other kinds (SFTP, Google Drive, Dropbox).
+- S3 backups over 5 GiB (multipart uploads).
+- Off-site copies from the command line.

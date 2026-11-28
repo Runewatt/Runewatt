@@ -24,10 +24,10 @@ plugin harness, not real hardware.
 | Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
 | Mobile apps, push, location | 🟡 | Home Assistant's phone apps register, report sensors and location, and get notifications; people follow their phones (docs/mobile-app.md, docs/people.md). |
 | Voice (Assist) | ❌ | Not built. Siri through the HomeKit bridge is untested on a real iPhone. |
-| Notifications | ❌ | No `notify` platform, persistent notifications or push. |
-| Backups | ❌ | Not built. You copy the config directory by hand. |
+| Notifications | 🟡 | `notify` to the installed web app and Home Assistant's phone apps (docs/notifications.md). No persistent notifications. |
+| Backups | ✅ | Daily, encrypted, copied off-site to S3-compatible storage or WebDAV, restored from the web app (docs/backups.md). |
 | Remote access | ❌ | No cloud relay and no TLS in the server; use a reverse proxy. |
-| Install and updates | ❌ | Build from source only. No image, OS, add-ons or updater. |
+| Install and updates | 🟡 | A container image (amd64, arm64) and release tarballs with a systemd unit (docs/docker.md, docs/systemd.md). No OS, add-ons or updater. |
 | Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. The importer (Settings → Home Assistant in the web app) brings areas, devices, entities and helpers over from `.storage`, and automations (turned off), scripts and scenes from their YAML files, or all of it from a running HA; not history. |
 
 ## Area by area
@@ -151,10 +151,10 @@ What was built: see docs/cameras.md.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Install | HA OS, container, supervised, core | ❌ Build from source (cargo and npm). No image, binary or service unit yet. |
+| Install | HA OS, container, supervised, core | 🟡 Container image for amd64 and arm64 (docs/docker.md), and release tarballs with a systemd unit (docs/systemd.md). No OS image. |
 | Add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor | ❌ Run them yourself. |
 | Updates | ✅ One click | ❌ |
-| Backups | ✅ Scheduled, encrypted, off-site | 🟡 Daily, encrypted, restored from the web app (docs/backups.md). Not off-site yet. |
+| Backups | ✅ Scheduled, encrypted, off-site | ✅ Daily, encrypted, copied to S3-compatible storage or WebDAV, restored from the web app or an off-site copy (docs/backups.md). |
 | Settings in the UI | ✅ Mostly | ✅ Nearly every option, searchable, saved in `.storage`. Not yet checked in a browser against a live server. |
 | Resource use | Python; a Pi 4 or better recommended | ➕ Expected to be lighter (Rust, one process). Not measured against HA. |
 
@@ -171,11 +171,11 @@ What was built: see docs/cameras.md.
 
 In order of how often a household would notice them:
 
-1. **Install and off-site backups:** a container image and binary, then backups off the machine.
-2. **Real-device testing** of the existing plugins, cameras included.
-3. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
-4. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
-5. **Energy and long-term statistics.**
+1. **Real-device testing** of the existing plugins, cameras included.
+2. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
+3. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
+4. **Energy and long-term statistics.**
+5. **Updates from the web app.**
 
 ## Docs that disagree (found while writing this)
 

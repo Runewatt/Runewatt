@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'offsite-backups', date: '2026-11-28', where: '/settings/backups', crumb: ['Settings', 'Backups'],
+    title: 'Off-site backups',
+    body: 'Copy each backup to Backblaze B2, Cloudflare R2, another S3-compatible service or a WebDAV folder such as Nextcloud, so the house survives losing this machine.',
+  },
+  {
     id: 'groups', date: '2026-11-28', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
     title: 'Groups',
     body: 'Put several lights, switches, fans or sensors together as one: turn all the downstairs lights off at once, or see the warmest room or whether any window is open.',

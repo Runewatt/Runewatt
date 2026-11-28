@@ -40,6 +40,7 @@ export class BackupsMock {
           next: next.toISOString(),
           due: false,
           last: null,
+          offsite: { kind: 'off', place: null, problem: null, keep: 7, last: null },
         }
       }
       case 'runewatt/backups/create': {

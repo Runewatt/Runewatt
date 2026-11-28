@@ -86,3 +86,51 @@ describe('restoring a backup from the web app', () => {
     await until(() => reload.mock.calls.length > 0, 4000)
   })
 })
+
+describe('off-site copies', () => {
+  it('shows how the last copy went, copies now, and brings one back to restore', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp(BackupsPanel).use(createPinia())
+    const hass = useHass()
+    await hass.connectDemo()
+    const conn = hass.conn!
+    const real = conn.sendMessagePromise.bind(conn)
+    const there = ['runewatt-20261101-030000.rwbackup']
+    let failed = true
+    vi.spyOn(conn, 'sendMessagePromise').mockImplementation((async (msg: Record<string, unknown> & { type: string }) => {
+      if (msg.type === 'runewatt/backups/list') {
+        const v = (await real(msg)) as Record<string, unknown>
+        const last = failed ? { at: '2026-11-28T03:01:00Z', error: 'the storage answered 403 Forbidden' } : { at: '2026-11-28T03:01:00Z', name: there[0] }
+        return { ...v, offsite: { kind: 's3', place: 'https://s3.example.com/bucket/', problem: null, keep: 7, last } }
+      }
+      if (msg.type === 'runewatt/backups/offsite/copy') {
+        failed = false
+        return { name: there[0] }
+      }
+      if (msg.type === 'runewatt/backups/offsite/list') return { place: 'https://s3.example.com/bucket/', backups: there }
+      if (msg.type === 'runewatt/backups/offsite/fetch') throw new Error('the demo house keeps its backups in your browser')
+      return real(msg)
+    }) as typeof conn.sendMessagePromise)
+    app.mount(el)
+    await until(() => !!q('[data-testid="offsite-status"]'))
+    expect(q('[data-testid="offsite-status"]')!.textContent).toContain('403')
+    expect(q('[data-testid="offsite"]')!.textContent).toContain('https://s3.example.com/bucket/')
+
+    q<HTMLButtonElement>('[data-testid="offsite-copy"]')!.click()
+    await until(() => q('[data-testid="offsite-status"]')!.textContent!.includes('is there'))
+
+    q<HTMLButtonElement>('[data-testid="offsite-see"]')!.click()
+    await until(() => !!q('[data-testid="offsite-list"]'))
+    expect(q('[data-testid="offsite-list"]')!.textContent).toContain('Only off-site')
+    q<HTMLButtonElement>(`[data-testid="offsite-fetch-${there[0]}"]`)!.click()
+    const { useToasts } = await import('@/stores/toasts')
+    await until(() => useToasts().items.some((t) => t.message.includes('Bringing it back failed')))
+  })
+
+  it('points to the settings when copies are off', async () => {
+    const { el } = await mount(async () => ({}))
+    expect(el.querySelector('[data-testid="offsite"]')).toBeNull()
+    expect(el.querySelector('.folder')!.textContent).toContain('Off-site copies below')
+  })
+})

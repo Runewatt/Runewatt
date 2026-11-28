@@ -704,6 +704,30 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(o.backups.folder), |o, v| o.backups.folder = text(v))
             .at("backups", "Where").applies(Now)
             .help("Where backups go: a disk or network share mounted on this machine is safest. Empty: backups in the config folder. A relative path is inside the config folder."),
+        Spec::server("backup_offsite", "Copy each backup to", Kind::Choice(&[("off", "Nowhere else"), ("s3", "S3-compatible storage"), ("webdav", "A WebDAV folder")]),
+            |o| json!(o.backups.offsite.kind), |o, v| o.backups.offsite.kind = text(v))
+            .at("backups", "Off-site copies").applies(Now)
+            .help("A copy away from this machine survives a fire, a theft or a dead disk. S3-compatible storage: Backblaze B2, Cloudflare R2, Wasabi, MinIO or Amazon S3. WebDAV: Nextcloud, ownCloud, or a NAS (Synology, QNAP). Backups are encrypted before they leave, and the backup key never goes with them."),
+        Spec::server("backup_offsite_url", "Address", Kind::Text { min_len: 0, max_len: 1024, format: Some("url") },
+            |o| json!(o.backups.offsite.url), |o, v| o.backups.offsite.url = text(v))
+            .at("backups", "Off-site copies").applies(Now)
+            .help("S3: the endpoint, the bucket and a folder if you like, such as https://s3.eu-central-003.backblazeb2.com/my-bucket/runewatt. WebDAV: the folder's address, such as https://cloud.example.com/remote.php/dav/files/me/Runewatt. Give Runewatt a folder of its own: copies there beyond the number kept are deleted."),
+        Spec::server("backup_offsite_region", "Region", Kind::Text { min_len: 0, max_len: 64, format: None },
+            |o| json!(o.backups.offsite.region), |o, v| o.backups.offsite.region = text(v))
+            .at("backups", "Off-site copies").applies(Now)
+            .help("S3 only. Empty: worked out from the address (s3.<region>.<provider>, auto for Cloudflare R2, else us-east-1)."),
+        Spec::server("backup_offsite_user", "Access key or user name", Kind::Text { min_len: 0, max_len: 256, format: None },
+            |o| json!(o.backups.offsite.user), |o, v| o.backups.offsite.user = text(v))
+            .at("backups", "Off-site copies").applies(Now)
+            .help("S3: the access key id (Backblaze calls it the key id). WebDAV: the user name."),
+        Spec::server("backup_offsite_secret", "Secret key or password", Kind::Secret { max_len: 1024 },
+            |o| json!(o.backups.offsite.secret), |o, v| o.backups.offsite.secret = text(v))
+            .at("backups", "Off-site copies").applies(Now)
+            .help("S3: the secret access key (Backblaze: the application key). WebDAV: the password, or an app password. A key that can only write to and read this bucket or folder is safest. Kept in the config folder and never shown again."),
+        Spec::server("backup_offsite_keep", "Keep the newest there", int_k(1, 1000),
+            |o| json!(o.backups.offsite.keep), |o, v| o.backups.offsite.keep = uint(v) as u32)
+            .at("backups", "Off-site copies").unit("backups").applies(Now)
+            .help("Older copies there are deleted after a new one is copied."),
     ]
 }
 

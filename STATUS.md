@@ -205,7 +205,8 @@ not one process per plugin.
    `schedule` helpers: on at the week's times, with HA's storage, commands and `get_schedule`,
    made on the Helpers page and imported from HA (v0.3.64). Template sensors, a value or on
    and off, following what they read (v0.3.65). Groups of lights, switches, fans and sensors,
-   on the Helpers page (v0.3.67). Next: install and off-site backups.
+   on the Helpers page (v0.3.67). Off-site copies of backups, to S3-compatible storage or
+   WebDAV, brought back to restore (v0.3.68). Next: integration breadth and energy.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

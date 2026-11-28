@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.68 (2026-11-28)
+
+**Off-site backups** ([docs/backups.md](docs/backups.md#off-site-copies))
+
+- Each backup can be copied off the machine: to S3-compatible storage (Backblaze B2, Cloudflare
+  R2, Wasabi, MinIO, Amazon S3) or a WebDAV folder (Nextcloud, ownCloud, a NAS). Set it up in
+  **Settings › Backups › Off-site copies**. The newest copies there are kept, a failed copy is
+  tried again an hour later, and the Backups page shows how the last one went.
+- **See what's there** and **Bring back** fetch an off-site copy to restore, such as on a new
+  machine.
+- Backups stay encrypted, and the backup key never leaves.
+
 ## v0.3.67 (2026-11-28)
 
 **Groups** ([docs/helpers.md](docs/helpers.md))

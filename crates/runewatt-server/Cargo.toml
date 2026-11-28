@@ -14,7 +14,7 @@ runewatt-pkg = { path = "../runewatt-pkg" }
 runewatt-plugin-host = { path = "../runewatt-plugin-host" }
 parking_lot = "0.13.0"
 regex = "1"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 semver = "1"
 axum = "0.8.9"

@@ -16,6 +16,7 @@ pub mod helpers;
 pub mod home_mode;
 pub mod mobile_app;
 pub mod notify;
+pub mod offsite;
 pub mod person;
 pub mod plugins;
 pub mod recorder;
