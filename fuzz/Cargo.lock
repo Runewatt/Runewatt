@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-api"
-version = "0.3.19"
+version = "0.3.20"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-core"
-version = "0.3.19"
+version = "0.3.20"
 dependencies = [
  "chrono",
  "futures",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-pkg"
-version = "0.3.19"
+version = "0.3.20"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

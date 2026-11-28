@@ -44,7 +44,7 @@
 - The file-limit test connects its 400 clients side by side, which takes it from about 70
   seconds to a few.
 
-## v0.3.17 (2026-11-28)
+## v0.3.17 (2026-11-28, not published: its release stopped on a formatting check; these changes are in v0.3.18)
 
 **Replays play in what the automation would have switched** ([docs/automations.md](docs/automations.md#replay))
 
