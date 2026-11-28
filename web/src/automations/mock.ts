@@ -13,6 +13,7 @@ import type {
   Missing,
   Problem,
   ReplayResult,
+  RunSearch,
   SaveResult,
   Step,
   Trace,
@@ -277,9 +278,53 @@ export class AutomationsMock {
         return this.dryRun(this.doc(msg.automation), (msg.trigger as Record<string, unknown>) ?? {})
       case 'replay':
         return this.replay(this.doc(msg.automation), String(msg.start ?? ''), String(msg.end ?? ''))
+      case 'search_runs':
+        return this.searchRuns(msg)
       default:
         throw new AutomationsError('unknown_command', `Unknown command: ${String(msg.type)}`)
     }
+  }
+
+  /** Runs across automations by time, outcome and entity, like the server's (simpler matching). */
+  private searchRuns(msg: Record<string, unknown>): RunSearch {
+    const end = msg.end ? new Date(String(msg.end)) : new Date()
+    const start = msg.start ? new Date(String(msg.start)) : new Date(end.getTime() - DAY)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new AutomationsError('invalid_format', 'start and end must be RFC 3339 date-times')
+    if (start >= end) throw new AutomationsError('invalid_format', 'start must be before end')
+    if (end.getTime() - start.getTime() > 31 * DAY) throw new AutomationsError('invalid_format', 'a search covers at most 31 days')
+    const limit = Math.min(Math.max(Number(msg.limit) || 100, 1), 500)
+    const entity = msg.entity_id ? String(msg.entity_id) : null
+    const quoted = entity ? JSON.stringify(entity) : null
+    const runs: RunSearch['runs'] = []
+    const involved: { s: Stored; uses: boolean; ran: number }[] = []
+    for (const s of this.items) {
+      if (!s.live) continue
+      const uses = quoted !== null && JSON.stringify(s.live).includes(quoted)
+      let ran = 0
+      for (const t of s.traces) {
+        const at = new Date(t.started)
+        if (at < start || at >= end || (msg.outcome && t.outcome !== msg.outcome)) continue
+        if (quoted !== null && !uses && !JSON.stringify(t).includes(quoted)) continue
+        ran++
+        runs.push({ ...t, finished: t.finished ?? null, message: t.message ?? null, steps: t.steps.length, automation_id: s.id, alias: s.live.alias ?? '' })
+      }
+      if (uses || ran) involved.push({ s, uses, ran })
+    }
+    runs.sort((a, b) => b.started.localeCompare(a.started))
+    const out: RunSearch = { start: start.toISOString(), end: end.toISOString(), runs: runs.slice(0, limit), truncated: runs.length > limit }
+    if (entity) {
+      out.entity_id = entity
+      out.automations = involved.map(({ s, uses, ran }) => {
+        const triggers = (s.live?.triggers ?? []) as Record<string, unknown>[]
+        const watched = triggers.filter((t) => t.trigger === 'state' || t.trigger === 'numeric_state').flatMap((t) => ids(t.entity_id))
+        const trigger_changes: Record<string, number> = {}
+        for (const w of watched) {
+          trigger_changes[w] = this.host.history(w).filter((h) => h.lu * 1000 >= start.getTime() && h.lu * 1000 < end.getTime()).length
+        }
+        return { id: s.id, alias: s.live?.alias ?? '', enabled: s.enabled, uses, runs: ran, triggers, trigger_changes }
+      })
+    }
+    return out
   }
 
   // ------------------------------------------------------------------ views

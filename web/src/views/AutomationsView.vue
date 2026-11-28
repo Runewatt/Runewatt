@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import ModeSwitcher from '@/components/automations/ModeSwitcher.vue'
 import ReviewSheet from '@/components/automations/ReviewSheet.vue'
+import WhyPanel from '@/components/automations/WhyPanel.vue'
 import { ago, missingItems, missingText } from '@/automations/model'
 import type { AutomationSummary } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
@@ -108,6 +109,7 @@ async function done() {
           No automations yet. <RouterLink to="/automations/new" class="link">Make your first one</RouterLink>, or ask an AI agent connected over MCP to propose one: it shows up here for you to review.
         </li>
       </ul>
+      <WhyPanel v-if="store.list.length" />
     </template>
 
     <ReviewSheet :id="reviewing" @close="reviewing = null" @done="done" />

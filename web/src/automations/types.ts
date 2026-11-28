@@ -165,6 +165,27 @@ export interface TraceSummary {
   steps: number
 }
 
+/** `runewatt/automations/search_runs`: runs across automations, and with an entity, the automations that use it. */
+export interface RunSearch {
+  start: string
+  end: string
+  runs: (TraceSummary & { automation_id: string; alias: string })[]
+  truncated: boolean
+  entity_id?: string
+  automations?: {
+    id: string
+    alias: string
+    enabled: boolean
+    /** It names the entity (in a trigger, condition or target). */
+    uses: boolean
+    /** How many of `runs` are its. */
+    runs: number
+    triggers: Record<string, unknown>[]
+    /** How often each entity its triggers watch changed in the window (when history is kept). */
+    trigger_changes?: Record<string, number>
+  }[]
+}
+
 export interface Version {
   config: AutomationDoc
   edited: Editor

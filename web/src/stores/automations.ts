@@ -8,6 +8,7 @@ import type {
   DryRunResult,
   HomeMode,
   ReplayResult,
+  RunSearch,
   SaveResult,
   Trace,
   TraceSummary,
@@ -116,6 +117,9 @@ export const useAutomations = defineStore('automations', () => {
     send<TraceSummary[]>({ type: 'runewatt/automations/traces', automation_id: id, limit, ...(before ? { before } : {}) }).catch(() => [] as TraceSummary[])
   const trace = (id: string, runId: string) => send<Trace>({ type: 'runewatt/automations/trace', automation_id: id, run_id: runId })
   const versions = (id: string) => send<Version[]>({ type: 'runewatt/automations/versions', automation_id: id }).catch(() => [] as Version[])
+  /** Runs across automations by time, outcome and entity (see `RunSearch`). */
+  const searchRuns = (q: { entity_id?: string; start?: string; end?: string; outcome?: string; limit?: number }) =>
+    send<RunSearch>({ type: 'runewatt/automations/search_runs', ...q })
 
   // ---- the home mode
   const mode = computed(() => hass.entities[HOME_MODE_ENTITY]?.state as HomeMode | undefined)
@@ -135,5 +139,5 @@ export const useAutomations = defineStore('automations', () => {
     },
   )
 
-  return { list, supported, loading, proposals, refresh, get, save, validate, dryRun, replay, remove, discardPending, setEnabled, trigger, traces, trace, versions, mode, setMode }
+  return { list, supported, loading, proposals, refresh, get, save, validate, dryRun, replay, remove, discardPending, setEnabled, trigger, traces, trace, versions, searchRuns, mode, setMode }
 })

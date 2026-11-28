@@ -4,6 +4,7 @@ import { applyEntitiesMessage } from './entities'
 import { mockSocketFactory } from './mock'
 import type { HassConfig, HassEntities } from './types'
 import type { SettingsView } from '@/settings/model'
+import type { AutomationSummary, RunSearch } from '@/automations/types'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -41,6 +42,26 @@ describe('demo server speaks the real protocol', () => {
     next = await c.sendMessagePromise<SettingsView>({ type: 'runewatt/settings/update', changes: { max_entities: null, demo: null } })
     expect(get(next, 'max_entities')).toMatchObject({ value: 500, saved: false })
     expect(next.restart_pending).toEqual([])
+    c.close()
+  })
+
+  it('searches runs for one entity and says what watches it', async () => {
+    const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await c.connect()
+    const list = await c.sendMessagePromise<AutomationSummary[]>({ type: 'runewatt/automations/list' })
+    const porch = list.find((a) => a.alias === 'Porch light at sunset')!
+    const search = (q: Record<string, unknown>) => c.sendMessagePromise<RunSearch>({ type: 'runewatt/automations/search_runs', ...q })
+    const before = await search({ entity_id: 'light.porch' })
+    expect(before.automations?.map((a) => a.id)).toContain(porch.id)
+    const { run_id } = await c.sendMessagePromise<{ run_id: string }>({ type: 'runewatt/automations/trigger', automation_id: porch.id })
+    const after = await search({ entity_id: 'light.porch' })
+    expect(after.runs.find((r) => r.run_id === run_id)).toMatchObject({ automation_id: porch.id, alias: porch.alias })
+    expect(after.automations?.find((a) => a.id === porch.id)?.runs).toBe((before.automations?.find((a) => a.id === porch.id)?.runs ?? 0) + 1)
+    const motion = (await search({ entity_id: 'binary_sensor.hallway_motion' })).automations?.find((a) => a.alias === 'Hallway light on motion')
+    expect(motion?.trigger_changes).toHaveProperty(['binary_sensor.hallway_motion'])
+    expect((await search({ entity_id: 'light.nowhere' })).automations).toEqual([])
+    const err = (await search({ start: '2026-01-01T00:00:00Z', end: '2026-03-01T00:00:00Z' }).catch((e: unknown) => e)) as { code: string }
+    expect(err.code).toBe('invalid_format')
     c.close()
   })
 })

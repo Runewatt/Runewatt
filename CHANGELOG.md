@@ -10,6 +10,10 @@
   that never ran in the window, with how often the entities their triggers watch changed. It
   also finds runs that reached the entity indirectly, such as a call to its area. AI agents
   are pointed at it for "why did or didn't this happen?".
+- The Automations page has a "Why didn't it happen?" panel. Pick an entity and a span to see
+  each automation that uses it and its runs, with a trace for each run. For each automation
+  that didn't run, it says why: it was off, nothing it watches changed, or what changed didn't
+  match its trigger.
 
 ## v0.3.14 (2026-11-28)
 
