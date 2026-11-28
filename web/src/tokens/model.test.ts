@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PRESETS, TOKEN_PREFIX, describeScope, generateTokenSecret, isValidArg, makeScope, parseScope, scopeRisk, tokenRisk, DEFAULT_SCOPES } from './model'
+import { PRESETS, TOKEN_PREFIX, descendants, madeBy, type TokenRecord, describeScope, generateTokenSecret, isValidArg, makeScope, parseScope, scopeRisk, tokenRisk, DEFAULT_SCOPES } from './model'
 
 describe('scope risk', () => {
   it.each([
@@ -95,5 +95,27 @@ describe('requirements published by the API', () => {
   it('uses the lower bar for "either" requirements', () => {
     expect(scopeRisk('states:read:<glob> | registry:read')).toBe('low')
     expect(describeScope('states:read:<glob> | registry:read')).toContain(' or ')
+  })
+})
+
+describe('token lineage', () => {
+  const tok = (id: string, parent_id: string | null = null): TokenRecord => ({ id, name: id, hint: 'x', scopes: ['config:read'], created_at: '', created_by: 'owner', expires_at: null, last_used_at: null, kind: 'user', parent_id })
+  const list = [tok('a'), tok('b', 'a'), tok('c', 'b'), tok('d', 'a'), tok('e'), tok('f', 'zzz')]
+
+  it('finds every token a token made, all the way down', () => {
+    expect(descendants(list, 'a').map((t) => t.id).sort()).toEqual(['b', 'c', 'd'])
+    expect(descendants(list, 'b').map((t) => t.id)).toEqual(['c'])
+    expect(descendants(list, 'e')).toEqual([])
+  })
+
+  it('stops on a loop instead of spinning', () => {
+    const loop = [tok('x', 'y'), tok('y', 'x')]
+    expect(descendants(loop, 'x').map((t) => t.id)).toEqual(['y'])
+  })
+
+  it('says who made a token', () => {
+    expect(madeBy(list, list[0]!)).toEqual({ kind: 'you' })
+    expect(madeBy(list, list[1]!)).toEqual({ kind: 'token', token: list[0] })
+    expect(madeBy(list, list[5]!)).toEqual({ kind: 'gone' })
   })
 })

@@ -10,6 +10,8 @@ export function initialTokens(): TokenRecord[] {
     { id: 'tok_01JDKXA7M1F4Q9W2E6R8T0Y3U5', name: 'Bedside remote', hint: 'Q8xL', scopes: ['states:read:light.*', 'states:read:switch.*', 'services:call:light', 'services:call:switch', 'config:read'], created_at: iso(12 * DAY), created_by: 'owner', expires_at: null, last_used_at: iso(9 * 3_600_000), kind: 'user' },
     { id: 'tok_01JDKXB2C5V8B1N4M7Q0W3E6R9', name: 'Assistant on my laptop', hint: 'z1Ra', scopes: ['mcp', 'states:read:*', 'config:read', 'services:call:light'], created_at: iso(2 * DAY), created_by: 'owner', expires_at: new Date(Date.now() + 28 * DAY).toISOString(), last_used_at: iso(26 * 60_000), kind: 'mcp' },
     { id: 'tok_01JDKXC9T2Y5U8I1O4P7A0S3D6', name: 'Backup script', hint: 'Mn7e', scopes: ['admin'], created_at: iso(97 * DAY), created_by: 'owner', expires_at: null, last_used_at: iso(20 * DAY), kind: 'user' },
+    // The assistant made itself a narrower token for one job.
+    { id: 'tok_01JDKXD4G7H0J3K6L9Z2X5C8V1', name: 'Porch light helper', hint: 'Wd2s', scopes: ['states:read:light.porch', 'services:call:light'], created_at: iso(DAY), created_by: 'owner', expires_at: new Date(Date.now() + 6 * DAY).toISOString(), last_used_at: iso(3 * 3_600_000), kind: 'user', parent_id: 'tok_01JDKXB2C5V8B1N4M7Q0W3E6R9' },
   ]
 }
 

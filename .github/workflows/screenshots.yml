@@ -1,0 +1,48 @@
+# UI screenshots of the demo house, taken on a cloud runner so nobody needs a browser stack
+# locally. Pick a script from web/scripts; the PNGs come back as the `screenshots` artifact.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: Script in web/scripts to run
+        default: screenshots_review3.py
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: Screenshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Playwright
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Take them
+        env:
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          case "$SCRIPT" in *[!A-Za-z0-9_.-]*|"") echo "bad script name"; exit 1;; esac
+          npx vite preview --port 4173 --strictPort &
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          python3 "scripts/$SCRIPT" http://127.0.0.1:4173
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: web/screenshots/

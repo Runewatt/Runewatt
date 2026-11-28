@@ -24,6 +24,32 @@ export interface TokenRecord {
   kind: TokenKind
   /** Share links: whether the link has a PIN for locks, alarms and doors. */
   pin?: boolean
+  /** The token that minted this one (an agent or script making its own tokens); null when you
+   *  made it. A child can do no more than its parent, and goes when its parent is revoked. */
+  parent_id?: string | null
+}
+
+/** Tokens minted by `id`, and by those, all the way down (what revoking `id` also revokes). */
+export function descendants(list: TokenRecord[], id: string): TokenRecord[] {
+  const out: TokenRecord[] = []
+  const seen = new Set([id])
+  for (let i = -1; i < out.length; i++) {
+    const parent = i < 0 ? id : out[i]!.id
+    for (const t of list) {
+      if (t.parent_id === parent && !seen.has(t.id)) {
+        seen.add(t.id)
+        out.push(t)
+      }
+    }
+  }
+  return out
+}
+
+/** Who made a token: you, a token still in the list, or one that's gone. */
+export function madeBy(list: TokenRecord[], t: TokenRecord): { kind: 'you' } | { kind: 'token'; token: TokenRecord } | { kind: 'gone' } {
+  if (!t.parent_id) return { kind: 'you' }
+  const token = list.find((x) => x.id === t.parent_id)
+  return token ? { kind: 'token', token } : { kind: 'gone' }
 }
 
 export interface CreateTokenRequest {

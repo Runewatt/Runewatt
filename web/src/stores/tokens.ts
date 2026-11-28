@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import type { ActivityEntry } from '@/tokens/activity'
-import { DEFAULT_SCOPES, type CreateTokenRequest, type CreateTokenResult, type ScopeInfo, type TokenRecord } from '@/tokens/model'
+import { DEFAULT_SCOPES, descendants, type CreateTokenRequest, type CreateTokenResult, type ScopeInfo, type TokenRecord } from '@/tokens/model'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 
@@ -52,7 +52,9 @@ export const useTokens = defineStore('tokens', () => {
     const name = list.value.find((t) => t.id === id)?.name ?? 'token'
     try {
       await c.sendMessagePromise({ type: 'runewatt/tokens/revoke', token_id: id })
-      list.value = list.value.filter((t) => t.id !== id)
+      // The server revokes the tokens it minted too.
+      const gone = new Set([id, ...descendants(list.value, id).map((t) => t.id)])
+      list.value = list.value.filter((t) => !gone.has(t.id))
       toasts.push(`Revoked ${name}`, 'success')
       return true
     } catch (e) {

@@ -10,7 +10,7 @@ import type { InstalledPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
 import { AutomationsMock } from '@/automations/mock'
-import type { CreateTokenRequest, TokenRecord } from '@/tokens/model'
+import { descendants, type CreateTokenRequest, type TokenRecord } from '@/tokens/model'
 import { SettingsError, SettingsMock } from '@/settings/mock'
 
 type Sub =
@@ -630,7 +630,8 @@ class MockServer {
           // Not `id`: that field is the WebSocket message id on every command.
           const tokenId = String(msg.token_id ?? '')
           if (!this.tokens.some((t) => t.id === tokenId)) return fail('not_found', 'No token with that id.')
-          this.tokens = this.tokens.filter((t) => t.id !== tokenId)
+          const gone = new Set([tokenId, ...descendants(this.tokens, tokenId).map((t) => t.id)])
+          this.tokens = this.tokens.filter((t) => !gone.has(t.id))
           return ok({})
         }
         case 'runewatt/settings/get': return ok(this.settings.view())

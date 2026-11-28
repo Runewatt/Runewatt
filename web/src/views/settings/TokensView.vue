@@ -7,7 +7,7 @@ import TokenActivity from '@/components/settings/TokenActivity.vue'
 import TokenBuilder from '@/components/settings/TokenBuilder.vue'
 import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
-import { TOKEN_PREFIX, tokenRisk, type Preset, type TokenRecord } from '@/tokens/model'
+import { TOKEN_PREFIX, descendants, madeBy, tokenRisk, type Preset, type TokenRecord } from '@/tokens/model'
 import { relative } from '@/utils/time'
 
 const tokens = useTokens()
@@ -56,6 +56,26 @@ const KIND: Record<TokenRecord['kind'], { label: string; icon: 'robot' | 'key' |
   card: { label: 'Dashboard card', icon: 'sparkle' },
 }
 
+/** Who made each token (undefined: you; null: a token that's gone) and what it made. */
+const lineages = computed(() => {
+  const out = new Map<string, { parent: TokenRecord | null | undefined; children: TokenRecord[] }>()
+  for (const t of tokens.list) {
+    const m = madeBy(tokens.list, t)
+    out.set(t.id, { parent: m.kind === 'you' ? undefined : m.kind === 'token' ? m.token : null, children: descendants(tokens.list, t.id) })
+  }
+  return out
+})
+const lineage = (t: TokenRecord) => lineages.value.get(t.id) ?? { parent: undefined, children: [] }
+
+/** What revoking `t` also revokes, as a sentence (empty when nothing). */
+function alsoRevokes(t: TokenRecord): string {
+  const kids = lineage(t).children
+  if (!kids.length) return ''
+  const names = kids.slice(0, 3).map((k) => k.name)
+  const more = kids.length > 3 ? ` and ${kids.length - 3} more` : ''
+  return kids.length === 1 ? `So does ${names[0]}, which it made.` : `So do the ${kids.length} tokens it made: ${names.join(', ')}${more}.`
+}
+
 async function revoke(id: string) {
   if (await tokens.revoke(id)) confirming.value = null
 }
@@ -99,6 +119,17 @@ async function revoke(id: string) {
               <span>{{ KIND[t.kind].label }}</span>
               <code class="hint-code" :aria-label="`Ends in ${t.hint}`">{{ TOKEN_PREFIX }}…{{ t.hint }}</code>
             </p>
+            <p v-if="lineage(t).parent !== undefined" class="lineage" data-testid="token-parent">
+              <Icon name="link" :size="14" />
+              <span v-if="lineage(t).parent">
+                Made by <strong>{{ lineage(t).parent!.name }}</strong>. It can do no more than that token, and goes when that one is revoked.
+              </span>
+              <span v-else>Made by a token that's gone.</span>
+            </p>
+            <p v-if="lineage(t).children.length" class="lineage" data-testid="token-children">
+              <Icon name="key" :size="14" />
+              <span>Made {{ lineage(t).children.length === 1 ? '1 token' : `${lineage(t).children.length} tokens` }}: {{ lineage(t).children.map((k) => k.name).join(', ') }}</span>
+            </p>
           </div>
           <div class="chips">
             <ScopeChip v-for="s in t.scopes" :key="s" :scope="s" :catalog="tokens.scopes" />
@@ -120,7 +151,7 @@ async function revoke(id: string) {
         </dl>
         <div class="actions">
           <template v-if="confirming === t.id">
-            <span class="confirm-text">Anything using it stops working right away.</span>
+            <span class="confirm-text">Anything using it stops working right away. {{ alsoRevokes(t) }}</span>
             <button class="btn btn-small btn-ghost" type="button" @click="confirming = null">Keep</button>
             <button class="btn btn-small btn-danger" type="button" data-autofocus @click="revoke(t.id)">Revoke {{ t.name }}</button>
           </template>
@@ -252,6 +283,18 @@ code {
   font-size: var(--t-s);
   color: var(--ink-muted);
   margin-top: 2px;
+}
+.lineage {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+.lineage strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 .hint-code {
   color: var(--ink-muted);
