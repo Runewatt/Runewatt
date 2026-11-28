@@ -106,7 +106,7 @@ jobs:
           {
             echo "### systemd-analyze security (${{ matrix.runner }})"
             echo '```'
-            systemd-analyze security runewatt --no-pager | tail -n 25 || true
+            systemd-analyze security runewatt --no-pager | tail -n 25 | tee /dev/stderr || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Log
