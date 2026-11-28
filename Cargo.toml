@@ -14,7 +14,7 @@ members = [
 exclude = ["sdk", "plugins", "web"]
 
 [workspace.package]
-version = "0.3.17"
+version = "0.3.18"
 edition = "2024"
 license = "MIT-0"
 rust-version = "1.97"  # wasmtime 51 needs 1.97
