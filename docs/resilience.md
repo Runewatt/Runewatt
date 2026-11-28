@@ -104,8 +104,33 @@ It checks that:
 by default; for a short run by hand:
 `RUNEWATT_SOAK_SECS=30 cargo test -p runewatt-server --test soak -- --ignored --nocapture`.
 
+## Killing the process
+
+`crates/runewatt-server/tests/crash.rs` runs the real binary under load and kills it (SIGKILL,
+or `TerminateProcess` on Windows) at a different moment each time, then starts it again on
+the same config folder. The load writes everything the server keeps: states (history), new and
+revoked tokens (the auth store), automation saves (the automations file) and automation runs
+(traces).
+
+After every kill it checks that:
+- nothing is treated as damaged: no `.corrupt-` copy anywhere, and both databases pass
+  `quick_check`;
+- history on disk only grows;
+- every token the server confirmed creating still works, and the newest confirmed revokes
+  still hold;
+- every automation comes back as the version the server confirmed saving, or a later one it
+  was sent.
+
+A killed process keeps everything that reached the OS, so nothing confirmed may go missing.
+It runs 5 kills with the other tests, and 200 in the weekly soak workflow. Its first run found
+a race in the auth store: a check for changes made by another process (`runewatt-server token
+...`) could put back a copy of the file read while another request was saving, so a token that
+had just been confirmed stopped working. Fixed in v0.3.11, with a stress test
+(`auth::tests::a_reload_never_loses_a_token_minted_meanwhile`).
+
 ## Not covered yet
 
-- Killing the process mid-write, under load (the storage tests cover interrupted saves one
-  write at a time).
+- Power loss. Saves sync the file and, on unix, the directory, and SQLite runs in WAL mode with
+  `synchronous = NORMAL`, which can lose the last transactions on power loss but never damages
+  the file. Nothing here cuts the power.
 - Process isolation for plugins (see STATUS.md).

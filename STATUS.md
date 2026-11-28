@@ -123,6 +123,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | Background loops (automations, recorder, zone, save thread) survive a panic in one event | Implemented (`runewatt_core::guard`); unit tests |
 | Writer threads survive a panic in a batch; HTTP handlers answer 500 on a panic | Implemented (v0.3.7); unit tests |
 | Soak runs and fault injection under load, on cloud runners | Implemented (v0.3.9): `tests/soak.rs`, weekly `soak.yml` |
+| Killing the process under load: nothing damaged, nothing confirmed lost | Implemented (v0.3.11): `tests/crash.rs`, 5 kills in CI, 200 weekly in `soak.yml`. Found and fixed an auth store race that could lose a just-created token |
 
 **Not started:** out-of-process plugins, OS confinement, code cards (see below).
 

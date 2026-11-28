@@ -1,6 +1,7 @@
 # Soak: a real server under steady load for a long time, with damage to its databases along
 # the way (crates/runewatt-server/tests/soak.rs). Long runs go here, never on a developer's
-# machine. Runs weekly and on demand; the per-segment numbers go to the job summary.
+# machine. Then 200 kills of the server under load (tests/crash.rs). Runs weekly and on demand;
+# the numbers go to the job summary.
 name: Soak
 
 on:
@@ -33,8 +34,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo test --release --locked -p runewatt-server --test soak --no-run
+        run: cargo test --release --locked -p runewatt-server --test soak --test crash --no-run
+      - name: Kill under load
+        env:
+          RUNEWATT_CRASH_CYCLES: "200"
+        run: |
+          mkdir -p out
+          set -o pipefail
+          cargo test --release --locked -p runewatt-server --test crash -- --nocapture 2>&1 | tee out/crash.txt
       - name: Soak
+        if: ${{ !cancelled() }}
         env:
           MINUTES: ${{ inputs.minutes || '30' }}
         run: |
@@ -49,6 +58,10 @@ jobs:
             echo "### Soak (${{ inputs.minutes || '30' }} minutes)"
             echo '```'
             grep -E '^SOAK|panicked|test result' out/soak.txt || true
+            echo '```'
+            echo "### Kill under load (200 kills)"
+            echo '```'
+            grep -E '^CRASH cycle 199|panicked|test result' out/crash.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7

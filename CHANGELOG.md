@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.11 (2026-11-28)
+
+**Killing the server loses nothing it confirmed** ([docs/resilience.md](docs/resilience.md#killing-the-process))
+
+- A new test kills the real server under load at a different moment each time, then starts it
+  again. Every kill must leave no damaged file, and must keep every token, revoke and
+  automation save the server had confirmed. It runs 5 kills with every test run, and 200 in the
+  weekly soak.
+- **Fixed: a token could stop working right after it was created.** The auth store checks for
+  changes made by `runewatt-server token ...` from another process. That check could put back
+  a copy of the file read while another request was saving, dropping the new token from memory
+  and, at the next save, from disk. The check now holds the store's lock while it reads.
+- **WebSocket events no longer wait on the network stack.** The server now sets `TCP_NODELAY`.
+  Before, an event sent right after another could wait up to 40 ms (200 ms on Windows) for the
+  client to acknowledge the first one.
+
 ## v0.3.10 (2026-11-28)
 
 **Token lineage on the tokens page**

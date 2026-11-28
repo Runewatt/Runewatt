@@ -344,13 +344,20 @@ impl AuthStore {
     /// Re-read the store if another process changed it (e.g. `runewatt-server token revoke`).
     pub fn reload_if_changed(&self) {
         let Some(store) = &self.store else { return };
+        if self.mtime() == *self.seen.lock() {
+            return;
+        }
+        // Every save holds the write lock until `seen` matches the file it wrote. Checking and
+        // reading again under that lock means the file is newer than anything this process
+        // saved, never an older copy read while another thread was saving.
+        let mut data = self.data.write();
         let now = self.mtime();
         if now == *self.seen.lock() {
             return;
         }
         match store.load::<AuthData>() {
             Ok(Some(d)) => {
-                *self.data.write() = d;
+                *data = d;
                 *self.seen.lock() = now;
                 tracing::info!("auth store changed on disk; reloaded");
             }
@@ -919,6 +926,59 @@ mod tests {
         let reloaded = AuthStore::load(Some(dir.path())).unwrap();
         assert!(reloaded.verify(&grand_t).is_none());
         assert!(reloaded.verify(&sibling_t).is_some());
+    }
+
+    /// Checking for changes made by another process (`runewatt-server token ...`) must never
+    /// undo a save made by this one. Found by `tests/crash.rs`: a reload that read the file
+    /// while another thread was saving put back an older copy, and a token that had just been
+    /// confirmed stopped working, here and after the next save, on disk.
+    #[test]
+    fn a_reload_never_loses_a_token_minted_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AuthStore::load(Some(dir.path())).unwrap();
+        let owner = store.ensure_owner().unwrap().unwrap();
+        let p = store.verify(&owner).unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let minted = Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            for _ in 0..3 {
+                s.spawn(|| {
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        store.reload_if_changed();
+                    }
+                });
+            }
+            let minters: Vec<_> = (0..4)
+                .map(|_| {
+                    s.spawn(|| {
+                        for i in 0..40 {
+                            let (_, t) = store
+                                .insert_token(
+                                    &p.user.id,
+                                    &format!("t{i}"),
+                                    vec!["config:read".into()],
+                                    TokenKind::User,
+                                    None,
+                                    None,
+                                    None,
+                                )
+                                .unwrap();
+                            minted.lock().push(t);
+                        }
+                    })
+                })
+                .collect();
+            for m in minters {
+                m.join().unwrap();
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let minted = minted.into_inner();
+        let lost = minted.iter().filter(|t| store.verify(t).is_none()).count();
+        assert_eq!(lost, 0, "{lost} of {} tokens lost in memory", minted.len());
+        let reloaded = AuthStore::load(Some(dir.path())).unwrap();
+        let lost = minted.iter().filter(|t| reloaded.verify(t).is_none()).count();
+        assert_eq!(lost, 0, "{lost} of {} tokens lost on disk", minted.len());
     }
 
     #[test]
