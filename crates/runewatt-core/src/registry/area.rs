@@ -78,6 +78,11 @@ impl AreaRegistry {
         self.saver.flush();
     }
 
+    /// Write pending changes and stop the save thread (call on shutdown).
+    pub fn close(&self) {
+        self.saver.close();
+    }
+
     pub fn list(&self) -> Vec<AreaEntry> {
         self.areas.read().clone()
     }

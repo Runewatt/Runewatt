@@ -396,6 +396,9 @@ impl DebouncedStore {
                 drop(s);
                 std::thread::sleep(delay);
                 let Some(s) = worker.upgrade() else { return };
+                if s.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).closed {
+                    return; // `close` already wrote everything
+                }
                 // A panicking snapshot must not end the thread: nothing would be saved again.
                 crate::guard::guard("saving a registry", || s.write_now());
             }
@@ -417,15 +420,22 @@ impl DebouncedStore {
             s.write_now();
         }
     }
-}
 
-impl Drop for DebouncedStore {
-    fn drop(&mut self) {
+    /// Write anything pending and stop the save thread (at shutdown). Later changes are only
+    /// saved by an explicit `flush`. Dropping the store does the same, but a store whose
+    /// owner is never dropped would otherwise keep its thread forever.
+    pub fn close(&self) {
         if let Some(s) = &self.shared {
             s.write_now();
             s.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).closed = true;
             s.wake.notify_one();
         }
+    }
+}
+
+impl Drop for DebouncedStore {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -643,6 +653,29 @@ mod recovery_tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(store(dir.path()).load::<Value>().unwrap(), Some(json!({"n": 2})));
+    }
+
+    /// `close` writes what's pending and stops the save thread: a change after it isn't saved
+    /// by the thread any more.
+    #[test]
+    fn close_writes_pending_changes_and_stops_the_thread() {
+        let dir = tempfile::tempdir().unwrap();
+        let n = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(1));
+        let c = n.clone();
+        let d = DebouncedStore::new(
+            Some(store(dir.path())),
+            std::time::Duration::from_millis(5),
+            Box::new(move || Some(json!({"n": c.load(std::sync::atomic::Ordering::SeqCst)}))),
+        );
+        d.mark_dirty();
+        d.close();
+        assert_eq!(store(dir.path()).load::<Value>().unwrap(), Some(json!({"n": 1})));
+        n.store(2, std::sync::atomic::Ordering::SeqCst);
+        d.mark_dirty();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert_eq!(store(dir.path()).load::<Value>().unwrap(), Some(json!({"n": 1})), "the thread saved after close");
+        d.flush();
+        assert_eq!(store(dir.path()).load::<Value>().unwrap(), Some(json!({"n": 2})), "flush still works");
     }
 
     /// Random saves, crashes, damage and deletions. Whatever happens, `load` never panics,

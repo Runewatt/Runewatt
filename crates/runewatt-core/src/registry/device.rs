@@ -119,6 +119,11 @@ impl DeviceRegistry {
         self.saver.flush();
     }
 
+    /// Write pending changes and stop the save thread (call on shutdown).
+    pub fn close(&self) {
+        self.saver.close();
+    }
+
     /// Devices with at least one identifier in `domain` (e.g. a plugin id).
     pub fn count_with_identifier_domain(&self, domain: &str) -> usize {
         self.devices.read().iter().filter(|d| d.identifiers.iter().any(|(dom, _)| dom == domain)).count()

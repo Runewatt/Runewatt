@@ -290,8 +290,9 @@ impl Server {
                 self.join.abort();
             }
         }
-        // Registry writes are debounced; persist whatever is pending.
-        self.runewatt.registries.flush();
+        // Registry writes are debounced; persist whatever is pending and end the save threads
+        // (they'd outlive this server in a process that starts another, as tests do).
+        self.runewatt.registries.close();
         self.runewatt.set_run_state("NOT_RUNNING");
         Ok(())
     }

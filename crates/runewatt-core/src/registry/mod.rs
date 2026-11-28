@@ -48,6 +48,13 @@ impl Registries {
         self.devices.flush();
         self.areas.flush();
     }
+
+    /// Write pending changes and stop the save threads (at shutdown).
+    pub fn close(&self) {
+        self.entities.close();
+        self.devices.close();
+        self.areas.close();
+    }
 }
 
 /// Random lowercase hex id like HA's `uuid4().hex`.

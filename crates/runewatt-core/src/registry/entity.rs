@@ -127,6 +127,11 @@ impl EntityRegistry {
         self.saver.flush();
     }
 
+    /// Write pending changes and stop the save thread (call on shutdown).
+    pub fn close(&self) {
+        self.saver.close();
+    }
+
     fn fire(&self, action: &str, entity_id: &EntityId, extra: Option<(&str, Value)>) {
         let mut data = json!({"action": action, "entity_id": entity_id});
         if let Some((k, v)) = extra {
