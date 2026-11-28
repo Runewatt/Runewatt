@@ -143,9 +143,61 @@ replace the other. Never a mix, and never a confirmed change that is quietly und
   `racing_saves_leave_the_engine_running_what_is_stored` in `tests/automations.rs`.
 - **Dashboards and server settings** already took one lock for the whole change.
 
+## Connections
+
+Every open connection uses a file handle, and so does every save, database and plugin. Clients
+that connect and then misbehave must not be able to use them all up
+(`runewatt-api/src/serve.rs`):
+
+- **A request's head must arrive within 30 seconds**, counted from when the server starts
+  waiting for it. That closes sockets that connect and send nothing, send a request a byte at a
+  time, or sit idle after a response. Before v0.3.14 each of these stayed open for good.
+- **At most half the open-file limit (64 to 4096) is used for connections.** WebSockets count
+  as well, for as long as they're open. Past that, new connections wait in the system's queue
+  until one closes, and the other half stays free for the server's own files. At start the
+  server raises its open-file limit as far as it's allowed, because containers often start
+  with 1024.
+- **Accepting carries on through errors.** Out of file handles, it waits a second and tries
+  again.
+
+An authenticated WebSocket is no longer HTTP, so the 30 seconds don't apply to it. A WebSocket
+that hasn't authenticated is closed after 10 seconds (`ws.rs`).
+
+Tests: `tests/connections.rs` checks three things:
+- 40 stalled sockets against 16 slots are all closed, and a real request gets through as soon
+  as slots free up;
+- an idle keep-alive connection is closed;
+- WebSockets outlive the timeout, hold their slots, and free them when they close.
+
+`tests/file_limit.rs` (Linux and macOS) runs the real binary with 256 file handles, then
+connects 400 sockets at once. Saves made over an open WebSocket meanwhile must all land, and
+nothing may log "too many open files".
+
+## The clock
+
+A Raspberry Pi has no clock of its own. It starts from the time it last saved, and the network
+corrects it a little later, often by days. Someone can also set the clock by hand. Each second
+the automation engine compares the clock with one that only counts time really passed. When
+they disagree by more than 30 seconds, the clock jumped:
+- time, time_pattern and sun triggers whose moment fell inside the jump are skipped, not all
+  fired at once;
+- `for` timers keep the time they had left;
+- after a jump back, triggers carry on from the corrected time.
+
+Before v0.3.14, a jump forward fired every daily trigger it crossed (the 07:00 blinds and the
+23:00 lock, together), and a jump back stopped time triggers until the clock caught up. Tests:
+`clock_watch_tells_a_jump_from_time_passing`, `a_clock_jumping_forward_fires_nothing_it_skipped`
+and `a_clock_set_back_keeps_time_triggers_running` in `runewatt-automation/src/tests.rs`.
+
+The systemd unit starts after `time-sync.target`, so where the system waits for the network
+time, Runewatt starts on the corrected clock.
+
 ## Not covered yet
 
 - Power loss. Saves sync the file and, on unix, the directory, and SQLite runs in WAL mode with
   `synchronous = NORMAL`, which can lose the last transactions on power loss but never damages
   the file. Nothing here cuts the power.
+- A clock that jumps far forward while the server is off. History and automation runs older
+  than their retention (by the new time) are deleted at the next start. The server can't tell
+  this from having really been off that long.
 - Process isolation for plugins (see STATUS.md).

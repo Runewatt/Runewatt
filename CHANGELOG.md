@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.3.14 (2026-11-28)
+
+**Misbehaving clients can't hold the server down** ([docs/resilience.md](docs/resilience.md#connections))
+
+- **Fixed: a socket that never finished a request stayed open for good.** Sockets that sent
+  nothing, sent a request a byte at a time, or sat idle after a response each kept a file
+  handle. Enough of them would use up the server's handles, and saves would start failing. Now
+  a request's head must arrive within 30 seconds.
+- Connections are capped at half the open-file limit (64 to 4096), WebSockets included. The
+  other half stays free for the server's own files. At start the server raises its open-file
+  limit as far as it's allowed, since containers often start with 1024.
+- A new test runs the server with 256 file handles and 400 clients connecting at once. Saves
+  made meanwhile must all land.
+- **Fixed: a clock correction fired every time trigger it skipped over.** A Raspberry Pi
+  starts from the time it last saved, and the network corrects it, often by days. The
+  automation engine fired every time trigger in between at once, and fired `for` timers early.
+  Setting the clock back stopped time triggers until the clock caught up. The engine now
+  notices the jump: it skips the triggers inside it and keeps the time `for` timers had left
+  ([docs/resilience.md](docs/resilience.md#the-clock)). The systemd unit now starts after the
+  system's clock is synchronized.
+- Releases now tag the commit at the start of the run, so a run whose publish step fails can
+  just be re-run. (Tagging at the end failed whenever a workflow file changed on `main` during
+  the build; v0.3.11 and v0.3.12 were published by hand.)
+
 ## v0.3.13 (2026-11-28)
 
 **Run it without Docker, locked down** ([docs/systemd.md](docs/systemd.md))
