@@ -19,7 +19,9 @@ use tokio_tungstenite::tungstenite::Message;
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn connect(addr: std::net::SocketAddr) -> Ws {
-    let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/api/websocket")).await.unwrap();
+    // disable_nagle: otherwise every small frame waits on a delayed ACK (~40 ms per input).
+    let (ws, _) =
+        tokio_tungstenite::connect_async_with_config(format!("ws://{addr}/api/websocket"), None, true).await.unwrap();
     ws
 }
 

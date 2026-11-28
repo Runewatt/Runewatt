@@ -211,6 +211,14 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
 
     let listener = tokio::net::TcpListener::bind(opts.bind).await.with_context(|| format!("binding {}", opts.bind))?;
     let local_addr = listener.local_addr()?;
+    // Without TCP_NODELAY, a WebSocket event sent right after another waits for the client to
+    // acknowledge the first (Nagle), and clients delay acknowledgements by up to 40 ms (200 ms
+    // on Windows): state changes would arrive late, in clumps.
+    let listener = axum::serve::ListenerExt::tap_io(listener, |tcp| {
+        if let Err(e) = tcp.set_nodelay(true) {
+            tracing::debug!("setting TCP_NODELAY: {e}");
+        }
+    });
     let (tx, rx) = oneshot::channel::<()>();
     let join = tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
