@@ -222,7 +222,7 @@ export const useHass = defineStore('hass', () => {
     try {
       url = websocketUrl(baseUrl)
     } catch {
-      throw new Error('Enter a full address, like http://homeassistant.local:8123.')
+      throw new Error('Enter a full address, like http://192.168.1.20:9288.')
     }
     mode.value = 'live'
     try {

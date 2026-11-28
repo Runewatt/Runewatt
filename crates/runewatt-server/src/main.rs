@@ -19,7 +19,7 @@ struct Cli {
     config_dir: PathBuf,
 
     /// Address to listen on. Defaults to loopback only; expose deliberately.
-    #[arg(long, env = "RUNEWATT_BIND", default_value = "127.0.0.1:8123")]
+    #[arg(long, env = "RUNEWATT_BIND", default_value = "127.0.0.1:9288")]
     bind: SocketAddr,
 
     /// Serve a built web UI (e.g. web/dist) at `/`.

@@ -25,8 +25,8 @@ ExecStart=/opt/runewatt/runewatt-server --no-demo
 # Everything else is a setting in the web UI, saved in the config folder.
 Environment=RUNEWATT_CONFIG_DIR=/var/lib/runewatt
 Environment=RUNEWATT_WEB_DIR=/opt/runewatt/web
-# Reachable from your network. For this machine only: 127.0.0.1:8123.
-Environment=RUNEWATT_BIND=0.0.0.0:8123
+# Reachable from your network. For this machine only: 127.0.0.1:9288.
+Environment=RUNEWATT_BIND=0.0.0.0:9288
 StateDirectory=runewatt
 StateDirectoryMode=0700
 UMask=0077

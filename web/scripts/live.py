@@ -1,6 +1,6 @@
 """Screenshots against a REAL Runewatt server (not demo mode).
 
-Usage: python3 scripts/live.py http://127.0.0.1:8123 <token>
+Usage: python3 scripts/live.py http://127.0.0.1:9288 <token>
 Logs in through the login form, then captures the dashboard and plugins page.
 """
 import sys

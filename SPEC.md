@@ -47,7 +47,7 @@ The host crate has no dependency on the core, so the sandbox can be tested on it
 | `runewatt-plugin-host` | wasmtime 51 embedding, per-version WIT bindings, capability checks, resource limits, crash isolation and restart |
 | `runewatt-pkg` | `.rwp` format, manifest validation, ed25519 signatures and trust store, lockfile installer, index client, `rwp` CLI |
 
-Guest-side code (the Rust plugin SDK and example plugins) lives in its own cargo workspace targeting `wasm32-wasip2`, and the Vue UI lives in `web/`. Defaults are secure: the server binds to `127.0.0.1:8123`, first run mints an owner token written once with 0600 permissions, every `/api` route needs a bearer token, and CORS is off unless configured.
+Guest-side code (the Rust plugin SDK and example plugins) lives in its own cargo workspace targeting `wasm32-wasip2`, and the Vue UI lives in `web/`. Defaults are secure: the server binds to `127.0.0.1:9288`, first run mints an owner token written once with 0600 permissions, every `/api` route needs a bearer token, and CORS is off unless configured.
 
 ## Home Assistant API compatibility
 
@@ -507,7 +507,7 @@ cargo run -p runewatt-server -- -c ./runewatt-config plugin install plugins/dist
 cargo run -p runewatt-server -- -c ./runewatt-config --web-dir web/dist --plugin-index plugins/dist/index.json
 ```
 
-First start prints an owner token (also saved to `runewatt-config/initial_token`); open http://127.0.0.1:8123 and paste it. The UI also runs with no backend at all: open it with `?demo`.
+First start prints an owner token (also saved to `runewatt-config/initial_token`); open http://127.0.0.1:9288 and paste it. The UI also runs with no backend at all: open it with `?demo`.
 
 ## Roadmap and open questions
 

@@ -7,7 +7,7 @@ import { demoSite } from '@/utils/demoSite'
 const hass = useHass()
 // Login is security-critical UI: always the app theme (see themes/appVars.ts).
 const appVars = useAppThemeVars()
-const url = ref(typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : 'http://homeassistant.local:8123')
+const url = ref(typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : 'http://localhost:9288')
 const token = ref('')
 const error = ref('')
 const busy = ref<'demo' | 'live' | null>(null)

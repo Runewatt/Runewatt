@@ -30,7 +30,7 @@ web/
 ```sh
 cd web
 npm install
-npm run dev        # dev server; proxies /api and /api/websocket to $RUNEWATT_BACKEND (default http://127.0.0.1:8123)
+npm run dev        # dev server; proxies /api and /api/websocket to $RUNEWATT_BACKEND (default http://127.0.0.1:9288)
 npm run build      # vue-tsc type check + production build to web/dist
 npm test           # vitest unit tests
 npm run preview    # serve dist on :4173

@@ -1,7 +1,7 @@
 """v0.2 screenshots against a REAL Runewatt server: honest provenance, consent details,
 sensitive entity domains, and the schema-generated settings form.
 
-Usage: python3 scripts/live_v02.py http://127.0.0.1:8123 <token>
+Usage: python3 scripts/live_v02.py http://127.0.0.1:9288 <token>
 """
 import sys
 from playwright.sync_api import sync_playwright, expect

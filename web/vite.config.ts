@@ -3,8 +3,8 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
 // The Runewatt server serves this bundle at "/" and the HA-compatible API at /api.
-// In dev, proxy the API to a locally running runewatt-server (default :8123).
-const backend = process.env.RUNEWATT_BACKEND ?? 'http://127.0.0.1:8123'
+// In dev, proxy the API to a locally running runewatt-server (default :9288).
+const backend = process.env.RUNEWATT_BACKEND ?? 'http://127.0.0.1:9288'
 // The demo site on GitHub Pages lives under the repository's path (.github/workflows/pages.yml).
 const base = process.env.RUNEWATT_BASE ?? '/'
 

@@ -101,21 +101,21 @@ jobs:
       - name: Check the image
         run: |
           set -euo pipefail
-          docker run -d --name runewatt -p 127.0.0.1:8123:8123 runewatt:check
+          docker run -d --name runewatt -p 127.0.0.1:9288:9288 runewatt:check
           trap 'docker logs runewatt || true' EXIT
 
           for _ in $(seq 60); do
-            curl -fsS http://127.0.0.1:8123/ -o index.html 2>/dev/null && break
+            curl -fsS http://127.0.0.1:9288/ -o index.html 2>/dev/null && break
             sleep 1
           done
           grep -q '<div id="app"' index.html || { echo "::error::the web UI didn't load"; exit 1; }
 
           token="$(docker exec runewatt cat /config/initial_token)"
-          curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/ | grep -q 'API running' \
+          curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:9288/api/ | grep -q 'API running' \
             || { echo "::error::the API didn't answer with the owner token"; exit 1; }
 
           # No demo devices in the image.
-          states="$(curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/states)"
+          states="$(curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:9288/api/states)"
           if echo "$states" | grep -q '"entity_id": *"light\.'; then
             echo "::error::the image started with the demo house"; exit 1
           fi

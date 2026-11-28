@@ -23,7 +23,7 @@ sudo journalctl -u runewatt      # "Welcome to Runewatt! Your owner access token
 sudo cat /var/lib/runewatt/initial_token
 ```
 
-Open `http://<the machine's address>:8123` and paste it in. Everything else is set in the web
+Open `http://<the machine's address>:9288` and paste it in. Everything else is set in the web
 UI under **Settings**, and saved in `/var/lib/runewatt`.
 
 ## Upgrade
@@ -47,7 +47,7 @@ sudo systemctl edit runewatt
 ```ini
 [Service]
 # Only this machine (behind a reverse proxy, say):
-Environment=RUNEWATT_BIND=127.0.0.1:8123
+Environment=RUNEWATT_BIND=127.0.0.1:9288
 ```
 
 ## Command-line tools

@@ -78,10 +78,10 @@ COPY --from=web /src/web/dist /usr/share/runewatt/web
 
 # Everything else is a setting in the web UI (Settings), saved in /config.
 ENV RUNEWATT_CONFIG_DIR=/config \
-    RUNEWATT_BIND=0.0.0.0:8123 \
+    RUNEWATT_BIND=0.0.0.0:9288 \
     RUNEWATT_WEB_DIR=/usr/share/runewatt/web
 VOLUME /config
-EXPOSE 8123
+EXPOSE 9288
 USER runewatt
 # No demo devices in a real home; Settings → Server → Demo house turns them on. Arguments after
 # the image name are added: `docker run … runewatt token list`.

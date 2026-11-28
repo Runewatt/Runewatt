@@ -44,7 +44,7 @@ cargo run -p runewatt-server -- -c ./runewatt-config plugin install plugins/dist
 cargo run -p runewatt-server -- -c ./runewatt-config --web-dir web/dist --plugin-index plugins/dist/index.json
 ```
 
-Open <http://127.0.0.1:8123>, paste the token, and you'll see the demo devices plus the
+Open <http://127.0.0.1:9288>, paste the token, and you'll see the demo devices plus the
 plugin's thermostat in the Living Room. The **Plugins** page lists running plugins with live
 CPU and memory, and **Browse** installs from the catalog with a permission review.
 
@@ -58,8 +58,8 @@ CPU and memory, and **Browse** installs from the catalog with a permission revie
 
 ```sh
 TOKEN=$(cat runewatt-config/initial_token)
-curl -H "Authorization: Bearer $TOKEN" localhost:8123/api/states
-curl -H "Authorization: Bearer $TOKEN" -X POST localhost:8123/api/services/climate/set_temperature \
+curl -H "Authorization: Bearer $TOKEN" localhost:9288/api/states
+curl -H "Authorization: Bearer $TOKEN" -X POST localhost:9288/api/services/climate/set_temperature \
      -d '{"entity_id": "climate.living_room_thermostat", "temperature": 22}'
 ```
 

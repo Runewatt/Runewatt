@@ -10,7 +10,7 @@ docker run -d --name runewatt --restart unless-stopped \
   ghcr.io/runewatt/runewatt:latest
 ```
 
-Then open `http://<the machine's address>:8123`. On first start Runewatt creates the owner and
+Then open `http://<the machine's address>:9288`. On first start Runewatt creates the owner and
 prints their access token once:
 
 ```sh
@@ -62,19 +62,23 @@ If you have to use bridge networking, publish the port and tell Runewatt its add
 network. Device discovery won't work:
 
 ```sh
-docker run -d --name runewatt -p 8123:8123 -v runewatt-config:/config \
+docker run -d --name runewatt -p 9288:9288 -v runewatt-config:/config \
   ghcr.io/runewatt/runewatt:latest --lan-advertise-ip 192.168.1.20
 ```
 
-**Home Assistant on the same machine.** Both use port 8123. To run Runewatt beside it (for bridge
-mode, docs/ha-bridge.md), move Runewatt to another port:
+**The port** is 9288 (WATT on a phone keypad), so Runewatt runs beside Home Assistant (8123)
+on the same machine, as bridge mode (docs/ha-bridge.md) often wants. To use another, set
+`RUNEWATT_BIND`:
 
 ```sh
-docker run -d --name runewatt --network host -e RUNEWATT_BIND=0.0.0.0:8124 \
+docker run -d --name runewatt --network host -e RUNEWATT_BIND=0.0.0.0:9300 \
   -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
 ```
 
-Inside the container Runewatt listens on every address (`0.0.0.0:8123`). With host networking that
+Before v0.3.40 the port was 8123. A container started with `-p 8123:8123` needs `-p 9288:9288`
+now, or `-p 8123:9288` to keep the old address.
+
+Inside the container Runewatt listens on every address (`0.0.0.0:9288`). With host networking that
 means every address of the machine. Put it behind a reverse proxy for access from outside your
 home (docs/lan-deployment.md).
 

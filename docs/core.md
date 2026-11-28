@@ -99,7 +99,7 @@ nothing), config entries, persistent history (the recorder is in memory).
 
 ## Security defaults
 
-- Binds `127.0.0.1:8123` unless told otherwise.
+- Binds `127.0.0.1:9288` unless told otherwise.
 - First run creates an owner/admin and prints a token once; it is also written to
   `<config>/initial_token` (0600). Only SHA-256 digests are stored.
 - Everything under `/api` needs a bearer token (WS authenticates in-band, as HA does), and every
@@ -162,7 +162,7 @@ cargo run -p runewatt-server -- --config-dir ./runewatt-config            # demo
 cargo run -p runewatt-server -- --web-dir web/dist --cors-origin http://localhost:5173
 cargo run -p runewatt-server -- token create --name "tablet" --scope 'states:read:*' --scope config:read
 TOKEN=$(cat runewatt-config/initial_token)
-curl -H "Authorization: Bearer $TOKEN" localhost:8123/api/states
+curl -H "Authorization: Bearer $TOKEN" localhost:9288/api/states
 ```
 
 ## Integration points for the plugin `HostBridge`

@@ -74,7 +74,7 @@ impl Default for ServerOptions {
     fn default() -> Self {
         Self {
             config_dir: PathBuf::from("./runewatt-config"),
-            bind: SocketAddr::from(([127, 0, 0, 1], 8123)),
+            bind: SocketAddr::from(([127, 0, 0, 1], 9288)),
             web_dir: None,
             cors_origins: vec![],
             demo: true,

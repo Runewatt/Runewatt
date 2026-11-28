@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.40 (2026-11-28)
+
+**Runewatt's port is now 9288** (WATT on a phone keypad) ([docs/docker.md](docs/docker.md))
+
+- 8123 is Home Assistant's port, so the two clashed on one machine. 9288 is free, and spells
+  WATT.
+- **If you upgrade:** a container started with `-p 8123:8123` needs `-p 9288:9288`, or
+  `-p 8123:9288` to keep the old address. With host networking, open `:9288`, or set
+  `RUNEWATT_BIND=0.0.0.0:8123`. The systemd unit listens on 9288 too; set `RUNEWATT_BIND` in an
+  override to keep 8123. Saved logins in the web app point at the old address, so sign in once
+  at the new one.
+
 ## v0.3.39 (2026-11-28)
 
 **Where your home is, and the sun** ([docs/automations.md](docs/automations.md#the-sun))

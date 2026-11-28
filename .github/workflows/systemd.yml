@@ -72,16 +72,16 @@ jobs:
         run: |
           set -euo pipefail
           for _ in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8123/api/ || true)
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9288/api/ || true)
             [ "$code" = 401 ] && break
             sleep 1
           done
           [ "$code" = 401 ] || { echo "the server never answered (last: $code)"; exit 1; }
           token=$(sudo cat /var/lib/runewatt/initial_token)
-          curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/ >/dev/null
+          curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:9288/api/ >/dev/null
           # The plugin runs: its sensor appears (wasmtime compiled and ran it under the lockdown).
           for _ in $(seq 1 30); do
-            if curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/states | grep -q '"state":"hello"'; then
+            if curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:9288/api/states | grep -q '"state":"hello"'; then
               found=1; break
             fi
             sleep 1
@@ -90,7 +90,7 @@ jobs:
           echo "the plugin is running"
           # History reaches its database under the lockdown.
           curl -sf -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-            -d '{"state":"21.5"}' http://127.0.0.1:8123/api/states/sensor.ci_probe >/dev/null
+            -d '{"state":"21.5"}' http://127.0.0.1:9288/api/states/sensor.ci_probe >/dev/null
       - name: Stop
         run: |
           set -euo pipefail
