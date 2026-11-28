@@ -41,6 +41,16 @@ helpers file it can't read. Tests: `an_unreadable_helpers_file_is_never_saved_ov
 `tests/helpers.rs`, `unreadable_saved_settings_are_never_saved_over` in `settings.rs` and
 `unreadable_stores_are_never_saved_over` in `dashboards.rs`. Each fails without its guard.
 
+## Installed plugins (`plugins/runewatt-plugins.lock`)
+
+The list of installed plugins is saved the same way: written and synced under a temporary
+name, the old one moved to `.bak`, the new one renamed into place. A missing or damaged file
+falls back to the `.bak`. If neither can be read, the server starts without plugins and
+refuses to install or remove any, leaving the file for repair. Before, a damaged list stopped
+the server from starting at all. The known revocations file is saved and read the same way.
+Tests: `the_lockfile_survives_crashes_and_damage` in `runewatt-pkg/src/install.rs` and
+`a_damaged_plugin_list_doesnt_stop_the_server` in `tests/resilience.rs`.
+
 ## Databases (`history.db`, `traces.db`)
 
 If SQLite says a database is damaged (not a database, or corrupt), it's moved aside as

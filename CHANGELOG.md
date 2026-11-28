@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.30 (2026-11-28)
+
+**A damaged plugin list no longer stops Runewatt**
+
+- The list of installed plugins is synced to disk and keeps the previous copy, so a power cut
+  mid-save leaves a readable list. If it's damaged anyway, the previous copy is used.
+- If neither can be read, Runewatt starts without plugins (and won't install or remove any
+  until the file is fixed) instead of refusing to start.
+
 ## v0.3.29 (2026-11-28)
 
 **Settings and dashboards are never saved over a file that couldn't be read**

@@ -22,6 +22,7 @@ sigstore = ["dep:sigstore-verify"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+tracing = "0.1.44"
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 hex = "0.4"
 base64 = "0.22"

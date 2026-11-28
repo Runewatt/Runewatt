@@ -186,3 +186,26 @@ async fn racing_home_setting_changes_both_land() {
     }
     s.shutdown().await.unwrap();
 }
+
+/// A damaged installed-plugins file with no copy to fall back on doesn't stop the server: it
+/// starts without plugins, and refuses to install or remove any, so nothing is saved over it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_damaged_plugin_list_doesnt_stop_the_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let plugins = runewatt_server::plugins::plugins_dir(tmp.path());
+    std::fs::create_dir_all(&plugins).unwrap();
+    let lock = plugins.join(runewatt_pkg::install::LOCKFILE);
+    std::fs::write(&lock, b"{\"lock_version\": 1, \"plugins\": {\"weather\"").unwrap();
+    let s = runewatt_server::start(ServerOptions {
+        config_dir: tmp.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        plugins: PluginOptions { enabled: true, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .expect("the server starts");
+    let token = s.initial_token.clone().unwrap();
+    assert_eq!(get(&s, &token, "/api/").await, 200);
+    s.shutdown().await.unwrap();
+    assert_eq!(std::fs::read(&lock).unwrap(), b"{\"lock_version\": 1, \"plugins\": {\"weather\"");
+}

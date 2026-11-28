@@ -443,7 +443,12 @@ impl PluginSystem {
             clippy::redundant_closure_for_method_calls,
             reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
         )]
-        let lock = me.with_installer(|i| i.lockfile())?;
+        // Unreadable: start without plugins rather than not at all. Installing and removing
+        // then fail too, so nothing is saved over it.
+        let lock = me.with_installer(|i| i.lockfile()).unwrap_or_else(|e| {
+            tracing::error!("the installed plugins can't be read, so none are started: {e:#}");
+            runewatt_pkg::install::Lockfile { lock_version: 1, plugins: Default::default() }
+        });
         for (id, e) in &lock.plugins {
             if e.enabled
                 && let Err(err) = me.load(id).await

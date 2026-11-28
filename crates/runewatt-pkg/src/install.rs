@@ -99,6 +99,58 @@ pub struct Installer<'a> {
     pub supported_api: semver::VersionReq,
 }
 
+/// Write a file and sync it to disk before returning.
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+
+/// Save `name` in `dir` so a crash or power loss at any moment leaves either the new file or
+/// the old one: the new one is written and synced under a temporary name, the old one is moved
+/// to `<name>.bak`, and the new one renamed into place.
+fn write_kept(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(name);
+    let tmp = dir.join(format!("{name}.tmp"));
+    write_synced(&tmp, bytes)?;
+    match std::fs::rename(&path, dir.join(format!("{name}.bak"))) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
+    std::fs::rename(&tmp, &path)?;
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    Ok(())
+}
+
+/// Read what [`write_kept`] saved: the file, or the copy kept by the save before when the file
+/// is missing (a save cut short between its renames) or damaged. `None` if neither exists; an
+/// error if neither can be read.
+fn read_kept<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<Option<T>> {
+    let read = |p: &Path| -> Result<Option<T>> {
+        match std::fs::read(p) {
+            Ok(b) => Ok(Some(serde_json::from_slice(&b)?)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    };
+    let bak = dir.join(format!("{name}.bak"));
+    match read(&dir.join(name)) {
+        Ok(Some(v)) => Ok(Some(v)),
+        Ok(None) => read(&bak),
+        Err(e @ Error::Io(_)) => Err(e),
+        Err(e) => match read(&bak) {
+            Ok(Some(v)) => {
+                tracing::error!("{name} is damaged ({e}); using the copy kept by the save before");
+                Ok(Some(v))
+            }
+            _ => Err(e),
+        },
+    }
+}
+
 impl<'a> Installer<'a> {
     pub fn new(
         dir: impl Into<PathBuf>,
@@ -109,30 +161,29 @@ impl<'a> Installer<'a> {
         Installer { dir: dir.into(), verifier, policy, supported_api }
     }
 
+    /// The installed plugins. A damaged file (cut short by a crash or power loss) falls back to
+    /// the copy kept by the save before; an error if neither can be read, so nothing is ever
+    /// saved over it.
     pub fn lockfile(&self) -> Result<Lockfile> {
-        let p = self.dir.join(LOCKFILE);
-        if !p.exists() {
-            return Ok(Lockfile { lock_version: 1, plugins: BTreeMap::new() });
-        }
-        Ok(serde_json::from_slice(&std::fs::read(p)?)?)
+        Ok(read_kept(&self.dir, LOCKFILE)?.unwrap_or(Lockfile { lock_version: 1, plugins: BTreeMap::new() }))
     }
 
     fn save_lockfile(&self, lock: &Lockfile) -> Result<()> {
-        std::fs::create_dir_all(&self.dir)?;
-        let tmp = self.dir.join(format!("{LOCKFILE}.tmp"));
-        std::fs::write(&tmp, serde_json::to_vec_pretty(lock)?)?;
-        std::fs::rename(tmp, self.dir.join(LOCKFILE))?;
-        Ok(())
+        write_kept(&self.dir, LOCKFILE, &serde_json::to_vec_pretty(lock)?)
     }
 
     /// Revocations seen in any verified index, kept across restarts and checked on every
     /// install path (gate L-5: a sideload or a local-catalog install of a revoked release
     /// used to clear `revoked` until the next catalog refresh).
     pub fn known_revocations(&self) -> Vec<crate::index::Revocation> {
-        std::fs::read(self.dir.join(REVOCATIONS_FILE))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        match read_kept(&self.dir, REVOCATIONS_FILE) {
+            Ok(r) => r.unwrap_or_default(),
+            Err(e) => {
+                // The next verified catalog brings them back.
+                tracing::error!("the known plugin revocations can't be read: {e}");
+                Vec::new()
+            }
+        }
     }
 
     fn remember_revocations(&self, index: &Index) -> Result<()> {
@@ -144,10 +195,7 @@ impl<'a> Installer<'a> {
             }
         }
         if known.len() != before {
-            std::fs::create_dir_all(&self.dir)?;
-            let tmp = self.dir.join(format!("{REVOCATIONS_FILE}.tmp"));
-            std::fs::write(&tmp, serde_json::to_vec_pretty(&known)?)?;
-            std::fs::rename(tmp, self.dir.join(REVOCATIONS_FILE))?;
+            write_kept(&self.dir, REVOCATIONS_FILE, &serde_json::to_vec_pretty(&known)?)?;
         }
         Ok(())
     }
@@ -228,7 +276,7 @@ impl<'a> Installer<'a> {
         std::fs::create_dir_all(path.parent().unwrap())?;
         if !path.exists() {
             let tmp = path.with_extension("tmp");
-            std::fs::write(&tmp, bytes)?;
+            write_synced(&tmp, bytes)?;
             std::fs::rename(tmp, &path)?;
         }
         let consent = Some(ConsentProfile::from_manifest(m, &approved_capabilities));
@@ -793,5 +841,42 @@ mod tests {
         let entry =
             inst.commit(plan, CommitOptions { approval: Approval::KeepExisting, allow_downgrade: false }).unwrap();
         assert_eq!(entry.approved_capabilities, vec!["entities:read:sensor.*"]);
+    }
+
+    /// The installed-plugins file survives a save cut short at any step and a file left
+    /// damaged by power loss; when nothing is readable it's an error, never an empty list that
+    /// a later save would write over it.
+    #[test]
+    fn the_lockfile_survives_crashes_and_damage() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let read = || read_kept::<serde_json::Value>(d, LOCKFILE);
+        assert!(read().unwrap().is_none(), "nothing saved yet");
+        write_kept(d, LOCKFILE, br#"{"v":1}"#).unwrap();
+        write_kept(d, LOCKFILE, br#"{"v":2}"#).unwrap();
+        assert_eq!(read().unwrap().unwrap()["v"], 2);
+        let main = d.join(LOCKFILE);
+        let bak = d.join(format!("{LOCKFILE}.bak"));
+
+        // Cut short between the two renames: the old file is the backup, the new one a temp.
+        std::fs::rename(&main, d.join(format!("{LOCKFILE}.tmp"))).unwrap();
+        assert_eq!(read().unwrap().unwrap()["v"], 1);
+        write_kept(d, LOCKFILE, br#"{"v":3}"#).unwrap();
+        assert_eq!(read().unwrap().unwrap()["v"], 3);
+
+        // Truncated, zeroed or garbage: the copy from the save before.
+        for bad in [&br#"{"v":"#[..], &[0u8; 16][..], &b"not json"[..]] {
+            std::fs::write(&main, bad).unwrap();
+            assert_eq!(read().unwrap().unwrap()["v"], 1);
+        }
+
+        // Both damaged: an error.
+        std::fs::write(&bak, b"").unwrap();
+        assert!(read().is_err());
+        let ts = TrustStore::default();
+        let inst = Installer::new(d, &ts, VerifyPolicy::RequireTrusted, semver::VersionReq::parse("*").unwrap());
+        assert!(inst.lockfile().is_err());
+        assert!(inst.save_lockfile(&Lockfile { lock_version: 1, plugins: BTreeMap::new() }).is_ok());
+        assert!(inst.lockfile().unwrap().plugins.is_empty());
     }
 }
