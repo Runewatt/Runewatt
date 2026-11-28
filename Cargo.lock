@@ -3362,7 +3362,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-api"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -3389,7 +3389,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-automation"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -3407,7 +3407,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-core"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "chrono",
  "futures",
@@ -3423,7 +3423,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-lan"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "ed25519-dalek",
  "if-addrs",
@@ -3443,7 +3443,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-pkg"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "anyhow",
  "axum",
@@ -3472,7 +3472,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-harness"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "anyhow",
  "chacha20poly1305",
@@ -3498,7 +3498,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-host"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3520,7 +3520,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-server"
-version = "0.3.41"
+version = "0.3.42"
 dependencies = [
  "anyhow",
  "async-trait",
