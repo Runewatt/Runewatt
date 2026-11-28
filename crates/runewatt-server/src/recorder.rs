@@ -592,8 +592,10 @@ impl Writer {
         let mut waiting: Vec<std::sync::mpsc::Sender<()>> = Vec::new();
         loop {
             if self.last_purge.is_none_or(|t| t.elapsed() >= PURGE_EVERY) {
-                if let Err(e) = self.purge(Utc::now()) {
-                    tracing::warn!("purging old history failed: {e}");
+                match runewatt_core::guard::guard("purging history", || self.purge(Utc::now())) {
+                    Some(Ok(_)) => {}
+                    Some(Err(e)) => tracing::warn!("purging old history failed: {e}"),
+                    None => self.reset(),
                 }
                 self.last_purge = Some(Instant::now());
             }
@@ -613,11 +615,17 @@ impl Writer {
                     }
                 }
             }
-            if !batch.is_empty()
-                && let Err(e) = self.write(&batch)
-            {
-                tracing::warn!(points = batch.len(), "writing history failed: {e}");
-                self.last.clear();
+            if !batch.is_empty() {
+                // A panic here (a bug) must not end the thread: history would silently stop
+                // reaching the disk. The batch is lost; the next one starts from a clean slate.
+                match runewatt_core::guard::guard("the history writer", || self.write(&batch)) {
+                    Some(Ok(())) => {}
+                    Some(Err(e)) => {
+                        tracing::warn!(points = batch.len(), "writing history failed: {e}");
+                        self.last.clear();
+                    }
+                    None => self.reset(),
+                }
             }
             batch.clear();
             for w in waiting.drain(..) {
@@ -627,6 +635,15 @@ impl Writer {
                 return;
             }
         }
+    }
+
+    /// After a panic: roll back whatever transaction it left open and forget every cache.
+    fn reset(&mut self) {
+        if !self.conn.is_autocommit() {
+            let _ = self.conn.execute_batch("ROLLBACK");
+        }
+        self.entities.clear();
+        self.last.clear();
     }
 
     fn entity(&mut self, id: &str) -> rusqlite::Result<i64> {
@@ -678,6 +695,8 @@ impl Writer {
         self.conn.execute_batch("BEGIN")?;
         let r = (|| {
             for (id, p) in batch {
+                #[cfg(test)]
+                assert!(id != "test.writer_bug", "a bug in the history writer");
                 self.write_one(id, p)?;
             }
             Ok(())
@@ -1000,6 +1019,31 @@ mod tests {
     fn disk_recorder(dir: &Path, keep_days: u32, max_bytes: u64) -> Recorder {
         let o = DiskOptions { path: dir.join(HISTORY_DB), keep_days, max_bytes };
         Recorder { inner: Mutex::default(), disk: Some(Disk::open(&o).unwrap()) }
+    }
+
+    /// A panic in the writer (mid-transaction) loses that batch, never the thread: later
+    /// points still reach the disk.
+    #[test]
+    fn the_history_writer_survives_a_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = disk_recorder(dir.path(), 10, 1 << 30);
+        let t0 = Utc::now() - chrono::Duration::minutes(5);
+        r.record(&state_at("light.lamp", "on", 1, 0, t0));
+        r.record(&state_at("test.writer_bug", "x", 1, 0, t0));
+        assert!(r.flush(Duration::from_secs(5)));
+        r.record(&state_at("light.lamp", "off", 1, 1, t0 + chrono::Duration::seconds(1)));
+        assert!(r.flush(Duration::from_secs(5)), "the writer thread is still there");
+        let disk = r.disk.as_ref().unwrap();
+        let rows: Vec<String> = disk
+            .read
+            .lock()
+            .prepare("SELECT s.state FROM states s JOIN entities e ON e.id = s.entity ORDER BY s.ts")
+            .unwrap()
+            .query_map([], |x| x.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, ["off"], "the bad batch rolled back whole; the next one was written");
     }
 
     #[test]

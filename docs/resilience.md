@@ -47,17 +47,20 @@ loop for good, while the server still looks healthy. Each unit of work runs unde
 `runewatt_core::guard::guard`, which logs the panic and moves on to the next event. The log is
 rate-limited, and the count is in `guard::panics()`.
 
+The history and automation-runs writer threads do the same per batch. A panic loses that
+batch: its transaction is rolled back and the writer's caches are dropped. The thread carries on
+with the next batch, so history keeps reaching the disk.
+
 Elsewhere:
 - **Plugins** are supervised: a crash restarts them with backoff, and repeated crashes disable
   them (`runewatt-plugin-host/src/manager.rs`).
-- **HTTP and WebSocket** handlers run per connection, so a panic closes only that connection.
+- **HTTP handlers:** a panic answers `500` and is counted in `guard::panics()`. The connection
+  and every other request carry on.
+- **WebSocket** handlers run per connection, so a panic closes only that connection.
 - **Restore-state saves** run on a blocking task whose panics are caught.
 
 ## Not covered yet
 
-- The history and runs writer threads: a panic there stops writing to disk (history stays in
-  memory). They should restart with a fresh connection.
 - Damage that SQLite only finds later, after opening (a corrupt page read mid-run).
-- HTTP handler panics answer with a dropped connection rather than a 500.
 - Long soak runs, and fault injection under load. These go on cloud runners, not a
   developer machine.

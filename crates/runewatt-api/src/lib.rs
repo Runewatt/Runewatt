@@ -158,6 +158,10 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
         app = app.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
     }
 
+    // A bug that panics in a handler answers 500 and is counted, instead of dropping the
+    // connection with no response.
+    app = app.layer(catch_panics());
+
     let h = |n: &'static str, v: &'static str| {
         SetResponseHeaderLayer::if_not_present(HeaderName::from_static(n), HeaderValue::from_static(v))
     };
@@ -179,6 +183,14 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
         );
     }
     app
+}
+
+fn catch_panics() -> tower_http::catch_panic::CatchPanicLayer<fn(Box<dyn std::any::Any + Send>) -> Response> {
+    fn answer(p: Box<dyn std::any::Any + Send>) -> Response {
+        runewatt_core::guard::record("an HTTP handler", &*p);
+        (StatusCode::INTERNAL_SERVER_ERROR, "500: Internal Server Error").into_response()
+    }
+    tower_http::catch_panic::CatchPanicLayer::custom(answer as fn(_) -> _)
 }
 
 pub(crate) fn client_ip(parts: &Parts) -> IpAddr {
@@ -254,5 +266,27 @@ impl FromRequestParts<AppState> for Admin {
             return Err(rest::message(StatusCode::UNAUTHORIZED, "Unauthorized"));
         }
         Ok(Admin(p))
+    }
+}
+
+#[cfg(test)]
+mod panic_tests {
+    use super::*;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn a_panicking_handler_answers_500_and_the_router_keeps_serving() {
+        let app: Router = Router::new()
+            .route("/boom", axum::routing::get(|| async { panic!("handler bug") }))
+            .route("/ok", axum::routing::get(|| async { "fine" }))
+            .layer(catch_panics());
+        let before = runewatt_core::guard::panics();
+        let get = |p: &'static str| {
+            let app = app.clone();
+            async move { app.oneshot(axum::http::Request::get(p).body(axum::body::Body::empty()).unwrap()).await.unwrap() }
+        };
+        assert_eq!(get("/boom").await.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(get("/ok").await.status(), StatusCode::OK);
+        assert!(runewatt_core::guard::panics() > before);
     }
 }

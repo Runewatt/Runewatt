@@ -20,21 +20,27 @@ pub fn guard<R>(what: &str, f: impl FnOnce() -> R) -> Option<R> {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(r) => Some(r),
         Err(p) => {
-            let n = PANICS.fetch_add(1, Relaxed) + 1;
-            if n <= 10 || n.is_multiple_of(1000) {
-                let msg = p
-                    .downcast_ref::<&str>()
-                    .map(|s| (*s).to_owned())
-                    .or_else(|| p.downcast_ref::<String>().cloned())
-                    .unwrap_or_else(|| "(no message)".into());
-                tracing::error!(panics = n, "{what} panicked and was skipped: {msg}");
-            }
+            record(what, &*p);
             None
         }
     }
 }
 
-/// Panics caught by [`guard`] since the process started (for diagnostics).
+/// Count and log a panic caught elsewhere (an HTTP handler, a task's `JoinError`), with the
+/// same rate limit as [`guard`].
+pub fn record(what: &str, payload: &(dyn std::any::Any + Send)) {
+    let n = PANICS.fetch_add(1, Relaxed) + 1;
+    if n <= 10 || n.is_multiple_of(1000) {
+        let msg = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "(no message)".into());
+        tracing::error!(panics = n, "{what} panicked: {msg}");
+    }
+}
+
+/// Panics caught by [`guard`] or passed to [`record`] since the process started (for diagnostics).
 pub fn panics() -> u64 {
     PANICS.load(Relaxed)
 }

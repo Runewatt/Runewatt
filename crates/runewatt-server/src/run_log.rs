@@ -192,7 +192,8 @@ impl Writer {
     fn run(mut self, rx: Receiver<Msg>) {
         loop {
             if self.last_purge.is_none_or(|t| t.elapsed() >= PURGE_EVERY) {
-                if let Err(e) = self.purge(Utc::now()) {
+                if let Some(Err(e)) = runewatt_core::guard::guard("purging automation runs", || self.purge(Utc::now()))
+                {
                     tracing::warn!("purging old automation runs failed: {e}");
                 }
                 self.last_purge = Some(Instant::now());
@@ -215,8 +216,9 @@ impl Writer {
                     }
                 }
             }
+            // A panic (a bug) loses this batch, not the thread; the transaction rolls back on drop.
             if !batch.is_empty()
-                && let Err(e) = self.write(&batch)
+                && let Some(Err(e)) = runewatt_core::guard::guard("the runs writer", || self.write(&batch))
             {
                 tracing::warn!(runs = batch.len(), "saving automation runs failed: {e}");
             }

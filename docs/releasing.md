@@ -29,6 +29,19 @@ If any step fails, nothing is tagged or released. The image may already have bee
 then. Fix the cause, and either push again or run **Release** from the Actions tab, which
 releases the version on `main` if it has no tag yet.
 
+## Releasing several versions in a row
+
+Releases run one at a time, but GitHub keeps only **one waiting run** per concurrency group. If
+you push a second version while the first is still waiting, the first one's run is cancelled
+and that version is never released.
+
+Before you push the next version, wait until the current release run has *started*, not
+waiting. If a run was cancelled anyway, use **Re-run** on it from the Actions tab. That reruns
+the same commit, so it releases that version even though `main` has moved on.
+
+Re-run cancelled versions oldest first. GitHub marks the most recently published release as
+latest, and the image gets `:latest` the same way.
+
 ## Kinds of version
 
 | Version | What happens |
