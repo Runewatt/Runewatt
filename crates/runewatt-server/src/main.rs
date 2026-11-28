@@ -105,6 +105,18 @@ enum Command {
         #[command(subcommand)]
         action: BackupCmd,
     },
+    /// Bring areas, devices and entities over from Home Assistant. Shows what it would add;
+    /// --apply adds it (stop the server first). The Home Assistant folder is only read.
+    ImportHa {
+        /// Home Assistant's config folder (the one holding configuration.yaml and .storage).
+        ha_dir: PathBuf,
+        /// Add them. Without it, nothing changes.
+        #[arg(long)]
+        apply: bool,
+        /// List every entry left out, not only how many.
+        #[arg(long)]
+        verbose: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -210,8 +222,70 @@ async fn main() -> Result<()> {
         Some(Command::Plugin { action }) => plugin_cmd(&cli.config_dir, action, cli.allow_unsigned),
         Some(Command::Trust { action }) => trust_cmd(&cli.config_dir, action),
         Some(Command::Backup { action }) => backup_cmd(&cli.config_dir, action),
+        Some(Command::ImportHa { ha_dir, apply, verbose }) => import_ha_cmd(&cli.config_dir, &ha_dir, apply, verbose),
         None | Some(Command::Serve) => serve(cli).await,
     }
+}
+
+fn import_ha_cmd(dir: &std::path::Path, ha_dir: &std::path::Path, apply: bool, verbose: bool) -> Result<()> {
+    use runewatt_server::ha_import;
+    let r = if apply { ha_import::apply(ha_dir, dir)? } else { ha_import::preview(ha_dir, dir)? };
+    let count = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let three = |a: usize, d: usize, e: usize| {
+        format!(
+            "{}, {} and {}",
+            count(a, "area", "areas"),
+            count(d, "device", "devices"),
+            count(e, "entity", "entities")
+        )
+    };
+    let (areas, devices, entities) = r.found;
+    println!("Home Assistant has {}.", three(areas, devices, entities));
+    let verb = if apply { "Added" } else { "Would add" };
+    println!("{verb} {} to {}.", three(r.areas.len(), r.devices.len(), r.entities.len()), dir.display());
+    if r.states > 0 {
+        println!(
+            "{} {} as unavailable, with names, icons and units, until an integration or plugin that provides \
+             {} starts ({} from Home Assistant's last saved state).",
+            count(r.states, "entity", "entities"),
+            match (apply, r.states == 1) {
+                (true, true) => "shows",
+                (true, false) => "show",
+                (false, _) => "would show",
+            },
+            if r.states == 1 { "it" } else { "them" },
+            r.states_from_ha
+        );
+    }
+    if !r.platforms.is_empty() {
+        println!("\nBy integration:");
+        let mut p: Vec<_> = r.platforms.iter().collect();
+        p.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        for (name, n) in p {
+            println!("  {name:<24} {n}");
+        }
+    }
+    if !r.skipped.is_empty() {
+        println!("\nLeft out: {}", r.skipped.len());
+        let mut why: std::collections::BTreeMap<(&str, &str), usize> = Default::default();
+        for s in &r.skipped {
+            *why.entry((s.kind, s.why.as_str())).or_default() += 1;
+        }
+        if verbose {
+            for s in &r.skipped {
+                println!("  {} {}: {}", s.kind, s.what, s.why);
+            }
+        } else {
+            for ((kind, reason), n) in why {
+                println!("  {n} {kind}: {reason}");
+            }
+            println!("  (--verbose lists each one)");
+        }
+    }
+    if !apply {
+        println!("\nNothing has changed. Stop the server and run again with --apply to add them.");
+    }
+    Ok(())
 }
 
 fn backup_cmd(dir: &std::path::Path, action: BackupCmd) -> Result<()> {

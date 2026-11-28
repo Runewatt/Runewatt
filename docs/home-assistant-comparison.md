@@ -28,7 +28,7 @@ plugin harness, not real hardware.
 | Backups | ❌ | Not built. You copy the config directory by hand. |
 | Remote access | ❌ | No cloud relay and no TLS in the server; use a reverse proxy. |
 | Install and updates | ❌ | Build from source only. No image, OS, add-ons or updater. |
-| Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. There's no import of HA's `.storage` or backups. |
+| Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. `runewatt import-ha` brings areas, devices and entities over from `.storage`; not yet helpers, automations, history or backups. |
 
 ## Area by area
 
@@ -164,7 +164,7 @@ What was built: see docs/cameras.md.
 | Paste HA automations | n/a | ✅ HA syntax and older spellings parse; unsupported features are flagged. |
 | Use HA clients with Runewatt, or Runewatt's UI with HA | n/a | ✅ |
 | Run beside HA in bridge mode | n/a | 🟡 Entities, devices and rooms mirrored, control and chosen HA actions forwarded (docs/ha-bridge.md). Tested against Runewatt's own HA protocol, not a real HA yet. No camera video or non-state events. |
-| Import HA's registries, history and dashboards | n/a | ❌ Proposed in SPEC.md. |
+| Import HA's registries, history and dashboards | n/a | 🟡 Areas, devices and entities, with placeholder states (docs/migrating-from-home-assistant.md). History, dashboards, helpers and automations are proposed in SPEC.md. |
 
 ## What would close the biggest gaps
 

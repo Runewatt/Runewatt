@@ -9,6 +9,7 @@ pub mod demo;
 pub mod dir_lock;
 pub mod entity_services;
 pub mod ha_bridge;
+pub mod ha_import;
 pub mod home_mode;
 pub mod plugins;
 pub mod recorder;

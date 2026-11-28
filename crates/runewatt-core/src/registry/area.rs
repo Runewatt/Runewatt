@@ -134,6 +134,31 @@ impl AreaRegistry {
         Ok(entry)
     }
 
+    /// Add areas from another registry (an import), keeping their ids. An area whose id or
+    /// name is already here is left out. Returns the ids added.
+    pub fn import(&self, entries: Vec<AreaEntry>) -> Vec<String> {
+        let mut areas = self.areas.write();
+        let mut added = Vec::new();
+        for e in entries {
+            if e.area_id.is_empty()
+                || e.name.trim().is_empty()
+                || areas.iter().any(|a| a.area_id == e.area_id || a.name.eq_ignore_ascii_case(&e.name))
+            {
+                continue;
+            }
+            added.push(e.area_id.clone());
+            areas.push(e);
+        }
+        if !added.is_empty() {
+            self.saver.mark_dirty();
+        }
+        drop(areas);
+        for id in &added {
+            self.bus.fire(AREA_REGISTRY_UPDATED, json!({"action": "create", "area_id": id}), Context::new());
+        }
+        added
+    }
+
     /// Get an area by name, creating it if needed.
     pub fn get_or_create(&self, name: &str) -> Result<AreaEntry, RegistryError> {
         match self.get_by_name(name) {

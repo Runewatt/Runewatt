@@ -63,7 +63,8 @@ libraries and Node-RED connect to it as they are.
 
 Already running Home Assistant? Turn on **bridge mode** and Runewatt mirrors your entire setup
 and controls it through Home Assistant. Move over one room, one device or one automation at a
-time, at your own pace ([how bridge mode works](docs/ha-bridge.md)).
+time, at your own pace ([how bridge mode works](docs/ha-bridge.md)). Or bring your areas,
+devices and entities over with `runewatt import-ha` ([migrating](docs/migrating-from-home-assistant.md)).
 
 ### 🎨 A dashboard you'll actually want on the wall
 

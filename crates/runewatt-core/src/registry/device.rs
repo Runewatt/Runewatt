@@ -149,6 +149,38 @@ impl DeviceRegistry {
         self.devices.read().iter().find(|d| d.id == id).cloned()
     }
 
+    /// Add devices from another registry (an import), keeping their ids. A device whose id is
+    /// already here, or that shares an identifier or connection with one that is, is left out.
+    /// Returns the ids added.
+    pub fn import(&self, entries: Vec<DeviceEntry>) -> Vec<String> {
+        let mut devices = self.devices.write();
+        let mut added = Vec::new();
+        for mut e in entries {
+            e.identifiers.truncate(MAX_DEVICE_IDENTIFIERS);
+            e.connections.truncate(MAX_DEVICE_IDENTIFIERS);
+            if e.id.is_empty()
+                || devices.iter().any(|d| {
+                    d.id == e.id
+                        || d.identifiers.iter().any(|i| e.identifiers.contains(i))
+                        || d.connections.iter().any(|c| e.connections.contains(c))
+                })
+            {
+                continue;
+            }
+            e.config_entries = e.config_entry_id.iter().cloned().collect();
+            added.push(e.id.clone());
+            devices.push(e);
+        }
+        if !added.is_empty() {
+            self.saver.mark_dirty();
+        }
+        drop(devices);
+        for id in &added {
+            self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": "create", "device_id": id}), Context::new());
+        }
+        added
+    }
+
     /// Find a device sharing any identifier or connection with `info`, else create it.
     /// Existing devices get their descriptive fields refreshed.
     pub fn get_or_create(&self, info: DeviceInfo) -> Result<DeviceEntry, RegistryError> {

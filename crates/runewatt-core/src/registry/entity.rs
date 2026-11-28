@@ -162,6 +162,38 @@ impl EntityRegistry {
         self.entities.read().iter().filter(|e| e.device_id.as_deref() == Some(device_id)).cloned().collect()
     }
 
+    /// Add entries from another registry (an import), keeping their entity ids. An entry whose
+    /// entity id, registry id or `(domain, platform, unique_id)` is already here is left out.
+    /// Returns the entity ids added.
+    pub fn import(&self, entries: Vec<EntityEntry>) -> Vec<EntityId> {
+        let mut entities = self.entities.write();
+        let mut added = Vec::new();
+        for e in entries {
+            if e.id.is_empty()
+                || e.platform.is_empty()
+                || entities.iter().any(|x| {
+                    x.entity_id == e.entity_id
+                        || x.id == e.id
+                        || (x.entity_id.domain() == e.entity_id.domain()
+                            && x.platform == e.platform
+                            && x.unique_id == e.unique_id)
+                })
+            {
+                continue;
+            }
+            added.push(e.entity_id.clone());
+            entities.push(e);
+        }
+        if !added.is_empty() {
+            self.saver.mark_dirty();
+        }
+        drop(entities);
+        for id in &added {
+            self.fire("create", id, None);
+        }
+        added
+    }
+
     /// Register an entity (idempotent on `(domain, platform, unique_id)`).
     pub fn get_or_create(&self, reg: EntityRegistration) -> Result<EntityEntry, RegistryError> {
         self.get_or_create_with(reg, |_| false)

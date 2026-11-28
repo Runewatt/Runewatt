@@ -459,14 +459,14 @@ Runewatt should ship as one static binary that is boring to run, easy to back up
 - **Backups:** one encrypted archive of the config directory (registries, lockfile, plugin store, plugin data, dashboards, automations, token digests), plus restore. Scheduled backups to a local path or a plugin-provided destination.
 - **Observability:** per-plugin CPU, memory, call latency, timeouts and restarts (already in v0.2); a scoped Prometheus endpoint; structured logs; and an audit log of security-relevant actions (token created, plugin installed, grant changed, agent call made).
 
-## Migrating from Home Assistant (proposal)
+## Migrating from Home Assistant
 
-Switching should take an afternoon, not a weekend. Migration imports structure and leaves secrets and code behind.
+Switching should take an afternoon, not a weekend. Migration imports structure and leaves secrets and code behind. Phase 1 is built: `runewatt import-ha` reads HA's `.storage` folder and brings over areas, devices and entities, with placeholder states (docs/migrating-from-home-assistant.md). The rest of the table is still a proposal.
 
 | From HA | Into Runewatt | Notes |
 | --- | --- | --- |
-| Area, floor and label registries | Imported as-is | Same shape and ids |
-| Device and entity registries | Imported, entities marked `unavailable` | They come back to life when a Runewatt plugin claims the same `unique_id`. Names, icons, areas and disabled/hidden flags are kept |
+| Area, floor and label registries | Imported as-is | Same shape and ids. Areas are built; Runewatt has no floor or label registry yet |
+| Device and entity registries | Imported, entities marked `unavailable` | Built. They come back to life when a Runewatt plugin claims the same `unique_id`. Names, icons, areas and disabled/hidden flags are kept |
 | Automations and scripts | Converted for the supported subset into Runewatt automations, imported as **disabled drafts** | Each one gets a dry run against imported history before the owner enables it. Unsupported triggers or templates are flagged in a report, never silently dropped |
 | Scenes, zones, people and helpers (`input_boolean`, `input_number`, `input_select`, `timer`, `counter`) | Imported | Helpers become Runewatt entities owned by the core |
 | History and long-term statistics | Imported, optional | Long-term statistics (energy above all) matter most; short-term history is optional because it is large |
@@ -572,4 +572,4 @@ The review found no wasm sandbox escape, and signatures, zip parsing, auth, admi
 - [ ] Async world: when Python, Go and JS guests support WASI 0.3, should `runewatt:plugin@0.2` move to async exports, or stay on 0.2 with 0.3 opt-in?
 - [ ] Local protocols: what is the right capability grammar for mDNS, raw UDP/TCP to LAN devices, Bluetooth and serial (Zigbee and Z-Wave sticks)? These are where most real integrations live.
 - [ ] Index governance: who reviews PRs to the curated index, and what earns a plugin the *Verified* tier?
-- [x] Home Assistant migration: bridge mode was built first (docs/ha-bridge.md), since it lets people switch with nothing to lose. The importer is still a proposal. Tokens are never imported (see "Migrating from Home Assistant").
+- [x] Home Assistant migration: bridge mode was built first (docs/ha-bridge.md), since it lets people switch with nothing to lose. The importer's first phase (areas, devices and entities from `.storage`) is built. Tokens are never imported (see "Migrating from Home Assistant").

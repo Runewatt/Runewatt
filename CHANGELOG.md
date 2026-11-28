@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.22 (2026-11-28)
+
+**Bring a Home Assistant setup over** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md))
+
+- `runewatt import-ha <ha-config-dir>` reads Home Assistant's `.storage` folder and reports what
+  it would add: areas, devices and entities, by integration, and anything it would leave out and
+  why. `--apply` adds them (with the server stopped). Home Assistant's folder is only read.
+- Imported entities keep their ids, names, icons, areas and disabled and hidden flags. Each one
+  shows as `unavailable` with its name, icon and unit (or Home Assistant's own last saved state)
+  until an integration or plugin that provides it starts and takes it over.
+- Nothing already in Runewatt changes: a matching area, device or entity is left out, and what
+  was imported points at the one already here. Running it again adds only what's new.
+
 ## v0.3.21 (2026-11-28)
 
 **The activity log survives restarts** ([docs/api.md](docs/api.md#activity-log))

@@ -158,7 +158,7 @@ not one process per plugin.
 6. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card` tokens), only after the gate.
 7. **v0.5 "daily driver":** automations with traces, save-time checks and dry runs;
    `automations:propose`; OAuth + `mobile_app` (phone apps), history on disk, backups,
-   HA migration import, mDNS/UDP/serial capabilities. Design: SPEC.md "Automations",
+   HA migration import (phase 1 done), mDNS/UDP/serial capabilities. Design: SPEC.md "Automations",
    "AI agents", "Migrating from Home Assistant". (Done: HA bridge mode (docs/ha-bridge.md); MCP `read_api`/`run_api` split; in-memory activity log with
    agent attribution, `GET /api/runewatt/activity`, per-token Activity in Settings; the automation
    engine with save-time checks, dry runs against current state, traces, versions, least-privilege
@@ -172,7 +172,10 @@ not one process per plugin.
    v0.3.18); encrypted backups and restore from the command line (docs/backups.md, v0.3.19);
    daily backups and a Backups page in Settings (v0.3.20). Not yet: restoring from the web
    app, and backup destinations from plugins. The durable logbook: the activity log kept in
-   `history.db`, and "changed by" in the entity view and the logbook card (v0.3.21).)
+   `history.db`, and "changed by" in the entity view and the logbook card (v0.3.21). The HA
+   importer, phase 1: `runewatt import-ha` brings areas, devices and entities over from HA's
+   `.storage`, with placeholder states (v0.3.22). Next phases: helpers, automations as drafts, a
+   backup archive or a running HA as the source.)
 
 ## Resuming on a local machine
 
