@@ -467,6 +467,7 @@ impl AuthStore {
             let gone = d.tokens.iter().filter(|t| t.user_id == user_id).map(|t| t.id.clone()).collect();
             d.users.retain(|u| u.id != user_id);
             d.credentials.retain(|c| c.user_id != user_id);
+            d.passkeys.retain(|p| p.user_id() != user_id);
             d.tokens.retain(|t| t.user_id != user_id);
             self.save(&d)?;
             gone

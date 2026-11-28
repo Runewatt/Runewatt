@@ -8,7 +8,11 @@
 //!    the refresh token for new access tokens. `action=revoke` (or `POST /auth/revoke`) signs
 //!    out.
 //!
-//! Wrong passwords count towards the same per-address ban as wrong tokens.
+//! Passkeys skip the form: `POST /auth/passkey/start` answers what the browser needs to ask
+//! for one, and `POST /auth/passkey/finish` with its answer gives the same kind of code
+//! (`auth/passkeys.rs`).
+//!
+//! Wrong passwords and passkeys count towards the same per-address ban as wrong tokens.
 
 use crate::routes::RouteSpec;
 use crate::scope::Need;
@@ -93,6 +97,18 @@ impl Logins {
             Code { user_id: user_id.to_owned(), client_id: flow.client_id, started: Instant::now() },
         );
         Some(code)
+    }
+
+    /// A code for an app straight away, with no form in between (a passkey sign-in).
+    fn issue(&self, client_id: &str, user_id: &str) -> String {
+        let code = new_id();
+        let mut c = self.codes.lock();
+        make_room(&mut c, |v| v.started);
+        c.insert(
+            code.clone(),
+            Code { user_id: user_id.to_owned(), client_id: client_id.to_owned(), started: Instant::now() },
+        );
+        code
     }
 
     /// A code is used once, by the app it was made for.
@@ -315,6 +331,52 @@ async fn continue_flow(State(state): State<AppState>, Path(flow_id): Path<String
     .into_response()
 }
 
+/// "passkeys need …" → "Passkeys need ….", for the sign-in page.
+fn sentence(m: &str) -> String {
+    let mut c = m.chars();
+    let s = c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default();
+    if s.ends_with(['.', '!', '?']) { s } else { format!("{s}.") }
+}
+
+async fn passkey_start(State(state): State<AppState>, req: Request) -> Response {
+    let Some((parts, body)) = read(req).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
+    if state.limiter.is_banned(client_ip(&parts)) {
+        return banned();
+    }
+    let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let client_id = v.get("client_id").and_then(Value::as_str).unwrap_or_default();
+    if client_id.len() > 512 || origin(client_id).is_none() {
+        return crate::rest::message(StatusCode::BAD_REQUEST, "Invalid client id");
+    }
+    match state.auth.passkey_sign_in_start(client_id) {
+        Ok(options) => Json(json!({"options": options})).into_response(),
+        Err(e) => crate::rest::message(StatusCode::BAD_REQUEST, sentence(&e.to_string())),
+    }
+}
+
+async fn passkey_finish(State(state): State<AppState>, req: Request) -> Response {
+    let Some((parts, body)) = read(req).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
+    let ip = client_ip(&parts);
+    if state.limiter.is_banned(ip) {
+        return banned();
+    }
+    let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let client_id = v.get("client_id").and_then(Value::as_str).unwrap_or_default();
+    let credential = v.get("credential").cloned().unwrap_or(Value::Null);
+    match state.auth.passkey_sign_in_finish(client_id, &credential) {
+        Ok(user) => {
+            state.limiter.record_success(ip);
+            tracing::info!(target: "runewatt::audit", %ip, user = %user.id, "signed in with a passkey");
+            Json(json!({"result": state.logins.issue(client_id, &user.id)})).into_response()
+        }
+        Err(e) => {
+            state.limiter.record_failure(ip);
+            tracing::warn!(target: "runewatt::audit", %ip, "a passkey didn't sign in: {e}");
+            crate::rest::message(StatusCode::BAD_REQUEST, e.to_string())
+        }
+    }
+}
+
 async fn token(State(state): State<AppState>, req: Request) -> Response {
     let Some((parts, body)) = read(req).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
     let ip = client_ip(&parts);
@@ -404,6 +466,16 @@ pub fn routes() -> Vec<RouteSpec> {
             post(continue_flow)
         })
         .describe("Body: {client_id, username, password}. Answers with a code for /auth/token, or the form again with errors.base = invalid_auth.")
+        .not_for_agents(),
+        RouteSpec::post("/auth/passkey/start", "auth_passkey_start", tag, Need::Public, "Start signing in with a passkey", || {
+            post(passkey_start)
+        })
+        .describe("Body: {client_id} (the page's own address, which the passkeys were made at). Answers {options} for the browser's navigator.credentials.get.")
+        .not_for_agents(),
+        RouteSpec::post("/auth/passkey/finish", "auth_passkey_finish", tag, Need::Public, "Sign in with a passkey", || {
+            post(passkey_finish)
+        })
+        .describe("Body: {client_id, credential} (the PublicKeyCredential, in WebAuthn's JSON form). Answers {result}: a code for /auth/token.")
         .not_for_agents(),
         RouteSpec::post("/auth/token", "auth_token", tag, Need::Public, "Trade a code or refresh token for an access token", || {
             post(token)

@@ -73,6 +73,12 @@ Signing out revokes the session on the server. **Use an access token instead** k
 paste-a-token sign-in for the owner token printed on first start, and for long-lived tokens; those
 are never refreshed. The demo site asks for neither.
 
+**Sign in with a passkey** shows where the browser can use one (`passkeyProblem` in
+`src/ha/passkeys.ts`: WebAuthn present, an https name or localhost, not an IP address). It posts
+`/auth/passkey/start`, hands the options to `navigator.credentials.get`, posts the answer to
+`/auth/passkey/finish`, and trades the code at `/auth/token` like a password sign-in. Closing the
+browser's prompt isn't an error.
+
 Commands the UI uses: `get_config`, `get_services`, `subscribe_entities`, `call_service`,
 `config/area_registry/list`, `config/entity_registry/list_for_display` (optional — falls back to
 grouping by domain), `history/history_during_period` (minimal_response), plus the `runewatt/plugins/*`
@@ -278,11 +284,14 @@ keeps in step with the server.
 | Section | Who | Commands |
 | --- | --- | --- |
 | Your account | everyone | `auth/current_user`; `config/auth_provider/homeassistant/change_password`, or for an admin with no password yet, `…/create` on their own account (**Give yourself a password**) |
+| Passkeys | everyone, on Runewatt | `runewatt/passkeys/list`, `add/start` and `add/finish` (around `navigator.credentials.create`, named after the browser and system), `rename`, `delete` |
 | People | admins | `config/auth/list`, `create`, `update`, `delete`; `config/auth_provider/homeassistant/create`, `admin_change_password`, `admin_change_username` |
 
 New passwords are typed twice and checked for length before they're sent. Adding someone is
 `config/auth/create`, then `…/homeassistant/create`; if the second is refused, the account is
 removed again. The owner's and your own role and **Can sign in** are locked, as the server has them.
+Where the page can't make a passkey (no WebAuthn, plain http, an IP address), the Passkeys part
+says why instead of offering one; it's hidden on Home Assistant servers.
 The demo house answers these commands from `ha/mockAccounts.ts`, where you're Sam, its owner. The
 sign-in page says how a new home starts: the first-run token, then a password here.
 

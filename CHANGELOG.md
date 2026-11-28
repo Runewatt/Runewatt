@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.51 (2026-11-28)
+
+**Sign in with a passkey** ([docs/accounts.md](docs/accounts.md#passkeys))
+
+- Add a passkey in Settings › Accounts › Passkeys, then sign in with **Sign in with a passkey**:
+  your device's fingerprint, face or PIN, with no username or password. Rename and remove them
+  there too.
+- A passkey works only at the address it was made at, so it can't be phished. Passkeys need an
+  https address, such as your server's Tailscale one, or `localhost`, and never work at an IP
+  address. The page says so when that's why it can't offer one.
+- Verified on the server, with no new dependencies: ES256, EdDSA and RS256 passkeys, user
+  verification required, copied passkeys refused. A passkey that doesn't work counts towards
+  the same ban as a wrong password.
+- New: `runewatt/passkeys/list|add/start|add/finish|rename|delete` over the WebSocket, and
+  `POST /auth/passkey/start|finish`, which give the same code as the password sign-in.
+
 ## v0.3.50 (2026-11-28)
 
 **Settings › Accounts** ([docs/accounts.md](docs/accounts.md#adding-someone))

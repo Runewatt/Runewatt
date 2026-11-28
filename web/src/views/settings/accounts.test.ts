@@ -20,6 +20,7 @@ afterEach(() => {
   app = null
   document.body.innerHTML = ''
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 /** The page in the demo house, where you're Sam, its owner. `before` runs once connected, before the page asks. */
@@ -214,5 +215,61 @@ describe('the accounts page', () => {
     await until(() => !!el.querySelector('[aria-label="Your account"] [role="status"]'))
     expect(el.querySelector('[aria-label="Your account"] [role="status"]')?.textContent).toContain('Sign in as sam')
     expect(sent.find((m) => m.type === 'config/auth_provider/homeassistant/create')).toMatchObject({ user_id: 'u1', username: 'Sam', password: 'correct horse' })
+  })
+
+  it('lists your passkeys, renames and removes them', async () => {
+    const el = await mount()
+    await until(() => !!el.querySelector('[data-passkey="pk-demo-phone"]'))
+    const key = () => el.querySelector<HTMLElement>('[data-passkey="pk-demo-phone"]')
+    expect(key()!.textContent).toContain('Safari on iPhone')
+    expect(key()!.textContent).toContain('runewatt.github.io')
+    // This test browser has no passkeys: it says so instead of offering to add one.
+    expect(el.querySelector('[data-testid="passkey-why-not"]')?.textContent).toContain('doesn’t support passkeys')
+    expect(el.querySelector('[data-testid="add-passkey"]')).toBeNull()
+
+    key()!.querySelector<HTMLButtonElement>('[aria-label="Rename Safari on iPhone"]')!.click()
+    await nextTick()
+    fill('[data-testid="rename-passkey"] input', 'My phone')
+    submit('[data-testid="rename-passkey"]')
+    await until(() => !!key()?.textContent?.includes('My phone') && !q('[data-testid="rename-passkey"]'))
+
+    key()!.querySelector<HTMLButtonElement>('[aria-label="Remove My phone"]')!.click()
+    await nextTick()
+    q<HTMLButtonElement>('[data-testid="remove-passkey-confirm"]')!.click()
+    await until(() => !key())
+  })
+
+  it('adds a passkey made on this device', async () => {
+    vi.stubGlobal('PublicKeyCredential', class {})
+    const buf = (...b: number[]) => new Uint8Array(b).buffer
+    const create = vi.fn(async () => ({ id: 'AQ', rawId: buf(1), type: 'public-key', response: { clientDataJSON: buf(2), attestationObject: buf(3) } }))
+    vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0', credentials: { create } })
+    const sent: Record<string, unknown>[] = []
+    const kept: Record<string, unknown>[] = []
+    const el = await mount(() => {
+      const conn = useHass().conn!
+      const real = conn.sendMessagePromise.bind(conn)
+      vi.spyOn(conn, 'sendMessagePromise').mockImplementation(((msg: Record<string, unknown> & { type: string }) => {
+        sent.push(msg)
+        if (msg.type === 'runewatt/passkeys/add/start')
+          return Promise.resolve({ challenge: 'AQID', rp: { id: 'localhost', name: 'Runewatt' }, user: { id: 'dTE', name: 'sam', displayName: 'Sam' }, pubKeyCredParams: [] })
+        if (msg.type === 'runewatt/passkeys/add/finish') {
+          kept.push({ id: 'AQ', name: msg.name, rp_id: 'localhost', created_at: '2026-11-28T12:00:00Z', last_used_at: null })
+          return Promise.resolve(kept[0])
+        }
+        if (msg.type === 'runewatt/passkeys/list') return Promise.resolve(kept)
+        return real(msg)
+      }) as typeof conn.sendMessagePromise)
+    })
+    await until(() => !!el.querySelector('[data-testid="add-passkey"]'))
+    q<HTMLButtonElement>('[data-testid="add-passkey"]')!.click()
+    await until(() => !!el.querySelector('[data-passkey="AQ"]'))
+    expect(sent.find((m) => m.type === 'runewatt/passkeys/add/start')).toMatchObject({ origin: location.origin })
+    expect(sent.find((m) => m.type === 'runewatt/passkeys/add/finish')).toMatchObject({
+      name: 'Firefox on Linux',
+      credential: { id: 'AQ', rawId: 'AQ', type: 'public-key', response: { clientDataJSON: 'Ag', attestationObject: 'Aw' } },
+    })
+    expect(create).toHaveBeenCalledOnce()
+    expect(el.querySelector('[data-passkey="AQ"]')?.textContent).toContain('Firefox on Linux')
   })
 })

@@ -23,7 +23,9 @@ use tokio::sync::broadcast;
 use crate::scope::{Scope, ScopeSet, ShareGrant};
 
 mod accounts;
+mod passkeys;
 pub use accounts::*;
+pub use passkeys::{MAX_PASSKEYS, PasskeyError, rp_id_for};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct User {
@@ -171,6 +173,9 @@ struct AuthData {
     /// Usernames and passwords (Home Assistant's `homeassistant` auth provider).
     #[serde(default)]
     credentials: Vec<Credential>,
+    /// Passkeys (WebAuthn public keys) for signing in without a password.
+    #[serde(default)]
+    passkeys: Vec<passkeys::Passkey>,
 }
 
 /// A username and password for signing in as a user. At most one per user.
@@ -313,6 +318,8 @@ pub struct AuthStore {
     share_resolver: RwLock<Option<Arc<dyn ShareResolver>>>,
     /// Wrong PINs per share link: (count, locked until).
     pin_failures: Mutex<HashMap<String, (u32, Option<Instant>)>>,
+    /// Passkeys being added, and passkey sign-ins, waiting for the browser's answer.
+    passkey_challenges: Mutex<HashMap<String, passkeys::Challenge>>,
 }
 
 fn hash_token(token: &str) -> String {
@@ -351,6 +358,7 @@ impl AuthStore {
             revoked,
             share_resolver: RwLock::new(None),
             pin_failures: Mutex::new(HashMap::new()),
+            passkey_challenges: Mutex::new(HashMap::new()),
         };
         *me.seen.lock() = me.mtime();
         Ok(me)

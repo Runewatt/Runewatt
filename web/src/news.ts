@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordi
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'passkeys', date: '2026-11-28', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
+    title: 'Sign in with a passkey',
+    body: "Add a passkey in Settings › Accounts, then sign in with your phone or laptop's fingerprint, face or PIN instead of a password. Passkeys need Runewatt's https address, such as its Tailscale one.",
+  },
+  {
     id: 'accounts', date: '2026-11-28', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
     title: 'Accounts for everyone at home',
     body: 'Give yourself a username and password, then add the people you live with: admins set the home up, members use it. Change passwords, turn accounts off, or remove them.',

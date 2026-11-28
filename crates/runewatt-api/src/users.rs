@@ -5,6 +5,8 @@
 //! * `config/auth_provider/homeassistant/create|admin_change_password|admin_change_username`:
 //!   their usernames and passwords (admins).
 //! * `config/auth_provider/homeassistant/change_password`: your own password.
+//! * `runewatt/passkeys/list|add/start|add/finish|rename|delete`: your own passkeys (signing in
+//!   with them is `POST /auth/passkey/start|finish`, in `login.rs`).
 
 use crate::auth::{ADMIN_GROUP, AuthStore, TokenError, TokenKind, USERS_GROUP, check_name};
 use crate::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
@@ -106,6 +108,29 @@ impl WsExtension for UsersExt {
                     "current_password": {"type": "string"}, "new_password": {"type": "string"},
                 }}),
             ),
+            WsCommandSpec::new("runewatt/passkeys/list", Need::Authenticated, "Your passkeys")
+                .result(json!({"type": "array"})),
+            WsCommandSpec::new(
+                "runewatt/passkeys/add/start",
+                Need::Authenticated,
+                "Start adding a passkey: answers the options for the browser's navigator.credentials.create",
+            )
+            .params(json!({"type": "object", "required": ["origin"], "properties": {
+                "origin": {"type": "string", "description": "The page's own address (location.origin): passkeys work only there"},
+            }})),
+            WsCommandSpec::new("runewatt/passkeys/add/finish", Need::Authenticated, "Keep the passkey the browser made")
+                .params(json!({"type": "object", "required": ["credential", "name"], "properties": {
+                    "credential": {"type": "object", "description": "The PublicKeyCredential, in WebAuthn's JSON form"},
+                    "name": {"type": "string"},
+                }})),
+            WsCommandSpec::new("runewatt/passkeys/rename", Need::Authenticated, "Rename one of your passkeys")
+                .params(json!({"type": "object", "required": ["passkey_id", "name"], "properties": {
+                    "passkey_id": {"type": "string"}, "name": {"type": "string"},
+                }})),
+            WsCommandSpec::new("runewatt/passkeys/delete", Need::Authenticated, "Remove one of your passkeys")
+                .params(json!({"type": "object", "required": ["passkey_id"], "properties": {
+                    "passkey_id": {"type": "string"},
+                }})),
         ]
     }
 
@@ -173,6 +198,25 @@ impl WsExtension for UsersExt {
                         e
                     }
                 })?;
+                Ok(Value::Null)
+            }),
+            // Passkeys are your own: not for share links.
+            t if t.starts_with("runewatt/passkeys/") && req.scopes.share().is_some() => {
+                Box::pin(async { Err(WsError::unauthorized()) })
+            }
+            "runewatt/passkeys/list" => Box::pin(async move { Ok(Value::Array(auth.passkeys_of(&req.user_id))) }),
+            "runewatt/passkeys/add/start" => {
+                Box::pin(async move { auth.passkey_add_start(&req.user_id, need_str(&req, "origin")?).map_err(err) })
+            }
+            "runewatt/passkeys/add/finish" => Box::pin(async move {
+                let credential = req.msg.get("credential").ok_or_else(|| WsError::invalid("credential is required"))?;
+                auth.passkey_add_finish(&req.user_id, credential, need_str(&req, "name")?).map_err(err)
+            }),
+            "runewatt/passkeys/rename" => Box::pin(async move {
+                auth.rename_passkey(&req.user_id, need_str(&req, "passkey_id")?, need_str(&req, "name")?).map_err(err)
+            }),
+            "runewatt/passkeys/delete" => Box::pin(async move {
+                auth.delete_passkey(&req.user_id, need_str(&req, "passkey_id")?).map_err(err)?;
                 Ok(Value::Null)
             }),
             _ => return None,

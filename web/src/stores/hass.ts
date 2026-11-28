@@ -18,7 +18,7 @@ import type { EntityRegistryEntry } from '@/ha/registry'
 import { domainOf } from '@/utils/entity'
 import { loadJSON, saveJSON } from '@/utils/storage'
 import { shareVerdict, type ShareInfo } from '@/share/link'
-import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow } from '@/ha/signin'
+import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow, signInWithPasskey as passkeyFlow, type Tokens } from '@/ha/signin'
 import { useToasts } from './toasts'
 import { useUi } from './ui'
 
@@ -308,7 +308,21 @@ export const useHass = defineStore('hass', () => {
     } catch {
       throw new Error('Enter a full address, like http://192.168.1.20:9288.')
     }
-    const t = await signInFlow(baseUrl, username, password)
+    await startSession(baseUrl, await signInFlow(baseUrl, username, password))
+  }
+
+  /** Sign in with a passkey made at this page's address. Throws a user-facing Error. */
+  async function signInWithPasskey(baseUrl: string) {
+    await disconnect()
+    try {
+      websocketUrl(baseUrl)
+    } catch {
+      throw new Error('Enter a full address, like https://home.tail1234.ts.net.')
+    }
+    await startSession(baseUrl, await passkeyFlow(baseUrl))
+  }
+
+  async function startSession(baseUrl: string, t: Tokens) {
     signedOutWhy.value = null
     saveJSON(SESSION_KEY, { mode: 'live', url: baseUrl, token: t.access, refresh: t.refresh, expires: t.expires, clientId: t.clientId } satisfies Session)
     await openSession(baseUrl)
@@ -560,7 +574,7 @@ export const useHass = defineStore('hass', () => {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
     registry, loadRegistries, edit,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, fetchHistory, httpSession,
-    signIn, signedOutWhy, signedInWithPassword, freshHttpSession,
+    signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession,
     domainOf,
   }
 })

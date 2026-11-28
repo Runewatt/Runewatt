@@ -4,6 +4,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { HassCommandError } from '@/ha/client'
+import { canceled, createPasskey } from '@/ha/passkeys'
 import { useHass } from './hass'
 
 export const ADMIN_GROUP = 'system-admin'
@@ -29,6 +30,16 @@ export interface Me {
   hasPassword: boolean
 }
 
+/** One of your passkeys. */
+export interface Passkey {
+  id: string
+  name: string
+  /** The address it works at. */
+  rp_id: string
+  created_at: string
+  last_used_at: string | null
+}
+
 export const isAdmin = (a: Account) => a.group_ids.includes(ADMIN_GROUP)
 
 /** A server's message as a sentence: "a password needs …" → "A password needs …." */
@@ -46,6 +57,9 @@ export const useAccounts = defineStore('accounts', () => {
   /** null = not asked yet; false = this account can't see the others (not an admin), or the server has no accounts. */
   const canManage = ref<boolean | null>(null)
   const loading = ref(false)
+  const passkeys = ref<Passkey[]>([])
+  /** The server keeps passkeys (Runewatt does; Home Assistant doesn't). */
+  const passkeysOn = ref(false)
 
   const send = <T = unknown>(msg: Record<string, unknown>) => {
     const c = hass.conn
@@ -154,5 +168,47 @@ export const useAccounts = defineStore('accounts', () => {
     })
   }
 
-  return { list, me, canManage, loading, refresh, add, update, setPassword, setUsername, remove, changeOwnPassword }
+  async function refreshPasskeys() {
+    try {
+      passkeys.value = await send<Passkey[]>({ type: 'runewatt/passkeys/list' })
+      passkeysOn.value = true
+    } catch {
+      passkeys.value = [] // a Home Assistant server: no passkeys
+      passkeysOn.value = false
+    }
+  }
+
+  /** Make a passkey on this device and keep it. Answers null when it worked, '' when the person canceled. */
+  async function addPasskey(name: string): Promise<string | null> {
+    try {
+      const options = await send<Record<string, unknown>>({ type: 'runewatt/passkeys/add/start', origin: location.origin })
+      const credential = await createPasskey(options)
+      await send({ type: 'runewatt/passkeys/add/finish', credential, name })
+      await refreshPasskeys()
+      return null
+    } catch (e) {
+      if (canceled(e)) return ''
+      if (e instanceof DOMException && e.name === 'InvalidStateError') return 'This device already has a passkey for this account.'
+      return sentence(e)
+    }
+  }
+
+  function renamePasskey(id: string, name: string) {
+    return attempt(async () => {
+      await send({ type: 'runewatt/passkeys/rename', passkey_id: id, name })
+      await refreshPasskeys()
+    })
+  }
+
+  function removePasskey(id: string) {
+    return attempt(async () => {
+      await send({ type: 'runewatt/passkeys/delete', passkey_id: id })
+      passkeys.value = passkeys.value.filter((p) => p.id !== id)
+    })
+  }
+
+  return {
+    list, me, canManage, loading, refresh, add, update, setPassword, setUsername, remove, changeOwnPassword,
+    passkeys, passkeysOn, refreshPasskeys, addPasskey, renamePasskey, removePasskey,
+  }
 })

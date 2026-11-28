@@ -18,6 +18,8 @@ afterEach(() => {
   app?.unmount()
   app = null
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 async function mount(): Promise<HTMLElement> {
@@ -75,5 +77,33 @@ describe('sign-in', () => {
     expect(el.querySelector('form')).toBeNull()
     expect(el.textContent).toContain('Explore the demo house')
     expect(el.querySelector('a[href^="https://github.com/Runewatt/Runewatt"]')).not.toBeNull()
+  })
+
+  it('offers a passkey where the browser can use one', async () => {
+    site.demo = false
+    let el = await mount()
+    expect(el.querySelector('[data-testid="passkey-sign-in"]')).toBeNull()
+    app?.unmount()
+    document.body.innerHTML = ''
+
+    vi.stubGlobal('PublicKeyCredential', class {})
+    vi.stubGlobal('navigator', { ...navigator, credentials: {} })
+    el = await mount()
+    const { useHass } = await import('@/stores/hass')
+    const { SignInError } = await import('@/ha/signin')
+    const hass = useHass()
+    const withPasskey = vi.spyOn(hass, 'signInWithPasskey').mockRejectedValueOnce(new SignInError('canceled', 'canceled'))
+    const button = el.querySelector('[data-testid="passkey-sign-in"]') as HTMLButtonElement
+    expect(button.textContent).toContain('Sign in with a passkey')
+    button.click()
+    await nextTick()
+    await nextTick()
+    expect(withPasskey).toHaveBeenCalledWith(location.origin)
+    expect(el.querySelector('[role="alert"]')).toBeNull()
+    withPasskey.mockRejectedValueOnce(new Error('That passkey didn’t work. Try again.'))
+    button.click()
+    await nextTick()
+    await nextTick()
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('didn’t work')
   })
 })

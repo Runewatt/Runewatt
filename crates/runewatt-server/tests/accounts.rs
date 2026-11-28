@@ -367,3 +367,54 @@ async fn guessing_passwords_gets_an_address_banned() {
     let (s, _) = post_json(&server, "/auth/login_flow", json!({"client_id": client, "redirect_uri": client})).await;
     assert_eq!(s, 403);
 }
+
+/// The passkey commands and endpoints, short of a real authenticator (the signatures are
+/// checked in runewatt-api's own tests, with pretend ones).
+#[tokio::test]
+async fn passkeys_need_a_name_and_https_and_count_as_wrong_tries() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut ws = connect(&server, server.initial_token.as_deref().unwrap()).await;
+
+    assert_eq!(ok(&mut ws, 1, json!({"type": "runewatt/passkeys/list"})).await, json!([]));
+    let r =
+        call(&mut ws, 2, json!({"type": "runewatt/passkeys/add/start", "origin": "http://192.168.1.20:9288"})).await;
+    assert_eq!(r["error"]["code"], "invalid_format", "{r}");
+    assert!(r["error"]["message"].as_str().unwrap().contains("IP address"), "{r}");
+    let r =
+        call(&mut ws, 3, json!({"type": "runewatt/passkeys/add/start", "origin": "http://home.example:9288"})).await;
+    assert!(r["error"]["message"].as_str().unwrap().contains("https"), "{r}");
+    let opts = ok(&mut ws, 4, json!({"type": "runewatt/passkeys/add/start", "origin": "https://home.example"})).await;
+    assert_eq!(opts["rp"]["id"], "home.example");
+    assert_eq!(opts["authenticatorSelection"]["userVerification"], "required");
+    let r = call(
+        &mut ws,
+        5,
+        json!({"type": "runewatt/passkeys/add/finish", "name": "Phone", "credential": {"response": {}}}),
+    )
+    .await;
+    assert_eq!(r["success"], false, "{r}");
+    let r = call(&mut ws, 6, json!({"type": "runewatt/passkeys/delete", "passkey_id": "nope"})).await;
+    assert_eq!(r["error"]["code"], "not_found", "{r}");
+
+    let (s, v) = post_json(&server, "/auth/passkey/start", json!({"client_id": "http://192.168.1.20:9288/"})).await;
+    assert_eq!(s, 400);
+    assert!(v["message"].as_str().unwrap().starts_with("Passkeys don't work at an IP address"), "{v}");
+    let client = "https://home.example/";
+    let (s, v) = post_json(&server, "/auth/passkey/start", json!({"client_id": client})).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["options"]["rpId"], "home.example");
+    assert!(v["options"]["challenge"].as_str().unwrap().len() >= 43);
+
+    // A made-up answer is a wrong try, and enough of them get the address banned.
+    let forged = json!({"client_id": client, "credential": {"id": "AAAA", "response": {"clientDataJSON": "e30"}}});
+    let (s, v) = post_json(&server, "/auth/passkey/finish", forged.clone()).await;
+    assert_eq!(s, 400);
+    assert!(v["message"].as_str().unwrap().contains("didn't work"), "{v}");
+    let mut last = 0;
+    for _ in 0..10 {
+        last = post_json(&server, "/auth/passkey/finish", forged.clone()).await.0;
+    }
+    assert_eq!(last, 403);
+    assert_eq!(post_json(&server, "/auth/passkey/start", json!({"client_id": client})).await.0, 403);
+}

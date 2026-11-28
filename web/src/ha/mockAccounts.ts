@@ -33,6 +33,9 @@ export class AccountsMock {
     { id: 'u3', name: 'Riley', username: null, password: null, is_owner: false, is_active: false, admin: false },
   ]
   private readonly me = 'u1'
+  private passkeys = [
+    { id: 'pk-demo-phone', user_id: 'u1', name: 'Safari on iPhone', rp_id: 'runewatt.github.io', created_at: '2026-10-02T18:20:00Z', last_used_at: '2026-11-20T07:41:00Z' },
+  ]
 
   private json(a: DemoAccount) {
     return {
@@ -151,6 +154,21 @@ export class AccountsMock {
         if (!a.username) throw invalid('this account has no password')
         if (msg.current_password !== a.password) throw new AccountsError('invalid_current_password', 'The current password is wrong.')
         a.password = AccountsMock.password(msg.new_password)
+        return null
+      }
+      case 'runewatt/passkeys/list':
+        return this.passkeys.filter((p) => p.user_id === this.me).map(({ user_id: _, ...p }) => p)
+      case 'runewatt/passkeys/add/start':
+        throw new AccountsError('not_supported', 'the demo house can’t keep passkeys: your own Runewatt can')
+      case 'runewatt/passkeys/rename': {
+        const p = this.passkeys.find((x) => x.id === msg.passkey_id && x.user_id === this.me)
+        if (!p) throw new AccountsError('not_found', 'no such passkey')
+        p.name = AccountsMock.name(msg.name)
+        return p
+      }
+      case 'runewatt/passkeys/delete': {
+        if (!this.passkeys.some((x) => x.id === msg.passkey_id && x.user_id === this.me)) throw new AccountsError('not_found', 'no such passkey')
+        this.passkeys = this.passkeys.filter((x) => x.id !== msg.passkey_id)
         return null
       }
       default:

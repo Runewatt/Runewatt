@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { refresh, revoke, signIn, SignInError } from './signin'
+import { refresh, revoke, signIn, signInWithPasskey, SignInError } from './signin'
 
 interface Call {
   url: string
@@ -17,6 +17,15 @@ function server(opts: { password?: string; status403?: boolean; refresh?: number
       const body = String(init.body ?? '')
       calls.push({ url, body, type: new Headers(init.headers).get('Content-Type') ?? '' })
       if (opts.status403) return reply(403, '403: Forbidden')
+      if (url.endsWith('/auth/passkey/start')) {
+        const b = JSON.parse(body)
+        if (b.client_id.startsWith('http://192.')) return reply(400, { message: 'Passkeys don’t work at an IP address.' })
+        return reply(200, { options: { challenge: 'AQID', rpId: 'home.example', allowCredentials: [] } })
+      }
+      if (url.endsWith('/auth/passkey/finish')) {
+        const b = JSON.parse(body)
+        return b.credential.id === 'good' ? reply(200, { result: 'code1' }) : reply(400, { message: 'That passkey didn’t work. Try again.' })
+      }
       if (url.endsWith('/auth/login_flow')) return reply(200, { type: 'form', flow_id: 'f1', errors: {} })
       if (url.endsWith('/auth/login_flow/f1')) {
         const b = JSON.parse(body)
@@ -109,5 +118,28 @@ describe('keeping signed in', () => {
     await revoke('http://h/', 'r1')
     expect(calls[0]!.url).toBe('http://h/auth/token')
     expect(Object.fromEntries(new URLSearchParams(calls[0]!.body))).toEqual({ action: 'revoke', token: 'r1' })
+  })
+})
+
+describe('signing in with a passkey', () => {
+  it('asks the browser for one and trades its code for tokens', async () => {
+    const calls = server()
+    const use = vi.fn(async () => ({ id: 'good', rawId: 'good', type: 'public-key', response: {} }))
+    const t = await signInWithPasskey('https://home.example/', 'https://home.example/', use)
+    expect(use).toHaveBeenCalledWith({ challenge: 'AQID', rpId: 'home.example', allowCredentials: [] })
+    expect(t).toMatchObject({ access: 'a1', refresh: 'r1', clientId: 'https://home.example/' })
+    expect(calls.map((c) => c.url)).toEqual(['https://home.example/auth/passkey/start', 'https://home.example/auth/passkey/finish', 'https://home.example/auth/token'])
+    expect(JSON.parse(calls[1]!.body)).toMatchObject({ client_id: 'https://home.example/', credential: { id: 'good' } })
+  })
+
+  it('says what went wrong, and that closing the prompt was a choice', async () => {
+    server()
+    await expect(signInWithPasskey('http://192.168.1.20:9288', 'http://192.168.1.20:9288/', vi.fn())).rejects.toThrow('IP address')
+    const bad = vi.fn(async () => ({ id: 'forged', response: {} }))
+    await expect(signInWithPasskey('https://home.example', 'https://home.example/', bad)).rejects.toMatchObject({ reason: 'wrong', message: 'That passkey didn’t work. Try again.' })
+    const closed = vi.fn(async () => {
+      throw new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError')
+    })
+    await expect(signInWithPasskey('https://home.example', 'https://home.example/', closed)).rejects.toMatchObject({ reason: 'canceled' })
   })
 })

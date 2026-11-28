@@ -3,6 +3,9 @@ import { ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import { useAppThemeVars } from '@/themes/appVars'
 import { demoSite } from '@/utils/demoSite'
+import Icon from '@/components/Icon.vue'
+import { passkeyProblem } from '@/ha/passkeys'
+import { SignInError } from '@/ha/signin'
 
 const hass = useHass()
 // Login is security-critical UI: always the app theme (see themes/appVars.ts).
@@ -15,7 +18,9 @@ const password = ref('')
 const how = ref<'password' | 'token'>('password')
 // Signed out by the server (a session ended elsewhere, a token revoked): say so.
 const error = ref(hass.signedOutWhy ?? '')
-const busy = ref<'demo' | 'live' | null>(null)
+const busy = ref<'demo' | 'live' | 'passkey' | null>(null)
+/** Passkeys work here: a browser with them, at an https name (or localhost). */
+const passkeys = passkeyProblem() === null
 
 // 6×4 windows of a house façade; some light up as the page loads.
 const windows = Array.from({ length: 24 }, (_, i) => ({
@@ -48,6 +53,18 @@ async function signIn() {
   } catch (e) {
     error.value = (e as Error).message
     password.value = ''
+  } finally {
+    busy.value = null
+  }
+}
+
+async function withPasskey() {
+  busy.value = 'passkey'
+  error.value = ''
+  try {
+    await hass.signInWithPasskey(url.value.trim())
+  } catch (e) {
+    if (!(e instanceof SignInError && e.reason === 'canceled')) error.value = (e as Error).message
   } finally {
     busy.value = null
   }
@@ -114,6 +131,9 @@ async function connect() {
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? 'Signing in…' : 'Sign in' }}</button>
+        <button v-if="passkeys" class="btn passkey" type="button" data-testid="passkey-sign-in" :disabled="busy !== null" @click="withPasskey">
+          <Icon name="key" :size="16" />{{ busy === 'passkey' ? 'Waiting for your passkey…' : 'Sign in with a passkey' }}
+        </button>
         <button class="link" type="button" data-testid="use-token" @click="switchTo('token')">Use an access token instead</button>
         <p class="fine" data-testid="first-time">
           First time? Use the access token Runewatt printed when it first started, then give yourself a username and
@@ -237,6 +257,14 @@ async function connect() {
 }
 .link:hover {
   color: var(--ink);
+}
+.passkey {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  border: 1.5px solid var(--line);
 }
 .demo {
   background: transparent;

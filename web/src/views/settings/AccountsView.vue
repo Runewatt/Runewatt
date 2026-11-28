@@ -6,13 +6,17 @@ import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import Sheet from '@/components/Sheet.vue'
 import { markSeen } from '@/news'
-import { isAdmin, MIN_PASSWORD, useAccounts, type Account } from '@/stores/accounts'
+import { deviceName, passkeyProblem } from '@/ha/passkeys'
+import { isAdmin, MIN_PASSWORD, useAccounts, type Account, type Passkey } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 
 const accounts = useAccounts()
 const toasts = useToasts()
 const failed = ref<string | null>(null)
-onMounted(() => accounts.refresh().catch((e: unknown) => (failed.value = e instanceof Error ? e.message : String(e))))
+onMounted(() => {
+  accounts.refresh().catch((e: unknown) => (failed.value = e instanceof Error ? e.message : String(e)))
+  void accounts.refreshPasskeys()
+})
 
 const mine = computed(() => accounts.list.find((a) => a.id === accounts.me?.id) ?? null)
 const people = computed(() => accounts.list.filter((a) => !a.system_generated))
@@ -55,6 +59,40 @@ async function giveMyself() {
     own.next = own.again = ''
     own.done = `Done. Sign in as ${own.username.trim().toLowerCase()} from now on.`
   }
+}
+
+// ---- your passkeys ----
+/** Why this page can't make a passkey, if it can't. */
+const passkeyWhyNot = passkeyProblem()
+const pk = reactive({ busy: false, error: null as string | null, renaming: null as string | null, name: '', confirming: null as string | null })
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const keyNote = (p: Passkey) => `${p.rp_id} · ${p.last_used_at ? `last used ${day(p.last_used_at)}` : `added ${day(p.created_at)}`}`
+
+async function addKey() {
+  pk.busy = true
+  pk.error = null
+  const why = await accounts.addPasskey(deviceName())
+  pk.busy = false
+  if (why === null) {
+    markSeen('passkeys')
+    toasts.push('Passkey added. Use it on the sign-in page with “Sign in with a passkey”.', 'success')
+  } else if (why) pk.error = why
+}
+
+function startRename(p: Passkey) {
+  Object.assign(pk, { renaming: p.id, name: p.name, confirming: null, error: null })
+}
+
+async function saveRename() {
+  if (!pk.renaming) return
+  pk.error = await accounts.renamePasskey(pk.renaming, pk.name.trim())
+  if (!pk.error) pk.renaming = null
+}
+
+async function removeKey(p: Passkey) {
+  pk.error = await accounts.removePasskey(p.id)
+  pk.confirming = null
+  if (!pk.error) toasts.push(`Removed the passkey ${p.name}.`, 'success')
 }
 
 // ---- adding someone ----
@@ -198,6 +236,41 @@ const role = (a: Account) => (a.is_owner ? 'Owner' : isAdmin(a) ? 'Admin' : 'Mem
 
       <p v-if="own.error" class="error" role="alert">{{ own.error }}</p>
       <p v-else-if="own.done" class="done" role="status">{{ own.done }}</p>
+
+      <div v-if="accounts.passkeysOn" class="form" data-testid="passkeys">
+        <h3>Passkeys<NewPip id="passkeys" /></h3>
+        <p class="hint">
+          Sign in with your device’s fingerprint, face or PIN instead of a password. A passkey works only at the address it
+          was made at, so nobody can trick you into using it anywhere else.
+        </p>
+        <ul v-if="accounts.passkeys.length" class="keys">
+          <li v-for="p in accounts.passkeys" :key="p.id" :data-passkey="p.id">
+            <form v-if="pk.renaming === p.id" class="rename" data-testid="rename-passkey" @submit.prevent="saveRename">
+              <input v-model="pk.name" class="input" maxlength="64" required aria-label="Passkey name" />
+              <button class="btn btn-small" type="submit">Save</button>
+              <button class="btn btn-ghost btn-small" type="button" @click="pk.renaming = null">Cancel</button>
+            </form>
+            <template v-else-if="pk.confirming === p.id">
+              <span class="name">Remove {{ p.name }}? It stops signing you in at once.</span>
+              <button class="btn btn-ghost btn-small" type="button" @click="pk.confirming = null">Keep</button>
+              <button class="btn btn-danger btn-small" type="button" data-testid="remove-passkey-confirm" @click="removeKey(p)">Remove</button>
+            </template>
+            <template v-else>
+              <Icon name="key" :size="18" />
+              <span class="name"><strong>{{ p.name }}</strong><small>{{ keyNote(p) }}</small></span>
+              <button class="btn btn-ghost btn-small" type="button" :aria-label="`Rename ${p.name}`" @click="startRename(p)"><Icon name="edit" :size="16" />Rename</button>
+              <button class="btn btn-ghost btn-small danger" type="button" :aria-label="`Remove ${p.name}`" @click="pk.confirming = p.id"><Icon name="trash" :size="16" />Remove</button>
+            </template>
+          </li>
+        </ul>
+        <p v-if="passkeyWhyNot" class="hint" data-testid="passkey-why-not">{{ passkeyWhyNot }}</p>
+        <div v-else class="row">
+          <button class="btn" type="button" data-testid="add-passkey" :disabled="pk.busy" @click="addKey">
+            <Icon name="plus" :size="16" />{{ pk.busy ? 'Waiting for your device…' : 'Add a passkey' }}
+          </button>
+        </div>
+        <p v-if="pk.error" class="error" role="alert">{{ pk.error }}</p>
+      </div>
     </section>
 
     <section v-if="accounts.canManage" class="card" aria-label="People">
@@ -317,6 +390,8 @@ h3 {
 }
 .head .btn,
 .people .btn,
+.keys .btn,
+[data-testid='add-passkey'],
 .remove .btn {
   display: inline-flex;
   align-items: center;
@@ -365,6 +440,31 @@ h3 {
   gap: 10px;
   padding: 10px 0;
   border-top: 1px solid var(--line);
+}
+.keys {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.keys li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.keys li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.rename {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+}
+.rename .input {
+  flex: 1;
+  min-width: 0;
 }
 .people li.off .name {
   opacity: 0.6;

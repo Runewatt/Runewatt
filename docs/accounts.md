@@ -89,6 +89,50 @@ Wrong passwords, codes and refresh tokens count towards the same ban as wrong to
 one address in 10 minutes bans it for 15 minutes. A username that doesn't exist takes as long to
 refuse as a wrong password, so trying doesn't tell which usernames exist.
 
+## Passkeys
+
+A passkey signs you in with your phone's or laptop's fingerprint, face or PIN instead of a
+password. The private key never leaves your device. Runewatt keeps only the public half, so
+there's nothing on the server to steal or guess.
+
+- **Add one** in Settings › Accounts › Passkeys, signed in as yourself. The browser asks which
+  device to keep it on, and for your fingerprint, face or PIN. Add one on each device you use.
+- **Sign in** with **Sign in with a passkey** on the sign-in page. No username is needed: the
+  browser offers the passkeys it has for that address.
+- **Rename or remove** them on the same page. Removing an account removes its passkeys.
+
+A passkey belongs to the address it was made at, its host name: one made at
+`https://home.tail1234.ts.net` works there (and on names under it), and nowhere else. That is
+why a passkey can't be phished. It also means:
+
+- Passkeys need an **https** address, such as the one Tailscale gives your server. The one
+  exception is `http://localhost`.
+- They never work at an **IP address**, such as `http://192.168.1.20:9288`. Use the server's
+  name.
+- A passkey made at one of your home's addresses doesn't work at another. Add one at each
+  address you sign in from.
+
+The device must check it's you (WebAuthn's *user verification*). Passkeys of type ES256 (P-256),
+EdDSA (Ed25519) and RS256 work, which covers every phone, laptop and security key. Attestation
+isn't asked for, so any authenticator you trust will do. A passkey whose signature counter goes
+backwards is refused, because that means it was copied.
+
+Over the API:
+
+- `runewatt/passkeys/list` lists your passkeys: `id`, `name`, `rp_id` (the address it works
+  at), `created_at` and `last_used_at`.
+- `runewatt/passkeys/add/start` with `origin` (the page's own address) answers the options for
+  the browser's `navigator.credentials.create`, in WebAuthn's JSON form.
+  `runewatt/passkeys/add/finish` with `credential` (the browser's answer, binary parts in
+  base64url) and a `name` keeps it.
+- `runewatt/passkeys/rename` with `passkey_id` and `name`, and `runewatt/passkeys/delete` with
+  `passkey_id`, work on your own passkeys only.
+- `POST /auth/passkey/start` with `{client_id}` (the page's own address) answers `{options}` for
+  `navigator.credentials.get`. `POST /auth/passkey/finish` with `{client_id, credential}`
+  answers `{result}`, a code for `/auth/token` exactly like step 3 of signing in above.
+- Each start must be finished within 5 minutes, once. A passkey that doesn't sign in counts
+  towards the same ban as a wrong password.
+
 ## Sessions
 
 Each sign-in is a **session**: a token of kind `session`, named after the browser or app
@@ -106,7 +150,8 @@ tokens (`runewatt/tokens/list`) and can be revoked the same way, which signs tha
 
 ## What's stored
 
-Accounts, usernames, password hashes and tokens are kept in `<config>/.storage/auth`, mode 0600.
+Accounts, usernames, password hashes, passkeys' public keys and tokens are kept in
+`<config>/.storage/auth`, mode 0600.
 
 - Passwords are hashed with Argon2id. Tokens and refresh tokens are kept as SHA-256 digests only.
 - Each session's signing key is kept as it is, as Home Assistant keeps its `jwt_key`s. Anyone

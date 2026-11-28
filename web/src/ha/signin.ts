@@ -1,6 +1,8 @@
 // Signing in with a username and password, the way Home Assistant's own frontend does
 // (docs/accounts.md): a login flow gives a code, the code gives a refresh token, and the refresh
-// token gives access tokens that last half an hour. Works with Runewatt and Home Assistant.
+// token gives access tokens that last half an hour. Works with Runewatt and Home Assistant. Passkeys
+// (Runewatt only) give the same kind of code without the form.
+import { canceled, getPasskey } from './passkeys'
 import { ERR_CANNOT_CONNECT, ERR_INVALID_AUTH } from './types'
 
 export interface Tokens {
@@ -16,7 +18,7 @@ export interface Tokens {
 export class SignInError extends Error {
   constructor(
     message: string,
-    readonly reason: 'wrong' | 'banned' | 'unreachable' | 'other',
+    readonly reason: 'wrong' | 'banned' | 'unreachable' | 'canceled' | 'other',
   ) {
     super(message)
     this.name = 'SignInError'
@@ -66,10 +68,38 @@ export async function signIn(base: string, username: string, password: string, c
     if (done?.errors?.base === 'invalid_auth') throw new SignInError('That username or password isn’t right.', 'wrong')
     throw new SignInError('Signing in didn’t work. Try again.', 'other')
   }
-  const res = await post(`${b}/auth/token`, form({ grant_type: 'authorization_code', code: done.result, client_id: clientId }), b)
+  return tokensFor(b, done.result, clientId)
+}
+
+/** Trade a sign-in's code for tokens. */
+async function tokensFor(b: string, code: string, clientId: string): Promise<Tokens> {
+  const res = await post(`${b}/auth/token`, form({ grant_type: 'authorization_code', code, client_id: clientId }), b)
   const t = (await res.json().catch(() => ({}))) as TokenAnswer
   if (!res.ok || !t.access_token || !t.refresh_token) throw new SignInError('Signing in didn’t work. Try again.', 'other')
   return { access: t.access_token, refresh: t.refresh_token, expires: Date.now() + (t.expires_in ?? 1800) * 1000, clientId }
+}
+
+/**
+ * Sign in with a passkey made at this page's address: the browser asks which one, and for a
+ * fingerprint, face or PIN. Runewatt only; throws `SignInError` with reason `canceled` when the
+ * person closes the prompt.
+ */
+export async function signInWithPasskey(base: string, clientId = clientIdFor(), use = getPasskey): Promise<Tokens> {
+  const b = trim(base)
+  const start = await post(`${b}/auth/passkey/start`, json({ client_id: clientId }), b)
+  const s = (await start.json().catch(() => null)) as { options?: Record<string, unknown>; message?: string } | null
+  if (!start.ok || !s?.options) throw new SignInError(s?.message ?? `${b} doesn't offer signing in with a passkey.`, 'other')
+  let credential: Record<string, unknown>
+  try {
+    credential = await use(s.options)
+  } catch (e) {
+    if (canceled(e)) throw new SignInError('Signing in with a passkey was canceled.', 'canceled')
+    throw new SignInError(e instanceof Error ? e.message : String(e), 'other')
+  }
+  const finish = await post(`${b}/auth/passkey/finish`, json({ client_id: clientId, credential }), b)
+  const f = (await finish.json().catch(() => null)) as { result?: string; message?: string } | null
+  if (!finish.ok || !f?.result) throw new SignInError(f?.message ?? 'That passkey didn’t work. Try again.', 'wrong')
+  return tokensFor(b, f.result, clientId)
 }
 
 /**
