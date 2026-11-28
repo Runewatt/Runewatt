@@ -868,84 +868,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "runewatt-api"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "chrono",
- "futures",
- "runewatt-core",
- "hex",
- "parking_lot 0.13.0",
- "rand 0.10.4",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "thiserror",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "ulid",
-]
-
-[[package]]
-name = "runewatt-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "futures",
- "parking_lot 0.13.0",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tracing",
- "ulid",
-]
-
-[[package]]
-name = "runewatt-fuzz"
-version = "0.0.0"
-dependencies = [
- "axum",
- "futures-util",
- "runewatt-api",
- "runewatt-core",
- "runewatt-pkg",
- "http-body-util",
- "jsonschema",
- "libfuzzer-sys",
- "serde_json",
- "tokio",
- "tokio-tungstenite 0.30.0",
- "tower",
-]
-
-[[package]]
-name = "runewatt-pkg"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "clap",
- "ed25519-dalek",
- "hex",
- "image",
- "rand 0.8.8",
- "regex",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sigstore-verify",
- "thiserror",
- "wasmparser",
- "zip",
-]
-
-[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1906,6 +1828,84 @@ dependencies = [
  "libc",
  "untrusted 0.9.0",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "runewatt-api"
+version = "0.3.1"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "futures",
+ "hex",
+ "parking_lot 0.13.0",
+ "rand 0.10.4",
+ "runewatt-core",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "ulid",
+]
+
+[[package]]
+name = "runewatt-core"
+version = "0.3.1"
+dependencies = [
+ "chrono",
+ "futures",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "ulid",
+]
+
+[[package]]
+name = "runewatt-fuzz"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "jsonschema",
+ "libfuzzer-sys",
+ "runewatt-api",
+ "runewatt-core",
+ "runewatt-pkg",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tower",
+]
+
+[[package]]
+name = "runewatt-pkg"
+version = "0.3.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "clap",
+ "ed25519-dalek",
+ "hex",
+ "image",
+ "rand 0.8.8",
+ "regex",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sigstore-verify",
+ "thiserror",
+ "wasmparser",
+ "zip",
 ]
 
 [[package]]
