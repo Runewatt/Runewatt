@@ -12,6 +12,7 @@ pub mod recorder;
 pub mod restore;
 pub mod run_log;
 pub mod settings;
+mod sqlite_db;
 pub mod webhooks;
 pub mod zone;
 
@@ -167,7 +168,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
             keep_days: opts.trace_days,
             max_bytes: u64::from(opts.trace_max_mb) << 20,
         };
-        match recorder::open_or_reset(&o.path, || run_log::RunLog::open(&o)) {
+        match sqlite_db::open_or_reset(&o.path, || run_log::RunLog::open(&o)) {
             Ok(log) => automations.set_run_log(Arc::new(log)),
             Err(e) => tracing::error!("automation runs won't be kept on disk: {e}"),
         }

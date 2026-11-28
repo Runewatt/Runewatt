@@ -39,6 +39,18 @@ If SQLite says a database is damaged (not a database, or corrupt), it's moved as
 than a server that keeps recording. Any other error, such as permissions, keeps history in
 memory and logs a warning.
 
+Damage can also turn up later, while the server runs: a bad page that opening the file never
+read, or a disk going bad. Then:
+- **A write that hits it:** the writer closes both its own connection and the readers' (so the
+  file can be moved, even on Windows), moves the file aside, and starts a new one. The batch
+  that hit the damage goes into the new file.
+- **A read that hits it:** the read returns what memory has and tells the writer. The writer
+  runs `PRAGMA quick_check` and replaces the file only if SQLite agrees. It checks at most once
+  a minute.
+- **Replacing fails** (say the disk is full): the writer tries again every minute until it works.
+
+Readers wait while the file is swapped, so none of them sees a half-replaced database.
+
 ## Background loops
 
 The automation engine, the history recorder, the home zone and the registries' save thread
@@ -61,6 +73,5 @@ Elsewhere:
 
 ## Not covered yet
 
-- Damage that SQLite only finds later, after opening (a corrupt page read mid-run).
 - Long soak runs, and fault injection under load. These go on cloud runners, not a
   developer machine.

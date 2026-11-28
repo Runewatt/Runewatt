@@ -139,11 +139,14 @@ pub struct DiskOptions {
 enum Msg {
     Point(String, Point),
     Flush(std::sync::mpsc::Sender<()>),
+    /// A read found the file damaged.
+    Damaged,
 }
 
 struct Disk {
     tx: SyncSender<Msg>,
-    read: Mutex<Connection>,
+    /// Shared with the writer, which replaces it when the file turns out damaged.
+    read: Arc<Mutex<Connection>>,
     dropped: AtomicU64,
     path: PathBuf,
 }
@@ -173,7 +176,7 @@ impl Recorder {
     /// Start recording, also to disk when `disk` is given (falling back to memory only, with a
     /// warning, if the database can't be opened).
     pub fn start_with(runewatt: &Runewatt, disk: Option<DiskOptions>) -> (Arc<Self>, tokio::task::JoinHandle<()>) {
-        let disk = disk.and_then(|o| match open_or_reset(&o.path, || Disk::open(&o)) {
+        let disk = disk.and_then(|o| match crate::sqlite_db::open_or_reset(&o.path, || Disk::open(&o)) {
             Ok(d) => {
                 tracing::info!(path = %o.path.display(), days = o.keep_days, "recording history to disk");
                 Some(d)
@@ -362,6 +365,9 @@ impl Recorder {
             }
             Err(e) => {
                 tracing::warn!(entity = id, "reading history from disk failed: {e}");
+                if crate::sqlite_db::is_damaged(&e) {
+                    let _ = disk.tx.try_send(Msg::Damaged);
+                }
                 EntityHistory { before, points }
             }
         }
@@ -456,58 +462,6 @@ CREATE INDEX IF NOT EXISTS states_entity_ts ON states(entity, ts);
 CREATE INDEX IF NOT EXISTS states_ts ON states(ts);
 ";
 
-/// Open a database with `open`; if SQLite says the file is damaged (not a database, or
-/// corrupt), move it and its WAL files aside as `<name>.corrupt-<time>` and start a fresh one.
-/// History and automation runs are worth less than a server that keeps recording.
-pub(crate) fn open_or_reset<T>(path: &Path, open: impl Fn() -> anyhow::Result<T>) -> anyhow::Result<T> {
-    match open() {
-        Err(e) if is_damaged(&e) => {
-            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let aside = path.with_file_name(format!("{name}.corrupt-{secs}"));
-            std::fs::rename(path, &aside)?;
-            for ext in ["-wal", "-shm"] {
-                let _ = std::fs::remove_file(path.with_file_name(format!("{name}{ext}")));
-            }
-            tracing::error!(
-                "{} was damaged ({e}); moved it to {} and started a new one",
-                path.display(),
-                aside.display()
-            );
-            open()
-        }
-        r => r,
-    }
-}
-
-fn is_damaged(e: &anyhow::Error) -> bool {
-    e.chain().any(|c| {
-        c.downcast_ref::<rusqlite::Error>().is_some_and(|e| {
-            matches!(
-                e.sqlite_error_code(),
-                Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
-            )
-        })
-    })
-}
-
-/// Copy the write-ahead log into the database file and empty it.
-pub(crate) fn checkpoint(conn: &Connection) {
-    if let Err(e) = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())) {
-        tracing::debug!("checkpointing the write-ahead log: {e}");
-    }
-}
-
-pub(crate) fn connect(path: &Path) -> rusqlite::Result<Connection> {
-    let c = Connection::open(path)?;
-    c.busy_timeout(Duration::from_secs(5))?;
-    // Only takes effect on a new database (before any table exists).
-    c.execute_batch("PRAGMA auto_vacuum = INCREMENTAL;")?;
-    c.pragma_update(None, "journal_mode", "WAL")?;
-    c.pragma_update(None, "synchronous", "NORMAL")?;
-    Ok(c)
-}
-
 fn attrs_hash(json: &str) -> i64 {
     let mut h = std::hash::DefaultHasher::new();
     json.hash(&mut h);
@@ -516,16 +470,11 @@ fn attrs_hash(json: &str) -> i64 {
 
 impl Disk {
     fn open(o: &DiskOptions) -> anyhow::Result<Self> {
-        if let Some(dir) = o.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let w = connect(&o.path)?;
-        w.execute_batch(SCHEMA)?;
-        let read = connect(&o.path)?;
+        let (w, read) = crate::sqlite_db::open(&o.path, SCHEMA)?;
         let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
-        let opts = o.clone();
-        std::thread::Builder::new().name("runewatt-history".into()).spawn(move || Writer::new(w, opts).run(rx))?;
-        Ok(Disk { tx, read: Mutex::new(read), dropped: AtomicU64::new(0), path: o.path.clone() })
+        let writer = Writer::new(w, o.clone(), read.clone());
+        std::thread::Builder::new().name("runewatt-history".into()).spawn(move || writer.run(rx))?;
+        Ok(Disk { tx, read, dropped: AtomicU64::new(0), path: o.path.clone() })
     }
 
     /// The last row before `start`, and rows in `[start, upto)` (or to the end).
@@ -587,11 +536,13 @@ struct Writer {
     entities: HashMap<String, i64>,
     last: HashMap<i64, Option<Last>>,
     last_purge: Option<Instant>,
+    replacer: crate::sqlite_db::Replacer,
 }
 
 impl Writer {
-    fn new(conn: Connection, opts: DiskOptions) -> Self {
-        Writer { conn, opts, entities: HashMap::new(), last: HashMap::new(), last_purge: None }
+    fn new(conn: Connection, opts: DiskOptions, read: Arc<Mutex<Connection>>) -> Self {
+        let replacer = crate::sqlite_db::Replacer::new(&opts.path, SCHEMA, read);
+        Writer { conn, opts, entities: HashMap::new(), last: HashMap::new(), last_purge: None, replacer }
     }
 
     fn run(mut self, rx: Receiver<Msg>) {
@@ -601,13 +552,19 @@ impl Writer {
             if self.last_purge.is_none_or(|t| t.elapsed() >= PURGE_EVERY) {
                 match runewatt_core::guard::guard("purging history", || self.purge(Utc::now())) {
                     Some(Ok(_)) => {}
-                    Some(Err(e)) => tracing::warn!("purging old history failed: {e}"),
+                    Some(Err(e)) => {
+                        tracing::warn!("purging old history failed: {e}");
+                        if self.replacer.after_error(&e, &mut self.conn) {
+                            self.reset();
+                        }
+                    }
                     None => self.reset(),
                 }
                 self.last_purge = Some(Instant::now());
             }
             let deadline = Instant::now() + Duration::from_secs(1);
             let mut closed = false;
+            let mut damaged = false;
             while batch.len() < BATCH {
                 match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                     Ok(Msg::Point(id, p)) => batch.push((id, p)),
@@ -615,12 +572,16 @@ impl Writer {
                         waiting.push(tx);
                         break;
                     }
+                    Ok(Msg::Damaged) => damaged = true,
                     Err(RecvTimeoutError::Timeout) => break,
                     Err(RecvTimeoutError::Disconnected) => {
                         closed = true;
                         break;
                     }
                 }
+            }
+            if damaged && self.replacer.reader_saw_damage(&mut self.conn) {
+                self.reset();
             }
             if !batch.is_empty() {
                 // A panic here (a bug) must not end the thread: history would silently stop
@@ -630,6 +591,16 @@ impl Writer {
                     Some(Err(e)) => {
                         tracing::warn!(points = batch.len(), "writing history failed: {e}");
                         self.last.clear();
+                        // A damaged file is replaced; the batch then goes into the new one.
+                        if self.replacer.after_error(&e, &mut self.conn) {
+                            self.reset();
+                            if let Some(Err(e)) =
+                                runewatt_core::guard::guard("the history writer", || self.write(&batch))
+                            {
+                                tracing::warn!(points = batch.len(), "writing history failed: {e}");
+                                self.last.clear();
+                            }
+                        }
                     }
                     None => self.reset(),
                 }
@@ -638,7 +609,7 @@ impl Writer {
             // A flush (shutdown) moves everything into the database file itself, so the file
             // is complete on its own: for backups, and so damage to it is seen on the next start.
             if !waiting.is_empty() {
-                checkpoint(&self.conn);
+                crate::sqlite_db::checkpoint(&self.conn);
             }
             for w in waiting.drain(..) {
                 let _ = w.send(());
@@ -649,7 +620,8 @@ impl Writer {
         }
     }
 
-    /// After a panic: roll back whatever transaction it left open and forget every cache.
+    /// After a panic or a new database file: roll back whatever transaction is open and forget
+    /// every cache.
     fn reset(&mut self) {
         if !self.conn.is_autocommit() {
             let _ = self.conn.execute_batch("ROLLBACK");
@@ -709,6 +681,14 @@ impl Writer {
             for (id, p) in batch {
                 #[cfg(test)]
                 assert!(id != "test.writer_bug", "a bug in the history writer");
+                #[cfg(test)]
+                if id == "test.disk_damage" && !self.opts.path.with_extension("damaged-once").exists() {
+                    let _ = std::fs::write(self.opts.path.with_extension("damaged-once"), b"");
+                    return Err(rusqlite::Error::SqliteFailure(
+                        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
+                        Some("test damage".into()),
+                    ));
+                }
                 self.write_one(id, p)?;
             }
             Ok(())
@@ -1084,6 +1064,85 @@ mod tests {
         assert_eq!(rows, ["off"], "the bad batch rolled back whole; the next one was written");
     }
 
+    fn disk_states(r: &Recorder) -> Vec<String> {
+        r.disk
+            .as_ref()
+            .unwrap()
+            .read
+            .lock()
+            .prepare(
+                "SELECT e.entity_id || '=' || s.state FROM states s JOIN entities e ON e.id = s.entity ORDER BY s.id",
+            )
+            .unwrap()
+            .query_map([], |x| x.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    fn set_aside(dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(&format!("{HISTORY_DB}.corrupt-")))
+            .collect()
+    }
+
+    /// SQLite reporting damage while writing: the file is set aside, a new one starts, and the
+    /// batch that hit the damage goes into the new one.
+    #[test]
+    fn a_write_that_finds_damage_moves_to_a_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = disk_recorder(dir.path(), 10, 1 << 30);
+        let t0 = Utc::now() - chrono::Duration::minutes(5);
+        r.record(&state_at("light.lamp", "on", 1, 0, t0));
+        assert!(r.flush(Duration::from_secs(5)));
+        r.record(&state_at("light.lamp", "off", 1, 1, t0 + chrono::Duration::seconds(1)));
+        r.record(&state_at("test.disk_damage", "x", 1, 0, t0 + chrono::Duration::seconds(1)));
+        assert!(r.flush(Duration::from_secs(5)));
+        assert_eq!(set_aside(dir.path()).len(), 1);
+        assert_eq!(disk_states(&r), ["light.lamp=off", "test.disk_damage=x"], "the new file has the retried batch");
+        r.record(&state_at("light.lamp", "on", 1, 2, t0 + chrono::Duration::seconds(2)));
+        assert!(r.flush(Duration::from_secs(5)));
+        assert_eq!(disk_states(&r).len(), 3, "and keeps recording");
+    }
+
+    /// Real damage that opening the file doesn't notice (bad data pages, good header): the
+    /// first read that trips over it gets the file replaced, and recording carries on.
+    #[test]
+    fn damage_found_by_a_read_mid_run_moves_to_a_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = Utc::now() - chrono::Duration::days(1);
+        {
+            let r = disk_recorder(dir.path(), 10, 1 << 30);
+            for i in 0..400u64 {
+                r.record(&state_at(
+                    &format!("sensor.s{}", i % 40),
+                    &i.to_string(),
+                    200,
+                    i,
+                    t0 + chrono::Duration::seconds(i as i64),
+                ));
+            }
+            assert!(r.flush(Duration::from_secs(5)));
+        }
+        let path = dir.path().join(HISTORY_DB);
+        let mut bytes = std::fs::read(&path).unwrap();
+        let page = u16::from_be_bytes([bytes[16], bytes[17]]) as usize;
+        assert!(bytes.len() > 4 * page, "several pages to damage");
+        bytes[page..].fill(0xFF);
+        std::fs::write(&path, &bytes).unwrap();
+
+        let r = disk_recorder(dir.path(), 10, 1 << 30);
+        assert!(set_aside(dir.path()).is_empty(), "opening didn't notice");
+        let got = r.series(&["sensor.s1".into()], t0 - chrono::Duration::hours(1), None);
+        assert!(got.get("sensor.s1").is_none_or(|h| h.points.is_empty()), "the damaged rows can't be read");
+        r.record(&state_at("light.lamp", "on", 1, 0, Utc::now()));
+        assert!(r.flush(Duration::from_secs(5)));
+        assert_eq!(set_aside(dir.path()).len(), 1, "the damaged file was set aside");
+        assert_eq!(disk_states(&r), ["light.lamp=on"], "recording carries on in a new file");
+    }
+
     #[test]
     fn history_survives_restarts_and_older_reads_come_from_disk() {
         let dir = tempfile::tempdir().unwrap();
@@ -1162,15 +1221,19 @@ mod tests {
         assert_eq!(last.points.last().unwrap().state, "b", "the last row holds the newest state");
         // The purge runs at start; run one now.
         let mut w = Writer::new(
-            connect(&d.path).unwrap(),
+            crate::sqlite_db::connect(&d.path).unwrap(),
             DiskOptions { path: d.path.clone(), keep_days: 2, max_bytes: 1 << 30 },
+            d.read.clone(),
         );
         w.purge(Utc::now()).unwrap();
         assert_eq!(count("sensor.old"), 0);
         assert_eq!(count("sensor.new"), 1);
         // Over the size limit, the oldest day goes.
-        let mut w =
-            Writer::new(connect(&d.path).unwrap(), DiskOptions { path: d.path.clone(), keep_days: 30, max_bytes: 0 });
+        let mut w = Writer::new(
+            crate::sqlite_db::connect(&d.path).unwrap(),
+            DiskOptions { path: d.path.clone(), keep_days: 30, max_bytes: 0 },
+            d.read.clone(),
+        );
         w.purge(Utc::now()).unwrap();
         assert_eq!(count("sensor.new"), 0);
     }

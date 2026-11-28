@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.8 (2026-11-28)
+
+**History and automation runs survive a database that goes bad mid-run**
+([docs/resilience.md](docs/resilience.md))
+
+- Before, if SQLite found a damaged page while the server was running, every write failed until
+  the next restart. Now the damaged file is moved aside as `<name>.corrupt-<time>` and a new one
+  starts at once, as already happens at startup. The batch that hit the damage is written to
+  the new file.
+- A read that finds damage gets the file checked, and replaced if SQLite agrees.
+
 ## v0.3.7 (2026-11-28)
 
 **Fuzzing and sandbox measurements** ([docs/security.md](docs/security.md))

@@ -14,6 +14,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::time::{Duration, Instant};
@@ -49,14 +50,23 @@ pub struct RunLogOptions {
 }
 
 enum Msg {
-    Save { run_id: String, automation: String, started: i64, summary: String, trace: String },
+    Save {
+        run_id: String,
+        automation: String,
+        started: i64,
+        summary: String,
+        trace: String,
+    },
     Forget(String),
     Flush(std::sync::mpsc::Sender<()>),
+    /// A read found the file damaged.
+    Damaged,
 }
 
 pub struct RunLog {
     tx: SyncSender<Msg>,
-    read: Mutex<Connection>,
+    /// Shared with the writer, which replaces it when the file turns out damaged.
+    read: Arc<Mutex<Connection>>,
     dropped: AtomicU64,
 }
 
@@ -87,18 +97,11 @@ fn encode(t: &Trace) -> (String, String) {
 
 impl RunLog {
     pub fn open(o: &RunLogOptions) -> anyhow::Result<Self> {
-        if let Some(dir) = o.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let w = crate::recorder::connect(&o.path)?;
-        w.execute_batch(SCHEMA)?;
-        let read = crate::recorder::connect(&o.path)?;
+        let (w, read) = crate::sqlite_db::open(&o.path, SCHEMA)?;
         let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
-        let opts = o.clone();
-        std::thread::Builder::new()
-            .name("runewatt-runs".into())
-            .spawn(move || Writer { conn: w, opts, last_purge: None }.run(rx))?;
-        Ok(Self { tx, read: Mutex::new(read), dropped: AtomicU64::new(0) })
+        let writer = Writer::new(w, o.clone(), read.clone());
+        std::thread::Builder::new().name("runewatt-runs".into()).spawn(move || writer.run(rx))?;
+        Ok(Self { tx, read, dropped: AtomicU64::new(0) })
     }
 
     /// Queue a finished run. Never blocks: when the disk can't keep up, the run is dropped
@@ -168,17 +171,31 @@ impl RunLog {
         })();
         r.unwrap_or_else(|e| {
             tracing::warn!("reading automation runs failed: {e}");
+            self.read_failed(&e);
             Vec::new()
         })
     }
 
     pub fn get(&self, automation: &str, run_id: &str) -> Option<Value> {
         let conn = self.read.lock();
-        conn.prepare_cached("SELECT trace FROM runs WHERE automation = ?1 AND run_id = ?2")
-            .and_then(|mut st| st.query_row(params![automation, run_id], |r| r.get::<_, String>(0)).optional())
-            .ok()
-            .flatten()
-            .and_then(|s| serde_json::from_str(&s).ok())
+        let r = conn
+            .prepare_cached("SELECT trace FROM runs WHERE automation = ?1 AND run_id = ?2")
+            .and_then(|mut st| st.query_row(params![automation, run_id], |r| r.get::<_, String>(0)).optional());
+        match r {
+            Ok(s) => s.and_then(|s| serde_json::from_str(&s).ok()),
+            Err(e) => {
+                tracing::warn!("reading an automation run failed: {e}");
+                self.read_failed(&e);
+                None
+            }
+        }
+    }
+
+    /// Tell the writer when a read found the file damaged, so it can start a new one.
+    fn read_failed(&self, e: &rusqlite::Error) {
+        if crate::sqlite_db::is_damaged(e) {
+            let _ = self.tx.try_send(Msg::Damaged);
+        }
     }
 }
 
@@ -186,15 +203,22 @@ struct Writer {
     conn: Connection,
     opts: RunLogOptions,
     last_purge: Option<Instant>,
+    replacer: crate::sqlite_db::Replacer,
 }
 
 impl Writer {
+    fn new(conn: Connection, opts: RunLogOptions, read: Arc<Mutex<Connection>>) -> Self {
+        let replacer = crate::sqlite_db::Replacer::new(&opts.path, SCHEMA, read);
+        Writer { conn, opts, last_purge: None, replacer }
+    }
+
     fn run(mut self, rx: Receiver<Msg>) {
         loop {
             if self.last_purge.is_none_or(|t| t.elapsed() >= PURGE_EVERY) {
                 if let Some(Err(e)) = runewatt_core::guard::guard("purging automation runs", || self.purge(Utc::now()))
                 {
                     tracing::warn!("purging old automation runs failed: {e}");
+                    self.replacer.after_error(&e, &mut self.conn);
                 }
                 self.last_purge = Some(Instant::now());
             }
@@ -202,12 +226,14 @@ impl Writer {
             let mut waiting = Vec::new();
             let deadline = Instant::now() + Duration::from_secs(1);
             let mut closed = false;
+            let mut damaged = false;
             while batch.len() < 500 {
                 match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                     Ok(Msg::Flush(tx)) => {
                         waiting.push(tx);
                         break;
                     }
+                    Ok(Msg::Damaged) => damaged = true,
                     Ok(m) => batch.push(m),
                     Err(RecvTimeoutError::Timeout) => break,
                     Err(RecvTimeoutError::Disconnected) => {
@@ -216,16 +242,25 @@ impl Writer {
                     }
                 }
             }
+            if damaged {
+                self.replacer.reader_saw_damage(&mut self.conn);
+            }
             // A panic (a bug) loses this batch, not the thread; the transaction rolls back on drop.
             if !batch.is_empty()
                 && let Some(Err(e)) = runewatt_core::guard::guard("the runs writer", || self.write(&batch))
             {
                 tracing::warn!(runs = batch.len(), "saving automation runs failed: {e}");
+                // A damaged file is replaced; the batch then goes into the new one.
+                if self.replacer.after_error(&e, &mut self.conn)
+                    && let Some(Err(e)) = runewatt_core::guard::guard("the runs writer", || self.write(&batch))
+                {
+                    tracing::warn!(runs = batch.len(), "saving automation runs failed: {e}");
+                }
             }
             // A flush (shutdown) moves everything into the database file itself, so the file
             // is complete on its own: for backups, and so damage to it is seen on the next start.
             if !waiting.is_empty() {
-                crate::recorder::checkpoint(&self.conn);
+                crate::sqlite_db::checkpoint(&self.conn);
             }
             for w in waiting {
                 let _ = w.send(());
@@ -249,7 +284,7 @@ impl Writer {
                 Msg::Forget(a) => {
                     tx.prepare_cached("DELETE FROM runs WHERE automation = ?1")?.execute([a])?;
                 }
-                Msg::Flush(_) => {}
+                Msg::Flush(_) | Msg::Damaged => {}
             }
         }
         for a in touched {
@@ -320,6 +355,39 @@ mod tests {
         RunLog::open(&RunLogOptions { path: dir.join(TRACES_DB), keep_days: 30, max_bytes }).unwrap()
     }
 
+    /// Damage that opening the file doesn't notice: the first read that trips over it gets the
+    /// file replaced, and new runs are kept again.
+    #[test]
+    fn damage_found_by_a_read_mid_run_moves_to_a_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let log = open(dir.path(), 64 << 20);
+            for _ in 0..20 {
+                log.save(&trace("a", 3));
+            }
+            assert!(log.flush(Duration::from_secs(5)));
+        }
+        let path = dir.path().join(TRACES_DB);
+        let mut bytes = std::fs::read(&path).unwrap();
+        let page = u16::from_be_bytes([bytes[16], bytes[17]]) as usize;
+        bytes[page..].fill(0xFF);
+        std::fs::write(&path, &bytes).unwrap();
+
+        let log = open(dir.path(), 64 << 20);
+        assert!(log.list("a", None, 10, &HashSet::new()).is_empty(), "the damaged runs can't be read");
+        let t = trace("a", 1);
+        log.save(&t);
+        assert!(log.flush(Duration::from_secs(5)));
+        let aside = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with(&format!("{TRACES_DB}.corrupt-")))
+            .count();
+        assert_eq!(aside, 1, "the damaged file was set aside");
+        let all = log.list("a", None, 10, &HashSet::new());
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0]["run_id"], t.run_id.as_str(), "new runs are kept in a new file");
+    }
+
     #[test]
     fn saves_lists_pages_and_forgets() {
         let dir = tempfile::tempdir().unwrap();
@@ -367,12 +435,12 @@ mod tests {
         }
         assert!(log.flush(Duration::from_secs(5)));
         drop(log);
-        let conn = crate::recorder::connect(&dir.path().join(TRACES_DB)).unwrap();
-        let mut w = Writer {
+        let conn = crate::sqlite_db::connect(&dir.path().join(TRACES_DB)).unwrap();
+        let mut w = Writer::new(
             conn,
-            opts: RunLogOptions { path: dir.path().join(TRACES_DB), keep_days: 30, max_bytes: 2 << 20 },
-            last_purge: None,
-        };
+            RunLogOptions { path: dir.path().join(TRACES_DB), keep_days: 30, max_bytes: 2 << 20 },
+            Arc::new(Mutex::new(Connection::open_in_memory().unwrap())),
+        );
         w.purge(Utc::now()).unwrap();
         assert!(w.size().unwrap() <= 2 << 20);
         let left: i64 = w.conn.query_row("SELECT count(*) FROM runs", [], |r| r.get(0)).unwrap();
