@@ -506,7 +506,7 @@ impl Connection {
                     json!({"id": self.principal.token_id, "name": self.principal.token_name, "is_owner": false, "is_admin": false,
                            "credentials": [], "mfa_modules": []})
                 } else {
-                    self.principal.user.as_current_user_json()
+                    self.state.auth.current_user_json(&self.principal.user)
                 };
                 self.out.send(result(id, me));
             }

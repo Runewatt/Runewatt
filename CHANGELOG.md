@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.46 (2026-11-28)
+
+**Accounts: sign in with a username and password** ([docs/accounts.md](docs/accounts.md))
+
+- A home has several accounts: admins, who change how it's set up, and members, who see and
+  control it. An admin adds people and gives them a username and password with Home Assistant's
+  own commands (`config/auth/*`, `config/auth_provider/homeassistant/*`). The web app's pages for
+  this come next.
+- People sign in through Home Assistant's login flow (`/auth/login_flow`, `/auth/token`), so its
+  login page and phone apps can sign in too. Each sign-in is a session: a refresh token for
+  30-minute access tokens, ended by signing out, by turning the account off or by changing its
+  password.
+- Passwords are hashed with Argon2id. Wrong ones count towards the same ban as wrong tokens. A
+  sign-in's code only goes back to the site that asked for it, and nobody can lock out the owner
+  or themselves.
+- Making someone an admin or a member, or turning their account off, closes their open
+  connections at once, so they never keep rights they no longer have.
+
 ## v0.3.45 (2026-11-28)
 
 **What's new is for the people who run the home** ([docs/ui.md](docs/ui.md#whats-new))

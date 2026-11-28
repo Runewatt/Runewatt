@@ -13,6 +13,7 @@ pub mod activity;
 pub mod auth;
 pub mod event_filter;
 pub mod ext;
+pub mod login;
 pub mod mcp;
 pub mod openapi;
 pub mod rest;
@@ -20,6 +21,7 @@ pub mod routes;
 pub mod scope;
 pub mod serve;
 pub mod tokens;
+pub mod users;
 pub mod ws;
 
 use auth::{AuthStore, LoginLimiter, Principal};
@@ -53,6 +55,8 @@ pub struct AppState {
     pub mcp: Arc<mcp::Sessions>,
     /// Who changed what (see [`activity`]).
     pub activity: Arc<activity::ActivityLog>,
+    /// Sign-ins in progress (see [`login`]).
+    pub logins: Arc<login::Logins>,
 }
 
 impl AppState {
@@ -67,6 +71,7 @@ impl AppState {
             ws_commands: Arc::new(ws::CommandTable::default()),
             mcp: Arc::new(mcp::Sessions::default()),
             activity: Self::start_activity(&runewatt_bus),
+            logins: Arc::default(),
         }
     }
 
@@ -132,6 +137,7 @@ pub fn builtin_routes() -> Vec<RouteSpec> {
     v.extend(rest::registry_routes());
     v.extend(activity::routes());
     v.extend(tokens::routes());
+    v.extend(login::routes());
     v.extend(openapi::routes());
     v.extend(mcp::routes());
     v.push(ws::route());
@@ -156,6 +162,7 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
     // Token management is part of the core API.
     state.extensions.insert(0, Arc::new(tokens::TokensExt(state.auth.clone())));
     state.extensions.insert(1, Arc::new(activity::ActivityExt));
+    state.extensions.insert(2, Arc::new(users::UsersExt(state.auth.clone())));
     state.ws_commands = Arc::new(ws::CommandTable::build(&state.extensions));
     let ws_opts = ws::WsOptions { max_message_bytes: opts.max_ws_message_bytes, heartbeat: opts.ws_heartbeat };
     let mut app = routes::build(&state.routes, state.clone())

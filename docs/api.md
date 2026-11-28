@@ -12,7 +12,7 @@ Contract: [`docs/contracts/v0.3-api.md`](contracts/v0.3-api.md).
 | Field | Meaning |
 |---|---|
 | `id` | `tok_<ULID>` |
-| `name`, `kind` | label; `user` · `mcp` · `card` · `share` ([share links](sharing.md)) |
+| `name`, `kind` | label; `user` · `mcp` · `card` · `share` ([share links](sharing.md)) · `session` (a sign-in with a password, [accounts](accounts.md#sessions)) |
 | `hint` | last 4 characters of the secret (`""` for pre-v0.3 tokens) |
 | `scopes` | see below |
 | `expires_at` | default 90 days, max 365; `"never"` admin-only |
@@ -28,7 +28,9 @@ Rules (all enforced in `AuthStore::mint` / `revoke_as`, tested in `tests/scopes.
 - revoking closes that token's live WebSocket sessions immediately (expiry and CLI revocations
   within 10 s);
 - `hth_…` tokens from v0.1/v0.2 keep working with scope `admin`;
-- HA's `auth/long_lived_access_token` needs `tokens:manage` and copies the caller's scopes.
+- HA's `auth/long_lived_access_token` needs `tokens:manage` and copies the caller's scopes;
+- a session (someone signed in with a password) acts as its account: what it makes isn't revoked
+  with it and isn't capped by its expiry, and its scopes are its account's role, now.
 
 ### Scopes
 

@@ -31,7 +31,7 @@ Three crates: **runewatt-core** (runtime + data model), **runewatt-api** (HA-com
 | `core::storage` | `.storage/<key>` JSON with `{version, minor_version, key, data}`, atomic writes, 0600 files / 0700 dir. `DebouncedStore`: registries mark themselves dirty and a background thread writes the latest snapshot at most every 2 s, flushed on shutdown (v0.2 gate H1-b) |
 | `core::config` | `CoreConfig` + `/api/config` payload |
 | `core::runewatt` | `Runewatt` handle, components list, run state |
-| `api::auth` | Users (`is_owner`, `is_admin`), scoped tokens (`runewatt_` + 43 base64url chars, SHA-256 at rest; kind, expiry, last used; legacy `hth_` = `admin`), minting/revocation rules, `LoginLimiter` (10 failures / 10 min → 15 min IP ban) |
+| `api::auth` | Users (`is_owner`, `is_admin`), usernames and Argon2id passwords, sessions (kind `session`: refresh tokens, with 30-minute access tokens signed per session; see docs/accounts.md), scoped tokens (`runewatt_` + 43 base64url chars, SHA-256 at rest; kind, expiry, last used; legacy `hth_` = `admin`), minting/revocation rules, `LoginLimiter` (10 failures / 10 min → 15 min IP ban) |
 | `api::scope` | Scope grammar, `ScopeSet` (`can_read_entity`, `can_call`, `can_subscribe`, `covers_all`), `Need` (what a route/command requires) |
 | `api::routes` | `RouteSpec`: REST routes built from declarations + the enforcement layer (default deny) |
 | `api::tokens` | `runewatt/tokens/*` (WS) and `/api/runewatt/tokens` (REST) |
@@ -103,7 +103,8 @@ nothing), config entries, persistent history (the recorder is in memory).
 
 - Binds `127.0.0.1:9288` unless told otherwise.
 - First run creates an owner/admin and prints a token once; it is also written to
-  `<config>/initial_token` (0600). Only SHA-256 digests are stored.
+  `<config>/initial_token` (0600). Only SHA-256 digests are stored, and Argon2id hashes for
+  passwords (docs/accounts.md).
 - Everything under `/api` needs a bearer token (WS authenticates in-band, as HA does), and every
   REST route and WS command declares the scope it needs; undeclared ones are refused. Limited
   tokens only see entities their `states:read` globs match — see `docs/api.md`.

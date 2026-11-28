@@ -11,7 +11,13 @@ See also [resilience](resilience.md): what happens when the disk, a database or 
 something.
 
 - **Server:** binds to loopback by default. Everything under `/api` needs a bearer token.
-  Tokens are 256-bit and stored as SHA-256 only. Revoking a token, including with the CLI
+  Tokens are 256-bit and stored as SHA-256 only.
+- **Accounts** ([accounts.md](accounts.md)): people sign in with a username and password through
+  Home Assistant's login flow. Passwords are hashed with Argon2id, and wrong ones count towards
+  the same IP ban as wrong tokens. A sign-in's code only goes back to the site that asked for
+  it. Access tokens last 30 minutes and stop when their session is revoked, its account is
+  turned off or its password changes. Members can't change how the home is set up, and nobody
+  can lock out the owner or themselves. Revoking a token, including with the CLI
   while the server runs, closes the WebSocket sessions that use it within 10 s. Repeated
   failures ban the IP, and the ban table is bounded. CORS is off unless configured. Requests
   carry body limits, a strict CSP (`connect-src 'self'`) and hardening headers.

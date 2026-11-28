@@ -96,7 +96,11 @@ Every client authenticates with a `runewatt_` token that carries explicit scopes
 - Revoking a token immediately closes every live WebSocket session using it.
 - Home Assistant compatibility: existing long-lived tokens behave as `admin`, and HA's `auth/long_lived_access_token` command creates a token with the caller's scopes.
 
-**Token kinds:** `user` (made by a person in the UI or CLI), `mcp` (for AI agents, created from the Developer page), and `card` (short-lived, minted automatically per dashboard session for a sandboxed card, scoped to exactly what that card was granted).
+**Token kinds:** `user` (made by a person in the UI or CLI), `mcp` (for AI agents, created from the Developer page), `card` (short-lived, minted automatically per dashboard session for a sandboxed card, scoped to exactly what that card was granted), `share` (a share link) and `session` (someone signed in with a password).
+
+## Accounts
+
+A home has several accounts: admins, who change how it's set up, and members, who use it. People sign in with a username and password through Home Assistant's login flow (`/auth/login_flow`, `/auth/token`), so HA's frontend and phone apps can sign in too. A sign-in is a session: a refresh token that the app trades for 30-minute access tokens. Accounts are managed with HA's `config/auth/*` and `config/auth_provider/homeassistant/*` commands. See [docs/accounts.md](docs/accounts.md).
 
 **Presets in the token builder:** Read-only dashboard; Lights and switches control; MCP agent (read everything, call lights); Full admin; or custom with entity and domain glob pickers. Before confirming, the builder shows a risk summary in the same style as the plugin consent sheet.
 

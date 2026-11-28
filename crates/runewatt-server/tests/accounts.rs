@@ -1,0 +1,369 @@
+//! Accounts end to end (docs/accounts.md): an admin adds a person with a password, they sign in
+//! the way Home Assistant's apps do (login flow, code, tokens), use the home as a member, and
+//! are signed out when their account is turned off or they sign out.
+
+use futures::{SinkExt, StreamExt};
+use runewatt_server::{Server, ServerOptions};
+use serde_json::{Value, json};
+use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn start(dir: &tempfile::TempDir) -> Server {
+    runewatt_server::start(ServerOptions {
+        config_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: true,
+        plugins: runewatt_server::plugins::PluginOptions { enabled: false, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap()
+}
+
+async fn recv(ws: &mut Ws) -> Value {
+    loop {
+        match tokio::time::timeout(Duration::from_secs(10), ws.next()).await.expect("timeout waiting for a message") {
+            None | Some(Err(_) | Ok(Message::Close(_))) => return json!({"type": "__closed"}),
+            Some(Ok(Message::Text(t))) => return serde_json::from_str(&t).unwrap(),
+            Some(Ok(_)) => continue,
+        }
+    }
+}
+
+async fn try_connect(server: &Server, token: &str) -> Result<Ws, Value> {
+    let (mut ws, _) =
+        tokio_tungstenite::connect_async(format!("ws://{}/api/websocket", server.local_addr)).await.unwrap();
+    assert_eq!(recv(&mut ws).await["type"], "auth_required");
+    ws.send(Message::Text(json!({"type": "auth", "access_token": token}).to_string().into())).await.unwrap();
+    let m = recv(&mut ws).await;
+    if m["type"] == "auth_ok" { Ok(ws) } else { Err(m) }
+}
+
+async fn connect(server: &Server, token: &str) -> Ws {
+    try_connect(server, token).await.unwrap()
+}
+
+async fn call(ws: &mut Ws, id: u64, mut msg: Value) -> Value {
+    msg["id"] = json!(id);
+    ws.send(Message::Text(msg.to_string().into())).await.unwrap();
+    loop {
+        let m = recv(ws).await;
+        if m["type"] == "__closed" || (m["id"] == id && m["type"] == "result") {
+            return m;
+        }
+    }
+}
+
+async fn ok(ws: &mut Ws, id: u64, msg: Value) -> Value {
+    let r = call(ws, id, msg).await;
+    assert_eq!(r["success"], true, "{r}");
+    r["result"].clone()
+}
+
+fn url(server: &Server, path: &str) -> String {
+    format!("http://{}{path}", server.local_addr)
+}
+
+async fn post_json(server: &Server, path: &str, body: Value) -> (u16, Value) {
+    let resp = reqwest::Client::new().post(url(server, path)).json(&body).send().await.unwrap();
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap();
+    (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+}
+
+/// `/auth/token` takes a form, as OAuth does.
+async fn post_form(server: &Server, path: &str, fields: &[(&str, &str)]) -> (u16, Value) {
+    let enc = |s: &str| {
+        s.bytes()
+            .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
+            .collect::<String>()
+    };
+    let body = fields.iter().map(|(k, v)| format!("{k}={}", enc(v))).collect::<Vec<_>>().join("&");
+    let resp = reqwest::Client::new()
+        .post(url(server, path))
+        .header("content-type", "application/x-www-form-urlencoded")
+        .header("user-agent", "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0")
+        .body(body)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap();
+    (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+}
+
+async fn get(server: &Server, token: &str, path: &str) -> u16 {
+    reqwest::Client::new().get(url(server, path)).bearer_auth(token).send().await.unwrap().status().as_u16()
+}
+
+/// Start a sign-in as `client_id`; the flow id.
+async fn start_flow(server: &Server, client_id: &str) -> String {
+    let (s, flow) = post_json(
+        server,
+        "/auth/login_flow",
+        json!({"client_id": client_id, "redirect_uri": format!("{client_id}?auth_callback=1"), "handler": ["homeassistant", null]}),
+    )
+    .await;
+    assert_eq!(s, 200, "{flow}");
+    assert_eq!(flow["type"], "form");
+    assert_eq!(flow["data_schema"][0]["name"], "username");
+    flow["flow_id"].as_str().unwrap().to_owned()
+}
+
+/// Sign in all the way: (access token, refresh token).
+async fn sign_in(server: &Server, client_id: &str, username: &str, password: &str) -> (String, String) {
+    let flow = start_flow(server, client_id).await;
+    let (s, done) = post_json(
+        server,
+        &format!("/auth/login_flow/{flow}"),
+        json!({"client_id": client_id, "username": username, "password": password}),
+    )
+    .await;
+    assert_eq!((s, done["type"].as_str()), (200, Some("create_entry")), "{done}");
+    let code = done["result"].as_str().unwrap();
+    let (s, t) = post_form(
+        server,
+        "/auth/token",
+        &[("grant_type", "authorization_code"), ("code", code), ("client_id", client_id)],
+    )
+    .await;
+    assert_eq!(s, 200, "{t}");
+    assert_eq!(t["token_type"], "Bearer");
+    assert_eq!(t["expires_in"], 1800);
+    (t["access_token"].as_str().unwrap().to_owned(), t["refresh_token"].as_str().unwrap().to_owned())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_signs_in_with_a_password_and_uses_the_home() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let client = url(&server, "/");
+    let mut owner = connect(&server, server.initial_token.as_ref().unwrap()).await;
+
+    let sam =
+        ok(&mut owner, 1, json!({"type": "config/auth/create", "name": "Sam", "group_ids": ["system-users"]})).await;
+    let sam_id = sam["user"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(sam["user"]["group_ids"], json!(["system-users"]));
+    ok(
+        &mut owner,
+        2,
+        json!({"type": "config/auth_provider/homeassistant/create", "user_id": sam_id, "username": "Sam", "password": "correct horse"}),
+    )
+    .await;
+    let list = ok(&mut owner, 3, json!({"type": "config/auth/list"})).await;
+    let listed = list.as_array().unwrap().iter().find(|u| u["id"] == sam_id.as_str()).unwrap();
+    assert_eq!(listed["username"], "sam");
+    assert_eq!(listed["credentials"], json!([{"type": "homeassistant"}]));
+    assert_eq!(list[0]["is_owner"], true, "the owner is listed first");
+
+    // Anyone can see how to sign in.
+    let providers = reqwest::get(url(&server, "/auth/providers")).await.unwrap();
+    assert_eq!(providers.status(), 200);
+    assert_eq!(providers.json::<Value>().await.unwrap()["providers"][0]["type"], "homeassistant");
+
+    // A code is never sent to another site.
+    let (s, _) = post_json(
+        &server,
+        "/auth/login_flow",
+        json!({"client_id": client, "redirect_uri": "https://evil.example/", "handler": ["homeassistant", null]}),
+    )
+    .await;
+    assert_eq!(s, 400);
+
+    // A wrong password shows the form again.
+    let flow = start_flow(&server, &client).await;
+    let (_, again) = post_json(
+        &server,
+        &format!("/auth/login_flow/{flow}"),
+        json!({"client_id": client, "username": "sam", "password": "wrong horse"}),
+    )
+    .await;
+    assert_eq!(again["type"], "form");
+    assert_eq!(again["errors"]["base"], "invalid_auth");
+    // ...and a different app can't finish someone else's sign-in.
+    let (s, _) = post_json(
+        &server,
+        &format!("/auth/login_flow/{flow}"),
+        json!({"client_id": "http://other.example/", "username": "sam", "password": "correct horse"}),
+    )
+    .await;
+    assert_eq!(s, 400);
+
+    let (access, refresh) = sign_in(&server, &client, "SAM", "correct horse").await;
+    // A code works once.
+    let flow = start_flow(&server, &client).await;
+    let (_, done) = post_json(
+        &server,
+        &format!("/auth/login_flow/{flow}"),
+        json!({"client_id": client, "username": "sam", "password": "correct horse"}),
+    )
+    .await;
+    let code = done["result"].as_str().unwrap();
+    let swap = [("grant_type", "authorization_code"), ("code", code), ("client_id", client.as_str())];
+    assert_eq!(post_form(&server, "/auth/token", &swap).await.0, 200);
+    assert_eq!(post_form(&server, "/auth/token", &swap).await.0, 400);
+    // ...and only for the app it was made for.
+    let flow = start_flow(&server, &client).await;
+    let (_, done) = post_json(
+        &server,
+        &format!("/auth/login_flow/{flow}"),
+        json!({"client_id": client, "username": "sam", "password": "correct horse"}),
+    )
+    .await;
+    let code = done["result"].as_str().unwrap();
+    let stolen = [("grant_type", "authorization_code"), ("code", code), ("client_id", "http://other.example/")];
+    assert_eq!(post_form(&server, "/auth/token", &stolen).await.0, 400);
+
+    // Sam uses the home as a member: sees and controls it, can't change how it's set up.
+    assert_eq!(get(&server, &access, "/api/states").await, 200);
+    assert_eq!(get(&server, &refresh, "/api/states").await, 401, "a refresh token isn't an access token");
+    let mut ws = connect(&server, &access).await;
+    let me = ok(&mut ws, 1, json!({"type": "auth/current_user"})).await;
+    assert_eq!(me["name"], "Sam");
+    assert_eq!(me["is_admin"], false);
+    assert_eq!(me["group_ids"], json!(["system-users"]));
+    assert_eq!(me["credentials"][0]["auth_provider_type"], "homeassistant");
+    assert!(!ok(&mut ws, 2, json!({"type": "get_states"})).await.as_array().unwrap().is_empty());
+    let r = call(&mut ws, 3, json!({"type": "config/auth/list"})).await;
+    assert_eq!(r["error"]["code"], "unauthorized");
+    let r =
+        call(&mut ws, 4, json!({"type": "config/auth/update", "user_id": sam_id, "group_ids": ["system-admin"]})).await;
+    assert_eq!(r["error"]["code"], "unauthorized", "a member can't make themselves an admin");
+    let sessions = ok(&mut ws, 5, json!({"type": "runewatt/tokens/list"})).await;
+    let session = sessions.as_array().unwrap().iter().find(|t| t["kind"] == "session").unwrap();
+    assert_eq!(session["name"], "Firefox on Linux");
+
+    // Refreshing gives a new access token, for the app that signed in only.
+    let (s, t) = post_form(
+        &server,
+        "/auth/token",
+        &[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", &client)],
+    )
+    .await;
+    assert_eq!(s, 200, "{t}");
+    let access2 = t["access_token"].as_str().unwrap().to_owned();
+    assert!(t.get("refresh_token").is_none());
+    assert_eq!(get(&server, &access2, "/api/states").await, 200);
+    let wrong =
+        [("grant_type", "refresh_token"), ("refresh_token", refresh.as_str()), ("client_id", "http://other.example/")];
+    assert_eq!(post_form(&server, "/auth/token", &wrong).await.0, 400);
+
+    // Promoted to admin, Sam's open connection closes, and the same session reconnects as an
+    // admin.
+    ok(&mut owner, 4, json!({"type": "config/auth/update", "user_id": sam_id, "group_ids": ["system-admin"]})).await;
+    assert_eq!(recv(&mut ws).await["type"], "__closed");
+    let mut ws = connect(&server, &access2).await;
+    assert_eq!(call(&mut ws, 1, json!({"type": "config/auth/list"})).await["success"], true);
+    // Demoted, the admin connection doesn't stay open.
+    ok(&mut owner, 5, json!({"type": "config/auth/update", "user_id": sam_id, "group_ids": ["system-users"]})).await;
+    assert_eq!(recv(&mut ws).await["type"], "__closed");
+    let mut ws = connect(&server, &access2).await;
+    assert_eq!(call(&mut ws, 1, json!({"type": "config/auth/list"})).await["error"]["code"], "unauthorized");
+
+    // Turned off, Sam is signed out at once and can't sign in or refresh.
+    ok(&mut owner, 6, json!({"type": "config/auth/update", "user_id": sam_id, "is_active": false})).await;
+    assert_eq!(recv(&mut ws).await["type"], "__closed");
+    assert_eq!(get(&server, &access2, "/api/states").await, 401);
+    let (s, t) =
+        post_form(&server, "/auth/token", &[("grant_type", "refresh_token"), ("refresh_token", &refresh)]).await;
+    assert_eq!((s, t["error"].as_str()), (400, Some("invalid_grant")));
+    ok(&mut owner, 7, json!({"type": "config/auth/update", "user_id": sam_id, "is_active": true})).await;
+    assert_eq!(get(&server, &access2, "/api/states").await, 200, "turned back on, the session works again");
+
+    // Signing out ends the session and its access tokens.
+    assert_eq!(post_form(&server, "/auth/token", &[("action", "revoke"), ("token", &refresh)]).await.0, 200);
+    assert_eq!(get(&server, &access2, "/api/states").await, 401);
+    assert!(try_connect(&server, &access2).await.is_err());
+
+    // Removed, the account and its username are gone.
+    ok(&mut owner, 8, json!({"type": "config/auth/delete", "user_id": sam_id})).await;
+    let flow = start_flow(&server, &client).await;
+    let (_, again) = post_json(
+        &server,
+        &format!("/auth/login_flow/{flow}"),
+        json!({"client_id": client, "username": "sam", "password": "correct horse"}),
+    )
+    .await;
+    assert_eq!(again["errors"]["base"], "invalid_auth");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changing_your_password_signs_you_out_everywhere_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let client = url(&server, "/");
+    let mut owner = connect(&server, server.initial_token.as_ref().unwrap()).await;
+    let me = ok(&mut owner, 1, json!({"type": "auth/current_user"})).await;
+    assert_eq!(me["credentials"], json!([]), "the owner starts with a token, no password");
+    let owner_id = me["id"].as_str().unwrap().to_owned();
+    ok(
+        &mut owner,
+        2,
+        json!({"type": "config/auth_provider/homeassistant/create", "user_id": owner_id, "username": "alex", "password": "first password"}),
+    )
+    .await;
+    let (laptop, _) = sign_in(&server, &client, "alex", "first password").await;
+    let (_, phone_refresh) = sign_in(&server, &client, "alex", "first password").await;
+    let mut ws = connect(&server, &laptop).await;
+    assert_eq!(ok(&mut ws, 1, json!({"type": "auth/current_user"})).await["is_admin"], true);
+    let r = call(
+        &mut ws,
+        2,
+        json!({"type": "config/auth_provider/homeassistant/change_password", "current_password": "nope nope", "new_password": "second password"}),
+    )
+    .await;
+    assert_eq!(r["error"]["code"], "invalid_current_password");
+    ok(
+        &mut ws,
+        3,
+        json!({"type": "config/auth_provider/homeassistant/change_password", "current_password": "first password", "new_password": "second password"}),
+    )
+    .await;
+    let refresh = [("grant_type", "refresh_token"), ("refresh_token", phone_refresh.as_str())];
+    assert_eq!(post_form(&server, "/auth/token", &refresh).await.0, 400, "the phone is signed out");
+    assert_eq!(get(&server, &laptop, "/api/states").await, 200, "this laptop stays signed in");
+    sign_in(&server, &client, "alex", "second password").await;
+
+    // What's made while signed in outlives signing out.
+    let made =
+        ok(&mut ws, 4, json!({"type": "runewatt/tokens/create", "name": "Wall tablet", "scopes": ["states:read:*"]}))
+            .await;
+    let tablet = made["token"].as_str().unwrap().to_owned();
+    ok(&mut owner, 3, json!({"type": "config/auth_provider/homeassistant/admin_change_password", "user_id": owner_id, "password": "third password"})).await;
+    assert_eq!(get(&server, &laptop, "/api/states").await, 401, "an admin's reset signs out everywhere");
+    assert_eq!(get(&server, &tablet, "/api/states").await, 200);
+
+    // Nobody can lock the owner out.
+    let r = call(&mut owner, 4, json!({"type": "config/auth/update", "user_id": owner_id, "is_active": false})).await;
+    assert_eq!(r["success"], false);
+    let r = call(&mut owner, 5, json!({"type": "config/auth/delete", "user_id": owner_id})).await;
+    assert_eq!(r["success"], false);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn guessing_passwords_gets_an_address_banned() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let client = url(&server, "/");
+    let flow = start_flow(&server, &client).await;
+    for i in 0..10 {
+        let (s, r) = post_json(
+            &server,
+            &format!("/auth/login_flow/{flow}"),
+            json!({"client_id": client, "username": "owner", "password": format!("guess {i}")}),
+        )
+        .await;
+        assert_eq!((s, r["errors"]["base"].as_str()), (200, Some("invalid_auth")));
+    }
+    let (s, _) = post_json(
+        &server,
+        &format!("/auth/login_flow/{flow}"),
+        json!({"client_id": client, "username": "owner", "password": "guess 10"}),
+    )
+    .await;
+    assert_eq!(s, 403);
+    let (s, _) = post_json(&server, "/auth/login_flow", json!({"client_id": client, "redirect_uri": client})).await;
+    assert_eq!(s, 403);
+}

@@ -22,6 +22,9 @@ use tokio::sync::broadcast;
 
 use crate::scope::{Scope, ScopeSet, ShareGrant};
 
+mod accounts;
+pub use accounts::*;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct User {
     pub id: String,
@@ -65,6 +68,10 @@ pub enum TokenKind {
     Card,
     /// A share link for one dashboard (docs/sharing.md).
     Share,
+    /// Someone signed in with their username and password (docs/accounts.md): the refresh
+    /// token an app keeps, which it trades for short-lived access tokens. Never made by
+    /// `mint`, never accepted as a bearer token itself.
+    Session,
 }
 
 impl TokenKind {
@@ -83,6 +90,7 @@ impl TokenKind {
             Self::Mcp => "mcp",
             Self::Card => "card",
             Self::Share => "share",
+            Self::Session => "session",
         }
     }
 }
@@ -122,6 +130,14 @@ pub struct TokenRecord {
     /// and other sensitive controls on the dashboard work only with this PIN.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin_hash: Option<String>,
+    /// Sessions only: the app that signed in (an OAuth `client_id`, a URL). Refreshing needs
+    /// the same one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    /// Sessions only: the key (hex) its short-lived access tokens are signed with, so they
+    /// work across restarts without being stored. Like Home Assistant's `jwt_key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signing_key: Option<String>,
 }
 
 impl TokenRecord {
@@ -139,6 +155,7 @@ impl TokenRecord {
             "kind": self.kind,
             "parent_id": self.parent_id,
             "pin": self.pin_hash.is_some(),
+            "client_id": self.client_id,
         })
     }
 
@@ -151,6 +168,19 @@ impl TokenRecord {
 struct AuthData {
     users: Vec<User>,
     tokens: Vec<TokenRecord>,
+    /// Usernames and passwords (Home Assistant's `homeassistant` auth provider).
+    #[serde(default)]
+    credentials: Vec<Credential>,
+}
+
+/// A username and password for signing in as a user. At most one per user.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Credential {
+    user_id: String,
+    /// Trimmed and lowercased, unique.
+    username: String,
+    /// Argon2id, in PHC string form.
+    password_hash: String,
 }
 
 /// The authenticated principal behind a request or WebSocket connection.
@@ -471,6 +501,8 @@ impl AuthStore {
             last_used_at: None,
             parent_id,
             pin_hash,
+            client_id: None,
+            signing_key: None,
         };
         let mut d = self.data.write();
         d.tokens.push(rec.clone());
@@ -482,6 +514,9 @@ impl AuthStore {
     /// user, it never holds a scope the creator lacks, it never outlives the creator's own token,
     /// and "never expires" is for admins only.
     pub fn mint(&self, creator: &Principal, req: MintRequest) -> Result<(TokenRecord, String), TokenError> {
+        if req.kind == TokenKind::Session {
+            return Err(TokenError::Invalid("sessions are made by signing in".into()));
+        }
         let name = req.name.trim();
         if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
             return Err(TokenError::Invalid("name must be 1-64 printable characters".into()));
@@ -558,8 +593,11 @@ impl AuthStore {
                 Some(now + days(d))
             }
         };
+        // Someone signed in with their password is the person themselves, not a token they
+        // made: what they make doesn't stop when they sign out of that browser.
+        let signed_in = creator.kind == TokenKind::Session;
         // A child never outlives its parent (a short-lived token can't mint a long-lived one).
-        let expires_at = match (creator.expires_at, expires_at) {
+        let expires_at = match (creator.expires_at.filter(|_| !signed_in), expires_at) {
             (Some(_), None) if share => None,
             (Some(parent), None) => {
                 return Err(TokenError::NotAllowed(format!(
@@ -578,7 +616,7 @@ impl AuthStore {
                 )));
             }
         }
-        let parent = (!creator.token_id.is_empty()).then(|| creator.token_id.clone());
+        let parent = (!creator.token_id.is_empty() && !signed_in).then(|| creator.token_id.clone());
         Ok(self.insert_token(&creator.user.id, name, scopes.to_strings(), req.kind, expires_at, parent, pin_hash)?)
     }
 
@@ -648,7 +686,13 @@ impl AuthStore {
             return None;
         }
         let user = d.users.iter().find(|u| u.id == rec.user_id && u.is_active)?;
-        let mut scopes = match ScopeSet::parse_all(&rec.scopes) {
+        let parsed = if rec.kind == TokenKind::Session {
+            // Signed in: whatever the account may do now, as an admin or a member.
+            Ok(role_scopes(user))
+        } else {
+            ScopeSet::parse_all(&rec.scopes)
+        };
+        let mut scopes = match parsed {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!(token = %rec.id, "token has an invalid scope ({e}); refusing it");
@@ -700,9 +744,9 @@ impl AuthStore {
                     .ok_or(())?;
                 if maker.scopes.is_share() { ScopeSet::default() } else { (*maker.scopes).clone() }
             }
-            // Made by the CLI, acting as the owner.
-            None if p.user.is_admin => ScopeSet::admin(),
-            None => ScopeSet::default(),
+            // Made by the CLI acting as the owner, or by someone signed in: what their account
+            // may do.
+            None => role_scopes(&p.user),
         };
         Ok(Some((cap, has_pin)))
     }
@@ -787,11 +831,15 @@ impl AuthStore {
             return None;
         }
         self.reload_if_changed();
+        if token.starts_with(ACCESS_PREFIX) {
+            return self.verify_access(token);
+        }
         let h = hash_token(token);
         let now = time::now();
         let (principal, persist, cap) = {
             let d = self.data.read();
-            let rec = d.tokens.iter().find(|t| t.token_hash == h)?;
+            // A session's refresh token is only for getting access tokens (`/auth/token`).
+            let rec = d.tokens.iter().find(|t| t.token_hash == h && t.kind != TokenKind::Session)?;
             let p = Self::principal_of(&d, rec, now)?;
             let cap = Self::share_cap(&d, rec, &p).ok()?;
             (p, rec.last_used_at.is_none_or(|t| now - t >= LAST_USED_GRANULARITY), cap)

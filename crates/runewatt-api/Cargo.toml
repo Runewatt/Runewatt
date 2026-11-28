@@ -25,6 +25,7 @@ tower = "0.5.3"
 tower-http = { version = "0.7.1", features = ["catch-panic", "cors", "set-header", "limit", "fs", "trace"] }
 tracing = "0.1.44"
 ulid = "3.0.0"
+argon2 = "0.5"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
