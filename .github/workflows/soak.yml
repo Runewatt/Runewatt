@@ -1,0 +1,58 @@
+# Soak: a real server under steady load for a long time, with damage to its databases along
+# the way (crates/runewatt-server/tests/soak.rs). Long runs go here, never on a developer's
+# machine. Runs weekly and on demand; the per-segment numbers go to the job summary.
+name: Soak
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Total run time in minutes (three segments, a restart between each)
+        default: "30"
+  schedule:
+    - cron: "41 5 * * 0"
+
+concurrency:
+  group: soak
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  soak:
+    name: Soak
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo test --release --locked -p runewatt-server --test soak --no-run
+      - name: Soak
+        env:
+          MINUTES: ${{ inputs.minutes || '30' }}
+        run: |
+          mkdir -p out
+          set -o pipefail
+          RUNEWATT_SOAK_SECS=$(( MINUTES * 60 )) cargo test --release --locked -p runewatt-server --test soak \
+            -- --ignored --nocapture 2>&1 | tee out/soak.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Soak (${{ inputs.minutes || '30' }} minutes)"
+            echo '```'
+            grep -E '^SOAK|panicked|test result' out/soak.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: soak
+          path: out/

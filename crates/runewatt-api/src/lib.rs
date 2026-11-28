@@ -161,6 +161,7 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
     // A bug that panics in a handler answers 500 and is counted, instead of dropping the
     // connection with no response.
     app = app.layer(catch_panics());
+    app = app.layer(axum::middleware::from_fn(close_after_refused_body));
 
     let h = |n: &'static str, v: &'static str| {
         SetResponseHeaderLayer::if_not_present(HeaderName::from_static(n), HeaderValue::from_static(v))
@@ -191,6 +192,20 @@ fn catch_panics() -> tower_http::catch_panic::CatchPanicLayer<fn(Box<dyn std::an
         (StatusCode::INTERNAL_SERVER_ERROR, "500: Internal Server Error").into_response()
     }
     tower_http::catch_panic::CatchPanicLayer::custom(answer as fn(_) -> _)
+}
+
+/// An error answered to a request with a body (too large, unauthorized, ...) is often sent
+/// before the body was read, and the connection can't be reused for the next request. Say so,
+/// or the client puts the connection back in its pool and its next request on it fails.
+async fn close_after_refused_body(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let h = req.headers();
+    let has_body = h.contains_key(header::TRANSFER_ENCODING)
+        || h.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok()).is_some_and(|n| n > 0);
+    let mut resp = next.run(req).await;
+    if has_body && (resp.status().is_client_error() || resp.status().is_server_error()) {
+        resp.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
+    }
+    resp
 }
 
 pub(crate) fn client_ip(parts: &Parts) -> IpAddr {
@@ -288,5 +303,23 @@ mod panic_tests {
         assert_eq!(get("/boom").await.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(get("/ok").await.status(), StatusCode::OK);
         assert!(runewatt_core::guard::panics() > before);
+    }
+
+    #[tokio::test]
+    async fn errors_to_requests_with_a_body_close_the_connection() {
+        let app: Router = Router::new()
+            .route("/refuse", axum::routing::post(|| async { StatusCode::PAYLOAD_TOO_LARGE }))
+            .route("/ok", axum::routing::post(|| async { "fine" }))
+            .route("/missing", axum::routing::get(|| async { StatusCode::NOT_FOUND }))
+            .layer(axum::middleware::from_fn(close_after_refused_body));
+        let call = |req: axum::http::Request<axum::body::Body>| {
+            let app = app.clone();
+            async move { app.oneshot(req).await.unwrap().headers().get(header::CONNECTION).cloned() }
+        };
+        let post = |p: &str| axum::http::Request::post(p).header("content-length", "5").body("hello".into()).unwrap();
+        assert_eq!(call(post("/refuse")).await.unwrap(), "close");
+        assert_eq!(call(post("/ok")).await, None, "successes keep the connection");
+        let get = axum::http::Request::get("/missing").body(axum::body::Body::empty()).unwrap();
+        assert_eq!(call(get).await, None, "errors without a body keep it too");
     }
 }

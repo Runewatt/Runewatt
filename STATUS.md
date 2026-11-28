@@ -122,7 +122,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | `history.db` / `traces.db`: a damaged database is moved aside and replaced, at startup or when a read or write finds damage mid-run | Implemented; real-server test (startup), real-damage unit tests (mid-run) |
 | Background loops (automations, recorder, zone, save thread) survive a panic in one event | Implemented (`runewatt_core::guard`); unit tests |
 | Writer threads survive a panic in a batch; HTTP handlers answer 500 on a panic | Implemented (v0.3.7); unit tests |
-| Soak runs and fault injection under load, on cloud runners | Not started |
+| Soak runs and fault injection under load, on cloud runners | Implemented (v0.3.9): `tests/soak.rs`, weekly `soak.yml` |
 
 **Not started:** out-of-process plugins, OS confinement, code cards (see below).
 

@@ -139,6 +139,8 @@ pub struct DiskOptions {
 enum Msg {
     Point(String, Point),
     Flush(std::sync::mpsc::Sender<()>),
+    /// Flush, then close the database (shutdown).
+    Close(std::sync::mpsc::Sender<()>),
     /// A read found the file damaged.
     Damaged,
 }
@@ -228,6 +230,17 @@ impl Recorder {
         let (tx, rx) = std::sync::mpsc::channel();
         if d.tx.send(Msg::Flush(tx)).is_err() {
             return false;
+        }
+        rx.recv_timeout(timeout).is_ok()
+    }
+
+    /// Flush, then close the database file (at shutdown), waiting up to `timeout`. History
+    /// stays in memory only afterwards. Blocking.
+    pub fn close(&self, timeout: Duration) -> bool {
+        let Some(d) = &self.disk else { return true };
+        let (tx, rx) = std::sync::mpsc::channel();
+        if d.tx.send(Msg::Close(tx)).is_err() {
+            return true;
         }
         rx.recv_timeout(timeout).is_ok()
     }
@@ -564,12 +577,18 @@ impl Writer {
             }
             let deadline = Instant::now() + Duration::from_secs(1);
             let mut closed = false;
+            let mut closing = false;
             let mut damaged = false;
             while batch.len() < BATCH {
                 match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                     Ok(Msg::Point(id, p)) => batch.push((id, p)),
                     Ok(Msg::Flush(tx)) => {
                         waiting.push(tx);
+                        break;
+                    }
+                    Ok(Msg::Close(tx)) => {
+                        waiting.push(tx);
+                        closing = true;
                         break;
                     }
                     Ok(Msg::Damaged) => damaged = true,
@@ -611,10 +630,13 @@ impl Writer {
             if !waiting.is_empty() {
                 crate::sqlite_db::checkpoint(&self.conn);
             }
+            if closing {
+                self.replacer.close(&mut self.conn);
+            }
             for w in waiting.drain(..) {
                 let _ = w.send(());
             }
-            if closed {
+            if closed || closing {
                 return;
             }
         }

@@ -59,6 +59,8 @@ enum Msg {
     },
     Forget(String),
     Flush(std::sync::mpsc::Sender<()>),
+    /// Flush, then close the database (shutdown).
+    Close(std::sync::mpsc::Sender<()>),
     /// A read found the file damaged.
     Damaged,
 }
@@ -139,6 +141,16 @@ impl RunLog {
         let (tx, rx) = std::sync::mpsc::channel();
         if self.tx.send(Msg::Flush(tx)).is_err() {
             return false;
+        }
+        rx.recv_timeout(timeout).is_ok()
+    }
+
+    /// Flush, then close the database file (at shutdown), waiting up to `timeout`. Later runs
+    /// aren't kept.
+    pub fn close(&self, timeout: Duration) -> bool {
+        let (tx, rx) = std::sync::mpsc::channel();
+        if self.tx.send(Msg::Close(tx)).is_err() {
+            return true;
         }
         rx.recv_timeout(timeout).is_ok()
     }
@@ -226,11 +238,17 @@ impl Writer {
             let mut waiting = Vec::new();
             let deadline = Instant::now() + Duration::from_secs(1);
             let mut closed = false;
+            let mut closing = false;
             let mut damaged = false;
             while batch.len() < 500 {
                 match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                     Ok(Msg::Flush(tx)) => {
                         waiting.push(tx);
+                        break;
+                    }
+                    Ok(Msg::Close(tx)) => {
+                        waiting.push(tx);
+                        closing = true;
                         break;
                     }
                     Ok(Msg::Damaged) => damaged = true,
@@ -262,10 +280,13 @@ impl Writer {
             if !waiting.is_empty() {
                 crate::sqlite_db::checkpoint(&self.conn);
             }
+            if closing {
+                self.replacer.close(&mut self.conn);
+            }
             for w in waiting {
                 let _ = w.send(());
             }
-            if closed {
+            if closed || closing {
                 return;
             }
         }
@@ -284,7 +305,7 @@ impl Writer {
                 Msg::Forget(a) => {
                     tx.prepare_cached("DELETE FROM runs WHERE automation = ?1")?.execute([a])?;
                 }
-                Msg::Flush(_) | Msg::Damaged => {}
+                Msg::Flush(_) | Msg::Close(_) | Msg::Damaged => {}
             }
         }
         for a in touched {

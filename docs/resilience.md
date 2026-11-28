@@ -40,16 +40,23 @@ than a server that keeps recording. Any other error, such as permissions, keeps 
 memory and logs a warning.
 
 Damage can also turn up later, while the server runs: a bad page that opening the file never
-read, or a disk going bad. Then:
+read, a disk going bad, or the file truncated or swapped underneath the server (then the
+server's own tables seem to be gone, which counts as damage too). Then:
 - **A write that hits it:** the writer closes both its own connection and the readers' (so the
   file can be moved, even on Windows), moves the file aside, and starts a new one. The batch
   that hit the damage goes into the new file.
 - **A read that hits it:** the read returns what memory has and tells the writer. The writer
   runs `PRAGMA quick_check` and replaces the file only if SQLite agrees. It checks at most once
   a minute.
+- **A write fails some other way** (anything but busy, locked, full, read-only or permission
+  errors): the writer runs the same check, at most once a minute.
 - **Replacing fails** (say the disk is full): the writer tries again every minute until it works.
 
 Readers wait while the file is swapped, so none of them sees a half-replaced database.
+
+At shutdown, each writer writes its last batch, checkpoints, and closes both its connection and
+the readers'. The files are released even if something still holds the recorder, so they can
+be backed up, moved or replaced as soon as `shutdown` returns.
 
 ## Background loops
 
@@ -68,10 +75,37 @@ Elsewhere:
   them (`runewatt-plugin-host/src/manager.rs`).
 - **HTTP handlers:** a panic answers `500` and is counted in `guard::panics()`. The connection
   and every other request carry on.
+- **Refused request bodies:** an error answered to a request with a body (too large,
+  unauthorized, ...) says `Connection: close`. The body may not have been read, so the
+  connection can't carry another request. Without the header a client would reuse it, and its
+  next request would fail.
 - **WebSocket** handlers run per connection, so a panic closes only that connection.
 - **Restore-state saves** run on a blocking task whose panics are caught.
 
+## Soak runs
+
+`crates/runewatt-server/tests/soak.rs` runs a real server under steady load. It has three
+segments, with a restart between each one. The load is state writes, service calls, automation
+runs, history and trace reads, WebSocket clients that come and go (some drop mid-stream), and a
+stream of bad requests: malformed JSON, oversized bodies, bad tokens, half-sent requests,
+sockets that never authenticate. In the middle segment it damages `history.db` in place and
+rewrites `traces.db` while both are open.
+
+It checks that:
+- a health probe every 200 ms never fails or takes over 5 s;
+- requests that should work all succeed, apart from a handful while the damaged files are
+  replaced;
+- nothing panics;
+- memory levels off after the first segment;
+- both damaged files were set aside;
+- history from the last segment is on disk, and the file passes `quick_check`.
+
+`soak.yml` runs it weekly on a cloud runner, for 30 minutes or as long as you ask. It's ignored
+by default; for a short run by hand:
+`RUNEWATT_SOAK_SECS=30 cargo test -p runewatt-server --test soak -- --ignored --nocapture`.
+
 ## Not covered yet
 
-- Long soak runs, and fault injection under load. These go on cloud runners, not a
-  developer machine.
+- Killing the process mid-write, under load (the storage tests cover interrupted saves one
+  write at a time).
+- Process isolation for plugins (see STATUS.md).

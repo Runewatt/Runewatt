@@ -28,9 +28,19 @@ pub(crate) fn checkpoint(conn: &Connection) {
     }
 }
 
-/// Whether SQLite says the file is damaged: not a database, or corrupt.
+/// Whether an error means the file can't be trusted: SQLite says it's damaged (not a
+/// database, or corrupt), or one of our own tables is gone, because the file was truncated or
+/// swapped underneath us.
 pub(crate) fn is_damaged(e: &rusqlite::Error) -> bool {
-    matches!(e.sqlite_error_code(), Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt))
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    matches!(e.sqlite_error_code(), Some(NotADatabase | DatabaseCorrupt))
+        || matches!(e, rusqlite::Error::SqliteFailure(_, Some(m)) if m.starts_with("no such table"))
+}
+
+/// Errors that say nothing about the file itself.
+fn is_circumstance(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked, DiskFull, PermissionDenied, ReadOnly};
+    matches!(e.sqlite_error_code(), Some(DatabaseBusy | DatabaseLocked | DiskFull | PermissionDenied | ReadOnly))
 }
 
 /// Open a database with `open`; if SQLite says the file is damaged, move it and its WAL files
@@ -79,7 +89,7 @@ pub(crate) struct Replacer {
     /// When replacing last failed. While set, the writer's connection is a placeholder and
     /// every error is a reason to try again (at most once per [`RETRY`]).
     failed: Option<Instant>,
-    /// When a reader's report of damage was last checked.
+    /// When the file was last checked after an error that might have been damage.
     checked: Option<Instant>,
 }
 
@@ -88,23 +98,31 @@ impl Replacer {
         Self { path: path.to_owned(), schema, read, failed: None, checked: None }
     }
 
-    /// After `conn` returned `e`: replace the database if SQLite says it is damaged. True when
-    /// `conn` is now a fresh database (anything the caller cached about the old one is wrong).
+    /// After `conn` returned `e`: replace the database if it is damaged. Errors that might be
+    /// damage without saying so get the file checked first. True when `conn` is now a fresh
+    /// database (anything the caller cached about the old one is wrong).
     pub(crate) fn after_error(&mut self, e: &rusqlite::Error, conn: &mut Connection) -> bool {
         match self.failed {
             Some(t) if t.elapsed() < RETRY => false,
             Some(_) => self.replace(e, conn),
             None if is_damaged(e) => self.replace(e, conn),
-            None => false,
+            None if is_circumstance(e) => false,
+            None => self.check(conn),
         }
     }
 
-    /// A reader hit damage. Check the file (at most once per [`RETRY`]) and replace it if
-    /// SQLite agrees. True when `conn` is now a fresh database.
+    /// A reader hit damage: check the file, and replace it if SQLite agrees. True when `conn`
+    /// is now a fresh database.
     pub(crate) fn reader_saw_damage(&mut self, conn: &mut Connection) -> bool {
         if self.failed.is_some() {
             return self.after_error(&rusqlite::Error::InvalidQuery, conn);
         }
+        self.check(conn)
+    }
+
+    /// `PRAGMA quick_check`, at most once per [`RETRY`] (it reads the whole file); replaces
+    /// the file when it finds damage.
+    fn check(&mut self, conn: &mut Connection) -> bool {
         if self.checked.is_some_and(|t| t.elapsed() < RETRY) {
             return false;
         }
@@ -115,9 +133,21 @@ impl Replacer {
             Ok(s) => self.replace(&s, conn),
             Err(e) if is_damaged(&e) => self.replace(&e, conn),
             Err(e) => {
-                tracing::warn!("checking {} after a failed read: {e}", self.path.display());
+                tracing::warn!("checking {} after an error: {e}", self.path.display());
                 false
             }
+        }
+    }
+
+    /// Close both the writer's and the readers' connections (at shutdown), so the file is
+    /// released even while something still holds the reader. Later reads find nothing.
+    pub(crate) fn close(&mut self, conn: &mut Connection) {
+        let mut read = self.read.lock();
+        if let Ok(c) = Connection::open_in_memory() {
+            *read = c;
+        }
+        if let Ok(c) = Connection::open_in_memory() {
+            *conn = c;
         }
     }
 
@@ -177,7 +207,8 @@ mod tests {
         w.execute("INSERT INTO t (v) VALUES ('old')", []).unwrap();
         let mut r = Replacer::new(&path, SCHEMA, read.clone());
 
-        assert!(!r.after_error(&rusqlite::Error::QueryReturnedNoRows, &mut w), "only damage replaces");
+        assert!(!r.after_error(&rusqlite::Error::QueryReturnedNoRows, &mut w), "a healthy file stays");
+        assert_eq!(aside(dir.path()), 0);
         assert!(r.after_error(&corrupt(), &mut w));
         assert_eq!(aside(dir.path()), 1);
 
@@ -202,6 +233,19 @@ mod tests {
         assert!(!r.reader_saw_damage(&mut w), "a healthy file stays");
         assert_eq!(aside(dir.path()), 0);
         w.execute("INSERT INTO t (v) VALUES ('still here')", []).unwrap();
+    }
+
+    /// Our own table gone means the file was truncated or swapped underneath us.
+    #[test]
+    fn a_missing_table_counts_as_damage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.db");
+        let (mut w, read) = open(&path, SCHEMA).unwrap();
+        let e = w.execute("INSERT INTO gone (v) VALUES ('x')", []).unwrap_err();
+        assert!(is_damaged(&e), "{e}");
+        let mut r = Replacer::new(&path, SCHEMA, read);
+        assert!(r.after_error(&e, &mut w));
+        assert_eq!(aside(dir.path()), 1);
     }
 
     #[test]

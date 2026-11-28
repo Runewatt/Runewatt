@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.9 (2026-11-28)
+
+**Soak runs** ([docs/resilience.md](docs/resilience.md#soak-runs))
+
+- A soak run now runs a real server under load for 30 minutes on a cloud runner every week.
+  The load is writes, service calls, automations, history reads and WebSocket clients that come
+  and go. It also sends bad requests and damages the databases while they're open. It found
+  three problems, all fixed:
+  - **A refused upload broke the client's next request.** An oversized or unauthorized request
+    with a body was answered without `Connection: close`. The client reused the connection,
+    and its next request failed. Errors to requests with a body now close the connection.
+  - **A truncated database stopped all history.** A database file truncated or swapped
+    underneath the server made every write fail with "no such table", which wasn't treated as
+    damage. It is now, and any other unexplained write failure gets the file checked.
+  - **Shutdown left the database files open** while anything still held the recorder. Shutdown
+    now closes them, so they can be moved or backed up as soon as it returns.
+
 ## v0.3.8 (2026-11-28)
 
 **History and automation runs survive a database that goes bad mid-run**

@@ -73,6 +73,25 @@ async fn starts_on_damaged_registries_settings_and_databases() {
 }
 
 /// A damaged auth store with a backup comes back from the backup: every token keeps working.
+/// Shutdown closes the databases even while something still holds the recorder (here, a
+/// clone), so the files can be moved, backed up or replaced right away. On Windows an open
+/// file can't be renamed, which is what this checks.
+#[tokio::test]
+async fn shutdown_releases_the_database_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = start(dir.path()).await.unwrap();
+    let held = s.recorder.clone();
+    let token = s.initial_token.clone().unwrap();
+    assert_eq!(get(&s, &token, "/api/states").await, 200);
+    s.shutdown().await.unwrap();
+    for name in ["history.db", "traces.db"] {
+        let p = dir.path().join(name);
+        std::fs::rename(&p, dir.path().join(format!("{name}.moved"))).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+    // Reads after the close still answer (from memory), without panicking.
+    let _ = held.series(&["sensor.x".into()], chrono::Utc::now(), None);
+}
+
 #[tokio::test]
 async fn a_damaged_auth_store_is_restored_from_its_backup() {
     let dir = tempfile::tempdir().unwrap();

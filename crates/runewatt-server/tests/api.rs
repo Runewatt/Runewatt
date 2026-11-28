@@ -353,7 +353,10 @@ async fn rest_api() {
     // The server answers 413 and closes the connection without reading the rest of the body;
     // a client still uploading can see that close (on Windows, often) before the response.
     match c.post(format!("{base}/api/events/big")).header("authorization", &auth).body(big).send().await {
-        Ok(r) => assert_eq!(r.status(), 413),
+        Ok(r) => {
+            assert_eq!(r.status(), 413);
+            assert_eq!(r.headers()["connection"], "close", "so the client doesn't reuse the connection");
+        }
         Err(e) => assert!(e.is_request(), "{e}"),
     }
 

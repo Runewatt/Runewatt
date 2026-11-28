@@ -263,11 +263,13 @@ impl Server {
         for b in &self.background {
             b.abort();
         }
-        // History is written in batches; wait for the last one.
+        // History is written in batches; wait for the last one, then close the databases, so
+        // the files are released even while something (a lingering connection, an automation
+        // task) still holds the recorder.
         let rec = self.recorder.clone();
-        let _ = tokio::task::spawn_blocking(move || rec.flush(std::time::Duration::from_secs(5))).await;
+        let _ = tokio::task::spawn_blocking(move || rec.close(std::time::Duration::from_secs(5))).await;
         if let Some(log) = self.automations.run_log().cloned() {
-            let _ = tokio::task::spawn_blocking(move || log.flush(std::time::Duration::from_secs(5))).await;
+            let _ = tokio::task::spawn_blocking(move || log.close(std::time::Duration::from_secs(5))).await;
         }
         if let Some(tx) = self.shutdown.take() {
             let _ = tx.send(());
