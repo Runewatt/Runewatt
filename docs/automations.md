@@ -366,7 +366,7 @@ Pass a saved automation's `id` (with `"pending": true` for its pending version),
 `automation`. Over WebSocket the id is `automation_id`. The window is at most 7 days.
 
 ```json
-{"report": {"start": "…", "end": "…", "fired": 9, "would_run": 4, "changes": 1830,
+{"report": {"start": "…", "end": "…", "fired": 9, "would_run": 4, "changes": 1830, "simulated": 6,
             "truncated": false, "runs": [ /* traces */ ], "notes": []},
  "entities": ["binary_sensor.hallway_motion", "light.hallway", "sun.sun"],
  "problems": [], "scopes": ["…"]}
@@ -379,8 +379,16 @@ Pass a saved automation's `id` (with `"pending": true` for its pending version),
 - `state`, `numeric_state` (with `for`), `time`, `time_pattern`, `sun`, `mode` and `template`
   triggers are replayed. `event` and `webhook` triggers weren't recorded, so they are listed in
   `notes` instead.
-- Its own effects aren't simulated: history shows what really happened, so a light it would have
-  turned on stays off in the replay if nobody turned it on.
+- Its own effects are simulated. What each run's calls would have done joins the replayed
+  history, so a light it turns on is on for its next run, and its own triggers see the change.
+  `simulated` counts these changes. A predicted state lasts until history records the entity's
+  next real change. A fixed `delay` moves the effects after it. Effects after a wait aren't
+  simulated, because a replay can't tell when the wait would have ended. Only states are
+  simulated, for these calls: `turn_on`, `turn_off` and `toggle` (lights, switches, fans,
+  input booleans and the like), locks, covers and valves, setting a select, number or text, a
+  climate's HVAC mode, alarm panels, media play and pause, and button presses. Other calls are
+  listed in `notes`. Pass `"simulate_effects": false` to replay history exactly as recorded.
+- At most 5,000 fires are dry-run per replay; `would_run` counts those.
 - It needs `history:read` and the automation's scopes, and only reads entities both allow.
 - `409` when history isn't being recorded; a note when it is kept only in memory (the last 48
   hours) because history on disk is off.

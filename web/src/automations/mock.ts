@@ -722,6 +722,7 @@ export class AutomationsMock {
       }
     })
     fires.sort((a, b) => a.at - b.at)
+    notes.push("The demo doesn't simulate what its runs would have switched; the real server plays those changes into the replay.")
     const stateAt = (at: number) => (eid: string) => {
       const pts = this.host.history(eid)
       if (!pts.length) return this.host.state(eid)
@@ -731,7 +732,7 @@ export class AutomationsMock {
     }
     const runs = fires.slice(0, 200).map((f) => this.run(String(doc.id ?? 'draft'), doc, f.trigger, true, false, new Date(f.at), stateAt(f.at)))
     return {
-      report: { start, end, fired: fires.length, would_run: runs.filter((r) => r.outcome !== 'condition_failed').length, runs, truncated: fires.length > 200, changes, notes },
+      report: { start, end, fired: fires.length, would_run: runs.filter((r) => r.outcome !== 'condition_failed').length, runs, truncated: fires.length > 200, changes, simulated: 0, notes },
       entities: [...entities],
       problems,
       scopes: this.scopes(doc),

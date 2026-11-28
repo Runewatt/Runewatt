@@ -542,7 +542,10 @@ watch(() => route.params.id, load, { immediate: true })
                 Would have fired <strong class="num">{{ results.replay.report.fired }}</strong> {{ results.replay.report.fired === 1 ? 'time' : 'times' }}
                 and run <strong class="num">{{ results.replay.report.would_run }}</strong>.
               </p>
-              <p class="help">{{ results.replay.report.changes.toLocaleString() }} changes to {{ results.replay.entities.length }} {{ results.replay.entities.length === 1 ? 'entity' : 'entities' }} replayed.</p>
+              <p class="help">
+                {{ results.replay.report.changes.toLocaleString() }} changes to {{ results.replay.entities.length }} {{ results.replay.entities.length === 1 ? 'entity' : 'entities' }} replayed<template v-if="results.replay.report.simulated">,
+                plus {{ results.replay.report.simulated.toLocaleString() }} {{ results.replay.report.simulated === 1 ? 'change' : 'changes' }} it would have made itself</template>.
+              </p>
               <ul v-if="results.replay.report.notes.length" class="notes">
                 <li v-for="n in results.replay.report.notes" :key="n">{{ n }}</li>
               </ul>

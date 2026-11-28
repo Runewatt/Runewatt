@@ -11,6 +11,7 @@
 //! The engine only knows `runewatt-core`; permission checks and attribution go through [`Hooks`],
 //! which the server implements.
 
+pub mod effects;
 pub mod engine;
 pub mod eval;
 pub mod model;

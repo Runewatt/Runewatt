@@ -845,6 +845,11 @@ impl AutomationSystem {
                     .map_err(|_| ApiError::bad(format!("{k} must be an RFC 3339 date-time"))),
             }
         };
+        let simulate_effects = match body.get("simulate_effects") {
+            None | Some(Value::Null) => true,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err(ApiError::bad("simulate_effects must be true or false")),
+        };
         let now = Utc::now();
         let end = time("end")?.unwrap_or(now).min(now);
         let start = time("start")?.unwrap_or(end - chrono::Duration::days(1));
@@ -893,8 +898,14 @@ impl AutomationSystem {
             changes.extend(s.points.iter().filter_map(|h| state(id, h)));
         }
         let reach = scopes.clone();
-        let history =
-            History { start, end, initial, changes, can_read: Arc::new(move |e: &str| reach.can_read_entity(e)) };
+        let history = History {
+            start,
+            end,
+            initial,
+            changes,
+            can_read: Arc::new(move |e: &str| reach.can_read_entity(e)),
+            simulate_effects,
+        };
         let mut report = self.engine.replay(&auto, history).await;
         if capped {
             report.notes.push(format!(
@@ -1251,7 +1262,8 @@ fn replay_schema() -> Value {
         "id": {"type": "string", "description": "A saved automation, instead of automation (automation_id over WebSocket)"},
         "pending": {"type": "boolean", "description": "With id: replay its pending version instead of the live one"},
         "start": {"type": "string", "format": "date-time", "description": "Default: a day before end"},
-        "end": {"type": "string", "format": "date-time", "description": "Default: now. At most 7 days after start"}
+        "end": {"type": "string", "format": "date-time", "description": "Default: now. At most 7 days after start"},
+        "simulate_effects": {"type": "boolean", "description": "Default true: what its runs would have switched (lights on, locks locked, ...) joins the replayed history, so later runs see it"}
     }})
 }
 
@@ -1430,7 +1442,7 @@ pub fn routes(sys: Arc<AutomationSystem>) -> Vec<RouteSpec> {
                     }
                 })
             })
-            .describe("Walks the history of the entities it reads with a simulated clock and, each time a trigger would have fired, dry-runs it against the house as it was then (conditions evaluated, nothing called). Returns how often it would have fired and run, and up to 200 traces with started = when. Event and webhook triggers can't be replayed; the automation's own effects aren't simulated. Needs history:read and the automation's permissions.")
+            .describe("Walks the history of the entities it reads with a simulated clock and, each time a trigger would have fired, dry-runs it against the house as it was then (conditions evaluated, nothing called). Returns how often it would have fired and run, and up to 200 traces with started = when. Event and webhook triggers can't be replayed. What its runs would have switched (lights on, locks locked, ...) is played into the history, so later runs see it; set simulate_effects false to replay history exactly as recorded. Needs history:read and the automation's permissions.")
             .body(replay_schema())
             .response(json!({"type": "object", "properties": {"report": {"type": "object", "properties": {
                 "fired": {"type": "integer"}, "would_run": {"type": "integer"}, "runs": {"type": "array", "items": OBJ()},

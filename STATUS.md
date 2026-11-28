@@ -166,8 +166,9 @@ not one process per plugin.
    runs kept on disk (`traces.db`), "needs attention" for automations whose entities are gone,
    `zone`/`device`/`calendar` triggers, `zone`/`device` conditions, `parallel`/`scene`/`device`
    actions and `zone.home`; searching runs across automations by entity (`search_automation_runs`
-   and the "Why didn't it happen?" panel, v0.3.15). Next for automations: simulating its own
-   effects in a replay.)
+   and the "Why didn't it happen?" panel, v0.3.15); replays that simulate its own effects
+   (v0.3.17). Next for automations: calendar triggers that see every event, not only the one in
+   the calendar entity's attributes.)
 
 ## Resuming on a local machine
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.17 (2026-11-28)
+
+**Replays play in what the automation would have switched** ([docs/automations.md](docs/automations.md#replay))
+
+- A replay now simulates the automation's own effects. What each run would have done, such as
+  a light turned on or a lock locked, joins the replayed history. Its next run sees the light
+  on, and its own triggers see the change. Before, a light it turned on stayed off in the
+  replay, so "only if the light is off" conditions passed every time. The report counts these
+  changes in `simulated`, and the editor shows the count. `"simulate_effects": false` replays
+  history exactly as recorded.
+- Fires past the first 200 are dry-run too, up to 5,000, so `would_run` counts all of them. Only
+  the first 200 keep their traces, as before.
+
 ## v0.3.16 (2026-11-28)
 
 **WebSockets whose clients vanish are closed** ([docs/resilience.md](docs/resilience.md#connections))

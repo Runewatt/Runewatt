@@ -205,6 +205,8 @@ export interface ReplayReport {
   runs: Trace[]
   truncated: boolean
   changes: number
+  /** Changes it would have made itself, played into the replay (0 in older servers). */
+  simulated?: number
   notes: string[]
 }
 

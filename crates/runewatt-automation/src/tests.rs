@@ -653,6 +653,7 @@ async fn replay_walks_history_with_a_simulated_clock() {
             hist("binary_sensor.door", "off", at(18, 10, 0)),
         ],
         can_read: crate::allow_all(),
+        simulate_effects: true,
     };
     let r = e.replay(&a, history).await;
     let fires: Vec<(String, DateTime<Utc>)> =
@@ -663,6 +664,7 @@ async fn replay_walks_history_with_a_simulated_clock() {
         "the 08:00 opening didn't last 5 minutes; 20:00 in Amsterdam is 19:00 UTC"
     );
     assert_eq!((r.fired, r.would_run, r.changes), (3, 3, 5));
+    assert_eq!(r.simulated, 1, "the porch light turns on once and stays on");
     assert!(r.runs.iter().all(|t| t.dry_run && t.outcome == Outcome::Finished), "{:#?}", r.runs);
     assert!(r.notes.iter().any(|n| n.contains("event")), "{:?}", r.notes);
     assert!(calls.lock().is_empty(), "nothing is called");
@@ -675,10 +677,96 @@ async fn replay_walks_history_with_a_simulated_clock() {
         initial: vec![hist("binary_sensor.door", "off", day), hist("sensor.lux", "bright", day)],
         changes: vec![hist("binary_sensor.door", "on", at(9, 0, 0))],
         can_read: crate::allow_all(),
+        simulate_effects: true,
     };
     let r = e.replay(&a, early).await;
     assert_eq!((r.fired, r.would_run), (1, 0));
     assert_eq!(r.runs[0].outcome, Outcome::ConditionFailed);
+}
+
+fn noop_service(h: &Runewatt, domain: &str, service: &str) {
+    h.services.register_fn(domain, service, ServiceDescription::default(), |_| async { Ok(None) }).unwrap();
+}
+
+/// A replay sees the automation's own effects: a light it turned on is on for its next run, a
+/// delay moves the effects after it, and a wait ends the prediction. Turned off, history is
+/// replayed as it was recorded.
+#[tokio::test(start_paused = true)]
+async fn replay_simulates_its_own_effects() {
+    let (h, _calls) = house();
+    noop_service(&h, "climate", "set_temperature");
+    let e = engine(&h);
+    let day = Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap();
+    let at = |hh: i64, mm: i64| day + chrono::Duration::minutes(hh * 60 + mm);
+    let a = auto(json!({"id": "hall", "alias": "hall",
+    "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on"}],
+    "conditions": [{"condition": "state", "entity_id": "light.hall", "state": "off"}],
+    "actions": [
+        {"action": "light.turn_on", "target": {"entity_id": "light.hall"}},
+        {"action": "climate.set_temperature", "target": {"entity_id": "climate.hall"}, "data": {"temperature": 20}},
+        {"delay": {"minutes": 10}},
+        {"action": "light.turn_off", "target": {"entity_id": "light.hall"}},
+        {"wait_for_trigger": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "off"}]},
+        {"action": "light.turn_on", "target": {"entity_id": "light.porch"}}
+    ]}));
+    let history = |simulate_effects| crate::replay::History {
+        start: day,
+        end: at(12, 0),
+        initial: vec![hist("binary_sensor.door", "off", day), hist("light.hall", "off", day)],
+        changes: vec![
+            hist("binary_sensor.door", "on", at(8, 0)),
+            hist("binary_sensor.door", "off", at(8, 1)),
+            // Within the 10 minutes its first run keeps the light on.
+            hist("binary_sensor.door", "on", at(8, 5)),
+            hist("binary_sensor.door", "off", at(8, 6)),
+            hist("binary_sensor.door", "on", at(9, 0)),
+        ],
+        can_read: crate::allow_all(),
+        simulate_effects,
+    };
+
+    let r = e.replay(&a, history(true)).await;
+    assert_eq!((r.fired, r.would_run, r.simulated), (3, 2, 4), "{:?}", r.notes);
+    let outcomes: Vec<_> = r.runs.iter().map(|t| (t.started, t.outcome)).collect();
+    assert_eq!(
+        outcomes,
+        [(at(8, 0), Outcome::Finished), (at(8, 5), Outcome::ConditionFailed), (at(9, 0), Outcome::Finished)]
+    );
+    assert!(r.notes.iter().any(|n| n.contains("`climate.set_temperature`")), "{:?}", r.notes);
+    assert!(r.notes.iter().any(|n| n.contains("after a wait")), "{:?}", r.notes);
+
+    let r = e.replay(&a, history(false)).await;
+    assert_eq!((r.fired, r.would_run, r.simulated), (3, 3, 0));
+    assert!(!r.notes.iter().any(|n| n.contains("after a wait")), "{:?}", r.notes);
+}
+
+/// An automation that sets off its own trigger every time can't keep a replay going forever.
+#[tokio::test(start_paused = true)]
+async fn replay_of_an_automation_that_sets_itself_off_ends() {
+    let (h, _calls) = house();
+    noop_service(&h, "light", "toggle");
+    let e = engine(&h);
+    let day = Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap();
+    let a = auto(json!({"id": "flip", "alias": "flip",
+        "triggers": [{"trigger": "state", "entity_id": "light.hall"}],
+        "actions": [{"action": "light.toggle", "target": {"entity_id": "light.hall"}}]}));
+    let r = e
+        .replay(
+            &a,
+            crate::replay::History {
+                start: day,
+                end: day + chrono::Duration::hours(1),
+                initial: vec![hist("light.hall", "off", day)],
+                changes: vec![hist("light.hall", "on", day + chrono::Duration::minutes(5))],
+                can_read: crate::allow_all(),
+                simulate_effects: true,
+            },
+        )
+        .await;
+    assert_eq!(r.fired, crate::replay::MAX_REPLAY_DRY_RUNS + 1);
+    assert_eq!(r.runs.len(), crate::replay::MAX_REPLAY_RUNS);
+    assert!(r.truncated);
+    assert!(r.notes.iter().any(|n| n.contains("Only the first")), "{:?}", r.notes);
 }
 
 fn set_attrs(h: &Runewatt, e: &str, s: &str, a: Value) {

@@ -6,13 +6,19 @@
 //! templates that use the time, and `for` timers all see it) and, every time a trigger would
 //! have fired, does a dry run against the house as it was at that moment.
 //!
+//! Its own effects are simulated (unless `simulate_effects` is off): what each run's calls would
+//! have done ([`crate::effects`]) joins the timeline as a change of its own, so conditions,
+//! templates and its own triggers see it. A predicted state holds until history records the
+//! entity's next real change.
+//!
 //! What it can't know:
 //! * event and webhook triggers: history holds states, not events or requests;
-//! * the automation's own effects: the house changes as it really did, not as the automation
-//!   would have changed it;
-//! * timing inside a run: delays and waits aren't waited out (as in any dry run), so modes
-//!   (single, restart, queued) don't come into it; every trigger gets its own run.
+//! * effects it has no rule for (`climate.set_temperature`, say), attributes (a brightness), and
+//!   effects after a wait, since a dry run doesn't know when the wait would have ended;
+//! * timing inside a run: waits aren't waited out (as in any dry run), so modes (single,
+//!   restart, queued) don't come into it; every trigger gets its own run.
 
+use crate::effects::{self, Effect};
 use crate::engine::{Engine, Sim, clock_hit};
 use crate::model::{Automation, TriggerKind};
 use crate::template::{CanRead, Reader, Renderer, Seen};
@@ -20,10 +26,10 @@ use crate::trace::Trace;
 use crate::triggers::{self, Change, TriggerInfo};
 use chrono::{DateTime, Duration as Cd, Utc};
 use runewatt_core::event::{Event, EventOrigin};
-use runewatt_core::{Context, State};
+use runewatt_core::{Context, EntityId, State};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// Most dry runs one replay does (later fires are only counted).
@@ -32,6 +38,11 @@ pub const MAX_REPLAY_RUNS: usize = 200;
 pub const MAX_REPLAY_DAYS: i64 = 7;
 /// Most state changes one replay walks through.
 pub const MAX_REPLAY_CHANGES: usize = 200_000;
+/// Most fires one replay dry-runs; the first [`MAX_REPLAY_RUNS`] keep their traces.
+pub const MAX_REPLAY_DRY_RUNS: usize = 5_000;
+/// Most of its own effects one replay simulates (an automation that keeps setting off its own
+/// trigger would otherwise go round forever).
+pub const MAX_SIMULATED_EFFECTS: usize = 20_000;
 
 /// The history to replay against.
 pub struct History {
@@ -43,6 +54,8 @@ pub struct History {
     pub changes: Vec<State>,
     /// What templates may read (the caller's permissions).
     pub can_read: CanRead,
+    /// Simulate the automation's own effects (see the module docs).
+    pub simulate_effects: bool,
 }
 
 /// What a replay found.
@@ -58,8 +71,10 @@ pub struct Report {
     pub runs: Vec<Trace>,
     /// More fires than [`MAX_REPLAY_RUNS`]; the rest are counted but not shown.
     pub truncated: bool,
-    /// State changes walked through.
+    /// Recorded state changes walked through.
     pub changes: usize,
+    /// Its own effects that were simulated (changes it would have made).
+    pub simulated: usize,
     /// Why some triggers couldn't be replayed.
     pub notes: Vec<String>,
 }
@@ -84,6 +99,11 @@ struct Sim2<'a> {
     house: HashMap<String, Arc<State>>,
     can_read: CanRead,
     report: Report,
+    simulate: bool,
+    /// Its predicted effects still to come, oldest first.
+    pending: Vec<Effect>,
+    unknown: BTreeSet<String>,
+    cut_at_wait: bool,
 }
 
 impl Sim2<'_> {
@@ -101,8 +121,15 @@ impl Sim2<'_> {
 
     async fn fire(&mut self, at: DateTime<Utc>, info: TriggerInfo) {
         self.report.fired += 1;
-        if self.report.runs.len() >= MAX_REPLAY_RUNS {
-            self.report.truncated = true;
+        let keep = self.report.runs.len() < MAX_REPLAY_RUNS;
+        self.report.truncated |= !keep;
+        if self.report.fired > MAX_REPLAY_DRY_RUNS {
+            if self.report.fired == MAX_REPLAY_DRY_RUNS + 1 {
+                self.report.notes.push(format!(
+                    "Only the first {MAX_REPLAY_DRY_RUNS} fires were run: `would_run` counts those, and later \
+                     effects aren't simulated."
+                ));
+            }
             return;
         }
         let sim = Sim { states: self.house.clone(), isolated: true, now: at, can_read: self.can_read.clone() };
@@ -110,10 +137,48 @@ impl Sim2<'_> {
         if t.outcome != crate::trace::Outcome::ConditionFailed {
             self.report.would_run += 1;
         }
-        t.run_id = format!("replay-{}-{}", at.timestamp_micros(), self.report.fired);
-        t.started = at;
-        t.finished = Some(at);
-        self.report.runs.push(t);
+        if self.simulate {
+            let house = &self.house;
+            let p = effects::predict(&t, at, &|e: &str| house.get(e).map(|s| s.state.clone()));
+            self.unknown.extend(p.unknown);
+            self.cut_at_wait |= p.cut_at_wait;
+            for e in p.effects.into_iter().filter(|e| e.at <= self.report.end) {
+                let i = self.pending.partition_point(|x| x.at <= e.at);
+                self.pending.insert(i, e);
+            }
+        }
+        if keep {
+            t.run_id = format!("replay-{}-{}", at.timestamp_micros(), self.report.fired);
+            t.started = at;
+            t.finished = Some(at);
+            self.report.runs.push(t);
+        }
+    }
+
+    /// The next predicted effect as a new state, or `None` when it changes nothing.
+    fn effect_state(&mut self, e: Effect) -> Option<State> {
+        let prev = self.house.get(&e.entity_id);
+        if prev.is_some_and(|p| p.state == e.state) {
+            return None;
+        }
+        if self.report.simulated >= MAX_SIMULATED_EFFECTS {
+            self.report.notes.push(format!(
+                "It kept changing what it watches, so only its first {MAX_SIMULATED_EFFECTS} effects were simulated."
+            ));
+            self.simulate = false;
+            self.pending.clear();
+            return None;
+        }
+        self.report.simulated += 1;
+        Some(State {
+            entity_id: EntityId::new(&e.entity_id).ok()?,
+            state: e.state,
+            attributes: prev.map(|p| p.attributes.clone()).unwrap_or_default(),
+            last_changed: e.at,
+            last_reported: e.at,
+            last_updated: e.at,
+            context: Context::new(),
+        })
     }
 
     /// Template trigger `i` was rendered again at `now`: fire it, start its `for`, or clear it.
@@ -165,7 +230,7 @@ impl Sim2<'_> {
 impl Engine {
     /// Replay `auto` over `history`. See the [module docs](crate::replay).
     pub async fn replay(&self, auto: &Automation, history: History) -> Report {
-        let History { start, end, initial, mut changes, can_read } = history;
+        let History { start, end, initial, mut changes, can_read, simulate_effects } = history;
         let end = end.min(start + Cd::days(MAX_REPLAY_DAYS)).max(start);
         changes.retain(|c| c.last_updated > start && c.last_updated <= end);
         changes.sort_by_key(|c| c.last_updated);
@@ -199,8 +264,13 @@ impl Engine {
                 runs: vec![],
                 truncated: false,
                 changes: n_changes,
+                simulated: 0,
                 notes,
             },
+            simulate: simulate_effects,
+            pending: Vec::new(),
+            unknown: BTreeSet::new(),
+            cut_at_wait: false,
         };
         let (tz, lat, lon) = self.place();
         // Template triggers start from what they said at `start` (true then doesn't fire).
@@ -215,8 +285,15 @@ impl Engine {
         let mut clock = start;
         let mut next = 0;
         loop {
-            let target = changes.get(next).map_or(end, |c| c.last_updated);
-            // Move the clock up to the next change, a minute at a time.
+            let real_at = changes.get(next).map(|c| c.last_updated);
+            let own_at = sim.pending.first().map(|e| e.at);
+            let target = match (real_at, own_at) {
+                (Some(r), Some(o)) => r.min(o),
+                (r, o) => r.or(o).unwrap_or(end),
+            };
+            // Move the clock up to the next change, a minute at a time. A fire on the way may
+            // predict an effect sooner than `target`: then go and play that first.
+            let mut sooner = false;
             while clock < target {
                 let to = (clock + Cd::seconds(60)).min(target);
                 timers.sort_by_key(|p| p.deadline);
@@ -248,9 +325,29 @@ impl Engine {
                     sim.template_result(&mut tpls, &mut timers, i, to, None).await;
                 }
                 clock = to;
+                if sim.pending.first().is_some_and(|e| e.at < target) {
+                    sooner = true;
+                    break;
+                }
             }
-            let Some(new) = changes.get(next).cloned() else { break };
-            next += 1;
+            if sooner {
+                continue;
+            }
+            // At the same moment, recorded changes go first: an effect follows what caused it.
+            let new = if let Some(o) = own_at
+                && real_at.is_none_or(|r| o < r)
+            {
+                let e = sim.pending.remove(0);
+                match sim.effect_state(e) {
+                    Some(s) => s,
+                    None => continue,
+                }
+            } else if let Some(c) = changes.get(next).cloned() {
+                next += 1;
+                c
+            } else {
+                break;
+            };
             let id = new.entity_id.to_string();
             let old = sim.house.insert(id.clone(), Arc::new(new.clone())).map(|s| (*s).clone());
             let ch = Change { entity_id: id.clone(), old: old.clone(), new: Some(new.clone()) };
@@ -297,6 +394,17 @@ impl Engine {
             for i in sorted(due) {
                 sim.template_result(&mut tpls, &mut timers, i, new.last_updated, Some(&ch)).await;
             }
+        }
+        if !sim.unknown.is_empty() {
+            let calls = sim.unknown.iter().map(|u| format!("`{u}`")).collect::<Vec<_>>().join(", ");
+            sim.report.notes.push(format!(
+                "What {calls} would have done isn't simulated: those entities keep their recorded states."
+            ));
+        }
+        if sim.cut_at_wait {
+            sim.report.notes.push(
+                "Actions after a wait aren't simulated: a replay can't tell when the wait would have ended.".into(),
+            );
         }
         sim.report
     }

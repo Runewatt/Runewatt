@@ -389,12 +389,11 @@ To the question of whether a theme becomes an attack vector because it isn't con
 - Each automation runs with the least scopes worked out from what it touches. The saver must hold all of them, and every call is checked again when it runs.
 - `automations:propose` drafts that stay off until someone with `automations:write` who also holds their scopes turns them on.
 - Runs are attributed in the activity log. Loop protection.
-- History on disk (SQLite, kept by age and size) and replay over up to 7 days of it on a simulated clock.
+- History on disk (SQLite, kept by age and size) and replay over up to 7 days of it on a simulated clock, with the automation's own effects played in.
+- Searching runs across automations by time, outcome and entity ("why didn't the porch light come on last night?").
 - The web editor: sentence cards with forms or JSON, checks as you type, save as pending, dry run and replay panels, traces, versions with compare and restore, and a review sheet for agent drafts and API changes.
 
 **Still to build.**
-- Simulating an automation's own effects during a replay.
-- Searching traces ("why didn't the porch light come on last night?") across automations.
 - Calendar triggers that see every event, not only the one in the calendar entity's attributes.
 
 The design below is the target.
