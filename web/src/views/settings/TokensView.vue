@@ -286,11 +286,16 @@ code {
 }
 .lineage {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   font-size: var(--t-s);
   color: var(--ink-muted);
   margin-top: 4px;
+}
+/* Pin the icon to the first line when the text wraps. */
+.lineage > :first-child {
+  flex: none;
+  margin-top: 3px;
 }
 .lineage strong {
   color: var(--ink);
