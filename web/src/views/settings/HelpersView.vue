@@ -187,6 +187,8 @@ const groups = computed(() =>
   padding: 20px 24px;
   border-radius: var(--radius-l);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   box-shadow: var(--elev-1);
 }

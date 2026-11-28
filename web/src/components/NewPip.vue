@@ -228,6 +228,8 @@ button.newpip:focus-visible {
   border-top: 2px solid #f2c55c;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   color: var(--ink);
   box-shadow: var(--elev-2);
   font-size: var(--t-s);

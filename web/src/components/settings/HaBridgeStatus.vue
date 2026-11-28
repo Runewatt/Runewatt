@@ -122,6 +122,8 @@ const detail = computed(() => {
   padding: 16px 20px;
   border-radius: var(--radius-l);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   box-shadow: var(--elev-1);
 }

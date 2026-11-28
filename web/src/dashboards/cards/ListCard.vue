@@ -123,6 +123,6 @@ li {
 }
 .mini.on span {
   transform: translateX(16px);
-  background: var(--surface);
+  background: var(--surface-solid);
 }
 </style>

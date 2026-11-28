@@ -5,10 +5,10 @@ import { themeVars } from './apply'
 import { migrate, resolveActive } from '@/stores/theme'
 
 describe('built-in themes', () => {
-  it('ships five light and five dark themes with unique ids', () => {
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(5)
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(5)
-    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(10)
+  it('ships eight light and nine dark themes with unique ids', () => {
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(8)
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(9)
+    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(17)
   })
 
   it('defaults point at a light and a dark theme', () => {

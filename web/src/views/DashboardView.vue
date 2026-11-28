@@ -381,6 +381,8 @@ function rename(ev: Event) {
   padding: 6px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   box-shadow: var(--elev-2);
   border: 1px solid var(--line);
 }
@@ -487,6 +489,8 @@ function rename(ev: Event) {
   padding: 6px 6px 6px 16px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   color: var(--ink);
   border: 1px solid var(--line);
   box-shadow: var(--elev-2), 0 18px 50px color-mix(in oklab, var(--shadow) 30%, transparent);

@@ -2,6 +2,7 @@
 :root {
   --bg: #1c1f33;
   --surface: #252944;
+  --surface-solid: #252944;
   --surface-2: #2e3353;
   --surface-3: #3a4066;
   --ink: #eceaf6;
@@ -39,6 +40,11 @@
   --danger-soft: color-mix(in oklab, var(--danger) 16%, transparent);
   --warn-soft: color-mix(in oklab, var(--warn) 18%, transparent);
   --outline: var(--outline-w) solid var(--line);
+  --surface-filter: none;
+  --page-art: none;
+  --page-art-size: auto;
+  --text-glow: none;
+  --scanlines: 0;
 
   /* type scale: major third from 16px */
   --t-xs: 0.8rem;
@@ -76,8 +82,36 @@ body {
   font-family: var(--font-body);
   font-size: var(--t-m);
   line-height: 1.5;
+  text-shadow: var(--text-glow);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* A theme's backdrop (themes/apply.ts `pageArt`), fixed behind everything. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--page-art);
+  background-size: var(--page-art-size);
+}
+
+/* CRT scanlines, for themes that ask for them. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  opacity: calc(var(--scanlines) * 0.5);
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, var(--shadow) 35%, transparent) 2px 3px);
+}
+@media print {
+  body::after {
+    display: none;
+  }
 }
 
 h1,

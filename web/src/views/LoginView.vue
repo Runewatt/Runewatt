@@ -242,6 +242,8 @@ async function connect() {
   aspect-ratio: 3 / 4;
   border-radius: 6px 6px 3px 3px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .win.lit {
@@ -272,6 +274,8 @@ async function connect() {
 }
 .panel {
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   border-radius: var(--radius-l);
   padding: clamp(22px, 3vw, 34px);

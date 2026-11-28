@@ -198,14 +198,49 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "state-motion": "#C5A3FF"       // motion and occupancy           (default: on)
   },
   "radius":  { "s": 10, "m": 18, "l": 28 },                       // optional, px 0–48
-  "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif
-  "effects": { "glow": 1.1, "outline": false, "elevation": 1 }    // glow 0–2; outline = strong borders; elevation 0 flat, 1 soft, 2 lifted
+  "font":    { "display": "bricolage", "body": "hyperlegible" },  // optional: bricolage | hyperlegible | system | serif | mono | rounded | comic
+  "effects": {
+    "glow": 1.1,                    // light glow, 0–2
+    "outline": false,               // strong borders (same as "border": "line")
+    "elevation": 1,                 // 0 flat, 1 soft, 2 lifted
+    "border": "line",               // optional (v0.3.57): line | bevel (raised 3D edge) | brutal (thick lines in `line`, hard offset shadow)
+    "textGlow": 0,                  // optional (v0.3.57): text glows in the accent color, 0–1
+    "scanlines": false              // optional (v0.3.57): faint CRT scanlines over everything
+  },
+  // ---- optional (v0.3.57) ----
+  "backdrop": { "pattern": "mesh", "colors": ["#3B1A70", "#0E4A6E"], "size": 32 },
+  "glass": { "opacity": 0.55, "blur": 22 }
 }
 ```
 
+**Backdrops** are drawn by Runewatt from gradients and the theme's colors (1 to 4), over `bg`, fixed
+behind the page. A theme names a pattern; it never gives CSS or an image. `size` (8–160 px) spaces
+the repeating ones.
+
+| Pattern | Colors |
+|---|---|
+| `mesh` | Soft blooms of each color in the corners. What glass looks best over. |
+| `stars` | First: the stars. The rest: faint nebula glows. |
+| `grid`, `dots` | First: the lines or dots. The rest: faint glows. |
+| `stripes` | Diagonal stripes of each color (with one color, alternating with `bg`). |
+| `checker` | Squares of the first and second colors (or `bg`). |
+| `sunset` | A sky through each color down to a horizon, and a grid on the ground in the last one. |
+
+Colors that fill areas have to keep `ink` at 4.5:1. Thin marks (stars, grid lines, dots and the
+sunset's grid) don't, since text never sits on them alone.
+
+**Glass** makes `surface` see-through: `opacity` (0.4–0.95) is how much of the surface color shows,
+and `blur` (0–32 px) blurs what's behind panels and tiles. Contrast is checked against the surface
+mixed over `bg` and over every backdrop color, so text stays readable wherever a panel sits. On
+devices set to reduce transparency (`prefers-reduced-transparency`), surfaces are drawn solid.
+
 Compiled variables: every token becomes `--<token>`; plus `--radius-s/m/l`, `--font-display`,
-`--font-body`, `--glow-k`, `--outline-w`, `--elev-1`, `--elev-2` (shadow stacks tinted by `--shadow`)
-and `--elev-k`. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
+`--font-body`, `--glow-k`, `--outline-w`, `--outline`, `--elev-1`, `--elev-2` (shadow stacks tinted
+by `--shadow`, or hard ones for `brutal`) and `--elev-k`; `--page-art` and `--page-art-size` (the
+backdrop, drawn by `body::before`); `--surface-solid` (the surface color even under glass, for
+switch knobs), `--surface-filter` and `--card-blur` (glass); `--text-glow`; `--scanlines` (0 or 1).
+Panels that draw on `--surface` also set `backdrop-filter: var(--surface-filter)`. Themed dashboards
+reset the glass and glow variables in their scope. Derived in CSS with `color-mix()`: `--ink-faint`, `--accent-soft`, `--on-soft`,
 `--danger-soft`, `--warn-soft`.
 
 Where the state tokens are used: climate dial and sensor graphs (`state-heat`, `state-cool`), lock
@@ -221,8 +256,10 @@ Rules:
 - The accent override replaces `accent` (and `on`/`focus` when the theme sets them equal to it) and
   picks a readable `accent-ink`.
 - `auditTheme()` runs the full WCAG AA audit: 4.5:1 for text (ink and ink-muted on bg, surface and
-  surface-2; accent-ink on accent), 3:1 for controls and state colors on surface. **Every built-in
-  theme passes every row** (`themes.test.ts`).
+  surface-2; accent-ink on accent), 3:1 for controls and state colors on surface. With a backdrop
+  or glass it adds ink, ink-muted and accent on each backdrop field and on glass over each, and
+  state colors on glass. **Every built-in theme passes every row** (`themes.test.ts`).
+- `validateTheme()` refuses a backdrop or glass that leaves `ink` below 4.5:1.
 
 ### Built-in themes
 
@@ -233,6 +270,10 @@ Rules:
 | **Meadow** | Sage paper, forest green, serif headings | **Terrarium** | Deep green glass, peach and lime |
 | **Lido** | Pool tiles and tomato red, rounder corners | **Nocturne** | True black for OLED, brass, serif headings |
 | **Signal** | Maximum contrast, outlined | **Arcade** | Purple night, pink and cyan neon |
+| **Morning Glass** | Frosted panels over a pastel mesh, rounded type | **Frosted** | Smoked glass over violet, teal and plum blooms |
+| **Webring** | Teal checker tiles, silver bevels, Comic Sans headings | **Phosphor** | Green terminal: mono type, glowing text, scanlines |
+| **Brutal** | Cream dots, thick black lines, hard shadows | **Synthwave** | Sunset and neon grid behind tinted glass |
+| | | **Blueprint** | Drafting-blue grid, mono headings |
 
 Theme changes cross-fade via the View Transitions API (skipped under `prefers-reduced-motion`).
 

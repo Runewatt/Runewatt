@@ -203,6 +203,8 @@ kbd {
   padding: 0 16px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1.5px solid var(--line);
   color: var(--ink-muted);
   max-width: 560px;
@@ -254,6 +256,8 @@ kbd {
   padding: 0;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   overflow: hidden;
 }

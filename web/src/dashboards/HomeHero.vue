@@ -26,6 +26,24 @@ interface Phrase {
   text: string
   target?: string // entity to open
   action?: 'lights'
+  /** Punctuation that follows a tappable phrase, kept on its line (lines can break after a button). */
+  tail?: string
+}
+
+function glued(parts: Phrase[]): Phrase[] {
+  const out: Phrase[] = []
+  for (const p of parts) {
+    const prev = out[out.length - 1]
+    const m = prev && (prev.target || prev.action) && !p.target && !p.action ? p.text.match(/^[.,;:!?]+/) : null
+    if (!m) {
+      out.push({ ...p })
+      continue
+    }
+    prev!.tail = m[0]
+    const rest = p.text.slice(m[0].length)
+    if (rest) out.push({ ...p, text: rest })
+  }
+  return out
 }
 
 const unit = computed(() => hass.config?.unit_system.temperature ?? '°')
@@ -95,11 +113,15 @@ function allLightsOff() {
       <h1 class="summary">
         <template v-for="(sentence, si) in summary" :key="si">
           <span class="sentence">
-            <template v-for="(p, pi) in sentence" :key="pi">
-              <button v-if="p.action === 'lights'" class="phrase lights" type="button" @click="allLightsOff" :aria-label="`${p.text}. Turn them all off.`">
-                {{ p.text }}<span class="hint" aria-hidden="true">Turn off</span>
-              </button>
-              <button v-else-if="p.target" class="phrase" type="button" @click="ui.openEntity(p.target)">{{ p.text }}</button>
+            <template v-for="(p, pi) in glued(sentence)" :key="pi">
+              <span v-if="p.action === 'lights'" class="glue"
+                ><button class="phrase lights" type="button" @click="allLightsOff" :aria-label="`${p.text}. Turn them all off.`">
+                  {{ p.text }}<span class="hint" aria-hidden="true">Turn off</span></button
+                >{{ p.tail }}</span
+              >
+              <span v-else-if="p.target" class="glue"
+                ><button class="phrase" type="button" @click="ui.openEntity(p.target)">{{ p.text }}</button>{{ p.tail }}</span
+              >
               <template v-else>{{ p.text }}</template>
             </template>
           </span>
@@ -122,6 +144,12 @@ function allLightsOff() {
   color: var(--ink-muted);
   font-weight: 700;
   margin-bottom: 10px;
+}
+.glue {
+  white-space: nowrap;
+}
+.glue > .phrase {
+  white-space: normal;
 }
 .summary {
   font-size: clamp(2rem, 4.6vw, 3.6rem);

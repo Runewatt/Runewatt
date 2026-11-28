@@ -79,6 +79,8 @@ const claimed = computed(() => {
   padding: 14px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .prov.ok .pi {

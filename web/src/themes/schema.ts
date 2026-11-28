@@ -38,8 +38,23 @@ export const EXTRA_TOKEN_KEYS = [
 export type ExtraTokenKey = (typeof EXTRA_TOKEN_KEYS)[number]
 export type AnyTokenKey = TokenKey | ExtraTokenKey
 
-export const FONT_CHOICES = ['bricolage', 'hyperlegible', 'system', 'serif'] as const
+export const FONT_CHOICES = ['bricolage', 'hyperlegible', 'system', 'serif', 'mono', 'rounded', 'comic'] as const
 export type FontChoice = (typeof FONT_CHOICES)[number]
+
+/**
+ * Page backdrops, drawn by Runewatt from the theme's colors (apply.ts `pageArt`): a theme names a
+ * pattern and gives colors, never CSS or an image.
+ * - mesh: soft blobs of color (what glass looks best over)
+ * - stars: a night sky
+ * - grid, dots, stripes, checker: repeating patterns, `size` px apart
+ * - sunset: a sky fading into a glowing perspective-free horizon grid
+ */
+export const BACKDROP_PATTERNS = ['mesh', 'stars', 'grid', 'dots', 'stripes', 'checker', 'sunset'] as const
+export type BackdropPattern = (typeof BACKDROP_PATTERNS)[number]
+
+/** Card edges: a hairline, a raised 3D bevel, or thick ink lines with a hard offset shadow. */
+export const BORDER_STYLES = ['line', 'bevel', 'brutal'] as const
+export type BorderStyle = (typeof BORDER_STYLES)[number]
 
 export interface Theme {
   id: string
@@ -57,7 +72,21 @@ export interface Theme {
     outline?: boolean
     /** Card elevation: 0 flat, 1 soft, 2 lifted. */
     elevation?: number
+    /** How card edges are drawn (`line` is the outline above). */
+    border?: BorderStyle
+    /** Text glows in the accent color, 0–1 (neon, CRT). */
+    textGlow?: number
+    /** Faint CRT scanlines over everything. */
+    scanlines?: boolean
   }
+  /** A pattern behind everything, in the theme's own colors. */
+  backdrop?: { pattern: BackdropPattern; colors: string[]; size?: number }
+  /**
+   * See-through surfaces that blur what's behind them. `opacity` is how much of the surface
+   * color shows (0.4–0.95); `blur` is in px (0–32). Text contrast is checked against the surface
+   * mixed over each backdrop color.
+   */
+  glass?: { opacity: number; blur: number }
 }
 
 /** Fill in any optional token the theme leaves out, derived from its core tokens. */
@@ -142,7 +171,7 @@ export function validateTheme(input: unknown): ValidationResult {
   const warnings: string[] = []
   if (!isObj(input)) return { ok: false, errors: ['A theme must be a JSON object.'] }
 
-  const { id, name, scheme, tokens, radius, font, effects, description } = input
+  const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
     errors.push('"description" must be text of at most 120 characters.')
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
@@ -214,10 +243,57 @@ export function validateTheme(input: unknown): ValidationResult {
         if (typeof effects.outline !== 'boolean') errors.push('effects.outline must be true or false.')
         else outEffects.outline = effects.outline
       }
+      if (effects.border !== undefined) {
+        if (!(BORDER_STYLES as readonly unknown[]).includes(effects.border)) errors.push(`effects.border must be one of ${BORDER_STYLES.join(', ')}.`)
+        else outEffects.border = effects.border as BorderStyle
+      }
+      if (effects.textGlow !== undefined) {
+        if (typeof effects.textGlow !== 'number' || !(effects.textGlow >= 0 && effects.textGlow <= 1)) errors.push('effects.textGlow must be a number from 0 to 1.')
+        else outEffects.textGlow = effects.textGlow
+      }
+      if (effects.scanlines !== undefined) {
+        if (typeof effects.scanlines !== 'boolean') errors.push('effects.scanlines must be true or false.')
+        else outEffects.scanlines = effects.scanlines
+      }
+    }
+  }
+
+  let outBackdrop: Theme['backdrop']
+  if (backdrop !== undefined) {
+    if (!isObj(backdrop)) errors.push('"backdrop" must be an object like {"pattern": "mesh", "colors": ["#3b1d6e", "#0f6f7a"]}.')
+    else {
+      const { pattern, colors, size } = backdrop
+      const okPattern = (BACKDROP_PATTERNS as readonly unknown[]).includes(pattern)
+      if (!okPattern) errors.push(`backdrop.pattern must be one of ${BACKDROP_PATTERNS.join(', ')}.`)
+      const okColors = Array.isArray(colors) && colors.length >= 1 && colors.length <= 4 && colors.every(isColor)
+      if (!okColors) errors.push('backdrop.colors must be 1 to 4 colors (hex, rgb(), hsl() or oklch()).')
+      const okSize = size === undefined || (typeof size === 'number' && size >= 8 && size <= 160)
+      if (!okSize) errors.push('backdrop.size must be a number of pixels from 8 to 160.')
+      for (const k of Object.keys(backdrop)) if (!['pattern', 'colors', 'size'].includes(k)) warnings.push(`backdrop.${k} is not a known setting and was ignored.`)
+      if (okPattern && okColors && okSize) {
+        outBackdrop = { pattern: pattern as BackdropPattern, colors: (colors as string[]).map((c) => c.trim()) }
+        if (size !== undefined) outBackdrop.size = size as number
+      }
+    }
+  }
+
+  let outGlass: Theme['glass']
+  if (glass !== undefined) {
+    if (!isObj(glass)) errors.push('"glass" must be an object like {"opacity": 0.6, "blur": 18}.')
+    else {
+      const { opacity, blur } = glass
+      if (typeof opacity !== 'number' || !(opacity >= 0.4 && opacity <= 0.95)) errors.push('glass.opacity must be a number from 0.4 to 0.95.')
+      if (typeof blur !== 'number' || !(blur >= 0 && blur <= 32)) errors.push('glass.blur must be a number of pixels from 0 to 32.')
+      if (typeof opacity === 'number' && typeof blur === 'number' && opacity >= 0.4 && opacity <= 0.95 && blur >= 0 && blur <= 32) outGlass = { opacity, blur }
     }
   }
 
   if (errors.length === 0) {
+    // Text sits on the backdrop and on glass over it: both must stay readable.
+    for (const [label, fg, bg] of backdropPairs({ tokens: outTokens, backdrop: outBackdrop, glass: outGlass })) {
+      const r = contrastRatio(fg, bg)
+      if (r !== null && r < 4.5) errors.push(`ink on ${label} has a contrast of ${r.toFixed(1)}:1; it needs at least 4.5:1 to stay readable.`)
+    }
     const pairs: [TokenKey, TokenKey, number, 'error' | 'warn'][] = [
       ['ink', 'bg', 4.5, 'error'],
       ['ink', 'surface', 4.5, 'error'],
@@ -244,12 +320,54 @@ export function validateTheme(input: unknown): ValidationResult {
   if (outRadius) theme.radius = outRadius
   if (outFont) theme.font = outFont
   if (outEffects) theme.effects = outEffects
+  if (outBackdrop) theme.backdrop = outBackdrop
+  if (outGlass) theme.glass = outGlass
   return { ok: true, theme, warnings }
+}
+
+/** `a` laid over `b` at `opacity`, as hex (for checking glass); null for colors we can't evaluate. */
+export function mixOver(a: string, b: string, opacity: number): string | null {
+  const ra = parseRgb(a)
+  const rb = parseRgb(b)
+  if (!ra || !rb) return null
+  const hex = (i: number) => Math.round(ra[i]! * opacity + rb[i]! * (1 - opacity)).toString(16).padStart(2, '0')
+  return `#${hex(0)}${hex(1)}${hex(2)}`
+}
+
+/**
+ * The backdrop colors that fill areas text can sit on. The rest only draw thin marks (grid lines,
+ * dots, stars), which needn't contrast with text: the first color of stars, grid and dots, and the
+ * last of a sunset with more than one.
+ */
+export function backdropFields(b: Theme['backdrop']): string[] {
+  if (!b) return []
+  if (b.pattern === 'stars' || b.pattern === 'grid' || b.pattern === 'dots') return b.colors.slice(1)
+  if (b.pattern === 'sunset' && b.colors.length > 1) return b.colors.slice(0, -1)
+  return b.colors
+}
+
+/** What glass surfaces can end up looking like: the surface over the page and over each backdrop field. */
+function glassUnders(t: Pick<Theme, 'backdrop' | 'glass'> & { tokens: Pick<Theme['tokens'], 'bg' | 'surface'> }): [string, string][] {
+  if (!t.glass) return []
+  const out: [string, string][] = []
+  for (const [label, c] of [['bg', t.tokens.bg] as const, ...backdropFields(t.backdrop).map((c) => [c, c] as const)]) {
+    const over = mixOver(t.tokens.surface, c, t.glass.opacity)
+    if (over) out.push([`glass over ${label}`, over])
+  }
+  return out
+}
+
+/** The (label, text, background) pairs a backdrop and glass add to the contrast checks. */
+function backdropPairs(t: Pick<Theme, 'backdrop' | 'glass'> & { tokens: Pick<Theme['tokens'], 'ink' | 'bg' | 'surface'> }): [string, string, string][] {
+  const out: [string, string, string][] = backdropFields(t.backdrop).map((c) => [`backdrop color ${c}`, t.tokens.ink, c])
+  for (const [label, under] of glassUnders(t)) out.push([label, t.tokens.ink, under])
+  return out
 }
 
 export interface AuditRow {
   fg: AnyTokenKey
-  bg: AnyTokenKey
+  /** A token, or a backdrop label like `glass over backdrop.colors[0]`. */
+  bg: string
   ratio: number | null
   min: number
   pass: boolean
@@ -282,8 +400,25 @@ export function auditTheme(theme: Theme): AuditRow[] {
     ['state-alarm', 'surface', 3],
     ['state-motion', 'surface', 3],
   ]
-  return rows.map(([fg, bg, min]) => {
+  const audit: AuditRow[] = rows.map(([fg, bg, min]) => {
     const ratio = contrastRatio(t[fg], t[bg])
     return { fg, bg, ratio, min, pass: ratio === null ? false : ratio >= min }
   })
+  const add = (fg: AnyTokenKey, bg: string, label: string, min: number) => {
+    const ratio = contrastRatio(t[fg], bg)
+    audit.push({ fg, bg: label, ratio, min, pass: ratio === null ? false : ratio >= min })
+  }
+  // Text on the backdrop, and muted text and controls on glass over it.
+  for (const c of backdropFields(theme.backdrop)) {
+    add('ink', c, `backdrop color ${c}`, 4.5)
+    add('ink-muted', c, `backdrop color ${c}`, 4.5)
+    add('accent', c, `backdrop color ${c}`, 3)
+  }
+  for (const [label, under] of glassUnders({ ...theme, tokens: t })) {
+    add('ink', under, label, 4.5)
+    add('ink-muted', under, label, 4.5)
+    add('accent', under, label, 3)
+    for (const k of ['on', 'danger', 'state-heat', 'state-cool', 'state-locked', 'state-alarm'] as const) add(k, under, label, 3)
+  }
+  return audit
 }

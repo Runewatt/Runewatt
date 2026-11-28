@@ -66,6 +66,9 @@ defineExpose({ compiled })
   font-weight: var(--body-weight, 400);
   color-scheme: inherit;
 }
+.scope.themed {
+  text-shadow: none;
+}
 .scope.themed[data-scheme='dark'] {
   color-scheme: dark;
 }

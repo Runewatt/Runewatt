@@ -145,6 +145,8 @@ async function done() {
   padding: 22px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
 }
 .unsupported p {
   color: var(--ink-muted);
@@ -183,6 +185,8 @@ async function done() {
   padding: 12px 14px;
   border-radius: var(--radius-s);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
 }
 .meta {
   font-size: var(--t-s);
@@ -196,6 +200,8 @@ async function done() {
   margin-bottom: 12px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
   color: var(--ink-muted);
 }
@@ -221,6 +227,8 @@ async function done() {
   padding: 10px 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .main {

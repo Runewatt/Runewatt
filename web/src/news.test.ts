@@ -79,9 +79,9 @@ describe("what's new", () => {
     const count = NEWS.length
     expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count} new`)
     expect(newUnder('/scenes')).toEqual(['scenes'])
-    expect(newUnder('/settings')).toEqual(['restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
-    // Appearance is /settings itself: it has nothing new of its own.
-    expect(newOn('/settings')).toEqual([])
+    expect(newUnder('/settings')).toEqual(['themes-art', 'restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
+    // Appearance is /settings itself.
+    expect(newOn('/settings')).toEqual(['themes-art'])
     expect(el.querySelector('a[href="/scenes"] .newpip')).not.toBeNull()
 
     ;(el.querySelector('[data-testid="news-open"]') as HTMLButtonElement).click()

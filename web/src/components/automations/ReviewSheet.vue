@@ -230,6 +230,8 @@ h3 {
   padding: 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
 }
 .sec {
   display: grid;
@@ -291,6 +293,8 @@ h3 {
   padding: 10px 0;
   border-radius: var(--radius-s);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   font-size: var(--t-xs);
   max-height: 320px;
   overflow: auto;

@@ -183,6 +183,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   min-height: 44px;
   border-radius: 999px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   color: var(--ink-muted);
 }

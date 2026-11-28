@@ -213,6 +213,8 @@ code {
   padding: 22px;
   border-radius: var(--radius-l);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
 }
 .unsupported {
   display: flex;
@@ -230,6 +232,8 @@ code {
   padding: 0;
   border-radius: var(--radius-l);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   box-shadow: var(--elev-1);
   outline: var(--outline-w) solid var(--line);
   overflow: hidden;

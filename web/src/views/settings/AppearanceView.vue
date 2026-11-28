@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import type { IconName } from '@/components/icons'
 import ThemePreview from '@/components/settings/ThemePreview.vue'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
@@ -107,10 +108,10 @@ const sample = JSON.stringify(
     <div class="slots">
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
-          <h2 :id="`slot-${s.scheme}`">{{ s.title }}</h2>
+          <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" id="themes-art" /></h2>
           <span v-if="theme.scheme === s.scheme" class="pill pill-accent">Showing now</span>
         </header>
-        <p class="hint">{{ s.sub }}</p>
+        <p class="hint">{{ s.sub }} The ones at the end go further: glass, patterns and old screens.</p>
         <div class="cards" role="radiogroup" :aria-label="s.title">
           <button
             v-for="t in s.list"
@@ -161,7 +162,7 @@ const sample = JSON.stringify(
       <div class="io-head">
         <div>
           <h2 id="io-h">Your own themes</h2>
-          <p class="hint">A theme is a small JSON file of colors, corner sizes and fonts. Runewatt checks every color and the text contrast before using it, and never runs code from a theme. The format is in docs/ui.md.</p>
+          <p class="hint">A theme is a small JSON file of colors, corner sizes and fonts, and optionally a backdrop pattern and glass. Runewatt checks every color and the text contrast before using it, and never runs code from a theme. The format is in docs/ui.md.</p>
         </div>
         <div class="row">
           <button class="btn" type="button" :aria-expanded="importOpen" @click="importOpen = !importOpen"><Icon name="upload" :size="18" />Import a theme</button>
@@ -291,6 +292,8 @@ h2 {
   text-align: left;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 2px solid transparent;
   outline: var(--outline-w) solid var(--line);
   box-shadow: var(--elev-1);

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.57 (2026-11-28)
+
+**Themes with more character** ([docs/ui.md](docs/ui.md#theme-json))
+
+- Seven new built-in themes. **Morning Glass** and **Frosted**: see-through panels that blur a
+  soft color bloom behind them. **Webring**: tiled wallpaper, silver bevels and Comic Sans.
+  **Phosphor**: a green terminal with glowing text and scanlines. **Synthwave**: a magenta sunset
+  over a neon grid. **Blueprint**: white lines on drafting blue. **Brutal**: thick black lines and
+  hard shadows.
+- Your own themes can do the same. New theme settings: `backdrop` (mesh, stars, grid, dots,
+  stripes, checker or sunset, in your colors), `glass` (opacity and blur), `effects.border`
+  (`line`, `bevel` or `brutal`), `effects.textGlow`, `effects.scanlines`, and the fonts `mono`,
+  `rounded` and `comic`.
+- Still just data: Runewatt draws the patterns itself from a theme's colors, and checks text
+  contrast on the backdrop and on glass over every backdrop color before using a theme.
+- Glass themes draw solid panels on devices set to reduce transparency.
+
 ## v0.3.56 (2026-11-28)
 
 **Restore a backup from the web app** ([docs/backups.md](docs/backups.md#from-the-web-app))

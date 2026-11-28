@@ -11,6 +11,8 @@
   padding: 14px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   box-shadow: var(--elev-1);
   transition:

@@ -674,6 +674,11 @@ export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () =
   v['--dash-gap'] = px(theme.spacing?.gap ?? Math.round(12 * dk))
   v['--card-pad'] = px(theme.spacing?.padding ?? Math.round(14 * dk))
   v['--glow-k'] = String(Math.max(0, Math.min(2, theme.effects?.glow ?? 1)))
+  // Undo what an app theme's glass and glowing text set on :root (themes/apply.ts).
+  v['--surface-solid'] = tok.surface!
+  v['--surface-filter'] = 'none'
+  v['--card-blur'] = '0px'
+  v['--text-glow'] = 'none'
   const elev = theme.effects?.elevation ?? 1
   const mix = (pct: number) => `color-mix(in oklab, ${tok.shadow} ${Math.min(90, Math.round(pct * (dark ? 1.6 : 1)))}%, transparent)`
   v['--elev-1'] = elev === 0 ? 'none' : `0 1px 2px ${mix(6 * elev)}, 0 ${2 * elev}px ${8 * elev}px ${mix(5 * elev)}`

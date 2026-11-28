@@ -187,6 +187,8 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
   padding: 3px 9px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   color: var(--ink);
   box-shadow: var(--elev-1);
   font-size: var(--t-xs);

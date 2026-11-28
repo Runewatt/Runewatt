@@ -38,8 +38,14 @@ const vars = computed(() => themeVars(props.theme))
 
 <style scoped>
 .pv {
-  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--bg);
+  background-image: var(--page-art);
+  background-size: var(--page-art-size);
   color: var(--ink);
+  text-shadow: var(--text-glow);
   border-radius: calc(var(--radius-m) * 0.7);
   padding: 10px;
   display: grid;
@@ -47,6 +53,14 @@ const vars = computed(() => themeVars(props.theme))
   outline: var(--outline-w) solid var(--line);
   outline-offset: -1px;
   font-family: var(--font-display);
+}
+.pv::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(var(--scanlines) * 0.5);
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in srgb, var(--shadow) 35%, transparent) 2px 3px);
 }
 .pv-head {
   display: flex;
@@ -71,6 +85,8 @@ const vars = computed(() => themeVars(props.theme))
 }
 .pv-tile {
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border-radius: calc(var(--radius-s) * 0.8);
   padding: 7px;
   display: grid;
@@ -129,7 +145,7 @@ const vars = computed(() => themeVars(props.theme))
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--surface-solid);
 }
 .pv-dots {
   display: flex;

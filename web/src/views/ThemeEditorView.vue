@@ -530,6 +530,8 @@ h1 {
   padding: 16px;
   border-radius: var(--radius-l);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
 }
 fieldset {

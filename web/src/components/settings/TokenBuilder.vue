@@ -430,6 +430,8 @@ h3 {
   border-radius: var(--radius-m);
   padding: 16px 16px 14px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border-left: 4px solid var(--state-locked);
   display: grid;
   gap: 10px;

@@ -96,7 +96,7 @@ function toggle() {
 }
 .on .thumb {
   transform: translateX(22px);
-  background: var(--surface);
+  background: var(--surface-solid);
 }
 .text {
   display: grid;

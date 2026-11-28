@@ -249,7 +249,7 @@ function toggle(id: string, optional?: boolean) {
   height: 42px;
   border-radius: 50%;
   background: var(--on);
-  color: var(--surface);
+  color: var(--surface-solid);
 }
 .pk-themes {
   list-style: none;

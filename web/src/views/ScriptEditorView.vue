@@ -486,6 +486,8 @@ watch(() => route.params.id, load, { immediate: true })
   padding: 14px 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
   max-width: 560px;
 }
@@ -514,6 +516,8 @@ watch(() => route.params.id, load, { immediate: true })
   padding: 4px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   justify-self: start;
 }
@@ -555,6 +559,8 @@ watch(() => route.params.id, load, { immediate: true })
   padding: 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .card h3 {
@@ -651,6 +657,8 @@ watch(() => route.params.id, load, { immediate: true })
 .more {
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
   padding: 4px 16px;
 }
@@ -691,6 +699,8 @@ textarea.input.mono {
   padding: 22px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   margin-top: 16px;
 }
 @media (max-width: 1080px) {

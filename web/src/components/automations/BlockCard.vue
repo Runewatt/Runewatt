@@ -226,6 +226,8 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
   list-style: none;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
   transition: border-color 160ms;
 }

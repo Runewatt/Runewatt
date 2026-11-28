@@ -130,6 +130,8 @@ function drop(i: number) {
   width: 100%;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
   box-shadow: var(--elev-2);
 }

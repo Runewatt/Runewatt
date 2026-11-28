@@ -104,6 +104,8 @@ function summary(s: SceneSummary): string {
   padding: 22px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
 }
 .unsupported p {
   color: var(--ink-muted);
@@ -117,6 +119,8 @@ function summary(s: SceneSummary): string {
   margin-bottom: 12px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
   color: var(--ink-muted);
 }
@@ -142,6 +146,8 @@ function summary(s: SceneSummary): string {
   padding: 10px 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .main {

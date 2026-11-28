@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordi
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'themes-art', date: '2026-11-28', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Glass, neon and 1998',
+    body: 'Seven new themes: frosted glass in light and dark, a tiled homepage with silver bevels, a green-screen terminal, a synthwave sunset, a blueprint and a brutalist one.',
+  },
+  {
     id: 'restore', date: '2026-11-28', where: '/settings/backups', crumb: ['Settings', 'Backups'],
     title: 'Restore a backup from here',
     body: 'Press Restore next to a backup and type its key: Runewatt restarts as the house in it. Upload a backup to move to a new machine.',

@@ -383,6 +383,8 @@ function onTouchEnd(e: TouchEvent) {
   padding: 0 14px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline, 1px solid var(--line));
   color: var(--ink-muted);
   font-size: var(--t-s);

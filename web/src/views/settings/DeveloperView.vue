@@ -430,6 +430,8 @@ code {
   min-height: 42px;
   border-radius: 999px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1.5px solid var(--line);
   margin-bottom: 10px;
   color: var(--ink-muted);
@@ -508,6 +510,8 @@ code {
   padding: 0;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   box-shadow: var(--elev-1);
   outline: var(--outline-w) solid var(--line);
   overflow: hidden;
@@ -699,6 +703,8 @@ pre {
   padding: 24px;
   border-radius: var(--radius-l);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   box-shadow: var(--elev-1);
   outline: var(--outline-w) solid var(--line);
 }

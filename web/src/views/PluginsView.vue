@@ -236,6 +236,8 @@ async function saveConfig(config: Record<string, unknown>) {
   margin: 26px 0 18px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .tab {
@@ -273,6 +275,8 @@ async function saveConfig(config: Record<string, unknown>) {
   padding: 18px 20px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .inst[data-status='crashed'],
@@ -382,6 +386,8 @@ async function saveConfig(config: Record<string, unknown>) {
   padding: 0 16px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1.5px solid var(--line);
   color: var(--ink-muted);
   max-width: 560px;
@@ -410,6 +416,8 @@ async function saveConfig(config: Record<string, unknown>) {
   padding: 18px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .entry-head {
@@ -461,6 +469,8 @@ async function saveConfig(config: Record<string, unknown>) {
   padding: 22px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   max-width: 640px;
 }
 .unsupported p {

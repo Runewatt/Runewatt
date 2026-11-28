@@ -174,6 +174,8 @@ function quiet(a: Involved): string {
   border-radius: var(--radius-m);
   padding: 14px 16px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
 }
 .auto header {
   display: flex;

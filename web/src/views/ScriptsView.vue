@@ -130,6 +130,8 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
   padding: 22px;
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
 }
 .unsupported p {
   color: var(--ink-muted);
@@ -143,6 +145,8 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
   margin-bottom: 12px;
   border-radius: 99px;
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
   color: var(--ink-muted);
 }
@@ -163,6 +167,8 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
 .item {
   border-radius: var(--radius-m);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
 .row {

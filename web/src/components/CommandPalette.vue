@@ -182,6 +182,8 @@ function onKey(e: KeyboardEvent) {
   width: min(640px, calc(100vw - 24px));
   border-radius: var(--radius-l);
   background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
   border: 1px solid var(--line);
   box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.65);
   overflow: hidden;
