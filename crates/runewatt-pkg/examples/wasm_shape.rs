@@ -8,6 +8,10 @@ fn main() {
         } else {
             bytes
         };
+        if wasm.is_empty() {
+            println!("{path}: no component (a theme pack)");
+            continue;
+        }
         let limits = runewatt_pkg::ShapeLimits { max_component_bytes: usize::MAX, ..Default::default() };
         let unlimited = runewatt_pkg::ShapeLimits {
             max_core_modules: usize::MAX,

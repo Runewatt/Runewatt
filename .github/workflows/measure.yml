@@ -125,6 +125,9 @@ jobs:
         run: |
           sed -i "s#/home/claude/runewatt#$GITHUB_WORKSPACE#g" notes/review3/poc/Cargo.toml notes/review3/poc/tests/*.rs
           cp Cargo.lock notes/review3/poc/Cargo.lock
+          printf '
+[workspace]
+' >> notes/review3/poc/Cargo.toml
       - name: Run (each asserts the old behavior, so a failure means fixed)
         working-directory: notes/review3/poc
         env:
@@ -140,7 +143,7 @@ jobs:
           {
             echo '### v0.3 review timing PoCs'
             echo '```'
-            grep -hE "pings|themes/list|MCP|KiB|MiB|panicked|test result" out/*.txt
+            grep -hE "pings|themes/list|MCP|KiB|MiB|panicked|test result|error" out/*.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7

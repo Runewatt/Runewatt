@@ -88,8 +88,11 @@ echo "==> building (nightly, cargo-fuzz: release + debug assertions + overflow c
 # Package parsers get AddressSanitizer (the image and zip codecs contain unsafe code); the API
 # targets build without a sanitizer (safe Rust on tokio/axum). Separate target dirs so the two
 # configurations don't rebuild each other.
-ASAN=(--target-dir fuzz/target-asan)
-API=(--target-dir fuzz/target-api -s none --features api)
+# cargo-fuzz defaults --target to the triple it was itself built for, which is musl for the
+# prebuilt binaries (and ASan doesn't work there): always build for this machine's host.
+HOST="$(rustc +nightly -vV | sed -n 's/^host: //p')"
+ASAN=(--target "$HOST" --target-dir fuzz/target-asan)
+API=(--target "$HOST" --target-dir fuzz/target-api -s none --features api)
 need_pkg=0; need_api=0
 for t in "${TARGETS[@]}"; do case " ${API_TARGETS[*]} " in *" $t "*) need_api=1;; *) need_pkg=1;; esac; done
 [ $need_pkg = 1 ] && cargo +nightly fuzz build "${ASAN[@]}"
