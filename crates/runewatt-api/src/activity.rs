@@ -13,7 +13,10 @@
 //! owner see everything an agent token did (SPEC.md "AI agents", the Hoard `OVER_MCP` idea).
 //!
 //! In memory and bounded, like the recorder: at most [`MAX_ENTRIES`] entries and
-//! [`MAX_CONTEXTS`] known contexts, oldest dropped first; strings are clipped.
+//! [`MAX_CONTEXTS`] known contexts, oldest dropped first; strings are clipped. With an
+//! [`ActivityStore`] (the server keeps one in `history.db`), every entry is also kept on disk for
+//! as long as history is, and listing continues there past what memory holds: the log survives
+//! restarts.
 
 use crate::auth::Principal;
 use crate::scope::ScopeSet;
@@ -45,6 +48,16 @@ pub enum Via {
 }
 
 impl Via {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "rest" => Via::Rest,
+            "websocket" => Via::WebSocket,
+            "mcp" => Via::Mcp,
+            "automation" => Via::Automation,
+            _ => return None,
+        })
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Via::Rest => "rest",
@@ -93,6 +106,38 @@ impl Actor {
         }
     }
 
+    /// As kept on disk.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "user_id": self.user_id,
+            "user_name": self.user_name,
+            "token_id": self.token_id,
+            "token_name": self.token_name,
+            "token_kind": self.token_kind,
+            "via": self.via.as_str(),
+        })
+    }
+
+    /// Read back what [`Actor::to_json`] wrote.
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let s = |k: &str| v.get(k).and_then(Value::as_str).map(clip);
+        let token_kind = match v.get("token_kind").and_then(Value::as_str)? {
+            "mcp" => "mcp",
+            "card" => "card",
+            "share" => "share",
+            "automation" => "automation",
+            _ => "user",
+        };
+        Some(Self {
+            user_id: s("user_id")?,
+            user_name: s("user_name")?,
+            token_id: s("token_id")?,
+            token_name: s("token_name")?,
+            token_kind,
+            via: Via::parse(v.get("via").and_then(Value::as_str)?)?,
+        })
+    }
+
     /// The actor as shown to `viewer`: other tokens' names and ids only to admins (an
     /// automation's id and name aren't secret).
     fn json_for(&self, viewer: &Principal) -> Value {
@@ -129,6 +174,143 @@ enum What {
     Event { event_type: String },
 }
 
+/// An entry as an [`ActivityStore`] keeps it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Record {
+    /// The store's position for it, for paging ([`ActivityStore::older`]); 0 before it's stored.
+    pub seq: i64,
+    pub time: DateTime<Utc>,
+    pub context_id: String,
+    pub direct: bool,
+    pub actor: Actor,
+    /// `service_call`, `state_changed` or `event`.
+    pub kind: String,
+    /// What it's about: the entity whose state changed, or the call's targets.
+    pub entity_ids: Vec<String>,
+    /// The rest: `domain` and `service`, `from` and `to`, or `event_type`.
+    pub detail: Value,
+}
+
+/// Where entries are kept beyond memory (the server: `history.db`).
+pub trait ActivityStore: Send + Sync {
+    /// Keep `r`. Must not block: called for every entry, on the bus follower.
+    fn append(&self, r: Record);
+    /// Entries before `before_time` (or `before_seq`), newest first, matching the filter's
+    /// entity, token, transport and time window; at most `limit`.
+    fn older(
+        &self,
+        before_time: Option<DateTime<Utc>>,
+        before_seq: Option<i64>,
+        filter: &Filter,
+        limit: usize,
+    ) -> Vec<Record>;
+}
+
+impl Entry {
+    fn to_record(&self) -> Record {
+        let (kind, entity_ids, detail) = match &self.what {
+            What::ServiceCall { domain, service, entity_ids } => {
+                ("service_call", entity_ids.clone(), json!({"domain": domain, "service": service}))
+            }
+            What::StateChanged { entity_id, from, to } => {
+                ("state_changed", vec![entity_id.clone()], json!({"from": from, "to": to}))
+            }
+            What::Event { event_type } => ("event", Vec::new(), json!({"event_type": event_type})),
+        };
+        Record {
+            seq: 0,
+            time: self.time,
+            context_id: self.context_id.clone(),
+            direct: self.direct,
+            actor: (*self.actor).clone(),
+            kind: kind.to_owned(),
+            entity_ids,
+            detail,
+        }
+    }
+
+    fn from_record(r: Record) -> Option<Self> {
+        let s = |k: &str| r.detail.get(k).and_then(Value::as_str).map(clip);
+        let what = match r.kind.as_str() {
+            "service_call" => What::ServiceCall {
+                domain: s("domain")?,
+                service: s("service")?,
+                entity_ids: r.entity_ids.iter().take(MAX_TARGETS).map(|e| clip(e)).collect(),
+            },
+            "state_changed" => {
+                What::StateChanged { entity_id: clip(r.entity_ids.first()?), from: s("from"), to: s("to") }
+            }
+            "event" => What::Event { event_type: s("event_type")? },
+            _ => return None,
+        };
+        Some(Entry { time: r.time, context_id: clip(&r.context_id), actor: Arc::new(r.actor), direct: r.direct, what })
+    }
+
+    fn matches(&self, filter: &Filter) -> bool {
+        filter.since.is_none_or(|t| self.time >= t)
+            && filter.before.is_none_or(|t| self.time < t)
+            && filter.token_id.as_deref().is_none_or(|t| self.actor.token_id == t)
+            && filter.via.is_none_or(|v| self.actor.via == v)
+            && match (&filter.entity_id, &self.what) {
+                (None, _) => true,
+                (Some(id), What::StateChanged { entity_id, .. }) => entity_id == id,
+                (Some(id), What::ServiceCall { entity_ids, .. }) => entity_ids.contains(id),
+                (Some(_), What::Event { .. }) => false,
+            }
+    }
+
+    /// Admins see everything. Others see an entry when it is about entities they can read
+    /// (every target, for a service call; a call without targets if they may make it), or an
+    /// event type they may subscribe to, or when their own token made it.
+    fn visible_to(&self, viewer: &Principal) -> bool {
+        let scopes: &ScopeSet = &viewer.scopes;
+        viewer.is_admin()
+            || self.actor.token_id == viewer.token_id
+            || match &self.what {
+                What::StateChanged { entity_id, .. } => scopes.can_read_entity(entity_id),
+                // A call with no entity targets (notify.phone, a domain service): shown to tokens
+                // that may make that call themselves.
+                What::ServiceCall { domain, service, entity_ids } if entity_ids.is_empty() => {
+                    scopes.can_call(domain, service)
+                }
+                What::ServiceCall { entity_ids, .. } => entity_ids.iter().all(|id| scopes.can_read_entity(id)),
+                What::Event { event_type } => scopes.can_subscribe(event_type),
+            }
+    }
+
+    fn json_for(&self, viewer: &Principal) -> Value {
+        let mut v = json!({
+            "time": self.time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "context_id": self.context_id,
+            "direct": self.direct,
+            "actor": self.actor.json_for(viewer),
+        });
+        match &self.what {
+            What::ServiceCall { domain, service, entity_ids } => {
+                v["kind"] = json!("service_call");
+                v["domain"] = json!(domain);
+                v["service"] = json!(service);
+                v["entity_ids"] = json!(entity_ids);
+            }
+            What::StateChanged { entity_id, from, to } => {
+                v["kind"] = json!("state_changed");
+                v["entity_id"] = json!(entity_id);
+                v["from"] = json!(from);
+                v["to"] = json!(to);
+            }
+            What::Event { event_type } => {
+                v["kind"] = json!("event");
+                v["event_type"] = json!(event_type);
+            }
+        }
+        v
+    }
+}
+
+/// Rows of the store looked at for one listing, at most (entries the viewer can't see are
+/// skipped, so a listing for a narrow token could otherwise read the whole table).
+const MAX_STORE_SCAN: usize = 20_000;
+
 #[derive(Default)]
 struct Inner {
     origins: HashMap<String, (Arc<Actor>, bool)>,
@@ -163,6 +345,7 @@ impl Inner {
 #[derive(Default)]
 pub struct ActivityLog {
     inner: Mutex<Inner>,
+    store: Mutex<Option<Arc<dyn ActivityStore>>>,
 }
 
 impl std::fmt::Debug for ActivityLog {
@@ -194,6 +377,11 @@ impl ActivityLog {
     /// Register a context created elsewhere (an automation run) as `actor`'s.
     pub fn register(&self, ctx: &Context, actor: Actor) {
         self.inner.lock().remember(ctx.id.clone(), Arc::new(actor), true);
+    }
+
+    /// Keep entries in `store` too, and list from it past what memory holds.
+    pub fn set_store(&self, store: Arc<dyn ActivityStore>) {
+        *self.store.lock() = Some(store);
     }
 
     /// Who is behind a context, if anyone known.
@@ -237,79 +425,64 @@ impl ActivityLog {
             "service_registered" | "service_removed" | "component_loaded" | "state_reported" => return,
             other => What::Event { event_type: clip(other) },
         };
-        g.entries.push_back(Entry { time: ev.time_fired, context_id: ev.context.id.clone(), actor, direct, what });
+        let entry = Entry { time: ev.time_fired, context_id: ev.context.id.clone(), actor, direct, what };
+        if let Some(store) = &*self.store.lock() {
+            store.append(entry.to_record());
+        }
+        g.entries.push_back(entry);
         while g.entries.len() > MAX_ENTRIES {
             g.entries.pop_front();
         }
     }
 
-    /// Newest first, as `viewer` may see them.
-    ///
-    /// Admins see everything. Others see an entry when it is about entities they can read (every
-    /// target, for a service call; a call without targets if they may make it), or an event type
-    /// they may subscribe to, or when their own token made it.
+    /// Newest first, as `viewer` may see them (see [`Entry::visible_to`]): from memory, then
+    /// from the store for older entries.
     pub fn list(&self, viewer: &Principal, filter: &Filter) -> Vec<Value> {
         // Share links get history for their sparklines, never who did what.
         if viewer.scopes.is_share() {
             return Vec::new();
         }
-        let g = self.inner.lock();
-        let scopes: &ScopeSet = &viewer.scopes;
-        g.entries
-            .iter()
-            .rev()
-            .filter(|e| filter.since.is_none_or(|t| e.time >= t))
-            .filter(|e| filter.token_id.as_deref().is_none_or(|t| e.actor.token_id == t))
-            .filter(|e| filter.via.is_none_or(|v| e.actor.via == v))
-            .filter(|e| match (&filter.entity_id, &e.what) {
-                (None, _) => true,
-                (Some(id), What::StateChanged { entity_id, .. }) => entity_id == id,
-                (Some(id), What::ServiceCall { entity_ids, .. }) => entity_ids.contains(id),
-                (Some(_), What::Event { .. }) => false,
-            })
-            .filter(|e| {
-                viewer.is_admin()
-                    || e.actor.token_id == viewer.token_id
-                    || match &e.what {
-                        What::StateChanged { entity_id, .. } => scopes.can_read_entity(entity_id),
-                        // A call with no entity targets (notify.phone, a domain service): shown
-                        // to tokens that may make that call themselves.
-                        What::ServiceCall { domain, service, entity_ids } if entity_ids.is_empty() => {
-                            scopes.can_call(domain, service)
-                        }
-                        What::ServiceCall { entity_ids, .. } => entity_ids.iter().all(|id| scopes.can_read_entity(id)),
-                        What::Event { event_type } => scopes.can_subscribe(event_type),
-                    }
-            })
-            .take(filter.limit)
-            .map(|e| {
-                let mut v = json!({
-                    "time": e.time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-                    "context_id": e.context_id,
-                    "direct": e.direct,
-                    "actor": e.actor.json_for(viewer),
-                });
-                match &e.what {
-                    What::ServiceCall { domain, service, entity_ids } => {
-                        v["kind"] = json!("service_call");
-                        v["domain"] = json!(domain);
-                        v["service"] = json!(service);
-                        v["entity_ids"] = json!(entity_ids);
-                    }
-                    What::StateChanged { entity_id, from, to } => {
-                        v["kind"] = json!("state_changed");
-                        v["entity_id"] = json!(entity_id);
-                        v["from"] = json!(from);
-                        v["to"] = json!(to);
-                    }
-                    What::Event { event_type } => {
-                        v["kind"] = json!("event");
-                        v["event_type"] = json!(event_type);
+        let (mut out, oldest) = {
+            let g = self.inner.lock();
+            let out: Vec<Value> = g
+                .entries
+                .iter()
+                .rev()
+                .filter(|e| e.matches(filter) && e.visible_to(viewer))
+                .take(filter.limit)
+                .map(|e| e.json_for(viewer))
+                .collect();
+            (out, g.entries.front().map(|e| e.time))
+        };
+        let Some(store) = self.store.lock().clone() else { return out };
+        // Memory holds everything since its oldest entry; the store has what came before.
+        let mut before_time = match (oldest, filter.before) {
+            (Some(o), Some(b)) => Some(o.min(b)),
+            (o, b) => o.or(b),
+        };
+        let mut before_seq = None;
+        let mut scanned = 0;
+        while out.len() < filter.limit && scanned < MAX_STORE_SCAN {
+            let rows = store.older(before_time, before_seq, filter, 200);
+            if rows.is_empty() {
+                break;
+            }
+            scanned += rows.len();
+            for r in rows {
+                before_seq = Some(r.seq);
+                before_time = None;
+                if let Some(e) = Entry::from_record(r)
+                    && e.matches(filter)
+                    && e.visible_to(viewer)
+                {
+                    out.push(e.json_for(viewer));
+                    if out.len() >= filter.limit {
+                        break;
                     }
                 }
-                v
-            })
-            .collect()
+            }
+        }
+        out
     }
 }
 
@@ -320,12 +493,14 @@ pub struct Filter {
     pub token_id: Option<String>,
     pub via: Option<Via>,
     pub since: Option<DateTime<Utc>>,
+    /// Only entries before this (to page back).
+    pub before: Option<DateTime<Utc>>,
     pub limit: usize,
 }
 
 impl Default for Filter {
     fn default() -> Self {
-        Self { entity_id: None, token_id: None, via: None, since: None, limit: 100 }
+        Self { entity_id: None, token_id: None, via: None, since: None, before: None, limit: 100 }
     }
 }
 
@@ -349,11 +524,12 @@ pub fn routes() -> Vec<crate::routes::RouteSpec> {
     }});
     vec![
         RouteSpec::get("/api/runewatt/activity", "get_activity", "history", Need::HistoryRead, "Who changed what: recent changes made through the API, with the person, token and transport (REST, WebSocket, MCP) behind each", || axum::routing::get(get_activity))
-            .describe("Newest first. Service calls, state changes and events made through the API, plus the state changes that followed from them (a plugin handling the call). Lists what this token may read; other tokens' names and ids are shown only to admins. In memory: the latest few thousand entries since the server started.")
+            .describe("Newest first. Service calls, state changes and events made through the API, plus the state changes that followed from them (a plugin handling the call). Lists what this token may read; other tokens' names and ids are shown only to admins. Kept with history (on disk unless history is in memory only).")
             .query("entity_id", false, "Only entries about this entity", json!({"type": "string"}))
             .query("token_id", false, "Only changes made with this token", json!({"type": "string"}))
             .query("via", false, "Only changes made through this transport", json!({"type": "string", "enum": ["rest", "websocket", "mcp", "automation"]}))
             .query("since", false, "Only entries at or after this time (RFC 3339)", json!({"type": "string", "format": "date-time"}))
+            .query("before", false, "Only entries before this time (RFC 3339), to page back", json!({"type": "string", "format": "date-time"}))
             .query("limit", false, "At most this many entries (default 100, max 500)", json!({"type": "integer", "minimum": 1, "maximum": 500}))
             .response(json!({"type": "array", "items": entry})),
     ]
@@ -382,17 +558,19 @@ impl Filter {
             Some("automation") => Some(Via::Automation),
             Some(_) => return Err("via must be rest, websocket, mcp or automation".into()),
         };
-        let since = match get("since").map(|t| DateTime::parse_from_rfc3339(&t)) {
-            None => None,
-            Some(Ok(t)) => Some(t.with_timezone(&Utc)),
-            Some(Err(_)) => return Err("since must be an RFC 3339 date-time".into()),
+        let time = |k: &str| match get(k).map(|t| DateTime::parse_from_rfc3339(&t)) {
+            None => Ok(None),
+            Some(Ok(t)) => Ok(Some(t.with_timezone(&Utc))),
+            Some(Err(_)) => Err(format!("{k} must be an RFC 3339 date-time")),
         };
+        let since = time("since")?;
+        let before = time("before")?;
         let limit = match get("limit").map(|l| l.parse::<usize>()) {
             None => 100,
             Some(Ok(n)) if (1..=500).contains(&n) => n,
             Some(_) => return Err("limit must be between 1 and 500".into()),
         };
-        Ok(Filter { entity_id: get("entity_id"), token_id: get("token_id"), via, since, limit })
+        Ok(Filter { entity_id: get("entity_id"), token_id: get("token_id"), via, since, before, limit })
     }
 }
 
@@ -411,6 +589,7 @@ impl crate::ext::WsExtension for ActivityExt {
                 "entity_id": {"type": "string"}, "token_id": {"type": "string"},
                 "via": {"type": "string", "enum": ["rest", "websocket", "mcp", "automation"]},
                 "since": {"type": "string", "format": "date-time"},
+                "before": {"type": "string", "format": "date-time"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 500}
             }}))
             .result(json!({"type": "array", "items": {"type": "object"}})),

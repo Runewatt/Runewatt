@@ -5,6 +5,7 @@ import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName, iconFor, relativeTime } from '@/utils/entity'
+import { changedBy, type ActivityEntry } from '@/tokens/activity'
 
 interface Entry {
   id: string
@@ -32,6 +33,31 @@ async function load() {
 }
 onMounted(load)
 watch([ids, hours], load)
+
+// Who made each change, from the activity log (nothing for tokens without history:read, such
+// as share links).
+const activity = ref<ActivityEntry[]>([])
+let fetching: ReturnType<typeof setTimeout> | undefined
+function loadActivity() {
+  clearTimeout(fetching)
+  fetching = setTimeout(async () => {
+    const c = hass.conn
+    if (!c || !ids.value.length) return
+    const since = new Date(Date.now() - hours.value * 3600_000).toISOString()
+    try {
+      const all = await c.sendMessagePromise<ActivityEntry[]>({ type: 'runewatt/activity/list', since, limit: 500 })
+      const want = new Set(ids.value)
+      activity.value = all.filter((e) => e.kind === 'state_changed' && want.has(e.entity_id ?? ''))
+    } catch {
+      activity.value = []
+    }
+  }, 400)
+}
+watch(loaded, loadActivity)
+function byWhom(id: string, t: number, s: string): string {
+  const e = activity.value.find((a) => a.entity_id === id && a.to === s && Math.abs(Date.parse(a.time) - t) < 2000)
+  return e ? changedBy(e) : ''
+}
 
 // Live changes are added as they happen.
 watch(
@@ -65,7 +91,7 @@ const rows = computed(() =>
   [...loaded.value]
     .sort((a, b) => b.t - a.t)
     .slice(0, limit.value)
-    .map((r) => ({ ...r, e: hass.entities[r.id] })),
+    .map((r) => ({ ...r, e: hass.entities[r.id], by: byWhom(r.id, r.t, r.s) })),
 )
 </script>
 
@@ -77,7 +103,7 @@ const rows = computed(() =>
         <span class="ic"><Icon :name="r.e ? iconFor(r.e) : 'dot'" :size="16" /></span>
         <span class="what">
           <button type="button" class="who" @click="ui.openEntity(r.id)">{{ r.e ? entityName(r.e) : r.id }}</button>
-          {{ say(r.id, r.s) }}
+          {{ say(r.id, r.s) }}<template v-if="r.by"> {{ r.by }}</template>
         </span>
         <time class="when" :datetime="new Date(r.t).toISOString()">{{ relativeTime(new Date(r.t).toISOString(), tick) }}</time>
       </li>

@@ -157,7 +157,7 @@ not one process per plugin.
 5. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on PASS.
 6. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card` tokens), only after the gate.
 7. **v0.5 "daily driver":** automations with traces, save-time checks and dry runs;
-   `automations:propose`, a durable logbook; OAuth + `mobile_app` (phone apps), history on disk, backups,
+   `automations:propose`; OAuth + `mobile_app` (phone apps), history on disk, backups,
    HA migration import, mDNS/UDP/serial capabilities. Design: SPEC.md "Automations",
    "AI agents", "Migrating from Home Assistant". (Done: HA bridge mode (docs/ha-bridge.md); MCP `read_api`/`run_api` split; in-memory activity log with
    agent attribution, `GET /api/runewatt/activity`, per-token Activity in Settings; the automation
@@ -171,7 +171,8 @@ not one process per plugin.
    (v0.3.17); calendar triggers that see every event the calendar lists (`calendar.get_events`,
    v0.3.18); encrypted backups and restore from the command line (docs/backups.md, v0.3.19);
    daily backups and a Backups page in Settings (v0.3.20). Not yet: restoring from the web
-   app, and backup destinations from plugins.)
+   app, and backup destinations from plugins. The durable logbook: the activity log kept in
+   `history.db`, and "changed by" in the entity view and the logbook card (v0.3.21).)
 
 ## Resuming on a local machine
 

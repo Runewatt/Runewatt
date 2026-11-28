@@ -433,7 +433,7 @@ The goal: hold a scoped token, connect Claude (or any MCP client) and say "when 
 
 **Already in place.** `/api/mcp` exposes `list_api_areas`, `describe_api`, `read_api`, `run_api` and `find_entities`. `read_api` runs only `GET` operations and is marked read-only, so a client can allow it without asking; `run_api` runs everything that changes something, so a client can confirm each change. Both dispatch through the REST router as the token. Every new REST route is available to agents with no MCP changes.
 
-Changes are attributed: every change made through the API is recorded in the activity log (`GET /api/runewatt/activity`, docs/api.md) with the person, token and transport (REST, WebSocket or MCP) behind it, and the state changes that follow from a call (a plugin handling it, a service it calls in turn) inherit its actor. Settings → Access tokens shows each token's recent activity, so an owner can see exactly what an agent did. The log is in memory for now; it becomes the durable logbook with history on disk.
+Changes are attributed: every change made through the API is recorded in the activity log (`GET /api/runewatt/activity`, docs/api.md) with the person, token and transport (REST, WebSocket or MCP) behind it, and the state changes that follow from a call (a plugin handling it, a service it calls in turn) inherit its actor. Settings → Access tokens shows each token's recent activity, so an owner can see exactly what an agent did. The log is kept in `history.db` with state history, so it survives restarts, and the entity view and the logbook card say who made each change.
 
 Agents can write automations. With `automations:propose`, an agent validates a draft, dry-runs it and saves it. The draft stays off, and it can only use devices and actions the agent's own token has. Turning it on needs `automations:write` and the draft's scopes. Traces (`search_automation_runs`, `list_automation_traces`, `get_automation_trace`) and the activity log (`via=automation`) let an agent answer "why did (or didn't) it run?". The MCP `instructions` string teaches this workflow.
 
@@ -441,7 +441,6 @@ Agents can write automations. With `automations:propose`, an agent validates a d
 
 | Piece | What it gives |
 | --- | --- |
-| Durable logbook | The activity log on disk with history, and "changed by" shown in the entity view and the logbook card |
 | Review sheet | The owner reviews a proposed draft, its dry-run results and its scopes in the web UI and turns it on (the API side is built) |
 | Replay | Dry runs against recorded history ("what would this have done last week?"), so an agent can test against real days, not only the current state |
 | Bulk-change guard | `run_api` calls that would touch more than a few entities, or any lock, alarm, cover or token, return a preview and need a confirmation step, unless the token has the matching `confirm-free` grant |

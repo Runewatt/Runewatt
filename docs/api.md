@@ -101,6 +101,7 @@ agent's call, or a service the plugin calls in turn, is listed under the agent w
 | `token_id` | changes made with this token (Settings → Access tokens → Activity uses it) |
 | `via` | `rest`, `websocket`, `mcp` or `automation` |
 | `since` | RFC 3339 time |
+| `before` | RFC 3339 time: entries before it, to page back |
 | `limit` | 1–500, default 100 |
 
 Visibility: admins see everything. Other tokens see entries about entities they can read (every
@@ -108,10 +109,14 @@ target, for a service call; a call with no entity targets if they may make that 
 they may subscribe to, and everything their own token did. Other tokens' ids and names are shown
 only to admins (an automation's id and alias are always shown).
 
-The log is in memory (latest 4,000 entries, 16,384 known contexts, strings clipped to 128 bytes)
-and starts empty when the server starts. A plugin that writes very often inside one caller's
-context can push older entries out; it can't make the log grow. The activity log isn't on disk
-yet; state history is (below).
+The log is kept in `history.db` with state history, for as long as history is (10 days by
+default; the size limit removes the oldest days of both), so it survives restarts. The latest
+4,000 entries are also in memory, and a listing continues on disk past them. With history kept
+in memory only (`history_days` 0), the log is in memory only too and starts empty when the server
+starts. Strings are clipped to 128 bytes, and 16,384 contexts are remembered for attribution.
+
+The entity view in the web app shows who made the last change ("Changed 2 minutes ago by Sam,
+from the app"), and so does the logbook card, for tokens with `history:read`.
 
 ## History
 

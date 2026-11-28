@@ -19,7 +19,7 @@ plugin harness, not real hardware.
 | Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy or picture-elements. |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
-| History | 🟡 | State history on disk (10 days by default). No long-term statistics, no durable logbook. |
+| History | 🟡 | State history and the activity log on disk (10 days by default). No long-term statistics. |
 | Energy | ❌ | Not built. |
 | Users and login | ❌ | One owner plus scoped tokens. There are no per-person accounts, OAuth login or refresh tokens; you sign in by pasting a token. |
 | Mobile apps, push, location | ❌ | Not built. The web app is responsive. |
@@ -53,7 +53,7 @@ plugin harness, not real hardware.
 | Integration isolation | None (Python in-process) | ➕ Signed wasm plugins. No files, sockets or environment unless granted. Fuel, memory and time limits. LAN rules block SSRF and router pages. |
 | Plugin permissions | None (all or nothing) | ➕ Each capability states a reason and needs the user's consent. Sensitive domains are flagged. Upgrades show a diff of what changed. |
 | Tokens | Long-lived, with all of the user's rights | ➕ Scoped `runewatt_` tokens (per domain or entity, read or write). They can expire, record when they were last used, and revoking one closes its sessions. |
-| Activity log (who changed what, including agents and automations) | Logbook "changed by" | 🟡 Exists, but in memory only (4,000 entries, cleared on restart). |
+| Activity log (who changed what, including agents and automations) | Logbook "changed by" | ✅ Kept with history; shown in the entity view and the logbook card. |
 | OpenAPI document | ❌ | ➕ Generated from the route declarations. |
 | MCP for AI agents | Assist API (LLM integrations) | ➕ Five tools, limited by the token's scopes. Reads and changes are separate tools. |
 | Independent security reviews | Community and bug bounty | ➕ v0.1, v0.2 and v0.3 reviewed, with regression tests. v0.4 is not yet reviewed. |
@@ -133,7 +133,7 @@ What was built: see docs/cameras.md.
 |---|---|---|
 | State history | ✅ SQLite/MariaDB/PostgreSQL, 10 days by default | ✅ SQLite on disk, purged by age and size (10 days and 1 GiB by default). |
 | Long-term statistics | ✅ | ❌ The statistic card computes from state history. |
-| Logbook | ✅ | 🟡 A card derived from history, without "changed by". The activity log is in memory only. |
+| Logbook | ✅ | 🟡 A card derived from history, with "changed by" from the activity log. No logbook page of its own. |
 | Energy dashboard | ✅ | ❌ |
 
 ### Users, apps, voice and notifications

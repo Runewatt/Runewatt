@@ -175,6 +175,8 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
 
     let mut state =
         AppState::new(runewatt.clone(), auth.clone()).with_extension(Arc::new(HistoryExt(recorder.clone())));
+    // Who changed what, kept with history (the durable logbook).
+    state.activity.set_store(recorder.clone());
     let mut extra_routes = recorder::history_routes(recorder.clone());
     // Automations run as the actor the activity log knows them by, so they start after it.
     let automations = automations::AutomationSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));

@@ -11,6 +11,7 @@ import { useToasts } from '@/stores/toasts'
 import { useNumericHistory } from '@/composables/useHistory'
 import { useNow } from '@/composables/useNow'
 import { domainOf, entityName, iconFor, relativeTime, stateLabel } from '@/utils/entity'
+import { changedBy, type ActivityEntry } from '@/tokens/activity'
 
 const hass = useHass()
 const ui = useUi()
@@ -45,6 +46,28 @@ const segments = computed(() => {
     return { v: p.v, left: ((s - start) / (end - start)) * 100, width: Math.max(0.4, ((e - s) / (end - start)) * 100) }
   })
 })
+// Who made the last change, from the activity log (kept with history, so it survives restarts).
+const lastChange = ref<ActivityEntry | null>(null)
+watch(
+  () => [entity.value?.entity_id, entity.value?.last_changed] as const,
+  async ([id, changed]) => {
+    lastChange.value = null
+    const c = hass.conn
+    if (!id || !changed || !c) return
+    try {
+      const entries = await c.sendMessagePromise<ActivityEntry[]>({ type: 'runewatt/activity/list', entity_id: id, limit: 5 })
+      const at = Date.parse(changed)
+      // The entry for this change: the newest state change, within a moment of last_changed.
+      const e = entries.find((x) => x.kind === 'state_changed')
+      if (e && Math.abs(Date.parse(e.time) - at) < 2000 && ui.drawerEntity === id) lastChange.value = e
+    } catch {
+      // No history:read, or an older server: say nothing.
+    }
+  },
+  { immediate: true },
+)
+const changedByText = computed(() => (lastChange.value ? changedBy(lastChange.value) : ''))
+
 const activeStates = new Set(['on', 'open', 'playing', 'unlocked', 'heat', 'cool', 'auto', 'opening', 'closing'])
 
 const attrs = computed(() =>
@@ -81,7 +104,7 @@ async function copyId() {
 
       <div class="state">
         <span class="big">{{ stateLabel(entity) }}</span>
-        <span class="since">Changed {{ relativeTime(entity.last_changed, now) }}</span>
+        <span class="since">Changed {{ relativeTime(entity.last_changed, now) }}<template v-if="changedByText"> {{ changedByText }}</template></span>
       </div>
 
       <div v-if="isCamera" class="live">

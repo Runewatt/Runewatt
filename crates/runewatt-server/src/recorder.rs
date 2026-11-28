@@ -32,6 +32,7 @@
 use chrono::{DateTime, Utc};
 use futures::FutureExt;
 use parking_lot::Mutex;
+use runewatt_api::activity::{ActivityStore, Actor, Filter as ActivityFilter, Record, Via};
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
 use runewatt_api::routes::RouteSpec;
 use runewatt_api::scope::Need;
@@ -138,6 +139,8 @@ pub struct DiskOptions {
 
 enum Msg {
     Point(String, Point),
+    /// An activity log entry (who changed what), kept with history.
+    Activity(Box<Record>),
     Flush(std::sync::mpsc::Sender<()>),
     /// Flush, then close the database (shutdown).
     Close(std::sync::mpsc::Sender<()>),
@@ -473,6 +476,8 @@ CREATE INDEX IF NOT EXISTS attrs_hash ON attrs(hash);
 CREATE TABLE IF NOT EXISTS states (id INTEGER PRIMARY KEY, entity INTEGER NOT NULL, state TEXT NOT NULL, attrs INTEGER NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS states_entity_ts ON states(entity, ts);
 CREATE INDEX IF NOT EXISTS states_ts ON states(ts);
+CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, context_id TEXT NOT NULL, direct INTEGER NOT NULL, actor TEXT NOT NULL, token_id TEXT NOT NULL, via TEXT NOT NULL, kind TEXT NOT NULL, entity_ids TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
 ";
 
 fn attrs_hash(json: &str) -> i64 {
@@ -560,6 +565,7 @@ impl Writer {
 
     fn run(mut self, rx: Receiver<Msg>) {
         let mut batch: Vec<(String, Point)> = Vec::with_capacity(BATCH);
+        let mut acts: Vec<Record> = Vec::new();
         let mut waiting: Vec<std::sync::mpsc::Sender<()>> = Vec::new();
         loop {
             if self.last_purge.is_none_or(|t| t.elapsed() >= PURGE_EVERY) {
@@ -579,9 +585,10 @@ impl Writer {
             let mut closed = false;
             let mut closing = false;
             let mut damaged = false;
-            while batch.len() < BATCH {
+            while batch.len() + acts.len() < BATCH {
                 match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                     Ok(Msg::Point(id, p)) => batch.push((id, p)),
+                    Ok(Msg::Activity(r)) => acts.push(*r),
                     Ok(Msg::Flush(tx)) => {
                         waiting.push(tx);
                         break;
@@ -625,6 +632,19 @@ impl Writer {
                 }
             }
             batch.clear();
+            if !acts.is_empty() {
+                match runewatt_core::guard::guard("the history writer", || self.write_activity(&acts)) {
+                    Some(Ok(())) => {}
+                    Some(Err(e)) => {
+                        tracing::warn!(entries = acts.len(), "writing the activity log failed: {e}");
+                        if self.replacer.after_error(&e, &mut self.conn) {
+                            self.reset();
+                        }
+                    }
+                    None => self.reset(),
+                }
+                acts.clear();
+            }
             // A flush (shutdown) moves everything into the database file itself, so the file
             // is complete on its own: for backups, and so damage to it is seen on the next start.
             if !waiting.is_empty() {
@@ -695,6 +715,37 @@ impl Writer {
         }
         self.conn.prepare_cached("INSERT INTO attrs (hash, json) VALUES (?1, ?2)")?.execute(params![h, json])?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    fn write_activity(&mut self, acts: &[Record]) -> rusqlite::Result<()> {
+        self.conn.execute_batch("BEGIN")?;
+        let r = (|| {
+            let mut st = self.conn.prepare_cached(
+                "INSERT INTO activity (ts, context_id, direct, actor, token_id, via, kind, entity_ids, detail) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            )?;
+            for a in acts {
+                st.execute(params![
+                    a.time.timestamp_micros(),
+                    a.context_id,
+                    a.direct,
+                    a.actor.to_json().to_string(),
+                    a.actor.token_id,
+                    a.actor.via.as_str(),
+                    a.kind,
+                    serde_json::to_string(&a.entity_ids).unwrap_or_else(|_| "[]".into()),
+                    a.detail.to_string(),
+                ])?;
+            }
+            Ok(())
+        })();
+        match r {
+            Ok(()) => self.conn.execute_batch("COMMIT"),
+            Err(e) => {
+                let _ = self.conn.execute_batch("ROLLBACK");
+                Err(e)
+            }
+        }
     }
 
     fn write(&mut self, batch: &[(String, Point)]) -> rusqlite::Result<()> {
@@ -804,6 +855,7 @@ impl Writer {
     fn purge(&mut self, now: DateTime<Utc>) -> rusqlite::Result<()> {
         let cutoff = (now - chrono::Duration::days(self.opts.keep_days.max(1) as i64)).timestamp_micros();
         let mut removed = self.conn.execute("DELETE FROM states WHERE ts < ?1", [cutoff])?;
+        removed += self.conn.execute("DELETE FROM activity WHERE ts < ?1", [cutoff])?;
         for _ in 0..3650 {
             if self.size()? <= self.opts.max_bytes {
                 break;
@@ -813,6 +865,7 @@ impl Writer {
                 break;
             };
             let n = self.conn.execute("DELETE FROM states WHERE ts < ?1", [oldest + 86_400_000_000])?;
+            self.conn.execute("DELETE FROM activity WHERE ts < ?1", [oldest + 86_400_000_000])?;
             removed += n;
             self.conn.execute("DELETE FROM attrs WHERE id NOT IN (SELECT DISTINCT attrs FROM states)", [])?;
             if n == 0 {
@@ -827,6 +880,102 @@ impl Writer {
         }
         Ok(())
     }
+}
+
+// ----------------------------------------------------------------------------- activity log
+
+/// The activity log kept in `history.db`, for as long as history is (`activity.rs` in
+/// runewatt-api). Without a database the log stays in memory only.
+impl ActivityStore for Recorder {
+    fn append(&self, r: Record) {
+        let Some(d) = &self.disk else { return };
+        match d.tx.try_send(Msg::Activity(Box::new(r))) {
+            Ok(()) | Err(TrySendError::Disconnected(_)) => {}
+            Err(TrySendError::Full(_)) => {
+                if d.dropped.fetch_add(1, Ordering::Relaxed) % 10_000 == 0 {
+                    tracing::warn!("the history database can't keep up; dropping activity log entries");
+                }
+            }
+        }
+    }
+
+    fn older(
+        &self,
+        before_time: Option<DateTime<Utc>>,
+        before_seq: Option<i64>,
+        filter: &ActivityFilter,
+        limit: usize,
+    ) -> Vec<Record> {
+        let Some(d) = &self.disk else { return Vec::new() };
+        match read_activity(&d.read.lock(), before_time, before_seq, filter, limit) {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!("reading the activity log from disk failed: {e}");
+                if crate::sqlite_db::is_damaged(&e) {
+                    let _ = d.tx.try_send(Msg::Damaged);
+                }
+                Vec::new()
+            }
+        }
+    }
+}
+
+fn read_activity(
+    conn: &Connection,
+    before_time: Option<DateTime<Utc>>,
+    before_seq: Option<i64>,
+    f: &ActivityFilter,
+    limit: usize,
+) -> rusqlite::Result<Vec<Record>> {
+    let mut st = conn.prepare_cached(
+        "SELECT id, ts, context_id, direct, actor, kind, entity_ids, detail FROM activity \
+         WHERE (?1 IS NULL OR ts < ?1) AND (?2 IS NULL OR id < ?2) AND (?3 IS NULL OR ts >= ?3) \
+           AND (?4 IS NULL OR ts < ?4) AND (?5 IS NULL OR token_id = ?5) AND (?6 IS NULL OR via = ?6) \
+           AND (?7 IS NULL OR instr(entity_ids, ?7) > 0) \
+         ORDER BY id DESC LIMIT ?8",
+    )?;
+    let quoted = f.entity_id.as_ref().map(|e| serde_json::to_string(e).unwrap_or_default());
+    let rows = st.query_map(
+        params![
+            before_time.map(|t| t.timestamp_micros()),
+            before_seq,
+            f.since.map(|t| t.timestamp_micros()),
+            f.before.map(|t| t.timestamp_micros()),
+            f.token_id,
+            f.via.map(Via::as_str),
+            quoted,
+            limit as i64,
+        ],
+        |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, bool>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+            ))
+        },
+    )?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (seq, ts, context_id, direct, actor, kind, entity_ids, detail) = row?;
+        // A row this version can't read is skipped, not an error.
+        let Some(actor) = serde_json::from_str(&actor).ok().and_then(|v| Actor::from_json(&v)) else { continue };
+        out.push(Record {
+            seq,
+            time: from_us(ts),
+            context_id,
+            direct,
+            actor,
+            kind,
+            entity_ids: serde_json::from_str(&entity_ids).unwrap_or_default(),
+            detail: serde_json::from_str(&detail).unwrap_or(Value::Null),
+        });
+    }
+    Ok(out)
 }
 
 // ------------------------------------------------------------------------------------- API

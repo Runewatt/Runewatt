@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.21 (2026-11-28)
+
+**The activity log survives restarts** ([docs/api.md](docs/api.md#activity-log))
+
+- Who changed what (a person in the app, a script, an agent over MCP, an automation) is kept in
+  `history.db` with state history, for as long as history is. It used to be in memory and
+  started empty at every restart.
+- The entity view says who made the last change: "Changed 2 minutes ago by the Porch at sunset
+  automation". The logbook card says who made each change.
+- `GET /api/runewatt/activity` and `runewatt/activity/list` take `before`, to page back.
+
 ## v0.3.20 (2026-11-28)
 
 **Backups on a schedule, and in the web app** ([docs/backups.md](docs/backups.md))
