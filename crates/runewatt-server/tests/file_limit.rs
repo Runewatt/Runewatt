@@ -58,6 +58,7 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
     let addr = rx
         .recv_timeout(Duration::from_secs(90))
         .unwrap_or_else(|_| panic!("the server didn't start\n{}", std::fs::read_to_string(&log).unwrap_or_default()));
+    phase("server listening", began);
     let token = std::fs::read_to_string(dir.path().join("config/initial_token")).unwrap().trim().to_owned();
 
     // A client that's already in.
@@ -81,7 +82,7 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
         flood.push(tokio::net::TcpStream::connect(&addr).await.unwrap());
     }
     tokio::time::sleep(Duration::from_millis(500)).await;
-    eprintln!("flood connected after {:?}", began.elapsed());
+    phase("flood connected", began);
 
     // Saves still work: each writes and syncs a new settings file.
     for i in 0..10 {
@@ -100,7 +101,7 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
     let saved = std::fs::read_to_string(dir.path().join("config/.storage/core.config")).unwrap();
     assert!(saved.contains("Flooded home 9"), "{saved}");
 
-    eprintln!("saves done after {:?}", began.elapsed());
+    phase("saves done", began);
 
     // Once the flood goes away, anyone can connect again.
     drop(flood);
@@ -115,7 +116,14 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
         .unwrap()
         .status();
     assert_eq!(status, 200);
+    phase("reconnected", began);
     let text = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(!text.contains("Too many open files"), "{text}");
     drop(server);
+}
+
+/// Straight to stderr, past the test harness's capture, so CI logs show where the time goes.
+fn phase(what: &str, began: std::time::Instant) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "file_limit: {what} after {:?}", began.elapsed());
 }
