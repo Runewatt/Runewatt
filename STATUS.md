@@ -123,6 +123,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | Background loops (automations, recorder, zone, save thread) survive a panic in one event | Implemented (`runewatt_core::guard`); unit tests |
 | Writer threads survive a panic in a batch; HTTP handlers answer 500 on a panic | Implemented (v0.3.7); unit tests |
 | Soak runs and fault injection under load, on cloud runners | Implemented (v0.3.9): `tests/soak.rs`, weekly `soak.yml` |
+| Racing changes to tokens, home settings and automations: both land, or the engine runs what's stored | Implemented (v0.3.11, v0.3.12): two lost updates fixed, each with a test that failed before the fix |
 | Killing the process under load: nothing damaged, nothing confirmed lost | Implemented (v0.3.11): `tests/crash.rs`, 5 kills in CI, 200 weekly in `soak.yml`. Found and fixed an auth store race that could lose a just-created token |
 
 **Not started:** out-of-process plugins, OS confinement, code cards (see below).
@@ -147,7 +148,7 @@ not one process per plugin.
    - ~~Take UI screenshots.~~ Done in v0.3.10.
 2. ~~**Run the fuzzers.**~~ Done in v0.3.7 on cloud runners (`fuzz.yml`). Next: longer `ws_frames` runs.
 3. ~~**Measure module caps and Pulley.**~~ Done in v0.3.7 (`measure.yml`, `docs/security.md`).
-4. **Process isolation**, once you decide (above). Then OS confinement and a hardened systemd unit.
+4. **Process isolation**, once you decide (above). Then OS confinement. (~~A hardened systemd unit~~: done in v0.3.13, `packaging/runewatt.service`, docs/systemd.md, tested on amd64 and arm64 by `systemd.yml`.)
 5. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on PASS.
 6. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card` tokens), only after the gate.
 7. **v0.5 "daily driver":** automations with traces, save-time checks and dry runs;

@@ -81,7 +81,8 @@ which needs memory that becomes executable. With `--plugin-engine pulley` (an in
 generates no native code; docs/security.md) you can add `MemoryDenyWriteExecute=yes` in a
 drop-in.
 
-`sudo systemd-analyze security runewatt` lists every setting and scores the result.
+`sudo systemd-analyze security runewatt` lists every setting and scores the result: 1.1 on a
+scale where 0 is the most locked down and 10 the least ("OK").
 
 This guards the machine against the server process. Plugins also run inside their own
 WebAssembly sandbox, which allows only what you approved at install (docs/security.md).

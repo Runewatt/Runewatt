@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.13 (2026-11-28)
+
+**Run it without Docker, locked down** ([docs/systemd.md](docs/systemd.md))
+
+- The release tarballs now include `runewatt.service`, a systemd unit that runs Runewatt as its
+  own user. It can write only to its config folder, and has no capabilities, no device nodes,
+  no view of other processes, and only the system calls an ordinary service needs. A new
+  workflow installs it on amd64 and arm64 machines, loads a plugin under it, uses the API and
+  checks that the server stops cleanly. `systemd-analyze security` scores it 1.1 (0 is the most
+  locked down, 10 the least).
+
 ## v0.3.12 (2026-11-28)
 
 **Changes that race each other** ([docs/resilience.md](docs/resilience.md#changes-that-race-each-other))
