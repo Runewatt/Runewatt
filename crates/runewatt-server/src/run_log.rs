@@ -222,6 +222,11 @@ impl Writer {
             {
                 tracing::warn!(runs = batch.len(), "saving automation runs failed: {e}");
             }
+            // A flush (shutdown) moves everything into the database file itself, so the file
+            // is complete on its own: for backups, and so damage to it is seen on the next start.
+            if !waiting.is_empty() {
+                crate::recorder::checkpoint(&self.conn);
+            }
             for w in waiting {
                 let _ = w.send(());
             }

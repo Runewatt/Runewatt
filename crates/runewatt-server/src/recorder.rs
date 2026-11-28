@@ -491,6 +491,13 @@ fn is_damaged(e: &anyhow::Error) -> bool {
     })
 }
 
+/// Copy the write-ahead log into the database file and empty it.
+pub(crate) fn checkpoint(conn: &Connection) {
+    if let Err(e) = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())) {
+        tracing::debug!("checkpointing the write-ahead log: {e}");
+    }
+}
+
 pub(crate) fn connect(path: &Path) -> rusqlite::Result<Connection> {
     let c = Connection::open(path)?;
     c.busy_timeout(Duration::from_secs(5))?;
@@ -628,6 +635,11 @@ impl Writer {
                 }
             }
             batch.clear();
+            // A flush (shutdown) moves everything into the database file itself, so the file
+            // is complete on its own: for backups, and so damage to it is seen on the next start.
+            if !waiting.is_empty() {
+                checkpoint(&self.conn);
+            }
             for w in waiting.drain(..) {
                 let _ = w.send(());
             }
@@ -1019,6 +1031,32 @@ mod tests {
     fn disk_recorder(dir: &Path, keep_days: u32, max_bytes: u64) -> Recorder {
         let o = DiskOptions { path: dir.join(HISTORY_DB), keep_days, max_bytes };
         Recorder { inner: Mutex::default(), disk: Some(Disk::open(&o).unwrap()) }
+    }
+
+    /// After a flush (as at shutdown) the database file is complete on its own: the
+    /// write-ahead log is empty. Otherwise damage to the file could hide behind the log.
+    #[test]
+    fn a_flush_leaves_everything_in_the_database_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = disk_recorder(dir.path(), 10, 1 << 30);
+        let t0 = Utc::now() - chrono::Duration::minutes(5);
+        for i in 0..50 {
+            r.record(&state_at(
+                "light.lamp",
+                if i % 2 == 0 { "on" } else { "off" },
+                1,
+                i,
+                t0 + chrono::Duration::seconds(i as i64),
+            ));
+        }
+        assert!(r.flush(Duration::from_secs(5)));
+        let wal = dir.path().join(format!("{HISTORY_DB}-wal"));
+        assert_eq!(std::fs::metadata(&wal).map_or(0, |m| m.len()), 0, "the WAL was checkpointed and truncated");
+        let copy = dir.path().join("copy.db");
+        std::fs::copy(dir.path().join(HISTORY_DB), &copy).unwrap();
+        let n: i64 =
+            Connection::open(&copy).unwrap().query_row("SELECT count(*) FROM states", [], |x| x.get(0)).unwrap();
+        assert_eq!(n, 50, "a copy of the file alone has every row");
     }
 
     /// A panic in the writer (mid-transaction) loses that batch, never the thread: later
