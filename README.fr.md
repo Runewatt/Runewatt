@@ -185,9 +185,11 @@ Le modèle complet est dans [docs/security.md](docs/security.md) (en anglais).
 
 ## Où en est-on
 
-Runewatt est jeune et avance vite. La **v0.3** est sortie, et la v0.4 est une passe de sécurité
-dédiée avant l’arrivée de nouvelles fonctionnalités. Ensuite : les applis mobiles (OAuth et
-`mobile_app`), les sauvegardes et un import depuis Home Assistant. Voir [STATUS.md](STATUS.md)
+Runewatt est jeune et avance vite. La **v0.3** est sortie, avec une version corrective pour
+chaque nouveauté : dernièrement les comptes avec passkeys, une application installable avec
+notifications, des sauvegardes à restaurer depuis l’application web et un import depuis Home
+Assistant. Ensuite : les applis mobiles (`mobile_app`) et la v0.4, une passe de sécurité
+dédiée. Voir [STATUS.md](STATUS.md)
 pour ce qui est fait et ce qui vient, et [SPEC.md](SPEC.md) pour la conception complète (en
 anglais).
 

@@ -5,6 +5,8 @@ import CopyButton from '@/components/settings/CopyButton.vue'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
+import { sentence } from '@/stores/accounts'
+import NewPip from '@/components/NewPip.vue'
 
 /** One backup in `runewatt/backups/list`. */
 interface Backup {
@@ -115,6 +117,96 @@ async function download(b: Backup) {
   }
 }
 
+// ---- restoring (docs/backups.md#from-the-web-app) ----
+/** The backup being restored: asks for its key first. */
+const restoring = ref<Backup | null>(null)
+const restoreKey = ref('')
+const restoreError = ref('')
+const restoreBusy = ref(false)
+/** Restored: Runewatt is restarting. 'late' once it's taking longer than it should. */
+const restarting = ref<null | 'waiting' | 'late'>(null)
+
+function askRestore(b: Backup) {
+  restoring.value = b
+  restoreKey.value = ''
+  restoreError.value = ''
+}
+
+async function restoreNow() {
+  const c = hass.conn
+  const b = restoring.value
+  if (!c || !b) return
+  if (!restoreKey.value.trim()) {
+    restoreError.value = 'Enter the backup key that opens this backup.'
+    return
+  }
+  restoreBusy.value = true
+  restoreError.value = ''
+  try {
+    const base = (await hass.freshHttpSession())?.baseUrl ?? location.origin
+    await c.sendMessagePromise({ type: 'runewatt/backups/restore', name: b.name, key: restoreKey.value.trim() })
+    restoring.value = null
+    restarting.value = 'waiting'
+    void waitForRestart(base)
+  } catch (e) {
+    restoreError.value = sentence(e)
+  } finally {
+    restoreBusy.value = false
+  }
+}
+
+/** Wait for Runewatt to stop and answer again, then load the restored house. */
+async function waitForRestart(base: string, pollMs = 1000, lateAfterMs = 90_000) {
+  const began = Date.now()
+  const answers = async () => {
+    try {
+      await fetch(`${base}/api/`, { cache: 'no-store' })
+      return true
+    } catch {
+      return false
+    }
+  }
+  // First it goes away (the restart), then it comes back.
+  let wentAway = false
+  for (;;) {
+    await new Promise((r) => setTimeout(r, pollMs))
+    const up = await answers()
+    if (!up) wentAway = true
+    else if (wentAway || Date.now() - began > 15_000) break
+    if (Date.now() - began > lateAfterMs) restarting.value = 'late'
+  }
+  location.reload()
+}
+
+const uploading = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
+async function upload(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const s = await hass.freshHttpSession()
+  if (!s) return
+  uploading.value = true
+  try {
+    const res = await fetch(`${s.baseUrl}/api/runewatt/backups`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${s.token}`, 'Content-Type': 'application/octet-stream' },
+      body: file,
+    })
+    const r = (await res.json().catch(() => ({}))) as { name?: string; message?: string }
+    if (!res.ok || !r.name) throw new Error(r.message ?? `${res.status}`)
+    await load()
+    const b = view.value?.backups.find((x) => x.name === r.name)
+    toasts.push('Backup uploaded', 'success')
+    if (b) askRestore(b)
+  } catch (err) {
+    toasts.push(`The upload failed: ${why(err)}`, 'error')
+  } finally {
+    uploading.value = false
+  }
+}
+
 const dateTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const when = (b: Backup) => (b.created ? dateTime(b.created) : b.name)
 function size(n: number) {
@@ -144,6 +236,14 @@ const status = computed(() => {
 
 <template>
   <p v-if="unsupported" class="note">This server doesn't make backups from the web app. Use <code>runewatt backup create</code> on the server.</p>
+  <section v-else-if="restarting" class="card key" aria-label="Restoring" data-testid="restarting" role="status">
+    <h2>Restoring…</h2>
+    <p class="hint">Runewatt is restarting with the backup. This page reloads when it's back.</p>
+    <p v-if="restarting === 'late'" class="hint" data-testid="restart-late">
+      It's taking a while. If Runewatt runs without Docker or a service manager and doesn't come back, start it again: the backup goes in as it
+      starts.
+    </p>
+  </section>
   <template v-else-if="view">
     <section v-if="shownKey" class="card key" aria-label="Your backup key">
       <h2>Your backup key</h2>
@@ -168,7 +268,7 @@ const status = computed(() => {
     </section>
 
     <section class="card" aria-label="Backups">
-      <h2>Backups</h2>
+      <h2>Backups<NewPip id="restore" /></h2>
       <p v-if="status" class="status" :class="{ bad: status.bad }" role="status">
         <Icon :name="status.bad ? 'alert' : 'check'" :size="18" />
         <span>{{ status.text }}</span>
@@ -192,16 +292,61 @@ const status = computed(() => {
           <button type="button" class="btn btn-small" :disabled="downloading === b.name" @click="download(b)">
             <Icon name="download" :size="16" />Download
           </button>
+          <button v-if="!b.error" type="button" class="btn btn-small" :data-testid="`restore-${b.name}`" @click="askRestore(b)">
+            <Icon name="undo" :size="16" />Restore
+          </button>
           <button type="button" class="icon-btn" :aria-label="`Delete the backup from ${when(b)}`" @click="remove(b)">
             <Icon name="trash" :size="18" />
           </button>
         </li>
       </ul>
+      <div class="make">
+        <button type="button" class="btn btn-small" :disabled="uploading" data-testid="upload-backup" @click="fileInput?.click()">
+          <Icon name="upload" :size="16" />{{ uploading ? 'Uploading…' : 'Upload a backup' }}
+        </button>
+        <input ref="fileInput" type="file" accept=".rwbackup" hidden data-testid="upload-file" @change="upload" />
+        <span class="hint">From another Runewatt, or a copy you downloaded.</span>
+      </div>
       <p class="hint folder">
         In <code>{{ view.folder }}</code
-        >. To restore one, stop Runewatt and run <code>runewatt backup restore &lt;file&gt;</code> on the server.
-        <template v-if="view.key.id"> Backups here open with key {{ view.key.id }}.</template>
+        >.<template v-if="view.key.id"> Backups here open with key {{ view.key.id }}.</template>
       </p>
+    </section>
+
+    <section v-if="restoring" class="card danger-card" aria-label="Restore a backup" data-testid="restore-confirm">
+      <h2>Restore the backup from {{ when(restoring) }}?</h2>
+      <p class="hint">
+        Everything goes back to how it was then: accounts and passkeys, devices, automations, dashboards, plugins and settings<template
+          v-if="!restoring.history"
+          >. This house's history and automation runs stay, since the backup doesn't have them</template
+        >. What's here now is kept on the server, in a <code>.before-restore-</code> folder in the config directory. Runewatt restarts to
+        finish, and you may need to sign in again.
+      </p>
+      <label class="field">
+        <span>Backup key<template v-if="restoring.key_id"> ({{ restoring.key_id }})</template></span>
+        <input
+          v-model="restoreKey"
+          class="input"
+          type="text"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          placeholder="ABCD-EFGH-…"
+          data-testid="restore-key"
+          @keydown.enter.prevent="restoreNow"
+        />
+      </label>
+      <p class="hint">
+        Asked for even for this server's own backups, so that an access token alone can't put an older house back. On the server,
+        <code>runewatt backup key</code> shows it.
+      </p>
+      <p v-if="restoreError" class="error" role="alert">{{ restoreError }}</p>
+      <div class="make">
+        <button type="button" class="btn btn-danger" :disabled="restoreBusy" data-testid="restore-now" @click="restoreNow">
+          <Icon name="undo" :size="18" />{{ restoreBusy ? 'Checking the backup…' : 'Restore and restart' }}
+        </button>
+        <button type="button" class="btn" :disabled="restoreBusy" @click="restoring = null">Cancel</button>
+      </div>
     </section>
   </template>
 </template>
@@ -289,5 +434,18 @@ const status = computed(() => {
 }
 .folder code {
   word-break: break-all;
+}
+.danger-card {
+  border-color: var(--danger);
+}
+.field {
+  display: grid;
+  gap: 6px;
+}
+.error {
+  color: var(--danger);
+  font-size: var(--t-s);
+  font-weight: 700;
+  margin: 0;
 }
 </style>

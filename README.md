@@ -182,9 +182,10 @@ Read the full model in [docs/security.md](docs/security.md).
 
 ## Status
 
-Runewatt is young and moving fast. **v0.3** is out, and v0.4 is a dedicated security pass
-before new features land. Next up: the phone apps (OAuth and `mobile_app`), backups and a Home
-Assistant migration importer. See [STATUS.md](STATUS.md) for what's done and what's next, and
+Runewatt is young and moving fast. **v0.3** is out, with a patch release for each new thing:
+lately accounts with passkeys, an installable app with notifications, backups you can restore
+from the web app, and a Home Assistant importer. Next up: the phone apps (`mobile_app`) and
+v0.4, a dedicated security pass. See [STATUS.md](STATUS.md) for what's done and what's next, and
 [SPEC.md](SPEC.md) for the full design.
 
 ## Contributing

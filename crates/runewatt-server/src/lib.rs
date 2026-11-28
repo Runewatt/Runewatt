@@ -133,6 +133,16 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     // Settings saved from the web sit on top of the flags.
     let config_dir = flags.config_dir.clone();
     let lock = dir_lock::acquire(&config_dir)?;
+    // A restore from the web app goes in before anything is read (backup::apply_staged).
+    match backup::apply_staged(&config_dir) {
+        Ok(Some(a)) => tracing::warn!(
+            made = %a.header.created.format("%Y-%m-%d %H:%M UTC"),
+            previous = %a.previous.display(),
+            "restored the backup; what was here before is kept in `previous`"
+        ),
+        Ok(None) => {}
+        Err(e) => tracing::error!("{e:#}"),
+    }
     let (settings, opts) = settings::Settings::load(&config_dir, flags);
     if opts.plugins.enabled && opts.plugins.policy.engine == runewatt_plugin_host::EngineKind::Pulley {
         tracing::info!("plugins run on the Pulley interpreter (no native code generated from plugin input)");

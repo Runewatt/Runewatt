@@ -51,6 +51,8 @@ export class BackupsMock {
       case 'runewatt/backups/delete':
         this.backups = this.backups.filter((b) => b.name !== msg.name)
         return {}
+      case 'runewatt/backups/restore':
+        throw Object.assign(new Error('The demo house can’t be restored: it lives in your browser. Your own Runewatt can.'), { code: 'not_allowed' })
       case 'runewatt/backups/key':
         if (this.keyShown) throw Object.assign(new Error('the backup key was already shown'), { code: 'not_allowed' })
         this.keyShown = true

@@ -11,6 +11,13 @@
 //! The backup key is shown once through the web app (to an admin), then only on the server
 //! (`runewatt backup key`): a leaked admin token shouldn't be enough to download a backup and
 //! read the secrets in it.
+//!
+//! Restoring from the web app (`runewatt/backups/restore`) takes the backup key too, typed in,
+//! even for a backup this server made: a leaked admin token alone can't roll the house back to
+//! an older one (with its older accounts and tokens). The backup is unpacked and checked while
+//! the server runs ([`backup::stage`]), then the server restarts and swaps it in before loading
+//! anything ([`backup::apply_staged`]). A backup made elsewhere is uploaded first
+//! (`POST /api/runewatt/backups`).
 
 use crate::backup::{self, BackupKey, Header};
 use crate::settings::Settings;
@@ -98,6 +105,8 @@ pub struct Backups {
     busy: tokio::sync::Mutex<()>,
     /// The server is stopping: no new backups.
     stopping: std::sync::atomic::AtomicBool,
+    /// Notified to restart the server (a restore is waiting).
+    restart: tokio::sync::Notify,
 }
 
 /// How long shutdown waits for a backup being made to finish.
@@ -173,7 +182,68 @@ impl Backups {
             last: Mutex::new(None),
             busy: tokio::sync::Mutex::new(()),
             stopping: std::sync::atomic::AtomicBool::new(false),
+            restart: tokio::sync::Notify::new(),
         })
+    }
+
+    /// Resolves when a restore is waiting and the server should restart to put it in place.
+    pub async fn restart_requested(&self) {
+        self.restart.notified().await;
+    }
+
+    /// Top-level names in the config directory that a restore leaves alone: the backups
+    /// folder, when it's inside the config directory.
+    fn keep(&self) -> Vec<String> {
+        let folder = self.folder();
+        let Ok(rel) = folder.strip_prefix(&self.config_dir) else { return Vec::new() };
+        rel.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned()).into_iter().collect()
+    }
+
+    /// Get the backup `name` ready to replace this house at the next start, opened with `key`
+    /// (typed in: see the module docs), and ask for that restart. Nothing changes if the key
+    /// is wrong or the backup is damaged.
+    pub async fn restore(&self, name: &str, key: &str) -> Result<Header> {
+        let path = self.path_of(name).ok_or_else(|| anyhow!("there's no backup called {name:?}"))?;
+        let key = BackupKey::parse(key)?;
+        let header = backup::read_header(&path)?;
+        if header.key_id != key.id() {
+            bail!("that key doesn't open this backup: it needs the key {}", header.key_id);
+        }
+        let _busy = self.busy.lock().await;
+        if self.stopping.load(std::sync::atomic::Ordering::SeqCst) {
+            bail!("Runewatt is stopping; restore once it's running again");
+        }
+        let (dir, keep) = (self.config_dir.clone(), self.keep());
+        let header = tokio::task::spawn_blocking(move || backup::stage(&path, &dir, &key, keep))
+            .await
+            .map_err(|e| anyhow!("the restore stopped: {e}"))??;
+        tracing::warn!(name, "a backup is ready to restore; restarting to put it in place");
+        Ok(header)
+    }
+
+    /// Restart now (after a restore is staged), once the reply has had a moment to go out.
+    pub fn request_restart(self: &Arc<Self>) {
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            me.restart.notify_one();
+        });
+    }
+
+    /// Keep an uploaded backup (`tmp`, a file in the backups folder) under its own name.
+    /// Answers its name and header; one already there under that name is kept, not replaced.
+    fn adopt_upload(&self, tmp: tempfile::NamedTempFile) -> Result<(String, Header)> {
+        let header = backup::read_header(tmp.path()).context("that isn't a Runewatt backup")?;
+        let name = backup::file_name(header.created);
+        let to = self.folder().join(&name);
+        if to.exists() {
+            if backup::read_header(&to).ok().as_ref() == Some(&header) {
+                return Ok((name, header)); // the same backup, uploaded again
+            }
+            bail!("there's already a different backup called {name}");
+        }
+        tmp.persist_noclobber(&to).map_err(|e| e.error).with_context(|| format!("saving {}", to.display()))?;
+        Ok((name, header))
     }
 
     /// For shutdown: refuse new backups and wait (up to `wait`) for one being made to finish.
@@ -431,6 +501,14 @@ impl WsExtension for BackupsExt {
             .params(json!({"type": "object", "properties": {"history": {"type": "boolean"}}})),
             WsCommandSpec::new("runewatt/backups/delete", Need::Admin, "Delete a backup").params(name),
             WsCommandSpec::new(
+                "runewatt/backups/restore",
+                Need::Admin,
+                "Replace this house with a backup: checked now, put in place as Runewatt restarts. Needs the backup key, typed in",
+            )
+            .params(json!({"type": "object", "required": ["name", "key"], "properties": {
+                "name": {"type": "string"}, "key": {"type": "string", "description": "The backup key that opens it"},
+            }})),
+            WsCommandSpec::new(
                 "runewatt/backups/key",
                 Need::Admin,
                 "Show the backup key, once; afterwards only `runewatt backup key` on the server shows it",
@@ -456,6 +534,15 @@ impl WsExtension for BackupsExt {
                 Ok(json!({}))
             }
             .boxed(),
+            "runewatt/backups/restore" => async move {
+                let name = req.str("name").ok_or_else(|| WsError::invalid("name is required"))?;
+                let key = req.str("key").ok_or_else(|| WsError::invalid("key is required"))?;
+                b.path_of(name).ok_or_else(|| WsError::not_found(format!("there's no backup called {name:?}")))?;
+                let header = b.restore(name, key).await.map_err(|e| WsError::invalid(format!("{e:#}")))?;
+                b.request_restart();
+                Ok(json!({"header": header, "restarting": true}))
+            }
+            .boxed(),
             "runewatt/backups/key" => async move {
                 let key = b.reveal_key().map_err(|e| WsError::new("not_allowed", format!("{e:#}")))?;
                 Ok(json!({"key": key.show(), "id": key.id()}))
@@ -466,13 +553,38 @@ impl WsExtension for BackupsExt {
     }
 }
 
-/// `GET /api/runewatt/backups/{name}`: download a backup.
+/// `GET /api/runewatt/backups/{name}`: download a backup. `POST /api/runewatt/backups`:
+/// upload one (made by another Runewatt, to restore here).
 pub fn routes(b: Arc<Backups>) -> Vec<RouteSpec> {
     use axum::extract::Path as UrlPath;
     use axum::http::{StatusCode, header};
     use axum::response::IntoResponse;
     use runewatt_api::Authed;
+    let up = b.clone();
     vec![
+        RouteSpec::post(
+            "/api/runewatt/backups",
+            "upload_backup",
+            "backups",
+            Need::Admin,
+            "Upload a backup (a .rwbackup file, as the body) into the backup folder, to restore it",
+            move || {
+                let b = up.clone();
+                axum::routing::post(move |Authed(_): Authed, body: axum::body::Body| {
+                    let b = b.clone();
+                    async move {
+                        match upload(&b, body).await {
+                            Ok((name, header)) => axum::Json(json!({"name": name, "header": header})).into_response(),
+                            Err(e) => (StatusCode::BAD_REQUEST, axum::Json(json!({"message": format!("{e:#}")})))
+                                .into_response(),
+                        }
+                    }
+                })
+                // Backups with history can be large; `upload` sets its own limit.
+                .layer(axum::extract::DefaultBodyLimit::disable())
+            },
+        )
+        .not_for_agents(),
         RouteSpec::get(
             "/api/runewatt/backups/{name}",
             "download_backup",
@@ -510,6 +622,34 @@ pub fn routes(b: Arc<Backups>) -> Vec<RouteSpec> {
         .path_param("name", "From runewatt/backups/list")
         .not_for_agents(),
     ]
+}
+
+/// The largest backup that can be uploaded.
+const MAX_UPLOAD: u64 = 16 << 30;
+
+async fn upload(b: &Arc<Backups>, body: axum::body::Body) -> Result<(String, Header)> {
+    use futures::StreamExt;
+    use std::io::Write;
+    let folder = b.folder();
+    std::fs::create_dir_all(&folder).with_context(|| format!("making {}", folder.display()))?;
+    // Starts with .tmp, so `sweep` clears one left by an upload that was cut off.
+    let tmp = tempfile::Builder::new().prefix(".tmp-upload-").tempfile_in(&folder)?;
+    let mut out = std::io::BufWriter::new(tmp.reopen()?);
+    let mut stream = body.into_data_stream();
+    let mut total = 0u64;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| anyhow!("the upload was cut off: {e}"))?;
+        total += chunk.len() as u64;
+        if total > MAX_UPLOAD {
+            bail!("that file is larger than any backup ({} GiB at most)", MAX_UPLOAD >> 30);
+        }
+        out.write_all(&chunk)?;
+    }
+    out.flush()?;
+    out.get_ref().sync_all()?;
+    drop(out);
+    let b = b.clone();
+    tokio::task::spawn_blocking(move || b.adopt_upload(tmp)).await.map_err(|e| anyhow!("the upload stopped: {e}"))?
 }
 
 fn file_stream(file: tokio::fs::File) -> impl futures::Stream<Item = std::io::Result<bytes::Bytes>> {

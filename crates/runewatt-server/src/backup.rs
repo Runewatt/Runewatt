@@ -18,6 +18,12 @@
 //! Restoring decrypts and checks the whole backup first, unpacks it next to the config
 //! directory, and only then swaps it in. The old directory is kept as
 //! `<dir>.before-restore-<time>`. The server must be stopped (the restore takes its lock).
+//!
+//! From the web app, a running server can't swap the directory it's using, and in Docker the
+//! config directory is a mount that can't be moved at all. So [`stage`] unpacks and checks the
+//! backup inside it ([`STAGED_DIR`]), the server restarts, and [`apply_staged`] swaps the
+//! contents at the next start, before anything is loaded: what was there goes to
+//! `.before-restore-<time>` inside the directory.
 
 use crate::dir_lock::{self, LockError};
 use anyhow::{Context, Result, anyhow, bail};
@@ -39,6 +45,10 @@ pub const BACKUP_DIR: &str = "backups";
 pub const EXTENSION: &str = "rwbackup";
 /// Plaintext bytes per encrypted chunk.
 pub const CHUNK: usize = 1 << 20;
+/// A restore waiting for the next start, in the config directory ([`stage`]).
+pub const STAGED_DIR: &str = ".restore-staged";
+/// In [`STAGED_DIR`]: the backup's header, and what stays where it is.
+const STAGED_PLAN: &str = ".restore-plan.json";
 
 const MAGIC: &[u8; 8] = b"RWBACKUP";
 const FORMAT: u32 = 1;
@@ -238,6 +248,8 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
             || name == crate::INITIAL_TOKEN_FILE
             || name == dir_lock::LOCK_FILE
             || name == BACKUP_DIR
+            || name == STAGED_DIR
+            || name.starts_with(".restore-staging-")
             || name.contains(".before-restore-")
             || (!opts.history && HISTORY_FILES.contains(&name.as_str())))
     {
@@ -418,43 +430,9 @@ pub fn restore(archive: &Path, config_dir: &Path, key: &BackupKey) -> Result<Res
     };
 
     // Open and check all of it before anything changes.
-    let mut zip_file = tempfile::tempfile_in(parent)?;
-    let header = {
-        let mut input = BufReader::new(File::open(archive).with_context(|| format!("opening {}", archive.display()))?);
-        let mut w = BufWriter::new(&mut zip_file);
-        let h = decrypt(&mut input, &mut w, key)?;
-        w.flush()?;
-        h
-    };
-    zip_file.rewind()?;
     let stamp = Utc::now().format("%Y%m%d-%H%M%S").to_string();
     let staging = tempfile::Builder::new().prefix(&format!(".{name}.restoring-")).tempdir_in(parent)?;
-    let mut zip = zip::ZipArchive::new(BufReader::new(zip_file)).context("the backup's contents are damaged")?;
-    for i in 0..zip.len() {
-        let mut entry = zip.by_index(i)?;
-        let Some(rel) = entry.enclosed_name() else {
-            bail!(
-                "the backup has a file outside its directory ({}); nothing was restored",
-                entry.name().unwrap_or_default()
-            );
-        };
-        let to = staging.path().join(&rel);
-        if entry.is_dir() {
-            std::fs::create_dir_all(&to)?;
-            continue;
-        }
-        if let Some(p) = to.parent() {
-            std::fs::create_dir_all(p)?;
-        }
-        let mut f = File::create(&to)?;
-        std::io::copy(&mut entry, &mut f)?;
-        f.sync_all()?;
-    }
-    if !staging.path().join(".storage").is_dir() {
-        bail!(
-            "that backup has no .storage directory, so it isn't of a Runewatt config directory; nothing was restored"
-        );
-    }
+    let header = unpack(archive, key, staging.path())?;
 
     // The key stays, and so do history and runs when the backup doesn't have them.
     if existed {
@@ -488,6 +466,154 @@ pub fn restore(archive: &Path, config_dir: &Path, key: &BackupKey) -> Result<Res
         return Err(e).with_context(|| format!("putting the restored directory at {}", config_dir.display()));
     }
     Ok(Restored { header, previous })
+}
+
+/// Decrypt, check and unzip the backup `archive` into the empty directory `into`.
+fn unpack(archive: &Path, key: &BackupKey, into: &Path) -> Result<Header> {
+    let mut zip_file = tempfile::tempfile_in(into.parent().unwrap_or(into))?;
+    let header = {
+        let mut input = BufReader::new(File::open(archive).with_context(|| format!("opening {}", archive.display()))?);
+        let mut w = BufWriter::new(&mut zip_file);
+        let h = decrypt(&mut input, &mut w, key)?;
+        w.flush()?;
+        h
+    };
+    zip_file.rewind()?;
+    let mut zip = zip::ZipArchive::new(BufReader::new(zip_file)).context("the backup's contents are damaged")?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i)?;
+        let Some(rel) = entry.enclosed_name() else {
+            bail!(
+                "the backup has a file outside its directory ({}); nothing was restored",
+                entry.name().unwrap_or_default()
+            );
+        };
+        let to = into.join(&rel);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&to)?;
+            continue;
+        }
+        if let Some(p) = to.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        let mut f = File::create(&to)?;
+        std::io::copy(&mut entry, &mut f)?;
+        f.sync_all()?;
+    }
+    if !into.join(".storage").is_dir() {
+        bail!(
+            "that backup has no .storage directory, so it isn't of a Runewatt config directory; nothing was restored"
+        );
+    }
+    Ok(header)
+}
+
+#[derive(Serialize, Deserialize)]
+struct Plan {
+    header: Header,
+    /// Top-level names in the config directory that stay where they are (the backups folder).
+    keep: Vec<String>,
+}
+
+/// Unpack and check `archive` inside the running server's `config_dir`, to be swapped in by
+/// [`apply_staged`] at the next start. `keep`: top-level names that stay as they are (the
+/// backups folder, when it's inside the config directory). Replaces a restore already waiting.
+pub fn stage(archive: &Path, config_dir: &Path, key: &BackupKey, keep: Vec<String>) -> Result<Header> {
+    let staging = tempfile::Builder::new().prefix(".restore-staging-").tempdir_in(config_dir)?;
+    let header = unpack(archive, key, staging.path())?;
+    let plan = Plan { header: header.clone(), keep };
+    std::fs::write(staging.path().join(STAGED_PLAN), serde_json::to_vec_pretty(&plan)?)?;
+    let to = config_dir.join(STAGED_DIR);
+    if to.exists() {
+        std::fs::remove_dir_all(&to).with_context(|| format!("replacing {}", to.display()))?;
+    }
+    std::fs::rename(staging.keep(), &to).with_context(|| format!("putting the restore at {}", to.display()))?;
+    Ok(header)
+}
+
+/// A restore waiting for the next start, if there's one: its header.
+pub fn staged(config_dir: &Path) -> Option<Header> {
+    let plan: Plan =
+        serde_json::from_slice(&std::fs::read(config_dir.join(STAGED_DIR).join(STAGED_PLAN)).ok()?).ok()?;
+    Some(plan.header)
+}
+
+/// What [`apply_staged`] did.
+pub struct Applied {
+    pub header: Header,
+    /// Where what was there went, inside the config directory.
+    pub previous: PathBuf,
+}
+
+/// Swap in a restore that [`stage`] left, if there is one. Call at start, holding the lock,
+/// before anything is read from the directory. Everything at the top of `config_dir` moves to
+/// `.before-restore-<time>` except the lock, the backup key, the backups folder and earlier
+/// `before-restore` copies (and history and automation runs, when the backup has none), then
+/// the restored files move up. On failure, what moved is put back.
+pub fn apply_staged(config_dir: &Path) -> Result<Option<Applied>> {
+    let staged_dir = config_dir.join(STAGED_DIR);
+    let plan_file = staged_dir.join(STAGED_PLAN);
+    if !plan_file.is_file() {
+        if staged_dir.exists() {
+            let _ = std::fs::remove_dir_all(&staged_dir); // cut short while staging
+        }
+        return Ok(None);
+    }
+    let plan: Plan = serde_json::from_slice(&std::fs::read(&plan_file)?).context("reading the waiting restore")?;
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S").to_string();
+    let previous = config_dir.join(format!(".before-restore-{stamp}"));
+    std::fs::create_dir(&previous).with_context(|| format!("making {}", previous.display()))?;
+
+    let stays = |name: &str| {
+        name == STAGED_DIR
+            || name == dir_lock::LOCK_FILE
+            || name == KEY_FILE
+            || name == crate::backups::KEY_SHOWN_FILE
+            || name == BACKUP_DIR
+            || name.contains(".before-restore-")
+            || name.starts_with(".restore-staging-")
+            || plan.keep.iter().any(|k| k == name)
+            || (!plan.header.history
+                && HISTORY_FILES
+                    .iter()
+                    .any(|h| name == *h || name.strip_prefix(h).is_some_and(|s| s == "-wal" || s == "-shm")))
+    };
+    // (from, to) for every move, to put them back if one fails.
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let result = (|| -> Result<()> {
+        for e in std::fs::read_dir(config_dir)? {
+            let e = e?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            if stays(&name) {
+                continue;
+            }
+            let to = previous.join(&name);
+            std::fs::rename(e.path(), &to).with_context(|| format!("moving {} aside", e.path().display()))?;
+            moved.push((e.path(), to));
+        }
+        for e in std::fs::read_dir(&staged_dir)? {
+            let e = e?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            let to = config_dir.join(&name);
+            if name == STAGED_PLAN || to.exists() {
+                continue; // the key, the backups folder: they stay
+            }
+            std::fs::rename(e.path(), &to).with_context(|| format!("restoring {name}"))?;
+            moved.push((e.path(), to));
+        }
+        Ok(())
+    })();
+    if let Err(e) = result {
+        for (from, to) in moved.iter().rev() {
+            let _ = std::fs::rename(to, from);
+        }
+        let _ = std::fs::remove_dir(&previous);
+        // Don't try again at every start: keep it, out of the way, for a look.
+        let _ = std::fs::rename(&staged_dir, config_dir.join(format!(".restore-staging-failed-{stamp}")));
+        return Err(e.context("the waiting restore couldn't be put in place; nothing changed"));
+    }
+    let _ = std::fs::remove_dir_all(&staged_dir);
+    Ok(Some(Applied { header: plan.header, previous }))
 }
 
 #[cfg(test)]
@@ -706,5 +832,76 @@ mod tests {
         assert!(e.to_string().contains("outside its directory"), "{e}");
         assert!(!tmp.path().join("deep").join("escaped.txt").exists());
         assert!(!tmp.path().join("deep").join("config").exists());
+    }
+
+    /// From the web app: the backup is unpacked inside the config directory while the server
+    /// runs, and swapped in at the next start without moving the directory itself (a Docker
+    /// mount can't be moved). The key, the backups folder and history the backup lacks stay.
+    #[test]
+    fn a_staged_restore_goes_in_at_the_next_start() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("config");
+        house(&config);
+        write(&config, "nas/backups/README", "kept");
+        let (key, _) = load_or_create_key(&config).unwrap();
+        let out = config.join("nas/backups").join(file_name(Utc::now()));
+        create(&config, &out, &key, &Options::default()).unwrap();
+
+        // The house changes after the backup.
+        write(&config, ".storage/core.config", r#"{"data": {"location_name": "Changed"}}"#);
+        write(&config, ".storage/new.thing", "made later");
+        write(&config, "history.db", "newer history");
+
+        assert!(staged(&config).is_none());
+        assert!(apply_staged(&config).unwrap().is_none(), "nothing waiting");
+        let lock = dir_lock::acquire(&config).unwrap();
+        let h = stage(&out, &config, &key, vec!["nas".into()]).unwrap();
+        assert_eq!(staged(&config).unwrap(), h);
+        // Staging changes nothing yet, and a backup made meanwhile leaves the restore out.
+        assert!(config.join(".storage/new.thing").exists());
+        let again = tmp.path().join("again.rwbackup");
+        let h2 = create(&config, &again, &key, &Options::default()).unwrap();
+        assert_eq!(h2.files, h.files + 1, "only .storage/new.thing is new");
+
+        let a = apply_staged(&config).unwrap().unwrap();
+        assert_eq!(a.header, h);
+        assert!(a.previous.starts_with(&config));
+        assert_eq!(
+            std::fs::read_to_string(config.join(".storage/core.config")).unwrap(),
+            r#"{"data": {"location_name": "Home"}}"#
+        );
+        assert!(!config.join(".storage/new.thing").exists());
+        assert!(a.previous.join(".storage/new.thing").exists());
+        assert_eq!(std::fs::read_to_string(config.join("history.db")).unwrap(), "newer history");
+        assert_eq!(load_or_create_key(&config).unwrap(), (key, false));
+        assert!(out.exists(), "the backups folder stays");
+        assert!(!config.join(STAGED_DIR).exists());
+        assert!(staged(&config).is_none());
+        drop(lock);
+    }
+
+    /// A wrong key or a damaged backup stages nothing.
+    #[test]
+    fn a_bad_backup_is_never_staged() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("config");
+        house(&config);
+        let (key, _) = load_or_create_key(&config).unwrap();
+        let out = tmp.path().join("b.rwbackup");
+        create(&config, &out, &key, &Options::default()).unwrap();
+        assert!(stage(&out, &config, &BackupKey::generate(), vec![]).is_err());
+        let mut bytes = std::fs::read(&out).unwrap();
+        let n = bytes.len();
+        bytes.truncate(n - 10);
+        std::fs::write(&out, bytes).unwrap();
+        assert!(stage(&out, &config, &key, vec![]).is_err());
+        assert!(staged(&config).is_none());
+        let leftovers: Vec<_> = std::fs::read_dir(&config)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(".restore"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
     }
 }

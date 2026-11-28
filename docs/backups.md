@@ -5,8 +5,8 @@ automations, settings, plugins with their data and grants, and token digests. Re
 a new machine brings the house back as it was, and existing access tokens keep working.
 
 Runewatt makes one every day at 03:00 (the home's time zone) and keeps the newest seven. In
-the web app, **Settings, Backups** lists them, makes one now, downloads one, and sets when
-they're made, how many are kept, and where they go. A server that's off at backup time makes
+the web app, **Settings, Backups** lists them, makes one now, downloads one, restores one,
+and sets when they're made, how many are kept, and where they go. A server that's off at backup time makes
 the backup when it next starts. Old backups are deleted only after a new one is made, so a
 backup that fails (a full disk, a folder that's gone) leaves the earlier ones alone. It's tried
 again an hour later, and Settings shows why it failed.
@@ -61,6 +61,34 @@ in use.
 
 ## Restoring
 
+### From the web app
+
+In **Settings, Backups**, press **Restore** next to a backup, type the backup key, and press
+**Restore and restart**. To restore onto a new machine, install Runewatt there, sign in with the
+first-run token, and use **Upload a backup** first.
+
+1. The whole backup is opened and checked while Runewatt runs. A wrong key or a damaged file
+   changes nothing.
+2. Runewatt restarts. As it starts, before it reads anything, what's in the config directory
+   moves to a `.before-restore-<time>` folder inside it and the backup's files take its place.
+   The backup key and the backups folder stay where they are, and so do history and automation
+   runs when the backup doesn't have them.
+3. The page reloads into the restored house. Sign in again if your session isn't in it.
+
+The key is asked for even for a backup this server made and could open itself: otherwise
+anyone holding an admin token could put an older house back, with its older accounts and
+tokens. `runewatt backup key` on the server shows it.
+
+Runewatt restarts itself, keeping the same process (in Docker and under systemd, nothing else
+notices). If it doesn't come back, start it again: a restore that's waiting goes in as it
+starts. The config directory is never moved, so this works with Docker's `/config` mount, which
+the command line's restore can't move aside.
+
+Delete the `.before-restore-` folder once the restored house looks right. It's never put in a
+backup.
+
+### From the command line
+
 Stop the server first: `restore` refuses while one is running on the directory. Restoring:
 
 1. opens and checks the whole backup, changing nothing if the key is wrong or the file is
@@ -97,11 +125,11 @@ whatever the folder setting says.
 ## API
 
 `runewatt/backups/list`, `runewatt/backups/create` (`history`), `runewatt/backups/delete`
-(`name`) and `runewatt/backups/key` over the WebSocket, and `GET /api/runewatt/backups/{name}`
-to download one. All need an admin token. The download isn't offered to agents over MCP.
+(`name`), `runewatt/backups/restore` (`name`, `key`; Runewatt restarts half a second after it
+answers) and `runewatt/backups/key` over the WebSocket; `GET /api/runewatt/backups/{name}` to
+download one and `POST /api/runewatt/backups` (the file as the body, up to 16 GiB) to upload one.
+All need an admin token. Downloads and uploads aren't offered to agents over MCP.
 
 ## Not yet
 
-- Restoring from the web app. Restoring replaces the directory the running server uses, so
-  for now it's done with the server stopped.
 - Destinations other than a path (a plugin-provided one, such as a NAS or cloud storage).

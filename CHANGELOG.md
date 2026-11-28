@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.56 (2026-11-28)
+
+**Restore a backup from the web app** ([docs/backups.md](docs/backups.md#from-the-web-app))
+
+- **Settings › Backups › Restore**: type the backup key, and Runewatt checks the backup, restarts
+  and comes back as the house in it. What was there is kept in a `.before-restore-` folder.
+- **Upload a backup** brings one from another machine, for moving to new hardware.
+- It works in Docker: the config directory itself never moves, so `/config` can stay a mount.
+- The key is asked for even for this server's own backups, so an access token alone can't put an
+  older house back.
+
 ## v0.3.55 (2026-11-28)
 
 **Passkeys the modern way, and an https guide** ([docs/remote-access.md](docs/remote-access.md))

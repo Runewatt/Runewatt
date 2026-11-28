@@ -534,9 +534,37 @@ async fn serve(cli: Cli) -> Result<()> {
         );
     }
     println!("  Listening on http://{}", server.local_addr);
-    shutdown_signal().await;
+    let backups = server.backups.clone();
+    let restart = tokio::select! {
+        () = shutdown_signal() => false,
+        () = backups.restart_requested() => true,
+    };
     tracing::info!("shutting down");
-    server.shutdown().await
+    server.shutdown().await?;
+    if restart {
+        restart_process()?;
+    }
+    Ok(())
+}
+
+/// Start this program again with the same arguments, to put a restore in place. On Unix it
+/// replaces this process (the same process id: Docker and systemd see one server throughout);
+/// elsewhere it starts a new one and this one exits.
+fn restart_process() -> Result<()> {
+    tracing::info!("starting again");
+    let exe = std::env::current_exe()?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(cmd.exec().into())
+    }
+    #[cfg(not(unix))]
+    {
+        cmd.spawn()?;
+        Ok(())
+    }
 }
 
 async fn shutdown_signal() {

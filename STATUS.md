@@ -1,4 +1,4 @@
-# Runewatt: status and handoff (2026-11-25)
+# Runewatt: status and handoff (2026-11-28)
 
 This snapshot is **v0.4 work in progress**, built on the v0.3.0 release. It builds, and
 `cargo test --workspace` passes **171 of 171** (v0.3.0 had 158). The web app is unchanged since
@@ -170,8 +170,8 @@ not one process per plugin.
    and the "Why didn't it happen?" panel, v0.3.15); replays that simulate its own effects
    (v0.3.17); calendar triggers that see every event the calendar lists (`calendar.get_events`,
    v0.3.18); encrypted backups and restore from the command line (docs/backups.md, v0.3.19);
-   daily backups and a Backups page in Settings (v0.3.20). Not yet: restoring from the web
-   app, and backup destinations from plugins. The durable logbook: the activity log kept in
+   daily backups and a Backups page in Settings (v0.3.20); restoring and uploading from the
+   web app (v0.3.56). Not yet: backup destinations from plugins. The durable logbook: the activity log kept in
    `history.db`, and "changed by" in the entity view and the logbook card (v0.3.21). The HA
    importer, phase 1: `runewatt import-ha` brings areas, devices and entities over from HA's
    `.storage`, with placeholder states (v0.3.22). Helpers: `input_boolean`, `input_number`,
@@ -189,8 +189,14 @@ not one process per plugin.
    to activate and edit them (v0.3.35). The importer reads HA's `automations.yaml` (turned
    off, drafts for ones with problems), `scripts.yaml` and `scenes.yaml`, keeping their ids
    (v0.3.36). `sun.sun`, and setting the home's location and time zone from the browser, with
-   a reminder while it's still the default (v0.3.39). Next: a backup archive or a running HA as
-   the import source.)
+   a reminder while it's still the default (v0.3.39). Importing from HA in the web app (v0.3.43).
+   Localization for plugins and a common dictionary of phrases (v0.3.44, docs/localization.md).
+   Accounts with usernames and passwords, member permissions and Settings › Accounts
+   (v0.3.46–v0.3.50); passkeys (v0.3.51), offered in the username field's autofill (v0.3.55).
+   HTTPS guides: Tailscale (v0.3.52) and docs/remote-access.md (v0.3.55). The web app installs
+   as an app (v0.3.53) and gets Web Push notifications from `notify.runewatt` (v0.3.54).
+   Next: the phone apps' `mobile_app` integration, and a backup archive or a running HA as the
+   import source.)
 
 ## Resuming on a local machine
 

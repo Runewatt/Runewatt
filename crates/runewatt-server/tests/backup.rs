@@ -230,3 +230,57 @@ async fn stopping_waits_for_a_backup_being_made() {
     assert_eq!(s.backups.list().len(), 1);
     s.shutdown().await.unwrap();
 }
+
+/// From the web app: a backup made by another house is uploaded, restored with its key, and put
+/// in place when the server restarts. Afterwards it's that house: its owner's token works and
+/// this one's doesn't.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_backup_uploaded_and_restored_from_the_web_app_goes_in_at_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let other = tmp.path().join("other");
+    let o = start(&other).await.unwrap();
+    let their_token = o.initial_token.clone().unwrap();
+    o.shutdown().await.unwrap();
+    let (their_key, _) = backup::load_or_create_key(&other).unwrap();
+    let file = tmp.path().join(backup::file_name(chrono::Utc::now()));
+    let (d, f, k) = (other.clone(), file.clone(), their_key.clone());
+    tokio::task::spawn_blocking(move || backup::create(&d, &f, &k, &Options::default())).await.unwrap().unwrap();
+
+    let home = tmp.path().join("home");
+    let s = start(&home).await.unwrap();
+    let my_token = s.initial_token.clone().unwrap();
+    let url = format!("http://{}/api/runewatt/backups", s.local_addr);
+    let http = reqwest::Client::new();
+    let bytes = std::fs::read(&file).unwrap();
+
+    // Only an admin can upload, and only a backup.
+    assert_eq!(http.post(&url).body(bytes.clone()).send().await.unwrap().status(), 401);
+    let r = http.post(&url).bearer_auth(&my_token).body("not a backup").send().await.unwrap();
+    assert_eq!(r.status(), 400);
+    let r = http.post(&url).bearer_auth(&my_token).body(bytes.clone()).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let up: serde_json::Value = r.json().await.unwrap();
+    let name = up["name"].as_str().unwrap().to_owned();
+    assert_eq!(up["header"]["key_id"], their_key.id());
+    // The same file again is the same backup.
+    let r = http.post(&url).bearer_auth(&my_token).body(bytes).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+
+    // This house's key doesn't open it; theirs does.
+    let (my_key, _) = backup::load_or_create_key(&home).unwrap();
+    let e = s.backups.restore(&name, &my_key.show()).await.unwrap_err();
+    assert!(e.to_string().contains("doesn't open"), "{e}");
+    s.backups.restore(&name, &their_key.show()).await.unwrap();
+    assert_eq!(status(&s, &my_token).await, 200, "nothing changes until the restart");
+    s.backups.request_restart();
+    tokio::time::timeout(Duration::from_secs(5), s.backups.restart_requested()).await.expect("asked to restart");
+    s.shutdown().await.unwrap();
+
+    let s = start(&home).await.unwrap();
+    assert!(s.initial_token.is_none());
+    assert_eq!(status(&s, &their_token).await, 200, "it's the restored house");
+    assert_eq!(status(&s, &my_token).await, 401);
+    assert_eq!(backup::load_or_create_key(&home).unwrap(), (my_key, false), "the key stays");
+    assert!(s.backups.path_of(&name).is_some(), "the backups folder stays");
+    s.shutdown().await.unwrap();
+}
