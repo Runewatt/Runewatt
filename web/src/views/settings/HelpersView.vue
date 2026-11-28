@@ -37,8 +37,9 @@ const kind = ref<HelperDomain>('input_boolean')
 const fields = reactive<Record<string, string>>({})
 const problem = ref('')
 const creating = ref(false)
-watch(kind, () => {
-  for (const k of Object.keys(fields)) if (k !== 'name' && k !== 'icon') delete fields[k]
+watch(kind, (k) => {
+  for (const f of Object.keys(fields)) if (f !== 'name' && f !== 'icon') delete fields[f]
+  if (k === 'template') fields.template_type = 'sensor'
   problem.value = ''
 })
 
@@ -116,7 +117,7 @@ const groups = computed(() =>
             :data-kind="d"
             @click="kind = d"
           >
-            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /></strong>
+            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /><NewPip v-if="d === 'template'" id="template-sensors" /></strong>
             <span>{{ HELPER_LABELS[d].blurb }}</span>
           </button>
         </div>
@@ -158,6 +159,33 @@ const groups = computed(() =>
               <input type="checkbox" :checked="fields.restore === 'true'" @change="fields.restore = ($event.target as HTMLInputElement).checked ? 'true' : ''" />
               Keep running through a restart
             </label>
+          </template>
+          <template v-else-if="kind === 'template'">
+            <label class="field">
+              <span>Gives</span>
+              <select v-model="fields.template_type" class="input" data-testid="helper-template-type">
+                <option value="sensor">A value</option>
+                <option value="binary_sensor">On or off</option>
+              </select>
+            </label>
+            <label v-if="fields.template_type !== 'binary_sensor'" class="field">
+              <span>Unit</span><input v-model="fields.unit_of_measurement" class="input" placeholder="°C" />
+            </label>
+            <label class="field wide">
+              <span>Template</span>
+              <textarea
+                v-model="fields.state"
+                class="input options code"
+                spellcheck="false"
+                :placeholder="fields.template_type === 'binary_sensor' ? `{{ is_state('binary_sensor.front_door', 'on') }}` : `{{ states('sensor.outside') | float(0) + 1 }}`"
+                data-testid="helper-template"
+              ></textarea>
+            </label>
+            <p class="hint wide">
+              In Home Assistant's template language. It's worked out again whenever an entity it reads changes, and each minute if
+              it uses <code>now()</code>. A value that can't be worked out shows as unavailable. Anyone who can see the sensor sees
+              what it works out, even from entities they can't see themselves.
+            </p>
           </template>
           <template v-else-if="kind === 'schedule'">
             <p class="hint wide">
@@ -266,6 +294,10 @@ const groups = computed(() =>
 .options {
   min-height: 100px;
   font-family: inherit;
+}
+.options.code {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: var(--t-s);
 }
 .check {
   display: inline-flex;

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'template-sensors', date: '2026-11-28', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
+    title: 'Template sensors',
+    body: 'A template sensor works its value out from other entities, like the warmest room or whether any door is open, and keeps it up to date as they change.',
+  },
+  {
     id: 'schedules', date: '2026-11-28', where: '/settings/helpers', crumb: ['Settings', 'Helpers'],
     title: 'Schedules',
     body: 'A schedule helper is on at the times you set for each day of the week, like heating hours, and off between them. Automations can start when it turns on or off, and Home Assistant’s schedules come over in an import.',

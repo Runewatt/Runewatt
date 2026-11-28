@@ -15,6 +15,7 @@ They work as in Home Assistant, with the same services, attributes and storage.
 | `counter` | a whole number, kept within `minimum` and `maximum` if set | `increment`, `decrement` (by `step`), `reset` (to `initial`), `set_value` |
 | `timer` | `idle`, `active` or `paused` | `start` (`duration` for this run), `pause`, `cancel`, `finish`, `change` (add or take away `duration`) |
 | `schedule` | `on` during its times for the day, `off` between them | `get_schedule` (answers with each one's week) |
+| `template` | a `sensor.*` with what its template works out, or a `binary_sensor.*` that's `on` or `off` | none |
 
 A value that doesn't fit (a number out of range, an option that isn't listed, text that's too
 long) is refused with an error, and the helper keeps its value. `input_select.set_options`
@@ -42,6 +43,19 @@ can set the heating to `{{ state_attr('schedule.heating', 'temperature') }}`. A 
 `schedule.get_schedule` (with `return_response`) answers
 `{"schedule.heating": {"monday": [{"from": "07:00:00", "to": "09:00:00"}], ...}}`.
 
+A template sensor's state is a template in Home Assistant's language
+([automations.md](automations.md), Templates), like
+`{{ states('sensor.outside') | float(0) + 1 }}`. A value one (`template_type: sensor`) is a
+`sensor.*` showing the result; an on-or-off one (`binary_sensor`) is a `binary_sensor.*`, on
+when the result is true, `on`, `yes` or a number other than 0. It's worked out again whenever an
+entity it read changes, at most once a second, and each minute if it uses `now()` or goes
+through every state. It never follows itself. A template that fails, or a result over 255
+characters, makes it `unavailable`. Its entity belongs to the `template` platform, with the
+helper's id as its unique id, as in Home Assistant.
+
+A template sensor reads every entity, whoever made it, so anyone who can see the sensor sees what
+it works out. Only admins make them.
+
 ## Making them
 
 In the web app, **Settings → Helpers** makes and deletes them; open one to rename it, give it an
@@ -68,6 +82,7 @@ Settings, with their defaults:
 | `input_datetime` | `has_date`, `has_time` (at least one true), `initial` |
 | `counter` | `initial` (0), `step` (1), `minimum`, `maximum`, `restore` (true) |
 | `timer` | `duration` (`0:00:00`; `H:MM:SS` or a number of seconds, at most a year), `restore` (false) |
+| `template` | `state` (required, the template), `template_type` (`sensor` or `binary_sensor`; can't change later), `unit_of_measurement`, `device_class`, `state_class` (`measurement`, `total` or `total_increasing`; not for `binary_sensor`) |
 | `schedule` | `monday` to `sunday`: each a list of `{from, to, data}` (`07:00:00`; `to` up to `24:00:00`), none overlapping; up to 100 a day |
 
 Lowering a counter's `maximum` brings its count down to it. Changing other settings keeps the
@@ -96,5 +111,7 @@ entity ids, names and last values ([migrating-from-home-assistant.md](migrating-
 
 - Changing a helper's settings (its range, options and so on) from the web app. Delete and make it
   again, or use `<kind>/update`.
-- Template sensors and groups.
+- Groups.
+- Bringing template sensors over from Home Assistant: it keeps them with its integrations'
+  settings and passwords, which an import doesn't read. Make them again here.
 - Helpers defined in Home Assistant's YAML (`input_boolean:` in `configuration.yaml`).

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.65 (2026-11-28)
+
+**Template sensors** ([docs/helpers.md](docs/helpers.md))
+
+- A template sensor works its state out from a template, like
+  `{{ states('sensor.outside') | float(0) + 1 }}`: a `sensor.*` with a value and unit, or a
+  `binary_sensor.*` that's on or off. It follows the entities it reads as they change, and the
+  time if it uses `now()`.
+- Make one on **Settings › Helpers**, or with `template/create`, `/update`, `/delete` and
+  `/list`.
+
+v0.3.61 to v0.3.64 were never published, because a test hadn't been updated for people. This
+release is the first to include them.
+
 ## v0.3.64 (2026-11-28)
 
 **Schedules** ([docs/helpers.md](docs/helpers.md))

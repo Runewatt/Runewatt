@@ -15,7 +15,7 @@ plugin harness, not real hardware.
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
-| Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
+| Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, and template sensors, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
 | Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy or picture-elements. |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
@@ -80,7 +80,7 @@ plugin harness, not real hardware.
 |---|---|---|
 | Scripts | ✅ | 🟡 HA's syntax (`sequence`, `fields`, `variables`, modes), `script.<id>` (waits) and `script.turn_on`/`turn_off`/`toggle`/`reload`, on while running, least-privilege scopes like automations (docs/scripts.md), and a Scripts page with a step editor. No import or `response_variable` yet. |
 | Scenes (capture and apply, editor) | ✅ | 🟡 Saved scenes in HA's syntax, `scene.turn_on`/`apply`/`create` (with snapshots)/`delete`/`reload`, capture, least-privilege checks, and a Scenes page to activate and edit them (docs/scenes.md). No import yet. Plugins' own scenes work through `scene.turn_on` too. |
-| Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, with HA's services, events, storage and WebSocket commands, and a Helpers page in the web app (docs/helpers.md). No template sensors or groups. |
+| Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, with HA's services, events, storage and WebSocket commands, template sensors (value or on/off), and a Helpers page in the web app (docs/helpers.md). No groups. |
 | People and device trackers | ✅ | ✅ Every account gets a person; trackers from the phone apps or plugins (docs/people.md). |
 | Zones | ✅ | 🟡 `zone.home` only (from Settings). |
 | Sun | ✅ `sun.sun`, location set during onboarding | ✅ `sun.sun` with the same attributes, worked out locally. The location is set in Settings → Home (from the browser if you like), with a reminder until it is. |
@@ -171,7 +171,7 @@ What was built: see docs/cameras.md.
 
 In order of how often a household would notice them:
 
-1. **The last helpers:** template sensors and groups. Most HA setups lean on them.
+1. **The last helper:** groups. Most HA setups lean on them.
 2. **Install and off-site backups:** a container image and binary, then backups off the machine.
 3. **Real-device testing** of the existing plugins, cameras included.
 4. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.

@@ -3,7 +3,7 @@
 
 import { DEMO_AREAS, DEMO_SEEDS } from './mockData'
 import type { AreaRegistryEntry, HassAttributes, HassEntity } from './types'
-import { HELPER_DOMAINS, WEEK, isHelperDomain, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
+import { HELPER_DOMAINS, WEEK, helperEntityDomain, isHelperDomain, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
 
 export class RegistryError extends Error {
   constructor(
@@ -279,6 +279,14 @@ export class RegistriesMock {
       case 'timer':
         Object.assign(attrs, { duration: item.duration, restore: item.restore })
         return ['idle', attrs]
+      case 'template': {
+        // The demo doesn't run templates, except one that only reads another entity's state.
+        for (const k of ['unit_of_measurement', 'device_class', 'state_class']) if (item[k]) attrs[k] = item[k]
+        delete attrs.editable
+        const only = /^\{\{\s*states\(\s*['"]([a-z0-9_]+\.[a-z0-9_]+)['"]\s*\)\s*\}\}$/.exec(String(item.state ?? '').trim())
+        const read = only ? this.host.entities.get(only[1]!)?.state : undefined
+        return [item.template_type === 'binary_sensor' ? 'off' : (read ?? 'unknown'), attrs]
+      }
       case 'schedule': {
         // On in one of today's blocks, in this browser's time (the server uses the home's).
         const now = new Date()
@@ -306,11 +314,12 @@ export class RegistriesMock {
         const name = text(fields.name)
         if (!name) return fail('name is required')
         const item = this.normalize(domain, { ...fields, name } as HelperItem)
+        const inDomain = helperEntityDomain(domain, item)
         let id = slug(name)
-        for (let n = 2; items.some((x) => x.id === id) || this.host.entities.has(`${domain}.${id}`); n++) id = `${slug(name)}_${n}`
+        for (let n = 2; items.some((x) => x.id === id) || this.host.entities.has(`${inDomain}.${id}`); n++) id = `${slug(name)}_${n}`
         item.id = id
         items.push(item)
-        const eid = `${domain}.${id}`
+        const eid = `${inDomain}.${id}`
         this.entries.set(eid, {
           entity_id: eid, platform: domain, unique_id: id, name: null, icon: null, area_id: null, device_id: null,
           disabled_by: null, hidden_by: null, original_name: name, original_icon: item.icon ?? null,
@@ -396,6 +405,11 @@ export class RegistriesMock {
       }
       case 'schedule':
         for (const [day] of WEEK) n[day] ??= []
+        break
+      case 'template':
+        n.template_type ??= 'sensor'
+        if (n.template_type !== 'sensor' && n.template_type !== 'binary_sensor') fail('template_type must be sensor or binary_sensor')
+        if (!String(n.state ?? '').trim()) fail('state is required: a template')
         break
       case 'counter':
         n.initial ??= 0

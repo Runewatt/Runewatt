@@ -187,3 +187,22 @@ describe('schedules', () => {
     expect(f.sunday).toEqual([])
   })
 })
+
+describe('template sensors', () => {
+  it('reads the form, and its entity is a sensor or a binary sensor', async () => {
+    const { helperEntityDomain } = await import('./registry')
+    expect(helperFields('template', { name: 'T' })).toMatch(/template/)
+    expect(helperFields('template', { name: 'T', template_type: 'sensor', state: ' {{ 1 }} ', unit_of_measurement: 'W' })).toEqual({
+      name: 'T', template_type: 'sensor', state: '{{ 1 }}', unit_of_measurement: 'W',
+    })
+    // A binary sensor has no unit.
+    expect(helperFields('template', { name: 'T', template_type: 'binary_sensor', state: '{{ true }}', unit_of_measurement: 'W' })).toEqual({
+      name: 'T', template_type: 'binary_sensor', state: '{{ true }}',
+    })
+    expect(helperEntityDomain('template', { template_type: 'binary_sensor' })).toBe('binary_sensor')
+    expect(helperEntityDomain('template', {})).toBe('sensor')
+    expect(helperEntityId('template', { id: 'warmest', name: 'Warmest' }, [])).toBe('sensor.warmest')
+    const entry = { entity_id: 'sensor.warmest', platform: 'template', unique_id: 'warmest' } as EntityRegistryEntry
+    expect(canChangeId(entry, false)).toBe(true)
+  })
+})

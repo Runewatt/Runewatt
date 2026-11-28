@@ -121,6 +121,29 @@ describe('home settings', () => {
     expect(el.querySelector('[data-helper="schedule.heating"] .week')!.textContent).toContain('Mon 06:00-07:00, 17:00-22:00 · Tue')
   })
 
+  it('makes a template sensor, a value or on and off', async () => {
+    const { el, hass } = await mount('/settings/helpers')
+    await until(() => el.querySelector('[data-kind="template"]') !== null)
+    el.querySelector<HTMLButtonElement>('[data-kind="template"]')!.click()
+    await nextTick()
+    fill(el, '[data-testid="helper-name"]', 'Front door copy')
+    await nextTick()
+    el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
+    await until(() => el.querySelector('[role="alert"]')?.textContent?.includes('template') ?? false)
+    fill(el, '[data-testid="helper-template"]', "{{ states('light.living_room_ceiling') }}")
+    await nextTick()
+    el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
+    // A value is a sensor; the demo shows the state it reads.
+    await until(() => el.querySelector('[data-helper="sensor.front_door_copy"]') !== null)
+    expect(hass.entities['sensor.front_door_copy']?.state).toBe(hass.entities['light.living_room_ceiling']?.state)
+    fill(el, '[data-testid="helper-name"]', 'Anyone home')
+    fill(el, '[data-testid="helper-template-type"]', 'binary_sensor', 'change')
+    fill(el, '[data-testid="helper-template"]', "{{ is_state('person.alex', 'home') }}")
+    await nextTick()
+    el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
+    await until(() => el.querySelector('[data-helper="binary_sensor.anyone_home"]') !== null)
+  })
+
   it("names an entity from its settings, and disabling takes away its state", async () => {
     const id = 'light.living_room_ceiling'
     const { el, hass } = await mount(`/entity/${id}`)

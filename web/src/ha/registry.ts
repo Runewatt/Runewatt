@@ -19,7 +19,7 @@ export interface EntityRegistryEntry {
 }
 
 /** The kinds of helper, in the order the Helpers page shows them. */
-export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule'] as const
+export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template'] as const
 export type HelperDomain = (typeof HELPER_DOMAINS)[number]
 
 export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string }> = {
@@ -32,6 +32,13 @@ export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string 
   counter: { label: 'Counter', blurb: 'A whole number that goes up and down, like a cup count.' },
   timer: { label: 'Timer', blurb: 'Counts down and lets automations know when it runs out.' },
   schedule: { label: 'Schedule', blurb: 'On at the times you set for each day of the week, like heating hours.' },
+  template: { label: 'Template sensor', blurb: 'A value worked out from other entities, like the warmest room.' },
+}
+
+/** The domain a helper's entity is in: its kind's, except a template sensor's (`sensor` or `binary_sensor`). */
+export function helperEntityDomain(domain: HelperDomain, item: Record<string, unknown>): string {
+  if (domain !== 'template') return domain
+  return item.template_type === 'binary_sensor' ? 'binary_sensor' : 'sensor'
 }
 
 /** A schedule's days, as the server names them, Monday first, with how the form shows them. */
@@ -100,7 +107,7 @@ export interface HelperItem {
 
 /** The entity id a helper shows as: its registry entry's (it may have been renamed), else `<domain>.<id>`. */
 export function helperEntityId(domain: HelperDomain, item: HelperItem, registry: EntityRegistryEntry[]): string {
-  return registry.find((e) => e.platform === domain && e.unique_id === item.id)?.entity_id ?? `${domain}.${item.id}`
+  return registry.find((e) => e.platform === domain && e.unique_id === item.id)?.entity_id ?? `${helperEntityDomain(domain, item)}.${item.id}`
 }
 
 /**
@@ -108,7 +115,9 @@ export function helperEntityId(domain: HelperDomain, item: HelperItem, registry:
  * (shown as a restored placeholder) has nothing to tell. A plugin keeps the id it registered.
  */
 export function canChangeId(entry: EntityRegistryEntry, restored: boolean): boolean {
-  return (isHelperDomain(entry.platform) && entry.platform === entry.entity_id.split('.')[0]) || restored
+  const domain = entry.entity_id.split('.')[0]
+  const own = entry.platform === domain || (entry.platform === 'template' && (domain === 'sensor' || domain === 'binary_sensor'))
+  return (isHelperDomain(entry.platform) && own) || restored
 }
 
 /** What the entity settings form holds. Empty text means “use the entity's own”. */
@@ -189,6 +198,14 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
       const has = f.has ?? 'both'
       out.has_date = has !== 'time'
       out.has_time = has !== 'date'
+      break
+    }
+    case 'template': {
+      out.template_type = f.template_type === 'binary_sensor' ? 'binary_sensor' : 'sensor'
+      const state = (f.state ?? '').trim()
+      if (!state) err = 'Give the template, like {{ states(\'sensor.outside\') | float(0) + 1 }}.'
+      out.state = state
+      if (out.template_type === 'sensor' && f.unit_of_measurement?.trim()) out.unit_of_measurement = f.unit_of_measurement.trim()
       break
     }
     case 'schedule':

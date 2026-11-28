@@ -203,7 +203,8 @@ not one process per plugin.
    The phone apps show Runewatt's screens with the app's own sign-in (v0.3.62).
    A running HA as an import source, by address and token or the bridge's (v0.3.63).
    `schedule` helpers: on at the week's times, with HA's storage, commands and `get_schedule`,
-   made on the Helpers page and imported from HA (v0.3.64). Next: template sensors and groups.
+   made on the Helpers page and imported from HA (v0.3.64). Template sensors, a value or on
+   and off, following what they read (v0.3.65). Next: groups.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

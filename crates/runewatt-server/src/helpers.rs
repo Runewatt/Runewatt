@@ -1,6 +1,6 @@
 //! Helpers: entities that hold a value the owner sets (HA's `input_boolean`, `input_number`,
 //! `input_select`, `input_text`, `input_button`, `input_datetime`, `counter`, `timer` and
-//! `schedule`).
+//! `schedule`), and template sensors.
 //!
 //! Each kind is kept in `.storage/<domain>` in Home Assistant's format (`{"items": [...]}`) and
 //! managed with HA's WebSocket commands (`input_boolean/list`, `/create`, `/update`, `/delete`,
@@ -21,6 +21,11 @@
 //! between them, in the home's time zone, flipping at each block's start and end
 //! (`follow_schedules`). While on, the block's `data` shows as attributes; `next_event` is the
 //! next start or end. `schedule.get_schedule` answers with each one's week.
+//!
+//! A template sensor (kind `template`) is a `sensor.*` or `binary_sensor.*` whose state is a
+//! template, as Home Assistant's template helpers are. It's worked out again when an entity it
+//! read changes (at most once a second each, so two that read each other can't race), and each
+//! minute if it reads the time or every state (`follow_templates`). It has no services.
 
 use crate::entity_services::EntityServiceRouter;
 use crate::restore;
@@ -30,6 +35,7 @@ use futures::FutureExt;
 use parking_lot::Mutex;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
 use runewatt_api::scope::Need;
+use runewatt_automation::template::{Reader, Renderer, Seen, allow_all};
 use runewatt_core::event::event_types::ENTITY_REGISTRY_UPDATED;
 use runewatt_core::registry::EntityRegistration;
 use runewatt_core::storage::Store;
@@ -50,6 +56,7 @@ pub const DOMAINS: &[&str] = &[
     "counter",
     "timer",
     "schedule",
+    "template",
 ];
 
 /// A schedule's days, as HA names them, Monday first.
@@ -82,6 +89,41 @@ pub struct Helpers {
     edits: Mutex<()>,
     /// Wakes `follow_schedules` when a schedule is added or changed.
     schedules_changed: Arc<tokio::sync::Notify>,
+    /// What each template sensor read when last worked out, and when, by its id.
+    templates: Mutex<HashMap<String, Rendered>>,
+}
+
+struct Rendered {
+    seen: Seen,
+    at: std::time::Instant,
+}
+
+/// A template sensor's entity domain; every other helper's entity is in its own kind's domain.
+fn entity_domain<'a>(domain: &'a str, item: &Item) -> &'a str {
+    match domain {
+        "template" if str_of(item, "template_type") == Some("binary_sensor") => "binary_sensor",
+        "template" => "sensor",
+        d => d,
+    }
+}
+
+/// The most characters a state can have, as in Home Assistant.
+const MAX_STATE: usize = 255;
+
+/// A template sensor's result as its state.
+fn sensor_state(v: &Value) -> Option<String> {
+    let s = match v {
+        Value::Null => return Some("unknown".into()),
+        Value::String(s) => s.trim().to_owned(),
+        Value::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
+        Value::Number(n) => n.to_string(),
+        other => other.to_string(),
+    };
+    match s.as_str() {
+        "" | "None" => Some("unknown".into()),
+        _ if s.chars().count() > MAX_STATE => None,
+        _ => Some(s),
+    }
 }
 
 #[derive(Default)]
@@ -128,6 +170,7 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
         inner: Mutex::new(Inner::default()),
         edits: Mutex::new(()),
         schedules_changed: Arc::new(tokio::sync::Notify::new()),
+        templates: Mutex::new(HashMap::new()),
     });
     let saved = config_dir.map(restore::saved).unwrap_or_default();
     let mut count = 0;
@@ -218,18 +261,23 @@ impl Helpers {
     fn set_up(self: &Arc<Self>, domain: &'static str, item: &Item) -> Option<EntityId> {
         let id = item_id(item);
         let reg = EntityRegistration {
-            domain: domain.into(),
+            domain: entity_domain(domain, item).into(),
             platform: domain.into(),
             unique_id: id.into(),
             suggested_object_id: Some(id.into()),
             original_name: str_of(item, "name").map(str::to_owned),
             original_icon: str_of(item, "icon").map(str::to_owned),
+            original_device_class: str_of(item, "device_class").map(str::to_owned),
             unit_of_measurement: str_of(item, "unit_of_measurement").map(str::to_owned),
             ..Default::default()
         };
         let entry = self.runewatt.register_entity(reg).ok()?;
         let eid = entry.entity_id;
         self.inner.lock().entities.insert(eid.clone(), (domain, id.to_owned()));
+        // A template sensor has no services.
+        if domain == "template" {
+            return Some(eid);
+        }
         let weak = Arc::downgrade(self);
         self.router.claim(
             eid.clone(),
@@ -311,6 +359,9 @@ impl Helpers {
                     }
                 }
             }
+            "template" => {
+                copy(&mut a, &["unit_of_measurement", "device_class", "state_class"]);
+            }
             "schedule" => {
                 let (_, next, data) = schedule_now(item, Utc::now().with_timezone(&self.tz()));
                 // While on, the block's data first, so it can't hide the schedule's own.
@@ -375,6 +426,8 @@ impl Helpers {
         let value = if domain == "schedule" {
             let on = schedule_now(item, Utc::now().with_timezone(&self.tz())).0;
             if on { "on" } else { "off" }.to_owned()
+        } else if domain == "template" {
+            self.render_template(eid, item)
         } else {
             value
         };
@@ -430,6 +483,104 @@ impl Helpers {
             self.publish_locked(&inner, eid, domain, &item, value, Some(call.context.clone()));
         }
         Ok((call.service == "get_schedule").then_some(Value::Object(response)))
+    }
+
+    // ------------------------------------------------------------------- template sensors
+
+    /// Work a template sensor out now, noting what it read.
+    fn render_template(&self, eid: &EntityId, item: &Item) -> String {
+        let src = str_of(item, "state").unwrap_or_default();
+        let reader =
+            Reader::new(Some(self.runewatt.states.clone()), HashMap::new(), allow_all(), Utc::now(), self.tz());
+        let r = Renderer::new(reader, &Map::new());
+        let out = if entity_domain("template", item) == "binary_sensor" {
+            r.truthy(src).map(|on| if on { "on" } else { "off" }.to_owned())
+        } else {
+            r.eval(src)
+                .and_then(|v| sensor_state(&v).ok_or_else(|| format!("the result is over {MAX_STATE} characters")))
+        };
+        let mut seen = r.seen();
+        // Never itself.
+        seen.entities.remove(eid.as_str());
+        self.templates.lock().insert(item_id(item).to_owned(), Rendered { seen, at: std::time::Instant::now() });
+        out.unwrap_or_else(|e| {
+            tracing::debug!(entity_id = %eid, "the template sensor's template failed: {e}");
+            "unavailable".into()
+        })
+    }
+
+    /// Work template sensors out again, by id.
+    fn rerender(&self, ids: &[String]) {
+        let inner = self.inner.lock();
+        for id in ids {
+            let Some(eid) = inner.entity_of("template", id) else { continue };
+            let Some(item) = inner.item("template", id).cloned().and_then(|i| normalize("template", i).ok()) else {
+                continue;
+            };
+            self.publish_locked(&inner, &eid, "template", &item, String::new(), None);
+        }
+    }
+
+    /// The template sensors that read `entity_id` (but aren't it), and ones that read the time
+    /// or every state (`timed`, worked out each minute instead).
+    fn templates_reading(&self, entity_id: &str, timed: bool) -> Vec<String> {
+        let ids: Vec<String> = self
+            .templates
+            .lock()
+            .iter()
+            .filter(
+                |(_, r)| if timed { r.seen.now || r.seen.all } else { !r.seen.all && r.seen.cares_about(entity_id) },
+            )
+            .map(|(id, _)| id.clone())
+            .collect();
+        let inner = self.inner.lock();
+        ids.into_iter().filter(|id| inner.entity_of("template", id).is_none_or(|e| e.as_str() != entity_id)).collect()
+    }
+
+    /// Follow what template sensors read: each is worked out again when one of its entities
+    /// changes, at most once a second (sooner ones wait for the next second), and each minute if
+    /// it reads the time or iterates every state.
+    pub fn follow_templates(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
+        use runewatt_core::event::event_types::STATE_CHANGED;
+        let weak = Arc::downgrade(self);
+        let mut sub = self.runewatt.bus.subscribe(Some(STATE_CHANGED));
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut pending: HashSet<String> = HashSet::new();
+            let mut minute = Utc::now().timestamp() / 60;
+            loop {
+                tokio::select! {
+                    ev = sub.recv() => {
+                        let Some(ev) = ev else { return };
+                        let Some(h) = weak.upgrade() else { return };
+                        let Some(e) = ev.data["entity_id"].as_str() else { continue };
+                        pending.extend(h.templates_reading(e, false));
+                        let due: Vec<String> = {
+                            let rendered = h.templates.lock();
+                            let soon = std::time::Duration::from_secs(1);
+                            pending.iter().filter(|id| rendered.get(*id).is_none_or(|r| r.at.elapsed() >= soon)).cloned().collect()
+                        };
+                        for id in &due {
+                            pending.remove(id);
+                        }
+                        runewatt_core::guard::guard("working out template sensors", || h.rerender(&due));
+                    }
+                    _ = tick.tick() => {
+                        let Some(h) = weak.upgrade() else { return };
+                        let now = Utc::now().timestamp() / 60;
+                        if now != minute {
+                            minute = now;
+                            pending.extend(h.templates_reading("", true));
+                        }
+                        let all: Vec<String> = pending.drain().collect();
+                        if !all.is_empty() {
+                            runewatt_core::guard::guard("working out template sensors", || h.rerender(&all));
+                        }
+                    }
+                }
+            }
+        })
     }
 
     // ------------------------------------------------------------------------ schedules
@@ -695,9 +846,10 @@ impl Helpers {
             return Err(WsError::invalid(format!("there are already {MAX_ITEMS} of these")));
         }
         let base = runewatt_core::entity_id::slugify(str_of(&item, "name").unwrap_or_default());
+        let in_domain = entity_domain(domain, &item);
         let taken = |id: &str| {
             items.iter().any(|i| i.get("id").and_then(Value::as_str) == Some(id))
-                || self.runewatt.states.get_str(&format!("{domain}.{id}")).is_some()
+                || self.runewatt.states.get_str(&format!("{in_domain}.{id}")).is_some()
         };
         let id =
             (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}_{n}") }).find(|id| !taken(id)).unwrap();
@@ -726,6 +878,9 @@ impl Helpers {
             }
         }
         let item = normalize(domain, merged).map_err(WsError::invalid)?;
+        if entity_domain(domain, &item) != entity_domain(domain, &items[at]) {
+            return Err(WsError::invalid("a template sensor's template_type can't change: make a new one"));
+        }
         items[at] = item.clone();
         self.save(domain, &items)?;
         let eid = {
@@ -739,11 +894,12 @@ impl Helpers {
         };
         if let Some(eid) = eid {
             let _ = self.runewatt.register_entity(EntityRegistration {
-                domain: domain.into(),
+                domain: entity_domain(domain, &item).into(),
                 platform: domain.into(),
                 unique_id: id.into(),
                 original_name: str_of(&item, "name").map(str::to_owned),
                 original_icon: str_of(&item, "icon").map(str::to_owned),
+                original_device_class: str_of(&item, "device_class").map(str::to_owned),
                 unit_of_measurement: str_of(&item, "unit_of_measurement").map(str::to_owned),
                 ..Default::default()
             });
@@ -779,6 +935,9 @@ impl Helpers {
             }
             eid
         };
+        if domain == "template" {
+            self.templates.lock().remove(id);
+        }
         if let Some(eid) = eid {
             self.router.release(&eid);
             let _ = self.runewatt.registries.entities.remove(&eid);
@@ -821,7 +980,9 @@ impl Helpers {
         let Some((domain, item)) = found else { return };
         let Ok(item) = normalize(domain, item) else { return };
         let value = self.runewatt.states.get(&from).map(|s| s.state.clone());
-        if old.is_some() {
+        if old.is_some() && domain == "template" {
+            self.runewatt.states.remove(&from, None);
+        } else if old.is_some() {
             self.router.release(&from);
             self.runewatt.states.remove(&from, None);
             let weak = Arc::downgrade(self);
@@ -1153,8 +1314,9 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
         }
         "input_button" => last.unwrap_or("unknown").to_owned(),
         "timer" => "idle".into(),
-        // Worked out from the time when shown.
+        // Worked out from the time (or its template) when shown.
         "schedule" => "off".into(),
+        "template" => "unknown".into(),
         _ => {
             let initial = match (domain, item.get("initial")) {
                 ("input_boolean", Some(Value::Bool(b))) => Some(if *b { "on" } else { "off" }.to_owned()),
@@ -1207,6 +1369,7 @@ fn valid_value(domain: &str, item: &Item, v: &str) -> bool {
         "input_datetime" => parse_dt(item, v).is_some(),
         "timer" => matches!(v, "idle" | "active" | "paused"),
         "schedule" => v == "on" || v == "off",
+        "template" => true,
         _ => false,
     }
 }
@@ -1395,6 +1558,37 @@ fn normalize(domain: &str, mut m: Item) -> Result<Item, String> {
             m.insert("duration".into(), json!(fmt_duration(d)));
             if !m.get("restore").is_some_and(Value::is_boolean) {
                 return Err("restore must be true or false".into());
+            }
+        }
+        "template" => {
+            set(&mut m, "template_type", json!("sensor"));
+            let binary = match m.get("template_type").and_then(Value::as_str) {
+                Some("sensor") => false,
+                Some("binary_sensor") => true,
+                _ => return Err("template_type must be sensor or binary_sensor".into()),
+            };
+            let src = m.get("state").and_then(Value::as_str).map(str::trim).unwrap_or("");
+            if src.is_empty() {
+                return Err("state is required: a template, like {{ states('sensor.outside') | float(0) + 1 }}".into());
+            }
+            runewatt_automation::template::check(src).map_err(|e| format!("the template: {e}"))?;
+            for k in ["unit_of_measurement", "device_class", "state_class"] {
+                match m.get(k) {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(s)) if s.is_empty() => {
+                        m.remove(k);
+                    }
+                    Some(Value::String(s)) if s.len() <= MAX_NAME => {}
+                    _ => return Err(format!("{k} must be text")),
+                }
+            }
+            if binary && (m.contains_key("unit_of_measurement") || m.contains_key("state_class")) {
+                return Err("a binary sensor has no unit_of_measurement or state_class".into());
+            }
+            if let Some(c) = m.get("state_class").and_then(Value::as_str)
+                && !matches!(c, "measurement" | "total" | "total_increasing")
+            {
+                return Err("state_class must be measurement, total or total_increasing".into());
             }
         }
         "schedule" => {
@@ -1635,6 +1829,37 @@ mod tests {
 
     fn item(v: Value) -> Item {
         v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn template_sensors_are_checked_and_their_results_become_states() {
+        let t =
+            normalize("template", item(json!({"name": "Warmest", "state": "{{ 21 }}", "unit_of_measurement": "°C"})))
+                .unwrap();
+        assert_eq!(t["template_type"], "sensor");
+        assert_eq!(entity_domain("template", &t), "sensor");
+        let b = normalize(
+            "template",
+            item(json!({"name": "Any open", "template_type": "binary_sensor", "state": "{{ true }}"})),
+        )
+        .unwrap();
+        assert_eq!(entity_domain("template", &b), "binary_sensor");
+        let bad = |v: Value| normalize("template", item(v)).unwrap_err();
+        assert!(bad(json!({"name": "T"})).contains("state is required"));
+        assert!(bad(json!({"name": "T", "state": "{{ nope_fn() }}"})).contains("template"));
+        assert!(bad(json!({"name": "T", "template_type": "light", "state": "1"})).contains("template_type"));
+        assert!(
+            bad(json!({"name": "T", "template_type": "binary_sensor", "state": "1", "unit_of_measurement": "W"}))
+                .contains("binary")
+        );
+        assert!(bad(json!({"name": "T", "state": "1", "state_class": "sometimes"})).contains("state_class"));
+
+        assert_eq!(sensor_state(&json!(21.5)).as_deref(), Some("21.5"));
+        assert_eq!(sensor_state(&json!(" on ")).as_deref(), Some("on"));
+        assert_eq!(sensor_state(&json!(null)).as_deref(), Some("unknown"));
+        assert_eq!(sensor_state(&json!("None")).as_deref(), Some("unknown"));
+        assert_eq!(sensor_state(&json!(true)).as_deref(), Some("True"));
+        assert_eq!(sensor_state(&json!("x".repeat(300))), None);
     }
 
     #[test]

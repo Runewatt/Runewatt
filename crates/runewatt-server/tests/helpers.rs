@@ -439,3 +439,73 @@ async fn schedules_turn_on_and_off_by_themselves() {
     assert_eq!(bad["success"], false, "{bad}");
     s.shutdown().await.unwrap();
 }
+
+/// Template sensors work their state out from other entities and follow them as they change; a
+/// binary one is on or off; one that reads itself doesn't run away.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn template_sensors_follow_what_they_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+    let until = |id: &'static str, want: &'static str| {
+        let s = &s;
+        async move {
+            for _ in 0..100 {
+                if state(s, id).as_deref() == Some(want) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("{id} is {:?}, not {want}", state(s, id));
+        }
+    };
+
+    ws.ok(json!({"type": "input_number/create", "name": "Outside", "min": -40, "max": 50})).await;
+    ws.ok(json!({"type": "input_boolean/create", "name": "Guests"})).await;
+    let made = ws
+        .ok(json!({"type": "template/create", "name": "Feels like", "unit_of_measurement": "°C",
+            "device_class": "temperature", "state_class": "measurement",
+            "state": "{{ states('input_number.outside') | float(0) + 1 }}"}))
+        .await;
+    assert_eq!(made["template_type"], "sensor");
+    ws.ok(json!({"type": "template/create", "name": "Guests here", "template_type": "binary_sensor",
+        "state": "{{ is_state('input_boolean.guests', 'on') }}"}))
+        .await;
+    assert_eq!(state(&s, "sensor.feels_like").as_deref(), Some("-39.0"));
+    assert_eq!(attr(&s, "sensor.feels_like", "unit_of_measurement"), "°C");
+    assert_eq!(attr(&s, "sensor.feels_like", "device_class"), "temperature");
+    assert_eq!(state(&s, "binary_sensor.guests_here").as_deref(), Some("off"));
+    // Its entity is the template platform's, with no services of its own.
+    let entry = s.runewatt.registries.entities.get(&"sensor.feels_like".parse().unwrap()).unwrap();
+    assert_eq!(entry.platform, "template");
+
+    assert_eq!(
+        call(&s, &owner, "input_number.set_value", json!({"entity_id": "input_number.outside", "value": 20})).await,
+        200
+    );
+    until("sensor.feels_like", "21.0").await;
+    assert_eq!(call(&s, &owner, "input_boolean.turn_on", json!({"entity_id": "input_boolean.guests"})).await, 200);
+    until("binary_sensor.guests_here", "on").await;
+
+    // One that reads itself is worked out once, not over and over.
+    ws.ok(json!({"type": "template/create", "name": "Loop", "state": "{{ states('sensor.loop') | int(0) + 1 }}"}))
+        .await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(state(&s, "sensor.loop").as_deref(), Some("1"));
+
+    // A broken result is unavailable; changing the template fixes it; the type stays.
+    ws.ok(json!({"type": "template/update", "template_id": "loop", "state": "{{ states('input_number.outside') | float }}x{{ 1 / 0 }}"}))
+        .await;
+    assert_eq!(state(&s, "sensor.loop").as_deref(), Some("unavailable"));
+    let bad = ws.cmd(json!({"type": "template/update", "template_id": "loop", "template_type": "binary_sensor"})).await;
+    assert_eq!(bad["success"], false, "{bad}");
+    ws.ok(json!({"type": "template/delete", "template_id": "loop"})).await;
+    assert!(state(&s, "sensor.loop").is_none());
+
+    // Kept across a restart.
+    s.shutdown().await.unwrap();
+    let s = start(tmp.path()).await;
+    assert_eq!(state(&s, "sensor.feels_like").as_deref(), Some("21.0"));
+    s.shutdown().await.unwrap();
+}
