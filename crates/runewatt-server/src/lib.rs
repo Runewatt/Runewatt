@@ -23,6 +23,7 @@ pub mod scripts;
 pub mod settings;
 mod sqlite_db;
 pub mod sun;
+pub mod user_data;
 pub mod webhooks;
 pub mod zone;
 
@@ -250,6 +251,8 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
+    // Each account's own app settings (What's new, ...), as Home Assistant keeps them.
+    state = state.with_extension(Arc::new(user_data::UserDataExt(user_data::UserData::load(Some(&opts.config_dir)))));
     state = state.with_extension(Arc::new(registry_ws::RegistryExt {
         runewatt: runewatt.clone(),
         router: router.clone(),

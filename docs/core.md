@@ -52,7 +52,9 @@ changed in the call's context, or `{changed_states, service_response}`), `GET /a
 **WebSocket** — `auth_required → auth → auth_ok | auth_invalid` (10 s timeout, close on failure),
 strictly increasing ids (`id_reuse`), batched (array) client messages accepted,
 `ping`, `supported_features` (accepted; server never batches), `auth/current_user`, `get_states`,
-`get_config`, `get_services`, `get_panels` (empty), `frontend/get_themes` (empty), `call_service`
+`get_config`, `get_services`, `get_panels` (empty), `frontend/get_themes` (empty),
+`frontend/get_user_data` and `frontend/set_user_data` (each account's app settings, kept on the
+server; not for share links; 100 keys of up to 64 KiB each), `call_service`
 (runs concurrently; result `{context, response?}`), `fire_event` (admin), `subscribe_events`
 (no type = admin; non-admin limited to HA's allowlist), `unsubscribe_events`,
 `subscribe_entities` (initial `a`, then `a`/`c`/`r` diffs with `s/a/c/lc/lu`),

@@ -494,3 +494,41 @@ async fn a_link_can_last_until_turned_off_but_not_past_its_maker() {
     assert_eq!(rest(&server, &link, "GET", "/api/states", None).await.0, 401);
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn account_settings_follow_the_account_but_a_link_cant_touch_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut admin = connect(&server, server.initial_token.as_ref().unwrap()).await;
+    let set = json!({"type": "frontend/set_user_data", "key": "runewatt.news", "value": {"seen": {"scenes": "2026-11-28T00:00:00Z"}}});
+    let r = call(&mut admin, 1, set).await;
+    assert_eq!(r["success"], true, "{r}");
+
+    // Another token of the same account (another browser, a phone) sees the same.
+    let r =
+        call(&mut admin, 2, json!({"type": "runewatt/tokens/create", "name": "Phone", "scopes": ["states:read:*"]}))
+            .await;
+    let phone = r["result"]["token"].as_str().unwrap().to_owned();
+    let mut p = connect(&server, &phone).await;
+    let r = call(&mut p, 1, json!({"type": "frontend/get_user_data", "key": "runewatt.news"})).await;
+    assert_eq!(r["result"]["value"]["seen"]["scenes"], "2026-11-28T00:00:00Z", "{r}");
+
+    // A link belongs to the account that made it, but stands in for no one.
+    save(&mut admin, 3, guest_dashboard(true)).await;
+    let (link, _) = share(&mut admin, 4, "dashboard:guest", None).await;
+    let mut g = connect(&server, &link).await;
+    let r = call(&mut g, 1, json!({"type": "frontend/get_user_data"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    let r = call(&mut g, 2, json!({"type": "frontend/set_user_data", "key": "runewatt.news", "value": null})).await;
+    assert_eq!(r["success"], false, "{r}");
+    let r = call(&mut admin, 5, json!({"type": "frontend/get_user_data", "key": "runewatt.news"})).await;
+    assert!(r["result"]["value"]["seen"].is_object(), "untouched: {r}");
+    server.shutdown().await.unwrap();
+
+    // And it's still there after a restart.
+    let server = start(&dir).await;
+    let mut p = connect(&server, &phone).await;
+    let r = call(&mut p, 1, json!({"type": "frontend/get_user_data"})).await;
+    assert!(r["result"]["value"]["runewatt.news"].is_object(), "{r}");
+    server.shutdown().await.unwrap();
+}

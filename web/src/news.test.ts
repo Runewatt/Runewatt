@@ -36,6 +36,8 @@ function fakeStorage(): Storage {
 
 let app: App | null = null
 beforeEach(() => {
+  // The demo keeps its settings there.
+  vi.stubGlobal('localStorage', fakeStorage())
   news.seen = {}
   news.off = false
   newsTray.value = false
@@ -59,6 +61,8 @@ async function mount(before?: () => void): Promise<{ el: HTMLElement; router: Ro
     },
   })
   app = createApp(Shell).use(createPinia()).use(router)
+  // Somewhere the home is run from, not a dashboard.
+  await router.push('/automations')
   app.mount(el)
   await router.isReady()
   return { el, router }
@@ -95,16 +99,59 @@ describe("what's new", () => {
     expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count - 1} new`)
   })
 
-  it("doesn't point out settings to someone who can't change them", async () => {
-    await mount(() => {
+  it('is only for the people who run the home', async () => {
+    const { el } = await mount(() => {
       // As for a token without admin: the server refused its settings.
       useServerSettings().supported = false
     })
     await useHass().connectDemo()
     await nextTick()
-    const ids = unseen.value.map((n) => n.id)
-    expect(ids).not.toContain('home-location')
-    expect(ids).toContain('scenes')
+    expect(unseen.value).toEqual([])
+    expect(el.querySelector('[data-testid="news-open"]')).toBeNull()
+  })
+
+  it('never shows on a dashboard', async () => {
+    const { el, router } = await mount()
+    await useHass().connectDemo()
+    await until(() => unseen.value.length === NEWS.length)
+    for (const p of ['/', '/d/kitchen', '/share', '/share/guest']) {
+      await router.push(p)
+      await nextTick()
+      expect(unseen.value, p).toEqual([])
+      expect(el.querySelector('[data-testid="news-open"]'), p).toBeNull()
+      expect(el.querySelector('.newpip:not(.newpip-leave-active)'), p).toBeNull()
+    }
+    await router.push('/scenes')
+    await until(() => unseen.value.length === NEWS.length)
+  })
+
+  it('what the account has seen is seen in every browser', async () => {
+    vi.stubGlobal('localStorage', fakeStorage())
+    // This browser had seen scripts; the account (on another browser) had seen scenes.
+    localStorage.setItem('runewatt.news', JSON.stringify({ seen: { scripts: '2026-11-28T10:00:00Z' }, off: false }))
+    news.seen = { scripts: '2026-11-28T10:00:00Z' }
+    let kept: unknown = { seen: { scenes: '2026-11-28T09:00:00Z' }, off: false }
+    const sent: unknown[] = []
+    const conn = {
+      sendMessagePromise: async (m: { type: string; value?: unknown }) => {
+        sent.push(m)
+        if (m.type === 'frontend/get_user_data') return { value: kept }
+        if (m.type === 'frontend/set_user_data') kept = m.value
+        return null
+      },
+    }
+    await mount()
+    const hass = useHass()
+    await hass.connectDemo()
+    // As a live server would be.
+    hass.conn = conn as never
+    hass.mode = 'live'
+    await until(() => !isNew('scenes') && sent.length >= 2)
+    expect(isNew('scripts')).toBe(false)
+    // This browser's sightings went to the account.
+    expect((kept as { seen: Record<string, string> }).seen).toHaveProperty('scripts')
+    markSeen('timers')
+    await until(() => !!(kept as { seen: Record<string, string> }).seen.timers)
   })
 
   it('marks everything seen, with Undo, and can stop pointing things out', async () => {

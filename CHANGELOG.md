@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.45 (2026-11-28)
+
+**What's new is for the people who run the home** ([docs/ui.md](docs/ui.md#whats-new))
+
+- Only admins see it, and never on a dashboard: a wall tablet signed in as an admin, or anyone
+  looking at the home, isn't asked to clear anything.
+- What you've seen is kept with your account on the server, so it's cleared once, not in every
+  browser and on every phone.
+- Each account's app settings are kept on the server through Home Assistant's
+  `frontend/get_user_data` and `frontend/set_user_data`, so its apps can keep theirs too. A share
+  link can't read or change them.
+
 ## v0.3.44 (2026-11-28)
 
 **Plugins speak five more languages** ([docs/localization.md](docs/localization.md#the-common-dictionary))

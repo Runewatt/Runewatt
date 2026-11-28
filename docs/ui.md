@@ -228,12 +228,18 @@ has **Take me there**, what's been seen lately, **Mark all seen** with Undo, and
 pointing things out.
 
 A thing is new for 60 days after its release, until it's seen: used, dismissed with **Got it**
-on its pip, or gone to from the tray. What's been seen is kept in this browser
-(`runewatt.news`), and follows between tabs. Things on server settings pages are only pointed
-out to people who can change them; nothing is pointed out on a share link.
+on its pip, or gone to from the tray.
 
-Adding one: put an entry at the top of `NEWS` (a new `id`, the release date, the page it's on,
-and `need: 'admin'` if it's a server setting), and a `<NewPip id="…" />` by the feature, calling
+It's for the people who run the home. Only an admin sees it, and never on a dashboard, so a
+wall tablet or a family member's phone never glints, and nothing shows on a share link.
+
+What's been seen is kept with the account on the server (`frontend/set_user_data`, key
+`runewatt.news`), so it's cleared once and stays cleared in every browser and on every phone
+signed in to that account. This browser keeps a copy too, which follows between tabs and is
+all there is on a server without account settings.
+
+Adding one: put an entry at the top of `NEWS` (a new `id`, the release date and the page it's
+on), and a `<NewPip id="…" />` by the feature, calling
 `markSeen(id)` where using it should count as seeing it. The test checks every entry's page is
 real.
 

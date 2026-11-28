@@ -2,9 +2,13 @@
 // where it lives until it's been seen (used, dismissed from its pip, or gone to from the tray), and gathered in the
 // navigation's "N new" tray.
 //
-// Add one with each release that brings something people will see (docs/development.md). Only what this person may
-// use is pointed out: a server setting never glints for someone who can't change it.
+// Add one with each release that brings something people will see (docs/development.md).
+//
+// It's for the people who run the home, not for everyone who looks at it: only an admin sees it, and never on a
+// dashboard (a wall tablet signed in as an admin shouldn't glint). What's been seen is kept with the account on the
+// server, so it's cleared once, not once per browser; this browser keeps a copy for servers that can't.
 import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
@@ -15,8 +19,6 @@ export interface NewThing {
   id: string
   /** When the release that brought it came out (YYYY-MM-DD). It's new for NEW_FOR_DAYS after. */
   date: string
-  /** Only for those who can change the server's settings. */
-  need?: 'admin'
   /** The page it's on. */
   where: string
   title: string
@@ -28,12 +30,12 @@ export interface NewThing {
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
-    id: 'ha-import', date: '2026-11-28', need: 'admin', where: '/settings/homeassistant', crumb: ['Settings', 'Home Assistant'],
+    id: 'ha-import', date: '2026-11-28', where: '/settings/homeassistant', crumb: ['Settings', 'Home Assistant'],
     title: 'Bring your Home Assistant setup over',
     body: "Choose Home Assistant's config folder and see what would come: areas, devices, entities, helpers, automations, scripts and scenes. Then bring it over, without restarting.",
   },
   {
-    id: 'home-location', date: '2026-11-28', need: 'admin', where: '/settings/home', crumb: ['Settings', 'Home'],
+    id: 'home-location', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Where your home is, and the sun',
     body: "Fill in the home's location and time zone from this device, and see the next sunrise and sunset. sun.sun works as it does in Home Assistant, worked out on your server.",
   },
@@ -82,42 +84,97 @@ export const news = reactive<NewsRecord>(stored())
 /** The tray is open. */
 export const newsTray = ref(false)
 
-function save() {
-  // Only what's still on the list is worth keeping.
+/** Only what's still on the list is worth keeping. */
+function record(): NewsRecord {
   const ids = new Set(NEWS.map((n) => n.id))
-  saveJSON(KEY, { seen: Object.fromEntries(Object.entries(news.seen).filter(([id]) => ids.has(id))), off: news.off })
+  return { seen: Object.fromEntries(Object.entries(news.seen).filter(([id]) => ids.has(id))), off: news.off }
 }
+
+/** The account's copy on the server has been read, so changes go there too. */
+let synced = false
+
+function save() {
+  const r = record()
+  saveJSON(KEY, r)
+  if (synced) void push(r)
+}
+
+async function push(r: NewsRecord) {
+  try {
+    await useHass().conn?.sendMessagePromise({ type: 'frontend/set_user_data', key: KEY, value: r })
+  } catch {
+    // Kept in this browser all the same.
+  }
+}
+
+/** Read the account's copy: what's been seen anywhere counts here, and the switch follows the account. */
+async function pull() {
+  const c = useHass().conn
+  if (!c) return
+  let v: Partial<NewsRecord> | null = null
+  try {
+    v = (await c.sendMessagePromise<{ value: Partial<NewsRecord> | null }>({ type: 'frontend/get_user_data', key: KEY }))?.value ?? null
+  } catch {
+    return // A server without account settings: this browser's copy is all there is.
+  }
+  if (v && typeof v === 'object') {
+    if (v.seen && typeof v.seen === 'object') news.seen = { ...v.seen, ...news.seen }
+    if (typeof v.off === 'boolean') news.off = v.off
+  }
+  synced = true
+  const merged = record()
+  saveJSON(KEY, merged)
+  // What this browser had seen that the account hadn't goes to the account.
+  if (Object.keys(merged.seen).some((id) => !v?.seen?.[id]) || v?.off !== merged.off) void push(merged)
+}
+
+/** Where a dashboard is shown: nothing is pointed out there. */
+const DASHBOARD = /^\/(d\/[^/]+|share(\/.*)?)?\/?$/
+const onDashboard = ref(false)
+/** Bumped when an app shell starts, so what's new is worked out from that app's stores, not an earlier one's. */
+const shell = ref(0)
 
 const now = ref(Date.now())
 setInterval(() => (now.value = Date.now()), 60 * 60 * 1000)
 
 /**
- * Starts pointing out what's new, from the app's shell. Whether this person may change the server's settings (only
- * admins may) decides whether those are pointed out, so it asks once signed in.
+ * Starts pointing out what's new, from the app's shell. Only admins see it (whether this token may change the server's
+ * settings tells), so it asks once signed in, and then reads what the account has seen.
  */
 export function watchNews() {
   const hass = useHass()
   const settings = useServerSettings()
+  const route = useRoute()
+  shell.value++
+  watch(
+    () => route.path,
+    (p) => (onDashboard.value = DASHBOARD.test(p)),
+    { immediate: true },
+  )
   watch(
     () => hass.ready && hass.mode !== 'share',
     (signedIn) => {
+      synced = false
       if (signedIn && settings.supported === null) void settings.refresh()
+    },
+    { immediate: true },
+  )
+  watch(
+    () => hass.ready && hass.mode === 'live' && settings.supported === true,
+    (admin) => {
+      if (admin) void pull()
     },
     { immediate: true },
   )
 }
 
-/** A new thing this person may use, still within its time. */
-function mine(n: NewThing, admin: boolean): boolean {
-  if (n.need === 'admin' && !admin) return false
-  return now.value - Date.parse(n.date) < NEW_FOR_DAYS * DAY
-}
-
+/** The new things to point out to whoever is signed in, here. */
 function forMe() {
+  void shell.value
   const hass = useHass()
-  if (!hass.ready || hass.mode === 'share') return []
-  const admin = useServerSettings().supported === true
-  return NEWS.filter((n) => mine(n, admin))
+  if (!hass.ready || hass.mode === 'share' || onDashboard.value) return []
+  if (useServerSettings().supported !== true) return []
+  return NEWS.filter((n) => now.value - Date.parse(n.date) < NEW_FOR_DAYS * DAY)
 }
 
 /** New things still to see, newest first. */
