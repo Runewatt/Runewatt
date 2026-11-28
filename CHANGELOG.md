@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.7 (2026-11-28)
+
+**Fuzzing and sandbox measurements** ([docs/security.md](docs/security.md))
+
+- Every parser that takes outside input was fuzzed for 15 minutes on cloud runners, about
+  55 million inputs in all. That will now run every week. It found one crash: a malformed color
+  could crash the theme contrast check. That's fixed, and the input is kept as a regression.
+- The example plugins were measured against the wasm module-shape caps (all under 2% of
+  every cap). Plugins were also measured on the Pulley interpreter: service calls are about 4×
+  slower than native code, and CPU-heavy work about 16× slower.
+- A bug that panics in an HTTP handler now gets a 500 response instead of a dropped
+  connection. A panic while writing history or automation runs to disk no longer stops all
+  later writes.
+
 ## v0.3.6 (2026-11-28)
 
 **The v0.3 security review is closed out** ([docs/reviews/v0.3-review.md](docs/reviews/v0.3-review.md))

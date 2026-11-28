@@ -168,6 +168,41 @@ Cranelift and about 18 s on Pulley. A runaway service call on Pulley therefore h
 service-call deadline first: the caller gets an error, and three missed deadlines in a row
 restart the plugin. The 30 s call timeout still bounds everything else.
 
+## Fuzzing
+
+Every parser that takes outside input has a coverage-guided fuzzer (`fuzz/`, cargo-fuzz and
+libFuzzer):
+- packages, manifests and config schemas;
+- dashboards and dashboard themes;
+- the catalog index and Sigstore bundles;
+- images and wasm module shapes;
+- WebSocket frames and MCP JSON-RPC, which drive the real API.
+
+The package parsers build with AddressSanitizer. `.github/workflows/fuzz.yml` runs each target
+for 15 minutes on a cloud runner, by hand and weekly. A crash fails the job, and its input is
+uploaded. Fixed crashes are kept in `fuzz/regressions/<target>/` and replayed first on every
+run. CI checks that every target still compiles.
+
+The first full run was on 2026-11-28. One finding: theme `contrast()` panicked on a malformed
+color. Theme files couldn't reach it, because the validator normalizes colors first. It's fixed,
+with a unit test and a regression input. The other targets ran clean:
+
+| Target | Inputs run | Coverage | Peak memory |
+|---|---|---|---|
+| `dashboard` | 13.8 M | 3,615 | 642 MB |
+| `sigstore_bundle` | 11.3 M | 9,822 | 518 MB |
+| `index` | 8.9 M | 3,701 | 546 MB |
+| `mcp_jsonrpc` | 8.7 M | 6,146 | 55 MB |
+| `manifest` | 6.3 M | 10,301 | 530 MB |
+| `config_schema` | 3.3 M | 13,923 | 565 MB |
+| `rwp_package` | 1.1 M | 11,335 | 650 MB |
+| `image` | 1.0 M | 4,273 | 446 MB |
+| `wasm_shape` | 260 k | 2,325 | 619 MB |
+| `ws_frames` | 28 k | 5,988 | 51 MB |
+
+`ws_frames` runs a whole WebSocket session per input, so it's slow (about 31 inputs a second).
+It needs longer runs.
+
 ## Upgrading to v0.2
 
 v0.2 validates plugin packages much more strictly than v0.1, and every package is re-checked

@@ -53,10 +53,10 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 
 | Item | State |
 |---|---|
-| 12 cargo-fuzz harnesses in `fuzz/`, `scripts/fuzz.sh` | Written. **Never run to completion** (needs nightly, ASan). |
-| Wasm module-shape caps (`runewatt-pkg/src/wasm_shape.rs`, enforced at load) | Implemented; e.g. `br_table` ≤ 16,384 targets. **Measure the example plugins, then tune.** |
-| `--plugin-engine cranelift\|pulley` | Implemented and wired; sandbox tests parameterized. **Slowdown not measured.** |
-| `docs/security.md` (single security overview) | Not started |
+| 12 cargo-fuzz harnesses in `fuzz/`, `scripts/fuzz.sh` | Run on cloud runners (`.github/workflows/fuzz.yml`, 15 min per target, weekly). First run: one panic, in theme `contrast()`, fixed with a regression input; the rest clean. Results in `docs/security.md` |
+| Wasm module-shape caps (`runewatt-pkg/src/wasm_shape.rs`, enforced at load) | Measured (`measure.yml`): all 25 examples use under 2% of every cap. Left as they are until polyglot (JS/Python) components can be measured |
+| `--plugin-engine cranelift\|pulley` | Measured: both suites pass on both engines; Pulley is 3.8–4.9× slower per call and 15.8× on CPU-bound work |
+| `docs/security.md` (single security overview) | Updated: reviews, scoped tokens, module caps, engines, fuzzing |
 
 **LAN extension and integrations** (merged from the `proto-runewatt-plugins` prototype)
 
@@ -143,15 +143,8 @@ not one process per plugin.
    - ~~Complete L2–L9 and add regression tests.~~ Done in v0.3.4.
    - ~~Rerun the PoCs and write `docs/reviews/v0.3-review.md`.~~ Done in v0.3.6.
    - Take UI screenshots.
-2. **Run the fuzzers.**
-   - `rustup toolchain install nightly`, `cargo install cargo-fuzz`, then `scripts/fuzz.sh`.
-   - At least 5 minutes per target, longer for zip, image and theme.
-   - Fix panics and check in their seeds.
-3. **Measure module caps and Pulley.**
-   - Measure the example plugins against the caps.
-   - Run the sandbox and e2e tests in both engine modes.
-   - Record the slowdown.
-   - Write `docs/security.md`.
+2. ~~**Run the fuzzers.**~~ Done in v0.3.7 on cloud runners (`fuzz.yml`). Next: longer `ws_frames` runs.
+3. ~~**Measure module caps and Pulley.**~~ Done in v0.3.7 (`measure.yml`, `docs/security.md`).
 4. **Process isolation**, once you decide (above). Then OS confinement and a hardened systemd unit.
 5. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on PASS.
 6. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card` tokens), only after the gate.
