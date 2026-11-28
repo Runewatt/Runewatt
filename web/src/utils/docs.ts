@@ -5,4 +5,5 @@ const DOCS = 'https://github.com/Runewatt/Runewatt/blob/main/docs'
 export const REMOTE_ACCESS_DOCS = `${DOCS}/remote-access.md`
 
 /** Home Assistant's phone apps with Runewatt. */
+export const PEOPLE_DOCS = `${DOCS}/people.md`
 export const MOBILE_APP_DOCS = `${DOCS}/mobile-app.md`

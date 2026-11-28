@@ -21,8 +21,8 @@ plugin harness, not real hardware.
 | Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
 | History | 🟡 | State history and the activity log on disk (10 days by default). No long-term statistics. |
 | Energy | ❌ | Not built. |
-| Users and login | ❌ | One owner plus scoped tokens. There are no per-person accounts, OAuth login or refresh tokens; you sign in by pasting a token. |
-| Mobile apps, push, location | ❌ | Not built. The web app is responsive. |
+| Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
+| Mobile apps, push, location | 🟡 | Home Assistant's phone apps register, report sensors and location, and get notifications; people follow their phones (docs/mobile-app.md, docs/people.md). |
 | Voice (Assist) | ❌ | Not built. Siri through the HomeKit bridge is untested on a real iPhone. |
 | Notifications | ❌ | No `notify` platform, persistent notifications or push. |
 | Backups | ❌ | Not built. You copy the config directory by hand. |
@@ -81,7 +81,7 @@ plugin harness, not real hardware.
 | Scripts | ✅ | 🟡 HA's syntax (`sequence`, `fields`, `variables`, modes), `script.<id>` (waits) and `script.turn_on`/`turn_off`/`toggle`/`reload`, on while running, least-privilege scopes like automations (docs/scripts.md), and a Scripts page with a step editor. No import or `response_variable` yet. |
 | Scenes (capture and apply, editor) | ✅ | 🟡 Saved scenes in HA's syntax, `scene.turn_on`/`apply`/`create` (with snapshots)/`delete`/`reload`, capture, least-privilege checks, and a Scenes page to activate and edit them (docs/scenes.md). No import yet. Plugins' own scenes work through `scene.turn_on` too. |
 | Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter` and `timer`, with HA's services, events, storage and WebSocket commands, and a Helpers page in the web app (docs/helpers.md). No `schedule`, template sensors or groups. |
-| People and device trackers | ✅ | ❌ `zone.home` counts `person.*` entities, but nothing creates them. |
+| People and device trackers | ✅ | ✅ Every account gets a person; trackers from the phone apps or plugins (docs/people.md). |
 | Zones | ✅ | 🟡 `zone.home` only (from Settings). |
 | Sun | ✅ `sun.sun`, location set during onboarding | ✅ `sun.sun` with the same attributes, worked out locally. The location is set in Settings → Home (from the browser if you like), with a reminder until it is. |
 
@@ -143,7 +143,7 @@ What was built: see docs/cameras.md.
 |---|---|---|
 | Login, OAuth2, refresh tokens | ✅ | ✅ HA's login flow, passkeys too (docs/accounts.md). |
 | Several people with their own accounts | ✅ | ✅ Admins and members (docs/accounts.md). |
-| Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location, widgets and notifications (docs/mobile-app.md). No `person.*` yet. |
+| Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location, widgets and notifications (docs/mobile-app.md). No encryption, camera or Assist. |
 | Voice (Assist, wake word, local STT/TTS) | ✅ | ❌ |
 | Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md); `notify.mobile_app_<phone>` to the phone apps. No persistent notifications. |
 
@@ -172,13 +172,11 @@ What was built: see docs/cameras.md.
 In order of how often a household would notice them:
 
 1. **Scripts and scenes in the importer** (and the last helpers: `schedule`, template sensors, groups). Most HA setups lean on them.
-2. **People:** `person.*` for presence (login, accounts, the companion apps and their notifications are in).
-3. **Install and backups:** a container image and binary, then backups.
-4. **Real-device testing** of the existing plugins, cameras included.
-5. **Notifications** (`notify` through plugins, then push).
-6. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
-7. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
-8. **Energy and long-term statistics.**
+2. **Install and off-site backups:** a container image and binary, then backups off the machine.
+3. **Real-device testing** of the existing plugins, cameras included.
+4. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
+5. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
+6. **Energy and long-term statistics.**
 
 ## Docs that disagree (found while writing this)
 

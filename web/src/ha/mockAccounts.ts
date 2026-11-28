@@ -37,6 +37,11 @@ export class AccountsMock {
     { webhook_id: 'demo-pixel', user_id: 'u1', device_name: 'Pixel 8', app_name: 'Home Assistant', app_version: '2026.11.1', manufacturer: 'Google', model: 'Pixel 8', os_name: 'Android', os_version: '16', created: '2026-11-28T09:12:00Z', sensors: 14, device_tracker: null, signed_in: true, notify: 'notify.mobile_app_pixel_8' },
     { webhook_id: 'demo-iphone', user_id: 'u2', device_name: 'Jordan’s iPhone', app_name: 'Home Assistant', app_version: '2026.11', manufacturer: 'Apple', model: 'iPhone 16', os_name: 'iOS', os_version: '26.1', created: '2026-11-28T10:40:00Z', sensors: 9, device_tracker: null, signed_in: true, notify: 'notify.mobile_app_jordans_iphone' },
   ]
+  private persons = [
+    { id: 'p-alex', name: 'Alex', user_id: null as string | null, device_trackers: [] as string[], picture: null },
+    { id: 'p-sam', name: 'Sam Rivera', user_id: 'u1' as string | null, device_trackers: ['device_tracker.pixel_8'], picture: null },
+    { id: 'p-jordan', name: 'Jordan', user_id: 'u2' as string | null, device_trackers: [] as string[], picture: null },
+  ]
   private passkeys = [
     { id: 'pk-demo-phone', user_id: 'u1', name: 'Safari on iPhone', rp_id: 'runewatt.github.io', created_at: '2026-10-02T18:20:00Z', last_used_at: '2026-11-20T07:41:00Z' },
   ]
@@ -110,6 +115,8 @@ export class AccountsMock {
           admin: Array.isArray(msg.group_ids) && msg.group_ids.includes(ADMIN),
         }
         this.accounts.push(a)
+        // Every account gets a person, as on the server (crates/runewatt-server/src/person.rs).
+        this.persons.push({ id: `p${this.next++}`, name: a.name, user_id: a.id, device_trackers: [], picture: null })
         return { user: this.json(a) }
       }
       case 'config/auth/update': {
@@ -170,6 +177,35 @@ export class AccountsMock {
         if (!this.phones.some((p) => p.webhook_id === msg.webhook_id)) throw new AccountsError('not_found', 'No such phone')
         this.phones = this.phones.filter((p) => p.webhook_id !== msg.webhook_id)
         return {}
+      }
+      case 'person/list':
+        return { storage: structuredClone(this.persons), config: [] }
+      case 'person/create':
+      case 'person/update': {
+        const p =
+          msg.type === 'person/create'
+            ? { id: `p${this.next++}`, name: '', user_id: null as string | null, device_trackers: [] as string[], picture: null }
+            : this.persons.find((x) => x.id === msg.person_id)
+        if (!p) throw new AccountsError('not_found', 'No such person')
+        if (msg.name !== undefined || msg.type === 'person/create') p.name = AccountsMock.name(msg.name)
+        if (msg.user_id !== undefined) {
+          const u = msg.user_id as string | null
+          if (u !== null) this.find(u)
+          if (u && this.persons.some((x) => x.id !== p.id && x.user_id === u)) throw invalid('That account already belongs to another person')
+          p.user_id = u
+        }
+        if (msg.device_trackers !== undefined) {
+          const t = msg.device_trackers as string[]
+          if (t.some((x) => !/^device_tracker\.[a-z0-9_]+$/.test(x))) throw invalid('trackers are device_tracker.<name>')
+          p.device_trackers = [...new Set(t)]
+        }
+        if (msg.type === 'person/create') this.persons.push(p)
+        return structuredClone(p)
+      }
+      case 'person/delete': {
+        if (!this.persons.some((x) => x.id === msg.person_id)) throw new AccountsError('not_found', 'No such person')
+        this.persons = this.persons.filter((x) => x.id !== msg.person_id)
+        return null
       }
       case 'runewatt/push/key':
         throw new AccountsError('not_supported', 'the demo house can’t send notifications: your own Runewatt can')

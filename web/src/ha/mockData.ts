@@ -107,7 +107,7 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'select.home_mode', state: 'home', attributes: { friendly_name: 'Home mode', icon: 'mdi:home-switch', options: ['home', 'away', 'night', 'guests', 'vacation'] } },
   // Where the sun really is over the demo house right now.
   { entity_id: 'sun.sun', ...sunState(Date.now(), 45.5, -73.57) },
-  { entity_id: 'person.alex', state: 'home', attributes: { friendly_name: 'Alex', icon: 'mdi:account' } },
+  { entity_id: 'person.alex', state: 'home', attributes: { friendly_name: 'Alex', icon: 'mdi:account', id: 'p-alex', editable: true, device_trackers: [], user_id: null } },
   { entity_id: 'zone.home', state: '1', attributes: { friendly_name: 'Home', icon: 'mdi:home', latitude: 45.5, longitude: -73.57, radius: 100, passive: false, editable: false, persons: ['person.alex'] } },
   { entity_id: 'scene.movie_night', state: '2026-11-24T21:14:00+00:00', attributes: { friendly_name: 'Movie night', icon: 'mdi:movie-open' } },
   { entity_id: 'scene.good_night', state: '2026-11-24T04:02:00+00:00', attributes: { friendly_name: 'Good night', icon: 'mdi:weather-night' } },

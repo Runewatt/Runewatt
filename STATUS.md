@@ -198,8 +198,9 @@ not one process per plugin.
    Temperatures in the home's units (v0.3.58). Home Assistant's phone apps (`mobile_app`):
    registration, sensors, location, templates, actions and events (v0.3.59, docs/mobile-app.md),
    and notifications to them over the app's connection or Home Assistant's push relay (v0.3.60).
-   Next: people (`person.*`) tied to accounts and their phones, and a running HA as an import
-   source.
+   People (`person.*`): one per account, following their trackers, counted by `zone.home`
+   (v0.3.61, docs/people.md).
+   Next: a running HA as an import source, and the phone apps' screens signing in by themselves.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

@@ -16,6 +16,7 @@ pub mod helpers;
 pub mod home_mode;
 pub mod mobile_app;
 pub mod notify;
+pub mod person;
 pub mod plugins;
 pub mod recorder;
 pub mod registry_ws;
@@ -188,6 +189,9 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let scenes = scenes::SceneSystem::start(&runewatt, &router, Some(&opts.config_dir));
     background.push(helpers.watch());
     background.extend(zone::setup(&runewatt));
+    // People (person.*), before plugins so they keep their entity ids.
+    let people = person::People::load(runewatt.clone(), auth.clone(), Some(&opts.config_dir));
+    background.push(people.watch());
     background.extend(sun::setup(&runewatt));
     if opts.demo {
         background.push(demo::setup(&runewatt, &router).context("demo setup")?);
@@ -226,7 +230,9 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     // Home Assistant's phone apps: registering a phone, and its webhook.
     let phones =
         mobile_app::MobileApps::load(runewatt.clone(), auth.clone(), state.activity.clone(), Some(&opts.config_dir));
+    phones.set_people(people.clone());
     state = state.with_extension(Arc::new(mobile_app::MobileAppsExt(phones.clone())));
+    state = state.with_extension(Arc::new(person::PeopleExt(people.clone())));
     extra_routes.extend(mobile_app::routes(phones.clone()));
     extra_routes.extend(webhooks::routes(automations.clone(), Some(phones)));
     // Scripts run as the actor the activity log knows them by, as automations do.

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.61 (2026-11-28)
+
+**People** ([docs/people.md](docs/people.md))
+
+- Every account gets a person (`person.*`), home, in a zone or away going by their trackers, the
+  way Home Assistant works it out. `zone.home` counts who's home.
+- A phone registered with Home Assistant's app adds its tracker to its account's person.
+- **Settings › Accounts › Who's home** lists everyone with where they are. Admins add people
+  without an account, pick trackers, and remove people.
+- Home Assistant's `person/list`, `person/create`, `person/update` and `person/delete`.
+
 ## v0.3.60 (2026-11-28)
 
 **Notifications to Home Assistant's phone apps** ([docs/mobile-app.md](docs/mobile-app.md#notifications))

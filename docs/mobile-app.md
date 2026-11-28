@@ -35,6 +35,7 @@ an admin sees everyone's.
 - After a restart, every sensor and the tracker come back with their last values at once, not
   as `unavailable`.
 - **`notify.mobile_app_<phone>`** sends the phone notifications (below).
+- The tracker joins the account's **person** (docs/people.md), so `zone.home` counts them.
 
 ## Notifications
 
@@ -109,8 +110,6 @@ entities and its registration.
 ## Not yet
 
 - **The app's own screens**: the app shows Runewatt's web app, which signs in again inside it.
-- **People** (`person.*`) tying accounts to their phones' trackers, so `zone.home` counts who's
-  home.
 - Camera streams and Assist from the app.
 
 ## For developers

@@ -46,7 +46,7 @@ function fill(sel: string, v: string) {
 function submit(sel: string) {
   q<HTMLFormElement>(sel)!.dispatchEvent(new Event('submit', { cancelable: true }))
 }
-const row = (name: string) => [...document.body.querySelectorAll<HTMLElement>('.people li')].find((li) => li.querySelector('strong')?.textContent === name)
+const row = (name: string) => [...document.body.querySelectorAll<HTMLElement>('[aria-label="People"] .people li')].find((li) => li.querySelector('strong')?.textContent === name)
 
 describe('the accounts page', () => {
   it('lists everyone, and adds someone with a username and password', async () => {
@@ -271,5 +271,32 @@ describe('the accounts page', () => {
     })
     expect(create).toHaveBeenCalledOnce()
     expect(el.querySelector('[data-passkey="AQ"]')?.textContent).toContain('Firefox on Linux')
+  })
+
+  it('shows who’s home, and adds, changes and removes people', async () => {
+    const el = await mount()
+    await until(() => !!el.querySelector('[data-person="p-alex"]'))
+    expect(el.querySelector('[data-person="p-alex"]')!.textContent).toContain('Home')
+    const sam = el.querySelector('[data-person="p-sam"]')!.textContent!
+    expect(sam).toContain('device_tracker.pixel_8')
+    expect(sam).toContain('Sam Rivera')
+
+    ;(el.querySelector('[data-testid="add-someone"]') as HTMLButtonElement).click()
+    await until(() => !!q('[data-testid="person-form"]'))
+    const accounts = [...q<HTMLSelectElement>('[data-testid="person-account"]')!.options].map((o) => o.textContent)
+    expect(accounts, 'only accounts no one else has').toEqual(['None', 'Riley'])
+    fill('[data-testid="person-form"] input.input', 'Robin')
+    q<HTMLFormElement>('[data-testid="person-form"]')!.requestSubmit()
+    await until(() => el.textContent!.includes('Robin'))
+    const robin = [...el.querySelectorAll<HTMLElement>('[data-person]')].find((li) => li.textContent!.includes('Robin'))!
+    expect(robin.textContent).toContain('No trackers')
+
+    ;(robin.querySelector('button') as HTMLButtonElement).click()
+    await until(() => !!q('[data-testid="remove-person"]'))
+    q<HTMLButtonElement>('[data-testid="remove-person"]')!.click()
+    await nextTick()
+    expect(q('[data-testid="remove-person"]')!.textContent).toContain('Remove Robin?')
+    q<HTMLButtonElement>('[data-testid="remove-person"]')!.click()
+    await until(() => !el.querySelector('[data-testid="person-list"]')!.textContent!.includes('Robin'))
   })
 })

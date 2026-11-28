@@ -417,3 +417,159 @@ async fn notifications_reach_the_phone_over_its_own_connection() {
     send(&mut owner, 10, call).await;
     assert_eq!(next_for(&mut owner, 10).await["error"]["code"], "not_found");
 }
+
+/// The person entity with this id (`attributes.id`), if published.
+async fn person_state(server: &Server, token: &str, person_id: &str) -> Value {
+    let all: Value = reqwest::Client::new()
+        .get(url(server, "/api/states"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    all.as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["entity_id"].as_str().unwrap().starts_with("person.") && s["attributes"]["id"] == person_id)
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+async fn until_state(server: &Server, token: &str, person_id: &str, want: &str) -> Value {
+    for _ in 0..200 {
+        let s = person_state(server, token, person_id).await;
+        if s["state"] == want {
+            return s;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("{person_id} never became {want}: {}", person_state(server, token, person_id).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn people_follow_their_phones_and_the_home_zone_counts_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let owner_token = server.initial_token.clone().unwrap();
+    let mut owner = connect(&server, &owner_token).await;
+    let me = ok(&mut owner, 1, json!({"type": "auth/current_user"})).await;
+    let owner_id = me["id"].as_str().unwrap().to_owned();
+
+    // Every account has a person.
+    let list = ok(&mut owner, 2, json!({"type": "person/list"})).await;
+    let mine =
+        list["storage"].as_array().unwrap().iter().find(|p| p["user_id"] == owner_id.as_str()).expect("a person");
+    let person_id = mine["id"].as_str().unwrap().to_owned();
+    assert_eq!(mine["device_trackers"], json!([]));
+    assert_eq!(person_state(&server, &owner_token, &person_id).await["state"], "unknown");
+
+    // A phone registered with the app joins its account's person.
+    let (_, reg) =
+        post(&server, "/api/mobile_app/registrations", Some(&owner_token), registration("Owner Phone", "d1")).await;
+    let webhook = reg["webhook_id"].as_str().unwrap().to_owned();
+    let list = ok(&mut owner, 3, json!({"type": "person/list"})).await;
+    assert_eq!(list["storage"][0]["device_trackers"], json!(["device_tracker.owner_phone"]), "{list}");
+    let config: Value = reqwest::Client::new()
+        .get(url(&server, "/api/config"))
+        .bearer_auth(&owner_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let (lat, lon) = (config["latitude"].as_f64().unwrap(), config["longitude"].as_f64().unwrap());
+    hook(&server, &webhook, "update_location", json!({"gps": [lat, lon], "gps_accuracy": 10})).await;
+    let p = until_state(&server, &owner_token, &person_id, "home").await;
+    assert_eq!(p["attributes"]["source"], "device_tracker.owner_phone");
+    let person_entity = p["entity_id"].as_str().unwrap().to_owned();
+    for _ in 0..200 {
+        if state(&server, &owner_token, "zone.home").await["state"] == "1" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let z = state(&server, &owner_token, "zone.home").await;
+    assert_eq!(z["state"], "1", "{z}");
+    assert_eq!(z["attributes"]["persons"], json!([person_entity]));
+    hook(&server, &webhook, "update_location", json!({"gps": [lat + 1.0, lon], "gps_accuracy": 10})).await;
+    until_state(&server, &owner_token, &person_id, "not_home").await;
+
+    // People without an account, and what's checked.
+    let kid = ok(
+        &mut owner,
+        4,
+        json!({"type": "person/create", "name": "Robin", "device_trackers": ["device_tracker.owner_phone"]}),
+    )
+    .await;
+    let kid_id = kid["id"].as_str().unwrap().to_owned();
+    until_state(&server, &owner_token, &kid_id, "not_home").await;
+    for (i, bad) in [
+        json!({"type": "person/create", "name": ""}),
+        json!({"type": "person/create", "name": "X", "device_trackers": ["light.lamp"]}),
+        json!({"type": "person/create", "name": "X", "user_id": owner_id}),
+        json!({"type": "person/create", "name": "X", "picture": "http://evil.example/x.png"}),
+        json!({"type": "person/update", "person_id": "nope", "name": "X"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        send(&mut owner, 10 + i as u64, bad.clone()).await;
+        assert_eq!(next_for(&mut owner, 10 + i as u64).await["success"], false, "{bad}");
+    }
+    let renamed = ok(
+        &mut owner,
+        20,
+        json!({"type": "person/update", "person_id": kid_id, "name": "Robin B", "device_trackers": []}),
+    )
+    .await;
+    assert_eq!(renamed["name"], "Robin B");
+    let s = until_state(&server, &owner_token, &kid_id, "unknown").await;
+    assert_eq!(s["attributes"]["friendly_name"], "Robin B");
+
+    // Only admins change people.
+    let sam =
+        ok(&mut owner, 21, json!({"type": "config/auth/create", "name": "Sam", "group_ids": ["system-users"]})).await;
+    let sam_id = sam["user"]["id"].as_str().unwrap().to_owned();
+    ok(
+        &mut owner,
+        22,
+        json!({"type": "config/auth_provider/homeassistant/create", "user_id": sam_id, "username": "sam", "password": "correct horse"}),
+    )
+    .await;
+    let (sam_token, _) = sign_in(&server, "sam", "correct horse").await;
+    let mut sam = connect(&server, &sam_token).await;
+    let seen = ok(&mut sam, 1, json!({"type": "person/list"})).await;
+    assert!(
+        seen["storage"].as_array().unwrap().iter().any(|p| p["user_id"] == sam_id.as_str()),
+        "Sam got a person: {seen}"
+    );
+    send(&mut sam, 2, json!({"type": "person/delete", "person_id": kid_id})).await;
+    assert_eq!(next_for(&mut sam, 2).await["success"], false);
+
+    // Deleted on purpose, an account's person stays deleted.
+    let sams = seen["storage"].as_array().unwrap().iter().find(|p| p["user_id"] == sam_id.as_str()).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ok(&mut owner, 23, json!({"type": "person/delete", "person_id": sams})).await;
+    ok(&mut owner, 24, json!({"type": "person/delete", "person_id": kid_id})).await;
+    assert_eq!(person_state(&server, &owner_token, &kid_id).await, Value::Null);
+    let list = ok(&mut owner, 25, json!({"type": "person/list"})).await;
+    assert_eq!(list["storage"].as_array().unwrap().len(), 1, "{list}");
+
+    // A restart keeps where people were.
+    drop((owner, sam));
+    server.shutdown().await.unwrap();
+    let server = start(&dir).await;
+    assert_eq!(person_state(&server, &owner_token, &person_id).await["state"], "not_home");
+
+    // A removed phone leaves its person.
+    let mut owner = connect(&server, &owner_token).await;
+    ok(&mut owner, 1, json!({"type": "runewatt/mobile_app/remove", "webhook_id": webhook})).await;
+    let list = ok(&mut owner, 2, json!({"type": "person/list"})).await;
+    assert_eq!(list["storage"][0]["device_trackers"], json!([]));
+    until_state(&server, &owner_token, &person_id, "unknown").await;
+}

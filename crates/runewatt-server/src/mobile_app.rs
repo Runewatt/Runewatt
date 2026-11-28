@@ -48,7 +48,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
@@ -224,6 +224,8 @@ pub struct MobileApps {
     services: Mutex<HashMap<String, String>>,
     client: reqwest::Client,
     me: Weak<MobileApps>,
+    /// A new phone's tracker joins its account's person (person.rs).
+    people: OnceLock<Arc<crate::person::People>>,
 }
 
 /// An app's open connection for notifications.
@@ -273,6 +275,7 @@ impl MobileApps {
             services: Mutex::new(HashMap::new()),
             client,
             me: me.clone(),
+            people: OnceLock::new(),
         });
         let saved = config_dir.map(crate::restore::saved).unwrap_or_default();
         let regs = me.data.lock().registrations.clone();
@@ -475,17 +478,22 @@ impl MobileApps {
         let Some(device) = self.device(&r) else {
             return error("registry", "Couldn't add the phone as a device", StatusCode::INTERNAL_SERVER_ERROR);
         };
-        if let Some(id) = self.tracker(&r, &device)
-            && self.runewatt.states.get(&id).is_none()
+        let tracker = self.tracker(&r, &device);
+        if let Some(id) = &tracker
+            && self.runewatt.states.get(id).is_none()
         {
             let attrs = self.tracker_attrs(&r, Map::new());
-            self.set(&id, "unknown".into(), attrs, None);
+            self.set(id, "unknown".into(), attrs, None);
         }
         tracing::info!(phone = %r.device_name, app = %r.app_name, user = %r.user_id, "registered a phone");
         let answer = json!({"webhook_id": r.webhook_id, "secret": null, "cloudhook_url": null, "remote_ui_url": null});
+        let user = r.user_id.clone();
         d.registrations.push(r);
         self.save(&d);
         drop(d);
+        if let (Some(id), Some(people), None) = (&tracker, self.people.get(), same) {
+            people.add_tracker(&user, id);
+        }
         self.sync_services();
         (StatusCode::CREATED, answer)
     }
@@ -887,10 +895,20 @@ impl MobileApps {
         for id in gone {
             let _ = self.runewatt.registries.entities.remove(&id);
             self.runewatt.states.remove(&id, None);
+            if let Some(people) = self.people.get()
+                && id.domain() == "device_tracker"
+            {
+                people.drop_tracker(&id);
+            }
         }
         self.sync_services();
         tracing::info!(phone = %r.device_name, "removed a phone");
         Ok(())
+    }
+
+    /// Tie new phones' trackers to their accounts' people.
+    pub fn set_people(&self, people: Arc<crate::person::People>) {
+        let _ = self.people.set(people);
     }
 
     // ---------- notifications ----------

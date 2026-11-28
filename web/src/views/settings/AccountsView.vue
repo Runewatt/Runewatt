@@ -7,16 +7,21 @@ import NewPip from '@/components/NewPip.vue'
 import Sheet from '@/components/Sheet.vue'
 import { markSeen } from '@/news'
 import { deviceName, passkeyProblem } from '@/ha/passkeys'
-import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
+import { MOBILE_APP_DOCS, PEOPLE_DOCS, REMOTE_ACCESS_DOCS } from '@/utils/docs'
+import { useHass } from '@/stores/hass'
+import { usePeople, type Person } from '@/stores/people'
 import { isAdmin, MIN_PASSWORD, useAccounts, type Account, type Passkey } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 
 const accounts = useAccounts()
 const toasts = useToasts()
 const failed = ref<string | null>(null)
+const persons = usePeople()
+const hass = useHass()
 onMounted(() => {
   accounts.refresh().catch((e: unknown) => (failed.value = e instanceof Error ? e.message : String(e)))
   void accounts.refreshPasskeys()
+  void persons.refresh()
 })
 
 const mine = computed(() => accounts.list.find((a) => a.id === accounts.me?.id) ?? null)
@@ -197,6 +202,47 @@ async function remove() {
 }
 
 const role = (a: Account) => (a.is_owner ? 'Owner' : isAdmin(a) ? 'Admin' : 'Member')
+
+// ---- where people are (person.*) ----
+const trackerName = (id: string) => {
+  const n = hass.entities[id]?.attributes.friendly_name
+  return typeof n === 'string' ? n : id
+}
+const accountName = (id: string | null) => (id ? (accounts.list.find((a) => a.id === id)?.name ?? 'an account that’s gone') : null)
+/** Trackers to choose from: every device_tracker, plus any the person has that isn't around now. */
+const trackerChoices = computed(() => {
+  const ids = new Set(Object.keys(hass.entities).filter((id) => id.startsWith('device_tracker.')))
+  for (const t of who.trackers) ids.add(t)
+  return [...ids].sort((a, b) => trackerName(a).localeCompare(trackerName(b)))
+})
+/** Accounts a person can be tied to: ones no one else has. */
+const freeAccounts = computed(() => people.value.filter((a) => !persons.list.some((p) => p.user_id === a.id && p.id !== who.id)))
+const who = reactive({ open: false, id: '' as string, name: '', user: '' as string, trackers: [] as string[], busy: false, error: null as string | null, confirmRemove: false })
+
+function openPerson(p?: Person) {
+  Object.assign(who, { open: true, id: p?.id ?? '', name: p?.name ?? '', user: p?.user_id ?? '', trackers: [...(p?.device_trackers ?? [])], busy: false, error: null, confirmRemove: false })
+}
+async function savePerson() {
+  who.busy = true
+  who.error = await persons.save({ name: who.name.trim(), user_id: who.user || null, device_trackers: who.trackers }, who.id || undefined)
+  who.busy = false
+  if (!who.error) {
+    markSeen('people')
+    who.open = false
+  }
+}
+async function removePerson() {
+  const p = persons.list.find((x) => x.id === who.id)
+  if (!p) return
+  if (!who.confirmRemove) return void (who.confirmRemove = true)
+  who.busy = true
+  who.error = await persons.remove(p)
+  who.busy = false
+  if (!who.error) {
+    who.open = false
+    toasts.push(`Removed ${p.name}.`, 'success')
+  }
+}
 </script>
 
 <template>
@@ -299,6 +345,60 @@ const role = (a: Account) => (a.is_owner ? 'Owner' : isAdmin(a) ? 'Admin' : 'Mem
         </li>
       </ul>
     </section>
+
+    <section v-if="accounts.canManage && persons.supported" class="card" aria-label="Who’s home" data-testid="persons">
+      <div class="head">
+        <h2><Icon name="home" :size="18" />Who’s home<NewPip id="people" /></h2>
+        <button class="btn btn-ghost" type="button" data-testid="add-someone" @click="openPerson()"><Icon name="plus" :size="16" />Someone without an account</button>
+      </div>
+      <p class="hint">
+        Each person is home, in a zone or away, going by their trackers: their phone with Home Assistant’s app, or a router or presence plugin.
+        <code>zone.home</code> counts who’s home, for automations. <a :href="PEOPLE_DOCS" target="_blank" rel="noopener">How it works</a>
+      </p>
+      <ul class="people" data-testid="person-list">
+        <li v-for="p in persons.list" :key="p.id" :data-person="p.id">
+          <span class="avatar" aria-hidden="true">{{ p.name.slice(0, 1).toUpperCase() }}</span>
+          <span class="name">
+            <strong>{{ p.name }}</strong>
+            <small>{{ p.device_trackers.length ? p.device_trackers.map(trackerName).join(', ') : 'No trackers' }}{{ accountName(p.user_id) ? ` · ${accountName(p.user_id)}` : '' }}</small>
+          </span>
+          <span v-if="persons.whereIs(p)" class="pill" :class="{ 'pill-on': persons.whereIs(p) === 'Home' }">{{ persons.whereIs(p) }}</span>
+          <button class="btn btn-ghost btn-small" type="button" :aria-label="`Edit ${p.name}’s trackers`" @click="openPerson(p)"><Icon name="edit" :size="16" />Edit</button>
+        </li>
+      </ul>
+    </section>
+
+    <Sheet :open="who.open" labelledby="person-title" @close="who.open = false">
+      <form class="sheet-form" data-testid="person-form" @submit.prevent="savePerson">
+        <header class="top">
+          <h2 id="person-title">{{ who.id ? who.name || 'Person' : 'Someone without an account' }}</h2>
+          <button class="icon-btn" type="button" aria-label="Close" @click="who.open = false"><Icon name="close" /></button>
+        </header>
+        <label class="field"><span>Name</span><input v-model="who.name" class="input" data-autofocus required maxlength="64" /></label>
+        <label class="field">
+          <span>Account</span>
+          <select v-model="who.user" class="input" data-testid="person-account">
+            <option value="">None</option>
+            <option v-for="a in freeAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+          </select>
+        </label>
+        <fieldset class="roles">
+          <legend>Trackers</legend>
+          <p v-if="!trackerChoices.length" class="hint">
+            No trackers yet. <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">Add a phone with Home Assistant’s app</a>, or a presence plugin.
+          </p>
+          <label v-for="t in trackerChoices" :key="t" class="check"><input v-model="who.trackers" type="checkbox" :value="t" /> {{ trackerName(t) }}</label>
+        </fieldset>
+        <p v-if="who.error" class="error" role="alert">{{ who.error }}</p>
+        <div class="row">
+          <button v-if="who.id" class="btn btn-ghost danger" type="button" :disabled="who.busy" data-testid="remove-person" @click="removePerson">
+            {{ who.confirmRemove ? `Remove ${who.name}?` : 'Remove' }}
+          </button>
+          <button class="btn btn-ghost" type="button" @click="who.open = false">Cancel</button>
+          <button class="btn btn-primary" type="submit" :disabled="who.busy">{{ who.busy ? 'Saving…' : 'Save' }}</button>
+        </div>
+      </form>
+    </Sheet>
 
     <Sheet :open="adding" labelledby="add-title" @close="adding = false">
       <form class="sheet-form" data-testid="add-form" @submit.prevent="submitAdd">
