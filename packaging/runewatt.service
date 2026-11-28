@@ -13,7 +13,9 @@
 Description=Runewatt home automation server
 Documentation=https://github.com/Runewatt/Runewatt/blob/main/docs/systemd.md
 Wants=network-online.target
-After=network-online.target
+# Start on the corrected clock where the system waits for it (a Raspberry Pi has no clock of
+# its own). If it doesn't, the automation engine copes with the clock jumping later.
+After=network-online.target time-sync.target
 
 [Service]
 Type=exec

@@ -335,10 +335,15 @@ impl Engine {
         tokio::spawn(async move {
             let mut every = tokio::time::interval(std::time::Duration::from_secs(1));
             every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            let mut watch = ClockWatch::new(runewatt_core::time::now(), std::time::Instant::now());
             loop {
                 every.tick().await;
                 let Some(e) = weak.upgrade() else { break };
-                e.tick_at(runewatt_core::time::now());
+                let now = runewatt_core::time::now();
+                if let Some(jump) = watch.observe(now, std::time::Instant::now()) {
+                    e.clock_jumped(jump);
+                }
+                e.tick_at(now);
             }
         });
     }
@@ -675,6 +680,29 @@ impl Engine {
             templates.sort_by(|a, b| (&a.0, a.2).cmp(&(&b.0, b.2)));
             self.eval_templates(templates, change.as_ref(), Some(&ev.context));
         }
+    }
+
+    /// The wall clock was set or corrected by `by` (positive: forward), apart from the time
+    /// that really passed. Time, time_pattern and sun triggers whose moment fell in the jump
+    /// are skipped, and `for` timers keep the time they had left. Otherwise a Raspberry Pi
+    /// (which has no clock of its own and starts from the time it last saved) would fire every
+    /// time trigger of the days it was off as soon as the network corrected its clock. And
+    /// after a jump back, no time trigger would fire until the clock caught up again.
+    pub fn clock_jumped(&self, by: chrono::Duration) {
+        let mut inner = self.inner.lock();
+        if let Some(last) = inner.last_tick.as_mut() {
+            *last += by;
+        }
+        for slot in inner.slots.values_mut() {
+            for p in &mut slot.pending {
+                p.deadline += by;
+            }
+        }
+        tracing::info!(
+            "the clock jumped {} {}s; time triggers in between are skipped",
+            if by < chrono::Duration::zero() { "back" } else { "forward" },
+            by.num_seconds().abs()
+        );
     }
 
     /// The clock moved to `now`: time, time_pattern and sun triggers, templates that use the
@@ -1629,5 +1657,31 @@ fn finish(t: &Arc<Mutex<Trace>>, r: Flow) {
     match r {
         Ok(()) => t.finish(Outcome::Finished, None),
         Err(End::Stopped(o, m)) => t.finish(o, m),
+    }
+}
+
+/// Notices the wall clock jumping: between two looks it moved by more (or less) than the
+/// monotonic clock, which only ever counts time that really passed.
+pub(crate) struct ClockWatch {
+    wall: DateTime<Utc>,
+    mono: std::time::Instant,
+}
+
+impl ClockWatch {
+    /// Smaller differences are ordinary drift, or a tick that ran late.
+    const SLACK: chrono::Duration = chrono::Duration::seconds(30);
+
+    pub(crate) fn new(wall: DateTime<Utc>, mono: std::time::Instant) -> Self {
+        Self { wall, mono }
+    }
+
+    /// How far the wall clock jumped since the last look, if it did.
+    pub(crate) fn observe(&mut self, wall: DateTime<Utc>, mono: std::time::Instant) -> Option<chrono::Duration> {
+        let passed =
+            chrono::Duration::from_std(mono.saturating_duration_since(self.mono)).unwrap_or(chrono::Duration::zero());
+        let jump = (wall - self.wall) - passed;
+        self.wall = wall;
+        self.mono = mono;
+        (jump.abs() > Self::SLACK).then_some(jump)
     }
 }

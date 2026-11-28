@@ -824,3 +824,86 @@ async fn parallel_branches_run_together_and_the_first_error_stops_the_rest() {
         t.steps
     );
 }
+
+#[test]
+fn clock_watch_tells_a_jump_from_time_passing() {
+    use crate::engine::ClockWatch;
+    use std::time::{Duration, Instant};
+    let (wall, mono) = (t0(), Instant::now());
+    let mut w = ClockWatch::new(wall, mono);
+    let secs = |n: i64| chrono::Duration::seconds(n);
+    // Ordinary ticks, a little late or early.
+    assert_eq!(w.observe(wall + secs(1), mono + Duration::from_millis(1003)), None);
+    assert_eq!(w.observe(wall + secs(3), mono + Duration::from_secs(3)), None);
+    // A stall: two hours really passed (a busy machine, a paused VM), so it's no jump.
+    assert_eq!(w.observe(wall + secs(7203), mono + Duration::from_secs(7203)), None);
+    // The network corrects a clock that started 8 days behind.
+    let j = w.observe(wall + secs(7204) + chrono::Duration::days(8), mono + Duration::from_secs(7204)).unwrap();
+    assert_eq!(j, chrono::Duration::days(8));
+    // And one that was a day ahead.
+    let j = w.observe(wall + secs(7205), mono + Duration::from_secs(7205)).unwrap();
+    assert_eq!(j, -chrono::Duration::days(8));
+}
+
+fn morning_and_door(e: &Engine) {
+    e.set(
+        auto(json!({"id": "morning", "alias": "Morning",
+        "triggers": [{"trigger": "time", "at": "07:00:00"}],
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.hall"}}]})),
+        true,
+    );
+    e.set(
+        auto(json!({"id": "door", "alias": "Door left open",
+        "triggers": [{"trigger": "state", "entity_id": "binary_sensor.door", "to": "on", "for": {"minutes": 5}}],
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.porch"}}]})),
+        true,
+    );
+}
+
+/// A Raspberry Pi starts from the time it last saved, and the network corrects it once it's up:
+/// a jump of days. Time triggers whose moment fell in the jump don't all fire at once, and a
+/// `for` timer keeps the time it had left. Triggers fire as usual afterwards.
+#[tokio::test(start_paused = true)]
+async fn a_clock_jumping_forward_fires_nothing_it_skipped() {
+    let (h, calls) = house();
+    let e = engine(&h);
+    morning_and_door(&e);
+    set(&h, "binary_sensor.door", "on");
+    until("the for timer", || e.status("door").unwrap().waiting == 1).await;
+    e.tick_at(t0() + chrono::Duration::seconds(60));
+
+    let jump = chrono::Duration::days(8);
+    e.clock_jumped(jump);
+    e.tick_at(t0() + jump + chrono::Duration::seconds(61));
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(calls.lock().is_empty(), "fired across the jump: {:?}", calls.lock());
+    assert_eq!(e.traces("morning").unwrap().len(), 0);
+    // Four of the five minutes have passed, for real.
+    e.tick_at(t0() + jump + chrono::Duration::seconds(240));
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(e.status("door").unwrap().waiting, 1, "the for timer ran out early");
+    e.tick_at(t0() + jump + chrono::Duration::seconds(301));
+    until("the porch light", || h.states.get_str("light.porch").unwrap().state == "on").await;
+
+    // The next morning (07:00 in Amsterdam, 06:00 UTC in December) fires as usual.
+    e.tick_at(Utc.with_ymd_and_hms(2026, 12, 5, 6, 0, 1).unwrap());
+    until("the hall light", || h.states.get_str("light.hall").unwrap().state == "on").await;
+    assert_eq!(e.traces("morning").unwrap().len(), 1);
+}
+
+/// A clock that was ahead and is set back: time triggers carry on from the corrected time.
+/// Before, the engine waited for the clock to catch up with the time it had last seen, so no
+/// time trigger fired in between.
+#[tokio::test(start_paused = true)]
+async fn a_clock_set_back_keeps_time_triggers_running() {
+    let (h, _calls) = house();
+    let e = engine(&h);
+    morning_and_door(&e);
+    e.tick_at(t0() + chrono::Duration::seconds(1));
+    let jump = -chrono::Duration::days(1);
+    e.clock_jumped(jump);
+    e.tick_at(t0() + jump + chrono::Duration::seconds(2));
+    // 07:00 the next morning in Amsterdam, which is before the time it had last seen.
+    e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 6, 0, 1).unwrap());
+    until("the hall light", || h.states.get_str("light.hall").unwrap().state == "on").await;
+}
