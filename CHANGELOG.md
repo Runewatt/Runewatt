@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.34 (2026-11-28)
+
+**Scenes** ([docs/scenes.md](docs/scenes.md))
+
+- Scenes in Home Assistant's syntax: a `name`, an `icon`, and the state for each entity, with
+  attributes (`{"state": "on", "brightness": 40}`). Lights, switches, fans, covers, climate,
+  media players, locks, helpers and more.
+- Each is `scene.<id>`; `scene.turn_on` sets everything at once, leaving alone what's already
+  so. `scene.apply`, `scene.create` (with snapshots of entities as they are), `scene.delete` and
+  `scene.reload` work as in Home Assistant.
+- Saved over `/api/runewatt/scenes` or WebSocket, checked first, with least-privilege
+  permissions: saving a scene takes every call it makes, and `scene.apply` and `scene.create`
+  only set entities the caller could set itself. Capture entities as they are now to start one.
+
 ## v0.3.33 (2026-11-28)
 
 **Scripts in the web app** ([docs/scripts.md](docs/scripts.md))

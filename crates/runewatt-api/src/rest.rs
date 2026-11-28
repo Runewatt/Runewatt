@@ -444,6 +444,9 @@ pub fn check_service_call_pin(
             return Err(ServiceError::Unauthorized);
         }
     }
+    if domain == "scene" && matches!(service.as_str(), "apply" | "create") {
+        scene_entities_allowed(runewatt, scopes, &merged)?;
+    }
     match runewatt.services.resolve_targets(&domain, &merged) {
         Ok(Some(ids)) => {
             if let Some(bad) = ids.iter().find(|e| !scopes.can_read_entity(e.as_str())) {
@@ -456,6 +459,53 @@ pub fn check_service_call_pin(
         // Let the real call report validation problems (same message as without scopes).
         Err(_) => Ok(()),
     }
+}
+
+/// `scene.apply` and `scene.create` change the entities named in their data, not a target: the
+/// token must be able to read each and to make every call setting it takes (for a snapshot, the
+/// calls that would put it back as it is now, since anyone allowed the scene can apply it).
+/// Entries that can't be applied are left for the call itself to report.
+fn scene_entities_allowed(
+    runewatt: &runewatt_core::Runewatt,
+    scopes: &ScopeSet,
+    data: &Map<String, Value>,
+) -> Result<(), ServiceError> {
+    use runewatt_core::reproduce;
+    let allowed = |eid: &str, calls: &[&str]| {
+        let domain = eid.split_once('.').map_or("", |(d, _)| d);
+        scopes.can_read_entity(eid) && calls.iter().all(|s| scopes.can_call(domain, s))
+    };
+    if let Some(m) = data.get("entities").and_then(Value::as_object) {
+        for (eid, v) in m {
+            let calls: Vec<&str> = reproduce::parse_target(v)
+                .and_then(|t| reproduce::calls(eid, &t))
+                .map(|c| c.into_iter().map(|(s, _)| s).collect())
+                .unwrap_or_default();
+            if !allowed(eid, &calls) {
+                tracing::info!(entity = %eid, "scene call refused: this token can't set it");
+                return Err(ServiceError::Unauthorized);
+            }
+        }
+    }
+    let snapshot: Vec<String> = match data.get("snapshot_entities") {
+        Some(Value::String(s)) => s.split(',').map(|x| x.trim().to_owned()).collect(),
+        Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect(),
+        _ => Vec::new(),
+    };
+    for eid in snapshot {
+        let calls: Vec<&str> = match runewatt.states.get_str(&eid) {
+            Some(s) => reproduce::parse_target(&reproduce::capture(&eid, &s.state, &s.attributes))
+                .and_then(|t| reproduce::calls(&eid, &t))
+                .map(|c| c.into_iter().map(|(s, _)| s).collect())
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
+        if !allowed(&eid, &calls) {
+            tracing::info!(entity = %eid, "scene snapshot refused: this token can't set it");
+            return Err(ServiceError::Unauthorized);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]

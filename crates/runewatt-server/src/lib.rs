@@ -17,6 +17,7 @@ pub mod recorder;
 pub mod registry_ws;
 pub mod restore;
 pub mod run_log;
+pub mod scenes;
 pub mod scripts;
 pub mod settings;
 mod sqlite_db;
@@ -102,6 +103,7 @@ pub struct Server {
     pub recorder: Arc<Recorder>,
     pub automations: Arc<automations::AutomationSystem>,
     pub scripts: Arc<scripts::ScriptSystem>,
+    pub scenes: Arc<scenes::SceneSystem>,
     /// Entity-service router. Services hold it weakly, so the server keeps it alive (without
     /// this, `--no-plugins` left nothing holding it and every entity service failed).
     router: Arc<EntityServiceRouter>,
@@ -166,6 +168,8 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     home_mode::setup(&runewatt, &router, Some(&opts.config_dir));
     // Before plugins, so helpers keep their entity ids.
     let helpers = helpers::setup(&runewatt, &router, Some(&opts.config_dir));
+    // Scenes too, before plugins, so saved scenes keep their entity ids.
+    let scenes = scenes::SceneSystem::start(&runewatt, &router, Some(&opts.config_dir));
     background.push(helpers.watch());
     background.extend(zone::setup(&runewatt));
     if opts.demo {
@@ -207,6 +211,8 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let scripts = scripts::ScriptSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));
     state = state.with_extension(Arc::new(scripts::ScriptsExt(scripts.clone())));
     extra_routes.extend(scripts::routes(scripts.clone()));
+    state = state.with_extension(Arc::new(scenes::ScenesExt(scenes.clone())));
+    extra_routes.extend(scenes::routes(scenes.clone()));
     if let Some(p) = &plugins {
         state = state.with_extension(Arc::new(PluginsExt(p.clone())));
         extra_routes.extend(plugins::plugin_routes(p.clone()));
@@ -282,6 +288,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         recorder,
         automations,
         scripts,
+        scenes,
         router,
         cameras,
         bridge,

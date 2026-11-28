@@ -183,6 +183,9 @@ pub fn requirements(a: &Automation) -> Requirements {
             r.services.insert(format!("{}.{}", s.domain, s.service));
             r.entities.extend(s.entity_ids());
             r.indirect_targets |= s.has_indirect_targets();
+            if s.domain == "scene" && matches!(s.service.as_str(), "apply" | "create") {
+                scene_requirements(&s.merged(), &mut r);
+            }
         }
         ActionKind::Event { event_type, .. } => {
             r.fires.insert(event_type.clone());
@@ -201,6 +204,26 @@ pub fn requirements(a: &Automation) -> Requirements {
         r.reads_all |= refs.all || refs.dynamic;
     }
     r
+}
+
+/// `scene.apply` and `scene.create` set the entities in their data: the calls each takes, or for
+/// a snapshot (whose state is only known when it runs) every call its domain's states may take.
+fn scene_requirements(data: &serde_json::Map<String, Value>, r: &mut Requirements) {
+    use runewatt_core::reproduce;
+    if let Some(m) = data.get("entities").and_then(Value::as_object) {
+        for (eid, v) in m.iter().filter(|(e, _)| !template::is_template(e)) {
+            let domain = eid.split_once('.').map_or("", |(d, _)| d);
+            if let Ok(calls) = reproduce::parse_target(v).and_then(|t| reproduce::calls(eid, &t)) {
+                r.services.extend(calls.into_iter().map(|(s, _)| format!("{domain}.{s}")));
+            }
+            r.entities.insert(eid.clone());
+        }
+    }
+    for eid in crate::model::strings(data.get("snapshot_entities")).into_iter().filter(|e| !template::is_template(e)) {
+        let domain = eid.split_once('.').map_or("", |(d, _)| d).to_owned();
+        r.services.extend(reproduce::services(&domain).iter().map(|s| format!("{domain}.{s}")));
+        r.entities.insert(eid);
+    }
 }
 
 fn levenshtein(a: &str, b: &str) -> usize {

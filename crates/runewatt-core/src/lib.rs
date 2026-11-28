@@ -16,6 +16,7 @@ pub mod entity_id;
 pub mod event;
 pub mod guard;
 pub mod registry;
+pub mod reproduce;
 pub mod runewatt;
 pub mod service;
 pub mod state;

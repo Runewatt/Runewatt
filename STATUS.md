@@ -183,9 +183,11 @@ not one process per plugin.
    entities listed under Entities (v0.3.25). `timer` and `input_datetime` helpers, with HA's
    services and timer events; timers that restore carry on through a restart (v0.3.26).
    Scripts, in HA's syntax, run by `script.<id>` and `script.turn_on`, with automation-style
-   least-privilege scopes (v0.3.32), and a Scripts page to run and edit them (v0.3.33). Next:
-   scripts and automations in the importer, a backup archive or a running HA as the import
-   source.)
+   least-privilege scopes (v0.3.32), and a Scripts page to run and edit them (v0.3.33).
+   Scenes in HA's syntax, with `scene.turn_on`, `apply`, `create` (snapshots), `delete` and
+   `reload`, capture, and least-privilege checks on all of them (v0.3.34). Next: a Scenes page,
+   scripts, scenes and automations in the importer, a backup archive or a running HA as the
+   import source.)
 
 ## Resuming on a local machine
 
