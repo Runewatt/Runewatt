@@ -28,6 +28,14 @@ Assistant's syntax, and each is an entity, `script.<id>`, that's `on` while it r
 | `variables` | Variables set when it starts, after the fields. Values may be templates. |
 | `mode`, `max` | What happens when it's started while running: `single` (the default; the new start is skipped), `restart`, `queued` or `parallel`, up to `max` runs. |
 
+## In the web app
+
+The **Scripts** page lists them, with a Run button (it asks for the script's fields first, if
+it has any, starting from their defaults) and Stop while one runs. The editor shows the steps as
+the same cards automations use, or the JSON; problems show as you type, and a script with
+problems can't be saved, so the saved version always runs. Its recent runs are on the Runs tab.
+The source is `web/src/views/ScriptsView.vue` and `ScriptEditorView.vue`.
+
 ## Running a script
 
 - **`script.<id>`** runs it with the call's data as its fields, and returns when it ends. If a
@@ -66,7 +74,6 @@ script does, and nothing more. Changes a script makes show in the activity log a
 
 ## Not yet
 
-- A Scripts page in the web app.
 - Bringing scripts over from Home Assistant with `runewatt import-ha`.
 - `response_variable` (a script returning a value to its caller).
 - Runs kept on disk across restarts, as automation runs are.

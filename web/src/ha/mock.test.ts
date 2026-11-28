@@ -5,6 +5,7 @@ import { mockSocketFactory } from './mock'
 import type { HassConfig, HassEntities } from './types'
 import type { SettingsView } from '@/settings/model'
 import type { AutomationSummary, RunSearch } from '@/automations/types'
+import type { ScriptSummary } from '@/scripts/types'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -60,6 +61,37 @@ describe('demo server speaks the real protocol', () => {
     next = await c.sendMessagePromise<SettingsView>({ type: 'runewatt/settings/update', changes: { max_entities: null, demo: null } })
     expect(get(next, 'max_entities')).toMatchObject({ value: 500, saved: false })
     expect(next.restart_pending).toEqual([])
+    c.close()
+  })
+
+  it('saves, runs and deletes scripts, with fields as variables', async () => {
+    const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await c.connect()
+    let ents: HassEntities = {}
+    await c.subscribeEntities((m) => (ents = applyEntitiesMessage(ents, m)))
+    const bad = (await c.sendMessagePromise({ type: 'runewatt/scripts/save', script_id: 'turn_on', script: { alias: 'x', sequence: [{ delay: 1 }] } }).catch((e: unknown) => e)) as { code: string }
+    expect(bad.code).toBe('invalid_format')
+    const empty = (await c.sendMessagePromise({ type: 'runewatt/scripts/save', script_id: 'empty', script: { alias: 'Empty' } }).catch((e: unknown) => e)) as { message: string }
+    expect(empty.message).toContain('/sequence: Add at least one step.')
+    const dim = { alias: 'Dim it', fields: { level: {} }, sequence: [{ action: 'light.turn_on', target: { entity_id: 'light.kitchen_pendants' }, data: { brightness: '{{ level }}' } }] }
+    await c.sendMessagePromise({ type: 'runewatt/scripts/save', script_id: 'dim_it', script: dim })
+    await wait(30)
+    expect(ents['script.dim_it']?.attributes.friendly_name).toBe('Dim it')
+    await c.callService('script', 'dim_it', { level: 51 })
+    await wait(30)
+    expect(ents['light.kitchen_pendants']?.attributes.brightness).toBe(51)
+    await c.callService('script', 'turn_on', { variables: { level: 12 } }, { entity_id: 'script.dim_it' })
+    await wait(30)
+    expect(ents['light.kitchen_pendants']?.attributes.brightness).toBe(12)
+    const traces = await c.sendMessagePromise<{ outcome: string }[]>({ type: 'runewatt/scripts/traces', script_id: 'dim_it' })
+    expect(traces.map((t) => t.outcome)).toEqual(['finished', 'finished'])
+    const list = await c.sendMessagePromise<ScriptSummary[]>({ type: 'runewatt/scripts/list' })
+    expect(list.find((s) => s.id === 'dim_it')?.scopes).toContain('services:call:light')
+    const services = await c.sendMessagePromise<Record<string, Record<string, unknown>>>({ type: 'get_services' })
+    expect(Object.keys(services.script!)).toEqual(expect.arrayContaining(['turn_on', 'dim_it']))
+    await c.sendMessagePromise({ type: 'runewatt/scripts/delete', script_id: 'dim_it' })
+    await wait(30)
+    expect(ents['script.dim_it']).toBeUndefined()
     c.close()
   })
 

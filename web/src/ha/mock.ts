@@ -11,6 +11,7 @@ import type { InstalledPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
 import { AutomationsMock } from '@/automations/mock'
+import { ScriptsError, ScriptsMock } from '@/scripts/mock'
 import { descendants, type CreateTokenRequest, type TokenRecord } from '@/tokens/model'
 import { SettingsError, SettingsMock } from '@/settings/mock'
 import { BackupsMock } from './mockBackups'
@@ -82,6 +83,13 @@ class MockServer {
   settings = new SettingsMock(this.config)
   backups = new BackupsMock()
   registries = new RegistriesMock(this)
+  scripts = new ScriptsMock({
+    engine: this.automations,
+    addEntity: (id, state, attrs) => this.addEntity(id, state, attrs as HassAttributes),
+    removeEntity: (id) => this.removeEntity(id),
+    setState: (id, state, attrs) => this.setState(id, state, attrs as HassAttributes, undefined, true),
+    hasEntity: (id) => this.entities.has(id),
+  })
   private timer: ReturnType<typeof setInterval> | null = null
   private lastBrightness = new Map<string, number>()
   private motionOffAt = 0
@@ -100,6 +108,7 @@ class MockServer {
       })
     }
     this.seedHistory()
+    this.scripts.start()
   }
 
   private seedHistory() {
@@ -405,6 +414,10 @@ class MockServer {
   }
 
   callService(domain: string, service: string, data: Record<string, unknown>, target: Record<string, unknown> | undefined): HassContext {
+    if (domain === 'script') {
+      this.scripts.call(service, data, [...asArray(target?.entity_id), ...asArray(data.entity_id)])
+      return { id: rid(), parent_id: null, user_id: 'demo-user' }
+    }
     if (!DEMO_SERVICES[domain]?.[service]) throw new ServiceError('not_found', `Action ${domain}.${service} not found.`)
     const ctx: HassContext = { id: rid(), parent_id: null, user_id: 'demo-user' }
     let ids = [...asArray(target?.entity_id), ...asArray(data.entity_id)]
@@ -530,7 +543,7 @@ class MockServer {
         case 'ping': return sock.push({ id: msg.id, type: 'pong' })
         case 'supported_features': return ok()
         case 'get_config': return ok(this.config)
-        case 'get_services': return ok(DEMO_SERVICES)
+        case 'get_services': return ok({ ...DEMO_SERVICES, script: this.scripts.services() })
         case 'get_states': return ok([...this.entities.values()])
         case 'config/device_registry/list': return ok([])
         case 'call_service': {
@@ -681,6 +694,13 @@ class MockServer {
               .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
             return
           }
+          if (msg.type.startsWith('runewatt/scripts/')) {
+            this.scripts
+              .handle(msg as unknown as Record<string, unknown>)
+              .then((r) => ok(r))
+              .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
+            return
+          }
           if (msg.type.startsWith('runewatt/dashboards/')) {
             this.dashboards
               .handle(msg as unknown as Record<string, unknown>)
@@ -703,7 +723,7 @@ class MockServer {
           return fail('unknown_command', `Unknown command: ${msg.type}`)
       }
     } catch (e) {
-      if (e instanceof ServiceError || e instanceof SettingsError || e instanceof RegistryError) return fail(e.code, e.message)
+      if (e instanceof ServiceError || e instanceof SettingsError || e instanceof RegistryError || e instanceof ScriptsError) return fail(e.code, e.message)
       return fail('unknown_error', e instanceof Error ? e.message : String(e))
     }
   }

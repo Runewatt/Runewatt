@@ -5,7 +5,8 @@ import BlockCard from './BlockCard.vue'
 import type { Block, Problem } from '@/automations/types'
 import { kindsFor, move, problemsUnder, type NameOf, type Section } from '@/automations/model'
 
-const props = defineProps<{ section: Section; blocks: Block[]; problems: Problem[]; name: NameOf }>()
+// `title` and `empty` replace the section's own words (a script's steps aren't "Then").
+const props = defineProps<{ section: Section; blocks: Block[]; problems: Problem[]; name: NameOf; title?: string; empty?: string }>()
 const emit = defineEmits<{ update: [Block[]] }>()
 
 const TITLES: Record<Section, { title: string; empty: string; add: string }> = {
@@ -13,7 +14,7 @@ const TITLES: Record<Section, { title: string; empty: string; add: string }> = {
   conditions: { title: 'And if', empty: 'No conditions: it runs every time it is triggered.', add: 'Add a condition' },
   actions: { title: 'Then', empty: 'It does nothing yet. Add what it should do.', add: 'Add an action' },
 }
-const t = computed(() => TITLES[props.section])
+const t = computed(() => ({ ...TITLES[props.section], ...(props.title ? { title: props.title } : {}), ...(props.empty ? { empty: props.empty } : {}) }))
 const adding = ref(false)
 const fresh = ref<number | null>(null)
 

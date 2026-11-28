@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.33 (2026-11-28)
+
+**Scripts in the web app** ([docs/scripts.md](docs/scripts.md))
+
+- A Scripts page: run a script (it asks for the script's fields first, starting from their
+  defaults), stop one that's running, and see when each last ran.
+- A script editor with the same step cards as automations (or the JSON), the fields and how it
+  runs, problems as you type, the permissions it will run with, and its recent runs.
+- The demo has two sample scripts, and runs them.
+
 ## v0.3.32 (2026-11-28)
 
 **Scripts** ([docs/scripts.md](docs/scripts.md))

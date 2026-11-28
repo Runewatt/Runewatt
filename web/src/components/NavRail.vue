@@ -12,6 +12,7 @@ const links: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Home', icon: 'home' },
   { to: '/entities', label: 'Entities', icon: 'list' },
   { to: '/automations', label: 'Automations', icon: 'bolt' },
+  { to: '/scripts', label: 'Scripts', icon: 'code' },
   { to: '/plugins', label: 'Plugins', icon: 'package' },
   { to: '/settings', label: 'Settings', icon: 'sliders' },
 ]

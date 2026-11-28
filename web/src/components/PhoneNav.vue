@@ -30,6 +30,7 @@ const panel = ref<HTMLElement | null>(null)
 const places: { to: string; label: string; icon: IconName }[] = [
   { to: '/entities', label: 'Entities', icon: 'list' },
   { to: '/automations', label: 'Automations', icon: 'bolt' },
+  { to: '/scripts', label: 'Scripts', icon: 'code' },
   { to: '/plugins', label: 'Plugins', icon: 'package' },
 ]
 

@@ -285,6 +285,26 @@ export class AutomationsMock {
     }
   }
 
+  /** A script's problems: its sequence checked as an automation's actions, at `/sequence/...`. */
+  scriptProblems(doc: AutomationDoc): Problem[] {
+    const { sequence, ...rest } = doc
+    return this.problems({ ...rest, triggers: [], conditions: [], actions: blocks({ actions: sequence as Block[] }, 'actions') }).map((p) => ({
+      ...p,
+      path: p.path.replace(/^\/actions/, '/sequence'),
+      message: p.message === 'Add at least one thing for it to do.' ? 'Add at least one step.' : p.message,
+    }))
+  }
+
+  /** What a script needs, as for an automation. */
+  scriptScopes(doc: AutomationDoc): string[] {
+    return this.scopes(doc)
+  }
+
+  /** Runs a script's sequence now (delays and waits aren't waited for in the demo). */
+  runScript(id: string, doc: AutomationDoc, description: string): Trace {
+    return this.run(id, { ...doc, triggers: [], conditions: [], actions: blocks({ actions: doc.sequence as Block[] }, 'actions') }, { kind: 'manual', description }, false, true)
+  }
+
   /** Runs across automations by time, outcome and entity, like the server's (simpler matching). */
   private searchRuns(msg: Record<string, unknown>): RunSearch {
     const end = msg.end ? new Date(String(msg.end)) : new Date()
