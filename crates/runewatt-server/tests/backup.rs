@@ -3,6 +3,7 @@
 
 use runewatt_core::{EntityId, SetStateOptions};
 use runewatt_server::backup::{self, Options};
+use runewatt_server::backups::BackupOptions;
 use runewatt_server::plugins::PluginOptions;
 use runewatt_server::{Server, ServerOptions};
 use std::path::Path;
@@ -94,4 +95,91 @@ async fn one_config_directory_serves_one_server() {
     assert!(e.to_string().contains("another Runewatt is using"), "{e}");
     first.shutdown().await.unwrap();
     start(tmp.path()).await.unwrap().shutdown().await.unwrap();
+}
+
+/// The server makes the scheduled backup when it's due (and not again until the next time),
+/// keeps the newest few, shows the key once, and serves backups only to an admin.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn scheduled_backups_are_made_when_due_and_the_oldest_go() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = runewatt_server::start(ServerOptions {
+        config_dir: tmp.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        plugins: PluginOptions { enabled: false, ..Default::default() },
+        backups: BackupOptions { keep: 2, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let token = s.initial_token.clone().unwrap();
+    let b = s.backups.clone();
+    let now = chrono::Utc::now();
+    assert!(b.due(now).is_some(), "no backup yet");
+    assert!(b.run_due(now).await);
+    assert!(b.due(now).is_none(), "made since the last scheduled time");
+    assert!(!b.run_due(now).await);
+    assert_eq!(b.list().len(), 1);
+    for _ in 0..2 {
+        b.create(false, false).await.unwrap();
+    }
+    let list = b.list();
+    assert_eq!(list.len(), 2, "only the newest two are kept: {list:?}");
+    assert!(list[0].name > list[1].name, "newest first");
+    assert!(list.iter().all(|e| e.error.is_none() && e.key_id.is_some()));
+
+    // The key: made by the first backup, shown once.
+    assert_eq!(b.key_status()["shown"], false);
+    let key = b.reveal_key().unwrap();
+    assert_eq!(b.key_status()["shown"], true);
+    assert!(b.reveal_key().is_err(), "shown only once");
+
+    // Downloading: the file as it is, only to an admin, only backups.
+    let url = |name: &str| format!("http://{}/api/runewatt/backups/{name}", s.local_addr);
+    let http = reqwest::Client::new();
+    let name = &list[0].name;
+    let got = http.get(url(name)).bearer_auth(&token).send().await.unwrap();
+    assert_eq!(got.status(), 200);
+    let bytes = got.bytes().await.unwrap();
+    assert_eq!(bytes.as_ref(), std::fs::read(b.folder().join(name)).unwrap());
+    assert_eq!(http.get(url(name)).send().await.unwrap().status(), 401);
+    assert_eq!(http.get(url("..%2Fbackup.key")).bearer_auth(&token).send().await.unwrap().status(), 404);
+    assert_eq!(http.get(url("backup.key")).bearer_auth(&token).send().await.unwrap().status(), 404);
+
+    // What was downloaded restores with the key that was shown.
+    let file = tmp.path().join("downloaded.rwbackup");
+    std::fs::write(&file, &bytes).unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    backup::restore(&file, &elsewhere.path().join("config"), &key).unwrap();
+
+    b.delete(name).unwrap();
+    assert_eq!(b.list().len(), 1);
+    assert!(b.delete("notes.txt").is_err());
+    s.shutdown().await.unwrap();
+}
+
+/// A scheduled backup that fails says why, leaves the earlier backups alone, and is tried again
+/// an hour later rather than every minute.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_scheduled_backup_is_tried_again_later() {
+    let tmp = tempfile::tempdir().unwrap();
+    let blocker = tmp.path().join("not-a-folder");
+    std::fs::write(&blocker, b"a file where the backup folder should be").unwrap();
+    let s = runewatt_server::start(ServerOptions {
+        config_dir: tmp.path().join("config"),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        plugins: PluginOptions { enabled: false, ..Default::default() },
+        backups: BackupOptions { folder: blocker.display().to_string(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let b = s.backups.clone();
+    let now = chrono::Utc::now();
+    assert!(!b.run_due(now).await);
+    let view = b.view();
+    assert!(view["last"]["error"].as_str().is_some_and(|e| !e.is_empty()), "{view}");
+    assert!(b.due(now + chrono::Duration::minutes(5)).is_none(), "not again straight away");
+    assert!(b.due(now + chrono::Duration::minutes(61)).is_some(), "again an hour later");
+    assert_eq!(std::fs::read(&blocker).unwrap(), b"a file where the backup folder should be");
+    s.shutdown().await.unwrap();
 }

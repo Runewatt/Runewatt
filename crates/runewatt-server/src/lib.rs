@@ -2,6 +2,7 @@
 
 pub mod automations;
 pub mod backup;
+pub mod backups;
 pub mod camera;
 pub mod dashboards;
 pub mod demo;
@@ -56,6 +57,10 @@ pub struct ServerOptions {
     pub ha: ha_bridge::HaOptions,
     /// Connection limits: most sockets open at once, time allowed for a request's head.
     pub http: runewatt_api::serve::ServeOptions,
+    /// Scheduled backups: how often, how many are kept, where (`backups.rs`).
+    pub backups: backups::BackupOptions,
+    /// How long after starting the backup schedule is first checked.
+    pub backup_first_check: std::time::Duration,
 }
 
 impl Default for ServerOptions {
@@ -74,6 +79,8 @@ impl Default for ServerOptions {
             cameras: camera::CameraOptions::default(),
             ha: ha_bridge::HaOptions::default(),
             http: runewatt_api::serve::ServeOptions::default(),
+            backups: backups::BackupOptions::default(),
+            backup_first_check: backups::FIRST_CHECK,
         }
     }
 }
@@ -97,6 +104,8 @@ pub struct Server {
     pub cameras: Arc<camera::Cameras>,
     /// Bridge mode (Home Assistant's entities, mirrored).
     pub bridge: Arc<ha_bridge::HaBridge>,
+    /// Backups the server makes (on a schedule, and from the web app).
+    pub backups: Arc<backups::Backups>,
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
@@ -201,6 +210,11 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let bridge = ha_bridge::HaBridge::new(runewatt.clone(), router.clone(), Some(opts.config_dir.clone()));
     bridge.configure(opts.ha.clone());
     state = state.with_extension(Arc::new(ha_bridge::HaBridgeExt(bridge.clone())));
+    // Backups on a schedule and from the web app (`runewatt/backups/*`).
+    let backups = backups::Backups::new(&opts.config_dir, settings.clone(), runewatt.clone());
+    background.push(backups.spawn(opts.backup_first_check));
+    state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
+    extra_routes.extend(backups::routes(backups.clone()));
     state = state.with_extension(Arc::new(settings::SettingsExt {
         settings,
         runewatt: runewatt.clone(),
@@ -249,6 +263,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         router,
         cameras,
         bridge,
+        backups,
         shutdown: Some(tx),
         join,
         background,

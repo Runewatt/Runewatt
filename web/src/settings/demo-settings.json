@@ -29,6 +29,11 @@
       "id": "homeassistant",
       "label": "Home Assistant",
       "blurb": "Bridge mode: use a running Home Assistant's devices in Runewatt while you switch over."
+    },
+    {
+      "id": "backups",
+      "label": "Backups",
+      "blurb": "Encrypted backups of this house: make one now, download one, and when they're made."
     }
   ],
   "settings": [
@@ -1311,6 +1316,102 @@
         "timer.*",
         "counter.*"
       ],
+      "saved": false
+    },
+    {
+      "key": "backup_every",
+      "page": "backups",
+      "section": "Schedule",
+      "label": "Back up",
+      "help": "A server that's off at that time makes the backup when it next starts.",
+      "unit": null,
+      "kind": {
+        "type": "choice",
+        "choices": [
+          {
+            "value": "daily",
+            "label": "Every day"
+          },
+          {
+            "value": "weekly",
+            "label": "Every Sunday"
+          },
+          {
+            "value": "off",
+            "label": "Only when asked"
+          }
+        ]
+      },
+      "applies": "now",
+      "value": "daily",
+      "default": "daily",
+      "saved": false
+    },
+    {
+      "key": "backup_hour",
+      "page": "backups",
+      "section": "Schedule",
+      "label": "At",
+      "help": "The hour of the day, in the home's time zone.",
+      "unit": ":00",
+      "kind": {
+        "type": "int",
+        "min": 0,
+        "max": 23
+      },
+      "applies": "now",
+      "value": 3,
+      "default": 3,
+      "saved": false
+    },
+    {
+      "key": "backup_keep",
+      "page": "backups",
+      "section": "Schedule",
+      "label": "Keep the newest",
+      "help": "Older backups in the folder are deleted once a new one is made, never before.",
+      "unit": "backups",
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 1000
+      },
+      "applies": "now",
+      "value": 7,
+      "default": 7,
+      "saved": false
+    },
+    {
+      "key": "backup_history",
+      "page": "backups",
+      "section": "Schedule",
+      "label": "History and automation runs",
+      "help": "Put history.db and traces.db in scheduled backups too. They can be large, and the house works without them.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "now",
+      "value": false,
+      "default": false,
+      "saved": false
+    },
+    {
+      "key": "backup_folder",
+      "page": "backups",
+      "section": "Where",
+      "label": "Folder",
+      "help": "Where backups go: a disk or network share mounted on this machine is safest. Empty: backups in the config folder. A relative path is inside the config folder.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 1024,
+        "format": null
+      },
+      "applies": "now",
+      "value": "",
+      "default": "",
       "saved": false
     }
   ],

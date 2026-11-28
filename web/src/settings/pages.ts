@@ -14,7 +14,7 @@ export interface SettingsPage {
   ownHead?: boolean
 }
 
-const ICONS: Record<string, IconName> = { home: 'home', network: 'grid', plugins: 'package', limits: 'gauge', server: 'cpu', homeassistant: 'link' }
+const ICONS: Record<string, IconName> = { home: 'home', network: 'grid', plugins: 'package', limits: 'gauge', server: 'cpu', homeassistant: 'link', backups: 'shield' }
 
 /** Every Settings page, grouped. Shared by the Settings sidebar and the phone menu. */
 export function useSettingsPages() {

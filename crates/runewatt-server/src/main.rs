@@ -219,6 +219,8 @@ fn backup_cmd(dir: &std::path::Path, action: BackupCmd) -> Result<()> {
     let say_key = |key: &backup::BackupKey| {
         println!("Backup key: {}", key.show());
         println!("Keep a copy somewhere other than this machine: restoring on another one needs it.");
+        // Shown, so the web app doesn't offer to show it.
+        let _ = runewatt_server::backups::mark_key_shown(dir);
     };
     match action {
         BackupCmd::Create { out, history } => {

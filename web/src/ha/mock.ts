@@ -12,6 +12,7 @@ import { DashboardsMock } from '@/dashboards/mock'
 import { AutomationsMock } from '@/automations/mock'
 import { descendants, type CreateTokenRequest, type TokenRecord } from '@/tokens/model'
 import { SettingsError, SettingsMock } from '@/settings/mock'
+import { BackupsMock } from './mockBackups'
 
 type Sub =
   | { kind: 'entities'; ids?: string[] }
@@ -78,6 +79,7 @@ class MockServer {
   tokens: TokenRecord[] = initialTokens()
   config = structuredClone(DEMO_CONFIG)
   settings = new SettingsMock(this.config)
+  backups = new BackupsMock()
   private timer: ReturnType<typeof setInterval> | null = null
   private lastBrightness = new Map<string, number>()
   private motionOffAt = 0
@@ -657,6 +659,14 @@ class MockServer {
               .then((r) => ok(r))
               .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
             return
+          }
+          if (msg.type.startsWith('runewatt/backups/')) {
+            try {
+              return ok(this.backups.handle(msg as unknown as Record<string, unknown>))
+            } catch (e) {
+              const err = e as { code?: string; message?: string }
+              return fail(err.code ?? 'unknown_error', err.message ?? String(e))
+            }
           }
           return fail('unknown_command', `Unknown command: ${msg.type}`)
       }

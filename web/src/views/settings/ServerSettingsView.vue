@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import Icon from '@/components/Icon.vue'
+import BackupsPanel from '@/components/settings/BackupsPanel.vue'
 import HaBridgeStatus from '@/components/settings/HaBridgeStatus.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import { sections } from '@/settings/model'
@@ -32,6 +33,7 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
         <Icon name="restart" :size="18" />
         <span>Restart Runewatt to apply {{ pendingHere.map((s) => s.label).join(', ') }}.</span>
       </div>
+      <BackupsPanel v-if="page === 'backups'" />
       <section v-for="g in groups" :key="g.title" class="card" :aria-label="g.title">
         <h2>{{ g.title }}</h2>
         <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />

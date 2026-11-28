@@ -234,6 +234,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
     let top = rel.components().count() == 1;
     if top
         && (name == KEY_FILE
+            || name == crate::backups::KEY_SHOWN_FILE
             || name == crate::INITIAL_TOKEN_FILE
             || name == dir_lock::LOCK_FILE
             || name == BACKUP_DIR
@@ -245,6 +246,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
     rel == Path::new("plugins").join("index-cache")
         || name.contains(".corrupt-")
         || name.ends_with(".tmp")
+        || name.ends_with(&format!(".{EXTENSION}"))
         || name.ends_with("-wal")
         || name.ends_with("-shm")
         || name.ends_with("-journal")

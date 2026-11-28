@@ -27,6 +27,24 @@ describe('demo server speaks the real protocol', () => {
     c.close()
   })
 
+  it('makes and deletes backups, and shows the key once', async () => {
+    const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await c.connect()
+    type List = { backups: { name: string }[]; key: { shown: boolean } }
+    const list = () => c.sendMessagePromise<List>({ type: 'runewatt/backups/list' })
+    const before = (await list()).backups.length
+    const made = await c.sendMessagePromise<{ name: string }>({ type: 'runewatt/backups/create', history: true })
+    expect((await list()).backups[0]?.name).toBe(made.name)
+    await c.sendMessagePromise({ type: 'runewatt/backups/delete', name: made.name })
+    expect((await list()).backups.length).toBe(before)
+    expect((await list()).key.shown).toBe(false)
+    await c.sendMessagePromise({ type: 'runewatt/backups/key' })
+    expect((await list()).key.shown).toBe(true)
+    const err = (await c.sendMessagePromise({ type: 'runewatt/backups/key' }).catch((e: unknown) => e)) as { code: string }
+    expect(err.code).toBe('not_allowed')
+    c.close()
+  })
+
   it('changes settings, refuses bad ones, and resets to the default', async () => {
     const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
     await c.connect()

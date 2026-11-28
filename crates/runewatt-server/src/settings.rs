@@ -337,6 +337,7 @@ const PAGES: &[(&str, &str, &str)] = &[
         "Home Assistant",
         "Bridge mode: use a running Home Assistant's devices in Runewatt while you switch over.",
     ),
+    ("backups", "Backups", "Encrypted backups of this house: make one now, download one, and when they're made."),
 ];
 
 /// Every setting, in the order the web shows them.
@@ -614,6 +615,28 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(o.ha.actions), |o, v| o.ha.actions = strings(v))
             .at("homeassistant", "Actions").applies(Now)
             .help("Actions Runewatt doesn't have itself that automations, dashboards and apps may call on Home Assistant, one per line: notify.* sends phone notifications through Home Assistant's app. Controlling a mirrored entity always works. A wildcard never offers actions that restart or change Home Assistant itself (homeassistant, hassio, backup, shell_command, ...); write the domain out to offer them."),
+
+        // -------------------------------------------------------------- backups
+        Spec::server("backup_every", "Back up", Kind::Choice(&[("daily", "Every day"), ("weekly", "Every Sunday"), ("off", "Only when asked")]),
+            |o| json!(o.backups.every), |o, v| o.backups.every = text(v))
+            .at("backups", "Schedule").applies(Now)
+            .help("A server that's off at that time makes the backup when it next starts."),
+        Spec::server("backup_hour", "At", int_k(0, 23),
+            |o| json!(o.backups.hour), |o, v| o.backups.hour = uint(v) as u32)
+            .at("backups", "Schedule").unit(":00").applies(Now)
+            .help("The hour of the day, in the home's time zone."),
+        Spec::server("backup_keep", "Keep the newest", int_k(1, 1000),
+            |o| json!(o.backups.keep), |o, v| o.backups.keep = uint(v) as u32)
+            .at("backups", "Schedule").unit("backups").applies(Now)
+            .help("Older backups in the folder are deleted once a new one is made, never before."),
+        Spec::server("backup_history", "History and automation runs", Kind::Bool,
+            |o| json!(o.backups.history), |o, v| o.backups.history = v.as_bool().unwrap_or(false))
+            .at("backups", "Schedule").applies(Now)
+            .help("Put history.db and traces.db in scheduled backups too. They can be large, and the house works without them."),
+        Spec::server("backup_folder", "Folder", Kind::Text { min_len: 0, max_len: 1024, format: None },
+            |o| json!(o.backups.folder), |o, v| o.backups.folder = text(v))
+            .at("backups", "Where").applies(Now)
+            .help("Where backups go: a disk or network share mounted on this machine is safest. Empty: backups in the config folder. A relative path is inside the config folder."),
     ]
 }
 

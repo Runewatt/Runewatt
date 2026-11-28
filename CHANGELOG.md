@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.20 (2026-11-28)
+
+**Backups on a schedule, and in the web app** ([docs/backups.md](docs/backups.md))
+
+- Runewatt backs itself up every day at 03:00 in the home's time zone, and keeps the newest
+  seven. A server that was off at that time makes the backup when it next starts. Old backups
+  are deleted only once a new one is made. A backup that fails is tried again an hour later,
+  and Settings says why it failed.
+- **Settings, Backups**: make one now, download or delete one, and set when they're made, how
+  many are kept, whether history goes in, and the folder (a mounted disk or share).
+- The backup key is shown once in the web app, to an administrator. After that only
+  `runewatt backup key` on the server shows it, so a leaked admin token can't read a backup.
+- API: `runewatt/backups/*` over the WebSocket, and `GET /api/runewatt/backups/{name}` to
+  download one (admin only).
+
 ## v0.3.19 (2026-11-28)
 
 **Backups** ([docs/backups.md](docs/backups.md))

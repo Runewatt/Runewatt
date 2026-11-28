@@ -1,0 +1,551 @@
+//! Backups the server makes itself: on a schedule, and from the web app (`runewatt/backups/*`,
+//! a download route). The archive format and restoring are in `backup.rs`; docs/backups.md.
+//!
+//! A scheduled backup is due when there's no backup in the folder made since the most recent
+//! scheduled time (every day, or every Sunday, at an hour in the home's time zone). So a server
+//! that was off at that hour makes the backup when it next runs, and restarts don't make extra
+//! ones. After each backup the oldest beyond [`BackupOptions::keep`] are deleted, never before:
+//! a backup that fails leaves the old ones alone. A failed scheduled backup is tried again an
+//! hour later, and the last result is shown in Settings.
+//!
+//! The backup key is shown once through the web app (to an admin), then only on the server
+//! (`runewatt backup key`): a leaked admin token shouldn't be enough to download a backup and
+//! read the secrets in it.
+
+use crate::backup::{self, BackupKey, Header};
+use crate::settings::Settings;
+use anyhow::{Context, Result, anyhow, bail};
+use chrono::{DateTime, Datelike, Duration as Cd, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
+use chrono_tz::Tz;
+use futures::FutureExt;
+use parking_lot::Mutex;
+use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
+use runewatt_api::routes::RouteSpec;
+use runewatt_api::scope::Need;
+use runewatt_core::Runewatt;
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::task::JoinHandle;
+
+/// Marks that the backup key was shown through the web app.
+pub const KEY_SHOWN_FILE: &str = "backup.key.shown";
+/// How long after starting the first scheduled check happens.
+pub const FIRST_CHECK: Duration = Duration::from_secs(120);
+/// How often the schedule is checked.
+const CHECK_EVERY: Duration = Duration::from_secs(60);
+/// How long after a failed scheduled backup it's tried again.
+const RETRY_AFTER: Cd = Cd::hours(1);
+
+/// When backups are made, how many are kept, and where (Settings, Backups).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupOptions {
+    /// `off`, `daily` or `weekly` (Sundays).
+    pub every: String,
+    /// Hour of the day, in the home's time zone.
+    pub hour: u32,
+    /// The newest this many backups in the folder are kept.
+    pub keep: u32,
+    /// With history and automation runs.
+    pub history: bool,
+    /// Where backups go; empty is `backups/` in the config directory, a relative path is
+    /// inside it.
+    pub folder: String,
+}
+
+impl Default for BackupOptions {
+    fn default() -> Self {
+        Self { every: "daily".into(), hour: 3, keep: 7, history: false, folder: String::new() }
+    }
+}
+
+/// One backup in the folder.
+#[derive(Debug, Clone, Serialize)]
+pub struct Entry {
+    pub name: String,
+    pub size: u64,
+    /// Its header, unless it can't be read (then `error` says why).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runewatt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<String>,
+    pub history: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// The last backup the server made, or tried to.
+#[derive(Debug, Clone, Serialize)]
+pub struct LastRun {
+    pub at: DateTime<Utc>,
+    pub scheduled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+pub struct Backups {
+    config_dir: PathBuf,
+    settings: Arc<Settings>,
+    runewatt: Runewatt,
+    last: Mutex<Option<LastRun>>,
+    /// One backup at a time.
+    busy: tokio::sync::Mutex<()>,
+}
+
+/// Whether `name` is a backup file name this server makes (so listing, downloading and deleting
+/// never reach anything else).
+pub fn is_backup_name(name: &str) -> bool {
+    backup_time(name).is_some()
+}
+
+/// When the backup named `name` was made, from its name.
+fn backup_time(name: &str) -> Option<DateTime<Utc>> {
+    let stamp = name.strip_prefix("runewatt-")?.strip_suffix(&format!(".{}", backup::EXTENSION))?;
+    let t = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").ok()?;
+    Some(Utc.from_utc_datetime(&t))
+}
+
+/// The most recent scheduled time at or before `now`, or `None` when backups are off.
+pub fn last_slot(o: &BackupOptions, now: DateTime<Utc>, tz: &Tz) -> Option<DateTime<Utc>> {
+    let weekly = match o.every.as_str() {
+        "daily" => false,
+        "weekly" => true,
+        _ => return None,
+    };
+    let at = NaiveTime::from_hms_opt(o.hour.min(23), 0, 0)?;
+    let today = now.with_timezone(tz).date_naive();
+    (0..=8).map(|back| today - Cd::days(back)).find_map(|day: NaiveDate| {
+        if weekly && day.weekday() != Weekday::Sun {
+            return None;
+        }
+        let t = local(tz, day, at)?;
+        (t <= now).then_some(t)
+    })
+}
+
+/// The next scheduled time after `now`.
+pub fn next_slot(o: &BackupOptions, now: DateTime<Utc>, tz: &Tz) -> Option<DateTime<Utc>> {
+    let weekly = match o.every.as_str() {
+        "daily" => false,
+        "weekly" => true,
+        _ => return None,
+    };
+    let at = NaiveTime::from_hms_opt(o.hour.min(23), 0, 0)?;
+    let today = now.with_timezone(tz).date_naive();
+    (0..=8).map(|ahead| today + Cd::days(ahead)).find_map(|day: NaiveDate| {
+        if weekly && day.weekday() != Weekday::Sun {
+            return None;
+        }
+        let t = local(tz, day, at)?;
+        (t > now).then_some(t)
+    })
+}
+
+/// `day` at `t` in `tz`; an hour skipped by a clock change counts as the hour after it.
+fn local(tz: &Tz, day: NaiveDate, t: NaiveTime) -> Option<DateTime<Utc>> {
+    let n = day.and_time(t);
+    tz.from_local_datetime(&n)
+        .earliest()
+        .or_else(|| tz.from_local_datetime(&(n + Cd::hours(1))).earliest())
+        .map(|t| t.with_timezone(&Utc))
+}
+
+impl Backups {
+    pub fn new(config_dir: &Path, settings: Arc<Settings>, runewatt: Runewatt) -> Arc<Self> {
+        Arc::new(Self {
+            config_dir: config_dir.to_path_buf(),
+            settings,
+            runewatt,
+            last: Mutex::new(None),
+            busy: tokio::sync::Mutex::new(()),
+        })
+    }
+
+    fn options(&self) -> BackupOptions {
+        self.settings.effective().backups
+    }
+
+    fn tz(&self) -> Tz {
+        self.runewatt.config.read().time_zone.parse().unwrap_or(Tz::UTC)
+    }
+
+    /// Where backups go.
+    pub fn folder(&self) -> PathBuf {
+        let f = self.options().folder;
+        let f = f.trim();
+        if f.is_empty() {
+            return self.config_dir.join(backup::BACKUP_DIR);
+        }
+        let p = PathBuf::from(f);
+        if p.is_relative() { self.config_dir.join(p) } else { p }
+    }
+
+    /// The backups in the folder, newest first.
+    pub fn list(&self) -> Vec<Entry> {
+        let dir = self.folder();
+        let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+        let mut out: Vec<Entry> = rd
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                if !is_backup_name(&name) {
+                    return None;
+                }
+                let size = e.metadata().ok()?.len();
+                Some(match backup::read_header(&e.path()) {
+                    Ok(h) => Entry {
+                        name,
+                        size,
+                        created: Some(h.created),
+                        runewatt: Some(h.runewatt),
+                        key_id: Some(h.key_id),
+                        history: h.history,
+                        error: None,
+                    },
+                    Err(err) => Entry {
+                        name,
+                        size,
+                        created: None,
+                        runewatt: None,
+                        key_id: None,
+                        history: false,
+                        error: Some(format!("{err:#}")),
+                    },
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.name.cmp(&a.name));
+        out
+    }
+
+    /// The path of the backup `name`, if it's one.
+    pub fn path_of(&self, name: &str) -> Option<PathBuf> {
+        is_backup_name(name).then(|| self.folder().join(name)).filter(|p| p.is_file())
+    }
+
+    /// Make a backup now. The oldest beyond the number to keep are deleted afterwards.
+    pub async fn create(&self, history: bool, scheduled: bool) -> Result<(String, Header)> {
+        let _busy = self.busy.lock().await;
+        let dir = self.config_dir.clone();
+        let folder = self.folder();
+        let keep = self.options().keep.max(1) as usize;
+        let result = tokio::task::spawn_blocking(move || -> Result<(String, Header)> {
+            let (key, _) = backup::load_or_create_key(&dir)?;
+            // Never two backups with one name (two in the same second): wait for the next.
+            let mut now = Utc::now();
+            let mut name = backup::file_name(now);
+            while folder.join(&name).exists() {
+                std::thread::sleep(Duration::from_millis(200));
+                now = Utc::now();
+                name = backup::file_name(now);
+            }
+            let header = backup::create(&dir, &folder.join(&name), &key, &backup::Options { history })?;
+            prune(&folder, keep);
+            Ok((name, header))
+        })
+        .await
+        .map_err(|e| anyhow!("the backup stopped: {e}"))
+        .and_then(|r| r);
+        let mut last = LastRun { at: Utc::now(), scheduled, name: None, error: None };
+        match &result {
+            Ok((name, _)) => {
+                tracing::info!(name, scheduled, "backup made");
+                last.name = Some(name.clone());
+            }
+            Err(e) => {
+                tracing::error!(scheduled, "backup failed: {e:#}");
+                last.error = Some(format!("{e:#}"));
+            }
+        }
+        *self.last.lock() = Some(last);
+        result
+    }
+
+    /// Delete the backup `name`.
+    pub fn delete(&self, name: &str) -> Result<()> {
+        let p = self.path_of(name).ok_or_else(|| anyhow!("there's no backup called {name:?}"))?;
+        std::fs::remove_file(&p).with_context(|| format!("deleting {}", p.display()))
+    }
+
+    /// The time of the scheduled backup that's due now, if one is.
+    pub fn due(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let slot = last_slot(&self.options(), now, &self.tz())?;
+        if self.list().iter().filter_map(|e| backup_time(&e.name)).any(|t| t >= slot) {
+            return None;
+        }
+        // A failed attempt since then: try again an hour after it.
+        if let Some(l) = &*self.last.lock()
+            && l.error.is_some()
+            && l.scheduled
+            && l.at >= slot
+            && now - l.at < RETRY_AFTER
+        {
+            return None;
+        }
+        Some(slot)
+    }
+
+    /// Make the scheduled backup if it's due. `true` when one was made.
+    pub async fn run_due(&self, now: DateTime<Utc>) -> bool {
+        if self.due(now).is_none() {
+            return false;
+        }
+        self.create(self.options().history, true).await.is_ok()
+    }
+
+    /// Check the schedule every minute, the first time `first` after starting.
+    pub fn spawn(self: &Arc<Self>, first: Duration) -> JoinHandle<()> {
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(first).await;
+            loop {
+                me.run_due(Utc::now()).await;
+                tokio::time::sleep(CHECK_EVERY).await;
+            }
+        })
+    }
+
+    /// Whether there's a key, which one, and whether it was shown through the web app.
+    pub fn key_status(&self) -> Value {
+        let key = std::fs::read_to_string(self.config_dir.join(backup::KEY_FILE))
+            .ok()
+            .and_then(|s| BackupKey::parse(&s).ok());
+        json!({
+            "saved": key.is_some(),
+            "id": key.map(|k| k.id()),
+            "shown": self.config_dir.join(KEY_SHOWN_FILE).exists(),
+        })
+    }
+
+    /// The backup key, once (made now if there's none). Afterwards only `runewatt backup key`
+    /// on the server shows it.
+    pub fn reveal_key(&self) -> Result<BackupKey> {
+        if self.config_dir.join(KEY_SHOWN_FILE).exists() {
+            bail!("the backup key was already shown; on the server, `runewatt backup key` shows it again");
+        }
+        let (key, _) = backup::load_or_create_key(&self.config_dir)?;
+        mark_key_shown(&self.config_dir)?;
+        Ok(key)
+    }
+
+    /// Everything the Settings page shows.
+    pub fn view(&self) -> Value {
+        let o = self.options();
+        let now = Utc::now();
+        json!({
+            "folder": self.folder().display().to_string(),
+            "backups": self.list(),
+            "key": self.key_status(),
+            "next": next_slot(&o, now, &self.tz()),
+            "due": self.due(now).is_some(),
+            "last": *self.last.lock(),
+        })
+    }
+}
+
+/// Note that the backup key has been shown to the owner.
+pub fn mark_key_shown(config_dir: &Path) -> Result<()> {
+    std::fs::write(config_dir.join(KEY_SHOWN_FILE), b"")
+        .with_context(|| format!("saving {}", config_dir.join(KEY_SHOWN_FILE).display()))
+}
+
+/// Delete the oldest backups in `folder` beyond the newest `keep`.
+fn prune(folder: &Path, keep: usize) {
+    let Ok(rd) = std::fs::read_dir(folder) else { return };
+    let mut names: Vec<String> =
+        rd.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| is_backup_name(n)).collect();
+    names.sort_by(|a, b| b.cmp(a));
+    for old in names.into_iter().skip(keep) {
+        if let Err(e) = std::fs::remove_file(folder.join(&old)) {
+            tracing::warn!("couldn't delete the old backup {old}: {e}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- API
+
+pub struct BackupsExt(pub Arc<Backups>);
+
+impl WsExtension for BackupsExt {
+    fn commands(&self) -> Vec<WsCommandSpec> {
+        let name = json!({"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}});
+        vec![
+            WsCommandSpec::new(
+                "runewatt/backups/list",
+                Need::Admin,
+                "Backups in the backup folder, the schedule's next time and last result, and the backup key's id",
+            ),
+            WsCommandSpec::new(
+                "runewatt/backups/create",
+                Need::Admin,
+                "Make a backup now (history: also history and automation runs)",
+            )
+            .params(json!({"type": "object", "properties": {"history": {"type": "boolean"}}})),
+            WsCommandSpec::new("runewatt/backups/delete", Need::Admin, "Delete a backup").params(name),
+            WsCommandSpec::new(
+                "runewatt/backups/key",
+                Need::Admin,
+                "Show the backup key, once; afterwards only `runewatt backup key` on the server shows it",
+            ),
+        ]
+    }
+
+    fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
+        let b = self.0.clone();
+        let fail = |e: anyhow::Error| WsError::new("unknown_error", format!("{e:#}"));
+        Some(match ty {
+            "runewatt/backups/list" => async move { Ok(b.view()) }.boxed(),
+            "runewatt/backups/create" => async move {
+                let history = req.msg.get("history").and_then(Value::as_bool).unwrap_or(false);
+                let (name, header) = b.create(history, false).await.map_err(fail)?;
+                Ok(json!({"name": name, "header": header}))
+            }
+            .boxed(),
+            "runewatt/backups/delete" => async move {
+                let name = req.str("name").ok_or_else(|| WsError::invalid("name is required"))?;
+                b.path_of(name).ok_or_else(|| WsError::not_found(format!("there's no backup called {name:?}")))?;
+                b.delete(name).map_err(fail)?;
+                Ok(json!({}))
+            }
+            .boxed(),
+            "runewatt/backups/key" => async move {
+                let key = b.reveal_key().map_err(|e| WsError::new("not_allowed", format!("{e:#}")))?;
+                Ok(json!({"key": key.show(), "id": key.id()}))
+            }
+            .boxed(),
+            _ => return None,
+        })
+    }
+}
+
+/// `GET /api/runewatt/backups/{name}`: download a backup.
+pub fn routes(b: Arc<Backups>) -> Vec<RouteSpec> {
+    use axum::extract::Path as UrlPath;
+    use axum::http::{StatusCode, header};
+    use axum::response::IntoResponse;
+    use runewatt_api::Authed;
+    vec![
+        RouteSpec::get(
+            "/api/runewatt/backups/{name}",
+            "download_backup",
+            "backups",
+            Need::Admin,
+            "Download a backup (encrypted; opening it needs the backup key)",
+            move || {
+                let b = b.clone();
+                axum::routing::get(move |Authed(_): Authed, UrlPath(name): UrlPath<String>| {
+                    let b = b.clone();
+                    async move {
+                        let Some(path) = b.path_of(&name) else {
+                            return (StatusCode::NOT_FOUND, "no such backup").into_response();
+                        };
+                        let file = match tokio::fs::File::open(&path).await {
+                            Ok(f) => f,
+                            Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+                        };
+                        let len = file.metadata().await.map(|m| m.len()).unwrap_or(0);
+                        let body = axum::body::Body::from_stream(file_stream(file));
+                        (
+                            [
+                                (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
+                                (header::CONTENT_LENGTH, len.to_string()),
+                                (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+                                (header::CACHE_CONTROL, "no-store".to_owned()),
+                            ],
+                            body,
+                        )
+                            .into_response()
+                    }
+                })
+            },
+        )
+        .path_param("name", "From runewatt/backups/list")
+        .not_for_agents(),
+    ]
+}
+
+fn file_stream(file: tokio::fs::File) -> impl futures::Stream<Item = std::io::Result<bytes::Bytes>> {
+    use tokio::io::AsyncReadExt;
+    futures::stream::unfold(Some(file), |f| async move {
+        let mut f = f?;
+        let mut buf = vec![0u8; 64 * 1024];
+        match f.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok(bytes::Bytes::from(buf)), Some(f)))
+            }
+            Err(e) => Some((Err(e), None)),
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn o(every: &str, hour: u32) -> BackupOptions {
+        BackupOptions { every: every.into(), hour, ..Default::default() }
+    }
+
+    fn at(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    #[test]
+    fn slots_follow_the_home_time_zone() {
+        let tz: Tz = "Europe/Amsterdam".parse().unwrap();
+        // 2026-11-28 is a Saturday; Amsterdam is UTC+1.
+        let now = at("2026-11-28T10:00:00Z");
+        assert_eq!(last_slot(&o("daily", 3), now, &tz), Some(at("2026-11-28T02:00:00Z")));
+        assert_eq!(next_slot(&o("daily", 3), now, &tz), Some(at("2026-11-29T02:00:00Z")));
+        assert_eq!(last_slot(&o("daily", 12), now, &tz), Some(at("2026-11-27T11:00:00Z")));
+        assert_eq!(last_slot(&o("weekly", 3), now, &tz), Some(at("2026-11-22T02:00:00Z")));
+        assert_eq!(next_slot(&o("weekly", 3), now, &tz), Some(at("2026-11-29T02:00:00Z")));
+        assert_eq!(last_slot(&o("off", 3), now, &tz), None);
+        assert_eq!(next_slot(&o("off", 3), now, &tz), None);
+        // 02:00 doesn't exist on 2026-03-29 in Amsterdam: the backup is at 03:00 local.
+        assert_eq!(last_slot(&o("daily", 2), at("2026-03-29T12:00:00Z"), &tz), Some(at("2026-03-29T01:00:00Z")));
+    }
+
+    #[test]
+    fn only_backup_names_are_backups() {
+        assert!(is_backup_name("runewatt-20261128-143000.rwbackup"));
+        for n in [
+            "../runewatt-20261128-143000.rwbackup",
+            "runewatt-2026.rwbackup",
+            "notes.txt",
+            "runewatt-20261128-143000.zip",
+        ] {
+            assert!(!is_backup_name(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn pruning_keeps_the_newest_and_nothing_else_is_touched() {
+        let tmp = tempfile::tempdir().unwrap();
+        for d in 20..=29 {
+            std::fs::write(tmp.path().join(format!("runewatt-202611{d}-030000.rwbackup")), b"x").unwrap();
+        }
+        std::fs::write(tmp.path().join("notes.txt"), b"x").unwrap();
+        prune(tmp.path(), 3);
+        let mut left: Vec<String> =
+            std::fs::read_dir(tmp.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "notes.txt",
+                "runewatt-20261127-030000.rwbackup",
+                "runewatt-20261128-030000.rwbackup",
+                "runewatt-20261129-030000.rwbackup"
+            ]
+        );
+    }
+}
