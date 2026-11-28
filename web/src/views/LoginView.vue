@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import { useAppThemeVars } from '@/themes/appVars'
+import { demoSite } from '@/utils/demoSite'
 
 const hass = useHass()
 // Login is security-critical UI: always the app theme (see themes/appVars.ts).
@@ -63,7 +64,13 @@ async function connect() {
       <p class="pitch">Run your home from one calm place. Every integration runs in its own sandbox, and nothing touches your devices until you say so.</p>
     </section>
 
-    <section class="panel" aria-labelledby="connect-title">
+    <section v-if="demoSite" class="panel" aria-labelledby="connect-title">
+      <h2 id="connect-title">The demo house</h2>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <button class="btn btn-primary" type="button" :disabled="busy !== null" @click="demo">{{ busy === 'demo' ? 'Opening…' : 'Explore the demo house' }}</button>
+      <p class="fine">It runs entirely in your browser. To run your own home, <a href="https://github.com/Runewatt/Runewatt#readme">install Runewatt</a> on your own hardware.</p>
+    </section>
+    <section v-else class="panel" aria-labelledby="connect-title">
       <h2 id="connect-title">Connect to your home</h2>
       <form class="form" @submit.prevent="connect">
         <label class="field">

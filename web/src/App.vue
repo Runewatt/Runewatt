@@ -13,6 +13,7 @@ import LoginView from '@/views/LoginView.vue'
 import PinSheet from '@/share/PinSheet.vue'
 import ShareGone from '@/share/ShareGone.vue'
 import { takePendingShare } from '@/share/link'
+import { demoSite } from '@/utils/demoSite'
 
 const hass = useHass()
 useThemeStore() // applies the active theme immediately
@@ -29,11 +30,12 @@ async function openShare() {
   else await hass.resumeShare()
 }
 
-// ?demo in the URL jumps straight into the demo house (handy for screenshots and sharing).
+// ?demo in the URL jumps straight into the demo house (handy for screenshots and sharing), and
+// the demo site always does.
 onMounted(async () => {
   const params = new URLSearchParams(location.search)
   if (isShare) await openShare()
-  else if (params.has('demo')) await hass.connectDemo().catch(() => {})
+  else if (params.has('demo') || demoSite) await hass.connectDemo().catch(() => {})
   else await hass.resume()
   booting.value = false
   window.addEventListener('keydown', onKey)

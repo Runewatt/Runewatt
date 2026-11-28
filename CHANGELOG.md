@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.37 (2026-11-28)
+
+**The demo house online**
+
+- The demo house is on the web at <https://runewatt.github.io/Runewatt/>: the real web app,
+  opening straight into the in-browser demo, rebuilt whenever the web UI changes. It never
+  asks for a server or a token.
+- The web UI can be served from a path other than `/`.
+
 ## v0.3.36 (2026-11-28)
 
 **Automations, scripts and scenes from Home Assistant**

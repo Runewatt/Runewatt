@@ -1,4 +1,5 @@
 import type { AreaRegistryEntry, HassAttributes, HassConfig, HassServices } from './types'
+import { publicUrl } from '@/utils/demoSite'
 
 export interface Seed {
   entity_id: string
@@ -68,7 +69,7 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'light.living_room_ceiling', state: 'on', area: 'living_room', attributes: light('Ceiling', { brightness: 204, color_mode: 'color_temp', color_temp_kelvin: 2700, rgb_color: [255, 167, 87] }) },
   { entity_id: 'light.living_room_lamp', state: 'on', area: 'living_room', attributes: light('Reading lamp', { brightness: 140, color_mode: 'hs', hs_color: [18, 62], rgb_color: [255, 142, 97] }) },
   { entity_id: 'climate.living_room', state: 'heat', area: 'living_room', attributes: { friendly_name: 'Thermostat', hvac_modes: ['off', 'heat', 'cool', 'auto'], min_temp: 7, max_temp: 30, target_temp_step: 0.5, current_temperature: 20.6, temperature: 21.5, hvac_action: 'heating', supported_features: 385 } },
-  { entity_id: 'media_player.living_room_speaker', state: 'playing', area: 'living_room', attributes: { friendly_name: 'Speaker', volume_level: 0.34, is_volume_muted: false, media_content_type: 'music', media_title: 'Slow Burn Sunday', media_artist: 'The Lanterns', media_album_name: 'Porch Light', entity_picture: '/demo/album-porch-light.jpg', media_duration: 247, media_position: 61, media_position_updated_at: new Date().toISOString(), supported_features: 152463 } },
+  { entity_id: 'media_player.living_room_speaker', state: 'playing', area: 'living_room', attributes: { friendly_name: 'Speaker', volume_level: 0.34, is_volume_muted: false, media_content_type: 'music', media_title: 'Slow Burn Sunday', media_artist: 'The Lanterns', media_album_name: 'Porch Light', entity_picture: publicUrl('demo/album-porch-light.jpg'), media_duration: 247, media_position: 61, media_position_updated_at: new Date().toISOString(), supported_features: 152463 } },
   { entity_id: 'sensor.living_room_temperature', state: '20.6', area: 'living_room', attributes: { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' } },
   { entity_id: 'sensor.living_room_humidity', state: '46', area: 'living_room', attributes: { friendly_name: 'Humidity', device_class: 'humidity', unit_of_measurement: '%', state_class: 'measurement' } },
   // Kitchen
@@ -90,7 +91,7 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'sensor.office_temperature', state: '21.9', area: 'office', attributes: { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' } },
   // Hallway
   { entity_id: 'light.hallway', state: 'off', area: 'hallway', attributes: light('Hallway', { color_mode: null, brightness: null }) },
-  { entity_id: 'camera.front_door', state: 'idle', area: 'hallway', attributes: { friendly_name: 'Front door camera', supported_features: 2, frontend_stream_type: 'web_rtc', brand: 'Demo', entity_picture: '/demo/camera-front-door.jpg' } },
+  { entity_id: 'camera.front_door', state: 'idle', area: 'hallway', attributes: { friendly_name: 'Front door camera', supported_features: 2, frontend_stream_type: 'web_rtc', brand: 'Demo', entity_picture: publicUrl('demo/camera-front-door.jpg') } },
   { entity_id: 'lock.front_door', state: 'locked', area: 'hallway', attributes: { friendly_name: 'Front door', supported_features: 0 } },
   { entity_id: 'binary_sensor.front_door', state: 'off', area: 'hallway', attributes: { friendly_name: 'Front door', device_class: 'door' } },
   { entity_id: 'binary_sensor.hallway_motion', state: 'off', area: 'hallway', attributes: { friendly_name: 'Motion', device_class: 'motion' } },
@@ -184,8 +185,8 @@ export const DEMO_SERVICES: HassServices = {
 }
 
 export const PLAYLIST = [
-  { title: 'Slow Burn Sunday', artist: 'The Lanterns', album: 'Porch Light', duration: 247, art: '/demo/album-porch-light.jpg' },
-  { title: 'Kettle Song', artist: 'Mira Okafor', album: 'Small Hours', duration: 198, art: '/demo/album-small-hours.jpg' },
-  { title: 'Radiator Hum', artist: 'Tin Roof Choir', album: 'Indoor Weather', duration: 263, art: '/demo/album-indoor-weather.jpg' },
-  { title: 'Lamplighter', artist: 'The Lanterns', album: 'Porch Light', duration: 221, art: '/demo/album-porch-light.jpg' },
+  { title: 'Slow Burn Sunday', artist: 'The Lanterns', album: 'Porch Light', duration: 247, art: publicUrl('demo/album-porch-light.jpg') },
+  { title: 'Kettle Song', artist: 'Mira Okafor', album: 'Small Hours', duration: 198, art: publicUrl('demo/album-small-hours.jpg') },
+  { title: 'Radiator Hum', artist: 'Tin Roof Choir', album: 'Indoor Weather', duration: 263, art: publicUrl('demo/album-indoor-weather.jpg') },
+  { title: 'Lamplighter', artist: 'The Lanterns', album: 'Porch Light', duration: 221, art: publicUrl('demo/album-porch-light.jpg') },
 ]

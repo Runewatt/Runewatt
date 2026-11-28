@@ -1,0 +1,63 @@
+# The demo house on GitHub Pages: the web UI built to open straight into the in-browser demo,
+# with no server and no sign-in. Rebuilt whenever the web UI changes on main.
+name: Demo site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - web/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: npm ci --no-audit --no-fund
+      - name: Build the demo site
+        env:
+          RUNEWATT_BASE: ${{ steps.pages.outputs.base_path }}/
+          VITE_DEMO_SITE: '1'
+        run: |
+          npm run build
+          # Pages has no rewrites: serve the app for every path, so links like /automations work.
+          cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
