@@ -91,7 +91,7 @@ pub fn setup(h: &Runewatt) -> Option<tokio::task::JoinHandle<()>> {
             let person = ev.event_type == STATE_CHANGED
                 && ev.data.get("entity_id").and_then(|e| e.as_str()).is_some_and(|e| e.starts_with("person."));
             if person || ev.event_type == CORE_CONFIG_UPDATED {
-                publish(&h, &id);
+                runewatt_core::guard::guard("updating the home zone", || publish(&h, &id));
             }
         }
     }))

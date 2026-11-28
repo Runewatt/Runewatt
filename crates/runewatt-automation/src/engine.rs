@@ -357,7 +357,8 @@ impl Engine {
         tokio::spawn(async move {
             while let Some(ev) = sub.recv().await {
                 let Some(e) = weak.upgrade() else { break };
-                e.observe(&ev);
+                // One bad event must not stop every automation.
+                runewatt_core::guard::guard("automation trigger matching", || e.observe(&ev));
             }
         });
     }

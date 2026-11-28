@@ -104,7 +104,7 @@ impl EntityRegistry {
     pub fn load(dir: Option<&Path>, bus: EventBus) -> Result<Self, RegistryError> {
         let store = Store::new(dir, "core.entity_registry", 1, 15);
         let data: Data = match &store {
-            Some(s) => s.load()?.unwrap_or_default(),
+            Some(s) => s.load_or_default()?,
             None => Data::default(),
         };
         let entities = Arc::new(RwLock::new(data.entities));

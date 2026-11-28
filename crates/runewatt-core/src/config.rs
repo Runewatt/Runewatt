@@ -46,12 +46,20 @@ impl CoreConfig {
     /// Load `<config>/.storage/core.config`, writing defaults on first run.
     pub fn load_or_init(dir: Option<&Path>) -> Result<Self, crate::storage::StorageError> {
         let Some(store) = Store::new(dir, "core.config", 1, 4) else { return Ok(Self::default()) };
-        match store.load()? {
-            Some(c) => Ok(c),
-            None => {
+        match store.load() {
+            Ok(Some(c)) => Ok(c),
+            Ok(None) => {
                 let c = Self::default();
                 store.save(&c)?;
                 Ok(c)
+            }
+            Err(e @ crate::storage::StorageError::Io { .. }) => Err(e),
+            // Neither the file nor its backup is readable (a copy was kept aside). Run on the
+            // defaults rather than not at all, and don't write them over the file yet: the
+            // owner may want to repair it. The next settings change saves.
+            Err(e) => {
+                tracing::error!("running on default home settings: {e}");
+                Ok(Self::default())
             }
         }
     }

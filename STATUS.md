@@ -114,6 +114,15 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | Web: `/share#k=…` view, `/share/<id>` with a guest menu for several dashboards, PIN sheet, Share sheet (dashboard picker, expiry) in the dashboard menu, "isn't available" screen | Implemented; vitest; **checked at phone size and desktop against a live server** (create, open, switch pages, PIN, revoke) |
 | Home-network access with no secret, links open to the internet | Not started (deliberately: option 1 only) |
 
+**Resilience** (`docs/resilience.md`)
+
+| Item | State |
+|---|---|
+| Storage: backup of every store file; recovery from interrupted saves and damaged files; temp files swept; auth fails closed | Implemented; crash-at-every-step, damage, random-fault and real-server tests |
+| `history.db` / `traces.db`: a damaged database is moved aside and replaced | Implemented; real-server test |
+| Background loops (automations, recorder, zone, save thread) survive a panic in one event | Implemented (`runewatt_core::guard`); unit tests |
+| Writer threads restarting, HTTP 500 on handler panic, mid-run SQLite corruption, soak runs on cloud runners | Not started |
+
 **Not started:** out-of-process plugins, OS confinement, code cards (see below).
 
 ## Decision waiting on you
@@ -131,7 +140,7 @@ not one process per plugin.
 ## Next steps, in order
 
 1. **Finish and verify the v0.3 review fixes.**
-   - Complete L2–L9 and add regression tests.
+   - ~~Complete L2–L9 and add regression tests.~~ Done in v0.3.4.
    - Rerun the PoCs in `notes/review3/poc/` unmodified. They're written to pass when the bug reproduces, so
      each should now fail.
    - Write `docs/reviews/v0.3-review.md` and take UI screenshots.

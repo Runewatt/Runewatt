@@ -1,0 +1,116 @@
+//! The server keeps running on whatever a crash, a full disk or a failing SD card leaves in
+//! its config directory, and never mistakes damage for a fresh install.
+
+use runewatt_server::plugins::PluginOptions;
+use runewatt_server::{Server, ServerOptions};
+use std::path::Path;
+
+async fn start(dir: &Path) -> anyhow::Result<Server> {
+    runewatt_server::start(ServerOptions {
+        config_dir: dir.to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        plugins: PluginOptions { enabled: false, ..Default::default() },
+        history_days: 7,
+        trace_days: 7,
+        ..Default::default()
+    })
+    .await
+}
+
+fn storage(dir: &Path, key: &str) -> std::path::PathBuf {
+    dir.join(".storage").join(key)
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect()
+}
+
+async fn get(server: &Server, token: &str, path: &str) -> reqwest::StatusCode {
+    reqwest::Client::new()
+        .get(format!("http://{}{path}", server.local_addr))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+        .status()
+}
+
+/// Every store the server can run without, damaged with no backup, plus garbage databases and
+/// leftover temp files: the server still starts and serves, keeping a copy of each damaged
+/// file.
+#[tokio::test]
+async fn starts_on_damaged_registries_settings_and_databases() {
+    let dir = tempfile::tempdir().unwrap();
+    let token = {
+        let s = start(dir.path()).await.unwrap();
+        let t = s.initial_token.clone().unwrap();
+        s.shutdown().await.unwrap();
+        t
+    };
+    for key in ["core.config", "core.entity_registry", "core.device_registry", "core.area_registry"] {
+        let _ = std::fs::remove_file(storage(dir.path(), &format!("{key}.bak")));
+        std::fs::write(storage(dir.path(), key), b"{\"version\": 1, \"data\": {\"trunc").unwrap();
+    }
+    std::fs::write(storage(dir.path(), ".core.config.tmp123.4"), b"half a write").unwrap();
+    std::fs::write(dir.path().join("history.db"), b"not a database, just bytes ".repeat(200)).unwrap();
+    std::fs::write(dir.path().join("traces.db"), [0u8; 8192]).unwrap();
+
+    let s = start(dir.path()).await.expect("the server starts anyway");
+    assert_eq!(get(&s, &token, "/api/").await, 200);
+    assert_eq!(get(&s, &token, "/api/states").await, 200);
+    assert_eq!(get(&s, &token, "/api/config").await, 200);
+
+    let files = names(&dir.path().join(".storage"));
+    for key in ["core.entity_registry", "core.device_registry", "core.area_registry", "core.config"] {
+        assert!(files.iter().any(|f| f.starts_with(&format!("{key}.corrupt-"))), "{key}: no copy kept in {files:?}");
+    }
+    assert!(!files.iter().any(|f| f.contains(".tmp")), "temp file not swept: {files:?}");
+    let top = names(dir.path());
+    assert!(top.iter().any(|f| f.starts_with("history.db.corrupt-")), "{top:?}");
+    assert!(top.iter().any(|f| f.starts_with("traces.db.corrupt-")), "{top:?}");
+    assert!(s.recorder.on_disk(), "history records to a fresh database, not just memory");
+    s.shutdown().await.unwrap();
+}
+
+/// A damaged auth store with a backup comes back from the backup: every token keeps working.
+#[tokio::test]
+async fn a_damaged_auth_store_is_restored_from_its_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let (owner, tablet) = {
+        let s = start(dir.path()).await.unwrap();
+        let owner = s.initial_token.clone().unwrap();
+        let user = s.auth.users().into_iter().find(|u| u.is_owner).unwrap();
+        let (_, tablet) = s.auth.create_token(&user.id, "tablet").unwrap();
+        let (_, _) = s.auth.create_token(&user.id, "phone").unwrap();
+        s.shutdown().await.unwrap();
+        (owner, tablet)
+    };
+    let auth = storage(dir.path(), "auth");
+    let b = std::fs::read(&auth).unwrap();
+    std::fs::write(&auth, &b[..b.len() / 3]).unwrap();
+
+    let s = start(dir.path()).await.unwrap();
+    assert!(s.initial_token.is_none(), "damage must never look like a fresh install");
+    assert_eq!(get(&s, &owner, "/api/").await, 200);
+    assert_eq!(get(&s, &tablet, "/api/").await, 200);
+    s.shutdown().await.unwrap();
+}
+
+/// With no usable backup, the server refuses to start rather than silently resetting every
+/// user and token, and leaves the damaged file for the owner to repair. Again on every try.
+#[tokio::test]
+async fn a_damaged_auth_store_with_no_backup_fails_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let s = start(dir.path()).await.unwrap();
+        s.shutdown().await.unwrap();
+    }
+    let auth = storage(dir.path(), "auth");
+    let _ = std::fs::remove_file(storage(dir.path(), "auth.bak"));
+    std::fs::write(&auth, b"\0\0\0\0").unwrap();
+    for _ in 0..2 {
+        let e = start(dir.path()).await.err().expect("refuses to start");
+        assert!(format!("{e:#}").contains("auth"), "{e:#}");
+        assert_eq!(std::fs::read(&auth).unwrap(), b"\0\0\0\0", "the damaged file is left in place");
+    }
+}

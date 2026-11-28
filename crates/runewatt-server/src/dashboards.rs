@@ -129,6 +129,9 @@ impl DashboardSystem {
         if let Ok(rd) = std::fs::read_dir(config_dir.join(".storage")) {
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().to_string();
+                if !Store::is_store_file(&name) {
+                    continue;
+                }
                 let Some(id) = name.strip_prefix(DASHBOARD_PREFIX) else { continue };
                 let Some(store) = Store::new(Some(config_dir), &name, 1, 1) else { continue };
                 match store.load::<Value>() {
@@ -394,7 +397,9 @@ impl DashboardSystem {
         if self.dashboards.write().remove(id).is_none() {
             return Err(WsError::not_found(format!("no dashboard {id}")));
         }
-        let _ = std::fs::remove_file(self.store(id).path());
+        if let Err(e) = self.store(id).remove() {
+            tracing::warn!("deleting dashboard {id}: {e}");
+        }
         if self.meta.write().remove(id).is_some() {
             self.persist_meta();
         }
@@ -1129,6 +1134,28 @@ mod tests {
         bad["sections"][0]["cards"][0]["type"] = json!("iframe");
         assert!(sys2.save(&bad, &admin).is_err());
         assert!(!dir.path().join(".storage/runewatt.dashboard.bad").exists());
+    }
+
+    /// A deleted dashboard stays deleted after a restart: its backup goes with it, and backups
+    /// and damaged copies in `.storage` are never loaded as dashboards.
+    #[test]
+    fn deleted_dashboards_stay_deleted_and_backups_are_not_dashboards() {
+        let dir = tempfile::tempdir().unwrap();
+        let admin = ScopeSet::admin();
+        let sys = DashboardSystem::load(dir.path(), None);
+        for id in ["kitchen", "garage"] {
+            sys.save(&dash(id), &admin).unwrap();
+            sys.save(&dash(id), &admin).unwrap();
+        }
+        assert!(dir.path().join(".storage/runewatt.dashboard.kitchen.bak").exists());
+        sys.delete("kitchen", &admin).unwrap();
+        std::fs::write(dir.path().join(".storage/runewatt.dashboard.attic.corrupt-000000000001"), b"{}").unwrap();
+        let sys2 = DashboardSystem::load(dir.path(), None);
+        assert!(sys2.get("kitchen", &admin).is_err());
+        let ids: Vec<String> =
+            sys2.list(&admin).iter().map(|d| d["dashboard_id"].as_str().unwrap().to_owned()).collect();
+        assert!(ids.contains(&"garage".to_owned()), "{ids:?}");
+        assert!(ids.iter().all(|i| !i.contains('.')), "{ids:?}");
     }
 
     #[test]

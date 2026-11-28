@@ -173,7 +173,7 @@ impl Recorder {
     /// Start recording, also to disk when `disk` is given (falling back to memory only, with a
     /// warning, if the database can't be opened).
     pub fn start_with(runewatt: &Runewatt, disk: Option<DiskOptions>) -> (Arc<Self>, tokio::task::JoinHandle<()>) {
-        let disk = disk.and_then(|o| match Disk::open(&o) {
+        let disk = disk.and_then(|o| match open_or_reset(&o.path, || Disk::open(&o)) {
             Ok(d) => {
                 tracing::info!(path = %o.path.display(), days = o.keep_days, "recording history to disk");
                 Some(d)
@@ -193,7 +193,9 @@ impl Recorder {
             while let Some(ev) = sub.recv().await {
                 let entity_id = ev.data.get("entity_id").and_then(Value::as_str).unwrap_or_default().to_owned();
                 match serde_json::from_value::<State>(ev.data["new_state"].clone()) {
-                    Ok(s) => r.record(&s),
+                    Ok(s) => {
+                        runewatt_core::guard::guard("recording history", || r.record(&s));
+                    }
                     // Removed entity: keep its history until it ages out.
                     Err(_) => tracing::trace!(%entity_id, "entity removed"),
                 }
@@ -453,6 +455,41 @@ CREATE TABLE IF NOT EXISTS states (id INTEGER PRIMARY KEY, entity INTEGER NOT NU
 CREATE INDEX IF NOT EXISTS states_entity_ts ON states(entity, ts);
 CREATE INDEX IF NOT EXISTS states_ts ON states(ts);
 ";
+
+/// Open a database with `open`; if SQLite says the file is damaged (not a database, or
+/// corrupt), move it and its WAL files aside as `<name>.corrupt-<time>` and start a fresh one.
+/// History and automation runs are worth less than a server that keeps recording.
+pub(crate) fn open_or_reset<T>(path: &Path, open: impl Fn() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    match open() {
+        Err(e) if is_damaged(&e) => {
+            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let aside = path.with_file_name(format!("{name}.corrupt-{secs}"));
+            std::fs::rename(path, &aside)?;
+            for ext in ["-wal", "-shm"] {
+                let _ = std::fs::remove_file(path.with_file_name(format!("{name}{ext}")));
+            }
+            tracing::error!(
+                "{} was damaged ({e}); moved it to {} and started a new one",
+                path.display(),
+                aside.display()
+            );
+            open()
+        }
+        r => r,
+    }
+}
+
+fn is_damaged(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| {
+        c.downcast_ref::<rusqlite::Error>().is_some_and(|e| {
+            matches!(
+                e.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+            )
+        })
+    })
+}
 
 pub(crate) fn connect(path: &Path) -> rusqlite::Result<Connection> {
     let c = Connection::open(path)?;

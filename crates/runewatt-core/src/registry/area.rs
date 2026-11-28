@@ -55,7 +55,7 @@ impl AreaRegistry {
     pub fn load(dir: Option<&Path>, bus: EventBus) -> Result<Self, RegistryError> {
         let store = Store::new(dir, "core.area_registry", 1, 7);
         let data: Data = match &store {
-            Some(s) => s.load()?.unwrap_or_default(),
+            Some(s) => s.load_or_default()?,
             None => Data::default(),
         };
         let areas = Arc::new(RwLock::new(data.areas));

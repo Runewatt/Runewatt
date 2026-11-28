@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.5 (2026-11-28)
+
+**Runewatt recovers from a damaged config directory** ([docs/resilience.md](docs/resilience.md))
+
+- Every settings and registry file keeps its previous version as a `.bak`. A file left
+  truncated, zeroed or missing by a power cut or a failing SD card is restored from it. The
+  damaged file is kept as `.corrupt-<time>`.
+- If neither copy can be read, registries and home settings start empty instead of stopping
+  the server. The auth store is the exception: it refuses to start rather than reset every user
+  and token, and says which file is damaged.
+- A damaged `history.db` or `traces.db` is moved aside and a new one is started, instead of
+  history silently staying in memory.
+- Temp files left by an interrupted save are cleaned up at startup, and a failed write no
+  longer leaves any behind.
+- A bug that panics while handling one event no longer stops the automation engine, the
+  history recorder or the registries' save thread for good: the event is skipped and logged.
+
 ## v0.3.4 (2026-11-28)
 
 The rest of the v0.3 review's low-severity findings, each with a regression test.

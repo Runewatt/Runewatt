@@ -26,6 +26,7 @@ impl Runewatt {
         std::fs::create_dir_all(config_dir).map_err(|source| {
             RegistryError::Storage(crate::storage::StorageError::Io { path: config_dir.to_owned(), source })
         })?;
+        crate::storage::sweep_temp_files(config_dir);
         let config = CoreConfig::load_or_init(Some(config_dir))?;
         Self::build(Some(config_dir), config)
     }
