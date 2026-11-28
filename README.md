@@ -155,8 +155,8 @@ docker run -d --name runewatt --restart unless-stopped --network host \
 docker logs runewatt   # prints your owner access token on first start
 ```
 
-Open <http://localhost:9288>, paste the token, and you're in. Go to **Plugins → Browse** to
-add your first integration ([Docker guide](docs/docker.md), [without Docker, as a systemd service](docs/systemd.md), [running on your network](docs/lan-deployment.md)).
+Open <http://localhost:9288>, choose **Use an access token instead**, paste the token, and you're
+in. Go to **Plugins → Browse** to add your first integration ([Docker guide](docs/docker.md), [without Docker, as a systemd service](docs/systemd.md), [running on your network](docs/lan-deployment.md)).
 
 **Just want a look?** [Explore the demo house](https://runewatt.github.io/Runewatt/): the real
 web app, fully interactive, running entirely in your browser with no server. Your own copy has

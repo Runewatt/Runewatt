@@ -23,7 +23,7 @@ sudo journalctl -u runewatt      # "Welcome to Runewatt! Your owner access token
 sudo cat /var/lib/runewatt/initial_token
 ```
 
-Open `http://<the machine's address>:9288` and paste it in. Everything else is set in the web
+Open `http://<the machine's address>:9288`, choose **Use an access token instead** and paste it in. Everything else is set in the web
 UI under **Settings**, and saved in `/var/lib/runewatt`.
 
 ## Upgrade

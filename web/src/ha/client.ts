@@ -33,7 +33,12 @@ export class HassCommandError extends Error {
 
 export interface ConnectionOptions {
   url: string
-  token: string
+  /**
+   * The access token, or how to get one: asked again at every (re)connect, so a signed-in
+   * session can refresh its short-lived token. Rejecting with `ERR_INVALID_AUTH` ends the
+   * connection as a refused token does; any other rejection retries later.
+   */
+  token: string | (() => string | Promise<string>)
   socketFactory?: SocketFactory
   /** ms between keepalive pings; 0 disables */
   pingInterval?: number
@@ -148,7 +153,22 @@ export class HassConnection {
         if (!authed) {
           if (msg.type === 'auth_required') {
             this.setStatus('authenticating')
-            socket.send(JSON.stringify({ type: 'auth', access_token: this.opts.token }))
+            const t = this.opts.token
+            Promise.resolve(typeof t === 'function' ? t() : t).then(
+              (token) => {
+                if (this.socket === socket) socket.send(JSON.stringify({ type: 'auth', access_token: token }))
+              },
+              (e: Error) => {
+                if (this.socket !== socket) return
+                if (e?.message === ERR_INVALID_AUTH) {
+                  this.closedByUser = true
+                  this.setStatus('auth_invalid')
+                  onFirstFail?.(new Error(ERR_INVALID_AUTH))
+                  onFirstFail = undefined
+                }
+                socket.close()
+              },
+            )
           } else if (msg.type === 'auth_ok') {
             authed = true
             this.haVersion = msg.ha_version

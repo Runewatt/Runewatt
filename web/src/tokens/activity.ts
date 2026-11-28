@@ -7,7 +7,7 @@ export interface ActivityEntry {
   direct: boolean
   actor: {
     user_name: string
-    token_kind: 'user' | 'mcp' | 'card' | 'share' | 'automation'
+    token_kind: 'user' | 'mcp' | 'card' | 'share' | 'session' | 'automation'
     /** For an automation run, token_id is `automation.<id>` and token_name its name. */
     via: 'rest' | 'websocket' | 'mcp' | 'automation'
     user_id?: string

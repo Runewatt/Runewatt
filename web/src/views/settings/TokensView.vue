@@ -49,8 +49,9 @@ const sorted = computed(() => [...tokens.list].sort((a, b) => b.created_at.local
 const expired = (t: TokenRecord) => !!t.expires_at && Date.parse(t.expires_at) < Date.now()
 const soon = (t: TokenRecord) => !!t.expires_at && !expired(t) && Date.parse(t.expires_at) - Date.now() < 7 * 86_400_000
 
-const KIND: Record<TokenRecord['kind'], { label: string; icon: 'robot' | 'key' | 'sparkle' | 'link' }> = {
+const KIND: Record<TokenRecord['kind'], { label: string; icon: 'robot' | 'key' | 'sparkle' | 'link' | 'monitor' }> = {
   user: { label: 'Device or script', icon: 'key' },
+  session: { label: 'Signed in with a password', icon: 'monitor' },
   share: { label: 'Shared dashboard link', icon: 'link' },
   mcp: { label: 'AI agent (MCP)', icon: 'robot' },
   card: { label: 'Dashboard card', icon: 'sparkle' },

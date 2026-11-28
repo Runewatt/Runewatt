@@ -23,7 +23,7 @@ const loading = ref(false)
 
 async function load() {
   loadError.value = null
-  const s = hass.httpSession()
+  const s = await hass.freshHttpSession()
   if (!s) {
     doc.value = SAMPLE_OPENAPI
     isSample.value = true

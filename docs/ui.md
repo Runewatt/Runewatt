@@ -61,6 +61,18 @@ Runewatt **and** against a stock Home Assistant server:
   `config/device_registry/list` (same rule as HA's frontend).
   `applyEntitiesMessage` is immutable (new map; untouched entities keep identity) for cheap reactivity.
 
+**Signing in.** The sign-in page asks for a username and password and goes through Home
+Assistant's login flow (`src/ha/signin.ts`): `/auth/login_flow`, then `/auth/token` for a refresh
+token and a 30-minute access token. The page's own address is the `client_id`. The session is kept
+in this browser. Before a request, or every minute, an access token with less than five minutes left
+is swapped for a fresh one; concurrent requests share a single refresh. Each WebSocket (re)connect
+asks for a current token (`ConnectionOptions.token` may be a function). A refresh answered 400
+means the session has ended (signed out elsewhere, password changed, account turned off): the page
+returns to sign-in and says why. Any other failure is treated as the server being away and retried.
+Signing out revokes the session on the server. **Use an access token instead** keeps the old
+paste-a-token sign-in for the owner token printed on first start, and for long-lived tokens; those
+are never refreshed. The demo site asks for neither.
+
 Commands the UI uses: `get_config`, `get_services`, `subscribe_entities`, `call_service`,
 `config/area_registry/list`, `config/entity_registry/list_for_display` (optional — falls back to
 grouping by domain), `history/history_during_period` (minimal_response), plus the `runewatt/plugins/*`

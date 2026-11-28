@@ -18,7 +18,7 @@ docker logs runewatt          # "Welcome to Runewatt! Your owner access token ..
 docker exec runewatt cat /config/initial_token
 ```
 
-Paste it into the sign-in page. Everything else is set in the web UI under **Settings**, and saved
+On the sign-in page, choose **Use an access token instead** and paste it in. Everything else is set in the web UI under **Settings**, and saved
 in `/config`.
 
 ## Tags

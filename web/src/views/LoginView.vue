@@ -9,7 +9,12 @@ const hass = useHass()
 const appVars = useAppThemeVars()
 const url = ref(typeof location !== 'undefined' && location.protocol.startsWith('http') ? location.origin : 'http://localhost:9288')
 const token = ref('')
-const error = ref('')
+const username = ref('')
+const password = ref('')
+/** Signing in with a username and password, or with a pasted access token. */
+const how = ref<'password' | 'token'>('password')
+// Signed out by the server (a session ended elsewhere, a token revoked): say so.
+const error = ref(hass.signedOutWhy ?? '')
 const busy = ref<'demo' | 'live' | null>(null)
 
 // 6×4 windows of a house façade; some light up as the page loads.
@@ -29,6 +34,28 @@ async function demo() {
   } finally {
     busy.value = null
   }
+}
+
+async function signIn() {
+  if (!username.value.trim() || !password.value) {
+    error.value = 'Enter your username and password.'
+    return
+  }
+  busy.value = 'live'
+  error.value = ''
+  try {
+    await hass.signIn(url.value.trim(), username.value.trim(), password.value)
+  } catch (e) {
+    error.value = (e as Error).message
+    password.value = ''
+  } finally {
+    busy.value = null
+  }
+}
+
+function switchTo(next: 'password' | 'token') {
+  how.value = next
+  error.value = ''
 }
 
 async function connect() {
@@ -71,18 +98,36 @@ async function connect() {
       <p class="fine">It runs entirely in your browser. To run your own home, <a href="https://github.com/Runewatt/Runewatt#readme">install Runewatt</a> on your own hardware.</p>
     </section>
     <section v-else class="panel" aria-labelledby="connect-title">
-      <h2 id="connect-title">Connect to your home</h2>
-      <form class="form" @submit.prevent="connect">
+      <h2 id="connect-title">Sign in to your home</h2>
+      <form v-if="how === 'password'" class="form" data-testid="sign-in" @submit.prevent="signIn">
+        <label class="field">
+          <span>Server address</span>
+          <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required />
+        </label>
+        <label class="field">
+          <span>Username</span>
+          <input v-model="username" class="input" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input v-model="password" class="input" type="password" name="password" autocomplete="current-password" />
+        </label>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? 'Signing in…' : 'Sign in' }}</button>
+        <button class="link" type="button" data-testid="use-token" @click="switchTo('token')">Use an access token instead</button>
+      </form>
+      <form v-else class="form" data-testid="token-sign-in" @submit.prevent="connect">
         <label class="field">
           <span>Server address</span>
           <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required />
         </label>
         <label class="field">
           <span>Access token</span>
-          <input v-model="token" class="input" type="password" autocomplete="current-password" placeholder="Paste a long-lived access token" />
+          <input v-model="token" class="input" type="password" autocomplete="off" placeholder="Paste a long-lived access token" />
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? 'Connecting…' : 'Connect' }}</button>
+        <button class="link" type="button" data-testid="use-password" @click="switchTo('password')">Sign in with a username and password</button>
       </form>
       <div class="or"><span>or</span></div>
       <button class="btn demo" type="button" :disabled="busy !== null" @click="demo">{{ busy === 'demo' ? 'Opening…' : 'Explore the demo house' }}</button>
@@ -174,6 +219,20 @@ async function connect() {
   flex: 1;
   height: 1px;
   background: var(--line);
+}
+.link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--ink);
 }
 .demo {
   background: transparent;

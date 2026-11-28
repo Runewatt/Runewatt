@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.47 (2026-11-28)
+
+**Sign in with your username and password** ([docs/ui.md](docs/ui.md#connection-layer))
+
+- The web app's sign-in page asks for a username and password. You stay signed in on that device:
+  it swaps its short-lived access token for a fresh one before it runs out, and reconnects with it.
+- Signing out ends the session on the server. A session ended elsewhere (signed out on another
+  device, a changed password, an account turned off) brings the page back to sign-in, which says why.
+- Wrong passwords and bans get plain answers. A server that's away is retried and doesn't sign you out.
+- **Use an access token instead** still takes the owner token printed on first start, or any
+  long-lived token. Access tokens lists each signed-in device, such as "Firefox on Linux".
+
 ## v0.3.46 (2026-11-28)
 
 **Accounts: sign in with a username and password** ([docs/accounts.md](docs/accounts.md))

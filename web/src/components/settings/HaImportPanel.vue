@@ -50,7 +50,7 @@ async function picked(e: Event) {
 }
 
 async function run(apply: boolean) {
-  const s = hass.httpSession()
+  const s = await hass.freshHttpSession()
   if (!s || !files.value) return
   busy.value = apply ? 'applying' : 'reading'
   problem.value = null

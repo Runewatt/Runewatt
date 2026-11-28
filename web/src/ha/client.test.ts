@@ -105,6 +105,53 @@ describe('HassConnection', () => {
     expect(got).toEqual([{ a: {} }])
   })
 
+  // A signed-in session's access token lasts half an hour: each (re)connect asks for a fresh one.
+  it('asks for the token again at every connect', async () => {
+    let asked = 0
+    const token = async () => {
+      asked++
+      return 'good'
+    }
+    const c = new HassConnection({ url: 'ws://x', token, socketFactory: () => new FakeSocket(), pingInterval: 0, maxBackoff: 1 })
+    await c.connect()
+    expect(asked).toBe(1)
+    FakeSocket.all[0]!.close()
+    await new Promise((r) => setTimeout(r, 30))
+    await flush()
+    expect(asked).toBe(2)
+    expect(c.status).toBe('connected')
+    expect(FakeSocket.all[1]!.sent[0]).toEqual({ type: 'auth', access_token: 'good' })
+    c.close()
+  })
+
+  it('ends when the session behind the token has ended', async () => {
+    const c = new HassConnection({
+      url: 'ws://x',
+      token: () => Promise.reject(new Error('invalid_auth')),
+      socketFactory: () => new FakeSocket(),
+      pingInterval: 0,
+    })
+    await expect(c.connect()).rejects.toThrow('invalid_auth')
+    expect(c.status).toBe('auth_invalid')
+  })
+
+  it('tries again later when a token could not be fetched', async () => {
+    let calls = 0
+    const token = async () => {
+      calls++
+      if (calls === 2) throw new Error('cannot_connect')
+      return 'good'
+    }
+    const c = new HassConnection({ url: 'ws://x', token, socketFactory: () => new FakeSocket(), pingInterval: 0, maxBackoff: 1 })
+    await c.connect()
+    FakeSocket.all[0]!.close()
+    await new Promise((r) => setTimeout(r, 60))
+    await flush()
+    expect(calls).toBe(3)
+    expect(c.status).toBe('connected')
+    c.close()
+  })
+
   it('rejects in-flight commands when the socket drops', async () => {
     let sock: FakeSocket | null = null
     const c = new HassConnection({

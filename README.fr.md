@@ -159,7 +159,7 @@ docker run -d --name runewatt --restart unless-stopped --network host \
 docker logs runewatt   # affiche votre jeton d’accès propriétaire au premier démarrage
 ```
 
-Ouvrez <http://localhost:9288>, collez le jeton, et c’est parti. Rendez-vous dans
+Ouvrez <http://localhost:9288>, choisissez **Use an access token instead**, collez le jeton, et c’est parti. Rendez-vous dans
 **Plugins → Parcourir** pour ajouter votre première intégration
 ([guide Docker](docs/docker.md), [sans Docker, en service systemd](docs/systemd.md), [installation sur votre réseau](docs/lan-deployment.md), en anglais).
 

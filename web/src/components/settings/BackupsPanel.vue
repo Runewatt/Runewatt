@@ -94,7 +94,7 @@ async function remove(b: Backup) {
 
 const downloading = ref<string | null>(null)
 async function download(b: Backup) {
-  const s = hass.httpSession()
+  const s = await hass.freshHttpSession()
   if (!s) return
   downloading.value = b.name
   try {

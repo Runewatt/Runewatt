@@ -18,13 +18,21 @@ import type { EntityRegistryEntry } from '@/ha/registry'
 import { domainOf } from '@/utils/entity'
 import { loadJSON, saveJSON } from '@/utils/storage'
 import { shareVerdict, type ShareInfo } from '@/share/link'
+import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow } from '@/ha/signin'
 import { useToasts } from './toasts'
 import { useUi } from './ui'
 
 interface Session {
   mode: 'demo' | 'live' | 'share'
   url?: string
+  /** The access token: a long-lived one pasted in, or a signed-in session's current one. */
   token?: string
+  /** Signed in with a password: the session's refresh token. */
+  refresh?: string
+  /** When `token` stops working (ms since the epoch), for a signed-in session. */
+  expires?: number
+  /** The app that signed in (this web app's address). */
+  clientId?: string
 }
 
 interface Optimistic {
@@ -58,6 +66,8 @@ export const useHass = defineStore('hass', () => {
   const share = ref<ShareInfo | null>(null)
   /** Why a share link couldn't be opened. */
   const shareError = ref<string | null>(null)
+  /** Why this browser was signed out, for the sign-in page. */
+  const signedOutWhy = ref<string | null>(null)
   /** Bumped when a share link reconnects (its dashboard changed): views reload. */
   const shareEpoch = ref(0)
   let unsubs: (() => Promise<void>)[] = []
@@ -118,6 +128,8 @@ export const useHass = defineStore('hass', () => {
       status.value = s
       // A share link that was turned off or ran out: say so instead of a stale dashboard.
       if (s === 'auth_invalid' && mode.value === 'share' && ready.value) void endShare()
+      // A token revoked, or a session ended elsewhere: back to signing in, saying why.
+      if (s === 'auth_invalid' && mode.value === 'live' && ready.value) void signedOut()
     })
     c.onReconnect(() => {
       resetOnNextFull = true
@@ -239,6 +251,80 @@ export const useHass = defineStore('hass', () => {
     }
   }
 
+  let refreshing: Promise<string> | null = null
+
+  /**
+   * The live session's access token. A signed-in session's is refreshed first when it has less
+   * than `margin` ms left. Throws `ERR_INVALID_AUTH` when the session has ended.
+   */
+  async function accessToken(margin = 60_000): Promise<string> {
+    const s = loadJSON<Session | null>(SESSION_KEY, null)
+    if (!s?.url || !s.token) throw new Error(ERR_INVALID_AUTH)
+    if (!s.refresh || (s.expires ?? 0) - Date.now() > margin) return s.token
+    const { url, token, refresh } = s
+    refreshing ??= (async () => {
+      try {
+        const t = await refreshTokens(url, { access: token, refresh, expires: s.expires ?? 0, clientId: s.clientId ?? clientIdFor() })
+        const now = loadJSON<Session | null>(SESSION_KEY, null)
+        if (now?.refresh === refresh) saveJSON(SESSION_KEY, { ...now, token: t.access, expires: t.expires } satisfies Session)
+        return t.access
+      } finally {
+        refreshing = null
+      }
+    })()
+    return refreshing
+  }
+
+  /** Connect with the signed-in session kept in this browser. Throws a user-facing Error. */
+  async function openSession(baseUrl: string) {
+    let url: string
+    try {
+      url = websocketUrl(baseUrl)
+    } catch {
+      throw new Error('Enter a full address, like http://192.168.1.20:9288.')
+    }
+    mode.value = 'live'
+    try {
+      await start(new HassConnection({ url, token: () => accessToken() }))
+    } catch (e) {
+      mode.value = null
+      conn.value?.close()
+      conn.value = null
+      const code = (e as Error).message
+      if (code === ERR_INVALID_AUTH) {
+        saveJSON(SESSION_KEY, null)
+        throw new Error('You’ve been signed out. Sign in again.')
+      }
+      if (code === ERR_CANNOT_CONNECT) throw new Error(`Couldn't reach ${baseUrl}. Check the address and that the server is running.`)
+      throw new Error(code)
+    }
+  }
+
+  /** Sign in with a username and password. Throws a user-facing Error. */
+  async function signIn(baseUrl: string, username: string, password: string) {
+    await disconnect()
+    try {
+      websocketUrl(baseUrl)
+    } catch {
+      throw new Error('Enter a full address, like http://192.168.1.20:9288.')
+    }
+    const t = await signInFlow(baseUrl, username, password)
+    signedOutWhy.value = null
+    saveJSON(SESSION_KEY, { mode: 'live', url: baseUrl, token: t.access, refresh: t.refresh, expires: t.expires, clientId: t.clientId } satisfies Session)
+    await openSession(baseUrl)
+  }
+
+  /** Signed in with a password, rather than with a pasted token. */
+  function signedInWithPassword(): boolean {
+    return mode.value === 'live' && !!loadJSON<Session | null>(SESSION_KEY, null)?.refresh
+  }
+
+  async function signedOut() {
+    await disconnect()
+    saveJSON(SESSION_KEY, null)
+    signedOutWhy.value = 'You’ve been signed out. Sign in again.'
+  }
+
   async function refreshShare() {
     const c = conn.value
     if (!c) return
@@ -308,6 +394,7 @@ export const useHass = defineStore('hass', () => {
     if (!s) return false
     try {
       if (s.mode === 'demo') await connectDemo()
+      else if (s.url && s.refresh) await openSession(s.url)
       else if (s.url && s.token) await connectLive(s.url, s.token)
       else return false
       return true
@@ -332,16 +419,42 @@ export const useHass = defineStore('hass', () => {
     share.value = null
   }
 
-  /** Base URL and token of the live session, for plain HTTP calls (OpenAPI document, MCP). */
+  /**
+   * Base URL and token of the live session, for plain HTTP calls (OpenAPI document, MCP). A
+   * signed-in session's token is kept fresh in the background; `freshHttpSession` makes sure
+   * right before a request.
+   */
   function httpSession(): { baseUrl: string; token: string } | null {
     if (mode.value !== 'live') return null
     const s = loadJSON<Session | null>(SESSION_KEY, null)
     return s?.url && s.token ? { baseUrl: s.url.replace(/\/+$/, ''), token: s.token } : null
   }
 
+  /** Like `httpSession`, with the token refreshed first if it's about to run out. */
+  async function freshHttpSession(): Promise<{ baseUrl: string; token: string } | null> {
+    const s = httpSession()
+    if (!s) return null
+    try {
+      return { baseUrl: s.baseUrl, token: await accessToken() }
+    } catch {
+      return s
+    }
+  }
+
   async function logout() {
+    const s = loadJSON<Session | null>(SESSION_KEY, null)
     await disconnect()
     saveJSON(SESSION_KEY, null)
+    // Signing out of a session ends it on the server too.
+    if (s?.mode === 'live' && s.url && s.refresh) await revoke(s.url, s.refresh)
+  }
+
+  // A signed-in session's access token lasts half an hour: refresh it before it runs out, so
+  // plain HTTP calls and the next reconnect have a good one.
+  if (typeof window !== 'undefined') {
+    setInterval(() => {
+      if (mode.value === 'live') void accessToken(5 * 60_000).catch(() => {})
+    }, 60_000)
   }
 
   /**
@@ -447,6 +560,7 @@ export const useHass = defineStore('hass', () => {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
     registry, loadRegistries, edit,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, fetchHistory, httpSession,
+    signIn, signedOutWhy, signedInWithPassword, freshHttpSession,
     domainOf,
   }
 })

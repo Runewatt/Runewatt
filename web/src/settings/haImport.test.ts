@@ -130,7 +130,10 @@ async function mountPanel(live: boolean) {
   app.use(createPinia())
   app.use(router)
   const hass = useHass()
-  if (live) vi.spyOn(hass, 'httpSession').mockReturnValue({ baseUrl: 'http://h', token: 't' })
+  if (live) {
+    vi.spyOn(hass, 'httpSession').mockReturnValue({ baseUrl: 'http://h', token: 't' })
+    vi.spyOn(hass, 'freshHttpSession').mockResolvedValue({ baseUrl: 'http://h', token: 't' })
+  }
   app.mount(el)
   await nextTick()
   return el

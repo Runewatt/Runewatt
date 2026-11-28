@@ -1,7 +1,8 @@
 // Scoped `runewatt_` access tokens. Shapes follow docs/contracts/v0.3-api.md section 1.
 
 export type Risk = 'low' | 'review' | 'high'
-export type TokenKind = 'user' | 'mcp' | 'card' | 'share'
+/** `session`: someone signed in with a password (docs/accounts.md); made by signing in, never here. */
+export type TokenKind = 'user' | 'mcp' | 'card' | 'share' | 'session'
 
 export interface ScopeInfo {
   /** Template, e.g. "states:read:<glob>" when `pattern` is true, else the literal scope ("config:read"). */
