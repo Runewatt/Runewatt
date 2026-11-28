@@ -1,0 +1,217 @@
+//! Editing the registries over HA's WebSocket commands: areas, devices and entities. A name or
+//! icon given to an entity shows in its state whatever provides it, a disabled entity has no
+//! state, and an id changes only where what provides the entity follows it.
+
+use futures::{SinkExt, StreamExt};
+use runewatt_api::auth::TokenKind;
+use runewatt_api::scope::ScopeSet;
+use runewatt_server::plugins::PluginOptions;
+use runewatt_server::{Server, ServerOptions};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
+
+const LAMP: &str = "light.living_room_lamp";
+
+async fn start(dir: &Path) -> Server {
+    runewatt_server::start(ServerOptions {
+        config_dir: dir.to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        plugins: PluginOptions { enabled: false, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap()
+}
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+struct Client {
+    ws: Ws,
+    next: u64,
+}
+
+impl Client {
+    async fn connect(server: &Server, token: &str) -> Self {
+        let (mut ws, _) =
+            tokio_tungstenite::connect_async(format!("ws://{}/api/websocket", server.local_addr)).await.unwrap();
+        ws.next().await;
+        let mut c = Client { ws, next: 1 };
+        c.ws.send(Message::Text(json!({"type": "auth", "access_token": token}).to_string().into())).await.unwrap();
+        assert_eq!(c.recv().await["type"], "auth_ok");
+        c
+    }
+    async fn recv(&mut self) -> Value {
+        loop {
+            let m = tokio::time::timeout(Duration::from_secs(30), self.ws.next()).await.expect("ws timeout");
+            if let Message::Text(t) = m.unwrap().unwrap() {
+                return serde_json::from_str(&t).unwrap();
+            }
+        }
+    }
+    async fn cmd(&mut self, mut v: Value) -> Value {
+        let id = self.next;
+        self.next += 1;
+        v["id"] = json!(id);
+        self.ws.send(Message::Text(v.to_string().into())).await.unwrap();
+        loop {
+            let m = self.recv().await;
+            if m["id"] == id && m["type"] == "result" {
+                return m;
+            }
+        }
+    }
+    async fn ok(&mut self, v: Value) -> Value {
+        let r = self.cmd(v.clone()).await;
+        assert_eq!(r["success"], true, "{v} -> {r}");
+        r["result"].clone()
+    }
+    async fn err(&mut self, v: Value) -> String {
+        let r = self.cmd(v.clone()).await;
+        assert_eq!(r["success"], false, "{v} -> {r}");
+        r["error"]["code"].as_str().unwrap().to_owned()
+    }
+}
+
+async fn call(s: &Server, token: &str, service: &str, data: Value) -> u16 {
+    let (domain, service) = service.split_once('.').unwrap();
+    let r = reqwest::Client::new()
+        .post(format!("http://{}/api/services/{domain}/{service}", s.local_addr))
+        .bearer_auth(token)
+        .json(&data)
+        .send()
+        .await
+        .unwrap();
+    r.status().as_u16()
+}
+
+fn attr(s: &Server, id: &str, k: &str) -> Value {
+    s.runewatt.states.get_str(id).map(|st| st.attributes.get(k).cloned().unwrap_or(Value::Null)).unwrap_or(Value::Null)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn areas_devices_and_entities_can_be_edited() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+
+    // Areas.
+    let k = ws.ok(json!({"type": "config/area_registry/create", "name": "Kitchen", "icon": "mdi:stove"})).await;
+    assert_eq!((&k["area_id"], &k["icon"]), (&json!("kitchen"), &json!("mdi:stove")));
+    assert_eq!(ws.err(json!({"type": "config/area_registry/create", "name": "kitchen"})).await, "invalid_format");
+    let k = ws.ok(json!({"type": "config/area_registry/update", "area_id": "kitchen", "name": "Cookhouse", "aliases": ["galley"]})).await;
+    assert_eq!((&k["name"], &k["aliases"]), (&json!("Cookhouse"), &json!(["galley"])));
+
+    // A name and icon show in the state at once, and stay when the demo writes its own.
+    ws.ok(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "name": "Reading lamp",
+                 "icon": "mdi:lamp", "area_id": "kitchen"}))
+        .await;
+    assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
+    assert_eq!(attr(&s, LAMP, "icon"), "mdi:lamp");
+    assert_eq!(call(&s, &owner, "light.toggle", json!({"entity_id": LAMP})).await, 200);
+    assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
+    let missing = ws.cmd(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "area_id": "attic"})).await;
+    assert_eq!(missing["success"], false);
+
+    // The demo's lamp keeps its id; a name is the way.
+    let e = ws
+        .err(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "new_entity_id": "light.reading"}))
+        .await;
+    assert_eq!(e, "not_supported");
+    assert_eq!(ws.err(json!({"type": "config/entity_registry/remove", "entity_id": LAMP})).await, "not_supported");
+
+    // A disabled entity has no state, even when its owner writes one.
+    ws.ok(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "disabled_by": "user"})).await;
+    assert!(s.runewatt.states.get_str(LAMP).is_none());
+    call(&s, &owner, "light.turn_on", json!({"entity_id": LAMP})).await;
+    assert!(s.runewatt.states.get_str(LAMP).is_none());
+    ws.ok(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "disabled_by": null})).await;
+    call(&s, &owner, "light.turn_on", json!({"entity_id": LAMP})).await;
+    assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "on");
+    assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
+
+    // Devices.
+    let dev = s.runewatt.registries.entities.get(&LAMP.parse().unwrap()).unwrap().device_id.unwrap();
+    let d = ws
+        .ok(json!({"type": "config/device_registry/update", "device_id": dev, "name_by_user": "Desk light",
+                         "area_id": "kitchen"}))
+        .await;
+    assert_eq!((&d["name_by_user"], &d["area_id"]), (&json!("Desk light"), &json!("kitchen")));
+
+    // Deleting an area takes it off its devices and entities.
+    ws.ok(json!({"type": "config/area_registry/delete", "area_id": "kitchen"})).await;
+    assert_eq!(s.runewatt.registries.devices.get(&dev).unwrap().area_id, None);
+    assert_eq!(s.runewatt.registries.entities.get(&LAMP.parse().unwrap()).unwrap().area_id, None);
+
+    // A helper's id can change, and it works under the new one straight away.
+    ws.ok(json!({"type": "input_boolean/create", "name": "Away"})).await;
+    let r = ws
+        .ok(json!({"type": "config/entity_registry/update", "entity_id": "input_boolean.away",
+                   "new_entity_id": "input_boolean.on_holiday"}))
+        .await;
+    assert_eq!(r["entity_entry"]["entity_id"], "input_boolean.on_holiday");
+    assert_eq!(s.runewatt.states.get_str("input_boolean.on_holiday").unwrap().state, "off");
+    assert!(s.runewatt.states.get_str("input_boolean.away").is_none());
+    call(&s, &owner, "input_boolean.turn_on", json!({"entity_id": "input_boolean.on_holiday"})).await;
+    assert_eq!(s.runewatt.states.get_str("input_boolean.on_holiday").unwrap().state, "on");
+
+    // Only tokens with registry:write edit.
+    let owner_id = s.auth.users().into_iter().find(|u| u.is_owner).unwrap().id;
+    let set = ScopeSet::parse_all(&["states:read:*".to_owned(), "registry:read".to_owned()]).unwrap();
+    let (_, reader) = s.auth.create_token_with(&owner_id, "reader", &set, TokenKind::User, None).unwrap();
+    let mut rws = Client::connect(&s, &reader).await;
+    rws.err(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "name": "Hacked"})).await;
+    rws.err(json!({"type": "config/area_registry/create", "name": "Attic"})).await;
+    assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
+    s.shutdown().await.unwrap();
+
+    // After a restart the name still applies, and clearing it brings the demo's back.
+    let s = start(tmp.path()).await;
+    assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
+    let mut ws = Client::connect(&s, &owner).await;
+    ws.ok(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "name": null, "icon": null})).await;
+    assert_eq!(attr(&s, LAMP, "friendly_name"), "Living Room Lamp");
+    assert_eq!(attr(&s, LAMP, "icon"), Value::Null);
+    s.shutdown().await.unwrap();
+}
+
+/// An entity nothing provides any more (one brought over from Home Assistant, say) can be given
+/// a new id, keeping its placeholder, and removed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn orphans_can_be_renamed_and_removed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let entry: runewatt_core::registry::EntityEntry = serde_json::from_value(json!({
+        "id": "x1", "entity_id": "sensor.old_thing", "platform": "zwave_js", "unique_id": "9",
+        "area_id": null, "config_entry_id": null, "device_id": null, "disabled_by": null, "entity_category": null,
+        "hidden_by": null, "icon": null, "name": null, "original_name": "Old thing", "original_icon": null,
+        "original_device_class": null, "translation_key": null, "unit_of_measurement": null,
+        "created_at": "2026-01-01T00:00:00+00:00", "modified_at": "2026-01-01T00:00:00+00:00"
+    }))
+    .unwrap();
+    s.runewatt.registries.entities.import(vec![entry]);
+    let _ = s.runewatt.states.set(
+        "sensor.old_thing".parse().unwrap(),
+        "unavailable",
+        json!({"restored": true, "friendly_name": "Old thing"}).as_object().unwrap().clone(),
+        Default::default(),
+    );
+    let mut ws = Client::connect(&s, &owner).await;
+    ws.ok(json!({"type": "config/entity_registry/update", "entity_id": "sensor.old_thing",
+                 "new_entity_id": "sensor.garage_temperature"}))
+        .await;
+    assert!(s.runewatt.states.get_str("sensor.old_thing").is_none());
+    assert_eq!(s.runewatt.states.get_str("sensor.garage_temperature").unwrap().state, "unavailable");
+    let e = ws
+        .err(json!({"type": "config/entity_registry/update", "entity_id": "sensor.garage_temperature",
+                          "new_entity_id": "light.garage"}))
+        .await;
+    assert_eq!(e, "invalid_format", "the domain stays");
+    ws.ok(json!({"type": "config/entity_registry/remove", "entity_id": "sensor.garage_temperature"})).await;
+    assert!(s.runewatt.states.get_str("sensor.garage_temperature").is_none());
+    assert!(s.runewatt.registries.entities.get(&"sensor.garage_temperature".parse().unwrap()).is_none());
+    s.shutdown().await.unwrap();
+}

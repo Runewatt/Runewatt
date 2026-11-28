@@ -4,9 +4,9 @@ mod area;
 mod device;
 mod entity;
 
-pub use area::{AreaEntry, AreaRegistry};
-pub use device::{DeviceEntry, DeviceInfo, DeviceRegistry, MAX_DEVICE_IDENTIFIERS};
-pub use entity::{EntityEntry, EntityRegistration, EntityRegistry, EntityUpdate};
+pub use area::{AreaEntry, AreaRegistry, AreaUpdate};
+pub use device::{DeviceEntry, DeviceInfo, DeviceRegistry, DeviceUpdate, MAX_DEVICE_IDENTIFIERS};
+pub use entity::{CustomizeHook, EntityEntry, EntityRegistration, EntityRegistry, EntityUpdate};
 
 use crate::EventBus;
 use std::path::Path;
@@ -40,6 +40,18 @@ impl Registries {
             devices: Arc::new(DeviceRegistry::load(config_dir, bus.clone())?),
             areas: Arc::new(AreaRegistry::load(config_dir, bus)?),
         })
+    }
+
+    /// Delete an area, taking it off the devices and entities in it (as HA does).
+    pub fn remove_area(&self, area_id: &str) -> Result<(), RegistryError> {
+        self.areas.remove(area_id)?;
+        for d in self.devices.list().into_iter().filter(|d| d.area_id.as_deref() == Some(area_id)) {
+            let _ = self.devices.set_area(&d.id, None);
+        }
+        for e in self.entities.list().into_iter().filter(|e| e.area_id.as_deref() == Some(area_id)) {
+            let _ = self.entities.update(&e.entity_id, EntityUpdate { area_id: Some(None), ..Default::default() });
+        }
+        Ok(())
     }
 
     /// Write any pending (debounced) changes to disk now. Call on shutdown.

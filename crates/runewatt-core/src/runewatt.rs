@@ -40,6 +40,14 @@ impl Runewatt {
         let bus = EventBus::new();
         let states = Arc::new(StateMachine::new(bus.clone()));
         let registries = Registries::load(dir, bus.clone())?;
+        // Names, icons and disabled flags from the registry apply to states as they're written.
+        states.set_customizations(registries.entities.customizations());
+        let weak = Arc::downgrade(&states);
+        registries.entities.on_customize(Arc::new(move |id, c| {
+            if let Some(s) = weak.upgrade() {
+                s.customize(id, c);
+            }
+        }));
         let services = Arc::new(ServiceRegistry::new(bus.clone(), states.clone(), registries.clone()));
         Ok(Self {
             bus,

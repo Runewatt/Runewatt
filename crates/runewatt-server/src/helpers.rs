@@ -392,12 +392,13 @@ impl Helpers {
                     continue;
                 };
                 let old = ev.data["old_entity_id"].as_str().and_then(|s| s.parse::<EntityId>().ok());
-                h.registry_changed(old, eid);
+                h.follow_rename(old, eid);
             }
         })
     }
 
-    fn registry_changed(self: &Arc<Self>, old: Option<EntityId>, eid: EntityId) {
+    /// Move a helper to its entity's new id (`old`), or show its new name or icon.
+    pub(crate) fn follow_rename(self: &Arc<Self>, old: Option<EntityId>, eid: EntityId) {
         let from = old.clone().unwrap_or_else(|| eid.clone());
         let found = {
             let mut inner = self.inner.lock();

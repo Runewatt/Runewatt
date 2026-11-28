@@ -15,6 +15,27 @@ pub enum StateError {
 }
 
 /// Options for [`StateMachine::set`].
+/// What the owner set in the entity registry, applied to the entity's state each time it's
+/// written (as HA's entity platform does): a name and icon of the owner's choosing, and no state
+/// at all for a disabled entity.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Customize {
+    pub name: Option<String>,
+    pub icon: Option<String>,
+    pub disabled: bool,
+}
+
+impl Customize {
+    /// `None` when there's nothing to apply.
+    pub fn of(name: Option<&String>, icon: Option<&String>, disabled: bool) -> Option<Self> {
+        (name.is_some() || icon.is_some() || disabled).then(|| Self {
+            name: name.cloned(),
+            icon: icon.cloned(),
+            disabled,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SetStateOptions {
     /// Treat the write as a change even if nothing changed (HA `force_update`).
@@ -28,14 +49,72 @@ pub struct SetStateOptions {
 /// Writes fire `state_changed` (or `state_reported` when only `last_reported` moved) on the
 /// [`EventBus`]. Writes to a single entity are serialized by the write lock, so the
 /// `old_state`/`new_state` pairs observed on the bus form a consistent history.
+/// An owner's own `friendly_name` and `icon`.
+type OwnLook = (Option<Value>, Option<Value>);
+
 pub struct StateMachine {
     states: RwLock<HashMap<EntityId, Arc<State>>>,
     bus: EventBus,
+    customize: RwLock<HashMap<EntityId, Customize>>,
+    /// The owner's own `friendly_name` and `icon` for customized entities, put back when the
+    /// customization goes.
+    own: RwLock<HashMap<EntityId, OwnLook>>,
 }
 
 impl StateMachine {
     pub fn new(bus: EventBus) -> Self {
-        Self { states: RwLock::new(HashMap::new()), bus }
+        Self {
+            states: RwLock::new(HashMap::new()),
+            bus,
+            customize: RwLock::new(HashMap::new()),
+            own: RwLock::new(HashMap::new()),
+        }
+    }
+
+    /// Every entity's customization at once (at start, before any state is set).
+    pub fn set_customizations(&self, all: HashMap<EntityId, Customize>) {
+        *self.customize.write() = all;
+    }
+
+    /// Change one entity's customization and rewrite its current state to match: a new name
+    /// or icon shows at once, a disabled entity's state goes, and with no customization the
+    /// owner's own name and icon come back.
+    pub fn customize(&self, entity_id: &EntityId, c: Option<Customize>) {
+        let old = {
+            let mut m = self.customize.write();
+            match &c {
+                Some(c) => m.insert(entity_id.clone(), c.clone()),
+                None => m.remove(entity_id),
+            }
+        };
+        if old == c {
+            return;
+        }
+        if c.as_ref().is_some_and(|c| c.disabled) {
+            self.remove(entity_id, None);
+            return;
+        }
+        let Some(cur) = self.get(entity_id) else { return };
+        let mut attrs = cur.attributes.clone();
+        // What's there now is the owner's own unless it was customized before.
+        let own = if old.is_some() { self.own.read().get(entity_id).cloned() } else { None };
+        if let Some((name, icon)) = own {
+            for (k, v) in [("friendly_name", name), ("icon", icon)] {
+                match v {
+                    Some(v) => attrs.insert(k.into(), v),
+                    None => attrs.remove(k),
+                };
+            }
+        }
+        if c.is_none() {
+            self.own.write().remove(entity_id);
+        }
+        let _ = self.set(entity_id.clone(), cur.state.clone(), attrs, SetStateOptions::default());
+    }
+
+    /// The customization of one entity, if any.
+    pub fn customization(&self, entity_id: &EntityId) -> Option<Customize> {
+        self.customize.read().get(entity_id).cloned()
     }
 
     pub fn get(&self, entity_id: &EntityId) -> Option<Arc<State>> {
@@ -92,6 +171,32 @@ impl StateMachine {
         let new_state: String = new_state.into();
         if new_state.chars().count() > MAX_STATE_LEN {
             return Err(StateError::StateTooLong { entity_id });
+        }
+        let mut attributes = attributes;
+        let custom = self.customize.read().get(&entity_id).cloned();
+        if let Some(c) = custom {
+            if c.disabled {
+                // A disabled entity has no state; the owner needn't know.
+                let now = time::now();
+                return Ok(Arc::new(State {
+                    entity_id,
+                    state: new_state,
+                    attributes,
+                    last_changed: now,
+                    last_reported: now,
+                    last_updated: now,
+                    context: opts.context.unwrap_or_default(),
+                }));
+            }
+            self.own
+                .write()
+                .insert(entity_id.clone(), (attributes.get("friendly_name").cloned(), attributes.get("icon").cloned()));
+            if let Some(n) = c.name {
+                attributes.insert("friendly_name".into(), Value::String(n));
+            }
+            if let Some(i) = c.icon {
+                attributes.insert("icon".into(), Value::String(i));
+            }
         }
         let now = time::now();
         let mut map = self.states.write();
@@ -151,6 +256,7 @@ impl StateMachine {
 
     /// Remove an entity's state. Fires `state_changed` with `new_state: null`.
     pub fn remove(&self, entity_id: &EntityId, context: Option<Context>) -> Option<Arc<State>> {
+        self.own.write().remove(entity_id);
         let mut map = self.states.write();
         let old = map.remove(entity_id)?;
         self.bus.fire(
@@ -267,5 +373,48 @@ mod tests {
         let c = a.as_compressed();
         assert!(c.get("lu").is_none());
         assert_eq!(c["s"], "off");
+    }
+
+    #[test]
+    fn a_customized_name_and_icon_apply_to_every_write_and_go_cleanly() {
+        let sm = StateMachine::new(EventBus::new());
+        let id = EntityId::new("light.desk").unwrap();
+        let own = || attrs(json!({"friendly_name": "Desk", "brightness": 10}));
+        sm.set(id.clone(), "on", own(), Default::default()).unwrap();
+
+        let c = Customize { name: Some("Reading lamp".into()), icon: Some("mdi:lamp".into()), disabled: false };
+        sm.customize(&id, Some(c.clone()));
+        let s = sm.get(&id).unwrap();
+        assert_eq!(
+            (&s.attributes["friendly_name"], &s.attributes["icon"]),
+            (&json!("Reading lamp"), &json!("mdi:lamp"))
+        );
+        // The owner writes its own name again; the customization still wins.
+        sm.set(id.clone(), "off", own(), Default::default()).unwrap();
+        assert_eq!(sm.get(&id).unwrap().attributes["friendly_name"], "Reading lamp");
+        // An owner write with nothing new is still only a report.
+        let before = sm.get(&id).unwrap().last_updated;
+        sm.set(id.clone(), "off", own(), Default::default()).unwrap();
+        assert_eq!(sm.get(&id).unwrap().last_updated, before);
+
+        sm.customize(&id, None);
+        let s = sm.get(&id).unwrap();
+        assert_eq!(s.attributes["friendly_name"], "Desk", "the owner's own name is back");
+        assert!(s.attributes.get("icon").is_none());
+        assert_eq!(s.state, "off");
+    }
+
+    #[test]
+    fn a_disabled_entity_has_no_state() {
+        let sm = StateMachine::new(EventBus::new());
+        let id = EntityId::new("sensor.noisy").unwrap();
+        sm.set(id.clone(), "1", Attributes::new(), Default::default()).unwrap();
+        sm.customize(&id, Some(Customize { disabled: true, ..Default::default() }));
+        assert!(sm.get(&id).is_none());
+        sm.set(id.clone(), "2", Attributes::new(), Default::default()).unwrap();
+        assert!(sm.get(&id).is_none(), "the owner's writes go nowhere");
+        sm.customize(&id, None);
+        sm.set(id.clone(), "3", Attributes::new(), Default::default()).unwrap();
+        assert_eq!(sm.get(&id).unwrap().state, "3");
     }
 }

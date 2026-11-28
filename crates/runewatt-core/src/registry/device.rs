@@ -49,6 +49,14 @@ pub struct DeviceEntry {
     pub via_device_id: Option<String>,
 }
 
+/// Owner edits to a device (`None` = leave unchanged; `Some(None)` = clear).
+#[derive(Debug, Clone, Default)]
+pub struct DeviceUpdate {
+    pub area_id: Option<Option<String>>,
+    pub name_by_user: Option<Option<String>>,
+    pub disabled_by: Option<Option<String>>,
+}
+
 /// What an integration reports about a device (HA `DeviceInfo`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeviceInfo {
@@ -274,6 +282,34 @@ impl DeviceRegistry {
         drop(devices);
         self.bus.fire(DEVICE_REGISTRY_UPDATED, json!({"action": action, "device_id": entry.id}), Context::new());
         Ok(entry)
+    }
+
+    /// Owner edits: a device's area, the name the owner gave it, whether it's disabled.
+    pub fn update(&self, device_id: &str, upd: DeviceUpdate) -> Result<DeviceEntry, RegistryError> {
+        let mut devices = self.devices.write();
+        let d = devices
+            .iter_mut()
+            .find(|d| d.id == device_id)
+            .ok_or_else(|| RegistryError::NotFound(format!("device {device_id}")))?;
+        if let Some(a) = upd.area_id {
+            d.area_id = a;
+        }
+        if let Some(n) = upd.name_by_user {
+            d.name_by_user = n;
+        }
+        if let Some(x) = upd.disabled_by {
+            d.disabled_by = x;
+        }
+        d.modified_at = time::now();
+        let d = d.clone();
+        self.save(&devices)?;
+        drop(devices);
+        self.bus.fire(
+            DEVICE_REGISTRY_UPDATED,
+            json!({"action": "update", "device_id": d.id, "changes": {}}),
+            Context::new(),
+        );
+        Ok(d)
     }
 
     pub fn set_area(&self, device_id: &str, area_id: Option<String>) -> Result<DeviceEntry, RegistryError> {

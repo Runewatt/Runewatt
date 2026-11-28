@@ -39,6 +39,15 @@ struct Data {
     areas: Vec<AreaEntry>,
 }
 
+/// Owner edits to an area (`None` = leave unchanged; `Some(None)` = clear).
+#[derive(Debug, Clone, Default)]
+pub struct AreaUpdate {
+    pub name: Option<String>,
+    pub icon: Option<Option<String>>,
+    pub aliases: Option<Vec<String>>,
+    pub picture: Option<Option<String>>,
+}
+
 pub struct AreaRegistry {
     areas: Arc<RwLock<Vec<AreaEntry>>>,
     saver: DebouncedStore,
@@ -157,6 +166,42 @@ impl AreaRegistry {
             self.bus.fire(AREA_REGISTRY_UPDATED, json!({"action": "create", "area_id": id}), Context::new());
         }
         added
+    }
+
+    /// Change an area's name, icon, aliases or picture.
+    pub fn update(&self, area_id: &str, upd: AreaUpdate) -> Result<AreaEntry, RegistryError> {
+        let mut areas = self.areas.write();
+        if let Some(name) = &upd.name {
+            let name = name.trim();
+            if name.is_empty() {
+                return Err(RegistryError::Invalid("area name must not be empty".into()));
+            }
+            if areas.iter().any(|a| a.area_id != area_id && a.name.eq_ignore_ascii_case(name)) {
+                return Err(RegistryError::AlreadyExists(format!("area {name:?}")));
+            }
+        }
+        let a = areas
+            .iter_mut()
+            .find(|a| a.area_id == area_id)
+            .ok_or_else(|| RegistryError::NotFound(format!("area {area_id}")))?;
+        if let Some(n) = upd.name {
+            a.name = n.trim().to_owned();
+        }
+        if let Some(i) = upd.icon {
+            a.icon = i;
+        }
+        if let Some(al) = upd.aliases {
+            a.aliases = al;
+        }
+        if let Some(p) = upd.picture {
+            a.picture = p;
+        }
+        a.modified_at = time::now();
+        let a = a.clone();
+        self.save(&areas)?;
+        drop(areas);
+        self.bus.fire(AREA_REGISTRY_UPDATED, json!({"action": "update", "area_id": area_id}), Context::new());
+        Ok(a)
     }
 
     /// Get an area by name, creating it if needed.

@@ -14,6 +14,7 @@ pub mod helpers;
 pub mod home_mode;
 pub mod plugins;
 pub mod recorder;
+pub mod registry_ws;
 pub mod restore;
 pub mod run_log;
 pub mod settings;
@@ -222,6 +223,11 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
+    state = state.with_extension(Arc::new(registry_ws::RegistryExt {
+        runewatt: runewatt.clone(),
+        router: router.clone(),
+        helpers: helpers.clone(),
+    }));
     extra_routes.extend(backups::routes(backups.clone()));
     state = state.with_extension(Arc::new(settings::SettingsExt {
         settings,

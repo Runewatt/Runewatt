@@ -176,9 +176,11 @@ not one process per plugin.
    importer, phase 1: `runewatt import-ha` brings areas, devices and entities over from HA's
    `.storage`, with placeholder states (v0.3.22). Helpers: `input_boolean`, `input_number`,
    `input_select`, `input_text`, `input_button` and `counter`, with HA's services, storage and
-   WebSocket commands, and imported from HA (v0.3.23). Next: a Helpers page, timers and
-   `input_datetime`, entity registry editing over WebSocket, automations as drafts, a backup
-   archive or a running HA as the import source.)
+   WebSocket commands, and imported from HA (v0.3.23). Editing areas, devices and entities over
+   HA's registry commands, with names, icons and disabled flags applied to every state
+   (v0.3.24). Next: pages in the web app for these (entity settings, areas, helpers), timers and
+   `input_datetime`, automations as drafts, a backup archive or a running HA as the import
+   source.)
 
 ## Resuming on a local machine
 

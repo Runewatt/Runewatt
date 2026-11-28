@@ -11,7 +11,7 @@ plugin harness, not real hardware.
 
 | Area | | Summary |
 |---|---|---|
-| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work. The login flow, `render_template`, `subscribe_trigger` and the HA frontend's config commands are missing. |
+| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. The login flow, `render_template`, `subscribe_trigger` and most of the HA frontend's other config commands are missing. |
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no scripts, blueprints or `mqtt`/`tag` triggers. |

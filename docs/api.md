@@ -72,6 +72,33 @@ runewatt-server token list
 runewatt-server token revoke tok_01J…
 ```
 
+## Registries
+
+Areas, devices and entities are edited with Home Assistant's WebSocket commands, with a token
+that has `registry:write`:
+
+| Command | Does |
+| --- | --- |
+| `config/area_registry/create` | Make an area: `name`, and `icon`, `aliases`, `picture` |
+| `config/area_registry/update` | `area_id` and the fields to change |
+| `config/area_registry/delete` | `area_id`. Its devices and entities are left without an area |
+| `config/device_registry/update` | `device_id`, and `area_id`, `name_by_user`, `disabled_by` |
+| `config/entity_registry/update` | `entity_id`, and `name`, `icon`, `area_id`, `hidden_by`, `disabled_by`, `new_entity_id`. Returns `{"entity_entry": ...}` |
+| `config/entity_registry/remove` | `entity_id`, for an entity that nothing provides any more |
+
+A field left out stays as it is; `null` clears it. `disabled_by` and `hidden_by` take `"user"`
+or `null`.
+
+A name or icon given to an entity shows in its state at once, and stays whenever whatever
+provides the entity writes its state again. Clearing it brings back the provider's own. A
+disabled entity has no state until it's enabled again.
+
+An entity's id (`new_entity_id`, same domain) can change only where what provides the entity
+follows the change: helpers ([helpers.md](helpers.md)), and entities nothing provides yet (such
+as ones brought over from Home Assistant). A plugin keeps using the id it registered, so for its
+entities the command answers `not_supported`; give them a name instead. For the same reason an
+entity a plugin still provides can't be removed (it would come back), only disabled.
+
 ## Activity log
 
 `GET /api/runewatt/activity` (and the WebSocket command `runewatt/activity/list`, same filters), scope

@@ -33,7 +33,7 @@ pub use service::{
     ServiceCall, ServiceDescription, ServiceError, ServiceHandler, ServiceRegistry, ServiceResponse, SupportsResponse,
 };
 pub use state::{Attributes, State};
-pub use state_machine::{SetStateOptions, StateError, StateMachine};
+pub use state_machine::{Customize, SetStateOptions, StateError, StateMachine};
 
 /// The Home Assistant version string we advertise for client compatibility.
 ///

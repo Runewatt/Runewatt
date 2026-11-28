@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.24 (2026-11-28)
+
+**Edit areas, devices and entities** ([docs/api.md](docs/api.md#registries))
+
+- Home Assistant's registry commands: create, rename and delete areas; give a device a name or
+  an area; name an entity, change its icon or area, hide or disable it. They need
+  `registry:write`.
+- A name or icon given to an entity shows in its state at once and stays, whatever provides the
+  entity; clearing it brings back the provider's own. A disabled entity has no state.
+- Helpers, and entities nothing provides yet (such as ones brought over from Home Assistant),
+  can get a new entity id. Entities a plugin provides keep theirs.
+- Deleting an area takes it off its devices and entities.
+
 ## v0.3.23 (2026-11-28)
 
 **Helpers** ([docs/helpers.md](docs/helpers.md))

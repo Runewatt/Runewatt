@@ -1,6 +1,7 @@
 use super::{RegistryError, random_id};
 use crate::entity_id::{slugify, valid_slug};
 use crate::event::event_types::ENTITY_REGISTRY_UPDATED;
+use crate::state_machine::Customize;
 use crate::storage::{DebouncedStore, SAVE_DELAY, Store};
 use crate::{Context, EntityId, EventBus, time};
 use chrono::{DateTime, Utc};
@@ -88,10 +89,18 @@ struct Data {
     entities: Vec<EntityEntry>,
 }
 
+/// Told each time an entity's name, icon or disabled flag may have changed.
+pub type CustomizeHook = Arc<dyn Fn(&EntityId, Option<Customize>) + Send + Sync>;
+
 pub struct EntityRegistry {
     entities: Arc<RwLock<Vec<EntityEntry>>>,
     saver: DebouncedStore,
     bus: EventBus,
+    hook: RwLock<Option<CustomizeHook>>,
+}
+
+fn customize_of(e: &EntityEntry) -> Option<Customize> {
+    Customize::of(e.name.as_ref(), e.icon.as_ref(), e.disabled_by.is_some())
 }
 
 impl Drop for EntityRegistry {
@@ -114,7 +123,24 @@ impl EntityRegistry {
             SAVE_DELAY,
             Box::new(move || weak.upgrade().map(|e| json!({ "entities": *e.read(), "deleted_entities": [] }))),
         );
-        Ok(Self { entities, saver, bus })
+        Ok(Self { entities, saver, bus, hook: RwLock::new(None) })
+    }
+
+    /// Every entity's name, icon and disabled flag the owner set, for the state machine.
+    pub fn customizations(&self) -> std::collections::HashMap<EntityId, Customize> {
+        self.entities.read().iter().filter_map(|e| Some((e.entity_id.clone(), customize_of(e)?))).collect()
+    }
+
+    /// Call `hook` whenever an entity's customization may have changed.
+    pub fn on_customize(&self, hook: CustomizeHook) {
+        *self.hook.write() = Some(hook);
+    }
+
+    fn notify(&self, id: &EntityId, entry: Option<&EntityEntry>) {
+        let hook = self.hook.read().clone();
+        if let Some(h) = hook {
+            h(id, entry.and_then(customize_of));
+        }
     }
 
     fn save(&self, _entities: &[EntityEntry]) -> Result<(), RegistryError> {
@@ -189,6 +215,9 @@ impl EntityRegistry {
         }
         drop(entities);
         for id in &added {
+            if let Some(e) = self.get(id) {
+                self.notify(id, Some(&e));
+            }
             self.fire("create", id, None);
         }
         added
@@ -289,6 +318,9 @@ impl EntityRegistry {
         entities.push(entry.clone());
         self.save(&entities)?;
         drop(entities);
+        if entry.disabled_by.is_some() {
+            self.notify(&entity_id, Some(&entry));
+        }
         self.fire("create", &entity_id, None);
         Ok(entry)
     }
@@ -329,6 +361,10 @@ impl EntityRegistry {
         let e = e.clone();
         self.save(&entities)?;
         drop(entities);
+        if old_id != e.entity_id {
+            self.notify(&old_id, None);
+        }
+        self.notify(&e.entity_id, Some(&e));
         let extra = (old_id != e.entity_id).then(|| ("old_entity_id", json!(old_id)));
         self.fire("update", &e.entity_id, extra.or(Some(("changes", json!({})))));
         Ok(e)
@@ -343,6 +379,7 @@ impl EntityRegistry {
         let e = entities.remove(idx);
         self.save(&entities)?;
         drop(entities);
+        self.notify(entity_id, None);
         self.fire("remove", entity_id, None);
         Ok(e)
     }
