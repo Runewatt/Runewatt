@@ -1,0 +1,150 @@
+# Measurements that need a quiet, known machine, so they run here and never on a developer's:
+# - module shapes: every example plugin against the wasm module-shape caps;
+# - engines: the sandbox and plugin end-to-end suites on Cranelift and on Pulley, plus the
+#   engine benchmark (release build);
+# - review timing: the v0.3 review's two timing PoCs (L4, M5), against this tree.
+# Results go to the job summaries and the `measure-*` artifacts. docs/security.md records them.
+name: Measure
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: measure
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  shapes:
+    name: Module shapes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins
+      - run: ./plugins/build.sh
+      - name: Shapes against the caps
+        run: |
+          mkdir -p out
+          cargo run -q --release -p runewatt-pkg --example wasm_shape -- plugins/dist/*.rwp | tee out/shapes.txt
+          { echo '### Module shapes'; echo '```'; cat out/shapes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: measure-shapes
+          path: out/
+
+  engines:
+    name: Engines (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [cranelift, pulley]
+    env:
+      RUNEWATT_TEST_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins
+      - run: ./plugins/build.sh
+      - name: Build the suites (not timed)
+        run: |
+          cargo test --release --locked -p runewatt-plugin-host --test sandbox --no-run
+          cargo test --release --locked -p runewatt-server --test plugins_e2e --no-run
+      - name: Sandbox and end-to-end suites
+        run: |
+          mkdir -p out
+          for t in "runewatt-plugin-host sandbox" "runewatt-server plugins_e2e"; do
+            set -- $t
+            start=$(date +%s.%N)
+            cargo test --release --locked -q -p "$1" --test "$2" 2>&1 | tee "out/$2.txt"
+            status=${PIPESTATUS[0]}
+            end=$(date +%s.%N)
+            printf '%s %s %.1fs exit=%s\n' "${{ matrix.engine }}" "$2" "$(echo "$end - $start" | bc)" "$status" >> out/timings.txt
+          done
+          cat out/timings.txt
+          ! grep -q "exit=[^0]" out/timings.txt
+      - name: Engine benchmark
+        if: matrix.engine == 'cranelift'
+        run: |
+          cargo test --release --locked -p runewatt-plugin-host --test sandbox engine_benchmark -- --ignored --nocapture 2>&1 \
+            | tee out/bench.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.engine }}"
+            echo '```'
+            cat out/timings.txt 2>/dev/null
+            grep -h "^BENCH" out/bench.txt 2>/dev/null
+            grep -h "test result" out/sandbox.txt out/plugins_e2e.txt 2>/dev/null
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: measure-engines-${{ matrix.engine }}
+          path: out/
+
+  review-timing:
+    name: v0.3 review timing PoCs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins
+      - run: ./plugins/build.sh
+      # The PoCs point at the reviewer's checkout; point them here and use this tree's lockfile.
+      - name: Repoint the PoC crate
+        run: |
+          sed -i "s#/home/claude/runewatt#$GITHUB_WORKSPACE#g" notes/review3/poc/Cargo.toml notes/review3/poc/tests/*.rs
+          cp Cargo.lock notes/review3/poc/Cargo.lock
+      - name: Run (each asserts the old behavior, so a failure means fixed)
+        working-directory: notes/review3/poc
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          for t in theme_list_reverifies_packs_on_every_call mcp_batch_amplification_large_house; do
+            cargo test --release "$t" -- --exact --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/out/$t.txt" || true
+          done
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### v0.3 review timing PoCs'
+            echo '```'
+            grep -hE "pings|themes/list|MCP|KiB|MiB|panicked|test result" out/*.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: measure-review-timing
+          path: out/

@@ -1,0 +1,101 @@
+# Coverage-guided fuzzing of every parser that takes outside input (scripts/fuzz.sh), one job
+# per target. Run by hand, and weekly to keep corpora fresh. A finding fails the job and its
+# crash inputs are uploaded; reproduce with
+# `cargo +nightly fuzz run <target> <file>` and add the input to fuzz/regressions/<target>/.
+name: Fuzz
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        default: "900"
+      targets:
+        description: Space-separated targets (empty for all)
+        default: ""
+  schedule:
+    - cron: "17 4 * * 0"
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  targets:
+    name: Pick targets
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+    steps:
+      - id: pick
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          all="rwp_package manifest config_schema dashboard_theme dashboard index sigstore_bundle image wasm_shape ws_frames mcp_jsonrpc"
+          chosen="${TARGETS:-$all}"
+          echo "list=$(printf '%s\n' $chosen | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    name: ${{ matrix.target }}
+    needs: targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJson(needs.targets.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v7
+      # Nightly for cargo-fuzz; stable last, so it stays the default for everything else.
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins
+            fuzz
+          key: fuzz-${{ matrix.target }}
+      # Seeds come from the built example packages.
+      - name: Build the example plugins
+        run: ./plugins/build.sh
+      - name: Fuzz
+        env:
+          FUZZ_SECONDS: ${{ inputs.seconds || '900' }}
+        run: ./scripts/fuzz.sh "${{ matrix.target }}"
+      - name: Summary
+        if: always()
+        run: |
+          log="fuzz/results/${{ matrix.target }}.log"
+          {
+            echo "### ${{ matrix.target }}"
+            echo '```'
+            grep -E "stat::|SUMMARY|ERROR" "$log" || echo "no stats (see the log artifact)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: |
+            fuzz/results/
+            fuzz/artifacts/
+          if-no-files-found: ignore
+      - name: Fail on a finding
+        run: |
+          if [ -n "$(find fuzz/artifacts -type f 2>/dev/null)" ]; then
+            find fuzz/artifacts -type f
+            exit 1
+          fi
