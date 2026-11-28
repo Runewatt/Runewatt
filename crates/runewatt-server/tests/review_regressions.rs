@@ -10,7 +10,8 @@ use runewatt_plugin_host::HostPolicy;
 use runewatt_server::plugins::{self, Grants, PluginOptions};
 use runewatt_server::{Server, ServerOptions};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -719,5 +720,237 @@ async fn v03_l6_area_registry_is_filtered_for_limited_tokens() {
         Client::connect_with(&server, &mint(&["states:read:sensor.nonexistent", "registry:read"])).await.ok(list).await,
     );
     assert_eq!(reg, all);
+    server.shutdown().await.unwrap();
+}
+
+fn limited(server: &Server, scopes: &[&str]) -> String {
+    let owner = server.auth.users().into_iter().find(|u| u.is_owner).unwrap();
+    let s = runewatt_api::scope::ScopeSet::parse_all(scopes).unwrap();
+    server.auth.create_token_with(&owner.id, "limited", &s, runewatt_api::auth::TokenKind::User, None).unwrap().1
+}
+
+/// The next `call_service` event this client receives within `d`, if any.
+async fn next_call_event(c: &mut Client, d: Duration) -> Option<Value> {
+    let end = Instant::now() + d;
+    while let Ok(m) = tokio::time::timeout_at(end.into(), c.recv()).await {
+        if m["type"] == "event" {
+            return Some(m);
+        }
+    }
+    None
+}
+
+/// v0.3 review M1: a `call_service` event aimed at an area must not reach a token that can't
+/// read every target, and must not carry the service data (an unlock code) to it.
+#[tokio::test]
+async fn v03_m1_call_service_events_dont_leak_unreadable_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_with(&dir, &[], false).await;
+    let area = server.runewatt.registries.areas.list().into_iter().find(|a| a.name == "Living Room").unwrap().area_id;
+    let h = &server.runewatt;
+    let dev = h
+        .registries
+        .devices
+        .get_or_create(runewatt_core::registry::DeviceInfo {
+            identifiers: vec![("test".into(), "lock-1".into())],
+            name: Some("Front door".into()),
+            suggested_area_id: Some(area.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+    h.register_entity(runewatt_core::registry::EntityRegistration {
+        domain: "lock".into(),
+        platform: "test".into(),
+        unique_id: "front-door-lock".into(),
+        device_id: Some(dev.id),
+        suggested_object_id: Some("front_door".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    let _ = h.services.register_fn("lock", "unlock", Default::default(), |_c| async { Ok(None) });
+    let mut spy =
+        Client::connect_with(&server, &limited(&server, &["states:read:light.*", "events:subscribe:call_service"]))
+            .await;
+    spy.ok(json!({"type": "subscribe_events", "event_type": "call_service"})).await;
+    let mut admin = Client::connect(&server).await;
+
+    admin
+        .ok(json!({"type": "call_service", "domain": "lock", "service": "unlock",
+            "service_data": {"code": "4711"}, "target": {"area_id": area}}))
+        .await;
+    if let Some(m) = next_call_event(&mut spy, Duration::from_secs(2)).await {
+        panic!("a light-only token saw the unlock: {m}");
+    }
+    // A room call resolves to everything in the room (the switch and sensor too), so even
+    // turning on the room's lights stays hidden from a light-only token: fail closed.
+    admin
+        .ok(json!({"type": "call_service", "domain": "light", "service": "turn_on", "target": {"area_id": area}}))
+        .await;
+    if let Some(m) = next_call_event(&mut spy, Duration::from_secs(1)).await {
+        panic!("a light-only token saw a room call that also reached the switch: {m}");
+    }
+    // Control: a call on a light it can read does reach it, so the subscription works.
+    admin
+        .ok(json!({"type": "call_service", "domain": "light", "service": "turn_on",
+            "target": {"entity_id": "light.living_room_lamp"}}))
+        .await;
+    let m = next_call_event(&mut spy, Duration::from_secs(5)).await.expect("light call event");
+    assert_eq!(m["event"]["data"]["domain"], "light");
+    server.shutdown().await.unwrap();
+}
+
+/// v0.3 review M2 and M3: `plugins:read` sees no plugin settings, and `plugins:manage` can't
+/// grant a plugin access its own token doesn't have.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn v03_m2_m3_plugin_settings_and_grants_stay_within_the_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_with(&dir, &["virtual-thermostat.rwp"], true).await;
+    let list = |token: String| {
+        let addr = server.local_addr;
+        async move {
+            let v: Value = reqwest::Client::new()
+                .get(format!("http://{addr}/api/runewatt/plugins"))
+                .bearer_auth(token)
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            v.as_array().unwrap().iter().find(|p| p["plugin_id"] == THERMO).cloned().unwrap()
+        }
+    };
+    let seen = list(limited(&server, &["plugins:read"])).await;
+    assert!(seen.get("config").is_none() && seen.get("config_secrets").is_none(), "{seen}");
+    assert_eq!(seen["config_hidden"], true);
+    assert!(list(limited(&server, &["plugins:manage"])).await.get("config").is_some(), "managers see settings");
+
+    let mut mgr = Client::connect_with(&server, &limited(&server, &["plugins:manage"])).await;
+    let r = mgr
+        .cmd(json!({"type": "runewatt/plugins/set_grants", "plugin_id": THERMO,
+            "grants": ["entities:read:sensor.*", "events:subscribe:state_changed"]}))
+        .await;
+    assert_eq!(r["success"], false, "granted beyond its own scopes: {r}");
+    let mut admin = Client::connect(&server).await;
+    admin
+        .ok(json!({"type": "runewatt/plugins/set_grants", "plugin_id": THERMO,
+            "grants": ["entities:read:sensor.*", "events:subscribe:state_changed"]}))
+        .await;
+    server.shutdown().await.unwrap();
+}
+
+/// v0.3 review M5: a JSON-RPC batch over the cap is refused outright instead of being run and
+/// buffered (2000 calls used to produce a response 28x the request).
+#[tokio::test]
+async fn v03_m5_mcp_batches_are_capped() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_with(&dir, &[], false).await;
+    let token = limited(&server, &["mcp", "states:read:*", "config:read"]);
+    let one = json!({"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "call_api", "arguments": {"operation_id": "get_services"}}});
+    let post = |n: usize| {
+        let batch: Vec<Value> = (0..n)
+            .map(|i| {
+                let mut m = one.clone();
+                m["id"] = json!(i);
+                m
+            })
+            .collect();
+        reqwest::Client::new()
+            .post(format!("http://{}/api/mcp", server.local_addr))
+            .bearer_auth(&token)
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .body(serde_json::to_vec(&batch).unwrap())
+            .send()
+    };
+    let big = post(2000).await.unwrap().bytes().await.unwrap();
+    assert!(big.len() < 512, "{} bytes", big.len());
+    let v: Value = serde_json::from_slice(&big).unwrap();
+    assert_eq!(v["error"]["code"], -32600, "{v}");
+    let small: Value = post(runewatt_api::mcp::MAX_BATCH).await.unwrap().json().await.unwrap();
+    assert_eq!(small.as_array().map(Vec::len), Some(runewatt_api::mcp::MAX_BATCH), "{small}");
+    server.shutdown().await.unwrap();
+}
+
+/// v0.3 review L3: a `dashboards:write` token that can't read every entity changes nothing it
+/// can't see whole: no save, no delete, and a refused `import` stores none of its themes.
+#[tokio::test]
+async fn v03_l3_filtered_dashboard_writers_change_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_with(&dir, &[], false).await;
+    let mut admin = Client::connect(&server).await;
+    let d = json!({"format": 1, "id": "owner", "title": "Owner", "sections": [{"id": "s", "cards": [
+        {"id": "a", "type": "tile", "entity": "switch.coffee_maker"}]}]});
+    admin.ok(json!({"type": "runewatt/dashboards/save", "dashboard": d})).await;
+    let user_themes = |v: &Value| v.as_array().unwrap().iter().filter(|t| t["source"] == "user").count();
+    let before = user_themes(&admin.ok(json!({"type": "runewatt/dashboards/themes/list"})).await);
+
+    let mut w = Client::connect_with(
+        &server,
+        &limited(&server, &["dashboards:write", "dashboards:read", "states:read:light.*"]),
+    )
+    .await;
+    let r = w.cmd(json!({"type": "runewatt/dashboards/save", "dashboard": d})).await;
+    assert_eq!(r["success"], false, "{r}");
+    let theme: Value = serde_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../runewatt-pkg/tests/fixtures/dashboard-themes/valid/full.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let r = w.cmd(json!({"type": "runewatt/dashboards/import", "document": {"dashboard": d, "themes": [theme]}})).await;
+    assert_eq!(r["success"], false, "{r}");
+    assert_eq!(user_themes(&admin.ok(json!({"type": "runewatt/dashboards/themes/list"})).await), before);
+    let r = w.cmd(json!({"type": "runewatt/dashboards/delete", "dashboard_id": "owner"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    admin.ok(json!({"type": "runewatt/dashboards/get", "dashboard_id": "owner"})).await;
+    server.shutdown().await.unwrap();
+}
+
+/// v0.3 review L1: an agent can't forge `runewatt::audit` lines with newlines in what it sends.
+#[tokio::test]
+async fn v03_l1_mcp_audit_lines_cannot_be_forged() {
+    #[derive(Clone, Default)]
+    struct Buf(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Buf {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let buf = Buf::default();
+    let w = buf.clone();
+    let sub =
+        tracing_subscriber::fmt().with_ansi(false).with_writer(move || w.clone()).with_env_filter("info").finish();
+    let _g = tracing::subscriber::set_default(sub);
+
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_with(&dir, &[], false).await;
+    let token = limited(&server, &["mcp"]);
+    let forged = "x\n2026-11-25T12:00:00.000000Z  INFO runewatt::audit: token created actor=Owner token=tok_FAKE";
+    for (tool, args) in [
+        ("call_api", json!({"operation_id": forged})),
+        ("run_api", json!({"operation_id": "call_service", "path_params": {"domain": forged, "service": forged}})),
+        (forged, json!({})),
+    ] {
+        let req =
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}});
+        reqwest::Client::new()
+            .post(format!("http://{}/api/mcp", server.local_addr))
+            .bearer_auth(&token)
+            .json(&req)
+            .send()
+            .await
+            .unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let log = String::from_utf8_lossy(&buf.0.lock().unwrap()).into_owned();
+    assert!(log.contains("runewatt::audit"), "no audit lines at all:\n{log}");
+    assert!(!log.lines().any(|l| l.starts_with("2026-11-25T12:00:00")), "forged line:\n{log}");
     server.shutdown().await.unwrap();
 }

@@ -1,0 +1,165 @@
+   Compiling tokio v1.54.1
+   Compiling wasmprinter v0.263.0
+   Compiling wasmtime-internal-jit-icache-coherence v51.0.0
+   Compiling rustls-platform-verifier v0.7.1
+   Compiling zip v9.8.2
+   Compiling mdns-sd v0.18.0
+   Compiling tempfile v3.27.0
+   Compiling tracing-subscriber v0.3.23
+   Compiling wasmtime-environ v51.0.0
+   Compiling hyper v1.13.0
+   Compiling tower v0.5.3
+   Compiling tokio-rustls v0.26.6
+   Compiling runewatt-core v0.3.5 (D:\azazel_labs\Runewatt\crates\runewatt-core)
+   Compiling tokio-tungstenite v0.29.0
+   Compiling tokio-util v0.7.20
+   Compiling retina v0.4.22
+   Compiling tokio-tungstenite v0.30.0
+   Compiling tower-http v0.7.1
+   Compiling tower-http v0.6.11
+   Compiling hyper-util v0.1.21
+   Compiling runewatt-automation v0.3.5 (D:\azazel_labs\Runewatt\crates\runewatt-automation)
+   Compiling hyper-rustls v0.27.10
+   Compiling axum v0.8.9
+   Compiling reqwest v0.13.5
+   Compiling runewatt-pkg v0.3.5 (D:\azazel_labs\Runewatt\crates\runewatt-pkg)
+   Compiling wasmtime-internal-unwinder v51.0.0
+   Compiling wasmtime-internal-fiber v51.0.0
+   Compiling wasmtime-internal-cache v51.0.0
+   Compiling wasmtime-internal-cranelift v51.0.0
+   Compiling runewatt-api v0.3.5 (D:\azazel_labs\Runewatt\crates\runewatt-api)
+   Compiling runewatt-lan v0.3.5 (D:\azazel_labs\Runewatt\crates\runewatt-lan)
+   Compiling wasmtime v51.0.0
+   Compiling wiggle v51.0.0
+   Compiling wasmtime-wasi-io v51.0.0
+   Compiling wasmtime-wasi v51.0.0
+   Compiling runewatt-plugin-host v0.3.5 (D:\azazel_labs\Runewatt\crates\runewatt-plugin-host)
+   Compiling runewatt-server v0.3.5 (D:\azazel_labs\Runewatt\crates\runewatt-server)
+   Compiling review3-poc v0.1.0 (<scratch>/poc3)
+warning: unused dependency `runewatt-server`
+  --> Cargo.toml:14:1
+   |
+14 | runewatt-server = { path = "D:/azazel_labs/Runewatt/crates/runewatt-server" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `runewatt-server`
+help: to still use for development builds, move to `dev-dependencies`
+warning: `review3-poc` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 11s
+     Running unittests src\lib.rs (D:/azazel_labs/Runewatt/target\debug\build\review3-poc/53d102f54dd8e4d4\out\review3_poc-53d102f54dd8e4d4.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\v03_dashboards.rs (D:/azazel_labs/Runewatt/target\debug\build\review3-poc/84c0feb52131b558\out\v03_dashboards-84c0feb52131b558.exe)
+
+running 3 tests
+
+thread 'sensitive_denylist_misses_equivalents' (40624) panicked at tests\v03_dashboards.rs:42:9:
+cover.set_cover_position accepted without confirm
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'action_data_can_smuggle_area_and_device_targets' (48716) panicked at tests\v03_dashboards.rs:20:38:
+accepted: ["sections[0].cards[0].actions[0].data.area_id: targets go in target.entity_id only (no entity, device, area, floor or label ids in data)", "sections[0].cards[0].actions[0].data.device_id: targets go in target.entity_id only (no entity, device, area, floor or label ids in data)"]
+resolved: [EntityId(lock.front_door), EntityId(lock.side_door)]
+test action_data_can_smuggle_area_and_device_targets ... FAILED
+test sensitive_denylist_misses_equivalents ... FAILED
+test merged_data_area_id_widens_resolved_targets ... ok
+
+failures:
+
+failures:
+    action_data_can_smuggle_area_and_device_targets
+    sensitive_denylist_misses_equivalents
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test v03_dashboards`
+     Running tests\v03_diff.rs (D:/azazel_labs/Runewatt/target\debug\build\review3-poc/9ac8c5ec46060106\out\v03_diff-9ac8c5ec46060106.exe)
+
+running 1 test
+0 disagreements
+test rust_vs_ts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\v03_plugins.rs (D:/azazel_labs/Runewatt/target\debug\build\review3-poc/f00257c5684ee0fb\out\v03_plugins-f00257c5684ee0fb.exe)
+
+running 1 test
+plugins:read sees config: null
+
+thread 'plugins_read_sees_config_and_plugins_manage_grants_beyond_own_scopes' (38756) panicked at tests\v03_plugins.rs:78:5:
+assertion `left == right` failed
+  left: Null
+ right: "Den"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test plugins_read_sees_config_and_plugins_manage_grants_beyond_own_scopes ... FAILED
+
+failures:
+
+failures:
+    plugins_read_sees_config_and_plugins_manage_grants_beyond_own_scopes
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.25s
+
+error: test failed, to rerun pass `--test v03_plugins`
+     Running tests\v03_review.rs (D:/azazel_labs/Runewatt/target\debug\build\review3-poc/bd5be07fec47bfff\out\v03_review-bd5be07fec47bfff.exe)
+
+running 5 tests
+MCP batch: request 239 KiB (2000 calls) -> response 0 KiB in 11.9719ms (x0 amplification)
+
+thread 'mcp_batch_amplification' (13848) panicked at tests\v03_review.rs:221:5:
+assertion failed: out.len() > 20 * body.len()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test mcp_batch_amplification ... FAILED
+
+thread 'revoking_a_token_does_not_revoke_tokens_it_minted' (31388) panicked at tests\v03_review.rs:157:5:
+assertion `left == right` failed: child token minted by the revoked token still authenticates
+  left: 401
+ right: 200
+test revoking_a_token_does_not_revoke_tokens_it_minted ... FAILED
+themes after refused import: 0
+
+thread 'limited_dashboard_writer_can_delete_owner_dashboards_and_import_writes_themes_before_refusal' (22544) panicked at tests\v03_review.rs:188:5:
+theme was persisted although import was refused
+test limited_dashboard_writer_can_delete_owner_dashboards_and_import_writes_themes_before_refusal ... FAILED
+forged audit line: None
+
+thread 'mcp_audit_log_injection' (42828) panicked at tests\v03_review.rs:251:5:
+log:
+2026-11-28T07:17:33.374002Z  WARN runewatt_server: first run: created owner account and access token path=<tmp>/.tmpnJ612C\initial_token
+2026-11-28T07:17:33.438516Z  INFO runewatt_server::recorder: recording history to disk path=<tmp>/.tmpnJ612C\history.db days=10
+2026-11-28T07:17:33.501551Z  INFO runewatt_server: Runewatt is running addr=127.0.0.1:58661
+2026-11-28T07:17:33.518628Z  INFO runewatt::audit: token created actor=initial owner token actor_token=tok_01M8GG8D1CEFRADTH0F0FH54JJ token=tok_01M8GG8D6AXB52YFYCBRDDSATT name=poc scopes=mcp kind="user"
+2026-11-28T07:17:33.523381Z  INFO runewatt::audit: mcp tool call token="poc" token_id="tok_01M8GG8D6AXB52YFYCBRDDSATT" kind="user" tool="call_api" operation="<unknown>" status=400
+
+test mcp_audit_log_injection ... FAILED
+
+thread 'call_service_event_leaks_unreadable_targets_via_area_id' (48556) panicked at tests\v03_review.rs:128:20:
+expected the leak to reproduce
+test call_service_event_leaks_unreadable_targets_via_area_id ... FAILED
+
+failures:
+
+failures:
+    call_service_event_leaks_unreadable_targets_via_area_id
+    limited_dashboard_writer_can_delete_owner_dashboards_and_import_writes_themes_before_refusal
+    mcp_audit_log_injection
+    mcp_batch_amplification
+    revoking_a_token_does_not_revoke_tokens_it_minted
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 1 filtered out; finished in 2.34s
+
+error: test failed, to rerun pass `--test v03_review`
+   Doc-tests review3_poc
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 3 targets failed:
+    `--test v03_dashboards`
+    `--test v03_plugins`
+    `--test v03_review`

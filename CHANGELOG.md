@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.6 (2026-11-28)
+
+**The v0.3 security review is closed out** ([docs/reviews/v0.3-review.md](docs/reviews/v0.3-review.md))
+
+- The reviewer's proofs of concept were rerun against this release. Each finding's proof
+  now fails, which means the bug no longer reproduces, and the two validators no longer disagree. The two timing runs are left for cloud
+  runners.
+- Every finding now has a regression test in the tree. New tests cover:
+  - call events not leaking a lock code to a light-only token;
+  - plugin settings and grants staying within the token's scopes;
+  - the MCP batch cap;
+  - audit lines that can't be forged;
+  - filtered dashboard writers changing nothing.
+
 ## v0.3.5 (2026-11-28)
 
 **Runewatt recovers from a damaged config directory** ([docs/resilience.md](docs/resilience.md))
