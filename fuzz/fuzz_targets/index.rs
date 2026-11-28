@@ -12,10 +12,13 @@ fuzz_target!(|data: &[u8]| {
         None => (data, None),
     };
     if let Ok(ix) = Index::from_slice(index) {
-        let _ = ix.validate();
+        // from_slice has already validated every source, provenance and attestation.
         let _ = ix.search("thermo");
         for p in &ix.plugins {
             let _ = ix.plugin(&p.id);
+            for v in &p.versions {
+                let _ = ix.revocation(&p.id, &v.version, &v.manifest_digest);
+            }
         }
     }
     let sig: Option<IndexSignature> = sig.and_then(|s| serde_json::from_slice(s).ok());

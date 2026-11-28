@@ -1,14 +1,29 @@
 # Security model
 
-v0.1 had an independent security review; every finding is fixed in v0.2 with a regression
-test. See [`docs/reviews/v0.1-review.md`](reviews/v0.1-review.md), including the
-"Fixed in v0.2" table at the end.
+Every release through v0.3 had an independent security review. The reviewer never saw the code
+being written, and wrote proofs of concept that pass while a bug reproduces. Every finding is
+fixed with a regression test, and each review ends with a table of fixes:
+- [`v0.1-review.md`](reviews/v0.1-review.md);
+- [`v0.2-review.md`](reviews/v0.2-review.md) and its [re-run](reviews/v0.2-rerun-review.md);
+- [`v0.3-review.md`](reviews/v0.3-review.md). Its proofs were rerun against v0.3.6 and now fail.
+
+See also [resilience](resilience.md): what happens when the disk, a database or a bug breaks
+something.
 
 - **Server:** binds to loopback by default. Everything under `/api` needs a bearer token.
   Tokens are 256-bit and stored as SHA-256 only. Revoking a token, including with the CLI
   while the server runs, closes the WebSocket sessions that use it within 10 s. Repeated
   failures ban the IP, and the ban table is bounded. CORS is off unless configured. Requests
   carry body limits, a strict CSP (`connect-src 'self'`) and hardening headers.
+- **Tokens are scoped** ([api.md](api.md)). Every REST route and WebSocket command declares the
+  scope it needs, and anything undeclared is refused. Entity scopes such as
+  `states:read:light.*` filter states, history, registries, events and dashboards. A call
+  aimed at an area or device is judged by every entity it resolves to. Further rules:
+  - A token can only mint tokens within its own scopes and lifetime.
+  - Revoking a token revokes everything it minted.
+  - `plugins:manage` can only grant a plugin access the token itself has.
+  - MCP agents run every call through the same checks, as the same token. Batches are capped
+    and each tool call is audited.
 - **Plugins get nothing by default:** no files, environment, arguments or sockets. WASI clocks
   exist but are coarsened to 1 ms; sleeping is bounded by the call deadlines below.
   - **Baseline:** their own entities, services and events in their own domain, private

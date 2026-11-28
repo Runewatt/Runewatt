@@ -38,6 +38,9 @@ jobs:
           for ws in plugins sdk sdk/experimental fuzz; do (cd "$ws" && cargo fmt --all --check); done
       - name: Clippy ([workspace.lints] in Cargo.toml)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The fuzz targets aren't in the workspace; keep them compiling (scripts/fuzz.sh runs them).
+      - name: Fuzz targets compile
+        run: cd fuzz && cargo check --bins --features api --locked
 
   rust-test:
     name: Rust tests
