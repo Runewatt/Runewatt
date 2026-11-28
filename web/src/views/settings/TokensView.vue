@@ -110,7 +110,7 @@ async function revoke(id: string) {
     </div>
 
     <ul v-else class="list" aria-label="Your tokens">
-      <li v-for="t in sorted" :key="t.id" class="tok" :class="{ expired: expired(t) }" :data-risk="tokenRisk(t.scopes, tokens.scopes)">
+      <li v-for="t in sorted" :key="t.id" class="tok" :class="{ expired: expired(t), confirming: confirming === t.id }" :data-risk="tokenRisk(t.scopes, tokens.scopes)">
         <div class="tok-main">
           <span class="kind" :title="KIND[t.kind].label"><Icon :name="KIND[t.kind].icon" :size="20" /></span>
           <div class="ident">
@@ -338,6 +338,14 @@ code {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* The confirmation is a sentence or two: give it the row's full width, so it doesn't squeeze
+   the token's own details. */
+.tok.confirming {
+  grid-template-areas:
+    'main facts'
+    'actions actions'
+    'activity activity';
+}
 .tok-activity {
   grid-area: activity;
 }
@@ -346,7 +354,8 @@ code {
   color: var(--ink-muted);
 }
 @media (max-width: 900px) {
-  .tok {
+  .tok,
+  .tok.confirming {
     grid-template-columns: 1fr;
     grid-template-areas: 'main' 'facts' 'actions' 'activity';
   }
