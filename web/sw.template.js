@@ -30,6 +30,40 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// A notification from the server (notify.runewatt; crates/runewatt-server/src/notify.rs).
+self.addEventListener('push', (event) => {
+  let n = {}
+  try {
+    n = event.data ? event.data.json() : {}
+  } catch {
+    n = { body: event.data ? event.data.text() : '' }
+  }
+  const text = (v) => (typeof v === 'string' && v.trim() ? v : undefined)
+  const url = text(n.url) && n.url.startsWith('/') && !n.url.startsWith('//') ? n.url : '/'
+  event.waitUntil(
+    self.registration.showNotification(text(n.title) ?? 'Runewatt', {
+      body: text(n.body) ?? '',
+      tag: text(n.tag),
+      icon: `${BASE}icon-192.png`,
+      data: { url },
+    }),
+  )
+})
+
+// Tapping one opens its page: in the app if it's open, in a new window if not.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const path = String(event.notification.data?.url ?? '/').replace(/^\/+/, '')
+  const target = new URL(BASE + path, self.location.origin).href
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
+      const app = open.find((c) => new URL(c.url).pathname.startsWith(BASE))
+      if (!app) return self.clients.openWindow(target)
+      return app.focus().then((c) => (c ?? app).navigate(target))
+    }),
+  )
+})
+
 self.addEventListener('message', (event) => {
   if (event.data === 'switch') self.skipWaiting()
 })

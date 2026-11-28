@@ -158,6 +158,10 @@ export class AccountsMock {
       }
       case 'runewatt/passkeys/list':
         return this.passkeys.filter((p) => p.user_id === this.me).map(({ user_id: _, ...p }) => p)
+      case 'runewatt/push/list':
+        return []
+      case 'runewatt/push/key':
+        throw new AccountsError('not_supported', 'the demo house can’t send notifications: your own Runewatt can')
       case 'runewatt/passkeys/add/start':
         throw new AccountsError('not_supported', 'the demo house can’t keep passkeys: your own Runewatt can')
       case 'runewatt/passkeys/rename': {

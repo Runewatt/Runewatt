@@ -44,7 +44,13 @@ function worker(files: string[], scope = 'https://home.example/') {
     location: new URL('sw.js', scope),
     addEventListener: (t: string, f: (e: unknown) => void) => (listeners[t] = f),
     skipWaiting: vi.fn(),
-    clients: { claim: vi.fn(async () => {}) },
+    registration: { showNotification: vi.fn(async (_title: string, _options: NotificationOptions) => {}) },
+    clients: {
+      claim: vi.fn(async () => {}),
+      open: [] as { url: string; focus: () => Promise<unknown>; navigate: (u: string) => Promise<unknown> }[],
+      matchAll: vi.fn(async () => self.clients.open),
+      openWindow: vi.fn(async (_url: string) => null),
+    },
   }
   const net = vi.fn(async (r: FakeRequest) => new Response(`fresh ${new URL(r.url).pathname}`))
   new Function('self', 'caches', 'fetch', source)(self, caches, net)
@@ -63,7 +69,22 @@ function worker(files: string[], scope = 'https://home.example/') {
     const r: Response = await answer
     return `${r.status} ${await r.text()}`
   }
-  return { self, stores, net, listeners, lifecycle, get, source }
+  /** Deliver a push with `data` (JSON, or text), waiting for what it does. */
+  async function push(data: unknown) {
+    let done: Promise<unknown> = Promise.resolve()
+    const text = typeof data === 'string' ? data : JSON.stringify(data)
+    const payload = data === undefined ? null : { json: () => JSON.parse(text), text: () => text }
+    listeners.push!({ data: payload, waitUntil: (p: Promise<unknown>) => (done = p) })
+    await done
+  }
+  async function tap(url: unknown) {
+    let done: Promise<unknown> = Promise.resolve()
+    const notification = { close: vi.fn(), data: { url } }
+    listeners.notificationclick!({ notification, waitUntil: (p: Promise<unknown>) => (done = p) })
+    await done
+    return notification
+  }
+  return { self, stores, net, listeners, lifecycle, get, source, push, tap }
 }
 
 describe('the service worker build', () => {
@@ -137,6 +158,40 @@ describe('the service worker', () => {
     expect(await w.get('/assets/b.js')).toBeNull()
     expect(await w.get('/demo/camera-front-door.jpg')).toBeNull()
     expect(await w.get('/apiary', { mode: 'navigate' })).toBe('200 fresh /apiary')
+  })
+
+  it('shows a notification the server sent, with only the app’s own pages to open', async () => {
+    const w = worker(['assets/a.js'], 'https://example.github.io/Runewatt/')
+    await w.push({ title: 'Garage', body: 'The door is open.', url: '/dashboards/home', tag: 'garage' })
+    expect(w.self.registration.showNotification).toHaveBeenLastCalledWith('Garage', {
+      body: 'The door is open.',
+      tag: 'garage',
+      icon: '/Runewatt/icon-192.png',
+      data: { url: '/dashboards/home' },
+    })
+    await w.push({ body: 'x', url: 'https://evil.example/' })
+    expect(w.self.registration.showNotification).toHaveBeenLastCalledWith('Runewatt', expect.objectContaining({ data: { url: '/' } }))
+    await w.push({ body: 'x', url: '//evil.example/' })
+    expect(w.self.registration.showNotification.mock.lastCall![1].data).toEqual({ url: '/' })
+    await w.push('plain words')
+    expect(w.self.registration.showNotification).toHaveBeenLastCalledWith('Runewatt', expect.objectContaining({ body: 'plain words' }))
+    await w.push(undefined)
+    expect(w.self.registration.showNotification).toHaveBeenLastCalledWith('Runewatt', expect.objectContaining({ body: '' }))
+  })
+
+  it('opens the notification’s page: in the app when it’s open, in a new window when not', async () => {
+    const w = worker(['assets/a.js'], 'https://example.github.io/Runewatt/')
+    const n = await w.tap('/dashboards/home')
+    expect(n.close).toHaveBeenCalled()
+    expect(w.self.clients.openWindow).toHaveBeenCalledWith('https://example.github.io/Runewatt/dashboards/home')
+
+    const navigate = vi.fn(async () => null)
+    const tab = { url: 'https://example.github.io/Runewatt/settings', focus: vi.fn(async () => tab), navigate }
+    w.self.clients.open.push({ url: 'https://example.github.io/elsewhere/', focus: vi.fn(), navigate: vi.fn() }, tab)
+    await w.tap('/automations')
+    expect(tab.focus).toHaveBeenCalled()
+    expect(navigate).toHaveBeenCalledWith('https://example.github.io/Runewatt/automations')
+    expect(w.self.clients.openWindow).toHaveBeenCalledOnce()
   })
 
   it('waits for the page to say switch before taking over', () => {

@@ -14,6 +14,7 @@ pub mod ha_import;
 pub mod ha_yaml;
 pub mod helpers;
 pub mod home_mode;
+pub mod notify;
 pub mod plugins;
 pub mod recorder;
 pub mod registry_ws;
@@ -218,6 +219,10 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(scripts::routes(scripts.clone()));
     state = state.with_extension(Arc::new(scenes::ScenesExt(scenes.clone())));
     extra_routes.extend(scenes::routes(scenes.clone()));
+    // Notifications on phones and computers: notify.runewatt, and turning them on from the web app.
+    let notifier = notify::Notifier::new(runewatt.clone(), auth.clone()).context("starting notifications")?;
+    notifier.register();
+    state = state.with_extension(Arc::new(notify::NotifyExt(notifier)));
     // Bringing a Home Assistant setup over from the web app.
     ha_import::sweep(&opts.config_dir);
     extra_routes.extend(ha_import::routes(Arc::new(ha_import::Live {

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordi
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'notifications', date: '2026-11-28', where: '/settings/device', crumb: ['Settings', 'This device'],
+    title: 'Notifications on your phone',
+    body: 'Turn notifications on for this device, then send them from automations and scripts with the notify.runewatt action. On an iPhone or iPad, install Runewatt first.',
+  },
+  {
     id: 'app', date: '2026-11-28', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'Install Runewatt as an app',
     body: 'Put Runewatt on your home screen or app list, in a window of its own, with no app store. It opens at once and updates itself. Needs an https address, such as your Tailscale one.',

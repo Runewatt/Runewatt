@@ -24,8 +24,10 @@ use crate::scope::{Scope, ScopeSet, ShareGrant};
 
 mod accounts;
 mod passkeys;
+mod push_devices;
 pub use accounts::*;
 pub use passkeys::{MAX_PASSKEYS, PasskeyError, rp_id_for};
+pub use push_devices::{MAX_PUSH_DEVICES, PushOutcome, PushTargets};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct User {
@@ -176,6 +178,12 @@ struct AuthData {
     /// Passkeys (WebAuthn public keys) for signing in without a password.
     #[serde(default)]
     passkeys: Vec<passkeys::Passkey>,
+    /// Devices that get notifications (Web Push subscriptions).
+    #[serde(default)]
+    push_devices: Vec<push_devices::PushDevice>,
+    /// The key that signs notifications (VAPID, P-256 PKCS#8, base64), made when first needed.
+    #[serde(default)]
+    vapid_key: Option<String>,
 }
 
 /// A username and password for signing in as a user. At most one per user.

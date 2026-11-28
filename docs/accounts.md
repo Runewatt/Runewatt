@@ -150,7 +150,8 @@ tokens (`runewatt/tokens/list`) and can be revoked the same way, which signs tha
 
 ## What's stored
 
-Accounts, usernames, password hashes, passkeys' public keys and tokens are kept in
+Accounts, usernames, password hashes, passkeys' public keys, tokens, the devices that get
+notifications and the key that signs them (docs/notifications.md) are kept in
 `<config>/.storage/auth`, mode 0600.
 
 - Passwords are hashed with Argon2id. Tokens and refresh tokens are kept as SHA-256 digests only.

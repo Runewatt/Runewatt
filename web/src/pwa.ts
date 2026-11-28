@@ -16,6 +16,8 @@ export const app = reactive({
   installed: false,
   /** A new release is ready: reload to use it. */
   updateReady: false,
+  /** The service worker is registered, so notifications can be turned on. */
+  worker: false,
 })
 
 let prompt: InstallPrompt | null = null
@@ -91,6 +93,7 @@ export async function startApp(opts: { register?: boolean } = {}) {
   if (!register || !('serviceWorker' in navigator) || !window.isSecureContext) return
   try {
     const reg = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+    app.worker = true
     watch(reg)
   } catch (e) {
     console.warn('Runewatt: the service worker didn’t start', e)

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // Settings › This device: Runewatt as an app on this phone, tablet or computer (docs/ui.md, "The app").
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { app, install, installHow, useNewRelease } from '@/pwa'
+import { deviceName } from '@/ha/passkeys'
+import { notificationsProblem, useNotifications, type PushDevice } from '@/stores/notifications'
 
 const secure = typeof window !== 'undefined' && window.isSecureContext
 const how = computed(() => installHow())
@@ -12,6 +14,28 @@ const declined = ref(false)
 async function installNow() {
   declined.value = !(await install())
 }
+
+const notes = useNotifications()
+const problem = computed(() => notificationsProblem())
+const name = ref(deviceName())
+const busy = ref(false)
+const said = ref<{ text: string; error: boolean } | null>(null)
+onMounted(() => void notes.refresh())
+
+async function act(f: () => Promise<string | null>, done: string) {
+  busy.value = true
+  said.value = null
+  try {
+    const why = await f()
+    if (why === null) said.value = { text: done, error: false }
+    else if (why) said.value = { text: why, error: true }
+  } finally {
+    busy.value = false
+  }
+}
+const turnOn = () => act(() => notes.turnOn(name.value.trim() || deviceName()), 'Notifications are on for this device.')
+const test = (d: PushDevice) => act(() => notes.test(d), `Sent to ${d.name}. It should arrive in a few seconds.`)
+const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t get notifications any more.`)
 </script>
 
 <template>
@@ -40,6 +64,46 @@ async function installNow() {
       Look in the browser's menu for <strong>Install Runewatt</strong> or <strong>Add to Home screen</strong> (Chrome and Edge also show an install
       button in the address bar). Firefox on a computer doesn't install apps; Firefox on Android does, from its menu.
     </p>
+  </section>
+
+  <section class="card" aria-label="Notifications" data-testid="notifications">
+    <h2><Icon name="alert" :size="18" />Notifications<NewPip id="notifications" /></h2>
+    <p class="hint">
+      Get your home's notifications here, from automations and scripts that use the <code>notify.runewatt</code> action: a door left open, the
+      dryer finished, someone at the door.
+    </p>
+    <p v-if="notes.supported === false" class="hint" data-testid="notifications-unsupported">This server doesn’t send notifications.</p>
+    <template v-else>
+      <p v-if="problem && !notes.thisDevice" class="hint" data-testid="notifications-why-not">{{ problem }}</p>
+      <div v-else-if="notes.thisDevice" class="row" data-testid="notifications-on">
+        <span class="done"><Icon name="check" :size="18" />On for this device, as {{ notes.thisDevice.name }}.</span>
+        <button class="btn btn-small" type="button" :disabled="busy" data-testid="test-here" @click="test(notes.thisDevice)">Send a test</button>
+      </div>
+      <form v-else class="row" @submit.prevent="turnOn">
+        <label class="name">
+          <span class="hint">Call this device</span>
+          <input v-model="name" class="input" maxlength="64" autocomplete="off" />
+        </label>
+        <button class="btn btn-primary" type="submit" :disabled="busy" data-testid="turn-on"><Icon name="alert" :size="18" />Turn on notifications</button>
+      </form>
+      <p v-if="said" :class="said.error ? 'error' : 'hint'" role="status" data-testid="notifications-said">{{ said.text }}</p>
+      <template v-if="notes.devices.length">
+        <h3>Your devices</h3>
+        <ul class="devices" data-testid="push-devices">
+          <li v-for="d in notes.devices" :key="d.id">
+            <span class="who">
+              <strong>{{ d.name }}</strong>
+              <span v-if="d.id === notes.thisDevice?.id" class="chip">This device</span>
+              <span class="hint">{{ d.service }}</span>
+            </span>
+            <button v-if="d.id !== notes.thisDevice?.id" class="btn btn-small btn-ghost" type="button" :disabled="busy" @click="test(d)">Test</button>
+            <button class="btn btn-small btn-ghost" type="button" :disabled="busy" :data-testid="`remove-${d.id}`" @click="remove(d)">
+              {{ d.id === notes.thisDevice?.id ? 'Turn off' : 'Remove' }}
+            </button>
+          </li>
+        </ul>
+      </template>
+    </template>
   </section>
 
   <section class="card" aria-label="Updates">
@@ -77,6 +141,51 @@ async function installNow() {
 }
 .card > .btn {
   justify-self: start;
+}
+.card h3 {
+  font-size: var(--t-m);
+  margin: 4px 0 0;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.name {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 200px;
+}
+.error {
+  color: var(--danger);
+  margin: 0;
+}
+.devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.devices li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: var(--outline);
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+.chip {
+  font-size: var(--t-s);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft, var(--surface-2));
 }
 .done {
   display: flex;

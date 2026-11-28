@@ -285,6 +285,8 @@ in a few minutes) or `localhost`. The page says so when that's why it can't.
   (also on the This device page), which tells the waiting worker to take over and reloads once
   it has. An app left open checks for one every hour.
 - `src/pwa.ts` starts it after the app mounts, only in a production build on a secure page.
+- The same page turns on **notifications** for this device (`src/stores/notifications.ts`), and
+  the service worker shows them and opens their page when tapped. See docs/notifications.md.
 
 ## Settings layout and search
 

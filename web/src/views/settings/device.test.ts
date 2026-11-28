@@ -1,23 +1,37 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import DeviceView from './DeviceView.vue'
 import { app as pwa } from '@/pwa'
+import { useHass } from '@/stores/hass'
+
+async function until(cond: () => boolean, ms = 2000) {
+  const end = Date.now() + ms
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out: ${document.body.textContent}`)
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
 
 let mounted: App | null = null
 afterEach(() => {
   mounted?.unmount()
   mounted = null
   document.body.innerHTML = ''
-  Object.assign(pwa, { installable: false, installed: false, updateReady: false })
+  Object.assign(pwa, { installable: false, installed: false, updateReady: false, worker: false })
   vi.unstubAllGlobals()
 })
 
-async function mount(secure = true) {
+async function mount(secure = true, conn?: unknown) {
   vi.stubGlobal('isSecureContext', secure)
   const el = document.createElement('div')
   document.body.appendChild(el)
-  mounted = createApp(DeviceView).use(createPinia())
+  const pinia = createPinia()
+  mounted = createApp(DeviceView).use(pinia)
+  if (conn) {
+    setActivePinia(pinia)
+    useHass().conn = conn as never
+  }
   mounted.mount(el)
   await nextTick()
   return el
@@ -50,6 +64,42 @@ describe('Settings › This device', () => {
     vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0' })
     const el = await mount()
     expect(shown(el, 'install-menu')).toBe(true)
+  })
+
+  it('says when the server doesn’t send notifications', async () => {
+    const el = await mount()
+    await until(() => shown(el, 'notifications-unsupported'))
+  })
+
+  it('turns notifications on, and lists the account’s devices', async () => {
+    const devices = [{ id: 'push_1', name: 'Work laptop', service: 'Mozilla', endpoint: 'https://updates.push.services.mozilla.com/x', created_at: '', last_sent_at: null }]
+    const conn = {
+      sendMessagePromise: vi.fn(async (m: { type: string }) => {
+        if (m.type === 'runewatt/push/list') return devices.map((d) => ({ ...d }))
+        if (m.type === 'runewatt/push/key') return { public_key: 'BBBB' }
+        if (m.type === 'runewatt/push/subscribe') {
+          devices.push({ ...devices[0]!, id: 'push_2', name: 'Here', endpoint: 'https://fcm.googleapis.com/new', service: 'Google' })
+          return devices[1]
+        }
+        throw new Error(m.type)
+      }),
+    }
+    let current: { endpoint: string } | null = null
+    const pushManager = {
+      getSubscription: async () => current,
+      subscribe: async () => (current = { endpoint: 'https://fcm.googleapis.com/new', options: {}, toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/new' }) } as never),
+    }
+    vi.stubGlobal('PushManager', function PushManager() {})
+    vi.stubGlobal('Notification', { permission: 'default', requestPermission: async () => 'granted' })
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: { ready: Promise.resolve({ pushManager }) } })
+    pwa.worker = true
+    const el = await mount(true, conn)
+    await until(() => shown(el, 'push-devices'))
+    expect(el.querySelector('[data-testid="push-devices"]')!.textContent).toContain('Work laptop')
+    ;(el.querySelector('[data-testid="turn-on"]') as HTMLButtonElement).click()
+    await until(() => shown(el, 'notifications-on'))
+    expect(el.textContent).toContain('This device')
+    expect(el.querySelector('[data-testid="notifications-said"]')!.textContent).toMatch(/on for this device/)
   })
 
   it('says so once installed, and offers a release that’s ready', async () => {

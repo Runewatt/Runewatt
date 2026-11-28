@@ -17,6 +17,7 @@ pub mod login;
 pub mod mcp;
 pub mod openapi;
 pub mod proxy;
+pub mod push;
 pub mod rest;
 pub mod routes;
 pub mod scope;

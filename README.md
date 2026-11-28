@@ -157,7 +157,7 @@ docker logs runewatt   # prints your owner access token on first start
 
 Open <http://localhost:9288>, choose **Use an access token instead**, paste the token, and you're
 in. Give yourself a username and password in **Settings → Accounts**, and add the people you live
-with. Go to **Plugins → Browse** to add your first integration ([Docker guide](docs/docker.md), [without Docker, as a systemd service](docs/systemd.md), [running on your network](docs/lan-deployment.md), [HTTPS with Tailscale](docs/tailscale.md)). Once it has an https address, put it on your phone's home screen from **Settings → This device**: it installs as an app, with no app store.
+with. Go to **Plugins → Browse** to add your first integration ([Docker guide](docs/docker.md), [without Docker, as a systemd service](docs/systemd.md), [running on your network](docs/lan-deployment.md), [HTTPS with Tailscale](docs/tailscale.md)). Once it has an https address, put it on your phone's home screen from **Settings → This device**: it installs as an app, with no app store, and gets [notifications](docs/notifications.md) from your automations.
 
 **Just want a look?** [Explore the demo house](https://runewatt.github.io/Runewatt/): the real
 web app, fully interactive, running entirely in your browser with no server. Your own copy has

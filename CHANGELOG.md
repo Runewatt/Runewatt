@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.54 (2026-11-28)
+
+**Notifications on your phone** ([docs/notifications.md](docs/notifications.md))
+
+- Turn notifications on in **Settings › This device**, then send them from any automation or
+  script with the new **`notify.runewatt`** action: a message, a title, who gets it, and the page
+  tapping it opens. It's the Web Push browsers already have, so there's no app store and no
+  outside account. On an iPhone or iPad, install Runewatt to your home screen first.
+- **Send a test** checks a device, and the page lists every device you get notifications on.
+- Each notification is encrypted for its one device and signed with your server's own key, so the
+  push service can't read it and nobody else can send to your devices. Runewatt only ever sends
+  to the browsers' own push services.
+
 ## v0.3.53 (2026-11-28)
 
 **Runewatt as an app** ([docs/ui.md](docs/ui.md#the-app))

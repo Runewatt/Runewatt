@@ -481,3 +481,61 @@ async fn behind_a_trusted_proxy_each_visitor_is_banned_on_their_own() {
     // What a visitor writes in front of the proxy's own entry isn't believed.
     assert_eq!(wrong("100.64.0.2, 100.64.0.1").await, 403);
 }
+
+#[tokio::test]
+async fn notifications_are_turned_on_per_device_and_only_reach_browser_push_services() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut ws = connect(&server, server.initial_token.as_deref().unwrap()).await;
+
+    let key = ok(&mut ws, 1, json!({"type": "runewatt/push/key"})).await;
+    assert_eq!(key["public_key"].as_str().unwrap().len(), 87, "a P-256 point, base64url");
+    assert_eq!(ok(&mut ws, 2, json!({"type": "runewatt/push/list"})).await, json!([]));
+
+    // A real browser key and auth secret (any P-256 point will do).
+    let keys = json!({"p256dh": key["public_key"], "auth": "AAAAAAAAAAAAAAAAAAAAAA"});
+    let r = call(
+        &mut ws,
+        3,
+        json!({"type": "runewatt/push/subscribe", "name": "Laptop", "subscription": {"endpoint": "https://192.168.1.5/push", "keys": keys}}),
+    )
+    .await;
+    assert_eq!(r["error"]["code"], "invalid_format", "{r}");
+    assert!(r["error"]["message"].as_str().unwrap().contains("push service"), "{r}");
+    let device = ok(
+        &mut ws,
+        4,
+        json!({"type": "runewatt/push/subscribe", "name": "Laptop", "subscription": {"endpoint": "https://updates.push.services.mozilla.com/wpush/v2/x", "keys": keys}}),
+    )
+    .await;
+    assert_eq!(device["service"], "Mozilla");
+    let id = device["id"].as_str().unwrap();
+    let renamed = ok(&mut ws, 5, json!({"type": "runewatt/push/rename", "device_id": id, "name": "Desk"})).await;
+    assert_eq!(renamed["name"], "Desk");
+    let r = call(&mut ws, 6, json!({"type": "runewatt/push/test", "device_id": "push_nope"})).await;
+    assert_eq!(r["error"]["code"], "not_found", "{r}");
+
+    // The action checks what it's given, and says so when nobody named can get it.
+    let r = call(
+        &mut ws,
+        7,
+        json!({"type": "call_service", "domain": "notify", "service": "runewatt", "service_data": {}}),
+    )
+    .await;
+    assert_eq!(r["success"], false, "{r}");
+    let r = call(
+        &mut ws,
+        8,
+        json!({"type": "call_service", "domain": "notify", "service": "runewatt", "service_data": {"message": "Hi", "target": "nobody"}}),
+    )
+    .await;
+    assert!(r["error"]["message"].as_str().unwrap().contains("nobody named"), "{r}");
+
+    ok(
+        &mut ws,
+        9,
+        json!({"type": "runewatt/push/delete", "device_id": "https://updates.push.services.mozilla.com/wpush/v2/x"}),
+    )
+    .await;
+    assert_eq!(ok(&mut ws, 10, json!({"type": "runewatt/push/list"})).await, json!([]));
+}
