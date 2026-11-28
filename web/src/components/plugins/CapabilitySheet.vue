@@ -59,6 +59,10 @@ const ackText = computed(() => {
 })
 const count = computed(() => caps.value.filter((c) => granted.value.has(c.key)).length)
 const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`
+const languageNames = (tags: string[]) => {
+  const names = new Intl.DisplayNames(['en'], { type: 'language' })
+  return tags.map((t) => names.of(t) ?? t).join(', ')
+}
 const riskLabel: Record<Risk, string> = { low: 'Low risk', medium: 'Review', high: 'High risk' }
 
 function toggle(id: string, optional?: boolean) {
@@ -187,6 +191,10 @@ function toggle(id: string, optional?: boolean) {
             <dd>
               <span v-for="f in consent.config_fields" :key="f.name" class="pill">{{ f.title || f.name }}<template v-if="f.required"> (required)</template></span>
             </dd>
+          </template>
+          <template v-if="(plugin.languages?.length ?? 0) > 1">
+            <dt>Languages</dt>
+            <dd>{{ languageNames(plugin.languages ?? []) }}</dd>
           </template>
         </dl>
       </section>

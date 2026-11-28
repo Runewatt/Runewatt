@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.3.2 (2026-11-28)
+
+**Plugins can be translated** ([docs/localization.md](docs/localization.md))
+
+- A plugin can ship one translation file per language. Runewatt shows the plugin in the
+  language set under Settings → Home → Language: its name, description, the reasons on the
+  consent sheet, settings titles and choices, entity names and service text.
+- A common dictionary of phrases every integration needs (states, device classes, settings
+  like *Password*, messages like *Can't reach {host}.*), in English and French. A plugin that
+  writes `"@common.config.password"` instead of the text is translated for free.
+- Plurals and `{placeholders}`, with plural rules for French, Russian, Polish, Czech, Arabic
+  and more. Regional languages fall back to their base language (`fr-CA` → `fr` → English).
+- `rwp pack` refuses translation keys that don't match the manifest; `rwp inspect` lists what
+  each language still leaves in English.
+- Home Assistant clients get plugin entity names, states and service text in their language
+  from `frontend/get_translations`. Limited tokens and share links only see plugins whose
+  entities they can read.
+- Plugins can translate their own text at run time, such as the errors they return:
+  the new `runewatt:locale@0.1.0` extension gives the language and regional settings, and
+  the SDK's `t!("messages.out_of_range", value = t)` translates. The harness runs plugins in
+  any language (`.language("fr")`).
+- The Virtual Thermostat example ships English and French and uses both.
+
 ## v0.3.1 (2026-11-28)
 
 The first release from this repository. It has everything in v0.3.0, plus the hardening work done
@@ -25,6 +48,7 @@ since. That work is part of the v0.4 security pass, whose independent review has
   with a web editor (docs/automations.md).
 - History is recorded to disk (`history.db`).
 - MIT-0 license.
+- A new app icon: the rune R, its front one lightning bolt.
 
 **Images**
 

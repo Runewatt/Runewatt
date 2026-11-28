@@ -168,6 +168,33 @@ pub struct ServiceDescription {
     pub response: ResponseMode,
 }
 
+/// The server's language and regional settings, for `runewatt:locale` (no coordinates).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocaleInfo {
+    /// BCP 47, e.g. "fr-CA".
+    pub language: String,
+    /// `true` for US customary units, `false` for metric.
+    pub us_customary: bool,
+    /// IANA, e.g. "Europe/Paris".
+    pub time_zone: String,
+    /// ISO 4217, e.g. "EUR".
+    pub currency: String,
+    /// ISO 3166-1 alpha-2, e.g. "FR".
+    pub country: Option<String>,
+}
+
+impl Default for LocaleInfo {
+    fn default() -> Self {
+        LocaleInfo {
+            language: "en".into(),
+            us_customary: false,
+            time_zone: "UTC".into(),
+            currency: "EUR".into(),
+            country: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServiceCall {
     pub domain: String,
@@ -323,6 +350,12 @@ pub trait HostBridge: Send + Sync + 'static {
     /// must not follow redirects (return 3xx to the plugin) so the allowlist
     /// can't be bypassed, and must cap the body at `max_response_bytes`.
     async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse>;
+
+    /// The server's locale settings (`runewatt:locale`). The host translates with the
+    /// plugin's own catalog, so this is all a bridge supplies.
+    fn locale(&self) -> LocaleInfo {
+        LocaleInfo::default()
+    }
 
     fn log(&self, plugin_id: &str, level: LogLevel, message: &str) {
         match level {

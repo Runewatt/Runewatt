@@ -1,0 +1,33 @@
+{
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "name": "Thermostat"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "@common.device_class.temperature"
+      }
+    }
+  },
+  "services": {
+    "stats": {
+      "name": "Statistics",
+      "description": "Return simulation statistics"
+    },
+    "set_ambient": {
+      "name": "Set ambient temperature",
+      "description": "Change the temperature the room cools toward while the heater is off",
+      "fields": {
+        "temperature": {
+          "name": "@common.device_class.temperature",
+          "description": "In °C"
+        }
+      }
+    }
+  },
+  "messages": {
+    "out_of_range": "Temperature {value} °C is out of range ({min} to {max} °C)."
+  }
+}

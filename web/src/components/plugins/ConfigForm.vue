@@ -52,7 +52,7 @@ function save() {
     <label v-for="f in fields" :key="f.key" class="field">
       <span class="lbl">{{ f.p.title ?? f.key }}<span v-if="f.required" aria-hidden="true"> *</span></span>
       <select v-if="f.p.enum" v-model="draft[f.key]" class="input">
-        <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ o }}</option>
+        <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ f.p['x-enum-labels']?.[String(o)] ?? o }}</option>
       </select>
       <input v-else-if="f.p.type === 'boolean'" v-model="draft[f.key]" type="checkbox" class="check" />
       <input

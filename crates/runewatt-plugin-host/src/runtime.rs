@@ -73,6 +73,8 @@ pub(crate) struct Shared {
     /// `runewatt:lan` state (sockets, pins, keystore), present only when the manifest declares
     /// the extension. Its sockets are closed whenever a new instance starts.
     pub lan: Option<Arc<Mutex<runewatt_lan::LanSession>>>,
+    /// The plugin's translation files, for `runewatt:locale` `translate`.
+    pub catalog: runewatt_pkg::i18n::Catalog,
 }
 
 /// Storage key prefix reserved for host data (LAN pins and keystore); plugins can't read,
@@ -637,6 +639,20 @@ impl PluginState {
         let update = StateUpdate { state, attributes };
         self.check_state(&update)?;
         let bytes = self.charge_write(None, &update, cost)?;
+        // Names in the server language (docs/localization.md): `@common.` references
+        // resolved, and a missing name taken from the translation of `translation_key`.
+        // Done here, not in the bridge, so every bridge sees the same names.
+        let lang = self.bridge().locale().language;
+        let mut desc = desc;
+        let key = desc.extra.get("translation_key").and_then(Value::as_str);
+        desc.name = match (desc.name.as_deref(), key) {
+            (Some(n), _) => Some(runewatt_pkg::i18n::text(n, &lang)),
+            (None, Some(k)) => self.shared.catalog.text(&lang, &["entity", &desc.domain, k, "name"], None, &[]),
+            (None, None) => None,
+        };
+        if let Some(d) = desc.device.as_mut() {
+            d.name = runewatt_pkg::i18n::text(&d.name, &lang);
+        }
         let entity_id = self.bridge().register_entity(self.id(), desc, update).await?;
         let over = {
             let mut owned = self.shared.owned.lock().unwrap();
@@ -793,6 +809,14 @@ impl PluginState {
                 "fields-schema larger than {} bytes",
                 self.policy().max_schema_bytes
             )));
+        }
+        // Shown in the server language: the plugin's `services.<service>.*` translations win,
+        // then the registered text (which may itself be an `@common.` reference).
+        let lang = self.bridge().locale().language;
+        let mut desc = desc;
+        for (key, text) in [("name", &mut desc.name), ("description", &mut desc.description)] {
+            let fallback = text.as_deref().map(|t| runewatt_pkg::i18n::text(t, &lang));
+            *text = self.shared.catalog.text(&lang, &["services", &desc.service, key], fallback.as_deref(), &[]);
         }
         self.bridge().register_service(self.id(), desc).await
     }

@@ -1,4 +1,5 @@
-//! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` for the harness.
+//! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` + `runewatt:locale@0.1.0`
+//! for the harness.
 //!
 //! The plugin interfaces mirror the production host's rules (grants from
 //! `runewatt_plugin_host::Grants`, the same entity naming, quotas from
@@ -10,6 +11,7 @@
 use crate::bindings::runewatt::lan::{
     advertise, discovery, http_local, keystore, listener, tcp, tls, types as lt, wake,
 };
+use crate::bindings::runewatt::locale::locale as loc;
 use crate::bindings::runewatt::plugin::types::{
     Context, EntityDescription, EntityState, EntityUpdate, Error as HostError, HostInfo, HttpRequest, HttpResponse,
     LogLevel, OutgoingCall, ServiceDescription, StateUpdate, Subscription,
@@ -19,6 +21,8 @@ use crate::bindings::runewatt::plugin::{
 };
 use runewatt_lan::{Clock, LanError, LanSession, PinCheck};
 use runewatt_pkg::Manifest;
+use runewatt_pkg::i18n;
+use runewatt_plugin_host::bridge::LocaleInfo;
 use runewatt_plugin_host::{BridgeError, Grants, HostPolicy};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -105,6 +109,9 @@ pub struct HostState {
     pub echo_logs: bool,
     pub real_clock: bool,
     pub clock_ms: u64,
+    /// The plugin's translations (docs/localization.md) and the locale it runs in.
+    pub catalog: i18n::Catalog,
+    pub locale: LocaleInfo,
     next_id: u64,
 }
 
@@ -266,6 +273,8 @@ impl HostState {
             echo_logs: false,
             real_clock: false,
             clock_ms: EPOCH_MS,
+            catalog: i18n::Catalog::default(),
+            locale: LocaleInfo::default(),
             next_id: 1,
         }
     }
@@ -406,9 +415,23 @@ impl entities::Host for HostState {
         let now = self.now();
         // Same naming as the production bridge: friendly name (device name + entity
         // name suffix) slugged, falling back to the unique id; collisions get `_2`, `_3`.
-        let friendly = match (&d.device, &d.name) {
-            (Some(dev), Some(n)) => Some(format!("{} {}", dev.name, n)),
-            (Some(dev), None) => Some(dev.name.clone()),
+        // Names in the server language, as the bridge does: an explicit name (which may be
+        // an `@common.` reference), else the translation of `translation_key`.
+        let lang = self.locale.language.clone();
+        let translation_key = d
+            .extra
+            .as_deref()
+            .and_then(|x| serde_json::from_str::<Value>(x).ok())
+            .and_then(|x| x.get("translation_key").and_then(Value::as_str).map(str::to_string));
+        let entity_name = match (&d.name, translation_key) {
+            (Some(n), _) => Some(i18n::text(n, &lang)),
+            (None, Some(tk)) => self.catalog.text(&lang, &["entity", &d.domain, &tk, "name"], None, &[]),
+            (None, None) => None,
+        };
+        let device_name = d.device.as_ref().map(|dev| i18n::text(&dev.name, &lang));
+        let friendly = match (&device_name, &entity_name) {
+            (Some(dev), Some(n)) => Some(format!("{dev} {n}")),
+            (Some(dev), None) => Some(dev.clone()),
             (None, n) => n.clone(),
         };
         // Idempotent per (domain, unique-id): re-attach after a restart. The entity id
@@ -670,6 +693,27 @@ impl log::Host for HostState {
 }
 
 // ------------------------------------------------------------------ runewatt:lan
+
+impl loc::Host for HostState {
+    fn get(&mut self) -> loc::LocaleInfo {
+        let l = &self.locale;
+        loc::LocaleInfo {
+            language: l.language.clone(),
+            languages: i18n::language_chain(&l.language),
+            unit_system: if l.us_customary { loc::UnitSystem::UsCustomary } else { loc::UnitSystem::Metric },
+            time_zone: l.time_zone.clone(),
+            currency: l.currency.clone(),
+            country: l.country.clone(),
+        }
+    }
+    fn translate(&mut self, key: String, args: Vec<(String, String)>) -> String {
+        i18n::translate(&self.catalog, &self.locale.language, &key, &args)
+    }
+    fn translate_in(&mut self, language: String, key: String, args: Vec<(String, String)>) -> String {
+        let lang = i18n::normalize_language(&language).unwrap_or_else(|| self.locale.language.clone());
+        i18n::translate(&self.catalog, &lang, &key, &args)
+    }
+}
 
 impl lt::Host for HostState {}
 

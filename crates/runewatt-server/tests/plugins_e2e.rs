@@ -355,6 +355,36 @@ async fn thermostat_plugin_end_to_end() {
     assert_eq!(st["state"], "off");
     assert_eq!(st["attributes"]["temperature"], 23.5);
 
+    // Translations (docs/localization.md): the store, HA clients and, after a restart, entity
+    // names follow the server language.
+    c.ok(json!({"type": "runewatt/settings/update", "changes": {"language": "fr"}})).await;
+    let p = c.plugin(THERMO).await;
+    assert_eq!(p["name"], "Thermostat virtuel");
+    assert_eq!(p["languages"], json!(["en", "fr"]));
+    assert_eq!(p["config_schema"]["properties"]["name"]["title"], "Nom de la pièce");
+    let t = c
+        .ok(json!({"type": "frontend/get_translations", "language": "fr", "category": "entity", "integration": THERMO}))
+        .await;
+    assert_eq!(t["resources"][format!("component.{THERMO}.entity.sensor.temperature.name")], "Température");
+    let t = c
+        .ok(json!({"type": "frontend/get_translations", "language": "fr", "category": "services",
+                   "integration": "virtual_thermostat"}))
+        .await;
+    assert_eq!(t["resources"]["component.virtual_thermostat.services.stats.name"], "Statistiques");
+    c.ok(json!({"type": "runewatt/plugins/set_enabled", "plugin_id": THERMO, "enabled": false})).await;
+    c.ok(json!({"type": "runewatt/plugins/set_enabled", "plugin_id": THERMO, "enabled": true})).await;
+    c.wait_status(THERMO, "running").await;
+    let st: Value = http
+        .get(format!("{base}/api/states/{sensor}"))
+        .header("authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(st["attributes"]["friendly_name"], "Den Température");
+
     server.shutdown().await.unwrap();
 }
 

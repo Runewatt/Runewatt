@@ -84,6 +84,15 @@ impl PluginPolicy {
     }
 }
 
+/// What the host shows of a plugin in the user's language.
+#[derive(Default)]
+pub struct PluginText {
+    pub catalog: runewatt_pkg::i18n::Catalog,
+    /// The manifest's name (may be an `@common.` reference).
+    pub name: String,
+    pub domains: Vec<String>,
+}
+
 pub struct CoreBridge {
     me: Weak<CoreBridge>,
     runewatt: Runewatt,
@@ -104,6 +113,8 @@ pub struct CoreBridge {
     /// Problems the owner should see on the Plugins page (e.g. a sensitive entity id that
     /// another plugin already holds, review v0.2-rerun M-2). Bounded per plugin.
     warnings: Mutex<HashMap<String, Vec<String>>>,
+    /// Each plugin's translations (docs/localization.md), set before it loads.
+    catalogs: RwLock<HashMap<String, Arc<PluginText>>>,
     storage: PluginStorage,
     http: HttpClient,
 }
@@ -235,6 +246,7 @@ impl CoreBridge {
             chains: Mutex::new(HashMap::new()),
             areas_created: Mutex::new(HashMap::new()),
             warnings: Mutex::new(HashMap::new()),
+            catalogs: RwLock::new(HashMap::new()),
             storage: PluginStorage::new(data_dir),
             http,
         }))
@@ -243,6 +255,27 @@ impl CoreBridge {
     /// Set (before loading) what the bridge enforces for a plugin.
     pub fn set_policy(&self, plugin_id: &str, policy: PluginPolicy) {
         self.policies.write().insert(plugin_id.to_owned(), policy);
+    }
+
+    /// Set (before loading) a plugin's translations.
+    pub fn set_catalog(&self, m: &runewatt_pkg::Manifest, catalog: runewatt_pkg::i18n::Catalog) {
+        let text = PluginText { catalog, name: m.name.clone(), domains: m.domains.clone() };
+        self.catalogs.write().insert(m.id.clone(), Arc::new(text));
+    }
+
+    /// A plugin's translations (empty if it ships none).
+    pub fn catalog(&self, plugin_id: &str) -> Arc<PluginText> {
+        self.catalogs.read().get(plugin_id).cloned().unwrap_or_default()
+    }
+
+    /// Every loaded plugin's translations, by plugin id.
+    pub fn catalogs(&self) -> Vec<(String, Arc<PluginText>)> {
+        self.catalogs.read().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// The server's language (Settings → General), which plugin text is shown in.
+    pub fn language(&self) -> String {
+        self.runewatt.config.read().language.clone()
     }
 
     /// Set only the network allowlist (kept for callers that predate [`PluginPolicy`]).
@@ -418,7 +451,12 @@ impl CoreBridge {
         sensitive: bool,
     ) -> BridgeResult<String> {
         let h = &self.runewatt;
-        let friendly_name = match (&desc.device, &desc.name) {
+        // Names in the server's language: an `@common.` name is looked up in the common
+        // dictionary, and an entity with a `translation_key` and no name of its own takes
+        // `entity.<domain>.<key>.name` from the plugin's translations (as in HA).
+        // The host already put the names in the server language (docs/localization.md).
+        let entity_name = desc.name.clone();
+        let friendly_name = match (&desc.device, &entity_name) {
             (Some(d), Some(n)) => Some(format!("{} {}", d.name, n)),
             (Some(d), None) => Some(d.name.clone()),
             (None, n) => n.clone(),
@@ -445,7 +483,7 @@ impl CoreBridge {
                 platform: plugin_id.to_owned(),
                 unique_id: desc.unique_id.clone(),
                 suggested_object_id,
-                original_name: desc.name.clone(),
+                original_name: entity_name.clone(),
                 original_icon: desc.icon.clone(),
                 original_device_class: desc.device_class.clone(),
                 device_id,
@@ -498,6 +536,17 @@ impl CoreBridge {
 
 #[async_trait]
 impl HostBridge for CoreBridge {
+    fn locale(&self) -> LocaleInfo {
+        let c = self.runewatt.config.read();
+        LocaleInfo {
+            language: c.language.clone(),
+            us_customary: c.unit_system == "us_customary",
+            time_zone: c.time_zone.clone(),
+            currency: c.currency.clone(),
+            country: c.country.clone(),
+        }
+    }
+
     async fn plugin_started(&self, plugin_id: &str, handler: Arc<dyn PluginHandler>) -> BridgeResult<()> {
         self.handlers.write().insert(plugin_id.to_owned(), handler);
         self.runewatt.add_component(plugin_id);

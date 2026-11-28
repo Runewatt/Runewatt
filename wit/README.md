@@ -11,6 +11,7 @@ changing it, are in [docs/plugin-api.md](../docs/plugin-api.md).
 | `v0.2.0/` | `runewatt:plugin@0.2.0` | **current** |
 | `v0.1.0/` | `runewatt:plugin@0.1.0` | previous (N-1), still loads |
 | `lan/v0.1.0/` | `runewatt:lan@0.1.0` | current optional extension |
+| `locale/v0.1.0/` | `runewatt:locale@0.1.0` | current optional extension: language, regional settings, run-time translation ([docs/localization.md](../docs/localization.md)) |
 | `experimental/v0.3.0-draft/` | `runewatt:plugin@0.3.0-draft` | experimental async (WASI 0.3); **not frozen**, changes without notice |
 | `lan/experimental/v0.2.0-draft/` | `runewatt:lan@0.2.0-draft` | async LAN for draft plugins; reuses 0.1's types; **not frozen** |
 
@@ -40,6 +41,9 @@ cloud-only plugin's component contains no `runewatt:lan` imports and loads on a 
 without the extension. A plugin that does import `runewatt:lan/*` must declare
 `"extensions": ["runewatt:lan@0.1.0"]` in its manifest and request `lan:*` capabilities;
 see [docs/plugins.md](../docs/plugins.md#lan-access-runewattlan).
+
+`runewatt:locale` follows the same rules: import-only, self-contained, declared as
+`"extensions": ["runewatt:locale@0.1.0"]`. It needs no capability.
 
 Bindings that need several packages pass every directory, e.g.
 `path: ["wit/v0.2.0", "wit/lan/v0.1.0", "wit"]`. The draft also needs `wit/v0.2.0`,

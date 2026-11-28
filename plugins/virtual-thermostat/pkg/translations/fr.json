@@ -1,0 +1,53 @@
+{
+  "name": "Thermostat virtuel",
+  "description": "Une pièce simulée avec un radiateur et un thermostat. Idéal pour essayer les tableaux de bord et les automatisations sans matériel.",
+  "capabilities": {
+    "events:subscribe:state_changed": "Facultatif : être prévenu quand le capteur de température extérieure choisi dans les réglages change.",
+    "entities:read:sensor.*": "Facultatif : lire la température de ce capteur extérieur (les changements d’état ne sont transmis que pour les entités que le plugin a le droit de lire)."
+  },
+  "config": {
+    "name": {
+      "title": "Nom de la pièce"
+    },
+    "ambient": {
+      "title": "Température ambiante (°C)"
+    },
+    "tick_ms": {
+      "title": "Pas de simulation (ms)"
+    },
+    "outdoor_sensor": {
+      "title": "Capteur de température extérieure"
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "name": "Thermostat"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "@common.device_class.temperature"
+      }
+    }
+  },
+  "services": {
+    "stats": {
+      "name": "Statistiques",
+      "description": "Renvoie les statistiques de la simulation"
+    },
+    "set_ambient": {
+      "name": "Définir la température ambiante",
+      "description": "Change la température vers laquelle la pièce refroidit quand le radiateur est éteint",
+      "fields": {
+        "temperature": {
+          "name": "@common.device_class.temperature",
+          "description": "En °C"
+        }
+      }
+    }
+  },
+  "messages": {
+    "out_of_range": "La température {value} °C est hors plage ({min} à {max} °C)."
+  }
+}

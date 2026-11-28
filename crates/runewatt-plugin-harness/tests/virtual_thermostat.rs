@@ -64,5 +64,28 @@ fn host_rejects_bad_config_before_the_plugin_sees_it() {
 fn out_of_range_is_a_typed_invalid_error() {
     let mut h = thermostat(json!({"name": "Den"}));
     let e = h.call("climate.set_temperature", &["climate.den_thermostat"], json!({"temperature": 99})).unwrap_err();
-    assert!(e.starts_with("invalid: "), "{e}");
+    assert_eq!(e, "invalid: Temperature 99 °C is out of range (7 to 30 °C).");
+}
+
+/// Entity names come from the translation files in the server language (docs/localization.md).
+#[test]
+fn entity_names_follow_the_server_language() {
+    for (lang, sensor) in [("en", "Den Temperature"), ("fr", "Den Température"), ("fr-CA", "Den Température")] {
+        let mut h = Harness::new("virtual-thermostat").config(json!({"name": "Den"})).language(lang).build().unwrap();
+        h.init().unwrap();
+        let id = h.find("sensor", "den_temperature");
+        assert_eq!(h.state(&id).name.as_deref(), Some(sensor), "{lang}");
+        let id = h.find("climate", "den_thermostat");
+        assert_eq!(h.state(&id).name.as_deref(), Some("Den Thermostat"), "{lang}");
+    }
+}
+
+/// Run-time text through `runewatt:locale`: the plugin's error follows the server language.
+#[test]
+fn errors_follow_the_server_language() {
+    let mut h = Harness::new("virtual-thermostat").config(json!({"name": "Den"})).language("fr").build().unwrap();
+    h.init().unwrap();
+    let e = h.call("climate.set_temperature", &["climate.den_thermostat"], json!({"temperature": 99})).unwrap_err();
+    assert_eq!(e, "invalid: La température 99 °C est hors plage (7 à 30 °C).");
+    assert!(h.imports().iter().any(|i| i.starts_with("runewatt:locale/")), "{:?}", h.imports());
 }

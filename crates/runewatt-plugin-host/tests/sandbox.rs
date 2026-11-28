@@ -615,3 +615,33 @@ async fn engine_benchmark() {
         );
     }
 }
+
+/// `runewatt:locale` is opt-in like `runewatt:lan`: a component that imports it without
+/// declaring the extension is refused at load, and a declared one gets its text translated
+/// from its own package (docs/localization.md).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn locale_extension_must_be_declared() {
+    let (bridge, mgr) = setup();
+    let pkg = package("virtual-thermostat");
+    let mut m = pkg.manifest().clone();
+    assert!(m.has_extension(runewatt_pkg::i18n::EXTENSION));
+    m.extensions.clear();
+    let mut files = pkg.files().clone();
+    files.retain(|p, _| !p.starts_with("signatures/"));
+    let undeclared = Package::build(m, files).unwrap();
+    let err = mgr.load(&undeclared, &[], json!({"name": "Den"})).await.unwrap_err();
+    assert!(
+        matches!(err, HostError::Link(ref e) if e.contains("runewatt:locale") && e.contains("extensions")),
+        "{err:?}"
+    );
+
+    mgr.load(&pkg, &[], json!({"name": "Den"})).await.unwrap();
+    let err = bridge
+        .call(call("climate", "set_temperature", json!({"temperature": 99}), &["climate.den_thermostat"], false))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, BridgeError::Invalid(ref m) if m == "Temperature 99 °C is out of range (7 to 30 °C)."),
+        "{err:?}"
+    );
+}

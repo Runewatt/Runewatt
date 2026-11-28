@@ -136,6 +136,8 @@ export interface RegistryPlugin {
   consent?: Consent
   /** JSON Schema of the plugin's user config. */
   config_schema?: JsonSchema | null
+  /** Languages the plugin's text is translated into, English first (absent on old servers). */
+  languages?: string[]
   /** A network-catalog result described from catalog metadata; inspect before installing. */
   listing_only?: boolean
   size_bytes: number
@@ -178,6 +180,8 @@ export interface JsonSchema {
   description?: string
   default?: unknown
   enum?: unknown[]
+  /** Display labels for `enum` values, from the plugin's translations (docs/localization.md). */
+  'x-enum-labels'?: Record<string, string>
   minimum?: number
   maximum?: number
   format?: string

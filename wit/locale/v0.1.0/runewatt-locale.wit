@@ -1,0 +1,58 @@
+// runewatt:locale@0.1.0 — optional extension: the server's language and regional settings,
+// and translation of a plugin's own text. Frozen once released, like the core contract:
+// never edit, add a new version.
+//
+// Self-contained and import-only, like runewatt:lan: no exports, no `use` of
+// runewatt:plugin, so it combines with every core version. A plugin whose component imports
+// it must list "runewatt:locale@0.1.0" in its manifest `extensions`. It needs no capability:
+// it exposes no location (no coordinates, no address), only the settings a translated UI
+// needs.
+//
+// Text comes from the plugin's translation files and the server's common dictionary
+// (docs/localization.md). Entity names, service text and the consent sheet are translated by
+// the server already; this is for text the plugin makes at run time: errors it returns,
+// notifications, log lines, entity states it formats itself.
+package runewatt:locale@0.1.0;
+
+interface locale {
+    /// How the user measures things (`unit_system` in the core config).
+    enum unit-system {
+        metric,
+        us-customary,
+    }
+
+    record locale-info {
+        /// The server language, a BCP 47 tag such as "fr" or "fr-CA".
+        language: string,
+        /// The fallback chain translations follow, most specific first, ending in "en":
+        /// ["fr-CA", "fr", "en"].
+        languages: list<string>,
+        unit-system: unit-system,
+        /// IANA time zone, such as "Europe/Paris".
+        time-zone: string,
+        /// ISO 4217 currency code, such as "EUR".
+        currency: string,
+        /// ISO 3166-1 alpha-2 country code, such as "FR", if the user set one.
+        country: option<string>,
+    }
+
+    /// The settings now. They can change while the plugin runs; read them when needed
+    /// instead of caching them at init.
+    get: func() -> locale-info;
+
+    /// `key` in the server language: a dotted path into the plugin's translation files
+    /// ("messages.filter_due") or a common dictionary entry ("@common.message.cant_connect").
+    /// `{name}` placeholders take the argument of that name; a plural entry picks its form
+    /// by the argument "count". Never fails: an unknown key comes back humanized ("Filter
+    /// due"). At most 16 arguments, each name 64 bytes and value 1 KiB; the rest are ignored.
+    translate: func(key: string, args: list<tuple<string, string>>) -> string;
+
+    /// Like `translate`, in a given language (a BCP 47 tag), for text meant for someone
+    /// other than the server's user, such as a notification to a phone set to another
+    /// language. An invalid tag means the server language.
+    translate-in: func(language: string, key: string, args: list<tuple<string, string>>) -> string;
+}
+
+world imports {
+    import locale;
+}

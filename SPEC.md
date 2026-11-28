@@ -245,6 +245,8 @@ signatures/<key-id>.json  detached signatures (not part of the digest)
 }
 ```
 
+**Translations.** `"translations": {"fr": "translations/fr.json", …}` names one JSON file per language: the name, description, capability reasons, settings text, entity names (by `translation_key`), service text and free-form messages. A string may point into the server's common dictionary (`"@common.config.password"`), which is already translated, so a plugin gets many languages for free. Files are pinned and signed like any other; `rwp pack` refuses keys that don't match the manifest. The server shows the user's language with a `fr-CA` → `fr` → `en` → manifest fallback, and answers HA's `frontend/get_translations` from the same files. Details: docs/localization.md.
+
 **Validation is strict.** Unknown fields are rejected; reserved domains are refused; every capability must parse and carry a reason; `network.allow` requires `network:http` and vice versa. Archive paths must be relative with no `..`, symlinks or duplicates. Size caps (64 MiB archive, 128 MiB uncompressed, 1,024 entries) are enforced while reading, never trusting declared sizes. `entry` must be a component, not a core module.
 
 **Signing (v0.1):** ed25519 over `"runewatt-rwp-signature-v1\n" || manifest_digest`. The trust store holds public keys with scopes, which are plugin-id globs a key may vouch for (`io.github.alice.*`). A valid signature from a key used out of scope does not count. Installs require a trusted signature by default. A `Verifier` trait is the hook for Sigstore bundles (keyless CI provenance), with ed25519 kept for self-hosted and air-gapped use.

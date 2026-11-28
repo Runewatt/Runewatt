@@ -101,7 +101,7 @@ impl Plugin for Thermostat {
             .area(name);
         let climate = entity::register(
             &EntityDescription::new("climate", format!("{slug}_thermostat"))
-                .name("Thermostat")
+                .translation_key("thermostat")
                 .features(FEATURES)
                 .device(&device),
             &mode,
@@ -109,7 +109,7 @@ impl Plugin for Thermostat {
         )?;
         let sensor = entity::register(
             &EntityDescription::new("sensor", format!("{slug}_temperature"))
-                .name("Temperature")
+                .translation_key("temperature")
                 .device_class("temperature")
                 .unit("°C")
                 .state_class("measurement")
@@ -179,7 +179,8 @@ impl Plugin for Thermostat {
             ("climate", "set_temperature") => {
                 let t = call.data["temperature"].as_f64().ok_or("temperature is required")?;
                 if !(7.0..=30.0).contains(&t) {
-                    invalid!("temperature {t} out of range 7..30");
+                    // Shown to whoever called the service, so in the server language.
+                    invalid!("{}", runewatt_plugin_sdk::t!("messages.out_of_range", value = t, min = 7, max = 30));
                 }
                 self.target = t;
             }

@@ -72,6 +72,16 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | `runewatt:lan@0.2.0-draft` async LAN (host `lan_draft.rs`, SDK `lan`, `plugins/async-lan`) | Works on the fake network; reads and accepts wait without holding the plugin's LAN session. **Not tried on a real device yet.** Connect/HTTP/discovery still hold the session |
 | Harness hosted mode (`runewatt_harness::Hosted`) | Runs 0.1 and draft plugins in the production host; the contract test loads every non-0.2 plugin this way. The deterministic harness (virtual clock, fake devices) stays 0.2-only |
 
+**Plugin localization** (`docs/localization.md`)
+
+| Item | State |
+|---|---|
+| Translation files per language (`translations` in the manifest), checked at pack and install (`runewatt-pkg/src/i18n.rs`) | Implemented; unit tests. `rwp inspect` lists untranslated keys |
+| Common dictionary (`@common.*`, English and French) | Implemented; a test keeps every language's keys identical |
+| Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships English and French |
+| `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in English and French. The thermostat's range error uses it |
+| More dictionary languages; translating the web app itself | Not started |
+
 **Dashboards: Lovelace parity**
 
 | Item | State |
@@ -191,6 +201,7 @@ cargo run -p runewatt-server -- -c ./runewatt-config --web-dir web/dist --plugin
 | `SPEC.md` | Design spec: vision, architecture, HA compatibility, tokens, OpenAPI/MCP, plugin model, sandbox, packages, distribution, dashboards, theming, automations, operations, migration, roadmap |
 | `docs/CONTRACT.md`, `docs/contracts/v0.3-api.md` | Ownership contract; token/OpenAPI/MCP/theme API contract |
 | `docs/core.md`, `docs/api.md`, `docs/plugins.md`, `docs/distribution.md`, `docs/dashboards.md`, `docs/sharing.md`, `docs/ui.md` | Per-area docs |
+| `docs/localization.md` | Translating plugins: file format, the common dictionary, fallback |
 | `docs/integrations.md`, `docs/standards.md`, `docs/lan-deployment.md` | Integration status and protocols; standards coverage map; running without host networking |
 | `docs/HANDOFF.md` | Cross-workstream wiring notes (scope API usage, etc.) |
 | `docs/reviews/v0.1-review.md`, `v0.2-review.md` | Reviews with "Fixed in …" tables |

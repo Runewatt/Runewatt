@@ -151,6 +151,8 @@ impl Package {
         let manifest_bytes = manifest_bytes.ok_or_else(|| Error::Package(format!("missing {MANIFEST_FILE}")))?;
         let manifest = Manifest::from_slice(&manifest_bytes)?;
         verify_files(&manifest, &files)?;
+        // Lenient about common-dictionary keys: the plugin may be newer than this server.
+        crate::i18n::check_package(&manifest, &files, false)?;
         let signatures = sig_files
             .iter()
             .map(|b| serde_json::from_slice(b).map_err(|e| Error::Signature(format!("malformed signature: {e}"))))
@@ -169,6 +171,7 @@ impl Package {
         manifest.files = files.iter().map(|(k, v)| (k.clone(), sha256_digest(v))).collect();
         manifest.validate()?;
         verify_files(&manifest, &files)?;
+        crate::i18n::check_package(&manifest, &files, true)?;
         let mut manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
         manifest_bytes.push(b'\n');
         let digest = sha256_digest(&manifest_bytes);

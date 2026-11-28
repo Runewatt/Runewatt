@@ -29,7 +29,9 @@
 //! plugin never calls, so a plugin that doesn't use [`lan`] (or
 //! [`http::Request::send_lan`]) produces a plain `runewatt:plugin@0.2.0`
 //! component. One that does must declare `"extensions": ["runewatt:lan@0.1.0"]`
-//! in its manifest. The manifest's `api` is [`API_VERSION`].
+//! in its manifest. The manifest's `api` is [`API_VERSION`]. The same goes for the
+//! locale extension (`runewatt:locale/imports@0.1.0`, the [`locale`] module and [`t!`]),
+//! declared as `"runewatt:locale@0.1.0"`.
 //!
 //! Plugins that want the experimental async contract (`runewatt:plugin@0.3.0-draft`)
 //! use the separate `runewatt-plugin-sdk-experimental` crate instead.
@@ -42,7 +44,7 @@ pub use wit_bindgen as __wit_bindgen;
 /// Raw generated bindings (for advanced use).
 pub mod bindings {
     wit_bindgen::generate!({
-        path: ["../wit/v0.2.0", "../wit/lan/v0.1.0", "wit"],
+        path: ["../wit/v0.2.0", "../wit/lan/v0.1.0", "../wit/locale/v0.1.0", "wit"],
         world: "runewatt:sdk/plugin",
         pub_export_macro: true,
         export_macro_name: "__export_runewatt_world",
@@ -56,6 +58,7 @@ pub mod entity;
 mod error;
 pub mod http;
 pub mod lan;
+pub mod locale;
 pub mod util;
 pub mod ws;
 
@@ -462,6 +465,6 @@ pub mod prelude {
         json,
     };
     pub use crate::{debug, error, info, warn};
-    pub use crate::{events, services, storage, timers};
+    pub use crate::{events, locale, services, storage, timers};
     pub use std::time::Duration;
 }

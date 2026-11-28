@@ -4,6 +4,9 @@
   "name": "Virtual Thermostat",
   "version": "0.1.0",
   "api": "0.2.0",
+  "extensions": [
+    "runewatt:locale@0.1.0"
+  ],
   "description": "A simulated room with a heater and thermostat. Great for trying out dashboards and automations without hardware.",
   "authors": [
     "Runewatt contributors"
@@ -65,5 +68,9 @@
     },
     "additionalProperties": false
   },
-  "icon": "assets/icon.svg"
+  "icon": "assets/icon.svg",
+  "translations": {
+    "en": "translations/en.json",
+    "fr": "translations/fr.json"
+  }
 }

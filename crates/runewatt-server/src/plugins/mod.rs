@@ -15,6 +15,7 @@
 pub mod bridge;
 pub mod http;
 pub mod storage;
+pub mod translations;
 
 use crate::entity_services::EntityServiceRouter;
 use anyhow::{Context as _, Result};
@@ -251,6 +252,7 @@ fn mtime_iso(p: &Path) -> String {
 /// trusted key that signed the package (or "Unverified publisher"); the manifest's `authors`
 /// and `repository` are only ever shown as *claimed*. "Verified build" is reserved for
 /// keyless build provenance (`TrustTier::Verified`), which needs `provenance`.
+#[allow(clippy::too_many_arguments, reason = "one view built from every fact about an install")]
 fn registry_json(
     pkg: &Package,
     package_sha256: &str,
@@ -259,8 +261,12 @@ fn registry_json(
     provenance: Option<&ProvenanceInfo>,
     listed_in_signed_index: bool,
     updated: String,
+    lang: &str,
 ) -> Value {
-    let m = pkg.manifest();
+    // Shown in the server's language (docs/localization.md); the stored manifest is untouched.
+    let catalog = runewatt_pkg::i18n::Catalog::from_package(pkg);
+    let localized = runewatt_pkg::i18n::localize_manifest(pkg.manifest(), &catalog, lang);
+    let m = &localized;
     let caps: Vec<Value> =
         m.capabilities.iter().map(|c| capability_request(&c.capability, &c.reason, &m.network.allow)).collect();
     let tier = TrustTier::assess(verification, provenance, listed_in_signed_index);
@@ -323,6 +329,7 @@ fn registry_json(
         "provenance": Value::Object(prov),
         "size_bytes": size,
         "updated": updated,
+        "languages": std::iter::once(runewatt_pkg::i18n::BASE_LANGUAGE).chain(catalog.languages().filter(|l| *l != runewatt_pkg::i18n::BASE_LANGUAGE)).collect::<Vec<_>>(),
     })
 }
 
@@ -539,6 +546,7 @@ impl PluginSystem {
                 return anyhow::Ok(());
             }
             self.bridge.set_policy(&m.id, bridge_policy(m, &entry.approved_capabilities, &self.manager.policy()));
+            self.bridge.set_catalog(m, runewatt_pkg::i18n::Catalog::from_package(&pkg));
             self.manager.load(&pkg, &entry.approved_capabilities, self.config_for(m)).await?;
             anyhow::Ok(())
         }
@@ -758,7 +766,16 @@ impl PluginSystem {
             (runewatt_pkg::Source::File { path }, Some(base)) => mtime_iso(&base.join(path)),
             _ => String::new(),
         };
-        Ok(registry_json(&pkg, &sha, bytes.len() as u64, &ver, prov.as_ref(), c.signed, updated))
+        Ok(registry_json(
+            &pkg,
+            &sha,
+            bytes.len() as u64,
+            &ver,
+            prov.as_ref(),
+            c.signed,
+            updated,
+            &self.bridge.language(),
+        ))
     }
 
     /// Search results. Local packages are opened and verified; network entries are described
@@ -860,7 +877,16 @@ impl PluginSystem {
         // Recompute trust against the *current* trust store, not the install-time snapshot.
         let ver = self.with_installer(|i| i.verifier.verify(&pkg)).unwrap_or_default();
         let (prov, listed) = self.stored_provenance(entry);
-        let mut v = registry_json(&pkg, &entry.package_sha256, size, &ver, prov.as_ref(), listed, mtime_iso(&store));
+        let mut v = registry_json(
+            &pkg,
+            &entry.package_sha256,
+            size,
+            &ver,
+            prov.as_ref(),
+            listed,
+            mtime_iso(&store),
+            &self.bridge.language(),
+        );
         if let Some(r) = &entry.revoked {
             v["revoked"] = json!(r);
         }
@@ -922,6 +948,28 @@ impl PluginSystem {
         )]
         let lock = self.with_installer(|i| i.lockfile()).map_err(pkg_err)?;
         lock.plugins.get(id).cloned().ok_or_else(|| WsError::not_found(format!("{id} is not installed")))
+    }
+
+    /// HA `frontend/get_translations` (see [`translations`]). `language` defaults to the
+    /// server's. A token without `plugins:read` sees only the plugins that own an entity it
+    /// can read, so a share link can't list what's installed.
+    pub fn ha_translations(&self, msg: &Value, scopes: &runewatt_api::scope::ScopeSet) -> Value {
+        let lang = msg
+            .get("language")
+            .and_then(Value::as_str)
+            .and_then(runewatt_pkg::i18n::normalize_language)
+            .unwrap_or_else(|| self.bridge.language());
+        let category = msg.get("category").and_then(Value::as_str).unwrap_or_default();
+        let integrations: Option<Vec<String>> = match msg.get("integration") {
+            Some(Value::String(s)) => Some(vec![s.clone()]),
+            Some(Value::Array(a)) => Some(a.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
+            _ => None,
+        };
+        let mut plugins = self.bridge.catalogs();
+        if !scopes.satisfies(Need::PluginsRead) {
+            plugins.retain(|(id, _)| self.bridge.entities_of(id).iter().any(|e| scopes.can_read_entity(e.as_str())));
+        }
+        translations::resources(&plugins, &lang, category, integrations.as_deref())
     }
 
     pub fn list(&self) -> Result<Vec<Value>, WsError> {
@@ -1064,11 +1112,16 @@ impl PluginSystem {
         let plan = self
             .with_installer(|i| i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v))))
             .map_err(pkg_err)?;
+        // The consent sheet in the server's language; the plan already verified the bytes.
+        let catalog = Package::from_bytes(&plan.bytes, &PackageLimits::default())
+            .map(|p| runewatt_pkg::i18n::Catalog::from_package(&p))
+            .unwrap_or_default();
+        let shown = runewatt_pkg::i18n::localize_manifest(&plan.manifest, &catalog, &self.bridge.language());
         Ok(json!({
             "kind": plan.kind,
             "needs_consent": plan.consent_diff.as_ref().is_none_or(ConsentDiff::needs_consent),
             "diff": plan.consent_diff.as_ref().map(diff_json),
-            "consent": consent_json(&plan.manifest),
+            "consent": consent_json(&shown),
         }))
     }
 
@@ -1386,10 +1439,18 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/set_config", Need::Admin, "Change a plugin's configuration (validated against its schema; admin only: config can point a plugin at other hosts)")
                 .params(obj(json!({"plugin_id": {"type": "string"}, "config": {"type": "object"}}), &["plugin_id", "config"])),
             WsCommandSpec::new("runewatt/plugins/subscribe", Need::PluginsRead, "Live plugin status and resource-use events").subscription(),
+            WsCommandSpec::new("frontend/get_translations", Need::Authenticated, "HA frontend translations: plugin entity names, services and titles, and common states (docs/localization.md)")
+                .params(obj(json!({
+                    "language": {"type": "string"}, "category": {"type": "string"},
+                    "integration": {"description": "a component or a list of them"}, "config_flow": {"type": "boolean"}}), &["category"])),
         ]
     }
 
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
+        if ty == "frontend/get_translations" {
+            let sys = self.0.clone();
+            return Some(async move { Ok(sys.ha_translations(&req.msg, &req.scopes)) }.boxed());
+        }
         let op = ty.strip_prefix("runewatt/plugins/")?.to_owned();
         if !matches!(
             op.as_str(),

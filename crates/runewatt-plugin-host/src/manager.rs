@@ -11,7 +11,7 @@
 use crate::bridge::*;
 use crate::policy::{Grants, HostPolicy};
 use crate::runtime::{Msg, PluginState, PluginStats, Shared};
-use crate::{draft_v0_3, lan_draft, lan_v0_1, v0_1, v0_2};
+use crate::{draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, v0_1, v0_2};
 use async_trait::async_trait;
 use runewatt_pkg::Package;
 use serde::Serialize;
@@ -220,6 +220,7 @@ impl PluginManager {
         v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         v0_2::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         let advertise_ip = Arc::new(std::sync::RwLock::new(policy.lan_advertise_ip));
         let live_ip = advertise_ip.clone();
         Ok(PluginManager {
@@ -312,6 +313,7 @@ impl PluginManager {
                     wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
                     draft_v0_3::add_to_linker(&mut linker)?;
                     lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+                    locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     lan_draft::add_to_linker(&mut linker)?;
                     Ok((engine, Arc::new(linker)))
                 };
@@ -372,13 +374,20 @@ impl PluginManager {
             ApiVersion::V0_2 => BoundPre::V0_2(v0_2::Pre::new(pre).map_err(link)?),
             ApiVersion::Draft0_3 => BoundPre::Draft(draft_v0_3::Pre::new(pre).map_err(link)?),
         };
-        // LAN imports are an opt-in extension the user saw on the consent sheet.
-        if !m.has_extension(runewatt_lan::EXTENSION) {
+        // Extension imports must be declared: LAN access is an opt-in the user saw on the
+        // consent sheet, and declaring the locale extension makes an older host refuse the
+        // package at install instead of failing to link it.
+        for (extension, package) in [
+            (runewatt_lan::EXTENSION, runewatt_pkg::lan::WIT_PACKAGE),
+            (runewatt_pkg::i18n::EXTENSION, runewatt_pkg::i18n::WIT_PACKAGE),
+        ] {
+            if m.has_extension(extension) {
+                continue;
+            }
             let ty = component.component_type();
-            if let Some((name, _)) = ty.imports(&engine).find(|(n, _)| n.starts_with(runewatt_pkg::lan::WIT_PACKAGE)) {
+            if let Some((name, _)) = ty.imports(&engine).find(|(n, _)| n.starts_with(package)) {
                 return Err(HostError::Link(format!(
-                    "component imports {name} but the manifest does not declare \"extensions\": [\"{}\"]",
-                    runewatt_lan::EXTENSION
+                    "component imports {name} but the manifest does not declare \"extensions\": [\"{extension}\"]"
                 )));
             }
         }
@@ -388,6 +397,7 @@ impl PluginManager {
         let lan = self.lan_session(m, &grants, &config).await;
         let (tx, rx) = mpsc::channel(policy.mailbox);
         let shared = Arc::new(Shared {
+            catalog: runewatt_pkg::i18n::Catalog::from_package(pkg),
             id: m.id.clone(),
             grants: grants.clone(),
             policy: policy.clone(),

@@ -130,7 +130,7 @@ pub const RESERVED_DOMAINS: &[&str] = &[
 ];
 
 /// WIT extensions a manifest may declare in `extensions`.
-pub const KNOWN_EXTENSIONS: &[&str] = &[crate::lan::EXTENSION];
+pub const KNOWN_EXTENSIONS: &[&str] = &[crate::lan::EXTENSION, crate::i18n::EXTENSION];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in
 /// `entity_domains`). Plugins can never create entities in other domains.
@@ -485,6 +485,15 @@ impl Manifest {
         }
         if let Some(schema) = &self.config_schema {
             crate::config_schema::check(schema).map_err(Error::Manifest)?;
+        }
+        for (lang, path) in &self.translations {
+            if !crate::i18n::valid_language(lang) {
+                return err(format!("translations: {lang:?} is not a language tag (e.g. \"fr\", \"pt-BR\")"));
+            }
+            validate_rel_path(path).map_err(Error::Manifest)?;
+            if !path.ends_with(".json") {
+                return err(format!("translations: {path} must be a .json file"));
+            }
         }
         for (path, digest) in &self.files {
             validate_rel_path(path).map_err(Error::Manifest)?;

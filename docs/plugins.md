@@ -358,7 +358,8 @@ A zip archive:
 ```text
 runewatt-plugin.json        manifest (pins sha256 of every other file)
 plugin.wasm               the component (path set by "entry")
-assets/icon.svg           optional icon, translations, UI assets
+assets/icon.svg           optional icon, UI assets
+translations/<lang>.json  optional translations (docs/localization.md)
 signatures/<key-id>.json  zero or more detached signatures (not part of the digest)
 ```
 
@@ -372,6 +373,7 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
   "version": "0.1.0",                            // semver
   "api": "0.2.0",                                // runewatt:plugin version built against
   "extensions": ["runewatt:lan@0.1.0"],            // optional: only if it imports runewatt:lan
+                                                 // (or runewatt:locale@0.1.0, docs/localization.md)
   "description": "…", "authors": ["…"], "license": "MIT-0",
   "homepage": "https://…", "repository": "https://github.com/…", "keywords": ["climate"],
   "entry": "plugin.wasm",
@@ -387,7 +389,7 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
   "limits": { "memory_mb": 16, "storage_kb": 64 },
   "config_schema": { "type": "object", "properties": { … } },   // JSON Schema → config UI
   "icon": "assets/icon.svg",
-  "translations": { "en": "assets/translations/en.json" },
+  "translations": { "en": "translations/en.json", "fr": "translations/fr.json" },  // docs/localization.md
   "files": { "plugin.wasm": "sha256:…", "assets/icon.svg": "sha256:…" }   // filled by `rwp pack`
 }
 ```
@@ -408,6 +410,10 @@ Recursive schemas made general validators allocate without bound (v0.2 gate find
 backtracking patterns cost seconds of CPU per validation (v0.2-rerun L-A). With these rules the
 worst schema the subset allows validates a 64 KiB config in about 33 ms (debug build), so the
 2 s timeout is only a backstop.
+
+Text in other languages goes in the `translations` files, and any string can point into the
+server's already-translated common dictionary (`"title": "@common.config.password"`): see
+[localization.md](localization.md).
 
 Validation is strict (`deny_unknown_fields`): reserved domains are refused,
 every capability must parse and have a reason, `network.allow` requires

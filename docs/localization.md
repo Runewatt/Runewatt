@@ -1,0 +1,203 @@
+# Localizing plugins
+
+A plugin can ship its text in more than one language. Runewatt then shows the plugin in the
+language set in **Settings → Home → Units and region → Language** (`language` in the core
+config). That covers:
+
+| Where | What gets translated |
+|---|---|
+| Plugin store, install and consent sheet, plugin page | Name, description, each capability's "why", settings titles, descriptions and choices |
+| Entities | Names of entities registered with a `translation_key` |
+| Services | Names and descriptions of the plugin's services |
+| HA clients (`frontend/get_translations`) | Entity names and states, service text, plugin titles, and the standard state names for every platform |
+| The plugin's own messages | Errors, notifications and other text it makes at run time, through `runewatt:locale` ([below](#translating-at-run-time)) |
+
+The server also ships a **common dictionary**: a few hundred phrases every integration needs
+(states like *Locked* and *Away*, device classes like *Humidity*, settings like *Password* or
+*Polling interval*, and messages like *Can't reach {host}.*), already translated. Point at
+an entry instead of writing the text, and the plugin is translated into every language the
+dictionary has, today English and French.
+
+## Shipping translations
+
+Add one JSON file per language to the package and list it in the manifest:
+
+```jsonc
+// runewatt-plugin.json
+"translations": {
+  "en": "translations/en.json",
+  "fr": "translations/fr.json",
+  "fr-CA": "translations/fr-CA.json"
+}
+```
+
+`rwp pack` pins the files like any other, so a translation is signed with the package and
+can't change afterward. Language tags are lowercase language codes with an optional script
+and region, in canonical case: `fr`, `fr-CA`, `zh-Hant`, `pt-BR`, `es-419`.
+
+Each file is an object with any of these sections, all optional:
+
+```jsonc
+{
+  "name": "Thermostat virtuel",
+  "description": "Une pièce simulée avec un radiateur et un thermostat.",
+  "capabilities": {
+    // keyed by the capability string exactly as the manifest requests it
+    "entities:read:sensor.*": "Facultatif : lire la température de ce capteur extérieur."
+  },
+  "config": {
+    // keyed by config_schema property; only title, description and options
+    "outdoor_sensor": { "title": "Capteur de température extérieure" },
+    "mode": { "title": "Mode", "options": { "eco": "Économie", "comfort": "Confort" } }
+  },
+  "entity": {
+    // <entity domain>.<translation_key>.name, plus state names for your own states
+    "climate": { "thermostat": { "name": "Thermostat" } },
+    "sensor": {
+      "temperature": { "name": "@common.device_class.temperature" },
+      "filter": { "name": "Filtre", "state": { "ok": "Propre", "dirty": "À changer" } }
+    }
+  },
+  "services": {
+    // <service>.name / .description / .fields.<field>.name / .description
+    "set_ambient": {
+      "name": "Définir la température ambiante",
+      "fields": { "temperature": { "name": "@common.device_class.temperature" } }
+    }
+  },
+  "messages": {
+    // free-form text the plugin translates at run time (see "Translating at run time")
+    "filter_due": { "one": "Filtre à changer dans {count} jour.", "other": "Filtre à changer dans {count} jours." }
+  }
+}
+```
+
+The English text in the manifest stays the source: anything a translation file leaves out
+shows the manifest's text. An English file (`en`) is only needed for keys the manifest has no
+place for, such as entity names, service field names and `messages`.
+
+`rwp pack` refuses a file that names a capability the manifest doesn't request, a config
+field the schema doesn't have, or an entity domain outside `entity_domains`, so a typo
+fails at packing instead of quietly showing English. `rwp inspect` lists what each language
+still leaves untranslated:
+
+```text
+  languages:
+    fr  complete
+    de  2 untranslated: description, services.set_ambient.name
+```
+
+### Entity names
+
+Register the entity with a `translation_key` and no `name`. The server looks up
+`entity.<domain>.<key>.name` in the user's language:
+
+```rust
+EntityDescription::new("sensor", format!("{slug}_temperature"))
+    .translation_key("temperature")
+    .device_class("temperature")
+```
+
+An explicit `.name(…)` wins over the translation, as in Home Assistant. The name is resolved
+when the entity registers, so after changing the server language, restart the plugin (or the
+server) to rename existing entities. HA clients that call `frontend/get_translations` follow
+the language change right away.
+
+### Plurals and placeholders
+
+`{name}` in a string is replaced by the argument of that name. A string can be an object of
+plural forms instead (`zero`, `one`, `two`, `few`, `many`, `other`); the `count` argument
+picks one by the language's plural rules. `other` is required, and is the fallback for a
+form the file leaves out. French, Portuguese, Russian, Ukrainian, Polish, Czech, Arabic and
+the other languages with unusual rules are covered; languages with no plural forms
+(Japanese, Chinese, Korean, …) always use `other`.
+
+## The common dictionary
+
+A string that starts with `@common.` points into the dictionary:
+
+```json
+{ "config": { "host": { "title": "@common.config.host" } } }
+```
+
+References work anywhere a string does: in translation files, in the manifest's own text
+(`"title": "@common.config.password"` in `config_schema`), and in names passed to
+`EntityDescription::name` or `ServiceDef::name`. A reference in the English file carries
+over to every language, so it never counts as untranslated.
+
+| Section | Entries |
+|---|---|
+| `state` | `on`, `off`, `open`, `closed`, `opening`, `closing`, `stopped`, `locked`, `unlocked`, `jammed`, `home`, `not_home`, `idle`, `playing`, `paused`, `heat`, `cool`, `auto`, `detected`, `clear`, `wet`, `dry_state`, `charging`, `connected`, `disconnected`, `problem`, `ok`, `low`, `normal`, `cleaning`, `docked`, `error`, `unavailable`, `unknown`, … |
+| `device_class` | `temperature`, `humidity`, `battery`, `power`, `energy`, `voltage`, `current`, `illuminance`, `pressure`, `carbon_dioxide`, `pm25`, `motion`, `occupancy`, `door`, `window`, `smoke`, `moisture`, … |
+| `entity` | Platform names: `light`, `switch`, `sensor`, `climate`, `cover`, `lock`, `media_player`, `vacuum`, … |
+| `action` | `turn_on`, `turn_off`, `toggle`, `open`, `close`, `stop`, `lock`, `unlock`, `refresh`, `restart`, `identify`, `pair`, `reset`, `retry`, `save`, `cancel`, … |
+| `config` | `host`, `port`, `username`, `password`, `api_key`, `access_token`, `email`, `name`, `device`, `area`, `region`, `poll_interval`, `timeout`, `use_tls`, `verify_tls`, `client_id`, `client_secret`, … |
+| `message` | `cant_connect` ({host}), `auth_failed`, `invalid_api_key`, `timeout` ({host}), `rate_limited` ({count}), `device_offline` ({name}), `device_online` ({name}), `press_link_button`, `pairing_required` ({name}), `invalid_response` ({host}), `not_supported` ({name}), `update_available` ({version}), `unknown_error` |
+| `time` | `seconds`, `minutes`, `hours`, `days`, each a plural with `{count}` |
+| `word` | `yes`, `no`, `none`, `all`, `enabled`, `disabled`, `online`, `offline`, `low`, `medium`, `high`, `warning`, `error`, `today`, `tomorrow`, `yesterday` |
+
+The full lists are [crates/runewatt-pkg/locales/common/](../crates/runewatt-pkg/locales/common/).
+Every language there has exactly the same keys (a test checks), so a new entry needs every
+language at once. To add a language, copy `en.json`, translate it, and add it to
+`COMMON_LANGUAGES` in [i18n.rs](../crates/runewatt-pkg/src/i18n.rs).
+
+`rwp pack` refuses a reference the dictionary doesn't have. A server whose dictionary is
+older than the plugin accepts one at install, and shows the key's last segment, humanized
+("Poll interval"), until the server is updated.
+
+## Fallback
+
+For a user reading `fr-CA`, the server tries the plugin's `fr-CA` file, then `fr`, then `en`,
+then the manifest's own text. A reference is resolved the same way in the dictionary.
+
+## Limits
+
+Each file: at most 64 KiB, 2048 strings, 6 levels deep, 2000 characters per string, and no
+control characters other than newlines. At most 64 languages per plugin. Strings are shown as
+plain text, never HTML.
+
+## For reviewers
+
+Translated text shows up on the consent sheet, so read every language a plugin ships, not
+just English: a "why" that's harmless in English and misleading in French is still
+misleading. The capability's title and risk badge on that sheet are always the server's own
+words, in every language.
+
+## Translating at run time
+
+Text the plugin makes while it runs, such as an error a service call returns, goes through
+the `runewatt:locale@0.1.0` extension. Declare it in the manifest:
+
+```jsonc
+"extensions": ["runewatt:locale@0.1.0"]
+```
+
+and use the SDK's `t!` macro, with keys from the `messages` section or the common dictionary:
+
+```rust
+use runewatt_plugin_sdk::{locale, t};
+
+// translations/fr.json: "messages": { "out_of_range": "La température {value} °C est hors plage ({min} à {max} °C)." }
+invalid!("{}", t!("messages.out_of_range", value = t, min = 7, max = 30));
+warn!("{}", t!("@common.message.cant_connect", host = ip));
+
+let l = locale::current();          // language, unit system, time zone, currency, country
+if l.unit_system == locale::UnitSystem::UsCustomary { /* show °F */ }
+let text = locale::translate_in("de", "messages.filter_due", &[("count", "3")]);
+```
+
+Arguments are formatted with `Display`. `t!` never fails: an unknown key comes back
+humanized ("Filter due"), so a missing translation shows up as odd English, not an error.
+Read `locale::current()` when you need it instead of at init, since the user can change it
+while the plugin runs. Numbers, dates and units are formatted by the plugin; the extension
+doesn't format them.
+
+The extension needs no capability: it exposes the language and regional settings, never
+the home's coordinates. Without the declaration the host refuses to load a component that
+imports it, and a server older than v0.3.2 refuses to install the plugin at all, saying
+which extension is missing. The harness runs it too: `Harness::new("my-plugin").language("fr")`.
+
+## Not yet
+
+- More languages in the common dictionary.
+- Translating the Runewatt web app itself, which is English only.

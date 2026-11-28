@@ -563,6 +563,19 @@ fn main() -> Result<()> {
                     if m.network.allow_insecure_http { "  ⚠ plain http allowed" } else { "" }
                 );
             }
+            if !m.translations.is_empty() {
+                // What each translation still shows in English (docs/localization.md).
+                let cat = runewatt_pkg::i18n::Catalog::from_package(&pkg);
+                println!("  languages:");
+                for lang in m.translations.keys().filter(|l| *l != runewatt_pkg::i18n::BASE_LANGUAGE) {
+                    let missing = cat.missing(m, lang);
+                    if missing.is_empty() {
+                        println!("    {lang}  complete");
+                    } else {
+                        println!("    {lang}  {} untranslated: {}", missing.len(), missing.join(", "));
+                    }
+                }
+            }
             println!("  files:");
             for (f, d) in &m.files {
                 println!("    {f}  {d}");

@@ -18,7 +18,7 @@
 
 pub mod bindings {
     wasmtime::component::bindgen!({
-        path: ["../../wit/v0.2.0", "../../wit/lan/v0.1.0", "wit"],
+        path: ["../../wit/v0.2.0", "../../wit/lan/v0.1.0", "../../wit/locale/v0.1.0", "wit"],
         world: "runewatt:harness/plugin",
         with: {
             "runewatt:lan/tcp.connection": crate::host::Conn,
@@ -32,6 +32,7 @@ pub mod host;
 pub mod hosted;
 pub use hosted::{Hosted, HostedBuilder};
 pub use runewatt_plugin_host::PluginStatus;
+pub use runewatt_plugin_host::bridge::LocaleInfo;
 
 pub use host::{EntityRecord, HostState, glob};
 pub use runewatt_lan;
@@ -47,7 +48,7 @@ use bindings::Plugin;
 use bindings::runewatt::plugin::types as t;
 use runewatt_lan::{LanConfig, LanSession};
 use runewatt_plugin_host::{Grants, HostPolicy};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -79,6 +80,23 @@ pub fn plugin_dir(name: &str) -> PathBuf {
 }
 
 /// The freshest wasm for a plugin: the cargo output if it exists, else the packaged copy.
+/// The translation files the manifest names, checked as strictly as `rwp pack` checks them,
+/// so a broken translation fails the plugin's tests (docs/localization.md).
+pub fn load_translations(name: &str, m: &Manifest) -> Result<runewatt_pkg::i18n::Catalog> {
+    let mut files = BTreeMap::new();
+    for path in m.translations.values() {
+        let p = plugin_dir(name).join(path);
+        files.insert(path.clone(), std::fs::read(&p).with_context(|| format!("reading {}", p.display()))?);
+    }
+    runewatt_pkg::i18n::check_package(m, &files, true).map_err(|e| anyhow!("translations: {e}"))?;
+    let parsed = m
+        .translations
+        .iter()
+        .filter_map(|(lang, path)| Some((lang.clone(), serde_json::from_slice(files.get(path)?).ok()?)))
+        .collect();
+    Ok(runewatt_pkg::i18n::Catalog::from_files(parsed))
+}
+
 /// Parse `plugins/<name>/pkg/runewatt-plugin.json` with the production manifest parser.
 pub fn load_manifest(name: &str) -> Result<Manifest> {
     let path = plugin_dir(name).join("runewatt-plugin.json");
@@ -229,9 +247,21 @@ pub struct Builder {
     listen_base: Option<u16>,
     advertise_ip: Option<IpAddr>,
     allow_self: bool,
+    locale: LocaleInfo,
 }
 
 impl Builder {
+    /// Run as if the server's language were `lang` (default "en"): entity names and
+    /// `runewatt:locale` answers follow it.
+    pub fn language(mut self, lang: &str) -> Self {
+        self.locale.language = lang.to_string();
+        self
+    }
+    /// Every `runewatt:locale` setting at once.
+    pub fn locale(mut self, l: LocaleInfo) -> Self {
+        self.locale = l;
+        self
+    }
     pub fn config(mut self, c: Value) -> Self {
         self.config = c;
         self
@@ -320,6 +350,13 @@ impl Builder {
             if i.starts_with(runewatt_pkg::lan::WIT_PACKAGE) && !lan_ext {
                 bail!("component imports {i} but the manifest does not declare extension {}", runewatt_lan::EXTENSION);
             }
+            if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
+            {
+                bail!(
+                    "component imports {i} but the manifest does not declare extension {}",
+                    runewatt_pkg::i18n::EXTENSION
+                );
+            }
         }
 
         let mut linker: Linker<HostState> = Linker::new(engine());
@@ -359,7 +396,10 @@ impl Builder {
         };
         let lan = LanSession::new(cfg, net);
 
+        let catalog = load_translations(&self.name, &manifest)?;
         let mut state = HostState::new(manifest, grants, self.config, lan, self.revoked);
+        state.catalog = catalog;
+        state.locale = self.locale;
         state.policy = policy;
         state.real_clock = self.live;
         state.echo_logs = self.echo;
@@ -427,6 +467,7 @@ impl Harness {
             listen_base: None,
             advertise_ip: None,
             allow_self: false,
+            locale: LocaleInfo::default(),
         }
     }
 
@@ -500,6 +541,8 @@ impl Harness {
         let mut fresh =
             HostState::new(st.manifest.clone(), st.grants.clone(), st.config.clone(), lan, st.revoked.clone());
         fresh.policy = st.policy.clone();
+        fresh.catalog = st.catalog.clone();
+        fresh.locale = st.locale.clone();
         fresh.storage = std::mem::take(&mut st.storage);
         fresh.foreign = std::mem::take(&mut st.foreign);
         fresh.real_clock = st.real_clock;
