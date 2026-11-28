@@ -11,6 +11,13 @@ links.
 
 ## Adding someone
 
+In the web app, this is **Settings › Accounts**. Everybody sees their own account there and can
+change their password. Admins also see **People**: everyone who can use the home. From there they
+add someone with a name, username and password, give a password to an account that has none,
+reset a password, change a username, make someone an admin or a member, turn an account off, or
+remove it. The owner, signed in with the first-run token, gives themself a username and password
+on the same page.
+
 An admin adds an account, then gives it a username and password. Over the WebSocket, these are
 Home Assistant's own commands:
 
@@ -34,7 +41,10 @@ Rules:
 - Turning an account off, or making it an admin or a member, closes its open connections at
   once. If it's still on, its apps reconnect with what it may do now.
 - The owner starts with the first-run token, not a password. To sign in with a password, the
-  owner gives their own account a username and password like anyone else's.
+  owner gives their own account a username and password like anyone else's (Settings › Accounts,
+  **Give yourself a password**).
+- The web app adds an account and its password as one step. If the password is refused (a taken
+  username, say), it removes the account again, so no account is left that nobody can sign in to.
 
 ## What a member may do
 

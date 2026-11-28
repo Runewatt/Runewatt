@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.50 (2026-11-28)
+
+**Settings › Accounts** ([docs/accounts.md](docs/accounts.md#adding-someone))
+
+- Everybody can change their own password there. An owner who signed in with the first-run token
+  gives themself a username and password, and signs in with those from then on.
+- Admins see everyone who can use the home. Add someone with a name, username and password; give
+  a password to an account that has none; reset a password, which signs them out everywhere;
+  change a username; make someone an admin or a member; turn an account off, or remove it.
+- The owner, and your own account, can't lose their access.
+- The sign-in page says how a new home starts: the access token printed on first start, then a
+  password in Settings › Accounts. The demo house has accounts to try it on.
+
 ## v0.3.49 (2026-11-28)
 
 **Paste where your home is** (Settings › Home › Coordinates)

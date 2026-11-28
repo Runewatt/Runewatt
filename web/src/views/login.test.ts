@@ -36,6 +36,7 @@ describe('sign-in', () => {
     expect(el.querySelector('[data-testid="sign-in"] input[autocomplete="username"]')).not.toBeNull()
     expect(el.querySelector('[data-testid="sign-in"] input[type="password"][autocomplete="current-password"]')).not.toBeNull()
     expect(el.textContent).toContain('Explore the demo house')
+    expect(el.querySelector('[data-testid="first-time"]')?.textContent).toContain('Settings › Accounts')
     ;(el.querySelector('[data-testid="use-token"]') as HTMLButtonElement).click()
     await nextTick()
     expect(el.querySelector('[data-testid="sign-in"]')).toBeNull()

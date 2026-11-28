@@ -1,0 +1,218 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApp, nextTick, type App } from 'vue'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import AccountsView from './AccountsView.vue'
+import { useHass } from '@/stores/hass'
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+async function until(cond: () => boolean, ms = 3000) {
+  const end = Date.now() + ms
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out: ${document.body.textContent}`)
+    await wait(20)
+  }
+}
+
+let app: App | null = null
+afterEach(() => {
+  app?.unmount()
+  app = null
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+})
+
+/** The page in the demo house, where you're Sam, its owner. `before` runs once connected, before the page asks. */
+async function mount(before?: () => void) {
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/settings/accounts', component: AccountsView }] })
+  await router.push('/settings/accounts')
+  app = createApp(AccountsView).use(createPinia()).use(router)
+  await useHass().connectDemo()
+  before?.()
+  app.mount(el)
+  await until(() => !!el.querySelector('[aria-label="Your account"]'))
+  return el
+}
+
+const q = <T extends Element = HTMLElement>(sel: string) => document.body.querySelector<T>(sel)
+function fill(sel: string, v: string) {
+  const i = q<HTMLInputElement>(sel)!
+  i.value = v
+  i.dispatchEvent(new Event('input'))
+}
+function submit(sel: string) {
+  q<HTMLFormElement>(sel)!.dispatchEvent(new Event('submit', { cancelable: true }))
+}
+const row = (name: string) => [...document.body.querySelectorAll<HTMLElement>('.people li')].find((li) => li.querySelector('strong')?.textContent === name)
+
+describe('the accounts page', () => {
+  it('lists everyone, and adds someone with a username and password', async () => {
+    const el = await mount()
+    await until(() => !!row('Jordan'))
+    expect(row('Sam Rivera')?.textContent).toContain('Owner')
+    expect(row('Riley')?.textContent).toContain('No password yet')
+    expect(row('Riley')?.textContent).toContain('Turned off')
+    expect(el.querySelector('[data-testid="change-password"]')).not.toBeNull()
+
+    q<HTMLButtonElement>('[data-testid="add-person"]')!.click()
+    await nextTick()
+    fill('[data-testid="add-form"] input[maxlength="64"]', 'Casey')
+    const [user, pass, again] = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="add-form"] input:not([type="checkbox"])')].slice(1)
+    user!.value = 'Casey'
+    user!.dispatchEvent(new Event('input'))
+    pass!.value = 'short'
+    pass!.dispatchEvent(new Event('input'))
+    again!.value = 'short'
+    again!.dispatchEvent(new Event('input'))
+    submit('[data-testid="add-form"]')
+    await nextTick()
+    expect(q('[data-testid="add-form"] [role="alert"]')?.textContent).toContain('at least 8')
+
+    pass!.value = again!.value = 'correct horse'
+    pass!.dispatchEvent(new Event('input'))
+    again!.dispatchEvent(new Event('input'))
+    submit('[data-testid="add-form"]')
+    await until(() => !!row('Casey'))
+    expect(row('Casey')?.textContent).toContain('casey')
+    expect(row('Casey')?.textContent).toContain('Member')
+    await until(() => q('[data-testid="add-form"]') === null)
+
+    // A taken username is said so, and leaves no account behind.
+    q<HTMLButtonElement>('[data-testid="add-person"]')!.click()
+    await nextTick()
+    const inputs = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="add-form"] input:not([type="checkbox"])')]
+    for (const [i, v] of ['Casey Two', 'casey', 'correct horse', 'correct horse'].entries()) {
+      inputs[i]!.value = v
+      inputs[i]!.dispatchEvent(new Event('input'))
+    }
+    submit('[data-testid="add-form"]')
+    await until(() => !!q('[data-testid="add-form"] [role="alert"]'))
+    expect(q('[data-testid="add-form"] [role="alert"]')?.textContent).toContain('That username is taken.')
+    expect(row('Casey Two')).toBeUndefined()
+  })
+
+  it('makes someone an admin, turns them off, resets their password and removes them', async () => {
+    await mount()
+    await until(() => !!row('Jordan'))
+    row('Jordan')!.querySelector<HTMLButtonElement>('button')!.click()
+    await nextTick()
+    q<HTMLInputElement>('[data-testid="edit-details"] input[type="radio"][value="true"]')
+    const admin = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="edit-details"] input[type="radio"]')][0]!
+    admin.checked = true
+    admin.dispatchEvent(new Event('change'))
+    const active = q<HTMLInputElement>('[data-testid="active"]')!
+    active.checked = false
+    active.dispatchEvent(new Event('change'))
+    submit('[data-testid="edit-details"]')
+    await until(() => !!row('Jordan')?.textContent?.includes('Turned off'))
+    expect(row('Jordan')?.textContent).toContain('Admin')
+
+    const [pw, again] = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="edit-password"] input')]
+    pw!.value = again!.value = 'a new password'
+    pw!.dispatchEvent(new Event('input'))
+    again!.dispatchEvent(new Event('input'))
+    submit('[data-testid="edit-password"]')
+    await until(() => document.body.textContent!.includes('signed out everywhere'))
+
+    fill('[data-testid="edit-username"] input', 'Jo')
+    submit('[data-testid="edit-username"]')
+    await until(() => !!row('Jordan')?.textContent?.includes('jo') && !row('Jordan')?.textContent?.includes('jordan'))
+
+    q<HTMLButtonElement>('[data-testid="remove"]')!.click()
+    await nextTick()
+    q<HTMLButtonElement>('[data-testid="remove-confirm"]')!.click()
+    await until(() => !row('Jordan'))
+  })
+
+  it('gives someone without a password a username and password', async () => {
+    await mount()
+    await until(() => !!row('Riley'))
+    row('Riley')!.querySelector<HTMLButtonElement>('button')!.click()
+    await nextTick()
+    expect(q('[data-testid="edit-username"]')).toBeNull()
+    const [user, pw, again] = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="edit-password"] input')]
+    for (const [i, v] of [[user, 'riley'], [pw, 'riley horse'], [again, 'riley horse']] as const) {
+      i!.value = v
+      i!.dispatchEvent(new Event('input'))
+    }
+    submit('[data-testid="edit-password"]')
+    await until(() => !!row('Riley')?.querySelector('small')?.textContent?.includes('riley'))
+  })
+
+  it('never lets the owner lose their access', async () => {
+    await mount()
+    await until(() => !!row('Sam Rivera'))
+    row('Sam Rivera')!.querySelector<HTMLButtonElement>('button')!.click()
+    await nextTick()
+    expect(q<HTMLFieldSetElement>('[data-testid="edit-details"] fieldset')!.disabled).toBe(true)
+    expect(q<HTMLInputElement>('[data-testid="active"]')!.disabled).toBe(true)
+    expect(q('[data-testid="remove"]')).toBeNull()
+    expect(q('[data-testid="edit-sheet"]')?.textContent).toContain('The owner is always an admin')
+  })
+
+  it('changes your own password, after checking the current one', async () => {
+    await mount()
+    const set = (cur: string, next: string, again = next) => {
+      const [a, b, c] = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="change-password"] input')]
+      for (const [i, v] of [[a, cur], [b, next], [c, again]] as const) {
+        i!.value = v
+        i!.dispatchEvent(new Event('input'))
+      }
+      submit('[data-testid="change-password"]')
+    }
+    set('demo-house', 'one horse', 'another horse')
+    await nextTick()
+    expect(q('[aria-label="Your account"] [role="alert"]')?.textContent).toContain('aren’t the same')
+    set('wrong', 'a fine password')
+    await until(() => !!q('[aria-label="Your account"] [role="alert"]')?.textContent?.includes('current password isn’t right'))
+    set('demo-house', 'a fine password')
+    await until(() => !!q('[aria-label="Your account"] [role="status"]'))
+    expect(q('[aria-label="Your account"] [role="status"]')?.textContent).toContain('signed out everywhere else')
+    // Back as it was, for the other tests in this demo house.
+    set('a fine password', 'demo-house')
+    await until(() => q<HTMLInputElement>('[data-testid="change-password"] input')!.value === '')
+  })
+
+  it('a member sees only their own account', async () => {
+    const el = await mount(() => {
+      const conn = useHass().conn!
+      const real = conn.sendMessagePromise.bind(conn)
+      vi.spyOn(conn, 'sendMessagePromise').mockImplementation(((msg: { type: string }) =>
+        msg.type === 'auth/current_user'
+          ? Promise.resolve({ id: 'u2', name: 'Jordan', is_owner: false, is_admin: false, credentials: [] })
+          : real(msg)) as typeof conn.sendMessagePromise)
+    })
+    await nextTick()
+    expect(el.querySelector('[aria-label="People"]')).toBeNull()
+    expect(el.textContent).toContain('An admin can give you a username and password')
+  })
+
+  // The owner starts with only the token printed on first start.
+  it('the owner gives themself a username and password', async () => {
+    const sent: Record<string, unknown>[] = []
+    const el = await mount(() => {
+      const conn = useHass().conn!
+      const real = conn.sendMessagePromise.bind(conn)
+      vi.spyOn(conn, 'sendMessagePromise').mockImplementation(((msg: Record<string, unknown> & { type: string }) => {
+        sent.push(msg)
+        if (msg.type === 'auth/current_user') return Promise.resolve({ id: 'u1', name: 'Sam Rivera', is_owner: true, is_admin: true, credentials: [] })
+        if (msg.type === 'config/auth_provider/homeassistant/create') return Promise.resolve(null)
+        if (msg.type === 'config/auth/list')
+          return real(msg).then((l) => (l as { id: string }[]).map((a) => (a.id === 'u1' ? { ...a, username: null } : a)))
+        return real(msg)
+      }) as typeof conn.sendMessagePromise)
+    })
+    await until(() => !!el.querySelector('[data-testid="give-myself"]'))
+    const [u, p, a] = [...el.querySelectorAll<HTMLInputElement>('[data-testid="give-myself"] input')]
+    for (const [i, v] of [[u, 'Sam'], [p, 'correct horse'], [a, 'correct horse']] as const) {
+      i!.value = v
+      i!.dispatchEvent(new Event('input'))
+    }
+    submit('[data-testid="give-myself"]')
+    await until(() => !!el.querySelector('[aria-label="Your account"] [role="status"]'))
+    expect(el.querySelector('[aria-label="Your account"] [role="status"]')?.textContent).toContain('Sign in as sam')
+    expect(sent.find((m) => m.type === 'config/auth_provider/homeassistant/create')).toMatchObject({ user_id: 'u1', username: 'Sam', password: 'correct horse' })
+  })
+})

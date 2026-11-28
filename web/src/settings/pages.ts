@@ -42,6 +42,7 @@ export function useSettingsPages() {
     {
       title: 'Access',
       pages: [
+        { id: 'accounts', to: '/settings/accounts', label: 'Accounts', blurb: 'Who can use the home, their passwords, and yours.', icon: 'people' },
         { id: 'tokens', to: '/settings/tokens', label: 'Access tokens', blurb: 'Create and revoke tokens for apps, scripts and agents.', icon: 'key', ownHead: true },
         { id: 'developer', to: '/settings/developer', label: 'API and MCP', blurb: 'REST, WebSocket and MCP reference for building on Runewatt.', icon: 'code', ownHead: true },
         { id: 'connection', to: '/settings/connection', label: 'Connection', blurb: 'Which server you are signed in to, its version, and sign out.', icon: 'cloud', body: 'connection' },

@@ -1,0 +1,431 @@
+<script setup lang="ts">
+// Settings › Accounts: your own account (change your password, or give yourself one), and for admins everyone who
+// can use the home: add people, give them a password, make them an admin or a member, turn them off, remove them.
+import { computed, onMounted, reactive, ref } from 'vue'
+import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
+import Sheet from '@/components/Sheet.vue'
+import { markSeen } from '@/news'
+import { isAdmin, MIN_PASSWORD, useAccounts, type Account } from '@/stores/accounts'
+import { useToasts } from '@/stores/toasts'
+
+const accounts = useAccounts()
+const toasts = useToasts()
+const failed = ref<string | null>(null)
+onMounted(() => accounts.refresh().catch((e: unknown) => (failed.value = e instanceof Error ? e.message : String(e))))
+
+const mine = computed(() => accounts.list.find((a) => a.id === accounts.me?.id) ?? null)
+const people = computed(() => accounts.list.filter((a) => !a.system_generated))
+
+/** A new password typed twice; answers what's wrong with it, if anything. */
+function passwordProblem(p: string, again: string): string | null {
+  if ([...p].length < MIN_PASSWORD) return `A password needs at least ${MIN_PASSWORD} characters.`
+  if (p !== again) return 'The two passwords aren’t the same.'
+  return null
+}
+
+// ---- your account ----
+const own = reactive({ username: '', current: '', next: '', again: '', busy: false, error: null as string | null, done: null as string | null })
+
+async function changeOwn() {
+  own.error = passwordProblem(own.next, own.again)
+  own.done = null
+  if (own.error) return
+  own.busy = true
+  own.error = await accounts.changeOwnPassword(own.current, own.next)
+  own.busy = false
+  if (!own.error) {
+    own.current = own.next = own.again = ''
+    own.done = 'Changed. You’re signed out everywhere else.'
+  }
+}
+
+/** The owner starts with only the access token printed on first start: give yourself a username and password. */
+async function giveMyself() {
+  const me = mine.value
+  if (!me) return
+  own.error = passwordProblem(own.next, own.again)
+  own.done = null
+  if (own.error) return
+  own.busy = true
+  own.error = await accounts.setPassword(me, own.next, own.username)
+  own.busy = false
+  if (!own.error) {
+    markSeen('accounts')
+    own.next = own.again = ''
+    own.done = `Done. Sign in as ${own.username.trim().toLowerCase()} from now on.`
+  }
+}
+
+// ---- adding someone ----
+const adding = ref(false)
+const add = reactive({ name: '', username: '', password: '', again: '', admin: false, busy: false, error: null as string | null })
+
+function openAdd() {
+  Object.assign(add, { name: '', username: '', password: '', again: '', admin: false, busy: false, error: null })
+  adding.value = true
+}
+
+async function submitAdd() {
+  add.error = add.name.trim() ? passwordProblem(add.password, add.again) : 'Give them a name.'
+  if (add.error) return
+  add.busy = true
+  add.error = await accounts.add({ name: add.name.trim(), username: add.username, password: add.password, admin: add.admin })
+  add.busy = false
+  if (!add.error) {
+    markSeen('accounts')
+    adding.value = false
+    toasts.push(`Added ${add.name.trim()}. They sign in as ${add.username.trim().toLowerCase()}.`, 'success')
+  }
+}
+
+// ---- someone's account ----
+const editing = ref<Account | null>(null)
+const edit = reactive({
+  name: '',
+  admin: false,
+  active: true,
+  username: '',
+  password: '',
+  again: '',
+  busy: false,
+  error: null as string | null,
+  confirmRemove: false,
+})
+/** The owner is always an admin and always on; and nobody takes away their own access. */
+const locked = computed(() => !!editing.value && (editing.value.is_owner || editing.value.id === accounts.me?.id))
+
+function openEdit(a: Account) {
+  editing.value = a
+  Object.assign(edit, { name: a.name, admin: isAdmin(a), active: a.is_active, username: a.username ?? '', password: '', again: '', busy: false, error: null, confirmRemove: false })
+}
+
+const fresh = () => accounts.list.find((a) => a.id === editing.value?.id) ?? null
+
+async function saveDetails() {
+  const a = editing.value
+  if (!a) return
+  edit.busy = true
+  edit.error = await accounts.update(a.id, {
+    ...(edit.name.trim() !== a.name && { name: edit.name.trim() }),
+    ...(!locked.value && edit.admin !== isAdmin(a) && { admin: edit.admin }),
+    ...(!locked.value && edit.active !== a.is_active && { is_active: edit.active }),
+  })
+  edit.busy = false
+  if (!edit.error) {
+    editing.value = fresh()
+    toasts.push(`Saved ${edit.name.trim()}.`, 'success')
+  }
+}
+
+async function savePassword() {
+  const a = editing.value
+  if (!a) return
+  edit.error = passwordProblem(edit.password, edit.again)
+  if (edit.error) return
+  edit.busy = true
+  edit.error = await accounts.setPassword(a, edit.password, edit.username)
+  edit.busy = false
+  if (!edit.error) {
+    edit.password = edit.again = ''
+    toasts.push(a.username ? `New password set. ${a.name} is signed out everywhere.` : `${a.name} can sign in as ${edit.username.trim().toLowerCase()} now.`, 'success')
+    editing.value = fresh()
+  }
+}
+
+async function saveUsername() {
+  const a = editing.value
+  if (!a || !a.username || edit.username.trim().toLowerCase() === a.username) return
+  edit.busy = true
+  edit.error = await accounts.setUsername(a, edit.username)
+  edit.busy = false
+  if (!edit.error) {
+    toasts.push(`${a.name} signs in as ${edit.username.trim().toLowerCase()} now.`, 'success')
+    editing.value = fresh()
+  }
+}
+
+async function remove() {
+  const a = editing.value
+  if (!a) return
+  edit.busy = true
+  edit.error = await accounts.remove(a)
+  edit.busy = false
+  if (!edit.error) {
+    editing.value = null
+    toasts.push(`Removed ${a.name}.`, 'success')
+  }
+}
+
+const role = (a: Account) => (a.is_owner ? 'Owner' : isAdmin(a) ? 'Admin' : 'Member')
+</script>
+
+<template>
+  <div class="accounts">
+    <p v-if="failed" class="error" role="alert">{{ failed }}</p>
+
+    <section v-if="accounts.me" class="card" aria-label="Your account">
+      <h2><Icon name="key" :size="18" />Your account</h2>
+      <p class="who">
+        <strong>{{ accounts.me.name }}</strong>
+        <template v-if="mine?.username">, signed in as <code>{{ mine.username }}</code></template>
+        <span v-if="accounts.me.is_owner" class="pill">Owner</span>
+        <span v-else-if="accounts.me.is_admin" class="pill">Admin</span>
+        <span v-else class="pill">Member</span>
+      </p>
+
+      <form v-if="accounts.me.hasPassword" class="form" data-testid="change-password" @submit.prevent="changeOwn">
+        <h3>Change your password</h3>
+        <p class="hint">You stay signed in here; every other device has to sign in again.</p>
+        <label class="field"><span>Current password</span><input v-model="own.current" class="input" type="password" autocomplete="current-password" required /></label>
+        <label class="field"><span>New password</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="field"><span>New password again</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
+        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? 'Changing…' : 'Change password' }}</button></div>
+      </form>
+
+      <form v-else-if="accounts.me.is_admin && mine" class="form" data-testid="give-myself" @submit.prevent="giveMyself">
+        <h3>Give yourself a password</h3>
+        <p class="hint">
+          You signed in with an access token. With a username and password, you sign in from any browser without one, and
+          the token printed on first start can be put away.
+        </p>
+        <label class="field"><span>Username</span><input v-model="own.username" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
+        <label class="field"><span>Password</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="field"><span>Password again</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
+        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? 'Saving…' : 'Save' }}</button></div>
+      </form>
+      <p v-else class="hint">You signed in with an access token. An admin can give you a username and password here.</p>
+
+      <p v-if="own.error" class="error" role="alert">{{ own.error }}</p>
+      <p v-else-if="own.done" class="done" role="status">{{ own.done }}</p>
+    </section>
+
+    <section v-if="accounts.canManage" class="card" aria-label="People">
+      <div class="head">
+        <h2><Icon name="people" :size="18" />People<NewPip id="accounts" /></h2>
+        <button class="btn" type="button" data-testid="add-person" @click="openAdd"><Icon name="plus" :size="16" />Add a person</button>
+      </div>
+      <p class="hint">Admins change how the home is set up. Members see and control it, and make tokens of their own.</p>
+      <ul class="people">
+        <li v-for="a in people" :key="a.id" :data-account="a.id" :class="{ off: !a.is_active }">
+          <span class="avatar" aria-hidden="true">{{ a.name.slice(0, 1).toUpperCase() }}</span>
+          <span class="name">
+            <strong>{{ a.name }}</strong>
+            <small>{{ a.username ?? 'No password yet' }}</small>
+          </span>
+          <span class="pill" :class="{ 'pill-on': isAdmin(a) }">{{ role(a) }}</span>
+          <span v-if="!a.is_active" class="pill pill-warn">Turned off</span>
+          <button class="btn btn-ghost btn-small" type="button" :aria-label="`Edit ${a.name}`" @click="openEdit(a)"><Icon name="edit" :size="16" />Edit</button>
+        </li>
+      </ul>
+    </section>
+
+    <Sheet :open="adding" labelledby="add-title" @close="adding = false">
+      <form class="sheet-form" data-testid="add-form" @submit.prevent="submitAdd">
+        <header class="top">
+          <h2 id="add-title">Add a person</h2>
+          <button class="icon-btn" type="button" aria-label="Close" @click="adding = false"><Icon name="close" /></button>
+        </header>
+        <label class="field"><span>Name</span><input v-model="add.name" class="input" data-autofocus required maxlength="64" /></label>
+        <label class="field"><span>Username</span><input v-model="add.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+        <label class="field"><span>Password</span><input v-model="add.password" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="field"><span>Password again</span><input v-model="add.again" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="check"><input v-model="add.admin" type="checkbox" /> Admin: can change how the home is set up</label>
+        <p v-if="add.error" class="error" role="alert">{{ add.error }}</p>
+        <div class="row">
+          <button class="btn btn-ghost" type="button" @click="adding = false">Cancel</button>
+          <button class="btn btn-primary" type="submit" :disabled="add.busy">{{ add.busy ? 'Adding…' : 'Add' }}</button>
+        </div>
+      </form>
+    </Sheet>
+
+    <Sheet :open="!!editing" labelledby="edit-title" @close="editing = null">
+      <div v-if="editing" class="sheet-form" data-testid="edit-sheet">
+        <header class="top">
+          <h2 id="edit-title">{{ editing.name }}</h2>
+          <button class="icon-btn" type="button" aria-label="Close" @click="editing = null"><Icon name="close" /></button>
+        </header>
+
+        <form class="part" data-testid="edit-details" @submit.prevent="saveDetails">
+          <label class="field"><span>Name</span><input v-model="edit.name" class="input" required maxlength="64" /></label>
+          <fieldset class="roles" :disabled="locked">
+            <legend>Role</legend>
+            <label><input v-model="edit.admin" type="radio" :value="true" name="role" /> Admin</label>
+            <label><input v-model="edit.admin" type="radio" :value="false" name="role" /> Member</label>
+          </fieldset>
+          <label class="check"><input v-model="edit.active" type="checkbox" :disabled="locked" data-testid="active" /> Can sign in</label>
+          <p v-if="locked" class="hint">{{ editing.is_owner ? 'The owner is always an admin, and can always sign in.' : 'You can’t take away your own access.' }}</p>
+          <div class="row"><button class="btn btn-primary" type="submit" :disabled="edit.busy">Save</button></div>
+        </form>
+
+        <form class="part" data-testid="edit-password" @submit.prevent="savePassword">
+          <h3>{{ editing.username ? 'Set a new password' : 'Give them a username and password' }}</h3>
+          <p v-if="editing.username" class="hint">They’re signed out everywhere and sign in with the new one.</p>
+          <label v-if="!editing.username" class="field"><span>Username</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+          <label class="field"><span>Password</span><input v-model="edit.password" class="input" type="password" autocomplete="new-password" required /></label>
+          <label class="field"><span>Password again</span><input v-model="edit.again" class="input" type="password" autocomplete="new-password" required /></label>
+          <div class="row"><button class="btn" type="submit" :disabled="edit.busy">{{ editing.username ? 'Set password' : 'Save' }}</button></div>
+        </form>
+
+        <form v-if="editing.username" class="part" data-testid="edit-username" @submit.prevent="saveUsername">
+          <label class="field"><span>Username</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+          <div class="row"><button class="btn" type="submit" :disabled="edit.busy || edit.username.trim().toLowerCase() === editing.username">Change username</button></div>
+        </form>
+
+        <p v-if="edit.error" class="error" role="alert">{{ edit.error }}</p>
+
+        <div v-if="!locked" class="part remove">
+          <template v-if="!edit.confirmRemove">
+            <button class="btn btn-ghost danger" type="button" data-testid="remove" @click="edit.confirmRemove = true"><Icon name="trash" :size="16" />Remove {{ editing.name }}</button>
+          </template>
+          <template v-else>
+            <p>Remove {{ editing.name }}? Their password and tokens stop working at once.</p>
+            <div class="row">
+              <button class="btn btn-ghost" type="button" @click="edit.confirmRemove = false">Keep</button>
+              <button class="btn btn-danger" type="button" data-testid="remove-confirm" :disabled="edit.busy" @click="remove">Remove</button>
+            </div>
+          </template>
+        </div>
+      </div>
+    </Sheet>
+  </div>
+</template>
+
+<style scoped>
+.accounts {
+  display: grid;
+  gap: 16px;
+}
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--t-m);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.head .btn,
+.people .btn,
+.remove .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.form,
+.part {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+.form {
+  margin-top: 12px;
+}
+.row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.hint {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  margin: 0;
+}
+.error {
+  color: var(--danger);
+}
+.done {
+  color: var(--ink-muted);
+}
+.people {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+}
+.people li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.people li.off .name {
+  opacity: 0.6;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 800;
+}
+.name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.name small {
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sheet-form {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+.sheet-form .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet-form .top h2 {
+  margin: 0;
+}
+.sheet-form .part + .part {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.roles {
+  display: flex;
+  gap: 16px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.roles legend {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.danger {
+  color: var(--danger);
+}
+</style>

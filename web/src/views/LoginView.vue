@@ -115,6 +115,10 @@ async function connect() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? 'Signing in…' : 'Sign in' }}</button>
         <button class="link" type="button" data-testid="use-token" @click="switchTo('token')">Use an access token instead</button>
+        <p class="fine" data-testid="first-time">
+          First time? Use the access token Runewatt printed when it first started, then give yourself a username and
+          password in Settings › Accounts.
+        </p>
       </form>
       <form v-else class="form" data-testid="token-sign-in" @submit.prevent="connect">
         <label class="field">

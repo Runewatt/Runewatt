@@ -271,6 +271,21 @@ appear only for admins. In demo mode the same settings come from
 `web/src/settings/demo-settings.json`, which a test in `crates/runewatt-server/src/settings.rs`
 keeps in step with the server.
 
+## Accounts page (`/settings/accounts`)
+
+`AccountsView.vue` with the `accounts` store, on Home Assistant's commands (docs/accounts.md):
+
+| Section | Who | Commands |
+| --- | --- | --- |
+| Your account | everyone | `auth/current_user`; `config/auth_provider/homeassistant/change_password`, or for an admin with no password yet, `…/create` on their own account (**Give yourself a password**) |
+| People | admins | `config/auth/list`, `create`, `update`, `delete`; `config/auth_provider/homeassistant/create`, `admin_change_password`, `admin_change_username` |
+
+New passwords are typed twice and checked for length before they're sent. Adding someone is
+`config/auth/create`, then `…/homeassistant/create`; if the second is refused, the account is
+removed again. The owner's and your own role and **Can sign in** are locked, as the server has them.
+The demo house answers these commands from `ha/mockAccounts.ts`, where you're Sam, its owner. The
+sign-in page says how a new home starts: the first-run token, then a password here.
+
 ## Access tokens page (`/settings/tokens`)
 
 Implements docs/contracts/v0.3-api.md section 1 against these WebSocket commands:

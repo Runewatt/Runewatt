@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordi
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'accounts', date: '2026-11-28', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
+    title: 'Accounts for everyone at home',
+    body: 'Give yourself a username and password, then add the people you live with: admins set the home up, members use it. Change passwords, turn accounts off, or remove them.',
+  },
+  {
     id: 'paste-coordinates', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Paste where your home is',
     body: 'Coordinates is one field now. Paste the numbers Google Maps copies when you right-click your home, a map link, or degrees, minutes and seconds.',
