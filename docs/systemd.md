@@ -1,0 +1,91 @@
+# Running Runewatt as a systemd service
+
+For a Linux machine without Docker (a Raspberry Pi, a small server). Each release's tarball
+holds the server, the web UI and `runewatt.service`, a unit that runs Runewatt as its own
+user and locks it down. It needs glibc 2.36 or later: Debian 12, Raspberry Pi OS bookworm,
+Ubuntu 23.04 or newer.
+
+## Install
+
+```sh
+sudo useradd --system --home-dir /var/lib/runewatt --shell /usr/sbin/nologin runewatt
+sudo mkdir -p /opt/runewatt
+sudo tar -xzf runewatt-*-linux-*.tar.gz -C /opt/runewatt --strip-components=1
+sudo cp /opt/runewatt/runewatt.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now runewatt
+```
+
+On first start Runewatt creates the owner and prints their access token once:
+
+```sh
+sudo journalctl -u runewatt      # "Welcome to Runewatt! Your owner access token ..."
+sudo cat /var/lib/runewatt/initial_token
+```
+
+Open `http://<the machine's address>:8123` and paste it in. Everything else is set in the web
+UI under **Settings**, and saved in `/var/lib/runewatt`.
+
+## Upgrade
+
+Unpack the new tarball over `/opt/runewatt` and restart:
+
+```sh
+sudo tar -xzf runewatt-*-linux-*.tar.gz -C /opt/runewatt --strip-components=1
+sudo cp /opt/runewatt/runewatt.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart runewatt
+```
+
+## Changing the unit
+
+Use a drop-in, so an upgrade can replace the unit without losing your changes:
+
+```sh
+sudo systemctl edit runewatt
+```
+
+```ini
+[Service]
+# Only this machine (behind a reverse proxy, say):
+Environment=RUNEWATT_BIND=127.0.0.1:8123
+```
+
+## Command-line tools
+
+Run them as the service's user, with its config folder:
+
+```sh
+sudo -u runewatt RUNEWATT_CONFIG_DIR=/var/lib/runewatt /opt/runewatt/runewatt-server token list
+```
+
+The tools and the running server share the folder. A token revoked here stops working in the
+server right away.
+
+## What the lockdown does
+
+The server gets the network and its own config folder, and nothing else:
+
+| Setting | Effect |
+|---|---|
+| `User=runewatt`, `CapabilityBoundingSet=`, `NoNewPrivileges=yes` | No root, no capabilities, no way to gain either |
+| `ProtectSystem=strict`, `ProtectHome=yes`, `StateDirectory=runewatt` | The whole file system is read-only, `/home` is hidden, and `/var/lib/runewatt` (mode 0700) is the only place it can write |
+| `PrivateTmp=yes`, `PrivateDevices=yes`, `PrivateUsers=yes` | Its own `/tmp`, no device nodes, no other users visible |
+| `ProtectProc=invisible`, `ProcSubset=pid` | Other processes are invisible |
+| `ProtectKernel*`, `ProtectClock`, `ProtectHostname`, `ProtectControlGroups` | Can't change the kernel, the clock, the host name or cgroups |
+| `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK` | IP networking, local sockets, and reading the network interfaces. No raw sockets, no Bluetooth |
+| `SystemCallFilter=@system-service`, minus `@privileged @resources` | Only the system calls an ordinary service needs |
+| `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`, `LockPersonality` | No containers of its own, no realtime scheduling, no setuid files |
+
+It doesn't set `MemoryDenyWriteExecute`: plugins are compiled to native code when they load,
+which needs memory that becomes executable. With `--plugin-engine pulley` (an interpreter that
+generates no native code; docs/security.md) you can add `MemoryDenyWriteExecute=yes` in a
+drop-in.
+
+`sudo systemd-analyze security runewatt` lists every setting and scores the result.
+
+This guards the machine against the server process. Plugins also run inside their own
+WebAssembly sandbox, which allows only what you approved at install (docs/security.md).
+
+`.github/workflows/systemd.yml` tests the unit on amd64 and arm64 cloud runners. It installs
+the unit, loads a plugin (so plugin code is compiled and runs under the lockdown), uses the API,
+and checks that the server stops cleanly.

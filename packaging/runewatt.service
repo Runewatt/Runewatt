@@ -1,0 +1,73 @@
+# Runewatt as a systemd service, locked down (docs/systemd.md).
+#
+#   sudo useradd --system --home-dir /var/lib/runewatt --shell /usr/sbin/nologin runewatt
+#   sudo mkdir -p /opt/runewatt && sudo tar -xzf runewatt-*-linux-*.tar.gz -C /opt/runewatt --strip-components=1
+#   sudo cp /opt/runewatt/runewatt.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now runewatt
+#   sudo journalctl -u runewatt     # prints your owner access token on first start
+#
+# Change settings with `sudo systemctl edit runewatt` (a drop-in), not by editing this file,
+# so an upgrade can replace it.
+
+[Unit]
+Description=Runewatt home automation server
+Documentation=https://github.com/Runewatt/Runewatt/blob/main/docs/systemd.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=runewatt
+Group=runewatt
+ExecStart=/opt/runewatt/runewatt-server --no-demo
+# Everything else is a setting in the web UI, saved in the config folder.
+Environment=RUNEWATT_CONFIG_DIR=/var/lib/runewatt
+Environment=RUNEWATT_WEB_DIR=/opt/runewatt/web
+# Reachable from your network. For this machine only: 127.0.0.1:8123.
+Environment=RUNEWATT_BIND=0.0.0.0:8123
+StateDirectory=runewatt
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=2s
+# Shutdown waits up to 5 s for the last history batch and 5 s for open connections.
+TimeoutStopSec=30s
+LimitNOFILE=65536
+
+# ---- Lockdown -----------------------------------------------------------------------------
+# The server needs the network (the web UI, plugins talking to devices and cloud services) and
+# its own config folder. Nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+KeyringMode=private
+# AF_NETLINK: finding the LAN's interfaces and addresses (for LAN plugins and mDNS).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Not MemoryDenyWriteExecute: plugins are compiled to native code at load time (Cranelift),
+# which needs memory that becomes executable. With `--plugin-engine pulley` (an interpreter, no
+# native code) you can add `MemoryDenyWriteExecute=yes` in a drop-in.
+
+[Install]
+WantedBy=multi-user.target

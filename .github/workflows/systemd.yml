@@ -1,0 +1,114 @@
+# The locked-down systemd unit (packaging/runewatt.service) on real machines: install it, load
+# a plugin (so wasmtime compiles native code under the lockdown), use the API, stop cleanly.
+# On amd64 and arm64, since the system calls differ.
+name: systemd
+
+on:
+  push:
+    branches: [main]
+    paths: [packaging/**, crates/**, Cargo.lock, .github/workflows/systemd.yml]
+  pull_request:
+    paths: [packaging/**, crates/**, Cargo.lock, .github/workflows/systemd.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: systemd-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  unit:
+    name: Unit (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins
+      - name: Build the server and a plugin
+        run: |
+          set -euo pipefail
+          cargo build --locked -p runewatt-server --bin runewatt-server -p runewatt-pkg --bin rwp
+          (cd plugins && cargo build --locked --release --target wasm32-wasip2 -p hello)
+          cp plugins/target/wasm32-wasip2/release/hello.wasm plugins/hello/pkg/plugin.wasm
+          mkdir -p keys
+          target/debug/rwp keygen ci --scope 'dev.runewatt.examples.*' --out keys
+          target/debug/rwp pack plugins/hello/pkg -o hello.rwp --key keys/ci.key.json
+      - name: Check the unit
+        run: systemd-analyze verify packaging/runewatt.service 2>&1 | grep -v "Command /opt/runewatt/runewatt-server is not executable" || true
+      - name: Install
+        run: |
+          set -euo pipefail
+          sudo useradd --system --home-dir /var/lib/runewatt --shell /usr/sbin/nologin runewatt
+          sudo install -d /opt/runewatt/web
+          echo '<!doctype html><title>Runewatt</title>' | sudo tee /opt/runewatt/web/index.html >/dev/null
+          sudo install -m 0755 target/debug/runewatt-server /opt/runewatt/runewatt-server
+          sudo install -m 0644 packaging/runewatt.service /etc/systemd/system/runewatt.service
+          # The plugin goes in before the first start, as its own user would install it.
+          sudo install -d -o runewatt -g runewatt -m 0700 /var/lib/runewatt
+          sudo install -m 0644 keys/ci.pub.json hello.rwp /tmp/
+          as_rw() { (cd /tmp && sudo -u runewatt env RUNEWATT_CONFIG_DIR=/var/lib/runewatt /opt/runewatt/runewatt-server "$@"); }
+          as_rw trust add /tmp/ci.pub.json
+          as_rw plugin install /tmp/hello.rwp --grant-all
+          sudo systemctl daemon-reload
+          sudo systemctl start runewatt
+      - name: Use it
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8123/api/ || true)
+            [ "$code" = 401 ] && break
+            sleep 1
+          done
+          [ "$code" = 401 ] || { echo "the server never answered (last: $code)"; exit 1; }
+          token=$(sudo cat /var/lib/runewatt/initial_token)
+          curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/ >/dev/null
+          # The plugin runs: its sensor appears (wasmtime compiled and ran it under the lockdown).
+          for _ in $(seq 1 30); do
+            if curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:8123/api/states | grep -q '"state":"hello"'; then
+              found=1; break
+            fi
+            sleep 1
+          done
+          [ "${found:-}" = 1 ] || { echo "the plugin's sensor never appeared"; exit 1; }
+          echo "the plugin is running"
+          # History reaches its database under the lockdown.
+          curl -sf -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"state":"21.5"}' http://127.0.0.1:8123/api/states/sensor.ci_probe >/dev/null
+      - name: Stop
+        run: |
+          set -euo pipefail
+          sudo systemctl stop runewatt
+          result=$(systemctl show -p Result --value runewatt)
+          echo "stopped: $result"
+          [ "$result" = success ]
+          sudo test -s /var/lib/runewatt/history.db
+          sudo ls -la /var/lib/runewatt
+      - name: Exposure
+        if: always()
+        run: |
+          {
+            echo "### systemd-analyze security (${{ matrix.runner }})"
+            echo '```'
+            systemd-analyze security runewatt --no-pager | tail -n 25 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Log
+        if: always()
+        run: sudo journalctl -u runewatt --no-pager | tail -n 100

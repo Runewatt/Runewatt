@@ -142,7 +142,9 @@ jobs:
           \`\`\`
 
           Or download \`runewatt-$VERSION-linux-<arch>.tar.gz\` below (needs glibc 2.36 or later), unpack it and run
-          \`./runewatt-server --web-dir web\`. \`SHA256SUMS\` lists the archives' checksums.
+          \`./runewatt-server --web-dir web\`, or install it as a locked-down systemd service with the
+          \`runewatt.service\` inside ([guide](https://github.com/Runewatt/Runewatt/blob/main/docs/systemd.md)).
+          \`SHA256SUMS\` lists the archives' checksums.
           EOF
           cat notes.md
 

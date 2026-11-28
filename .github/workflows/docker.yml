@@ -183,7 +183,7 @@ jobs:
             name="runewatt-$VERSION-linux-$arch"
             mkdir "$name"
             cp -r "out/linux_$arch/runewatt-server" "out/linux_$arch/web" "$name/"
-            cp README.md "$name/"
+            cp README.md packaging/runewatt.service "$name/"
             chmod +x "$name/runewatt-server"
             tar -czf "dist/$name.tar.gz" "$name"
           done
