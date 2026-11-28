@@ -241,6 +241,22 @@ async fn time_pattern_and_sun_triggers_follow_local_time() {
     assert_eq!(e.traces("seven").unwrap().len(), 1, "once");
 }
 
+/// Home Assistant's `timer.cancelled`, spelled the US way, still triggers.
+#[tokio::test(start_paused = true)]
+async fn us_spelling_of_a_home_assistant_event_triggers() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(
+        auto(json!({"id": "tea", "alias": "Tea",
+        "triggers": [{"trigger": "event", "event_type": "timer.canceled"}],
+        "actions": [{"event": "tea_canceled"}]})),
+        true,
+    );
+    let mut done = h.bus.subscribe(Some("tea_canceled"));
+    h.bus.fire("timer.cancelled", json!({"entity_id": "timer.tea"}), Context::new());
+    tokio::time::timeout(std::time::Duration::from_secs(5), done.recv()).await.expect("triggered");
+}
+
 #[tokio::test(start_paused = true)]
 async fn event_triggers_choose_if_repeat_and_stop() {
     let (h, calls) = house();

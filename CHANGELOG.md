@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.41 (2026-11-28)
+
+- `timer.canceled` is accepted wherever Home Assistant's `timer.cancelled` is: in event
+  triggers, in subscriptions (WebSocket and plugins) and when firing it. Events still carry Home
+  Assistant's name, so its clients see what they expect ([docs/helpers.md](docs/helpers.md)).
+- CI checks that Runewatt's own text is in US English (`scripts/check-words.py`), allowing Home
+  Assistant's names as it spells them. The few British spellings left in docs and comments are
+  fixed.
+
 ## v0.3.40 (2026-11-28)
 
 **Runewatt's port is now 9288** (WATT on a phone keypad) ([docs/docker.md](docs/docker.md))

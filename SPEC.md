@@ -193,7 +193,7 @@ A plugin starts with a small baseline and must ask, with a written reason, for a
 
 **Enforcement:** all `runewatt:plugin` interfaces are linked, and gated calls return `denied` naming the missing capability. Runtime denial was chosen over "don't link ungranted interfaces" because grants are finer than interfaces (globs, single services) and one component can then run under different user choices. Raw `wasi:http`, sockets, filesystem preopens, environment and args are not linked at all, so a component that imports them fails at load.
 
-| Threat | Defence in v0.1 |
+| Threat | Defense in v0.1 |
 | --- | --- |
 | Reading host files, env, args | WASI context with no preopens, no env, no args |
 | Opening sockets | TCP, UDP and DNS disabled; HTTP only via allowlisted `http.fetch`, HTTPS only, no redirects |
@@ -318,7 +318,7 @@ The UI is a hand-built Vue 3 + strict TypeScript + Vite app with Pinia and vue-r
 - **Connection layer:** typed client with auth, id-tagged commands, keepalive, reconnect with backoff that resubscribes, batched messages and the compressed `subscribe_entities` format.
 - **Demo mode:** an in-browser mock server speaking the same protocol; add `?demo` to any URL.
 - **Screens:** a dashboard grouped by area (light cards glow in their own color, climate dial, media player, covers, sparklines), an entity list with keyboard navigation, an entity drawer with 24-hour history, a plugins page and settings.
-- **Plugin install sheet:** each requested capability shows its risk level and the author's justification, with a provenance badge ("Verified build from github.com/… at commit …") or an unsigned warning. High-risk grants need an explicit acknowledgement.
+- **Plugin install sheet:** each requested capability shows its risk level and the author's justification, with a provenance badge ("Verified build from github.com/… at commit …") or an unsigned warning. High-risk grants need an explicit acknowledgment.
 - **Themes:** six built-ins (Dusk, Porcelain, Risograph, Sodium, Terrarium, Signal) plus automatic light/dark, an accent override, and importable theme JSON. Imports are validated for color syntax and WCAG AA text contrast.
 - **Polish:** command palette (Ctrl/Cmd+K), optimistic toggles that roll back on error, toasts, reduced-motion support, keyboard focus rings and ARIA labels.
 
@@ -335,7 +335,7 @@ Dashboards are data, and plugin code never runs on Runewatt's own origin or sees
 **Tier 2: code cards (planned for v0.4).** For what data can't express, a card can ship a JavaScript or TypeScript bundle.
 
 - **Isolation:** the bundle runs in a Web Worker inside an iframe with an opaque origin of its own (`sandbox="allow-scripts"` without `allow-same-origin`) and a strict CSP with `connect-src 'none'`. It can't read the page, cookies, browser storage or the token, and it can't reach the network.
-- **Rendering:** the card never touches the real DOM. It describes its UI as a tree of Runewatt components, and the main app renders that tree, so a card can't overlay fake buttons or read neighbouring cards.
+- **Rendering:** the card never touches the real DOM. It describes its UI as a tree of Runewatt components, and the main app renders that tree, so a card can't overlay fake buttons or read neighboring cards.
 - **Data and actions:** these flow only through messages to the main app, backed by a short-lived `card` token minted for that card. The server enforces that token's scopes, so even a bug in the browser glue can't hand a card admin power.
 - **Lifecycle:** the main app can terminate a card that hangs. Code cards go through the same signing, provenance and consent sheet as wasm plugins.
 - **Decision:** cards run JavaScript only for now. Running wasm components in the browser is deferred.
@@ -368,7 +368,7 @@ Consent sheets, token reveal, login and sensitive confirmations always use the a
 
 To the question of whether a theme becomes an attack vector because it isn't confined to one card's sandbox: it touches every card only in the sense that the trusted app resolves it to values and hands those values out. Declarative cards are styled directly through CSS variables. Code cards receive resolved values by message and apply them to their own components; they can't read the theme source or each other.
 
-| Threat | Defence |
+| Threat | Defense |
 | --- | --- |
 | CSS injection and data exfiltration (attribute selectors plus `url()`) | Packs contain no CSS text, selectors or URLs; Runewatt generates CSS only from typed, range-checked values |
 | Tracking pixels, remote fonts, remote images | No remote resources at all; images come only from the pack and are served by Runewatt |
@@ -429,7 +429,7 @@ The open question in the roadmap remains: whether alternative automation engines
 
 ## AI agents (proposal)
 
-The goal: hold a scoped token, connect Claude (or any MCP client) and say "when nobody's home after 10 pm, make sure the garage is shut and tell me if it wasn't". The design follows Hoard: every operation is declared once in a catalog that produces the router, the OpenAPI document and the MCP tools, and the MCP layer is a thin discovery and dispatch layer over the same API, authorised by the same token.
+The goal: hold a scoped token, connect Claude (or any MCP client) and say "when nobody's home after 10 pm, make sure the garage is shut and tell me if it wasn't". The design follows Hoard: every operation is declared once in a catalog that produces the router, the OpenAPI document and the MCP tools, and the MCP layer is a thin discovery and dispatch layer over the same API, authorized by the same token.
 
 **Already in place.** `/api/mcp` exposes `list_api_areas`, `describe_api`, `read_api`, `run_api` and `find_entities`. `read_api` runs only `GET` operations and is marked read-only, so a client can allow it without asking; `run_api` runs everything that changes something, so a client can confirm each change. Both dispatch through the REST router as the token. Every new REST route is available to agents with no MCP changes.
 

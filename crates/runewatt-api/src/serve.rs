@@ -139,7 +139,7 @@ pub async fn serve(
             () = &mut shutdown => break,
         };
         // Without TCP_NODELAY, a WebSocket event sent right after another waits for the client
-        // to acknowledge the first (Nagle), and clients delay acknowledgements by up to 40 ms
+        // to acknowledge the first (Nagle), and clients delay acknowledgments by up to 40 ms
         // (200 ms on Windows): state changes would arrive late, in clumps.
         if let Err(e) = tcp.set_nodelay(true) {
             tracing::debug!("setting TCP_NODELAY: {e}");

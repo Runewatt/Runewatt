@@ -656,7 +656,7 @@ impl AuthStore {
             }
         };
         if !user.is_admin && scopes.is_admin() {
-            // Defence in depth: a non-admin user's token never acts as admin.
+            // Defense in depth: a non-admin user's token never acts as admin.
             scopes = ScopeSet::new(scopes.scopes().iter().filter(|s| **s != Scope::Admin).cloned().collect());
         }
         Some(Principal {

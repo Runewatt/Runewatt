@@ -36,7 +36,7 @@ fn placeholder_config(m: &Manifest) -> Value {
 }
 
 #[test]
-fn every_plugin_honours_the_contract() {
+fn every_plugin_honors_the_contract() {
     let all = plugins();
     assert!(all.len() >= 19, "expected all plugins, found {all:?}");
     let mut report = vec![];

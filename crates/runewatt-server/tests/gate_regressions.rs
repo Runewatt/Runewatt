@@ -695,7 +695,7 @@ async fn m2_sensitive_prefix_collisions_are_infeasible_and_refused() {
     println!("searched 200000 ids in {:?}: {hit:?} (prefix {target})", t.elapsed());
     assert!(hit.is_none(), "found a prefix collision: {hit:?}");
 
-    // Defence in depth: even with a collision, the second plugin is refused, not suffixed.
+    // Defense in depth: even with a collision, the second plugin is refused, not suffixed.
     // Simulate a squatter holding the victim's exact id by registering it directly.
     let dir = tempfile::tempdir().unwrap();
     trust(dir.path());

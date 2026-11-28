@@ -212,8 +212,8 @@ async fn soft_attacks_denied() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn hard_attacks_are_contained_and_plugin_restarts() {
     let (bridge, mgr) = setup();
-    // A well-behaved neighbour that must keep working throughout.
-    mgr.load(&package("virtual-thermostat"), &[], json!({"name": "Neighbour", "tick_ms": 100})).await.unwrap();
+    // A well-behaved neighbor that must keep working throughout.
+    mgr.load(&package("virtual-thermostat"), &[], json!({"name": "Neighbor", "tick_ms": 100})).await.unwrap();
     mgr.load(&package("malicious-test"), &[], json!({})).await.unwrap();
 
     for (name, want) in [
@@ -233,7 +233,7 @@ async fn hard_attacks_are_contained_and_plugin_restarts() {
         assert_eq!(pong["pong"], true);
         assert_eq!(bridge.state("sensor.decoy").unwrap().state, "0", "re-registered after restart");
 
-        // The neighbour never noticed.
+        // The neighbor never noticed.
         let stats = bridge.call(call("virtual_thermostat", "stats", json!({}), &[], true)).await.unwrap().unwrap();
         assert!(stats["ticks"].is_u64());
         assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));

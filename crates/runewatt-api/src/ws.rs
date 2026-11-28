@@ -832,7 +832,11 @@ impl Connection {
     }
 
     fn subscribe_events(&mut self, id: u64, msg: &Value) {
-        let event_type = msg.get("event_type").and_then(Value::as_str).filter(|t| *t != event_types::MATCH_ALL);
+        let event_type = msg
+            .get("event_type")
+            .and_then(Value::as_str)
+            .filter(|t| *t != event_types::MATCH_ALL)
+            .map(event_types::canonical);
         let allowed = match event_type {
             Some(t) => self.scopes().can_subscribe(t),
             None => self.scopes().can_subscribe_all(),

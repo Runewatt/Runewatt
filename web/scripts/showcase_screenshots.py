@@ -80,7 +80,7 @@ with sync_playwright() as p:
         go(page, dash)
         shot(page, dash.removeprefix("showcase-"))
         if dash == "showcase-rules":
-            # Editors see every card, with hidden ones dimmed and labelled.
+            # Editors see every card, with hidden ones dimmed and labeled.
             page.get_by_role("button", name="Edit").first.click()
             page.wait_for_timeout(900)
             shot(page, "rules-editing")

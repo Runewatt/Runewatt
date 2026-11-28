@@ -29,8 +29,9 @@ A timer counts down by itself. While it runs, its attributes say how long this r
 (`duration`), how much was left at the last change (`remaining`) and when it ends
 (`finishes_at`). It fires `timer.started`, `timer.restarted`, `timer.paused`, `timer.changed`,
 `timer.cancelled` and `timer.finished`, with its `entity_id`, for automations to listen for.
-Starting a paused timer carries on from where it was. `change` can't leave it with more than its
-duration.
+`timer.cancelled` is Home Assistant's spelling, and events carry it; `timer.canceled` works
+too, in triggers, subscriptions and when firing it. Starting a paused timer carries on from
+where it was. `change` can't leave it with more than its duration.
 
 ## Making them
 

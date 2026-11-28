@@ -23,6 +23,13 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  words:
+    name: US spelling
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/check-words.py
+
   rust-lint:
     name: Rust format and clippy
     runs-on: ubuntu-24.04

@@ -26,6 +26,16 @@ pub mod event_types {
     pub const AREA_REGISTRY_UPDATED: &str = "area_registry_updated";
     /// Pseudo type meaning "all events" (HA `MATCH_ALL`).
     pub const MATCH_ALL: &str = "*";
+
+    /// Home Assistant's event names with British spelling, each with the US spelling Runewatt
+    /// also accepts. Events carry Home Assistant's name, so its clients and automations work
+    /// unchanged; firing, subscribing to or triggering on the alias means the same event.
+    pub const ALIASES: &[(&str, &str)] = &[("timer.canceled", "timer.cancelled")];
+
+    /// Home Assistant's name for `event_type`: `timer.canceled` is `timer.cancelled`.
+    pub fn canonical(event_type: &str) -> &str {
+        ALIASES.iter().find(|(alias, _)| *alias == event_type).map_or(event_type, |(_, name)| name)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,8 +64,12 @@ pub struct Event {
 
 impl Event {
     pub fn new(event_type: impl Into<String>, data: Value, context: Context) -> Self {
+        let event_type = event_type.into();
         Self {
-            event_type: event_type.into(),
+            event_type: match event_types::canonical(&event_type) {
+                name if name != event_type => name.to_owned(),
+                _ => event_type,
+            },
             data,
             origin: EventOrigin::Local,
             time_fired: time::now(),
@@ -109,7 +123,7 @@ impl EventBus {
 
     /// Subscribe to one event type, or to everything with `None` / `Some("*")`.
     pub fn subscribe(&self, event_type: Option<&str>) -> Subscription {
-        let filter = event_type.filter(|t| *t != event_types::MATCH_ALL).map(str::to_owned);
+        let filter = event_type.filter(|t| *t != event_types::MATCH_ALL).map(|t| event_types::canonical(t).to_owned());
         let key = filter.clone().unwrap_or_else(|| event_types::MATCH_ALL.to_owned());
         *self.inner.listeners.lock().entry(key.clone()).or_default() += 1;
         Subscription { rx: self.inner.tx.subscribe(), filter, key, bus: self.inner.clone() }
@@ -219,6 +233,24 @@ mod tests {
         bus.fire("after", json!({}), Context::new());
         assert_eq!(all.recv().await.unwrap().event_type, "after");
         assert_eq!(reported.recv().await.unwrap().event_type, "state_reported");
+    }
+
+    /// Home Assistant spells it `timer.cancelled`; `timer.canceled` is the same event.
+    #[tokio::test]
+    async fn us_spelling_is_an_alias_of_home_assistants() {
+        let bus = EventBus::new();
+        let mut us = bus.subscribe(Some("timer.canceled"));
+        let mut ha = bus.subscribe(Some("timer.cancelled"));
+        assert_eq!(bus.listeners().get("timer.cancelled"), Some(&2));
+        bus.fire("timer.cancelled", json!({"n": 1}), Context::new());
+        bus.fire("timer.canceled", json!({"n": 2}), Context::new());
+        for sub in [&mut us, &mut ha] {
+            for n in [1, 2] {
+                let ev = sub.recv().await.unwrap();
+                assert_eq!((ev.event_type.as_str(), &ev.data), ("timer.cancelled", &json!({"n": n})));
+            }
+        }
+        assert_eq!(event_types::canonical("doorbell"), "doorbell");
     }
 
     #[test]

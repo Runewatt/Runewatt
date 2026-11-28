@@ -294,10 +294,10 @@ async fn timers_run_out_and_dates_are_set() {
     assert_eq!(state(&s, "input_datetime.alarm").as_deref(), Some("2026-12-24 08:15:00"));
     // The initial time wins over the last one, as in HA.
     assert_eq!(state(&s, "input_datetime.wake_up").as_deref(), Some("06:30:00"));
-    let mut cancelled = s.runewatt.bus.subscribe(Some("timer.cancelled"));
+    let mut canceled = s.runewatt.bus.subscribe(Some("timer.cancelled"));
     call(&s, &owner, "timer.cancel", json!({"entity_id": TEA})).await;
     assert_eq!(state(&s, TEA).as_deref(), Some("idle"));
-    tokio::time::timeout(Duration::from_secs(5), cancelled.recv()).await.expect("timer.cancelled");
+    tokio::time::timeout(Duration::from_secs(5), canceled.recv()).await.expect("timer.cancelled");
 
     // One whose time ran out while Runewatt was down is finished when it comes back.
     call(&s, &owner, "timer.start", json!({"entity_id": TEA, "duration": 1})).await;

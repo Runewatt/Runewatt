@@ -1126,7 +1126,10 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
         }
         "event" => {
             p.unknown_keys(m, path, &k(&["event_type", "event_data"]));
-            let event_types = strings(m.get("event_type"));
+            let event_types: Vec<String> = strings(m.get("event_type"))
+                .iter()
+                .map(|t| runewatt_core::event_types::canonical(t).to_owned())
+                .collect();
             if event_types.is_empty() {
                 p.err(&format!("{path}/event_type"), "event_type is required");
             }
@@ -1581,7 +1584,7 @@ fn parse_action(p: &mut P<'_>, v: &Value, path: &str, depth: usize) -> Option<Ac
                 Map::new()
             }
         };
-        ActionKind::Event { event_type: event_type.to_owned(), event_data }
+        ActionKind::Event { event_type: runewatt_core::event_types::canonical(event_type).to_owned(), event_data }
     } else if let Some(s) = m.get("stop") {
         p.unknown_keys(m, path, &k(&["stop", "error", "response_variable"]));
         ActionKind::Stop {

@@ -4,7 +4,7 @@ import Icon from '../Icon.vue'
 import { trustTier, type Provenance } from '@/plugins/types'
 
 // Trust is shown by *tier* (runewatt-pkg TrustTier). The publisher shown is the key that signed
-// the package; what the manifest says about its author and repository is labelled "claimed",
+// the package; what the manifest says about its author and repository is labeled "claimed",
 // because whoever packs the plugin writes those fields (v0.1 review L4).
 const props = defineProps<{ provenance: Provenance; compact?: boolean }>()
 const short = (d: string) => d.replace('sha256:', '').slice(0, 12)

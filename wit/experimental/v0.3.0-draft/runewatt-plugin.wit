@@ -98,7 +98,7 @@ interface lifecycle {
     /// The plugin's main task, started after `init`. Returning `ok` is fine
     /// (a plugin that only answers service calls). An error or a trap counts
     /// as a crash: entities go unavailable and the instance restarts with
-    /// backoff. On stop or reload the task is cancelled.
+    /// backoff. On stop or reload the task is canceled.
     run: async func() -> result<_, error>;
 }
 

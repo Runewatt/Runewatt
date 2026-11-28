@@ -65,7 +65,7 @@ fn coord(s: &State, k: &str) -> Option<f64> {
     number_of(s, Some(k))
 }
 
-/// Metres between two points (haversine).
+/// Meters between two points (haversine).
 pub fn distance_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let (p1, p2) = (lat1.to_radians(), lat2.to_radians());
     let dp = (lat2 - lat1).to_radians();

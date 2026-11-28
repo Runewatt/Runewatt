@@ -36,7 +36,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Close").first.click()
     page.wait_for_timeout(500)
 
-    # Install sheet for the attack fixture: claims are labelled, a lock is "sensitive".
+    # Install sheet for the attack fixture: claims are labeled, a lock is "sensitive".
     page.get_by_role("tab", name="Browse").click()
     page.wait_for_timeout(1500)
     page.screenshot(path=f"{OUT}/v02-browse.png", full_page=False)

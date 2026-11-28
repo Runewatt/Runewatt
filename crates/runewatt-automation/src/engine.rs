@@ -2,7 +2,7 @@
 //! runs actions, keeps traces, and does dry runs.
 //!
 //! One task follows the event bus (state, numeric_state, event and template triggers, and
-//! cancelling `for` timers), one ticks every second (time, time_pattern and sun triggers,
+//! canceling `for` timers), one ticks every second (time, time_pattern and sun triggers,
 //! templates that use the time, and `for` timers that ran out). Webhooks arrive through
 //! [`Engine::webhook`]. Each run is its own task, so a `delay` never holds anything up;
 //! restarting, turning off, changing or deleting an automation aborts its runs.

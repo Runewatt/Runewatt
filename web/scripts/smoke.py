@@ -87,9 +87,9 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Review and install").first.click()
     check("install sheet opens", lambda: expect(page.get_by_role("dialog")).to_contain_text("It's asking to"))
     # Energy tariffs is a Community listing (not signed by a trusted key): the sheet requires
-    # an explicit acknowledgement before the install button enables.
+    # an explicit acknowledgment before the install button enables.
     ack = page.get_by_role("dialog").locator("label.ack input")
-    check("untrusted install needs acknowledgement", lambda: expect(page.get_by_role("dialog").get_by_role("button", name="Install with")).to_be_disabled())
+    check("untrusted install needs acknowledgment", lambda: expect(page.get_by_role("dialog").get_by_role("button", name="Install with")).to_be_disabled())
     if ack.count():
         ack.check()
     page.get_by_role("dialog").get_by_role("button", name="Install with").click()

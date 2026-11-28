@@ -45,7 +45,7 @@ pub struct NetConfig {
     pub allow_insecure_loopback: bool,
     /// Extra hosts an `https` source may redirect to.
     pub https_redirect_hosts: Vec<String>,
-    /// Honour `HTTPS_PROXY`/`NO_PROXY` from the environment. Through a proxy the address
+    /// Honor `HTTPS_PROXY`/`NO_PROXY` from the environment. Through a proxy the address
     /// policy can't be enforced locally (the proxy resolves names), so only https and
     /// IP-literal checks apply; the server leaves this off by default (gate L-7).
     pub use_env_proxy: bool,

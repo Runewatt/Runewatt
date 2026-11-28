@@ -79,7 +79,7 @@ that animate, a lock with transitional states, a media player with a playlist, d
 
 The memorable idea is **state as light**: a light that is on paints its own color (from
 `rgb_color`, scaled by brightness and the theme's `effects.glow`) onto its tile and casts a soft
-shadow; everything that is off is matte. The dashboard opens with the house summarised in one
+shadow; everything that is off is matte. The dashboard opens with the house summarized in one
 sentence ("4 lights are on in 3 rooms. It's 20.6° inside and 7.8° out. The front door is locked.")
 where each phrase is tappable — the lights phrase turns them all off, the others open details.
 
@@ -254,7 +254,7 @@ page explains how to make a Home Assistant long-lived token instead. Risk per sc
 client-side (`scopeRisk()`) with the contract's rules on top of the catalog: `services:call:` on
 `lock`, `alarm_control_panel`, `cover`, `valve`, `siren`, `camera` or `*` is high; `states:read:*` is
 review, narrower reads are low; `events:subscribe:*` is high; unknown scopes are high. Creating a
-high-risk token requires an explicit acknowledgement. Presets: Read-only dashboard, Lights &
+high-risk token requires an explicit acknowledgment. Presets: Read-only dashboard, Lights &
 switches control, MCP agent (read + call lights), Full admin, plus Custom. Deep links:
 `/settings/tokens?new=1`, `?preset=mcp`.
 
@@ -336,7 +336,7 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
   high risk.
 - **"What it adds to your home"** lists the declared entity types (sensitive ones in red), the
   plugin's namespace, internet hosts (with a warning for plain http) and limits. Installing
-  needs an explicit acknowledgement for sensitive entity types, high-risk grants, untrusted
+  needs an explicit acknowledgment for sensitive entity types, high-risk grants, untrusted
   packages, plain http and upgrade diffs.
 - **Upgrades:** "Review and install" calls `runewatt/plugins/plan` first. If the new version
   widens what was approved, the sheet shows the diff and installs with `accept_changes: true`

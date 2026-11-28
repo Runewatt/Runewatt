@@ -450,7 +450,7 @@ async fn malicious_plugin_is_contained() {
     let p = c.plugin(EVIL).await;
     assert_eq!(p["resources"]["restarts"], 3);
 
-    // The neighbouring plugin never noticed.
+    // The neighboring plugin never noticed.
     let t = c.wait_status(THERMO, "running").await;
     assert_eq!(t["resources"]["restarts"], 0);
 

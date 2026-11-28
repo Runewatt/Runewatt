@@ -201,7 +201,7 @@ the index's claim).
 
 ## Sandbox & resource limits
 
-| Threat | Defence |
+| Threat | Defense |
 |---|---|
 | Read host files / env / args | WASI context has no preopens, no env, no args |
 | Open sockets | `allow_tcp/udp/ip_name_lookup(false)`; HTTP only via allowlisted `http.fetch`; LAN only via host-mediated, capability-checked [`runewatt:lan`](#lan-access-runewattlan) calls |

@@ -4,7 +4,7 @@
 //!   a parser that reports every [`Problem`] with a JSON pointer.
 //! * [`validate`]: checks against the running house, and the [`Requirements`] (services, events,
 //!   entities) the server turns into the least scopes an automation runs with.
-//! * [`Engine`]: follows the bus and the clock, honours each automation's mode, runs actions,
+//! * [`Engine`]: follows the bus and the clock, honors each automation's mode, runs actions,
 //!   keeps [`Trace`]s, and does dry runs.
 //! * [`replay`]: what an automation would have done over recorded history.
 //!

@@ -694,7 +694,7 @@ impl DashboardSystem {
             .map(str::to_owned)
             .collect();
         let data = action.get("data").and_then(Value::as_object).cloned().unwrap_or_default();
-        // Defence in depth: the validator already refuses these.
+        // Defense in depth: the validator already refuses these.
         if runewatt_pkg::dashboard::TARGET_KEYS.iter().any(|k| data.contains_key(*k)) || targets.is_empty() {
             return Err(err("not_allowed", "this action's targets are not declared explicitly"));
         }
@@ -892,7 +892,7 @@ impl runewatt_api::auth::ShareResolver for DashboardSystem {
         let mut grant = ShareGrant { dashboards: vec![(id.to_owned(), control)], has_pin, ..Default::default() };
         for c in cards_of(&d) {
             reads.extend(card_entities(c).into_iter().filter(|e| readable(e)));
-            // An area card summarises its area's entities.
+            // An area card summarizes its area's entities.
             if c["type"] == "area"
                 && let (Some(h), Some(a)) = (h, c.pointer("/options/area").and_then(Value::as_str))
             {

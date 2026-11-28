@@ -273,7 +273,7 @@ async fn revoking_the_token_ends_its_streams() {
 }
 
 #[tokio::test]
-async fn bad_sources_viewer_limits_and_webrtc_signalling() {
+async fn bad_sources_viewer_limits_and_webrtc_signaling() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(&dir, CameraOptions { max_viewers: 1, ..Default::default() }).await;
     let cam = rtsp_server::start(None).await;
@@ -299,7 +299,7 @@ async fn bad_sources_viewer_limits_and_webrtc_signalling() {
     first_frame(&mut v1).await;
     assert_eq!(open_stream(&server, s["stream_path"].as_str().unwrap()).await.err(), Some(429));
 
-    // WebRTC signalling: a real offer gets an ICE-lite answer (media is tested in the unit tests).
+    // WebRTC signaling: a real offer gets an ICE-lite answer (media is tested in the unit tests).
     drop(v1);
     tokio::time::sleep(Duration::from_millis(100)).await;
     str0m::crypto::from_feature_flags().install_process_default();

@@ -94,9 +94,10 @@ cargo fmt --all                          # rustfmt.toml: 120 columns
 cargo clippy --workspace --all-targets -- -D warnings   # lint levels: [workspace.lints] in Cargo.toml
 (cd web && npm test && npm run build)    # 157 unit tests + type-checked production build
 ./scripts/e2e.sh                         # black-box: CLI install → binary → REST
+python3 scripts/check-words.py           # US spelling; Home Assistant's own names (timer.cancelled) are allowed
 ```
 
-CI (`.github/workflows/ci.yml`) runs the format check, clippy with `-D warnings`, the Rust
+CI (`.github/workflows/ci.yml`) runs the spelling check, the format check, clippy with `-D warnings`, the Rust
 tests and the web checks on every push and pull request. Files use LF line endings
 (`.gitattributes`, `.editorconfig`), whatever `core.autocrlf` says. Releases come from the
 version number in `Cargo.toml` (docs/releasing.md).
