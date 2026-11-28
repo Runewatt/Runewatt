@@ -13,6 +13,8 @@ export const router = createRouter({
     { path: '/automations/:id', name: 'automation', component: () => import('./views/AutomationEditorView.vue'), meta: { title: 'Automation' } },
     { path: '/scripts', name: 'scripts', component: () => import('./views/ScriptsView.vue'), meta: { title: 'Scripts' } },
     { path: '/scripts/:id', name: 'script', component: () => import('./views/ScriptEditorView.vue'), meta: { title: 'Script' } },
+    { path: '/scenes', name: 'scenes', component: () => import('./views/ScenesView.vue'), meta: { title: 'Scenes' } },
+    { path: '/scenes/:id', name: 'scene', component: () => import('./views/SceneEditorView.vue'), meta: { title: 'Scene' } },
     { path: '/plugins', name: 'plugins', component: () => import('./views/PluginsView.vue'), meta: { title: 'Plugins' } },
     {
       path: '/settings',

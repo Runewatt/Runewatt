@@ -185,9 +185,9 @@ not one process per plugin.
    Scripts, in HA's syntax, run by `script.<id>` and `script.turn_on`, with automation-style
    least-privilege scopes (v0.3.32), and a Scripts page to run and edit them (v0.3.33).
    Scenes in HA's syntax, with `scene.turn_on`, `apply`, `create` (snapshots), `delete` and
-   `reload`, capture, and least-privilege checks on all of them (v0.3.34). Next: a Scenes page,
-   scripts, scenes and automations in the importer, a backup archive or a running HA as the
-   import source.)
+   `reload`, capture, and least-privilege checks on all of them (v0.3.34), and a Scenes page
+   to activate and edit them (v0.3.35). Next: scripts, scenes and automations in the importer,
+   a backup archive or a running HA as the import source.)
 
 ## Resuming on a local machine
 

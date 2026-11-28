@@ -6,6 +6,7 @@ import type { HassConfig, HassEntities } from './types'
 import type { SettingsView } from '@/settings/model'
 import type { AutomationSummary, RunSearch } from '@/automations/types'
 import type { ScriptSummary } from '@/scripts/types'
+import type { SceneSummary } from '@/scenes/types'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -92,6 +93,66 @@ describe('demo server speaks the real protocol', () => {
     await c.sendMessagePromise({ type: 'runewatt/scripts/delete', script_id: 'dim_it' })
     await wait(30)
     expect(ents['script.dim_it']).toBeUndefined()
+    c.close()
+  })
+
+  it('saves, turns on, snapshots and deletes scenes, changing only what differs', async () => {
+    const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await c.connect()
+    let ents: HassEntities = {}
+    await c.subscribeEntities((m) => (ents = applyEntitiesMessage(ents, m)))
+    const calls: string[] = []
+    await c.subscribeEvents((e: { data: Record<string, unknown> }) => calls.push(`${String(e.data.domain)}.${String(e.data.service)}`), 'call_service')
+    // The samples are real scenes now.
+    const list = await c.sendMessagePromise<SceneSummary[]>({ type: 'runewatt/scenes/list' })
+    expect(list.map((s) => s.id).sort()).toEqual(['good_night', 'morning', 'movie_night'])
+    expect(ents['scene.morning']?.attributes.entity_id).toContain('switch.coffee_machine')
+    const bad = (await c
+      .sendMessagePromise({ type: 'runewatt/scenes/save', scene_id: 'oops', scene: { name: 'Oops', entities: { 'light.porch': 'dim', 'sensor.office_co2': '400' } } })
+      .catch((e: unknown) => e)) as { message: string }
+    expect(bad.message).toContain('/entities/light.porch')
+    expect(bad.message).toContain("can't set sensor")
+    const reserved = (await c.sendMessagePromise({ type: 'runewatt/scenes/save', scene_id: 'apply', scene: { name: 'x', entities: { 'light.porch': 'on' } } }).catch((e: unknown) => e)) as { code: string }
+    expect(reserved.code).toBe('invalid_format')
+
+    const r = await c.sendMessagePromise<{ scopes: string[] }>({
+      type: 'runewatt/scenes/save',
+      scene_id: 'reading',
+      scene: { name: 'Reading', entities: { 'light.porch': { state: 'on', brightness: 30 }, 'switch.office_monitor': 'off' } },
+    })
+    expect(r.scopes).toEqual(['services:call:light.turn_on', 'services:call:switch.turn_off', 'states:read:light.porch', 'states:read:switch.office_monitor'])
+    await wait(30)
+    expect(ents['scene.reading']?.state).toBe('unknown')
+    await c.callService('scene', 'turn_on', {}, { entity_id: 'scene.reading' })
+    await wait(30)
+    expect(ents['light.porch']?.attributes.brightness).toBe(30)
+    expect(ents['switch.office_monitor']?.state).toBe('off')
+    expect(Date.parse(ents['scene.reading']!.state)).not.toBeNaN()
+    // Again: nothing differs, so nothing but the scene is called.
+    calls.length = 0
+    await c.callService('scene', 'turn_on', {}, { entity_id: 'scene.reading' })
+    await wait(30)
+    expect(calls).toEqual(['scene.turn_on'])
+
+    // A snapshot puts things back; scene.delete removes only those.
+    await c.callService('scene', 'create', { scene_id: 'before', snapshot_entities: ['light.porch'] })
+    await c.callService('scene', 'apply', { entities: { 'light.porch': { state: 'on', brightness: 200 } } })
+    await wait(30)
+    expect(ents['light.porch']?.attributes.brightness).toBe(200)
+    await c.callService('scene', 'turn_on', {}, { entity_id: 'scene.before' })
+    await wait(30)
+    expect(ents['light.porch']?.attributes.brightness).toBe(30)
+    expect((await c.sendMessagePromise<SceneSummary[]>({ type: 'runewatt/scenes/list' })).map((s) => s.id)).not.toContain('before')
+    await expect(c.callService('scene', 'delete', {}, { entity_id: 'scene.reading' })).rejects.toBeTruthy()
+    await c.callService('scene', 'delete', {}, { entity_id: 'scene.before' })
+    await wait(30)
+    expect(ents['scene.before']).toBeUndefined()
+
+    const cap = await c.sendMessagePromise<{ entities: Record<string, unknown> }>({ type: 'runewatt/scenes/capture', entity_ids: ['light.porch', 'switch.office_monitor'] })
+    expect(cap.entities).toEqual({ 'light.porch': expect.objectContaining({ state: 'on', brightness: 30 }), 'switch.office_monitor': { state: 'off' } })
+    await c.sendMessagePromise({ type: 'runewatt/scenes/delete', scene_id: 'reading' })
+    await wait(30)
+    expect(ents['scene.reading']).toBeUndefined()
     c.close()
   })
 

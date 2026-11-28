@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.35 (2026-11-28)
+
+**Scenes in the web app**
+
+- A Scenes page: every scene with **Activate**, and an editor. Add entities one by one or a
+  whole room; each starts as it is now. Set states, brightness, positions and temperatures by
+  hand, or set the room up and press **Use how they are now**. Problems and the permissions it
+  needs are shown as you type; the JSON tab takes Home Assistant's syntax.
+- The demo's scenes are real scenes now, applied with the server's rules.
+
 ## v0.3.34 (2026-11-28)
 
 **Scenes** ([docs/scenes.md](docs/scenes.md))

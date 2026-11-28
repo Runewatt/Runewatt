@@ -12,6 +12,7 @@ import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mo
 import { DashboardsMock } from '@/dashboards/mock'
 import { AutomationsMock } from '@/automations/mock'
 import { ScriptsError, ScriptsMock } from '@/scripts/mock'
+import { ScenesError, ScenesMock } from '@/scenes/mock'
 import { descendants, type CreateTokenRequest, type TokenRecord } from '@/tokens/model'
 import { SettingsError, SettingsMock } from '@/settings/mock'
 import { BackupsMock } from './mockBackups'
@@ -90,6 +91,17 @@ class MockServer {
     setState: (id, state, attrs) => this.setState(id, state, attrs as HassAttributes, undefined, true),
     hasEntity: (id) => this.entities.has(id),
   })
+  scenes = new ScenesMock({
+    addEntity: (id, state, attrs) => this.addEntity(id, state, attrs as HassAttributes),
+    removeEntity: (id) => this.removeEntity(id),
+    setState: (id, state, attrs) => this.setState(id, state, attrs as HassAttributes, undefined, true),
+    entity: (id) => this.entities.get(id),
+    call: (domain, service, data, id) => {
+      this.callService(domain, service, data, { entity_id: id })
+      this.fireEvent('call_service', { domain, service, service_data: { ...data, entity_id: id } })
+    },
+    fire: (type, data) => this.fireEvent(type, data),
+  })
   private timer: ReturnType<typeof setInterval> | null = null
   private lastBrightness = new Map<string, number>()
   private motionOffAt = 0
@@ -109,6 +121,7 @@ class MockServer {
     }
     this.seedHistory()
     this.scripts.start()
+    this.scenes.start()
   }
 
   private seedHistory() {
@@ -418,6 +431,10 @@ class MockServer {
       this.scripts.call(service, data, [...asArray(target?.entity_id), ...asArray(data.entity_id)])
       return { id: rid(), parent_id: null, user_id: 'demo-user' }
     }
+    if (domain === 'scene') {
+      this.scenes.call(service, data, [...asArray(target?.entity_id), ...asArray(data.entity_id)])
+      return { id: rid(), parent_id: null, user_id: 'demo-user' }
+    }
     if (!DEMO_SERVICES[domain]?.[service]) throw new ServiceError('not_found', `Action ${domain}.${service} not found.`)
     const ctx: HassContext = { id: rid(), parent_id: null, user_id: 'demo-user' }
     let ids = [...asArray(target?.entity_id), ...asArray(data.entity_id)]
@@ -442,7 +459,7 @@ class MockServer {
     }
 
     for (const id of ids) {
-      if (!id.startsWith(domain + '.') && domain !== 'scene') throw new ServiceError('invalid_format', `${id} is not a ${domain} entity.`)
+      if (!id.startsWith(domain + '.')) throw new ServiceError('invalid_format', `${id} is not a ${domain} entity.`)
       const e = this.get(id)
       if (this.registries.callHelper(domain, service, id, rest)) continue
       switch (`${domain}.${service}`) {
@@ -483,7 +500,6 @@ class MockServer {
           setTimeout(() => this.setState(id, final, {}, ctx), 900)
           break
         }
-        case 'scene.turn_on': this.activateScene(id, ctx); break
         case 'fan.turn_on': this.setState(id, 'on', { percentage: 66 }, ctx); break
         case 'fan.turn_off': this.setState(id, 'off', { percentage: 0 }, ctx); break
         case 'fan.toggle': this.setState(id, e.state === 'on' ? 'off' : 'on', { percentage: e.state === 'on' ? 0 : 66 }, ctx); break
@@ -513,27 +529,6 @@ class MockServer {
     return ctx
   }
 
-  private activateScene(id: string, ctx: HassContext) {
-    this.setState(id, now(), {}, ctx)
-    const off = (eid: string) => this.entities.get(eid)?.state === 'on' && this.lightOff(eid, ctx)
-    const lights = [...this.entities.keys()].filter((k) => k.startsWith('light.'))
-    if (id === 'scene.movie_night') {
-      lights.forEach(off)
-      this.lightOn('light.living_room_lamp', { brightness_pct: 18, hs_color: [265, 70] }, ctx)
-      this.animateCover('cover.bedroom_blinds', 0)
-    } else if (id === 'scene.good_night') {
-      lights.forEach(off)
-      this.callService('lock', 'lock', {}, { entity_id: 'lock.front_door' })
-      this.callService('media_player', 'media_play_pause', {}, { entity_id: 'media_player.living_room_speaker' })
-    } else if (id === 'scene.morning') {
-      this.lightOn('light.kitchen_counter', { brightness_pct: 100, color_temp_kelvin: 4500 }, ctx)
-      this.lightOn('light.kitchen_pendants', { brightness_pct: 70, color_temp_kelvin: 3500 }, ctx)
-      this.animateCover('cover.bedroom_blinds', 100)
-      this.setState('switch.coffee_machine', 'on', {}, ctx)
-    }
-    this.fireEvent('call_service', { domain: 'scene', service: 'turn_on', service_data: { entity_id: id } })
-  }
-
   // ---------- protocol ----------
   handle(sock: MockSocket, msg: Cmd) {
     const ok = (result: unknown = null) => sock.push({ id: msg.id, type: 'result', success: true, result })
@@ -543,7 +538,7 @@ class MockServer {
         case 'ping': return sock.push({ id: msg.id, type: 'pong' })
         case 'supported_features': return ok()
         case 'get_config': return ok(this.config)
-        case 'get_services': return ok({ ...DEMO_SERVICES, script: this.scripts.services() })
+        case 'get_services': return ok({ ...DEMO_SERVICES, script: this.scripts.services(), scene: this.scenes.services() })
         case 'get_states': return ok([...this.entities.values()])
         case 'config/device_registry/list': return ok([])
         case 'call_service': {
@@ -701,6 +696,13 @@ class MockServer {
               .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
             return
           }
+          if (msg.type.startsWith('runewatt/scenes/')) {
+            this.scenes
+              .handle(msg as unknown as Record<string, unknown>)
+              .then((r) => ok(r))
+              .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
+            return
+          }
           if (msg.type.startsWith('runewatt/dashboards/')) {
             this.dashboards
               .handle(msg as unknown as Record<string, unknown>)
@@ -723,7 +725,7 @@ class MockServer {
           return fail('unknown_command', `Unknown command: ${msg.type}`)
       }
     } catch (e) {
-      if (e instanceof ServiceError || e instanceof SettingsError || e instanceof RegistryError || e instanceof ScriptsError) return fail(e.code, e.message)
+      if (e instanceof ServiceError || e instanceof SettingsError || e instanceof RegistryError || e instanceof ScriptsError || e instanceof ScenesError) return fail(e.code, e.message)
       return fail('unknown_error', e instanceof Error ? e.message : String(e))
     }
   }

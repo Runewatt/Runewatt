@@ -51,6 +51,15 @@ the rest, works as is:
 - **`scene.delete`** removes a scene made by `scene.create`. **`scene.reload`** reads the saved
   scenes again.
 
+## In the web app
+
+The **Scenes** page lists them, with **Activate** on each. Open one, or **New scene**, to edit
+it: add entities one at a time or a whole room, and each starts as it is now. Change a row's
+state, a light's brightness, a cover's position or a thermostat's temperature there, or set the
+room up for real and press **Use how they are now**. Problems are shown as you type, with the
+permissions it will need, and a scene with problems can't be saved. The JSON tab edits the
+same thing in Home Assistant's syntax.
+
 ## Saving
 
 `PUT /api/runewatt/scenes/<id>` with the scene, or `runewatt/scenes/save` over WebSocket
@@ -83,6 +92,5 @@ runs with the same permissions, worked out when it's saved.
 
 ## Not yet
 
-- A Scenes page in the web app.
 - Bringing scenes over from Home Assistant with `runewatt import-ha`.
 - When a scene was last turned on, kept across a restart.

@@ -1,0 +1,738 @@
+<script setup lang="ts">
+// The scene editor: each entity and the state the scene puts it in, filled in by hand or from
+// how things are now, problems shown as you type, and the permissions it takes. A scene with
+// problems isn't saved, so what's saved always applies.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import ScopeChip from '@/components/settings/ScopeChip.vue'
+import type { Problem } from '@/automations/types'
+import { VALID_ID, ago, pretty, slugify } from '@/automations/model'
+import type { SceneDoc, SceneSummary, SceneTarget } from '@/scenes/types'
+import { RESERVED_IDS, blankScene, canSet, describe, domainOf, entitiesOf, parseTarget, scenePathLabel, stateChoices, writeTarget, type Target } from '@/scenes/model'
+import { useScenes } from '@/stores/scenes'
+import { useHass } from '@/stores/hass'
+import { useToasts } from '@/stores/toasts'
+
+const route = useRoute()
+const router = useRouter()
+const store = useScenes()
+const hass = useHass()
+const toasts = useToasts()
+
+const isNew = computed(() => !route.params.id || route.params.id === 'new')
+const id = ref('')
+const detail = ref<SceneSummary | null>(null)
+const loadError = ref('')
+const doc = ref<SceneDoc>(blankScene())
+const base = ref(pretty(doc.value))
+const problems = ref<Problem[]>([])
+const scopes = ref<string[]>([])
+const checking = ref(false)
+const saving = ref(false)
+const view = ref<'visual' | 'text'>('visual')
+const adding = ref('')
+const addingArea = ref('')
+
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+const dirty = computed(() => pretty(doc.value) !== base.value)
+const name = (eid: string) => (hass.entities[eid]?.attributes.friendly_name as string | undefined) ?? eid
+const errors = computed(() => problems.value.filter((p) => p.severity === 'error'))
+const warnings = computed(() => problems.value.filter((p) => p.severity === 'warning'))
+const effectiveId = computed(() => (isNew.value ? id.value || slugify(String(doc.value.name ?? '')).replace(/^automation$/, 'scene') : id.value))
+const rows = computed(() => entitiesOf(doc.value))
+const settable = computed(() => hass.entityList.filter((e) => canSet(e.entity_id) && !(doc.value.entities ?? {})[e.entity_id]))
+const areasWithDevices = computed(() =>
+  hass.areas.filter((a) => (hass.areaGroups.groups.get(a.area_id) ?? []).some((e) => canSet(e.entity_id))),
+)
+
+function strip(c: SceneDoc): SceneDoc {
+  const { id: _id, ...rest } = clone(c)
+  void _id
+  return rest
+}
+
+// ------------------------------------------------------------------ loading
+
+async function load() {
+  loadError.value = ''
+  if (isNew.value) {
+    detail.value = null
+    id.value = ''
+    doc.value = blankScene()
+    base.value = pretty(doc.value)
+    return
+  }
+  const rid = String(route.params.id)
+  try {
+    detail.value = await store.get(rid)
+  } catch (e) {
+    loadError.value = e instanceof Error ? e.message : String(e)
+    return
+  }
+  id.value = rid
+  doc.value = strip(detail.value.config)
+  base.value = pretty(doc.value)
+  scopes.value = detail.value.scopes
+}
+
+// ------------------------------------------------------------------ checking as you type
+
+let timer: ReturnType<typeof setTimeout> | null = null
+let seq = 0
+watch(
+  doc,
+  () => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(check, 450)
+  },
+  { deep: true, immediate: true },
+)
+onBeforeUnmount(() => timer && clearTimeout(timer))
+
+async function check() {
+  if (!hass.conn) return
+  const mine = ++seq
+  checking.value = true
+  const r = await store.validate(doc.value)
+  if (mine !== seq) return
+  checking.value = false
+  problems.value = r.problems
+  scopes.value = r.scopes ?? []
+}
+
+const rowProblems = (eid: string) => problems.value.filter((p) => p.path === `/entities/${eid}`)
+
+// ------------------------------------------------------------------ editing
+
+const set = (k: string, v: unknown) => {
+  const next = { ...doc.value }
+  if (v === undefined || v === '') delete next[k]
+  else next[k] = v
+  doc.value = next
+}
+
+function setEntities(next: Record<string, SceneTarget>) {
+  doc.value = { ...doc.value, entities: next }
+}
+
+function targetOf(v: SceneTarget): Target | null {
+  try {
+    return parseTarget(v)
+  } catch {
+    return null
+  }
+}
+
+/** Change one entity's state or attributes (kept in place, in order). */
+function update(eid: string, change: (t: Target) => void) {
+  const cur = targetOf((doc.value.entities ?? {})[eid]!) ?? { state: null, attributes: {} }
+  const t: Target = { state: cur.state, attributes: { ...cur.attributes } }
+  change(t)
+  setEntities({ ...(doc.value.entities ?? {}), [eid]: writeTarget(t) })
+}
+function setAttr(eid: string, key: string, raw: string, scale = 1) {
+  update(eid, (t) => {
+    const n = Number(raw)
+    if (raw === '' || Number.isNaN(n)) delete t.attributes[key]
+    else t.attributes[key] = scale === 1 ? n : Math.round(n * scale * 100) / 100
+  })
+}
+
+async function add(ids: string[]) {
+  const fresh = ids.filter((e) => !(doc.value.entities ?? {})[e])
+  if (!fresh.length) return
+  const now = (await store.capture(fresh)) ?? {}
+  // Ones the server couldn't see now still get a row, to fill in by hand.
+  const next = { ...(doc.value.entities ?? {}) }
+  for (const e of fresh) next[e] = now[e] ?? (stateChoices(domainOf(e))?.[0] ?? '')
+  setEntities(next)
+}
+async function addOne() {
+  const e = adding.value.trim()
+  if (!e) return
+  if (!canSet(e)) {
+    toasts.push(`A scene can't set ${domainOf(e) || e} entities.`, 'error')
+    return
+  }
+  await add([e])
+  adding.value = ''
+}
+async function addArea() {
+  const a = addingArea.value
+  if (!a) return
+  await add((hass.areaGroups.groups.get(a) ?? []).map((e) => e.entity_id).filter(canSet))
+  addingArea.value = ''
+}
+
+function removeRow(eid: string) {
+  const { [eid]: _gone, ...rest } = doc.value.entities ?? {}
+  void _gone
+  setEntities(rest)
+}
+
+/** Fill these rows in from how the entities are now. */
+async function captureNow(ids: string[]) {
+  if (!ids.length) return
+  const now = await store.capture(ids)
+  if (!now) return
+  const next = { ...(doc.value.entities ?? {}) }
+  for (const e of ids) if (now[e] !== undefined) next[e] = now[e]
+  setEntities(next)
+  toasts.push(ids.length === 1 ? `${name(ids[0]!)} as it is now` : 'Captured as they are now', 'success')
+}
+
+const text = ref('')
+const textError = ref('')
+watch(view, (v) => {
+  if (v === 'text') {
+    text.value = pretty(doc.value)
+    textError.value = ''
+  }
+})
+function onText(v: string) {
+  text.value = v
+  try {
+    const parsed = JSON.parse(v)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('a scene is a JSON object')
+    textError.value = ''
+    doc.value = strip(parsed)
+  } catch (e) {
+    textError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+// ------------------------------------------------------------------ saving
+
+const idProblem = computed(() => {
+  const sid = effectiveId.value
+  if (!VALID_ID.test(sid)) return 'The id is lowercase letters, digits and _ (up to 64 characters).'
+  if (RESERVED_IDS.includes(sid)) return `${sid} is taken by the scene.${sid} service. Pick another id.`
+  if (isNew.value && store.list.some((s) => s.id === sid)) return `There is already a scene called ${sid}. Pick another id.`
+  if (isNew.value && hass.entities[`scene.${sid}`]) return `scene.${sid} already exists. Pick another id.`
+  return ''
+})
+
+async function save() {
+  const sid = effectiveId.value
+  if (idProblem.value) {
+    toasts.push(idProblem.value, 'error')
+    return
+  }
+  saving.value = true
+  try {
+    const r = await store.save(sid, { ...doc.value, id: sid })
+    if (!r) return
+    problems.value = r.problems
+    scopes.value = r.scopes
+    toasts.push('Saved', 'success')
+    base.value = pretty(doc.value)
+    if (isNew.value) {
+      await router.replace(`/scenes/${sid}`)
+      return
+    }
+    detail.value = await store.get(sid)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function remove() {
+  if (!detail.value || !confirm(`Delete “${doc.value.name || detail.value.id}”? This can't be undone.`)) return
+  if (await store.remove(detail.value.id)) {
+    base.value = pretty(doc.value)
+    router.push('/scenes')
+  }
+}
+
+onBeforeRouteLeave(() => (dirty.value ? confirm('Leave without saving your changes?') : true))
+
+const statusLine = computed(() => {
+  const d = detail.value
+  if (!d) return 'Not saved yet'
+  const last = store.lastActivated(d)
+  return last ? `Activated ${ago(last)}` : 'Not activated yet'
+})
+
+// Last, so everything load() resets already exists.
+watch(() => route.params.id, load, { immediate: true })
+</script>
+
+<template>
+  <div class="editor">
+    <datalist id="runewatt-scene-entities">
+      <option v-for="e in settable" :key="e.entity_id" :value="e.entity_id">{{ e.attributes.friendly_name }}</option>
+    </datalist>
+
+    <RouterLink to="/scenes" class="back"><Icon name="chevron" :size="16" class="flip" />Scenes</RouterLink>
+
+    <div v-if="loadError" class="unsupported" role="alert">
+      <Icon name="alert" :size="26" />
+      <div>
+        <h2>Can't open this scene</h2>
+        <p>{{ loadError }}</p>
+      </div>
+    </div>
+
+    <template v-else>
+      <header class="head">
+        <div class="title">
+          <label class="visually-hidden" for="scene-name">Name</label>
+          <input id="scene-name" class="alias" :value="doc.name ?? ''" placeholder="Name this scene" @input="set('name', ($event.target as HTMLInputElement).value)" />
+          <p class="status">
+            <span class="pill">{{ statusLine }}</span>
+            <span v-if="detail" class="pill mono">{{ detail.entity_id }}</span>
+            <span v-if="dirty" class="pill pill-accent">Unsaved changes</span>
+            <span v-if="checking" class="checking">Checking…</span>
+          </p>
+        </div>
+        <div class="actions">
+          <button v-if="detail" type="button" class="btn btn-small" data-testid="scene-activate" :title="dirty ? 'Applies the saved version' : ''" @click="store.activate({ entity_id: detail.entity_id, name: detail.config.name })">
+            <Icon name="sparkle" :size="14" />Activate
+          </button>
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" aria-label="Delete" data-testid="scene-delete" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button type="button" class="btn btn-primary" data-testid="scene-save" :disabled="saving || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? 'Fix its problems first' : ''" @click="save">
+            <Icon name="check" :size="16" />Save
+          </button>
+        </div>
+      </header>
+
+      <div class="layout">
+        <main class="main">
+          <div class="viewbar">
+            <div class="tabs" role="tablist" aria-label="Editor view">
+              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />Visual</button>
+              <button role="tab" type="button" class="tab" data-testid="scene-json" :aria-selected="view === 'text'" @click="view = 'text'"><Icon name="code" :size="16" />JSON</button>
+            </div>
+            <button v-if="view === 'visual' && rows.length" type="button" class="btn btn-small" data-testid="scene-capture" @click="captureNow(rows.map(([e]) => e))">
+              <Icon name="restart" :size="14" />Use how they are now
+            </button>
+          </div>
+
+          <template v-if="view === 'visual'">
+            <section class="card">
+              <h3>Entities</h3>
+              <ul v-if="rows.length" class="rows">
+                <li v-for="[eid, v] in rows" :key="eid" class="row" :data-entity="eid">
+                  <div class="who">
+                    <span class="ename">{{ name(eid) }}</span>
+                    <span class="eid mono">{{ eid }}</span>
+                    <span class="what">{{ describe(eid, v) }}</span>
+                  </div>
+                  <div class="controls">
+                    <template v-if="targetOf(v)">
+                      <label class="ctl">
+                        <span class="visually-hidden">State of {{ name(eid) }}</span>
+                        <select v-if="stateChoices(domainOf(eid))" class="input" data-state :value="targetOf(v)!.state ?? ''" @change="update(eid, (t) => (t.state = ($event.target as HTMLSelectElement).value))">
+                          <option v-if="!stateChoices(domainOf(eid))!.includes(targetOf(v)!.state ?? '')" :value="targetOf(v)!.state ?? ''">{{ targetOf(v)!.state ?? '(keep)' }}</option>
+                          <option v-for="s in stateChoices(domainOf(eid))" :key="s" :value="s">{{ s.replace(/_/g, ' ') }}</option>
+                        </select>
+                        <input v-else class="input" data-state :value="targetOf(v)!.state ?? ''" @change="update(eid, (t) => (t.state = ($event.target as HTMLInputElement).value))" />
+                      </label>
+                      <label v-if="domainOf(eid) === 'light' && targetOf(v)!.state !== 'off'" class="ctl range">
+                        <span>Brightness</span>
+                        <input type="range" min="1" max="255" data-brightness :value="Number(targetOf(v)!.attributes.brightness ?? 255)" @change="setAttr(eid, 'brightness', ($event.target as HTMLInputElement).value)" />
+                      </label>
+                      <label v-if="(domainOf(eid) === 'cover' || domainOf(eid) === 'valve') && targetOf(v)!.state !== 'closed'" class="ctl num">
+                        <span>Open %</span>
+                        <input class="input" type="number" min="0" max="100" :value="targetOf(v)!.attributes.current_position ?? ''" @change="setAttr(eid, 'current_position', ($event.target as HTMLInputElement).value)" />
+                      </label>
+                      <label v-if="(domainOf(eid) === 'climate' || domainOf(eid) === 'water_heater') && targetOf(v)!.state !== 'off'" class="ctl num">
+                        <span>Temperature</span>
+                        <input class="input" type="number" step="0.5" :value="targetOf(v)!.attributes.temperature ?? ''" @change="setAttr(eid, 'temperature', ($event.target as HTMLInputElement).value)" />
+                      </label>
+                      <label v-if="domainOf(eid) === 'media_player' && targetOf(v)!.state !== 'off'" class="ctl range">
+                        <span>Volume</span>
+                        <input type="range" min="0" max="100" :value="Math.round(Number(targetOf(v)!.attributes.volume_level ?? 0) * 100)" @change="setAttr(eid, 'volume_level', ($event.target as HTMLInputElement).value, 0.01)" />
+                      </label>
+                    </template>
+                    <button type="button" class="btn btn-small btn-ghost" :aria-label="`Use how ${name(eid)} is now`" title="Use how it is now" @click="captureNow([eid])"><Icon name="restart" :size="14" /></button>
+                    <button type="button" class="btn btn-small btn-ghost" :aria-label="`Remove ${name(eid)}`" @click="removeRow(eid)"><Icon name="close" :size="14" /></button>
+                  </div>
+                  <p v-for="p in rowProblems(eid)" :key="p.message" class="rowp" :data-severity="p.severity">{{ p.message }}</p>
+                </li>
+              </ul>
+              <p v-else class="help">No entities yet. Add the lights and devices this scene sets; each starts as it is now.</p>
+              <div class="adders">
+                <form class="adder" @submit.prevent="addOne">
+                  <label class="visually-hidden" for="scene-add">Add an entity</label>
+                  <input id="scene-add" v-model="adding" class="input mono" list="runewatt-scene-entities" placeholder="light.living_room_lamp" data-testid="scene-add" />
+                  <button type="submit" class="btn btn-small" :disabled="!adding.trim()"><Icon name="plus" :size="14" />Add</button>
+                </form>
+                <form v-if="areasWithDevices.length" class="adder" @submit.prevent="addArea">
+                  <label class="visually-hidden" for="scene-area">Add a room</label>
+                  <select id="scene-area" v-model="addingArea" class="input">
+                    <option value="">Everything in a room…</option>
+                    <option v-for="a in areasWithDevices" :key="a.area_id" :value="a.area_id">{{ a.name }}</option>
+                  </select>
+                  <button type="submit" class="btn btn-small" :disabled="!addingArea"><Icon name="plus" :size="14" />Add</button>
+                </form>
+              </div>
+            </section>
+
+            <details class="more" :open="isNew">
+              <summary>Id and icon</summary>
+              <div class="more-grid">
+                <label class="field">
+                  <span>Id</span>
+                  <input class="input mono" :value="isNew ? effectiveId : id" :disabled="!isNew" @input="id = ($event.target as HTMLInputElement).value" />
+                  <small v-if="isNew && idProblem" class="bad">{{ idProblem }}</small>
+                  <small v-else class="help">{{ isNew ? 'Made from the name; it’s the entity scene.<id>. It can’t change later.' : 'Ids can’t change.' }}</small>
+                </label>
+                <label class="field">
+                  <span>Icon</span>
+                  <input class="input mono" :value="doc.icon ?? ''" placeholder="mdi:sofa" @input="set('icon', ($event.target as HTMLInputElement).value)" />
+                </label>
+              </div>
+            </details>
+          </template>
+
+          <div v-else class="textview">
+            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" aria-label="Scene JSON" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
+            <p v-if="textError" class="bad">Not valid JSON yet: {{ textError }}</p>
+            <p class="help">Home Assistant's syntax: each entity's state, or its state with attributes, like <code>{"state": "on", "brightness": 120}</code>.</p>
+          </div>
+        </main>
+
+        <aside class="side">
+          <section class="card">
+            <h3>Check<span v-if="errors.length" class="badge">{{ errors.length }}</span></h3>
+            <p v-if="!errors.length" class="ok"><Icon name="check" :size="18" />{{ warnings.length ? 'No problems; see the warnings below.' : 'No problems. Ready to save.' }}</p>
+            <p v-else class="bad-line"><Icon name="alert" :size="18" />{{ errors.length }} {{ errors.length === 1 ? 'problem' : 'problems' }} to fix before it can be saved{{ detail ? '; the saved version keeps working meanwhile' : '' }}.</p>
+            <ul v-if="problems.length" class="plist">
+              <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity">
+                <strong>{{ scenePathLabel(p.path, name) }}</strong>
+                <span>{{ p.message }}</span>
+              </li>
+            </ul>
+            <h3><Icon name="shield" :size="16" />It needs</h3>
+            <p class="help">The calls that set its entities. Whoever saves it must have all of these, and anyone allowed to turn it on can have it set just this.</p>
+            <div class="chips">
+              <ScopeChip v-for="s in scopes" :key="s" :scope="s" />
+              <span v-if="!scopes.length" class="help">Shown once it has no problems.</span>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.editor {
+  max-width: 1320px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: var(--t-s);
+  margin-bottom: 10px;
+}
+.back .flip {
+  transform: scaleX(-1);
+}
+.back:hover {
+  color: var(--ink);
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.title {
+  flex: 1;
+  min-width: 260px;
+}
+.alias {
+  width: 100%;
+  font-family: var(--font-display);
+  font-size: var(--t-3xl);
+  font-stretch: 85%;
+  font-weight: 700;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0;
+  outline: none;
+  color: var(--ink);
+}
+.alias:focus {
+  border-bottom-color: var(--accent);
+}
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.checking {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 28px;
+  margin-top: 22px;
+  align-items: start;
+}
+.main {
+  display: grid;
+  gap: 20px;
+}
+.viewbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.side {
+  position: sticky;
+  top: 18px;
+  display: grid;
+  gap: 12px;
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+}
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: var(--outline);
+  justify-self: start;
+}
+.tab {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 99px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tab[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--danger);
+  color: var(--bg);
+  font-size: 11px;
+  display: inline-grid;
+  place-items: center;
+}
+.card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+}
+.card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-m);
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.row:first-child {
+  border-top: 0;
+}
+.who {
+  display: grid;
+  min-width: 0;
+}
+.ename {
+  font-weight: 700;
+}
+.eid {
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.what {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+}
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ctl {
+  display: grid;
+  gap: 2px;
+  font-size: var(--t-xs);
+  color: var(--ink-muted);
+}
+.ctl .input {
+  min-height: 38px;
+  min-width: 120px;
+}
+.ctl.num .input {
+  width: 96px;
+  min-width: 0;
+}
+.ctl.range input {
+  width: 130px;
+}
+.rowp {
+  grid-column: 1 / -1;
+  font-size: var(--t-s);
+  color: var(--danger);
+}
+.rowp[data-severity='warning'] {
+  color: var(--warn);
+}
+.adders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 6px;
+}
+.adder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 260px;
+}
+.adder .input {
+  flex: 1;
+}
+.help {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.ok,
+.bad-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--t-s);
+  font-weight: 700;
+}
+.ok {
+  color: var(--on);
+}
+.bad-line,
+.bad {
+  color: var(--danger);
+  font-size: var(--t-s);
+}
+.plist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: var(--t-s);
+}
+.plist li {
+  display: grid;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 3px solid var(--danger);
+}
+.plist li[data-severity='warning'] {
+  border-left-color: var(--warn);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.more {
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: var(--outline);
+  padding: 4px 16px;
+}
+.more summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 10px 0;
+}
+.more-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px 14px;
+  padding: 6px 0 16px;
+}
+.mono,
+.input.mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: var(--t-s);
+}
+.textview {
+  display: grid;
+  gap: 10px;
+}
+.code {
+  min-height: 60vh;
+  line-height: 1.5;
+  tab-size: 2;
+}
+.unsupported {
+  display: flex;
+  gap: 16px;
+  padding: 22px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  margin-top: 16px;
+}
+@media (max-width: 1080px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    position: static;
+    max-height: none;
+  }
+}
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .controls {
+    justify-content: flex-start;
+  }
+}
+</style>
