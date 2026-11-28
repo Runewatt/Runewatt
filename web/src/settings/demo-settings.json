@@ -257,6 +257,23 @@
       "saved": false
     },
     {
+      "key": "other_urls",
+      "page": "home",
+      "section": "Addresses",
+      "label": "Other addresses",
+      "help": "More addresses Runewatt answers at, one per line, such as http://runewatt.lan or https://home.example.ts.net. Web pages on any of the home's addresses may use its API.",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 16,
+        "max_len": 256
+      },
+      "applies": "now",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
       "key": "lan_advertise_ip",
       "page": "network",
       "section": "Announcements",

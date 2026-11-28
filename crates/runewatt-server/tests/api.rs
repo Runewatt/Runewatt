@@ -432,3 +432,52 @@ async fn serves_spa_with_fallback() {
     assert_eq!(r.status(), 401);
     server.shutdown().await.unwrap();
 }
+
+/// A home lab reaches the same Runewatt at several addresses (a LAN name, an IP, a tailnet name).
+/// A page on any of them may use the API; a page anywhere else may not.
+#[tokio::test]
+async fn pages_on_the_homes_other_addresses_may_use_the_api() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let token = server.initial_token.clone().unwrap();
+    let base = format!("http://{}", server.local_addr);
+    let c = reqwest::Client::new();
+    let allowed = |origin: &'static str| {
+        let c = c.clone();
+        let url = format!("{base}/api/");
+        let auth = format!("Bearer {token}");
+        async move {
+            let r = c.get(url).header("authorization", auth).header("origin", origin).send().await.unwrap();
+            r.headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap().to_owned())
+        }
+    };
+    assert_eq!(allowed("http://runewatt.lan:9288").await, None);
+
+    let mut ws = connect(&server, &token).await;
+    let change = json!({"other_urls": "http://runewatt.lan:9288/\nhttps://Home.example.ts.net", "internal_url": "http://192.168.1.20:9288"});
+    send(&mut ws, json!({"id": 1, "type": "runewatt/settings/update", "changes": change})).await;
+    let (r, _) = recv_until(&mut ws, 1, "result").await;
+    assert_eq!(r["success"], true, "{r}");
+
+    assert_eq!(allowed("http://runewatt.lan:9288").await.as_deref(), Some("http://runewatt.lan:9288"));
+    assert_eq!(allowed("https://home.example.ts.net").await.as_deref(), Some("https://home.example.ts.net"));
+    assert_eq!(allowed("http://192.168.1.20:9288").await.as_deref(), Some("http://192.168.1.20:9288"));
+    // Another port, scheme or name is another site.
+    assert_eq!(allowed("http://runewatt.lan").await, None);
+    assert_eq!(allowed("http://home.example.ts.net").await, None);
+    assert_eq!(allowed("https://evil.example").await, None);
+
+    // Saved as typed, without the trailing slash; anything that isn't an address is refused.
+    send(&mut ws, json!({"id": 2, "type": "runewatt/settings/get"})).await;
+    let (r, _) = recv_until(&mut ws, 2, "result").await;
+    let saved = r["result"]["settings"].as_array().and_then(|a| a.iter().find(|s| s["key"] == "other_urls")).cloned();
+    assert_eq!(
+        saved.map(|s| s["value"].clone()),
+        Some(json!(["http://runewatt.lan:9288", "https://Home.example.ts.net"]))
+    );
+    send(&mut ws, json!({"id": 3, "type": "runewatt/settings/update", "changes": {"other_urls": ["runewatt.lan"]}}))
+        .await;
+    let (r, _) = recv_until(&mut ws, 3, "result").await;
+    assert_eq!(r["success"], false, "{r}");
+    server.shutdown().await.unwrap();
+}

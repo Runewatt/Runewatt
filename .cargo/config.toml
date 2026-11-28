@@ -1,0 +1,6 @@
+[env]
+# Keep plugin sockets on this machine during `cargo test` and `cargo run`: listeners bind
+# 127.0.0.1 and mDNS, SSDP and Wake-on-LAN are off. Otherwise every freshly built test binary
+# opens a port on the network, and Windows asks whether to let it through the firewall.
+# Set RUNEWATT_LAN_LOOPBACK=0 in your shell to use the real network (CI does).
+RUNEWATT_LAN_LOOPBACK = "1"

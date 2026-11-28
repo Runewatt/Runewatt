@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, type App } from 'vue'
 import { createPinia } from 'pinia'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
 import NavRail from '@/components/NavRail.vue'
 import NewsTray from '@/components/NewsTray.vue'
 import { useHass } from '@/stores/hass'
@@ -79,7 +79,7 @@ describe("what's new", () => {
     const count = NEWS.length
     expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count} new`)
     expect(newUnder('/scenes')).toEqual(['scenes'])
-    expect(newUnder('/settings')).toEqual(['ha-import', 'home-location', 'timers'])
+    expect(newUnder('/settings')).toEqual(['other-addresses', 'ha-import', 'home-location', 'timers'])
     // Appearance is /settings itself: it has nothing new of its own.
     expect(newOn('/settings')).toEqual([])
     expect(el.querySelector('a[href="/scenes"] .newpip')).not.toBeNull()
@@ -181,6 +181,33 @@ describe("what's new", () => {
     await until(() => unseen.value.length > 0)
     hass.mode = 'share'
     expect(unseen.value).toEqual([])
+  })
+
+  // A new setting has no page of its own: its field carries the pip, and saving it counts as using it.
+  it('points out a new setting by its field until it is saved', async () => {
+    const { default: ServerSettingsView } = await import('@/views/settings/ServerSettingsView.vue')
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/settings/:page', component: ServerSettingsView, props: true }] })
+    const Shell = defineComponent({
+      setup() {
+        watchNews()
+        return () => h(RouterView)
+      },
+    })
+    app = createApp(Shell).use(createPinia()).use(router)
+    await router.push('/settings/home')
+    app.mount(el)
+    await useHass().connectDemo()
+    await until(() => el.querySelector('[data-key="other_urls"] .newpip') !== null)
+    expect(isNew('other-addresses')).toBe(true)
+    const box = el.querySelector<HTMLTextAreaElement>('#set-other_urls')!
+    box.value = 'http://runewatt.lan:9288'
+    box.dispatchEvent(new Event('input'))
+    box.dispatchEvent(new Event('change'))
+    await until(() => !isNew('other-addresses'))
+    // It fades out.
+    await until(() => el.querySelector('[data-key="other_urls"] .newpip') === null)
   })
 
   it('every new thing is somewhere real', () => {

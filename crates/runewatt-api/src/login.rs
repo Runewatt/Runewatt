@@ -103,7 +103,7 @@ impl Logins {
 }
 
 /// `scheme://authority` of an http(s) URL, lowercased; `None` for anything else.
-fn origin(url: &str) -> Option<String> {
+pub fn origin(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {

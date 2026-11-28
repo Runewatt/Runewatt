@@ -27,8 +27,16 @@ export interface NewThing {
   crumb: string[]
 }
 
+/** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
+export const NEW_SETTINGS: Record<string, string> = { other_urls: 'other-addresses' }
+
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'other-addresses', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
+    title: 'More than one address',
+    body: "Reach Runewatt at a LAN name, an IP and a tailnet name? List them under Other addresses, and pages on any of them may use the home's API.",
+  },
   {
     id: 'ha-import', date: '2026-11-28', where: '/settings/homeassistant', crumb: ['Settings', 'Home Assistant'],
     title: 'Bring your Home Assistant setup over',

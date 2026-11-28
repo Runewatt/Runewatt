@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
+import { markSeen, NEW_SETTINGS } from '@/news'
 import { display, parse, sameValue, type Setting, type SettingValue } from '@/settings/model'
 import { useServerSettings } from '@/stores/settings'
 
@@ -35,6 +37,8 @@ async function send(value: SettingValue | null) {
   }
   error.value = null
   if (isSecret.value) draft.value = ''
+  const news = NEW_SETTINGS[props.setting.key]
+  if (news) markSeen(news)
   justSaved.value = true
   clearTimeout(savedTimer)
   savedTimer = setTimeout(() => (justSaved.value = false), 1800)
@@ -92,6 +96,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
   <div class="setting" :class="{ invalid: error }" :data-key="setting.key">
     <div class="top">
       <label :for="id" class="label">{{ setting.label }}</label>
+      <NewPip v-if="NEW_SETTINGS[setting.key]" :id="NEW_SETTINGS[setting.key]" />
       <span v-if="setting.applies === 'plugins'" class="pill" title="Running plugins restart under the new value">Restarts plugins</span>
       <span v-else-if="pending" class="pill pill-warn">Restart Runewatt to apply</span>
       <span v-else-if="setting.applies === 'restart'" class="pill">Applies after restart</span>

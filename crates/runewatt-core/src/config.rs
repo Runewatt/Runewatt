@@ -21,6 +21,9 @@ pub struct CoreConfig {
     pub language: String,
     pub external_url: Option<String>,
     pub internal_url: Option<String>,
+    /// More addresses the home answers at (a LAN name, an IP, a tailnet name, ...). Runewatt's
+    /// own; Home Assistant has only the two above.
+    pub other_urls: Vec<String>,
 }
 
 impl Default for CoreConfig {
@@ -38,11 +41,17 @@ impl Default for CoreConfig {
             language: "en".into(),
             external_url: None,
             internal_url: None,
+            other_urls: Vec::new(),
         }
     }
 }
 
 impl CoreConfig {
+    /// Every address the home is reached at: external, internal, then the others.
+    pub fn home_urls(&self) -> impl Iterator<Item = &str> {
+        self.external_url.iter().chain(&self.internal_url).chain(&self.other_urls).map(String::as_str)
+    }
+
     /// Load `<config>/.storage/core.config`, writing defaults on first run.
     pub fn load_or_init(dir: Option<&Path>) -> Result<Self, crate::storage::StorageError> {
         let Some(store) = Store::new(dir, "core.config", 1, 4) else { return Ok(Self::default()) };

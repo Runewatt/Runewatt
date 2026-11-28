@@ -556,11 +556,14 @@ async fn camera_plugin_video_goes_only_where_its_grants_allow() {
     assert_eq!(cam.plays(), 0, "nothing reached the camera");
     server.shutdown().await.unwrap();
 
-    // On a LAN address it streams.
-    let Some(ip) =
-        runewatt_lan::sysnet::self_ips().into_iter().find(|ip| matches!(ip, std::net::IpAddr::V4(v) if v.is_private()))
+    // On a LAN address it streams. Not with RUNEWATT_LAN_LOOPBACK (as `cargo test` sets locally):
+    // listening on a LAN address is what a desktop firewall asks about.
+    let Some(ip) = runewatt_lan::sysnet::self_ips()
+        .into_iter()
+        .find(|ip| matches!(ip, std::net::IpAddr::V4(v) if v.is_private()))
+        .filter(|_| !runewatt_lan::live::loopback_only())
     else {
-        eprintln!("no private IPv4 address on this machine; skipping the streaming half");
+        eprintln!("no private IPv4 address to listen on (or RUNEWATT_LAN_LOOPBACK is on); skipping the streaming half");
         return;
     };
     let cam = support::rtsp_server::start_at(ip, None).await;

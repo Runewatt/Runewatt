@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.48 (2026-11-28)
+
+**More than one address for your home** (Settings › Home › Addresses)
+
+- Many home labs reach Runewatt at several addresses: a LAN name, an IP and a tailnet name. Add
+  them under **Other addresses**, one per line, next to the external and internal ones.
+- A web page on any of the home's addresses may use its API, and a change applies at once. A page
+  anywhere else still may not, unless you allow its origin for other web apps.
+
+**Tests stay off your network.** `cargo test` and `cargo run` in the repo keep plugin sockets on
+loopback (`RUNEWATT_LAN_LOOPBACK`, [docs/development.md](docs/development.md)), so a test run no
+longer opens ports on the network or makes Windows ask to let each test binary through the firewall.
+
 ## v0.3.47 (2026-11-28)
 
 **Sign in with your username and password** ([docs/ui.md](docs/ui.md#connection-layer))

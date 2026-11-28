@@ -6,7 +6,7 @@
 //!
 //! Secure by default: every endpoint except `GET /api/websocket` (which authenticates in-band,
 //! exactly like HA) requires a bearer token; repeated failures ban the client IP for a while;
-//! CORS is closed unless origins are explicitly allowed; bodies are size-limited; responses carry
+//! CORS is closed except to the home's own addresses and origins explicitly allowed; bodies are size-limited; responses carry
 //! hardening headers.
 
 pub mod activity;
@@ -164,6 +164,7 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
     state.extensions.insert(1, Arc::new(activity::ActivityExt));
     state.extensions.insert(2, Arc::new(users::UsersExt(state.auth.clone())));
     state.ws_commands = Arc::new(ws::CommandTable::build(&state.extensions));
+    let cors_config = state.runewatt.config.clone();
     let ws_opts = ws::WsOptions { max_message_bytes: opts.max_ws_message_bytes, heartbeat: opts.ws_heartbeat };
     let mut app = routes::build(&state.routes, state.clone())
         .layer(axum::Extension(ws_opts))
@@ -191,16 +192,20 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
         .layer(h("permissions-policy", "camera=(), microphone=(), geolocation=()"))
         .layer(h("content-security-policy", CSP));
 
-    if !opts.cors_origins.is_empty() {
-        let origins: Vec<HeaderValue> = opts.cors_origins.iter().filter_map(|o| o.parse().ok()).collect();
-        app = app.layer(
-            CorsLayer::new()
-                .allow_origin(AllowOrigin::list(origins))
-                .allow_methods([Method::GET, Method::POST, Method::DELETE])
-                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
-        );
-    }
-    app
+    // Allowed: the origins set for other web apps, and every address the home itself answers at
+    // (Settings › Home › Addresses, read at each request so a change applies at once).
+    let fixed: Vec<String> = opts.cors_origins.iter().filter_map(|o| login::origin(o)).collect();
+    let config = cors_config;
+    let allowed = move |o: &HeaderValue, _: &Parts| {
+        let Some(o) = o.to_str().ok().and_then(login::origin) else { return false };
+        fixed.contains(&o) || config.read().home_urls().filter_map(login::origin).any(|h| h == o)
+    };
+    app.layer(
+        CorsLayer::new()
+            .allow_origin(AllowOrigin::predicate(allowed))
+            .allow_methods([Method::GET, Method::POST, Method::DELETE])
+            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
+    )
 }
 
 fn catch_panics() -> tower_http::catch_panic::CatchPanicLayer<fn(Box<dyn std::any::Any + Send>) -> Response> {

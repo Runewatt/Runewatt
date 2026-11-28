@@ -6,6 +6,9 @@ use std::net::IpAddr;
 
 /// The address the OS would use toward the LAN (no packet is sent).
 pub fn primary_ip() -> Option<IpAddr> {
+    if crate::live::loopback_only() {
+        return None;
+    }
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.168.255.255:9").ok()?;
     s.local_addr().ok().map(|a| a.ip()).filter(|ip| !ip.is_unspecified())

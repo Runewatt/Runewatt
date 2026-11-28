@@ -108,7 +108,9 @@ nothing), config entries, persistent history (the recorder is in memory).
 - Everything under `/api` needs a bearer token (WS authenticates in-band, as HA does), and every
   REST route and WS command declares the scope it needs; undeclared ones are refused. Limited
   tokens only see entities their `states:read` globs match — see `docs/api.md`.
-- No CORS unless allowed origins are set (Settings › Server, or `--cors-origin`). 1 MiB request bodies, 4 MiB WS messages.
+- CORS only for the home's own addresses (Settings › Home › Addresses: external, internal and
+  other addresses, read at each request) and the origins allowed for other web apps (Settings ›
+  Server, or `--cors-origin`). Origins match by scheme, host and port. 1 MiB request bodies, 4 MiB WS messages.
 - `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP, Permissions-Policy,
   strict CSP with `connect-src 'self'`. The UI served by Runewatt can only talk to that server;
   run the UI from the dev server to point it elsewhere.

@@ -97,6 +97,12 @@ cargo clippy --workspace --all-targets -- -D warnings   # lint levels: [workspac
 python3 scripts/check-words.py           # US spelling; Home Assistant's own names (timer.cancelled) are allowed
 ```
 
+`.cargo/config.toml` sets `RUNEWATT_LAN_LOOPBACK=1` for `cargo test` and `cargo run`. Plugin
+listeners then bind 127.0.0.1, and mDNS, SSDP and Wake-on-LAN are off, so a test run never opens a
+port on the network. On Windows, that would ask to let each freshly built test binary through the
+firewall. To use the real network (discovery against your own devices, or the e2e camera test's LAN
+half), set `RUNEWATT_LAN_LOOPBACK=0` in your shell. CI does this.
+
 CI (`.github/workflows/ci.yml`) runs the spelling check, the format check, clippy with `-D warnings`, the Rust
 tests and the web checks on every push and pull request. Files use LF line endings
 (`.gitattributes`, `.editorconfig`), whatever `core.autocrlf` says. Releases come from the

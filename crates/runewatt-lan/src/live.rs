@@ -34,6 +34,17 @@ impl LiveNet {
     }
 }
 
+/// `RUNEWATT_LAN_LOOPBACK=1` keeps every socket on this machine: listeners bind 127.0.0.1, and
+/// mDNS, SSDP and Wake-on-LAN do nothing. The repo's `.cargo/config.toml` sets it for
+/// `cargo test` and `cargo run`, so test runs never open a port on the network (on Windows that
+/// asks to let each freshly built test binary through the firewall).
+pub fn loopback_only() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("RUNEWATT_LAN_LOOPBACK").is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+    })
+}
+
 fn unavailable(e: impl std::fmt::Display) -> LanError {
     LanError::Unavailable(e.to_string())
 }
@@ -116,11 +127,15 @@ impl Network for LiveNet {
     }
 
     fn search_ssdp(&mut self, st: &str, timeout: Duration) -> Vec<SsdpResponse> {
+        if loopback_only() {
+            return vec![];
+        }
         ssdp_search(st, timeout).unwrap_or_default()
     }
 
     fn listen(&mut self, port: u16) -> Result<Box<dyn Acceptor>, LanError> {
-        let l = std::net::TcpListener::bind(("0.0.0.0", port))
+        let host = if loopback_only() { "127.0.0.1" } else { "0.0.0.0" };
+        let l = std::net::TcpListener::bind((host, port))
             .map_err(|e| LanError::Unavailable(format!("bind {port}: {e}")))?;
         l.set_nonblocking(true).map_err(unavailable)?;
         Ok(Box::new(LiveAcceptor(l, None)))
@@ -135,10 +150,16 @@ impl Network for LiveNet {
     }
 
     fn local_ip(&self) -> Option<IpAddr> {
+        if loopback_only() {
+            return Some(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        }
         self.advertise_ip.or_else(crate::sysnet::primary_ip)
     }
 
     fn send_wol(&mut self, mac: [u8; 6]) -> Result<(), LanError> {
+        if loopback_only() {
+            return Ok(());
+        }
         let mut pkt = vec![0xffu8; 6];
         for _ in 0..16 {
             pkt.extend_from_slice(&mac);
@@ -550,7 +571,7 @@ mod live_mdns {
 
     fn daemon() -> Option<&'static mdns_sd::ServiceDaemon> {
         static D: OnceLock<Option<mdns_sd::ServiceDaemon>> = OnceLock::new();
-        D.get_or_init(|| mdns_sd::ServiceDaemon::new().ok()).as_ref()
+        D.get_or_init(|| if loopback_only() { None } else { mdns_sd::ServiceDaemon::new().ok() }).as_ref()
     }
 
     pub fn browse(service_type: &str, timeout: Duration) -> Vec<MdnsService> {
@@ -579,6 +600,9 @@ mod live_mdns {
     }
 
     pub fn publish(r: &MdnsService) -> Result<(), LanError> {
+        if loopback_only() {
+            return Ok(());
+        }
         let d = daemon().ok_or_else(|| LanError::Unavailable("mDNS responder unavailable".into()))?;
         let instance = r.instance_name.strip_suffix(&format!(".{}", r.service_type)).unwrap_or(&r.instance_name);
         let props: Vec<(&str, &str)> = r.txt.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();

@@ -21,6 +21,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # .cargo/config.toml keeps test sockets on loopback for desktops; CI runners have no firewall
+  # prompt, so tests here use the real network too.
+  RUNEWATT_LAN_LOOPBACK: 0
 
 jobs:
   words:

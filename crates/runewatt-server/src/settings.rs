@@ -26,6 +26,8 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 const STORE_KEY: &str = "runewatt.settings";
+/// Longest address a setting takes.
+const URL_MAX: usize = 256;
 
 /// When a change takes effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +74,10 @@ pub enum Kind {
     IpList,
     /// Host names or IP addresses.
     HostList,
+    /// http(s) addresses, one per line.
+    UrlList {
+        max_items: usize,
+    },
     /// Free-form lines (origins, paths).
     Lines {
         max_items: usize,
@@ -168,6 +174,7 @@ impl Spec {
             Kind::IpList => json!({"type": "ip_list"}),
             Kind::HostList => json!({"type": "host_list"}),
             Kind::Lines { max_items, max_len } => json!({"type": "lines", "max_items": max_items, "max_len": max_len}),
+            Kind::UrlList { max_items } => json!({"type": "lines", "max_items": max_items, "max_len": URL_MAX}),
             Kind::Secret { max_len } => json!({"type": "secret", "max_len": max_len}),
         }
     }
@@ -248,6 +255,23 @@ impl Spec {
                 }
                 if out.len() > 64 {
                     return Err(bad("at most 64 hosts"));
+                }
+                Ok(json!(out))
+            }
+            Kind::UrlList { max_items } => {
+                let items = lines(v).ok_or_else(|| bad("expected a list of addresses"))?;
+                let mut out = Vec::new();
+                for s in items {
+                    let ok = s.chars().count() <= URL_MAX
+                        && (s.starts_with("http://") || s.starts_with("https://"))
+                        && runewatt_api::login::origin(&s).is_some();
+                    if !ok {
+                        return Err(bad(&format!("{s:?} isn't an http:// or https:// address")));
+                    }
+                    push_unique(&mut out, s.trim_end_matches('/').to_string());
+                }
+                if out.len() > *max_items {
+                    return Err(bad(&format!("at most {max_items} addresses")));
                 }
                 Ok(json!(out))
             }
@@ -394,6 +418,9 @@ fn build_specs() -> Vec<Spec> {
         Spec::core("internal_url", "Internal address", Kind::Text { min_len: 0, max_len: 256, format: Some("url") },
             |c| json!(c.internal_url.clone().unwrap_or_default()), |c, v| c.internal_url = opt_text(v))
             .at("home", "Addresses").help("Where Runewatt is reached on your own network. Empty: worked out from the request."),
+        Spec::core("other_urls", "Other addresses", Kind::UrlList { max_items: 16 },
+            |c| json!(c.other_urls), |c, v| c.other_urls = strings(v))
+            .at("home", "Addresses").help("More addresses Runewatt answers at, one per line, such as http://runewatt.lan or https://home.example.ts.net. Web pages on any of the home's addresses may use its API."),
 
         // ------------------------------------------------------------- network
         Spec::server("lan_advertise_ip", "Announce address", Kind::Ip,
