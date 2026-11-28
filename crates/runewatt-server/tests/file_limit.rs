@@ -4,6 +4,7 @@
 //! made meanwhile still lands. Before the cap, the flood took every file handle: saves failed
 //! with "too many open files", and so did accepting anyone else.
 #![cfg(unix)]
+#![allow(unsafe_code, reason = "pre_exec, to set the server's open-file limit")]
 
 use futures::{SinkExt, StreamExt};
 use std::io::{BufRead, BufReader};

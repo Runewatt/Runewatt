@@ -56,6 +56,7 @@ pub fn default_max_connections() -> usize {
 
 /// This process's open-file limit (the soft limit).
 #[cfg(unix)]
+#[allow(unsafe_code, reason = "getrlimit, which libc only offers as an unsafe call")]
 fn open_file_limit() -> Option<usize> {
     let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
     // SAFETY: getrlimit only writes the struct it's given.
@@ -73,6 +74,7 @@ fn open_file_limit() -> Option<usize> {
 /// clients and plugins would use up. Returns the limit now in force. Unix only; elsewhere
 /// it does nothing and returns `None`.
 #[cfg(unix)]
+#[allow(unsafe_code, reason = "getrlimit and setrlimit, which libc only offers as unsafe calls")]
 pub fn raise_open_file_limit() -> Option<usize> {
     let mut lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
     // SAFETY: getrlimit and setrlimit only read or write the struct they're given.
