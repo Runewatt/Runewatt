@@ -375,3 +375,67 @@ async fn helpers_made_at_once_are_all_kept() {
     drop(c);
     s.shutdown().await.unwrap();
 }
+
+/// A schedule turns on and off by itself at its blocks' starts and ends, shows the block's data
+/// while on, says when it next changes, and answers `schedule.get_schedule`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn schedules_turn_on_and_off_by_themselves() {
+    use chrono::{Datelike, Timelike};
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+    const HEAT: &str = "schedule.heating";
+
+    // Not across midnight (in the home's time zone, UTC here).
+    let mut now = chrono::Utc::now();
+    if now.num_seconds_from_midnight() > 86_380 {
+        tokio::time::sleep(Duration::from_secs(25)).await;
+        now = chrono::Utc::now();
+    }
+    let days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    let today = days[now.weekday().num_days_from_monday() as usize];
+    let hms = |t: chrono::DateTime<chrono::Utc>| t.format("%H:%M:%S").to_string();
+    let (from, to) = (now + chrono::TimeDelta::seconds(2), now + chrono::TimeDelta::seconds(4));
+    let made = ws
+        .ok(json!({"type": "schedule/create", "name": "Heating",
+            today: [{"from": hms(from), "to": hms(to), "data": {"temperature": 21}}]}))
+        .await;
+    assert_eq!(made["id"], "heating");
+    assert_eq!(made["sunday"].as_array().map(Vec::len), Some(if today == "sunday" { 1 } else { 0 }));
+    assert_eq!(state(&s, HEAT).as_deref(), Some("off"));
+    let next = attr(&s, HEAT, "next_event");
+    assert!(next.as_str().unwrap().contains(&hms(from)), "{next}");
+
+    let until = |want: &'static str| {
+        let s = &s;
+        async move {
+            for _ in 0..200 {
+                if state(s, HEAT).as_deref() == Some(want) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("{HEAT} never turned {want}");
+        }
+    };
+    until("on").await;
+    assert_eq!(attr(&s, HEAT, "temperature"), 21);
+    assert!(attr(&s, HEAT, "next_event").as_str().unwrap().contains(&hms(to)));
+    until("off").await;
+    assert_eq!(attr(&s, HEAT, "temperature"), Value::Null);
+
+    let r = ws
+        .ok(json!({"type": "call_service", "domain": "schedule", "service": "get_schedule",
+            "target": {"entity_id": HEAT}, "return_response": true}))
+        .await;
+    assert_eq!(r["response"][HEAT][today][0]["data"]["temperature"], 21, "{r}");
+
+    // Overlapping times are refused.
+    let bad = ws
+        .cmd(json!({"type": "schedule/update", "schedule_id": "heating",
+            "monday": [{"from": "07:00", "to": "09:00"}, {"from": "08:00", "to": "10:00"}]}))
+        .await;
+    assert_eq!(bad["success"], false, "{bad}");
+    s.shutdown().await.unwrap();
+}

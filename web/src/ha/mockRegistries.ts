@@ -3,7 +3,7 @@
 
 import { DEMO_AREAS, DEMO_SEEDS } from './mockData'
 import type { AreaRegistryEntry, HassAttributes, HassEntity } from './types'
-import { HELPER_DOMAINS, isHelperDomain, type EntityRegistryEntry, type HelperDomain, type HelperItem } from './registry'
+import { HELPER_DOMAINS, WEEK, isHelperDomain, type EntityRegistryEntry, type HelperDomain, type HelperItem, type ScheduleBlock } from './registry'
 
 export class RegistryError extends Error {
   constructor(
@@ -279,6 +279,16 @@ export class RegistriesMock {
       case 'timer':
         Object.assign(attrs, { duration: item.duration, restore: item.restore })
         return ['idle', attrs]
+      case 'schedule': {
+        // On in one of today's blocks, in this browser's time (the server uses the home's).
+        const now = new Date()
+        const day = WEEK[(now.getDay() + 6) % 7]![0]
+        const t = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')
+        const block = ((item[day] as ScheduleBlock[] | undefined) ?? []).find((b) => b.from <= t && t < b.to)
+        if (block?.data) Object.assign(attrs, block.data)
+        attrs.next_event = null
+        return [block ? 'on' : 'off', attrs]
+      }
       case 'counter':
         Object.assign(attrs, { initial: item.initial, step: item.step, minimum: item.minimum ?? null, maximum: item.maximum ?? null })
         return [String(item.initial), attrs]
@@ -384,6 +394,9 @@ export class RegistriesMock {
         n.restore ??= false
         break
       }
+      case 'schedule':
+        for (const [day] of WEEK) n[day] ??= []
+        break
       case 'counter':
         n.initial ??= 0
         n.step ??= 1

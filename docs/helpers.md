@@ -1,7 +1,7 @@
 # Helpers
 
 Helpers are entities that hold a value you set: a "guest mode" switch, a target temperature, a
-list of scenes, an alarm time, a counter, a timer. Automations, dashboards and agents use them like any other entity.
+list of scenes, an alarm time, a counter, a timer, heating hours. Automations, dashboards and agents use them like any other entity.
 They work as in Home Assistant, with the same services, attributes and storage.
 
 | Kind | State | Services |
@@ -14,6 +14,7 @@ They work as in Home Assistant, with the same services, attributes and storage.
 | `input_datetime` | a date and time (`2026-12-24 07:30:00`), a date (`2026-12-24`) or a time (`07:30:00`) | `set_datetime` |
 | `counter` | a whole number, kept within `minimum` and `maximum` if set | `increment`, `decrement` (by `step`), `reset` (to `initial`), `set_value` |
 | `timer` | `idle`, `active` or `paused` | `start` (`duration` for this run), `pause`, `cancel`, `finish`, `change` (add or take away `duration`) |
+| `schedule` | `on` during its times for the day, `off` between them | `get_schedule` (answers with each one's week) |
 
 A value that doesn't fit (a number out of range, an option that isn't listed, text that's too
 long) is refused with an error, and the helper keeps its value. `input_select.set_options`
@@ -32,6 +33,14 @@ A timer counts down by itself. While it runs, its attributes say how long this r
 `timer.cancelled` is Home Assistant's spelling, and events carry it; `timer.canceled` works
 too, in triggers, subscriptions and when firing it. Starting a paused timer carries on from
 where it was. `change` can't leave it with more than its duration.
+
+A schedule is on during the times you give each weekday, in the home's time zone, and turns on
+and off by itself at their starts and ends. `next_event` says when it next changes. A time can
+carry `data` (`{"temperature": 21}`), which shows as attributes while it's on, so an automation
+can set the heating to `{{ state_attr('schedule.heating', 'temperature') }}`. A time ending at
+`24:00:00` followed by one starting at `00:00:00` the next day keeps it on through midnight.
+`schedule.get_schedule` (with `return_response`) answers
+`{"schedule.heating": {"monday": [{"from": "07:00:00", "to": "09:00:00"}], ...}}`.
 
 ## Making them
 
@@ -59,6 +68,7 @@ Settings, with their defaults:
 | `input_datetime` | `has_date`, `has_time` (at least one true), `initial` |
 | `counter` | `initial` (0), `step` (1), `minimum`, `maximum`, `restore` (true) |
 | `timer` | `duration` (`0:00:00`; `H:MM:SS` or a number of seconds, at most a year), `restore` (false) |
+| `schedule` | `monday` to `sunday`: each a list of `{from, to, data}` (`07:00:00`; `to` up to `24:00:00`), none overlapping; up to 100 a day |
 
 Lowering a counter's `maximum` brings its count down to it. Changing other settings keeps the
 value if it still fits, and otherwise starts the helper over.
@@ -86,5 +96,5 @@ entity ids, names and last values ([migrating-from-home-assistant.md](migrating-
 
 - Changing a helper's settings (its range, options and so on) from the web app. Delete and make it
   again, or use `<kind>/update`.
-- `schedule`, template sensors and groups.
+- Template sensors and groups.
 - Helpers defined in Home Assistant's YAML (`input_boolean:` in `configuration.yaml`).

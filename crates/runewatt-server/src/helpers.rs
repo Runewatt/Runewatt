@@ -1,5 +1,6 @@
 //! Helpers: entities that hold a value the owner sets (HA's `input_boolean`, `input_number`,
-//! `input_select`, `input_text`, `input_button`, `input_datetime`, `counter` and `timer`).
+//! `input_select`, `input_text`, `input_button`, `input_datetime`, `counter`, `timer` and
+//! `schedule`).
 //!
 //! Each kind is kept in `.storage/<domain>` in Home Assistant's format (`{"items": [...]}`) and
 //! managed with HA's WebSocket commands (`input_boolean/list`, `/create`, `/update`, `/delete`,
@@ -15,6 +16,11 @@
 //! A timer runs in the background and finishes by itself, firing `timer.finished`; its run is
 //! kept by the timer's id, so a new entity id doesn't disturb it. One with `restore` picks up
 //! where it was after a restart (finishing then if its time ran out while Runewatt was down).
+//!
+//! A schedule is on during its blocks of each weekday (`monday: [{from, to, data}]`, ...) and off
+//! between them, in the home's time zone, flipping at each block's start and end
+//! (`follow_schedules`). While on, the block's `data` shows as attributes; `next_event` is the
+//! next start or end. `schedule.get_schedule` answers with each one's week.
 
 use crate::entity_services::EntityServiceRouter;
 use crate::restore;
@@ -43,7 +49,16 @@ pub const DOMAINS: &[&str] = &[
     "input_datetime",
     "counter",
     "timer",
+    "schedule",
 ];
+
+/// A schedule's days, as HA names them, Monday first.
+const DAYS: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+/// The most blocks in one day of a schedule.
+const MAX_BLOCKS: usize = 100;
+/// The most attributes a schedule block's `data` can give.
+const MAX_DATA: usize = 50;
+const END_OF_DAY: u32 = 24 * 3600;
 
 const MAX_NAME: usize = 255;
 const MAX_ITEMS: usize = 5_000;
@@ -65,6 +80,8 @@ pub struct Helpers {
     /// Held across each create, update or delete, from reading the items to saving them, so
     /// two at once can't lose one.
     edits: Mutex<()>,
+    /// Wakes `follow_schedules` when a schedule is added or changed.
+    schedules_changed: Arc<tokio::sync::Notify>,
 }
 
 #[derive(Default)]
@@ -110,6 +127,7 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
         config_dir: config_dir.map(Path::to_path_buf),
         inner: Mutex::new(Inner::default()),
         edits: Mutex::new(()),
+        schedules_changed: Arc::new(tokio::sync::Notify::new()),
     });
     let saved = config_dir.map(restore::saved).unwrap_or_default();
     let mut count = 0;
@@ -293,6 +311,15 @@ impl Helpers {
                     }
                 }
             }
+            "schedule" => {
+                let (_, next, data) = schedule_now(item, Utc::now().with_timezone(&self.tz()));
+                // While on, the block's data first, so it can't hide the schedule's own.
+                if let Some(d) = data {
+                    a.extend(d);
+                }
+                a.insert("next_event".into(), next.map_or(Value::Null, |n| json!(local_iso(&n))));
+                a.insert("editable".into(), json!(true));
+            }
             "timer" => {
                 a.insert("editable".into(), json!(true));
                 let configured = duration_of(item.get("duration")).unwrap_or_default();
@@ -344,6 +371,13 @@ impl Helpers {
         value: String,
         ctx: Option<Context>,
     ) {
+        // A schedule's state is the time of day, whatever it was set to.
+        let value = if domain == "schedule" {
+            let on = schedule_now(item, Utc::now().with_timezone(&self.tz())).0;
+            if on { "on" } else { "off" }.to_owned()
+        } else {
+            value
+        };
         let attrs = self.attributes(eid, domain, item, inner, &value);
         let _ =
             self.runewatt.states.set(eid.clone(), value, attrs, SetStateOptions { context: ctx, ..Default::default() });
@@ -352,6 +386,7 @@ impl Helpers {
     // -------------------------------------------------------------------------- services
 
     fn handle(self: &Arc<Self>, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+        let mut response = Map::new();
         for eid in call.targets() {
             // Held across the read and the write, so two increments can't both read the same value.
             let mut inner = self.inner.lock();
@@ -359,6 +394,17 @@ impl Helpers {
             let Some(item) = inner.item(domain, &id).cloned().and_then(|i| normalize(domain, i).ok()) else {
                 continue;
             };
+            if domain == "schedule" {
+                if call.service != "get_schedule" {
+                    return Err(ServiceError::Validation(format!("schedule has no service {}", call.service)));
+                }
+                let week: Map<String, Value> = DAYS
+                    .iter()
+                    .map(|d| ((*d).to_owned(), item.get(*d).cloned().unwrap_or_else(|| json!([]))))
+                    .collect();
+                response.insert(eid.to_string(), Value::Object(week));
+                continue;
+            }
             if domain == "timer" {
                 let (value, event) = self
                     .timer_service(&mut inner, &item, &call.service, &call.data)
@@ -383,7 +429,63 @@ impl Helpers {
             };
             self.publish_locked(&inner, eid, domain, &item, value, Some(call.context.clone()));
         }
-        Ok(None)
+        Ok((call.service == "get_schedule").then_some(Value::Object(response)))
+    }
+
+    // ------------------------------------------------------------------------ schedules
+
+    /// Flip each schedule at its blocks' starts and ends. Wakes at the soonest one, at least
+    /// once a minute (so a clock or time zone change is caught), and when a schedule changes.
+    pub fn follow_schedules(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
+        let weak = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                let Some(h) = weak.upgrade() else { return };
+                let wait = runewatt_core::guard::guard("following schedules", || h.tick_schedules())
+                    .unwrap_or(std::time::Duration::from_secs(60));
+                let wake = h.schedules_changed.clone();
+                drop(h);
+                let changed = wake.notified();
+                tokio::select! {
+                    () = tokio::time::sleep(wait) => {}
+                    () = changed => {}
+                }
+            }
+        })
+    }
+
+    /// Show each schedule's state where it's changed; how long until the next change.
+    fn tick_schedules(&self) -> std::time::Duration {
+        let now = Utc::now().with_timezone(&self.tz());
+        let mut soonest = std::time::Duration::from_secs(60);
+        let inner = self.inner.lock();
+        let ours: Vec<(EntityId, String)> = inner
+            .entities
+            .iter()
+            .filter(|(_, (d, _))| *d == "schedule")
+            .map(|(e, (_, id))| (e.clone(), id.clone()))
+            .collect();
+        for (eid, id) in ours {
+            let Some(item) = inner.item("schedule", &id).cloned().and_then(|i| normalize("schedule", i).ok()) else {
+                continue;
+            };
+            let (on, next, _) = schedule_now(&item, now);
+            if let Some(n) = next
+                && let Ok(d) = (n - now).to_std()
+            {
+                soonest = soonest.min(d);
+            }
+            let shown = self.runewatt.states.get(&eid);
+            let want = if on { "on" } else { "off" };
+            let next_shown =
+                shown.as_ref().and_then(|s| s.attributes.get("next_event").cloned()).unwrap_or(Value::Null);
+            let next_want = next.map_or(Value::Null, |n| json!(local_iso(&n)));
+            if shown.as_ref().map(|s| s.state.as_str()) != Some(want) || next_shown != next_want {
+                self.publish_locked(&inner, &eid, "schedule", &item, want.to_owned(), None);
+            }
+        }
+        // Never a busy loop, even at a boundary.
+        soonest.max(std::time::Duration::from_millis(20))
     }
 
     // --------------------------------------------------------------------------- timers
@@ -580,6 +682,7 @@ impl Helpers {
                 self.publish(&eid, domain, item, start_value(domain, item, None), None);
             }
         }
+        self.schedules_changed.notify_one();
         Ok(added.into_iter().map(|(id, _)| id).collect())
     }
 
@@ -605,6 +708,7 @@ impl Helpers {
         let eid =
             self.set_up(domain, &item).ok_or_else(|| WsError::new("unknown_error", "couldn't create the entity"))?;
         self.publish(&eid, domain, &item, start_value(domain, &item, None), Some(ctx));
+        self.schedules_changed.notify_one();
         Ok(Value::Object(item))
     }
 
@@ -648,6 +752,7 @@ impl Helpers {
                 current.and_then(|v| fit(domain, &item, &v)).unwrap_or_else(|| start_value(domain, &item, None));
             self.publish(&eid, domain, &item, value, Some(ctx));
         }
+        self.schedules_changed.notify_one();
         Ok(Value::Object(item))
     }
 
@@ -1048,6 +1153,8 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
         }
         "input_button" => last.unwrap_or("unknown").to_owned(),
         "timer" => "idle".into(),
+        // Worked out from the time when shown.
+        "schedule" => "off".into(),
         _ => {
             let initial = match (domain, item.get("initial")) {
                 ("input_boolean", Some(Value::Bool(b))) => Some(if *b { "on" } else { "off" }.to_owned()),
@@ -1099,6 +1206,7 @@ fn valid_value(domain: &str, item: &Item, v: &str) -> bool {
         "input_button" => DateTime::parse_from_rfc3339(v).is_ok(),
         "input_datetime" => parse_dt(item, v).is_some(),
         "timer" => matches!(v, "idle" | "active" | "paused"),
+        "schedule" => v == "on" || v == "off",
         _ => false,
     }
 }
@@ -1289,6 +1397,12 @@ fn normalize(domain: &str, mut m: Item) -> Result<Item, String> {
                 return Err("restore must be true or false".into());
             }
         }
+        "schedule" => {
+            for day in DAYS {
+                let blocks = check_blocks(day, m.get(day))?;
+                m.insert(day.into(), Value::Array(blocks));
+            }
+        }
         _ => return Err(format!("{domain} isn't a kind of helper")),
     }
     let id_ok = match m.get("id") {
@@ -1300,6 +1414,123 @@ fn normalize(domain: &str, mut m: Item) -> Result<Item, String> {
         return Err("id must be lowercase letters, digits and _".into());
     }
     Ok(m)
+}
+
+/// A time of day in a schedule (`07:30`, `07:30:00`; `24:00:00` ends the day) as seconds.
+fn day_secs(s: &str) -> Option<u32> {
+    let mut parts = s.trim().split(':');
+    let (h, m) = (parts.next()?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?);
+    let sec = match parts.next() {
+        Some(x) => x.split('.').next()?.parse::<u32>().ok()?,
+        None => 0,
+    };
+    if parts.next().is_some() || m > 59 || sec > 59 {
+        return None;
+    }
+    let t = h * 3600 + m * 60 + sec;
+    (t <= END_OF_DAY).then_some(t)
+}
+
+fn fmt_day_secs(t: u32) -> String {
+    format!("{:02}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60)
+}
+
+/// One day of a schedule checked, sorted and written as HA writes it.
+fn check_blocks(day: &str, v: Option<&Value>) -> Result<Vec<Value>, String> {
+    let list = match v {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(a)) => a,
+        _ => return Err(format!("{day} must be a list of times, like [{{from: \"07:00:00\", to: \"09:00:00\"}}]")),
+    };
+    if list.len() > MAX_BLOCKS {
+        return Err(format!("{day} can have at most {MAX_BLOCKS} times"));
+    }
+    let mut blocks = Vec::new();
+    for b in list {
+        let b = b.as_object().ok_or_else(|| format!("each of {day}'s times needs a from and a to"))?;
+        let at = |k: &str| {
+            b.get(k)
+                .and_then(Value::as_str)
+                .and_then(day_secs)
+                .ok_or_else(|| format!("{day}: {k} must be a time of day like 07:30:00"))
+        };
+        let (from, to) = (at("from")?, at("to")?);
+        if from >= to {
+            return Err(format!("{day}: {} must be before {}", fmt_day_secs(from), fmt_day_secs(to)));
+        }
+        let mut out = Map::new();
+        out.insert("from".into(), json!(fmt_day_secs(from)));
+        out.insert("to".into(), json!(fmt_day_secs(to)));
+        match b.get("data") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(d)) if d.len() <= MAX_DATA => {
+                out.insert("data".into(), Value::Object(d.clone()));
+            }
+            Some(Value::Object(_)) => return Err(format!("{day}: data can have at most {MAX_DATA} attributes")),
+            _ => return Err(format!("{day}: data must be attributes, like {{temperature: 21}}")),
+        }
+        blocks.push((from, to, out));
+    }
+    blocks.sort_by_key(|b| b.0);
+    for w in blocks.windows(2) {
+        if w[1].0 < w[0].1 {
+            return Err(format!(
+                "{day}: {} to {} overlaps the time before it",
+                fmt_day_secs(w[1].0),
+                fmt_day_secs(w[1].1)
+            ));
+        }
+    }
+    Ok(blocks.into_iter().map(|b| Value::Object(b.2)).collect())
+}
+
+/// A schedule block: from and to as seconds since midnight, and its data.
+type Block<'a> = (u32, u32, Option<&'a Map<String, Value>>);
+
+/// A day's blocks.
+fn day_blocks<'a>(item: &'a Item, day: &str) -> Vec<Block<'a>> {
+    item.get(day)
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|b| {
+                    let t = |k: &str| b.get(k).and_then(Value::as_str).and_then(day_secs);
+                    Some((t("from")?, t("to")?, b.get("data").and_then(Value::as_object)))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A local time of day as an instant: in a gap the clocks skip, the moment after it.
+fn at_local(tz: Tz, date: NaiveDate, secs: u32) -> Option<DateTime<Tz>> {
+    let (date, secs) = if secs >= END_OF_DAY { (date.succ_opt()?, 0) } else { (date, secs) };
+    let t = date.and_time(NaiveTime::from_num_seconds_from_midnight_opt(secs, 0)?);
+    tz.from_local_datetime(&t).earliest().or_else(|| tz.from_local_datetime(&(t + TimeDelta::hours(1))).earliest())
+}
+
+/// Whether a schedule is on at `now`, its next start or end, and the data of the block it's in,
+/// the way HA works them out.
+fn schedule_now(item: &Item, now: DateTime<Tz>) -> (bool, Option<DateTime<Tz>>, Option<Map<String, Value>>) {
+    let today = now.date_naive();
+    let weekday = now.weekday().num_days_from_monday() as usize;
+    let t = now.num_seconds_from_midnight();
+    let current = day_blocks(item, DAYS[weekday]).into_iter().find(|(from, to, _)| *from <= t && t < *to);
+    let tz = now.timezone();
+    // Up to the same weekday next week.
+    let next = (0..8u64).find_map(|day| {
+        let date = today.checked_add_days(chrono::Days::new(day))?;
+        let mut times: Vec<u32> =
+            day_blocks(item, DAYS[(weekday + day as usize) % 7]).into_iter().flat_map(|(f, t, _)| [f, t]).collect();
+        times.sort_unstable();
+        times.into_iter().filter_map(|s| at_local(tz, date, s)).find(|at| *at > now)
+    });
+    (current.is_some(), next, current.and_then(|c| c.2.cloned()))
+}
+
+/// An instant as HA shows a local time: `2026-11-28T07:00:00-08:00`.
+fn local_iso(t: &DateTime<Tz>) -> String {
+    t.to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 
 fn item_id(item: &Item) -> &str {
@@ -1404,6 +1635,56 @@ mod tests {
 
     fn item(v: Value) -> Item {
         v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn a_schedule_is_on_in_its_blocks_and_says_when_it_next_changes() {
+        let s = normalize(
+            "schedule",
+            item(json!({"name": "Heating", "monday": [
+                {"from": "17:00", "to": "22:00", "data": {"temperature": 21}},
+                {"from": "07:00:00", "to": "09:00:00"},
+            ], "tuesday": [{"from": "22:00", "to": "24:00"}], "wednesday": [{"from": "00:00", "to": "01:30"}]})),
+        )
+        .unwrap();
+        // Sorted, written as HA writes them, and every day there.
+        assert_eq!(s["monday"][0], json!({"from": "07:00:00", "to": "09:00:00"}));
+        assert_eq!(s["tuesday"][0]["to"], "24:00:00");
+        assert_eq!(s["sunday"], json!([]));
+        let tz: Tz = "America/Los_Angeles".parse().unwrap();
+        let at = |d: u32, h: u32, m: u32| tz.with_ymd_and_hms(2026, 11, d, h, m, 0).unwrap();
+        // 2026-11-23 is a Monday.
+        let (on, next, data) = schedule_now(&s, at(23, 6, 0));
+        assert!(!on && data.is_none());
+        assert_eq!(next, Some(at(23, 7, 0)));
+        assert!(schedule_now(&s, at(23, 7, 0)).0, "on from the start of a block");
+        assert!(!schedule_now(&s, at(23, 9, 0)).0, "off at its end");
+        let (on, next, data) = schedule_now(&s, at(23, 18, 0));
+        assert!(on);
+        assert_eq!(data.unwrap()["temperature"], 21);
+        assert_eq!(next, Some(at(23, 22, 0)));
+        // Tuesday night runs into Wednesday: the end of the day is an event, and it stays on.
+        assert_eq!(schedule_now(&s, at(24, 23, 0)).1, Some(at(25, 0, 0)));
+        assert!(schedule_now(&s, at(25, 0, 30)).0);
+        // After Wednesday's block, nothing until Monday.
+        assert_eq!(schedule_now(&s, at(25, 2, 0)).1, Some(at(30, 7, 0)));
+        let local = local_iso(&at(23, 7, 0));
+        assert_eq!(local, "2026-11-23T07:00:00-08:00");
+
+        let bad = |v: Value| normalize("schedule", item(json!({"name": "S", "monday": v}))).unwrap_err();
+        assert!(bad(json!([{"from": "09:00", "to": "08:00"}])).contains("before"));
+        assert!(bad(json!([{"from": "07:00", "to": "09:00"}, {"from": "08:00", "to": "10:00"}])).contains("overlaps"));
+        assert!(bad(json!([{"from": "25:00", "to": "26:00"}])).contains("time of day"));
+        assert!(bad(json!("07:00")).contains("list"));
+        // Back to back is fine.
+        normalize(
+            "schedule",
+            item(json!({"name": "S", "monday": [{"from": "07:00", "to": "08:00"}, {"from": "08:00", "to": "09:00"}]})),
+        )
+        .unwrap();
+        // An empty schedule is never on and has nothing next.
+        let empty = normalize("schedule", item(json!({"name": "Empty"}))).unwrap();
+        assert_eq!(schedule_now(&empty, at(23, 7, 0)), (false, None, None));
     }
 
     #[test]

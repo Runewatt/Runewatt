@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.64 (2026-11-28)
+
+**Schedules** ([docs/helpers.md](docs/helpers.md))
+
+- A `schedule` helper is on at the times you give each day of the week, in the home's time zone,
+  and off between them, turning on and off by itself. `next_event` says when it next changes,
+  and a time's `data` shows as attributes while it's on.
+- Make one on **Settings › Helpers**: the times for each day, like `7:00-9:00, 17:00-22:30`, with
+  a button to use Monday's every weekday.
+- Home Assistant's `schedule/list`, `/create`, `/update` and `/delete`, and
+  `schedule.get_schedule`. Home Assistant's schedules come over in an import.
+
 ## v0.3.63 (2026-11-28)
 
 **Bring over a running Home Assistant** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md#from-a-running-home-assistant))

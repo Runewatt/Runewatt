@@ -6,7 +6,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { stateLabel } from '@/utils/entity'
-import { HELPER_DOMAINS, HELPER_LABELS, helperEntityId, helperFields, type HelperDomain, type HelperItem } from '@/ha/registry'
+import { HELPER_DOMAINS, HELPER_LABELS, WEEK, dayText, helperEntityId, helperFields, type HelperDomain, type HelperItem, type ScheduleBlock } from '@/ha/registry'
 
 const hass = useHass()
 const ui = useUi()
@@ -19,7 +19,10 @@ async function load() {
   const c = hass.conn
   if (!c) return
   try {
-    const all = await Promise.all(HELPER_DOMAINS.map((d) => c.sendMessagePromise<HelperItem[]>({ type: `${d}/list` })))
+    // A server older than a kind (schedules came in v0.3.64) has none of it.
+    const all = await Promise.all(
+      HELPER_DOMAINS.map((d) => c.sendMessagePromise<HelperItem[]>({ type: `${d}/list` }).catch((e: unknown) => (d === 'schedule' ? [] : Promise.reject(e)))),
+    )
     lists.value = Object.fromEntries(HELPER_DOMAINS.map((d, i) => [d, all[i]]))
     unsupported.value = false
   } catch {
@@ -57,6 +60,19 @@ async function create() {
   } finally {
     creating.value = false
   }
+}
+
+/** Copy Monday's times to Tuesday through Friday. */
+function sameAsMonday() {
+  for (const [day] of WEEK.slice(1, 5)) fields[day] = fields.monday ?? ''
+}
+
+/** A schedule's week in a line: `Mon 07:00-09:00 · Sat 10:00-12:00`. */
+function weekLine(item: HelperItem): string {
+  return WEEK.map(([d, label]) => [label.slice(0, 3), dayText(item[d] as ScheduleBlock[] | undefined)])
+    .filter(([, t]) => t)
+    .map(([l, t]) => `${l} ${t}`)
+    .join(' · ')
 }
 
 async function remove(domain: HelperDomain, item: HelperItem) {
@@ -100,7 +116,7 @@ const groups = computed(() =>
             :data-kind="d"
             @click="kind = d"
           >
-            <strong>{{ HELPER_LABELS[d].label }}</strong>
+            <strong>{{ HELPER_LABELS[d].label }}<NewPip v-if="d === 'schedule'" id="schedules" /></strong>
             <span>{{ HELPER_LABELS[d].blurb }}</span>
           </button>
         </div>
@@ -143,6 +159,19 @@ const groups = computed(() =>
               Keep running through a restart
             </label>
           </template>
+          <template v-else-if="kind === 'schedule'">
+            <p class="hint wide">
+              The times it's on each day, like <code>7:00-9:00, 17:00-22:30</code>, in the home's time zone. <code>24:00</code> is the end of
+              the day; a day left empty is off all day. Automations can start when it turns on or off.
+            </p>
+            <label v-for="[day, label] in WEEK" :key="day" class="field">
+              <span>{{ label }}</span>
+              <input v-model="fields[day]" class="input" placeholder="7:00-9:00" spellcheck="false" :data-testid="`helper-${day}`" />
+            </label>
+            <div class="wide">
+              <button type="button" class="btn btn-small" :disabled="!fields.monday" @click="sameAsMonday">Monday's times every weekday</button>
+            </div>
+          </template>
           <template v-else-if="kind === 'counter'">
             <label class="field"><span>Starts at</span><input v-model="fields.initial" class="input" inputmode="numeric" placeholder="0" /></label>
             <label class="field"><span>Step</span><input v-model="fields.step" class="input" inputmode="numeric" placeholder="1" /></label>
@@ -165,6 +194,7 @@ const groups = computed(() =>
             <button type="button" class="open" @click="ui.openEntity(h.eid)">
               <span class="name">{{ hass.entities[h.eid]?.attributes.friendly_name ?? h.item.name }}</span>
               <code class="eid">{{ h.eid }}</code>
+              <span v-if="g.domain === 'schedule'" class="week">{{ weekLine(h.item) }}</span>
             </button>
             <span class="state">{{ h.state }}</span>
             <button type="button" class="icon-btn" :aria-label="`Delete ${h.item.name}`" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
@@ -276,6 +306,10 @@ const groups = computed(() =>
   font-size: var(--t-xs);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.week {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
 }
 .state {
   color: var(--ink-muted);

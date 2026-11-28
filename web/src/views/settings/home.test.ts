@@ -99,6 +99,28 @@ describe('home settings', () => {
     expect(hass.entities['input_select.house_mode']).toBeUndefined()
   })
 
+  it('makes a schedule from the week’s times', async () => {
+    const { el, hass } = await mount('/settings/helpers')
+    await until(() => el.querySelector('[data-kind="schedule"]') !== null)
+    el.querySelector<HTMLButtonElement>('[data-kind="schedule"]')!.click()
+    await nextTick()
+    fill(el, '[data-testid="helper-name"]', 'Heating')
+    fill(el, '[data-testid="helper-monday"]', '7:00-9:00, 8-10')
+    await nextTick()
+    el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
+    await until(() => el.querySelector('[role="alert"]')?.textContent?.includes('overlaps') ?? false)
+    fill(el, '[data-testid="helper-monday"]', '6:00-7:00, 17:00-22:00')
+    await nextTick()
+    ;[...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('every weekday'))!.click()
+    await nextTick()
+    expect(el.querySelector<HTMLInputElement>('[data-testid="helper-friday"]')!.value).toBe('6:00-7:00, 17:00-22:00')
+    expect(el.querySelector<HTMLInputElement>('[data-testid="helper-saturday"]')!.value).toBe('')
+    el.querySelector<HTMLButtonElement>('[data-testid="helper-create"]')!.click()
+    await until(() => el.querySelector('[data-helper="schedule.heating"]') !== null)
+    expect(['on', 'off']).toContain(hass.entities['schedule.heating']?.state)
+    expect(el.querySelector('[data-helper="schedule.heating"] .week')!.textContent).toContain('Mon 06:00-07:00, 17:00-22:00 · Tue')
+  })
+
   it("names an entity from its settings, and disabling takes away its state", async () => {
     const id = 'light.living_room_ceiling'
     const { el, hass } = await mount(`/entity/${id}`)

@@ -161,3 +161,29 @@ describe('timers and dates', () => {
     c.close()
   })
 })
+
+describe('schedules', () => {
+  it('reads each day’s times, sorted, and says what’s wrong with them', async () => {
+    const { dayBlocks, dayText } = await import('./registry')
+    expect(dayBlocks('17:00 - 22:30, 7-9')).toEqual([
+      { from: '07:00:00', to: '09:00:00' },
+      { from: '17:00:00', to: '22:30:00' },
+    ])
+    expect(dayBlocks('22:00 to 24:00')).toEqual([{ from: '22:00:00', to: '24:00:00' }])
+    expect(dayBlocks('')).toEqual([])
+    expect(dayBlocks('9:00-8:00')).toMatch(/before/)
+    expect(dayBlocks('7:00-9:00, 8:00-10:00')).toMatch(/overlaps/)
+    expect(dayBlocks('morning')).toMatch(/isn't like/)
+    expect(dayBlocks('25:00-26:00')).toMatch(/isn't like/)
+    expect(dayText([{ from: '07:00:00', to: '09:00:00' }, { from: '17:00:00', to: '22:30:15' }])).toBe('07:00-09:00, 17:00-22:30:15')
+  })
+
+  it('makes a schedule from the week’s fields', () => {
+    expect(helperFields('schedule', { name: 'Heating' })).toMatch(/at least one day/)
+    expect(helperFields('schedule', { name: 'Heating', tuesday: 'soon' })).toMatch(/^Tuesday: /)
+    const f = helperFields('schedule', { name: 'Heating', monday: '7:00-9:00', saturday: '10-12' }) as Record<string, unknown>
+    expect(f.monday).toEqual([{ from: '07:00:00', to: '09:00:00' }])
+    expect(f.saturday).toEqual([{ from: '10:00:00', to: '12:00:00' }])
+    expect(f.sunday).toEqual([])
+  })
+})

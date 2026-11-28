@@ -76,6 +76,7 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
         "counter" => &["increment", "decrement", "reset", "set_value"],
         "input_datetime" => &["set_datetime"],
         "timer" => &["start", "pause", "cancel", "finish", "change"],
+        "schedule" => &["get_schedule"],
         "text" | "input_text" => &["set_value"],
         "scene" => &["turn_on"],
         "vacuum" => &["start", "stop", "pause", "return_to_base"],
@@ -124,6 +125,11 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("timer", "start" | "change") => json!({"duration": field(json!({"text": {}}))}),
         _ => json!({}),
     };
+    let supports_response = if (domain, service) == ("schedule", "get_schedule") {
+        runewatt_core::service::SupportsResponse::Only
+    } else {
+        Default::default()
+    };
     let name = service.replace('_', " ");
     let mut name_chars = name.chars();
     let name =
@@ -133,7 +139,7 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         description: Some(format!("{service} for {domain} entities")),
         fields: fields.as_object().cloned().unwrap_or_default(),
         target: Some(json!({"entity": [{"domain": [domain]}]})),
-        ..Default::default()
+        supports_response,
     }
 }
 

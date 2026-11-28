@@ -96,7 +96,7 @@ was left out, and why.
 | Devices | Kept with their ids, names (including names you gave them), areas, models and identifiers |
 | Entities | Kept with their entity ids, names, icons, areas, units, and disabled and hidden flags |
 | Last states | Each enabled entity shows as `unavailable` with its name, icon and unit, or Home Assistant's own last state where it saved one |
-| Helpers made in Home Assistant's UI | `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter` and `timer` ([helpers.md](helpers.md)), working at once with their last values |
+| Helpers made in Home Assistant's UI | `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule` ([helpers.md](helpers.md)), working at once with their last values |
 | `automations.yaml` | Each automation, turned **off** ([automations](automations.md)) |
 | `scripts.yaml` | Each script, ready to run ([scripts.md](scripts.md)) |
 | `scenes.yaml` | Each scene, ready to turn on ([scenes.md](scenes.md)) |

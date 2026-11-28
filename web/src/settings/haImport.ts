@@ -4,7 +4,7 @@
  * The server keeps the same list (`ha_import::wanted_files`) and ignores anything else.
  */
 
-const HELPERS = ['input_boolean', 'input_button', 'input_number', 'input_select', 'input_text', 'input_datetime', 'counter', 'timer']
+const HELPERS = ['input_boolean', 'input_button', 'input_number', 'input_select', 'input_text', 'input_datetime', 'counter', 'timer', 'schedule']
 
 /** The files read, by their path in HA's config folder. */
 export const WANTED: readonly string[] = [

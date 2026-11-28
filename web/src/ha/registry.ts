@@ -19,7 +19,7 @@ export interface EntityRegistryEntry {
 }
 
 /** The kinds of helper, in the order the Helpers page shows them. */
-export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer'] as const
+export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule'] as const
 export type HelperDomain = (typeof HELPER_DOMAINS)[number]
 
 export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string }> = {
@@ -31,6 +31,59 @@ export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string 
   input_button: { label: 'Button', blurb: 'Something to press that automations listen for.' },
   counter: { label: 'Counter', blurb: 'A whole number that goes up and down, like a cup count.' },
   timer: { label: 'Timer', blurb: 'Counts down and lets automations know when it runs out.' },
+  schedule: { label: 'Schedule', blurb: 'On at the times you set for each day of the week, like heating hours.' },
+}
+
+/** A schedule's days, as the server names them, Monday first, with how the form shows them. */
+export const WEEK = [
+  ['monday', 'Monday'],
+  ['tuesday', 'Tuesday'],
+  ['wednesday', 'Wednesday'],
+  ['thursday', 'Thursday'],
+  ['friday', 'Friday'],
+  ['saturday', 'Saturday'],
+  ['sunday', 'Sunday'],
+] as const
+
+/** One block of a schedule's day, as the server keeps it. */
+export interface ScheduleBlock {
+  from: string
+  to: string
+  data?: Record<string, unknown>
+}
+
+/** `7`, `7:30`, `07:30:00`, `24:00` as `HH:MM:SS`, or null. */
+function dayTime(s: string): string | null {
+  const m = /^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?$/.exec(s.trim())
+  if (!m) return null
+  const [h, min, sec] = [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)]
+  if (min > 59 || sec > 59 || h * 3600 + min * 60 + sec > 24 * 3600) return null
+  return [h, min, sec].map((n) => String(n).padStart(2, '0')).join(':')
+}
+
+/**
+ * A day's times as the form takes them, `7:00-9:00, 17:00-22:30` (a dash, an en dash or "to"
+ * between, and `24:00` for the end of the day), as blocks; or what's wrong with them.
+ */
+export function dayBlocks(text: string): ScheduleBlock[] | string {
+  const blocks: ScheduleBlock[] = []
+  for (const part of text.split(/[,;\n]/).map((p) => p.trim()).filter(Boolean)) {
+    const ends = part.split(/\s*(?:-|–|—|\bto\b)\s*/i)
+    const [from, to] = ends.length === 2 ? ends.map((e) => dayTime(e!)) : [null, null]
+    if (!from || !to) return `“${part}” isn't like 7:00-9:00.`
+    if (from >= to) return `In “${part}”, the start must come before the end.`
+    blocks.push({ from, to })
+  }
+  blocks.sort((a, b) => a.from.localeCompare(b.from))
+  for (let i = 1; i < blocks.length; i++)
+    if (blocks[i]!.from < blocks[i - 1]!.to) return `${blocks[i]!.from.slice(0, 5)}-${blocks[i]!.to.slice(0, 5)} overlaps the time before it.`
+  return blocks
+}
+
+/** A day's blocks as the form shows them: `07:00-09:00, 17:00-22:30`. */
+export function dayText(blocks: ScheduleBlock[] | undefined): string {
+  const short = (t: string) => (t.endsWith(':00') ? t.slice(0, 5) : t)
+  return (blocks ?? []).map((b) => `${short(b.from)}-${short(b.to)}`).join(', ')
 }
 
 export function isHelperDomain(d: string): d is HelperDomain {
@@ -138,6 +191,17 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
       out.has_time = has !== 'date'
       break
     }
+    case 'schedule':
+      for (const [day, label] of WEEK) {
+        const b = dayBlocks(f[day] ?? '')
+        if (typeof b === 'string') {
+          err = `${label}: ${b}`
+          break
+        }
+        out[day] = b
+      }
+      if (!err && WEEK.every(([d]) => !(out[d] as ScheduleBlock[]).length)) err = 'Give the times for at least one day, like 7:00-9:00.'
+      break
     case 'timer': {
       const d = (f.duration ?? '').trim()
       if (d && !/^(\d+:)?\d{1,2}:\d{2}$|^\d+$/.test(d)) err = 'Give the duration like 0:05:00, or a number of seconds.'

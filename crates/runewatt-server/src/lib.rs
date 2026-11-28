@@ -188,6 +188,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     // Scenes too, before plugins, so saved scenes keep their entity ids.
     let scenes = scenes::SceneSystem::start(&runewatt, &router, Some(&opts.config_dir));
     background.push(helpers.watch());
+    background.push(helpers.follow_schedules());
     background.extend(zone::setup(&runewatt));
     // People (person.*), before plugins so they keep their entity ids.
     let people = person::People::load(runewatt.clone(), auth.clone(), Some(&opts.config_dir));
