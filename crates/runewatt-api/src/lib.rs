@@ -18,6 +18,7 @@ pub mod openapi;
 pub mod rest;
 pub mod routes;
 pub mod scope;
+pub mod serve;
 pub mod tokens;
 pub mod ws;
 

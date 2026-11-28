@@ -338,6 +338,10 @@ async fn serve(cli: Cli) -> Result<()> {
     if cli.allow_unsigned {
         tracing::warn!("--allow-unsigned: untrusted plugins can be installed (development only)");
     }
+    // Before the connection limit is worked out from it (runewatt_api::serve).
+    if let Some(files) = runewatt_api::serve::raise_open_file_limit() {
+        tracing::debug!("open-file limit: {files}");
+    }
     let server = runewatt_server::start(opts).await?;
     if let Some(token) = &server.initial_token {
         println!(

@@ -52,6 +52,8 @@ pub struct ServerOptions {
     pub cameras: camera::CameraOptions,
     /// Bridge mode: mirror a running Home Assistant (off unless turned on in Settings).
     pub ha: ha_bridge::HaOptions,
+    /// Connection limits: most sockets open at once, time allowed for a request's head.
+    pub http: runewatt_api::serve::ServeOptions,
 }
 
 impl Default for ServerOptions {
@@ -69,6 +71,7 @@ impl Default for ServerOptions {
             trace_max_mb: 256,
             cameras: camera::CameraOptions::default(),
             ha: ha_bridge::HaOptions::default(),
+            http: runewatt_api::serve::ServeOptions::default(),
         }
     }
 }
@@ -93,7 +96,7 @@ pub struct Server {
     /// Bridge mode (Home Assistant's entities, mirrored).
     pub bridge: Arc<ha_bridge::HaBridge>,
     shutdown: Option<oneshot::Sender<()>>,
-    join: JoinHandle<std::io::Result<()>>,
+    join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
 }
 
@@ -211,21 +214,13 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
 
     let listener = tokio::net::TcpListener::bind(opts.bind).await.with_context(|| format!("binding {}", opts.bind))?;
     let local_addr = listener.local_addr()?;
-    // Without TCP_NODELAY, a WebSocket event sent right after another waits for the client to
-    // acknowledge the first (Nagle), and clients delay acknowledgements by up to 40 ms (200 ms
-    // on Windows): state changes would arrive late, in clumps.
-    let listener = axum::serve::ListenerExt::tap_io(listener, |tcp| {
-        if let Err(e) = tcp.set_nodelay(true) {
-            tracing::debug!("setting TCP_NODELAY: {e}");
-        }
-    });
     let (tx, rx) = oneshot::channel::<()>();
+    let http = opts.http.clone();
     let join = tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .with_graceful_shutdown(async {
-                let _ = rx.await;
-            })
-            .await
+        runewatt_api::serve::serve(listener, app, http, async {
+            let _ = rx.await;
+        })
+        .await;
     });
 
     runewatt.set_run_state("RUNNING");
@@ -284,7 +279,7 @@ impl Server {
         }
         // WebSocket connections are long-lived; don't wait forever for them.
         match tokio::time::timeout(std::time::Duration::from_secs(5), &mut self.join).await {
-            Ok(r) => r??,
+            Ok(r) => r?,
             Err(_) => {
                 tracing::warn!("timed out waiting for connections to close");
                 self.join.abort();

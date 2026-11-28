@@ -91,12 +91,10 @@ pub fn api() -> &'static Api {
         let router = runewatt_api::router(state, &ApiOptions::default());
         let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let addr = listener.local_addr().unwrap();
-        let app = router.clone().into_make_service_with_connect_info::<SocketAddr>();
-        // As the real server does (see runewatt-server's `serve`): no Nagle delay.
-        let listener = axum::serve::ListenerExt::tap_io(listener, |tcp| {
-            let _ = tcp.set_nodelay(true);
-        });
-        rt.spawn(async move { axum::serve(listener, app).await.unwrap() });
+        // Served as the real server serves it (connection limits, no Nagle delay).
+        let app = router.clone();
+        let opts = runewatt_api::serve::ServeOptions::default();
+        rt.spawn(runewatt_api::serve::serve(listener, app, opts, std::future::pending()));
         Api { rt, router, addr, owner_token, limited_token }
     })
 }
