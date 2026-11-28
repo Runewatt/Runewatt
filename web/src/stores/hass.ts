@@ -14,6 +14,7 @@ import {
   type HassEntity,
   type HassServices,
 } from '@/ha/types'
+import type { EntityRegistryEntry } from '@/ha/registry'
 import { domainOf } from '@/utils/entity'
 import { loadJSON, saveJSON } from '@/utils/storage'
 import { shareVerdict, type ShareInfo } from '@/share/link'
@@ -49,6 +50,8 @@ export const useHass = defineStore('hass', () => {
   const areas = ref<AreaRegistryEntry[]>([])
   const entityArea = shallowRef<Record<string, string>>({})
   const hiddenEntities = shallowRef<Set<string>>(new Set())
+  /** Every entity registry entry this session may read, disabled ones included. */
+  const registry = shallowRef<EntityRegistryEntry[]>([])
   const optimistic = shallowRef<Record<string, Optimistic>>({})
   const ready = ref(false)
   /** Share links: what the link shows and may do (null otherwise). */
@@ -134,13 +137,31 @@ export const useHass = defineStore('hass', () => {
         } else setRaw(applyEntitiesMessage(raw.value, msg))
       }),
     )
-    // Registries are optional: older servers may not support list_for_display.
+    await loadRegistries()
+    // Edits from anywhere (another tab, an app, an agent) show here too.
+    if (mode.value !== 'share') {
+      for (const ev of ['area_registry_updated', 'entity_registry_updated', 'device_registry_updated']) {
+        try {
+          unsubs.push(await c.subscribeEvents(() => registriesChanged(), ev))
+        } catch {
+          /* not allowed to watch these: edits made here still reload */
+        }
+      }
+    }
+    ready.value = true
+  }
+
+  /** Areas, devices and entities; optional, since older servers may not support list_for_display. */
+  async function loadRegistries() {
+    const c = conn.value
+    if (!c) return
     try {
-      const [areaList, reg, devices] = await Promise.all([
+      const [areaList, reg, devices, full] = await Promise.all([
         c.sendMessagePromise<AreaRegistryEntry[]>({ type: 'config/area_registry/list' }),
         c.sendMessagePromise<EntityRegistryDisplay>({ type: 'config/entity_registry/list_for_display' }),
         // Like HA's frontend: an entity without its own area inherits its device's.
         c.sendMessagePromise<{ id: string; area_id?: string | null }[]>({ type: 'config/device_registry/list' }).catch(() => []),
+        c.sendMessagePromise<EntityRegistryEntry[]>({ type: 'config/entity_registry/list' }).catch(() => []),
       ])
       areas.value = areaList
       const deviceArea: Record<string, string> = {}
@@ -154,10 +175,37 @@ export const useHass = defineStore('hass', () => {
       }
       entityArea.value = map
       hiddenEntities.value = hidden
+      registry.value = full
     } catch {
       areas.value = []
     }
-    ready.value = true
+  }
+
+  let reloadTimer: ReturnType<typeof setTimeout> | null = null
+  /** Reload the registries soon, once for a burst of changes. */
+  function registriesChanged() {
+    if (reloadTimer) clearTimeout(reloadTimer)
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null
+      void loadRegistries()
+    }, 150)
+  }
+
+  /**
+   * Send a registry or helper edit. Failures are toasted (in the server's words) and rethrown;
+   * either way the registries reload so the page shows what's really there.
+   */
+  async function edit<T = unknown>(msg: Record<string, unknown> & { type: string }): Promise<T> {
+    const c = conn.value
+    if (!c) throw new Error('Not connected')
+    try {
+      return await c.sendMessagePromise<T>(msg)
+    } catch (e) {
+      toasts.push(e instanceof HassCommandError ? e.message : 'The connection dropped before the change was saved.', 'error')
+      throw e
+    } finally {
+      registriesChanged()
+    }
   }
 
   async function connectDemo() {
@@ -278,6 +326,7 @@ export const useHass = defineStore('hass', () => {
     optimistic.value = {}
     areas.value = []
     entityArea.value = {}
+    registry.value = []
     config.value = null
     mode.value = null
     share.value = null
@@ -396,6 +445,7 @@ export const useHass = defineStore('hass', () => {
 
   return {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
+    registry, loadRegistries, edit,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, fetchHistory, httpSession,
     domainOf,
   }

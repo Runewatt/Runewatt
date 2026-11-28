@@ -5,6 +5,7 @@ import Icon from './Icon.vue'
 import Sparkline from './Sparkline.vue'
 import EntityCard from './cards/EntityCard.vue'
 import CameraPlayer from './CameraPlayer.vue'
+import EntitySettings from './EntitySettings.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
@@ -136,6 +137,8 @@ async function copyId() {
           </template>
         </dl>
       </section>
+
+      <EntitySettings v-if="hass.mode !== 'share'" :entity="entity" />
 
       <footer class="foot">
         <button class="eid" type="button" @click="copyId" :aria-label="`Copy entity ID ${entity.entity_id}`">

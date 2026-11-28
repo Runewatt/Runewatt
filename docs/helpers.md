@@ -19,7 +19,11 @@ changes the options until the next restart or edit, as in Home Assistant.
 
 ## Making them
 
-Over the WebSocket API, with an admin token, using Home Assistant's commands. For each kind:
+In the web app, **Settings → Helpers** makes and deletes them; open one to rename it, give it an
+icon or area, or change its entity id.
+
+Over the WebSocket API, with an admin token, Home Assistant's commands do the same. For each
+kind:
 
 | Command | Does |
 | --- | --- |
@@ -58,6 +62,7 @@ values ([migrating-from-home-assistant.md](migrating-from-home-assistant.md)).
 
 ## Not yet
 
-- A Helpers page in the web app. For now, use the WebSocket commands above.
+- Changing a helper's settings (its range, options and so on) from the web app. Delete and make it
+  again, or use `<kind>/update`.
 - `timer`, `input_datetime`, `schedule`, template sensors and groups.
 - Helpers defined in Home Assistant's YAML (`input_boolean:` in `configuration.yaml`).

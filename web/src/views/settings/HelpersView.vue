@@ -1,0 +1,262 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import Icon from '@/components/Icon.vue'
+import { useHass } from '@/stores/hass'
+import { useUi } from '@/stores/ui'
+import { useToasts } from '@/stores/toasts'
+import { stateLabel } from '@/utils/entity'
+import { HELPER_DOMAINS, HELPER_LABELS, helperEntityId, helperFields, type HelperDomain, type HelperItem } from '@/ha/registry'
+
+const hass = useHass()
+const ui = useUi()
+const toasts = useToasts()
+
+const lists = ref<Partial<Record<HelperDomain, HelperItem[]>>>({})
+const unsupported = ref(false)
+
+async function load() {
+  const c = hass.conn
+  if (!c) return
+  try {
+    const all = await Promise.all(HELPER_DOMAINS.map((d) => c.sendMessagePromise<HelperItem[]>({ type: `${d}/list` })))
+    lists.value = Object.fromEntries(HELPER_DOMAINS.map((d, i) => [d, all[i]]))
+    unsupported.value = false
+  } catch {
+    unsupported.value = true
+  }
+}
+onMounted(() => void load())
+// Helpers made or deleted elsewhere change the registry: follow along.
+watch(() => hass.registry, () => void load())
+
+const kind = ref<HelperDomain>('input_boolean')
+const fields = reactive<Record<string, string>>({})
+const problem = ref('')
+const creating = ref(false)
+watch(kind, () => {
+  for (const k of Object.keys(fields)) if (k !== 'name' && k !== 'icon') delete fields[k]
+  problem.value = ''
+})
+
+async function create() {
+  const f = helperFields(kind.value, fields)
+  if (typeof f === 'string') {
+    problem.value = f
+    return
+  }
+  problem.value = ''
+  creating.value = true
+  try {
+    await hass.edit({ type: `${kind.value}/create`, ...f })
+    toasts.push(`Made ${String(f.name)}`, 'success')
+    for (const k of Object.keys(fields)) delete fields[k]
+    await load()
+  } catch {
+    /* toasted */
+  } finally {
+    creating.value = false
+  }
+}
+
+async function remove(domain: HelperDomain, item: HelperItem) {
+  if (!confirm(`Delete ${item.name}? Automations that use it will stop finding it.`)) return
+  try {
+    await hass.edit({ type: `${domain}/delete`, [`${domain}_id`]: item.id })
+    await load()
+  } catch {
+    /* toasted */
+  }
+}
+
+const groups = computed(() =>
+  HELPER_DOMAINS.map((d) => ({
+    domain: d,
+    label: HELPER_LABELS[d].label,
+    items: (lists.value[d] ?? []).map((item) => {
+      const eid = helperEntityId(d, item, hass.registry)
+      const e = hass.entities[eid]
+      return { item, eid, state: e ? stateLabel(e) : 'Disabled' }
+    }),
+  })).filter((g) => g.items.length),
+)
+</script>
+
+<template>
+  <div class="helpers">
+    <p v-if="unsupported" class="note">This server doesn't keep helpers, or this token can't manage them. Sign in with an admin token.</p>
+    <template v-else>
+      <section class="card" aria-label="Make a helper">
+        <h2>Make a helper</h2>
+        <p class="hint">Helpers are values of your own that automations and dashboards can read and change.</p>
+        <div class="kinds" role="radiogroup" aria-label="Kind of helper">
+          <button
+            v-for="d in HELPER_DOMAINS"
+            :key="d"
+            type="button"
+            role="radio"
+            class="kind"
+            :aria-checked="kind === d"
+            :data-kind="d"
+            @click="kind = d"
+          >
+            <strong>{{ HELPER_LABELS[d].label }}</strong>
+            <span>{{ HELPER_LABELS[d].blurb }}</span>
+          </button>
+        </div>
+        <form class="form" @submit.prevent="create">
+          <label class="field wide">
+            <span>Name</span>
+            <input v-model="fields.name" class="input" maxlength="255" placeholder="Guests staying" data-testid="helper-name" />
+          </label>
+          <label class="field">
+            <span>Icon</span>
+            <input v-model="fields.icon" class="input" maxlength="255" placeholder="mdi:account-group" spellcheck="false" />
+          </label>
+          <template v-if="kind === 'input_number'">
+            <label class="field"><span>Lowest</span><input v-model="fields.min" class="input" inputmode="decimal" placeholder="0" /></label>
+            <label class="field"><span>Highest</span><input v-model="fields.max" class="input" inputmode="decimal" placeholder="100" /></label>
+            <label class="field"><span>Step</span><input v-model="fields.step" class="input" inputmode="decimal" placeholder="1" /></label>
+            <label class="field"><span>Unit</span><input v-model="fields.unit_of_measurement" class="input" placeholder="°C" /></label>
+          </template>
+          <label v-else-if="kind === 'input_select'" class="field wide">
+            <span>Options, one per line</span>
+            <textarea v-model="fields.options" class="input options" placeholder="Home&#10;Away&#10;Night" data-testid="helper-options"></textarea>
+          </label>
+          <template v-else-if="kind === 'input_text'">
+            <label class="field"><span>Shortest</span><input v-model="fields.min" class="input" inputmode="numeric" placeholder="0" /></label>
+            <label class="field"><span>Longest</span><input v-model="fields.max" class="input" inputmode="numeric" placeholder="100" /></label>
+            <label class="field wide"><span>Must match (a regular expression)</span><input v-model="fields.pattern" class="input" spellcheck="false" /></label>
+          </template>
+          <template v-else-if="kind === 'counter'">
+            <label class="field"><span>Starts at</span><input v-model="fields.initial" class="input" inputmode="numeric" placeholder="0" /></label>
+            <label class="field"><span>Step</span><input v-model="fields.step" class="input" inputmode="numeric" placeholder="1" /></label>
+            <label class="field"><span>Lowest</span><input v-model="fields.minimum" class="input" inputmode="numeric" placeholder="None" /></label>
+            <label class="field"><span>Highest</span><input v-model="fields.maximum" class="input" inputmode="numeric" placeholder="None" /></label>
+          </template>
+          <p v-if="problem" class="err wide" role="alert">{{ problem }}</p>
+          <div class="wide">
+            <button type="submit" class="btn btn-primary" :disabled="creating" data-testid="helper-create">
+              <Icon name="plus" :size="18" />Make {{ HELPER_LABELS[kind].label.toLowerCase() }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section v-for="g in groups" :key="g.domain" class="card" :aria-label="g.label">
+        <h2>{{ g.label }}</h2>
+        <ul class="list">
+          <li v-for="h in g.items" :key="h.item.id" :data-helper="h.eid">
+            <button type="button" class="open" @click="ui.openEntity(h.eid)">
+              <span class="name">{{ hass.entities[h.eid]?.attributes.friendly_name ?? h.item.name }}</span>
+              <code class="eid">{{ h.eid }}</code>
+            </button>
+            <span class="state">{{ h.state }}</span>
+            <button type="button" class="icon-btn" :aria-label="`Delete ${h.item.name}`" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
+          </li>
+        </ul>
+      </section>
+      <p v-if="!groups.length" class="note">No helpers yet.</p>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.helpers {
+  display: grid;
+  gap: 20px;
+}
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 20px 24px;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  border: var(--outline);
+  box-shadow: var(--elev-1);
+}
+.card h2 {
+  font-size: var(--t-l);
+}
+.note,
+.hint {
+  margin: 0;
+  color: var(--ink-muted);
+}
+.hint {
+  font-size: var(--t-s);
+}
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+}
+.kind {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  border: 1.5px solid transparent;
+  font-size: var(--t-s);
+}
+.kind span {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+}
+.kind[aria-checked='true'] {
+  border-color: var(--accent);
+}
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.options {
+  min-height: 100px;
+  font-family: inherit;
+}
+.err {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 700;
+  font-size: var(--t-s);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: var(--outline);
+}
+.open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  text-align: left;
+  padding: 6px 0;
+}
+.name {
+  font-weight: 700;
+}
+.eid {
+  color: var(--ink-muted);
+  font-size: var(--t-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.state {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+</style>

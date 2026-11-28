@@ -33,6 +33,13 @@ export function useSettingsPages() {
           },
         ]),
     {
+      title: 'Home',
+      pages: [
+        { id: 'areas', to: '/settings/areas', label: 'Areas', blurb: 'The rooms and places things are in, for dashboards and automations.', icon: 'home' },
+        { id: 'helpers', to: '/settings/helpers', label: 'Helpers', blurb: 'Toggles, numbers, dropdowns, counters and buttons of your own.', icon: 'sliders' },
+      ],
+    },
+    {
       title: 'Access',
       pages: [
         { id: 'tokens', to: '/settings/tokens', label: 'Access tokens', blurb: 'Create and revoke tokens for apps, scripts and agents.', icon: 'key', ownHead: true },

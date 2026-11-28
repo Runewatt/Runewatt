@@ -3,7 +3,8 @@
 // is identical in demo mode and against a real backend.
 
 import { diffEntities } from './entities'
-import { DEMO_AREAS, DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
+import { DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
+import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { MOCK_REGISTRY, initialInstalled } from '@/plugins/mockRegistry'
 import type { InstalledPlugin } from '@/plugins/types'
@@ -80,6 +81,7 @@ class MockServer {
   config = structuredClone(DEMO_CONFIG)
   settings = new SettingsMock(this.config)
   backups = new BackupsMock()
+  registries = new RegistriesMock(this)
   private timer: ReturnType<typeof setInterval> | null = null
   private lastBrightness = new Map<string, number>()
   private motionOffAt = 0
@@ -202,7 +204,35 @@ class MockServer {
     }
   }
 
-  private fireEvent(eventType: string, data: Record<string, unknown>) {
+  /** A new entity (a helper, or one enabled again). */
+  addEntity(entityId: string, state: string, attributes: HassAttributes) {
+    const t = now()
+    const e: HassEntity = { entity_id: entityId, state, attributes, last_changed: t, last_updated: t, context: { id: rid(), parent_id: null, user_id: null } }
+    this.entities.set(entityId, e)
+    const lu = Date.parse(t) / 1000
+    for (const sock of this.sockets)
+      for (const [id, sub] of sock.subs) {
+        if (sub.kind === 'entities' && (!sub.ids || sub.ids.includes(entityId)))
+          sock.push({ id, type: 'event', event: { a: { [entityId]: { s: state, a: attributes, c: e.context.id, lc: lu } } } })
+        if (sub.kind === 'events' && (!sub.eventType || sub.eventType === 'state_changed'))
+          sock.push({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entityId, old_state: null, new_state: e }, origin: 'LOCAL', time_fired: t, context: e.context } })
+      }
+  }
+
+  /** An entity that's gone (deleted, disabled or renamed). */
+  removeEntity(entityId: string) {
+    const prev = this.entities.get(entityId)
+    if (!prev) return
+    this.entities.delete(entityId)
+    for (const sock of this.sockets)
+      for (const [id, sub] of sock.subs) {
+        if (sub.kind === 'entities' && (!sub.ids || sub.ids.includes(entityId))) sock.push({ id, type: 'event', event: { r: [entityId] } })
+        if (sub.kind === 'events' && (!sub.eventType || sub.eventType === 'state_changed'))
+          sock.push({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entityId, old_state: prev, new_state: null }, origin: 'LOCAL', time_fired: now(), context: prev.context } })
+      }
+  }
+
+  fireEvent(eventType: string, data: Record<string, unknown>) {
     const event = { event_type: eventType, data, origin: 'LOCAL', time_fired: now(), context: { id: rid(), parent_id: null, user_id: null } }
     for (const sock of this.sockets)
       for (const [id, sub] of sock.subs) if (sub.kind === 'events' && (!sub.eventType || sub.eventType === eventType)) sock.push({ id, type: 'event', event })
@@ -380,7 +410,7 @@ class MockServer {
     let ids = [...asArray(target?.entity_id), ...asArray(data.entity_id)]
     const areas = [...asArray(target?.area_id), ...asArray(data.area_id)]
     if (areas.length) {
-      for (const seed of DEMO_SEEDS) if (seed.area && areas.includes(seed.area)) ids.push(seed.entity_id)
+      for (const e of this.registries.entries.values()) if (e.area_id && areas.includes(e.area_id) && this.entities.has(e.entity_id)) ids.push(e.entity_id)
     }
     ids = [...new Set(ids)]
     const { entity_id: _e, area_id: _a, ...rest } = data
@@ -401,6 +431,7 @@ class MockServer {
     for (const id of ids) {
       if (!id.startsWith(domain + '.') && domain !== 'scene') throw new ServiceError('invalid_format', `${id} is not a ${domain} entity.`)
       const e = this.get(id)
+      if (this.registries.callHelper(domain, service, id, rest)) continue
       switch (`${domain}.${service}`) {
         case 'light.turn_on': this.lightOn(id, rest, ctx); break
         case 'light.turn_off': this.lightOff(id, ctx); break
@@ -501,10 +532,7 @@ class MockServer {
         case 'get_config': return ok(this.config)
         case 'get_services': return ok(DEMO_SERVICES)
         case 'get_states': return ok([...this.entities.values()])
-        case 'config/area_registry/list': return ok(DEMO_AREAS)
         case 'config/device_registry/list': return ok([])
-        case 'config/entity_registry/list_for_display':
-          return ok({ entity_categories: { 0: 'config', 1: 'diagnostic' }, entities: DEMO_SEEDS.map((s) => ({ ei: s.entity_id, ...(s.area ? { ai: s.area } : {}), pl: 'demo' })) })
         case 'call_service': {
           const ctx = this.callService(String(msg.domain), String(msg.service), (msg.service_data as Record<string, unknown>) ?? {}, msg.target as Record<string, unknown> | undefined)
           return ok({ context: ctx })
@@ -668,10 +696,14 @@ class MockServer {
               return fail(err.code ?? 'unknown_error', err.message ?? String(e))
             }
           }
+          {
+            const r = this.registries.handle(msg as unknown as Record<string, unknown>)
+            if (r !== undefined) return ok(r)
+          }
           return fail('unknown_command', `Unknown command: ${msg.type}`)
       }
     } catch (e) {
-      if (e instanceof ServiceError || e instanceof SettingsError) return fail(e.code, e.message)
+      if (e instanceof ServiceError || e instanceof SettingsError || e instanceof RegistryError) return fail(e.code, e.message)
       return fail('unknown_error', e instanceof Error ? e.message : String(e))
     }
   }

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.25 (2026-11-28)
+
+**Areas, helpers and entity settings in the web app**
+
+- Settings → Areas: add, rename and delete areas, and give them icons.
+- Settings → Helpers: make toggles, numbers, dropdowns, text, buttons and counters, and delete
+  them.
+- An entity's panel has Settings: its name, icon and area, whether dashboards that list
+  everything show it, and, for helpers and entities nothing provides yet, its entity id.
+  Disabling one takes it away until it's turned back on from the list of disabled entities at
+  the bottom of Entities.
+- Changes made elsewhere (another browser, an app, an agent) show without a reload.
+- The demo does all of this too.
+
 ## v0.3.24 (2026-11-28)
 
 **Edit areas, devices and entities** ([docs/api.md](docs/api.md#registries))

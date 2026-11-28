@@ -19,6 +19,8 @@ export const router = createRouter({
         { path: '', name: 'settings', component: () => import('./views/settings/AppearanceView.vue'), meta: { title: 'Appearance' } },
         { path: 'tokens', name: 'tokens', component: () => import('./views/settings/TokensView.vue'), meta: { title: 'Access tokens' } },
         { path: 'developer', name: 'developer', component: () => import('./views/settings/DeveloperView.vue'), meta: { title: 'API and MCP' } },
+        { path: 'areas', name: 'areas', component: () => import('./views/settings/AreasView.vue'), meta: { title: 'Areas' } },
+        { path: 'helpers', name: 'helpers', component: () => import('./views/settings/HelpersView.vue'), meta: { title: 'Helpers' } },
         { path: 'connection', name: 'connection', component: () => import('./views/settings/ConnectionView.vue'), meta: { title: 'Connection' } },
         // Server settings pages (home, network, plugins, limits, server, ...), declared by the server.
         { path: ':page', name: 'server-settings', component: () => import('./views/settings/ServerSettingsView.vue'), props: true, meta: { title: 'Settings' } },

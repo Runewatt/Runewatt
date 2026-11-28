@@ -38,6 +38,12 @@ const rows = computed(() => {
 
 watch([q, domain], () => (active.value = 0))
 
+/** Entities turned off from their settings: they have no state, so they're listed apart. */
+const disabled = computed(() => hass.registry.filter((e) => e.disabled_by).sort((a, b) => a.entity_id.localeCompare(b.entity_id)))
+async function enable(entityId: string) {
+  await hass.edit({ type: 'config/entity_registry/update', entity_id: entityId, disabled_by: null }).catch(() => {})
+}
+
 function onListKey(e: KeyboardEvent) {
   const n = rows.value.length
   if (!n) return
@@ -124,12 +130,50 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
       </li>
       <li v-if="!rows.length" class="none" role="presentation">No entities match “{{ q }}”. Clear the search or pick another type.</li>
     </ul>
+
+    <details v-if="disabled.length" class="disabled" data-testid="disabled-entities">
+      <summary>Disabled <span>{{ disabled.length }}</span></summary>
+      <p class="sub">These have no state and don't show anywhere until they're turned back on.</p>
+      <ul class="dlist">
+        <li v-for="e in disabled" :key="e.entity_id">
+          <span class="who">
+            <span class="name">{{ e.name ?? e.original_name ?? e.entity_id }}</span>
+            <span class="eid">{{ e.entity_id }}</span>
+          </span>
+          <button type="button" class="btn btn-small" @click="enable(e.entity_id)">Turn on</button>
+        </li>
+      </ul>
+    </details>
   </div>
 </template>
 
 <style scoped>
 .page {
   max-width: 1100px;
+}
+.disabled {
+  margin-top: 24px;
+}
+.disabled summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.disabled summary span {
+  color: var(--ink-muted);
+  font-weight: 400;
+  margin-left: 4px;
+}
+.dlist {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.dlist li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: var(--outline);
 }
 .head h1 {
   font-size: var(--t-3xl);

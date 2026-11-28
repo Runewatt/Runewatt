@@ -178,9 +178,10 @@ not one process per plugin.
    `input_select`, `input_text`, `input_button` and `counter`, with HA's services, storage and
    WebSocket commands, and imported from HA (v0.3.23). Editing areas, devices and entities over
    HA's registry commands, with names, icons and disabled flags applied to every state
-   (v0.3.24). Next: pages in the web app for these (entity settings, areas, helpers), timers and
-   `input_datetime`, automations as drafts, a backup archive or a running HA as the import
-   source.)
+   (v0.3.24). In the web app: Areas and Helpers pages in Settings, settings in each entity's
+   panel (name, icon, area, shown, disabled, a new id where it can change), and disabled
+   entities listed under Entities (v0.3.25). Next: timers and `input_datetime`, automations as
+   drafts, a backup archive or a running HA as the import source.)
 
 ## Resuming on a local machine
 

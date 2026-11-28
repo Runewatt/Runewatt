@@ -15,7 +15,7 @@ plugin harness, not real hardware.
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no scripts, blueprints or `mqtt`/`tag` triggers. |
-| Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_button` and `counter`, made over HA's WebSocket commands (no page in the web app yet). No scripts, scene store, timers or `input_datetime`. |
+| Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_button` and `counter`, made on the web app's Helpers page or over HA's WebSocket commands. No scripts, scene store, timers or `input_datetime`. |
 | Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy or picture-elements. |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
@@ -28,7 +28,7 @@ plugin harness, not real hardware.
 | Backups | ❌ | Not built. You copy the config directory by hand. |
 | Remote access | ❌ | No cloud relay and no TLS in the server; use a reverse proxy. |
 | Install and updates | ❌ | Build from source only. No image, OS, add-ons or updater. |
-| Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. `runewatt import-ha` brings areas, devices and entities over from `.storage`; not yet helpers, automations, history or backups. |
+| Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. `runewatt import-ha` brings areas, devices, entities and helpers over from `.storage`; not yet automations, history or backups. |
 
 ## Area by area
 
@@ -42,7 +42,7 @@ plugin harness, not real hardware.
 | `render_template`, `subscribe_trigger`, `execute_script` | ✅ | ❌ |
 | `/api/template`, `/api/logbook`, `/api/calendars`, `/api/error_log` | ✅ | ❌ |
 | `/api/camera_proxy` | ✅ | ✅ The same route, with a 5-minute token bound to the camera and the caller. |
-| Registry update commands (rename an entity, create an area) | ✅ | ❌ Read-only. Areas come only from plugins and the demo. |
+| Registry update commands (rename an entity, create an area) | ✅ | ✅ Areas, devices and entities, also from the web app (docs/api.md#registries). Entities a plugin provides keep their id. |
 | Floors, labels, config entries | ✅ | ❌ `floor_id`/`label_id` targets are refused rather than silently matching nothing. |
 | HA frontend commands (`config/*`, `lovelace/*`, `frontend/*`) | ✅ | Out of scope on purpose. Runewatt has its own web app. |
 
@@ -80,7 +80,7 @@ plugin harness, not real hardware.
 |---|---|---|
 | Scripts | ✅ | ❌ |
 | Scenes (capture and apply, editor) | ✅ | ❌ `scene.turn_on` routes to a plugin's scenes, but no plugin provides any yet. |
-| Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_button` and `counter`, with HA's services, storage and WebSocket commands (docs/helpers.md). No Helpers page in the web app yet, and no `input_datetime`, `timer`, `schedule`, template sensors or groups. |
+| Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_button` and `counter`, with HA's services, storage and WebSocket commands, and a Helpers page in the web app (docs/helpers.md). No `input_datetime`, `timer`, `schedule`, template sensors or groups. |
 | People and device trackers | ✅ | ❌ `zone.home` counts `person.*` entities, but nothing creates them. |
 | Zones | ✅ | 🟡 `zone.home` only (from Settings). |
 
@@ -164,13 +164,13 @@ What was built: see docs/cameras.md.
 | Paste HA automations | n/a | ✅ HA syntax and older spellings parse; unsupported features are flagged. |
 | Use HA clients with Runewatt, or Runewatt's UI with HA | n/a | ✅ |
 | Run beside HA in bridge mode | n/a | 🟡 Entities, devices and rooms mirrored, control and chosen HA actions forwarded (docs/ha-bridge.md). Tested against Runewatt's own HA protocol, not a real HA yet. No camera video or non-state events. |
-| Import HA's registries, history and dashboards | n/a | 🟡 Areas, devices and entities, with placeholder states (docs/migrating-from-home-assistant.md). History, dashboards, helpers and automations are proposed in SPEC.md. |
+| Import HA's registries, history and dashboards | n/a | 🟡 Areas, devices, entities and helpers, with placeholder states (docs/migrating-from-home-assistant.md). History, dashboards and automations are proposed in SPEC.md. |
 
 ## What would close the biggest gaps
 
 In order of how often a household would notice them:
 
-1. **Scripts, scenes and the rest of the helpers** (a Helpers page, timers, `input_datetime`). Most HA setups lean on them, and automations can't call scripts until they exist.
+1. **Scripts, scenes and the rest of the helpers** (timers, `input_datetime`). Most HA setups lean on them, and automations can't call scripts until they exist.
 2. **Login and people:** OAuth login, per-person accounts, then the companion apps (push and presence ride on these).
 3. **Install and backups:** a container image and binary, then backups.
 4. **Real-device testing** of the existing plugins, cameras included.

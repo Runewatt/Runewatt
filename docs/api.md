@@ -75,7 +75,8 @@ runewatt-server token revoke tok_01J…
 ## Registries
 
 Areas, devices and entities are edited with Home Assistant's WebSocket commands, with a token
-that has `registry:write`:
+that has `registry:write`. The web app uses the same commands: **Settings → Areas**, and
+**Settings** in an entity's panel.
 
 | Command | Does |
 | --- | --- |

@@ -155,6 +155,25 @@ export const DEMO_SERVICES: HassServices = {
   },
   scene: { turn_on: { name: 'Activate', fields: {} } },
   select: { select_option: { name: 'Select option', fields: { option: { required: true } } } },
+  // Helpers (made on the Helpers page).
+  input_boolean: {
+    turn_on: { name: 'Turn on', fields: {}, ...target },
+    turn_off: { name: 'Turn off', fields: {}, ...target },
+    toggle: { name: 'Toggle', fields: {}, ...target },
+  },
+  input_button: { press: { name: 'Press', fields: {}, ...target } },
+  input_number: {
+    set_value: { name: 'Set', fields: { value: { required: true } }, ...target },
+    increment: { name: 'Increment', fields: {}, ...target },
+    decrement: { name: 'Decrement', fields: {}, ...target },
+  },
+  input_select: { select_option: { name: 'Select option', fields: { option: { required: true } }, ...target } },
+  input_text: { set_value: { name: 'Set', fields: { value: { required: true } }, ...target } },
+  counter: {
+    increment: { name: 'Increment', fields: {}, ...target },
+    decrement: { name: 'Decrement', fields: {}, ...target },
+    reset: { name: 'Reset', fields: {}, ...target },
+  },
 }
 
 export const PLAYLIST = [
