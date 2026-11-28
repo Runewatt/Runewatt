@@ -31,6 +31,20 @@ const slug = (s: string) =>
     .trim()
     .replace(/[\s_]+/g, '_') || 'unnamed'
 
+/** Seconds in `H:MM:SS`, `MM:SS` or a plain number, or null. */
+export function seconds(s: string): number | null {
+  const t = s.trim()
+  if (/^\d+(\.\d+)?$/.test(t)) return Number(t)
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(t)
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null
+}
+
+/** Seconds as HA shows a duration: `0:05:00`. */
+export function hms(total: number): string {
+  const s = Math.round(total)
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
 const text = (v: unknown): string | null | undefined => (v === undefined ? undefined : typeof v === 'string' && v.trim() ? v.trim() : null)
 const fail = (m: string): never => {
   throw new RegistryError('invalid_format', m)
@@ -42,6 +56,13 @@ export class RegistriesMock {
   helpers: Record<HelperDomain, HelperItem[]> = Object.fromEntries(HELPER_DOMAINS.map((d) => [d, []])) as unknown as Record<HelperDomain, HelperItem[]>
   /** The last state of disabled entities, put back when they're enabled. */
   private parked = new Map<string, HassEntity>()
+  private timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+  private stopTimer(id: string) {
+    const t = this.timers.get(id)
+    if (t) clearTimeout(t)
+    this.timers.delete(id)
+  }
 
   constructor(private host: RegistryHost) {
     for (const s of DEMO_SEEDS) {
@@ -249,6 +270,15 @@ export class RegistriesMock {
         Object.assign(attrs, { min: item.min, max: item.max, pattern: item.pattern ?? null, mode: item.mode })
         return [String(item.initial ?? ''), attrs]
       case 'input_button': return ['unknown', attrs]
+      case 'input_datetime': {
+        Object.assign(attrs, { has_date: item.has_date, has_time: item.has_time })
+        const d = item.has_date ? '1970-01-01' : ''
+        const t = item.has_time ? '00:00:00' : ''
+        return [[d, t].filter(Boolean).join(' '), attrs]
+      }
+      case 'timer':
+        Object.assign(attrs, { duration: item.duration, restore: item.restore })
+        return ['idle', attrs]
       case 'counter':
         Object.assign(attrs, { initial: item.initial, step: item.step, minimum: item.minimum ?? null, maximum: item.maximum ?? null })
         return [String(item.initial), attrs]
@@ -341,6 +371,19 @@ export class RegistriesMock {
           }
         }
         break
+      case 'input_datetime':
+        n.has_date = n.has_date === true
+        n.has_time = n.has_time === true
+        if (!n.has_date && !n.has_time) fail('has_date or has_time must be true')
+        break
+      case 'timer': {
+        const d = n.duration ?? 0
+        const secs = typeof d === 'number' ? d : seconds(String(d))
+        if (secs === null || secs < 0) fail('duration must be like 0:05:00, or a number of seconds')
+        n.duration = hms(secs!)
+        n.restore ??= false
+        break
+      }
       case 'counter':
         n.initial ??= 0
         n.step ??= 1
@@ -394,6 +437,38 @@ export class RegistriesMock {
         break
       }
       case 'counter.reset': set(String(a.initial)); break
+      case 'input_datetime.set_datetime': {
+        const [d0, t0] = a.has_date ? s.state.split(' ') : ['', s.state]
+        let d = d0 ?? '', t = t0 ?? ''
+        if (typeof data.datetime === 'string') [d, t] = data.datetime.replace('T', ' ').slice(0, 19).split(' ') as [string, string]
+        if (typeof data.date === 'string') d = data.date
+        if (typeof data.time === 'string') t = data.time.length === 5 ? `${data.time}:00` : data.time
+        set([a.has_date ? d : '', a.has_time ? t : ''].filter(Boolean).join(' '))
+        break
+      }
+      case 'timer.start': {
+        const secs = data.duration !== undefined ? seconds(String(data.duration)) : seconds(String(a.duration))
+        if (!secs) fail('the timer has no duration; give one')
+        this.stopTimer(id)
+        const ends = Date.now() + secs! * 1000
+        this.timers.set(id, setTimeout(() => {
+          this.timers.delete(id)
+          this.host.setState(id, 'idle', { finishes_at: undefined, remaining: undefined })
+          this.host.fireEvent('timer.finished', { entity_id: id })
+        }, secs! * 1000))
+        this.host.setState(id, 'active', { finishes_at: new Date(ends).toISOString(), remaining: hms(secs!) })
+        break
+      }
+      case 'timer.pause':
+      case 'timer.cancel':
+      case 'timer.finish': {
+        this.stopTimer(id)
+        if (service === 'pause' && s.state === 'active') {
+          const left = Math.max(0, Math.round((Date.parse(String(a.finishes_at)) - Date.now()) / 1000))
+          this.host.setState(id, 'paused', { finishes_at: undefined, remaining: hms(left) })
+        } else if (service !== 'pause') this.host.setState(id, 'idle', { finishes_at: undefined, remaining: undefined })
+        break
+      }
       default: throw new RegistryError('not_supported', `${domain}.${service} is not supported in demo mode.`)
     }
     return true

@@ -230,3 +230,80 @@ async fn helpers_from_home_assistant_come_back_to_life() {
     let again = runewatt_server::ha_import::apply(&ha, &config).unwrap();
     assert!(again.helpers.is_empty());
 }
+
+fn attr(s: &Server, id: &str, k: &str) -> Value {
+    s.runewatt.states.get_str(id).and_then(|st| st.attributes.get(k).cloned()).unwrap_or(Value::Null)
+}
+
+/// Timers run out by themselves, pause, change and pick up again after a restart; dates and
+/// times are set part by part and kept.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn timers_run_out_and_dates_are_set() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+    const TEA: &str = "timer.tea";
+
+    ws.ok(json!({"type": "timer/create", "name": "Tea", "duration": "0:00:01", "restore": true})).await;
+    assert_eq!(state(&s, TEA).as_deref(), Some("idle"));
+    assert_eq!(attr(&s, TEA, "duration"), "0:00:01");
+
+    // It finishes by itself, and says so.
+    let mut finished = s.runewatt.bus.subscribe(Some("timer.finished"));
+    assert_eq!(call(&s, &owner, "timer.start", json!({"entity_id": TEA})).await, 200);
+    assert_eq!(state(&s, TEA).as_deref(), Some("active"));
+    assert!(attr(&s, TEA, "finishes_at").is_string());
+    let ev = tokio::time::timeout(Duration::from_secs(10), finished.recv()).await.expect("timer.finished").unwrap();
+    assert_eq!(ev.data["entity_id"], TEA);
+    assert_eq!(state(&s, TEA).as_deref(), Some("idle"));
+
+    // Paused, it keeps what's left; it can't be given more than its duration.
+    call(&s, &owner, "timer.start", json!({"entity_id": TEA, "duration": "0:10:00"})).await;
+    call(&s, &owner, "timer.pause", json!({"entity_id": TEA})).await;
+    assert_eq!(state(&s, TEA).as_deref(), Some("paused"));
+    assert!(attr(&s, TEA, "remaining").as_str().unwrap().starts_with("0:09:5"), "{}", attr(&s, TEA, "remaining"));
+    assert_eq!(call(&s, &owner, "timer.change", json!({"entity_id": TEA, "duration": "0:01:00"})).await, 400);
+    assert_eq!(call(&s, &owner, "timer.change", json!({"entity_id": TEA, "duration": "-0:05:00"})).await, 200);
+    assert!(attr(&s, TEA, "remaining").as_str().unwrap().starts_with("0:04:5"));
+    call(&s, &owner, "timer.start", json!({"entity_id": TEA})).await;
+    assert_eq!(state(&s, TEA).as_deref(), Some("active"));
+    assert_eq!(attr(&s, TEA, "duration"), "0:10:00");
+
+    // Dates and times.
+    ws.ok(json!({"type": "input_datetime/create", "name": "Alarm", "has_date": true, "has_time": true})).await;
+    ws.ok(json!({"type": "input_datetime/create", "name": "Wake up", "has_time": true, "initial": "06:30"})).await;
+    assert_eq!(state(&s, "input_datetime.wake_up").as_deref(), Some("06:30:00"));
+    assert_eq!(attr(&s, "input_datetime.wake_up", "timestamp"), json!(6 * 3600 + 30 * 60));
+    let set = |data: Value| call(&s, &owner, "input_datetime.set_datetime", data);
+    assert_eq!(set(json!({"entity_id": "input_datetime.alarm", "datetime": "2026-12-24 07:30:00"})).await, 200);
+    assert_eq!(set(json!({"entity_id": "input_datetime.alarm", "time": "08:15"})).await, 200);
+    assert_eq!(state(&s, "input_datetime.alarm").as_deref(), Some("2026-12-24 08:15:00"));
+    assert_eq!(
+        (attr(&s, "input_datetime.alarm", "day"), attr(&s, "input_datetime.alarm", "hour")),
+        (json!(24), json!(8))
+    );
+    assert!(attr(&s, "input_datetime.alarm", "timestamp").is_f64());
+    assert_eq!(set(json!({"entity_id": "input_datetime.wake_up", "date": "2026-12-24"})).await, 400);
+    s.shutdown().await.unwrap();
+
+    // After a restart the timer is still running, and the alarm keeps its time.
+    let s = start(tmp.path()).await;
+    assert_eq!(state(&s, TEA).as_deref(), Some("active"));
+    assert_eq!(attr(&s, TEA, "duration"), "0:10:00");
+    assert_eq!(state(&s, "input_datetime.alarm").as_deref(), Some("2026-12-24 08:15:00"));
+    // The initial time wins over the last one, as in HA.
+    assert_eq!(state(&s, "input_datetime.wake_up").as_deref(), Some("06:30:00"));
+    let mut cancelled = s.runewatt.bus.subscribe(Some("timer.cancelled"));
+    call(&s, &owner, "timer.cancel", json!({"entity_id": TEA})).await;
+    assert_eq!(state(&s, TEA).as_deref(), Some("idle"));
+    tokio::time::timeout(Duration::from_secs(5), cancelled.recv()).await.expect("timer.cancelled");
+
+    // One whose time ran out while Runewatt was down is finished when it comes back.
+    call(&s, &owner, "timer.start", json!({"entity_id": TEA, "duration": 1})).await;
+    s.shutdown().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let s = start(tmp.path()).await;
+    assert_eq!(state(&s, TEA).as_deref(), Some("idle"));
+    s.shutdown().await.unwrap();
+}

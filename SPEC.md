@@ -468,7 +468,7 @@ Switching should take an afternoon, not a weekend. Migration imports structure a
 | Area, floor and label registries | Imported as-is | Same shape and ids. Areas are built; Runewatt has no floor or label registry yet |
 | Device and entity registries | Imported, entities marked `unavailable` | Built. They come back to life when a Runewatt plugin claims the same `unique_id`. Names, icons, areas and disabled/hidden flags are kept |
 | Automations and scripts | Converted for the supported subset into Runewatt automations, imported as **disabled drafts** | Each one gets a dry run against imported history before the owner enables it. Unsupported triggers or templates are flagged in a report, never silently dropped |
-| Scenes, zones, people and helpers (`input_boolean`, `input_number`, `input_select`, `timer`, `counter`) | Imported | Helpers become Runewatt entities owned by the core. Built for the helpers Runewatt has (docs/helpers.md); not yet timers, scenes, zones or people |
+| Scenes, zones, people and helpers (`input_boolean`, `input_number`, `input_select`, `timer`, `counter`) | Imported | Helpers become Runewatt entities owned by the core. Built for the helpers Runewatt has, timers included (docs/helpers.md); not yet scenes, zones or people |
 | History and long-term statistics | Imported, optional | Long-term statistics (energy above all) matter most; short-term history is optional because it is large |
 | Core dashboard cards (Lovelace YAML/JSON) | Converted to declarative cards | Custom cards are listed for manual replacement |
 | Long-lived tokens and users | Not imported | Tokens are re-issued with scopes; this is an opportunity to drop all-powerful tokens |

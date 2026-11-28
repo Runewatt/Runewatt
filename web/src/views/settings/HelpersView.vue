@@ -127,6 +127,21 @@ const groups = computed(() =>
             <label class="field"><span>Longest</span><input v-model="fields.max" class="input" inputmode="numeric" placeholder="100" /></label>
             <label class="field wide"><span>Must match (a regular expression)</span><input v-model="fields.pattern" class="input" spellcheck="false" /></label>
           </template>
+          <label v-else-if="kind === 'input_datetime'" class="field">
+            <span>Holds</span>
+            <select v-model="fields.has" class="input" data-testid="helper-has">
+              <option value="both">A date and a time</option>
+              <option value="date">A date</option>
+              <option value="time">A time</option>
+            </select>
+          </label>
+          <template v-else-if="kind === 'timer'">
+            <label class="field"><span>Runs for</span><input v-model="fields.duration" class="input" placeholder="0:05:00" data-testid="helper-duration" /></label>
+            <label class="check wide">
+              <input type="checkbox" :checked="fields.restore === 'true'" @change="fields.restore = ($event.target as HTMLInputElement).checked ? 'true' : ''" />
+              Keep running through a restart
+            </label>
+          </template>
           <template v-else-if="kind === 'counter'">
             <label class="field"><span>Starts at</span><input v-model="fields.initial" class="input" inputmode="numeric" placeholder="0" /></label>
             <label class="field"><span>Step</span><input v-model="fields.step" class="input" inputmode="numeric" placeholder="1" /></label>
@@ -218,6 +233,11 @@ const groups = computed(() =>
 .options {
   min-height: 100px;
   font-family: inherit;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .err {
   margin: 0;

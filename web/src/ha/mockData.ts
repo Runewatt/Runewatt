@@ -169,6 +169,13 @@ export const DEMO_SERVICES: HassServices = {
   },
   input_select: { select_option: { name: 'Select option', fields: { option: { required: true } }, ...target } },
   input_text: { set_value: { name: 'Set', fields: { value: { required: true } }, ...target } },
+  input_datetime: { set_datetime: { name: 'Set', fields: { date: {}, time: {}, datetime: {} }, ...target } },
+  timer: {
+    start: { name: 'Start', fields: { duration: {} }, ...target },
+    pause: { name: 'Pause', fields: {}, ...target },
+    cancel: { name: 'Cancel', fields: {}, ...target },
+    finish: { name: 'Finish', fields: {}, ...target },
+  },
   counter: {
     increment: { name: 'Increment', fields: {}, ...target },
     decrement: { name: 'Decrement', fields: {}, ...target },

@@ -128,3 +128,36 @@ describe('demo server edits its registries', () => {
     c.close()
   })
 })
+
+describe('timers and dates', () => {
+  it('reads the form for a timer and a date and time', () => {
+    expect(helperFields('timer', { name: 'Tea', duration: '0:04:00', restore: 'true' })).toEqual({ name: 'Tea', duration: '0:04:00', restore: true })
+    expect(helperFields('timer', { name: 'Tea', duration: '240' })).toEqual({ name: 'Tea', duration: 240 })
+    expect(helperFields('timer', { name: 'Tea', duration: 'four minutes' })).toMatch(/0:05:00/)
+    expect(helperFields('input_datetime', { name: 'Alarm' })).toEqual({ name: 'Alarm', has_date: true, has_time: true })
+    expect(helperFields('input_datetime', { name: 'Wake', has: 'time' })).toEqual({ name: 'Wake', has_date: false, has_time: true })
+  })
+
+  it('the demo runs a timer and sets a time', async () => {
+    const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await c.connect()
+    let ents: HassEntities = {}
+    await c.subscribeEntities((m) => (ents = applyEntitiesMessage(ents, m)))
+    const finished: string[] = []
+    await c.subscribeEvents((e: { data: { entity_id: string } }) => finished.push(e.data.entity_id), 'timer.finished')
+    await c.sendMessagePromise({ type: 'timer/create', name: 'Egg', duration: '0:00:01' })
+    await wait(20)
+    expect(ents['timer.egg']?.attributes.duration).toBe('0:00:01')
+    await c.callService('timer', 'start', {}, { entity_id: 'timer.egg' })
+    await wait(20)
+    expect(ents['timer.egg']?.state).toBe('active')
+    await wait(1100)
+    expect(ents['timer.egg']?.state).toBe('idle')
+    expect(finished).toEqual(['timer.egg'])
+    await c.sendMessagePromise({ type: 'input_datetime/create', name: 'Alarm', has_date: true, has_time: true })
+    await c.callService('input_datetime', 'set_datetime', { date: '2026-12-24', time: '07:30' }, { entity_id: 'input_datetime.alarm' })
+    await wait(20)
+    expect(ents['input_datetime.alarm']?.state).toBe('2026-12-24 07:30:00')
+    c.close()
+  })
+})

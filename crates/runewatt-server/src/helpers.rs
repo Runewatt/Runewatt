@@ -1,5 +1,5 @@
 //! Helpers: entities that hold a value the owner sets (HA's `input_boolean`, `input_number`,
-//! `input_select`, `input_text`, `input_button` and `counter`).
+//! `input_select`, `input_text`, `input_button`, `input_datetime`, `counter` and `timer`).
 //!
 //! Each kind is kept in `.storage/<domain>` in Home Assistant's format (`{"items": [...]}`) and
 //! managed with HA's WebSocket commands (`input_boolean/list`, `/create`, `/update`, `/delete`,
@@ -11,9 +11,15 @@
 //! (from `core.restore_state`), else the kind's default; a counter restores unless `restore` is
 //! false. Values change through the kinds' services (`input_boolean.toggle`,
 //! `counter.increment`, ...), which check them against the helper's settings.
+//!
+//! A timer runs in the background and finishes by itself, firing `timer.finished`; its run is
+//! kept by the timer's id, so a new entity id doesn't disturb it. One with `restore` picks up
+//! where it was after a restart (finishing then if its time ran out while Runewatt was down).
 
 use crate::entity_services::EntityServiceRouter;
 use crate::restore;
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Timelike, Utc};
+use chrono_tz::Tz;
 use futures::FutureExt;
 use parking_lot::Mutex;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
@@ -21,15 +27,23 @@ use runewatt_api::scope::Need;
 use runewatt_core::event::event_types::ENTITY_REGISTRY_UPDATED;
 use runewatt_core::registry::EntityRegistration;
 use runewatt_core::storage::Store;
-use runewatt_core::{Context, EntityId, Runewatt, ServiceCall, ServiceError, SetStateOptions};
+use runewatt_core::{Context, EntityId, Runewatt, ServiceCall, ServiceError, SetStateOptions, State};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
 /// The kinds of helper.
-pub const DOMAINS: &[&str] =
-    &["input_boolean", "input_button", "input_number", "input_select", "input_text", "counter"];
+pub const DOMAINS: &[&str] = &[
+    "input_boolean",
+    "input_button",
+    "input_number",
+    "input_select",
+    "input_text",
+    "input_datetime",
+    "counter",
+    "timer",
+];
 
 const MAX_NAME: usize = 255;
 const MAX_ITEMS: usize = 5_000;
@@ -58,6 +72,17 @@ struct Inner {
     entities: HashMap<EntityId, (&'static str, String)>,
     /// `input_select.set_options` changes the options until the next restart or edit, like HA.
     options: HashMap<EntityId, Vec<String>>,
+    /// Running and paused timers, by timer id.
+    timers: HashMap<String, Run>,
+    /// The task that finishes each running timer.
+    timer_tasks: HashMap<String, tokio::task::AbortHandle>,
+}
+
+/// A timer that isn't idle. `running` is how long this run was started for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Run {
+    Active { ends: DateTime<Utc>, running: TimeDelta },
+    Paused { remaining: TimeDelta, running: TimeDelta },
 }
 
 impl Inner {
@@ -89,8 +114,11 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
                 Ok(item) => {
                     let id = item_id(&item).to_owned();
                     if let Some(eid) = h.set_up(domain, &item) {
-                        let last = saved.get(&eid).map(|s| s.state.as_str());
-                        let value = start_value(domain, &item, last);
+                        let value = if domain == "timer" {
+                            h.restore_timer(&eid, &item, saved.get(&eid))
+                        } else {
+                            start_value(domain, &item, saved.get(&eid).map(|s| s.state.as_str()))
+                        };
                         h.publish(&eid, domain, &item, value, None);
                         count += 1;
                     } else {
@@ -181,13 +209,12 @@ impl Helpers {
         Some(eid)
     }
 
-    fn attributes(
-        &self,
-        eid: &EntityId,
-        domain: &str,
-        item: &Item,
-        options: Option<&Vec<String>>,
-    ) -> Map<String, Value> {
+    fn tz(&self) -> Tz {
+        self.runewatt.config.read().time_zone.parse().unwrap_or(Tz::UTC)
+    }
+
+    fn attributes(&self, eid: &EntityId, domain: &str, item: &Item, inner: &Inner, value: &str) -> Map<String, Value> {
+        let options = inner.options.get(eid);
         let entry = self.runewatt.registries.entities.get(eid);
         let mut a = Map::new();
         let copy = |a: &mut Map<String, Value>, keys: &[&str]| {
@@ -217,6 +244,56 @@ impl Helpers {
             "counter" => {
                 a.insert("editable".into(), json!(true));
                 copy(&mut a, &["initial", "step", "minimum", "maximum"]);
+            }
+            "input_datetime" => {
+                let (has_date, has_time) = dt_mode(item);
+                a.insert("has_date".into(), json!(has_date));
+                a.insert("has_time".into(), json!(has_time));
+                a.insert("editable".into(), json!(true));
+                if let Some((d, t)) = parse_dt(item, value) {
+                    if let Some(d) = d {
+                        a.insert("year".into(), json!(d.year()));
+                        a.insert("month".into(), json!(d.month()));
+                        a.insert("day".into(), json!(d.day()));
+                    }
+                    if let Some(t) = t {
+                        a.insert("hour".into(), json!(t.hour()));
+                        a.insert("minute".into(), json!(t.minute()));
+                        a.insert("second".into(), json!(t.second()));
+                    }
+                    match (d, t) {
+                        (Some(d), t) => {
+                            let local = d.and_time(t.unwrap_or(NaiveTime::MIN));
+                            if let Some(at) = self.tz().from_local_datetime(&local).earliest() {
+                                a.insert("timestamp".into(), json!(at.timestamp() as f64));
+                            }
+                        }
+                        (None, Some(t)) => {
+                            a.insert("timestamp".into(), json!(t.num_seconds_from_midnight()));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "timer" => {
+                a.insert("editable".into(), json!(true));
+                let configured = duration_of(item.get("duration")).unwrap_or_default();
+                match inner.timers.get(item_id(item)) {
+                    Some(Run::Active { ends, running }) => {
+                        a.insert("duration".into(), json!(fmt_duration(*running)));
+                        let left = (*ends - Utc::now()).max(TimeDelta::zero());
+                        a.insert("remaining".into(), json!(fmt_duration(left)));
+                        a.insert("finishes_at".into(), json!(runewatt_core::time::isoformat(ends)));
+                    }
+                    Some(Run::Paused { remaining, running }) => {
+                        a.insert("duration".into(), json!(fmt_duration(*running)));
+                        a.insert("remaining".into(), json!(fmt_duration(*remaining)));
+                    }
+                    None => {
+                        a.insert("duration".into(), json!(fmt_duration(configured)));
+                    }
+                }
+                copy(&mut a, &["restore"]);
             }
             _ => {
                 a.insert("editable".into(), json!(true));
@@ -249,14 +326,14 @@ impl Helpers {
         value: String,
         ctx: Option<Context>,
     ) {
-        let attrs = self.attributes(eid, domain, item, inner.options.get(eid));
+        let attrs = self.attributes(eid, domain, item, inner, &value);
         let _ =
             self.runewatt.states.set(eid.clone(), value, attrs, SetStateOptions { context: ctx, ..Default::default() });
     }
 
     // -------------------------------------------------------------------------- services
 
-    fn handle(&self, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
+    fn handle(self: &Arc<Self>, call: ServiceCall) -> Result<Option<Value>, ServiceError> {
         for eid in call.targets() {
             // Held across the read and the write, so two increments can't both read the same value.
             let mut inner = self.inner.lock();
@@ -264,9 +341,20 @@ impl Helpers {
             let Some(item) = inner.item(domain, &id).cloned().and_then(|i| normalize(domain, i).ok()) else {
                 continue;
             };
+            if domain == "timer" {
+                let (value, event) = self
+                    .timer_service(&mut inner, &item, &call.service, &call.data)
+                    .map_err(|e| ServiceError::Validation(format!("{eid}: {e}")))?;
+                self.publish_locked(&inner, eid, domain, &item, value, Some(call.context.clone()));
+                drop(inner);
+                if let Some(ev) = event {
+                    self.runewatt.bus.fire(ev, json!({"entity_id": eid}), call.context.clone());
+                }
+                continue;
+            }
             let current = self.runewatt.states.get(eid).map(|s| s.state.clone()).unwrap_or_default();
             let options = inner.options.get(eid).cloned().unwrap_or_else(|| strings(&item, "options"));
-            let next = next_value(domain, &item, &options, &current, &call.service, &call.data)
+            let next = next_value(domain, &item, &options, &current, &call.service, &call.data, self.tz())
                 .map_err(|e| ServiceError::Validation(format!("{eid}: {e}")))?;
             let value = match next {
                 Next::Value(v) => v,
@@ -278,6 +366,165 @@ impl Helpers {
             self.publish_locked(&inner, eid, domain, &item, value, Some(call.context.clone()));
         }
         Ok(None)
+    }
+
+    // --------------------------------------------------------------------------- timers
+
+    /// A timer's service: the state it's left in, and the event to fire once that's shown.
+    fn timer_service(
+        self: &Arc<Self>,
+        inner: &mut Inner,
+        item: &Item,
+        service: &str,
+        data: &Map<String, Value>,
+    ) -> Result<(String, Option<&'static str>), String> {
+        let id = item_id(item).to_owned();
+        let now = Utc::now();
+        let zero = TimeDelta::zero();
+        let run = inner.timers.get(&id).copied();
+        let given = match data.get("duration") {
+            None | Some(Value::Null) => None,
+            v => Some(duration_of(v).ok_or("duration must be like 0:05:00, or a number of seconds")?),
+        };
+        let state = |r: Option<Run>| match r {
+            Some(Run::Active { .. }) => "active",
+            Some(Run::Paused { .. }) => "paused",
+            None => "idle",
+        };
+        match service {
+            "start" => {
+                let (remaining, running) = match (given, run) {
+                    (Some(d), _) => (d, d),
+                    (None, Some(Run::Paused { remaining, running })) => (remaining, running),
+                    (None, Some(Run::Active { running, .. })) => (running, running),
+                    (None, None) => {
+                        let d = duration_of(item.get("duration")).unwrap_or_default();
+                        (d, d)
+                    }
+                };
+                if remaining <= zero {
+                    return Err("the timer has no duration; give one".into());
+                }
+                if running > TimeDelta::days(366) {
+                    return Err("a timer can run for at most a year".into());
+                }
+                self.run_timer(inner, &id, Run::Active { ends: now + remaining, running });
+                Ok(("active".into(), Some(if run.is_some() { "timer.restarted" } else { "timer.started" })))
+            }
+            "pause" => match run {
+                Some(Run::Active { ends, running }) => {
+                    self.run_timer(inner, &id, Run::Paused { remaining: (ends - now).max(zero), running });
+                    Ok(("paused".into(), Some("timer.paused")))
+                }
+                r => Ok((state(r).into(), None)),
+            },
+            "cancel" | "finish" => {
+                if run.is_none() {
+                    return Ok(("idle".into(), None));
+                }
+                stop_timer(inner, &id);
+                inner.timers.remove(&id);
+                Ok(("idle".into(), Some(if service == "cancel" { "timer.cancelled" } else { "timer.finished" })))
+            }
+            "change" => {
+                let d = given.ok_or("duration is required")?;
+                let (left, running) = match run {
+                    Some(Run::Active { ends, running }) => (ends - now, running),
+                    Some(Run::Paused { remaining, running }) => (remaining, running),
+                    None => return Err("the timer isn't running".into()),
+                };
+                let new = left + d;
+                if new <= zero {
+                    return Err("that would leave no time on the timer".into());
+                }
+                if d > zero && new > running {
+                    return Err(format!(
+                        "the timer can't have more than its duration ({}) left",
+                        fmt_duration(running)
+                    ));
+                }
+                let next = match run {
+                    Some(Run::Active { .. }) => Run::Active { ends: now + new, running },
+                    _ => Run::Paused { remaining: new, running },
+                };
+                self.run_timer(inner, &id, next);
+                Ok((state(Some(next)).into(), Some("timer.changed")))
+            }
+            _ => Err(format!("timer has no service {service}")),
+        }
+    }
+
+    /// Set a timer's run, finishing it in the background if it's running.
+    fn run_timer(self: &Arc<Self>, inner: &mut Inner, id: &str, run: Run) {
+        stop_timer(inner, id);
+        if let Run::Active { ends, .. } = run {
+            let weak = Arc::downgrade(self);
+            let key = id.to_owned();
+            let wait = (ends - Utc::now()).to_std().unwrap_or_default();
+            let task = tokio::spawn(async move {
+                tokio::time::sleep(wait).await;
+                if let Some(h) = weak.upgrade() {
+                    h.timer_ended(&key, ends);
+                }
+            });
+            inner.timer_tasks.insert(id.to_owned(), task.abort_handle());
+        }
+        inner.timers.insert(id.to_owned(), run);
+    }
+
+    /// A timer's time is up (unless it was changed since).
+    fn timer_ended(&self, id: &str, ends: DateTime<Utc>) {
+        let mut inner = self.inner.lock();
+        if !matches!(inner.timers.get(id), Some(Run::Active { ends: e, .. }) if *e == ends) {
+            return;
+        }
+        inner.timers.remove(id);
+        inner.timer_tasks.remove(id);
+        let Some(eid) = inner.entity_of("timer", id) else { return };
+        let Some(item) = inner.item("timer", id).cloned().and_then(|i| normalize("timer", i).ok()) else { return };
+        self.publish_locked(&inner, &eid, "timer", &item, "idle".into(), None);
+        drop(inner);
+        self.runewatt.bus.fire("timer.finished", json!({"entity_id": eid}), Context::new());
+    }
+
+    /// A timer's state at start: idle, unless it restores and was running or paused.
+    fn restore_timer(self: &Arc<Self>, eid: &EntityId, item: &Item, last: Option<&State>) -> String {
+        let restore = item.get("restore").and_then(Value::as_bool).unwrap_or(false);
+        let Some(last) = last.filter(|_| restore) else { return "idle".into() };
+        let id = item_id(item).to_owned();
+        let running = duration_of(last.attributes.get("duration"))
+            .or_else(|| duration_of(item.get("duration")))
+            .unwrap_or_default();
+        match last.state.as_str() {
+            "active" => {
+                let ends = last
+                    .attributes
+                    .get("finishes_at")
+                    .and_then(Value::as_str)
+                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                    .map(|d| d.with_timezone(&Utc));
+                match ends {
+                    Some(ends) if ends > Utc::now() => {
+                        self.run_timer(&mut self.inner.lock(), &id, Run::Active { ends, running });
+                        "active".into()
+                    }
+                    Some(_) => {
+                        // Its time ran out while Runewatt was down.
+                        self.runewatt.bus.fire("timer.finished", json!({"entity_id": eid}), Context::new());
+                        "idle".into()
+                    }
+                    None => "idle".into(),
+                }
+            }
+            "paused" => match duration_of(last.attributes.get("remaining")).filter(|r| *r > TimeDelta::zero()) {
+                Some(remaining) => {
+                    self.inner.lock().timers.insert(id, Run::Paused { remaining, running });
+                    "paused".into()
+                }
+                None => "idle".into(),
+            },
+            _ => "idle".into(),
+        }
     }
 
     // ------------------------------------------------------------------------- managing
@@ -368,6 +615,10 @@ impl Helpers {
                 inner.entities.remove(e);
                 inner.options.remove(e);
             }
+            if domain == "timer" {
+                stop_timer(&mut inner, id);
+                inner.timers.remove(id);
+            }
             eid
         };
         if let Some(eid) = eid {
@@ -448,13 +699,14 @@ fn next_value(
     current: &str,
     service: &str,
     data: &Map<String, Value>,
+    tz: Tz,
 ) -> Result<Next, String> {
     let v = |s: String| Ok(Next::Value(s));
     match (domain, service) {
         ("input_boolean", "turn_on") => v("on".into()),
         ("input_boolean", "turn_off") => v("off".into()),
         ("input_boolean", "toggle") => v(if current == "on" { "off" } else { "on" }.into()),
-        ("input_button", "press") => v(runewatt_core::time::isoformat(&chrono::Utc::now())),
+        ("input_button", "press") => v(runewatt_core::time::isoformat(&Utc::now())),
         ("input_number", "set_value" | "increment" | "decrement") => {
             let (min, max, step) =
                 (num(item, "min").unwrap_or(0.0), num(item, "max").unwrap_or(100.0), num(item, "step").unwrap_or(1.0));
@@ -546,7 +798,186 @@ fn next_value(
             };
             v(new.to_string())
         }
+        ("input_datetime", "set_datetime") => v(set_datetime(item, current, data, tz)?),
         _ => Err(format!("{domain} has no service {service}")),
+    }
+}
+
+/// `input_datetime.set_datetime`: a `datetime` or `timestamp` on its own, or a `date` and/or
+/// `time`. A part given that the helper doesn't have is refused; a part it has but wasn't given
+/// is kept.
+fn set_datetime(item: &Item, current: &str, data: &Map<String, Value>, tz: Tz) -> Result<String, String> {
+    let (has_date, has_time) = dt_mode(item);
+    let (mut date, mut time) = parse_dt(item, current).unwrap_or((None, None));
+    let text = |k: &str| -> Result<Option<&str>, String> {
+        match data.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.trim())),
+            _ => Err(format!("{k} must be text")),
+        }
+    };
+    let (d, t, dt) = (text("date")?, text("time")?, text("datetime")?);
+    let ts = match data.get("timestamp") {
+        None | Some(Value::Null) => None,
+        v => Some(num_value(v).ok_or("timestamp must be a number")?),
+    };
+    match (d.is_some() || t.is_some(), dt.is_some(), ts.is_some()) {
+        (false, false, false) => return Err("give a date, a time, a datetime or a timestamp".into()),
+        (true, true, _) | (true, _, true) | (_, true, true) => {
+            return Err("give a datetime or a timestamp on its own, or a date and a time".into());
+        }
+        _ => {}
+    }
+    let whole = match (dt, ts) {
+        (Some(s), _) => Some(parse_datetime(s, tz).ok_or_else(|| format!("{s:?} isn't a date and time"))?),
+        (_, Some(x)) => Some(
+            DateTime::from_timestamp(x.floor() as i64, 0)
+                .ok_or("timestamp is out of range")?
+                .with_timezone(&tz)
+                .naive_local(),
+        ),
+        _ => None,
+    };
+    if let Some(w) = whole {
+        date = Some(w.date());
+        time = Some(w.time());
+    }
+    if let Some(s) = d {
+        if !has_date {
+            return Err("this one has no date, only a time".into());
+        }
+        date =
+            Some(NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| format!("{s:?} isn't a date like 2026-12-24"))?);
+    }
+    if let Some(s) = t {
+        if !has_time {
+            return Err("this one has no time, only a date".into());
+        }
+        time = Some(parse_time(s).ok_or_else(|| format!("{s:?} isn't a time like 07:30:00"))?);
+    }
+    let date = has_date.then(|| date.unwrap_or(NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default()));
+    let time = has_time.then(|| time.unwrap_or(NaiveTime::MIN));
+    Ok(dt_state(date, time))
+}
+
+/// A date and time as given to `set_datetime`: ISO 8601 with an offset (shown in the home's time
+/// zone), or without one (taken as the home's local time).
+fn parse_datetime(s: &str, tz: Tz) -> Option<NaiveDateTime> {
+    if let Ok(d) = DateTime::parse_from_rfc3339(s) {
+        return d.with_timezone(&tz).naive_local().with_nanosecond(0);
+    }
+    ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M"]
+        .iter()
+        .find_map(|f| NaiveDateTime::parse_from_str(s, f).ok())
+        .and_then(|d| d.with_nanosecond(0))
+}
+
+fn parse_time(s: &str) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(s, "%H:%M:%S")
+        .or_else(|_| NaiveTime::parse_from_str(s, "%H:%M"))
+        .ok()
+        .and_then(|t| t.with_nanosecond(0))
+}
+
+/// A date and/or time written loosely (`07:30`, `2026-12-24T07:30`) as the helper's state.
+fn dt_canonical(item: &Item, s: &str) -> Option<String> {
+    let s = s.trim();
+    match dt_mode(item) {
+        (true, true) => parse_datetime(s, Tz::UTC).map(|x| dt_state(Some(x.date()), Some(x.time()))),
+        (true, false) => NaiveDate::parse_from_str(s, "%Y-%m-%d").ok().map(|d| dt_state(Some(d), None)),
+        (false, true) => parse_time(s).map(|t| dt_state(None, Some(t))),
+        (false, false) => None,
+    }
+}
+
+fn dt_mode(item: &Item) -> (bool, bool) {
+    let flag = |k: &str| item.get(k).and_then(Value::as_bool).unwrap_or(false);
+    (flag("has_date"), flag("has_time"))
+}
+
+/// An `input_datetime`'s state as its date and time (each present only if the helper has it).
+fn parse_dt(item: &Item, v: &str) -> Option<(Option<NaiveDate>, Option<NaiveTime>)> {
+    let v = v.trim();
+    match dt_mode(item) {
+        (true, true) => {
+            NaiveDateTime::parse_from_str(v, "%Y-%m-%d %H:%M:%S").ok().map(|x| (Some(x.date()), Some(x.time())))
+        }
+        (true, false) => NaiveDate::parse_from_str(v, "%Y-%m-%d").ok().map(|x| (Some(x), None)),
+        (false, true) => NaiveTime::parse_from_str(v, "%H:%M:%S").ok().map(|x| (None, Some(x))),
+        (false, false) => None,
+    }
+}
+
+/// An `input_datetime`'s state as HA writes it: `2026-12-24 07:30:00`, `2026-12-24` or `07:30:00`.
+fn dt_state(date: Option<NaiveDate>, time: Option<NaiveTime>) -> String {
+    match (date, time) {
+        (Some(d), Some(t)) => format!("{} {}", d.format("%Y-%m-%d"), t.format("%H:%M:%S")),
+        (Some(d), None) => d.format("%Y-%m-%d").to_string(),
+        (None, Some(t)) => t.format("%H:%M:%S").to_string(),
+        (None, None) => "unknown".into(),
+    }
+}
+
+/// A duration given as `H:MM:SS` or `H:MM` (optionally `-`, and `N days, ` as HA writes long
+/// ones), a number of seconds, or `{days, hours, minutes, seconds}`.
+fn duration_of(v: Option<&Value>) -> Option<TimeDelta> {
+    let secs = match v? {
+        Value::Number(n) => n.as_f64()?,
+        Value::String(s) => parse_hms(s)?,
+        Value::Object(o) => {
+            let g = |k: &str| o.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            g("days") * 86_400.0
+                + g("hours") * 3_600.0
+                + g("minutes") * 60.0
+                + g("seconds")
+                + g("milliseconds") / 1000.0
+        }
+        _ => return None,
+    };
+    // Up to about 300 years either way: enough for any timer, and far inside TimeDelta's range.
+    if !secs.is_finite() || secs.abs() > 1e10 {
+        return None;
+    }
+    Some(TimeDelta::milliseconds((secs * 1000.0).round() as i64))
+}
+
+fn parse_hms(s: &str) -> Option<f64> {
+    let s = s.trim();
+    let (neg, s) = match s.strip_prefix('-') {
+        Some(r) => (true, r.trim_start()),
+        None => (false, s),
+    };
+    let (days, rest) = match s.split_once(',') {
+        Some((d, r)) => (d.split_whitespace().next()?.parse::<f64>().ok()?, r.trim()),
+        None => (0.0, s),
+    };
+    let n = |x: &str| x.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0);
+    let secs = match rest.split(':').collect::<Vec<_>>().as_slice() {
+        [sec] => n(sec)?,
+        [h, m] => n(h)? * 3_600.0 + n(m)? * 60.0,
+        [h, m, sec] => n(h)? * 3_600.0 + n(m)? * 60.0 + n(sec)?,
+        _ => return None,
+    };
+    let total = days.abs() * 86_400.0 + secs;
+    Some(if neg { -total } else { total })
+}
+
+/// A duration as HA shows it: `0:05:00`, `1 day, 2:00:00`.
+fn fmt_duration(d: TimeDelta) -> String {
+    let total = d.num_seconds().unsigned_abs();
+    let (days, rem) = (total / 86_400, total % 86_400);
+    let hms = format!("{}:{:02}:{:02}", rem / 3_600, rem % 3_600 / 60, rem % 60);
+    let s = match days {
+        0 => hms,
+        1 => format!("1 day, {hms}"),
+        n => format!("{n} days, {hms}"),
+    };
+    if d < TimeDelta::zero() { format!("-{s}") } else { s }
+}
+
+fn stop_timer(inner: &mut Inner, id: &str) {
+    if let Some(t) = inner.timer_tasks.remove(id) {
+        t.abort();
     }
 }
 
@@ -563,11 +994,12 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
             }
         }
         "input_button" => last.unwrap_or("unknown").to_owned(),
+        "timer" => "idle".into(),
         _ => {
             let initial = match (domain, item.get("initial")) {
                 ("input_boolean", Some(Value::Bool(b))) => Some(if *b { "on" } else { "off" }.to_owned()),
                 ("input_number", Some(v)) => num_value(Some(v)).map(number),
-                ("input_select" | "input_text", Some(Value::String(s))) => Some(s.clone()),
+                ("input_select" | "input_text" | "input_datetime", Some(Value::String(s))) => Some(s.clone()),
                 _ => None,
             };
             initial.filter(|v| valid_value(domain, item, v)).or(last.map(str::to_owned)).unwrap_or_else(|| match domain
@@ -575,6 +1007,13 @@ fn start_value(domain: &str, item: &Item, last: Option<&str>) -> String {
                 "input_boolean" => "off".into(),
                 "input_number" => number(num(item, "min").unwrap_or(0.0)),
                 "input_select" => strings(item, "options").into_iter().next().unwrap_or_default(),
+                "input_datetime" => {
+                    let (d, t) = dt_mode(item);
+                    dt_state(
+                        d.then(|| NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default()),
+                        t.then_some(NaiveTime::MIN),
+                    )
+                }
                 _ => "unknown".into(),
             })
         }
@@ -604,7 +1043,9 @@ fn valid_value(domain: &str, item: &Item, v: &str) -> bool {
         "counter" => v
             .parse::<i64>()
             .is_ok_and(|x| int(item, "minimum").is_none_or(|l| x >= l) && int(item, "maximum").is_none_or(|h| x <= h)),
-        "input_button" => chrono::DateTime::parse_from_rfc3339(v).is_ok(),
+        "input_button" => DateTime::parse_from_rfc3339(v).is_ok(),
+        "input_datetime" => parse_dt(item, v).is_some(),
+        "timer" => matches!(v, "idle" | "active" | "paused"),
         _ => false,
     }
 }
@@ -758,6 +1199,43 @@ fn normalize(domain: &str, mut m: Item) -> Result<Item, String> {
                 return Err("restore must be true or false".into());
             }
         }
+        "input_datetime" => {
+            let flag = |m: &Item, k: &str| match m.get(k) {
+                None | Some(Value::Null) => Ok(false),
+                Some(Value::Bool(b)) => Ok(*b),
+                _ => Err(format!("{k} must be true or false")),
+            };
+            let (d, t) = (flag(&m, "has_date")?, flag(&m, "has_time")?);
+            if !d && !t {
+                return Err("has_date or has_time must be true".into());
+            }
+            m.insert("has_date".into(), json!(d));
+            m.insert("has_time".into(), json!(t));
+            if let Some(i) = m.get("initial").filter(|v| !v.is_null()) {
+                let i = i.as_str().ok_or("initial must be text")?;
+                let Some(canonical) = dt_canonical(&m, i) else {
+                    let like = dt_state(
+                        d.then(|| NaiveDate::from_ymd_opt(2026, 12, 24).unwrap_or_default()),
+                        t.then(|| NaiveTime::from_hms_opt(7, 30, 0).unwrap_or_default()),
+                    );
+                    return Err(format!("initial must be like {like}"));
+                };
+                m.insert("initial".into(), json!(canonical));
+            }
+        }
+        "timer" => {
+            set(&mut m, "duration", json!("0:00:00"));
+            set(&mut m, "restore", json!(false));
+            let d = duration_of(m.get("duration")).ok_or("duration must be like 0:05:00, or a number of seconds")?;
+            if d < TimeDelta::zero() || d > TimeDelta::days(366) {
+                return Err("duration must be between 0 and a year".into());
+            }
+            // Kept as HA writes it.
+            m.insert("duration".into(), json!(fmt_duration(d)));
+            if !m.get("restore").is_some_and(Value::is_boolean) {
+                return Err("restore must be true or false".into());
+            }
+        }
         _ => return Err(format!("{domain} isn't a kind of helper")),
     }
     let id_ok = match m.get("id") {
@@ -895,6 +1373,62 @@ mod tests {
     }
 
     #[test]
+    fn durations_read_and_write_as_ha_does() {
+        let d = |v: Value| duration_of(Some(&v)).map(|d| d.num_milliseconds());
+        assert_eq!(d(json!("0:05:00")), Some(300_000));
+        assert_eq!(d(json!("1:30")), Some(5_400_000));
+        assert_eq!(d(json!("90")), Some(90_000));
+        assert_eq!(d(json!(2.5)), Some(2_500));
+        assert_eq!(d(json!("-0:01:00")), Some(-60_000));
+        assert_eq!(d(json!("2 days, 1:00:00")), Some((2 * 86_400 + 3_600) * 1000));
+        assert_eq!(d(json!({"minutes": 1, "seconds": 5})), Some(65_000));
+        for bad in [json!("soon"), json!("1:2:3:4"), json!("-"), json!(true), json!(1e300), json!("1:-5")] {
+            assert_eq!(d(bad.clone()), None, "{bad}");
+        }
+        assert_eq!(fmt_duration(TimeDelta::seconds(300)), "0:05:00");
+        assert_eq!(fmt_duration(TimeDelta::seconds(86_400 + 7_200)), "1 day, 2:00:00");
+        assert_eq!(fmt_duration(TimeDelta::seconds(3 * 86_400)), "3 days, 0:00:00");
+        assert_eq!(fmt_duration(TimeDelta::seconds(-60)), "-0:01:00");
+        let t = normalize("timer", item(json!({"name": "Tea", "duration": 240}))).unwrap();
+        assert_eq!((t["duration"].clone(), t["restore"].clone()), (json!("0:04:00"), json!(false)));
+        assert!(normalize("timer", item(json!({"name": "T", "duration": "-0:01:00"}))).is_err());
+        assert!(normalize("timer", item(json!({"name": "T", "duration": "9999:00:00"}))).is_err());
+    }
+
+    #[test]
+    fn dates_and_times_are_set_part_by_part() {
+        let both =
+            normalize("input_datetime", item(json!({"name": "Alarm", "has_date": true, "has_time": true}))).unwrap();
+        let date = normalize("input_datetime", item(json!({"name": "Bin day", "has_date": true}))).unwrap();
+        let time = normalize("input_datetime", item(json!({"name": "Wake", "has_time": true}))).unwrap();
+        assert!(normalize("input_datetime", item(json!({"name": "Neither"}))).is_err());
+        assert!(normalize("input_datetime", item(json!({"name": "W", "has_time": true, "initial": "7am"}))).is_err());
+        let w = normalize("input_datetime", item(json!({"name": "W", "has_time": true, "initial": "06:30"}))).unwrap();
+        assert_eq!(w["initial"], "06:30:00");
+        assert_eq!(
+            (start_value("input_datetime", &both, None), start_value("input_datetime", &time, None)),
+            ("1970-01-01 00:00:00".into(), "00:00:00".into())
+        );
+        assert_eq!(start_value("input_datetime", &date, Some("2026-12-24")), "2026-12-24");
+        assert_eq!(start_value("input_datetime", &date, Some("garbage")), "1970-01-01");
+        let tz: Tz = "America/Toronto".parse().unwrap();
+        let set = |i: &Item, cur: &str, data: Value| set_datetime(i, cur, data.as_object().unwrap(), tz);
+        assert_eq!(set(&both, "2026-01-01 08:00:00", json!({"time": "07:30"})).unwrap(), "2026-01-01 07:30:00");
+        assert_eq!(set(&both, "2026-01-01 08:00:00", json!({"date": "2026-12-24"})).unwrap(), "2026-12-24 08:00:00");
+        assert_eq!(set(&both, "", json!({"datetime": "2026-07-01T12:00:00+00:00"})).unwrap(), "2026-07-01 08:00:00");
+        assert_eq!(set(&both, "", json!({"datetime": "2026-07-01 12:00"})).unwrap(), "2026-07-01 12:00:00");
+        assert_eq!(set(&both, "", json!({"timestamp": 0})).unwrap(), "1969-12-31 19:00:00");
+        assert_eq!(set(&date, "2026-01-01", json!({"datetime": "2026-03-04 05:06:07"})).unwrap(), "2026-03-04");
+        assert_eq!(set(&time, "08:00:00", json!({"time": "06:45:10"})).unwrap(), "06:45:10");
+        assert!(set(&time, "08:00:00", json!({"date": "2026-01-01"})).is_err());
+        assert!(set(&date, "2026-01-01", json!({"time": "06:00"})).is_err());
+        assert!(set(&both, "", json!({})).is_err());
+        assert!(set(&both, "", json!({"datetime": "2026-01-01 00:00:00", "time": "01:00"})).is_err());
+        assert!(set(&both, "", json!({"date": "24/12/2026"})).is_err());
+        assert!(set(&both, "", json!({"timestamp": 1e30})).is_err());
+    }
+
+    #[test]
     fn values_follow_the_services_and_stay_in_range() {
         let num = normalize("input_number", item(json!({"name": "T", "min": 0, "max": 1, "step": 0.5}))).unwrap();
         let go = |d: &str, i: &Item, opts: &[String], cur: &str, s: &str, data: Value| match next_value(
@@ -904,6 +1438,7 @@ mod tests {
             cur,
             s,
             data.as_object().unwrap(),
+            Tz::UTC,
         ) {
             Ok(Next::Value(v) | Next::Options(_, v)) => Ok(v),
             Err(e) => Err(e),

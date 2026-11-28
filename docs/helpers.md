@@ -1,7 +1,7 @@
 # Helpers
 
 Helpers are entities that hold a value you set: a "guest mode" switch, a target temperature, a
-list of scenes, a counter. Automations, dashboards and agents use them like any other entity.
+list of scenes, an alarm time, a counter, a timer. Automations, dashboards and agents use them like any other entity.
 They work as in Home Assistant, with the same services, attributes and storage.
 
 | Kind | State | Services |
@@ -11,11 +11,26 @@ They work as in Home Assistant, with the same services, attributes and storage.
 | `input_select` | one of `options` | `select_option`, `select_next`, `select_previous` (`cycle`, default true), `select_first`, `select_last`, `set_options` |
 | `input_text` | text of `min` to `max` characters (at most 255), matching `pattern` if set | `set_value` |
 | `input_button` | when it was last pressed | `press` |
+| `input_datetime` | a date and time (`2026-12-24 07:30:00`), a date (`2026-12-24`) or a time (`07:30:00`) | `set_datetime` |
 | `counter` | a whole number, kept within `minimum` and `maximum` if set | `increment`, `decrement` (by `step`), `reset` (to `initial`), `set_value` |
+| `timer` | `idle`, `active` or `paused` | `start` (`duration` for this run), `pause`, `cancel`, `finish`, `change` (add or take away `duration`) |
 
 A value that doesn't fit (a number out of range, an option that isn't listed, text that's too
 long) is refused with an error, and the helper keeps its value. `input_select.set_options`
 changes the options until the next restart or edit, as in Home Assistant.
+
+`input_datetime.set_datetime` takes a `date` and/or a `time`, or a `datetime` (with or without an
+offset; without one it's the home's local time), or a Unix `timestamp`. A part the helper
+doesn't hold is refused; a part it holds but isn't given stays as it was. Its attributes give
+the parts (`year` to `second`) and a `timestamp`: seconds since 1970 for a date, seconds since
+midnight for a time alone.
+
+A timer counts down by itself. While it runs, its attributes say how long this run is
+(`duration`), how much was left at the last change (`remaining`) and when it ends
+(`finishes_at`). It fires `timer.started`, `timer.restarted`, `timer.paused`, `timer.changed`,
+`timer.cancelled` and `timer.finished`, with its `entity_id`, for automations to listen for.
+Starting a paused timer carries on from where it was. `change` can't leave it with more than its
+duration.
 
 ## Making them
 
@@ -40,7 +55,9 @@ Settings, with their defaults:
 | `input_number` | `min`, `max` (required), `step` (1), `mode` (`slider` or `box`), `unit_of_measurement`, `initial` |
 | `input_select` | `options` (required, no repeats), `initial` |
 | `input_text` | `min` (0), `max` (100), `pattern`, `mode` (`text` or `password`), `initial` |
+| `input_datetime` | `has_date`, `has_time` (at least one true), `initial` |
 | `counter` | `initial` (0), `step` (1), `minimum`, `maximum`, `restore` (true) |
+| `timer` | `duration` (`0:00:00`; `H:MM:SS` or a number of seconds, at most a year), `restore` (false) |
 
 Lowering a counter's `maximum` brings its count down to it. Changing other settings keeps the
 value if it still fits, and otherwise starts the helper over.
@@ -49,6 +66,10 @@ value if it still fits, and otherwise starts the helper over.
 
 A helper with an `initial` value starts with it. Otherwise it keeps its last value. A counter
 keeps its count unless `restore` is false.
+
+A timer starts idle, unless `restore` is true: then a running timer carries on with the time it
+had left, a paused one stays paused, and one whose time ran out while Runewatt was stopped
+finishes (firing `timer.finished`) as Runewatt starts.
 
 ## Where they're kept
 
@@ -64,5 +85,5 @@ values ([migrating-from-home-assistant.md](migrating-from-home-assistant.md)).
 
 - Changing a helper's settings (its range, options and so on) from the web app. Delete and make it
   again, or use `<kind>/update`.
-- `timer`, `input_datetime`, `schedule`, template sensors and groups.
+- `schedule`, template sensors and groups.
 - Helpers defined in Home Assistant's YAML (`input_boolean:` in `configuration.yaml`).

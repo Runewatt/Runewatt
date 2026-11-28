@@ -74,6 +74,8 @@ pub fn standard_services(domain: &str) -> &'static [&'static str] {
             &["select_option", "select_next", "select_previous", "select_first", "select_last", "set_options"]
         }
         "counter" => &["increment", "decrement", "reset", "set_value"],
+        "input_datetime" => &["set_datetime"],
+        "timer" => &["start", "pause", "cancel", "finish", "change"],
         "text" | "input_text" => &["set_value"],
         "scene" => &["turn_on"],
         "vacuum" => &["start", "stop", "pause", "return_to_base"],
@@ -113,6 +115,13 @@ fn describe(domain: &str, service: &str) -> ServiceDescription {
         ("input_select", "select_next" | "select_previous") => json!({"cycle": field(json!({"boolean": {}}))}),
         ("input_select", "set_options") => json!({"options": field(json!({"text": {"multiple": true}}))}),
         ("counter", "set_value") => json!({"value": field(json!({"number": {"step": 1, "mode": "box"}}))}),
+        ("input_datetime", "set_datetime") => json!({
+            "date": field(json!({"text": {}})),
+            "time": field(json!({"time": {}})),
+            "datetime": field(json!({"text": {}})),
+            "timestamp": field(json!({"number": {"mode": "box"}})),
+        }),
+        ("timer", "start" | "change") => json!({"duration": field(json!({"text": {}}))}),
         _ => json!({}),
     };
     let name = service.replace('_', " ");

@@ -180,8 +180,10 @@ not one process per plugin.
    HA's registry commands, with names, icons and disabled flags applied to every state
    (v0.3.24). In the web app: Areas and Helpers pages in Settings, settings in each entity's
    panel (name, icon, area, shown, disabled, a new id where it can change), and disabled
-   entities listed under Entities (v0.3.25). Next: timers and `input_datetime`, automations as
-   drafts, a backup archive or a running HA as the import source.)
+   entities listed under Entities (v0.3.25). `timer` and `input_datetime` helpers, with HA's
+   services and timer events; timers that restore carry on through a restart (v0.3.26). Next:
+   scripts, automations as drafts in the importer, a backup archive or a running HA as the
+   import source.)
 
 ## Resuming on a local machine
 

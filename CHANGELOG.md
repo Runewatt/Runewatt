@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.26 (2026-11-28)
+
+**Timers and dates** ([docs/helpers.md](docs/helpers.md))
+
+- `timer` helpers count down by themselves, with `start`, `pause`, `cancel`, `finish` and
+  `change`, and fire Home Assistant's `timer.*` events for automations. One set to restore
+  carries on through a restart, and finishes as Runewatt starts if its time ran out meanwhile.
+- `input_datetime` helpers hold a date, a time or both, set with `set_datetime` (a date, a time,
+  a date and time, or a timestamp), with HA's attributes.
+- Both on the Helpers page, in the demo, and brought over by `runewatt import-ha`.
+
 ## v0.3.25 (2026-11-28)
 
 **Areas, helpers and entity settings in the web app**

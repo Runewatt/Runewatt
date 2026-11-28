@@ -19,7 +19,7 @@ export interface EntityRegistryEntry {
 }
 
 /** The kinds of helper, in the order the Helpers page shows them. */
-export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_button', 'counter'] as const
+export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer'] as const
 export type HelperDomain = (typeof HELPER_DOMAINS)[number]
 
 export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string }> = {
@@ -27,8 +27,10 @@ export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string 
   input_number: { label: 'Number', blurb: 'A number in a range, like a target temperature.' },
   input_select: { label: 'Dropdown', blurb: 'One of a list of options, like a house mode.' },
   input_text: { label: 'Text', blurb: 'A line of text, like a message for a display.' },
+  input_datetime: { label: 'Date and time', blurb: 'A date, a time or both, like when the alarm goes off.' },
   input_button: { label: 'Button', blurb: 'Something to press that automations listen for.' },
   counter: { label: 'Counter', blurb: 'A whole number that goes up and down, like a cup count.' },
+  timer: { label: 'Timer', blurb: 'Counts down and lets automations know when it runs out.' },
 }
 
 export function isHelperDomain(d: string): d is HelperDomain {
@@ -130,6 +132,19 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
     case 'counter':
       err = put('initial', 'Starts at') ?? put('step', 'Step') ?? put('minimum', 'Lowest') ?? put('maximum', 'Highest')
       break
+    case 'input_datetime': {
+      const has = f.has ?? 'both'
+      out.has_date = has !== 'time'
+      out.has_time = has !== 'date'
+      break
+    }
+    case 'timer': {
+      const d = (f.duration ?? '').trim()
+      if (d && !/^(\d+:)?\d{1,2}:\d{2}$|^\d+$/.test(d)) err = 'Give the duration like 0:05:00, or a number of seconds.'
+      else if (d) out.duration = /^\d+$/.test(d) ? Number(d) : d
+      if (f.restore === 'true') out.restore = true
+      break
+    }
   }
   return err ?? out
 }
