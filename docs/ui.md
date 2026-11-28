@@ -269,8 +269,9 @@ browser offers it (Chrome, Edge, Samsung Internet), the **Add to Home Screen** s
 iPhone or iPad, and where to look in the menu everywhere else. Installed, it opens in a window
 of its own from the home screen or app list.
 
-Browsers allow it only on a secure page: an https address (docs/tailscale.md gives a home one
-in a few minutes) or `localhost`. The page says so when that's why it can't.
+Browsers allow it only on a secure page: an https address (docs/remote-access.md gives a home
+one in a few minutes) or `localhost`. The page says so when that's why it can't, with a link to
+that guide (`src/utils/docs.ts`).
 
 - `web/public/manifest.webmanifest` names the app and its icons (`icon-192.png`,
   `icon-512.png`, and `icon-maskable-512.png` for the round and squircle shapes Android cuts).

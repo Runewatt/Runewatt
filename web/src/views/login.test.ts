@@ -35,7 +35,7 @@ describe('sign-in', () => {
   it('asks for a username and password, or a token instead', async () => {
     site.demo = false
     const el = await mount()
-    expect(el.querySelector('[data-testid="sign-in"] input[autocomplete="username"]')).not.toBeNull()
+    expect(el.querySelector('[data-testid="sign-in"] input[name="username"]')).not.toBeNull()
     expect(el.querySelector('[data-testid="sign-in"] input[type="password"][autocomplete="current-password"]')).not.toBeNull()
     expect(el.textContent).toContain('Explore the demo house')
     expect(el.querySelector('[data-testid="first-time"]')?.textContent).toContain('Settings › Accounts')
@@ -59,7 +59,7 @@ describe('sign-in', () => {
       i.value = v
       i.dispatchEvent(new Event('input'))
     }
-    set('input[autocomplete="username"]', ' sam ')
+    set('input[name="username"]', ' sam ')
     set('input[autocomplete="current-password"]', 'wrong horse')
     ;(el.querySelector('[data-testid="sign-in"]') as HTMLFormElement).dispatchEvent(new Event('submit'))
     await new Promise((r) => setTimeout(r, 0))
@@ -105,5 +105,42 @@ describe('sign-in', () => {
     await nextTick()
     await nextTick()
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('didn’t work')
+  })
+
+  it('lists passkeys in the username field’s autofill, and steps aside for the button', async () => {
+    site.demo = false
+    vi.stubGlobal('PublicKeyCredential', { isConditionalMediationAvailable: async () => true })
+    vi.stubGlobal('navigator', { ...navigator, credentials: {} })
+    const { useHass } = await import('@/stores/hass')
+    const { SignInError } = await import('@/ha/signin')
+    const pinia = createPinia()
+    const hass = useHass(pinia)
+    const signals: AbortSignal[] = []
+    const withPasskey = vi.spyOn(hass, 'signInWithPasskey').mockImplementation(async (_url, use) => {
+      if (!use) throw new SignInError('canceled', 'canceled')
+      // What the autofill request is, without a browser: wait until it's ended.
+      const signal = new AbortController().signal
+      await new Promise((_, reject) => {
+        void use({ challenge: 'AQ' }).catch(reject)
+        signals.push(signal)
+      })
+    })
+    const get = vi.fn((o: CredentialRequestOptions) => new Promise((_, reject) => o.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))))
+    vi.stubGlobal('navigator', { ...navigator, credentials: { get } })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp(LoginView).use(pinia)
+    app.mount(el)
+    await vi.waitFor(() => expect(get).toHaveBeenCalled())
+    expect(el.querySelector('input[name="username"]')?.getAttribute('autocomplete')).toBe('username webauthn')
+    expect(withPasskey).toHaveBeenCalledWith(location.origin, expect.any(Function))
+    const request = get.mock.calls[0]![0]
+    expect(request.mediation).toBe('conditional')
+
+    // The button's own request needs the browser to itself: the waiting one ends first.
+    ;(el.querySelector('[data-testid="passkey-sign-in"]') as HTMLButtonElement).click()
+    expect(request.signal?.aborted).toBe(true)
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2)) // and waits again after
+    expect(el.querySelector('[role="alert"]')).toBeNull()
   })
 })

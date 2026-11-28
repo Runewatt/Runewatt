@@ -97,16 +97,21 @@ there's nothing on the server to steal or guess.
 
 - **Add one** in Settings › Accounts › Passkeys, signed in as yourself. The browser asks which
   device to keep it on, and for your fingerprint, face or PIN. Add one on each device you use.
-- **Sign in** with **Sign in with a passkey** on the sign-in page. No username is needed: the
-  browser offers the passkeys it has for that address.
+  After you sign in with a password on a device where passkeys work, Runewatt offers once to
+  **Save a passkey** there, the same thing in one tap.
+- **Sign in** by tapping the **Username** field: browsers that can (Chrome, Edge, Safari, and
+  Firefox on most systems) list your passkeys for that address in its autofill, and choosing one
+  signs you in. **Sign in with a passkey** does the same with the browser's own prompt. No
+  username is needed either way.
 - **Rename or remove** them on the same page. Removing an account removes its passkeys.
 
 A passkey belongs to the address it was made at, its host name: one made at
 `https://home.tail1234.ts.net` works there (and on names under it), and nowhere else. That is
 why a passkey can't be phished. It also means:
 
-- Passkeys need an **https** address, such as the one Tailscale gives your server
-  (docs/tailscale.md). The one exception is `http://localhost`.
+- Passkeys need an **https** address. [docs/remote-access.md](remote-access.md) gives your
+  home one with Tailscale, Cloudflare Tunnel or Pangolin. The one exception is
+  `http://localhost`.
 - They never work at an **IP address**, such as `http://192.168.1.20:9288`. Use the server's
   name.
 - A passkey made at one of your home's addresses doesn't work at another. Add one at each

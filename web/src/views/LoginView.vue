@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useHass } from '@/stores/hass'
 import { useAppThemeVars } from '@/themes/appVars'
 import { demoSite } from '@/utils/demoSite'
 import Icon from '@/components/Icon.vue'
-import { passkeyProblem } from '@/ha/passkeys'
+import { getPasskey, passkeyProblem } from '@/ha/passkeys'
 import { SignInError } from '@/ha/signin'
+import { autofillAvailable, offerInAutofill } from '@/ha/autofill'
+import { offerPasskey } from '@/stores/passkeyOffer'
+import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
 
 const hass = useHass()
 // Login is security-critical UI: always the app theme (see themes/appVars.ts).
@@ -21,6 +24,54 @@ const error = ref(hass.signedOutWhy ?? '')
 const busy = ref<'demo' | 'live' | 'passkey' | null>(null)
 /** Passkeys work here: a browser with them, at an https name (or localhost). */
 const passkeys = passkeyProblem() === null
+/** Why not, for the hint under the form: only when the browser has passkeys but the address can't. */
+const passkeysWhyNot = (() => {
+  const why = passkeyProblem()
+  return why && !why.includes('support') ? why : null
+})()
+
+// Passkeys in the username field's autofill, where the browser offers it (ha/autofill.ts).
+let autofill: { stop(): void } | null = null
+let useAutofill = false
+function startAutofill() {
+  autofill?.stop()
+  autofill = null
+  if (!useAutofill || how.value !== 'password' || demoSite) return
+  let chosen = false
+  autofill = offerInAutofill(
+    async (signal) => {
+      await hass.signInWithPasskey(url.value.trim(), async (o) => {
+        const c = await getPasskey(o, { conditional: true, signal })
+        chosen = true
+        busy.value = 'passkey'
+        error.value = ''
+        return c
+      })
+    },
+    {
+      again(e) {
+        const picked = chosen
+        chosen = false
+        if (busy.value === 'passkey') busy.value = null
+        if (e instanceof SignInError && e.reason === 'canceled') return true
+        // Before one was chosen, a failure is the server not offering passkeys: say nothing.
+        if (picked) error.value = (e as Error).message
+        return picked
+      },
+    },
+  )
+}
+onMounted(async () => {
+  useAutofill = passkeys && (await autofillAvailable())
+  startAutofill()
+})
+onUnmounted(() => autofill?.stop())
+watch(how, startAutofill)
+let urlEdited: ReturnType<typeof setTimeout> | undefined
+watch(url, () => {
+  clearTimeout(urlEdited)
+  urlEdited = setTimeout(startAutofill, 800)
+})
 
 // 6×4 windows of a house façade; some light up as the page loads.
 const windows = Array.from({ length: 24 }, (_, i) => ({
@@ -50,6 +101,8 @@ async function signIn() {
   error.value = ''
   try {
     await hass.signIn(url.value.trim(), username.value.trim(), password.value)
+    autofill?.stop()
+    void offerPasskey().catch(() => {})
   } catch (e) {
     error.value = (e as Error).message
     password.value = ''
@@ -59,12 +112,16 @@ async function signIn() {
 }
 
 async function withPasskey() {
+  // The browser takes one passkey request at a time: the waiting autofill one goes first.
+  autofill?.stop()
+  autofill = null
   busy.value = 'passkey'
   error.value = ''
   try {
     await hass.signInWithPasskey(url.value.trim())
   } catch (e) {
     if (!(e instanceof SignInError && e.reason === 'canceled')) error.value = (e as Error).message
+    startAutofill()
   } finally {
     busy.value = null
   }
@@ -123,7 +180,7 @@ async function connect() {
         </label>
         <label class="field">
           <span>Username</span>
-          <input v-model="username" class="input" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" />
+          <input v-model="username" class="input" type="text" name="username" autocomplete="username webauthn" autocapitalize="none" spellcheck="false" />
         </label>
         <label class="field">
           <span>Password</span>
@@ -134,6 +191,9 @@ async function connect() {
         <button v-if="passkeys" class="btn passkey" type="button" data-testid="passkey-sign-in" :disabled="busy !== null" @click="withPasskey">
           <Icon name="key" :size="16" />{{ busy === 'passkey' ? 'Waiting for your passkey…' : 'Sign in with a passkey' }}
         </button>
+        <p v-if="passkeysWhyNot" class="fine" data-testid="passkey-why-not">
+          {{ passkeysWhyNot }} <a :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">Getting an https address</a>
+        </p>
         <button class="link" type="button" data-testid="use-token" @click="switchTo('token')">Use an access token instead</button>
         <p class="fine" data-testid="first-time">
           First time? Use the access token Runewatt printed when it first started, then give yourself a username and

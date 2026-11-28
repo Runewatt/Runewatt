@@ -13,9 +13,9 @@ account gets notifications on, with **Remove** for one you no longer use.
 
 What each device needs:
 
-- **A secure address**: https, or `localhost` on the computer Runewatt runs on. The
-  [Tailscale guide](tailscale.md) gives your home an https address in a few minutes, reachable
-  from your phone anywhere.
+- **A secure address**: https, or `localhost` on the computer Runewatt runs on.
+  [Reaching your home over https](remote-access.md) gives your home one in a few minutes,
+  reachable from your phone anywhere.
 - **iPhone and iPad** (iOS 16.4 or later): install Runewatt first (Share, then Add to Home
   Screen; the page walks through it), open it from the home screen, and turn notifications on
   there. Safari doesn't offer them to a page that isn't installed.

@@ -161,7 +161,7 @@ docker logs runewatt   # affiche votre jeton d’accès propriétaire au premier
 
 Ouvrez <http://localhost:9288>, choisissez **Use an access token instead**, collez le jeton, et c’est parti. Rendez-vous dans
 **Plugins → Parcourir** pour ajouter votre première intégration
-([guide Docker](docs/docker.md), [sans Docker, en service systemd](docs/systemd.md), [installation sur votre réseau](docs/lan-deployment.md), [HTTPS avec Tailscale](docs/tailscale.md), en anglais). Avec une adresse https, installez-la sur l’écran d’accueil de votre téléphone depuis **Settings → This device** : elle s’installe comme une application, sans boutique d’applications, et reçoit les [notifications](docs/notifications.md) de vos automatisations (en anglais).
+([guide Docker](docs/docker.md), [sans Docker, en service systemd](docs/systemd.md), [installation sur votre réseau](docs/lan-deployment.md), [une adresse https avec Tailscale, Cloudflare Tunnel ou Pangolin](docs/remote-access.md), en anglais). Avec une adresse https, installez-la sur l’écran d’accueil de votre téléphone depuis **Settings → This device** : elle s’installe comme une application, sans boutique d’applications, et reçoit les [notifications](docs/notifications.md) de vos automatisations (en anglais).
 
 **Juste pour voir ?** Ouvrez l’interface avec `?demo` : une maison de démonstration entièrement
 interactive, qui tourne dans votre navigateur.

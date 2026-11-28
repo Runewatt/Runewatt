@@ -7,6 +7,7 @@ import NewPip from '@/components/NewPip.vue'
 import Sheet from '@/components/Sheet.vue'
 import { markSeen } from '@/news'
 import { deviceName, passkeyProblem } from '@/ha/passkeys'
+import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
 import { isAdmin, MIN_PASSWORD, useAccounts, type Account, type Passkey } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 
@@ -243,6 +244,9 @@ const role = (a: Account) => (a.is_owner ? 'Owner' : isAdmin(a) ? 'Admin' : 'Mem
           Sign in with your device’s fingerprint, face or PIN instead of a password. A passkey works only at the address it
           was made at, so nobody can trick you into using it anywhere else.
         </p>
+        <p class="hint">
+          To use one, tap <strong>Username</strong> on the sign-in page and choose it from the browser’s list.<NewPip id="passkey-autofill" />
+        </p>
         <ul v-if="accounts.passkeys.length" class="keys">
           <li v-for="p in accounts.passkeys" :key="p.id" :data-passkey="p.id">
             <form v-if="pk.renaming === p.id" class="rename" data-testid="rename-passkey" @submit.prevent="saveRename">
@@ -263,7 +267,10 @@ const role = (a: Account) => (a.is_owner ? 'Owner' : isAdmin(a) ? 'Admin' : 'Mem
             </template>
           </li>
         </ul>
-        <p v-if="passkeyWhyNot" class="hint" data-testid="passkey-why-not">{{ passkeyWhyNot }}</p>
+        <p v-if="passkeyWhyNot" class="hint" data-testid="passkey-why-not">
+          {{ passkeyWhyNot }}
+          <a v-if="!passkeyWhyNot.includes('support')" :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">Getting an https address</a>
+        </p>
         <div v-else class="row">
           <button class="btn" type="button" data-testid="add-passkey" :disabled="pk.busy" @click="addKey">
             <Icon name="plus" :size="16" />{{ pk.busy ? 'Waiting for your device…' : 'Add a passkey' }}

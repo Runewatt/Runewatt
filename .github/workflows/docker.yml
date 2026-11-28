@@ -95,8 +95,10 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: runewatt:check
+          # Reads the cache only. Writing an amd64-only build to the same scope replaced the
+          # arm64 entries, so every arm64 build compiled its dependencies from scratch (~6 min).
+          # The two-architecture build below writes the cache for both.
           cache-from: type=gha,scope=runewatt
-          cache-to: type=gha,scope=runewatt,mode=max
 
       - name: Check the image
         run: |

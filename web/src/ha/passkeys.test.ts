@@ -43,6 +43,9 @@ describe('passkeys in the browser', () => {
   })
 
   it('says why a page can’t use passkeys', () => {
+    // An insecure page hides passkeys from it: the address is the reason, not the browser.
+    expect(passkeyProblem({ protocol: 'http:', hostname: '192.168.1.20' })).toContain('IP address')
+    expect(passkeyProblem({ protocol: 'http:', hostname: 'runewatt.local' })).toContain('https')
     expect(passkeyProblem({ protocol: 'https:', hostname: 'home.example' })).toContain('doesn’t support')
     vi.stubGlobal('PublicKeyCredential', class {})
     vi.stubGlobal('navigator', { ...navigator, credentials: {} })

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordi
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'passkey-autofill', date: '2026-11-28', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
+    title: 'Passkeys from the username field',
+    body: 'On the sign-in page, tap Username and choose your passkey from the browser’s list. Passkeys need an https address: the guide linked here covers Tailscale, Cloudflare Tunnel and Pangolin.',
+  },
+  {
     id: 'notifications', date: '2026-11-28', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'Notifications on your phone',
     body: 'Turn notifications on for this device, then send them from automations and scripts with the notify.runewatt action. On an iPhone or iPad, install Runewatt first.',

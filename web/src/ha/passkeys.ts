@@ -21,12 +21,14 @@ export const base64url = { encode: enc, decode: dec }
 
 /** Why passkeys can't be used at this page, in words for the person; null when they can. */
 export function passkeyProblem(loc: { protocol: string; hostname: string } | undefined = typeof location !== 'undefined' ? location : undefined): string | null {
-  if (typeof window === 'undefined' || !('PublicKeyCredential' in window) || !navigator.credentials) return 'This browser doesn’t support passkeys.'
+  // The address first: browsers hide passkeys entirely from a page that isn't secure, so "this
+  // browser doesn't support them" would be wrong there.
   const host = loc?.hostname ?? ''
   if (/^[\d.]+$/.test(host) || host.includes(':') || host.startsWith('['))
-    return 'Passkeys don’t work at an IP address. Open Runewatt by its name, such as its Tailscale address.'
+    return 'Passkeys don’t work at an IP address: they need Runewatt at a name, over https.'
   const local = host === 'localhost' || host.endsWith('.localhost')
-  if (loc?.protocol !== 'https:' && !local) return 'Passkeys need a secure (https) address. Open Runewatt at its Tailscale or other https address.'
+  if (loc?.protocol !== 'https:' && !local) return 'Passkeys need a secure (https) address.'
+  if (typeof window === 'undefined' || !('PublicKeyCredential' in window) || !navigator.credentials) return 'This browser doesn’t support passkeys.'
   return null
 }
 
@@ -79,9 +81,15 @@ export async function createPasskey(options: Record<string, unknown>): Promise<R
   return credentialJSON(c)
 }
 
-/** Use a passkey with the server's options. */
-export async function getPasskey(options: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const c = (await navigator.credentials.get({ publicKey: requestOptions(options) })) as PublicKeyCredential | null
+/**
+ * Use a passkey with the server's options. `conditional` waits for one to be chosen from the
+ * username field's autofill (see autofill.ts) instead of opening the browser's prompt.
+ */
+export async function getPasskey(options: Record<string, unknown>, how: { conditional?: boolean; signal?: AbortSignal } = {}): Promise<Record<string, unknown>> {
+  const request: CredentialRequestOptions = { publicKey: requestOptions(options) }
+  if (how.conditional) request.mediation = 'conditional'
+  if (how.signal) request.signal = how.signal
+  const c = (await navigator.credentials.get(request)) as PublicKeyCredential | null
   if (!c) throw new Error('No passkey was chosen.')
   return credentialJSON(c)
 }

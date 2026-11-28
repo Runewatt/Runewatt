@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.55 (2026-11-28)
+
+**Passkeys the modern way, and an https guide** ([docs/remote-access.md](docs/remote-access.md))
+
+- Tap the **Username** field on the sign-in page and the browser lists your passkeys in its
+  autofill: choosing one signs you in.
+- After you sign in with a password where passkeys work, Runewatt offers once on that device to
+  **Save a passkey**, in one tap.
+- New guide, **Reaching your home over https**: Tailscale (only your own devices), Cloudflare
+  Tunnel, or Pangolin (open source, on your own small server), none of which open a port on your
+  router. Every "needs an https address" hint in the app links to it.
+- At an http address such as `http://192.168.1.20:9288`, the passkey hint now says the address is
+  why, instead of blaming the browser.
+- Faster releases: the Docker build's cache no longer loses its arm64 half on each build, and no
+  longer fills with a build folder that's never reused.
+
 ## v0.3.54 (2026-11-28)
 
 **Notifications on your phone** ([docs/notifications.md](docs/notifications.md))

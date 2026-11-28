@@ -52,10 +52,14 @@ RUN xx-apt-get install -y --no-install-recommends xx-c-essentials xx-cxx-essenti
 COPY --from=planner /src/recipe.json recipe.json
 RUN xx-cargo chef cook --release --locked --recipe-path recipe.json -p runewatt-server
 COPY . .
+# target/ goes in the same step, so this layer holds only the binary. Left in, it's ~750 MB for
+# each architecture and each commit in CI's build cache, which can never be reused and pushes
+# out the dependency layers above that can.
 RUN xx-cargo build --release --locked -p runewatt-server --bin runewatt-server \
  && out="target/$(xx-cargo --print-target-triple)/release/runewatt-server" \
  && xx-verify "$out" \
- && cp "$out" /runewatt-server
+ && cp "$out" /runewatt-server \
+ && rm -rf target
 
 # ---- Files for a release archive ------------------------------------------------------------
 FROM scratch AS dist

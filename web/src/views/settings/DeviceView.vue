@@ -6,6 +6,7 @@ import NewPip from '@/components/NewPip.vue'
 import { app, install, installHow, useNewRelease } from '@/pwa'
 import { deviceName } from '@/ha/passkeys'
 import { notificationsProblem, useNotifications, type PushDevice } from '@/stores/notifications'
+import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
 
 const secure = typeof window !== 'undefined' && window.isSecureContext
 const how = computed(() => installHow())
@@ -48,8 +49,8 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
 
     <p v-if="app.installed" class="done" data-testid="installed"><Icon name="check" :size="18" />Runewatt is installed on this device, and open as the app now.</p>
     <p v-else-if="!secure" class="hint" data-testid="install-why-not">
-      Browsers only install apps from secure pages: an https address, or localhost on the computer Runewatt runs on. The Tailscale guide in
-      the docs gives your home an https address in a few minutes.
+      Browsers only install apps from secure pages: an https address, or localhost on the computer Runewatt runs on. Tailscale, Cloudflare
+      Tunnel or Pangolin give your home one in a few minutes, with nothing to open on your router. <a :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">Getting an https address</a>
     </p>
     <template v-else-if="how === 'prompt'">
       <button class="btn btn-primary" type="button" data-testid="install" @click="installNow"><Icon name="download" :size="18" />Install Runewatt</button>
@@ -74,7 +75,9 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
     </p>
     <p v-if="notes.supported === false" class="hint" data-testid="notifications-unsupported">This server doesn’t send notifications.</p>
     <template v-else>
-      <p v-if="problem && !notes.thisDevice" class="hint" data-testid="notifications-why-not">{{ problem }}</p>
+      <p v-if="problem && !notes.thisDevice" class="hint" data-testid="notifications-why-not">
+        {{ problem }} <a v-if="!secure" :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">Getting an https address</a>
+      </p>
       <div v-else-if="notes.thisDevice" class="row" data-testid="notifications-on">
         <span class="done"><Icon name="check" :size="18" />On for this device, as {{ notes.thisDevice.name }}.</span>
         <button class="btn btn-small" type="button" :disabled="busy" data-testid="test-here" @click="test(notes.thisDevice)">Send a test</button>

@@ -10,6 +10,9 @@ An https address is what some features need:
 - **Passkeys** work only at an https address (docs/accounts.md#passkeys).
 - Browsers keep the web app's sign-in, and will let it be installed, only on secure pages.
 
+Tailscale keeps Runewatt to your own devices. To reach it from devices without Tailscale,
+[docs/remote-access.md](remote-access.md) compares it with Cloudflare Tunnel and Pangolin.
+
 ## Setting it up
 
 1. Install Tailscale on the machine that runs Runewatt, and sign in.

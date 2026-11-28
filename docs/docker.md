@@ -81,7 +81,7 @@ now, or `-p 8123:9288` to keep the old address.
 Inside the container Runewatt listens on every address (`0.0.0.0:9288`). With host networking that
 means every address of the machine. Put it behind a reverse proxy for access from outside your
 home (docs/lan-deployment.md); `tailscale serve` is the easiest, with https included
-(docs/tailscale.md).
+(docs/tailscale.md; docs/remote-access.md also covers Cloudflare Tunnel and Pangolin).
 
 ## The config folder
 

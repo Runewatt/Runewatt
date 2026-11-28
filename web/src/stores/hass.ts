@@ -311,15 +311,18 @@ export const useHass = defineStore('hass', () => {
     await startSession(baseUrl, await signInFlow(baseUrl, username, password))
   }
 
-  /** Sign in with a passkey made at this page's address. Throws a user-facing Error. */
-  async function signInWithPasskey(baseUrl: string) {
+  /**
+   * Sign in with a passkey made at this page's address. Throws a user-facing Error. `use` asks
+   * the browser for it (the login page's autofill passes its own).
+   */
+  async function signInWithPasskey(baseUrl: string, use?: Parameters<typeof passkeyFlow>[2]) {
     await disconnect()
     try {
       websocketUrl(baseUrl)
     } catch {
       throw new Error('Enter a full address, like https://home.tail1234.ts.net.')
     }
-    await startSession(baseUrl, await passkeyFlow(baseUrl))
+    await startSession(baseUrl, await passkeyFlow(baseUrl, undefined, use))
   }
 
   async function startSession(baseUrl: string, t: Tokens) {
