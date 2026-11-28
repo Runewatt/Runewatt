@@ -184,7 +184,15 @@ jobs:
           set -euo pipefail
           flags=()
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
-          [ "$PRERELEASE" = true ] || flags+=(--latest)
+          # Latest only when it's the newest: a late re-run of an older version mustn't take it.
+          if [ "$PRERELEASE" != true ]; then
+            newest=$(gh release list -L 100 --exclude-pre-releases --json tagName -q '.[].tagName' | sed 's/^v//' | sort -V | tail -1)
+            if [ -z "$newest" ] || [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -1)" = "$VERSION" ]; then
+              flags+=(--latest)
+            else
+              flags+=(--latest=false)
+            fi
+          fi
           gh release create "v$VERSION" dist/* \
             --verify-tag \
             --title "Runewatt $VERSION" \

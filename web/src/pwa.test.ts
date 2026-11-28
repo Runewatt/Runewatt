@@ -1,0 +1,250 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import TEMPLATE from '../sw.template.js?raw'
+import { serviceWorkerSource } from './sw-build'
+
+/** Run the build step on a pretend build's files, answering the service worker's source. */
+function build(files: string[], template = TEMPLATE): string {
+  return serviceWorkerSource(template, files)
+}
+
+interface FakeRequest {
+  url: string
+  method?: string
+  mode?: string
+}
+
+/** The built service worker, run against pretend caches and network at `scope`. */
+function worker(files: string[], scope = 'https://home.example/') {
+  const source = build(files)
+  const listeners: Record<string, (e: unknown) => void> = {}
+  const stores = new Map<string, Map<string, Response>>()
+  const key = (r: string | FakeRequest) => new URL(typeof r === 'string' ? r : r.url, scope).href
+  const caches = {
+    async open(name: string) {
+      if (!stores.has(name)) stores.set(name, new Map())
+      const store = stores.get(name)!
+      return {
+        async addAll(urls: string[]) {
+          for (const u of urls) store.set(key(u), new Response(`kept ${new URL(key(u)).pathname}`))
+        },
+      }
+    },
+    keys: async () => [...stores.keys()],
+    delete: async (k: string) => stores.delete(k),
+    async match(r: string | FakeRequest) {
+      for (const s of stores.values()) {
+        const hit = s.get(key(r))
+        if (hit) return hit.clone()
+      }
+      return undefined
+    },
+  }
+  const self = {
+    location: new URL('sw.js', scope),
+    addEventListener: (t: string, f: (e: unknown) => void) => (listeners[t] = f),
+    skipWaiting: vi.fn(),
+    clients: { claim: vi.fn(async () => {}) },
+  }
+  const net = vi.fn(async (r: FakeRequest) => new Response(`fresh ${new URL(r.url).pathname}`))
+  new Function('self', 'caches', 'fetch', source)(self, caches, net)
+
+  async function lifecycle(type: 'install' | 'activate') {
+    let done: Promise<unknown> = Promise.resolve()
+    listeners[type]!({ waitUntil: (p: Promise<unknown>) => (done = p) })
+    await done
+  }
+  /** What the worker answers, or null when it leaves the request to the browser. */
+  async function get(path: string, init: Omit<FakeRequest, 'url'> = {}): Promise<string | null> {
+    let answer: Promise<Response> | null = null
+    const request = { method: 'GET', mode: 'cors', ...init, url: new URL(path, scope).href }
+    listeners.fetch!({ request, respondWith: (p: Promise<Response>) => (answer = p) })
+    if (!answer) return null
+    const r: Response = await answer
+    return `${r.status} ${await r.text()}`
+  }
+  return { self, stores, net, listeners, lifecycle, get, source }
+}
+
+describe('the service worker build', () => {
+  it('lists the build’s files, without the page or source maps, and names its cache after them', () => {
+    const one = build(['index.html', 'assets/app-1.js', 'assets/app-1.js.map', 'assets/app-1.css'])
+    expect(one).toContain('const FILES = ["assets/app-1.css","assets/app-1.js"]')
+    expect(one).not.toContain('__RUNEWATT_')
+    const again = build(['assets/app-1.css', 'index.html', 'assets/app-1.js'])
+    const next = build(['index.html', 'assets/app-2.js', 'assets/app-1.css'])
+    const cache = (s: string) => /const CACHE = `runewatt-([0-9a-f]{12})`/.exec(s)?.[1]
+    expect(cache(one)).toBeDefined()
+    expect(cache(one)).toBe(cache(again))
+    expect(cache(one)).not.toBe(cache(next))
+  })
+
+  it('refuses a template that lost its placeholders', () => {
+    expect(() => build(['assets/a.js'], 'const FILES = []')).toThrow(/placeholders/)
+  })
+})
+
+describe('the service worker', () => {
+  it('keeps the page and the build’s files, under the folder it’s served from', async () => {
+    const w = worker(['assets/a.js', 'assets/a.css'], 'https://example.github.io/Runewatt/')
+    await w.lifecycle('install')
+    const [name, store] = [...w.stores.entries()][0]!
+    expect(name).toMatch(/^runewatt-[0-9a-f]{12}$/)
+    expect([...store.keys()].sort()).toEqual([
+      'https://example.github.io/Runewatt/',
+      'https://example.github.io/Runewatt/assets/a.css',
+      'https://example.github.io/Runewatt/assets/a.js',
+    ])
+  })
+
+  it('drops older releases’ files when it takes over, and leaves other caches alone', async () => {
+    const w = worker(['assets/a.js'])
+    await (await caches_(w, 'runewatt-0123456789ab')).addAll(['/old.js'])
+    await (await caches_(w, 'someone-else')).addAll(['/x'])
+    await w.lifecycle('install')
+    await w.lifecycle('activate')
+    const left = [...w.stores.keys()]
+    expect(left).toHaveLength(2)
+    expect(left).toContain('someone-else')
+    expect(left).not.toContain('runewatt-0123456789ab')
+    expect(w.self.clients.claim).toHaveBeenCalled()
+  })
+
+  it('answers the build’s files from what it kept, and asks the server for the page first', async () => {
+    const w = worker(['assets/a.js'])
+    await w.lifecycle('install')
+    expect(await w.get('/assets/a.js')).toBe('200 kept /assets/a.js')
+    expect(w.net).not.toHaveBeenCalled()
+    expect(await w.get('/settings/accounts', { mode: 'navigate' })).toBe('200 fresh /settings/accounts')
+  })
+
+  it('opens the kept page when the server can’t be reached, and says so when there’s none', async () => {
+    const w = worker(['assets/a.js'])
+    w.net.mockRejectedValue(new TypeError('offline'))
+    expect(await w.get('/dashboards/home', { mode: 'navigate' })).toBe('503 Runewatt can’t be reached.')
+    await w.lifecycle('install')
+    expect(await w.get('/dashboards/home', { mode: 'navigate' })).toBe('200 kept /')
+  })
+
+  it('never answers the API, sign-in, changes, other sites or files it doesn’t know', async () => {
+    const w = worker(['assets/a.js'])
+    await w.lifecycle('install')
+    expect(await w.get('/api/states')).toBeNull()
+    expect(await w.get('/api/websocket', { mode: 'navigate' })).toBeNull()
+    expect(await w.get('/auth/authorize', { mode: 'navigate' })).toBeNull()
+    expect(await w.get('/assets/a.js', { method: 'POST' })).toBeNull()
+    expect(await w.get('https://elsewhere.example/assets/a.js')).toBeNull()
+    expect(await w.get('/assets/b.js')).toBeNull()
+    expect(await w.get('/demo/camera-front-door.jpg')).toBeNull()
+    expect(await w.get('/apiary', { mode: 'navigate' })).toBe('200 fresh /apiary')
+  })
+
+  it('waits for the page to say switch before taking over', () => {
+    const w = worker(['assets/a.js'])
+    w.listeners.message!({ data: 'hello' })
+    expect(w.self.skipWaiting).not.toHaveBeenCalled()
+    w.listeners.message!({ data: 'switch' })
+    expect(w.self.skipWaiting).toHaveBeenCalledOnce()
+  })
+})
+
+/** A cache of the worker's pretend storage, for setting up older releases. */
+async function caches_(w: ReturnType<typeof worker>, name: string) {
+  if (!w.stores.has(name)) w.stores.set(name, new Map())
+  const store = w.stores.get(name)!
+  return {
+    async addAll(urls: string[]) {
+      for (const u of urls) store.set(new URL(u, 'https://home.example/').href, new Response(u))
+    },
+  }
+}
+
+describe('Runewatt as an app', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.resetModules()
+  })
+
+  async function fresh() {
+    vi.resetModules()
+    setActivePinia(createPinia())
+    return await import('./pwa')
+  }
+
+  it('says how to install on each kind of device', async () => {
+    const { installHow, app } = await fresh()
+    expect(installHow('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1')).toBe('ios')
+    expect(installHow('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe('menu')
+    app.installable = true
+    expect(installHow('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe('prompt')
+  })
+
+  it('keeps the browser’s install offer for the Install button, and notices once installed', async () => {
+    const { startApp, install, app } = await fresh()
+    await startApp({ register: false })
+    expect(app.installable).toBe(false)
+    expect(await install()).toBe(false)
+
+    const offer = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: vi.fn(async () => {}),
+      userChoice: Promise.resolve({ outcome: 'accepted' as const }),
+    })
+    window.dispatchEvent(offer)
+    expect(offer.defaultPrevented).toBe(true)
+    expect(app.installable).toBe(true)
+    expect(await install()).toBe(true)
+    expect(offer.prompt).toHaveBeenCalledOnce()
+    expect(app.installable).toBe(false)
+
+    window.dispatchEvent(new Event('appinstalled'))
+    expect(app.installed).toBe(true)
+  })
+
+  it('offers a new release that’s waiting, and switches to it on Reload', async () => {
+    const mod = await fresh()
+    const { useToasts } = await import('@/stores/toasts')
+    const waiting = { postMessage: vi.fn(), state: 'installed' }
+    const reg = { waiting, installing: null, addEventListener: vi.fn(), update: vi.fn(async () => {}) }
+    const container = { controller: {}, register: vi.fn(async () => reg), addEventListener: vi.fn() }
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: container })
+    vi.stubGlobal('isSecureContext', true)
+    vi.useFakeTimers()
+    try {
+      await mod.startApp({ register: true })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(container.register).toHaveBeenCalledWith('/sw.js', { scope: '/' })
+    expect(mod.app.updateReady).toBe(true)
+    const toast = useToasts().items.at(-1)!
+    expect(toast.message).toMatch(/new version/)
+    toast.action!.run()
+    expect(waiting.postMessage).toHaveBeenCalledWith('switch')
+    expect(container.addEventListener).toHaveBeenCalledWith('controllerchange', expect.any(Function), { once: true })
+  })
+
+  it('doesn’t offer anything on the first visit, with no page to replace', async () => {
+    const mod = await fresh()
+    const reg = { waiting: { postMessage: vi.fn() }, installing: null, addEventListener: vi.fn(), update: vi.fn(async () => {}) }
+    const container = { controller: null, register: vi.fn(async () => reg), addEventListener: vi.fn() }
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: container })
+    vi.stubGlobal('isSecureContext', true)
+    vi.useFakeTimers()
+    try {
+      await mod.startApp({ register: true })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(mod.app.updateReady).toBe(false)
+  })
+
+  it('doesn’t start a service worker on a page that isn’t secure', async () => {
+    const mod = await fresh()
+    const container = { controller: null, register: vi.fn(), addEventListener: vi.fn() }
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: container })
+    vi.stubGlobal('isSecureContext', false)
+    await mod.startApp({ register: true })
+    expect(container.register).not.toHaveBeenCalled()
+  })
+})

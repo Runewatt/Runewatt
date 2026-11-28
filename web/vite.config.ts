@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
+import { serviceWorkerSource } from './src/sw-build'
 
 // The Runewatt server serves this bundle at "/" and the HA-compatible API at /api.
 // In dev, proxy the API to a locally running runewatt-server (default :9288).
@@ -8,9 +11,21 @@ const backend = process.env.RUNEWATT_BACKEND ?? 'http://127.0.0.1:9288'
 // The demo site on GitHub Pages lives under the repository's path (.github/workflows/pages.yml).
 const base = process.env.RUNEWATT_BASE ?? '/'
 
+/** The service worker (sw.template.js), with this build's files in it: sw.js at the app's root. */
+function serviceWorker(): Plugin {
+  return {
+    name: 'runewatt-service-worker',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      const template = readFileSync(new URL('./sw.template.js', import.meta.url), 'utf8')
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source: serviceWorkerSource(template, Object.keys(bundle)) })
+    },
+  }
+}
+
 export default defineConfig({
   base,
-  plugins: [vue()],
+  plugins: [vue(), serviceWorker()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     proxy: {

@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.53 (2026-11-28)
+
+**Runewatt as an app** ([docs/ui.md](docs/ui.md#the-app))
+
+- Install Runewatt on your phone, tablet or computer from **Settings › This device**, no app
+  store: it opens from your home screen in a window of its own. On an iPhone or iPad the page
+  walks through Add to Home Screen. It needs an https address (see the Tailscale guide) or
+  `localhost`.
+- The app's files are kept on the device, so it opens at once, even on a slow connection, and
+  says so plainly when your server can't be reached. Your home's data is never kept.
+- When a new version is out, a toast offers **Reload** to switch to it.
+- Releases: a late re-run of an older version no longer takes "latest" from the newest one.
+
 ## v0.3.52 (2026-11-28)
 
 **HTTPS with Tailscale** ([docs/tailscale.md](docs/tailscale.md))

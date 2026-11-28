@@ -21,6 +21,7 @@ export const router = createRouter({
       component: () => import('./views/settings/SettingsLayout.vue'),
       children: [
         { path: '', name: 'settings', component: () => import('./views/settings/AppearanceView.vue'), meta: { title: 'Appearance' } },
+        { path: 'device', name: 'device', component: () => import('./views/settings/DeviceView.vue'), meta: { title: 'This device' } },
         { path: 'accounts', name: 'accounts', component: () => import('./views/settings/AccountsView.vue'), meta: { title: 'Accounts' } },
         { path: 'tokens', name: 'tokens', component: () => import('./views/settings/TokensView.vue'), meta: { title: 'Access tokens' } },
         { path: 'developer', name: 'developer', component: () => import('./views/settings/DeveloperView.vue'), meta: { title: 'API and MCP' } },

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordi
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'app', date: '2026-11-28', where: '/settings/device', crumb: ['Settings', 'This device'],
+    title: 'Install Runewatt as an app',
+    body: 'Put Runewatt on your home screen or app list, in a window of its own, with no app store. It opens at once and updates itself. Needs an https address, such as your Tailscale one.',
+  },
+  {
     id: 'trusted-proxies', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'HTTPS with Tailscale',
     body: "Run tailscale serve for an https address on your tailnet, then list it under Trusted proxies so bans and the activity log see each person's own address. The Tailscale guide in the docs walks through it.",

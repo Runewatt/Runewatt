@@ -261,6 +261,31 @@ on), and a `<NewPip id="…" />` by the feature, calling
 `markSeen(id)` where using it should count as seeing it. The test checks every entry's page is
 real.
 
+## The app
+
+Runewatt installs as an app on phones, tablets and computers, straight from the page, with no
+app store: **Settings › This device** (`/settings/device`) has **Install Runewatt** where the
+browser offers it (Chrome, Edge, Samsung Internet), the **Add to Home Screen** steps on an
+iPhone or iPad, and where to look in the menu everywhere else. Installed, it opens in a window
+of its own from the home screen or app list.
+
+Browsers allow it only on a secure page: an https address (docs/tailscale.md gives a home one
+in a few minutes) or `localhost`. The page says so when that's why it can't.
+
+- `web/public/manifest.webmanifest` names the app and its icons (`icon-192.png`,
+  `icon-512.png`, and `icon-maskable-512.png` for the round and squircle shapes Android cuts).
+- `web/sw.template.js` is the service worker. The build (`src/sw-build.ts`, run from
+  `vite.config.ts`) writes it to `sw.js` with that build's file list and a version made from
+  it, so each release keeps exactly its own files and drops the last release's.
+- It keeps the page and the build's files, so the app opens at once, even on a slow connection.
+  The page is always asked of the server first and the kept copy used only when the server
+  can't be reached. `/api`, `/auth`, anything that isn't a GET, other sites, and files it
+  doesn't know always go straight to the server: it never keeps the home's data.
+- A new release waits: the page shows **A new version of Runewatt is ready** with **Reload**
+  (also on the This device page), which tells the waiting worker to take over and reloads once
+  it has. An app left open checks for one every hour.
+- `src/pwa.ts` starts it after the app mounts, only in a production build on a secure page.
+
 ## Settings layout and search
 
 Settings has a side list of pages and a **Find a setting** box (press `/` to focus it). Typing

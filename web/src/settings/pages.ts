@@ -22,7 +22,10 @@ export function useSettingsPages() {
   const groups = computed<{ title: string; pages: SettingsPage[] }[]>(() => [
     {
       title: 'This browser',
-      pages: [{ id: 'appearance', to: '/settings', label: 'Appearance', blurb: 'Light and dark themes, accent color, imported themes.', icon: 'palette', body: 'appearance' }],
+      pages: [
+        { id: 'appearance', to: '/settings', label: 'Appearance', blurb: 'Light and dark themes, accent color, imported themes.', icon: 'palette', body: 'appearance' },
+        { id: 'device', to: '/settings/device', label: 'This device', blurb: 'Install Runewatt as an app on this phone, tablet or computer.', icon: 'monitor' },
+      ],
     },
     ...(store.supported === false || !store.view
       ? []

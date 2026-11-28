@@ -1,0 +1,98 @@
+// Runewatt as an app (docs/ui.md, "The app"): the service worker that keeps the app's files
+// (built from sw.template.js), offering a new release once it's ready, and installing the app on
+// this device. Browsers allow all of it only on secure pages: https, or localhost.
+import { reactive } from 'vue'
+import { useToasts } from '@/stores/toasts'
+
+interface InstallPrompt extends Event {
+  prompt(): Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+export const app = reactive({
+  /** The browser offered to install the app (Chrome, Edge, Samsung Internet on Android). */
+  installable: false,
+  /** Running as an installed app, in its own window. */
+  installed: false,
+  /** A new release is ready: reload to use it. */
+  updateReady: false,
+})
+
+let prompt: InstallPrompt | null = null
+let waiting: ServiceWorker | null = null
+
+/** Installed, and opened from the home screen or app list. */
+export function runningInstalled(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.matchMedia?.('(display-mode: standalone)').matches === true || (navigator as Navigator & { standalone?: boolean }).standalone === true
+}
+
+/** Which way installing goes on this device. */
+export function installHow(ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''): 'prompt' | 'ios' | 'menu' {
+  if (app.installable) return 'prompt'
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1)) return 'ios'
+  return 'menu'
+}
+
+/** Ask the browser to install the app. Answers whether it was. */
+export async function install(): Promise<boolean> {
+  const p = prompt
+  if (!p) return false
+  prompt = null
+  app.installable = false
+  await p.prompt()
+  return (await p.userChoice).outcome === 'accepted'
+}
+
+/** Switch to the release that's ready: the page reloads once the new service worker has taken over. */
+export function useNewRelease() {
+  if (!waiting) return location.reload()
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true })
+  waiting.postMessage('switch')
+}
+
+function offerUpdate(w: ServiceWorker) {
+  waiting = w
+  if (app.updateReady) return
+  app.updateReady = true
+  useToasts().push('A new version of Runewatt is ready.', 'info', { label: 'Reload', run: useNewRelease }, 60_000)
+}
+
+function watch(reg: ServiceWorkerRegistration) {
+  // Only an update: the first install has no page to replace.
+  const consider = (w: ServiceWorker | null) => {
+    if (w && navigator.serviceWorker.controller) offerUpdate(w)
+  }
+  consider(reg.waiting)
+  reg.addEventListener('updatefound', () => {
+    const w = reg.installing
+    w?.addEventListener('statechange', () => {
+      if (w.state === 'installed') consider(w)
+    })
+  })
+  // An app left open for days still hears about releases.
+  setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000)
+}
+
+/** Start the service worker and listen for the install offer. Call once, after the app mounts. */
+export async function startApp(opts: { register?: boolean } = {}) {
+  app.installed = runningInstalled()
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    prompt = e as InstallPrompt
+    app.installable = true
+  })
+  window.addEventListener('appinstalled', () => {
+    prompt = null
+    app.installable = false
+    app.installed = true
+  })
+  const register = opts.register ?? import.meta.env.PROD
+  if (!register || !('serviceWorker' in navigator) || !window.isSecureContext) return
+  try {
+    const reg = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+    watch(reg)
+  } catch (e) {
+    console.warn('Runewatt: the service worker didn’t start', e)
+  }
+}

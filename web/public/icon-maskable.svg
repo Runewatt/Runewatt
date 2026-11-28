@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The Runewatt mark for home screens that crop icons to their own shape: full bleed, with
+       the rune inside the middle 80% that every shape keeps (favicon.svg is the rounded tile). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8EA2FF"/><stop offset="1" stop-color="#5D73E8"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(256 256) scale(0.68) translate(-256 -256)">
+    <path d="M136 77h46v358h-46z" fill="#1C1F33"/>
+    <path d="M143.1 129.7 259.8 205.6 144.6 272.6 354 432 227.4 283.4 380.2 210.4 182 80z" fill="#1C1F33" stroke="#1C1F33" stroke-width="6" stroke-linejoin="round"/>
+  </g>
+</svg>
