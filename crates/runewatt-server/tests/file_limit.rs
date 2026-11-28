@@ -26,6 +26,8 @@ impl Drop for Running {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_connection_flood_leaves_file_handles_for_saves() {
+    runewatt_pkg::net::ensure_crypto_provider();
+    let began = std::time::Instant::now();
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("server.log");
     let mut cmd = Command::new(BIN);
@@ -79,6 +81,7 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
         flood.push(tokio::net::TcpStream::connect(&addr).await.unwrap());
     }
     tokio::time::sleep(Duration::from_millis(500)).await;
+    eprintln!("flood connected after {:?}", began.elapsed());
 
     // Saves still work: each writes and syncs a new settings file.
     for i in 0..10 {
@@ -96,6 +99,8 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
     }
     let saved = std::fs::read_to_string(dir.path().join("config/.storage/core.config")).unwrap();
     assert!(saved.contains("Flooded home 9"), "{saved}");
+
+    eprintln!("saves done after {:?}", began.elapsed());
 
     // Once the flood goes away, anyone can connect again.
     drop(flood);
