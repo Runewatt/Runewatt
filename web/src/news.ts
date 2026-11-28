@@ -28,10 +28,15 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
-export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies' }
+export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'temperature-units', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
+    title: 'Temperatures in °F or °C',
+    body: 'Units now converts every reading: sensors, thermostats and the weather show in the unit you pick, whatever the device reports in. Setting a thermostat works in your units too.',
+  },
   {
     id: 'themes-art', date: '2026-11-28', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Glass, neon and 1998',

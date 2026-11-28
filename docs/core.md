@@ -160,6 +160,28 @@ are built from that declaration, so adding a setting needs no web code. WebSocke
 //    rules across settings); if any is refused nothing changes.
 ```
 
+### Temperature units
+
+**Settings › Home › Units** picks °C (Metric) or °F (US customary). Devices report in whatever unit
+they use, and Runewatt converts before a state is stored, so the web app, the API, automations
+and history all read one unit (`crates/runewatt-core/src/units.rs`):
+
+| Entity | Converted |
+|---|---|
+| `sensor` with `device_class: temperature` and a unit of °C, °F or K | the state and `unit_of_measurement` |
+| `climate`, `water_heater` with a `temperature_unit` attribute | current and target temperatures, the low and high targets, min and max; `target_temp_step` becomes 0.5 °C or 1 °F |
+| `weather` with a `temperature_unit` | temperature, apparent temperature, dew point, and the same in each forecast |
+
+- Readings keep the device's precision, plus one decimal going from °F to °C: 70 °F reads 21.1 °C,
+  and 21.5 °C reads 70.7 °F.
+- `climate.set_temperature` and `water_heater.set_temperature` are asked in the home's unit and
+  reach the device in its own, rounded to its own step. A call to thermostats in different units
+  goes to each in its unit.
+- Changing the setting converts everything at once, without restarting plugins.
+- An entity that doesn't say its unit is taken to be in the home's unit already.
+- Plugins always see their own entities' calls in the unit they reported in. Mirrored Home
+  Assistant entities are converted from Home Assistant's own units (docs/ha-bridge.md).
+
 ## Running
 
 ```sh

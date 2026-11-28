@@ -23,6 +23,7 @@ pub mod state;
 pub mod state_machine;
 pub mod storage;
 pub mod time;
+pub mod units;
 
 pub use config::CoreConfig;
 pub use context::Context;

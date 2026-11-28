@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.58 (2026-11-28)
+
+**Temperatures in your units** ([docs/core.md](docs/core.md#temperature-units))
+
+- **Settings › Home › Units** now converts readings. Pick US customary and every temperature
+  sensor, thermostat, water heater and weather forecast reads in °F, whatever unit the device
+  reports in; pick Metric for °C.
+- Setting a thermostat works in your units too: 72 °F reaches a °C thermostat as 22 °C, rounded to
+  its own steps.
+- Automations, history and the API see the same unit as the web app.
+- Home Assistant entities in bridge mode are converted from Home Assistant's units.
+- Changing the setting converts everything at once, without a restart.
+
 ## v0.3.57 (2026-11-28)
 
 **Themes with more character** ([docs/ui.md](docs/ui.md#theme-json))

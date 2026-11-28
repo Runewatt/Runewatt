@@ -422,6 +422,8 @@ impl PluginSystem {
         let net =
             runewatt_pkg::net::NetFetcher::new(runewatt_pkg::net::NetConfig { file_base: None, ..opts.net.clone() })?;
         let bridge = CoreBridge::new(runewatt.clone(), router, dir.join("data"))?;
+        // Ends by itself once the bridge is gone.
+        drop(bridge.watch_units());
         let manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
         let (stats_tx, _) = broadcast::channel(256);
         let me = Arc::new(Self {

@@ -6,6 +6,7 @@ import { diffEntities } from './entities'
 import { DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
+import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
 import { MOCK_REGISTRY, initialInstalled } from '@/plugins/mockRegistry'
 import type { InstalledPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
@@ -212,6 +213,30 @@ class MockServer {
       h.push({ s: state, lu: Date.parse(t) / 1000 })
       if (h.length > 400) h.shift()
     }
+    this.announce(prev, next, t)
+  }
+
+  // ---------- the home's units ----------
+  /** The unit the visitor picked (Settings › Home › Units). */
+  private get homeUnit(): TempUnit {
+    return this.config.unit_system.temperature === '°F' ? '°F' : '°C'
+  }
+
+  /** States are kept in °C, as the devices write them; this is how they're shown. */
+  shown(e: HassEntity, unit: TempUnit = this.homeUnit): HassEntity {
+    return inHomeUnits(e, unit)
+  }
+
+  /** A history point's state, shown in the home's units like the entity it belongs to. */
+  private shownPoint(e: HassEntity | undefined, s: string): string {
+    return e && e.entity_id.startsWith('sensor.') && nativeUnit(e) ? this.shown({ ...e, state: s }).state : s
+  }
+
+  /** Tell everyone listening that an entity changed. */
+  private announce(prevNative: HassEntity, nextNative: HassEntity, t: string, unitBefore: TempUnit = this.homeUnit) {
+    const prev = this.shown(prevNative, unitBefore)
+    const next = this.shown(nextNative)
+    const entityId = next.entity_id
     const diff = diffEntities(prev, next)
     const event = {
       event_type: 'state_changed',
@@ -228,18 +253,25 @@ class MockServer {
     }
   }
 
+  /** The visitor changed the home's units: everything with a temperature is shown again. */
+  private unitsChanged(before: TempUnit) {
+    if (before === this.homeUnit) return
+    for (const e of this.entities.values()) if (nativeUnit(e)) this.announce(e, e, now(), before)
+  }
+
   /** A new entity (a helper, or one enabled again). */
   addEntity(entityId: string, state: string, attributes: HassAttributes) {
     const t = now()
     const e: HassEntity = { entity_id: entityId, state, attributes, last_changed: t, last_updated: t, context: { id: rid(), parent_id: null, user_id: null } }
     this.entities.set(entityId, e)
     const lu = Date.parse(t) / 1000
+    const shown = this.shown(e)
     for (const sock of this.sockets)
       for (const [id, sub] of sock.subs) {
         if (sub.kind === 'entities' && (!sub.ids || sub.ids.includes(entityId)))
-          sock.push({ id, type: 'event', event: { a: { [entityId]: { s: state, a: attributes, c: e.context.id, lc: lu } } } })
+          sock.push({ id, type: 'event', event: { a: { [entityId]: { s: shown.state, a: shown.attributes, c: e.context.id, lc: lu } } } })
         if (sub.kind === 'events' && (!sub.eventType || sub.eventType === 'state_changed'))
-          sock.push({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entityId, old_state: null, new_state: e }, origin: 'LOCAL', time_fired: t, context: e.context } })
+          sock.push({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entityId, old_state: null, new_state: shown }, origin: 'LOCAL', time_fired: t, context: e.context } })
       }
   }
 
@@ -252,7 +284,7 @@ class MockServer {
       for (const [id, sub] of sock.subs) {
         if (sub.kind === 'entities' && (!sub.ids || sub.ids.includes(entityId))) sock.push({ id, type: 'event', event: { r: [entityId] } })
         if (sub.kind === 'events' && (!sub.eventType || sub.eventType === 'state_changed'))
-          sock.push({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entityId, old_state: prev, new_state: null }, origin: 'LOCAL', time_fired: now(), context: prev.context } })
+          sock.push({ id, type: 'event', event: { event_type: 'state_changed', data: { entity_id: entityId, old_state: this.shown(prev), new_state: null }, origin: 'LOCAL', time_fired: now(), context: prev.context } })
       }
   }
 
@@ -472,8 +504,11 @@ class MockServer {
         case 'switch.turn_off': this.setState(id, 'off', {}, ctx); break
         case 'switch.toggle': this.setState(id, e.state === 'on' ? 'off' : 'on', {}, ctx); break
         case 'climate.set_temperature': {
-          const t = Number(rest.temperature)
-          if (Number.isNaN(t)) throw new ServiceError('invalid_format', 'temperature is required.')
+          const asked = Number(rest.temperature)
+          if (Number.isNaN(asked)) throw new ServiceError('invalid_format', 'temperature is required.')
+          // Asked for in the home's units; the thermostat speaks its own.
+          const native = nativeUnit(e)
+          const t = native ? toNative(asked, this.homeUnit, native, Number(e.attributes.target_temp_step) || undefined) : asked
           this.setState(id, typeof rest.hvac_mode === 'string' ? rest.hvac_mode : e.state, { temperature: clamp(round(t, 0.5), 7, 30) }, ctx)
           break
         }
@@ -541,7 +576,7 @@ class MockServer {
         case 'supported_features': return ok()
         case 'get_config': return ok(this.config)
         case 'get_services': return ok({ ...DEMO_SERVICES, script: this.scripts.services(), scene: this.scenes.services() })
-        case 'get_states': return ok([...this.entities.values()])
+        case 'get_states': return ok([...this.entities.values()].map((e) => this.shown(e)))
         case 'config/device_registry/list': return ok([])
         case 'call_service': {
           const ctx = this.callService(String(msg.domain), String(msg.service), (msg.service_data as Record<string, unknown>) ?? {}, msg.target as Record<string, unknown> | undefined)
@@ -552,8 +587,9 @@ class MockServer {
           sock.subs.set(msg.id, { kind: 'entities', ids })
           ok()
           const a: Record<string, unknown> = {}
-          for (const e of this.entities.values()) {
-            if (ids && !ids.includes(e.entity_id)) continue
+          for (const native of this.entities.values()) {
+            if (ids && !ids.includes(native.entity_id)) continue
+            const e = this.shown(native)
             const lu = Date.parse(e.last_updated) / 1000
             const lc = Date.parse(e.last_changed) / 1000
             a[e.entity_id] = { s: e.state, a: e.attributes, c: e.context.id, lc, ...(lu !== lc ? { lu } : {}) }
@@ -573,7 +609,8 @@ class MockServer {
           const out: Record<string, { s: string; lu: number; a?: HassAttributes }[]> = {}
           for (const id of asArray(msg.entity_ids)) {
             const pts = (this.history.get(id) ?? []).filter((p) => p.lu >= start)
-            if (pts.length) out[id] = pts.map((p, i) => (i === 0 ? { ...p, a: {} } : p))
+            const e = this.entities.get(id)
+            if (pts.length) out[id] = pts.map((p, i) => ({ ...p, s: this.shownPoint(e, p.s), ...(i === 0 ? { a: {} } : {}) }))
           }
           return ok(out)
         }
@@ -678,7 +715,10 @@ class MockServer {
         case 'runewatt/settings/update': {
           const changes = msg.changes
           if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return fail('invalid_format', 'changes must be an object')
-          return ok(this.settings.update(changes as Record<string, unknown>))
+          const before = this.homeUnit
+          const view = this.settings.update(changes as Record<string, unknown>)
+          this.unitsChanged(before)
+          return ok(view)
         }
         case 'runewatt/ha_bridge/status':
         case 'runewatt/ha_bridge/reconnect':

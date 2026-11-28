@@ -65,6 +65,31 @@ describe('demo server speaks the real protocol', () => {
     c.close()
   })
 
+  it('shows temperatures in the units the home uses, both ways', async () => {
+    const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await c.connect()
+    let ents: HassEntities = {}
+    await c.subscribeEntities((m) => (ents = applyEntitiesMessage(ents, m)))
+    await wait(50)
+    const celsius = Number(ents['sensor.living_room_temperature']?.state)
+    expect(ents['climate.living_room']?.attributes.temperature_unit).toBe('°C')
+    await c.sendMessagePromise({ type: 'runewatt/settings/update', changes: { unit_system: 'us_customary' } })
+    await wait(50)
+    const room = ents['sensor.living_room_temperature']!
+    expect(room.attributes.unit_of_measurement).toBe('°F')
+    expect(Number(room.state)).toBeCloseTo((celsius * 9) / 5 + 32, -1)
+    expect(ents['climate.living_room']?.attributes).toMatchObject({ temperature_unit: '°F', target_temp_step: 1, max_temp: 86 })
+    expect(ents['weather.home']?.attributes.temperature_unit).toBe('°F')
+    // 72 °F is 22.2 °C, which the thermostat takes in half degrees: 22 °C, shown as 72 °F.
+    await c.callService('climate', 'set_temperature', { temperature: 72 }, { entity_id: 'climate.living_room' })
+    await wait(50)
+    expect(ents['climate.living_room']?.attributes.temperature).toBe(72)
+    await c.sendMessagePromise({ type: 'runewatt/settings/update', changes: { unit_system: null } })
+    await wait(50)
+    expect(ents['climate.living_room']?.attributes).toMatchObject({ temperature: 22, temperature_unit: '°C' })
+    c.close()
+  })
+
   it('saves, runs and deletes scripts, with fields as variables', async () => {
     const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
     await c.connect()

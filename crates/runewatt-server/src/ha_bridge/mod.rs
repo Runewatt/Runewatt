@@ -27,6 +27,7 @@ use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest
 use runewatt_api::scope::Need;
 use runewatt_core::registry::{DeviceInfo, EntityUpdate};
 use runewatt_core::service::{SupportsResponse, TARGET_KEYS};
+use runewatt_core::units;
 use runewatt_core::{
     EntityId, Runewatt, ServiceCall, ServiceDescription, ServiceError, ServiceHandler, SetStateOptions,
 };
@@ -145,6 +146,10 @@ pub struct HaBridge {
     seen: Mutex<HashMap<String, String>>,
     /// Actions offered on Home Assistant's behalf, with the handler that marks them ours.
     actions: Mutex<Vec<(String, String, ServiceHandler)>>,
+    /// Home Assistant's temperature unit (its thermostats' states don't say), once connected.
+    ha_unit: RwLock<Option<&'static str>>,
+    /// The home's temperature unit the mirrored states were last put in.
+    mirrored_in: Mutex<Option<&'static str>>,
     me: Weak<HaBridge>,
 }
 
@@ -163,6 +168,8 @@ impl HaBridge {
             link: RwLock::new(None),
             seen: Mutex::new(HashMap::new()),
             actions: Mutex::new(Vec::new()),
+            ha_unit: RwLock::new(None),
+            mirrored_in: Mutex::new(None),
             me: me.clone(),
         })
     }
@@ -280,6 +287,7 @@ impl HaBridge {
         let url = rules::websocket_url(&opts.url).map_err(Fail::Stuck)?;
         let (link, mut events, hello) = link::connect(&url, &opts.token).await?;
         let config = link.call(json!({"type": "get_config"})).await?;
+        *self.ha_unit.write() = config["unit_system"]["temperature"].as_str().and_then(units::parse_unit);
         let ours = self.config_dir.as_ref().map(|d| d.display().to_string());
         if config.get("runewatt_version").is_some()
             && ours.is_some()
@@ -398,10 +406,49 @@ impl HaBridge {
         if !standard_services(id.domain()).is_empty() && self.router.owner_of(&id).as_deref() != Some(PLATFORM) {
             self.router.claim(id.clone(), PLATFORM, self.handler());
         }
+        let (state, attrs) = self.in_home_units(id.domain(), state.to_owned(), attrs);
         if let Err(e) = self.runewatt.states.set(id.clone(), state, attrs, SetStateOptions::default()) {
             tracing::debug!(entity_id = %id, "couldn't mirror a state: {e}");
         }
         true
+    }
+
+    fn home_unit(&self) -> &'static str {
+        units::temperature_unit(&self.runewatt.config.read().unit_system)
+    }
+
+    /// A Home Assistant state with its temperatures in this home's units (runewatt_core::units).
+    fn in_home_units(
+        &self,
+        domain: &str,
+        state: String,
+        mut attrs: Map<String, Value>,
+    ) -> (String, Map<String, Value>) {
+        let home = self.home_unit();
+        *self.mirrored_in.lock() = Some(home);
+        if let Some(ha) = *self.ha_unit.read()
+            && ha != home
+            && matches!(domain, "climate" | "water_heater")
+            && !attrs.contains_key("temperature_unit")
+        {
+            attrs.insert("temperature_unit".into(), Value::from(ha));
+        }
+        units::to_home_units(domain, state, attrs, home)
+    }
+
+    /// The home's units changed (Settings › Home): put the mirrored states in the new ones. Each
+    /// is exact again at its next change from Home Assistant.
+    pub fn units_changed(&self) {
+        let mirrored = *self.mirrored_in.lock();
+        if !mirrored.is_some_and(|u| u != self.home_unit()) {
+            return;
+        }
+        let ids: Vec<String> = self.seen.lock().keys().cloned().collect();
+        for id in ids.iter().filter_map(|ha| self.runewatt_id(ha)) {
+            let Some(s) = self.runewatt.states.get(&id) else { continue };
+            let (state, attrs) = self.in_home_units(id.domain(), s.state.clone(), s.attributes.clone());
+            let _ = self.runewatt.states.set(id.clone(), state, attrs, SetStateOptions::default());
+        }
     }
 
     /// Register (or refresh) the Runewatt entry for a Home Assistant entity.
@@ -565,6 +612,10 @@ impl HaBridge {
         let mut data = call.data.clone();
         for k in TARGET_KEYS {
             data.remove(k);
+        }
+        // A temperature to set, in Home Assistant's units.
+        if let Some(ha) = *self.ha_unit.read() {
+            units::native_call(&call.domain, &call.service, &mut data, self.home_unit(), ha, None);
         }
         let mut msg =
             json!({"type": "call_service", "domain": call.domain, "service": call.service, "service_data": data});

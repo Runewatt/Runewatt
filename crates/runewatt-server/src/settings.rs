@@ -435,7 +435,8 @@ fn build_specs() -> Vec<Spec> {
             .at("home", "Location").help("How close a tracked device must be to count as home.").unit("m"),
         Spec::core("unit_system", "Units", Kind::Choice(&[("metric", "Metric (°C, km)"), ("us_customary", "US customary (°F, mi)")]),
             |c| json!(c.unit_system), |c, v| c.unit_system = text(v))
-            .at("home", "Units and region"),
+            .at("home", "Units and region")
+            .help("Temperatures from sensors, thermostats and weather are shown in these units, whatever the device reports in."),
         Spec::core("time_zone", "Time zone", text_k(1, 64),
             |c| json!(c.time_zone), |c, v| c.time_zone = text(v))
             .at("home", "Units and region").help("An IANA time zone, such as Europe/Amsterdam or America/New_York."),
@@ -993,6 +994,9 @@ impl WsExtension for SettingsExt {
                     };
                     if changed.core {
                         runewatt.bus.fire("core_config_updated", json!({}), Default::default());
+                        if let Some(b) = &bridge {
+                            b.units_changed();
+                        }
                     }
                     if changed.plugins
                         && let Some(p) = &plugins

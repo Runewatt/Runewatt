@@ -109,7 +109,7 @@
       "page": "home",
       "section": "Units and region",
       "label": "Units",
-      "help": "",
+      "help": "Temperatures from sensors, thermostats and weather are shown in these units, whatever the device reports in.",
       "unit": null,
       "kind": {
         "type": "choice",

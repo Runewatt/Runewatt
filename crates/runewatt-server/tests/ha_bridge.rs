@@ -273,3 +273,70 @@ async fn the_token_is_saved_but_never_shown() {
     assert_eq!(r["result"]["state"], "off", "{r}");
     runewatt.shutdown().await.unwrap();
 }
+
+/// Home Assistant in °C, bridged into a home set to °F: its thermostat and weather read in °F
+/// here, switching back redoes them, and a temperature set here reaches it in °C.
+#[tokio::test(flavor = "multi_thread")]
+async fn mirrored_temperatures_follow_the_home_units() {
+    let (ha_dir, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (ha_rt, ha) = start_elsewhere(&ha_dir, "127.0.0.1:0");
+    let token = ha.initial_token.clone().unwrap();
+    // Home Assistant's thermostats don't say their unit: it's Home Assistant's own.
+    ha.runewatt
+        .states
+        .set(
+            EntityId::new("climate.hall").unwrap(),
+            "heat",
+            obj(json!({"temperature": 20, "current_temperature": 19.5, "friendly_name": "Hall"})),
+            Default::default(),
+        )
+        .unwrap();
+    let set: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let s2 = set.clone();
+    ha.runewatt
+        .services
+        .register_fn("climate", "set_temperature", Default::default(), move |call| {
+            let s2 = s2.clone();
+            async move {
+                s2.lock().push(Value::Object(call.data));
+                Ok(None)
+            }
+        })
+        .unwrap();
+
+    let runewatt = start(&dir, false, opts(&ha, &token)).await;
+    let attr = |k: &str| runewatt.runewatt.states.get_str("climate.hall").map(|s| s.attributes[k].clone());
+    until("the thermostat to be mirrored", || attr("temperature") == Some(json!(20))).await;
+
+    runewatt.runewatt.config.write().unit_system = "us_customary".into();
+    runewatt.bridge.units_changed();
+    assert_eq!(attr("temperature"), Some(json!(68)));
+    assert_eq!(attr("current_temperature"), Some(json!(67.1)));
+    assert_eq!(attr("temperature_unit"), Some(json!("°F")));
+
+    runewatt
+        .runewatt
+        .services
+        .call(
+            "climate",
+            "set_temperature",
+            obj(json!({"entity_id": "climate.hall", "temperature": 72})),
+            None,
+            Context::new(),
+            false,
+        )
+        .await
+        .unwrap();
+    let sent = set.lock().last().cloned().unwrap();
+    assert_eq!(sent["temperature"], json!(22.2), "{sent}");
+
+    // Back to °C.
+    runewatt.runewatt.config.write().unit_system = "metric".into();
+    runewatt.bridge.units_changed();
+    assert_eq!(attr("temperature"), Some(json!(20)));
+    assert_eq!(attr("temperature_unit"), Some(json!("°C")));
+
+    drop(ha);
+    ha_rt.shutdown_background();
+    runewatt.shutdown().await.unwrap();
+}

@@ -15,6 +15,7 @@ use parking_lot::{Mutex, RwLock};
 use runewatt_core::registry::MAX_DEVICE_IDENTIFIERS;
 use runewatt_core::registry::{DeviceInfo as CoreDevice, EntityRegistration};
 use runewatt_core::service::TARGET_KEYS;
+use runewatt_core::units;
 use runewatt_core::{
     Attributes, Context, EntityId, Runewatt, ServiceCall as CoreCall, ServiceDescription as CoreDesc, ServiceError,
     ServiceHandler, SetStateOptions, SupportsResponse, time,
@@ -56,6 +57,19 @@ impl EntityMeta {
         put("supported_features", (self.supported_features != 0).then(|| json!(self.supported_features)));
         attrs
     }
+}
+
+/// A device's temperature unit and its target step, if it has one.
+type DeviceUnit = (&'static str, Option<f64>);
+
+/// A state as its plugin wrote it, before temperatures were put in the home's units
+/// (runewatt_core::units), kept so a change of units can redo it.
+#[derive(Debug, Clone)]
+struct NativeState {
+    plugin: String,
+    state: String,
+    attrs: Attributes,
+    unit: &'static str,
 }
 
 /// Network policy the server re-checks before every request.
@@ -144,6 +158,8 @@ pub struct CoreBridge {
     warnings: Mutex<HashMap<String, Vec<String>>>,
     /// Each plugin's translations (docs/localization.md), set before it loads.
     catalogs: RwLock<HashMap<String, Arc<PluginText>>>,
+    /// Entities whose states have a temperature unit, as their plugins wrote them.
+    natives: Mutex<HashMap<EntityId, NativeState>>,
     storage: PluginStorage,
     http: HttpClient,
 }
@@ -276,6 +292,7 @@ impl CoreBridge {
             areas_created: Mutex::new(HashMap::new()),
             warnings: Mutex::new(HashMap::new()),
             catalogs: RwLock::new(HashMap::new()),
+            natives: Mutex::new(HashMap::new()),
             storage: PluginStorage::new(data_dir),
             http,
         }))
@@ -361,6 +378,7 @@ impl CoreBridge {
         self.warnings.lock().remove(plugin_id);
         self.router.release_owner(plugin_id);
         self.entities.write().retain(|_, m| m.plugin != plugin_id);
+        self.natives.lock().retain(|_, n| n.plugin != plugin_id);
         for e in self.runewatt.registries.entities.list().into_iter().filter(|e| e.platform == plugin_id) {
             self.runewatt.states.remove(&e.entity_id, None);
             let _ = self.runewatt.registries.entities.remove(&e.entity_id);
@@ -394,17 +412,32 @@ impl CoreBridge {
         for k in TARGET_KEYS {
             data.remove(k);
         }
-        let pcall = ServiceCall {
+        let pcall = |data: Map<String, Value>, targets: Vec<String>| ServiceCall {
             domain: call.domain.clone(),
             service: call.service.clone(),
             data: Value::Object(data),
-            target_entity_ids: call.targets().iter().map(ToString::to_string).collect(),
+            target_entity_ids: targets,
             return_response: call.return_response,
             context: Some(to_ctx(&call.context)),
         };
         // The context is published by the plugin's actor when it starts the call
         // (`call_started`), not here: several calls may be queued at once (gate L-4).
-        handler.handle_service_call(pcall).await.map_err(service_err)
+        let groups = self.native_units_of(&call);
+        if groups.is_empty() {
+            let targets = call.targets().iter().map(ToString::to_string).collect();
+            return handler.handle_service_call(pcall(data, targets)).await.map_err(service_err);
+        }
+        // Setting a temperature: in each device's own unit, one call per unit.
+        let home = self.home_temperature_unit();
+        let mut last = None;
+        for (unit, targets) in groups {
+            let mut d = data.clone();
+            if let Some((to, step)) = unit {
+                units::native_call(&call.domain, &call.service, &mut d, home, to, step);
+            }
+            last = handler.handle_service_call(pcall(d, targets)).await.map_err(service_err)?;
+        }
+        Ok(last)
     }
 
     /// A core service handler that forwards to `plugin_id`.
@@ -438,11 +471,76 @@ impl CoreBridge {
             _ => return Err(BridgeError::Invalid("attributes must be an object".into())),
         };
         let context = self.parent_of(plugin_id);
+        let attrs = meta.decorate(attrs);
+        let (state, attrs) = match units::native_unit(id.domain(), &attrs) {
+            Some(unit) => {
+                let native = NativeState { plugin: plugin_id.to_owned(), state: update.state, attrs, unit };
+                self.natives.lock().insert(id.clone(), native.clone());
+                units::to_home_units(id.domain(), native.state, native.attrs, self.home_temperature_unit())
+            }
+            None => {
+                self.natives.lock().remove(&id);
+                (update.state, attrs)
+            }
+        };
         self.runewatt
             .states
-            .set(id, update.state, meta.decorate(attrs), SetStateOptions { force_update: false, context })
+            .set(id, state, attrs, SetStateOptions { force_update: false, context })
             .map(|_| ())
             .map_err(bad)
+    }
+
+    /// The temperature unit the owner chose (Settings › Home › Units).
+    fn home_temperature_unit(&self) -> &'static str {
+        units::temperature_unit(&self.runewatt.config.read().unit_system)
+    }
+
+    /// Write every plugin state that has a temperature again, in the home's units as they are now.
+    pub fn reconvert_units(&self) {
+        let to = self.home_temperature_unit();
+        let natives: Vec<(EntityId, NativeState)> =
+            self.natives.lock().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        for (id, n) in natives {
+            let (state, attrs) = units::to_home_units(id.domain(), n.state, n.attrs, to);
+            if let Err(e) = self.runewatt.states.set(id.clone(), state, attrs, SetStateOptions::default()) {
+                tracing::warn!(plugin = %n.plugin, entity = %id, "couldn't show it in the new units: {e}");
+            }
+        }
+    }
+
+    /// Redo temperatures whenever the owner changes the home's units.
+    pub fn watch_units(self: &Arc<Self>) -> JoinHandle<()> {
+        let mut sub = self.runewatt.bus.subscribe(Some(runewatt_core::event::event_types::CORE_CONFIG_UPDATED));
+        let me = Arc::downgrade(self);
+        let mut unit = self.home_temperature_unit();
+        tokio::spawn(async move {
+            while sub.recv().await.is_some() {
+                let Some(b) = me.upgrade() else { break };
+                let now = b.home_temperature_unit();
+                if now != unit {
+                    unit = now;
+                    b.reconvert_units();
+                }
+            }
+        })
+    }
+
+    /// A call's targets grouped by the temperature unit their plugin speaks (with its step), for a
+    /// service that sets a temperature; empty for any other service.
+    fn native_units_of(&self, call: &CoreCall) -> Vec<(Option<DeviceUnit>, Vec<String>)> {
+        if units::call_keys(&call.domain, &call.service).is_empty() {
+            return Vec::new();
+        }
+        let natives = self.natives.lock();
+        let mut groups: Vec<(Option<DeviceUnit>, Vec<String>)> = Vec::new();
+        for t in call.targets() {
+            let unit = natives.get(t).map(|n| (n.unit, n.attrs.get("target_temp_step").and_then(Value::as_f64)));
+            match groups.iter_mut().find(|(u, _)| *u == unit) {
+                Some((_, ids)) => ids.push(t.to_string()),
+                None => groups.push((unit, vec![t.to_string()])),
+            }
+        }
+        groups
     }
 }
 
@@ -624,13 +722,13 @@ impl HostBridge for CoreBridge {
         // The plugin's own attributes are dropped (only the registry decorations stay), so a
         // stopped plugin pins no attribute memory: the host's state budget is released on
         // unload (gate H1-a).
+        self.natives.lock().retain(|_, n| n.plugin != plugin_id);
+        let to = self.home_temperature_unit();
         for (id, meta) in self.entities.read().iter().filter(|(_, m)| m.plugin == plugin_id) {
-            let _ = self.runewatt.states.set(
-                id.clone(),
-                "unavailable",
-                meta.decorate(Default::default()),
-                SetStateOptions::default(),
-            );
+            // A sensor's unit, from its description, in the home's units like its readings.
+            let (state, attrs) =
+                units::to_home_units(id.domain(), "unavailable".into(), meta.decorate(Default::default()), to);
+            let _ = self.runewatt.states.set(id.clone(), state, attrs, SetStateOptions::default());
         }
     }
 
@@ -753,6 +851,7 @@ impl HostBridge for CoreBridge {
         let _ = self.runewatt.registries.entities.remove(&id);
         self.router.release(&id);
         self.entities.write().remove(&id);
+        self.natives.lock().remove(&id);
         if let Some(dev) = device {
             self.prune_device_if_orphan(&dev);
         }
@@ -968,5 +1067,90 @@ mod tests {
         bridge.set_policy("spy", PluginPolicy { read: vec!["*".into()], ..Default::default() });
         rw.bus.fire("keypad_code", json!({"code": "4711"}), Context::new());
         assert_eq!(next(&mut all).await, "keypad_code", "it reads every entity");
+    }
+    struct Recorder(Mutex<Vec<ServiceCall>>);
+    #[async_trait]
+    impl PluginHandler for Recorder {
+        async fn handle_service_call(&self, call: ServiceCall) -> BridgeResult<Option<Value>> {
+            self.0.lock().push(call);
+            Ok(None)
+        }
+    }
+
+    /// A thermostat that speaks °F, in a home set to °C and then to °F: it reads in the home's
+    /// units, changing the setting redoes it, and setting a temperature reaches it in °F.
+    #[tokio::test]
+    async fn temperatures_follow_the_home_units_both_ways() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        let _watch = bridge.watch_units();
+        bridge.set_policy(
+            "thermo",
+            PluginPolicy { entity_domains: vec!["climate".into(), "sensor".into()], ..Default::default() },
+        );
+        let calls = Arc::new(Recorder(Mutex::new(Vec::new())));
+        bridge.plugin_started("thermo", calls.clone()).await.unwrap();
+        let climate = bridge
+            .register_entity(
+                "thermo",
+                EntityDescription::new("climate", "hall"),
+                StateUpdate {
+                    state: "heat".into(),
+                    attributes: json!({"temperature_unit": "°F", "temperature": 70, "current_temperature": 68, "target_temp_step": 1}),
+                },
+            )
+            .await
+            .unwrap();
+        let sensor = bridge
+            .register_entity(
+                "thermo",
+                EntityDescription {
+                    device_class: Some("temperature".into()),
+                    unit_of_measurement: Some("°F".into()),
+                    ..EntityDescription::new("sensor", "attic")
+                },
+                StateUpdate { state: "95".into(), attributes: json!({}) },
+            )
+            .await
+            .unwrap();
+        let state = |id: &str| rw.states.get(&EntityId::new(id).unwrap()).unwrap();
+        assert_eq!(state(&climate).attributes["temperature"], json!(21.1));
+        assert_eq!(state(&climate).attributes["temperature_unit"], "°C");
+        assert_eq!(state(&sensor).state, "35.0");
+        assert_eq!(state(&sensor).attributes["unit_of_measurement"], "°C");
+
+        // Set to 22 °C: the thermostat hears 72 °F (71.6 on its whole degrees).
+        let call = |t: f64| CoreCall {
+            domain: "climate".into(),
+            service: "set_temperature".into(),
+            data: json!({"temperature": t}).as_object().unwrap().clone(),
+            context: Context::new(),
+            return_response: false,
+            entity_ids: Some(vec![EntityId::new(&climate).unwrap()]),
+        };
+        bridge.deliver("thermo", call(22.0)).await.unwrap();
+        assert_eq!(calls.0.lock().last().unwrap().data, json!({"temperature": 72}));
+
+        // The owner switches to °F: everything is shown again, as the thermostat said it.
+        rw.config.write().unit_system = "us_customary".into();
+        rw.bus.fire("core_config_updated", json!({}), Context::new());
+        for _ in 0..100 {
+            if state(&climate).attributes["temperature_unit"] == "°F" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(state(&climate).attributes["temperature"], json!(70));
+        assert_eq!(state(&sensor).state, "95");
+        bridge.deliver("thermo", call(73.0)).await.unwrap();
+        assert_eq!(calls.0.lock().last().unwrap().data, json!({"temperature": 73.0}));
+
+        // Stopped: unavailable, and a later change of units doesn't bring the old reading back.
+        bridge.plugin_stopped("thermo", StopReason::Requested).await;
+        bridge.reconvert_units();
+        assert_eq!(state(&sensor).state, "unavailable");
+        assert_eq!(state(&sensor).attributes["unit_of_measurement"], "°F");
     }
 }

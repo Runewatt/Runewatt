@@ -57,7 +57,9 @@ Each mirrored entity:
   created in Runewatt with Home Assistant's name, maker and model. Rooms are matched by name and
   created when missing. Room and hiding are copied only when the entity first appears, so
   changing them in Runewatt wins;
-- **is `unavailable` while Home Assistant is away**, and comes back on reconnect.
+- **is `unavailable` while Home Assistant is away**, and comes back on reconnect;
+- **reads in Runewatt's temperature unit** when the two homes use different ones: a thermostat
+  at 20 °C in Home Assistant shows 68 °F, and setting 72 °F sends 22.2 °C (docs/core.md).
 
 Taking an entity out of the lists removes it from Runewatt on the next save. An entity that
 disappears from Home Assistant becomes `unavailable` rather than being deleted, so its settings
