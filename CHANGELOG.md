@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.10 (2026-11-28)
+
+**Token lineage on the tokens page**
+
+- A token that an agent or script made for itself now says which token made it, and that it
+  goes when that one is revoked. The token that made it lists what it made.
+- Revoking a token that made others says, before you confirm, which tokens go with it.
+
+**Screenshots**
+
+- `docs/reviews/v0.3-review.md` now has screenshots of token lineage, the notice on an
+  unverified plugin, and a secret field. A new `screenshots.yml` workflow takes them on a cloud
+  runner from any script in `web/scripts`.
+
 ## v0.3.9 (2026-11-28)
 
 **Soak runs** ([docs/resilience.md](docs/resilience.md#soak-runs))

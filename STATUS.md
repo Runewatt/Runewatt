@@ -47,7 +47,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | L8: any `mcp` token could churn the session table | Implemented: 8 sessions per token; unit test |
 | L9: image `resize` intermediates outside `image::Limits` | Implemented: `thumbnail` (no f32 intermediate); a counting-allocator test holds the 4096² peak under 112 MiB (was 198) |
 | PoC rerun and `docs/reviews/v0.3-review.md` ("Fixed after the review" table) | Done in v0.3.6: every finding's PoC now fails, and the validators report 0 disagreements (output in `notes/review3/poc-rerun.txt`). The two timing PoCs ran on a cloud runner: L4 is 227 µs per call (4.7× a ping, was 80×); the M5 batch is refused in 6.6 ms |
-| Screenshots of the new UI (provenance notice, secret fields, token lineage) | **Not done**: the UI may need small changes to show these |
+| Screenshots of the new UI (provenance notice, secret fields, token lineage) | Done in v0.3.10: in `docs/reviews/v0.3-review.md`, taken on a cloud runner (`screenshots.yml`). The tokens page now shows lineage, and revoking a parent says what else it revokes |
 
 **Fuzzing, module caps, Pulley**
 
@@ -143,7 +143,7 @@ not one process per plugin.
 1. **Finish and verify the v0.3 review fixes.**
    - ~~Complete L2–L9 and add regression tests.~~ Done in v0.3.4.
    - ~~Rerun the PoCs and write `docs/reviews/v0.3-review.md`.~~ Done in v0.3.6.
-   - Take UI screenshots.
+   - ~~Take UI screenshots.~~ Done in v0.3.10.
 2. ~~**Run the fuzzers.**~~ Done in v0.3.7 on cloud runners (`fuzz.yml`). Next: longer `ws_frames` runs.
 3. ~~**Measure module caps and Pulley.**~~ Done in v0.3.7 (`measure.yml`, `docs/security.md`).
 4. **Process isolation**, once you decide (above). Then OS confinement and a hardened systemd unit.
