@@ -16,6 +16,7 @@ pub mod ext;
 pub mod login;
 pub mod mcp;
 pub mod openapi;
+pub mod proxy;
 pub mod rest;
 pub mod routes;
 pub mod scope;
@@ -180,6 +181,9 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
     // connection with no response.
     app = app.layer(catch_panics());
     app = app.layer(axum::middleware::from_fn(close_after_refused_body));
+    // Before anything looks at who's asking: a request through a trusted proxy is the visitor's.
+    let proxy_config = cors_config.clone();
+    app = app.layer(axum::middleware::from_fn(move |req, next| proxy::from_visitor(proxy_config.clone(), req, next)));
 
     let h = |n: &'static str, v: &'static str| {
         SetResponseHeaderLayer::if_not_present(HeaderName::from_static(n), HeaderValue::from_static(v))

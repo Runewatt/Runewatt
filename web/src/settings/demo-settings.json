@@ -255,6 +255,23 @@
       "saved": false
     },
     {
+      "key": "trusted_proxies",
+      "page": "home",
+      "section": "Addresses",
+      "label": "Trusted proxies",
+      "help": "When Runewatt is behind a reverse proxy, such as tailscale serve (127.0.0.1 and ::1), Caddy or nginx, list the proxy's addresses or network, one per line. Requests through it are then seen as coming from the person's own address, which wrong-password bans, the activity log and local-only webhooks depend on. Leave empty without a proxy.",
+      "unit": null,
+      "kind": {
+        "type": "lines",
+        "max_items": 32,
+        "max_len": 64
+      },
+      "applies": "now",
+      "value": [],
+      "default": [],
+      "saved": false
+    },
+    {
       "key": "lan_advertise_ip",
       "page": "network",
       "section": "Announcements",

@@ -105,8 +105,8 @@ A passkey belongs to the address it was made at, its host name: one made at
 `https://home.tail1234.ts.net` works there (and on names under it), and nowhere else. That is
 why a passkey can't be phished. It also means:
 
-- Passkeys need an **https** address, such as the one Tailscale gives your server. The one
-  exception is `http://localhost`.
+- Passkeys need an **https** address, such as the one Tailscale gives your server
+  (docs/tailscale.md). The one exception is `http://localhost`.
 - They never work at an **IP address**, such as `http://192.168.1.20:9288`. Use the server's
   name.
 - A passkey made at one of your home's addresses doesn't work at another. Add one at each

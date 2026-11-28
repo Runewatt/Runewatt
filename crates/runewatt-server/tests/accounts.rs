@@ -418,3 +418,66 @@ async fn passkeys_need_a_name_and_https_and_count_as_wrong_tries() {
     assert_eq!(last, 403);
     assert_eq!(post_json(&server, "/auth/passkey/start", json!({"client_id": client})).await.0, 403);
 }
+
+/// Behind `tailscale serve` or another proxy, everyone arrives from 127.0.0.1: with the proxy
+/// trusted, each visitor is banned on their own, and nobody else can claim an address.
+#[tokio::test]
+async fn behind_a_trusted_proxy_each_visitor_is_banned_on_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let client = "http://127.0.0.1/";
+    let wrong = |from: &'static str| {
+        let url = url(&server, "/auth/passkey/finish");
+        async move {
+            reqwest::Client::new()
+                .post(url)
+                .header("x-forwarded-for", from)
+                .json(&json!({"client_id": client, "credential": {}}))
+                .send()
+                .await
+                .unwrap()
+                .status()
+                .as_u16()
+        }
+    };
+
+    // Not trusted yet: the header is ignored, and the proxy's own address is banned.
+    for _ in 0..10 {
+        wrong("100.64.0.1").await;
+    }
+    assert_eq!(wrong("100.64.0.2").await, 403, "everyone behind the proxy shares its ban");
+
+    let dir2 = tempfile::tempdir().unwrap();
+    let server = start(&dir2).await;
+    let mut ws = connect(&server, server.initial_token.as_deref().unwrap()).await;
+    let r = call(
+        &mut ws,
+        1,
+        json!({"type": "runewatt/settings/update", "changes": {"trusted_proxies": "127.0.0.1\nnot an address"}}),
+    )
+    .await;
+    assert_eq!(r["success"], false, "{r}");
+    ok(&mut ws, 2, json!({"type": "runewatt/settings/update", "changes": {"trusted_proxies": ["127.0.0.1", "::1"]}}))
+        .await;
+    let wrong = |from: &'static str| {
+        let url = url(&server, "/auth/passkey/finish");
+        async move {
+            reqwest::Client::new()
+                .post(url)
+                .header("x-forwarded-for", from)
+                .json(&json!({"client_id": client, "credential": {}}))
+                .send()
+                .await
+                .unwrap()
+                .status()
+                .as_u16()
+        }
+    };
+    for _ in 0..10 {
+        assert_eq!(wrong("100.64.0.1").await, 400);
+    }
+    assert_eq!(wrong("100.64.0.1").await, 403, "the visitor who kept guessing is banned");
+    assert_eq!(wrong("100.64.0.2").await, 400, "someone else behind the same proxy isn't");
+    // What a visitor writes in front of the proxy's own entry isn't believed.
+    assert_eq!(wrong("100.64.0.2, 100.64.0.1").await, 403);
+}

@@ -74,6 +74,8 @@ pub enum Kind {
     IpList,
     /// Host names or IP addresses.
     HostList,
+    /// IP addresses or networks (`172.18.0.0/16`).
+    NetList,
     /// Latitude and longitude, from text people paste (crate::coordinates).
     Coordinates,
     /// http(s) addresses, one per line.
@@ -175,6 +177,7 @@ impl Spec {
             Kind::Ip => json!({"type": "ip"}),
             Kind::IpList => json!({"type": "ip_list"}),
             Kind::HostList => json!({"type": "host_list"}),
+            Kind::NetList => json!({"type": "lines", "max_items": 32, "max_len": 64}),
             Kind::Lines { max_items, max_len } => json!({"type": "lines", "max_items": max_items, "max_len": max_len}),
             Kind::UrlList { max_items } => json!({"type": "lines", "max_items": max_items, "max_len": URL_MAX}),
             Kind::Coordinates => json!({"type": "coordinates"}),
@@ -237,6 +240,19 @@ impl Spec {
                 }
                 if out.len() > 64 {
                     return Err(bad("at most 64 addresses"));
+                }
+                Ok(json!(out))
+            }
+            Kind::NetList => {
+                let items = lines(v).ok_or_else(|| bad("expected a list of IP addresses or networks"))?;
+                let mut out = Vec::new();
+                for s in items {
+                    let net = runewatt_api::proxy::Net::parse(&s)
+                        .ok_or_else(|| bad(&format!("{s:?} isn't an IP address or a network such as 172.18.0.0/16")))?;
+                    push_unique(&mut out, net.to_string());
+                }
+                if out.len() > 32 {
+                    return Err(bad("at most 32 addresses"));
                 }
                 Ok(json!(out))
             }
@@ -441,6 +457,9 @@ fn build_specs() -> Vec<Spec> {
         Spec::core("other_urls", "Other addresses", Kind::UrlList { max_items: 16 },
             |c| json!(c.other_urls), |c, v| c.other_urls = strings(v))
             .at("home", "Addresses").help("More addresses Runewatt answers at, one per line, such as http://runewatt.lan or https://home.example.ts.net. Web pages on any of the home's addresses may use its API."),
+        Spec::core("trusted_proxies", "Trusted proxies", Kind::NetList,
+            |c| json!(c.trusted_proxies), |c, v| c.trusted_proxies = strings(v))
+            .at("home", "Addresses").help("When Runewatt is behind a reverse proxy, such as tailscale serve (127.0.0.1 and ::1), Caddy or nginx, list the proxy's addresses or network, one per line. Requests through it are then seen as coming from the person's own address, which wrong-password bans, the activity log and local-only webhooks depend on. Leave empty without a proxy."),
 
         // ------------------------------------------------------------- network
         Spec::server("lan_advertise_ip", "Announce address", Kind::Ip,

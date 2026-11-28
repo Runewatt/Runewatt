@@ -19,7 +19,7 @@ something.
   turned off or its password changes. Members can't change how the home is set up, and nobody
   can lock out the owner or themselves. Revoking a token, including with the CLI
   while the server runs, closes the WebSocket sessions that use it within 10 s. Repeated
-  failures ban the IP, and the ban table is bounded. CORS is off except to the home's own addresses and origins set for other web apps. Requests
+  failures ban the IP (behind a reverse proxy listed under Trusted proxies, the visitor's own address from `X-Forwarded-For`; the header is ignored from anyone else), and the ban table is bounded. CORS is off except to the home's own addresses and origins set for other web apps. Requests
   carry body limits, a strict CSP (`connect-src 'self'`) and hardening headers.
 - **Tokens are scoped** ([api.md](api.md)). Every REST route and WebSocket command declares the
   scope it needs, and anything undeclared is refused. Entity scopes such as

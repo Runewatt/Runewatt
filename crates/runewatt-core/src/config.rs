@@ -24,6 +24,10 @@ pub struct CoreConfig {
     /// More addresses the home answers at (a LAN name, an IP, a tailnet name, ...). Runewatt's
     /// own; Home Assistant has only the two above.
     pub other_urls: Vec<String>,
+    /// Reverse proxies in front of Runewatt (`tailscale serve`, Caddy, nginx): IP addresses or
+    /// networks (`172.18.0.0/16`). A request from one of them is taken to come from the address
+    /// it names in `X-Forwarded-For`. Runewatt's own; Home Assistant's `http.trusted_proxies`.
+    pub trusted_proxies: Vec<String>,
 }
 
 impl Default for CoreConfig {
@@ -42,6 +46,7 @@ impl Default for CoreConfig {
             external_url: None,
             internal_url: None,
             other_urls: Vec::new(),
+            trusted_proxies: Vec::new(),
         }
     }
 }

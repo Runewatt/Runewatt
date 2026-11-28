@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.52 (2026-11-28)
+
+**HTTPS with Tailscale** ([docs/tailscale.md](docs/tailscale.md))
+
+- A guide to giving Runewatt an https address on your tailnet with `tailscale serve`: a real
+  certificate, no ports opened, reachable from your phone anywhere. Passkeys need it.
+- **Trusted proxies** (Settings › Home › Addresses): behind `tailscale serve`, Caddy or nginx,
+  list the proxy's addresses or network (`127.0.0.1`, `::1`, `172.16.0.0/12`). Requests through
+  it are seen as coming from the visitor's own address in `X-Forwarded-For`, so one person's
+  wrong passwords no longer ban everyone behind the proxy, the activity log shows who asked, and
+  local-only webhooks stay local. The header is ignored from anyone not listed, and only the
+  address the proxy itself added is believed.
+
 ## v0.3.51 (2026-11-28)
 
 **Sign in with a passkey** ([docs/accounts.md](docs/accounts.md#passkeys))

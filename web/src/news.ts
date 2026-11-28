@@ -28,10 +28,15 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
-export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordinates', other_urls: 'other-addresses' }
+export const NEW_SETTINGS: Record<string, string> = { coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'trusted-proxies', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
+    title: 'HTTPS with Tailscale',
+    body: "Run tailscale serve for an https address on your tailnet, then list it under Trusted proxies so bans and the activity log see each person's own address. The Tailscale guide in the docs walks through it.",
+  },
   {
     id: 'passkeys', date: '2026-11-28', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
     title: 'Sign in with a passkey',
