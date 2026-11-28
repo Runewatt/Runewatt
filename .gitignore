@@ -2,6 +2,8 @@ target/
 node_modules/
 dist/
 *.wasm
+# ...except the fake module the theme-pack attack fixture smuggles in (made by make.py)
+!plugins/themes/attack-fixture/cases/**/*.wasm
 .runewatt-harness/
 
 # Local captures from web/scripts/*screenshots*.py (the README uses docs/images/)
