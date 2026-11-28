@@ -161,7 +161,7 @@ docker logs runewatt   # affiche votre jeton d’accès propriétaire au premier
 
 Ouvrez <http://localhost:8123>, collez le jeton, et c’est parti. Rendez-vous dans
 **Plugins → Parcourir** pour ajouter votre première intégration
-([guide Docker](docs/docker.md), [installation sur votre réseau](docs/lan-deployment.md), en anglais).
+([guide Docker](docs/docker.md), [sans Docker, en service systemd](docs/systemd.md), [installation sur votre réseau](docs/lan-deployment.md), en anglais).
 
 **Juste pour voir ?** Ouvrez l’interface avec `?demo` : une maison de démonstration entièrement
 interactive, qui tourne dans votre navigateur.
