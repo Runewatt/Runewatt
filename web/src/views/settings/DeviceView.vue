@@ -23,6 +23,8 @@ const problem = computed(() => notificationsProblem())
 const name = ref(deviceName())
 const busy = ref(false)
 const said = ref<{ text: string; error: boolean } | null>(null)
+/** Which card the last message belongs under. */
+const saidIn = ref<'notifications' | 'phones'>('notifications')
 const phones = usePhones()
 const hass = useHass()
 onMounted(() => {
@@ -36,11 +38,25 @@ function whereIs(p: Phone): string | null {
   if (!s || s === 'unknown' || s === 'unavailable') return null
   return s === 'home' ? 'At home' : s === 'not_home' ? 'Away' : `At ${s}`
 }
-const removePhone = (p: Phone) => act(() => phones.remove(p), `${p.device_name} is removed. Add it again from the app to use it.`)
+const testPhone = (p: Phone) =>
+  act(async () => {
+    saidIn.value = 'phones'
+    const r = await phones.test(p)
+    if ('error' in r) return r.error
+    said.value = {
+      text: r.sent === 'local'
+        ? `Sent to ${p.device_name} over the app’s own connection.`
+        : `Sent to ${p.device_name} through Home Assistant’s push relay. It should arrive in a few seconds.`,
+      error: false,
+    }
+    return ''
+  }, '')
+const removePhone = (p: Phone) => act(() => ((saidIn.value = 'phones'), phones.remove(p)), `${p.device_name} is removed. Add it again from the app to use it.`)
 
 async function act(f: () => Promise<string | null>, done: string) {
   busy.value = true
   said.value = null
+  saidIn.value = 'notifications'
   try {
     const why = await f()
     if (why === null) said.value = { text: done, error: false }
@@ -104,7 +120,7 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
         </label>
         <button class="btn btn-primary" type="submit" :disabled="busy" data-testid="turn-on"><Icon name="alert" :size="18" />Turn on notifications</button>
       </form>
-      <p v-if="said" :class="said.error ? 'error' : 'hint'" role="status" data-testid="notifications-said">{{ said.text }}</p>
+      <p v-if="said && saidIn === 'notifications'" :class="said.error ? 'error' : 'hint'" role="status" data-testid="notifications-said">{{ said.text }}</p>
       <template v-if="notes.devices.length">
         <h3>Your devices</h3>
         <ul class="devices" data-testid="push-devices">
@@ -128,7 +144,8 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
     <h2><Icon name="monitor" :size="18" />Phone apps<NewPip id="phone-apps" /></h2>
     <p class="hint">
       Home Assistant's apps for iPhone and Android work with Runewatt: sign in with your username and password, and the phone shares its
-      battery, steps and where it is, as sensors and a tracker for automations. <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">How to add a phone</a>
+      battery, steps and where it is, as sensors and a tracker for automations. Each phone gets a notify action for automations to send it
+      notifications.<NewPip id="phone-notifications" /> <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">How to add a phone</a>
     </p>
     <p v-if="!phones.phones.length" class="hint" data-testid="no-phones">No phones yet.</p>
     <ul v-else class="devices" data-testid="phone-list">
@@ -140,9 +157,11 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
           <span v-if="!p.mine" class="hint">· {{ p.user_name ?? 'someone else' }}</span>
           <span v-if="!p.signed_in" class="hint">· signed out</span>
         </span>
+        <button v-if="p.notify && p.signed_in" class="btn btn-small btn-ghost" type="button" :disabled="busy" :title="`Send a notification with ${p.notify}`" :data-testid="`test-phone-${p.webhook_id}`" @click="testPhone(p)">Send a test</button>
         <button class="btn btn-small btn-ghost" type="button" :disabled="busy" :data-testid="`remove-phone-${p.webhook_id}`" @click="removePhone(p)">Remove</button>
       </li>
     </ul>
+    <p v-if="said && saidIn === 'phones'" :class="said.error ? 'error' : 'hint'" role="status" data-testid="phones-said">{{ said.text }}</p>
   </section>
 
   <section class="card" aria-label="Updates">

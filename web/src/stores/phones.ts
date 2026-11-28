@@ -23,6 +23,8 @@ export interface Phone {
   device_tracker: string | null
   /** Its session is still on; signed out, it has to be added again from the app. */
   signed_in: boolean
+  /** Its notify action, `notify.mobile_app_<phone>`. */
+  notify: string | null
 }
 
 export const usePhones = defineStore('phones', () => {
@@ -58,5 +60,20 @@ export const usePhones = defineStore('phones', () => {
     }
   }
 
-  return { phones, supported, refresh, remove }
+  /** Send a test notification to a phone. Answers how it went, or why it didn't. */
+  async function test(p: Phone): Promise<{ sent: string } | { error: string }> {
+    const [domain, service] = (p.notify ?? '').split('.')
+    if (!domain || !service) return { error: `${p.device_name} has no notify action.` }
+    try {
+      const r = await send<{ response?: { sent?: string } }>({
+        type: 'call_service', domain, service, return_response: true,
+        service_data: { title: 'Runewatt', message: `Notifications reach ${p.device_name}.` },
+      })
+      return { sent: r?.response?.sent ?? 'relay' }
+    } catch (e) {
+      return { error: sentence(e) }
+    }
+  }
+
+  return { phones, supported, refresh, remove, test }
 })

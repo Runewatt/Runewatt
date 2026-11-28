@@ -184,8 +184,8 @@ Read the full model in [docs/security.md](docs/security.md).
 
 Runewatt is young and moving fast. **v0.3** is out, with a patch release for each new thing:
 lately accounts with passkeys, an installable app with notifications, backups you can restore
-from the web app, a Home Assistant importer, and Home Assistant's phone apps. Next up: push to
-the phone apps, people (`person.*`), and v0.4, a dedicated security pass. See [STATUS.md](STATUS.md) for what's done and what's next, and
+from the web app, a Home Assistant importer, and Home Assistant's phone apps. Next up: people
+(`person.*`), and v0.4, a dedicated security pass. See [STATUS.md](STATUS.md) for what's done and what's next, and
 [SPEC.md](SPEC.md) for the full design.
 
 ## Contributing

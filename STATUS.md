@@ -196,9 +196,10 @@ not one process per plugin.
    HTTPS guides: Tailscale (v0.3.52) and docs/remote-access.md (v0.3.55). The web app installs
    as an app (v0.3.53) and gets Web Push notifications from `notify.runewatt` (v0.3.54).
    Temperatures in the home's units (v0.3.58). Home Assistant's phone apps (`mobile_app`):
-   registration, sensors, location, templates, actions and events (v0.3.59, docs/mobile-app.md).
-   Next: notifications to the phone apps, people (`person.*`) tied to accounts and their phones,
-   and a running HA as an import source.
+   registration, sensors, location, templates, actions and events (v0.3.59, docs/mobile-app.md),
+   and notifications to them over the app's connection or Home Assistant's push relay (v0.3.60).
+   Next: people (`person.*`) tied to accounts and their phones, and a running HA as an import
+   source.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

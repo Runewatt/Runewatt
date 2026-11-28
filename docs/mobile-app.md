@@ -34,6 +34,46 @@ an admin sees everyone's.
   from the server.
 - After a restart, every sensor and the tracker come back with their last values at once, not
   as `unavailable`.
+- **`notify.mobile_app_<phone>`** sends the phone notifications (below).
+
+## Notifications
+
+Each phone gets a notify action named after it, `notify.mobile_app_pixel_8` say (a second phone
+with the same name gets `_2`). Use it from an automation or a script with Home Assistant's notify
+fields:
+
+```yaml
+action: notify.mobile_app_pixel_8
+data:
+  title: Garage
+  message: The garage door has been open for 10 minutes.
+  data:
+    tag: garage
+    url: /dashboards/home
+```
+
+- **`message`** (required): at most 4096 characters. **`title`**: at most 256.
+- **`data`**: passed to the app as it is, up to 4 KiB, so Home Assistant's notification options
+  work: actions, images, `tag`, `group`, `url` / `clickAction`, channels, critical alerts, and so
+  on (see the companion app's documentation).
+- With `return_response`, it answers `{"sent": "local"}` or `{"sent": "relay"}`.
+
+**Send a test** next to a phone in Settings › This device › Phone apps tries it.
+
+How it gets there:
+
+1. **The app's own connection.** When the app keeps a connection to the home open (Android's
+   persistent connection, or the iPhone app on your home Wi-Fi), the notification goes straight
+   over it. If the app confirms what it gets, Runewatt waits up to 10 seconds for that and
+   otherwise falls back to the relay.
+2. **Home Assistant's push relay.** Otherwise it goes through `mobile-apps.home-assistant.io`,
+   the push service the apps register with, which hands it to Google's or Apple's push service.
+   The relay limits how many notifications a phone gets a day; past that, the action fails and
+   says so. Notifications over the app's own connection don't count.
+
+Runewatt only ever posts to that relay over https. A phone that registers any other push address
+gets an error from its notify action instead, so a phone can't make the server call into your
+network or anywhere else.
 
 ## What the phone can do
 
@@ -68,9 +108,6 @@ entities and its registration.
 
 ## Not yet
 
-- **Notifications to the phone** (`notify.mobile_app_<phone>`), through Home Assistant's push
-  relay and the app's local push channel. Until then, `notify.runewatt` sends Web Push to the
-  installed web app (docs/notifications.md).
 - **The app's own screens**: the app shows Runewatt's web app, which signs in again inside it.
 - **People** (`person.*`) tying accounts to their phones' trackers, so `zone.home` counts who's
   home.
@@ -96,6 +133,9 @@ Assistant's registration body and answers `201` with `webhook_id`. Everything el
 | `scan_tag` | `tag_id` | `{}` |
 
 Errors are `{"success": false, "error": {"code", "message"}}`. WebSocket:
-`runewatt/mobile_app/list` (yours, or everyone's for an admin) and
-`runewatt/mobile_app/remove` `{webhook_id}`. The code is `crates/runewatt-server/src/mobile_app.rs`;
+`runewatt/mobile_app/list` (yours, or everyone's for an admin, with each phone's `notify`
+action), `runewatt/mobile_app/remove` `{webhook_id}`,
+`mobile_app/push_notification_channel` `{webhook_id, support_confirm}` (a subscription; only for
+the account that registered the phone; each event is `{message, title, data, hass_confirm_id}`)
+and `mobile_app/push_notification_confirm` `{webhook_id, confirm_id}`. The code is `crates/runewatt-server/src/mobile_app.rs`;
 `crates/runewatt-server/tests/mobile_app.rs` walks through all of it the way the Android app does.

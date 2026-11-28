@@ -143,9 +143,9 @@ What was built: see docs/cameras.md.
 |---|---|---|
 | Login, OAuth2, refresh tokens | ✅ | ✅ HA's login flow, passkeys too (docs/accounts.md). |
 | Several people with their own accounts | ✅ | ✅ Admins and members (docs/accounts.md). |
-| Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location and widgets (docs/mobile-app.md). No push to the apps yet. |
+| Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location, widgets and notifications (docs/mobile-app.md). No `person.*` yet. |
 | Voice (Assist, wake word, local STT/TTS) | ✅ | ❌ |
-| Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md). |
+| Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md); `notify.mobile_app_<phone>` to the phone apps. No persistent notifications. |
 
 ### Running it
 
@@ -172,7 +172,7 @@ What was built: see docs/cameras.md.
 In order of how often a household would notice them:
 
 1. **Scripts and scenes in the importer** (and the last helpers: `schedule`, template sensors, groups). Most HA setups lean on them.
-2. **People and push:** `person.*` for presence, and notifications to the companion apps (login, accounts and the apps themselves are in).
+2. **People:** `person.*` for presence (login, accounts, the companion apps and their notifications are in).
 3. **Install and backups:** a container image and binary, then backups.
 4. **Real-device testing** of the existing plugins, cameras included.
 5. **Notifications** (`notify` through plugins, then push).

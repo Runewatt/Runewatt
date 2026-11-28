@@ -303,3 +303,117 @@ async fn a_phone_registers_reports_and_stops_when_signed_out() {
     assert_eq!(state(&server, &owner_token, "sensor.owner_phone_steps").await, Value::Null);
     assert_eq!(hook(&server, &owner_hook, "get_config", json!(null)).await.0, 410);
 }
+
+async fn send(ws: &mut Ws, id: u64, mut msg: Value) {
+    msg["id"] = json!(id);
+    ws.send(Message::Text(msg.to_string().into())).await.unwrap();
+}
+
+/// The next message for `id`: a result or an event.
+async fn next_for(ws: &mut Ws, id: u64) -> Value {
+    loop {
+        let m = recv(ws).await;
+        if m["id"] == id {
+            return m;
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn notifications_reach_the_phone_over_its_own_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let owner_token = server.initial_token.clone().unwrap();
+    let mut owner = connect(&server, &owner_token).await;
+
+    // A push address other than Home Assistant's relay is never posted to.
+    let mut body = registration("Owner Phone", "d1");
+    body["app_data"]["push_url"] = json!("http://127.0.0.1:9/steal");
+    let (s, reg) = post(&server, "/api/mobile_app/registrations", Some(&owner_token), body).await;
+    assert_eq!(s, 201, "{reg}");
+    let webhook = reg["webhook_id"].as_str().unwrap().to_owned();
+    let services: Value = reqwest::Client::new()
+        .get(url(&server, "/api/services"))
+        .bearer_auth(&owner_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let notify = services.as_array().unwrap().iter().find(|d| d["domain"] == "notify").expect("notify");
+    assert!(notify["services"]["mobile_app_owner_phone"].is_object(), "{notify}");
+    let call = json!({"type": "call_service", "domain": "notify", "service": "mobile_app_owner_phone",
+        "service_data": {"message": "Door open", "title": "Garage", "data": {"tag": "garage"}}, "return_response": true});
+    send(&mut owner, 1, call.clone()).await;
+    let r = next_for(&mut owner, 1).await;
+    assert_eq!(r["success"], false, "{r}");
+    assert!(r["error"]["message"].as_str().unwrap().contains("push relay"), "{r}");
+    send(
+        &mut owner,
+        2,
+        json!({"type": "call_service", "domain": "notify", "service": "mobile_app_owner_phone",
+        "service_data": {"title": "no message"}}),
+    )
+    .await;
+    assert_eq!(next_for(&mut owner, 2).await["success"], false);
+
+    // Someone else can't listen in on the owner's phone.
+    let sam =
+        ok(&mut owner, 3, json!({"type": "config/auth/create", "name": "Sam", "group_ids": ["system-users"]})).await;
+    let sam_id = sam["user"]["id"].as_str().unwrap().to_owned();
+    ok(
+        &mut owner,
+        4,
+        json!({"type": "config/auth_provider/homeassistant/create", "user_id": sam_id, "username": "sam", "password": "correct horse"}),
+    )
+    .await;
+    let (sam_token, _) = sign_in(&server, "sam", "correct horse").await;
+    let mut sam = connect(&server, &sam_token).await;
+    send(&mut sam, 1, json!({"type": "mobile_app/push_notification_channel", "webhook_id": webhook})).await;
+    assert_eq!(next_for(&mut sam, 1).await["success"], false);
+
+    // The app's own connection: notifications come over it.
+    let mut app = connect(&server, &owner_token).await;
+    ok(&mut app, 1, json!({"type": "mobile_app/push_notification_channel", "webhook_id": webhook})).await;
+    let r = ok(&mut owner, 5, call.clone()).await;
+    assert_eq!(r["response"], json!({"sent": "local"}), "{r}");
+    let e = next_for(&mut app, 1).await;
+    assert_eq!(e["event"], json!({"message": "Door open", "title": "Garage", "data": {"tag": "garage"}}), "{e}");
+
+    // An app that confirms: the call waits for it.
+    send(&mut app, 2, json!({"type": "unsubscribe_events", "subscription": 1})).await;
+    assert_eq!(next_for(&mut app, 2).await["success"], true);
+    ok(
+        &mut app,
+        3,
+        json!({"type": "mobile_app/push_notification_channel", "webhook_id": webhook, "support_confirm": true}),
+    )
+    .await;
+    send(&mut owner, 6, call.clone()).await;
+    let e = next_for(&mut app, 3).await;
+    let confirm = e["event"]["hass_confirm_id"].as_str().expect("a confirm id").to_owned();
+    assert_eq!(e["event"]["message"], "Door open");
+    ok(
+        &mut app,
+        4,
+        json!({"type": "mobile_app/push_notification_confirm", "webhook_id": webhook, "confirm_id": confirm}),
+    )
+    .await;
+    let r = next_for(&mut owner, 6).await;
+    assert_eq!(r["result"]["response"], json!({"sent": "local"}), "{r}");
+
+    // Its connection gone, it falls back to the relay (refused here, as above).
+    drop(app);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    send(&mut owner, 7, call.clone()).await;
+    assert!(next_for(&mut owner, 7).await["error"]["message"].as_str().unwrap().contains("push relay"));
+
+    let phones = ok(&mut owner, 8, json!({"type": "runewatt/mobile_app/list"})).await;
+    assert_eq!(phones[0]["notify"], "notify.mobile_app_owner_phone");
+
+    // Removed: its action goes too.
+    ok(&mut owner, 9, json!({"type": "runewatt/mobile_app/remove", "webhook_id": webhook})).await;
+    send(&mut owner, 10, call).await;
+    assert_eq!(next_for(&mut owner, 10).await["error"]["code"], "not_found");
+}

@@ -104,12 +104,13 @@ describe('Settings › This device', () => {
 
   it('lists the phones with Home Assistant’s app, and removes one', async () => {
     let phones = [
-      { webhook_id: 'w1', user_id: 'u1', user_name: 'Sam', mine: true, device_name: 'Pixel 8', app_name: 'Home Assistant', app_version: '2026.11.1', manufacturer: 'Google', model: 'Pixel 8', os_name: 'Android', os_version: '16', created: '', sensors: 14, device_tracker: 'device_tracker.pixel_8', signed_in: true },
-      { webhook_id: 'w2', user_id: 'u2', user_name: 'Jordan', mine: false, device_name: 'iPhone', app_name: 'Home Assistant', app_version: '2026.11', manufacturer: 'Apple', model: 'iPhone 16', os_name: 'iOS', os_version: null, created: '', sensors: 9, device_tracker: null, signed_in: false },
+      { webhook_id: 'w1', user_id: 'u1', user_name: 'Sam', mine: true, device_name: 'Pixel 8', app_name: 'Home Assistant', app_version: '2026.11.1', manufacturer: 'Google', model: 'Pixel 8', os_name: 'Android', os_version: '16', created: '', sensors: 14, device_tracker: 'device_tracker.pixel_8', signed_in: true, notify: 'notify.mobile_app_pixel_8' },
+      { webhook_id: 'w2', user_id: 'u2', user_name: 'Jordan', mine: false, device_name: 'iPhone', app_name: 'Home Assistant', app_version: '2026.11', manufacturer: 'Apple', model: 'iPhone 16', os_name: 'iOS', os_version: null, created: '', sensors: 9, device_tracker: null, signed_in: false, notify: 'notify.mobile_app_iphone' },
     ]
     const conn = {
       sendMessagePromise: vi.fn(async (m: { type: string; webhook_id?: string }) => {
         if (m.type === 'runewatt/mobile_app/list') return phones
+        if (m.type === 'call_service') return { context: {}, response: { sent: 'local' } }
         if (m.type === 'runewatt/mobile_app/remove') return (phones = phones.filter((p) => p.webhook_id !== m.webhook_id)), {}
         throw new Error(m.type)
       }),
@@ -120,6 +121,11 @@ describe('Settings › This device', () => {
     expect(list).toContain('14 sensors')
     expect(list).toContain('Jordan')
     expect(list).toContain('signed out')
+    expect(el.querySelector('[data-testid="test-phone-w2"]'), 'a signed-out phone gets nothing').toBeNull()
+    ;(el.querySelector('[data-testid="test-phone-w1"]') as HTMLButtonElement).click()
+    await until(() => shown(el, 'phones-said'))
+    expect(el.querySelector('[data-testid="phones-said"]')!.textContent).toMatch(/Sent to Pixel 8 over the app/)
+    expect(conn.sendMessagePromise).toHaveBeenCalledWith(expect.objectContaining({ type: 'call_service', domain: 'notify', service: 'mobile_app_pixel_8', return_response: true }))
     ;(el.querySelector('[data-testid="remove-phone-w2"]') as HTMLButtonElement).click()
     await until(() => !el.textContent!.includes('iPhone 16'))
     expect(conn.sendMessagePromise).toHaveBeenCalledWith({ type: 'runewatt/mobile_app/remove', webhook_id: 'w2' })

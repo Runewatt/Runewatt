@@ -34,8 +34,8 @@ export class AccountsMock {
   ]
   private readonly me = 'u1'
   private phones = [
-    { webhook_id: 'demo-pixel', user_id: 'u1', device_name: 'Pixel 8', app_name: 'Home Assistant', app_version: '2026.11.1', manufacturer: 'Google', model: 'Pixel 8', os_name: 'Android', os_version: '16', created: '2026-11-28T09:12:00Z', sensors: 14, device_tracker: null, signed_in: true },
-    { webhook_id: 'demo-iphone', user_id: 'u2', device_name: 'Jordan’s iPhone', app_name: 'Home Assistant', app_version: '2026.11', manufacturer: 'Apple', model: 'iPhone 16', os_name: 'iOS', os_version: '26.1', created: '2026-11-28T10:40:00Z', sensors: 9, device_tracker: null, signed_in: true },
+    { webhook_id: 'demo-pixel', user_id: 'u1', device_name: 'Pixel 8', app_name: 'Home Assistant', app_version: '2026.11.1', manufacturer: 'Google', model: 'Pixel 8', os_name: 'Android', os_version: '16', created: '2026-11-28T09:12:00Z', sensors: 14, device_tracker: null, signed_in: true, notify: 'notify.mobile_app_pixel_8' },
+    { webhook_id: 'demo-iphone', user_id: 'u2', device_name: 'Jordan’s iPhone', app_name: 'Home Assistant', app_version: '2026.11', manufacturer: 'Apple', model: 'iPhone 16', os_name: 'iOS', os_version: '26.1', created: '2026-11-28T10:40:00Z', sensors: 9, device_tracker: null, signed_in: true, notify: 'notify.mobile_app_jordans_iphone' },
   ]
   private passkeys = [
     { id: 'pk-demo-phone', user_id: 'u1', name: 'Safari on iPhone', rp_id: 'runewatt.github.io', created_at: '2026-10-02T18:20:00Z', last_used_at: '2026-11-20T07:41:00Z' },

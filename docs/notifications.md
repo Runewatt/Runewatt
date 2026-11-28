@@ -5,6 +5,9 @@ door left open, the dryer finished, someone at the door. No app store, no accoun
 else, and no Home Assistant companion app. It's the standard Web Push that browsers have built
 in.
 
+For Home Assistant's phone apps, each phone has its own `notify.mobile_app_<phone>` action
+instead (docs/mobile-app.md, Notifications).
+
 ## Turning them on
 
 On each device, open **Settings › This device** and press **Turn on notifications**. The browser

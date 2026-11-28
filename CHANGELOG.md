@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.60 (2026-11-28)
+
+**Notifications to Home Assistant's phone apps** ([docs/mobile-app.md](docs/mobile-app.md#notifications))
+
+- Each phone gets `notify.mobile_app_<phone>`, with Home Assistant's notify fields: `message`,
+  `title`, and `data` for the app's options (actions, images, tags, ...).
+- It goes over the app's own connection to the home when it has one open, and confirms when the
+  app does; otherwise through Home Assistant's push relay. Runewatt posts to no other push
+  address, so a phone can't make the server call into the network.
+- **Send a test** next to each phone in Settings › This device › Phone apps.
+
 ## v0.3.59 (2026-11-28)
 
 **Home Assistant's phone apps** ([docs/mobile-app.md](docs/mobile-app.md))

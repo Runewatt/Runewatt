@@ -15,6 +15,12 @@
 //! webhook id is the secret, as in Home Assistant; payload encryption isn't offered, so use
 //! HTTPS for anything beyond the home network (docs/remote-access.md).
 //!
+//! Each phone gets `notify.mobile_app_<phone>`. A notification goes over the app's own
+//! connection to the home when it has one open (`mobile_app/push_notification_channel`, with
+//! `mobile_app/push_notification_confirm` when the app confirms what it got), and otherwise
+//! through Home Assistant's push relay, the address the app registered with. No other push
+//! address is ever posted to, so a phone can't make the server call into the network.
+//!
 //! Registrations are kept in `<config>/.storage/runewatt.mobile_app`; the last sensor values
 //! and location come back after a restart from the saved states (restore.rs).
 
@@ -24,7 +30,7 @@ use chrono::Utc;
 use parking_lot::Mutex;
 use runewatt_api::activity::ActivityLog;
 use runewatt_api::auth::{AuthStore, Principal};
-use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
+use runewatt_api::ext::{EventSink, SubscriptionStarter, WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
 use runewatt_api::routes::RouteSpec;
 use runewatt_api::scope::Need;
 use runewatt_api::{Authed, rest::check_service_call};
@@ -34,13 +40,17 @@ use runewatt_core::entity_id::slugify;
 use runewatt_core::event::event_types::STATE_CHANGED;
 use runewatt_core::registry::{DeviceInfo, EntityRegistration};
 use runewatt_core::storage::Store;
-use runewatt_core::{EntityId, Runewatt, SetStateOptions, State, units};
+use runewatt_core::{
+    EntityId, Runewatt, ServiceCall, ServiceDescription, ServiceError, SetStateOptions, State, SupportsResponse, units,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
 const STORE_KEY: &str = "runewatt.mobile_app";
 pub const DOMAIN: &str = "mobile_app";
@@ -57,6 +67,15 @@ const WINDOW: Duration = Duration::from_secs(10);
 const MAX_PER_WINDOW: u32 = 300;
 /// Removed phones answer 410 Gone, so the app knows to register again; this many are remembered.
 const MAX_REMOVED: usize = 200;
+/// The only push relay notifications are sent through: Home Assistant's, which the apps register
+/// with.
+const RELAY_HOST: &str = "mobile-apps.home-assistant.io";
+/// How long the relay has to answer, and how long an app has to confirm a notification it got
+/// over its own connection before it goes through the relay instead.
+const RELAY_TIMEOUT: Duration = Duration::from_secs(10);
+const CONFIRM_WAIT: Duration = Duration::from_secs(10);
+const MAX_MESSAGE: usize = 4096;
+const MAX_DATA_BYTES: usize = 4 << 10;
 
 /// A sensor the phone registered.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -196,6 +215,24 @@ pub struct MobileApps {
     store: Option<Store>,
     data: Mutex<Data>,
     limiter: Limiter,
+    /// Apps' own connections for notifications, by webhook id.
+    channels: Mutex<HashMap<String, Channel>>,
+    next_channel: AtomicU64,
+    /// Notifications sent over an app's connection, waiting for it to say it got them.
+    confirms: Mutex<HashMap<String, oneshot::Sender<()>>>,
+    /// The notify action each phone has, by webhook id.
+    services: Mutex<HashMap<String, String>>,
+    client: reqwest::Client,
+    me: Weak<MobileApps>,
+}
+
+/// An app's open connection for notifications.
+#[derive(Clone)]
+struct Channel {
+    id: u64,
+    sink: EventSink,
+    /// The app says when it got one (`mobile_app/push_notification_confirm`).
+    confirm: bool,
 }
 
 impl MobileApps {
@@ -217,13 +254,32 @@ impl MobileApps {
             None => Data::default(),
         };
         runewatt.add_component(DOMAIN);
-        let me =
-            Arc::new(Self { runewatt, auth, activity, store, data: Mutex::new(data), limiter: Limiter::default() });
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(RELAY_TIMEOUT)
+            .user_agent(concat!("Runewatt/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .unwrap_or_default();
+        let me = Arc::new_cyclic(|me| Self {
+            runewatt,
+            auth,
+            activity,
+            store,
+            data: Mutex::new(data),
+            limiter: Limiter::default(),
+            channels: Mutex::new(HashMap::new()),
+            next_channel: AtomicU64::new(1),
+            confirms: Mutex::new(HashMap::new()),
+            services: Mutex::new(HashMap::new()),
+            client,
+            me: me.clone(),
+        });
         let saved = config_dir.map(crate::restore::saved).unwrap_or_default();
         let regs = me.data.lock().registrations.clone();
         for r in &regs {
             me.restore(r, &saved);
         }
+        me.sync_services();
         me
     }
 
@@ -429,6 +485,8 @@ impl MobileApps {
         let answer = json!({"webhook_id": r.webhook_id, "secret": null, "cloudhook_url": null, "remote_ui_url": null});
         d.registrations.push(r);
         self.save(&d);
+        drop(d);
+        self.sync_services();
         (StatusCode::CREATED, answer)
     }
 
@@ -692,6 +750,7 @@ impl MobileApps {
         drop(d);
         self.save(&snapshot);
         self.device(&updated);
+        self.sync_services();
         ok(updated.public())
     }
 
@@ -796,6 +855,7 @@ impl MobileApps {
                     "sensors": r.sensors.len(),
                     "device_tracker": tracker.map(|t| t.to_string()),
                     "signed_in": self.auth.principal_by_token_id(&r.token_id).is_some(),
+                    "notify": self.services.lock().get(&r.webhook_id).map(|s| format!("notify.{s}")),
                 })
             })
             .collect();
@@ -828,9 +888,222 @@ impl MobileApps {
             let _ = self.runewatt.registries.entities.remove(&id);
             self.runewatt.states.remove(&id, None);
         }
+        self.sync_services();
         tracing::info!(phone = %r.device_name, "removed a phone");
         Ok(())
     }
+
+    // ---------- notifications ----------
+
+    /// Give each phone its `notify.mobile_app_<phone>` action, and take away removed phones'.
+    fn sync_services(&self) {
+        let regs: Vec<(String, String)> =
+            self.data.lock().registrations.iter().map(|r| (r.webhook_id.clone(), r.device_name.clone())).collect();
+        let mut want: HashMap<String, String> = HashMap::new();
+        let mut taken: HashSet<String> = HashSet::new();
+        for (webhook, name) in regs {
+            let base = format!("mobile_app_{}", slugify(&name));
+            let mut service = base.clone();
+            let mut n = 2;
+            while taken.contains(&service) {
+                service = format!("{base}_{n}");
+                n += 1;
+            }
+            taken.insert(service.clone());
+            want.insert(webhook, service);
+        }
+        let mut have = self.services.lock();
+        for (webhook, service) in have.clone() {
+            if want.get(&webhook) != Some(&service) {
+                self.runewatt.services.remove("notify", &service);
+                have.remove(&webhook);
+            }
+        }
+        for (webhook, service) in want {
+            if have.contains_key(&webhook) {
+                continue;
+            }
+            if self.register_notify(&webhook, &service) {
+                have.insert(webhook, service);
+            }
+        }
+    }
+
+    fn register_notify(&self, webhook: &str, service: &str) -> bool {
+        let fields = json!({
+            "message": {"required": true, "selector": {"text": {"multiline": true}}, "description": "What it says", "example": "The garage door has been open for 10 minutes."},
+            "title": {"selector": {"text": {}}, "description": "Its heading", "example": "Garage"},
+            "data": {"selector": {"object": {}}, "description": "Home Assistant's notification options for the app: actions, image, url, tag, group, ...", "example": {"tag": "garage"}},
+        });
+        let desc = ServiceDescription {
+            name: Some("Send a notification to a phone".into()),
+            description: Some("Send a notification to Home Assistant's app on this phone (docs/mobile-app.md).".into()),
+            fields: fields.as_object().cloned().unwrap_or_default(),
+            supports_response: SupportsResponse::Optional,
+            ..Default::default()
+        };
+        let (me, webhook) = (self.me.clone(), webhook.to_owned());
+        let r = self.runewatt.services.register_fn("notify", service, desc, move |call: ServiceCall| {
+            let (me, webhook) = (me.clone(), webhook.clone());
+            async move {
+                let me = me.upgrade().ok_or_else(|| ServiceError::Failed("shutting down".into()))?;
+                let via = me.notify(&webhook, &call.data).await?;
+                Ok(call.return_response.then(|| json!({"sent": via})))
+            }
+        });
+        if let Err(e) = &r {
+            tracing::warn!("couldn't offer notify.{service}: {e}");
+        }
+        r.is_ok()
+    }
+
+    /// Send a notification to a phone: over its own connection when it has one open, else
+    /// through Home Assistant's push relay. Says which (`local` or `relay`).
+    pub async fn notify(&self, webhook_id: &str, data: &Map<String, Value>) -> Result<&'static str, ServiceError> {
+        let reg = self.data.lock().registrations.iter().find(|r| r.webhook_id == webhook_id).cloned();
+        let reg = reg.ok_or_else(|| ServiceError::Failed("that phone was removed".into()))?;
+        let payload = notification(data).map_err(ServiceError::Validation)?;
+        let channel = self.channels.lock().get(webhook_id).cloned();
+        if let Some(ch) = channel
+            && self.send_local(webhook_id, &ch, payload.clone()).await
+        {
+            return Ok("local");
+        }
+        self.relay(&reg, payload).await.map(|()| "relay")
+    }
+
+    async fn send_local(&self, webhook_id: &str, ch: &Channel, payload: Map<String, Value>) -> bool {
+        if !ch.confirm {
+            if (ch.sink)(Value::Object(payload)) {
+                return true;
+            }
+            self.close_channel(webhook_id, ch.id);
+            return false;
+        }
+        let id = hex::encode(rand::random::<[u8; 12]>());
+        let (tx, rx) = oneshot::channel();
+        self.confirms.lock().insert(id.clone(), tx);
+        let mut p = payload;
+        p.insert("hass_confirm_id".into(), json!(id));
+        let got = if (ch.sink)(Value::Object(p)) {
+            matches!(tokio::time::timeout(CONFIRM_WAIT, rx).await, Ok(Ok(())))
+        } else {
+            self.close_channel(webhook_id, ch.id);
+            false
+        };
+        self.confirms.lock().remove(&id);
+        got
+    }
+
+    async fn relay(&self, reg: &Registration, payload: Map<String, Value>) -> Result<(), ServiceError> {
+        let field = |k: &str| reg.app_data.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+        let (Some(url), Some(token)) = (field("push_url"), field("push_token")) else {
+            return Err(ServiceError::Failed(format!(
+                "{} can't get notifications: allow them in Home Assistant's app on it",
+                reg.device_name
+            )));
+        };
+        if !relay_allowed(url) {
+            return Err(ServiceError::Failed(format!(
+                "{} asked for notifications through {url}; Runewatt only sends through Home Assistant's push relay",
+                reg.device_name
+            )));
+        }
+        let body = serde_json::to_vec(&relay_body(reg, payload, token)).unwrap_or_default();
+        let resp =
+            self.client.post(url).header(reqwest::header::CONTENT_TYPE, "application/json").body(body).send().await;
+        let resp =
+            resp.map_err(|e| ServiceError::Failed(format!("couldn't reach Home Assistant's push relay: {e}")))?;
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        let why = resp.bytes().await.ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let why = why.and_then(|v| v["errorMessage"].as_str().map(|s| s.chars().take(200).collect::<String>()));
+        Err(ServiceError::Failed(if status.as_u16() == 429 {
+            format!(
+                "Home Assistant's push relay has sent {} all the notifications it allows today; with the app's \
+                 own connection to the home on, they don't count",
+                reg.device_name
+            )
+        } else {
+            format!(
+                "Home Assistant's push relay refused it ({status}){}",
+                why.map(|w| format!(": {w}")).unwrap_or_default()
+            )
+        }))
+    }
+
+    /// An app opened its connection for notifications. Replaces an older one.
+    fn open_channel(&self, webhook_id: &str, sink: EventSink, confirm: bool) -> u64 {
+        let id = self.next_channel.fetch_add(1, Ordering::Relaxed);
+        self.channels.lock().insert(webhook_id.to_owned(), Channel { id, sink, confirm });
+        id
+    }
+
+    fn close_channel(&self, webhook_id: &str, id: u64) {
+        let mut c = self.channels.lock();
+        if c.get(webhook_id).is_some_and(|ch| ch.id == id) {
+            c.remove(webhook_id);
+        }
+    }
+
+    /// The app got a notification sent over its connection.
+    fn confirm(&self, confirm_id: &str) -> bool {
+        self.confirms.lock().remove(confirm_id).is_some_and(|tx| tx.send(()).is_ok())
+    }
+
+    /// The phone `webhook_id` names, if `user` registered it.
+    fn owned_by(&self, webhook_id: &str, user: &str) -> bool {
+        self.data.lock().registrations.iter().any(|r| r.webhook_id == webhook_id && r.user_id == user)
+    }
+}
+
+/// A notification from a notify action's data, as the apps take it: `message`, and `title` and
+/// `data` when given.
+fn notification(data: &Map<String, Value>) -> Result<Map<String, Value>, String> {
+    let message = match data.get("message") {
+        Some(Value::String(s)) if !s.trim().is_empty() => s.clone(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => return Err("a notification needs a message".into()),
+    };
+    if message.chars().count() > MAX_MESSAGE {
+        return Err(format!("a message can be at most {MAX_MESSAGE} characters"));
+    }
+    let mut out = Map::new();
+    out.insert("message".into(), json!(message));
+    match data.get("title") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(t)) if t.chars().count() <= MAX_TEXT => {
+            out.insert("title".into(), json!(t));
+        }
+        Some(_) => return Err(format!("title must be text of at most {MAX_TEXT} characters")),
+    }
+    match data.get("data") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(d)) if serde_json::to_vec(d).is_ok_and(|b| b.len() <= MAX_DATA_BYTES) => {
+            out.insert("data".into(), Value::Object(d.clone()));
+        }
+        Some(Value::Object(_)) => return Err(format!("data can be at most {} KiB", MAX_DATA_BYTES >> 10)),
+        Some(_) => return Err("data must be an object".into()),
+    }
+    Ok(out)
+}
+
+/// Home Assistant's push relay, over https, and nothing else.
+fn relay_allowed(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str() == Some(RELAY_HOST) && u.port().is_none())
+}
+
+/// What the relay takes: the notification, the app's push token, and which app it's for.
+fn relay_body(reg: &Registration, mut payload: Map<String, Value>, token: &str) -> Value {
+    let mut info = json!({"app_id": reg.app_id, "app_version": reg.app_version, "webhook_id": reg.webhook_id});
+    if let Some(os) = &reg.os_version {
+        info["os_version"] = json!(os);
+    }
+    payload.insert("push_token".into(), json!(token));
+    payload.insert("registration_info".into(), info);
+    Value::Object(payload)
 }
 
 fn remember_removed(d: &mut Data, webhook_id: String) {
@@ -893,7 +1166,53 @@ impl WsExtension for MobileAppsExt {
             WsCommandSpec::new("runewatt/mobile_app/list", Need::Authenticated, "Your phones (everyone's for an admin)"),
             WsCommandSpec::new("runewatt/mobile_app/remove", Need::Authenticated, "Remove a phone and its entities")
                 .params(json!({"type": "object", "required": ["webhook_id"], "properties": {"webhook_id": {"type": "string"}}})),
+            WsCommandSpec::new(
+                "mobile_app/push_notification_channel",
+                Need::Authenticated,
+                "Notifications for your phone over this connection, instead of through the push relay",
+            )
+            .params(json!({"type": "object", "required": ["webhook_id"], "properties": {
+                "webhook_id": {"type": "string"}, "support_confirm": {"type": "boolean"}}}))
+            .result(json!({"type": "object", "properties": {"message": {"type": "string"}, "title": {"type": "string"},
+                "data": {"type": "object"}, "hass_confirm_id": {"type": "string"}}}))
+            .subscription(),
+            WsCommandSpec::new(
+                "mobile_app/push_notification_confirm",
+                Need::Authenticated,
+                "Say a notification sent over this connection arrived",
+            )
+            .params(json!({"type": "object", "required": ["webhook_id", "confirm_id"], "properties": {
+                "webhook_id": {"type": "string"}, "confirm_id": {"type": "string"}}})),
         ]
+    }
+
+    fn subscribe(&self, ty: &str, req: &WsRequest) -> Option<Result<SubscriptionStarter, WsError>> {
+        if ty != "mobile_app/push_notification_channel" {
+            return None;
+        }
+        let Some(webhook) = req.str("webhook_id").map(str::to_owned) else {
+            return Some(Err(WsError::invalid("webhook_id is required")));
+        };
+        if req.scopes.is_share() || !self.0.owned_by(&webhook, &req.user_id) {
+            return Some(Err(WsError::not_found("No phone of yours has that webhook_id")));
+        }
+        let confirm = req.msg.get("support_confirm").and_then(Value::as_bool).unwrap_or(false);
+        let apps = self.0.clone();
+        Some(Ok(Box::new(move |sink: EventSink| {
+            let id = apps.open_channel(&webhook, sink, confirm);
+            /// Closes the channel when the subscription ends (unsubscribed, or the connection gone).
+            struct Close(Arc<MobileApps>, String, u64);
+            impl Drop for Close {
+                fn drop(&mut self) {
+                    self.0.close_channel(&self.1, self.2);
+                }
+            }
+            let close = Close(apps, webhook, id);
+            tokio::spawn(async move {
+                let _close = close;
+                std::future::pending::<()>().await;
+            })
+        })))
     }
 
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
@@ -913,6 +1232,17 @@ impl WsExtension for MobileAppsExt {
                 apps.remove(id, &req.user_id, req.is_admin)?;
                 Ok(json!({}))
             })),
+            "mobile_app/push_notification_confirm" => Some(Box::pin(async move {
+                let webhook = req.str("webhook_id").unwrap_or("");
+                if req.scopes.is_share() || !apps.owned_by(webhook, &req.user_id) {
+                    return Err(WsError::not_found("No phone of yours has that webhook_id"));
+                }
+                let id = req.str("confirm_id").ok_or_else(|| WsError::invalid("confirm_id is required"))?;
+                if !apps.confirm(id) {
+                    return Err(WsError::not_found("No notification is waiting for that confirm_id"));
+                }
+                Ok(json!({}))
+            })),
             _ => None,
         }
     }
@@ -928,6 +1258,62 @@ mod tests {
         assert_eq!(state_text("sensor", Some(&json!(87))), "87");
         assert_eq!(state_text("sensor", Some(&json!(null))), "unknown");
         assert_eq!(state_text("sensor", Some(&json!("Wi-Fi"))), "Wi-Fi");
+    }
+
+    #[test]
+    fn notifications_go_only_to_home_assistants_relay() {
+        assert!(relay_allowed("https://mobile-apps.home-assistant.io/api/sendPush/android/v1"));
+        assert!(relay_allowed("https://mobile-apps.home-assistant.io/api/sendPushNotification"));
+        for bad in [
+            "http://mobile-apps.home-assistant.io/api/sendPush/android/v1",
+            "https://mobile-apps.home-assistant.io:8443/x",
+            "https://mobile-apps.home-assistant.io.evil.example/x",
+            "https://127.0.0.1/x",
+            "https://user@evil.example/x",
+            "not a url",
+        ] {
+            assert!(!relay_allowed(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn notifications_are_checked_and_shaped_for_the_relay() {
+        let d = |v: Value| v.as_object().unwrap().clone();
+        assert!(notification(&d(json!({"title": "x"}))).is_err(), "a message is needed");
+        assert!(notification(&d(json!({"message": "hi", "data": "x"}))).is_err());
+        let n =
+            notification(&d(json!({"message": "Door open", "title": "Garage", "data": {"tag": "g"}, "target": ["x"]})))
+                .unwrap();
+        assert_eq!(Value::Object(n.clone()), json!({"message": "Door open", "title": "Garage", "data": {"tag": "g"}}));
+        let mut r = test_registration();
+        r.os_version = Some("16".into());
+        let body = relay_body(&r, n, "tok");
+        assert_eq!(body["push_token"], "tok");
+        assert_eq!(
+            body["registration_info"],
+            json!({"app_id": "a", "app_version": "1", "webhook_id": "w", "os_version": "16"})
+        );
+        assert_eq!(body["message"], "Door open");
+    }
+
+    fn test_registration() -> Registration {
+        Registration {
+            webhook_id: "w".into(),
+            user_id: "u".into(),
+            token_id: "t".into(),
+            device_id: None,
+            app_id: "a".into(),
+            app_name: "a".into(),
+            app_version: "1".into(),
+            device_name: "Pixel 8".into(),
+            manufacturer: "m".into(),
+            model: "m".into(),
+            os_name: "Android".into(),
+            os_version: None,
+            app_data: Map::new(),
+            created: String::new(),
+            sensors: BTreeMap::new(),
+        }
     }
 
     #[test]
