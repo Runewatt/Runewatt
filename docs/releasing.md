@@ -33,7 +33,7 @@ new version: the tag stays on the commit that failed.
 ## Releasing several versions in a row
 
 Releases run one at a time, but GitHub keeps only **one waiting run** per concurrency group. If
-you push a second version while the first is still waiting, the first one's run is cancelled
+you push a second version while the first is still waiting, the first one's run is canceled
 and that version is never released. Before you push the next version, wait until the current
 release run has *started*, not waiting.
 
@@ -44,7 +44,7 @@ workflows and answers `HTTP 403: Resource not accessible by integration`. Taggin
 failed whenever a workflow changed on `main` during the build.) So a version whose run failed
 after tagging only needs **Re-run**.
 
-A version whose run was cancelled before it tagged can't be tagged by the workflow once `main`'s
+A version whose run was canceled before it tagged can't be tagged by the workflow once `main`'s
 workflows have moved on. Publish it by hand:
 1. Use **Re-run** on that run. It rebuilds the same commit and pushes its image, then fails to
    tag.

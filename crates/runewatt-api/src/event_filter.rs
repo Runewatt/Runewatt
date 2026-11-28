@@ -1,10 +1,13 @@
-//! What a limited token may see of an event (WebSocket `subscribe_events`).
+//! What a limited token or a plugin may see of an event (WebSocket `subscribe_events`, and a
+//! plugin's event subscriptions). Both go through [`filter_event`] as a [`Viewer`], so the rules
+//! can't drift apart.
 //!
 //! Admins see every event unchanged. Everyone else gets an event only when everything it is
 //! *about* is readable, and `call_service` payloads always lose secret-looking keys (`code`,
-//! `pin`, `password`, …) for non-admins:
+//! `pin`, `password`, …) for non-admins. So hearing state changes or actions reveals nothing
+//! that reading the same entities doesn't, which is why those subscriptions are low risk:
 //!
-//! | Event type | Rule for non-admin tokens |
+//! | Event type | Rule for non-admin tokens and plugins |
 //! |---|---|
 //! | `state_changed`, `state_reported` | `entity_id` readable |
 //! | `call_service` | every entity the call *resolved to* readable (area/device/`all` expanded at fire time); target-less calls only for tokens that read every entity; secrets stripped |
@@ -12,7 +15,10 @@
 //! | `device_registry_updated` | `registry:read`, or the device has a readable entity |
 //! | `area/floor/label_registry_updated` | `registry:read`, or (areas) the area holds a readable entity |
 //! | HA's harmless "refetch" signals (`service_registered`, `core_config_updated`, …, `homeassistant_*`) | delivered |
-//! | anything else (plugin events, automations, …) | default deny: only for tokens that read every entity, or that hold a specific (non-`*`) `events:subscribe` glob matching the type; any `entity_id` in the data must still be readable |
+//! | anything else (plugin events, automations, …) | default deny: only for viewers that read every entity, or that subscribed to the type specifically (not with `*`); any `entity_id` in the data must still be readable |
+//!
+//! A plugin reads the entities it owns and the ones its `entities:read` grants cover. It has no
+//! `registry:read`.
 
 use crate::scope::{Scope, ScopeSet};
 use runewatt_core::{Event, Runewatt, event_types as et};
@@ -40,8 +46,41 @@ const SIGNAL_EVENTS: &[&str] = &[
     "homeassistant_close",
 ];
 
-/// The JSON to send for `ev`, or `None` if this token may not see it.
-pub fn filter_event(scopes: &ScopeSet, runewatt: &Runewatt, ev: &Event) -> Option<Value> {
+/// Who an event is being filtered for: a token's scopes, or a plugin's grants.
+pub trait Viewer {
+    /// Sees every event unchanged.
+    fn is_admin(&self) -> bool {
+        false
+    }
+    fn can_read_entity(&self, entity_id: &str) -> bool;
+    fn reads_all_entities(&self) -> bool;
+    fn reads_registry(&self) -> bool;
+    /// Subscribed to `event_type` by name or a narrow pattern, not with `*`.
+    fn subscribed_specifically(&self, event_type: &str) -> bool;
+}
+
+impl Viewer for ScopeSet {
+    fn is_admin(&self) -> bool {
+        ScopeSet::is_admin(self)
+    }
+    fn can_read_entity(&self, entity_id: &str) -> bool {
+        ScopeSet::can_read_entity(self, entity_id)
+    }
+    fn reads_all_entities(&self) -> bool {
+        ScopeSet::reads_all_entities(self)
+    }
+    fn reads_registry(&self) -> bool {
+        ScopeSet::reads_registry(self)
+    }
+    fn subscribed_specifically(&self, event_type: &str) -> bool {
+        self.scopes()
+            .iter()
+            .any(|s| matches!(s, Scope::EventsSubscribe(g) if !g.is_everything() && g.matches(event_type)))
+    }
+}
+
+/// The JSON to send for `ev`, or `None` if this viewer may not see it.
+pub fn filter_event(scopes: &dyn Viewer, runewatt: &Runewatt, ev: &Event) -> Option<Value> {
     if scopes.is_admin() {
         return Some(json!(ev));
     }
@@ -70,13 +109,7 @@ pub fn filter_event(scopes: &ScopeSet, runewatt: &Runewatt, ev: &Event) -> Optio
         }
         "floor_registry_updated" | "label_registry_updated" => scopes.reads_registry(),
         t if SIGNAL_EVENTS.contains(&t) => true,
-        t => {
-            let specific = scopes
-                .scopes()
-                .iter()
-                .any(|s| matches!(s, Scope::EventsSubscribe(g) if !g.is_everything() && g.matches(t)));
-            (scopes.reads_all_entities() || specific) && generic_entity_refs_ok(scopes, data)
-        }
+        t => (scopes.reads_all_entities() || scopes.subscribed_specifically(t)) && generic_entity_refs_ok(scopes, data),
     };
     if !visible {
         return None;
@@ -91,7 +124,7 @@ pub fn filter_event(scopes: &ScopeSet, runewatt: &Runewatt, ev: &Event) -> Optio
 }
 
 /// `call_service`: judge by what the call resolved to, never only by what it names.
-fn call_service_visible(scopes: &ScopeSet, ev: &Event) -> bool {
+fn call_service_visible(scopes: &dyn Viewer, ev: &Event) -> bool {
     match &ev.resolved_targets {
         Some(targets) if targets.is_empty() => scopes.reads_all_entities(),
         Some(targets) => targets.iter().all(|e| scopes.can_read_entity(e.as_str())),
@@ -112,7 +145,7 @@ fn call_service_visible(scopes: &ScopeSet, ev: &Event) -> bool {
 }
 
 /// `entity_id` as a string, comma list or array; `all`/`none` count as "every entity".
-fn entity_field_ok(scopes: &ScopeSet, v: Option<&Value>, missing_ok: bool) -> bool {
+fn entity_field_ok(scopes: &dyn Viewer, v: Option<&Value>, missing_ok: bool) -> bool {
     let one = |e: &str| {
         let e = e.trim();
         if e.eq_ignore_ascii_case("all") || e.eq_ignore_ascii_case("none") {
@@ -131,8 +164,8 @@ fn entity_field_ok(scopes: &ScopeSet, v: Option<&Value>, missing_ok: bool) -> bo
 
 /// Any `entity_id`-like field anywhere in the data must be readable; indirect target keys
 /// (area/device/floor/label) are refused for tokens that don't read everything.
-fn generic_entity_refs_ok(scopes: &ScopeSet, data: &Value) -> bool {
-    fn walk(scopes: &ScopeSet, v: &Value, depth: usize) -> bool {
+fn generic_entity_refs_ok(scopes: &dyn Viewer, data: &Value) -> bool {
+    fn walk(scopes: &dyn Viewer, v: &Value, depth: usize) -> bool {
         if depth > 16 {
             return false;
         }
@@ -152,13 +185,13 @@ fn generic_entity_refs_ok(scopes: &ScopeSet, data: &Value) -> bool {
     walk(scopes, data, 0)
 }
 
-fn device_has_readable_entity(scopes: &ScopeSet, h: &Runewatt, device_id: &str) -> bool {
+fn device_has_readable_entity(scopes: &dyn Viewer, h: &Runewatt, device_id: &str) -> bool {
     h.registries.entities.entities_for_device(device_id).iter().any(|e| scopes.can_read_entity(e.entity_id.as_str()))
 }
 
 /// Areas this token may know about: all with `registry:read` or when it reads every entity,
 /// otherwise only areas holding at least one readable entity (directly or through its device).
-pub fn visible_area_ids(h: &Runewatt, scopes: &ScopeSet) -> HashSet<String> {
+pub fn visible_area_ids(h: &Runewatt, scopes: &dyn Viewer) -> HashSet<String> {
     if scopes.reads_registry() || scopes.reads_all_entities() {
         return h.registries.areas.list().into_iter().map(|a| a.area_id).collect();
     }

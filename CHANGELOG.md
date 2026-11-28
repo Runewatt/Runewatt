@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.38 (2026-11-28)
+
+**Risk ratings that match what's really exposed**
+
+- Plugins hear events under exactly the same rules as limited tokens, from one shared filter.
+  A plugin listening with `*` no longer hears other plugins' own events (which go out as their
+  sender wrote them) unless it may read every entity, or asks for that event by name.
+- Hearing state changes and actions (`state_changed`, `state_reported`, `call_service`) is now
+  rated low, for plugins and tokens alike: they're filtered to the devices it may see, with
+  codes and PINs removed, so they show nothing reading those devices doesn't, and that reading
+  is rated on its own. Listening to everything, or to another named event, is rated review.
+- The permission sheet says what a plugin will hear in plain words, and no longer warns about
+  lock codes it never receives.
+
 ## v0.3.37 (2026-11-28)
 
 **The demo house online**

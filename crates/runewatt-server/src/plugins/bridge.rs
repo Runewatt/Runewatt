@@ -1,7 +1,7 @@
 //! [`CoreBridge`]: the plugin host's [`HostBridge`] implemented on top of `runewatt-core`.
 //!
 //! The plugin host has already checked capabilities before calling in here; the bridge
-//! re-checks ownership (defence in depth), maps plugin entities into the entity/device
+//! re-checks ownership (defense in depth), maps plugin entities into the entity/device
 //! registries (platform = plugin id, so ids are stable across restarts), routes service calls
 //! back into plugins, persists per-plugin storage and performs outbound HTTP with redirects
 //! disabled, a body cap and a second allowlist check.
@@ -65,7 +65,7 @@ pub struct NetPolicy {
     pub allow_insecure_http: bool,
 }
 
-/// What the bridge independently enforces for a plugin (defence in depth: the plugin host
+/// What the bridge independently enforces for a plugin (defense in depth: the plugin host
 /// checks the same grants first). Built from the *granted* capabilities, never from the
 /// manifest's requests alone (review L11).
 #[derive(Debug, Clone, Default)]
@@ -81,6 +81,35 @@ pub struct PluginPolicy {
 impl PluginPolicy {
     pub fn can_read(&self, entity_id: &str) -> bool {
         self.read.iter().any(|p| runewatt_pkg::glob_match(p, entity_id))
+    }
+}
+
+/// A plugin as the event filter sees it: it reads the entities it owns and the ones its
+/// `entities:read` grants cover, and has no `registry:read`.
+struct PluginViewer<'a> {
+    bridge: &'a CoreBridge,
+    plugin: &'a str,
+    policy: PluginPolicy,
+    /// Subscribed with `*` rather than to one event type.
+    wildcard: bool,
+}
+
+impl runewatt_api::event_filter::Viewer for PluginViewer<'_> {
+    fn can_read_entity(&self, entity_id: &str) -> bool {
+        let owned = EntityId::new(entity_id)
+            .ok()
+            .and_then(|id| self.bridge.entities.read().get(&id).map(|m| m.plugin == self.plugin));
+        owned == Some(true) || self.policy.can_read(entity_id)
+    }
+    fn reads_all_entities(&self) -> bool {
+        self.policy.read.iter().any(|p| p == "*")
+    }
+    fn reads_registry(&self) -> bool {
+        false
+    }
+    fn subscribed_specifically(&self, _event_type: &str) -> bool {
+        // The bus only delivers the one type a plugin subscribed to by name.
+        !self.wildcard
     }
 }
 
@@ -753,6 +782,7 @@ impl HostBridge for CoreBridge {
 
     async fn subscribe_events(&self, plugin_id: &str, event_type: &str) -> BridgeResult<mpsc::Receiver<Event>> {
         let filter = (event_type != "*").then_some(event_type);
+        let wildcard = filter.is_none();
         let mut sub = self.runewatt.bus.subscribe(filter);
         let (tx, rx) = mpsc::channel(64);
         let plugin = plugin_id.to_owned();
@@ -765,42 +795,16 @@ impl HostBridge for CoreBridge {
                     ev = sub.recv() => match ev { Some(ev) => ev, None => break },
                     _ = tx.closed() => break,
                 };
-                // State events carry an entity's full state: only entities the plugin owns or
-                // was granted `entities:read` for (review M5).
-                if matches!(ev.event_type.as_str(), "state_changed" | "state_reported") {
-                    let Some(me) = me.upgrade() else { break };
-                    let eid = ev.data.get("entity_id").and_then(Value::as_str).unwrap_or_default();
-                    let owned =
-                        EntityId::new(eid).ok().and_then(|id| me.entities.read().get(&id).map(|m| m.plugin == plugin));
-                    if owned != Some(true) && !me.policy(&plugin).can_read(eid) {
-                        continue;
-                    }
-                }
-                // call_service events: only when the plugin owns or may read every entity the call
-                // resolved to, and never with secrets (`code`, `pin`, …) in the payload. The
-                // owning plugin gets the code through its own service handler, not the bus
-                // (v0.3 review M1, applied to plugins too).
-                let mut raw = json!(&*ev);
-                if ev.event_type == "call_service" {
-                    let Some(me) = me.upgrade() else { break };
-                    let readable = |eid: &str| {
-                        let owned = EntityId::new(eid)
-                            .ok()
-                            .and_then(|id| me.entities.read().get(&id).map(|m| m.plugin == plugin));
-                        owned == Some(true) || me.policy(&plugin).can_read(eid)
-                    };
-                    let ok = match &ev.resolved_targets {
-                        Some(t) if t.is_empty() => me.policy(&plugin).can_read("*"),
-                        Some(t) => t.iter().all(|e| readable(e.as_str())),
-                        None => false,
-                    };
-                    if !ok {
-                        continue;
-                    }
-                    if let Some(sd) = raw.pointer_mut("/data/service_data") {
-                        runewatt_api::event_filter::strip_secrets(sd);
-                    }
-                }
+                // The same rules as a limited token's (runewatt_api::event_filter): state events
+                // only for entities the plugin owns or may read (review M5); call_service only
+                // when it may read every entity the call resolved to, never with secrets (`code`,
+                // `pin`, …) in it, since the owning plugin gets the code through its own service
+                // handler (v0.3 review M1); anything else only when it subscribed to that type by
+                // name, or reads every entity.
+                let Some(me) = me.upgrade() else { break };
+                let viewer = PluginViewer { bridge: &me, plugin: &plugin, policy: me.policy(&plugin), wildcard };
+                let Some(raw) = runewatt_api::event_filter::filter_event(&viewer, &me.runewatt, &ev) else { continue };
+                drop(me);
                 let Ok(ev) = serde_json::from_value::<Event>(raw) else { continue };
                 match tx.try_send(ev) {
                     Ok(()) => {}
@@ -931,5 +935,38 @@ impl HostBridge for CoreBridge {
     async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse> {
         let policy = self.policy(plugin_id).net;
         self.http.fetch(&policy, req).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    async fn next(rx: &mut mpsc::Receiver<Event>) -> String {
+        tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap().event_type.clone()
+    }
+
+    /// Another plugin's events go out as it wrote them (a keypad's code, say), so a plugin hears
+    /// them only when it subscribed to that type by name or reads every entity: listening with
+    /// `*` adds nothing its `entities:read` grants don't. The same rule as for tokens.
+    #[tokio::test]
+    async fn listening_to_everything_needs_reading_everything_for_other_plugins_events() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        bridge.set_policy("spy", PluginPolicy { read: vec!["sensor.*".into()], ..Default::default() });
+        let mut all = bridge.subscribe_events("spy", "*").await.unwrap();
+        let mut named = bridge.subscribe_events("spy", "keypad_code").await.unwrap();
+
+        rw.bus.fire("keypad_code", json!({"code": "4711"}), Context::new());
+        rw.bus.fire("core_config_updated", json!({}), Context::new());
+        assert_eq!(next(&mut named).await, "keypad_code", "asked for by name");
+        assert_eq!(next(&mut all).await, "core_config_updated", "the keypad's event was held back");
+
+        bridge.set_policy("spy", PluginPolicy { read: vec!["*".into()], ..Default::default() });
+        rw.bus.fire("keypad_code", json!({"code": "4711"}), Context::new());
+        assert_eq!(next(&mut all).await, "keypad_code", "it reads every entity");
     }
 }

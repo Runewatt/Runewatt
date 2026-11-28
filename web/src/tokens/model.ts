@@ -124,7 +124,8 @@ export function scopeRisk(scope: string, catalog: ScopeInfo[] = DEFAULT_SCOPES):
     if (domain === '*' || (SENSITIVE_DOMAINS as readonly string[]).includes(domain)) return 'high'
     return maxRisk([info.risk, 'review'])
   }
-  if (scope.startsWith('events:subscribe:') && arg === '*') return 'high'
+  // Changes and actions are filtered to the devices it can see, codes removed.
+  if (scope.startsWith('events:subscribe:')) return ['state_changed', 'state_reported', 'call_service'].includes(arg ?? '') ? 'low' : 'review'
   // Contract: reading everything needs a look; reading a narrow set is low risk.
   if (scope.startsWith('states:read:')) return arg === '*' ? 'review' : 'low'
   return info.risk

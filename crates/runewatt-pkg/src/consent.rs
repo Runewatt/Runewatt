@@ -251,7 +251,8 @@ mod tests {
         assert_eq!(d.sensitive_entity_domains_added, vec!["lock"]);
         assert_eq!(d.memory_mb, Some((32, 256)));
         assert_eq!(d.new_capabilities[0].capability, "events:subscribe:state_changed");
-        assert_eq!(d.new_capabilities[0].risk, Risk::High);
+        assert_eq!(d.new_capabilities[0].risk, Risk::Low, "filtered to what it may read");
+        assert_eq!(d.max_risk(), Risk::High, "a lock entity type is still high");
         assert_eq!(d.new_capabilities[0].reason, "follow sensors");
         assert!(d.summary().len() >= 4);
     }

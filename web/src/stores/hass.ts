@@ -411,7 +411,7 @@ export const useHass = defineStore('hass', () => {
     let error: string | undefined
     for (;;) {
       const pin = await ui.askPin(`${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${names}`, error)
-      if (pin === null) throw new Error('cancelled')
+      if (pin === null) throw new Error('canceled')
       try {
         return await c.sendMessagePromise({ type: 'runewatt/share/call', domain, service, service_data: data ?? {}, target, pin })
       } catch (e) {

@@ -113,7 +113,7 @@ tells you what to rewrite; nothing is silently dropped.
 
 ### Zones
 
-A zone is a `zone.*` entity with `latitude`, `longitude` and `radius` (metres). Runewatt owns
+A zone is a `zone.*` entity with `latitude`, `longitude` and `radius` (meters). Runewatt owns
 `zone.home`: its position is Settings → General → Latitude and Longitude, its radius is **Home
 radius**, and it follows changes there. As in HA, its state is how many people (`person.*`) are in
 it, and `persons` lists them. Other zones can come from plugins.

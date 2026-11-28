@@ -78,7 +78,7 @@ Every client authenticates with a `runewatt_` token that carries explicit scopes
 | --- | --- | --- |
 | `states:read:<glob>` | read states and `subscribe_entities` for matching entities | `*` review |
 | `services:call:<domain>[.<service>]` | call services; targets must resolve to readable entities | `lock`, `alarm_control_panel`, `cover`, `valve`, `siren`, `camera`, `*` high |
-| `events:subscribe:<glob>` / `events:fire:<glob>` | subscribe to or fire events | `*` high; fire high |
+| `events:subscribe:<glob>` / `events:fire:<glob>` | subscribe to or fire events | subscribe: low for `state_changed`, `state_reported`, `call_service` (filtered to what it may read), review otherwise; fire high |
 | `history:read` | history and logbook for readable entities | review |
 | `registry:read` / `registry:write` | entity, device and area registries | write high |
 | `config:read` | server configuration | low |
@@ -187,7 +187,7 @@ A plugin starts with a small baseline and must ask, with a written reason, for a
 | --- | --- | --- |
 | `entities:read:<glob>` | read state of matching entities it doesn't own | `*` is high |
 | `services:call:<domain>` or `<domain>.<service>` | call services in a domain, or one service | `*`, `lock`, `alarm_control_panel` are high |
-| `events:subscribe:<glob>` | receive matching events | `state_changed` reviewed, `*` high |
+| `events:subscribe:<glob>` | receive matching events | low for `state_changed`, `state_reported`, `call_service` (filtered to what it may read), review otherwise |
 | `events:fire:<glob>` | fire event types outside its own domains | reviewed |
 | `network:http` | outbound HTTP to hosts listed in `network.allow` | reviewed |
 
@@ -205,7 +205,7 @@ A plugin starts with a small baseline and must ask, with a written reason, for a
 | Flooding | caps on entities, timers and minimum interval, subscriptions, storage, JSON size, logs and HTTP bodies; bounded mailboxes drop events for slow plugins |
 | Tampered or untrusted package | sha256 of every file pinned in the manifest; signature from a scoped trusted key |
 
-Wasmtime itself is defence-in-depth, not the only wall: it had critical sandbox-escape CVEs in October 2026. Runewatt therefore tracks a supported wasmtime line closely and should also run the server as an unprivileged user with seccomp or Landlock restrictions ([advisories](https://bytecodealliance.org/articles/wasmtime-security-advisories), [release policy](https://docs.wasmtime.dev/stability-release.html)).
+Wasmtime itself is defense-in-depth, not the only wall: it had critical sandbox-escape CVEs in October 2026. Runewatt therefore tracks a supported wasmtime line closely and should also run the server as an unprivileged user with seccomp or Landlock restrictions ([advisories](https://bytecodealliance.org/articles/wasmtime-security-advisories), [release policy](https://docs.wasmtime.dev/stability-release.html)).
 
 ## Package format (.rwp)
 

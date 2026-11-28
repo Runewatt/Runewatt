@@ -994,7 +994,7 @@ impl PluginState {
         self.timer_keys.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
     }
 
-    /// Called by the actor when a timer message arrives. False if the timer was cancelled
+    /// Called by the actor when a timer message arrives. False if the timer was canceled
     /// or replaced meanwhile (don't deliver it).
     pub fn timer_fired(&mut self, id: u64) -> bool {
         match self.timers.get(&id) {
@@ -1003,7 +1003,7 @@ impl PluginState {
                 true
             }
             Some(_) => true,
-            None => false, // cancelled
+            None => false, // canceled
         }
     }
 

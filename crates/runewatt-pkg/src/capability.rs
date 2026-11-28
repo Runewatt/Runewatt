@@ -194,15 +194,19 @@ impl Capability {
     /// Risk tier shown at consent time.
     ///
     /// * `High`: reads everything / can act on security devices / sees secrets.
-    ///   `events:subscribe:state_changed` is High because it reveals every
-    ///   entity's state (presence, cameras, alarm state); `call_service` events
-    ///   carry service data such as alarm/lock codes.
     /// * `Review`: meaningful but scoped.
     /// * `Low`: everything else.
+    ///
+    /// Hearing `state_changed`, `state_reported` and `call_service` is `Low`: the host filters
+    /// them to entities the plugin owns or may read, and removes codes and PINs from actions
+    /// (`runewatt_api::event_filter`), so they reveal nothing its `entities:read` grants don't,
+    /// and those are rated on their own. Other events go out as whoever fired them wrote them,
+    /// so a named one, or `*` (which only adds other events for a plugin that reads
+    /// everything), is `Review`.
     pub fn risk(&self) -> Risk {
         const SENSITIVE_SERVICE_DOMAINS: &[&str] =
             &["*", "lock", "alarm_control_panel", "cover", "camera", "valve", "siren", "homeassistant", "runewatt"];
-        const SENSITIVE_EVENTS: &[&str] = &["state_changed", "call_service", "state_reported"];
+        const FILTERED_EVENTS: &[&str] = &["state_changed", "call_service", "state_reported"];
         match self {
             Capability::EntitiesRead(p) if p == "*" || p.starts_with('*') => Risk::High,
             Capability::EntitiesRead(p)
@@ -215,9 +219,7 @@ impl Capability {
                 Risk::High
             }
             Capability::ServicesCall { .. } => Risk::Review,
-            Capability::EventsSubscribe(p) if p.contains('*') || SENSITIVE_EVENTS.iter().any(|e| glob_match(p, e)) => {
-                Risk::High
-            }
+            Capability::EventsSubscribe(p) if FILTERED_EVENTS.contains(&p.as_str()) => Risk::Low,
             Capability::EventsSubscribe(_) => Risk::Review,
             Capability::EventsFire(p) if p.contains('*') || is_core_event(p) => Risk::High,
             Capability::EventsFire(_) => Risk::Review,
@@ -284,9 +286,12 @@ mod tests {
     #[test]
     fn risk_tiers_and_core_events() {
         let r = |s: &str| s.parse::<Capability>().unwrap().risk();
-        assert_eq!(r("events:subscribe:state_changed"), Risk::High);
-        assert_eq!(r("events:subscribe:call_service"), Risk::High);
+        // Filtered to what it may read, codes removed: no more than its entities:read grants.
+        assert_eq!(r("events:subscribe:state_changed"), Risk::Low);
+        assert_eq!(r("events:subscribe:state_reported"), Risk::Low);
+        assert_eq!(r("events:subscribe:call_service"), Risk::Low);
         assert_eq!(r("events:subscribe:my_plugin_event"), Risk::Review);
+        assert_eq!(r("events:subscribe:*"), Risk::Review);
         assert_eq!(r("services:call:lock"), Risk::High);
         assert_eq!(r("services:call:cover.open_cover"), Risk::High);
         assert_eq!(r("services:call:light"), Risk::Review);

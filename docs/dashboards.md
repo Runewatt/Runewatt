@@ -296,14 +296,14 @@ such as `--bg`, `--accent`, `--radius-m` and `--card-pad`. It also re-declares d
 The map is bound as an inline `style` on the dashboard's scope element. Vue sets each value with
 `style.setProperty`, so a value can't end a declaration.
 
-As defence in depth, every value passes `safeValue()` before binding:
+As defense in depth, every value passes `safeValue()` before binding:
 
 - It refuses `; { } < > " \` and backslashes.
 - It refuses the functions `url()`, `var()`, `attr()`, `env()`, `expression()`, `image()` and
   `element()`.
 - The only `url()` allowed is the `blob:` URL that Runewatt made itself for a re-encoded pack image.
 
-Colors are re-normalised to hex, so even a validator bug can't pass through `var(--x)` or a URL.
+Colors are re-normalized to hex, so even a validator bug can't pass through `var(--x)` or a URL.
 
 ## Theme packs
 
@@ -360,7 +360,7 @@ Every image is decoded and re-encoded by Runewatt before anything sees it
 
 | Threat | Mitigation |
 |---|---|
-| CSS injection (`};body{…`, `expression()`, `url(javascript:…)`) | No CSS in the format. Every value is typed and range-checked, re-normalised to hex, then `safeValue()`, and bound with `setProperty`. |
+| CSS injection (`};body{…`, `expression()`, `url(javascript:…)`) | No CSS in the format. Every value is typed and range-checked, re-normalized to hex, then `safeValue()`, and bound with `setProperty`. |
 | Exfiltration through remote resources (fonts, `url()`, `@import`) | No URLs at all. Fonts are built in. Background images must be pack files, re-encoded and served as `blob:`. |
 | Malicious images (bombs, polyglots, SVG script) | Raster only, header limits before decoding, decoder limits, re-encoding. |
 | Unreadable or illegible themes used to hide or confuse | Contrast and font-size floors are validation errors. |

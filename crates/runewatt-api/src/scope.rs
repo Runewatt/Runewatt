@@ -218,9 +218,12 @@ impl Scope {
                     Risk::Review
                 }
             }
+            // State changes and actions are filtered to what the token may read, with codes
+            // removed (event_filter), so they show nothing reading those entities doesn't.
+            // Other events go out as whoever fired them wrote them.
             EventsSubscribe(g) => {
-                if g.is_everything() || g.matches("call_service") {
-                    Risk::High
+                if ["state_changed", "state_reported", "call_service"].contains(&g.as_str()) {
+                    Risk::Low
                 } else {
                     Risk::Review
                 }
@@ -862,5 +865,9 @@ mod tests {
         assert_eq!(Scope::parse("services:call:lock").unwrap().risk(), Risk::High);
         assert_eq!(Scope::parse("states:read:light.*").unwrap().risk(), Risk::Low);
         assert_eq!(Scope::parse("states:read:*").unwrap().risk(), Risk::Review);
+        assert_eq!(Scope::parse("events:subscribe:state_changed").unwrap().risk(), Risk::Low);
+        assert_eq!(Scope::parse("events:subscribe:call_service").unwrap().risk(), Risk::Low);
+        assert_eq!(Scope::parse("events:subscribe:zha_event").unwrap().risk(), Risk::Review);
+        assert_eq!(Scope::parse("events:subscribe:*").unwrap().risk(), Risk::Review);
     }
 }

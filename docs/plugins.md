@@ -175,7 +175,7 @@ the user, and approved:
 | `entities:read:<glob>` | read state of matching entities you don't own | high for `*` or sensitive domains, else review |
 | `services:call:<domain>` | call any service in a domain | high for `*`, `lock`, `alarm_control_panel`, `cover`, `camera`, `valve`, `siren` |
 | `services:call:<domain>.<service>` | call one service | as above |
-| `events:subscribe:<glob>` | receive matching events. `state_changed`/`state_reported` are filtered to entities you own or may read | high for `state_changed`, `call_service` (carries codes), globs |
+| `events:subscribe:<glob>` | receive matching events. `state_changed`/`state_reported` are filtered to entities you own or may read; `call_service` to calls whose every target you may read, with codes and PINs removed; other events with `*` only if you read every entity | low for `state_changed`, `state_reported` and `call_service`; review otherwise |
 | `events:fire:<glob>` | fire event types outside your own domains | high for globs and core events |
 | `network:http` | outbound HTTP to hosts listed in `network.allow` | review |
 | `lan:*` | LAN devices through the `runewatt:lan` extension; see [LAN capabilities](#lan-capabilities) | low to high |
@@ -738,7 +738,7 @@ pub trait PluginHandler: Send + Sync {
 ```
 
 Bridge obligations: keep (plugin, unique_id) → entity_id stable across
-restarts; refuse `set_state` for entities the plugin doesn't own (defence in
+restarts; refuse `set_state` for entities the plugin doesn't own (defense in
 depth); route both domain services and entity services on owned entities to the
 handler; mark entities `unavailable` on `plugin_stopped`; use bounded channels
 for subscriptions; **never follow HTTP redirects** and cap response bodies.

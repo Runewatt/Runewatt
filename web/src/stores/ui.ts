@@ -12,7 +12,7 @@ export const useUi = defineStore('ui', () => {
   const pinAsk = ref<{ title: string; error?: string; resolve: (pin: string | null) => void } | null>(null)
   let returnFocus: HTMLElement | null = null
 
-  /** Ask for the share link's PIN; null when cancelled. */
+  /** Ask for the share link's PIN; null when canceled. */
   function askPin(title: string, error?: string): Promise<string | null> {
     pinAsk.value?.resolve(null)
     return new Promise((resolve) => {

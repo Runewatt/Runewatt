@@ -850,7 +850,7 @@ impl Connection {
             while let Some(ev) = sub.recv().await {
                 // Judged on what the event is about (resolved call targets, devices, areas);
                 // call_service secrets are stripped for non-admins.
-                let Some(payload) = crate::event_filter::filter_event(&scopes, &runewatt, &ev) else { continue };
+                let Some(payload) = crate::event_filter::filter_event(&*scopes, &runewatt, &ev) else { continue };
                 if !out.send(event_msg(id, payload)) {
                     break;
                 }

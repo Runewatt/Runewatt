@@ -1,5 +1,5 @@
 //! Policy facts the host shares with `runewatt-pkg` (one source of truth: the manifest
-//! module). The host re-checks them at runtime as defence in depth, because a package
+//! module). The host re-checks them at runtime as defense in depth, because a package
 //! could have been validated by an older `rwp`.
 
 use runewatt_pkg::Manifest;

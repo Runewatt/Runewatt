@@ -113,9 +113,9 @@ async fn state_trigger_with_for_waits_and_cancels() {
     until("the for timer", || e.status("door").unwrap().waiting == 1).await;
     e.tick_at(t0() + chrono::Duration::seconds(60));
     assert!(calls.lock().is_empty(), "not yet");
-    // Closed before two minutes: the timer is cancelled.
+    // Closed before two minutes: the timer is canceled.
     set(&h, "binary_sensor.door", "off");
-    until("the timer to be cancelled", || e.status("door").unwrap().waiting == 0).await;
+    until("the timer to be canceled", || e.status("door").unwrap().waiting == 0).await;
     e.tick_at(t0() + chrono::Duration::seconds(200));
     assert!(calls.lock().is_empty());
 

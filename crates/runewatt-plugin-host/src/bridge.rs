@@ -290,7 +290,7 @@ pub trait PluginHandler: Send + Sync {
 ///
 /// All methods take the calling plugin's id so the implementation can
 /// attribute changes (context.user_id / integration) and enforce ownership a
-/// second time (defence in depth). Implementations must be cheap to call
+/// second time (defense in depth). Implementations must be cheap to call
 /// concurrently from many plugins.
 #[async_trait]
 pub trait HostBridge: Send + Sync + 'static {

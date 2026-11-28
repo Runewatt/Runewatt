@@ -309,7 +309,10 @@ async fn thermostat_plugin_end_to_end() {
     assert!(p["resources"]["mem_bytes"].as_u64().unwrap() > 0, "{p}");
     assert!(p["resources"]["mem_limit_bytes"].as_u64().unwrap() >= 16 << 20);
     assert_eq!(p["grants"], json!(["events:subscribe:state_changed", "entities:read:sensor.*"]));
-    assert_eq!(p["capabilities"][0]["risk"], "high", "state_changed subscription is high risk (review M5)");
+    assert_eq!(
+        p["capabilities"][0]["risk"], "low",
+        "state_changed is filtered to what it may read (review M5), so low risk"
+    );
     assert_eq!(p["capabilities"][0]["id"], "events:subscribe");
     assert_eq!(p["capabilities"][0]["capability"], "events:subscribe:state_changed");
 

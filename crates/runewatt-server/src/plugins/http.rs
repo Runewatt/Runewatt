@@ -1,7 +1,7 @@
 //! Outbound HTTP for plugins.
 //!
 //! The plugin host has already checked the URL against the plugin's allowlist; this client
-//! checks again (defence in depth) and additionally:
+//! checks again (defense in depth) and additionally:
 //! * never follows redirects (a 3xx goes back to the plugin, so an allowlisted host can't
 //!   bounce the request somewhere else);
 //! * refuses hosts that resolve to loopback, private, link-local or otherwise non-public

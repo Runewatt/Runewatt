@@ -217,17 +217,22 @@ export interface CapabilityInfo {
   risk: Risk
 }
 
+/** Events the host filters to what a plugin may read, with secrets removed. */
+const FILTERED_EVENTS = ['state_changed', 'state_reported', 'call_service']
+
 export const CAPABILITY_INFO: Record<string, CapabilityInfo> = {
   'entities:write': { title: 'Create and update its own devices', describe: () => 'Adds entities under its own name. It cannot change entities that belong to other plugins.', risk: 'low' },
   'entities:read': { title: 'See the state of your home', describe: (s) => (s?.length ? `Reads the state of ${s.join(', ')}.` : 'Reads the state of every entity in your home.'), risk: 'medium' },
   'events:subscribe': {
     title: 'Listen to home events',
     describe: (s) => {
-      if (!s?.length) return 'Receives every event on the event bus, including the state of every device.'
+      if (!s?.length || s.includes('*')) return 'Hears changes and actions on the devices it may see, and other events only if it may see every device.'
       const notes: string[] = []
-      if (s.includes('state_changed')) notes.push('state changes of the entities it may read')
-      if (s.includes('call_service')) notes.push('every action anyone runs, including alarm and lock codes')
-      return notes.length ? `Receives ${notes.join(' and ')}.` : `Receives ${s.join(', ')} events.`
+      if (s.includes('state_changed') || s.includes('state_reported')) notes.push('changes to the devices it may see')
+      if (s.includes('call_service')) notes.push('actions run on the devices it may see, without codes or PINs')
+      const other = s.filter((e) => !FILTERED_EVENTS.includes(e))
+      if (other.length) notes.push(`${other.join(', ')} events`)
+      return `Hears ${notes.join(' and ')}.`
     },
     risk: 'medium',
   },
@@ -273,11 +278,13 @@ export function riskOf(c: CapabilityRequest): Risk {
   if (c.risk) return c.risk === 'review' ? 'medium' : c.risk
   const info = capabilityInfo(c.id)
   const unscoped = !c.scope?.length
-  if (c.id === 'events:subscribe' && (unscoped || c.scope!.some((s) => ['state_changed', 'call_service', 'state_reported'].includes(s) || s.includes('*')))) return 'high'
+  // Changes and actions are filtered to the devices it may see, codes removed: no more than its
+  // entities:read grants show, and those are rated on their own.
+  if (c.id === 'events:subscribe' && !unscoped && c.scope!.every((s) => FILTERED_EVENTS.includes(s))) return 'low'
   if (unscoped && info.risk === 'medium' && ['network:http', 'entities:read'].includes(c.id)) return 'high'
   return info.risk
 }
 
 export function capabilityInfo(id: string): CapabilityInfo {
-  return CAPABILITY_INFO[id] ?? { title: id, describe: () => 'A capability this version of Runewatt does not recognise.', risk: 'high' }
+  return CAPABILITY_INFO[id] ?? { title: id, describe: () => 'A capability this version of Runewatt does not recognize.', risk: 'high' }
 }

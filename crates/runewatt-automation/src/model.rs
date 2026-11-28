@@ -535,7 +535,7 @@ fn normalize_actions(v: &mut Value) {
     }
 }
 
-/// HA's older spellings → the current ones. Leaves anything it doesn't recognise alone (the
+/// HA's older spellings → the current ones. Leaves anything it doesn't recognize alone (the
 /// parser reports it).
 pub fn normalize(doc: &Value) -> Value {
     let mut doc = doc.clone();

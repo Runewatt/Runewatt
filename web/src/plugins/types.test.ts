@@ -3,9 +3,13 @@ import { riskOf, trustTier } from './types'
 
 describe('plugin consent helpers', () => {
   it('treats state_changed and call_service subscriptions as high risk (review M5)', () => {
-    expect(riskOf({ id: 'events:subscribe', scope: ['state_changed'], justification: '' })).toBe('high')
-    expect(riskOf({ id: 'events:subscribe', scope: ['call_service'], justification: '' })).toBe('high')
+    // Filtered to the devices it may see, with codes removed.
+    expect(riskOf({ id: 'events:subscribe', scope: ['state_changed'], justification: '' })).toBe('low')
+    expect(riskOf({ id: 'events:subscribe', scope: ['call_service', 'state_reported'], justification: '' })).toBe('low')
+    expect(riskOf({ id: 'events:subscribe', scope: ['state_changed', 'my_plugin_event'], justification: '' })).toBe('medium')
     expect(riskOf({ id: 'events:subscribe', scope: ['my_plugin_event'], justification: '' })).toBe('medium')
+    expect(riskOf({ id: 'events:subscribe', scope: ['*'], justification: '' })).toBe('medium')
+    expect(riskOf({ id: 'events:subscribe', justification: '' })).toBe('medium')
   })
 
   it("prefers the server's risk assessment", () => {

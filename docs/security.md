@@ -33,9 +33,12 @@ something.
     flagged as sensitive. A plugin can't create entities of a type it didn't declare.
   - **Everything else must be requested with a reason** and approved: `entities:read:<glob>`,
     `services:call:<domain>[.<service>]`, `events:subscribe:<glob>`, `events:fire:<glob>`, and
-    `network:http` plus a host allowlist. Risk is assessed by the server. Subscribing to
-    `state_changed` only delivers entities the plugin may read, and is high risk, as is
-    `call_service`.
+    `network:http` plus a host allowlist. Risk is assessed by the server. Plugins hear events
+    under the same rules as a limited token: `state_changed` only for entities the plugin owns or
+    may read, `call_service` only when it may read every entity the call reached and never with
+    codes or PINs, and other events only when it subscribed to them by name or reads every
+    entity. So hearing changes and actions is low risk: it shows nothing reading those entities
+    doesn't, and the reading is rated on its own.
   - **Re-consent on upgrade:** an upgrade that widens anything the user approved stops for
     re-consent on every path (UI, WS, CLI). That covers capabilities, hosts, plain HTTP,
     namespaces, entity types and limits.

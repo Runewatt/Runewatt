@@ -622,7 +622,7 @@ pub fn validate_config(schema: Option<&Value>, config: &Value) -> Result<(), Hos
         .map_err(|e| HostError::Config(format!("plugin's config_schema is not allowed: {e}")))?;
     // Linear-time pattern engine with a compiled-size cap, matching `config_schema::check`:
     // matching cost is bounded by input size, so the timeout below is a backstop, not the
-    // defence (v0.2-rerun L-A).
+    // defense (v0.2-rerun L-A).
     let limit = runewatt_pkg::config_schema::PATTERN_SIZE_LIMIT;
     let v = jsonschema::options()
         .with_pattern_options(jsonschema::PatternOptions::regex().size_limit(limit).dfa_size_limit(limit))
@@ -912,7 +912,7 @@ impl Instance {
                 .await
             }
             Bound::V0_2(w) => {
-                // Timers are named in 0.2; one that lost its name was replaced or cancelled.
+                // Timers are named in 0.2; one that lost its name was replaced or canceled.
                 let Some(key) = store.data().timer_key(id) else { return Ok(()) };
                 guarded(
                     async { v2(w.runewatt_plugin_handlers().call_on_timer(&mut *store, &key).await) },
