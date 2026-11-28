@@ -1,0 +1,53 @@
+{
+  "name": "Virtuelles Thermostat",
+  "description": "Ein simulierter Raum mit Heizung und Thermostat. Ideal, um Dashboards und Automationen ohne Hardware auszuprobieren.",
+  "capabilities": {
+    "events:subscribe:state_changed": "Optional: benachrichtigt werden, wenn sich der in den Einstellungen gewählte Außentemperatursensor ändert.",
+    "entities:read:sensor.*": "Optional: die Temperatur dieses Außensensors lesen (Zustandsänderungen kommen nur für Entitäten an, die das Plugin lesen darf)."
+  },
+  "config": {
+    "name": {
+      "title": "Raumname"
+    },
+    "ambient": {
+      "title": "Umgebungstemperatur (°C)"
+    },
+    "tick_ms": {
+      "title": "Simulationsschritt (ms)"
+    },
+    "outdoor_sensor": {
+      "title": "Außentemperatursensor"
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "name": "Thermostat"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "@common.device_class.temperature"
+      }
+    }
+  },
+  "services": {
+    "stats": {
+      "name": "Statistik",
+      "description": "Gibt die Statistik der Simulation zurück"
+    },
+    "set_ambient": {
+      "name": "Umgebungstemperatur festlegen",
+      "description": "Ändert die Temperatur, auf die der Raum abkühlt, solange die Heizung aus ist",
+      "fields": {
+        "temperature": {
+          "name": "@common.device_class.temperature",
+          "description": "In °C"
+        }
+      }
+    }
+  },
+  "messages": {
+    "out_of_range": "Die Temperatur {value} °C liegt außerhalb des Bereichs ({min} bis {max} °C)."
+  }
+}

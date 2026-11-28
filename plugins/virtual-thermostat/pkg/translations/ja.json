@@ -1,0 +1,53 @@
+{
+  "name": "仮想サーモスタット",
+  "description": "ヒーターとサーモスタットを備えたシミュレーション上の部屋です。ハードウェアなしでダッシュボードやオートメーションを試せます。",
+  "capabilities": {
+    "events:subscribe:state_changed": "任意: 設定で選んだ屋外温度センサーが変化したときに通知を受け取ります。",
+    "entities:read:sensor.*": "任意: その屋外センサーの温度を読み取ります（状態の変化は、プラグインが読み取りを許可されたエンティティについてのみ届きます）。"
+  },
+  "config": {
+    "name": {
+      "title": "部屋の名前"
+    },
+    "ambient": {
+      "title": "周囲温度 (°C)"
+    },
+    "tick_ms": {
+      "title": "シミュレーション間隔 (ms)"
+    },
+    "outdoor_sensor": {
+      "title": "屋外温度センサー"
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "name": "サーモスタット"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "@common.device_class.temperature"
+      }
+    }
+  },
+  "services": {
+    "stats": {
+      "name": "統計",
+      "description": "シミュレーションの統計を返します"
+    },
+    "set_ambient": {
+      "name": "周囲温度を設定",
+      "description": "ヒーターがオフのときに部屋が近づいていく温度を変更します",
+      "fields": {
+        "temperature": {
+          "name": "@common.device_class.temperature",
+          "description": "単位は °C"
+        }
+      }
+    }
+  },
+  "messages": {
+    "out_of_range": "温度 {value} °C は範囲外です（{min}〜{max} °C）。"
+  }
+}

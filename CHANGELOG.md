@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.3 (2026-11-28)
+
+- The common dictionary now has German, Japanese, Korean and Simplified Chinese as well as
+  English and French. Plugins that use `@common.` references get these languages for free.
+- Chinese tags without a script choose one from the region: `zh-CN` reads `zh-Hans`, and
+  `zh-TW`/`zh-HK` read `zh-Hant`.
+- Tests check every dictionary language against English: no missing keys, no blanks, the same
+  `{placeholders}`, and every plural form the language needs.
+- The Virtual Thermostat example ships all six languages.
+- `rwp inspect` lines up its per-language report.
+
 ## v0.3.2 (2026-11-28)
 
 **Plugins can be translated** ([docs/localization.md](docs/localization.md))

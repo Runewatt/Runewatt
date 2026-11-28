@@ -77,9 +77,9 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | Item | State |
 |---|---|
 | Translation files per language (`translations` in the manifest), checked at pack and install (`runewatt-pkg/src/i18n.rs`) | Implemented; unit tests. `rwp inspect` lists untranslated keys |
-| Common dictionary (`@common.*`, English and French) | Implemented; a test keeps every language's keys identical |
-| Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships English and French |
-| `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in English and French. The thermostat's range error uses it |
+| Common dictionary (`@common.*`: English, German, French, Japanese, Korean, Simplified Chinese) | Implemented; tests keep every language's keys, placeholders and plural forms in step with English |
+| Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships all six dictionary languages |
+| `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in all six languages. The thermostat's range error uses it |
 | More dictionary languages; translating the web app itself | Not started |
 
 **Dashboards: Lovelace parity**

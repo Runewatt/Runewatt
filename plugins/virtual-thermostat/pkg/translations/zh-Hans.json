@@ -1,0 +1,53 @@
+{
+  "name": "虚拟温控器",
+  "description": "一个带有加热器和温控器的模拟房间。无需硬件即可试用仪表板和自动化。",
+  "capabilities": {
+    "events:subscribe:state_changed": "可选：当你在设置中选择的室外温度传感器发生变化时收到通知。",
+    "entities:read:sensor.*": "可选：读取该室外传感器的温度（只有插件有权读取的实体才会推送状态变化）。"
+  },
+  "config": {
+    "name": {
+      "title": "房间名称"
+    },
+    "ambient": {
+      "title": "环境温度 (°C)"
+    },
+    "tick_ms": {
+      "title": "模拟步长 (ms)"
+    },
+    "outdoor_sensor": {
+      "title": "室外温度传感器"
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "name": "温控器"
+      }
+    },
+    "sensor": {
+      "temperature": {
+        "name": "@common.device_class.temperature"
+      }
+    }
+  },
+  "services": {
+    "stats": {
+      "name": "统计",
+      "description": "返回模拟统计数据"
+    },
+    "set_ambient": {
+      "name": "设置环境温度",
+      "description": "更改加热器关闭时房间逐渐降到的温度",
+      "fields": {
+        "temperature": {
+          "name": "@common.device_class.temperature",
+          "description": "单位为 °C"
+        }
+      }
+    }
+  },
+  "messages": {
+    "out_of_range": "温度 {value} °C 超出范围（{min} 至 {max} °C）。"
+  }
+}

@@ -570,9 +570,9 @@ fn main() -> Result<()> {
                 for lang in m.translations.keys().filter(|l| *l != runewatt_pkg::i18n::BASE_LANGUAGE) {
                     let missing = cat.missing(m, lang);
                     if missing.is_empty() {
-                        println!("    {lang}  complete");
+                        println!("    {lang:<8} complete");
                     } else {
-                        println!("    {lang}  {} untranslated: {}", missing.len(), missing.join(", "));
+                        println!("    {lang:<8} {} untranslated: {}", missing.len(), missing.join(", "));
                     }
                 }
             }

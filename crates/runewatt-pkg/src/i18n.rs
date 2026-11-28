@@ -51,12 +51,16 @@ pub const SECTIONS: &[&str] = &["name", "description", "capabilities", "config",
 const PLURAL_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other"];
 
 /// Languages the common dictionary ships in.
-pub const COMMON_LANGUAGES: &[&str] = &["en", "fr"];
+pub const COMMON_LANGUAGES: &[&str] = &["en", "de", "fr", "ja", "ko", "zh-Hans"];
 
 fn common_source(lang: &str) -> Option<&'static str> {
     match lang {
         "en" => Some(include_str!("../locales/common/en.json")),
+        "de" => Some(include_str!("../locales/common/de.json")),
         "fr" => Some(include_str!("../locales/common/fr.json")),
+        "ja" => Some(include_str!("../locales/common/ja.json")),
+        "ko" => Some(include_str!("../locales/common/ko.json")),
+        "zh-Hans" => Some(include_str!("../locales/common/zh-Hans.json")),
         _ => None,
     }
 }
@@ -127,6 +131,12 @@ pub fn language_chain(lang: &str) -> Vec<String> {
         let parts: Vec<&str> = l.split('-').collect();
         for n in (1..=parts.len()).rev() {
             out.push(parts[..n].join("-"));
+        }
+        // Chinese is written in two scripts, and a tag often names only the region:
+        // `zh-CN` and plain `zh` read Simplified, `zh-TW`, `zh-HK` and `zh-MO` Traditional.
+        if parts[0] == "zh" && !parts.iter().any(|p| p.len() == 4) {
+            let script = if parts.iter().any(|p| matches!(*p, "TW" | "HK" | "MO")) { "zh-Hant" } else { "zh-Hans" };
+            out.insert(out.len() - 1, script.to_string());
         }
     }
     if !out.iter().any(|l| l == BASE_LANGUAGE) {
@@ -646,6 +656,10 @@ mod tests {
         assert_eq!(language_chain("fr-CA"), ["fr-CA", "fr", "en"]);
         assert_eq!(language_chain("en-GB"), ["en-GB", "en"]);
         assert_eq!(language_chain("nonsense!"), ["en"]);
+        assert_eq!(language_chain("zh"), ["zh-Hans", "zh", "en"]);
+        assert_eq!(language_chain("zh-CN"), ["zh-CN", "zh-Hans", "zh", "en"]);
+        assert_eq!(language_chain("zh-TW"), ["zh-TW", "zh-Hant", "zh", "en"]);
+        assert_eq!(language_chain("zh-Hans-SG"), ["zh-Hans-SG", "zh-Hans", "zh", "en"]);
     }
 
     #[test]
@@ -678,10 +692,55 @@ mod tests {
         }
     }
 
+    /// Every translation of a common entry takes the same `{placeholders}` as the English,
+    /// every plural has the forms its language uses, and nothing is left blank.
+    #[test]
+    fn common_translations_are_complete() {
+        fn placeholders(s: &str) -> std::collections::BTreeSet<String> {
+            s.split('{').skip(1).filter_map(|p| p.split_once('}').map(|(name, _)| name.to_string())).collect()
+        }
+        fn leaves(v: &Value) -> BTreeMap<String, Value> {
+            let mut out = BTreeMap::new();
+            walk(v, &mut Vec::new(), &mut |p, leaf| {
+                out.insert(p.join("."), leaf.clone());
+            });
+            out
+        }
+        let forms = |leaf: &Value| -> Vec<String> {
+            match leaf {
+                Value::String(s) => vec![s.clone()],
+                Value::Object(m) => m.values().filter_map(Value::as_str).map(str::to_string).collect(),
+                _ => vec![],
+            }
+        };
+        let en = leaves(common("en").unwrap());
+        for l in COMMON_LANGUAGES {
+            for (key, leaf) in leaves(common(l).unwrap()) {
+                let want = placeholders(&forms(&en[&key]).concat());
+                for text in forms(&leaf) {
+                    assert!(!text.trim().is_empty(), "{l}: {key} is blank");
+                    assert_eq!(placeholders(&text), want, "{l}: {key} = {text:?}");
+                }
+                if let Value::Object(m) = &leaf {
+                    // Each category the language's rules can produce for 0..=200 needs a form.
+                    for n in 0..=200 {
+                        let cat = plural_category(l, f64::from(n));
+                        assert!(m.contains_key(cat) || cat == "many", "{l}: {key} has no {cat:?} form (n = {n})");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn rendering() {
         assert_eq!(render(&json!("@common.state.on"), "fr-CA", &[]), "Allumé");
-        assert_eq!(render(&json!("@common.state.on"), "de", &[]), "On");
+        assert_eq!(render(&json!("@common.state.on"), "nl", &[]), "On");
+        assert_eq!(render(&json!("@common.state.on"), "de-AT", &[]), "An");
+        assert_eq!(render(&json!("@common.state.locked"), "zh-CN", &[]), "已上锁");
+        assert_eq!(render(&json!("@common.time.minutes"), "ja", &[("count", "1")]), "1分");
+        assert_eq!(render(&json!("@common.time.days"), "ko", &[("count", "3")]), "3일");
+        assert_eq!(render(&json!("@common.time.days"), "de", &[("count", "1")]), "1 Tag");
         assert_eq!(
             render(&json!("@common.message.cant_connect"), "fr", &[("host", "hue.local")]),
             "Impossible de joindre hue.local."

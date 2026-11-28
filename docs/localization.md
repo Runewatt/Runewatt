@@ -16,7 +16,7 @@ The server also ships a **common dictionary**: a few hundred phrases every integ
 (states like *Locked* and *Away*, device classes like *Humidity*, settings like *Password* or
 *Polling interval*, and messages like *Can't reach {host}.*), already translated. Point at
 an entry instead of writing the text, and the plugin is translated into every language the
-dictionary has, today English and French.
+dictionary has: today English, German, French, Japanese, Korean and Simplified Chinese.
 
 ## Shipping translations
 
@@ -83,8 +83,8 @@ still leaves untranslated:
 
 ```text
   languages:
-    fr  complete
-    de  2 untranslated: description, services.set_ambient.name
+    fr       complete
+    nl       2 untranslated: description, services.set_ambient.name
 ```
 
 ### Entity names
@@ -150,6 +150,10 @@ older than the plugin accepts one at install, and shows the key's last segment, 
 For a user reading `fr-CA`, the server tries the plugin's `fr-CA` file, then `fr`, then `en`,
 then the manifest's own text. A reference is resolved the same way in the dictionary.
 
+Chinese picks its script from the region when the tag doesn't name one: `zh`, `zh-CN` and
+`zh-SG` read `zh-Hans`, and `zh-TW`, `zh-HK` and `zh-MO` read `zh-Hant`. Name the files by
+script (`zh-Hans.json`, `zh-Hant.json`), not by country.
+
 ## Limits
 
 Each file: at most 64 KiB, 2048 strings, 6 levels deep, 2000 characters per string, and no
@@ -199,5 +203,6 @@ which extension is missing. The harness runs it too: `Harness::new("my-plugin").
 
 ## Not yet
 
-- More languages in the common dictionary.
+- More languages in the common dictionary (Spanish, Italian, Dutch, Portuguese, Traditional
+  Chinese, …).
 - Translating the Runewatt web app itself, which is English only.

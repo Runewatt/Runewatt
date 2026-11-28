@@ -360,7 +360,7 @@ async fn thermostat_plugin_end_to_end() {
     c.ok(json!({"type": "runewatt/settings/update", "changes": {"language": "fr"}})).await;
     let p = c.plugin(THERMO).await;
     assert_eq!(p["name"], "Thermostat virtuel");
-    assert_eq!(p["languages"], json!(["en", "fr"]));
+    assert_eq!(p["languages"], json!(["en", "de", "fr", "ja", "ko", "zh-Hans"]));
     assert_eq!(p["config_schema"]["properties"]["name"]["title"], "Nom de la pièce");
     let t = c
         .ok(json!({"type": "frontend/get_translations", "language": "fr", "category": "entity", "integration": THERMO}))
