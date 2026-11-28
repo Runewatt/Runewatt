@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.23 (2026-11-28)
+
+**Helpers** ([docs/helpers.md](docs/helpers.md))
+
+- `input_boolean`, `input_number`, `input_select`, `input_text`, `input_button` and `counter`,
+  with Home Assistant's services, attributes and storage. Make, change and delete them with HA's
+  WebSocket commands (`input_boolean/create` and so on; a page in the web app comes later).
+- Values that don't fit are refused and the helper keeps its value. Helpers keep their values
+  across restarts (an `initial` value wins, as in HA), and keep working when their entity is
+  renamed.
+- `runewatt import-ha` brings Home Assistant's helpers over too. Their entities, imported with
+  the same unique ids, come back to life at once with HA's last values.
+
 ## v0.3.22 (2026-11-28)
 
 **Bring a Home Assistant setup over** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md))
@@ -12,6 +25,8 @@
   until an integration or plugin that provides it starts and takes it over.
 - Nothing already in Runewatt changes: a matching area, device or entity is left out, and what
   was imported points at the one already here. Running it again adds only what's new.
+- The Home Assistant importer reads damaged files without stopping: a value of the wrong type
+  leaves out just that entry, and Runewatt's own unreadable saved states are copied aside.
 
 ## v0.3.21 (2026-11-28)
 

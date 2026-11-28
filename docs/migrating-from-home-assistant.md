@@ -41,6 +41,7 @@ was left out, and why.
 | Devices | Kept with their ids, names (including names you gave them), areas, models and identifiers |
 | Entities | Kept with their entity ids, names, icons, areas, units, and disabled and hidden flags |
 | Last states | Each enabled entity shows as `unavailable` with its name, icon and unit, or Home Assistant's own last state where it saved one |
+| Helpers made in Home Assistant's UI | `input_boolean`, `input_number`, `input_select`, `input_text`, `input_button` and `counter` ([helpers.md](helpers.md)), working at once with their last values |
 
 An imported entity stays `unavailable` until an integration or plugin that provides it starts.
 That one takes the entry over: Runewatt matches an entity on its integration and unique id, as
@@ -68,8 +69,7 @@ imported placeholder holding an entity id makes the bridge's copy take `_2`.
 ### Not yet
 
 - Automations and scripts (as disabled drafts, with a report of what couldn't be converted).
-- Helpers (`input_boolean`, `input_number`, `input_select`, `timer`, `counter`), scenes, zones
-  and people.
+- `timer` and `input_datetime` helpers, helpers defined in YAML, scenes, zones and people.
 - Reading a Home Assistant backup archive, and importing over the network from a running Home
   Assistant.
 - History and long-term statistics.

@@ -243,6 +243,9 @@ fn import_ha_cmd(dir: &std::path::Path, ha_dir: &std::path::Path, apply: bool, v
     println!("Home Assistant has {}.", three(areas, devices, entities));
     let verb = if apply { "Added" } else { "Would add" };
     println!("{verb} {} to {}.", three(r.areas.len(), r.devices.len(), r.entities.len()), dir.display());
+    if r.found_helpers > 0 {
+        println!("{verb} {} of Home Assistant's {}.", r.helpers.len(), count(r.found_helpers, "helper", "helpers"));
+    }
     if r.states > 0 {
         println!(
             "{} {} as unavailable, with names, icons and units, until an integration or plugin that provides \

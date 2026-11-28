@@ -174,8 +174,11 @@ not one process per plugin.
    app, and backup destinations from plugins. The durable logbook: the activity log kept in
    `history.db`, and "changed by" in the entity view and the logbook card (v0.3.21). The HA
    importer, phase 1: `runewatt import-ha` brings areas, devices and entities over from HA's
-   `.storage`, with placeholder states (v0.3.22). Next phases: helpers, automations as drafts, a
-   backup archive or a running HA as the source.)
+   `.storage`, with placeholder states (v0.3.22). Helpers: `input_boolean`, `input_number`,
+   `input_select`, `input_text`, `input_button` and `counter`, with HA's services, storage and
+   WebSocket commands, and imported from HA (v0.3.23). Next: a Helpers page, timers and
+   `input_datetime`, entity registry editing over WebSocket, automations as drafts, a backup
+   archive or a running HA as the import source.)
 
 ## Resuming on a local machine
 

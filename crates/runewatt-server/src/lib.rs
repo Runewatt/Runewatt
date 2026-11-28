@@ -10,6 +10,7 @@ pub mod dir_lock;
 pub mod entity_services;
 pub mod ha_bridge;
 pub mod ha_import;
+pub mod helpers;
 pub mod home_mode;
 pub mod plugins;
 pub mod recorder;
@@ -160,6 +161,9 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     background.push(rec_task);
     runewatt.add_component("history");
     home_mode::setup(&runewatt, &router, Some(&opts.config_dir));
+    // Before plugins, so helpers keep their entity ids.
+    let helpers = helpers::setup(&runewatt, &router, Some(&opts.config_dir));
+    background.push(helpers.watch());
     background.extend(zone::setup(&runewatt));
     if opts.demo {
         background.push(demo::setup(&runewatt, &router).context("demo setup")?);
@@ -217,6 +221,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let backups = backups::Backups::new(&opts.config_dir, settings.clone(), runewatt.clone());
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
+    state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     extra_routes.extend(backups::routes(backups.clone()));
     state = state.with_extension(Arc::new(settings::SettingsExt {
         settings,

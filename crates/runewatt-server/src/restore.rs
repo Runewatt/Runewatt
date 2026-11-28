@@ -56,6 +56,19 @@ pub fn save(runewatt: &Runewatt, config_dir: &Path) {
     }
 }
 
+/// The saved states, by entity id: each entity's last real state, for integrations that put
+/// their own value back (helpers).
+pub fn saved(config_dir: &Path) -> std::collections::HashMap<runewatt_core::EntityId, State> {
+    let Some(store) = store(config_dir) else { return Default::default() };
+    let Ok(Some(saved)) = store.load::<Vec<Value>>() else { return Default::default() };
+    saved
+        .into_iter()
+        .take(MAX_RESTORE)
+        .filter_map(|v| serde_json::from_value::<State>(v["state"].clone()).ok())
+        .map(|s| (s.entity_id.clone(), s))
+        .collect()
+}
+
 /// Put registered entities back as `unavailable` placeholders. Returns how many.
 pub fn restore(runewatt: &Runewatt, config_dir: &Path) -> usize {
     let Some(store) = store(config_dir) else { return 0 };

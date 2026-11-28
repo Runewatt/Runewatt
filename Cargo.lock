@@ -3531,6 +3531,7 @@ dependencies = [
  "libc",
  "parking_lot 0.13.0",
  "rand 0.8.8",
+ "regex",
  "reqwest",
  "retina",
  "runewatt-api",

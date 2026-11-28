@@ -47,6 +47,8 @@ pub struct Source {
     pub entities: Vec<EntityEntry>,
     /// HA's saved states (`core.restore_state`), by entity id.
     pub states: HashMap<String, State>,
+    /// Helpers made in HA's UI (`.storage/input_boolean`, ...), by kind.
+    pub helpers: Vec<(&'static str, Vec<Map<String, Value>>)>,
     /// Entries that couldn't be read.
     pub skipped: Vec<Skipped>,
 }
@@ -64,6 +66,9 @@ pub struct Report {
     pub states_from_ha: usize,
     /// Imported entities by the integration that provides them in HA.
     pub platforms: BTreeMap<String, usize>,
+    /// How many helpers HA has, and the ones added (`input_boolean.guest_mode`).
+    pub found_helpers: usize,
+    pub helpers: Vec<String>,
     pub skipped: Vec<Skipped>,
 }
 
@@ -99,6 +104,12 @@ pub fn read(ha_dir: &Path) -> Result<Source> {
     let devices = file("core.device_registry", "devices", &mut src);
     let entities = file("core.entity_registry", "entities", &mut src);
     let states = file("core.restore_state", "", &mut src);
+    for &domain in crate::helpers::DOMAINS {
+        let items = file(domain, "items", &mut src);
+        if !items.is_empty() {
+            src.helpers.push((domain, items.into_iter().filter_map(|v| v.as_object().cloned()).collect()));
+        }
+    }
     if !found_any {
         bail!("{} has no Home Assistant registries in .storage", ha_dir.display());
     }
@@ -375,8 +386,48 @@ pub fn preview(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
         mem.registries.entities.import(here.registries.entities.list());
         here.registries.close();
     }
-    let (report, _) = import_into(&mem, src);
+    let mut src = src;
+    let helpers = std::mem::take(&mut src.helpers);
+    let (mut report, _) = import_into(&mem, src);
+    plan_helpers(config_dir, helpers, &mut report);
     Ok(report)
+}
+
+/// Each kind's helpers with HA's added, for the kinds that gain any. A helper whose id is
+/// already here, or whose settings don't check out, is left out.
+fn plan_helpers(
+    config_dir: &Path,
+    ha: Vec<(&'static str, Vec<Map<String, Value>>)>,
+    report: &mut Report,
+) -> Vec<(&'static str, Vec<Map<String, Value>>)> {
+    let mut out = Vec::new();
+    for (domain, items) in ha {
+        report.found_helpers += items.len();
+        let mut have = crate::helpers::load_items(config_dir, domain);
+        let before = have.len();
+        for item in items {
+            let id = item.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let name = item.get("name").and_then(Value::as_str).unwrap_or(&id).to_owned();
+            let what = format!("{domain} {name}");
+            if id.is_empty() {
+                report.skipped.push(Skipped { kind: "helper", what, why: "has no id".into() });
+            } else if have.iter().any(|h| h.get("id").and_then(Value::as_str) == Some(&id)) {
+                report.skipped.push(Skipped { kind: "helper", what, why: "already here".into() });
+            } else {
+                match crate::helpers::check(domain, item) {
+                    Ok(item) => {
+                        report.helpers.push(format!("{domain}.{id}"));
+                        have.push(item);
+                    }
+                    Err(e) => report.skipped.push(Skipped { kind: "helper", what, why: e }),
+                }
+            }
+        }
+        if have.len() > before {
+            out.push((domain, have));
+        }
+    }
+    out
 }
 
 /// Import into `config_dir`. The server must be stopped.
@@ -388,8 +439,14 @@ pub fn apply(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
         e => anyhow!(e),
     })?;
     let runewatt = Runewatt::load(config_dir).context("reading Runewatt's registries")?;
-    let (report, states) = import_into(&runewatt, src);
+    let mut src = src;
+    let helpers = std::mem::take(&mut src.helpers);
+    let (mut report, states) = import_into(&runewatt, src);
     runewatt.registries.close();
+    for (domain, items) in plan_helpers(config_dir, helpers, &mut report) {
+        crate::helpers::save_items(config_dir, domain, &items)
+            .with_context(|| format!("saving the {domain} helpers"))?;
+    }
     if !states.is_empty() {
         save_states(config_dir, states)?;
     }
