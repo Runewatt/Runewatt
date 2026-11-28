@@ -304,20 +304,20 @@ function save() {
         <CardExtras :card="draft" />
 
         <details class="look">
-          <summary>Card colours</summary>
+          <summary>Card colors</summary>
           <p class="hint">Overrides this dashboard’s theme for this card only. Text must stay readable (4.5:1).</p>
           <div class="row2">
             <label class="field color">
               <span>Background</span>
               <span class="cpair">
-                <input type="color" :value="style.surface ?? '#ffffff'" aria-label="Background colour" @input="(e) => setStyle('surface', (e.target as HTMLInputElement).value)" />
+                <input type="color" :value="style.surface ?? '#ffffff'" aria-label="Background color" @input="(e) => setStyle('surface', (e.target as HTMLInputElement).value)" />
                 <button v-if="style.surface" type="button" class="btn btn-ghost btn-small" @click="setStyle('surface', '')">Reset</button>
               </span>
             </label>
             <label class="field color">
               <span>Text</span>
               <span class="cpair">
-                <input type="color" :value="style.ink ?? '#111111'" aria-label="Text colour" @input="(e) => setStyle('ink', (e.target as HTMLInputElement).value)" />
+                <input type="color" :value="style.ink ?? '#111111'" aria-label="Text color" @input="(e) => setStyle('ink', (e.target as HTMLInputElement).value)" />
                 <button v-if="style.ink" type="button" class="btn btn-ghost btn-small" @click="setStyle('ink', '')">Reset</button>
               </span>
             </label>

@@ -1,5 +1,5 @@
 // Demo-mode implementation of `runewatt/dashboards/*` (the in-browser mock server). Mirrors the
-// real server's behaviour and validation so the editor can be used without a backend.
+// real server's behavior and validation so the editor can be used without a backend.
 
 import packsJson from './demo/packs.json'
 import showcaseJson from './demo/showcase.json'

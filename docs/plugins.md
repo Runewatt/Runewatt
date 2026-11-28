@@ -58,7 +58,7 @@ Design choices:
   degrade gracefully. For example, the thermostat keeps working if you didn't grant its
   optional event subscription. A handler's `invalid` reaches HA clients as a
   `service_validation_error`, not a server error.
-- **Ask, don't guess.** New behaviour inside a version is announced as a feature name in
+- **Ask, don't guess.** New behavior inside a version is announced as a feature name in
   `host.info().features` (today `config-reload`, `entity-extra` and `camera-stream`). Plugins check
   features, not version numbers.
 - **Room to grow without a new version.** HA vocabularies (domains, device classes,

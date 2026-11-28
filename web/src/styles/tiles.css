@@ -27,7 +27,7 @@
   }
 }
 
-/* Glow: lights paint their own colour onto the surface, scaled by brightness. */
+/* Glow: lights paint their own color onto the surface, scaled by brightness. */
 .tile::before {
   content: '';
   position: absolute;

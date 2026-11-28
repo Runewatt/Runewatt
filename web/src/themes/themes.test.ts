@@ -43,7 +43,7 @@ describe('optional tokens', () => {
     expect(t['state-alarm']).toBe(minimal.tokens.danger)
     expect(t['state-light']).toBe(minimal.tokens.glow)
   })
-  it('rejects a non-colour value in an optional token', () => {
+  it('rejects a non-color value in an optional token', () => {
     const r = validateTheme({ ...minimal, tokens: { ...minimal.tokens, 'state-heat': 'url(https://evil.example/x)' } })
     expect(r.ok).toBe(false)
   })

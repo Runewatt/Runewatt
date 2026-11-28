@@ -22,7 +22,7 @@ export function useSettingsPages() {
   const groups = computed<{ title: string; pages: SettingsPage[] }[]>(() => [
     {
       title: 'This browser',
-      pages: [{ id: 'appearance', to: '/settings', label: 'Appearance', blurb: 'Light and dark themes, accent colour, imported themes.', icon: 'palette', body: 'appearance' }],
+      pages: [{ id: 'appearance', to: '/settings', label: 'Appearance', blurb: 'Light and dark themes, accent color, imported themes.', icon: 'palette', body: 'appearance' }],
     },
     ...(store.supported === false || !store.view
       ? []

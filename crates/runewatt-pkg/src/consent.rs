@@ -152,7 +152,7 @@ impl ConsentDiff {
             || self.storage_kb.is_some()
     }
 
-    /// Highest risk among the changes (for badge colour).
+    /// Highest risk among the changes (for badge color).
     pub fn max_risk(&self) -> Risk {
         let mut r = Risk::Low;
         for c in &self.new_capabilities {

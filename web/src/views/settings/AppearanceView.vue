@@ -135,10 +135,10 @@ const sample = JSON.stringify(
 
     <section class="accent" aria-labelledby="accent-h">
       <div>
-        <h2 id="accent-h">Accent colour</h2>
-        <p class="hint">Recolours buttons, links and focus rings in every theme. Text on the accent switches between light and dark to stay readable.</p>
+        <h2 id="accent-h">Accent color</h2>
+        <p class="hint">Recolors buttons, links and focus rings in every theme. Text on the accent switches between light and dark to stay readable.</p>
       </div>
-      <div class="accents" role="radiogroup" aria-label="Accent colour">
+      <div class="accents" role="radiogroup" aria-label="Accent color">
         <button type="button" role="radio" class="acc none" :aria-checked="!theme.accent" @click="theme.accent = null">Theme default</button>
         <button
           v-for="c in ACCENTS"
@@ -151,8 +151,8 @@ const sample = JSON.stringify(
           :style="{ background: c }"
           @click="theme.accent = c"
         ></button>
-        <label class="acc custom" title="Pick any colour">
-          <input type="color" :value="theme.accent ?? '#2747d6'" aria-label="Custom accent colour" @input="theme.accent = ($event.target as HTMLInputElement).value" />
+        <label class="acc custom" title="Pick any color">
+          <input type="color" :value="theme.accent ?? '#2747d6'" aria-label="Custom accent color" @input="theme.accent = ($event.target as HTMLInputElement).value" />
         </label>
       </div>
     </section>
@@ -161,7 +161,7 @@ const sample = JSON.stringify(
       <div class="io-head">
         <div>
           <h2 id="io-h">Your own themes</h2>
-          <p class="hint">A theme is a small JSON file of colours, corner sizes and fonts. Runewatt checks every colour and the text contrast before using it, and never runs code from a theme. The format is in docs/ui.md.</p>
+          <p class="hint">A theme is a small JSON file of colors, corner sizes and fonts. Runewatt checks every color and the text contrast before using it, and never runs code from a theme. The format is in docs/ui.md.</p>
         </div>
         <div class="row">
           <button class="btn" type="button" :aria-expanded="importOpen" @click="importOpen = !importOpen"><Icon name="upload" :size="18" />Import a theme</button>

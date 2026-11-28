@@ -71,13 +71,13 @@ The overlay is dropped when the entity's `last_updated` changes (server confirme
 error (with an error toast) — so a failed toggle visibly snaps back.
 
 **Demo mode** swaps the socket factory for `MockSocket`. The mock runs a small state machine:
-lights (brightness, colour temp, hue/sat), switches, climate that converges on its target, covers
+lights (brightness, color temp, hue/sat), switches, climate that converges on its target, covers
 that animate, a lock with transitional states, a media player with a playlist, drifting sensors with
 24 h of seeded history, motion events, scenes that change several devices, and the plugin API.
 
 ## Design
 
-The memorable idea is **state as light**: a light that is on paints its own colour (from
+The memorable idea is **state as light**: a light that is on paints its own color (from
 `rgb_color`, scaled by brightness and the theme's `effects.glow`) onto its tile and casts a soft
 shadow; everything that is off is matte. The dashboard opens with the house summarised in one
 sentence ("4 lights are on in 3 rooms. It's 20.6° inside and 7.8° out. The front door is locked.")
@@ -164,10 +164,10 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "line": "#2C3758",              // hairlines, outlines
     "accent": "#7FE0C2",            // links, primary buttons
     "accent-ink": "#0E2A22",        // text on accent (warning below 4.5:1)
-    "on": "#7FE0C2",                // "active" colour for switches, toggles, badges
+    "on": "#7FE0C2",                // "active" color for switches, toggles, badges
     "warn": "#F4C36A",
     "danger": "#FF8A9A",
-    "glow": "#FFD48A",              // legacy bulb colour; also the default for state-light
+    "glow": "#FFD48A",              // legacy bulb color; also the default for state-light
     // ---- optional (v0.3); derived from core tokens when omitted ----
     "focus": "#AFBDFF",             // keyboard focus ring            (default: accent)
     "shadow": "#07081A",            // elevation shadow tint          (default: black in dark, ink in light)
@@ -196,14 +196,14 @@ API method badges (`state-cool` GET, `state-locked` POST, `state-open` PUT/PATCH
 DELETE, `state-motion` subscriptions).
 
 Rules:
-- Colours may be hex, `rgb()/rgba()`, `hsl()/hsla()` or `oklch()`. Anything else (including `url(`,
+- Colors may be hex, `rgb()/rgba()`, `hsl()/hsla()` or `oklch()`. Anything else (including `url(`,
   `;`, `{}`) is rejected, for optional tokens too, so a theme cannot inject CSS.
 - Contrast is checked for hex/rgb values; other forms get a warning that the check was skipped.
 - Unknown token keys are ignored with a warning. Stored custom themes are re-validated on load.
 - The accent override replaces `accent` (and `on`/`focus` when the theme sets them equal to it) and
   picks a readable `accent-ink`.
 - `auditTheme()` runs the full WCAG AA audit: 4.5:1 for text (ink and ink-muted on bg, surface and
-  surface-2; accent-ink on accent), 3:1 for controls and state colours on surface. **Every built-in
+  surface-2; accent-ink on accent), 3:1 for controls and state colors on surface. **Every built-in
   theme passes every row** (`themes.test.ts`).
 
 ### Built-in themes

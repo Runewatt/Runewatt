@@ -6,7 +6,7 @@ import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { entityName, iconFor, isActive, stateLabel } from '@/utils/entity'
 
-// The tap and hold behaviour comes from the <TapSurface> DashCard wraps this in.
+// The tap and hold behavior comes from the <TapSurface> DashCard wraps this in.
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const e = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))

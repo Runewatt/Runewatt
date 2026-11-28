@@ -1,4 +1,4 @@
-/* Runewatt base styles. Colour tokens are written by themes/apply.ts; these are fallbacks (Dusk). */
+/* Runewatt base styles. Color tokens are written by themes/apply.ts; these are fallbacks (Dusk). */
 :root {
   --bg: #1c1f33;
   --surface: #252944;

@@ -7,7 +7,7 @@ export const FONT_STACKS: Record<FontChoice, string> = {
   serif: "ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif",
 }
 
-/** Shadow stacks for elevation 0 (flat), 1 (soft) and 2 (lifted), tinted by the theme's shadow colour. */
+/** Shadow stacks for elevation 0 (flat), 1 (soft) and 2 (lifted), tinted by the theme's shadow color. */
 function elevationVars(level: number, dark: boolean): Record<string, string> {
   const k = Math.max(0, Math.min(2, level))
   const a = (n: number) => `${Math.round(n * (dark ? 1.6 : 1) * 100) / 100}`

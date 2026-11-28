@@ -50,7 +50,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `sensor` (standby/on/warming/cooling/error), `select` for input and picture mode,
   light-source hours, signal `binary_sensor`. Service `jvc_projector.send_raw` (`{"op": "PMPM01"}`
   or `{"ref": "IFLT"}`) returns the response.
-- **Behaviour:** connects per poll (projectors accept one client), refuses input/picture changes
+- **Behavior:** connects per poll (projectors accept one client), refuses input/picture changes
   unless powered on, goes `unavailable` after 3 failed polls.
 - **Next:** model-specific picture-mode tables (CS20191 vs CS20241), lens memory, laser power,
   HDR status; a test against your actual model's responses.
@@ -225,11 +225,11 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   long-term public key; an impostor with the same id fails pair-verify (tested). The TCP grant
   is `lan:tcp:{discovered}:{discovered}`: only the port an accessory advertised, on its own address.
 - **Entities:** thermostat (ecobee-style, with remote sensors as bridged accessories), temperature,
-  humidity, occupancy, motion, contact, light (brightness, colour temperature), switch, outlet,
+  humidity, occupancy, motion, contact, light (brightness, color temperature), switch, outlet,
   lock, window covering (with hold position), fan.
 - **Verification:** the fake accessory in `crates/runewatt-plugin-harness/src/fakes/homekit.rs` is an independent
   server-side implementation; the SRP constants were also checked against aiohomekit's.
-- **Next:** colour (hue/saturation) lights, security systems, garage doors, buttons
+- **Next:** color (hue/saturation) lights, security systems, garage doors, buttons
   (programmable switch events), HAP-BLE (needs a BLE capability), and the reverse direction:
   a HomeKit *bridge* exposing Runewatt to Apple Home (needs an inbound listener + mDNS advertise).
 
@@ -247,7 +247,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 - **Services:** `matter_server.commission {code}` (manual code with dashes or `MT:` QR payload;
   asynchronous, result as a `matter_server_commissioning` event), `matter_server.remove`, `matter_server.set_wifi`,
   `matter_server.set_thread`. Switch presses arrive as `matter_server_event`.
-- **Next:** colour (hue/sat, xy), fans, energy metering, robot vacuums, Matter 1.4 device types,
+- **Next:** color (hue/sat, xy), fans, energy metering, robot vacuums, Matter 1.4 device types,
   open commissioning windows (share a device back to Apple/Google Home).
 
 ## 12. MyQ (`esphome` with ratgdo): functional
@@ -274,7 +274,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   ListEntities, SubscribeStates; answers the device's pings and time requests, pings every 20 s,
   drops the link after 90 s of silence and reconnects, reusing entities.
 - **Entities:** binary_sensor, sensor (rounded to the device's accuracy), text_sensor, switch,
-  light (brightness, colour temperature, RGB, effects, transitions), cover, fan, lock, button,
+  light (brightness, color temperature, RGB, effects, transitions), cover, fan, lock, button,
   number, climate. Keys are stable, so unique ids are `mac-domain-key`.
 - **Discovery and keys:** mDNS `_esphomelib._tcp`; the TXT `api_encryption` flag tells it a key is
   needed, and keys are looked up by device name or address (or one default key). Clear errors for
@@ -304,7 +304,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   security classes and answers the DSK prompt with the PIN, or fires
   `zwave_js_server_inclusion {stage: pin_needed, dsk}` and waits for `zwave_js_server.provide_pin`.
   `zwave_js_server.exclude`, `zwave_js_server.stop`.
-- **Next:** configuration parameters, colour switches, multilevel covers with tilt, sirens, firmware
+- **Next:** configuration parameters, color switches, multilevel covers with tilt, sirens, firmware
   updates, SmartStart QR provisioning.
 
 ## S6. HomeKit bridge (`homekit-bridge`): functional
@@ -334,7 +334,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   becoming Runewatt service calls, Runewatt changes arriving as events, wrong codes, a second admin,
   restarts and unpairing. **Not yet tried with a real iPhone**; the harness's live mode can do that
   (`run homekit-bridge`, real listener + mDNS responder).
-- **Next:** colour lights, security systems, TVs (HomeKit TV accessory with inputs), cameras
+- **Next:** color lights, security systems, TVs (HomeKit TV accessory with inputs), cameras
   (HomeKit Secure Video needs its own SRTP pipeline), per-accessory names/rooms from Runewatt areas, an accessory-mode option
   for single devices.
 

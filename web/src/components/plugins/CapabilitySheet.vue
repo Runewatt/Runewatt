@@ -106,7 +106,7 @@ function toggle(id: string, optional?: boolean) {
           <span class="ap-icon"><Icon name="brush" :size="22" /></span>
           <div>
             <h3 id="ap-h">Changes appearance only — no permissions</h3>
-            <p>A theme pack is data: colours, sizes and images. It can’t run code, see your devices, use the network or change anything in your home. Images are re-encoded by Runewatt before they’re shown.</p>
+            <p>A theme pack is data: colors, sizes and images. It can’t run code, see your devices, use the network or change anything in your home. Images are re-encoded by Runewatt before they’re shown.</p>
           </div>
         </section>
         <section v-if="pack" aria-labelledby="pk-h">

@@ -7,7 +7,7 @@ const BROKER: &str = "192.168.1.5";
 /// Discovery payloads modelled on what the real bridges publish.
 fn announce(b: &Broker) {
     let avty = json!([{ "topic": "zigbee2mqtt/bridge/state", "value_template": "{{ value_json.state }}" }]);
-    // Zigbee2MQTT: a colour-temperature bulb (json schema, brightness 0-254, name null).
+    // Zigbee2MQTT: a color-temperature bulb (json schema, brightness 0-254, name null).
     b.publish(
         "homeassistant/light/0x0017880104e45517/light/config",
         &json!({

@@ -5,7 +5,7 @@ dresses the owner's admin UI. **Dashboard themes** dress individual dashboards: 
 detailed, people can share them, and they come from strangers. This document covers dashboards and
 dashboard themes, and the `.rwp` **theme packs** used to share them.
 
-The rule for the whole design: **a theme is data, never code.** It's a JSON document of colours,
+The rule for the whole design: **a theme is data, never code.** It's a JSON document of colors,
 numbers and choices from fixed lists. Runewatt validates it, then compiles it into CSS custom-property
 values. No CSS text, selectors, URLs, fonts or scripts from a theme ever reach the page.
 
@@ -171,7 +171,7 @@ refused. Rust runs them in `shared_parity_cases`, and the web side in
 | button | `button` (toggle, navigate, call) and `button-row` |
 | tile, light, thermostat, media-control, humidifier | `tile` (picked by domain) |
 | entity, sensor | `tile`, `statistic` with `graph` |
-| gauge | `gauge` (coloured bands) |
+| gauge | `gauge` (colored bands) |
 | history-graph, statistics-graph | `chart` (line, area, bar) |
 | statistic | `statistic` (time-weighted mean, min, max, change, current) |
 | area | `area` |
@@ -258,7 +258,7 @@ commands.
 }
 ```
 
-- **Colours** are `#rgb`, `#rrggbb` or `#rrggbbaa`. Named colours, `rgb()`, `var()` and anything
+- **Colors** are `#rgb`, `#rrggbb` or `#rrggbbaa`. Named colors, `rgb()`, `var()` and anything
   else are refused.
 - **Fonts** are built in only: `bricolage`, `hyperlegible`, `system`, `serif`.
 - **Choices** come from fixed lists:
@@ -303,7 +303,7 @@ As defence in depth, every value passes `safeValue()` before binding:
   `element()`.
 - The only `url()` allowed is the `blob:` URL that Runewatt made itself for a re-encoded pack image.
 
-Colours are re-normalised to hex, so even a validator bug can't pass through `var(--x)` or a URL.
+Colors are re-normalised to hex, so even a validator bug can't pass through `var(--x)` or a URL.
 
 ## Theme packs
 
@@ -333,7 +333,7 @@ A theme pack is an `.rwp` with `"kind": "theme"` in `runewatt-plugin.json`:
 **Consent:**
 
 - The install sheet says **"Changes appearance only — no permissions"** and lists what's inside:
-  each theme with its colours, and the templates.
+  each theme with its colors, and the templates.
 - It also lists every service a template's buttons call, and flags the sensitive ones.
 - Templates do nothing until you create a dashboard from one, and the result is validated like any
   dashboard (sensitive actions still need `confirm: true`).
@@ -376,8 +376,8 @@ Every image is decoded and re-encoded by Runewatt before anything sees it
 `crates/runewatt-pkg/tests/theme_packs.rs` both through the packer and as hand-crafted zips with
 correct digests. Each one is refused:
 
-- CSS injection, a `css` key, URL and `javascript:` backgrounds, an `expression()` colour, a named
-  colour
+- CSS injection, a `css` key, URL and `javascript:` backgrounds, an `expression()` color, a named
+  color
 - SVG, SVG disguised as PNG, an extension mismatch
 - a bomb header, a truncated image, an oversized file
 - wasm in the pack, capabilities in the pack
@@ -409,7 +409,7 @@ The polyglot case installs, but the re-encode strips its payload.
 - **Editor**:
   - drag cards by their grip to move them
   - ± buttons for width and height, shown on hover or focus and always on touch
-  - per-card settings sheet with an entity picker, live template preview, card colours and actions,
+  - per-card settings sheet with an entity picker, live template preview, card colors and actions,
     per-type options, tap and hold, and visibility rules (state, number, screen size, time of day;
     `any` groups show read-only)
   - sections: add, rename inline, set columns, set span (when the dashboard has more than one

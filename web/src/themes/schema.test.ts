@@ -33,7 +33,7 @@ describe('theme validation', () => {
     }
   })
 
-  it('rejects CSS injection in colour values', () => {
+  it('rejects CSS injection in color values', () => {
     const t = base()
     t.tokens.bg = 'red; background: url(https://evil.example/x)'
     const r = validateTheme(t)
@@ -42,7 +42,7 @@ describe('theme validation', () => {
     expect(isColor('url(x)')).toBe(false)
   })
 
-  it('accepts hex, rgb(), hsl() and oklch() colours', () => {
+  it('accepts hex, rgb(), hsl() and oklch() colors', () => {
     for (const c of ['#abc', '#aabbcc', '#aabbcc80', 'rgb(1, 2, 3)', 'rgb(1 2 3 / 50%)', 'hsl(210 40% 50%)', 'oklch(70% 0.1 250)']) expect(isColor(c), c).toBe(true)
   })
 

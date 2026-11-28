@@ -2,7 +2,7 @@
 // JSON test vectors) and the compiler that turns a theme into CSS custom properties.
 //
 // A dashboard theme spans every card on a dashboard, so it must never be a way in. It is pure
-// data: colours are hex only, sizes are bounded numbers, everything else is an enum. The compiler
+// data: colors are hex only, sizes are bounded numbers, everything else is an enum. The compiler
 // builds every CSS value itself from those typed values (never by pasting theme text), checks the
 // result once more against a strict value grammar, and drops anything that doesn't match.
 // Security-critical UI (consent sheets, token reveal, login, sensitive confirmations) is rendered
@@ -57,7 +57,7 @@ function lum([r, g, b]: [number, number, number]) {
   }
   return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
 }
-/** WCAG contrast of two normalized hex colours (alpha ignored). */
+/** WCAG contrast of two normalized hex colors (alpha ignored). */
 export function contrast(a: string, b: string): number {
   const la = lum(rgb(a))
   const lb = lum(rgb(b))
@@ -125,7 +125,7 @@ class V {
   color(path: string, v: unknown, alpha: boolean): string | null {
     const c = normalizeHex(v, alpha)
     if (c) return c
-    this.err(path, alpha ? 'must be a hex colour like #1a2b3c or #1a2b3c80' : 'must be a hex colour like #1a2b3c (no alpha)')
+    this.err(path, alpha ? 'must be a hex color like #1a2b3c or #1a2b3c80' : 'must be a hex color like #1a2b3c (no alpha)')
     return null
   }
 }
@@ -517,7 +517,7 @@ export const FONT_STACKS: Record<(typeof FONT_CHOICES)[number], string> = {
 }
 
 /**
- * The final gate on every compiled value. The compiler only ever produces hex colours, numbers
+ * The final gate on every compiled value. The compiler only ever produces hex colors, numbers
  * with units, our own font stacks, `color-mix()`/`linear-gradient()` built from those, and
  * `url("blob:…")` for images Runewatt decoded itself. Anything else is dropped.
  */
@@ -605,7 +605,7 @@ const TYPE_STEPS: Record<string, number> = { xs: 0.8, s: 0.9, m: 1, l: 1.25, xl:
  */
 export function compileTheme(theme: DashboardTheme, assets: AssetResolver = () => null, dashOverride?: ThemeOverride | null): CompiledTheme {
   const dropped: string[] = []
-  // Re-normalize every colour here too: the compiler never trusts that its input was validated.
+  // Re-normalize every color here too: the compiler never trusts that its input was validated.
   const allowedKeys = [...PALETTE_KEYS, ...PALETTE_EXTRA_KEYS] as readonly string[]
   const base: Record<string, string> = { ...FALLBACK_PALETTE[theme.scheme === 'light' ? 'light' : 'dark'] }
   for (const [k, c] of Object.entries(theme.palette ?? {})) {
@@ -726,7 +726,7 @@ export function compileSectionOverride(theme: DashboardTheme | null, ov: ThemeOv
   const v: Record<string, string> = {}
   const pal = theme?.palette
   if (ov.palette) {
-    // Without a dashboard theme the app's colours are unknown here, so the override must
+    // Without a dashboard theme the app's colors are unknown here, so the override must
     // bring both ink and surface for the contrast check.
     const next = { ...(pal ?? {}), ...ov.palette }
     if (next.ink && next.surface && contrast(next.ink, next.surface) >= 4.5) {

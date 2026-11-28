@@ -1,4 +1,4 @@
-//! Contract 0.2 behaviour through the reference example: named timers, entity-filtered
+//! Contract 0.2 behavior through the reference example: named timers, entity-filtered
 //! subscriptions, and live reconfiguration (`handlers.on-config-changed`).
 
 use runewatt_harness::*;

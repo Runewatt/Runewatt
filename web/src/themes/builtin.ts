@@ -267,7 +267,7 @@ export const BUILTIN_THEMES: Theme[] = [
     "id": "sodium",
     "name": "Sodium",
     "scheme": "dark",
-    "description": "Streetlight amber, one colour all the way down. Kind to sleepy eyes.",
+    "description": "Streetlight amber, one color all the way down. Kind to sleepy eyes.",
     "tokens": {
       "bg": "#1E1104",
       "surface": "#2A1806",

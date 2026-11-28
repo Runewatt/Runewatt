@@ -128,7 +128,7 @@ export function iconFor(e: HassEntity): IconName {
   }
 }
 
-/** The colour a light is emitting, as an rgb() string, or null when off. */
+/** The color a light is emitting, as an rgb() string, or null when off. */
 export function lightColor(e: HassEntity): string | null {
   if (domainOf(e.entity_id) !== 'light' || e.state !== 'on') return null
   const rgb = e.attributes.rgb_color

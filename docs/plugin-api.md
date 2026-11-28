@@ -56,7 +56,7 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
      `camera.stream_source` (docs/cameras.md).
 
    `capabilities()` lists what the user actually granted, so a plugin can switch off an
-   optional feature up front instead of waiting for `denied`. **New behaviour inside an
+   optional feature up front instead of waiting for `denied`. **New behavior inside an
    existing version is announced by a new feature name, never by a version check.**
 
 5. **Named timers.** `timers.schedule(key, delay-ms, repeat-ms)` and `cancel(key)`.
@@ -127,7 +127,7 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
 
 ## Rules for changing the API
 
-- **Additive and behaviour-compatible?** Ship it inside the current version and add a
+- **Additive and behavior-compatible?** Ship it inside the current version and add a
   feature name to `v0_2::FEATURES`. Examples: a new `extra` key, a new error message,
   a raised limit.
 - **New function, new field, new variant case?** That needs a new version (0.3). WIT

@@ -317,9 +317,9 @@ The UI is a hand-built Vue 3 + strict TypeScript + Vite app with Pinia and vue-r
 
 - **Connection layer:** typed client with auth, id-tagged commands, keepalive, reconnect with backoff that resubscribes, batched messages and the compressed `subscribe_entities` format.
 - **Demo mode:** an in-browser mock server speaking the same protocol; add `?demo` to any URL.
-- **Screens:** a dashboard grouped by area (light cards glow in their own colour, climate dial, media player, covers, sparklines), an entity list with keyboard navigation, an entity drawer with 24-hour history, a plugins page and settings.
+- **Screens:** a dashboard grouped by area (light cards glow in their own color, climate dial, media player, covers, sparklines), an entity list with keyboard navigation, an entity drawer with 24-hour history, a plugins page and settings.
 - **Plugin install sheet:** each requested capability shows its risk level and the author's justification, with a provenance badge ("Verified build from github.com/… at commit …") or an unsigned warning. High-risk grants need an explicit acknowledgement.
-- **Themes:** six built-ins (Dusk, Porcelain, Risograph, Sodium, Terrarium, Signal) plus automatic light/dark, an accent override, and importable theme JSON. Imports are validated for colour syntax and WCAG AA text contrast.
+- **Themes:** six built-ins (Dusk, Porcelain, Risograph, Sodium, Terrarium, Signal) plus automatic light/dark, an accent override, and importable theme JSON. Imports are validated for color syntax and WCAG AA text contrast.
 - **Polish:** command palette (Ctrl/Cmd+K), optimistic toggles that roll back on error, toasts, reduced-motion support, keyboard focus rings and ARIA labels.
 
 **Backend commands the UI expects beyond HA's core:** `runewatt/plugins/list`, `search`, `inspect`, `install {ref, grants[]}`, `uninstall`, `set_enabled`, `set_grants`, `subscribe` (live CPU and memory stats). For room grouping and sparklines it also uses HA's `config/entity_registry/list_for_display` and `history/history_during_period`. Without them it degrades gracefully, grouping by domain instead of area.

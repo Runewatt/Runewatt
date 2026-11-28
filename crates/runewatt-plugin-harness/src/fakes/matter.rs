@@ -1,5 +1,5 @@
 //! Simulated Open Home Foundation Matter Server (matterjs-server / python-matter-server API): the WebSocket API with a small fabric
-//! (a colour-temperature bulb, a smart plug, a door lock, a blind, a
+//! (a color-temperature bulb, a smart plug, a door lock, a blind, a
 //! thermostat, a contact sensor, and a 2-device Matter bridge). Commands change
 //! attributes the way devices do and are reported back as attribute_updated.
 

@@ -5,7 +5,7 @@
 //! (and again in the UI's compiler, `web/src/dashboards/theme.ts`, which shares this
 //! module's JSON test vectors in `tests/fixtures/dashboard-themes/`):
 //!
-//! * no CSS text, selectors, `url()`, `@import` or remote resources: colours are hex only,
+//! * no CSS text, selectors, `url()`, `@import` or remote resources: colors are hex only,
 //!   lengths are bounded numbers, everything else is an enum;
 //! * fonts only from the built-in set;
 //! * images only from the theme pack's own assets (re-encoded at install, see
@@ -47,7 +47,7 @@ pub const PALETTE_EXTRA_KEYS: &[&str] = &[
     "state-alarm",
     "state-motion",
 ];
-/// Per-domain state colours (`states.<key>` overrides `palette.state-<key>`).
+/// Per-domain state colors (`states.<key>` overrides `palette.state-<key>`).
 pub const STATE_KEYS: &[&str] = &["light", "heat", "cool", "open", "locked", "alarm", "motion"];
 /// Built-in font choices (no font files from themes).
 pub const FONT_CHOICES: &[&str] = &["bricolage", "hyperlegible", "system", "serif"];
@@ -81,7 +81,7 @@ pub const MAX_SHADOWS: usize = 3;
 pub const MAX_STOPS: usize = 6;
 pub const MIN_TYPE_SCALE: f64 = 0.875;
 pub const MAX_TYPE_SCALE: f64 = 1.35;
-/// Image backgrounds are always dimmed by at least this much of the bg colour, so text over
+/// Image backgrounds are always dimmed by at least this much of the bg color, so text over
 /// them keeps a readable floor even though we can't measure an image's contrast.
 pub const MIN_IMAGE_DIM: f64 = 0.35;
 pub const MAX_THEME_BYTES: usize = 32 * 1024;
@@ -178,9 +178,9 @@ impl V {
                 self.err(
                     path,
                     if alpha {
-                        "must be a hex colour like #1a2b3c or #1a2b3c80"
+                        "must be a hex color like #1a2b3c or #1a2b3c80"
                     } else {
-                        "must be a hex colour like #1a2b3c (no alpha)"
+                        "must be a hex color like #1a2b3c (no alpha)"
                     },
                 );
                 None
@@ -238,7 +238,7 @@ fn luminance(c: [f64; 3]) -> f64 {
     0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2])
 }
 
-/// WCAG contrast ratio of two normalized hex colours (alpha ignored).
+/// WCAG contrast ratio of two normalized hex colors (alpha ignored).
 pub fn contrast(a: &str, b: &str) -> f64 {
     let (la, lb) = (luminance(rgb(a)), luminance(rgb(b)));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)

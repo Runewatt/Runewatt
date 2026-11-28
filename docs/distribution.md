@@ -189,7 +189,7 @@ rejected.
 
 ## Failure modes
 
-| Failure | Behaviour |
+| Failure | Behavior |
 |---|---|
 | ghcr.io down | Index entries can use `https` sources (GitHub release mirror); offline `.rwp` + embedded bundle still installs |
 | Index host down | Last good index until `expires_at`, then `IndexStale` ("stale catalog"); installed plugins keep running |

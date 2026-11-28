@@ -11,10 +11,10 @@ export const TOKEN_KEYS = [
   'line', // hairlines and outlines
   'accent', // interactive accent (links, focus, primary buttons)
   'accent-ink', // text drawn on top of accent
-  'on', // "this is on/active" colour for switches, toggles, badges
+  'on', // "this is on/active" color for switches, toggles, badges
   'warn',
   'danger',
-  'glow', // fallback bulb colour for lights without colour info
+  'glow', // fallback bulb color for lights without color info
 ] as const
 
 export type TokenKey = (typeof TOKEN_KEYS)[number]
@@ -25,8 +25,8 @@ export type TokenKey = (typeof TOKEN_KEYS)[number]
  */
 export const EXTRA_TOKEN_KEYS = [
   'focus', // keyboard focus ring
-  'shadow', // colour of elevation shadows (usually a deep tint of bg)
-  'state-light', // a light that is on (fallback when the bulb reports no colour)
+  'shadow', // color of elevation shadows (usually a deep tint of bg)
+  'state-light', // a light that is on (fallback when the bulb reports no color)
   'state-heat', // heating, warm temperatures
   'state-cool', // cooling, cold temperatures, humidity
   'state-open', // doors, windows, covers and locks that are open or unlocked
@@ -96,7 +96,7 @@ export function isColor(v: unknown): v is string {
   return typeof v === 'string' && v.length <= 64 && COLOR_RE.test(v.trim())
 }
 
-/** Parse hex / rgb() into [r,g,b] 0–255; returns null for colour forms we can't evaluate. */
+/** Parse hex / rgb() into [r,g,b] 0–255; returns null for color forms we can't evaluate. */
 export function parseRgb(color: string): [number, number, number] | null {
   const c = color.trim().toLowerCase()
   if (c.startsWith('#')) {
@@ -151,18 +151,18 @@ export function validateTheme(input: unknown): ValidationResult {
   if (scheme !== 'light' && scheme !== 'dark') errors.push('"scheme" must be "light" or "dark".')
 
   const outTokens = {} as Record<TokenKey, string>
-  if (!isObj(tokens)) errors.push('"tokens" must be an object of colours.')
+  if (!isObj(tokens)) errors.push('"tokens" must be an object of colors.')
   else {
     for (const key of TOKEN_KEYS) {
       const v = tokens[key]
       if (v === undefined) errors.push(`tokens.${key} is missing.`)
-      else if (!isColor(v)) errors.push(`tokens.${key} must be a hex, rgb(), hsl() or oklch() colour; got ${JSON.stringify(v).slice(0, 40)}.`)
+      else if (!isColor(v)) errors.push(`tokens.${key} must be a hex, rgb(), hsl() or oklch() color; got ${JSON.stringify(v).slice(0, 40)}.`)
       else outTokens[key] = v.trim()
     }
     for (const key of EXTRA_TOKEN_KEYS) {
       const v = tokens[key]
       if (v === undefined) continue
-      if (!isColor(v)) errors.push(`tokens.${key} must be a hex, rgb(), hsl() or oklch() colour; got ${JSON.stringify(v).slice(0, 40)}.`)
+      if (!isColor(v)) errors.push(`tokens.${key} must be a hex, rgb(), hsl() or oklch() color; got ${JSON.stringify(v).slice(0, 40)}.`)
       else (outTokens as Record<string, string>)[key] = v.trim()
     }
     const known = [...TOKEN_KEYS, ...EXTRA_TOKEN_KEYS] as readonly string[]
@@ -257,7 +257,7 @@ export interface AuditRow {
 
 /**
  * The full contrast audit for a theme, at WCAG AA: 4.5:1 for text, 3:1 for controls and state
- * colours drawn on cards. Built-in themes must pass every row (enforced in tests); imported
+ * colors drawn on cards. Built-in themes must pass every row (enforced in tests); imported
  * themes only hard-fail on the rows `validateTheme` treats as errors.
  */
 export function auditTheme(theme: Theme): AuditRow[] {

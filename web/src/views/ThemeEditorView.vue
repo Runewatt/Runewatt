@@ -235,7 +235,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
       <div>
         <RouterLink to="/" class="back"><Icon name="chevron" :size="16" class="flip" /> Dashboards</RouterLink>
         <h1>Dashboard themes</h1>
-        <p class="lead">Fine-grained looks for individual dashboards, separate from the app’s light and dark theme. Themes are pure data: colours, sizes and choices from fixed lists. They can’t run code or load anything.</p>
+        <p class="lead">Fine-grained looks for individual dashboards, separate from the app’s light and dark theme. Themes are pure data: colors, sizes and choices from fixed lists. They can’t run code or load anything.</p>
       </div>
       <div class="top-acts">
         <button class="btn btn-small" type="button" @click="startFromApp"><Icon name="plus" :size="16" /> New from app theme</button>
@@ -279,7 +279,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
           </details>
 
           <details open>
-            <summary>Colours</summary>
+            <summary>Colors</summary>
             <div v-for="g in PALETTE_GROUPS" :key="g.title" class="cgroup">
               <h3>{{ g.title }}</h3>
               <div class="swatches">
@@ -373,19 +373,19 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
             <summary>Background</summary>
             <div class="seg" role="radiogroup" aria-label="Background">
               <button v-for="k in ['none', 'solid', 'gradient', 'image']" :key="k" type="button" role="radio" :aria-checked="bgKind === k" :class="{ on: bgKind === k }" :disabled="k === 'image' && !packImages.length" @click="setBgKind(k)">
-                {{ { none: 'Page colour', solid: 'Solid', gradient: 'Gradient', image: 'Image' }[k] }}
+                {{ { none: 'Page color', solid: 'Solid', gradient: 'Gradient', image: 'Image' }[k] }}
               </button>
             </div>
             <div v-if="draft.background?.kind === 'gradient'" class="grad">
               <label v-for="(s, i) in draft.background.stops" :key="i" class="sw">
-                <input type="color" :value="s.color" :aria-label="`Gradient colour ${i + 1}`" @input="(e) => set((t) => { if (t.background?.kind === 'gradient') t.background.stops[i]!.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" />
+                <input type="color" :value="s.color" :aria-label="`Gradient color ${i + 1}`" @input="(e) => set((t) => { if (t.background?.kind === 'gradient') t.background.stops[i]!.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" />
               </label>
               <label class="field grow"><span>Angle {{ draft.background.angle }}°</span>
                 <input class="range" type="range" min="0" max="360" :value="draft.background.angle" :style="{ '--pct': `${(draft.background.angle / 360) * 100}%` }" @input="(e) => set((t) => { if (t.background?.kind === 'gradient') t.background.angle = Number((e.target as HTMLInputElement).value) })" />
               </label>
             </div>
             <div v-if="draft.background?.kind === 'solid'" class="swatches">
-              <label class="sw"><input type="color" :value="draft.background.color" aria-label="Background colour" @input="(e) => set((t) => { if (t.background?.kind === 'solid') t.background.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" /><span>Colour</span></label>
+              <label class="sw"><input type="color" :value="draft.background.color" aria-label="Background color" @input="(e) => set((t) => { if (t.background?.kind === 'solid') t.background.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" /><span>Color</span></label>
             </div>
             <template v-if="draft.background?.kind === 'image'">
               <label class="field"><span>Image (from your installed theme packs)</span>

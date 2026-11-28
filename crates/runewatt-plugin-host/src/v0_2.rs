@@ -22,7 +22,7 @@ use self::runewatt::plugin::types as t;
 /// The contract version string `host.info` reports.
 pub const API_VERSION: &str = "0.2.0";
 
-/// Optional behaviours this host offers 0.2 plugins (`host-info.features`). Names are
+/// Optional behaviors this host offers 0.2 plugins (`host-info.features`). Names are
 /// stable once released; see docs/plugin-api.md.
 pub const FEATURES: &[&str] = &[
     // `handlers.on-config-changed` is called before falling back to a restart.

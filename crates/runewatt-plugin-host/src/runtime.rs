@@ -187,7 +187,7 @@ impl wasmtime::ResourceLimiter for TrackedLimits {
     fn memory_growing(&mut self, current: usize, desired: usize, maximum: Option<usize>) -> wasmtime::Result<bool> {
         let delta = desired.saturating_sub(current);
         if self.total.saturating_add(delta) > self.cap {
-            // Same behaviour as StoreLimits with trap_on_grow_failure: trap, don't return -1.
+            // Same behavior as StoreLimits with trap_on_grow_failure: trap, don't return -1.
             wasmtime::bail!(
                 "forcing trap when growing memory: plugin memory limit of {} bytes exceeded (all memories together)",
                 self.cap

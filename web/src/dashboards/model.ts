@@ -61,7 +61,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   tile: { title: 'Device tile', blurb: 'The rich tile for any device, chosen by type.', icon: 'grid', needs: 'entity' },
   toggle: { title: 'Toggle', blurb: 'A big on/off switch for a light, plug or fan.', icon: 'power', needs: 'entity' },
   slider: { title: 'Slider', blurb: 'Brightness, position, temperature or volume.', icon: 'sliders', needs: 'entity' },
-  gauge: { title: 'Gauge', blurb: 'A dial for one number, with coloured bands.', icon: 'gauge', needs: 'entity' },
+  gauge: { title: 'Gauge', blurb: 'A dial for one number, with colored bands.', icon: 'gauge', needs: 'entity' },
   chart: { title: 'Chart', blurb: 'History of up to six sensors.', icon: 'chart', needs: 'entities' },
   list: { title: 'List', blurb: 'Several devices in one compact card.', icon: 'list', needs: 'entities' },
   'button-row': { title: 'Buttons', blurb: 'One-tap actions that call services.', icon: 'sparkle', needs: 'actions' },
