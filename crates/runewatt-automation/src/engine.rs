@@ -596,7 +596,11 @@ impl Engine {
     /// while running.
     fn publish(&self, id: &str, ctx: Option<Context>) {
         let script = self.domain == "script";
-        let Some((on, attrs)) = self.inner.lock().slots.get(id).map(|s| {
+        // Held until the state is written: two runs ending at once on different threads could
+        // otherwise write what each saw out of order, leaving a script that's done showing on.
+        // (Writing a state only sends on the event bus, which never calls back in here.)
+        let inner = self.inner.lock();
+        let Some((on, attrs)) = inner.slots.get(id).map(|s| {
             let mut a = Map::new();
             if !script {
                 a.insert("id".into(), json!(id));

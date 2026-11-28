@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.66 (2026-11-28)
+
+**Fixed**
+
+- A script whose runs ended at the same moment (one in `parallel` mode that calls itself, say)
+  could be left showing on with nothing running. Its state is now written in the order its runs
+  end.
+
 ## v0.3.65 (2026-11-28)
 
 **Template sensors** ([docs/helpers.md](docs/helpers.md))
