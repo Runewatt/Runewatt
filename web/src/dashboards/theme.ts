@@ -44,8 +44,10 @@ export function normalizeHex(s: unknown, alpha: boolean): string | null {
   return null
 }
 
+/** Any color normalizeHex accepts; anything else counts as black (as in the Rust validator). */
 function rgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1, 7), 16)
+  const h = normalizeHex(hex, true)
+  const n = h ? parseInt(h.slice(1, 7), 16) : 0
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 function lum([r, g, b]: [number, number, number]) {

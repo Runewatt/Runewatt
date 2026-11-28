@@ -120,6 +120,54 @@ something.
 - wasmtime had critical sandbox-escape CVEs in 2026, so Runewatt tracks current wasmtime (51) and
   should be run as an unprivileged user.
 
+## Plugin code: module caps and engines
+
+Measured on GitHub's cloud runners (`.github/workflows/measure.yml`, ubuntu-24.04, release
+build, 2026-11-28).
+
+**Module-shape caps.** Every component is checked against fixed caps before wasmtime sees it
+(`runewatt-pkg/src/wasm_shape.rs`). The caps bound what the compiler has to handle: function
+count and size, operators, `br_table` targets, nesting, locals, imports and exports, data
+segments and so on. All 25 example plugins pass with wide margins:
+
+| Measure | Largest example plugin | Cap |
+|---|---|---|
+| Component size | 456 KB (`homekit-bridge`) | 48 MiB |
+| Functions | 721 | 60,000 |
+| Largest function body | 28.6 KB | 2 MiB |
+| Operators in one function | 11,669 | 1,000,000 |
+| Locals in one function | 96 | 8,192 |
+| `br_table` targets | 40 | 16,384 |
+| Nesting depth | 91 | 4,096 |
+| Imports / exports | 51 / 29 | 4,096 / 8,192 |
+| Data | 47 KB in 2 segments | 32 MiB, 32,768 segments |
+
+The examples are all written in Rust. The caps leave room for components that carry a
+JavaScript or Python runtime, which are far larger. They'll be revisited once such plugins
+exist and have been measured. Rerun the measurement with
+`cargo run -p runewatt-pkg --example wasm_shape -- plugins/dist/*.rwp`.
+
+**Engines.** Plugins run on Cranelift (native code, the default) or on Pulley, wasmtime's
+interpreter (`--plugin-engine pulley`, or Settings › Plugins › Runtime). Pulley never turns
+plugin input into native code, which is an extra layer against compiler bugs. The sandbox and
+plugin end-to-end suites pass on both engines. Results from the engine benchmark
+(`sandbox.rs`, `engine_benchmark`):
+
+| | Cranelift | Pulley | Pulley is |
+|---|---|---|---|
+| Loading the thermostat plugin | 110 ms | 110 ms | the same |
+| A minimal call (`ping`) | 11.6 µs | 56.6 µs | 4.9× slower |
+| A real service call (`set_temperature`) | 57 µs | 215 µs | 3.8× slower |
+| CPU-bound work (300 M fuel) | 84 ms | 1.32 s | 15.8× slower |
+
+Integrations mostly wait on the network, so a service call is still well under a millisecond
+on Pulley. Plugins that compute heavily, such as image or audio processing, feel the
+difference. The fuel budget per call is the same on both engines, but a runaway call takes
+longer to burn through it on Pulley. The default budget of 4 billion fuel takes about 1.1 s on
+Cranelift and about 18 s on Pulley. A runaway service call on Pulley therefore hits the 10 s
+service-call deadline first: the caller gets an error, and three missed deadlines in a row
+restart the plugin. The 30 s call timeout still bounds everything else.
+
 ## Upgrading to v0.2
 
 v0.2 validates plugin packages much more strictly than v0.1, and every package is re-checked

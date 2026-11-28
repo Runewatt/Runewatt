@@ -223,8 +223,10 @@ pub fn normalize_hex(s: &str, alpha: bool) -> Option<String> {
     }
 }
 
+/// Any color [`normalize_hex`] accepts; anything else counts as black. Never panics: `contrast`
+/// is public, and the fuzzer found `&hex[1..7]` panicking on a two-character string.
 fn rgb(hex: &str) -> [f64; 3] {
-    let n = u32::from_str_radix(&hex[1..7], 16).unwrap_or(0);
+    let n = normalize_hex(hex, true).and_then(|h| u32::from_str_radix(&h[1..7], 16).ok()).unwrap_or(0);
     [((n >> 16) & 255) as f64, ((n >> 8) & 255) as f64, (n & 255) as f64]
 }
 
@@ -808,6 +810,17 @@ pub fn rewrite_assets(theme: &mut Value, map: &std::collections::BTreeMap<String
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn contrast_never_panics_on_malformed_colors() {
+        use super::contrast;
+        // Found by the dashboard_theme fuzzer (fuzz/regressions/dashboard_theme/).
+        for bad in ["at", "", "#", "#ab", "#ééé", "#12345", "not a color at all"] {
+            assert_eq!(contrast(bad, "#000000"), 1.0, "{bad:?} counts as black");
+        }
+        assert_eq!(contrast("#fff", "#ffffff"), 1.0, "short form is understood");
+        assert!((contrast("#ffffff", "#000000") - 21.0).abs() < 1e-9);
+    }
+
     use super::*;
     use std::path::PathBuf;
 
