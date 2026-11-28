@@ -9,6 +9,7 @@ import ToastHost from '@/components/ToastHost.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import EntityDrawer from '@/components/EntityDrawer.vue'
 import ConnectionBanner from '@/components/ConnectionBanner.vue'
+import LocationNudge from '@/components/LocationNudge.vue'
 import LoginView from '@/views/LoginView.vue'
 import PinSheet from '@/share/PinSheet.vue'
 import ShareGone from '@/share/ShareGone.vue'
@@ -76,6 +77,7 @@ function onKey(e: KeyboardEvent) {
     <PhoneNav />
     <main id="main" class="main" tabindex="-1">
       <ConnectionBanner />
+      <LocationNudge />
       <RouterView v-slot="{ Component }">
         <Transition name="page" mode="out-in">
           <component :is="Component" />

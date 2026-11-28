@@ -114,7 +114,7 @@ tells you what to rewrite; nothing is silently dropped.
 ### Zones
 
 A zone is a `zone.*` entity with `latitude`, `longitude` and `radius` (meters). Runewatt owns
-`zone.home`: its position is Settings → General → Latitude and Longitude, its radius is **Home
+`zone.home`: its position is Settings → Home → Latitude and Longitude, its radius is **Home
 radius**, and it follows changes there. As in HA, its state is how many people (`person.*`) are in
 it, and `persons` lists them. Other zones can come from plugins.
 
@@ -123,6 +123,20 @@ Whether a person or tracker is in a zone:
   reading's `gps_accuracy`;
 - otherwise by its state: `home` for `zone.home`, or the zone's name (`work` or its friendly name
   for `zone.work`). This is how trackers that only report home / away work.
+
+### The sun
+
+`sun` triggers and conditions, and `sun.sun`, use the home's latitude and longitude (Settings →
+Home, where **Use where this device is** fills them in). Runewatt works the times out itself; it
+asks no outside service. A new server starts in Amsterdam on UTC, as Home Assistant does, and the
+web app reminds you to set it.
+
+`sun.sun` is as in Home Assistant: `above_horizon` or `below_horizon`, with `next_dawn`,
+`next_dusk`, `next_rising`, `next_setting`, `next_noon` and `next_midnight` (UTC), `elevation`
+and `azimuth` in degrees, and `rising`. It changes state at sunrise and sunset, and its position
+updates every five minutes. So `{"condition": "state", "entity_id": "sun.sun", "state":
+"below_horizon"}` and `{"trigger": "numeric_state", "entity_id": "sun.sun", "attribute":
+"elevation", "below": 3}` work as they do there.
 
 ### Calendars
 

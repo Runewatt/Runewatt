@@ -60,7 +60,7 @@
       "page": "home",
       "section": "Location",
       "label": "Latitude",
-      "help": "Used for sun-based automations and weather.",
+      "help": "For sunrise and sunset, the sun entity, and the home zone. Worked out on this server, with no outside service.",
       "unit": "°",
       "kind": {
         "type": "float",
@@ -94,7 +94,7 @@
       "page": "home",
       "section": "Location",
       "label": "Elevation",
-      "help": "Height above sea level, for sunrise and sunset times.",
+      "help": "Height above sea level, for Home Assistant clients that use it.",
       "unit": "m",
       "kind": {
         "type": "int",

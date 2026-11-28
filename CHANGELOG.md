@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.39 (2026-11-28)
+
+**Where your home is, and the sun** ([docs/automations.md](docs/automations.md#the-sun))
+
+- `sun.sun`, as in Home Assistant: above or below the horizon, the next dawn, dusk, sunrise,
+  sunset, solar noon and midnight, and the sun's elevation and azimuth. It follows the home's
+  location and changes state right at sunrise and sunset.
+- Settings → Home has **Use where this device is** (the browser asks first) and **Use this
+  device's time zone**. A new server is still in Amsterdam on UTC, so the app says so until
+  the location is set.
+- Sunrise, sunset and the sun's position are worked out on your server. No outside service is
+  asked, for the sun or anything else built in.
+
 ## v0.3.38 (2026-11-28)
 
 **Risk ratings that match what's really exposed**

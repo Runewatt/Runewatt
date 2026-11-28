@@ -371,13 +371,20 @@ async fn rest_api() {
     assert!(server.initial_token.is_none());
     let r = c.get(format!("http://{}/api/", server.local_addr)).header("authorization", &auth).send().await.unwrap();
     assert_eq!(r.status(), 200);
-    // The test's three entities, plus the ones Runewatt owns (home mode, home zone).
+    // The test's three entities, plus the ones Runewatt owns (home mode, the sun, home zone).
     let mut ids: Vec<String> =
         server.runewatt.registries.entities.list().into_iter().map(|e| e.entity_id.to_string()).collect();
     ids.sort();
     assert_eq!(
         ids,
-        ["light.living_room_lamp", "select.home_mode", "sensor.sun_elevation", "switch.coffee_maker", "zone.home"]
+        [
+            "light.living_room_lamp",
+            "select.home_mode",
+            "sensor.sun_elevation",
+            "sun.sun",
+            "switch.coffee_maker",
+            "zone.home"
+        ]
     );
     server.shutdown().await.unwrap();
 }

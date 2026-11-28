@@ -22,6 +22,7 @@ pub mod scenes;
 pub mod scripts;
 pub mod settings;
 mod sqlite_db;
+pub mod sun;
 pub mod webhooks;
 pub mod zone;
 
@@ -173,6 +174,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let scenes = scenes::SceneSystem::start(&runewatt, &router, Some(&opts.config_dir));
     background.push(helpers.watch());
     background.extend(zone::setup(&runewatt));
+    background.extend(sun::setup(&runewatt));
     if opts.demo {
         background.push(demo::setup(&runewatt, &router).context("demo setup")?);
     }

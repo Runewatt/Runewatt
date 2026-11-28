@@ -188,7 +188,9 @@ not one process per plugin.
    `reload`, capture, and least-privilege checks on all of them (v0.3.34), and a Scenes page
    to activate and edit them (v0.3.35). The importer reads HA's `automations.yaml` (turned
    off, drafts for ones with problems), `scripts.yaml` and `scenes.yaml`, keeping their ids
-   (v0.3.36). Next: a backup archive or a running HA as the import source.)
+   (v0.3.36). `sun.sun`, and setting the home's location and time zone from the browser, with
+   a reminder while it's still the default (v0.3.39). Next: a backup archive or a running HA as
+   the import source.)
 
 ## Resuming on a local machine
 

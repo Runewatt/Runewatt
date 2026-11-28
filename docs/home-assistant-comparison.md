@@ -83,6 +83,7 @@ plugin harness, not real hardware.
 | Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter` and `timer`, with HA's services, events, storage and WebSocket commands, and a Helpers page in the web app (docs/helpers.md). No `schedule`, template sensors or groups. |
 | People and device trackers | ✅ | ❌ `zone.home` counts `person.*` entities, but nothing creates them. |
 | Zones | ✅ | 🟡 `zone.home` only (from Settings). |
+| Sun | ✅ `sun.sun`, location set during onboarding | ✅ `sun.sun` with the same attributes, worked out locally. The location is set in Settings → Home (from the browser if you like), with a reminder until it is. |
 
 ### Dashboards
 

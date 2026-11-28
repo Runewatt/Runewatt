@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue'
 import Icon from '@/components/Icon.vue'
 import BackupsPanel from '@/components/settings/BackupsPanel.vue'
 import HaBridgeStatus from '@/components/settings/HaBridgeStatus.vue'
+import LocationPanel from '@/components/settings/LocationPanel.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import { sections } from '@/settings/model'
 import { useServerSettings } from '@/stores/settings'
@@ -34,6 +35,7 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
         <span>Restart Runewatt to apply {{ pendingHere.map((s) => s.label).join(', ') }}.</span>
       </div>
       <BackupsPanel v-if="page === 'backups'" />
+      <LocationPanel v-if="page === 'home'" />
       <section v-for="g in groups" :key="g.title" class="card" :aria-label="g.title">
         <h2>{{ g.title }}</h2>
         <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />

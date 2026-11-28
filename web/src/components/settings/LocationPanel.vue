@@ -1,0 +1,112 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import Icon from '@/components/Icon.vue'
+import { useHass } from '@/stores/hass'
+import { useServerSettings } from '@/stores/settings'
+import { browserTimeZone, currentPosition, homeTime, isDefaultHome } from '@/settings/location'
+
+const store = useServerSettings()
+const hass = useHass()
+
+const value = (key: string) => store.view?.settings.find((s) => s.key === key)?.value
+const home = computed(() => ({ latitude: value('latitude') as number, longitude: value('longitude') as number }))
+const timeZone = computed(() => value('time_zone') as string | undefined)
+const unset = computed(() => isDefaultHome(home.value))
+const browserTz = browserTimeZone()
+const otherTz = computed(() => !!browserTz && browserTz !== timeZone.value)
+const sun = computed(() => hass.entities['sun.sun'])
+const rise = computed(() => homeTime(sun.value?.attributes.next_rising, timeZone.value))
+const set = computed(() => homeTime(sun.value?.attributes.next_setting, timeZone.value))
+
+const busy = ref<'here' | 'tz' | null>(null)
+const error = ref<string | null>(null)
+const done = ref<string | null>(null)
+
+async function useHere() {
+  busy.value = 'here'
+  error.value = done.value = null
+  try {
+    const p = await currentPosition()
+    const changes: Record<string, number | string> = { latitude: p.latitude, longitude: p.longitude }
+    if (p.elevation != null) changes.elevation = Math.max(-500, Math.min(9000, p.elevation))
+    // A new home is usually also on the wrong time zone.
+    if (unset.value && otherTz.value && browserTz) changes.time_zone = browserTz
+    error.value = await store.update(changes)
+    if (!error.value) done.value = 'Saved where your home is.'
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = null
+  }
+}
+
+async function useBrowserTz() {
+  if (!browserTz) return
+  busy.value = 'tz'
+  error.value = done.value = null
+  error.value = await store.update({ time_zone: browserTz })
+  if (!error.value) done.value = `Saved ${browserTz} as the time zone.`
+  busy.value = null
+}
+</script>
+
+<template>
+  <section class="card location" aria-labelledby="location-title">
+    <h2 id="location-title"><Icon name="sun" :size="18" />Where your home is</h2>
+    <p v-if="unset" class="unset" role="status">
+      Sunrise, sunset and the home zone are worked out for Amsterdam until you set where your home is.
+    </p>
+    <p v-else-if="rise && set" class="sun">
+      Next sunrise <strong>{{ rise }}</strong>, next sunset <strong>{{ set }}</strong>
+      <template v-if="timeZone">({{ timeZone }})</template>.
+    </p>
+    <div class="actions">
+      <button class="btn" :class="{ 'btn-primary': unset }" type="button" :disabled="busy !== null" data-testid="use-here" @click="useHere">
+        <Icon name="home" :size="16" />{{ busy === 'here' ? 'Finding it…' : 'Use where this device is' }}
+      </button>
+      <button v-if="otherTz" class="btn" type="button" :disabled="busy !== null" data-testid="use-browser-tz" @click="useBrowserTz">
+        <Icon name="clock" :size="16" />Use this device's time zone ({{ browserTz }})
+      </button>
+    </div>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-else-if="done" class="done" role="status">{{ done }}</p>
+    <p class="hint">
+      Your browser asks before it shares where you are. Runewatt keeps it on your server, and works out
+      sunrise and sunset there without asking any outside service.
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.location h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unset {
+  padding: 10px 14px;
+  border-radius: var(--radius-m);
+  background: var(--warn-soft);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.error {
+  color: var(--danger);
+}
+.done {
+  color: var(--ink-muted);
+}
+.hint {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+</style>

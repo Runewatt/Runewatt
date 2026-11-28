@@ -363,13 +363,13 @@ fn build_specs() -> Vec<Spec> {
             .at("home", "Home").help("What your home is called in the app, in Home Assistant clients and in notifications."),
         Spec::core("latitude", "Latitude", float_k(-90.0, 90.0),
             |c| json!(c.latitude), |c, v| c.latitude = float(v))
-            .at("home", "Location").help("Used for sun-based automations and weather.").unit("°"),
+            .at("home", "Location").help("For sunrise and sunset, the sun entity, and the home zone. Worked out on this server, with no outside service.").unit("°"),
         Spec::core("longitude", "Longitude", float_k(-180.0, 180.0),
             |c| json!(c.longitude), |c, v| c.longitude = float(v))
             .at("home", "Location").unit("°"),
         Spec::core("elevation", "Elevation", int_k(-500, 9000),
             |c| json!(c.elevation), |c, v| c.elevation = int(v))
-            .at("home", "Location").help("Height above sea level, for sunrise and sunset times.").unit("m"),
+            .at("home", "Location").help("Height above sea level, for Home Assistant clients that use it.").unit("m"),
         Spec::core("radius", "Home radius", int_k(0, 100_000),
             |c| json!(c.radius), |c, v| c.radius = int(v))
             .at("home", "Location").help("How close a tracked device must be to count as home.").unit("m"),
