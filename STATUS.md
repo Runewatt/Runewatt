@@ -200,7 +200,8 @@ not one process per plugin.
    and notifications to them over the app's connection or Home Assistant's push relay (v0.3.60).
    People (`person.*`): one per account, following their trackers, counted by `zone.home`
    (v0.3.61, docs/people.md).
-   Next: a running HA as an import source, and the phone apps' screens signing in by themselves.
+   The phone apps show Runewatt's screens with the app's own sign-in (v0.3.62).
+   Next: a running HA as an import source.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

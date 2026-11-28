@@ -94,3 +94,29 @@ describe('a signed-in session', () => {
     ])
   })
 })
+
+describe('inside Home Assistant’s phone app', () => {
+  it('asks the app for a new token instead of refreshing, and signs out through it', async () => {
+    const asked: string[] = []
+    const answer = (payload: string) => {
+      const p = JSON.parse(payload) as { callback: string }
+      asked.push(p.callback)
+      const fn = (window as unknown as Record<string, (...a: unknown[]) => void>)[p.callback]!
+      setTimeout(() => fn(true, p.callback.startsWith('externalAuthSet') ? { access_token: `app${asked.length}`, expires_in: 1800 } : undefined), 1)
+    }
+    ;(window as unknown as Record<string, unknown>).externalApp = { getExternalAuth: answer, revokeExternalAuth: answer }
+    try {
+      const hass = useHass()
+      hass.mode = 'live'
+      localStorage.setItem(KEY, JSON.stringify({ mode: 'live', url: 'http://h', token: 'old', expires: Date.now() + 10_000, external: true }))
+      expect((await hass.freshHttpSession())?.token).toBe('app1')
+      expect(stored()).toMatchObject({ token: 'app1', external: true })
+      expect(calls, 'nothing goes to /auth/token').toEqual([])
+      await hass.logout()
+      expect(stored()).toBeNull()
+      expect(asked[1]).toMatch(/^externalAuthRevokeToken_/)
+    } finally {
+      delete (window as unknown as Record<string, unknown>).externalApp
+    }
+  })
+})

@@ -18,6 +18,7 @@ import type { EntityRegistryEntry } from '@/ha/registry'
 import { domainOf } from '@/utils/entity'
 import { loadJSON, saveJSON } from '@/utils/storage'
 import { shareVerdict, type ShareInfo } from '@/share/link'
+import { externalToken, revokeExternal } from '@/ha/externalAuth'
 import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow, signInWithPasskey as passkeyFlow, type Tokens } from '@/ha/signin'
 import { useToasts } from './toasts'
 import { useUi } from './ui'
@@ -33,6 +34,8 @@ interface Session {
   expires?: number
   /** The app that signed in (this web app's address). */
   clientId?: string
+  /** Signed in by Home Assistant's phone app around this page, which hands out its tokens. */
+  external?: boolean
 }
 
 interface Optimistic {
@@ -260,6 +263,20 @@ export const useHass = defineStore('hass', () => {
   async function accessToken(margin = 60_000): Promise<string> {
     const s = loadJSON<Session | null>(SESSION_KEY, null)
     if (!s?.url || !s.token) throw new Error(ERR_INVALID_AUTH)
+    if (s.external) {
+      if ((s.expires ?? 0) - Date.now() > margin) return s.token
+      refreshing ??= (async () => {
+        try {
+          const t = await externalToken()
+          const now = loadJSON<Session | null>(SESSION_KEY, null)
+          if (now?.external) saveJSON(SESSION_KEY, { ...now, token: t.access, expires: t.expires } satisfies Session)
+          return t.access
+        } finally {
+          refreshing = null
+        }
+      })()
+      return refreshing
+    }
     if (!s.refresh || (s.expires ?? 0) - Date.now() > margin) return s.token
     const { url, token, refresh } = s
     refreshing ??= (async () => {
@@ -328,6 +345,23 @@ export const useHass = defineStore('hass', () => {
   async function startSession(baseUrl: string, t: Tokens) {
     signedOutWhy.value = null
     saveJSON(SESSION_KEY, { mode: 'live', url: baseUrl, token: t.access, refresh: t.refresh, expires: t.expires, clientId: t.clientId } satisfies Session)
+    await openSession(baseUrl)
+  }
+
+  /**
+   * Inside Home Assistant's phone app: sign in with the app's own session (src/ha/externalAuth.ts).
+   * Throws a user-facing Error.
+   */
+  async function connectExternal(baseUrl = location.origin) {
+    await disconnect()
+    let t: { access: string; expires: number }
+    try {
+      t = await externalToken()
+    } catch (e) {
+      throw new Error((e as Error).message === ERR_INVALID_AUTH ? 'The app isn’t signed in. Sign in in the app.' : 'The app didn’t hand over its sign-in.')
+    }
+    signedOutWhy.value = null
+    saveJSON(SESSION_KEY, { mode: 'live', url: baseUrl, token: t.access, expires: t.expires, external: true } satisfies Session)
     await openSession(baseUrl)
   }
 
@@ -411,7 +445,7 @@ export const useHass = defineStore('hass', () => {
     if (!s) return false
     try {
       if (s.mode === 'demo') await connectDemo()
-      else if (s.url && s.refresh) await openSession(s.url)
+      else if (s.url && (s.refresh || s.external)) await openSession(s.url)
       else if (s.url && s.token) await connectLive(s.url, s.token)
       else return false
       return true
@@ -464,6 +498,8 @@ export const useHass = defineStore('hass', () => {
     saveJSON(SESSION_KEY, null)
     // Signing out of a session ends it on the server too.
     if (s?.mode === 'live' && s.url && s.refresh) await revoke(s.url, s.refresh)
+    // Inside Home Assistant's app, the app's session: it goes back to its own sign-in.
+    if (s?.external) await revokeExternal()
   }
 
   // A signed-in session's access token lasts half an hour: refresh it before it runs out, so
@@ -577,7 +613,7 @@ export const useHass = defineStore('hass', () => {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
     registry, loadRegistries, edit,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, fetchHistory, httpSession,
-    signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession,
+    signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,
     domainOf,
   }
 })

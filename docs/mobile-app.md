@@ -37,6 +37,14 @@ an admin sees everyone's.
 - **`notify.mobile_app_<phone>`** sends the phone notifications (below).
 - The tracker joins the account's **person** (docs/people.md), so `zone.home` counts them.
 
+## The app's screens
+
+The app shows Runewatt's web app, signed in with the app's own session: no second sign-in.
+Signing out in Runewatt's screens signs the app out, and it asks you to sign in again. This is
+Home Assistant's external sign-in: the app opens the page with `?external_auth=1` and hands it
+access tokens through `window.externalApp` (Android) or `window.webkit.messageHandlers` (iPhone)
+when asked (`getExternalAuth`, `revokeExternalAuth`; `web/src/ha/externalAuth.ts`).
+
 ## Notifications
 
 Each phone gets a notify action named after it, `notify.mobile_app_pixel_8` say (a second phone
@@ -109,7 +117,6 @@ entities and its registration.
 
 ## Not yet
 
-- **The app's own screens**: the app shows Runewatt's web app, which signs in again inside it.
 - Camera streams and Assist from the app.
 
 ## For developers

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.62 (2026-11-28)
+
+**Runewatt inside Home Assistant's phone app** ([docs/mobile-app.md](docs/mobile-app.md#the-apps-screens))
+
+- The app shows Runewatt's screens signed in with the app's own session, the way it signs in
+  Home Assistant's: no second sign-in. New access tokens come from the app as they run out.
+- Signing out in Runewatt's screens signs the app out too.
+
 ## v0.3.61 (2026-11-28)
 
 **People** ([docs/people.md](docs/people.md))

@@ -17,6 +17,7 @@ import ShareGone from '@/share/ShareGone.vue'
 import { takePendingShare } from '@/share/link'
 import { demoSite } from '@/utils/demoSite'
 import { watchNews } from '@/news'
+import { askedForExternalAuth, inExternalApp } from '@/ha/externalAuth'
 
 const hass = useHass()
 useThemeStore() // applies the active theme immediately
@@ -40,6 +41,8 @@ onMounted(async () => {
   const params = new URLSearchParams(location.search)
   if (isShare) await openShare()
   else if (params.has('demo') || demoSite) await hass.connectDemo().catch(() => {})
+  // Inside Home Assistant's phone app, which signs this page in with its own session.
+  else if (askedForExternalAuth() || inExternalApp()) await hass.connectExternal().catch(() => hass.resume())
   else await hass.resume()
   booting.value = false
   window.addEventListener('keydown', onKey)

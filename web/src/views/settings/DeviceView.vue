@@ -145,7 +145,7 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
     <p class="hint">
       Home Assistant's apps for iPhone and Android work with Runewatt: sign in with your username and password, and the phone shares its
       battery, steps and where it is, as sensors and a tracker for automations. Each phone gets a notify action for automations to send it
-      notifications.<NewPip id="phone-notifications" /> <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">How to add a phone</a>
+      notifications.<NewPip id="phone-notifications" /> The app shows Runewatt’s screens, signed in with the app’s own sign-in.<NewPip id="phone-app-screens" /> <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">How to add a phone</a>
     </p>
     <p v-if="!phones.phones.length" class="hint" data-testid="no-phones">No phones yet.</p>
     <ul v-else class="devices" data-testid="phone-list">
