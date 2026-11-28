@@ -125,9 +125,7 @@ jobs:
         run: |
           sed -i "s#/home/claude/runewatt#$GITHUB_WORKSPACE#g" notes/review3/poc/Cargo.toml notes/review3/poc/tests/*.rs
           cp Cargo.lock notes/review3/poc/Cargo.lock
-          printf '
-[workspace]
-' >> notes/review3/poc/Cargo.toml
+          { echo; echo "[workspace]"; } >> notes/review3/poc/Cargo.toml
       - name: Run (each asserts the old behavior, so a failure means fixed)
         working-directory: notes/review3/poc
         env:
