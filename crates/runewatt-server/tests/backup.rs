@@ -43,6 +43,15 @@ async fn a_live_backup_restores_into_a_working_house_elsewhere() {
     for v in ["11", "12", "13"] {
         s.runewatt.states.set(id.clone(), v, Default::default(), SetStateOptions::default()).unwrap();
     }
+    // The recorder hears of changes from the bus: wait until it has all three, then for them
+    // to be on disk.
+    let since = chrono::Utc::now() - chrono::Duration::hours(1);
+    let ids = ["sensor.porch_temperature".to_owned()];
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while s.recorder.series(&ids, since, None).values().map(|h| h.points.len()).sum::<usize>() < 3 {
+        assert!(std::time::Instant::now() < deadline, "the recorder never saw the changes");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let rec = s.recorder.clone();
     assert!(tokio::task::spawn_blocking(move || rec.flush(Duration::from_secs(10))).await.unwrap());
 
