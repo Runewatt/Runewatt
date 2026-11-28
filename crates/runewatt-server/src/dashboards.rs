@@ -23,7 +23,7 @@ use runewatt_pkg::dashboard::{valid_theme_ref, validate_dashboard};
 use runewatt_pkg::dashboard_theme::validate_theme;
 use runewatt_pkg::theme_pack::{ProcessedImage, ThemePackContent};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::broadcast;
@@ -51,6 +51,9 @@ pub struct DashboardSystem {
     plugins: Option<Arc<PluginSystem>>,
     changes: broadcast::Sender<Value>,
     write_lock: Mutex<()>,
+    /// Stores that couldn't be read at start (a disk or permissions error), by key: never
+    /// saved over, since what's in them isn't known.
+    unreadable: HashSet<String>,
     /// Who last saved each dashboard (and with which scopes), for dashboard-action provenance.
     meta: RwLock<BTreeMap<String, Value>>,
     /// Needed to run dashboard actions server-side (`run_action`).
@@ -126,6 +129,13 @@ fn slugify(title: &str) -> String {
 impl DashboardSystem {
     pub fn load(config_dir: &Path, plugins: Option<Arc<PluginSystem>>) -> Arc<Self> {
         let mut dashboards = BTreeMap::new();
+        let mut unreadable = HashSet::new();
+        let mut io_error = |key: &str, e: &runewatt_core::storage::StorageError| {
+            if matches!(e, runewatt_core::storage::StorageError::Io { .. }) {
+                tracing::error!("{e}; it won't be saved over until Runewatt can read it");
+                unreadable.insert(key.to_owned());
+            }
+        };
         if let Ok(rd) = std::fs::read_dir(config_dir.join(".storage")) {
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().to_string();
@@ -144,14 +154,19 @@ impl DashboardSystem {
                         Err(e) => tracing::warn!(file = %name, "invalid stored dashboard skipped: {}", e.join("; ")),
                     },
                     Ok(None) => {}
-                    Err(e) => tracing::warn!("reading {name}: {e}"),
+                    Err(e) => {
+                        tracing::warn!("reading {name}: {e}");
+                        io_error(&name, &e);
+                    }
                 }
             }
         }
         let mut themes = BTreeMap::new();
-        if let Some(store) = Store::new(Some(config_dir), THEMES_KEY, 1, 1)
-            && let Ok(Some(Value::Array(list))) = store.load::<Value>()
-        {
+        let loaded = Store::new(Some(config_dir), THEMES_KEY, 1, 1).map(|s| s.load::<Value>());
+        if let Some(Err(e)) = &loaded {
+            io_error(THEMES_KEY, e);
+        }
+        if let Some(Ok(Some(Value::Array(list)))) = loaded {
             for t in list {
                 match validate_theme(&t, None) {
                     Ok(t) => {
@@ -162,9 +177,11 @@ impl DashboardSystem {
             }
         }
         let mut meta = BTreeMap::new();
-        if let Some(store) = Store::new(Some(config_dir), META_KEY, 1, 1)
-            && let Ok(Some(Value::Object(m))) = store.load::<Value>()
-        {
+        let loaded = Store::new(Some(config_dir), META_KEY, 1, 1).map(|s| s.load::<Value>());
+        if let Some(Err(e)) = &loaded {
+            io_error(META_KEY, e);
+        }
+        if let Some(Ok(Some(Value::Object(m)))) = loaded {
             meta.extend(m.into_iter().filter(|(k, _)| dashboards.contains_key(k)));
         }
         let (changes, _) = broadcast::channel(64);
@@ -179,7 +196,21 @@ impl DashboardSystem {
             plugins,
             changes,
             write_lock: Mutex::new(()),
+            unreadable,
         })
+    }
+
+    /// Refuse to save over a store that couldn't be read at start.
+    fn writable(&self, key: &str) -> Result<(), WsError> {
+        if self.unreadable.contains(key) {
+            return Err(err(
+                "unknown_error",
+                format!(
+                    "{key} couldn't be read when Runewatt started, so nothing is saved over it; see the log, then restart"
+                ),
+            ));
+        }
+        Ok(())
     }
 
     fn store(&self, id: &str) -> Store {
@@ -360,6 +391,7 @@ impl DashboardSystem {
                 return Err(err("not_allowed", format!("at most {MAX_DASHBOARDS} dashboards")));
             }
         }
+        self.writable(&format!("{DASHBOARD_PREFIX}{id}"))?;
         self.store(&id).save(&d).map_err(|e| err("unknown_error", e.to_string()))?;
         self.dashboards.write().insert(id.clone(), d.clone());
         self.meta.write().insert(
@@ -378,6 +410,9 @@ impl DashboardSystem {
     }
 
     fn persist_meta(&self) {
+        if self.writable(META_KEY).is_err() {
+            return;
+        }
         let m: serde_json::Map<String, Value> = self.meta.read().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         if let Some(store) = Store::new(Some(&self.config_dir), META_KEY, 1, 1)
             && let Err(e) = store.save(&Value::Object(m))
@@ -504,6 +539,7 @@ impl DashboardSystem {
     // ---------------------------------------------------------------- user themes
 
     fn persist_themes(&self) -> Result<(), WsError> {
+        self.writable(THEMES_KEY)?;
         let list: Vec<Value> = self.themes.read().values().cloned().collect();
         Store::new(Some(&self.config_dir), THEMES_KEY, 1, 1)
             .expect("config dir")
@@ -1228,5 +1264,35 @@ mod tests {
         t["background"]["asset"] = json!(format!("asset:{}", "a".repeat(64)));
         assert!(sys.save_theme(&t, &admin).is_err(), "asset ids must be installed images");
         assert!(sys.asset("../../etc/passwd").is_err());
+    }
+
+    /// A dashboard, the themes or the metadata whose file can't be read at start (here a folder
+    /// where the file should be: a disk or permissions error) is never saved over; everything
+    /// else still saves.
+    #[test]
+    fn unreadable_stores_are_never_saved_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let admin = ScopeSet::admin();
+        let storage = dir.path().join(".storage");
+        for key in [format!("{DASHBOARD_PREFIX}kitchen"), THEMES_KEY.to_owned(), META_KEY.to_owned()] {
+            std::fs::create_dir_all(storage.join(key)).unwrap();
+        }
+        let sys = DashboardSystem::load(dir.path(), None);
+        let e = sys.save(&dash("kitchen"), &admin).unwrap_err();
+        assert!(e.message.contains("couldn't be read"), "{}", e.message);
+        sys.save(&dash("porch"), &admin).unwrap();
+        let theme: Value = serde_json::from_slice(
+            &std::fs::read(
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../runewatt-pkg/tests/fixtures/dashboard-themes/valid/full.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(sys.save_theme(&theme, &admin).is_err());
+        for key in [format!("{DASHBOARD_PREFIX}kitchen"), THEMES_KEY.to_owned(), META_KEY.to_owned()] {
+            assert!(storage.join(&key).is_dir(), "{key} was saved over");
+        }
+        assert!(storage.join(format!("{DASHBOARD_PREFIX}porch")).is_file());
     }
 }

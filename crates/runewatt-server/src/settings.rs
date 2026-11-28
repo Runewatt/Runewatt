@@ -655,16 +655,23 @@ pub struct Settings {
     flags: ServerOptions,
     boot: ServerOptions,
     saved: Mutex<Map<String, Value>>,
+    /// The saved settings couldn't be read (a disk or permissions error): run on the flags, and
+    /// never save over the file.
+    unreadable: bool,
 }
 
 impl Settings {
     /// Load the saved settings and return them with the options to start with.
     pub fn load(config_dir: &Path, flags: ServerOptions) -> (Arc<Self>, ServerOptions) {
         let store = runewatt_core::storage::Store::new(Some(config_dir), STORE_KEY, 1, 1).expect("config dir given");
+        let mut unreadable = false;
         let raw: Map<String, Value> = match store.load::<Map<String, Value>>() {
             Ok(m) => m.unwrap_or_default(),
             Err(e) => {
-                tracing::warn!("ignoring unreadable settings: {e}");
+                // Damaged beyond repair: a copy was kept aside, so a later save loses nothing.
+                // A disk or permissions error: what's in the file isn't known, so it's kept.
+                unreadable = matches!(e, runewatt_core::storage::StorageError::Io { .. });
+                tracing::error!("running without the saved settings: {e}");
                 Map::new()
             }
         };
@@ -691,6 +698,7 @@ impl Settings {
             flags,
             boot: boot.clone(),
             saved: Mutex::new(saved),
+            unreadable,
         });
         (me, boot)
     }
@@ -792,6 +800,9 @@ impl Settings {
             .filter(|s| s.applies == Applies::Plugins)
             .any(|s| matches!(s.target, Target::Server(get, _) if get(&before) != get(&after)));
         changed.bridge = before.ha != after.ha;
+        if *saved != next && self.unreadable {
+            return Err("the saved settings couldn't be read when Runewatt started, so nothing is saved over them; see the log, then restart".into());
+        }
         if *saved != next
             && let Some(store) = runewatt_core::storage::Store::new(self.dir.as_deref(), STORE_KEY, 1, 1)
         {
@@ -1054,13 +1065,36 @@ mod tests {
         assert_eq!(boot.plugins.policy.max_timers, 64);
     }
 
+    /// Saved settings that can't be read (here a folder where the file should be: a disk or
+    /// permissions error) aren't saved over: Runewatt runs on its flags and refuses changes
+    /// until a restart can read them. Damaged ones (a copy kept aside) are replaced as usual.
+    #[test]
+    fn unreadable_saved_settings_are_never_saved_over() {
+        let dir = tmp();
+        let flags = || ServerOptions { config_dir: dir.path().into(), ..Default::default() };
+        let file = dir.path().join(".storage").join(STORE_KEY);
+        std::fs::create_dir_all(&file).unwrap();
+        let (s, boot) = Settings::load(dir.path(), flags());
+        assert_eq!(boot.plugins.policy.max_entities, flags().plugins.policy.max_entities);
+        let mut core = CoreConfig::default();
+        let e = s.update(json!({"max_entities": 42}).as_object().unwrap(), &mut core).unwrap_err();
+        assert!(e.contains("couldn't be read"), "{e}");
+        assert!(file.is_dir());
+
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, b"\0\0\0 not json").unwrap();
+        let (s, _) = Settings::load(dir.path(), flags());
+        s.update(json!({"max_entities": 42}).as_object().unwrap(), &mut core).unwrap();
+        assert_eq!(Settings::load(dir.path(), flags()).1.plugins.policy.max_entities, 42);
+    }
+
     /// The web app's demo mode shows the real settings: `web/src/settings/demo-settings.json`
     /// is this view with default values. Rewritten (and the test fails once) when it drifts.
     #[test]
     fn web_demo_settings_are_current() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/settings/demo-settings.json");
         let flags = ServerOptions { config_dir: "/config".into(), ..Default::default() };
-        let s = Settings { dir: None, boot: flags.clone(), flags, saved: Mutex::new(Map::new()) };
+        let s = Settings { dir: None, boot: flags.clone(), flags, saved: Mutex::new(Map::new()), unreadable: false };
         let text = serde_json::to_string_pretty(&s.view(&CoreConfig::default())).unwrap() + "\n";
         let old = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
         if old != text {

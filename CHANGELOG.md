@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.29 (2026-11-28)
+
+**Settings and dashboards are never saved over a file that couldn't be read**
+
+- If the server settings, a dashboard, the dashboard themes or the dashboard metadata can't be
+  read at start (a disk or permissions error), Runewatt still starts, and refuses to save over
+  that file until a restart can read it. Before, the next change saved over it, losing every
+  setting or theme in it.
+
 ## v0.3.28 (2026-11-28)
 
 **Helpers are never lost to a bad disk or a race**
