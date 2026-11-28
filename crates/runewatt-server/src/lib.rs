@@ -216,6 +216,17 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(scripts::routes(scripts.clone()));
     state = state.with_extension(Arc::new(scenes::ScenesExt(scenes.clone())));
     extra_routes.extend(scenes::routes(scenes.clone()));
+    // Bringing a Home Assistant setup over from the web app.
+    ha_import::sweep(&opts.config_dir);
+    extra_routes.extend(ha_import::routes(Arc::new(ha_import::Live {
+        runewatt: runewatt.clone(),
+        config_dir: opts.config_dir.clone(),
+        helpers: helpers.clone(),
+        automations: automations.clone(),
+        scripts: scripts.clone(),
+        scenes: scenes.clone(),
+        busy: parking_lot::Mutex::new(()),
+    })));
     if let Some(p) = &plugins {
         state = state.with_extension(Arc::new(PluginsExt(p.clone())));
         extra_routes.extend(plugins::plugin_routes(p.clone()));

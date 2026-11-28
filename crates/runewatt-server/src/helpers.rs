@@ -551,6 +551,38 @@ impl Helpers {
         json!(self.inner.lock().items.get(domain).cloned().unwrap_or_default())
     }
 
+    /// Each helper of this kind, as stored.
+    pub(crate) fn items(&self, domain: &str) -> Vec<Item> {
+        self.inner.lock().items.get(domain).cloned().unwrap_or_default()
+    }
+
+    /// Add helpers brought over from Home Assistant (already checked), keeping their ids, and
+    /// put their entities up. One whose id is taken by now is left out. Returns the ids added.
+    pub(crate) fn add_imported(self: &Arc<Self>, domain: &'static str, new: Vec<Item>) -> Result<Vec<String>, WsError> {
+        let _edit = self.edits.lock();
+        let mut items = self.items(domain);
+        let mut added = Vec::new();
+        for item in new {
+            let Some(id) = item.get("id").and_then(Value::as_str).map(str::to_owned) else { continue };
+            if items.len() >= MAX_ITEMS || items.iter().any(|i| i.get("id").and_then(Value::as_str) == Some(&id)) {
+                continue;
+            }
+            items.push(item.clone());
+            added.push((id, item));
+        }
+        if added.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.save(domain, &items)?;
+        self.inner.lock().items.insert(domain, items);
+        for (_, item) in &added {
+            if let Some(eid) = self.set_up(domain, item) {
+                self.publish(&eid, domain, item, start_value(domain, item, None), None);
+            }
+        }
+        Ok(added.into_iter().map(|(id, _)| id).collect())
+    }
+
     fn create(self: &Arc<Self>, domain: &'static str, mut fields: Item, ctx: Context) -> Result<Value, WsError> {
         fields.remove("id");
         let mut item = normalize(domain, fields).map_err(WsError::invalid)?;

@@ -4,18 +4,44 @@ There are two ways to move over, and they can be combined:
 
 - **Bridge mode** ([ha-bridge.md](ha-bridge.md)) keeps Home Assistant running and mirrors its
   entities live, so you can switch gradually with nothing to lose.
-- **The importer** (`runewatt import-ha`, below) copies Home Assistant's areas, devices,
-  entities, helpers, automations, scripts and scenes into Runewatt, for when you want Runewatt
-  to own them.
+- **The importer** (below) copies Home Assistant's areas, devices, entities, helpers,
+  automations, scripts and scenes into Runewatt, for when you want Runewatt to own them.
 
 ## The importer
+
+In the web app, open **Settings → Home Assistant** and, under **Bring over a Home Assistant
+setup**, choose Home Assistant's config folder: the one with `configuration.yaml` and `.storage`
+in it. Runewatt shows what would come over and what would be left out, and why. Nothing changes
+until you press **Bring it over**, and then it all appears at once, with no restart.
+
+The browser sends Runewatt only the files the import reads:
+
+- `.storage/core.area_registry`, `core.device_registry`, `core.entity_registry` and
+  `core.restore_state`
+- `.storage/` files for each kind of helper (`input_boolean`, `counter`, `timer` and the rest)
+- `automations.yaml`, `scripts.yaml` and `scenes.yaml`
+
+Home Assistant's database, logs, `secrets.yaml` and everything else in the folder stay on your
+computer. Runewatt reads the files and then deletes them. Only an admin can import.
+
+The folder has to be one this browser can open. Home Assistant in Docker keeps it in the folder
+mapped to `/config` on the machine running Docker. Home Assistant OS shares it over the Samba
+add-on as `config`. Choosing a folder that holds it, such as a copy's parent, works too.
+
+Scripts can do the same with `POST /api/runewatt/import_ha` and an admin token. The body is
+`{"files": {"<path in HA's folder>": "<its text>", ...}, "apply": false}`, and the answer is
+`{"applied", "report"}`. The report lists what came over (or would) and what was left out, and
+why. Files other than the ones above are ignored, and a request can be up to 128 MiB.
+
+### From the command line
+
+Running Runewatt outside Docker? The same import works with the server stopped:
 
 ```sh
 runewatt -c ./runewatt-config import-ha /path/to/homeassistant/config
 ```
 
-Give it the folder that holds Home Assistant's `configuration.yaml` and `.storage`. On its own it
-only reports what it would bring over:
+On its own it only reports what it would bring over:
 
 ```
 Home Assistant has 12 areas, 87 devices and 640 entities.

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.43 (2026-11-28)
+
+**Import from Home Assistant in the web app** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md))
+
+- **Settings → Home Assistant** has **Bring over a Home Assistant setup**. Choose Home Assistant's
+  config folder to see what would come over: areas, devices, entities, helpers, automations,
+  scripts and scenes, plus what would be left out and why. **Bring it over** adds it all to the
+  running server at once, with no restart and no command line.
+- The browser sends only the files the import reads. Home Assistant's database, logs and
+  `secrets.yaml` never leave your computer. The server ignores any other file, and deletes the
+  ones it reads once it's done.
+- `POST /api/runewatt/import_ha` (admin) does the same for scripts: `{files, apply}`.
+- `runewatt import-ha` stays, for running outside Docker with the server stopped.
+
 ## v0.3.42 (2026-11-28)
 
 **What's new, in the app** ([docs/ui.md](docs/ui.md#whats-new))

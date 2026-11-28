@@ -79,8 +79,8 @@ helper's entity has the kind as its platform and the helper's id as its unique i
 Assistant. Renaming the entity (a new entity id, name or icon in the registry) keeps the helper
 working under its new id.
 
-`runewatt import-ha` brings Home Assistant's helpers over, with their entity ids, names and last
-values ([migrating-from-home-assistant.md](migrating-from-home-assistant.md)).
+Importing from Home Assistant (Settings → Home Assistant) brings its helpers over, with their
+entity ids, names and last values ([migrating-from-home-assistant.md](migrating-from-home-assistant.md)).
 
 ## Not yet
 

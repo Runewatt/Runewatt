@@ -163,17 +163,31 @@ pub(crate) fn import_ha(
     items: Vec<(String, Value)>,
     write: bool,
 ) -> anyhow::Result<Vec<(String, crate::ha_import::Fate)>> {
-    use crate::ha_import::{Fate, summary};
     let store = Store::new(Some(config_dir), STORE_KEY, 1, 1).ok_or_else(|| anyhow::anyhow!("no storage"))?;
     // Unreadable: stop rather than save HA's over the ones already here.
     let mut stored: Stored =
         store.load().map_err(|e| anyhow::anyhow!("reading the automations already here: {e}"))?.unwrap_or_default();
+    let out = plan_import(runewatt, &mut stored.automations, items);
+    if write && out.iter().any(|(_, f)| !matches!(f, crate::ha_import::Fate::Left(_))) {
+        store.save(&stored).map_err(|e| anyhow::anyhow!("saving the automations: {e}"))?;
+    }
+    Ok(out)
+}
+
+/// Check each of Home Assistant's automations and add it to `stored`, turned off: ready to run,
+/// or as a draft with its problems.
+fn plan_import(
+    runewatt: &Runewatt,
+    stored: &mut BTreeMap<String, Record>,
+    items: Vec<(String, Value)>,
+) -> Vec<(String, crate::ha_import::Fate)> {
+    use crate::ha_import::{Fate, summary};
     let ed = Editor::imported();
     let mut out = Vec::new();
     for (id, mut doc) in items {
-        let fate = if stored.automations.contains_key(&id) {
+        let fate = if stored.contains_key(&id) {
             Fate::Left("already here".into())
-        } else if stored.automations.len() >= MAX_AUTOMATIONS {
+        } else if stored.len() >= MAX_AUTOMATIONS {
             Fate::Left(format!("at most {MAX_AUTOMATIONS} automations"))
         } else if serde_json::to_vec(&doc).map_or(usize::MAX, |b| b.len()) > MAX_DOC_BYTES {
             Fate::Left(format!("larger than {} KiB", MAX_DOC_BYTES / 1024))
@@ -199,17 +213,14 @@ pub(crate) fn import_ha(
                     Fate::Draft(summary(&c.problems)),
                 ),
             };
-            stored.automations.insert(id.clone(), rec);
+            stored.insert(id.clone(), rec);
             fate
         } else {
             Fate::Left("not an automation (a mapping)".into())
         };
         out.push((id, fate));
     }
-    if write && out.iter().any(|(_, f)| !matches!(f, Fate::Left(_))) {
-        store.save(&stored).map_err(|e| anyhow::anyhow!("saving the automations: {e}"))?;
-    }
-    Ok(out)
+    out
 }
 
 pub(crate) fn has_errors(problems: &[Problem]) -> bool {
@@ -437,6 +448,35 @@ impl AutomationSystem {
         sys.register_services();
         runewatt.add_component("automation");
         sys
+    }
+
+    /// Add Home Assistant's automations while running (the web app's import), as `import_ha`
+    /// does with the server stopped: turned off, so they don't run twice while Home Assistant
+    /// still runs them. With `write` false, only say what would come.
+    pub(crate) fn import_ha_live(
+        &self,
+        check_with: &Runewatt,
+        items: Vec<(String, Value)>,
+        write: bool,
+    ) -> anyhow::Result<Vec<(String, crate::ha_import::Fate)>> {
+        let _apply = self.apply.lock();
+        let mut recs = self.records.lock();
+        let mut next = recs.clone();
+        let out = plan_import(check_with, &mut next, items);
+        let added: Vec<&String> =
+            out.iter().filter(|(_, f)| !matches!(f, crate::ha_import::Fate::Left(_))).map(|(id, _)| id).collect();
+        if !write || added.is_empty() {
+            return Ok(out);
+        }
+        self.persist(&next).map_err(|e| anyhow::anyhow!("saving the automations: {}", e.message))?;
+        *recs = next.clone();
+        drop(recs);
+        for id in added {
+            if let Some(rec) = next.get(id) {
+                self.install(id, rec);
+            }
+        }
+        Ok(out)
     }
 
     /// Put a stored record's live version into the engine with its stored scopes.

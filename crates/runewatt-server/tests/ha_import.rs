@@ -1,6 +1,7 @@
-//! `runewatt import-ha`: a preview changes nothing, an import needs the server stopped, and
-//! after one the server shows HA's entities as unavailable placeholders in their areas, with
-//! HA's automations (turned off), scripts and scenes.
+//! Importing from Home Assistant: from the web app into the running server (a preview changes
+//! nothing, an import shows up at once), and with `runewatt import-ha` (a preview changes nothing,
+//! an import needs the server stopped). Either way the server then shows HA's entities as
+//! unavailable placeholders in their areas, with HA's automations (turned off), scripts and scenes.
 
 use runewatt_server::ha_import;
 use runewatt_server::plugins::PluginOptions;
@@ -259,4 +260,137 @@ async fn unreadable_automations_here_stop_the_import_without_saving_over_them() 
     std::fs::write(ha.join("automations.yaml"), "- id: x\n  alias: [unclosed\n").unwrap();
     let r = ha_import::apply(&ha, &config).unwrap();
     assert!(r.skipped.iter().any(|s| s.kind == "file" && s.what == "automations.yaml"), "{:?}", r.skipped);
+}
+
+/// What the web app sends: the files of HA's folder by path, as text.
+fn files_of(ha: &Path) -> Value {
+    let mut files = serde_json::Map::new();
+    for (path, bytes) in snapshot(ha) {
+        files.insert(path.replace('\\', "/"), json!(String::from_utf8(bytes).unwrap()));
+    }
+    Value::Object(files)
+}
+
+async fn post_import(s: &Server, token: &str, files: &Value, apply: bool) -> (u16, Value) {
+    let url = format!("http://{}/api/runewatt/import_ha", s.local_addr);
+    let r = reqwest::Client::new()
+        .post(url)
+        .bearer_auth(token)
+        .json(&json!({"files": files, "apply": apply}))
+        .send()
+        .await
+        .unwrap();
+    (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_web_app_imports_into_the_running_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (ha, config) = (tmp.path().join("ha"), tmp.path().join("config"));
+    ha_setup(&ha);
+    write(&ha, "input_boolean", json!({"items": [{"id": "guest_mode", "name": "Guest mode"}]}));
+    std::fs::write(ha.join("automations.yaml"), AUTOMATIONS).unwrap();
+    std::fs::write(ha.join("scripts.yaml"), SCRIPTS).unwrap();
+    std::fs::write(ha.join("scenes.yaml"), SCENES).unwrap();
+    // Never wanted, so never kept even for a moment.
+    std::fs::write(ha.join("secrets.yaml"), "alarm_code: '1234'\n").unwrap();
+    let files = files_of(&ha);
+
+    let s = start(&config).await;
+    let token = owner(&config);
+    let light: runewatt_core::EntityId = "light.kitchen".parse().unwrap();
+
+    let (code, _) = post_import(&s, "not-a-token", &files, true).await;
+    assert_eq!(code, 401);
+
+    // A preview says what would come and changes nothing.
+    let before = stores(&config);
+    let (code, body) = post_import(&s, &token, &files, false).await;
+    assert_eq!(code, 200, "{body}");
+    let r = &body["report"];
+    assert_eq!(body["applied"], false);
+    assert_eq!(r["entities"].as_array().unwrap().len(), 2, "{r}");
+    assert_eq!(r["helpers"], json!(["input_boolean.guest_mode"]));
+    assert_eq!(r["automations"], json!(["1700000000000", "1700000000002"]));
+    assert_eq!(r["scripts"], json!(["dim"]));
+    assert_eq!(r["scenes"], json!(["movie_night"]));
+    assert!(s.runewatt.states.get(&light).is_none());
+    assert!(s.runewatt.registries.entities.get(&light).is_none());
+    assert!(s.runewatt.states.get(&"input_boolean.guest_mode".parse().unwrap()).is_none());
+    assert_eq!(get(&s, &token, "/api/runewatt/automations").await, json!([]));
+    assert_eq!(stores(&config), before, "a preview changes nothing");
+
+    // Applied: everything is there at once, without a restart.
+    let (code, body) = post_import(&s, &token, &files, true).await;
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(body["applied"], true);
+    assert_eq!(body["report"]["scripts"], json!(["dim"]));
+    let placeholder = s.runewatt.states.get(&light).expect("a placeholder");
+    assert_eq!(placeholder.state, "unavailable");
+    assert_eq!(placeholder.attributes["friendly_name"], "Kitchen Light");
+    assert_eq!(s.runewatt.registries.areas.get("kitchen").unwrap().icon.as_deref(), Some("mdi:stove"));
+    assert_eq!(s.runewatt.states.get(&"input_boolean.guest_mode".parse().unwrap()).unwrap().state, "off");
+    assert_eq!(s.runewatt.states.get(&"script.dim".parse().unwrap()).unwrap().state, "off");
+    assert!(s.runewatt.states.get(&"scene.movie_night".parse().unwrap()).is_some());
+    let autos = get(&s, &token, "/api/runewatt/automations").await;
+    let wake = autos.as_array().unwrap().iter().find(|a| a["id"] == "1700000000000").cloned().expect("{autos}");
+    assert_eq!(wake["enabled"], false, "HA's automations come over turned off");
+    let leftovers: Vec<_> = std::fs::read_dir(&config)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".import-ha-"))
+        .collect();
+    assert!(leftovers.is_empty(), "the uploaded files are cleaned up");
+
+    // Again: nothing new.
+    let (_, body) = post_import(&s, &token, &files, true).await;
+    let r = &body["report"];
+    for k in ["areas", "devices", "entities", "helpers", "automations", "scripts", "scenes"] {
+        assert_eq!(r[k], json!([]), "{k}: {r}");
+    }
+    s.shutdown().await.unwrap();
+
+    // And it all outlives a restart.
+    let s = start(&config).await;
+    assert_eq!(s.runewatt.states.get(&light).unwrap().state, "unavailable");
+    assert!(s.runewatt.states.get(&"input_boolean.guest_mode".parse().unwrap()).is_some());
+    assert!(s.runewatt.states.get(&"script.dim".parse().unwrap()).is_some());
+    s.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_web_app_import_takes_only_the_files_it_needs() {
+    let mut files = serde_json::Map::new();
+    files.insert("secrets.yaml".into(), json!("a: 1"));
+    files.insert("../escape".into(), json!("x"));
+    files.insert(".storage/../../escape".into(), json!("x"));
+    files.insert("./automations.yaml".into(), json!("[]"));
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = ha_import::unpack(&files, tmp.path()).unwrap();
+    let kept: Vec<String> = snapshot(dir.path()).into_keys().map(|p| p.replace('\\', "/")).collect();
+    assert_eq!(kept, ["automations.yaml"]);
+    assert!(!tmp.path().join("escape").exists() && !tmp.path().parent().unwrap().join("escape").exists());
+}
+
+/// The files an import writes to (a running server keeps writing others, such as its tokens').
+fn stores(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut all = snapshot(dir);
+    all.retain(|p, _| {
+        let name = Path::new(p).file_name().unwrap().to_string_lossy().into_owned();
+        name.starts_with("core.") && name != "core.restore_state"
+            || ["runewatt.automations", "runewatt.scripts", "runewatt.scenes"].contains(&name.as_str())
+            || runewatt_server::helpers::DOMAINS.contains(&name.as_str())
+    });
+    all
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn files_left_by_an_interrupted_web_import_are_removed_at_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let left = tmp.path().join(".import-ha-abc123").join(".storage");
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::write(left.join("core.entity_registry"), "{}").unwrap();
+    let s = start(tmp.path()).await;
+    assert!(!tmp.path().join(".import-ha-abc123").exists());
+    s.shutdown().await.unwrap();
 }

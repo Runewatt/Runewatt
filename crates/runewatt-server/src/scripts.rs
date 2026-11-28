@@ -141,10 +141,23 @@ pub(crate) fn import_ha(
     items: Vec<(String, Value)>,
     write: bool,
 ) -> anyhow::Result<Vec<(String, crate::ha_import::Fate)>> {
-    use crate::ha_import::{Fate, summary};
     let store = Store::new(Some(config_dir), STORE_KEY, 1, 1).ok_or_else(|| anyhow::anyhow!("no storage"))?;
     let mut stored: Stored =
         store.load().map_err(|e| anyhow::anyhow!("reading the scripts already here: {e}"))?.unwrap_or_default();
+    let out = plan_import(runewatt, &mut stored.scripts, items);
+    if write && out.iter().any(|(_, f)| matches!(f, crate::ha_import::Fate::Added)) {
+        store.save(&stored).map_err(|e| anyhow::anyhow!("saving the scripts: {e}"))?;
+    }
+    Ok(out)
+}
+
+/// Check each of Home Assistant's scripts and add the ones that pass to `stored`.
+fn plan_import(
+    runewatt: &Runewatt,
+    stored: &mut BTreeMap<String, Record>,
+    items: Vec<(String, Value)>,
+) -> Vec<(String, crate::ha_import::Fate)> {
+    use crate::ha_import::{Fate, summary};
     let ed = Editor::imported();
     let mut out = Vec::new();
     for (id, mut doc) in items {
@@ -152,9 +165,9 @@ pub(crate) fn import_ha(
             Fate::Left("its id isn't lowercase letters, digits and _".into())
         } else if SHARED_SERVICES.contains(&id.as_str()) {
             Fate::Left(format!("{id} is one of the script.* services"))
-        } else if stored.scripts.contains_key(&id) {
+        } else if stored.contains_key(&id) {
             Fate::Left("already here".into())
-        } else if stored.scripts.len() >= MAX_SCRIPTS {
+        } else if stored.len() >= MAX_SCRIPTS {
             Fate::Left(format!("at most {MAX_SCRIPTS} scripts"))
         } else if serde_json::to_vec(&doc).map_or(usize::MAX, |b| b.len()) > MAX_DOC_BYTES {
             Fate::Left(format!("larger than {} KiB", MAX_DOC_BYTES / 1024))
@@ -169,7 +182,7 @@ pub(crate) fn import_ha(
                         created: ed.clone(),
                         edited: ed.clone(),
                     };
-                    stored.scripts.insert(id.clone(), rec);
+                    stored.insert(id.clone(), rec);
                     Fate::Added
                 }
                 None => Fate::Left(summary(&c.problems)),
@@ -179,10 +192,7 @@ pub(crate) fn import_ha(
         };
         out.push((id, fate));
     }
-    if write && out.iter().any(|(_, f)| matches!(f, Fate::Added)) {
-        store.save(&stored).map_err(|e| anyhow::anyhow!("saving the scripts: {e}"))?;
-    }
-    Ok(out)
+    out
 }
 
 fn script_paths(problems: Vec<Problem>) -> Vec<Problem> {
@@ -300,6 +310,34 @@ impl ScriptSystem {
             }
             _ => Ok(None),
         }
+    }
+
+    /// Add Home Assistant's scripts while running (the web app's import), as `import_ha` does
+    /// with the server stopped; with `write` false, only say what would come.
+    pub(crate) fn import_ha_live(
+        &self,
+        check_with: &Runewatt,
+        items: Vec<(String, Value)>,
+        write: bool,
+    ) -> anyhow::Result<Vec<(String, crate::ha_import::Fate)>> {
+        let mut recs = self.records.lock();
+        let mut next = recs.clone();
+        let out = plan_import(check_with, &mut next, items);
+        let added: Vec<&String> =
+            out.iter().filter(|(_, f)| matches!(f, crate::ha_import::Fate::Added)).map(|(id, _)| id).collect();
+        if !write || added.is_empty() {
+            return Ok(out);
+        }
+        self.persist(&next).map_err(|e| anyhow::anyhow!("saving the scripts: {}", e.message))?;
+        *recs = next.clone();
+        drop(recs);
+        for id in added {
+            if let Some(rec) = next.get(id) {
+                self.uninstall(id);
+                self.install(id, rec);
+            }
+        }
+        Ok(out)
     }
 
     fn persist(&self, records: &BTreeMap<String, Record>) -> Result<(), ApiError> {

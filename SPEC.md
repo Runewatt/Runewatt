@@ -461,7 +461,7 @@ Runewatt should ship as one static binary that is boring to run, easy to back up
 
 ## Migrating from Home Assistant
 
-Switching should take an afternoon, not a weekend. Migration imports structure and leaves secrets and code behind. Phase 1 is built: `runewatt import-ha` reads HA's `.storage` folder and brings over areas, devices and entities, with placeholder states (docs/migrating-from-home-assistant.md). The rest of the table is still a proposal.
+Switching should take an afternoon, not a weekend. Migration imports structure and leaves secrets and code behind. Phase 1 is built: the importer (Settings → Home Assistant in the web app, or `runewatt import-ha` with the server stopped) reads HA's `.storage` folder and YAML files and brings over areas, devices, entities, helpers, automations, scripts and scenes, with placeholder states (docs/migrating-from-home-assistant.md). The rest of the table is still a proposal.
 
 | From HA | Into Runewatt | Notes |
 | --- | --- | --- |

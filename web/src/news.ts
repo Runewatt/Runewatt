@@ -28,6 +28,11 @@ export interface NewThing {
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'ha-import', date: '2026-11-28', need: 'admin', where: '/settings/homeassistant', crumb: ['Settings', 'Home Assistant'],
+    title: 'Bring your Home Assistant setup over',
+    body: "Choose Home Assistant's config folder and see what would come: areas, devices, entities, helpers, automations, scripts and scenes. Then bring it over, without restarting.",
+  },
+  {
     id: 'home-location', date: '2026-11-28', need: 'admin', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Where your home is, and the sun',
     body: "Fill in the home's location and time zone from this device, and see the next sunrise and sunset. sun.sun works as it does in Home Assistant, worked out on your server.",

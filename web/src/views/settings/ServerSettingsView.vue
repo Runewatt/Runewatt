@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue'
 import Icon from '@/components/Icon.vue'
 import BackupsPanel from '@/components/settings/BackupsPanel.vue'
 import HaBridgeStatus from '@/components/settings/HaBridgeStatus.vue'
+import HaImportPanel from '@/components/settings/HaImportPanel.vue'
 import LocationPanel from '@/components/settings/LocationPanel.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import { sections } from '@/settings/model'
@@ -40,6 +41,7 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
         <h2>{{ g.title }}</h2>
         <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
       </section>
+      <HaImportPanel v-if="page === 'homeassistant'" />
       <section v-if="page === 'server'" class="card" aria-label="Set when Runewatt starts">
         <h2>Set when Runewatt starts</h2>
         <p class="hint">These can only be given on the command line, because Runewatt needs them before it can read its settings.</p>

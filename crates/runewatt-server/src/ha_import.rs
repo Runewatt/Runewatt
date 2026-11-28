@@ -1,4 +1,6 @@
-//! Bring a Home Assistant setup over (`runewatt import-ha <ha-config-dir>`).
+//! Bring a Home Assistant setup over: from the web app (Settings → Home Assistant, which sends
+//! the few files this needs, `Live`), or with the server stopped (`runewatt import-ha
+//! <ha-config-dir>`).
 //!
 //! Phase 1 reads HA's areas, devices and entities from its `.storage` folder and adds them to
 //! Runewatt's registries, keeping their ids, names, icons, areas and the changes made to them in
@@ -28,7 +30,8 @@ use runewatt_core::{Context, EntityId, Runewatt, State};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// More than this many entries of one kind in an HA file is not a real setup.
 const MAX_ENTRIES: usize = 50_000;
@@ -115,6 +118,31 @@ pub struct Report {
     pub found_scenes: usize,
     pub scenes: Vec<String>,
     pub skipped: Vec<Skipped>,
+}
+
+impl Report {
+    /// As the web app shows it.
+    pub fn to_json(&self) -> Value {
+        json!({
+            "found": {"areas": self.found.0, "devices": self.found.1, "entities": self.found.2},
+            "areas": self.areas,
+            "devices": self.devices,
+            "entities": self.entities.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "states": self.states,
+            "states_from_ha": self.states_from_ha,
+            "platforms": self.platforms,
+            "found_helpers": self.found_helpers,
+            "helpers": self.helpers,
+            "found_automations": self.found_automations,
+            "automations": self.automations,
+            "automation_drafts": self.automation_drafts,
+            "found_scripts": self.found_scripts,
+            "scripts": self.scripts,
+            "found_scenes": self.found_scenes,
+            "scenes": self.scenes,
+            "skipped": self.skipped.iter().map(|s| json!({"kind": s.kind, "what": s.what, "why": s.why})).collect::<Vec<_>>(),
+        })
+    }
 }
 
 // ------------------------------------------------------------------------------------ read
@@ -351,12 +379,26 @@ fn read_yaml_items(ha_dir: &Path, src: &mut Source) {
 
 /// Bring HA's automations, scripts and scenes into `config_dir` (or, with `write` false, work
 /// out what would come). `runewatt` has the registries with HA's entities already in.
-fn import_yaml(
-    runewatt: &Runewatt,
-    config_dir: &Path,
+fn import_yaml(runewatt: &Runewatt, config_dir: &Path, yaml: Yaml, write: bool, report: &mut Report) -> Result<()> {
+    record_yaml(yaml, report, |kind, items| match kind {
+        Kind::Automation => crate::automations::import_ha(runewatt, config_dir, items, write),
+        Kind::Script => crate::scripts::import_ha(runewatt, config_dir, items, write),
+        Kind::Scene => crate::scenes::import_ha(runewatt, config_dir, items, write),
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Automation,
+    Script,
+    Scene,
+}
+
+/// Bring each kind in with `bring`, and put what became of each in the report.
+fn record_yaml(
     (items, found): Yaml,
-    write: bool,
     report: &mut Report,
+    mut bring: impl FnMut(Kind, Vec<(String, Value)>) -> Result<Vec<(String, Fate)>>,
 ) -> Result<()> {
     let [autos, scripts, scenes] = items;
     [report.found_automations, report.found_scripts, report.found_scenes] = found;
@@ -384,15 +426,15 @@ fn import_yaml(
             }
         };
     if !autos.is_empty() {
-        let f = crate::automations::import_ha(runewatt, config_dir, autos, write)?;
+        let f = bring(Kind::Automation, autos)?;
         record("automation", &an, f, report);
     }
     if !scripts.is_empty() {
-        let f = crate::scripts::import_ha(runewatt, config_dir, scripts, write)?;
+        let f = bring(Kind::Script, scripts)?;
         record("script", &sn, f, report);
     }
     if !scenes.is_empty() {
-        let f = crate::scenes::import_ha(runewatt, config_dir, scenes, write)?;
+        let f = bring(Kind::Scene, scenes)?;
         record("scene", &cn, f, report);
     }
     Ok(())
@@ -654,30 +696,41 @@ fn plan_helpers(
         // Unreadable: stop rather than save HA's helpers over the ones already here.
         let mut have = crate::helpers::load_items(config_dir, domain)
             .with_context(|| format!("reading the {domain} helpers already here"))?;
-        let before = have.len();
-        for item in items {
-            let id = item.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
-            let name = item.get("name").and_then(Value::as_str).unwrap_or(&id).to_owned();
-            let what = format!("{domain} {name}");
-            if id.is_empty() {
-                report.skipped.push(Skipped { kind: "helper", what, why: "has no id".into() });
-            } else if have.iter().any(|h| h.get("id").and_then(Value::as_str) == Some(&id)) {
-                report.skipped.push(Skipped { kind: "helper", what, why: "already here".into() });
-            } else {
-                match crate::helpers::check(domain, item) {
-                    Ok(item) => {
-                        report.helpers.push(format!("{domain}.{id}"));
-                        have.push(item);
-                    }
-                    Err(e) => report.skipped.push(Skipped { kind: "helper", what, why: e }),
-                }
-            }
-        }
-        if have.len() > before {
+        if !check_helpers(domain, items, &mut have, report).is_empty() {
             out.push((domain, have));
         }
     }
     Ok(out)
+}
+
+/// Check HA's helpers of one kind against `have`, adding the ones that pass to it. Returns them.
+fn check_helpers(
+    domain: &'static str,
+    items: Vec<Map<String, Value>>,
+    have: &mut Vec<Map<String, Value>>,
+    report: &mut Report,
+) -> Vec<Map<String, Value>> {
+    let mut new = Vec::new();
+    for item in items {
+        let id = item.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let name = item.get("name").and_then(Value::as_str).unwrap_or(&id).to_owned();
+        let what = format!("{domain} {name}");
+        if id.is_empty() {
+            report.skipped.push(Skipped { kind: "helper", what, why: "has no id".into() });
+        } else if have.iter().any(|h| h.get("id").and_then(Value::as_str) == Some(&id)) {
+            report.skipped.push(Skipped { kind: "helper", what, why: "already here".into() });
+        } else {
+            match crate::helpers::check(domain, item) {
+                Ok(item) => {
+                    report.helpers.push(format!("{domain}.{id}"));
+                    have.push(item.clone());
+                    new.push(item);
+                }
+                Err(e) => report.skipped.push(Skipped { kind: "helper", what, why: e }),
+            }
+        }
+    }
+    new
 }
 
 /// Import into `config_dir`. The server must be stopped.
@@ -706,6 +759,162 @@ pub fn apply(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     }
     Ok(report)
 }
+
+// ----------------------------------------------------------------- from the web app
+
+/// The files of HA's config folder an import reads (paths from the folder), and nothing else:
+/// the web app sends only these, never HA's database or secrets.
+pub fn wanted_files() -> Vec<String> {
+    let mut v: Vec<String> =
+        ["core.area_registry", "core.device_registry", "core.entity_registry", "core.restore_state"]
+            .iter()
+            .chain(crate::helpers::DOMAINS)
+            .map(|f| format!(".storage/{f}"))
+            .collect();
+    v.extend(["automations.yaml", "scripts.yaml", "scenes.yaml"].map(str::to_owned));
+    v
+}
+
+/// Put the files sent from the web app (`{path: text}`) in a new folder laid out as HA's, to read
+/// from. Anything but `wanted_files` is ignored.
+pub fn unpack(files: &Map<String, Value>, under: &Path) -> Result<tempfile::TempDir> {
+    let wanted = wanted_files();
+    let dir =
+        tempfile::Builder::new().prefix(".import-ha-").tempdir_in(under).context("making a folder to read from")?;
+    std::fs::create_dir(dir.path().join(".storage")).context("making a folder to read from")?;
+    for (path, text) in files {
+        let path = path.trim_start_matches("./");
+        let Some(text) = text.as_str() else { bail!("{path}: expected the file's text") };
+        if wanted.iter().any(|w| w == path) {
+            std::fs::write(dir.path().join(path), text).with_context(|| format!("keeping {path}"))?;
+        }
+    }
+    Ok(dir)
+}
+
+/// Remove folders `unpack` left behind (the server stopped mid-import), as they hold copies of
+/// HA's files.
+pub fn sweep(config_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(config_dir) else { return };
+    for e in entries.flatten() {
+        if e.file_name().to_string_lossy().starts_with(".import-ha-") && e.path().is_dir() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+/// The running server's parts an import from the web app adds to.
+pub struct Live {
+    pub runewatt: Runewatt,
+    pub config_dir: PathBuf,
+    pub helpers: Arc<crate::helpers::Helpers>,
+    pub automations: Arc<crate::automations::AutomationSystem>,
+    pub scripts: Arc<crate::scripts::ScriptSystem>,
+    pub scenes: Arc<crate::scenes::SceneSystem>,
+    /// One import at a time.
+    pub busy: parking_lot::Mutex<()>,
+}
+
+impl Live {
+    /// Import from `ha_dir` into the running server, as `apply` does with it stopped; with
+    /// `write` false, only work out what would come (on a copy of the registries).
+    pub fn import(&self, ha_dir: &Path, write: bool) -> Result<Report> {
+        let _one = self.busy.lock();
+        let mut src = read(ha_dir)?;
+        let helpers = std::mem::take(&mut src.helpers);
+        let yaml = take_yaml(&mut src);
+        let target = if write {
+            self.runewatt.clone()
+        } else {
+            let mem = Runewatt::new_in_memory();
+            mem.registries.areas.import(self.runewatt.registries.areas.list());
+            mem.registries.devices.import(self.runewatt.registries.devices.list());
+            mem.registries.entities.import(self.runewatt.registries.entities.list());
+            mem
+        };
+        let (mut report, states) = import_into(&target, src);
+        for (domain, items) in helpers {
+            report.found_helpers += items.len();
+            let mut have = self.helpers.items(domain);
+            let new = check_helpers(domain, items, &mut have, &mut report);
+            if write && !new.is_empty() {
+                self.helpers
+                    .add_imported(domain, new)
+                    .map_err(|e| anyhow!("adding the {domain} helpers: {}", e.message))?;
+            }
+        }
+        // Checked against the registries with HA's entities in.
+        record_yaml(yaml, &mut report, |kind, items| match kind {
+            Kind::Automation => self.automations.import_ha_live(&target, items, write),
+            Kind::Script => self.scripts.import_ha_live(&target, items, write),
+            Kind::Scene => self.scenes.import_ha_live(&target, items, write),
+        })?;
+        if write {
+            // Kept for the next start as well (the saver leaves placeholders out).
+            let _saving = restore::SAVING.lock();
+            save_states(&self.config_dir, states.clone())?;
+            restore::put_up(&self.runewatt, states);
+        }
+        Ok(report)
+    }
+
+    /// Import the files sent from the web app (see `unpack`).
+    pub fn import_files(&self, files: &Map<String, Value>, write: bool) -> Result<Report> {
+        let dir = unpack(files, &self.config_dir)?;
+        self.import(dir.path(), write)
+    }
+}
+
+/// `POST /api/runewatt/import_ha`: preview or apply an import from the web app.
+pub fn routes(live: Arc<Live>) -> Vec<runewatt_api::routes::RouteSpec> {
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+    use runewatt_api::Authed;
+    use runewatt_api::routes::RouteSpec;
+    use runewatt_api::scope::Need;
+    vec![
+        RouteSpec::post(
+            "/api/runewatt/import_ha",
+            "import_ha",
+            "import",
+            Need::Admin,
+            "Bring a Home Assistant setup over: its areas, devices, entities, helpers, automations, scripts and scenes",
+            move || {
+                let live = live.clone();
+                axum::routing::post(move |Authed(_): Authed, body: bytes::Bytes| {
+                    let live = live.clone();
+                    async move {
+                        let parsed: Result<Value, _> = serde_json::from_slice(&body);
+                        let Ok(Value::Object(req)) = parsed else {
+                            return (StatusCode::BAD_REQUEST, axum::Json(json!({"message": "expected {files, apply}"})))
+                                .into_response();
+                        };
+                        let apply = req.get("apply").and_then(Value::as_bool).unwrap_or(false);
+                        let files = req.get("files").and_then(Value::as_object).cloned().unwrap_or_default();
+                        let done = tokio::task::spawn_blocking(move || live.import_files(&files, apply)).await;
+                        match done {
+                            Ok(Ok(r)) => axum::Json(json!({"applied": apply, "report": r.to_json()})).into_response(),
+                            Ok(Err(e)) => (StatusCode::BAD_REQUEST, axum::Json(json!({"message": format!("{e:#}")})))
+                                .into_response(),
+                            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(json!({"message": e.to_string()})))
+                                .into_response(),
+                        }
+                    }
+                })
+                // HA's registries can be tens of megabytes.
+                .layer(axum::extract::DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
+            },
+        )
+        .body(json!({"type": "object", "properties": {
+            "files": {"type": "object", "description": "Files of HA's config folder by path (.storage/core.entity_registry, automations.yaml, ...), as text"},
+            "apply": {"type": "boolean", "description": "Import (true) or only say what would come (false)"},
+        }, "required": ["files"]}))
+        .not_for_agents(),
+    ]
+}
+
+/// The most the web app may send at once.
+const MAX_UPLOAD_BYTES: usize = 128 << 20;
 
 /// Add placeholder states to Runewatt's saved states, leaving any already there alone.
 fn save_states(config_dir: &Path, new: Vec<Value>) -> Result<()> {

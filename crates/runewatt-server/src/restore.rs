@@ -28,9 +28,14 @@ fn store(config_dir: &Path) -> Option<Store> {
     Store::new(Some(config_dir), STORAGE_KEY, 1, 1)
 }
 
+/// Held while the saved states are read and written back, so an import's additions aren't lost
+/// to a save that read the file before them.
+pub(crate) static SAVING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 /// Write the current state of every registered entity.
 pub fn save(runewatt: &Runewatt, config_dir: &Path) {
     let Some(store) = store(config_dir) else { return };
+    let _saving = SAVING.lock();
     let registered: std::collections::HashSet<String> =
         runewatt.registries.entities.list().into_iter().map(|e| e.entity_id.to_string()).collect();
     let states: Vec<Value> = runewatt
@@ -80,6 +85,12 @@ pub fn restore(runewatt: &Runewatt, config_dir: &Path) -> usize {
             return 0;
         }
     };
+    put_up(runewatt, saved)
+}
+
+/// Put these saved states (`{state, last_seen}`) up as `unavailable` placeholders, for entities
+/// that are registered and have no state yet. Returns how many.
+pub fn put_up(runewatt: &Runewatt, saved: Vec<Value>) -> usize {
     let mut n = 0;
     for v in saved.into_iter().take(MAX_RESTORE) {
         let Ok(s) = serde_json::from_value::<State>(v["state"].clone()) else { continue };
