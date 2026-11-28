@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'ha-import-running', date: '2026-11-28', where: '/settings/homeassistant', crumb: ['Settings', 'Home Assistant'],
+    title: 'Bring over a running Home Assistant',
+    body: 'Importing a Home Assistant setup can read it from Home Assistant while it runs, with its address and an access token, or the bridge’s. No folder to find, and YAML packages come too.',
+  },
+  {
     id: 'phone-app-screens', date: '2026-11-28', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'Runewatt inside the phone app',
     body: 'Home Assistant’s phone app shows Runewatt’s screens signed in with the app’s own sign-in, so you don’t sign in twice. Signing out there signs the app out.',

@@ -1,6 +1,7 @@
 //! Bring a Home Assistant setup over: from the web app (Settings → Home Assistant, which sends
-//! the few files this needs, `Live`), or with the server stopped (`runewatt import-ha
-//! <ha-config-dir>`).
+//! the few files this needs, `Live`), from a running Home Assistant (its address and an
+//! administrator's token, or the bridge's: `fetch_running` asks it for the same things over its
+//! WebSocket API), or with the server stopped (`runewatt import-ha <ha-config-dir>`).
 //!
 //! Phase 1 reads HA's areas, devices and entities from its `.storage` folder and adds them to
 //! Runewatt's registries, keeping their ids, names, icons, areas and the changes made to them in
@@ -811,6 +812,8 @@ pub struct Live {
     pub automations: Arc<crate::automations::AutomationSystem>,
     pub scripts: Arc<crate::scripts::ScriptSystem>,
     pub scenes: Arc<crate::scenes::SceneSystem>,
+    /// The bridge, whose address and token an import from a running Home Assistant can use.
+    pub bridge: Option<Arc<crate::ha_bridge::HaBridge>>,
     /// One import at a time.
     pub busy: parking_lot::Mutex<()>,
 }
@@ -865,6 +868,145 @@ impl Live {
     }
 }
 
+// ----------------------------------------------------------------- from a running Home Assistant
+
+/// Most automations, scripts or scenes asked for one at a time.
+const MAX_CONFIGS: usize = 5_000;
+
+/// Ask a running Home Assistant for what an import reads, laid out as the files of its config
+/// folder (`unpack` takes them): the registries, the helpers and the current states over its
+/// WebSocket API, each automation's and script's config the same way, and each scene's over REST
+/// (there's no WebSocket command for it). Needs an administrator's token. Automations, scripts and
+/// scenes from YAML packages come too, as Home Assistant has loaded them.
+pub async fn fetch_running(address: &str, token: &str) -> Result<Map<String, Value>> {
+    use crate::ha_bridge::link;
+    let ws = crate::ha_bridge::rules::websocket_url(address).map_err(|e| anyhow!(e))?;
+    if token.trim().is_empty() {
+        bail!("Give an access token: in Home Assistant, your profile › Security › Long-lived access tokens");
+    }
+    let (link, _events, _hello) = link::connect(&ws, token.trim()).await.map_err(|e| anyhow!("{e}"))?;
+    let call = |msg: Value| {
+        let link = link.clone();
+        async move { link.call(msg).await }
+    };
+    let list = |ty: &'static str| async move {
+        match call(json!({"type": ty})).await {
+            Ok(Value::Array(a)) => Ok(a),
+            Ok(_) => Err(anyhow!("Home Assistant answered {ty} with something else")),
+            Err(e) => Err(anyhow!("Home Assistant didn't give {ty} ({e}): use an administrator's token")),
+        }
+    };
+    let (areas, devices, entities, states) = tokio::join!(
+        list("config/area_registry/list"),
+        list("config/device_registry/list"),
+        list("config/entity_registry/list"),
+        list("get_states")
+    );
+    let (areas, devices, entities, states) = (areas?, devices?, entities?, states?);
+    let storage =
+        |key: &str, data: Value| json!({"version": 1, "minor_version": 1, "key": key, "data": data}).to_string();
+    let mut files = Map::new();
+    let mut put = |path: String, text: String| {
+        files.insert(path, Value::String(text));
+    };
+    put(".storage/core.area_registry".into(), storage("core.area_registry", json!({"areas": areas})));
+    put(".storage/core.device_registry".into(), storage("core.device_registry", json!({"devices": devices})));
+    put(".storage/core.entity_registry".into(), storage("core.entity_registry", json!({"entities": entities})));
+    let saved: Vec<Value> = states.iter().map(|s| json!({"state": s, "last_seen": s["last_updated"]})).collect();
+    put(".storage/core.restore_state".into(), storage("core.restore_state", Value::Array(saved)));
+    for &domain in crate::helpers::DOMAINS {
+        // A helper kind Home Assistant hasn't loaded answers unknown_command: there are none.
+        if let Ok(Value::Array(items)) = call(json!({"type": format!("{domain}/list")})).await {
+            put(format!(".storage/{domain}"), storage(domain, json!({"items": items})));
+        }
+    }
+    let ids = |domain: &str| -> Vec<(String, Option<String>)> {
+        states
+            .iter()
+            .filter_map(|s| {
+                let e = s["entity_id"].as_str()?;
+                e.strip_prefix(domain)?.strip_prefix('.')?;
+                Some((e.to_owned(), s["attributes"]["id"].as_str().map(str::to_owned)))
+            })
+            .take(MAX_CONFIGS)
+            .collect()
+    };
+    let config = |ty: &'static str, entity: String| async move {
+        call(json!({"type": ty, "entity_id": entity})).await.ok().map(|r| r["config"].clone()).filter(Value::is_object)
+    };
+    let mut automations = Vec::new();
+    for (e, _) in ids("automation") {
+        if let Some(c) = config("automation/config", e).await {
+            automations.push(c);
+        }
+    }
+    let mut scripts = Map::new();
+    for (e, _) in ids("script") {
+        let key = e.trim_start_matches("script.").to_owned();
+        if let Some(c) = config("script/config", e).await {
+            scripts.insert(key, c);
+        }
+    }
+    // Scenes made in Home Assistant's editor have an id; their config is only over REST.
+    let base = ws.strip_suffix("/api/websocket").unwrap_or(&ws).replacen("ws", "http", 1);
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .context("making an HTTP client")?;
+    let mut scenes = Vec::new();
+    for (_, id) in ids("scene") {
+        let Some(id) = id else { continue };
+        let url = format!("{base}/api/config/scene/config/{}", urlencoding(&id));
+        let Ok(r) = client.get(&url).bearer_auth(token.trim()).send().await else { continue };
+        if !r.status().is_success() {
+            continue;
+        }
+        if let Ok(b) = r.bytes().await
+            && let Ok(c @ Value::Object(_)) = serde_json::from_slice::<Value>(&b)
+        {
+            scenes.push(c);
+        }
+    }
+    // JSON is YAML, so these read as the files Home Assistant's editors write.
+    put("automations.yaml".into(), Value::Array(automations).to_string());
+    put("scripts.yaml".into(), Value::Object(scripts).to_string());
+    put("scenes.yaml".into(), Value::Array(scenes).to_string());
+    Ok(files)
+}
+
+/// `id` as one path segment.
+fn urlencoding(id: &str) -> String {
+    id.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+/// Where to import from: the files the web app sent, or a running Home Assistant.
+async fn files_for(live: &Live, req: &Map<String, Value>) -> Result<Map<String, Value>> {
+    match req.get("from") {
+        None | Some(Value::Null) => Ok(req.get("files").and_then(Value::as_object).cloned().unwrap_or_default()),
+        Some(Value::String(s)) if s == "bridge" => {
+            let o = live.bridge.as_ref().map(|b| b.options()).unwrap_or_default();
+            if o.url.trim().is_empty() || o.token.is_empty() {
+                bail!("The bridge has no Home Assistant address and token yet: give them here instead");
+            }
+            fetch_running(&o.url, &o.token).await
+        }
+        Some(Value::Object(m)) => {
+            let text = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+            fetch_running(&text("url"), &text("token")).await
+        }
+        Some(_) => bail!("from is \"bridge\" or {{url, token}}"),
+    }
+}
+
 /// `POST /api/runewatt/import_ha`: preview or apply an import from the web app.
 pub fn routes(live: Arc<Live>) -> Vec<runewatt_api::routes::RouteSpec> {
     use axum::http::StatusCode;
@@ -890,7 +1032,13 @@ pub fn routes(live: Arc<Live>) -> Vec<runewatt_api::routes::RouteSpec> {
                                 .into_response();
                         };
                         let apply = req.get("apply").and_then(Value::as_bool).unwrap_or(false);
-                        let files = req.get("files").and_then(Value::as_object).cloned().unwrap_or_default();
+                        let files = match files_for(&live, &req).await {
+                            Ok(f) => f,
+                            Err(e) => {
+                                return (StatusCode::BAD_REQUEST, axum::Json(json!({"message": format!("{e:#}")})))
+                                    .into_response();
+                            }
+                        };
                         let done = tokio::task::spawn_blocking(move || live.import_files(&files, apply)).await;
                         match done {
                             Ok(Ok(r)) => axum::Json(json!({"applied": apply, "report": r.to_json()})).into_response(),
@@ -907,8 +1055,9 @@ pub fn routes(live: Arc<Live>) -> Vec<runewatt_api::routes::RouteSpec> {
         )
         .body(json!({"type": "object", "properties": {
             "files": {"type": "object", "description": "Files of HA's config folder by path (.storage/core.entity_registry, automations.yaml, ...), as text"},
+            "from": {"description": "Instead of files, a running Home Assistant: {url, token} (an administrator's long-lived token), or \"bridge\" for the bridge's address and token"},
             "apply": {"type": "boolean", "description": "Import (true) or only say what would come (false)"},
-        }, "required": ["files"]}))
+        }}))
         .not_for_agents(),
     ]
 }

@@ -394,3 +394,150 @@ async fn files_left_by_an_interrupted_web_import_are_removed_at_start() {
     assert!(!tmp.path().join(".import-ha-abc123").exists());
     s.shutdown().await.unwrap();
 }
+
+/// A Home Assistant speaking its WebSocket API (`/api/websocket`) and the one REST call the
+/// import makes (a scene's config), on one address, as HA does. Its token is `good`.
+async fn fake_ha() -> std::net::SocketAddr {
+    use futures::{SinkExt, StreamExt};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_tungstenite::tungstenite::Message;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    fn answer(ty: &str, msg: &Value) -> Option<Value> {
+        Some(match ty {
+            "config/area_registry/list" => json!([{"area_id": "kitchen", "name": "Kitchen", "icon": "mdi:stove",
+                "aliases": [], "floor_id": null, "labels": [], "picture": null}]),
+            "config/device_registry/list" => json!([{"id": "dev1", "name": "Hue Bulb", "name_by_user": null,
+                "identifiers": [["hue", "abc"]], "connections": [], "manufacturer": "Signify", "model": "Bulb",
+                "area_id": "kitchen", "config_entries": ["ce1"], "disabled_by": null, "entry_type": null,
+                "via_device_id": null, "sw_version": null, "hw_version": null, "labels": []}]),
+            "config/entity_registry/list" => json!([{"entity_id": "light.kitchen", "unique_id": "abc",
+                "platform": "hue", "device_id": "dev1", "area_id": null, "id": "e1", "name": null, "icon": null,
+                "original_name": "Kitchen Light", "disabled_by": null, "hidden_by": null, "entity_category": null,
+                "has_entity_name": false, "labels": [], "categories": {}, "options": {}, "translation_key": null,
+                "config_entry_id": "ce1"}]),
+            "get_states" => {
+                let s = |id: &str, state: &str, attrs: Value| {
+                    json!({"entity_id": id, "state": state, "attributes": attrs,
+                        "last_changed": "2026-11-01T00:00:00+00:00", "last_updated": "2026-11-01T00:00:00+00:00",
+                        "context": {"id": "c", "parent_id": null, "user_id": null}})
+                };
+                json!([
+                    s("light.kitchen", "on", json!({"friendly_name": "Kitchen Light", "brightness": 200})),
+                    s("automation.lights_at_sunset", "on", json!({"id": "1700", "friendly_name": "Lights at sunset"})),
+                    s("script.goodnight", "off", json!({"friendly_name": "Goodnight"})),
+                    s("scene.movie", "unknown", json!({"id": "1701", "friendly_name": "Movie"})),
+                    s("scene.from_yaml", "unknown", json!({"friendly_name": "No id, so no config"})),
+                ])
+            }
+            "input_boolean/list" => json!([{"id": "guest_mode", "name": "Guest mode", "icon": "mdi:account"}]),
+            "automation/config" if msg["entity_id"] == "automation.lights_at_sunset" => json!({"config": {
+                "id": "1700", "alias": "Lights at sunset", "triggers": [{"trigger": "sun", "event": "sunset"}],
+                "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.kitchen"}}]}}),
+            "script/config" if msg["entity_id"] == "script.goodnight" => json!({"config": {"alias": "Goodnight",
+                "sequence": [{"action": "light.turn_off", "target": {"entity_id": "light.kitchen"}}]}}),
+            _ => return None,
+        })
+    }
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut head = [0u8; 64];
+                let n = stream.peek(&mut head).await.unwrap_or(0);
+                if String::from_utf8_lossy(&head[..n]).starts_with("GET /api/websocket") {
+                    let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+                    let send = |v: Value| Message::text(v.to_string());
+                    ws.send(send(json!({"type": "auth_required", "ha_version": "2026.11.0"}))).await.unwrap();
+                    let Some(Ok(Message::Text(auth))) = ws.next().await else { return };
+                    let auth: Value = serde_json::from_str(&auth).unwrap();
+                    if auth["access_token"] != "good" {
+                        let _ = ws.send(send(json!({"type": "auth_invalid", "message": "Invalid access token"}))).await;
+                        return;
+                    }
+                    ws.send(send(json!({"type": "auth_ok", "ha_version": "2026.11.0"}))).await.unwrap();
+                    while let Some(Ok(m)) = ws.next().await {
+                        let Message::Text(t) = m else { continue };
+                        let msg: Value = serde_json::from_str(&t).unwrap();
+                        let reply = match answer(msg["type"].as_str().unwrap_or(""), &msg) {
+                            Some(r) => json!({"id": msg["id"], "type": "result", "success": true, "result": r}),
+                            None => json!({"id": msg["id"], "type": "result", "success": false,
+                                "error": {"code": "unknown_command", "message": "Unknown command."}}),
+                        };
+                        if ws.send(send(reply)).await.is_err() {
+                            return;
+                        }
+                    }
+                } else {
+                    let mut buf = vec![0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    let authed = req.lines().any(|l| l.eq_ignore_ascii_case("authorization: bearer good"));
+                    let (status, body) = if authed && req.starts_with("GET /api/config/scene/config/1701 ") {
+                        let scene =
+                            json!({"id": "1701", "name": "Movie", "entities": {"light.kitchen": {"state": "off"}}});
+                        ("200 OK", scene.to_string())
+                    } else if authed {
+                        ("404 Not Found", "{}".to_owned())
+                    } else {
+                        ("401 Unauthorized", "{}".to_owned())
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                }
+            });
+        }
+    });
+    addr
+}
+
+async fn post_json(s: &Server, token: &str, body: Value) -> (u16, Value) {
+    let url = format!("http://{}/api/runewatt/import_ha", s.local_addr);
+    let r = reqwest::Client::new().post(url).bearer_auth(token).json(&body).send().await.unwrap();
+    (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn imports_from_a_running_home_assistant() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ha = fake_ha().await;
+    let s = start(tmp.path()).await;
+    let token = owner(tmp.path());
+    let from = json!({"url": format!("http://{ha}"), "token": "good"});
+
+    // A wrong token, or no bridge set up, says so.
+    let (code, body) = post_json(&s, &token, json!({"from": {"url": format!("http://{ha}"), "token": "bad"}})).await;
+    assert_eq!(code, 400, "{body}");
+    assert!(body["message"].as_str().unwrap().to_lowercase().contains("token"), "{body}");
+    let (code, body) = post_json(&s, &token, json!({"from": "bridge"})).await;
+    assert_eq!(code, 400);
+    assert!(body["message"].as_str().unwrap().contains("bridge"), "{body}");
+
+    // A preview asks Home Assistant for everything and changes nothing.
+    let (code, body) = post_json(&s, &token, json!({"from": from, "apply": false})).await;
+    assert_eq!(code, 200, "{body}");
+    let r = &body["report"];
+    assert_eq!(r["entities"], json!(["light.kitchen"]), "{r}");
+    assert_eq!(r["helpers"], json!(["input_boolean.guest_mode"]));
+    assert_eq!(r["automations"], json!(["1700"]));
+    assert_eq!(r["scripts"], json!(["goodnight"]));
+    assert_eq!(r["scenes"].as_array().map(Vec::len), Some(1), "{r}");
+    let light: runewatt_core::EntityId = "light.kitchen".parse().unwrap();
+    assert!(s.runewatt.registries.entities.get(&light).is_none());
+
+    // Applied.
+    let (code, body) = post_json(&s, &token, json!({"from": from, "apply": true})).await;
+    assert_eq!(code, 200, "{body}");
+    let placeholder = s.runewatt.states.get(&light).expect("a placeholder");
+    assert_eq!(placeholder.state, "unavailable");
+    assert_eq!(placeholder.attributes["friendly_name"], "Kitchen Light");
+    assert_eq!(s.runewatt.registries.areas.get("kitchen").unwrap().icon.as_deref(), Some("mdi:stove"));
+    assert!(s.runewatt.states.get(&"input_boolean.guest_mode".parse().unwrap()).is_some());
+    assert!(s.runewatt.states.get(&"script.goodnight".parse().unwrap()).is_some());
+    let autos = get(&s, &token, "/api/runewatt/automations").await;
+    let a = autos.as_array().unwrap().iter().find(|a| a["id"] == "1700").cloned().expect("{autos}");
+    assert_eq!(a["enabled"], false, "HA's automations come over turned off");
+    s.shutdown().await.unwrap();
+}

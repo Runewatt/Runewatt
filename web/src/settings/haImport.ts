@@ -96,13 +96,33 @@ export async function sendImport(
 ): Promise<ImportReport> {
   const files: Record<string, string> = {}
   for (const [rel, p] of send) files[rel] = await p.text()
+  return post(session, { files, apply })
+}
+
+/** A running Home Assistant: its address and an administrator's long-lived token, or the bridge's. */
+export type RunningHa = { url: string; token: string } | 'bridge'
+
+/**
+ * Preview (`apply` false) or apply an import from a running Home Assistant: the server asks it
+ * for the same things it would read from the folder, over its WebSocket API.
+ */
+export async function sendImportFrom(session: { baseUrl: string; token: string }, from: RunningHa, apply: boolean): Promise<ImportReport> {
+  return post(session, { from, apply }, true)
+}
+
+async function post(session: { baseUrl: string; token: string }, req: object, running = false): Promise<ImportReport> {
   const res = await fetch(`${session.baseUrl}/api/runewatt/import_ha`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ files, apply }),
+    body: JSON.stringify(req),
   })
   const body = (await res.json().catch(() => null)) as { report?: ImportReport; message?: string } | null
   if (res.status === 404) throw new Error('This server is too old to import from the web app. Update Runewatt first.')
-  if (!res.ok || !body?.report) throw new Error(body?.message ?? `The server answered ${res.status}.`)
+  if (!res.ok || !body?.report) {
+    // Servers before v0.3.63 read no `from`, and find nothing to import.
+    throw new Error(body?.message ?? `The server answered ${res.status}.`)
+  }
+  if (running && body.report.found.areas + body.report.found.devices + body.report.found.entities === 0 && !body.report.found_automations)
+    throw new Error('Home Assistant gave nothing to import. If this server is older than v0.3.63, update Runewatt first.')
   return body.report
 }

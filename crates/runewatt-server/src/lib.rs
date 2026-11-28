@@ -245,7 +245,11 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let notifier = notify::Notifier::new(runewatt.clone(), auth.clone()).context("starting notifications")?;
     notifier.register();
     state = state.with_extension(Arc::new(notify::NotifyExt(notifier)));
-    // Bringing a Home Assistant setup over from the web app.
+    // Bridge mode: Home Assistant's entities, mirrored (does nothing until turned on).
+    let bridge = ha_bridge::HaBridge::new(runewatt.clone(), router.clone(), Some(opts.config_dir.clone()));
+    bridge.configure(opts.ha.clone());
+    state = state.with_extension(Arc::new(ha_bridge::HaBridgeExt(bridge.clone())));
+    // Bringing a Home Assistant setup over from the web app: its files, or a running one.
     ha_import::sweep(&opts.config_dir);
     extra_routes.extend(ha_import::routes(Arc::new(ha_import::Live {
         runewatt: runewatt.clone(),
@@ -254,6 +258,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         automations: automations.clone(),
         scripts: scripts.clone(),
         scenes: scenes.clone(),
+        bridge: Some(bridge.clone()),
         busy: parking_lot::Mutex::new(()),
     })));
     if let Some(p) = &plugins {
@@ -269,10 +274,6 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     );
     state = state.with_extension(Arc::new(camera::CameraExt(cameras.clone())));
     extra_routes.extend(camera::routes(cameras.clone()));
-    // Bridge mode: Home Assistant's entities, mirrored (does nothing until turned on).
-    let bridge = ha_bridge::HaBridge::new(runewatt.clone(), router.clone(), Some(opts.config_dir.clone()));
-    bridge.configure(opts.ha.clone());
-    state = state.with_extension(Arc::new(ha_bridge::HaBridgeExt(bridge.clone())));
     // Backups on a schedule and from the web app (`runewatt/backups/*`).
     let backups = backups::Backups::new(&opts.config_dir, settings.clone(), runewatt.clone());
     backups.sweep();

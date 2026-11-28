@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.63 (2026-11-28)
+
+**Bring over a running Home Assistant** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md#from-a-running-home-assistant))
+
+- Settings › Home Assistant › Bring over a Home Assistant setup can read a running Home
+  Assistant instead of its config folder: give its address and an administrator's access token,
+  or use the bridge's. Runewatt asks it for the registries, helpers, states, automations,
+  scripts and scenes, so ones from YAML packages come too.
+- `POST /api/runewatt/import_ha` takes `"from": {"url", "token"}` or `"from": "bridge"` in place
+  of `files`.
+
 ## v0.3.62 (2026-11-28)
 
 **Runewatt inside Home Assistant's phone app** ([docs/mobile-app.md](docs/mobile-app.md#the-apps-screens))

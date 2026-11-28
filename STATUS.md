@@ -201,7 +201,7 @@ not one process per plugin.
    People (`person.*`): one per account, following their trackers, counted by `zone.home`
    (v0.3.61, docs/people.md).
    The phone apps show Runewatt's screens with the app's own sign-in (v0.3.62).
-   Next: a running HA as an import source.
+   A running HA as an import source, by address and token or the bridge's (v0.3.63).
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

@@ -28,10 +28,38 @@ The folder has to be one this browser can open. Home Assistant in Docker keeps i
 mapped to `/config` on the machine running Docker. Home Assistant OS shares it over the Samba
 add-on as `config`. Choosing a folder that holds it, such as a copy's parent, works too.
 
+### From a running Home Assistant
+
+No folder to hand? Under **Or from a running Home Assistant**, give Home Assistant's address
+(`http://homeassistant.local:8123`) and a long-lived access token from an administrator's
+account (in Home Assistant, your profile › Security › Long-lived access tokens), then **Read
+it**. If the bridge ([ha-bridge.md](ha-bridge.md)) is set up, **Use the bridge's** takes its
+address and token instead.
+
+Runewatt asks Home Assistant for the same things over its WebSocket API: the area, device and
+entity registries, every helper, the current states, and each automation's and script's config.
+Each scene made in Home Assistant's editor comes over its REST API. What follows is the same as
+from the folder: a preview first, then **Bring it over**. The token is used for this and not
+kept.
+
+Two differences from the folder:
+
+- Automations, scripts and scenes come as Home Assistant has loaded them, so ones from YAML
+  packages and `!include`s come too. Ones with an error Home Assistant couldn't load don't.
+- States are the current ones rather than the last saved.
+
+The address can be `http` or `https`, with a path if Home Assistant sits behind a proxy under
+one. Runewatt connects from the server, so it's the address the server can reach.
+
+### For scripts
+
 Scripts can do the same with `POST /api/runewatt/import_ha` and an admin token. The body is
 `{"files": {"<path in HA's folder>": "<its text>", ...}, "apply": false}`, and the answer is
 `{"applied", "report"}`. The report lists what came over (or would) and what was left out, and
-why. Files other than the ones above are ignored, and a request can be up to 128 MiB.
+why. Files other than the ones above are ignored, and a request can be up to 128 MiB. Instead
+of `files`, `"from": {"url": "<HA's address>", "token": "<an admin's long-lived token>"}` reads a
+running Home Assistant, and `"from": "bridge"` uses the bridge's address and token. A wrong
+token or an address that doesn't answer gets a 400 with the reason in `message`.
 
 ### From the command line
 

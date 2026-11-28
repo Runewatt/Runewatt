@@ -4,7 +4,7 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import HaImportPanel from '@/components/settings/HaImportPanel.vue'
 import { useHass } from '@/stores/hass'
-import { MAX_FILE_BYTES, choose, sendImport, summary, type ImportReport, type Picked } from './haImport'
+import { MAX_FILE_BYTES, choose, sendImport, sendImportFrom, summary, type ImportReport, type Picked } from './haImport'
 
 const file = (path: string, text = '{}', size = text.length): Picked => ({ path, size, text: async () => text })
 const paths = (m: Map<string, Picked>) => [...m.keys()].sort()
@@ -87,6 +87,24 @@ describe('sending', () => {
     await expect(sendImport({ baseUrl: '', token: 't' }, new Map(), true)).rejects.toThrow('reading HA: bad JSON')
   })
 
+  it('asks for a running Home Assistant by address and token, or the bridge’s', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ applied: false, report: report() }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    await sendImportFrom({ baseUrl: 'http://h', token: 't' }, { url: 'http://ha:8123', token: 'ha' }, false)
+    await sendImportFrom({ baseUrl: 'http://h', token: 't' }, 'bridge', true)
+    const bodies = (fetch.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(init.body as string))
+    expect(bodies).toEqual([
+      { from: { url: 'http://ha:8123', token: 'ha' }, apply: false },
+      { from: 'bridge', apply: true },
+    ])
+  })
+
+  it('says to update when an older server finds nothing in a running Home Assistant', async () => {
+    const empty = report({ found: { areas: 0, devices: 0, entities: 0 }, found_automations: 0 })
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ report: empty }), { status: 200 }))
+    await expect(sendImportFrom({ baseUrl: '', token: 't' }, 'bridge', false)).rejects.toThrow('v0.3.63')
+  })
+
   it('sums up what comes, leaving out kinds HA had none of', () => {
     expect(summary(report()).map((l) => [l.label, l.n, l.of])).toEqual([
       ['Areas', 1, 1],
@@ -116,7 +134,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mountPanel(live: boolean) {
+async function mountPanel(live: boolean, bridgeUrl = '') {
   const store = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => store.get(k) ?? null,
@@ -133,6 +151,8 @@ async function mountPanel(live: boolean) {
   if (live) {
     vi.spyOn(hass, 'httpSession').mockReturnValue({ baseUrl: 'http://h', token: 't' })
     vi.spyOn(hass, 'freshHttpSession').mockResolvedValue({ baseUrl: 'http://h', token: 't' })
+    // The bridge's status, for its address.
+    ;(hass as unknown as { conn: unknown }).conn = { sendMessagePromise: async () => ({ url: bridgeUrl }) }
   }
   app.mount(el)
   await nextTick()
@@ -183,6 +203,43 @@ describe('the import panel', () => {
     await until(() => !!el.querySelector('[role="alert"]'))
     expect(el.querySelector('[role="alert"]')!.textContent).toContain('configuration.yaml')
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('reads a running Home Assistant, and the bridge’s when it has one', async () => {
+    const el = await mountPanel(true, 'http://ha.lan:8123')
+    const sent: { from: unknown; apply: boolean }[] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string)
+      sent.push(body)
+      return new Response(JSON.stringify({ applied: body.apply, report: report() }), { status: 200 })
+    })
+    // Without a token it says what's missing, and sends nothing.
+    el.querySelector<HTMLButtonElement>('[data-testid="ha-import-read"]')!.click()
+    await until(() => !!el.querySelector('[role="alert"]'))
+    expect(sent).toEqual([])
+
+    const type = (id: string, v: string) => {
+      const i = el.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!
+      i.value = v
+      i.dispatchEvent(new Event('input'))
+    }
+    type('ha-import-url', 'http://ha.lan:8123')
+    type('ha-import-token', 'long-lived')
+    el.querySelector<HTMLButtonElement>('[data-testid="ha-import-read"]')!.click()
+    await until(() => !!el.querySelector('[data-testid="ha-import-apply"]'))
+    expect(sent).toEqual([{ from: { url: 'http://ha.lan:8123', token: 'long-lived' }, apply: false }])
+    expect(el.querySelector('[data-testid="ha-import-status"]')!.textContent).toContain('From “http://ha.lan:8123”')
+    el.querySelector<HTMLButtonElement>('[data-testid="ha-import-apply"]')!.click()
+    await until(() => sent.length === 2 && !el.querySelector('[data-testid="ha-import-apply"]'))
+    expect(sent[1]).toEqual({ from: { url: 'http://ha.lan:8123', token: 'long-lived' }, apply: true })
+
+    // Done: start over, and use the bridge's this time.
+    ;[...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Done')!.click()
+    await until(() => !!el.querySelector('[data-testid="ha-import-bridge"]'))
+    expect(el.querySelector<HTMLInputElement>('[data-testid="ha-import-token"]')!.value).toBe('')
+    el.querySelector<HTMLButtonElement>('[data-testid="ha-import-bridge"]')!.click()
+    await until(() => sent.length === 3)
+    expect(sent[2]).toEqual({ from: 'bridge', apply: false })
   })
 
   it('isn’t offered in the demo', async () => {

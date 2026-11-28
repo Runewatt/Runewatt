@@ -15,7 +15,7 @@
 //! Runewatt plugin can take a device over later. The token is a setting (`ha_token`), kept in
 //! `.storage/runewatt.settings` (0600) and never shown or logged.
 
-mod link;
+pub(crate) mod link;
 pub mod rules;
 
 use crate::entity_services::{EntityServiceRouter, standard_services};
@@ -216,6 +216,11 @@ impl HaBridge {
             t.abort();
         }
         *self.link.write() = None;
+    }
+
+    /// The bridge's settings (address and token), for importing from the same Home Assistant.
+    pub fn options(&self) -> HaOptions {
+        self.running.lock().opts.clone()
     }
 
     pub fn status_json(&self) -> Value {
