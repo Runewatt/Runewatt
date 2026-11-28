@@ -28,7 +28,7 @@ def revoke_parent(page):
 def provenance(page):
     page.get_by_role("tab", name="Browse").click()
     page.wait_for_timeout(400)
-    card = page.locator("li, article").filter(has_text="Voltwise").first
+    card = page.locator("li.entry").filter(has_text="Voltwise").first
     card.get_by_role("button", name="Review and install").click()
     page.get_by_role("dialog").wait_for()
     page.wait_for_timeout(400)
