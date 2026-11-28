@@ -399,7 +399,8 @@ pub fn apply(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
 /// Add placeholder states to Runewatt's saved states, leaving any already there alone.
 fn save_states(config_dir: &Path, new: Vec<Value>) -> Result<()> {
     let store = Store::new(Some(config_dir), restore::STORAGE_KEY, 1, 1).ok_or_else(|| anyhow!("no storage"))?;
-    let mut saved: Vec<Value> = store.load().context("reading the saved states")?.unwrap_or_default();
+    // Unreadable saved states are copied aside and started over, so the import still finishes.
+    let mut saved: Vec<Value> = store.load_or_default().context("reading the saved states")?;
     let have: HashSet<String> =
         saved.iter().filter_map(|v| v["state"]["entity_id"].as_str().map(str::to_owned)).collect();
     saved.extend(new.into_iter().filter(|v| v["state"]["entity_id"].as_str().is_some_and(|id| !have.contains(id))));
@@ -541,5 +542,81 @@ mod tests {
         assert_eq!(r.devices, ["bridge"]);
         let light = rw.registries.entities.get(&"light.kitchen".parse().unwrap()).unwrap();
         assert_eq!(light.device_id.as_deref(), Some(dev.id.as_str()), "points at the device already here");
+    }
+
+    /// Every value in every HA file, swapped one at a time for a value of the wrong type, and
+    /// every file cut short: the import reads what it can and never panics.
+    #[test]
+    fn damaged_files_never_stop_the_import() {
+        let tmp = tempfile::tempdir().unwrap();
+        ha(tmp.path());
+        let storage = tmp.path().join(".storage");
+        let swaps = [
+            Value::Null,
+            json!(0),
+            json!(-1),
+            json!(1e300),
+            json!(""),
+            json!("x".repeat(10_000)),
+            json!([]),
+            json!({}),
+            json!(true),
+            json!([["a"]]),
+        ];
+        let run = || {
+            if let Ok(src) = read(tmp.path()) {
+                import_into(&Runewatt::new_in_memory(), src);
+            }
+        };
+        let mut runs = 0;
+        for key in ["core.area_registry", "core.device_registry", "core.entity_registry", "core.restore_state"] {
+            let path = storage.join(key);
+            let original = std::fs::read(&path).unwrap();
+            let doc: Value = serde_json::from_slice(&original).unwrap();
+            let mut pointers = Vec::new();
+            let mut stack = vec![(String::new(), &doc)];
+            while let Some((at, v)) = stack.pop() {
+                match v {
+                    Value::Object(m) => stack.extend(m.iter().map(|(k, v)| (format!("{at}/{k}"), v))),
+                    Value::Array(a) => stack.extend(a.iter().enumerate().map(|(i, v)| (format!("{at}/{i}"), v))),
+                    _ => {}
+                }
+                pointers.push(at);
+            }
+            for at in &pointers {
+                for swap in &swaps {
+                    let mut d = doc.clone();
+                    *d.pointer_mut(at).unwrap() = swap.clone();
+                    std::fs::write(&path, serde_json::to_vec(&d).unwrap()).unwrap();
+                    run();
+                    runs += 1;
+                }
+            }
+            for cut in [0, 1, original.len() / 3, original.len() / 2, original.len() - 1] {
+                std::fs::write(&path, &original[..cut]).unwrap();
+                run();
+                runs += 1;
+            }
+            std::fs::write(&path, b"\xff\xfe not json").unwrap();
+            run();
+            std::fs::remove_file(&path).unwrap();
+            run();
+            std::fs::write(&path, &original).unwrap();
+        }
+        assert!(runs > 500, "{runs}");
+    }
+
+    #[test]
+    fn unreadable_saved_states_dont_stop_the_import() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (ha_dir, config) = (tmp.path().join("ha"), tmp.path().join("config"));
+        ha(&ha_dir);
+        let storage = config.join(".storage");
+        std::fs::create_dir_all(&storage).unwrap();
+        std::fs::write(storage.join(restore::STORAGE_KEY), b"{ truncated").unwrap();
+        let r = apply(&ha_dir, &config).unwrap();
+        assert_eq!(r.states, 3);
+        let saved: Value = serde_json::from_slice(&std::fs::read(storage.join(restore::STORAGE_KEY)).unwrap()).unwrap();
+        assert_eq!(saved["data"].as_array().unwrap().len(), 3);
     }
 }

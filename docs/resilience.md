@@ -210,7 +210,14 @@ other's, and write to the same databases. At start the server takes an OS lock o
 `.runewatt.lock` in the directory, and a second server refuses to start
 (`runewatt-server/src/dir_lock.rs`). A server that crashes or is killed releases the lock with
 the process. The token and plugin commands of the CLI still work against a running server.
-Restoring a backup takes the same lock, so it can't happen under a running server.
+Restoring a backup and importing from Home Assistant take the same lock, so neither can happen
+under a running server.
+
+The Home Assistant importer reads files written by another program, so it expects them to be
+odd. An entry it can't read is listed and left out, a file it can't read is listed, and saved
+states of Runewatt's own that can't be read are copied aside and started over.
+`damaged_files_never_stop_the_import` in `ha_import.rs` swaps every value in every file for one
+of the wrong type, one at a time, and cuts every file short, about 1,400 imports in all.
 
 Backups themselves are in docs/backups.md. Tests: `tests/backup.rs` checks that a backup taken
 while the server runs restores into a working house on another machine, with the owner's token
