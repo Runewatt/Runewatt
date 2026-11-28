@@ -38,7 +38,7 @@ jobs:
           SCRIPT: ${{ inputs.script }}
         run: |
           case "$SCRIPT" in *[!A-Za-z0-9_.-]*|"") echo "bad script name"; exit 1;; esac
-          npx vite preview --port 4173 --strictPort &
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
           for _ in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           python3 "scripts/$SCRIPT" http://127.0.0.1:4173
       - uses: actions/upload-artifact@v7
