@@ -121,10 +121,13 @@ imported placeholder holding an entity id makes the bridge's copy take `_2`.
 
 - Helpers defined in YAML, automations, scripts and scenes kept outside the three files above,
   zones and people.
-- Reading a Home Assistant backup archive, and importing over the network from a running Home
-  Assistant.
+- Importing over the network from a running Home Assistant.
 - History and long-term statistics.
 - Dashboards.
+
+Home Assistant backup archives aren't read, and won't be. To import from one, open it (it's a
+`.tar` file), open the `homeassistant.tar.gz` inside, and point the importer at the folder that has
+`configuration.yaml` and `.storage` in it.
 
 Tokens, users and secrets are never imported. Make new tokens with only the scopes each one
 needs ([api.md](api.md#tokens)).

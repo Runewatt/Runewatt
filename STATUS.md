@@ -195,8 +195,9 @@ not one process per plugin.
    (v0.3.46–v0.3.50); passkeys (v0.3.51), offered in the username field's autofill (v0.3.55).
    HTTPS guides: Tailscale (v0.3.52) and docs/remote-access.md (v0.3.55). The web app installs
    as an app (v0.3.53) and gets Web Push notifications from `notify.runewatt` (v0.3.54).
-   Next: the phone apps' `mobile_app` integration, and a backup archive or a running HA as the
-   import source.)
+   Next: the phone apps' `mobile_app` integration, and a running HA as an import source.
+   Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
+   already reads the config folder inside one.)
 
 ## Resuming on a local machine
 
