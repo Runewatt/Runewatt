@@ -126,6 +126,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | Racing changes to tokens, home settings and automations: both land, or the engine runs what's stored | Implemented (v0.3.11, v0.3.12): two lost updates fixed, each with a test that failed before the fix |
 | Killing the process under load: nothing damaged, nothing confirmed lost | Implemented (v0.3.11): `tests/crash.rs`, 5 kills in CI, 200 weekly in `soak.yml`. Found and fixed an auth store race that could lose a just-created token |
 | Clients that connect and misbehave: stalled sockets closed, connections capped below the open-file limit | Implemented (v0.3.14): `serve.rs`, `tests/connections.rs`, `tests/file_limit.rs` (256 handles, 400 clients) |
+| WebSocket clients that vanish without closing (a phone out of range): pinged every 30 s, closed after 90 s silent | Implemented (v0.3.16): `ws.rs`, a test in `tests/connections.rs` that failed before the fix |
 | The clock jumping (a Raspberry Pi corrected at boot, the clock set by hand): skipped triggers don't all fire, `for` timers keep their time | Implemented (v0.3.14): `ClockWatch` in the automation engine, three tests that failed before the fix |
 
 **Not started:** out-of-process plugins, OS confinement, code cards (see below).

@@ -12,7 +12,8 @@
 //!   tries again.
 //!
 //! An authenticated WebSocket is no longer HTTP, so the header timeout doesn't apply to it.
-//! Its own limits are in `ws.rs`.
+//! Instead the server pings it every `ws_heartbeat` and closes it after three of those with
+//! nothing heard (`ws.rs`).
 
 use axum::Router;
 use axum::extract::ConnectInfo;
@@ -40,11 +41,15 @@ pub struct ServeOptions {
     /// How long a client has to send a request's head, counted from when the server starts
     /// waiting for it (after connecting, or after the previous response).
     pub header_timeout: Duration,
+    /// How often an idle WebSocket is pinged. One that sends nothing back, not even the pong,
+    /// for three of these is closed: its client is gone (a phone that left the network sends
+    /// no close).
+    pub ws_heartbeat: Duration,
 }
 
 impl Default for ServeOptions {
     fn default() -> Self {
-        Self { max_connections: None, header_timeout: Duration::from_secs(30) }
+        Self { max_connections: None, header_timeout: Duration::from_secs(30), ws_heartbeat: Duration::from_secs(30) }
     }
 }
 

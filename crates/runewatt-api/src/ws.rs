@@ -21,7 +21,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
 
@@ -36,7 +36,15 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Debug, Clone, Copy)]
 pub struct WsOptions {
     pub max_message_bytes: usize,
+    /// How often the connection is pinged (see [`HEARTBEATS_MISSED`]).
+    pub heartbeat: Duration,
 }
+
+/// Heartbeats in a row with nothing heard from the client, not even a pong, before its
+/// connection is closed. A client that leaves the network without closing (a phone out of
+/// range, a laptop put to sleep) sends nothing at all; with no subscriptions nothing is written
+/// to it either, so no write ever fails, and without this its socket would stay open for good.
+pub const HEARTBEATS_MISSED: u32 = 3;
 
 /// The `/api/websocket` route (authenticates in-band, like HA).
 pub fn route() -> RouteSpec {
@@ -164,7 +172,7 @@ pub async fn handler(
 ) -> Response {
     ws.max_message_size(opts.max_message_bytes)
         .max_frame_size(opts.max_message_bytes)
-        .on_upgrade(move |socket| run(socket, state, ip))
+        .on_upgrade(move |socket| run(socket, state, ip, opts.heartbeat))
 }
 
 fn result(id: u64, value: Value) -> Value {
@@ -253,15 +261,31 @@ impl Outbox {
     }
 }
 
-async fn run(socket: WebSocket, state: AppState, ip: IpAddr) {
+async fn run(socket: WebSocket, state: AppState, ip: IpAddr, heartbeat: Duration) {
+    let heartbeat = heartbeat.max(Duration::from_millis(10));
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = mpsc::channel::<(String, bool)>(MAX_PENDING);
     let kill = Arc::new(Notify::new());
     let queued = Arc::new(ByteBudget::new(MAX_PENDING_BYTES));
     let out = Outbox { tx, kill: kill.clone(), queued: queued.clone() };
 
-    let writer = tokio::spawn(async move {
-        while let Some((text, close)) = rx.recv().await {
+    let mut writer = tokio::spawn(async move {
+        // Clients answer a ping with a pong without bothering the app (browsers do it in the
+        // network stack, even in a background tab).
+        let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
+        beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            let next = tokio::select! {
+                biased;
+                next = rx.recv() => next,
+                _ = beat.tick() => {
+                    if sink.send(Message::Ping(Default::default())).await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
+            };
+            let Some((text, close)) = next else { break };
             let n = text.len();
             let sent = sink.send(Message::Text(Utf8Bytes::from(text))).await;
             queued.release(n);
@@ -285,7 +309,10 @@ async fn run(socket: WebSocket, state: AppState, ip: IpAddr) {
         Err(msg) => {
             out.send(json!({"type": "auth_invalid", "message": msg}));
             drop(out);
-            let _ = writer.await;
+            // A client that doesn't read can't hold the task open.
+            if tokio::time::timeout(AUTH_TIMEOUT, &mut writer).await.is_err() {
+                writer.abort();
+            }
             return;
         }
     };
@@ -302,8 +329,17 @@ async fn run(socket: WebSocket, state: AppState, ip: IpAddr) {
     // and revocations made by another process (the CLI).
     let mut recheck = tokio::time::interval(TOKEN_RECHECK);
     recheck.tick().await;
+    let mut heard = Instant::now();
+    let mut listen = tokio::time::interval(heartbeat);
+    listen.tick().await;
     loop {
         tokio::select! {
+            _ = listen.tick() => {
+                if heard.elapsed() >= heartbeat * HEARTBEATS_MISSED {
+                    tracing::info!(%ip, "closing websocket: nothing heard from the client for {:?}", heard.elapsed());
+                    break;
+                }
+            }
             _ = recheck.tick() => {
                 if !conn.state.auth.token_active(&token_id) {
                     tracing::info!("closing websocket: its access token was revoked or expired");
@@ -330,6 +366,7 @@ async fn run(socket: WebSocket, state: AppState, ip: IpAddr) {
             }
             msg = stream.next() => {
                 let Some(Ok(msg)) = msg else { break };
+                heard = Instant::now();
                 let text = match msg {
                     Message::Text(t) => t,
                     Message::Close(_) => break,

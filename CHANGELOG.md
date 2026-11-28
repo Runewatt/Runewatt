@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.16 (2026-11-28)
+
+**WebSockets whose clients vanish are closed** ([docs/resilience.md](docs/resilience.md#connections))
+
+- **Fixed: a WebSocket whose client left without closing stayed open for good.** A phone that
+  went out of range or a laptop put to sleep sends nothing. If the connection had no
+  subscriptions, nothing was written to it either, so it kept its socket and connection slot
+  indefinitely. The server now pings every WebSocket every 30 seconds and closes one that has
+  sent nothing back for 90 seconds. Browsers and Home Assistant clients answer pings on their
+  own.
+
 ## v0.3.15 (2026-11-28)
 
 **"Why didn't the porch light come on?"** ([docs/automations.md](docs/automations.md#traces))

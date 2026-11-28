@@ -161,13 +161,24 @@ that connect and then misbehave must not be able to use them all up
   again.
 
 An authenticated WebSocket is no longer HTTP, so the 30 seconds don't apply to it. A WebSocket
-that hasn't authenticated is closed after 10 seconds (`ws.rs`).
+that hasn't authenticated is closed after 10 seconds (`ws.rs`). After that:
 
-Tests: `tests/connections.rs` checks three things:
+- **The server pings each WebSocket every 30 seconds.** If 90 seconds pass with nothing from
+  the client, not even the pong, the connection is closed. A client that leaves the network
+  without closing (a phone out of range, a laptop put to sleep) sends nothing. If it had no
+  subscriptions, nothing was written to it either, so no write could fail. Before v0.3.16 such
+  a socket stayed open for good and kept its slot. Browsers and Home Assistant clients answer
+  pings on their own.
+- **A client that reads too slowly is disconnected** once 4096 messages or 16 MiB are queued
+  for it.
+
+Tests: `tests/connections.rs` checks four things:
 - 40 stalled sockets against 16 slots are all closed, and a real request gets through as soon
   as slots free up;
 - an idle keep-alive connection is closed;
-- WebSockets outlive the timeout, hold their slots, and free them when they close.
+- WebSockets outlive the timeout, hold their slots, and free them when they close;
+- a WebSocket whose client stops reading is closed and its slot freed, while one that keeps
+  reading stays open.
 
 `tests/file_limit.rs` (Linux and macOS) runs the real binary with 256 file handles, then
 connects 400 sockets at once. Saves made over an open WebSocket meanwhile must all land, and

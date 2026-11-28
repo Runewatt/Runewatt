@@ -1,6 +1,7 @@
 //! Clients that connect and then misbehave can't hold the server down (docs/resilience.md,
 //! "Connections"): sockets that never finish a request are closed, and the number open at once
-//! is capped, WebSockets included, so the server never runs out of file handles.
+//! is capped, WebSockets included, so the server never runs out of file handles. A WebSocket
+//! whose client goes silent is closed too.
 
 use futures::{SinkExt, StreamExt};
 use runewatt_api::serve::ServeOptions;
@@ -14,6 +15,10 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 
 async fn start(dir: &Path, max_connections: usize) -> Server {
+    start_with(dir, max_connections, Duration::from_secs(30)).await
+}
+
+async fn start_with(dir: &Path, max_connections: usize, ws_heartbeat: Duration) -> Server {
     runewatt_server::start(ServerOptions {
         config_dir: dir.to_path_buf(),
         bind: "127.0.0.1:0".parse().unwrap(),
@@ -21,7 +26,11 @@ async fn start(dir: &Path, max_connections: usize) -> Server {
         plugins: PluginOptions { enabled: false, ..Default::default() },
         history_days: 0,
         trace_days: 0,
-        http: ServeOptions { max_connections: Some(max_connections), header_timeout: Duration::from_secs(1) },
+        http: ServeOptions {
+            max_connections: Some(max_connections),
+            header_timeout: Duration::from_secs(1),
+            ws_heartbeat,
+        },
         ..Default::default()
     })
     .await
@@ -150,5 +159,44 @@ async fn websockets_outlive_the_header_timeout_and_count_against_the_cap() {
     for (i, ws) in sockets.iter_mut().enumerate() {
         ping(ws, i as u64 + 10).await;
     }
+    s.shutdown().await.unwrap();
+}
+
+/// A WebSocket whose client stops answering, as one that left the network without closing
+/// does, is closed after three heartbeats with nothing heard, and its slot is freed. One whose
+/// client keeps reading answers the pings and stays open. Before, the silent one stayed open for
+/// good: with no subscriptions nothing is ever written to it, so no write fails.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_websocket_whose_client_goes_silent_is_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let beat = Duration::from_millis(300);
+    let s = start_with(dir.path(), 2, beat).await;
+    let token = s.initial_token.clone().unwrap();
+    let addr = s.local_addr;
+
+    let mut silent = open_ws(addr, &token).await;
+    let mut alive = open_ws(addr, &token).await;
+    // Reading is what answers the server's pings; the silent client never reads.
+    let started = Instant::now();
+    let mut id = 0;
+    while started.elapsed() < beat * 8 {
+        id += 1;
+        ping(&mut alive, id).await;
+        tokio::time::sleep(beat / 3).await;
+    }
+    // Its slot is free again: with a cap of 2, this request gets in only once it's closed.
+    assert_eq!(get(addr, &token, Duration::from_secs(10)).await.unwrap(), 200);
+    let gone = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match silent.next().await {
+                Some(Ok(Message::Ping(_))) => continue,
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                Some(Ok(other)) => panic!("unexpected {other:?}"),
+            }
+        }
+    })
+    .await;
+    assert!(gone.is_ok(), "the silent client's socket is still open");
+    ping(&mut alive, id + 1).await;
     s.shutdown().await.unwrap();
 }

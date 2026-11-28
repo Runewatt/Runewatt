@@ -208,8 +208,12 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     dash.set_auth(auth.clone());
     auth.set_share_resolver(dash.clone());
     state = state.with_extension(Arc::new(dashboards::DashboardsExt(dash)));
-    let api_opts =
-        ApiOptions { cors_origins: opts.cors_origins.clone(), web_dir: opts.web_dir.clone(), ..Default::default() };
+    let api_opts = ApiOptions {
+        cors_origins: opts.cors_origins.clone(),
+        web_dir: opts.web_dir.clone(),
+        ws_heartbeat: opts.http.ws_heartbeat,
+        ..Default::default()
+    };
     let app = runewatt_api::router_with(state, &api_opts, extra_routes);
 
     let listener = tokio::net::TcpListener::bind(opts.bind).await.with_context(|| format!("binding {}", opts.bind))?;

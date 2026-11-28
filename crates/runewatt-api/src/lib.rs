@@ -32,6 +32,7 @@ use runewatt_core::Runewatt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -99,11 +100,19 @@ pub struct ApiOptions {
     pub max_body_bytes: usize,
     /// Maximum WebSocket message size.
     pub max_ws_message_bytes: usize,
+    /// How often an idle WebSocket is pinged; three of these with nothing heard close it.
+    pub ws_heartbeat: Duration,
 }
 
 impl Default for ApiOptions {
     fn default() -> Self {
-        Self { cors_origins: vec![], web_dir: None, max_body_bytes: 1024 * 1024, max_ws_message_bytes: 4 * 1024 * 1024 }
+        Self {
+            cors_origins: vec![],
+            web_dir: None,
+            max_body_bytes: 1024 * 1024,
+            max_ws_message_bytes: 4 * 1024 * 1024,
+            ws_heartbeat: Duration::from_secs(30),
+        }
     }
 }
 
@@ -148,7 +157,7 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
     state.extensions.insert(0, Arc::new(tokens::TokensExt(state.auth.clone())));
     state.extensions.insert(1, Arc::new(activity::ActivityExt));
     state.ws_commands = Arc::new(ws::CommandTable::build(&state.extensions));
-    let ws_opts = ws::WsOptions { max_message_bytes: opts.max_ws_message_bytes };
+    let ws_opts = ws::WsOptions { max_message_bytes: opts.max_ws_message_bytes, heartbeat: opts.ws_heartbeat };
     let mut app = routes::build(&state.routes, state.clone())
         .layer(axum::Extension(ws_opts))
         .layer(axum::extract::DefaultBodyLimit::max(opts.max_body_bytes))
