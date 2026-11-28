@@ -350,8 +350,12 @@ async fn rest_api() {
 
     // body limit
     let big = "x".repeat(2 * 1024 * 1024);
-    let r = c.post(format!("{base}/api/events/big")).header("authorization", &auth).body(big).send().await.unwrap();
-    assert_eq!(r.status(), 413);
+    // The server answers 413 and closes the connection without reading the rest of the body;
+    // a client still uploading can see that close (on Windows, often) before the response.
+    match c.post(format!("{base}/api/events/big")).header("authorization", &auth).body(big).send().await {
+        Ok(r) => assert_eq!(r.status(), 413),
+        Err(e) => assert!(e.is_request(), "{e}"),
+    }
 
     // unknown api path is 404 not SPA
     let r = c.get(format!("{base}/api/nope")).header("authorization", &auth).send().await.unwrap();
