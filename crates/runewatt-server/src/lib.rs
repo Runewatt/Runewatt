@@ -27,6 +27,7 @@ pub mod scenes;
 pub mod scripts;
 pub mod settings;
 mod sqlite_db;
+pub mod statistics;
 pub mod sun;
 pub mod user_data;
 pub mod webhooks;
@@ -121,6 +122,8 @@ pub struct Server {
     pub bridge: Arc<ha_bridge::HaBridge>,
     /// Backups the server makes (on a schedule, and from the web app).
     pub backups: Arc<backups::Backups>,
+    /// Long-term statistics of sensors.
+    pub statistics: Arc<statistics::Statistics>,
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
@@ -183,6 +186,10 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let (recorder, rec_task) = Recorder::start_with(&runewatt, disk);
     background.push(rec_task);
     runewatt.add_component("history");
+    // Long-term statistics (docs/statistics.md), from states as they change.
+    let statistics = statistics::Statistics::open(runewatt.clone(), &opts.config_dir).context("opening statistics")?;
+    background.push(statistics.spawn());
+    runewatt.add_component("recorder");
     home_mode::setup(&runewatt, &router, Some(&opts.config_dir));
     // Before plugins, so helpers keep their entity ids.
     let helpers = helpers::setup(&runewatt, &router, Some(&opts.config_dir));
@@ -283,6 +290,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
+    state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
     // Each account's own app settings (What's new, ...), as Home Assistant keeps them.
     state = state.with_extension(Arc::new(user_data::UserDataExt(user_data::UserData::load(Some(&opts.config_dir)))));
     state = state.with_extension(Arc::new(registry_ws::RegistryExt {
@@ -342,6 +350,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         cameras,
         bridge,
         backups,
+        statistics,
         shutdown: Some(tx),
         join,
         background,

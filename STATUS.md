@@ -206,7 +206,9 @@ not one process per plugin.
    made on the Helpers page and imported from HA (v0.3.64). Template sensors, a value or on
    and off, following what they read (v0.3.65). Groups of lights, switches, fans and sensors,
    on the Helpers page (v0.3.67). Off-site copies of backups, to S3-compatible storage or
-   WebDAV, brought back to restore (v0.3.68). Next: integration breadth and energy.
+   WebDAV, brought back to restore (v0.3.68). Long-term statistics of sensors, with HA's
+   `recorder/statistics_during_period` (v0.3.69, docs/statistics.md). Next: the energy
+   dashboard.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

@@ -53,7 +53,8 @@ Everything in the config directory except:
 - `backup.key`, `initial_token` (the first-run token) and `.runewatt.lock`;
 - `backups/`, any other `.rwbackup` file, and earlier `*.before-restore-*` directories;
 - damaged copies (`*.corrupt-*`), temporary files, and the plugin catalog cache;
-- `history.db` and `traces.db`, unless you pass `--history`. They can be large, and the house
+- `history.db` and `traces.db`, unless you pass `--history`. Long-term statistics
+  (`statistics.db`) are always in. They can be large, and the house
   works without them.
 
 Making a backup while the server runs is safe. Settings files are always written whole, and

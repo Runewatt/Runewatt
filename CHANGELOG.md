@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.69 (2026-11-28)
+
+**Long-term statistics** ([docs/statistics.md](docs/statistics.md))
+
+- Sensors with a `state_class` get five-minute and hourly statistics, as in Home Assistant: the
+  time-weighted mean, min and max of a measurement, or the state and running sum of a meter,
+  carried across meter resets and restarts. Hourly rows are kept for good, in their own small
+  `statistics.db`, which every backup includes.
+- Read with Home Assistant's `recorder/statistics_during_period` (5-minute, hourly, daily,
+  weekly and monthly), `recorder/list_statistic_ids` and `recorder/get_statistics_metadata`.
+
 ## v0.3.68 (2026-11-28)
 
 **Off-site backups** ([docs/backups.md](docs/backups.md#off-site-copies))

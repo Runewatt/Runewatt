@@ -19,7 +19,7 @@ plugin harness, not real hardware.
 | Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy or picture-elements. |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
-| History | 🟡 | State history and the activity log on disk (10 days by default). No long-term statistics. |
+| History | ✅ | State history and the activity log on disk (10 days by default), and long-term statistics kept for good (docs/statistics.md). |
 | Energy | ❌ | Not built. |
 | Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
 | Mobile apps, push, location | 🟡 | Home Assistant's phone apps register, report sensors and location, and get notifications; people follow their phones (docs/mobile-app.md, docs/people.md). |
@@ -133,7 +133,7 @@ What was built: see docs/cameras.md.
 | Feature | HA | Runewatt |
 |---|---|---|
 | State history | ✅ SQLite/MariaDB/PostgreSQL, 10 days by default | ✅ SQLite on disk, purged by age and size (10 days and 1 GiB by default). |
-| Long-term statistics | ✅ | ❌ The statistic card computes from state history. |
+| Long-term statistics | ✅ | ✅ Five-minute and hourly mean/min/max and sums, with HA's `recorder/statistics_during_period` (docs/statistics.md). The statistic card still computes from state history. |
 | Logbook | ✅ | 🟡 A card derived from history, with "changed by" from the activity log. No logbook page of its own. |
 | Energy dashboard | ✅ | ❌ |
 
@@ -174,7 +174,7 @@ In order of how often a household would notice them:
 1. **Real-device testing** of the existing plugins, cameras included.
 2. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
 3. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
-4. **Energy and long-term statistics.**
+4. **Energy:** the dashboard, on top of long-term statistics.
 5. **Updates from the web app.**
 
 ## Docs that disagree (found while writing this)

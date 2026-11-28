@@ -155,6 +155,10 @@ from the app"), and so does the logbook card, for tokens with `history:read`.
 history in HA's format. Unreadable entities are skipped; at most 100 per call. `start_time`
 defaults to a day ago.
 
+Long-term statistics (docs/statistics.md) come from HA's `recorder/statistics_during_period`,
+`recorder/list_statistic_ids` and `recorder/get_statistics_metadata`, with the same scope and
+the same skipping.
+
 The recorder keeps two layers:
 - **Memory**: the last 48 hours, bounded by bytes (1 MiB per entity, 64 MiB in total).
 - **Disk**: `history.db` (SQLite, WAL) in the config directory. A writer thread stores changes in
