@@ -10,6 +10,8 @@ use futures::{SinkExt, StreamExt};
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -76,10 +78,27 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
     ws.send(Message::text(serde_json::json!({"type": "auth", "access_token": token}).to_string())).await.unwrap();
     assert_eq!(reply(&mut ws).await["type"], "auth_ok");
 
-    // The flood: 400 sockets that connect and send nothing.
-    let mut flood = Vec::new();
-    for _ in 0..400 {
-        flood.push(tokio::net::TcpStream::connect(&addr).await.unwrap());
+    // The flood: 400 sockets that connect at once and send nothing. Past the cap and the
+    // system's queue, connecting waits for a slot, so they connect side by side: one after
+    // another, each would wait out the server's 30-second header timeout.
+    let connected = Arc::new(AtomicUsize::new(0));
+    let flood: Vec<_> = (0..400)
+        .map(|_| {
+            let (addr, connected) = (addr.clone(), connected.clone());
+            tokio::spawn(async move {
+                let sock = tokio::net::TcpStream::connect(&addr).await;
+                if sock.is_ok() {
+                    connected.fetch_add(1, Ordering::Relaxed);
+                }
+                sock
+            })
+        })
+        .collect();
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    // Every slot (half of 256) is taken.
+    while connected.load(Ordering::Relaxed) < 128 {
+        assert!(std::time::Instant::now() < deadline, "only {} connected", connected.load(Ordering::Relaxed));
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     tokio::time::sleep(Duration::from_millis(500)).await;
     phase("flood connected", began);
@@ -104,6 +123,9 @@ async fn a_connection_flood_leaves_file_handles_for_saves() {
     phase("saves done", began);
 
     // Once the flood goes away, anyone can connect again.
+    for f in &flood {
+        f.abort();
+    }
     drop(flood);
     let status = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
