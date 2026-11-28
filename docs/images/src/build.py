@@ -145,9 +145,28 @@ def render(browser):
             shutil.copyfile(UI / f"{src}-{theme}.png", OUT / f"{shot}-{theme}.png")
 
 
+def icons(browser):
+    """PNG exports of src/icon.svg. Full-bleed squares go where the host rounds the corners itself."""
+    svg = (SRC / "icon.svg").read_text(encoding="utf-8")
+    jobs = (
+        (512, False, OUT / "icon.png"),  # rounded tile, transparent corners
+        (1024, True, OUT / "avatar.png"),  # GitHub org and repo avatars
+        (180, True, WEB / "public" / "apple-touch-icon.png"),  # iOS home screen
+    )
+    for size, bleed, path in jobs:
+        ctx = browser.new_context(viewport={"width": size, "height": size})
+        page = ctx.new_page()
+        style = "#tile{rx:0}" if bleed else ""
+        page.set_content(f"<style>html,body{{margin:0;background:transparent}}svg{{display:block;width:100vw;height:100vh}}{style}</style>{svg}")
+        page.screenshot(path=path, omit_background=True)
+        ctx.close()
+        print("wrote", path.name)
+
+
 def main():
-    if not (WEB / "dist" / "index.html").exists():
-        npm("run", "build").wait()
+    # Always rebuild, so the captures match the source.
+    if npm("run", "build").wait() != 0:
+        raise SystemExit("web build failed")
     vite = WEB / "node_modules" / "vite" / "bin" / "vite.js"
     server = subprocess.Popen(["node", str(vite), "preview", "--host", "127.0.0.1", "--port", str(PORT), "--strictPort"],
                               cwd=WEB, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -158,13 +177,14 @@ def main():
             browser = p.chromium.launch(args=["--allow-file-access-from-files"], **({"executable_path": chrome} if chrome else {}))
             capture(browser)
             render(browser)
+            icons(browser)
             browser.close()
     finally:
         server.terminate()
     if errors:
         raise SystemExit("page errors:\n" + "\n".join(errors))
     if shutil.which("oxipng"):
-        subprocess.run(["oxipng", "-q", "-o", "4", "--strip", "safe", *map(str, OUT.glob("*.png"))], check=True)
+        subprocess.run(["oxipng", "-q", "-o", "4", "--strip", "safe", *map(str, OUT.glob("*.png")), str(WEB / "public" / "apple-touch-icon.png")], check=True)
 
 
 if __name__ == "__main__":

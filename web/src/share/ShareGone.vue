@@ -15,8 +15,8 @@ function retry() {
   <main class="gone">
     <div class="card">
       <svg viewBox="0 0 32 32" width="48" height="48" aria-hidden="true">
-        <path d="M16 6 6 14v12h7v-7h6v7h7V14z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-        <circle cx="16" cy="15" r="2.6" class="ember" />
+        <rect x="9.125" y="5.875" width="3.375" height="20" rx=".75" fill="none" stroke="currentColor" stroke-width="1.6" />
+        <path d="M12.375 5.875h4.125l5.25 8.25h-4.375l5.375 12-9.875-10.125h4.375l-4.875-6.75z" class="ember" stroke-width=".5" stroke-linejoin="round" />
       </svg>
       <h1>This shared dashboard isn’t available</h1>
       <p>{{ message ?? 'This link is incomplete. Ask whoever sent it for a new one.' }}</p>

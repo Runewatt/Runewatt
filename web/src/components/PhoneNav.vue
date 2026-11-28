@@ -148,8 +148,8 @@ function onTouchEnd(e: TouchEvent) {
     <div class="where">
       <RouterLink :to="homeTo" class="mark" aria-label="Runewatt home" :tabindex="scrolled ? -1 : 0" :aria-hidden="scrolled">
         <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-          <path d="M16 5.5 5.5 14v12.5h7.5v-7.5h6v7.5h7.5V14z" fill="currentColor" />
-          <circle cx="16" cy="15" r="3" class="ember" />
+          <rect x="9.125" y="5.875" width="3.375" height="20" rx=".75" fill="currentColor" />
+          <path d="M12.375 5.875h4.125l5.25 8.25h-4.375l5.375 12-9.875-10.125h4.375l-4.875-6.75z" class="ember" stroke-width=".5" stroke-linejoin="round" />
         </svg>
       </RouterLink>
       <span class="title" :aria-hidden="!scrolled">{{ title }}</span>
@@ -168,8 +168,8 @@ function onTouchEnd(e: TouchEvent) {
           <div class="head">
             <RouterLink :to="homeTo" class="brand">
               <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-                <path d="M16 5.5 5.5 14v12.5h7.5v-7.5h6v7.5h7.5V14z" fill="currentColor" />
-                <circle cx="16" cy="15" r="3" class="ember" />
+                <rect x="9.125" y="5.875" width="3.375" height="20" rx=".75" fill="currentColor" />
+                <path d="M12.375 5.875h4.125l5.25 8.25h-4.375l5.375 12-9.875-10.125h4.375l-4.875-6.75z" class="ember" stroke-width=".5" stroke-linejoin="round" />
               </svg>
               Runewatt
             </RouterLink>

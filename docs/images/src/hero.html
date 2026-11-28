@@ -72,7 +72,7 @@
 
   .copy { position: absolute; z-index: 5; }
   .brand { display: flex; align-items: center; gap: 14px; }
-  .brand svg { width: 52px; height: 52px; flex: none; filter: drop-shadow(0 6px 18px var(--shadow)); }
+  .brand > img { width: 52px; height: 52px; flex: none; filter: drop-shadow(0 6px 18px var(--shadow)); }
   .wordmark {
     font-family: 'Bricolage', sans-serif; font-weight: 800; font-stretch: 88%;
     font-size: 46px; letter-spacing: -0.02em; line-height: 1;
@@ -124,7 +124,7 @@
 
   /* ----- social: 1280 × 640 ----- */
   .social .copy { left: 72px; top: 0; bottom: 0; width: 540px; display: flex; flex-direction: column; justify-content: center; }
-  .social .brand svg { width: 64px; height: 64px; }
+  .social .brand > img { width: 64px; height: 64px; }
   .social .wordmark { font-size: 58px; }
   .social h1 { font-size: 64px; margin-top: 32px; }
   .social .lead { font-size: 21px; max-width: 520px; }
@@ -147,7 +147,7 @@
 
 <div class="copy">
   <div class="brand">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1C1F33"/><path d="M16 6 6 14v12h7v-7h6v7h7V14z" fill="#8EA2FF"/><circle cx="16" cy="15" r="3" fill="#FFC874"/></svg>
+    <img src="icon.svg" alt="">
     <div class="wordmark">Runewatt</div>
   </div>
   <h1 id="headline"></h1>

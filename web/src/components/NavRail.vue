@@ -24,8 +24,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   <nav class="rail" aria-label="Main">
     <RouterLink to="/" class="mark" aria-label="Runewatt home">
       <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true">
-        <path d="M16 5.5 5.5 14v12.5h7.5v-7.5h6v7.5h7.5V14z" fill="currentColor" />
-        <circle cx="16" cy="15" r="3" class="ember" />
+        <rect x="9.125" y="5.875" width="3.375" height="20" rx=".75" fill="currentColor" />
+        <path d="M12.375 5.875h4.125l5.25 8.25h-4.375l5.375 12-9.875-10.125h4.375l-4.875-6.75z" class="ember" stroke-width=".5" stroke-linejoin="round" />
       </svg>
     </RouterLink>
     <ul class="links">
