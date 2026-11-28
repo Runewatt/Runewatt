@@ -33,14 +33,22 @@ releases the version on `main` if it has no tag yet.
 
 Releases run one at a time, but GitHub keeps only **one waiting run** per concurrency group. If
 you push a second version while the first is still waiting, the first one's run is cancelled
-and that version is never released.
+and that version is never released. Before you push the next version, wait until the current
+release run has *started*, not waiting.
 
-Before you push the next version, wait until the current release run has *started*, not
-waiting. If a run was cancelled anyway, use **Re-run** on it from the Actions tab. That reruns
-the same commit, so it releases that version even though `main` has moved on.
+**A re-run can't publish.** In a re-run (attempt 2 or later), creating the GitHub release fails
+with `HTTP 403: Resource not accessible by integration`, even though CI and the image succeed.
+To release a version whose run was cancelled or failed after `main` moved on:
+1. Use **Re-run** on that run. It rebuilds the same commit and pushes its image.
+2. Publish the release by hand from the run's `dist` artifact:
+   ```sh
+   gh run download <run-id> -n dist -D dist && (cd dist && sha256sum -c SHA256SUMS)
+   gh release create v0.5.0 dist/* --target <commit> --title "Runewatt 0.5.0"      --notes-file notes.md --latest=false
+   ```
+   Take the notes from the version's `CHANGELOG.md` section, plus the Install section the
+   workflow adds.
 
-Re-run cancelled versions oldest first. GitHub marks the most recently published release as
-latest, and the image gets `:latest` the same way.
+Do older versions first, and keep `--latest=false`, so the newest release stays latest.
 
 ## Kinds of version
 
