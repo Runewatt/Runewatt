@@ -106,6 +106,19 @@ impl Actor {
         }
     }
 
+    /// A script run: `token_id` is `script.<id>`, `token_name` its alias, and the user is
+    /// whoever last saved it.
+    pub fn script(id: &str, alias: &str, saved_by_id: &str, saved_by_name: &str) -> Self {
+        Self {
+            user_id: saved_by_id.to_owned(),
+            user_name: clip(saved_by_name),
+            token_id: format!("script.{id}"),
+            token_name: clip(if alias.is_empty() { id } else { alias }),
+            token_kind: "script",
+            via: Via::Automation,
+        }
+    }
+
     /// As kept on disk.
     pub fn to_json(&self) -> Value {
         json!({
@@ -126,6 +139,7 @@ impl Actor {
             "card" => "card",
             "share" => "share",
             "automation" => "automation",
+            "script" => "script",
             _ => "user",
         };
         Some(Self {

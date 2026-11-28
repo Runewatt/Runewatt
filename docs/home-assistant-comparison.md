@@ -14,8 +14,8 @@ plugin harness, not real hardware.
 | HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. The login flow, `render_template`, `subscribe_trigger` and most of the HA frontend's other config commands are missing. |
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
-| Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no scripts, blueprints or `mqtt`/`tag` triggers. |
-| Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter` and `timer`, made on the web app's Helpers page or over HA's WebSocket commands. No scripts or scene store. |
+| Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
+| Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter` and `timer`, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, over the API (no web page yet). No scene store. |
 | Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy or picture-elements. |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
@@ -65,7 +65,7 @@ plugin harness, not real hardware.
 |---|---|---|
 | Triggers | state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar, device, mqtt, tag, geo_location, homeassistant, conversation, persistent_notification… | 🟡 state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar (sees only the current event), device, plus Runewatt's `mode`. Unsupported ones are reported when you save. |
 | Conditions | All of the above kinds | ✅ state, numeric_state, time, sun, trigger, template, zone, device, and/or/not, plus mode. |
-| Actions | Everything, including scripts and helpers | 🟡 Service calls, delay, waits, variables, choose, if, repeat, event, scene, device, parallel, stop. No script calls, since there are no scripts. |
+| Actions | Everything, including scripts and helpers | 🟡 Service calls (scripts included), delay, waits, variables, choose, if, repeat, event, scene, device, parallel, stop. |
 | Run modes | single, restart, queued, parallel | ✅ |
 | Templates | Full Jinja | 🟡 A sandboxed subset with limits; state reads are scope-checked. |
 | Traces | The last 5 runs of each automation by default, kept across restarts | ➕ On disk, kept by age and size, with paging. |
@@ -78,7 +78,7 @@ plugin harness, not real hardware.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Scripts | ✅ | ❌ |
+| Scripts | ✅ | 🟡 HA's syntax (`sequence`, `fields`, `variables`, modes), `script.<id>` (waits) and `script.turn_on`/`turn_off`/`toggle`/`reload`, on while running, least-privilege scopes like automations (docs/scripts.md). No web page, import or `response_variable` yet. |
 | Scenes (capture and apply, editor) | ✅ | ❌ `scene.turn_on` routes to a plugin's scenes, but no plugin provides any yet. |
 | Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter` and `timer`, with HA's services, events, storage and WebSocket commands, and a Helpers page in the web app (docs/helpers.md). No `schedule`, template sensors or groups. |
 | People and device trackers | ✅ | ❌ `zone.home` counts `person.*` entities, but nothing creates them. |
@@ -170,7 +170,7 @@ What was built: see docs/cameras.md.
 
 In order of how often a household would notice them:
 
-1. **Scripts and scenes** (and the last helpers: `schedule`, template sensors, groups). Most HA setups lean on them, and automations can't call scripts until they exist.
+1. **Scenes, and scripts in the web app and importer** (and the last helpers: `schedule`, template sensors, groups). Most HA setups lean on them.
 2. **Login and people:** OAuth login, per-person accounts, then the companion apps (push and presence ride on these).
 3. **Install and backups:** a container image and binary, then backups.
 4. **Real-device testing** of the existing plugins, cameras included.

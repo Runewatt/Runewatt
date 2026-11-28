@@ -23,7 +23,9 @@ pub mod triggers;
 pub mod validate;
 
 pub use engine::{AllowAll, DryTrigger, Engine, EngineError, Hooks, Override, Sim, Status, WebhookCall};
-pub use model::{Automation, HOME_MODE_ENTITY, HOME_MODES, Mode, Problem, Severity, normalize, parse, valid_id};
+pub use model::{
+    Automation, HOME_MODE_ENTITY, HOME_MODES, Mode, Problem, Severity, normalize, parse, parse_script, valid_id,
+};
 pub use template::{CanRead, allow_all};
 pub use trace::{Outcome, Step, Trace};
 pub use validate::{Known, Missing, Requirements, missing, requirements};

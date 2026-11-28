@@ -1747,6 +1747,84 @@ pub fn parse(doc: &Value) -> (Option<Automation>, Vec<Problem>) {
     (Some(auto), problems)
 }
 
+/// Parse a script document (HA's shape: `alias`, `description`, `icon`, `mode`, `max`,
+/// `fields`, `variables`, `sequence`). The script comes back as an [`Automation`] with no
+/// triggers or conditions, its `sequence` as the actions; its `source` is the normalized script
+/// document. Problem paths point into the script document (`/sequence/0/...`).
+pub fn parse_script(doc: &Value) -> (Option<Automation>, Vec<Problem>) {
+    let mut problems = Vec::new();
+    let Some(m) = doc.as_object() else {
+        problems.push(Problem {
+            path: String::new(),
+            message: "a script must be an object".into(),
+            severity: Severity::Error,
+        });
+        return (None, problems);
+    };
+    let mut as_auto = Map::new();
+    let mut p = P { problems: &mut problems };
+    for (k, v) in m {
+        match k.as_str() {
+            "id" | "alias" | "description" | "mode" | "max" | "max_exceeded" | "variables" | "trace" => {
+                as_auto.insert(k.clone(), v.clone());
+            }
+            // A single action is a sequence of one (HA allows it).
+            "sequence" => {
+                let seq = if v.is_object() { json!([v]) } else { v.clone() };
+                as_auto.insert("actions".into(), seq);
+            }
+            "icon" => {
+                if !v.is_string() && !v.is_null() {
+                    p.err("/icon", "icon must be text, e.g. \"mdi:movie-open\"");
+                }
+            }
+            "fields" => match v {
+                Value::Null => {}
+                Value::Object(f) => {
+                    for (name, spec) in f {
+                        if !spec.is_object() && !spec.is_null() {
+                            p.err(
+                                &format!("/fields/{}", esc(name)),
+                                "a field is an object (name, description, required, default, example, selector)",
+                            );
+                        }
+                    }
+                }
+                _ => p.err("/fields", "fields must be an object of field names"),
+            },
+            other => p.warn(&format!("/{}", esc(other)), format!("{other:?} isn't used here (it is ignored)")),
+        }
+    }
+    let (auto, more) = parse(&Value::Object(as_auto));
+    problems.extend(more.into_iter().filter(|x| x.path != "/triggers").map(|mut x| {
+        if let Some(rest) = x.path.strip_prefix("/actions") {
+            x.path = format!("/sequence{rest}");
+        }
+        x.message = x.message.replace("an automation needs at least one action", "a script needs at least one action");
+        x.message = x.message.replace("give the automation a name", "give the script a name");
+        x
+    }));
+    let auto = auto.map(|mut a| {
+        let mut src = a.source.as_object().cloned().unwrap_or_default();
+        if let Some(actions) = src.remove("actions") {
+            src.insert("sequence".into(), actions);
+        }
+        for empty in ["triggers", "conditions"] {
+            if src.get(empty).and_then(Value::as_array).is_none_or(Vec::is_empty) {
+                src.remove(empty);
+            }
+        }
+        for keep in ["icon", "fields"] {
+            if let Some(v) = m.get(keep).filter(|v| !v.is_null()) {
+                src.insert(keep.into(), v.clone());
+            }
+        }
+        a.source = Value::Object(src);
+        a
+    });
+    (auto, problems)
+}
+
 /// Visit every action (recursively).
 pub fn walk_actions<'a>(actions: &'a [Action], path: &str, f: &mut dyn FnMut(&'a Action, &str)) {
     for (i, a) in actions.iter().enumerate() {

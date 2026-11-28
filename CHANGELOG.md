@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.32 (2026-11-28)
+
+**Scripts** ([docs/scripts.md](docs/scripts.md))
+
+- Scripts in Home Assistant's syntax: `alias`, `icon`, `mode`, `fields`, `variables` and a
+  `sequence` of the same actions automations have.
+- Each is `script.<id>`, on while it runs. Calling `script.<id>` runs it with the call's data as
+  its fields and returns when it ends (failing if it fails); `script.turn_on` starts scripts
+  without waiting; `script.turn_off`, `toggle` and `reload` work as in Home Assistant.
+  Automations can call scripts.
+- Saved over `/api/runewatt/scripts` or WebSocket, checked first, with the least-privilege
+  scopes automations have. Changes a script makes show in the activity log as that script.
+
 ## v0.3.31 (2026-11-28)
 
 **Automations are never saved over a file that couldn't be read**

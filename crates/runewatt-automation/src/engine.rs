@@ -241,6 +241,10 @@ pub struct Engine {
     /// Set when the caller drives the clock ([`Engine::tick_at`]); `None` = real time.
     manual_now: Mutex<Option<DateTime<Utc>>>,
     me: Weak<Engine>,
+    /// What it runs: `automation` or `script` (the domain of the entities it publishes).
+    domain: &'static str,
+    /// Woken whenever runs end, for [`Engine::wait`].
+    ended: tokio::sync::Notify,
 }
 
 impl std::fmt::Debug for Engine {
@@ -315,13 +319,34 @@ fn local_at(tz: &Tz, day: NaiveDate, t: NaiveTime) -> Option<DateTime<Utc>> {
 
 impl Engine {
     pub fn new(runewatt: Runewatt, hooks: Arc<dyn Hooks>) -> Arc<Self> {
+        Self::with_domain(runewatt, hooks, "automation")
+    }
+
+    /// An engine for scripts: what it holds has no triggers, publishes `script.<id>` (on while
+    /// running), and is started with [`Engine::run_with`].
+    pub fn new_scripts(runewatt: Runewatt, hooks: Arc<dyn Hooks>) -> Arc<Self> {
+        Self::with_domain(runewatt, hooks, "script")
+    }
+
+    fn with_domain(runewatt: Runewatt, hooks: Arc<dyn Hooks>, domain: &'static str) -> Arc<Self> {
         Arc::new_cyclic(|me| Self {
             runewatt,
             hooks,
             inner: Mutex::new(Inner::default()),
             manual_now: Mutex::new(None),
             me: me.clone(),
+            domain,
+            ended: tokio::sync::Notify::new(),
         })
+    }
+
+    /// `automation` or `script`.
+    pub fn domain(&self) -> &'static str {
+        self.domain
+    }
+
+    fn entity(&self, id: &str) -> String {
+        format!("{}.{id}", self.domain)
     }
 
     fn arc(&self) -> Arc<Self> {
@@ -428,7 +453,7 @@ impl Engine {
             let mut inner = self.inner.lock();
             match inner.slots.get_mut(&id) {
                 Some(slot) => {
-                    slot.abort_all("the automation was changed");
+                    slot.abort_all(&format!("the {} was changed", self.domain));
                     slot.auto = Arc::new(auto);
                     slot.enabled = enabled;
                     slot.templates.clear();
@@ -452,15 +477,63 @@ impl Engine {
         }
         self.init_templates(&id);
         self.publish(&id, None);
+        self.ended.notify_waiters();
     }
 
     pub fn remove(&self, id: &str) -> bool {
-        let removed =
-            self.inner.lock().slots.remove(id).map(|mut s| s.abort_all("the automation was deleted")).is_some();
-        if removed && let Ok(e) = EntityId::new(format!("automation.{id}")) {
+        let why = format!("the {} was deleted", self.domain);
+        let removed = self.inner.lock().slots.remove(id).map(|mut s| s.abort_all(&why)).is_some();
+        if removed && let Ok(e) = EntityId::new(self.entity(id)) {
             self.runewatt.states.remove(&e, None);
         }
+        self.ended.notify_waiters();
         removed
+    }
+
+    /// Stop everything `id` is running or has queued (`script.turn_off`). False if there's no
+    /// such id.
+    pub fn stop(&self, id: &str, why: &str) -> bool {
+        {
+            let mut inner = self.inner.lock();
+            let Some(slot) = inner.slots.get_mut(id) else { return false };
+            slot.abort_all(why);
+        }
+        self.publish(id, None);
+        self.ended.notify_waiters();
+        true
+    }
+
+    /// Whether `id` has anything running or queued.
+    pub fn is_running(&self, id: &str) -> bool {
+        self.inner.lock().slots.get(id).is_some_and(|s| !s.running.is_empty() || !s.queue.is_empty())
+    }
+
+    /// Wait for run `run_id` of `id` to end (finish, fail, or be stopped). Returns its trace
+    /// as it ended, or `None` if it isn't known (never started, or `id` was deleted).
+    pub async fn wait(&self, id: &str, run_id: &str) -> Option<Trace> {
+        loop {
+            let ended = self.ended.notified();
+            tokio::pin!(ended);
+            ended.as_mut().enable();
+            {
+                let inner = self.inner.lock();
+                let slot = inner.slots.get(id)?;
+                let active = slot.running.iter().any(|r| r.run_id == run_id)
+                    || slot.queue.iter().any(|q| q.trace.lock().run_id == run_id);
+                if !active {
+                    return slot.traces.iter().find(|t| t.lock().run_id == run_id).map(|t| t.lock().clone());
+                }
+            }
+            ended.await;
+        }
+    }
+
+    /// Start `id` with `vars` as variables (a script's fields), as if by hand: no conditions,
+    /// whether it's turned on or not. `parent` is the calling context (for loop protection).
+    pub fn run_with(&self, id: &str, vars: Map<String, Value>, parent: Option<Context>) -> Result<String, EngineError> {
+        let mut info = TriggerInfo::manual("started by hand");
+        info.context = parent;
+        self.fire_with(id, info, true, vars)
     }
 
     /// Turn on or off. Turning off stops running actions and timers.
@@ -469,7 +542,7 @@ impl Engine {
             let mut inner = self.inner.lock();
             let Some(slot) = inner.slots.get_mut(id) else { return false };
             if !enabled {
-                slot.abort_all("the automation was turned off");
+                slot.abort_all(&format!("the {} was turned off", self.domain));
                 slot.templates.clear();
             }
             slot.enabled = enabled;
@@ -478,6 +551,7 @@ impl Engine {
             self.init_templates(id);
         }
         self.publish(id, None);
+        self.ended.notify_waiters();
         true
     }
 
@@ -518,11 +592,15 @@ impl Engine {
         inner.slots.get(id)?.traces.iter().find(|t| t.lock().run_id == run_id).map(|t| t.lock().clone())
     }
 
-    /// `automation.<id>`: on/off, with HA's attributes.
+    /// `automation.<id>`: on/off (turned on or not), with HA's attributes. `script.<id>`: on
+    /// while running.
     fn publish(&self, id: &str, ctx: Option<Context>) {
+        let script = self.domain == "script";
         let Some((on, attrs)) = self.inner.lock().slots.get(id).map(|s| {
             let mut a = Map::new();
-            a.insert("id".into(), json!(id));
+            if !script {
+                a.insert("id".into(), json!(id));
+            }
             a.insert("last_triggered".into(), json!(s.last_triggered.map(|t| runewatt_core::time::isoformat(&t))));
             a.insert("mode".into(), json!(s.auto.mode.as_str()));
             a.insert("current".into(), json!(s.running.len()));
@@ -532,11 +610,15 @@ impl Engine {
             if !s.auto.alias.is_empty() {
                 a.insert("friendly_name".into(), json!(s.auto.alias));
             }
-            (s.enabled, a)
+            if let Some(icon) = s.auto.source.get("icon").and_then(Value::as_str) {
+                a.insert("icon".into(), json!(icon));
+            }
+            let on = if script { !s.running.is_empty() || !s.queue.is_empty() } else { s.enabled };
+            (on, a)
         }) else {
             return;
         };
-        if let Ok(e) = EntityId::new(format!("automation.{id}")) {
+        if let Ok(e) = EntityId::new(self.entity(id)) {
             let _ = self.runewatt.states.set(
                 e,
                 if on { "on" } else { "off" },
@@ -678,7 +760,7 @@ impl Engine {
                             || triggers::still_holds(&auto.triggers[p.index], p.value.as_deref(), ch)
                     });
                     // A run's own `automation.<id>` changes don't re-render its templates.
-                    if ch.entity_id != format!("automation.{id}") {
+                    if ch.entity_id != self.entity(id) {
                         templates.extend(
                             slot.templates
                                 .iter()
@@ -911,7 +993,7 @@ impl Engine {
     fn this(&self, id: &str) -> Value {
         self.runewatt
             .states
-            .get_str(&format!("automation.{id}"))
+            .get_str(&self.entity(id))
             .and_then(|s| serde_json::to_value(&*s).ok())
             .unwrap_or(Value::Null)
     }
@@ -1004,6 +1086,16 @@ impl Engine {
     }
 
     fn fire(&self, id: &str, info: TriggerInfo, skip_conditions: bool) -> Result<String, EngineError> {
+        self.fire_with(id, info, skip_conditions, Map::new())
+    }
+
+    fn fire_with(
+        &self,
+        id: &str,
+        info: TriggerInfo,
+        skip_conditions: bool,
+        vars: Map<String, Value>,
+    ) -> Result<String, EngineError> {
         let parent = info.context.clone();
         let (auto, depth) = {
             let inner = self.inner.lock();
@@ -1032,6 +1124,7 @@ impl Engine {
         }
 
         let mut run = self.new_run(&auto, &info, ctx.clone(), trace.clone(), self.can_read_for(id));
+        run.vars.extend(vars);
         if !self.prepare(&auto, &mut run, skip_conditions) {
             keep(trace);
             return Ok(run_id);
@@ -1096,6 +1189,7 @@ impl Engine {
             }
         }
         self.publish(id, None);
+        self.ended.notify_waiters();
     }
 
     // ------------------------------------------------------------ dry runs

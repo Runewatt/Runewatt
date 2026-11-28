@@ -17,6 +17,7 @@ pub mod recorder;
 pub mod registry_ws;
 pub mod restore;
 pub mod run_log;
+pub mod scripts;
 pub mod settings;
 mod sqlite_db;
 pub mod webhooks;
@@ -100,6 +101,7 @@ pub struct Server {
     pub plugins: Option<Arc<PluginSystem>>,
     pub recorder: Arc<Recorder>,
     pub automations: Arc<automations::AutomationSystem>,
+    pub scripts: Arc<scripts::ScriptSystem>,
     /// Entity-service router. Services hold it weakly, so the server keeps it alive (without
     /// this, `--no-plugins` left nothing holding it and every entity service failed).
     router: Arc<EntityServiceRouter>,
@@ -201,6 +203,10 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(automations::AutomationsExt(automations.clone())));
     extra_routes.extend(automations::routes(automations.clone()));
     extra_routes.extend(webhooks::routes(automations.clone()));
+    // Scripts run as the actor the activity log knows them by, as automations do.
+    let scripts = scripts::ScriptSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));
+    state = state.with_extension(Arc::new(scripts::ScriptsExt(scripts.clone())));
+    extra_routes.extend(scripts::routes(scripts.clone()));
     if let Some(p) = &plugins {
         state = state.with_extension(Arc::new(PluginsExt(p.clone())));
         extra_routes.extend(plugins::plugin_routes(p.clone()));
@@ -275,6 +281,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         plugins,
         recorder,
         automations,
+        scripts,
         router,
         cameras,
         bridge,

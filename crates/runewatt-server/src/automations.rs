@@ -62,7 +62,7 @@ pub struct Editor {
 }
 
 impl Editor {
-    fn of(p: &Principal) -> Self {
+    pub(crate) fn of(p: &Principal) -> Self {
         Self {
             user_id: p.user.id.clone(),
             user_name: p.user.name.clone(),
@@ -131,7 +131,7 @@ struct Checked {
     ready: Option<(Automation, ScopeSet)>,
 }
 
-fn has_errors(problems: &[Problem]) -> bool {
+pub(crate) fn has_errors(problems: &[Problem]) -> bool {
     problems.iter().any(|p| p.severity == Severity::Error)
 }
 
@@ -200,26 +200,26 @@ impl Hooks for ServerHooks {
 /// An error for REST (status + body) and WebSocket (code + message).
 #[derive(Debug)]
 pub struct ApiError {
-    status: StatusCode,
-    code: &'static str,
-    message: String,
-    problems: Vec<Problem>,
+    pub(crate) status: StatusCode,
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+    pub(crate) problems: Vec<Problem>,
 }
 
 impl ApiError {
-    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
         Self { status, code, message: message.into(), problems: Vec::new() }
     }
     fn not_found(id: &str) -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found", format!("no automation {id}"))
     }
-    fn forbidden(message: impl Into<String>) -> Self {
+    pub(crate) fn forbidden(message: impl Into<String>) -> Self {
         Self::new(StatusCode::FORBIDDEN, "unauthorized", message)
     }
-    fn bad(message: impl Into<String>) -> Self {
+    pub(crate) fn bad(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, "invalid_format", message)
     }
-    fn conflict(message: impl Into<String>) -> Self {
+    pub(crate) fn conflict(message: impl Into<String>) -> Self {
         Self::new(StatusCode::CONFLICT, "not_allowed", message)
     }
     fn problems(problems: Vec<Problem>) -> Self {
@@ -230,7 +230,7 @@ impl ApiError {
         }
     }
 
-    fn into_rest(self) -> Response {
+    pub(crate) fn into_rest(self) -> Response {
         let mut body = json!({"message": self.message});
         if !self.problems.is_empty() {
             body["problems"] = json!(self.problems);
@@ -238,7 +238,7 @@ impl ApiError {
         (self.status, axum::Json(body)).into_response()
     }
 
-    fn into_ws(self) -> WsError {
+    pub(crate) fn into_ws(self) -> WsError {
         let mut m = self.message;
         for p in self.problems.iter().filter(|p| p.severity == Severity::Error).take(8) {
             m.push_str(&format!("; {}: {}", if p.path.is_empty() { "/" } else { &p.path }, p.message));
@@ -247,7 +247,7 @@ impl ApiError {
     }
 }
 
-type ApiResult = Result<Value, ApiError>;
+pub(crate) type ApiResult = Result<Value, ApiError>;
 
 /// The least scopes an automation needs (see the module docs).
 pub fn derive_scopes(r: &Requirements) -> Result<ScopeSet, Vec<Problem>> {
@@ -282,7 +282,7 @@ fn walk_strings<'a>(v: &'a Value, key: Option<&'a str>, f: &mut impl FnMut(Optio
     }
 }
 
-fn scope_set(strings: &[String]) -> ScopeSet {
+pub(crate) fn scope_set(strings: &[String]) -> ScopeSet {
     ScopeSet::parse_all(strings).unwrap_or_default()
 }
 
@@ -1245,21 +1245,21 @@ impl AutomationSystem {
 
 // ---------------------------------------------------------------- REST
 
-fn respond(r: ApiResult) -> Response {
+pub(crate) fn respond(r: ApiResult) -> Response {
     match r {
         Ok(v) => axum::Json(v).into_response(),
         Err(e) => e.into_rest(),
     }
 }
 
-fn body_json(b: &Bytes) -> Result<Value, ApiError> {
+pub(crate) fn body_json(b: &Bytes) -> Result<Value, ApiError> {
     if b.is_empty() {
         return Ok(json!({}));
     }
     serde_json::from_slice(b).map_err(|e| ApiError::bad(format!("the body isn't valid JSON: {e}")))
 }
 
-const OBJ: fn() -> Value = || json!({"type": "object"});
+pub(crate) const OBJ: fn() -> Value = || json!({"type": "object"});
 
 fn automation_schema() -> Value {
     json!({"type": "object", "description": "An automation in Home Assistant's syntax: {id, alias, description, mode, triggers, conditions, actions}. See docs/automations.md.",

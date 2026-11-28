@@ -181,9 +181,10 @@ not one process per plugin.
    (v0.3.24). In the web app: Areas and Helpers pages in Settings, settings in each entity's
    panel (name, icon, area, shown, disabled, a new id where it can change), and disabled
    entities listed under Entities (v0.3.25). `timer` and `input_datetime` helpers, with HA's
-   services and timer events; timers that restore carry on through a restart (v0.3.26). Next:
-   scripts, automations as drafts in the importer, a backup archive or a running HA as the
-   import source.)
+   services and timer events; timers that restore carry on through a restart (v0.3.26).
+   Scripts, in HA's syntax, run by `script.<id>` and `script.turn_on`, with automation-style
+   least-privilege scopes (v0.3.32). Next: a Scripts page, scripts and automations in the
+   importer, a backup archive or a running HA as the import source.)
 
 ## Resuming on a local machine
 

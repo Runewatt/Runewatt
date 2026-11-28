@@ -1069,3 +1069,85 @@ async fn a_clock_set_back_keeps_time_triggers_running() {
     e.tick_at(Utc.with_ymd_and_hms(2026, 11, 26, 6, 0, 1).unwrap());
     until("the hall light", || h.states.get_str("light.hall").unwrap().state == "on").await;
 }
+
+fn script(v: Value) -> Automation {
+    let (a, p) = crate::model::parse_script(&v);
+    assert!(p.iter().all(|p| p.severity != Severity::Error), "{p:#?}");
+    a.unwrap()
+}
+
+#[test]
+fn scripts_parse_in_their_own_shape() {
+    let s = script(json!({"id": "movie", "alias": "Movie time", "icon": "mdi:movie-open",
+        "fields": {"who": {"description": "Who's watching", "example": "Sam"}},
+        "sequence": {"service": "light.turn_off", "target": {"entity_id": "light.porch"}}}));
+    assert!(s.triggers.is_empty() && s.conditions.is_empty());
+    assert_eq!(s.actions.len(), 1);
+    assert_eq!(s.source["sequence"][0]["action"], "light.turn_off", "{}", s.source);
+    assert_eq!(s.source["icon"], "mdi:movie-open");
+    assert!(
+        s.source.get("fields").is_some() && s.source.get("actions").is_none() && s.source.get("triggers").is_none()
+    );
+
+    let (_, p) =
+        crate::model::parse_script(&json!({"id": "x", "alias": "X", "sequence": [{"delay": "soon"}], "icon": 3}));
+    let errors: Vec<&str> = p.iter().filter(|p| p.severity == Severity::Error).map(|p| p.path.as_str()).collect();
+    assert!(errors.contains(&"/sequence/0/delay") && errors.contains(&"/icon"), "{p:#?}");
+    let (_, p) = crate::model::parse_script(&json!({"id": "x", "alias": "X", "sequence": []}));
+    assert!(p.iter().any(|p| p.path == "/sequence" && p.message.contains("a script")), "{p:#?}");
+    assert!(p.iter().all(|p| p.path != "/triggers"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn scripts_run_with_fields_are_on_while_running_and_stop() {
+    let (h, calls) = house();
+    let e = Engine::new_scripts(h.clone(), Arc::new(AllowAll));
+    e.start_manual_clock(t0());
+    e.set(
+        script(json!({"id": "goodnight", "alias": "Goodnight", "icon": "mdi:weather-night",
+        "sequence": [
+            {"action": "light.turn_on", "target": {"entity_id": "{{ which }}"}},
+            {"delay": {"seconds": 5}},
+            {"action": "light.turn_off", "target": {"entity_id": "{{ which }}"}}]})),
+        true,
+    );
+    let state = || h.states.get_str("script.goodnight").unwrap();
+    assert_eq!(state().state, "off");
+    assert_eq!(state().attributes["icon"], "mdi:weather-night");
+    assert!(state().attributes.get("id").is_none());
+    assert!(h.states.get_str("automation.goodnight").is_none());
+
+    let mut vars = Map::new();
+    vars.insert("which".into(), json!("light.hall"));
+    let run = e.run_with("goodnight", vars.clone(), None).unwrap();
+    until("the hall on", || calls.lock().len() == 1).await;
+    assert_eq!(state().state, "on");
+    assert!(e.is_running("goodnight"));
+    let t = e.wait("goodnight", &run).await.unwrap();
+    assert_eq!(t.outcome, Outcome::Finished);
+    assert_eq!(state().state, "off");
+    let got: Vec<_> = calls.lock().iter().map(|c| (c.0.clone(), c.1.clone())).collect();
+    assert_eq!(
+        got,
+        [
+            ("light.turn_on".into(), vec!["light.hall".to_owned()]),
+            ("light.turn_off".into(), vec!["light.hall".to_owned()])
+        ]
+    );
+
+    // Stopped part way: the waiter hears it ended, as aborted.
+    let run = e.run_with("goodnight", vars, None).unwrap();
+    until("the hall on again", || calls.lock().len() == 3).await;
+    let waiting = tokio::spawn({
+        let e = e.clone();
+        async move { e.wait("goodnight", &run).await }
+    });
+    tokio::task::yield_now().await;
+    assert!(e.stop("goodnight", "turned off"));
+    assert_eq!(waiting.await.unwrap().unwrap().outcome, Outcome::Aborted);
+    assert_eq!(state().state, "off");
+    assert!(!e.is_running("goodnight"));
+    assert_eq!(e.run_with("nothing", Map::new(), None), Err(EngineError::NotFound));
+    assert!(e.remove("goodnight"));
+    assert!(h.states.get_str("script.goodnight").is_none());
+}
