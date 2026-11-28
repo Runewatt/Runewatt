@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'phone-apps', date: '2026-11-28', where: '/settings/device', crumb: ['Settings', 'This device'],
+    title: 'Home Assistant’s phone apps',
+    body: 'Sign in to Home Assistant’s iPhone or Android app with your Runewatt username and password. Your phone’s battery, steps and where it is become sensors and a tracker for automations.',
+  },
+  {
     id: 'temperature-units', date: '2026-11-28', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Temperatures in °F or °C',
     body: 'Units now converts every reading: sensors, thermostats and the weather show in the unit you pick, whatever the device reports in. Setting a thermostat works in your units too.',

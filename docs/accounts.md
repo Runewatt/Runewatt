@@ -63,7 +63,8 @@ and their next connection is an admin's, without signing in again.
 
 ## Signing in
 
-Signing in works as it does in Home Assistant, so its login page and its phone apps can sign in
+Signing in works as it does in Home Assistant, so its login page and its phone apps
+(docs/mobile-app.md) can sign in
 as well as Runewatt's own web app:
 
 1. `GET /auth/providers` lists how people can sign in: one provider, of type `homeassistant`.

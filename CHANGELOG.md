@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.59 (2026-11-28)
+
+**Home Assistant's phone apps** ([docs/mobile-app.md](docs/mobile-app.md))
+
+- Sign in to Home Assistant's iPhone or Android app with your Runewatt username and password, and
+  the phone registers itself: a device, a `device_tracker` that says whether it's home, in a zone
+  or away, and the sensors you turn on in the app (battery, charging, steps, Wi-Fi, next alarm,
+  ...).
+- Widgets, shortcuts and watch complications work: templates, actions and events from the app run
+  with the signed-in account's permissions. NFC tags fire `tag_scanned`.
+- Sensors and the tracker keep their last values through a restart.
+- **Settings › This device › Phone apps** lists your phones (an admin sees everyone's) and
+  removes them with their entities. Signing out in the app stops the phone.
+- Not yet: notifications to the apps, and people (`person.*`).
+
 ## v0.3.58 (2026-11-28)
 
 **Temperatures in your units** ([docs/core.md](docs/core.md#temperature-units))

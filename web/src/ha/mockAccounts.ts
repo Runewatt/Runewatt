@@ -33,6 +33,10 @@ export class AccountsMock {
     { id: 'u3', name: 'Riley', username: null, password: null, is_owner: false, is_active: false, admin: false },
   ]
   private readonly me = 'u1'
+  private phones = [
+    { webhook_id: 'demo-pixel', user_id: 'u1', device_name: 'Pixel 8', app_name: 'Home Assistant', app_version: '2026.11.1', manufacturer: 'Google', model: 'Pixel 8', os_name: 'Android', os_version: '16', created: '2026-11-28T09:12:00Z', sensors: 14, device_tracker: null, signed_in: true },
+    { webhook_id: 'demo-iphone', user_id: 'u2', device_name: 'Jordan’s iPhone', app_name: 'Home Assistant', app_version: '2026.11', manufacturer: 'Apple', model: 'iPhone 16', os_name: 'iOS', os_version: '26.1', created: '2026-11-28T10:40:00Z', sensors: 9, device_tracker: null, signed_in: true },
+  ]
   private passkeys = [
     { id: 'pk-demo-phone', user_id: 'u1', name: 'Safari on iPhone', rp_id: 'runewatt.github.io', created_at: '2026-10-02T18:20:00Z', last_used_at: '2026-11-20T07:41:00Z' },
   ]
@@ -160,6 +164,13 @@ export class AccountsMock {
         return this.passkeys.filter((p) => p.user_id === this.me).map(({ user_id: _, ...p }) => p)
       case 'runewatt/push/list':
         return []
+      case 'runewatt/mobile_app/list':
+        return this.phones.map((p) => ({ ...p, mine: p.user_id === this.me, user_name: this.find(p.user_id).name }))
+      case 'runewatt/mobile_app/remove': {
+        if (!this.phones.some((p) => p.webhook_id === msg.webhook_id)) throw new AccountsError('not_found', 'No such phone')
+        this.phones = this.phones.filter((p) => p.webhook_id !== msg.webhook_id)
+        return {}
+      }
       case 'runewatt/push/key':
         throw new AccountsError('not_supported', 'the demo house can’t send notifications: your own Runewatt can')
       case 'runewatt/passkeys/add/start':

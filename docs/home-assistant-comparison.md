@@ -141,11 +141,11 @@ What was built: see docs/cameras.md.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Login, OAuth2, refresh tokens | ✅ | ❌ Paste a token. |
-| Several people with their own accounts | ✅ | ❌ One owner. Access is shared out with scoped tokens. |
-| Companion apps (iOS, Android), location, sensors, push | ✅ | ❌ |
+| Login, OAuth2, refresh tokens | ✅ | ✅ HA's login flow, passkeys too (docs/accounts.md). |
+| Several people with their own accounts | ✅ | ✅ Admins and members (docs/accounts.md). |
+| Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location and widgets (docs/mobile-app.md). No push to the apps yet. |
 | Voice (Assist, wake word, local STT/TTS) | ✅ | ❌ |
-| Notifications (`notify`, persistent) | ✅ | ❌ |
+| Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md). |
 
 ### Running it
 
@@ -154,7 +154,7 @@ What was built: see docs/cameras.md.
 | Install | HA OS, container, supervised, core | ❌ Build from source (cargo and npm). No image, binary or service unit yet. |
 | Add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor | ❌ Run them yourself. |
 | Updates | ✅ One click | ❌ |
-| Backups | ✅ Scheduled, encrypted, off-site | ❌ Copy the config directory. |
+| Backups | ✅ Scheduled, encrypted, off-site | 🟡 Daily, encrypted, restored from the web app (docs/backups.md). Not off-site yet. |
 | Settings in the UI | ✅ Mostly | ✅ Nearly every option, searchable, saved in `.storage`. Not yet checked in a browser against a live server. |
 | Resource use | Python; a Pi 4 or better recommended | ➕ Expected to be lighter (Rust, one process). Not measured against HA. |
 
@@ -172,7 +172,7 @@ What was built: see docs/cameras.md.
 In order of how often a household would notice them:
 
 1. **Scripts and scenes in the importer** (and the last helpers: `schedule`, template sensors, groups). Most HA setups lean on them.
-2. **Login and people:** OAuth login, per-person accounts, then the companion apps (push and presence ride on these).
+2. **People and push:** `person.*` for presence, and notifications to the companion apps (login, accounts and the apps themselves are in).
 3. **Install and backups:** a container image and binary, then backups.
 4. **Real-device testing** of the existing plugins, cameras included.
 5. **Notifications** (`notify` through plugins, then push).

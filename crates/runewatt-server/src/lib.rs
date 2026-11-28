@@ -14,6 +14,7 @@ pub mod ha_import;
 pub mod ha_yaml;
 pub mod helpers;
 pub mod home_mode;
+pub mod mobile_app;
 pub mod notify;
 pub mod plugins;
 pub mod recorder;
@@ -222,7 +223,12 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     }
     state = state.with_extension(Arc::new(automations::AutomationsExt(automations.clone())));
     extra_routes.extend(automations::routes(automations.clone()));
-    extra_routes.extend(webhooks::routes(automations.clone()));
+    // Home Assistant's phone apps: registering a phone, and its webhook.
+    let phones =
+        mobile_app::MobileApps::load(runewatt.clone(), auth.clone(), state.activity.clone(), Some(&opts.config_dir));
+    state = state.with_extension(Arc::new(mobile_app::MobileAppsExt(phones.clone())));
+    extra_routes.extend(mobile_app::routes(phones.clone()));
+    extra_routes.extend(webhooks::routes(automations.clone(), Some(phones)));
     // Scripts run as the actor the activity log knows them by, as automations do.
     let scripts = scripts::ScriptSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));
     state = state.with_extension(Arc::new(scripts::ScriptsExt(scripts.clone())));

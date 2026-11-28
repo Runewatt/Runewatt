@@ -6,7 +6,9 @@ import NewPip from '@/components/NewPip.vue'
 import { app, install, installHow, useNewRelease } from '@/pwa'
 import { deviceName } from '@/ha/passkeys'
 import { notificationsProblem, useNotifications, type PushDevice } from '@/stores/notifications'
-import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
+import { usePhones, type Phone } from '@/stores/phones'
+import { useHass } from '@/stores/hass'
+import { MOBILE_APP_DOCS, REMOTE_ACCESS_DOCS } from '@/utils/docs'
 
 const secure = typeof window !== 'undefined' && window.isSecureContext
 const how = computed(() => installHow())
@@ -21,7 +23,20 @@ const problem = computed(() => notificationsProblem())
 const name = ref(deviceName())
 const busy = ref(false)
 const said = ref<{ text: string; error: boolean } | null>(null)
-onMounted(() => void notes.refresh())
+const phones = usePhones()
+const hass = useHass()
+onMounted(() => {
+  void notes.refresh()
+  void phones.refresh()
+})
+
+/** Where a phone is, from its tracker, in words. */
+function whereIs(p: Phone): string | null {
+  const s = p.device_tracker ? hass.entities[p.device_tracker]?.state : undefined
+  if (!s || s === 'unknown' || s === 'unavailable') return null
+  return s === 'home' ? 'At home' : s === 'not_home' ? 'Away' : `At ${s}`
+}
+const removePhone = (p: Phone) => act(() => phones.remove(p), `${p.device_name} is removed. Add it again from the app to use it.`)
 
 async function act(f: () => Promise<string | null>, done: string) {
   busy.value = true
@@ -107,6 +122,27 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
         </ul>
       </template>
     </template>
+  </section>
+
+  <section v-if="phones.supported" class="card" aria-label="Phone apps" data-testid="phones">
+    <h2><Icon name="monitor" :size="18" />Phone apps<NewPip id="phone-apps" /></h2>
+    <p class="hint">
+      Home Assistant's apps for iPhone and Android work with Runewatt: sign in with your username and password, and the phone shares its
+      battery, steps and where it is, as sensors and a tracker for automations. <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">How to add a phone</a>
+    </p>
+    <p v-if="!phones.phones.length" class="hint" data-testid="no-phones">No phones yet.</p>
+    <ul v-else class="devices" data-testid="phone-list">
+      <li v-for="p in phones.phones" :key="p.webhook_id">
+        <span class="who">
+          <strong>{{ p.device_name }}</strong>
+          <span v-if="whereIs(p)" class="chip">{{ whereIs(p) }}</span>
+          <span class="hint">{{ p.model }}, {{ p.os_name }}{{ p.os_version ? ` ${p.os_version}` : '' }} · {{ p.sensors }} sensors</span>
+          <span v-if="!p.mine" class="hint">· {{ p.user_name ?? 'someone else' }}</span>
+          <span v-if="!p.signed_in" class="hint">· signed out</span>
+        </span>
+        <button class="btn btn-small btn-ghost" type="button" :disabled="busy" :data-testid="`remove-phone-${p.webhook_id}`" @click="removePhone(p)">Remove</button>
+      </li>
+    </ul>
   </section>
 
   <section class="card" aria-label="Updates">

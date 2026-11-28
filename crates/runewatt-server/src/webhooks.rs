@@ -1,4 +1,5 @@
-//! `/api/webhook/{webhook_id}`: starts automations with a matching webhook trigger.
+//! `/api/webhook/{webhook_id}`: starts automations with a matching webhook trigger, or, for the
+//! id a phone registered with, goes to the phone apps (mobile_app.rs).
 //!
 //! Like Home Assistant, the route needs no token: the id is the secret, so use a long random one.
 //! Each trigger also says which methods it accepts (`allowed_methods`, default POST and PUT) and
@@ -9,6 +10,7 @@
 //! Limits: bodies up to 64 KiB, and each id answers at most 30 calls per 10 seconds (`429` after).
 
 use crate::automations::AutomationSystem;
+use crate::mobile_app::MobileApps;
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -70,12 +72,26 @@ fn pairs(s: &str) -> Map<String, Value> {
         .collect()
 }
 
-async fn handle(sys: Arc<AutomationSystem>, limiter: Arc<Limiter>, req: Request) -> Response {
+async fn handle(
+    sys: Arc<AutomationSystem>,
+    phones: Option<Arc<MobileApps>>,
+    limiter: Arc<Limiter>,
+    req: Request,
+) -> Response {
     let ok = || StatusCode::OK.into_response();
     let (parts, body) = req.into_parts();
     let id = parts.uri.path().rsplit('/').next().unwrap_or("").to_owned();
     if id.is_empty() || id.len() > 128 {
         return ok();
+    }
+    if let Some(phones) = phones.filter(|p| p.owns(&id)) {
+        if parts.method != Method::POST {
+            return StatusCode::METHOD_NOT_ALLOWED.into_response();
+        }
+        let Ok(bytes) = axum::body::to_bytes(body, crate::mobile_app::MAX_BODY).await else {
+            return (StatusCode::PAYLOAD_TOO_LARGE, "too big").into_response();
+        };
+        return phones.webhook(&id, &bytes).await;
     }
     if !limiter.allow(&id) {
         return (StatusCode::TOO_MANY_REQUESTS, "too many calls to this webhook; try again shortly").into_response();
@@ -104,7 +120,7 @@ async fn handle(sys: Arc<AutomationSystem>, limiter: Arc<Limiter>, req: Request)
     ok()
 }
 
-pub fn routes(sys: Arc<AutomationSystem>) -> Vec<RouteSpec> {
+pub fn routes(sys: Arc<AutomationSystem>, phones: Option<Arc<MobileApps>>) -> Vec<RouteSpec> {
     let limiter = Arc::new(Limiter::default());
     let summary = "Start automations with a webhook trigger for this id (no token: the id is the secret)";
     let describe = "Body: JSON (trigger.json) or a form (trigger.data), up to 64 KiB; query parameters are trigger.query. \
@@ -113,12 +129,12 @@ pub fn routes(sys: Arc<AutomationSystem>) -> Vec<RouteSpec> {
     [Method::POST, Method::PUT, Method::GET]
         .into_iter()
         .map(|m| {
-            let (s, l) = (sys.clone(), limiter.clone());
+            let (s, l, ph) = (sys.clone(), limiter.clone(), phones.clone());
             let op = format!("webhook_{}", m.as_str().to_lowercase());
             let mm = m.clone();
             RouteSpec::new(m, "/api/webhook/{webhook_id}", &op, "automations", Need::Public, summary, move || {
-                let (s, l) = (s.clone(), l.clone());
-                let handler = move |req: Request| handle(s.clone(), l.clone(), req);
+                let (s, l, ph) = (s.clone(), l.clone(), ph.clone());
+                let handler = move |req: Request| handle(s.clone(), ph.clone(), l.clone(), req);
                 match mm.as_str() {
                     "POST" => axum::routing::post(handler),
                     "PUT" => axum::routing::put(handler),
