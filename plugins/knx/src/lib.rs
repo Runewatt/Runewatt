@@ -1,6 +1,11 @@
 //! KNX through a KNXnet/IP gateway (tunneling, UDP port 3671).
 //!
-//! The plugin opens a tunnel to the gateway the user typed in (`CONNECT_REQUEST`, NAT mode, so
+//! With no address set, the plugin finds the gateway: a `SEARCH_REQUEST` (and the extended
+//! one) to the KNXnet/IP multicast group 224.0.23.12, asking for answers to whatever address
+//! asked, and the first gateway that offers tunneling is used; it's looked for again when it
+//! stops answering, in case it moved.
+//!
+//! The plugin opens a tunnel to the gateway (`CONNECT_REQUEST`, NAT mode, so
 //! the gateway answers to whatever address and port asked), then sends group telegrams in
 //! `TUNNELING_REQUEST`s and reads the bus's from the gateway's. Every tunneling request is
 //! acknowledged, both ways. A `CONNECTIONSTATE_REQUEST` each minute keeps the tunnel open;
@@ -28,7 +33,16 @@ const ANSWER: Duration = Duration::from_millis(1000);
 /// How long to listen for state answers after reading every address.
 const SETTLE: Duration = Duration::from_millis(1500);
 
+/// Where KNXnet/IP devices listen for searches.
+const SEARCH_GROUP: &str = "224.0.23.12";
+/// How long to collect answers to a search.
+const SEARCH_WINDOW: Duration = Duration::from_secs(3);
+
 mod svc {
+    pub const SEARCH_REQUEST: u16 = 0x0201;
+    pub const SEARCH_RESPONSE: u16 = 0x0202;
+    pub const SEARCH_REQUEST_EXT: u16 = 0x020b;
+    pub const SEARCH_RESPONSE_EXT: u16 = 0x020c;
     pub const CONNECT_REQUEST: u16 = 0x0205;
     pub const CONNECT_RESPONSE: u16 = 0x0206;
     pub const CONNECTIONSTATE_REQUEST: u16 = 0x0207;
@@ -50,6 +64,7 @@ const NAT_HPAI: [u8; 8] = [8, 1, 0, 0, 0, 0, 0, 0];
 
 #[derive(Deserialize)]
 struct Cfg {
+    #[serde(default)]
     host: String,
     #[serde(default)]
     entities: Vec<String>,
@@ -373,9 +388,63 @@ fn parse_cemi(c: &[u8]) -> Option<(u16, u8, Vec<u8>)> {
     Some((dst, apci, data))
 }
 
+/// A KNXnet/IP device's answer to a search.
+#[derive(Debug, PartialEq)]
+struct Found {
+    /// Its control endpoint, unless it gave 0.0.0.0 (then it's where the answer came from).
+    ip: Option<String>,
+    name: String,
+    /// Its individual address on the bus.
+    address: u16,
+    tunneling: bool,
+}
+
+/// A `SEARCH_RESPONSE` (or the extended one) body: the control endpoint, then description
+/// blocks: device information (type 1) and supported service families (type 2, where 4 is
+/// tunneling).
+fn parse_search(body: &[u8]) -> Option<Found> {
+    if body.len() < 8 || body[0] != 8 {
+        return None;
+    }
+    let ip = (body[2..6] != [0; 4]).then(|| format!("{}.{}.{}.{}", body[2], body[3], body[4], body[5]));
+    let mut found = Found { ip, name: String::new(), address: 0, tunneling: false };
+    let mut i = 8;
+    while i + 2 <= body.len() {
+        let len = body[i] as usize;
+        if len < 2 || i + len > body.len() {
+            break;
+        }
+        let dib = &body[i..i + len];
+        match dib[1] {
+            1 if len >= 54 => {
+                found.address = u16::from_be_bytes([dib[4], dib[5]]);
+                // ISO 8859-1, padded with zeros.
+                found.name = dib[24..54]
+                    .iter()
+                    .take_while(|b| **b != 0)
+                    .map(|b| *b as char)
+                    .collect::<String>()
+                    .trim()
+                    .to_string();
+            }
+            2 => found.tunneling = dib[2..].chunks(2).any(|c| c[0] == 4),
+            _ => {}
+        }
+        i += len;
+    }
+    Some(found)
+}
+
+/// An individual address as `area.line.device`.
+fn ia_string(a: u16) -> String {
+    format!("{}.{}.{}", a >> 12, (a >> 8) & 0x0f, a & 0xff)
+}
+
 struct Knx {
     sock: UdpSocket,
     host: String,
+    /// No address was set: the gateway is found on the network.
+    discover: bool,
     channel: Option<u8>,
     seq: u8,
     last_rx_seq: Option<u8>,
@@ -450,7 +519,59 @@ impl Knx {
         }
     }
 
+    /// Asks every KNXnet/IP device on the network where it is; the first that tunnels.
+    fn search(&mut self) -> Result<Option<String>> {
+        let body = NAT_HPAI;
+        self.sock.multicast(SEARCH_GROUP, PORT, &frame(svc::SEARCH_REQUEST, &body))?;
+        self.sock.multicast(SEARCH_GROUP, PORT, &frame(svc::SEARCH_REQUEST_EXT, &body))?;
+        let mut seen: Vec<String> = vec![];
+        let mut pick = None;
+        for d in self.sock.collect(SEARCH_WINDOW, 512) {
+            let Some((service, b)) = split(&d.data) else { continue };
+            if service != svc::SEARCH_RESPONSE && service != svc::SEARCH_RESPONSE_EXT {
+                // A bus telegram for a tunnel open before: handled as usual.
+                self.handle(&d.data)?;
+                continue;
+            }
+            let Some(f) = parse_search(b) else { continue };
+            let ip = f.ip.clone().unwrap_or_else(|| d.address.clone());
+            if seen.contains(&ip) {
+                continue;
+            }
+            seen.push(ip.clone());
+            let name = if f.name.is_empty() { "(no name)".to_string() } else { f.name.clone() };
+            if f.tunneling {
+                info!("KNX gateway {name} ({}) at {ip}", ia_string(f.address));
+                pick.get_or_insert(ip);
+            } else {
+                info!("KNX device {name} ({}) at {ip} doesn't tunnel; not used", ia_string(f.address));
+            }
+        }
+        Ok(pick)
+    }
+
+    /// Finds the gateway, when it's found on the network and `again` or not found yet.
+    fn locate(&mut self, again: bool) -> Result<()> {
+        if !self.discover || (!again && !self.host.is_empty()) {
+            return Ok(());
+        }
+        match self.search()? {
+            Some(ip) => {
+                if !self.host.is_empty() && self.host != ip {
+                    info!("the KNX gateway moved from {} to {ip}", self.host);
+                }
+                self.host = ip;
+                Ok(())
+            }
+            None if self.host.is_empty() => Err(Error::unavailable(
+                "no KNX gateway answered the search; if it's on another network, set its address",
+            )),
+            None => Ok(()),
+        }
+    }
+
     fn connect(&mut self) -> Result<()> {
+        self.locate(false)?;
         let mut body = NAT_HPAI.to_vec();
         body.extend_from_slice(&NAT_HPAI);
         body.extend_from_slice(&[4, 4, 2, 0]); // tunnel, link layer
@@ -524,7 +645,21 @@ impl Knx {
     }
 
     fn reconnect(&mut self) -> Result<()> {
-        let got = self.connect().and_then(|_| self.read_all());
+        let mut got = self.connect();
+        if let Err(e) = &got
+            && self.discover
+            && !self.host.is_empty()
+        {
+            // It may have a new address: look again.
+            let before = self.host.clone();
+            debug!("{e}; searching again");
+            match self.locate(true) {
+                Ok(()) if self.host != before => got = self.connect(),
+                Ok(()) => {}
+                Err(e) => got = Err(e),
+            }
+        }
+        let got = got.and_then(|_| self.read_all());
         if got.is_err() {
             for e in &mut self.ents {
                 e.entity.unavailable()?;
@@ -637,11 +772,11 @@ impl Knx {
 impl Plugin for Knx {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
-        if cfg.host.trim().is_empty() {
-            bail!("set the address of your KNX IP gateway or interface");
-        }
         let host = cfg.host.trim().to_string();
-        let dev = DeviceInfo::new(format!("knx:{host}"), "KNX").manufacturer("KNX").model("KNXnet/IP tunnel");
+        let discover = host.is_empty();
+        // Found on the network: one device id whatever address the gateway has.
+        let id = if discover { "knx:bus".to_string() } else { format!("knx:{host}") };
+        let dev = DeviceInfo::new(id, "KNX").manufacturer("KNX").model("KNXnet/IP tunnel");
         let mut ents = vec![];
         let mut routes: BTreeMap<u16, Vec<(usize, Role)>> = BTreeMap::new();
         for (n, line) in cfg.entities.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
@@ -684,6 +819,7 @@ impl Plugin for Knx {
         let mut me = Knx {
             sock: UdpSocket::open()?,
             host,
+            discover,
             channel: None,
             seq: 0,
             last_rx_seq: None,
@@ -722,6 +858,25 @@ export_plugin!(Knx);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_answers() {
+        let mut b = vec![8, 1, 192, 168, 1, 30, 0x0e, 0x57, 54, 1, 2, 0, 0x11, 0xfa, 0, 0];
+        b.extend_from_slice(&[0; 16]);
+        let mut name = *b"IP Interface 1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+        name[29] = 0;
+        b.extend_from_slice(&name);
+        b.extend_from_slice(&[8, 2, 2, 1, 3, 1, 4, 1]);
+        let f = parse_search(&b).unwrap();
+        assert_eq!(
+            f,
+            Found { ip: Some("192.168.1.30".into()), name: "IP Interface 1".into(), address: 0x11fa, tunneling: true }
+        );
+        assert_eq!(ia_string(f.address), "1.1.250");
+        // A router without tunneling, giving 0.0.0.0 as its endpoint.
+        let r = parse_search(&[8, 1, 0, 0, 0, 0, 0, 0, 6, 2, 2, 1, 5, 1]).unwrap();
+        assert_eq!((r.ip, r.tunneling), (None, false));
+    }
 
     #[test]
     fn group_addresses() {

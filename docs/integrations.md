@@ -28,7 +28,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 14 | LIFX lights | `lifx` | **functional** (6 tests) | LAN UDP 56700 (binary) + broadcast discovery | needs `runewatt:udp` |
 | 15 | Govee lights | `govee` | **functional** (6 tests) | LAN UDP 4001/4002/4003 (JSON) + multicast discovery | needs `runewatt:udp` (multicast, fixed port) |
 | 16 | Yeelight | `yeelight` | **functional** (5 tests) | LAN TCP 55443 (JSON lines) + multicast discovery on UDP 1982 | needs `runewatt:lan` + `runewatt:udp` |
-| 17 | KNX | `knx` | **functional** (6 tests) | KNXnet/IP tunneling to a gateway on UDP 3671 | needs `runewatt:udp` |
+| 17 | KNX | `knx` | **functional** (8 tests) | KNXnet/IP tunneling to a gateway on UDP 3671, found by a multicast search when no address is set | needs `runewatt:udp` |
 | 18 | BTHome sensors | `bthome` | **functional** (4 tests) | Bluetooth LE advertisements (BTHome v2, encrypted too) heard by the host's adapter | needs `runewatt:ble` |
 | 19 | SwitchBot | `switchbot` | **functional** (4 tests) | Bluetooth LE advertisements (state) and GATT writes (commands) through the host's adapter | needs `runewatt:ble` (scan and connect) |
 | 20 | WLED | `wled` | **functional** (4 tests) | LAN HTTP JSON API + mDNS `_wled._tcp` | needs `runewatt:lan` |
@@ -484,8 +484,13 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   stops answering or forgets the tunnel, the plugin opens a new one and reads every state
   address again. Gateways allow only a few tunnels (often one to four), and the plugin uses
   one.
-- **Contract:** `lan:udp:{config.host}:3671`, nothing else. No discovery: KNX installations
-  are set up by hand, and so is this.
+- **Discovery:** with no address set, `SEARCH_REQUEST` and `SEARCH_REQUEST_EXTENDED` (with
+  a 0.0.0.0 endpoint, so answers come back to the asking socket) go to 224.0.23.12:3671 and
+  answers are collected for 3 seconds. Each device is logged with its friendly name and
+  individual address; the first whose service families include tunneling is used. A gateway
+  that stops answering is searched for again, and followed to a new address.
+- **Contract:** `lan:udp:{config.host}:3671`, `lan:udp-multicast:224.0.23.12:3671` and
+  `lan:udp:{discovered}:3671`.
 - **Entities:** KNX devices don't describe themselves, so entities come from config, one per
   line: `type | name | group address | key=value ...`. Types: `light` (`state`,
   `brightness`, `brightness_state`), `switch` (`state`), `binary_sensor` (`invert`,
@@ -496,7 +501,8 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   entity shows what was sent.
 - **Verification:** harness tests against a fake gateway and bus (the tunnel and its acks,
   reading states, commands with actuator feedback, telegrams from other devices, covers, a
-  lost tunnel and an offline gateway, a full gateway, config errors). **Not yet tried with a
+  lost tunnel and an offline gateway, a full gateway, config errors, a search answered by a
+  gateway and a coupler that doesn't tunnel, a search no one answers). **Not yet tried with a
   real KNX installation.**
 - **Next:** KNX IP Secure, routing mode (multicast 224.0.23.12), more datapoint types
   (climate, scenes), importing group addresses from an ETS project export.

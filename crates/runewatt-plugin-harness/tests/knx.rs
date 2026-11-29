@@ -201,3 +201,42 @@ fn a_full_gateway_and_bad_entity_lines() {
         .unwrap();
     assert!(h.init().unwrap_err().contains("isn't a group address"));
 }
+
+#[test]
+fn finds_the_gateway_on_the_network() {
+    let g = gateway();
+    g.with(|s| s.name = "IP Interface 1".into());
+    let coupler = Gateway::new();
+    coupler.with(|s| {
+        s.name = "Line coupler".into();
+        s.ip = Some([192, 168, 1, 31]);
+        s.no_tunneling = true;
+    });
+    let net = FakeNet::new().udp(GW, PORT, g.device()).udp("192.168.1.31", PORT, coupler.device());
+    let udp = net.udp_handle();
+    let mut h = Harness::new("knx").config(json!({ "entities": entities() })).net(net).build().unwrap();
+    h.init().unwrap();
+
+    let (to, port, _) = &udp.sent()[0];
+    assert_eq!((to.to_string().as_str(), *port), ("224.0.23.12", PORT));
+    // Both searches reached both, and the tunnel went to the one that offers it.
+    assert_eq!(g.state().searches, 2);
+    assert_eq!(coupler.state().searches, 2);
+    assert_eq!(g.state().connects, 1);
+    assert_eq!(coupler.state().connects, 0);
+    let logged = |t: &str| h.host().logs.iter().any(|(_, m)| m.contains(t));
+    assert!(logged("KNX gateway IP Interface 1 (1.1.250) at 192.168.1.30"), "{:?}", h.host().logs);
+    assert!(logged("Line coupler (1.1.250) at 192.168.1.31 doesn't tunnel"));
+    assert_eq!(h.state(&h.find("sensor", "sensor_3_0_1")).state, "21.5");
+    let fan = h.find("switch", "switch_1_1_1");
+    h.call("switch.turn_on", &[&fan], json!({})).unwrap();
+    assert_eq!(h.state(&fan).state, "on");
+}
+
+#[test]
+fn no_gateway_answers_the_search() {
+    let mut h = Harness::new("knx").config(json!({ "entities": entities() })).net(FakeNet::new()).build().unwrap();
+    h.init().unwrap();
+    assert_eq!(h.state(&h.find("switch", "switch_1_1_1")).state, "unavailable");
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("no KNX gateway answered the search")));
+}

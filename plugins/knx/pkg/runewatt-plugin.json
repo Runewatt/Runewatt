@@ -27,18 +27,24 @@
     {
       "capability": "lan:udp:{config.host}:3671",
       "reason": "Talks to your KNX IP gateway or interface, which passes telegrams to and from the bus."
+    },
+    {
+      "capability": "lan:udp-multicast:224.0.23.12:3671",
+      "reason": "Finds your KNX IP gateway on the network when no address is set."
+    },
+    {
+      "capability": "lan:udp:{discovered}:3671",
+      "reason": "Talks to the KNX IP gateway the search found."
     }
   ],
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "host"
-    ],
     "properties": {
       "host": {
         "type": "string",
-        "title": "KNX IP gateway or interface address"
+        "title": "KNX IP gateway or interface address",
+        "description": "Leave empty to find it on the network (it must be on the same network as Runewatt)."
       },
       "entities": {
         "type": "array",

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.127 (2026-11-29)
+
+**KNX gateways found by themselves** ([plugins/knx](plugins/knx/README.md))
+
+- Leave the KNX gateway address empty and the plugin finds your KNX IP interface or router
+  on the network, and follows it if its address changes. Typing the address still works,
+  for a gateway on another network or to pick one of several.
+
 ## v0.3.126 (2026-11-29)
 
 **Faster BACnet polling** ([plugins/bacnet](plugins/bacnet/README.md))

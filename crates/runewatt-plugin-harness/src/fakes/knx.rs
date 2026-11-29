@@ -1,6 +1,7 @@
 //! A simulated KNXnet/IP gateway on UDP port 3671 (tunneling, NAT mode) with the bus behind
 //! it: group values answer reads, and `link`ed actuators report a write on a state address,
-//! as real ones do. Register with `FakeNet::udp(ip, knx::PORT, gateway.device())`; put a
+//! as real ones do. It answers searches (`SEARCH_REQUEST` and the extended one) with its
+//! name, individual address and whether it tunnels. Register with `FakeNet::udp(ip, knx::PORT, gateway.device())`; put a
 //! telegram from another bus device in front of the plugin with
 //! `FakeUdp::stray(ip, knx::PORT, &gateway.bus_write(..))`.
 
@@ -30,6 +31,13 @@ pub struct State {
     pub writes: Vec<(u16, Val)>,
     /// Sequence numbers of its own tunneling requests the plugin acknowledged.
     pub acked: Vec<u8>,
+    /// Its address in its answers; 192.168.1.30 unless set.
+    pub ip: Option<[u8; 4]>,
+    pub name: String,
+    /// A router or other device that doesn't offer tunneling.
+    pub no_tunneling: bool,
+    /// Searches it answered.
+    pub searches: u32,
     gw_seq: u8,
 }
 
@@ -116,8 +124,26 @@ impl Gateway {
         }
         let service = u16::from_be_bytes([d[2], d[3]]);
         let body = &d[6..];
-        let hpai = [8u8, 1, 192, 168, 1, 30, 0x0e, 0x57];
+        let ip = s.ip.unwrap_or([192, 168, 1, 30]);
+        let hpai = [8u8, 1, ip[0], ip[1], ip[2], ip[3], 0x0e, 0x57];
         match service {
+            0x0201 | 0x020b => {
+                s.searches += 1;
+                let mut b = hpai.to_vec();
+                b.extend_from_slice(&[54, 1, 2, 0, 0x11, 0xfa, 0, 0]);
+                b.extend_from_slice(&[0; 16]);
+                let mut name = [0u8; 30];
+                for (n, c) in name.iter_mut().zip(s.name.bytes()) {
+                    *n = c;
+                }
+                b.extend_from_slice(&name);
+                if s.no_tunneling {
+                    b.extend_from_slice(&[6, 2, 2, 1, 5, 1]);
+                } else {
+                    b.extend_from_slice(&[8, 2, 2, 1, 4, 1, 5, 1]);
+                }
+                vec![frame(service + 1, &b)]
+            }
             0x0205 => {
                 if s.full {
                     return vec![frame(0x0206, &[0, 0x24])];
