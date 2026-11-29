@@ -270,7 +270,7 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             (json!({}), w.register(c.register(FakeNet::new())))
         }
         // Their devices are on the fake air instead (see `run`).
-        "bthome" | "switchbot" => (json!({}), FakeNet::new()),
+        "bthome" | "switchbot" | "ble-sensors" => (json!({}), FakeNet::new()),
         "knx" => {
             use fakes::knx::{Gateway, PORT, Val, dpt9};
             let g = Gateway::new();
@@ -387,6 +387,7 @@ fn run(args: &[String]) -> Result<()> {
         match name.as_str() {
             "bthome" => b = b.ble(&fakes::bthome::demo()),
             "switchbot" => b = b.ble(&fakes::switchbot::demo()),
+            "ble-sensors" => b = b.ble(&fakes::ble_sensors::demo()),
             _ => {}
         }
     } else {

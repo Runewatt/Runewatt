@@ -55,7 +55,7 @@ What those plugins already reach:
 
 | P | Standard | Plan | Contract needs |
 |---|---|---|---|
-| 1 | **More BLE formats** | Xiaomi MiBeacon, Govee, Inkbird, Qingping advertisement parsers, on the host's adapter (`runewatt:ble`, as `bthome` and `switchbot` do) and on the `esphome` proxy feed; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
+| 1 | **More BLE formats** | Xiaomi MiBeacon and Govee thermometers are done on the host's adapter (`ble-sensors` plugin). Inkbird and Qingping parsers, and all of them on the `esphome` proxy feed, aren't; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
 | 2 | **~~Shelly Gen2+ RPC~~** | Done: the `shelly` plugin (local JSON-RPC over HTTP, mDNS `_shelly._tcp`, power metering and inputs without MQTT setup). Button presses over its WebSocket notifications aren't yet | none |
 | 2 | **Google Cast** | TLS 8009, protobuf channel, mDNS `_googlecast._tcp`: media control for Chromecasts, Nest speakers and TVs | none |
 | 2 | **~~Roku ECP~~, LG webOS, Sony Bravia, Denon HEOS, ~~Yamaha MusicCast~~** | Small LAN HTTP/WebSocket/TCP plugins; Roku and MusicCast are done (`roku` and `musiccast` plugins) | none |

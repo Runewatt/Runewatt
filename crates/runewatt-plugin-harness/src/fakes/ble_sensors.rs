@@ -1,0 +1,87 @@
+//! Xiaomi (MiBeacon, service data 0xFE95) and Govee (manufacturer data) Bluetooth sensors
+//! on a [`FakeBle`].
+
+use crate::{Advertisement, FakeBle};
+
+/// MiBeacon objects: `id (2 bytes, little-endian) | length | value`.
+pub fn object(id: u16, value: &[u8]) -> Vec<u8> {
+    [&id.to_le_bytes()[..], &[value.len() as u8], value].concat()
+}
+
+/// A plain (version 2) MiBeacon packet with the MAC and objects.
+pub fn mibeacon(address: &str, device_type: u16, pid: u8, objects: &[u8]) -> Vec<u8> {
+    let mac: Vec<u8> = address.split(':').rev().map(|h| u8::from_str_radix(h, 16).unwrap()).collect();
+    let fc: u16 = 0x2000 | 0x40 | 0x10;
+    [&fc.to_le_bytes()[..], &device_type.to_le_bytes(), &[pid], &mac, objects].concat()
+}
+
+pub fn mi_ad(address: &str, name: &str, service_data: &[u8]) -> Advertisement {
+    Advertisement::new(address).name(name).rssi(-70).service_data("fe95", service_data)
+}
+
+/// A version 5 encrypted LYWSD03MMC packet (packet id 0x21, counter 5): 21.5 °C, 48 %
+/// humidity and 91 % battery, sealed with [`KEY`] for [`ENCRYPTED_MAC`].
+pub const ENCRYPTED_MAC: &str = "A4:C1:38:5D:6E:7F";
+pub const KEY: &str = "b853075158487ca39a5b5ea9b4f18f9c";
+pub const ENCRYPTED: [u8; 33] = [
+    0x58, 0x50, 0x5b, 0x05, 0x21, 0x7f, 0x6e, 0x5d, 0x38, 0xc1, 0xa4, 0xfa, 0x8b, 0x4c, 0x9f, 0x93, 0x2d, 0x28, 0x7b,
+    0x99, 0x6b, 0xa9, 0x32, 0x84, 0x02, 0xe6, 0x05, 0x00, 0x00, 0x5e, 0xa1, 0x30, 0x28,
+];
+
+/// Temperature and humidity in tenths packed the Govee way, top bit for below zero.
+pub fn packed(t10: i32, h10: u32) -> [u8; 3] {
+    let v = (t10.unsigned_abs() * 1000 + h10) | if t10 < 0 { 0x80_0000 } else { 0 };
+    [(v >> 16) as u8, (v >> 8) as u8, v as u8]
+}
+
+/// A Govee H5075 (company 0xEC88).
+pub fn h5075(address: &str, t10: i32, h10: u32, battery: u8) -> Advertisement {
+    let p = packed(t10, h10);
+    let short = address[12..].replace(':', "");
+    Advertisement::new(address)
+        .name(&format!("GVH5075_{short}"))
+        .rssi(-75)
+        .manufacturer(0xEC88, &[0x00, p[0], p[1], p[2], battery, 0x00])
+}
+
+/// A Govee H5179 (company 0x8801): hundredths, little-endian.
+pub fn h5179(address: &str, t100: i16, h100: u16, battery: u8) -> Advertisement {
+    let short = address[12..].replace(':', "");
+    let mut d = vec![0x01, 0x01, 0x00, 0x00];
+    d.extend_from_slice(&t100.to_le_bytes());
+    d.extend_from_slice(&h100.to_le_bytes());
+    d.push(battery);
+    Advertisement::new(address).name(&format!("Govee_H5179_{short}")).rssi(-75).manufacturer(0x8801, &d)
+}
+
+/// A Govee H5101 (company 0x0001, known by its name).
+pub fn h5101(address: &str, name: &str, t10: i32, h10: u32, battery: u8) -> Advertisement {
+    let p = packed(t10, h10);
+    Advertisement::new(address).name(name).rssi(-75).manufacturer(0x0001, &[0x01, 0x01, p[0], p[1], p[2], battery])
+}
+
+/// A Xiaomi thermometer, a Flower Care, a door sensor and a Govee H5075, for the demo.
+pub fn demo() -> FakeBle {
+    let air = FakeBle::new();
+    let t = "A4:C1:38:1A:2B:3C";
+    air.advertise(mi_ad(
+        t,
+        "MJ_HT_V1",
+        &mibeacon(t, 0x01AA, 1, &[object(0x100D, &[0xEA, 0x00, 0x37, 0x02]), object(0x100A, &[87])].concat()),
+    ));
+    let f = "C4:7C:8D:6A:11:22";
+    air.advertise(mi_ad(
+        f,
+        "Flower care",
+        &mibeacon(
+            f,
+            0x0098,
+            1,
+            &[object(0x1008, &[41]), object(0x1009, &[0x5E, 0x01]), object(0x1007, &[0x10, 0x27, 0x00])].concat(),
+        ),
+    ));
+    let d = "E4:AA:EC:00:33:44";
+    air.advertise(mi_ad(d, "", &mibeacon(d, 0x098B, 1, &object(0x1019, &[0]))));
+    air.advertise(h5075("A4:C1:38:77:88:99", 214, 455, 76));
+    air
+}

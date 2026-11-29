@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.104 (2026-11-29)
+
+**Xiaomi and Govee Bluetooth sensors** ([plugins/ble-sensors](plugins/ble-sensors/README.md))
+
+- A new `ble-sensors` plugin hears Xiaomi sensors (Mi thermometers, Flower Care, Qingping
+  thermometers, door and motion sensors) and Govee thermometers (H5072, H5074, H5075,
+  H5179, H5101 and others) through this machine's Bluetooth adapter: temperature,
+  humidity, battery, plant moisture and light, doors and motion.
+- Xiaomi devices that encrypt their readings are read with their bindkey, entered in the
+  plugin's settings.
+
 ## v0.3.103 (2026-11-29)
 
 **Nanoleaf** ([plugins/nanoleaf](plugins/nanoleaf/README.md))

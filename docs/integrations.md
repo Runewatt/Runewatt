@@ -39,6 +39,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 25 | Shelly (Gen2 and later) | `shelly` | **functional** (4 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in) + mDNS `_shelly._tcp` | needs `runewatt:lan` |
 | 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (4 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16 | needs `runewatt:lan` |
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
+| 28 | Xiaomi and Govee Bluetooth sensors | `ble-sensors` | **functional** (4 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Govee manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -507,8 +508,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   example included), and harness tests against fake sensors (plain and encrypted readings,
   a tampered packet, repeated packets, buttons, silence, bad keys). **Not yet tried with
   real devices or a real adapter.**
-- **Next:** BTHome v1, other advertisement formats (Xiaomi MiBeacon, Govee, Inkbird) as
-  their own plugins.
+- **Next:** BTHome v1. Xiaomi and Govee sensors have their own plugin (`ble-sensors`, 28).
 
 ---
 
@@ -733,6 +733,32 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   the app, an outage, a reset panel paired again, a typed address). **Not yet tried with a
   real device.**
 - **Next:** touch gestures as events (the panels' event stream), per-panel colors.
+
+---
+
+## 28. Xiaomi and Govee Bluetooth sensors (`ble-sensors`): functional
+
+- **Protocol:** advertisements heard by the host's own Bluetooth adapter. Xiaomi MiBeacon:
+  service data for UUID 0xFE95 (frame control, device type, packet id, MAC, capability,
+  then `id | length | value` objects); version 4 and 5 encryption is AES-CCM with the
+  device's bindkey (nonce: reversed MAC, device type, packet id, 3-byte counter; 4-byte
+  tag; associated data `0x11`). Govee: manufacturer data from 0xEC88 (H5072, H5075 packed
+  24-bit temperature and humidity; H5074 hundredths), 0x8801 (H5179) and 0x0001 with a
+  `GVH51` name (H5101, H5102, H5177 ...).
+- **Contract:** `ble:scan:service:fe95`, `ble:scan:manufacturer:0xec88`,
+  `ble:scan:manufacturer:0x8801`, `ble:scan:name:GVH5`. It never connects.
+- **Entities:** one device per sensor, keyed by address, named by model and the address's
+  last four digits: temperature, humidity, battery (diagnostic), illuminance, moisture,
+  conductivity, light, door, motion, water leak. Thermometers go unavailable after an hour
+  of silence (configurable); door and motion sensors don't. A repeated packet id is skipped.
+- **Verification:** unit tests of both decoders and harness tests against fake
+  advertisements (a Mi thermometer, a Flower Care, a door sensor, four Govee models, an
+  encrypted LYWSD03MMC with no key, a wrong key and the right one, repeated packets,
+  silence). The encrypted packet was sealed by the test itself, following the published
+  descriptions of the format, not captured from a device. **Not yet tried with real
+  devices or a real adapter.**
+- **Next:** the same formats through ESPHome Bluetooth proxies, Xiaomi's older (version 2
+  and 3) encryption, buttons as events, Inkbird, Qingping's own format, ThermoBeacon.
 
 ---
 

@@ -1,0 +1,121 @@
+use runewatt_harness::fakes::ble_sensors::*;
+use runewatt_harness::*;
+use std::time::Duration;
+
+const THERMO: &str = "A4:C1:38:1A:2B:3C";
+const THERMO_ID: &str = "ble-a4c1381a2b3c";
+const PLANT_ID: &str = "ble-c47c8d6a1122";
+const DOOR_ID: &str = "ble-e4aaec003344";
+const GOVEE_ID: &str = "ble-a4c138778899";
+const SEALED_ID: &str = "ble-a4c1385d6e7f";
+
+fn started(air: &FakeBle, config: Value) -> Harness {
+    let mut h = Harness::new("ble-sensors").config(config).ble(air).build().unwrap();
+    h.init().unwrap();
+    h
+}
+
+fn logged(h: &Harness, text: &str) -> bool {
+    h.host().logs.iter().any(|(_, m)| m.contains(text))
+}
+
+#[test]
+fn hears_xiaomi_and_govee_sensors() {
+    let air = demo();
+    let h = started(&air, json!({}));
+    let t = h.find("sensor", &format!("{THERMO_ID}-temperature"));
+    assert_eq!(t, "sensor.xiaomi_thermometer_2b3c_temperature");
+    assert_eq!(h.state(&t).state, "23.4");
+    assert_eq!(h.state(&t).unit.as_deref(), Some("°C"));
+    assert_eq!(h.state(&t).device_class.as_deref(), Some("temperature"));
+    assert_eq!(h.attr(&t, "rssi"), json!(-70));
+    assert_eq!(h.state(&h.find("sensor", &format!("{THERMO_ID}-humidity"))).state, "56.7");
+    assert_eq!(h.state(&h.find("sensor", &format!("{THERMO_ID}-battery"))).state, "87");
+
+    let plant = |k: &str| h.state(&h.find("sensor", &format!("{PLANT_ID}-{k}"))).state.clone();
+    assert_eq!(plant("moisture"), "41");
+    assert_eq!(plant("conductivity"), "350");
+    assert_eq!(plant("illuminance"), "10000");
+    assert_eq!(h.find("sensor", &format!("{PLANT_ID}-moisture")), "sensor.flower_care_1122_moisture");
+
+    let door = h.find("binary_sensor", &format!("{DOOR_ID}-opening"));
+    assert_eq!(h.state(&door).state, "on");
+    assert_eq!(h.state(&door).device_class.as_deref(), Some("opening"));
+
+    let g = h.find("sensor", &format!("{GOVEE_ID}-temperature"));
+    assert_eq!(g, "sensor.govee_h5075_8899_temperature");
+    assert_eq!(h.state(&g).state, "21.4");
+    assert_eq!(h.state(&h.find("sensor", &format!("{GOVEE_ID}-humidity"))).state, "45.5");
+    assert_eq!(h.state(&h.find("sensor", &format!("{GOVEE_ID}-battery"))).state, "76");
+}
+
+#[test]
+fn hears_other_govee_models() {
+    let air = FakeBle::new();
+    air.advertise(h5179("A4:C1:38:00:00:01", -512, 6123, 100));
+    air.advertise(h5101("A4:C1:38:00:00:02", "GVH5101_0002", -53, 456, 0x80 | 64));
+    // Company 0x0001 without a Govee name isn't one of them (and isn't let through).
+    air.advertise(h5101("A4:C1:38:00:00:03", "Speaker", 200, 500, 50));
+    let h = started(&air, json!({}));
+    assert_eq!(h.state(&h.find("sensor", "ble-a4c138000001-temperature")).state, "-5.12");
+    assert_eq!(h.state(&h.find("sensor", "ble-a4c138000001-humidity")).state, "61.23");
+    assert_eq!(h.state(&h.find("sensor", "ble-a4c138000002-temperature")).state, "-5.3");
+    assert_eq!(h.state(&h.find("sensor", "ble-a4c138000002-battery")).state, "64");
+    assert!(!h.entity_ids().iter().any(|e| h.state(e).unique_id.starts_with("ble-a4c138000003")));
+}
+
+#[test]
+fn opens_encrypted_xiaomi_readings_with_the_bindkey() {
+    let air = FakeBle::new();
+    air.advertise(mi_ad(ENCRYPTED_MAC, "LYWSD03MMC", &ENCRYPTED));
+    let h = started(&air, json!({}));
+    assert!(h.entity_ids().is_empty());
+    assert!(logged(&h, "add its bindkey"), "{:?}", h.host().logs);
+
+    let h = started(&air, json!({ "keys": [format!("{ENCRYPTED_MAC} 00112233445566778899aabbccddeeff")] }));
+    assert!(h.entity_ids().is_empty());
+    assert!(logged(&h, "bindkey doesn't open"), "{:?}", h.host().logs);
+
+    let h = started(&air, json!({ "keys": [format!("{} {KEY}", ENCRYPTED_MAC.to_lowercase())] }));
+    let t = h.find("sensor", &format!("{SEALED_ID}-temperature"));
+    assert_eq!(t, "sensor.xiaomi_thermometer_6e7f_temperature");
+    assert_eq!(h.state(&t).state, "21.5");
+    assert_eq!(h.state(&h.find("sensor", &format!("{SEALED_ID}-humidity"))).state, "48");
+    assert_eq!(h.state(&h.find("sensor", &format!("{SEALED_ID}-battery"))).state, "91");
+
+    let mut bad =
+        Harness::new("ble-sensors").config(json!({ "keys": ["A4:C1:38:5D:6E:7F 1234"] })).ble(&air).build().unwrap();
+    assert!(bad.init().unwrap_err().contains("32 hex digits"));
+}
+
+#[test]
+fn follows_new_readings_and_silence() {
+    let air = demo();
+    let mut h = started(&air, json!({ "unavailable_minutes": 30 }));
+    let t = h.find("sensor", &format!("{THERMO_ID}-temperature"));
+
+    // A new packet id is a new reading; the same id again is another copy and changes nothing.
+    air.advertise(mi_ad(THERMO, "MJ_HT_V1", &mibeacon(THERMO, 0x01AA, 2, &object(0x1004, &[0xDC, 0x00]))));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&t).state, "22");
+    air.advertise(mi_ad(THERMO, "MJ_HT_V1", &mibeacon(THERMO, 0x01AA, 2, &object(0x1004, &[0x00, 0x00]))));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&t).state, "22");
+
+    // The door closes.
+    let door_addr = "E4:AA:EC:00:33:44";
+    air.advertise(mi_ad(door_addr, "", &mibeacon(door_addr, 0x098B, 2, &object(0x1019, &[1]))));
+    h.advance(Duration::from_secs(1)).unwrap();
+    let door = h.find("binary_sensor", &format!("{DOOR_ID}-opening"));
+    assert_eq!(h.state(&door).state, "off");
+
+    // Half an hour of silence: the thermometers go unavailable; the door sensor (it only
+    // sends when opened or closed) doesn't.
+    h.advance(Duration::from_secs(31 * 60)).unwrap();
+    assert_eq!(h.state(&t).state, "unavailable");
+    assert_eq!(h.state(&h.find("sensor", &format!("{GOVEE_ID}-temperature"))).state, "unavailable");
+    assert_eq!(h.state(&door).state, "off");
+    air.advertise(h5075("A4:C1:38:77:88:99", 215, 455, 76));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&h.find("sensor", &format!("{GOVEE_ID}-temperature"))).state, "21.5");
+}

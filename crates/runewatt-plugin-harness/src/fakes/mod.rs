@@ -1,6 +1,7 @@
 //! Device simulators used by the tests. Each is Clone over shared state so a
 //! test can keep a handle and assert on what the plugin did to the device.
 pub mod awair;
+pub mod ble_sensors;
 pub mod bthome;
 pub mod caseta;
 pub mod ecobee;

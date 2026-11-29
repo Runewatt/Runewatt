@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.ble-sensors",
+  "name": "Xiaomi and Govee Bluetooth sensors",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:ble@0.1.0"
+  ],
+  "description": "Xiaomi (MiBeacon) and Govee Bluetooth thermometers and sensors, heard by this machine's own Bluetooth adapter: temperature, humidity, battery, plant moisture and light, doors and motion. Encrypted Xiaomi devices need their bindkey.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "ble_sensors"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "ble:scan:service:fe95",
+      "reason": "Hears the readings Xiaomi sensors announce."
+    },
+    {
+      "capability": "ble:scan:manufacturer:0xec88",
+      "reason": "Hears Govee H5072, H5074 and H5075 thermometers."
+    },
+    {
+      "capability": "ble:scan:manufacturer:0x8801",
+      "reason": "Hears Govee H5179 thermometers."
+    },
+    {
+      "capability": "ble:scan:name:GVH5",
+      "reason": "Hears other Govee thermometers, which announce themselves by name."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "keys": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "title": "Bindkeys for encrypted Xiaomi devices, one per line",
+        "description": "The device's Bluetooth address, a space and its 32-digit bindkey, e.g. A4:C1:38:5D:6E:7F b853075158487ca39a5b5ea9b4f18f9c."
+      },
+      "unavailable_minutes": {
+        "type": "integer",
+        "default": 60,
+        "minimum": 1,
+        "title": "Minutes without a reading before a sensor shows as unavailable",
+        "description": "Doesn't apply to door and motion sensors, which send only when something happens."
+      }
+    }
+  }
+}
