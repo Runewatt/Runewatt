@@ -2,6 +2,10 @@
 //! plays without looking up stream paths, and those that pan, tilt and zoom move from
 //! Runewatt.
 //!
+//! Cameras are found by WS-Discovery (a probe multicast to 239.255.255.250:3702 at the
+//! start and every ten minutes), or taken from the addresses in the settings, or both. A
+//! camera that answers from a new address is the same camera (by its endpoint id).
+//!
 //! For each address the plugin asks the camera's device service (`/onvif/device_service`,
 //! SOAP over HTTP, signed with a WS-Security password digest) for its clock, its make and
 //! model and where its media and PTZ services are, then the media service for its
@@ -20,11 +24,13 @@
 //! a person, tamper, an input) become binary sensors on the camera's device; every change
 //! is fired as an `onvif_event` too, for line crossings and the rest.
 
+mod discovery;
 mod soap;
 mod topics;
 
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::ServiceDef;
+use runewatt_plugin_sdk::udp::UdpSocket;
 use serde::{Deserialize, Serialize};
 use soap::{DEVICE, EVENTS, Login, MEDIA, NOTIFY, PTZ, To, all, call, call_to, camera_time, first, text};
 use std::collections::BTreeMap;
@@ -43,6 +49,8 @@ const RENEW_MS: u64 = 5 * 60_000;
 const PULL_RETRY_MS: u64 = 30_000;
 const SUBSCRIBE_RETRY_MS: u64 = 60_000;
 const WSN: &str = "http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager";
+/// How often to look for cameras again.
+const DISCOVER_EVERY: Duration = Duration::from_secs(600);
 
 #[derive(Deserialize)]
 struct Cfg {
@@ -56,6 +64,8 @@ struct Cfg {
     check_seconds: u64,
     #[serde(default = "yes")]
     events: bool,
+    #[serde(default = "yes")]
+    discover: bool,
 }
 
 fn sixty() -> u64 {
@@ -67,7 +77,7 @@ fn yes() -> bool {
 }
 
 /// `host` without a `:port`.
-fn bare(host: &str) -> &str {
+pub(crate) fn bare(host: &str) -> &str {
     match host.rsplit_once(':') {
         Some((h, p)) if !h.contains(':') && !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => h,
         _ => host,
@@ -75,7 +85,7 @@ fn bare(host: &str) -> &str {
 }
 
 /// Parts of a URI: (scheme, credentials, port, path and query).
-fn parts(uri: &str) -> Option<(&str, Option<&str>, Option<u16>, &str)> {
+pub(crate) fn parts(uri: &str) -> Option<(&str, Option<&str>, Option<u16>, &str)> {
     let (scheme, rest) = uri.split_once("://")?;
     let (auth, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let (cred, hostport) = match auth.rsplit_once('@') {
@@ -135,6 +145,9 @@ struct Desc {
     /// The binary sensors its events have made so far.
     #[serde(default)]
     events: Vec<Sensor>,
+    /// Its WS-Discovery endpoint id, when it was found that way.
+    #[serde(default)]
+    endpoint: Option<String>,
 }
 
 impl Desc {
@@ -242,6 +255,7 @@ fn describe(host: &str, login: &mut Login) -> Result<Desc> {
         presets,
         events_url: xaddr("Events"),
         events: vec![],
+        endpoint: None,
     })
 }
 
@@ -329,6 +343,10 @@ struct Sub {
 
 struct Cam {
     host: String,
+    /// Found by WS-Discovery rather than typed in.
+    found: bool,
+    /// Its WS-Discovery endpoint id.
+    endpoint: Option<String>,
     login: Login,
     desc: Option<Desc>,
     /// One per profile, in the same order.
@@ -347,6 +365,25 @@ struct Cam {
 }
 
 impl Cam {
+    fn new(host: &str, login: &Login) -> Cam {
+        Cam {
+            host: host.to_string(),
+            found: false,
+            endpoint: None,
+            login: login.clone(),
+            desc: None,
+            entities: vec![],
+            sensors: vec![],
+            on: vec![],
+            fresh: false,
+            failures: 0,
+            said: false,
+            sub: None,
+            next_sub: 0,
+            said_events: false,
+        }
+    }
+
     fn key(&self) -> String {
         let d = self.desc.as_ref();
         match d.map(|d| d.serial.trim()).filter(|s| !s.is_empty()) {
@@ -583,6 +620,7 @@ impl Cam {
             return match describe(&self.host, &mut self.login) {
                 Ok(mut d) => {
                     d.events = self.desc.as_ref().map(|o| o.events.clone()).unwrap_or_default();
+                    d.endpoint = self.endpoint.clone();
                     let first = self.desc.is_none();
                     let changed = self.desc.as_ref() != Some(&d);
                     self.apply(d)?;
@@ -645,6 +683,9 @@ impl Cam {
 struct Onvif {
     cams: Vec<Cam>,
     known: BTreeMap<String, Desc>,
+    login: Login,
+    /// For WS-Discovery, when it's on.
+    sock: Option<UdpSocket>,
 }
 
 impl Onvif {
@@ -665,6 +706,52 @@ impl Onvif {
         }
         self.remember();
         Ok(())
+    }
+
+    /// Probe for cameras. New ones are added; one known by its endpoint id that answers from
+    /// another address moves there. Says whether anything changed.
+    fn discover(&mut self) -> bool {
+        let Some(sock) = &self.sock else { return false };
+        let mut id = [0u8; 16];
+        let _ = getrandom::fill(&mut id);
+        if let Err(e) =
+            sock.multicast(discovery::GROUP, discovery::PORT, discovery::probe(&discovery::uuid(id)).as_bytes())
+        {
+            warn!("couldn't look for ONVIF cameras: {e}");
+            return false;
+        }
+        let mut changed = false;
+        for d in sock.collect(Duration::from_secs(2), 16_384) {
+            let xml = String::from_utf8_lossy(&d.data);
+            for f in discovery::matches(&xml, &d.address) {
+                if let Some(c) = self.cams.iter_mut().find(|c| c.endpoint.as_deref() == Some(f.id.as_str())) {
+                    if c.found && c.host != f.host {
+                        info!("the ONVIF camera at {} is at {} now", c.host, f.host);
+                        c.host = f.host;
+                        c.fresh = false;
+                        changed = true;
+                    }
+                    continue;
+                }
+                if let Some(c) = self.cams.iter_mut().find(|c| bare(&c.host) == bare(&f.host)) {
+                    if c.endpoint.is_none() {
+                        c.endpoint = Some(f.id);
+                        if let Some(d) = &mut c.desc {
+                            d.endpoint = c.endpoint.clone();
+                        }
+                        changed = true;
+                    }
+                    continue;
+                }
+                info!("found an ONVIF camera at {}", f.host);
+                let mut c = Cam::new(&f.host, &self.login);
+                c.found = true;
+                c.endpoint = Some(f.id);
+                self.cams.push(c);
+                changed = true;
+            }
+        }
+        changed
     }
 
     fn pull(&mut self) -> Result<()> {
@@ -708,31 +795,31 @@ impl Plugin for Onvif {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
         let hosts: Vec<String> = cfg.hosts.iter().map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).collect();
-        if hosts.is_empty() {
-            bail!("enter each camera's address (with :port when its ONVIF service isn't on port 80)");
+        if hosts.is_empty() && !cfg.discover {
+            bail!(
+                "enter each camera's address (with :port when its ONVIF service isn't on port 80), or turn on finding cameras"
+            );
         }
         ServiceDef::new("onvif", "ptz")
             .description("Move a camera that pans, tilts or zooms. `move_mode`: ContinuousMove (the default: at `speed` 0 to 1 for `continuous_duration` seconds), RelativeMove (by `distance` 0 to 1), GotoPreset (`preset`, its name or token) or Stop. `pan`: LEFT or RIGHT, `tilt`: UP or DOWN, `zoom`: ZOOM_IN or ZOOM_OUT.")
             .register()?;
         let known: BTreeMap<String, Desc> = storage::get_json("known").ok().flatten().unwrap_or_default();
         let login = Login { user: cfg.username.trim().to_string(), password: cfg.password.clone(), offset: 0 };
+        // The addresses typed in, then the cameras found before (when finding is still on).
+        let mut all: Vec<(String, bool)> = hosts.iter().map(|h| (h.clone(), false)).collect();
+        if cfg.discover {
+            for (h, d) in &known {
+                if d.endpoint.is_some() && !all.iter().any(|(a, _)| bare(a) == bare(h)) {
+                    all.push((h.clone(), true));
+                }
+            }
+        }
         let mut cams = vec![];
-        for host in hosts {
-            let mut c = Cam {
-                host: host.clone(),
-                login: login.clone(),
-                desc: None,
-                entities: vec![],
-                sensors: vec![],
-                on: vec![],
-                fresh: false,
-                failures: 0,
-                said: false,
-                sub: None,
-                next_sub: 0,
-                said_events: false,
-            };
+        for (host, found) in all {
+            let mut c = Cam::new(&host, &login);
+            c.found = found;
             if let Some(d) = known.get(&host) {
+                c.endpoint = d.endpoint.clone();
                 c.apply(d.clone())?;
                 for e in c.entities.iter_mut().chain(&mut c.sensors) {
                     e.unavailable()?;
@@ -740,8 +827,23 @@ impl Plugin for Onvif {
             }
             cams.push(c);
         }
-        let mut me = Onvif { cams, known };
+        let sock = if cfg.discover {
+            match UdpSocket::open() {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    warn!("can't look for ONVIF cameras: {e}");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let mut me = Onvif { cams, known, login, sock };
+        me.discover();
         me.check()?;
+        if me.sock.is_some() {
+            timers::every("discover", DISCOVER_EVERY)?;
+        }
         timers::every("check", Duration::from_secs(cfg.check_seconds.max(15)))?;
         if cfg.events {
             timers::every("pull", PULL_EVERY)?;
@@ -772,6 +874,12 @@ impl Plugin for Onvif {
         }
         if timer == "pull" {
             return self.pull();
+        }
+        if timer == "discover" {
+            if self.discover() {
+                return self.check();
+            }
+            return Ok(());
         }
         self.check()
     }

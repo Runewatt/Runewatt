@@ -7,9 +7,12 @@
 //! camera behind NAT or with a stale idea of its address does.
 
 use super::wsserver::b64;
-use runewatt_lan::{FakeHttp, Req, Resp};
+use runewatt_lan::{FakeHttp, FakeNet, Req, Resp};
 use sha1::{Digest, Sha1};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+/// WS-Discovery's port.
+pub const DISCOVERY_PORT: u16 = 3702;
 
 /// The camera's clock: 2026-11-29T08:53:20Z, whatever the harness's says.
 pub const CAMERA_TIME: i64 = 1_795_942_400;
@@ -53,6 +56,10 @@ pub struct State {
     pub active: Option<u32>,
     pub renewals: u32,
     pub unsubscribed: u32,
+    /// Its WS-Discovery endpoint id, and the port its device service address names.
+    pub endpoint: String,
+    pub service_port: Option<u16>,
+    pub probes: u32,
 }
 
 const HIK_SOURCE: &[(&str, &str)] = &[
@@ -107,7 +114,32 @@ impl Camera {
             active: None,
             renewals: 0,
             unsubscribed: 0,
+            endpoint: format!("urn:uuid:camera-{}", serial.to_ascii_lowercase()),
+            service_port: None,
+            probes: 0,
         })))
+    }
+
+    /// On the network at `ip`: its SOAP services, and answering WS-Discovery probes.
+    pub fn on(&self, net: FakeNet, ip: &str) -> FakeNet {
+        let c = self.clone();
+        net.http(ip, self.clone()).udp(ip, DISCOVERY_PORT, move |d: &[u8]| c.probe(d))
+    }
+
+    fn probe(&self, d: &[u8]) -> Vec<Vec<u8>> {
+        let mut s = self.state();
+        let req = String::from_utf8_lossy(d);
+        if s.offline || !req.contains("discovery/Probe") || !req.contains("NetworkVideoTransmitter") {
+            return vec![];
+        }
+        s.probes += 1;
+        let port = s.service_port.map(|p| format!(":{p}")).unwrap_or_default();
+        let id = req.split("<a:MessageID>").nth(1).and_then(|r| r.split('<').next()).unwrap_or("");
+        vec![format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><SOAP-ENV:Envelope xmlns:SOAP-ENV="http://www.w3.org/2003/05/soap-envelope" xmlns:wsadis="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery" xmlns:dn="http://www.onvif.org/ver10/network/wsdl" xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><SOAP-ENV:Header><wsadis:RelatesTo>{id}</wsadis:RelatesTo><wsadis:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/ProbeMatches</wsadis:Action></SOAP-ENV:Header><SOAP-ENV:Body><d:ProbeMatches><d:ProbeMatch><wsadis:EndpointReference><wsadis:Address>{}</wsadis:Address></wsadis:EndpointReference><d:Types>dn:NetworkVideoTransmitter tds:Device</d:Types><d:Scopes>onvif://www.onvif.org/type/video_encoder onvif://www.onvif.org/hardware/{}</d:Scopes><d:XAddrs>http://{}{port}/onvif/device_service</d:XAddrs><d:MetadataVersion>1</d:MetadataVersion></d:ProbeMatch></d:ProbeMatches></SOAP-ENV:Body></SOAP-ENV:Envelope>"#,
+            s.endpoint, s.model, s.says_host
+        )
+        .into_bytes()]
     }
 
     /// A notification, delivered at the next pull if there's a subscription.

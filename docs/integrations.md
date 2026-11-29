@@ -44,7 +44,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
 | 32 | Tuya Wi-Fi devices | `tuya` | **functional** (8 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
-| 33 | ONVIF cameras | `onvif` | **functional** (4 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses, PTZ and PullPoint events; RTSP video played by the core | needs `runewatt:lan` |
+| 33 | ONVIF cameras | `onvif` | **functional** (5 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses, PTZ and PullPoint events + WS-Discovery multicast on UDP 3702; RTSP video played by the core | needs `runewatt:lan` + `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -971,14 +971,18 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   minutes and made again when the camera forgets it. Events that say true or false (motion,
   people, vehicles, tamper, inputs, and unknown topics named from their last part) become
   binary sensors on the camera's device; every change fires `onvif_event`.
+- **Discovery:** a WS-Discovery probe multicast to 239.255.255.250:3702 at the start and every
+  10 minutes; the address that answered is used, with the port from its service address, and
+  a camera that moves is followed by its endpoint id. Addresses can be typed in too.
 - **Addresses:** the service, stream and snapshot addresses a camera gives are pointed at the
   address in the settings, keeping their port and path, since cameras behind another address
   often name one the plugin can't reach.
 - **Services:** `camera.stream_source` (the core checks the answer against the grants) and
   `onvif.ptz`: `ContinuousMove` for a time then `Stop`, `RelativeMove`, `GotoPreset` by name or
   token, `Stop`.
-- **Contract:** `lan:http:{config.hosts}` (services and snapshots, any port) and
-  `lan:tcp:{config.hosts}:554` (streams).
+- **Contract:** `lan:udp-multicast:239.255.255.250:3702`, `lan:http:{discovered}` and
+  `lan:http:{config.hosts}` (services and snapshots, any port), and `lan:tcp:…:554` for both
+  (streams).
 - **Verification:** unit tests of the password digest (the ONVIF guide's example) and the
   camera's time, and harness tests against fake cameras that check every digest against their
   own clock, years from the harness's (streams found and pointed at the configured address, the
@@ -986,10 +990,10 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   while away, pan, tilt, zoom, presets by name, a fixed camera refusing to move, motion as it
   starts and stops, a person sensor appearing, a line crossing as an event only, renewal, a
   camera that forgets its subscription, sensors there after a restart, unsubscribing at
-  shutdown). Written from
+  shutdown, cameras found by a probe with one also typed in, a printer's answer ignored, the
+  camera found there at a restart). Written from
   the ONVIF Core, Media and PTZ specifications. **Not yet tried with a real camera.**
-- **Next:** finding cameras by WS-Discovery
-  (`lan:udp-multicast:239.255.255.250:3702`), HTTP digest sign-in, Media2, RTSP on other ports.
+- **Next:** HTTP digest sign-in, Media2, RTSP on other ports.
 
 ---
 

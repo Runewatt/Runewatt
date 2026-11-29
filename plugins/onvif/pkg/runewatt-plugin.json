@@ -5,9 +5,10 @@
   "version": "0.1.0",
   "api": "0.2.0",
   "extensions": [
-    "runewatt:lan@0.1.0"
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
   ],
-  "description": "IP cameras and NVRs that speak ONVIF (most do): their streams and snapshot addresses found by themselves, every stream as a camera with live video in the web app, motion, people, tamper and the camera's other events as sensors, and pan, tilt, zoom and presets for cameras that move. Runewatt plays the video itself; this plugin only asks the camera where it is.",
+  "description": "IP cameras and NVRs that speak ONVIF (most do), found on the network by themselves or at the addresses you enter: every stream as a camera with live video in the web app, motion, people, tamper and the camera's other events as sensors, and pan, tilt, zoom and presets for cameras that move. Runewatt plays the video itself; this plugin only asks the camera where it is.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -22,8 +23,20 @@
   ],
   "capabilities": [
     {
+      "capability": "lan:udp-multicast:239.255.255.250:3702",
+      "reason": "Asks the ONVIF cameras on your local network to say where they are (WS-Discovery), to find them."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Asks the cameras that answered what streams they have, moves them and reads their events, and fetches their still pictures."
+    },
+    {
       "capability": "lan:http:{config.hosts}",
-      "reason": "Asks the cameras at the addresses you enter what streams they have, and fetches their still pictures."
+      "reason": "Asks the cameras at the addresses you enter what streams they have, moves them and reads their events, and fetches their still pictures."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:554",
+      "reason": "The video of the cameras that answered comes from their RTSP port; Runewatt streams from it."
     },
     {
       "capability": "lan:tcp:{config.hosts}:554",
@@ -32,9 +45,6 @@
   ],
   "config_schema": {
     "type": "object",
-    "required": [
-      "hosts"
-    ],
     "additionalProperties": false,
     "properties": {
       "hosts": {
@@ -42,8 +52,14 @@
         "items": {
           "type": "string"
         },
-        "title": "Camera addresses",
-        "description": "One per line. Add :port when the camera's ONVIF service isn't on port 80 (often 8000, 8080, or 2020 for Tapo)."
+        "title": "Camera addresses (optional; cameras are found on the network)",
+        "description": "One per line, for cameras that aren't found by themselves (on another network, or with discovery off). Add :port when the camera's ONVIF service isn't on port 80 (often 8000, 8080, or 2020 for Tapo)."
+      },
+      "discover": {
+        "type": "boolean",
+        "title": "Find cameras on the network",
+        "default": true,
+        "description": "Look for ONVIF cameras (WS-Discovery) when starting and every ten minutes."
       },
       "username": {
         "type": "string",

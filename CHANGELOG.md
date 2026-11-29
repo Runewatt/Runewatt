@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.117 (2026-11-29)
+
+**ONVIF cameras found by themselves** ([plugins/onvif](plugins/onvif/README.md))
+
+- The `onvif` plugin now finds the ONVIF cameras on your network by itself, at the start
+  and every ten minutes, so only the user name and password are needed. Addresses can
+  still be entered for cameras on another network. A camera that gets a new address is
+  followed there.
+
 ## v0.3.116 (2026-11-29)
 
 **ONVIF: motion, people and tamper as sensors** ([plugins/onvif](plugins/onvif/README.md))

@@ -1,7 +1,7 @@
 //! ONVIF cameras: streams found by asking the camera, its clock taken for the password
 //! digest, outages and restarts, and pan, tilt and presets.
 
-use runewatt_harness::fakes::onvif::Camera;
+use runewatt_harness::fakes::onvif::{Camera, DISCOVERY_PORT};
 use runewatt_harness::*;
 use std::time::Duration;
 
@@ -198,4 +198,48 @@ fn motion_and_other_events() {
     // Stopping ends the subscription rather than leaving it to run out.
     h.shutdown();
     assert_eq!(a.state().unsubscribed, 1);
+}
+
+#[test]
+fn finds_cameras_by_themselves() {
+    let (a, b) = (Camera::ptz(SERIAL), Camera::fixed(SERIAL2));
+    b.state().service_port = Some(8000);
+    let net = b.on(a.on(FakeNet::new(), CAM), CAM2);
+    let udp = net.udp_handle();
+    // A printer answering the probe isn't a camera.
+    udp.stray(
+        "192.168.1.99",
+        DISCOVERY_PORT,
+        b"<e:Envelope><e:Body><d:ProbeMatches><d:ProbeMatch><a:EndpointReference><a:Address>urn:uuid:printer</a:Address></a:EndpointReference><d:Types>wprt:PrintDeviceType</d:Types><d:XAddrs>http://192.168.1.99/</d:XAddrs></d:ProbeMatch></d:ProbeMatches></e:Body></e:Envelope>",
+    );
+    // One typed in, one not: both found, neither twice.
+    let mut h = started(net, json!({ "hosts": [format!("{CAM2}:8000")], "username": "admin", "password": "pa55word" }));
+    let (to, port, probe) = &udp.sent()[0];
+    assert_eq!((to.to_string().as_str(), *port), ("239.255.255.250", DISCOVERY_PORT));
+    assert!(String::from_utf8_lossy(probe).contains("dn:NetworkVideoTransmitter"));
+    let main = h.find("camera", &format!("onvif-{SERIAL}-Profile_1"));
+    let fixed = h.find("camera", &format!("onvif-{SERIAL2}-MediaProfile000"));
+    assert_eq!(h.state(&main).state, "idle");
+    assert_eq!(h.entity_ids().iter().filter(|e| e.starts_with("camera.")).count(), 3, "{:?}", h.entity_ids());
+    assert!(logged(&h, "found an ONVIF camera at 192.168.1.60"), "{:?}", h.host().logs);
+    assert!(!logged(&h, "found an ONVIF camera at 192.168.1.61"), "{:?}", h.host().logs);
+    // Its addresses point at the one it answered from, not the one it named.
+    let answer = h.call("camera.stream_source", &[&main], json!({})).unwrap().unwrap();
+    assert!(answer["stream_url"].as_str().unwrap().starts_with("rtsp://192.168.1.60:554/"), "{answer}");
+    h.call("onvif.ptz", &[&main], json!({ "move_mode": "GotoPreset", "preset": "Home" })).unwrap();
+    assert_eq!(a.state().moves, vec!["GotoPreset 1"]);
+
+    // It looks again every ten minutes; nothing new.
+    h.advance(Duration::from_secs(600)).unwrap();
+    assert_eq!(a.state().probes, 2);
+    assert_eq!(h.entity_ids().iter().filter(|e| e.starts_with("camera.")).count(), 3);
+
+    // After a restart the camera it found is there, unavailable, before it answers.
+    a.state().offline = true;
+    h.restart().unwrap();
+    assert_eq!(h.state(&main).state, "unavailable");
+    assert_eq!(h.state(&fixed).state, "idle");
+    a.state().offline = false;
+    h.advance(Duration::from_secs(60)).unwrap();
+    assert_eq!(h.state(&main).state, "idle");
 }

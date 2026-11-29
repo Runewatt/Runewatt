@@ -1,18 +1,19 @@
 # ONVIF cameras
 
-IP cameras and NVRs that speak ONVIF (Hikvision, Dahua, Amcrest, Reolink, Axis, Tapo and most others): the plugin asks each camera which streams it has and where they are, and every stream becomes a camera with live video in the web app. Motion, people, tamper and the camera's other events become sensors. Cameras that pan, tilt and zoom move with `onvif.ptz`, presets included. Runewatt plays the video itself ([docs/cameras.md](../../docs/cameras.md)); the plugin only says where it is.
+IP cameras and NVRs that speak ONVIF (Hikvision, Dahua, Amcrest, Reolink, Axis, Tapo and most others): the plugin finds them on the network, asks each camera which streams it has and where they are, and every stream becomes a camera with live video in the web app. Motion, people, tamper and the camera's other events become sensors. Cameras that pan, tilt and zoom move with `onvif.ptz`, presets included. Runewatt plays the video itself ([docs/cameras.md](../../docs/cameras.md)); the plugin only says where it is.
 
 - Package id: `dev.runewatt.examples.onvif`
 - Domain: `onvif`
-- Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
+- Needs the `runewatt:lan@0.1.0` and `runewatt:udp@0.1.0` extensions (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 
 ## Setup
 
-Turn ONVIF on in the camera's settings if it's off (it often is on Reolink and Tapo), and give the camera a fixed address in your router. Enter the addresses, one per line, with `:port` when the camera's ONVIF service isn't on port 80 (Hikvision and Reolink use 80 or 8000, Tapo 2020), and the user name and password. Some cameras keep ONVIF users apart from the app's: add one under ONVIF or Integration in the camera's settings.
+Turn ONVIF on in the camera's settings if it's off (it often is on Reolink and Tapo). Enter the user name and password; cameras on the same network are found by themselves. For one that isn't (on another network or VLAN, or with discovery off), give it a fixed address in your router and enter the address, one per line, with `:port` when its ONVIF service isn't on port 80 (Hikvision and Reolink use 80 or 8000, Tapo 2020). Some cameras keep ONVIF users apart from the app's: add one under ONVIF or Integration in the camera's settings.
 
 ## Notes
 
-- **status**: functional prototype. Not tried on a real camera yet.
+- **status**: functional prototype. Not tried on a real camera yet. Device services at a path other than `/onvif/device_service` aren't followed.
+- **discovery**: WS-Discovery: a `Probe` for `dn:NetworkVideoTransmitter` multicast to 239.255.255.250:3702 at the start and every 10 minutes, answered by `ProbeMatches` with the camera's endpoint id and device service address. The address used is the one that answered (the host only lets the plugin reach those), with the port its service address names. A camera that answers from a new address is followed there by its endpoint id; one that's also typed in isn't added twice. Cameras found are kept, so they're there at a restart before they answer again. `discover: false` turns it off.
 - **protocol**: SOAP 1.2 over HTTP to `/onvif/device_service`, signed with a WS-Security `UsernameToken` (the password as base64 of SHA-1 over a random nonce, the time and the password). The time is the camera's: `GetSystemDateAndTime`, which needs no sign-in, is asked first and every `check_seconds` after, so a camera with its clock off still takes the digest. Then `GetDeviceInformation` (make, model, firmware, serial number), `GetCapabilities` (where the media and PTZ services are), and from the media service `GetProfiles`, `GetStreamUri` (RTP over RTSP) and `GetSnapshotUri` for each profile.
 - **addresses**: the addresses a camera gives (its services, streams and snapshots) are pointed at the address in the settings, keeping their port and path, since cameras behind another address or that don't know their own give ones the plugin couldn't reach.
 - **entities**: one camera per H.264 or H.265 profile (`onvif-<serial>-<profile token>`): the first takes the camera's name (make and model, renamed as you like), the others add their profile's name (`Sub stream`). MJPEG profiles are left out. Attributes: `brand`, `model_name`, `profile`, `resolution`, `codec`, and for cameras that move, `ptz` and `presets` (their names). What a camera said is kept, so its cameras are there, unavailable, when it's away at a restart. Two missed checks in a row and they show as unavailable; when it answers again everything is asked again.
@@ -31,8 +32,8 @@ Turn ONVIF on in the camera's settings if it's off (it often is on Reolink and T
   target: { entity_id: camera.reolink_e1_pro }
   data: { move_mode: GotoPreset, preset: Driveway }
   ```
-- **contract**: `lan:http:{config.hosts}` (the services and snapshots, on any port) and `lan:tcp:{config.hosts}:554` (the streams). A camera that streams on another port is logged, and won't play.
-- **not yet**: finding cameras by WS-Discovery, events pushed to Runewatt (base notification) instead of pulled, HTTP digest sign-in for cameras that refuse WS-Security, Media2 (`ver20/media`), RTSP on ports other than 554, a login per camera, two-way audio.
+- **contract**: `lan:udp-multicast:239.255.255.250:3702` (the probe), `lan:http:{discovered}` and `lan:http:{config.hosts}` (the services and snapshots, on any port), and `lan:tcp:{discovered}:554` and `lan:tcp:{config.hosts}:554` (the streams). A camera that streams on another port is logged, and won't play.
+- **not yet**: events pushed to Runewatt (base notification) instead of pulled, HTTP digest sign-in for cameras that refuse WS-Security, Media2 (`ver20/media`), RTSP on ports other than 554, a login per camera, two-way audio.
 - **reference**: the ONVIF Core (events included), Media and PTZ specifications and the Application Programmer's Guide.
 
 ## Testing
