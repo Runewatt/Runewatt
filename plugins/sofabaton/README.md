@@ -8,9 +8,9 @@ SofaBaton X2 universal remote hubs through your MQTT broker: start and stop acti
 
 ## Setup
 
-1. Have an MQTT broker on your network (Mosquitto, for example).
-2. In the SofaBaton app, open the X2 hub's settings, turn on the Home Assistant link (MQTT) and enter the broker's address and login.
-3. Install this plugin with the same broker address and login. The hub's MAC is optional: a hub is added as soon as it says anything on the broker, but entering it (as shown in the SofaBaton app) means it's asked for its activities right away.
+1. In the SofaBaton app, open the X2 hub's settings, turn on the Home Assistant link (MQTT) and enter the address of the machine Runewatt runs on, port 1883, and the user name and password from Runewatt's Settings › Local network › MQTT broker.
+2. Install this plugin and leave its broker as `runewatt` (Runewatt's own broker, no login needed).
+3. Using a broker of your own instead: point the hub at it, and give this plugin the same address and login. The hub's MAC is optional: a hub is added as soon as it says anything on the broker, but entering it (as shown in the SofaBaton app) means it's asked for its activities right away.
 
 ## Notes
 

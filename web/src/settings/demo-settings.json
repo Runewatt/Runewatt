@@ -8,7 +8,7 @@
     {
       "id": "network",
       "label": "Local network",
-      "blurb": "How plugins reach devices on your network: addresses, gateways, announcements."
+      "blurb": "How plugins reach devices on your network: addresses, gateways, announcements, and the MQTT broker devices connect to."
     },
     {
       "id": "plugins",
@@ -346,6 +346,89 @@
       "applies": "plugins",
       "value": 21070,
       "default": 21070,
+      "saved": false
+    },
+    {
+      "key": "mqtt_broker",
+      "page": "network",
+      "section": "MQTT broker",
+      "label": "Built-in MQTT broker",
+      "help": "Devices that talk MQTT, such as a SofaBaton X2 hub, ESPHome, Shelly or Tasmota, connect to this machine's address with the port, user name and password below. Plugins reach it as runewatt (the broker address the MQTT and SofaBaton plugins start with), with nothing to fill in. Off: use a broker of your own.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
+      "key": "mqtt_port",
+      "page": "network",
+      "section": "MQTT broker",
+      "label": "Port",
+      "help": "1883 is the usual one. In Docker, publish it as well: -p 1883:1883, or ports: [\"1883:1883\"] in compose. If another broker already uses the port, devices can't reach this one; plugins still can.",
+      "unit": null,
+      "kind": {
+        "type": "int",
+        "min": 1,
+        "max": 65535
+      },
+      "applies": "restart",
+      "value": 1883,
+      "default": 1883,
+      "saved": false
+    },
+    {
+      "key": "mqtt_username",
+      "page": "network",
+      "section": "MQTT broker",
+      "label": "User name",
+      "help": "What devices sign in with. Plugins don't need it.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 1,
+        "max_len": 64,
+        "format": null
+      },
+      "applies": "restart",
+      "value": "runewatt",
+      "default": "runewatt",
+      "saved": false
+    },
+    {
+      "key": "mqtt_password",
+      "page": "network",
+      "section": "MQTT broker",
+      "label": "Password",
+      "help": "Made up when Runewatt first started. Copy it into the device, or type one of your own (8 characters or more). Plugins don't need it.",
+      "unit": null,
+      "kind": {
+        "type": "text",
+        "min_len": 0,
+        "max_len": 128,
+        "format": null
+      },
+      "applies": "restart",
+      "value": "",
+      "default": "",
+      "saved": false
+    },
+    {
+      "key": "mqtt_anonymous",
+      "page": "network",
+      "section": "MQTT broker",
+      "label": "Devices without a password",
+      "help": "For devices that can't send a user name and password. Anything on your network could then read MQTT messages and send commands to your devices.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "restart",
+      "value": false,
+      "default": false,
       "saved": false
     },
     {

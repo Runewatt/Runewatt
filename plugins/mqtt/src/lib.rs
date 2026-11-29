@@ -18,8 +18,14 @@ use std::collections::{BTreeMap, BTreeSet};
 const KEEPALIVE: u16 = 60;
 const IO: Duration = Duration::from_secs(5);
 
+/// Runewatt's built-in broker, reached in memory.
+fn runewatt() -> String {
+    "runewatt".into()
+}
+
 #[derive(Deserialize)]
 struct Cfg {
+    #[serde(default = "runewatt")]
     broker: String,
     #[serde(default)]
     tls: bool,

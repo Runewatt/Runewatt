@@ -64,8 +64,14 @@ pub const KEYS: &[(&str, i64)] = &[
     ("c", 151),
 ];
 
+/// Runewatt's built-in broker, reached in memory.
+fn runewatt() -> String {
+    "runewatt".into()
+}
+
 #[derive(Deserialize)]
 struct Cfg {
+    #[serde(default = "runewatt")]
     broker: String,
     #[serde(default)]
     tls: bool,
@@ -558,7 +564,7 @@ impl Plugin for SofaBaton {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
         if cfg.broker.trim().is_empty() {
-            bail!("set the address of the MQTT broker your X2 is linked to");
+            bail!("set the address of the MQTT broker your X2 is linked to, or runewatt for Runewatt's own");
         }
         let macs: Vec<String> = cfg
             .hubs

@@ -14,7 +14,8 @@ use runewatt_pkg::lan::{LanCapability, LanTarget};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Upper bound on any single blocking LAN call.
@@ -47,6 +48,34 @@ pub struct LanConfig {
     pub max_io_timeout_ms: u32,
     /// Keep a human-readable transcript of TCP traffic in `tcp_log` (tests).
     pub record_io: bool,
+    /// Runewatt's own services, reached by name (the built-in MQTT broker as `runewatt`).
+    pub local: LocalServices,
+}
+
+/// A service Runewatt itself offers plugins under a fixed name, such as the built-in MQTT
+/// broker as `runewatt`:1883. Connections to it stay inside the process, so the rules that
+/// keep plugins off this machine don't apply; the plugin still needs a grant naming it.
+pub trait LocalService: Send + Sync {
+    /// Whether `host`:`port` names this service.
+    fn serves(&self, host: &str, port: u16) -> bool;
+    /// A new connection for `plugin`.
+    fn connect(&self, plugin: &str) -> LanResult<Box<dyn Stream>>;
+}
+
+/// The local services a plugin's session can reach.
+#[derive(Clone, Default)]
+pub struct LocalServices(pub Vec<Arc<dyn LocalService>>);
+
+impl LocalServices {
+    fn find(&self, host: &str, port: u16) -> Option<Arc<dyn LocalService>> {
+        self.0.iter().find(|s| s.serves(host, port)).cloned()
+    }
+}
+
+impl std::fmt::Debug for LocalServices {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "LocalServices({})", self.0.len())
+    }
 }
 
 impl LanConfig {
@@ -62,6 +91,7 @@ impl LanConfig {
             listen_port_base: policy::LISTEN_PORT_BASE,
             max_io_timeout_ms: MAX_IO_TIMEOUT_MS,
             record_io: false,
+            local: LocalServices::default(),
         }
     }
 }
@@ -294,23 +324,7 @@ impl LanSession {
             }
         }
         let ip_s = ip.to_string();
-        let config = &self.cfg.config;
-        let matching: Vec<&LanTarget> = self
-            .cfg
-            .caps
-            .iter()
-            .filter_map(|c| match (kind, c) {
-                ("http", LanCapability::Http(t)) => Some(t),
-                ("tcp", LanCapability::Tcp(t, p)) | ("udp", LanCapability::Udp(t, p))
-                    if p.matches(port, host, config, &self.discovered_ports)
-                        || p.matches(port, &ip_s, config, &self.discovered_ports) =>
-                {
-                    Some(t)
-                }
-                _ => None,
-            })
-            .filter(|t| t.matches(host, config, &self.discovered) || t.matches(&ip_s, config, &self.discovered))
-            .collect();
+        let matching = self.granted(kind, host, &ip_s, port);
         if matching.is_empty() {
             return Err(LanError::Denied(match kind {
                 "http" => format!("lan:http:{host}"),
@@ -331,6 +345,26 @@ impl LanSession {
         }
         self.audit.record(kind, host, ip, port, now);
         Ok(ip)
+    }
+
+    /// The plugin's grants that cover `host` (or its address `ip_s`) and `port` for `kind`.
+    fn granted(&self, kind: &str, host: &str, ip_s: &str, port: u16) -> Vec<&LanTarget> {
+        let config = &self.cfg.config;
+        self.cfg
+            .caps
+            .iter()
+            .filter_map(|c| match (kind, c) {
+                ("http", LanCapability::Http(t)) => Some(t),
+                ("tcp", LanCapability::Tcp(t, p)) | ("udp", LanCapability::Udp(t, p))
+                    if p.matches(port, host, config, &self.discovered_ports)
+                        || p.matches(port, ip_s, config, &self.discovered_ports) =>
+                {
+                    Some(t)
+                }
+                _ => None,
+            })
+            .filter(|t| t.matches(host, config, &self.discovered) || t.matches(ip_s, config, &self.discovered))
+            .collect()
     }
 
     /// What the backend must check the server certificate against.
@@ -402,7 +436,19 @@ impl LanSession {
         tls: Option<&TlsOptions>,
         connect_timeout_ms: u32,
     ) -> LanResult<u32> {
-        let ip = self.check_lan_target("tcp", host, port)?;
+        let local = self.cfg.local.find(host, port);
+        if local.is_some() {
+            if self.granted("tcp", host, host, port).is_empty() {
+                return Err(LanError::Denied(format!("lan:tcp:{host}:{port}")));
+            }
+            if tls.is_some() {
+                return Err(LanError::Invalid(format!("{host} is Runewatt itself: connect without TLS")));
+            }
+        }
+        let ip = match &local {
+            Some(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
+            None => self.check_lan_target("tcp", host, port)?,
+        };
         if self.open_conns >= policy::MAX_CONCURRENT_CONNS {
             return Err(LanError::LimitExceeded(format!(
                 "at most {} open connections per plugin",
@@ -412,9 +458,17 @@ impl LanSession {
         if !self.limits.connects.allow(self.now(), 60_000, policy::MAX_CONNECTS_PER_MIN) {
             return Err(LanError::LimitExceeded("too many connections per minute".into()));
         }
+        let target = format!("{host}:{port}");
+        if let Some(svc) = local {
+            let stream = svc.connect(&self.cfg.plugin_id)?;
+            self.io_log(format!("connect {target} (Runewatt)"));
+            self.open_conns += 1;
+            let h = self.handle();
+            self.conns.insert(h, Conn { stream, buf: vec![], peer: target, inbound: false });
+            return Ok(h);
+        }
         let identity = self.keystore.identity(tls.and_then(|t| t.client_identity.as_deref()))?;
         let timeout = Duration::from_millis(connect_timeout_ms.clamp(100, self.cfg.max_io_timeout_ms) as u64);
-        let target = format!("{host}:{port}");
         let pin = tls.map(|t| self.pin_check(&t.trust, &target)).unwrap_or(PinCheck::None);
         let (stream, seen) = self.net.tcp_connect(host, ip, port, tls, identity.as_ref(), &pin, timeout)?;
         if let Some(t) = tls {
@@ -703,7 +757,7 @@ impl LanSession {
         if !self.limits.broadcasts.allow(now, 60_000, policy::MAX_BROADCASTS_PER_MIN) {
             return Err(LanError::LimitExceeded("too many UDP broadcasts per minute".into()));
         }
-        let all = IpAddr::V4(std::net::Ipv4Addr::BROADCAST);
+        let all = IpAddr::V4(Ipv4Addr::BROADCAST);
         if self.audit.record("udp-broadcast", "broadcast", all, port, now) {
             self.log(LogLevel::Info, format!("UDP BROADCAST to port {port}"));
         }
@@ -1026,9 +1080,52 @@ mod tests {
         HttpRequest { method: "GET".into(), url: url.into(), ..Default::default() }
     }
 
+    /// A local service that answers each write with the same bytes.
+    struct Echo;
+    struct EchoStream(Vec<u8>);
+    impl Stream for EchoStream {
+        fn write(&mut self, data: &[u8]) -> LanResult<()> {
+            self.0.extend_from_slice(data);
+            Ok(())
+        }
+        fn read(&mut self, max: usize, _timeout: Duration) -> LanResult<Vec<u8>> {
+            let n = max.min(self.0.len());
+            Ok(self.0.drain(..n).collect())
+        }
+    }
+    impl LocalService for Echo {
+        fn serves(&self, host: &str, port: u16) -> bool {
+            host == "runewatt" && port == 1883
+        }
+        fn connect(&self, _plugin: &str) -> LanResult<Box<dyn Stream>> {
+            Ok(Box::new(EchoStream(vec![])))
+        }
+    }
+
+    #[test]
+    fn local_service_by_name_with_a_grant() {
+        let mk = |caps: &[&str], broker: &str| {
+            let mut s = session(caps, json!({"broker": broker}), FakeNet::new());
+            s.cfg.local.0.push(Arc::new(Echo));
+            s
+        };
+        let mut s = mk(&["lan:tcp:{config.broker}:1883"], "runewatt");
+        let h = s.tcp_connect("runewatt", 1883, None, 1000).unwrap();
+        s.tcp_write(h, b"ping").unwrap();
+        assert_eq!(s.tcp_read(h, 16, 100).unwrap(), b"ping");
+        // TLS, another port, or no grant naming it: refused.
+        assert!(matches!(s.tcp_connect("runewatt", 1883, Some(&tofu()), 1000), Err(LanError::Invalid(_))));
+        assert!(s.tcp_connect("runewatt", 1884, None, 1000).is_err());
+        let mut s = mk(&["lan:tcp:{config.broker}:1883"], "192.168.1.5");
+        assert!(matches!(s.tcp_connect("runewatt", 1883, None, 1000), Err(LanError::Denied(_))));
+        // Loopback itself stays blocked.
+        let mut s = mk(&["lan:tcp:{config.broker}:1883"], "127.0.0.1");
+        assert!(matches!(s.tcp_connect("127.0.0.1", 1883, None, 1000), Err(LanError::Denied(_))));
+    }
+
     #[test]
     fn gate_and_tofu_pin() {
-        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let h2 = hits.clone();
         let net = FakeNet::new().http("192.168.1.20", move |_r: &crate::fake::Req| {
             h2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);

@@ -1,0 +1,922 @@
+//! The built-in MQTT broker (MQTT 3.1.1, and 3.1).
+//!
+//! Devices that talk MQTT (a SofaBaton X2 hub, Zigbee2MQTT, Z-Wave JS, ESPHome, Shelly,
+//! Tasmota) connect to Runewatt's address on port 1883 with the user name and password from
+//! Settings › Local network. Plugins reach it as `runewatt`, port 1883: the connection stays
+//! inside the process ([`Internal`]), so they need no password and nothing about it is on the
+//! network.
+//!
+//! What it does: retained messages, wills, `+` and `#` wildcards, keepalive. Messages go out
+//! at QoS 0 (subscriptions are granted QoS 0; QoS 1 and 2 publishes are acknowledged as the
+//! protocol asks). A session ends with its connection. A client that falls more than
+//! [`MAX_QUEUE`] messages behind misses the newest ones rather than holding memory.
+
+use parking_lot::Mutex;
+use runewatt_lan::{LanError, LocalService, Stream};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::time::Instant;
+
+/// The name plugins reach the broker by.
+pub const LOCAL_NAME: &str = "runewatt";
+/// The port plugins use for it, whatever port devices use.
+pub const LOCAL_PORT: u16 = 1883;
+/// File in the config folder holding the password made up on first start.
+pub const PASSWORD_FILE: &str = "mqtt_password";
+/// Largest packet accepted (Zigbee2MQTT's device list for a big network is a few MiB).
+pub const MAX_PACKET: usize = 16 << 20;
+/// Clients connected at once.
+pub const MAX_CLIENTS: usize = 256;
+/// Messages waiting for one client before newer ones are dropped.
+pub const MAX_QUEUE: usize = 10_000;
+/// Subscriptions per client.
+pub const MAX_SUBSCRIPTIONS: usize = 1_000;
+/// Retained messages, all topics together.
+pub const MAX_RETAINED_BYTES: usize = 64 << 20;
+/// A client must say who it is this soon after connecting.
+const CONNECT_WITHIN: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MqttOptions {
+    pub enabled: bool,
+    pub port: u16,
+    pub username: String,
+    /// Empty until `start` fills it from [`PASSWORD_FILE`].
+    pub password: String,
+    /// Devices may connect without the user name and password.
+    pub anonymous: bool,
+}
+
+impl Default for MqttOptions {
+    fn default() -> Self {
+        Self { enabled: true, port: 1883, username: "runewatt".into(), password: String::new(), anonymous: false }
+    }
+}
+
+/// The password in `config_dir`, made up and saved there the first time.
+pub fn password(config_dir: &Path) -> anyhow::Result<String> {
+    let path = config_dir.join(PASSWORD_FILE);
+    if let Ok(s) = std::fs::read_to_string(&path)
+        && !s.trim().is_empty()
+    {
+        return Ok(s.trim().to_string());
+    }
+    use rand::Rng;
+    const CHARS: &[u8] = b"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let mut rng = rand::thread_rng();
+    let p: String = (0..20).map(|_| CHARS[rng.gen_range(0..CHARS.len())] as char).collect();
+    runewatt_api::auth::write_secret_file(&path, &format!("{p}\n"))?;
+    Ok(p)
+}
+
+/// Where messages for one client go.
+enum Sink {
+    Tcp(tokio::sync::mpsc::Sender<Vec<u8>>),
+    Pipe(std::sync::mpsc::SyncSender<Vec<u8>>),
+}
+
+impl Sink {
+    /// False when the client is too far behind (or gone).
+    fn send(&self, b: Vec<u8>) -> bool {
+        match self {
+            Sink::Tcp(t) => t.try_send(b).is_ok(),
+            Sink::Pipe(p) => p.try_send(b).is_ok(),
+        }
+    }
+}
+
+struct Will {
+    topic: String,
+    payload: Vec<u8>,
+    retain: bool,
+}
+
+struct Client {
+    id: String,
+    sink: Sink,
+    subs: Vec<String>,
+    will: Option<Will>,
+    /// Messages it missed because it was behind; warned about once.
+    dropped: u64,
+}
+
+#[derive(Default)]
+struct State {
+    clients: HashMap<u64, Client>,
+    by_id: HashMap<String, u64>,
+    retained: BTreeMap<String, Vec<u8>>,
+    retained_bytes: usize,
+    retained_full_warned: bool,
+    next: u64,
+}
+
+pub struct Broker {
+    opts: MqttOptions,
+    state: Mutex<State>,
+}
+
+/// Whether topic filter `filter` matches topic name `topic`. Wildcards at the start of a
+/// filter don't match topics that start with `$` (`$SYS/...`).
+pub fn topic_matches(filter: &str, topic: &str) -> bool {
+    if topic.starts_with('$') && (filter.starts_with('+') || filter.starts_with('#')) {
+        return false;
+    }
+    let mut t = topic.split('/');
+    for f in filter.split('/') {
+        match (f, t.next()) {
+            ("#", _) => return true,
+            ("+", Some(_)) => {}
+            (f, Some(level)) if f == level => {}
+            _ => return false,
+        }
+    }
+    t.next().is_none()
+}
+
+fn valid_topic(t: &str) -> bool {
+    !t.is_empty() && !t.contains(['+', '#', '\0'])
+}
+
+fn valid_filter(f: &str) -> bool {
+    if f.is_empty() || f.contains('\0') {
+        return false;
+    }
+    let levels: Vec<&str> = f.split('/').collect();
+    levels.iter().enumerate().all(|(i, l)| match *l {
+        "#" => i == levels.len() - 1,
+        "+" => true,
+        l => !l.contains(['+', '#']),
+    })
+}
+
+fn encode_len(mut n: usize, out: &mut Vec<u8>) {
+    loop {
+        let mut b = (n % 128) as u8;
+        n /= 128;
+        if n > 0 {
+            b |= 0x80;
+        }
+        out.push(b);
+        if n == 0 {
+            return;
+        }
+    }
+}
+
+fn publish_packet(topic: &str, payload: &[u8], retain: bool) -> Vec<u8> {
+    let len = 2 + topic.len() + payload.len();
+    let mut out = Vec::with_capacity(len + 5);
+    out.push(0x30 | u8::from(retain));
+    encode_len(len, &mut out);
+    out.extend((topic.len() as u16).to_be_bytes());
+    out.extend(topic.as_bytes());
+    out.extend(payload);
+    out
+}
+
+fn ack(kind: u8, id: u16) -> Vec<u8> {
+    let [a, b] = id.to_be_bytes();
+    vec![kind, 2, a, b]
+}
+
+impl State {
+    fn route(&mut self, topic: &str, payload: &[u8], retain: bool) {
+        if retain {
+            if let Some(old) = self.retained.remove(topic) {
+                self.retained_bytes -= old.len() + topic.len();
+            }
+            if !payload.is_empty() {
+                if self.retained_bytes + payload.len() + topic.len() <= MAX_RETAINED_BYTES {
+                    self.retained_bytes += payload.len() + topic.len();
+                    self.retained.insert(topic.to_string(), payload.to_vec());
+                } else if !self.retained_full_warned {
+                    self.retained_full_warned = true;
+                    tracing::warn!(
+                        topic,
+                        "MQTT broker: retained messages are past {} MiB; not keeping more",
+                        MAX_RETAINED_BYTES >> 20
+                    );
+                }
+            }
+        }
+        // Subscribers get it without the retain flag: it's news, not a stored value.
+        let packet = publish_packet(topic, payload, false);
+        for c in self.clients.values_mut() {
+            if c.subs.iter().any(|f| topic_matches(f, topic)) && !c.sink.send(packet.clone()) {
+                c.dropped += 1;
+                if c.dropped == 1 {
+                    tracing::warn!(client = %c.id, "MQTT broker: client is too far behind; dropping messages for it");
+                }
+            }
+        }
+    }
+
+    /// Take client `key` off the broker, sending its will if it has one.
+    fn remove(&mut self, key: u64) {
+        let Some(c) = self.clients.remove(&key) else { return };
+        if self.by_id.get(&c.id) == Some(&key) {
+            self.by_id.remove(&c.id);
+        }
+        if let Some(w) = c.will {
+            self.route(&w.topic, &w.payload, w.retain);
+        }
+    }
+}
+
+/// What to do after a packet.
+#[derive(Debug, PartialEq, Eq)]
+enum Flow {
+    Continue,
+    /// Close the connection (after DISCONNECT, its will is gone already).
+    Close,
+}
+
+/// A reader over one packet's body.
+struct Body<'a>(&'a [u8]);
+
+impl<'a> Body<'a> {
+    fn u8(&mut self) -> Option<u8> {
+        let (&b, rest) = self.0.split_first()?;
+        self.0 = rest;
+        Some(b)
+    }
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_be_bytes([self.u8()?, self.u8()?]))
+    }
+    fn bytes(&mut self) -> Option<&'a [u8]> {
+        let n = self.u16()? as usize;
+        if self.0.len() < n {
+            return None;
+        }
+        let (b, rest) = self.0.split_at(n);
+        self.0 = rest;
+        Some(b)
+    }
+    fn string(&mut self) -> Option<String> {
+        String::from_utf8(self.bytes()?.to_vec()).ok()
+    }
+}
+
+/// One connection's protocol state; the connection's driver feeds it bytes.
+struct Session {
+    broker: Arc<Broker>,
+    /// Set once CONNECT is accepted.
+    key: Option<u64>,
+    /// Where replies go until CONNECT moves it to the broker.
+    sink: Option<Sink>,
+    buf: Vec<u8>,
+    /// A plugin, through [`Internal`]: no password.
+    internal: bool,
+    who: String,
+    keepalive: u16,
+    /// QoS 2 publishes received and not yet released.
+    qos2: HashSet<u16>,
+}
+
+impl Session {
+    fn new(broker: Arc<Broker>, sink: Sink, internal: bool, who: String) -> Self {
+        Session { broker, key: None, sink: Some(sink), buf: vec![], internal, who, keepalive: 0, qos2: HashSet::new() }
+    }
+
+    /// Send to this client.
+    fn reply(&self, st: &State, b: Vec<u8>) {
+        if let Some(c) = self.key.and_then(|k| st.clients.get(&k)) {
+            c.sink.send(b);
+        } else if let Some(s) = &self.sink {
+            s.send(b);
+        }
+    }
+
+    /// Handle whatever complete packets `data` finishes.
+    fn feed(&mut self, data: &[u8]) -> Flow {
+        self.buf.extend_from_slice(data);
+        loop {
+            let (mut len, mut i) = (0usize, 1usize);
+            loop {
+                let Some(&b) = self.buf.get(i) else { return Flow::Continue };
+                len |= ((b & 0x7f) as usize) << (7 * (i - 1));
+                i += 1;
+                if b & 0x80 == 0 {
+                    break;
+                }
+                if i > 4 {
+                    return Flow::Close;
+                }
+            }
+            if len > MAX_PACKET {
+                tracing::debug!(who = %self.who, len, "MQTT broker: packet too large");
+                return Flow::Close;
+            }
+            if self.buf.len() < i + len {
+                return Flow::Continue;
+            }
+            let header = self.buf[0];
+            let body: Vec<u8> = self.buf[i..i + len].to_vec();
+            self.buf.drain(..i + len);
+            if self.packet(header, &body) == Flow::Close {
+                return Flow::Close;
+            }
+        }
+    }
+
+    fn packet(&mut self, header: u8, body: &[u8]) -> Flow {
+        let kind = header >> 4;
+        if self.key.is_none() {
+            return if kind == 1 { self.connect(body) } else { Flow::Close };
+        }
+        let broker = self.broker.clone();
+        let mut st = broker.state.lock();
+        // Another connection took over this client id.
+        if !st.clients.contains_key(&self.key.expect("connected")) {
+            return Flow::Close;
+        }
+        let mut b = Body(body);
+        match kind {
+            3 => {
+                let qos = (header >> 1) & 3;
+                let retain = header & 1 == 1;
+                let Some(topic) = b.string().filter(|t| valid_topic(t)) else { return Flow::Close };
+                let id = if qos > 0 {
+                    match b.u16() {
+                        Some(id) => id,
+                        None => return Flow::Close,
+                    }
+                } else {
+                    0
+                };
+                match qos {
+                    0 => st.route(&topic, b.0, retain),
+                    1 => {
+                        st.route(&topic, b.0, retain);
+                        self.reply(&st, ack(0x40, id));
+                    }
+                    2 => {
+                        // Delivered once, however often the client sends it before PUBREL.
+                        if self.qos2.insert(id) {
+                            st.route(&topic, b.0, retain);
+                        }
+                        self.reply(&st, ack(0x50, id));
+                    }
+                    _ => return Flow::Close,
+                }
+            }
+            // PUBREL
+            6 => {
+                let Some(id) = b.u16() else { return Flow::Close };
+                self.qos2.remove(&id);
+                self.reply(&st, ack(0x70, id));
+            }
+            // PUBACK, PUBREC, PUBCOMP: everything goes out at QoS 0, so there's nothing to do.
+            4 | 5 | 7 => {}
+            8 => {
+                let Some(id) = b.u16() else { return Flow::Close };
+                let mut granted = vec![];
+                let mut added = vec![];
+                while !b.0.is_empty() {
+                    let (Some(f), Some(q)) = (b.string(), b.u8()) else { return Flow::Close };
+                    let c = st.clients.get_mut(&self.key.expect("connected")).expect("checked");
+                    if valid_filter(&f) && q <= 2 && (c.subs.contains(&f) || c.subs.len() < MAX_SUBSCRIPTIONS) {
+                        if !c.subs.contains(&f) {
+                            c.subs.push(f.clone());
+                        }
+                        granted.push(0);
+                        added.push(f);
+                    } else {
+                        granted.push(0x80);
+                    }
+                }
+                if granted.is_empty() {
+                    return Flow::Close;
+                }
+                let mut out = vec![0x90];
+                encode_len(2 + granted.len(), &mut out);
+                out.extend(id.to_be_bytes());
+                out.extend(granted);
+                self.reply(&st, out);
+                // What's retained under the new filters, flagged as stored values.
+                let mut sent = HashSet::new();
+                for f in &added {
+                    for (t, p) in st.retained.iter().filter(|(t, _)| topic_matches(f, t)) {
+                        if sent.insert(t.clone()) {
+                            self.reply(&st, publish_packet(t, p, true));
+                        }
+                    }
+                }
+            }
+            10 => {
+                let Some(id) = b.u16() else { return Flow::Close };
+                let c = st.clients.get_mut(&self.key.expect("connected")).expect("checked");
+                while !b.0.is_empty() {
+                    let Some(f) = b.string() else { return Flow::Close };
+                    c.subs.retain(|s| *s != f);
+                }
+                self.reply(&st, ack(0xB0, id));
+            }
+            12 => self.reply(&st, vec![0xD0, 0]),
+            14 => {
+                if let Some(c) = st.clients.get_mut(&self.key.expect("connected")) {
+                    c.will = None;
+                }
+                return Flow::Close;
+            }
+            _ => return Flow::Close,
+        }
+        Flow::Continue
+    }
+
+    fn connect(&mut self, body: &[u8]) -> Flow {
+        let refuse = |me: &mut Self, code: u8| {
+            if let Some(s) = &me.sink {
+                s.send(vec![0x20, 2, 0, code]);
+            }
+            Flow::Close
+        };
+        let mut b = Body(body);
+        let (Some(name), Some(level), Some(flags), Some(keepalive)) = (b.string(), b.u8(), b.u8(), b.u16()) else {
+            return Flow::Close;
+        };
+        match (name.as_str(), level) {
+            ("MQTT", 4) | ("MQIsdp", 3) => {}
+            ("MQTT", _) => return refuse(self, 1),
+            _ => return Flow::Close,
+        }
+        if flags & 1 != 0 {
+            return Flow::Close;
+        }
+        let clean = flags & 0x02 != 0;
+        let Some(mut id) = b.string() else { return Flow::Close };
+        let will = if flags & 0x04 != 0 {
+            let (Some(topic), Some(payload)) = (b.string(), b.bytes()) else { return Flow::Close };
+            if !valid_topic(&topic) {
+                return Flow::Close;
+            }
+            Some(Will { topic, payload: payload.to_vec(), retain: flags & 0x20 != 0 })
+        } else {
+            None
+        };
+        let user = if flags & 0x80 != 0 {
+            match b.string() {
+                Some(u) => Some(u),
+                None => return Flow::Close,
+            }
+        } else {
+            None
+        };
+        let pass = if flags & 0x40 != 0 {
+            match b.bytes() {
+                Some(p) => Some(p.to_vec()),
+                None => return Flow::Close,
+            }
+        } else {
+            None
+        };
+        let opts = &self.broker.opts;
+        if !self.internal {
+            let ok = match &user {
+                // No password set (only before `start` makes one): nobody signs in.
+                Some(u) => {
+                    !opts.password.is_empty()
+                        & eq(u.as_bytes(), opts.username.as_bytes())
+                        & eq(pass.as_deref().unwrap_or_default(), opts.password.as_bytes())
+                }
+                None => opts.anonymous,
+            };
+            if !ok {
+                tracing::info!(who = %self.who, user = user.as_deref().unwrap_or(""), "MQTT broker: refused (user name or password)");
+                return refuse(self, if user.is_some() { 4 } else { 5 });
+            }
+        }
+        let broker = self.broker.clone();
+        let mut st = broker.state.lock();
+        if id.is_empty() {
+            if !clean {
+                return refuse(self, 2);
+            }
+            id = format!("runewatt-auto-{}", st.next + 1);
+        }
+        if let Some(old) = st.by_id.get(&id).copied() {
+            tracing::debug!(client = %id, "MQTT broker: client connected again; closing its old connection");
+            st.remove(old);
+        }
+        if st.clients.len() >= MAX_CLIENTS {
+            drop(st);
+            tracing::warn!(who = %self.who, "MQTT broker: {MAX_CLIENTS} clients connected already");
+            return refuse(self, 3);
+        }
+        st.next += 1;
+        let key = st.next;
+        let sink = self.sink.take().expect("not connected yet");
+        sink.send(vec![0x20, 2, 0, 0]);
+        tracing::debug!(who = %self.who, client = %id, "MQTT broker: connected");
+        st.by_id.insert(id.clone(), key);
+        st.clients.insert(key, Client { id, sink, subs: vec![], will, dropped: 0 });
+        self.key = Some(key);
+        self.keepalive = keepalive;
+        Flow::Continue
+    }
+
+    /// The connection ended without a goodbye: its will goes out.
+    fn close(&mut self) {
+        self.sink = None;
+        if let Some(k) = self.key.take() {
+            self.broker.state.lock().remove(k);
+        }
+    }
+
+    /// How long the connection may stay quiet.
+    fn quiet_limit(&self) -> Option<Duration> {
+        match (self.key, self.keepalive) {
+            (None, _) => Some(CONNECT_WITHIN),
+            (Some(_), 0) => None,
+            (Some(_), k) => Some(Duration::from_millis(u64::from(k) * 1500)),
+        }
+    }
+}
+
+/// Compare without stopping at the first difference.
+fn eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = (a.len() ^ b.len()) as u64;
+    for i in 0..a.len().max(b.len()) {
+        diff |= u64::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
+    }
+    diff == 0
+}
+
+impl Broker {
+    pub fn new(opts: MqttOptions) -> Arc<Self> {
+        Arc::new(Broker { opts, state: Mutex::new(State::default()) })
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.opts.enabled
+    }
+
+    /// Clients connected now.
+    pub fn clients(&self) -> usize {
+        self.state.lock().clients.len()
+    }
+
+    /// Accept devices on `listener` until the task is dropped.
+    pub async fn serve(self: Arc<Self>, listener: TcpListener) {
+        loop {
+            match listener.accept().await {
+                Ok((sock, peer)) => {
+                    let _ = sock.set_nodelay(true);
+                    tokio::spawn(self.clone().drive(sock, peer));
+                }
+                Err(e) => {
+                    tracing::warn!("MQTT broker: accepting a connection: {e}");
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            }
+        }
+    }
+
+    async fn drive(self: Arc<Self>, sock: TcpStream, peer: SocketAddr) {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(MAX_QUEUE);
+        let mut s = Session::new(self, Sink::Tcp(tx), false, peer.to_string());
+        let (mut rd, mut wr) = sock.into_split();
+        let mut buf = vec![0u8; 16 * 1024];
+        let mut heard = Instant::now();
+        loop {
+            let deadline = s.quiet_limit().map(|d| heard + d);
+            let quiet = async {
+                match deadline {
+                    Some(d) => tokio::time::sleep_until(d).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                r = rd.read(&mut buf) => match r {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        heard = Instant::now();
+                        if s.feed(&buf[..n]) == Flow::Close {
+                            break;
+                        }
+                    }
+                },
+                m = rx.recv() => match m {
+                    Some(b) => if wr.write_all(&b).await.is_err() { break },
+                    None => break,
+                },
+                () = quiet => {
+                    tracing::debug!(who = %s.who, "MQTT broker: client went quiet");
+                    break;
+                }
+            }
+        }
+        // A refusal (or anything else already queued) still goes out.
+        while let Ok(b) = rx.try_recv() {
+            if wr.write_all(&b).await.is_err() {
+                break;
+            }
+        }
+        s.close();
+        let _ = wr.shutdown().await;
+    }
+}
+
+/// The broker as plugins see it: `runewatt`, port 1883, in memory.
+pub struct Internal(pub Arc<Broker>);
+
+impl LocalService for Internal {
+    fn serves(&self, host: &str, port: u16) -> bool {
+        port == LOCAL_PORT && host.eq_ignore_ascii_case(LOCAL_NAME)
+    }
+
+    fn connect(&self, plugin: &str) -> Result<Box<dyn Stream>, LanError> {
+        if !self.0.enabled() {
+            return Err(LanError::Unavailable(
+                "Runewatt's MQTT broker is off: turn it on in Settings › Local network, or set your own broker's address"
+                    .into(),
+            ));
+        }
+        let (tx, rx) = std::sync::mpsc::sync_channel(MAX_QUEUE);
+        Ok(Box::new(Pipe {
+            s: Session::new(self.0.clone(), Sink::Pipe(tx), true, plugin.to_string()),
+            rx,
+            pending: vec![],
+            closed: false,
+        }))
+    }
+}
+
+/// A plugin's connection: what it writes is handled as it's written, and what the broker
+/// sends waits in a channel for it to read.
+struct Pipe {
+    s: Session,
+    rx: std::sync::mpsc::Receiver<Vec<u8>>,
+    pending: Vec<u8>,
+    closed: bool,
+}
+
+impl Stream for Pipe {
+    fn write(&mut self, data: &[u8]) -> Result<(), LanError> {
+        if self.closed {
+            return Err(LanError::Unavailable("the broker closed the connection".into()));
+        }
+        if self.s.feed(data) == Flow::Close {
+            self.s.close();
+            self.closed = true;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, LanError> {
+        use std::sync::mpsc::RecvTimeoutError;
+        if self.pending.is_empty() {
+            match self.rx.recv_timeout(timeout) {
+                Ok(b) => self.pending = b,
+                Err(RecvTimeoutError::Timeout) => return Ok(vec![]),
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(LanError::Unavailable("the broker closed the connection".into()));
+                }
+            }
+        }
+        while self.pending.len() < max
+            && let Ok(b) = self.rx.try_recv()
+        {
+            self.pending.extend(b);
+        }
+        let n = max.min(self.pending.len());
+        Ok(self.pending.drain(..n).collect())
+    }
+
+    fn readable(&mut self) -> bool {
+        use std::sync::mpsc::TryRecvError;
+        if !self.pending.is_empty() {
+            return true;
+        }
+        match self.rx.try_recv() {
+            Ok(b) => {
+                self.pending = b;
+                true
+            }
+            Err(TryRecvError::Disconnected) => true,
+            Err(TryRecvError::Empty) => false,
+        }
+    }
+}
+
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        self.s.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn string(s: &str) -> Vec<u8> {
+        let mut v = (s.len() as u16).to_be_bytes().to_vec();
+        v.extend(s.as_bytes());
+        v
+    }
+    fn packet(header: u8, body: Vec<u8>) -> Vec<u8> {
+        let mut out = vec![header];
+        encode_len(body.len(), &mut out);
+        out.extend(body);
+        out
+    }
+    fn connect(id: &str, user: Option<(&str, &str)>, will: Option<(&str, &str)>) -> Vec<u8> {
+        let mut flags = 0x02;
+        let mut tail = string(id);
+        if let Some((t, p)) = will {
+            flags |= 0x04 | 0x20;
+            tail.extend(string(t));
+            tail.extend(string(p));
+        }
+        if let Some((u, p)) = user {
+            flags |= 0xC0;
+            tail.extend(string(u));
+            tail.extend(string(p));
+        }
+        let mut body = string("MQTT");
+        body.extend([4, flags, 0, 60]);
+        body.extend(tail);
+        packet(0x10, body)
+    }
+    fn subscribe(id: u16, filters: &[&str]) -> Vec<u8> {
+        let mut body = id.to_be_bytes().to_vec();
+        for f in filters {
+            body.extend(string(f));
+            body.push(1);
+        }
+        packet(0x82, body)
+    }
+    fn publish(topic: &str, payload: &str, retain: bool) -> Vec<u8> {
+        publish_packet(topic, payload.as_bytes(), retain)
+    }
+
+    fn broker(anonymous: bool) -> Arc<Broker> {
+        Broker::new(MqttOptions { password: "secret".into(), anonymous, ..Default::default() })
+    }
+    /// A device's connection (password rules apply), read from its channel.
+    fn device(b: &Arc<Broker>) -> (Session, std::sync::mpsc::Receiver<Vec<u8>>) {
+        let (tx, rx) = std::sync::mpsc::sync_channel(MAX_QUEUE);
+        (Session::new(b.clone(), Sink::Pipe(tx), false, "test".into()), rx)
+    }
+    fn plugin(b: &Arc<Broker>) -> Box<dyn Stream> {
+        Internal(b.clone()).connect("dev.runewatt.examples.mqtt").unwrap()
+    }
+    fn drain(rx: &std::sync::mpsc::Receiver<Vec<u8>>) -> Vec<Vec<u8>> {
+        rx.try_iter().collect()
+    }
+    fn read_all(s: &mut Box<dyn Stream>) -> Vec<u8> {
+        s.read(1 << 20, Duration::from_millis(10)).unwrap()
+    }
+
+    #[test]
+    fn filters_match_like_the_spec() {
+        assert!(topic_matches("a/+/c", "a/b/c"));
+        assert!(topic_matches("a/#", "a"));
+        assert!(topic_matches("a/#", "a/b/c"));
+        assert!(topic_matches("#", "a/b"));
+        assert!(topic_matches("+/+", "/x"));
+        assert!(!topic_matches("a/+", "a/b/c"));
+        assert!(!topic_matches("a/b", "a/b/c"));
+        assert!(!topic_matches("#", "$SYS/broker"));
+        assert!(topic_matches("$SYS/#", "$SYS/broker"));
+        assert!(valid_filter("a/+/#") && !valid_filter("a/#/b") && !valid_filter("a+") && !valid_filter(""));
+        assert!(valid_topic("a/b") && !valid_topic("a/+") && !valid_topic(""));
+    }
+
+    #[test]
+    fn passwords_for_devices_not_plugins() {
+        let b = broker(false);
+        let (mut d, rx) = device(&b);
+        assert_eq!(d.feed(&connect("x2", Some(("runewatt", "wrong")), None)), Flow::Close);
+        assert_eq!(drain(&rx), vec![vec![0x20, 2, 0, 4]]);
+        let (mut d, rx) = device(&b);
+        assert_eq!(d.feed(&connect("x2", None, None)), Flow::Close);
+        assert_eq!(drain(&rx), vec![vec![0x20, 2, 0, 5]]);
+        let (mut d, rx) = device(&b);
+        assert_eq!(d.feed(&connect("x2", Some(("runewatt", "secret")), None)), Flow::Continue);
+        assert_eq!(drain(&rx), vec![vec![0x20, 2, 0, 0]]);
+        let mut p = plugin(&b);
+        p.write(&connect("plugin", None, None)).unwrap();
+        assert_eq!(read_all(&mut p), vec![0x20, 2, 0, 0]);
+        assert_eq!(b.clients(), 2);
+        // Anonymous devices when allowed.
+        let b = broker(true);
+        let (mut d, rx) = device(&b);
+        assert_eq!(d.feed(&connect("", None, None)), Flow::Continue);
+        assert_eq!(drain(&rx), vec![vec![0x20, 2, 0, 0]]);
+        // MQTT 5 is refused with "unacceptable protocol version".
+        let mut body = string("MQTT");
+        body.extend([5, 2, 0, 60]);
+        body.extend(string("v5"));
+        let (mut d, rx) = device(&b);
+        assert_eq!(d.feed(&packet(0x10, body)), Flow::Close);
+        assert_eq!(drain(&rx), vec![vec![0x20, 2, 0, 1]]);
+        // Anything before CONNECT ends the connection.
+        let (mut d, _rx) = device(&b);
+        assert_eq!(d.feed(&[0xC0, 0]), Flow::Close);
+    }
+
+    #[test]
+    fn routes_retains_and_sends_wills() {
+        let b = broker(false);
+        let mut p = plugin(&b);
+        p.write(&connect("plugin", None, None)).unwrap();
+        // A retained discovery message before anyone subscribes.
+        let (mut d, rx) = device(&b);
+        d.feed(&connect("z2m", Some(("runewatt", "secret")), Some(("zigbee2mqtt/bridge/state", "offline"))));
+        d.feed(&publish("homeassistant/light/x/config", "{\"a\":1}", true));
+        drain(&rx);
+        read_all(&mut p);
+        // Subscribing gets SUBACK (granted QoS 0), then the retained message with its flag.
+        let mut out = subscribe(7, &["homeassistant/#", "zigbee2mqtt/#"]);
+        // Split across writes: packets are reassembled.
+        let rest = out.split_off(5);
+        p.write(&out).unwrap();
+        p.write(&rest).unwrap();
+        let mut want = vec![0x90, 4, 0, 7, 0, 0];
+        want.extend(publish("homeassistant/light/x/config", "{\"a\":1}", true));
+        assert_eq!(read_all(&mut p), want);
+        // Live messages arrive without the retain flag, once per client.
+        d.feed(&publish("zigbee2mqtt/lamp", "{\"state\":\"ON\"}", true));
+        assert_eq!(read_all(&mut p), publish("zigbee2mqtt/lamp", "{\"state\":\"ON\"}", false));
+        // QoS 1 from the plugin is acknowledged and delivered.
+        let mut body = string("zigbee2mqtt/lamp/set");
+        body.extend(9u16.to_be_bytes());
+        body.extend(b"{\"state\":\"OFF\"}");
+        d.feed(&subscribe(1, &["zigbee2mqtt/+/set"]));
+        drain(&rx);
+        p.write(&packet(0x32, body)).unwrap();
+        // MQTT 3.1.1 has no "not my own": it matches the plugin's zigbee2mqtt/# too.
+        let mut want = publish("zigbee2mqtt/lamp/set", "{\"state\":\"OFF\"}", false);
+        want.extend(ack(0x40, 9));
+        assert_eq!(read_all(&mut p), want);
+        assert_eq!(drain(&rx), vec![publish("zigbee2mqtt/lamp/set", "{\"state\":\"OFF\"}", false)]);
+        // The device drops off without a goodbye: its will goes out and is retained.
+        d.close();
+        assert_eq!(read_all(&mut p), publish("zigbee2mqtt/bridge/state", "offline", false));
+        assert_eq!(b.state.lock().retained.get("zigbee2mqtt/bridge/state").map(Vec::as_slice), Some(&b"offline"[..]));
+        // An empty retained message clears it.
+        let (mut d, _rx) = device(&b);
+        d.feed(&connect("z2m", Some(("runewatt", "secret")), None));
+        d.feed(&publish("zigbee2mqtt/bridge/state", "", true));
+        assert!(!b.state.lock().retained.contains_key("zigbee2mqtt/bridge/state"));
+        // PINGREQ, and DISCONNECT without a will.
+        p.write(&[0xC0, 0]).unwrap();
+        read_all(&mut p);
+        p.write(&[0xC0, 0]).unwrap();
+        assert_eq!(read_all(&mut p), vec![0xD0, 0]);
+        p.write(&[0xE0, 0]).unwrap();
+        assert!(p.read(16, Duration::from_millis(10)).is_err());
+    }
+
+    #[test]
+    fn same_client_id_takes_over() {
+        let b = broker(false);
+        let mut a = plugin(&b);
+        a.write(&connect("same", None, None)).unwrap();
+        read_all(&mut a);
+        let mut c = plugin(&b);
+        c.write(&connect("same", None, None)).unwrap();
+        assert_eq!(read_all(&mut c), vec![0x20, 2, 0, 0]);
+        // The first connection is closed.
+        assert!(a.read(16, Duration::from_millis(10)).is_err());
+        assert_eq!(b.clients(), 1);
+        drop(c);
+        assert_eq!(b.clients(), 0);
+    }
+
+    #[test]
+    fn qos2_is_delivered_once() {
+        let b = broker(false);
+        let mut p = plugin(&b);
+        p.write(&connect("p", None, None)).unwrap();
+        p.write(&subscribe(1, &["t"])).unwrap();
+        read_all(&mut p);
+        let mut q = plugin(&b);
+        q.write(&connect("q", None, None)).unwrap();
+        read_all(&mut q);
+        let mut body = string("t");
+        body.extend(5u16.to_be_bytes());
+        body.extend(b"x");
+        q.write(&packet(0x34, body.clone())).unwrap();
+        q.write(&packet(0x3C, body)).unwrap(); // the same again, DUP set
+        assert_eq!(read_all(&mut q), [ack(0x50, 5), ack(0x50, 5)].concat());
+        q.write(&packet(0x62, 5u16.to_be_bytes().to_vec())).unwrap();
+        assert_eq!(read_all(&mut q), ack(0x70, 5));
+        assert_eq!(read_all(&mut p), publish("t", "x", false));
+    }
+
+    #[test]
+    fn local_name_only_when_on() {
+        let on = Internal(broker(false));
+        assert!(on.serves("runewatt", 1883) && on.serves("Runewatt", 1883));
+        assert!(!on.serves("runewatt", 8883) && !on.serves("192.168.1.2", 1883));
+        let off = Internal(Broker::new(MqttOptions { enabled: false, ..Default::default() }));
+        assert!(off.connect("p").is_err());
+    }
+}

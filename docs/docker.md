@@ -79,6 +79,11 @@ docker run -d --name runewatt --network host -v /run/dbus:/run/dbus:ro \
 In Compose, add `- /run/dbus:/run/dbus:ro` to `volumes`. Without it, Bluetooth plugins load but
 hear nothing and say Bluetooth is unavailable. Not yet tried with a real adapter.
 
+### MQTT
+
+Runewatt has its own MQTT broker on port 1883 (docs/mqtt-broker.md). With host networking
+devices reach it at the machine's address; with bridge networking add `-p 1883:1883`.
+
 **The port** is 9288 (WATT on a phone keypad), so Runewatt runs beside Home Assistant (8123)
 on the same machine, as bridge mode (docs/ha-bridge.md) often wants. To use another, set
 `RUNEWATT_BIND`:

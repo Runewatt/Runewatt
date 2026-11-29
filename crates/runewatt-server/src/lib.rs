@@ -17,6 +17,7 @@ pub mod ha_yaml;
 pub mod helpers;
 pub mod home_mode;
 pub mod mobile_app;
+pub mod mqtt_broker;
 pub mod notify;
 pub mod offsite;
 pub mod person;
@@ -78,6 +79,8 @@ pub struct ServerOptions {
     pub backups: backups::BackupOptions,
     /// How long after starting the backup schedule is first checked.
     pub backup_first_check: std::time::Duration,
+    /// The built-in MQTT broker (`mqtt_broker.rs`).
+    pub mqtt: mqtt_broker::MqttOptions,
 }
 
 impl Default for ServerOptions {
@@ -98,6 +101,7 @@ impl Default for ServerOptions {
             http: runewatt_api::serve::ServeOptions::default(),
             backups: backups::BackupOptions::default(),
             backup_first_check: backups::FIRST_CHECK,
+            mqtt: mqtt_broker::MqttOptions::default(),
         }
     }
 }
@@ -127,6 +131,9 @@ pub struct Server {
     pub backups: Arc<backups::Backups>,
     /// Long-term statistics of sensors.
     pub statistics: Arc<statistics::Statistics>,
+    /// The built-in MQTT broker, and the address devices reach it at (None: not listening).
+    pub mqtt: Arc<mqtt_broker::Broker>,
+    pub mqtt_addr: Option<SocketAddr>,
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
@@ -138,10 +145,14 @@ pub struct Server {
 pub const INITIAL_TOKEN_FILE: &str = "initial_token";
 
 /// Load state, onboard if needed, bind, and start serving in the background.
-pub async fn start(flags: ServerOptions) -> Result<Server> {
+pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Settings saved from the web sit on top of the flags.
     let config_dir = flags.config_dir.clone();
     let lock = dir_lock::acquire(&config_dir)?;
+    // The MQTT broker's password, made up on first start, is the default Settings shows.
+    if flags.mqtt.password.is_empty() {
+        flags.mqtt.password = mqtt_broker::password(&config_dir).context("making the MQTT broker's password")?;
+    }
     // A restore from the web app goes in before anything is read (backup::apply_staged).
     match backup::apply_staged(&config_dir) {
         Ok(Some(a)) => tracing::warn!(
@@ -211,8 +222,12 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     if opts.demo {
         background.push(demo::setup(&runewatt, &router).context("demo setup")?);
     }
+    // Plugins reach the broker as `runewatt`; devices over TCP once the listener is up.
+    let mqtt = mqtt_broker::Broker::new(opts.mqtt.clone());
     let plugins = if opts.plugins.enabled {
-        let (sys, task) = PluginSystem::start(&runewatt, router.clone(), &opts.config_dir, opts.plugins.clone())
+        let mut popts = opts.plugins.clone();
+        popts.local_services.0.push(Arc::new(mqtt_broker::Internal(mqtt.clone())));
+        let (sys, task) = PluginSystem::start(&runewatt, router.clone(), &opts.config_dir, popts)
             .await
             .context("starting plugin runtime")?;
         background.push(task);
@@ -334,6 +349,22 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
 
     let listener = tokio::net::TcpListener::bind(opts.bind).await.with_context(|| format!("binding {}", opts.bind))?;
     let local_addr = listener.local_addr()?;
+    // Devices reach the broker at the same address as the web app. A port in use (a broker of
+    // your own) leaves it to plugins.
+    let mut mqtt_addr = None;
+    if opts.mqtt.enabled {
+        let at = SocketAddr::new(opts.bind.ip(), opts.mqtt.port);
+        match tokio::net::TcpListener::bind(at).await {
+            Ok(l) => {
+                mqtt_addr = l.local_addr().ok();
+                tracing::info!(address = %at, "MQTT broker listening");
+                background.push(tokio::spawn(mqtt.clone().serve(l)));
+            }
+            Err(e) => tracing::warn!(
+                "the MQTT broker can't listen on {at}: {e}. Devices can't reach it; plugins still can. Is another broker using the port? Change it in Settings › Local network"
+            ),
+        }
+    }
     let (tx, rx) = oneshot::channel::<()>();
     let http = opts.http.clone();
     let join = tokio::spawn(async move {
@@ -364,6 +395,8 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         bridge,
         backups,
         statistics,
+        mqtt,
+        mqtt_addr,
         shutdown: Some(tx),
         join,
         background,

@@ -25,7 +25,7 @@ pub use fake::{
 pub use keystore::{KeyEntry, Keystore};
 pub use live::LiveNet;
 pub use net::{Acceptor, Datagrams, Identity, Network, PinCheck, Received, Stream, parse_mac, sha256_hex, url_host};
-pub use session::{Clock, LanConfig, LanSession, LanState};
+pub use session::{Clock, LanConfig, LanSession, LanState, LocalService, LocalServices};
 pub use types::*;
 
 pub use runewatt_ble;

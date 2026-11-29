@@ -28,10 +28,15 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
-export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies' }
+export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'mqtt-broker', date: '2026-11-28', where: '/settings/network', crumb: ['Settings', 'Local network'],
+    title: 'A built-in MQTT broker',
+    body: 'Devices that talk MQTT, such as a SofaBaton X2 hub, ESPHome or Shelly, can connect to Runewatt itself on port 1883 with the user name and password shown here. The MQTT and SofaBaton plugins use it with nothing to fill in.',
+  },
   {
     id: 'energy', date: '2026-11-28', where: '/energy', crumb: ['Energy'],
     title: 'Energy',

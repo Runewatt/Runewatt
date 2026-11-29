@@ -589,3 +589,148 @@ async fn camera_plugin_video_goes_only_where_its_grants_allow() {
     assert_eq!(cam.plays(), 1);
     server.shutdown().await.unwrap();
 }
+
+/// A device on the built-in broker: MQTT 3.1.1 over TCP, a packet at a time.
+struct MqttDevice {
+    s: tokio::net::TcpStream,
+}
+
+fn mqtt_str(s: &str) -> Vec<u8> {
+    let mut v = (s.len() as u16).to_be_bytes().to_vec();
+    v.extend(s.as_bytes());
+    v
+}
+
+fn mqtt_packet(header: u8, body: Vec<u8>) -> Vec<u8> {
+    let mut out = vec![header];
+    let mut n = body.len();
+    loop {
+        let b = (n % 128) as u8;
+        n /= 128;
+        out.push(if n > 0 { b | 0x80 } else { b });
+        if n == 0 {
+            break;
+        }
+    }
+    out.extend(body);
+    out
+}
+
+impl MqttDevice {
+    /// Connect and return the CONNACK code.
+    async fn connect(addr: std::net::SocketAddr, user: &str, pass: &str) -> (Self, u8) {
+        use tokio::io::AsyncWriteExt;
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let mut body = mqtt_str("MQTT");
+        body.extend([4, 0xC2, 0, 30]);
+        body.extend(mqtt_str("test-device"));
+        body.extend(mqtt_str(user));
+        body.extend(mqtt_str(pass));
+        s.write_all(&mqtt_packet(0x10, body)).await.unwrap();
+        let mut d = MqttDevice { s };
+        let (h, ack) = d.packet().await;
+        assert_eq!(h >> 4, 2, "CONNACK");
+        (d, ack[1])
+    }
+
+    async fn packet(&mut self) -> (u8, Vec<u8>) {
+        use tokio::io::AsyncReadExt;
+        let read = async {
+            let h = self.s.read_u8().await.unwrap();
+            let (mut len, mut shift) = (0usize, 0);
+            loop {
+                let b = self.s.read_u8().await.unwrap();
+                len |= ((b & 0x7f) as usize) << shift;
+                shift += 7;
+                if b & 0x80 == 0 {
+                    break;
+                }
+            }
+            let mut body = vec![0; len];
+            self.s.read_exact(&mut body).await.unwrap();
+            (h, body)
+        };
+        tokio::time::timeout(Duration::from_secs(20), read).await.expect("MQTT packet timeout")
+    }
+
+    async fn publish(&mut self, topic: &str, payload: &str, retain: bool) {
+        use tokio::io::AsyncWriteExt;
+        let mut body = mqtt_str(topic);
+        body.extend(payload.as_bytes());
+        self.s.write_all(&mqtt_packet(0x30 | u8::from(retain), body)).await.unwrap();
+    }
+
+    async fn subscribe(&mut self, filter: &str) {
+        use tokio::io::AsyncWriteExt;
+        let mut body = 1u16.to_be_bytes().to_vec();
+        body.extend(mqtt_str(filter));
+        body.push(0);
+        self.s.write_all(&mqtt_packet(0x82, body)).await.unwrap();
+        assert_eq!(self.packet().await.0 >> 4, 9, "SUBACK");
+    }
+
+    /// The next message published to the device.
+    async fn message(&mut self) -> (String, String) {
+        loop {
+            let (h, body) = self.packet().await;
+            if h >> 4 == 3 {
+                let n = u16::from_be_bytes([body[0], body[1]]) as usize;
+                let topic = String::from_utf8(body[2..2 + n].to_vec()).unwrap();
+                return (topic, String::from_utf8_lossy(&body[2 + n..]).to_string());
+            }
+        }
+    }
+}
+
+/// Runewatt's own broker: the MQTT plugin starts on it with no settings at all (it reaches
+/// it as `runewatt`, in memory), and a device that signs in over TCP with the password made
+/// up on first start shows up as an entity and takes commands.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mqtt_plugin_on_the_built_in_broker() {
+    const MQTT: &str = "dev.runewatt.examples.mqtt";
+    let dir = tempfile::tempdir().unwrap();
+    plugins::cli_trust_add(dir.path(), &plugins_dir().join("dev-keys/dev.pub.json")).unwrap();
+    plugins::cli_install(dir.path(), &dist("mqtt.rwp"), Grants::All, false, Some(json!({}))).unwrap();
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        demo: false,
+        plugins: PluginOptions { policy: policy(), ..Default::default() },
+        mqtt: runewatt_server::mqtt_broker::MqttOptions { port: 0, ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let addr = server.mqtt_addr.expect("the broker listens");
+    let password = std::fs::read_to_string(dir.path().join("mqtt_password")).unwrap().trim().to_string();
+    assert!(password.len() >= 16);
+    let mut c = Client::connect(&server).await;
+    c.wait_status(MQTT, "running").await;
+
+    let (_, code) = MqttDevice::connect(addr, "runewatt", "wrong").await;
+    assert_eq!(code, 4, "a wrong password is refused");
+    let (mut dev, code) = MqttDevice::connect(addr, "runewatt", &password).await;
+    assert_eq!(code, 0);
+    dev.subscribe("lamp/set").await;
+    dev.publish(
+        "homeassistant/switch/test_lamp/config",
+        &json!({"name": "Test Lamp", "uniq_id": "test-lamp", "stat_t": "lamp/state", "cmd_t": "lamp/set"}).to_string(),
+        true,
+    )
+    .await;
+    // The plugin subscribes to the lamp's state when it sees the config; retained, it arrives then.
+    dev.publish("lamp/state", "ON", true).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let lamp = loop {
+        let found = server.runewatt.states.all().into_iter().find(|s| s.entity_id.domain() == "switch");
+        if let Some(s) = found.filter(|s| s.state == "on") {
+            break s.entity_id.to_string();
+        }
+        assert!(Instant::now() < deadline, "the device's switch never showed up as on");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    c.ok(json!({"type": "call_service", "domain": "switch", "service": "turn_off", "target": {"entity_id": lamp}}))
+        .await;
+    assert_eq!(dev.message().await, ("lamp/set".to_string(), "OFF".to_string()));
+    server.shutdown().await.unwrap();
+}

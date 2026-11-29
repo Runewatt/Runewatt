@@ -56,6 +56,8 @@ pub struct PluginOptions {
     pub catalog_refresh: Duration,
     /// Downloader settings for network catalogs and packages (https / OCI).
     pub net: runewatt_pkg::net::NetConfig,
+    /// Runewatt's own services LAN plugins reach by name (the built-in MQTT broker).
+    pub local_services: runewatt_lan::LocalServices,
 }
 
 /// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
@@ -80,6 +82,7 @@ impl Default for PluginOptions {
             // The catalog fetcher ignores HTTP(S)_PROXY by default: through a proxy the
             // public-address policy can't be enforced (gate L-7). Opt in explicitly.
             net: runewatt_pkg::net::NetConfig { use_env_proxy: false, ..Default::default() },
+            local_services: Default::default(),
         }
     }
 }
@@ -428,7 +431,10 @@ impl PluginSystem {
         let bridge = CoreBridge::new(runewatt.clone(), router, dir.join("data"))?;
         // Ends by itself once the bridge is gone.
         drop(bridge.watch_units());
-        let manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
+        let mut manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
+        for s in &opts.local_services.0 {
+            manager = manager.with_local_service(s.clone());
+        }
         let (stats_tx, _) = broadcast::channel(256);
         let me = Arc::new(Self {
             dir,

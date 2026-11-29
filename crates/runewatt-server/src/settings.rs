@@ -387,7 +387,11 @@ const KIB: usize = 1 << 10;
 
 const PAGES: &[(&str, &str, &str)] = &[
     ("home", "Home", "Your home's name, location, units, time zone and addresses."),
-    ("network", "Local network", "How plugins reach devices on your network: addresses, gateways, announcements."),
+    (
+        "network",
+        "Local network",
+        "How plugins reach devices on your network: addresses, gateways, announcements, and the MQTT broker devices connect to.",
+    ),
     ("plugins", "Plugins", "Running plugins, the engine they run on, and where new ones come from."),
     ("limits", "Plugin limits", "How much memory, time, storage and traffic each plugin may use."),
     ("server", "Server", "Web access, history, automation runs, the demo house, and what Runewatt was started with."),
@@ -486,6 +490,26 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(o.plugins.policy.lan_listen_port_base), |o, v| o.plugins.policy.lan_listen_port_base = uint(v) as u16)
             .at("network", "Listeners").applies(Plugins)
             .help("Plugins that accept connections (the HomeKit bridge) get ports from here up, the same port each time."),
+        Spec::server("mqtt_broker", "Built-in MQTT broker", Kind::Bool,
+            |o| json!(o.mqtt.enabled), |o, v| o.mqtt.enabled = v.as_bool().unwrap_or(true))
+            .at("network", "MQTT broker")
+            .help("Devices that talk MQTT, such as a SofaBaton X2 hub, ESPHome, Shelly or Tasmota, connect to this machine's address with the port, user name and password below. Plugins reach it as runewatt (the broker address the MQTT and SofaBaton plugins start with), with nothing to fill in. Off: use a broker of your own."),
+        Spec::server("mqtt_port", "Port", int_k(1, 65535),
+            |o| json!(o.mqtt.port), |o, v| o.mqtt.port = uint(v) as u16)
+            .at("network", "MQTT broker")
+            .help("1883 is the usual one. In Docker, publish it as well: -p 1883:1883, or ports: [\"1883:1883\"] in compose. If another broker already uses the port, devices can't reach this one; plugins still can."),
+        Spec::server("mqtt_username", "User name", text_k(1, 64),
+            |o| json!(o.mqtt.username), |o, v| o.mqtt.username = text(v))
+            .at("network", "MQTT broker").help("What devices sign in with. Plugins don't need it."),
+        // Empty keeps the one made up on first start (the flags' value).
+        Spec::server("mqtt_password", "Password", text_k(0, 128),
+            |o| json!(o.mqtt.password), |o, v| if !text(v).is_empty() { o.mqtt.password = text(v) })
+            .at("network", "MQTT broker")
+            .help("Made up when Runewatt first started. Copy it into the device, or type one of your own (8 characters or more). Plugins don't need it."),
+        Spec::server("mqtt_anonymous", "Devices without a password", Kind::Bool,
+            |o| json!(o.mqtt.anonymous), |o, v| o.mqtt.anonymous = v.as_bool().unwrap_or(false))
+            .at("network", "MQTT broker")
+            .help("For devices that can't send a user name and password. Anything on your network could then read MQTT messages and send commands to your devices."),
 
         // ------------------------------------------------------------- plugins
         Spec::server("plugins_enabled", "Run plugins", Kind::Bool,
@@ -929,6 +953,12 @@ fn validate(o: &ServerOptions) -> Result<(), String> {
     }
     if p.max_state_bytes_global < p.max_state_bytes_total {
         return Err("State memory for all plugins can't be less than for one plugin".into());
+    }
+    if !o.mqtt.password.is_empty() && o.mqtt.password.len() < 8 {
+        return Err("The MQTT broker's password needs 8 characters or more".into());
+    }
+    if o.mqtt.username.trim().is_empty() {
+        return Err("The MQTT broker needs a user name".into());
     }
     if let Some(r) = &o.plugins.remote_index {
         if r.url.is_empty() {

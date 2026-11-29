@@ -40,13 +40,11 @@
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "broker"
-    ],
     "properties": {
       "broker": {
         "type": "string",
-        "title": "Broker address (LAN IP or .local name)"
+        "default": "runewatt",
+        "title": "Broker address: runewatt for Runewatt's own broker, or your broker's LAN IP or .local name"
       },
       "tls": {
         "type": "boolean",

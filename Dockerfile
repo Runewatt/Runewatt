@@ -85,7 +85,8 @@ ENV RUNEWATT_CONFIG_DIR=/config \
     RUNEWATT_BIND=0.0.0.0:9288 \
     RUNEWATT_WEB_DIR=/usr/share/runewatt/web
 VOLUME /config
-EXPOSE 9288
+# 9288: the web app and API. 1883: the built-in MQTT broker, for devices (docs/mqtt-broker.md).
+EXPOSE 9288 1883
 USER runewatt
 # No demo devices in a real home; Settings → Server → Demo house turns them on. Arguments after
 # the image name are added: `docker run … runewatt token list`.

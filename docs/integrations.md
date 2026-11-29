@@ -221,6 +221,8 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   is offline); a small template subset (`{{ value_json.x | round(1) }}`); removal via empty
   retained configs; reconnect with resubscription. The same plugin covers Z-Wave JS UI, ESPHome,
   Shelly, Tasmota, ratgdo, OpenMQTTGateway and rtl_433.
+- **Broker:** Runewatt's own (docs/mqtt-broker.md), which the plugin reaches as `runewatt`
+  without a password, or one you run.
 - **Next:** `json_attributes_topic`, color (xy/hs) lights, `select`/`number`/`event` components,
   device triggers (Z2M `action`), and a host `runewatt:mqtt` once several plugins share a broker.
 
@@ -619,8 +621,8 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 
 ## 24. SofaBaton X2 (`sofabaton`): functional
 
-- **Protocol:** the X2 hub's Home Assistant link, which is MQTT through a broker you run (set
-  in the SofaBaton app). Topics are `activity/<hub MAC>/...`: `list_request`/`list` for
+- **Protocol:** the X2 hub's Home Assistant link, which is MQTT through a broker set in the
+  SofaBaton app: Runewatt's own (docs/mqtt-broker.md, the plugin's default) or one you run. Topics are `activity/<hub MAC>/...`: `list_request`/`list` for
   activities, `keys_request`, `macro_keys_request` and `favorites_keys_request` with their
   `*_list` answers, `activity_control_down` to start and stop activities,
   `activity_control_up` for changes (also those made on the remote), and `keys_control`,

@@ -167,6 +167,8 @@ pub struct PluginManager {
     lan_host: Mutex<Option<(Vec<std::net::IpAddr>, Vec<std::net::IpAddr>)>>,
     /// The address announced in plugin mDNS records, read by the default network backend.
     advertise_ip: Arc<std::sync::RwLock<Option<std::net::IpAddr>>>,
+    /// Runewatt's own services that LAN plugins reach by name (the built-in MQTT broker).
+    local_services: runewatt_lan::LocalServices,
 }
 
 /// Builds the network backend for one plugin's `runewatt:lan` session.
@@ -252,6 +254,7 @@ impl PluginManager {
             ble_radio: Arc::new(default_ble_radio),
             lan_host: Default::default(),
             advertise_ip,
+            local_services: Default::default(),
         })
     }
 
@@ -259,6 +262,12 @@ impl PluginManager {
     /// in tests). The factory gets the plugin id.
     pub fn with_lan_network(mut self, factory: LanNetworkFactory) -> Self {
         self.lan_network = factory;
+        self
+    }
+
+    /// Offer `service` to every `runewatt:lan` plugin (with a grant naming it).
+    pub fn with_local_service(mut self, service: Arc<dyn runewatt_lan::LocalService>) -> Self {
+        self.local_services.0.push(service);
         self
     }
 
@@ -300,6 +309,7 @@ impl PluginManager {
         cfg.gateways = gateways;
         cfg.extra_lan = p.lan_extra_hosts.clone();
         cfg.listen_port_base = p.lan_listen_port_base;
+        cfg.local = self.local_services.clone();
         // A blocking LAN call must finish well inside the export call's wall-clock cap.
         cfg.max_io_timeout_ms =
             (p.call_timeout.as_millis() as u32 / 2).clamp(100, runewatt_lan::session::MAX_IO_TIMEOUT_MS);

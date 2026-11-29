@@ -34,13 +34,11 @@
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "broker"
-    ],
     "properties": {
       "broker": {
         "type": "string",
-        "title": "MQTT broker address (the one set in the SofaBaton app)"
+        "default": "runewatt",
+        "title": "MQTT broker address: runewatt for Runewatt's own broker (point the X2 at this machine), or the broker set in the SofaBaton app"
       },
       "tls": {
         "type": "boolean",

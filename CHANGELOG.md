@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.88 (2026-11-28)
+
+**A built-in MQTT broker** ([docs/mqtt-broker.md](docs/mqtt-broker.md))
+
+- Runewatt runs its own MQTT broker on port 1883, so a SofaBaton X2, ESPHome, Shelly, Tasmota
+  or Zigbee2MQTT doesn't need a Mosquitto container beside it. The user name and password are
+  in Settings › Local network; the password is made up on first start.
+- The MQTT and SofaBaton plugins start with `runewatt` as their broker and reach it inside
+  Runewatt: no password, nothing to fill in. Plugins still can't reach anything else on this
+  machine.
+- MQTT 3.1.1 with retained messages, wills and wildcards; messages go out at QoS 0.
+- The Docker image exposes port 1883 too.
+
 ## v0.3.87 (2026-11-28)
 
 **SofaBaton X2** ([docs/integrations.md](docs/integrations.md#24-sofabaton-x2-sofabaton-functional))
