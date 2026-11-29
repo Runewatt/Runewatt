@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 
 /// (subscriptions, outbox, closed)
 type BrokerSession = (Vec<String>, VecDeque<Vec<u8>>, bool);
+/// Something on the broker that answers what clients publish: (topic, payload) in, messages out.
+type Responder = Box<dyn FnMut(&str, &str) -> Vec<(String, String)> + Send>;
 
 #[derive(Default)]
 pub struct State {
@@ -17,6 +19,7 @@ pub struct State {
     pub published: Vec<(String, String)>,
     pub client_ids: Vec<String>,
     sessions: BTreeMap<u64, BrokerSession>,
+    responders: Vec<Responder>,
     next: u64,
 }
 
@@ -74,6 +77,12 @@ impl Broker {
     /// Publish as a device/bridge would.
     pub fn publish(&self, topic: &str, payload: &str, retain: bool) {
         self.0.lock().unwrap().route(topic, payload.as_bytes(), retain);
+    }
+
+    /// Answer clients' publishes, as a device on the broker would: `f` gets each (topic,
+    /// payload) a client publishes and returns (topic, payload) messages to send back.
+    pub fn respond(&self, f: impl FnMut(&str, &str) -> Vec<(String, String)> + Send + 'static) {
+        self.0.lock().unwrap().responders.push(Box::new(f));
     }
 
     pub fn published(&self) -> Vec<(String, String)> {
@@ -189,6 +198,13 @@ impl FakeTcpSession for Session {
                     let payload = body[at..].to_vec();
                     st.published.push((topic.clone(), String::from_utf8_lossy(&payload).to_string()));
                     st.route(&topic, &payload, header & 1 == 1);
+                    let text = String::from_utf8_lossy(&payload).to_string();
+                    let mut responders = std::mem::take(&mut st.responders);
+                    let replies: Vec<(String, String)> = responders.iter_mut().flat_map(|f| f(&topic, &text)).collect();
+                    st.responders = responders;
+                    for (t, p) in replies {
+                        st.route(&t, p.as_bytes(), false);
+                    }
                 }
                 8 => {
                     let id = [body[0], body[1]];

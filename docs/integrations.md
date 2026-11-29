@@ -35,6 +35,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 21 | Roku | `roku` | **functional** (4 tests) | LAN HTTP (ECP, port 8060) + SSDP `roku:ecp` | needs `runewatt:lan` |
 | 22 | Yamaha MusicCast | `musiccast` | **functional** (4 tests) | LAN HTTP JSON (Yamaha Extended Control) + SSDP media renderers | needs `runewatt:lan` |
 | 23 | Awair | `awair` | **functional** (3 tests) | LAN HTTP JSON (Awair Local API) + mDNS `_http._tcp` | needs `runewatt:lan` |
+| 24 | SofaBaton X2 | `sofabaton` | **functional** (4 tests) | MQTT to your broker, which the X2 hub is linked to | needs `runewatt:lan` (TCP to the broker) |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -613,6 +614,32 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   service that isn't Awair, every reading, polling, a monitor going away and coming back, the
   Local API turned on after setup). **Not yet tried with a real monitor.**
 - **Next:** display and LED settings; the Awair cloud API for monitors without the Local API.
+
+---
+
+## 24. SofaBaton X2 (`sofabaton`): functional
+
+- **Protocol:** the X2 hub's Home Assistant link, which is MQTT through a broker you run (set
+  in the SofaBaton app). Topics are `activity/<hub MAC>/...`: `list_request`/`list` for
+  activities, `keys_request`, `macro_keys_request` and `favorites_keys_request` with their
+  `*_list` answers, `activity_control_down` to start and stop activities,
+  `activity_control_up` for changes (also those made on the remote), and `keys_control`,
+  `macro_keys_control`, `favorites_keys_control` to press keys. The hub answers one request
+  at a time, so requests are queued. SofaBaton hasn't published these messages; this follows
+  the community integration's reading of them, and accepts the activity id at the top of an
+  answer or inside `data`. The MQTT packet code is shared with the `mqtt` plugin.
+- **Contract:** `lan:tcp:{config.broker}:1883`, `lan:tcp:{config.broker}:8883`.
+- **Entities:** per hub an Activity select (Off plus each activity), a switch per activity, a
+  button per macro and per favorite. `sofabaton.send_key` presses a remote key (by name or
+  number) in the activity that's on or a named one. Hubs whose MAC isn't set are added when
+  they first say something on the broker. Activities are asked for every 5 minutes; two
+  unanswered requests in a row and the hub shows as unavailable.
+- **Verification:** harness tests against a fake hub on a fake broker (activities, macros,
+  favorites, starting and stopping from switches and the select, keys, changes made on the
+  remote, a hub found without its MAC, the link going quiet and coming back). **Not yet
+  tried with a real hub.**
+- **Next:** X1 and X1S hubs (their own local protocol, no MQTT), device commands outside an
+  activity, remote button presses as automation triggers.
 
 ---
 

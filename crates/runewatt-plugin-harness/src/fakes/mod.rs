@@ -19,6 +19,7 @@ pub mod powerview;
 pub mod roku;
 pub mod samsung;
 pub mod smartthings;
+pub mod sofabaton;
 pub mod sonos;
 pub mod switchbot;
 pub mod wiz;

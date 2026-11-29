@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.87 (2026-11-28)
+
+**SofaBaton X2** ([docs/integrations.md](docs/integrations.md#24-sofabaton-x2-sofabaton-functional))
+
+- A plugin for SofaBaton X2 universal remote hubs, through the MQTT broker the hub is linked
+  to in the SofaBaton app: a switch per activity and an activity picker, buttons for macros
+  and favorites, and a `sofabaton.send_key` service for any remote key.
+- Activities started or stopped on the remote show up too.
+- Built from the community's reading of the hub's messages, since SofaBaton hasn't
+  published them, and not tried with a real hub yet, only against fakes.
+
 ## v0.3.86 (2026-11-28)
 
 **Awair** ([docs/integrations.md](docs/integrations.md#23-awair-awair-functional))

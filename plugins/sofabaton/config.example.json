@@ -1,0 +1,6 @@
+{
+  "broker": "192.168.1.5",
+  "hubs": [
+    "AA:BB:CC:DD:EE:FF"
+  ]
+}
