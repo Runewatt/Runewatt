@@ -1123,6 +1123,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "webos"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

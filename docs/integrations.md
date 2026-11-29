@@ -42,6 +42,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 28 | Xiaomi, Govee and Inkbird Bluetooth sensors | `ble-sensors` | **functional** (5 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Qingping 0xFDCD; Govee and Inkbird manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
+| 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -831,6 +832,38 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   real device.**
 - **Next:** groups, receiver inputs (HDMI, optical, AUX), the queue, browsing music
   services.
+
+---
+
+## 31. LG webOS TV (`webos`): functional
+
+- **Protocol:** the second-screen API: a WebSocket on port 3001 (TLS with the TV's own
+  certificate, trusted on first use) or 3000 (plain, older TVs) carrying JSON messages.
+  `register` with LG's signed client manifest (from the Connect SDK; the same permissions
+  unsigned for firmware that turns the signature down) makes the TV ask the viewer the
+  first time, then answers `registered` with a client key that's kept and sent from then
+  on. `request` and `subscribe` to `ssap://` addresses: power
+  (`com.webos.service.tvpower/power/getPowerState`), the app in front
+  (`com.webos.applicationManager/getForegroundAppInfo`) and the volume (`audio/getVolume`,
+  nested under `volumeStatus` on newer TVs) are subscriptions; inputs
+  (`tv/getExternalInputList`), apps (`listLaunchPoints`), `audio/setVolume`,
+  `audio/setMute`, `tv/switchInput`, `system.launcher/launch`, `media.controls/*`,
+  `tv/channelUp`/`Down`, `system/turnOff`, `system.notifications/createToast`. Remote
+  buttons go over the pointer input socket from `getPointerInputSocket`. Discovery: SSDP
+  for `urn:lge-com:service:webos-second-screen:1`, or typed addresses. Turning on:
+  Wake-on-LAN to the MAC address in the settings.
+- **Entities:** one `media_player` per TV, keyed by its MAC address: on or off (standby
+  counts as off), volume and mute, the input or app showing; inputs then apps as sources.
+  `webos.button`, `webos.notify`, `webos.command` (any request, answering with the TV's
+  reply) and `webos.pair` (ask again after a missed or refused prompt). Paired TVs are
+  remembered, so they show as off while unreachable and come back by themselves.
+- **Verification:** unit tests of the registration payload and answer parsing, and harness
+  tests against a fake TV (the prompt, accepted, pending and refused; a restart keeping
+  the key; subscriptions; volume, sources, playback, buttons, messages, raw requests;
+  turning off and waking; firmware that turns down the signed manifest; an older TV on
+  plain port 3000). Written from LG's second-screen API as LG's Connect SDK and the
+  aiowebostv library use it. **Not yet tried with a real TV.**
+- **Next:** the live TV channel and program, sound output, picture settings, text input.
 
 ---
 

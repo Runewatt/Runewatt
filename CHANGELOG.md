@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.109 (2026-11-29)
+
+**LG webOS TVs** ([plugins/webos](plugins/webos/README.md))
+
+- A new `webos` plugin controls LG webOS TVs: power (on with Wake-on-LAN), volume and
+  mute, inputs and apps as sources, play, pause and channels, remote buttons
+  (`webos.button`), messages on the screen (`webos.notify`) and any other request
+  (`webos.command`). Accept the prompt on the TV the first time; TVs are found on the
+  network and kept up to date by their own change notifications.
+
 ## v0.3.108 (2026-11-29)
 
 **Denon HEOS** ([plugins/heos](plugins/heos/README.md))

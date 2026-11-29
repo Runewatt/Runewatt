@@ -256,6 +256,11 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let n = sys.register(FakeNet::new(), "192.168.1.80").ssdp(fakes::heos::Heos::ssdp("192.168.1.80"));
             (json!({ "username": "me@example.com", "password": "secret&=pw" }), n)
         }
+        "webos" => {
+            use fakes::webos::{Prompt, Tv};
+            let tv = Tv::new("192.168.1.75", "OLED65C1PUB", "a8:23:fe:12:34:56", Prompt::Accept);
+            (json!({ "mac": "a8:23:fe:12:34:56" }), tv.register(FakeNet::new()))
+        }
         "roku" => {
             use fakes::roku::Device;
             let (tv, stick) =

@@ -1,0 +1,72 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.webos",
+  "name": "LG webOS TV",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "LG webOS TVs over their local connection: power, volume and mute, inputs and apps as sources, play and pause, remote buttons and on-screen messages. Accept the prompt on the TV the first time. Finds TVs on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "webos"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:ssdp:urn:lge-com:service:webos-second-screen:1",
+      "reason": "Finds the LG TVs on your local network."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:3001",
+      "reason": "Controls the TVs it found."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:3000",
+      "reason": "Controls older TVs it found, which only take plain connections."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:3001",
+      "reason": "Controls the TVs at the addresses you entered."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:3000",
+      "reason": "Controls older TVs at the addresses you entered."
+    },
+    {
+      "capability": "lan:wol:{config.mac}",
+      "reason": "Turns the TV on with a Wake-on-LAN packet."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "TV addresses (optional; TVs are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find TVs on the network"
+      },
+      "mac": {
+        "type": "string",
+        "maxLength": 17,
+        "title": "TV MAC address (optional, to turn it on)",
+        "description": "Found on the TV in Settings › Support › About this TV. Also turn on \"Turn on via Wi-Fi\" (or \"Mobile TV On\") in the TV's settings."
+      }
+    }
+  }
+}
