@@ -18,6 +18,10 @@ use sha2::Sha256;
 use std::sync::{Arc, Mutex};
 
 pub const PORT: u16 = 6668;
+/// Where devices announce themselves (encrypted; 6666 is the old, plain one).
+pub const ANNOUNCE_PORT: u16 = 6667;
+/// The key every device encrypts its announcements with: MD5 of `yGAdlopoPVldABfn`.
+const UDP_KEY: [u8; 16] = [108, 30, 200, 226, 187, 155, 181, 154, 181, 11, 13, 175, 100, 155, 65, 10];
 
 #[derive(Debug, Clone)]
 pub struct State {
@@ -68,6 +72,37 @@ impl Device {
         s.dps.insert(dp.into(), v.clone());
         let n = s.changes.len() as u64 + 1;
         s.changes.push((n, dp.into(), v));
+    }
+
+    /// What the device broadcasts every few seconds to UDP 6667: its id, address and
+    /// version, encrypted with the key every device shares (in a 3.5 frame for 3.5 devices).
+    pub fn announcement(&self) -> Vec<u8> {
+        let s = self.state();
+        let body = json!({
+            "ip": s.ip, "gwId": s.id, "active": 2, "ability": 0, "mode": 0, "encrypt": true,
+            "productKey": "keyjup78v54myhan", "version": s.ver,
+        })
+        .to_string();
+        let plain = [&[0u8, 0, 0, 0][..], body.as_bytes()].concat();
+        if s.ver == "3.5" {
+            let mut f = vec![0, 0, 0x66, 0x99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x13];
+            f.extend(((12 + plain.len() + 16 + 4) as u32).to_be_bytes());
+            let iv = [7u8; 12];
+            let c = Aes128Gcm::new(GenericArray::from_slice(&UDP_KEY));
+            let sealed = c.encrypt(GenericArray::from_slice(&iv), Payload { msg: &plain, aad: &f[4..18] }).unwrap();
+            f.extend(iv);
+            f.extend(sealed);
+            f.extend([0, 0, 0x99, 0x66]);
+            return f;
+        }
+        let body = [&[0u8, 0, 0, 0][..], &ecb(&UDP_KEY, body.as_bytes(), true)].concat();
+        let mut f = vec![0, 0, 0x55, 0xAA, 0, 0, 0, 0, 0, 0, 0, 0x13];
+        f.extend(((body.len() + 8) as u32).to_be_bytes());
+        f.extend(body);
+        let c = crc32(&f);
+        f.extend(c.to_be_bytes());
+        f.extend([0, 0, 0xAA, 0x55]);
+        f
     }
 
     pub fn register(&self, net: FakeNet) -> FakeNet {

@@ -5,9 +5,10 @@
   "version": "0.1.0",
   "api": "0.2.0",
   "extensions": [
-    "runewatt:lan@0.1.0"
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
   ],
-  "description": "Tuya Wi-Fi devices (Smart Life and the many brands built on Tuya) over their local connection, with no cloud while running. With a Tuya cloud project set up, each device's local key and what its data points are come from the cloud once: bulbs become lights (brightness, white temperature and color), curtains covers, fans fans and thermostats and air conditioners climate entities, and the rest switches, numbers with their ranges and units, choices and readings. Without one, on/off data points become switches and the rest sensors.",
+  "description": "Tuya Wi-Fi devices (Smart Life and the many brands built on Tuya) over their local connection, with no cloud while running, found on the network by what they announce. With a Tuya cloud project set up, each device's local key and what its data points are come from the cloud once: bulbs become lights (brightness, white temperature and color), curtains covers, fans fans and thermostats and air conditioners climate entities, and the rest switches, numbers with their ranges and units, choices and readings. Without one, on/off data points become switches and the rest sensors.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -33,6 +34,26 @@
       "reason": "Controls the Tuya devices at the addresses you entered."
     },
     {
+      "capability": "lan:tcp:{discovered}:6668",
+      "reason": "Controls the Tuya devices found on the network by what they announce."
+    },
+    {
+      "capability": "lan:udp-bind:6666",
+      "reason": "Listens for the announcements older Tuya devices broadcast, to find them."
+    },
+    {
+      "capability": "lan:udp-bind:6667",
+      "reason": "Listens for the announcements Tuya devices broadcast, to find them and follow them when their address changes."
+    },
+    {
+      "capability": "lan:udp-broadcast:6666",
+      "reason": "Broadcasts now and then so the announcements on port 6666 are let through."
+    },
+    {
+      "capability": "lan:udp-broadcast:6667",
+      "reason": "Broadcasts now and then so the announcements on port 6667 are let through."
+    },
+    {
       "capability": "network:http",
       "reason": "Asks the Tuya cloud once for each device's local key and what its data points are, when you set up a Tuya cloud project."
     }
@@ -46,8 +67,8 @@
         "items": {
           "type": "string"
         },
-        "title": "Device addresses",
-        "description": "The address of each device. Give them fixed addresses in your router."
+        "title": "Device addresses (optional; devices are found on the network)",
+        "description": "The address of each device in a line with an address. Give them fixed addresses in your router. Not needed for devices found on the network."
       },
       "devices": {
         "type": "array",
@@ -56,7 +77,13 @@
           "maxLength": 300
         },
         "title": "Devices",
-        "description": "address | device id | local key | name | options. The key can be left out with a Tuya cloud project set up, and the name too (the app's name is used). The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) names for data points, like 1=Fan, 9=Timer, and `inverted` for a curtain that says 100 when it's closed. For example: 192.168.1.40 | bf1234567890abcdef | | Desk lamp"
+        "description": "address | device id | local key | name | options. The address can be left out while finding devices is on: the device's announcements say where it is. The key can be left out with a Tuya cloud project set up, and the name too (the app's name is used). The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) names for data points, like 1=Fan, 9=Timer, and `inverted` for a curtain that says 100 when it's closed. For example: 192.168.1.40 | bf1234567890abcdef | | Desk lamp. With a cloud project, devices that aren't in a line are added by themselves when they're heard."
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find devices on the network",
+        "description": "Listen for the announcements Tuya devices broadcast (UDP 6666 and 6667): addresses can be left out and follow devices that move, and with a cloud project devices are added by themselves."
       },
       "poll_seconds": {
         "type": "integer",

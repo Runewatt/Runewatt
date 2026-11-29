@@ -43,7 +43,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
-| 32 | Tuya Wi-Fi devices | `tuya` | **functional** (8 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
+| 32 | Tuya Wi-Fi devices | `tuya` | **functional** (11 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); devices found by their UDP 6666/6667 announcements; keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
 | 33 | ONVIF cameras | `onvif` | **functional** (5 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses, PTZ and PullPoint events + WS-Discovery multicast on UDP 3702; RTSP video played by the core | needs `runewatt:lan` + `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
@@ -917,6 +917,14 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   (a device paired in the app again), at most every 10 minutes. `tuya_local.cloud_devices`
   lists the account's devices (`/v1.0/users/<uid>/devices`) for writing the lines;
   `tuya_local.refresh_cloud` fetches everything again.
+- **Discovery (v0.3.118):** devices broadcast their id, address, product key and version
+  every few seconds to UDP 6667 (`0x13` frames, AES-128-ECB under a key every device
+  shares, or GCM `00006699` frames from 3.5 devices) or 6666 (old firmware, in the clear).
+  The plugin broadcasts every five minutes, and a minute after a device can't be reached,
+  so the host admits the announcements for ten seconds, and listens. A line without an
+  address takes the one heard, a device that moves is reconnected there, and with a cloud
+  project a device without a line is added. Where each was last heard is kept for a
+  restart. Controlled through `lan:tcp:{discovered}:6668`.
 - **Entities:** one per data point, keyed `tuya-<device id>-<dp>`. With the thing model:
   switches, binary sensors (read-only true/false), numbers (scaled, with range and step),
   sensors with units and device classes, selects (lists); binary data points aren't shown.
@@ -936,8 +944,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `mode` with `cold`, `hot`, `wet` or `wind` as the HVAC mode, any other as presets with
   heat, or cool for air conditioners). The grouped data points leave their own entities
   out; the rest stay.
-- **Settings:** the device addresses (which the LAN grant names), and one line per device:
-  address and device id, then the local key (not needed with the cloud project), a name,
+- **Settings:** the device addresses (which the LAN grant names; not needed for devices
+  found by their announcements), and one line per device: address (optional while finding
+  devices is on) and device id, then the local key (not needed with the cloud project), a name,
   the version and data point names.
 - **Verification:** unit tests of the framing and encryption in all three versions, the
   session key and the settings lines, and harness tests against fake devices in each
@@ -948,13 +957,14 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   again after a restart, a new key after pairing again, the wrong secret), and a color
   bulb, an inverted blind and an air conditioner as one entity each (colors written in the
   device's form, positions turned around, HVAC and fan modes, the light there while the
-  bulb is unplugged across a restart). Written from
+  bulb is unplugged across a restart), and announcements in every form (a line without an
+  address connecting where the device was heard, following it when it moves and after a
+  restart, a device added from the cloud without a line, one heard without a cloud
+  logged). Written from
   the protocol as the tinytuya and tuya-local projects describe it and Tuya's cloud API
   documentation. **Not yet tried with a real device.**
 - **Next:** grouping without a cloud project (by the usual data point numbers), water
-  heaters and humidifiers as their own kinds, scenes as light effects; finding devices by their UDP
-  broadcasts (which needs the host to admit broadcasts from devices the plugin hasn't
-  sent to), gateways and their sub-devices.
+  heaters and humidifiers as their own kinds, scenes as light effects, gateways and their sub-devices.
 
 ## 33. ONVIF cameras (`onvif`): functional
 

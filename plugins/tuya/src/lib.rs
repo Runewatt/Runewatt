@@ -14,8 +14,15 @@
 //! `STATUS` frame by itself whenever something changes, so one long-lived connection with
 //! a heartbeat every 10 seconds follows it. Devices take only one or two connections at a
 //! time: close the phone app's local control, or another integration, if it won't connect.
+//!
+//! Devices announce themselves every few seconds on UDP 6666 and 6667 (see [`discover`]).
+//! The plugin listens there, broadcasting every five minutes (and soon after a device can't
+//! be reached) so the host lets the announcements through. A line's address may be left out
+//! then, and follows the device when it moves; with a cloud project, devices that aren't in
+//! a line are added by themselves.
 
 mod cloud;
+mod discover;
 mod group;
 mod proto;
 
@@ -26,8 +33,9 @@ use runewatt_plugin_sdk::lan::TcpConn;
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::serde_json;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
+use runewatt_plugin_sdk::udp::UdpSocket;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 const PORT: u16 = 6668;
 const CONNECT: Duration = Duration::from_secs(3);
@@ -39,6 +47,10 @@ const RETRY_MS: u64 = 15_000;
 /// Ask the cloud for a new key at most this often.
 const REKEY_MS: u64 = 600_000;
 const VERSIONS: [Ver; 3] = [Ver::V33, Ver::V34, Ver::V35];
+/// Broadcast (to hear the announcements) this often, and at most this often when a device
+/// can't be reached.
+const SCAN_MS: u64 = 300_000;
+const RESCAN_MS: u64 = 60_000;
 
 #[derive(Deserialize)]
 struct Cfg {
@@ -55,9 +67,14 @@ struct Cfg {
     access_secret: String,
     #[serde(default = "us")]
     region: String,
+    #[serde(default = "yes")]
+    discover: bool,
 }
 fn us() -> String {
     "us".into()
+}
+fn yes() -> bool {
+    true
 }
 fn thirty() -> u64 {
     30
@@ -77,15 +94,15 @@ struct Line {
     inverted: bool,
 }
 
-fn parse_line(s: &str, hosts: &[String], cloud: bool) -> Result<Option<Line>> {
+fn parse_line(s: &str, hosts: &[String], cloud: bool, discover: bool) -> Result<Option<Line>> {
     if s.trim().is_empty() {
         return Ok(None);
     }
     let f: Vec<&str> = s.split('|').map(str::trim).collect();
     let need = if cloud { 2 } else { 3 };
-    if f.len() < need || f[..need].iter().any(|x| x.is_empty()) {
+    if f.len() < need || f[1..need].iter().any(|x| x.is_empty()) || (f[0].is_empty() && !discover) {
         bail!(
-            "\"{}\" should be address | device id | local key | name (the name and options are optional, and the key too with a Tuya cloud project set up)",
+            "\"{}\" should be address | device id | local key | name (the name and options are optional, the key too with a Tuya cloud project set up, and the address while finding devices is on)",
             s.trim()
         );
     }
@@ -97,7 +114,7 @@ fn parse_line(s: &str, hosts: &[String], cloud: bool) -> Result<Option<Line>> {
                 Error::invalid(format!("the local key for {id} should be 16 characters, not {}", k.len()))
             })?),
         };
-    if !hosts.iter().any(|h| h.trim().eq_ignore_ascii_case(host)) {
+    if !host.is_empty() && !hosts.iter().any(|h| h.trim().eq_ignore_ascii_case(host)) {
         bail!("{host} (for {id}) isn't in the device addresses: add it there too, so the plugin may reach it");
     }
     let name = f.get(3).filter(|n| !n.is_empty()).map(|n| n.to_string());
@@ -700,6 +717,14 @@ struct Tuya {
     poll_ms: u64,
     cloud: Option<Cloud>,
     clouds: BTreeMap<String, CloudDev>,
+    /// Listening for announcements, on each of [`discover::PORTS`] that could be opened.
+    socks: Vec<(UdpSocket, u16)>,
+    scan_at: u64,
+    last_scan: u64,
+    /// Where each device was last heard, by id.
+    found: BTreeMap<String, String>,
+    /// Devices heard that can't be added (no key, unknown to the cloud), said once.
+    strangers: BTreeSet<String>,
 }
 
 impl Tuya {
@@ -773,13 +798,126 @@ impl Tuya {
         }
     }
 
+    fn scan(&mut self, now: u64) {
+        self.scan_at = now + SCAN_MS;
+        self.last_scan = now;
+        for (sock, port) in &self.socks {
+            if let Err(e) = sock.broadcast(*port, b"runewatt") {
+                debug!("couldn't broadcast to UDP {port}: {e}");
+            }
+        }
+    }
+
+    /// The announcements waiting.
+    fn hear(&mut self) -> Result<()> {
+        let mut got = vec![];
+        for (sock, _) in &self.socks {
+            for _ in 0..64 {
+                match sock.receive(2048, Duration::ZERO) {
+                    Ok(Some(d)) => got.push(d),
+                    _ => break,
+                }
+            }
+        }
+        for d in got {
+            if let Some(h) = discover::parse(&d.data) {
+                self.heard(h, &d.address)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A device announced itself from `addr`: point its line there, or add it with what
+    /// the cloud knows about it.
+    fn heard(&mut self, h: discover::Heard, addr: &str) -> Result<()> {
+        if let Some(d) = self.devs.iter_mut().find(|d| d.line.id == h.id) {
+            if d.line.host != addr {
+                if d.line.host.is_empty() {
+                    info!("{} is at {addr}", d.name);
+                } else {
+                    info!("{} moved from {} to {addr}", d.name, d.line.host);
+                }
+                d.line.host = addr.to_string();
+                d.link = None;
+                d.retry_at = 0;
+                d.trouble = false;
+            }
+            if d.ver.is_none() {
+                d.ver = h.ver;
+            }
+            self.found_at(&h.id, addr);
+            return Ok(());
+        }
+        if self.strangers.contains(&h.id) {
+            return Ok(());
+        }
+        if self.cloud.is_none() {
+            self.strangers.insert(h.id.clone());
+            info!(
+                "heard a Tuya device, {}, at {addr}: add a line for it (| {} | local key | name), or set up a Tuya cloud project to add it by itself",
+                h.id, h.id
+            );
+            return Ok(());
+        }
+        let line = Line {
+            host: addr.to_string(),
+            id: h.id.clone(),
+            key: None,
+            name: None,
+            ver: None,
+            labels: BTreeMap::new(),
+            inverted: false,
+        };
+        let k = self.known.get(&h.id).cloned().unwrap_or_default();
+        let mut d = Dev::new(line, &k);
+        if d.ver.is_none() {
+            d.ver = h.ver;
+        }
+        self.devs.push(d);
+        let i = self.devs.len() - 1;
+        let fetched = match self.clouds.get(&h.id).cloned() {
+            Some(c) => {
+                self.devs[i].learn(&c);
+                Ok(())
+            }
+            None => self.fetch(i).map(|_| ()),
+        };
+        if let Err(e) = fetched {
+            self.devs.pop();
+            self.strangers.insert(h.id.clone());
+            info!("heard a Tuya device, {}, at {addr}, but the Tuya cloud didn't say what it is: {e}", h.id);
+            return Ok(());
+        }
+        let d = &mut self.devs[i];
+        info!("found {} at {addr}", d.name);
+        d.placeholders(&k)?;
+        self.found_at(&h.id, addr);
+        Ok(())
+    }
+
+    fn found_at(&mut self, id: &str, addr: &str) {
+        if self.found.get(id).map(String::as_str) != Some(addr) {
+            self.found.insert(id.to_string(), addr.to_string());
+            if let Err(e) = storage::set_json("found", &self.found) {
+                warn!("couldn't save where the devices are: {e}");
+            }
+        }
+    }
+
     fn tick(&mut self) -> Result<()> {
         let now = timers::now_ms();
+        if !self.socks.is_empty() {
+            if now >= self.scan_at {
+                self.scan(now);
+            }
+            self.hear()?;
+        }
         let poll_ms = self.poll_ms;
+        let mut lost_one = false;
         for i in 0..self.devs.len() {
             let d = &mut self.devs[i];
             if d.link.is_none() {
-                if now < d.retry_at {
+                if now < d.retry_at || d.line.host.is_empty() {
                     continue;
                 }
                 match d.connect() {
@@ -792,6 +930,7 @@ impl Tuya {
                         if !d.trouble {
                             warn!("can't reach {} at {}: {e}", d.name, d.line.host);
                             d.trouble = true;
+                            lost_one = true;
                         }
                         d.lost(&e.to_string());
                         if e.to_string().contains("local key") {
@@ -818,6 +957,10 @@ impl Tuya {
                 }
             }
             d.drain()?;
+        }
+        // It may have moved: listen again soon.
+        if lost_one && !self.socks.is_empty() && now >= self.last_scan + RESCAN_MS {
+            self.scan_at = now;
         }
         self.remember();
         Ok(())
@@ -864,6 +1007,7 @@ impl Tuya {
                 json!({
                     "id": d["id"], "name": d["name"], "category": d["category"],
                     "product": d["product_name"], "online": d["online"],
+                    "address": d["id"].as_str().and_then(|id| self.found.get(id)),
                 })
             })
             .collect();
@@ -880,16 +1024,20 @@ impl Plugin for Tuya {
             ("", _) | (_, "") => bail!("the Tuya cloud needs both the access id and the access secret"),
             (id, secret) => Some(Cloud::new(&cfg.region, id, secret)?),
         };
+        let found: BTreeMap<String, String> = storage::get_json("found").ok().flatten().unwrap_or_default();
         let mut lines = vec![];
         for s in &cfg.devices {
-            if let Some(l) = parse_line(s, &cfg.hosts, cloud.is_some())? {
+            if let Some(mut l) = parse_line(s, &cfg.hosts, cloud.is_some(), cfg.discover)? {
                 if lines.iter().any(|o: &Line| o.id == l.id) {
                     bail!("{} is listed twice", l.id);
+                }
+                if l.host.is_empty() {
+                    l.host = found.get(&l.id).cloned().unwrap_or_default();
                 }
                 lines.push(l);
             }
         }
-        if lines.is_empty() && cloud.is_none() {
+        if lines.is_empty() && cloud.is_none() && !cfg.discover {
             bail!("no devices: add one per line as address | device id | local key | name");
         }
         ServiceDef::new("tuya_local", "set_dp")
@@ -906,6 +1054,31 @@ impl Plugin for Tuya {
         }
         let known: BTreeMap<String, Known> = storage::get_json("known").ok().flatten().unwrap_or_default();
         let clouds: BTreeMap<String, CloudDev> = storage::get_json("cloud").ok().flatten().unwrap_or_default();
+        // Devices added by themselves before, from where they were last heard.
+        if cfg.discover && cloud.is_some() {
+            for (id, host) in &found {
+                if clouds.contains_key(id) && !lines.iter().any(|l| l.id == *id) {
+                    lines.push(Line {
+                        host: host.clone(),
+                        id: id.clone(),
+                        key: None,
+                        name: None,
+                        ver: None,
+                        labels: BTreeMap::new(),
+                        inverted: false,
+                    });
+                }
+            }
+        }
+        let mut socks = vec![];
+        if cfg.discover {
+            for port in discover::PORTS {
+                match UdpSocket::open_on(port) {
+                    Ok(s) => socks.push((s, port)),
+                    Err(e) => warn!("can't listen for Tuya devices on UDP {port}: {e}"),
+                }
+            }
+        }
         let devs = lines
             .into_iter()
             .map(|line| {
@@ -917,7 +1090,18 @@ impl Plugin for Tuya {
                 d
             })
             .collect();
-        let mut me = Tuya { devs, known, poll_ms: cfg.poll_seconds.max(5) * 1000, cloud, clouds };
+        let mut me = Tuya {
+            devs,
+            known,
+            poll_ms: cfg.poll_seconds.max(5) * 1000,
+            cloud,
+            clouds,
+            socks,
+            scan_at: 0,
+            last_scan: 0,
+            found,
+            strangers: BTreeSet::new(),
+        };
         if me.cloud.is_some() {
             if me.devs.is_empty() {
                 info!("no devices yet: tuya_local.cloud_devices lists the ones on the Tuya account");
@@ -1032,6 +1216,7 @@ mod tests {
             "192.168.1.40 | bf1234567890abcdef | 0123456789abcdef | Desk lamp | 3.4, 1=Power, 22=Brightness",
             &hosts,
             false,
+            false,
         )
         .unwrap()
         .unwrap();
@@ -1040,21 +1225,27 @@ mod tests {
         assert_eq!(l.name.as_deref(), Some("Desk lamp"));
         assert_eq!(l.ver, Some(Ver::V34));
         assert_eq!(l.labels["22"], "Brightness");
-        let l = parse_line("192.168.1.40|abc|0123456789abcdef", &hosts, false).unwrap().unwrap();
+        let l = parse_line("192.168.1.40|abc|0123456789abcdef", &hosts, false, false).unwrap().unwrap();
         assert_eq!((l.name, l.ver), (None, None));
-        assert!(parse_line("  ", &hosts, false).unwrap().is_none());
+        assert!(parse_line("  ", &hosts, false, false).unwrap().is_none());
         // The cloud has the key.
-        let l = parse_line("192.168.1.40 | abc", &hosts, true).unwrap().unwrap();
+        let l = parse_line("192.168.1.40 | abc", &hosts, true, false).unwrap().unwrap();
         assert_eq!(l.key, None);
-        let l = parse_line("192.168.1.40 | abc | | Lamp", &hosts, true).unwrap().unwrap();
+        let l = parse_line("192.168.1.40 | abc | | Lamp", &hosts, true, false).unwrap().unwrap();
         assert_eq!((l.key, l.name.as_deref()), (None, Some("Lamp")));
-        let err = |s| parse_line(s, &hosts, false).unwrap_err().to_string();
+        let err = |s| parse_line(s, &hosts, false, false).unwrap_err().to_string();
         assert!(err("192.168.1.40 | abc | short").contains("16 characters"));
         assert!(err("192.168.1.41 | abc | 0123456789abcdef").contains("isn't in the device addresses"));
         assert!(err("192.168.1.40 | abc | 0123456789abcdef | x | 3.9").contains("unknown option"));
-        let l = parse_line("192.168.1.40 | abc | 0123456789abcdef | Blind | Inverted", &hosts, false).unwrap().unwrap();
+        let l = parse_line("192.168.1.40 | abc | 0123456789abcdef | Blind | Inverted", &hosts, false, false)
+            .unwrap()
+            .unwrap();
         assert!(l.inverted);
         assert!(err("192.168.1.40 | abc").contains("address | device id"));
+        // While finding devices, the address can wait for the device to say it.
+        assert!(err(" | abc | 0123456789abcdef").contains("address | device id"));
+        let l = parse_line(" | abc | 0123456789abcdef", &hosts, false, true).unwrap().unwrap();
+        assert_eq!(l.host, "");
     }
 
     #[test]

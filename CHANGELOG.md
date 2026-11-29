@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.118 (2026-11-29)
+
+**Tuya devices found by their announcements** ([plugins/tuya](plugins/tuya/README.md))
+
+- The `tuya` plugin now listens for the announcements Tuya devices broadcast. With a Tuya
+  cloud project, devices are added by themselves; without one, a device's line no longer
+  needs its address. Devices that get a new address are followed there, and where each
+  was last heard is kept for a restart. **Find devices on the network** turns it off.
+
 ## v0.3.117 (2026-11-29)
 
 **ONVIF cameras found by themselves** ([plugins/onvif](plugins/onvif/README.md))

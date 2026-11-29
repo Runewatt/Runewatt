@@ -1,4 +1,4 @@
-use runewatt_harness::fakes::tuya::{Cloud, CloudDevice, Device};
+use runewatt_harness::fakes::tuya::{ANNOUNCE_PORT, Cloud, CloudDevice, Device};
 use runewatt_harness::*;
 use std::time::Duration;
 
@@ -126,7 +126,8 @@ fn settings_mistakes() {
         let mut h = Harness::new("tuya").config(config).net(FakeNet::new()).build().unwrap();
         h.init().unwrap_err()
     };
-    assert!(bad(json!({})).contains("no devices"));
+    assert!(bad(json!({ "discover": false })).contains("no devices"));
+    assert!(bad(json!({ "discover": false, "devices": [format!(" | {ID} | {KEY}")] })).contains("should be address"));
     assert!(
         bad(json!({ "hosts": [], "devices": [format!("{IP} | {ID} | {KEY}")] }))
             .contains("isn't in the device addresses")
@@ -384,4 +385,66 @@ fn lights_covers_and_air_conditioners_as_one_entity_each() {
     bulb.set(|s| s.offline = true);
     h.restart().unwrap();
     assert_eq!(h.state(&light).state, "unavailable");
+}
+
+/// Devices are found by what they broadcast: a line needs no address, follows the device
+/// when it moves, and with a cloud project a device needs no line at all.
+#[test]
+fn found_by_what_they_announce() {
+    const IP2: &str = "192.168.1.41";
+    let (d, moved) = (lamp("3.3"), Device::new(IP2, ID, KEY, "3.3", json!({ "1": false })));
+    let net = moved.register(d.register(FakeNet::new()));
+    let udp = net.udp_handle();
+    udp.stray(IP, ANNOUNCE_PORT, &d.announcement());
+    let mut h = started(net, json!({ "devices": [format!(" | {ID} | {KEY} | Desk lamp")] }));
+    assert!(udp.sent().iter().any(|(_, port, _)| *port == ANNOUNCE_PORT), "{:?}", udp.sent());
+    assert!(logged(&h, "Desk lamp is at 192.168.1.40"), "{:?}", h.host().logs);
+    let sw = h.find("switch", &format!("tuya-{ID}-1"));
+    assert_eq!(h.state(&sw).state, "on");
+
+    // It moves, and says so when the plugin next listens (every five minutes).
+    h.advance(Duration::from_secs(299)).unwrap();
+    udp.stray(IP2, ANNOUNCE_PORT, &moved.announcement());
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert!(logged(&h, "Desk lamp moved from 192.168.1.40 to 192.168.1.41"), "{:?}", h.host().logs);
+    assert_eq!(moved.state().connections, 1);
+    assert_eq!(h.state(&sw).state, "off");
+
+    // Where it was heard is kept for a restart.
+    h.restart().unwrap();
+    assert_eq!(moved.state().connections, 2);
+    assert_eq!(h.state(&sw).state, "off");
+}
+
+#[test]
+fn a_cloud_project_adds_what_it_hears() {
+    let (d, c) = (bulb("3.5"), cloud("sec1"));
+    let net = c.register(d.register(FakeNet::new()));
+    let udp = net.udp_handle();
+    udp.stray(IP, ANNOUNCE_PORT, &d.announcement());
+    let mut h = started(net, json!({ "access_id": "acc1", "access_secret": "sec1" }));
+    assert!(logged(&h, "found Desk lamp at 192.168.1.40"), "{:?}", h.host().logs);
+    let sw = h.find("switch", &format!("tuya-{ID}-1"));
+    assert_eq!(sw, "switch.desk_lamp");
+    assert_eq!(h.state(&sw).state, "on");
+    h.call("switch.turn_off", &[&sw], json!({})).unwrap();
+    assert_eq!(d.state().dps["1"], json!(false));
+
+    // Back after a restart without hearing it or asking the cloud again.
+    let asked = c.state().requests.len();
+    h.restart().unwrap();
+    assert_eq!(h.state(&sw).state, "off");
+    assert_eq!(c.state().requests.len(), asked);
+}
+
+#[test]
+fn without_a_cloud_says_what_it_heard() {
+    let d = lamp("3.4");
+    let net = d.register(FakeNet::new());
+    let udp = net.udp_handle();
+    udp.stray(IP, ANNOUNCE_PORT, &d.announcement());
+    let h = started(net, json!({ "devices": [] }));
+    assert!(logged(&h, &format!("heard a Tuya device, {ID}, at 192.168.1.40: add a line")), "{:?}", h.host().logs);
+    assert!(h.entity_ids().is_empty(), "{:?}", h.entity_ids());
+    assert_eq!(d.state().connections, 0);
 }
