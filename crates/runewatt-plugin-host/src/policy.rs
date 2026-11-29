@@ -204,6 +204,8 @@ pub struct Grants {
     pub storage_bytes: u64,
     /// The manifest declares the `runewatt:lan@0.1.0` extension.
     pub lan_extension: bool,
+    /// The manifest declares the `runewatt:udp@0.1.0` extension.
+    pub udp_extension: bool,
 }
 
 impl Grants {
@@ -223,6 +225,7 @@ impl Grants {
             network_allow: if net { m.network.allow.clone() } else { vec![] },
             allow_insecure_http: net && m.network.allow_insecure_http,
             lan_extension: m.has_extension(runewatt_lan::EXTENSION),
+            udp_extension: m.has_extension(runewatt_lan::UDP_EXTENSION),
             capabilities,
             memory_bytes: ((m.limits.memory_mb as usize) << 20).min(policy.max_memory_bytes),
             storage_bytes: ((m.limits.storage_kb as u64) << 10).min(policy.max_storage_bytes),

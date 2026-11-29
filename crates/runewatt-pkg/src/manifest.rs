@@ -130,7 +130,7 @@ pub const RESERVED_DOMAINS: &[&str] = &[
 ];
 
 /// WIT extensions a manifest may declare in `extensions`.
-pub const KNOWN_EXTENSIONS: &[&str] = &[crate::lan::EXTENSION, crate::i18n::EXTENSION];
+pub const KNOWN_EXTENSIONS: &[&str] = &[crate::lan::EXTENSION, crate::i18n::EXTENSION, crate::lan::UDP_EXTENSION];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in
 /// `entity_domains`). Plugins can never create entities in other domains.
@@ -460,12 +460,10 @@ impl Manifest {
             if r.reason.trim().is_empty() {
                 return err(format!("capability {} needs a reason", r.capability));
             }
-            if c.as_lan().is_some() && !self.has_extension(crate::lan::EXTENSION) {
-                return err(format!(
-                    "capability {} requires \"extensions\": [\"{}\"]",
-                    r.capability,
-                    crate::lan::EXTENSION
-                ));
+            if let Some(l) = c.as_lan()
+                && !self.has_extension(l.extension())
+            {
+                return err(format!("capability {} requires \"extensions\": [\"{}\"]", r.capability, l.extension()));
             }
         }
         let has_net = caps.contains(&Capability::NetworkHttp);
@@ -574,6 +572,23 @@ mod tests {
         let plain: serde_json::Value =
             serde_json::to_value(Manifest::from_slice(base().to_string().as_bytes()).unwrap()).unwrap();
         assert!(plain.get("extensions").is_none());
+    }
+
+    /// UDP grants belong to their own extension, not runewatt:lan's.
+    #[test]
+    fn udp_extension() {
+        let with = |ext: &str| {
+            let mut m = base();
+            m["extensions"] = serde_json::json!([ext]);
+            m["capabilities"] = serde_json::json!([
+                {"capability": "lan:udp-broadcast:38899", "reason": "Finds the bulbs"},
+                {"capability": "lan:udp:{discovered}:38899", "reason": "Talks to the bulbs"},
+            ]);
+            Manifest::from_slice(m.to_string().as_bytes())
+        };
+        assert!(with(crate::lan::UDP_EXTENSION).unwrap().has_extension(crate::lan::UDP_EXTENSION));
+        let e = with(crate::lan::EXTENSION).unwrap_err().to_string();
+        assert!(e.contains(crate::lan::UDP_EXTENSION), "{e}");
     }
 
     #[test]

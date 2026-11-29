@@ -1,0 +1,112 @@
+// runewatt:udp@0.1.0 — optional extension: UDP datagrams to and from devices on the local
+// network. Frozen once released, like the core contract: never edit, add a new version.
+//
+// Self-contained and import-only, like runewatt:lan and runewatt:locale: its own `types`, no
+// exports, no `use` of runewatt:plugin, so it combines with every core version. A plugin whose
+// component imports it must list "runewatt:udp@0.1.0" in its manifest `extensions`.
+//
+// For devices that speak UDP: LIFX, WiZ, Govee, Yeelight discovery, KNX, CoAP. It follows
+// runewatt:lan's rules (docs/plugins.md, "LAN safety") and shares its grants' grammar and its
+// per-plugin limits and audit log:
+//  * Host-mediated: raw wasi:sockets stays unlinked, and every datagram goes through a check.
+//  * LAN only: unicast targets must resolve to private or link-local addresses; never loopback,
+//    multicast, this machine, cloud metadata, or the router unless the user typed its address.
+//  * Sync, WASI 0.2 compatible. A receive waits at most its timeout, which the host clamps to
+//    the per-call wall-clock budget.
+//
+// Capability grammar (manifest `capabilities[].capability`):
+//   lan:udp:<target>:<port>     send-to <target>:<port>, and receive its answers; <target> and
+//                               <port> as for lan:tcp ({config.<key>}, {discovered} or a CIDR;
+//                               a number, {config.<key>} or {discovered})
+//   lan:udp-broadcast:<port>    broadcast to <port> on the local network segment
+//                               (255.255.255.255, which routers don't forward)
+//   lan:udp-multicast:<group>:<port>
+//                               send to an IPv4 multicast <group> (a literal, 224.0.0.0/4) at
+//                               <port>, with a TTL of 1 so it stays on the local segment; not
+//                               port 5353 (mDNS is the host's, see runewatt:lan's discover)
+//   lan:udp-bind:<port>         open a socket on the fixed local <port> (1024 or above, not
+//                               SSDP's 1900 or mDNS's 5353), for devices that answer to a port
+//                               of their own choosing
+//
+// What a socket receives (everything else is dropped by the host):
+//  * datagrams from an address it sent to (from any port), under a lan:udp grant;
+//  * for 10 seconds after a broadcast or multicast, datagrams from any LAN address. Each such
+//    sender (address and source port) becomes `{discovered}`, as discovery answers do, so a
+//    plugin granted lan:udp:{discovered}:<port> can then talk to it directly.
+//
+// Limits per plugin (on top of runewatt:lan's new-targets budget): at most 4 open sockets,
+// 600 datagrams sent a minute, 6 broadcasts and multicasts a minute, and 1472 bytes a datagram
+// sent (one Ethernet frame). IPv4 only for now: an IPv6 target is `unsupported`. Joining a
+// multicast group to hear what's sent to it isn't offered yet.
+
+package runewatt:udp@0.1.0;
+
+/// Shared types.
+interface types {
+    /// Why a call failed. Same cases as runewatt:lan's `error`.
+    variant error {
+        /// Missing capability, or a refused target (the message says which).
+        denied(string),
+        not-found(string),
+        invalid(string),
+        conflict(string),
+        limit-exceeded(string),
+        /// Transient: network down, device offline.
+        unavailable(string),
+        timeout(string),
+        unsupported(string),
+        internal(string),
+    }
+}
+
+interface udp {
+    use types.{error};
+
+    /// One datagram received.
+    record datagram {
+        /// The sender's address (an IP literal).
+        address: string,
+        /// The sender's port.
+        port: u16,
+        data: list<u8>,
+    }
+
+    /// A UDP socket the host bound on the LAN interfaces.
+    /// Dropped (or the plugin stopped) => closed by the host.
+    resource socket {
+        /// The local port the host bound (some devices answer to a fixed source port; most
+        /// answer to whatever sent to them).
+        local-port: func() -> u16;
+
+        /// Send one datagram to `host`:`port`. `host` is an IP literal or a LAN name, which
+        /// the host resolves and checks. Needs lan:udp:<target>:<port>.
+        send-to: func(host: string, port: u16, data: list<u8>) -> result<_, error>;
+
+        /// Send one datagram to `port` on every device on the local network segment. Needs
+        /// lan:udp-broadcast:<port>.
+        broadcast: func(port: u16, data: list<u8>) -> result<_, error>;
+
+        /// Send one datagram to multicast `group` (an IPv4 literal) at `port`, on the local
+        /// segment only. Answers are let through as for a broadcast. Needs
+        /// lan:udp-multicast:<group>:<port>.
+        multicast: func(group: string, port: u16, data: list<u8>) -> result<_, error>;
+
+        /// The next datagram this socket may receive, or none if nothing came within
+        /// `timeout-ms` (0 = only one already waiting). Datagrams longer than `max` bytes are
+        /// cut to `max`.
+        receive: func(max: u32, timeout-ms: u32) -> result<option<datagram>, error>;
+    }
+
+    /// Bind a new socket on a port of the host's choosing. Needs at least one lan:udp,
+    /// lan:udp-broadcast or lan:udp-multicast grant.
+    open: func() -> result<socket, error>;
+
+    /// Bind a new socket on local `port`, for devices that always answer to that port (Govee
+    /// answers to 4002). Needs lan:udp-bind:<port>. `conflict` if the port is taken.
+    open-on: func(port: u16) -> result<socket, error>;
+}
+
+/// What a plugin imports.
+world imports {
+    import udp;
+}

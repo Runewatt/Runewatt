@@ -13,12 +13,19 @@
 //! | `lan:wol:{config.<key>}`      | `wake.send-magic-packet` to the MAC in that config field |
 //! | `lan:listen:<name>`           | a host-owned listening socket (stable port per plugin and name) |
 //! | `lan:advertise:mdns:<type>`   | announce this plugin's own listeners under one service type |
+//! | `lan:udp:<target>:<port>`     | `udp.socket.send-to` `<target>:<port>` and its answers (`runewatt:udp@0.1.0`) |
+//! | `lan:udp-broadcast:<port>`    | `udp.socket.broadcast` to `<port>` on the local segment (`runewatt:udp@0.1.0`) |
+//! | `lan:udp-multicast:<group>:<port>` | `udp.socket.multicast` to an IPv4 group (a literal) at `<port>`, TTL 1 (`runewatt:udp@0.1.0`) |
+//! | `lan:udp-bind:<port>`         | `udp.open-on` the fixed local `<port>`, 1024 or above, not 1900 or 5353 (`runewatt:udp@0.1.0`) |
 //!
 //! `<target>` is `{config.<key>}` (the host or list of hosts the user typed into
 //! that config field), `{discovered}` (addresses this plugin's own discovery calls
 //! returned) or a CIDR (`192.168.1.0/24`). `<port>` is a number, `{config.<key>}`
 //! or `{discovered}`: only the port a discovery answer advertised for that same
 //! address, so it requires a `{discovered}` target.
+//!
+//! The UDP grants belong to the separate `runewatt:udp@0.1.0` extension
+//! (wit/udp/v0.1.0); the others to `runewatt:lan@0.1.0`. [`LanCapability::extension`] says which.
 
 use serde_json::Value;
 use std::fmt;
@@ -28,6 +35,10 @@ use std::net::IpAddr;
 pub const EXTENSION: &str = "runewatt:lan@0.1.0";
 /// WIT package name, as it appears in component import names (`runewatt:lan/tcp@0.1.0`).
 pub const WIT_PACKAGE: &str = "runewatt:lan";
+/// The extension a manifest lists to use `lan:udp*` capabilities (wit/udp/v0.1.0).
+pub const UDP_EXTENSION: &str = "runewatt:udp@0.1.0";
+/// Its WIT package name (`runewatt:udp/udp@0.1.0`).
+pub const UDP_WIT_PACKAGE: &str = "runewatt:udp";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LanCapability {
@@ -39,6 +50,12 @@ pub enum LanCapability {
     Wol(LanTarget),
     Listen(String),
     AdvertiseMdns(String),
+    Udp(LanTarget, LanPort),
+    UdpBroadcast(u16),
+    /// Always an IPv4 multicast group; never port 5353 (mDNS is the host's).
+    UdpMulticast(std::net::Ipv4Addr, u16),
+    /// A fixed local port, 1024 or above.
+    UdpBind(u16),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -158,14 +175,45 @@ impl LanCapability {
         let (kind, arg) = rest.split_once(':').ok_or_else(|| format!("malformed capability \"lan:{rest}\""))?;
         Ok(match kind {
             "http" => LanCapability::Http(LanTarget::parse(arg)?),
-            "tcp" => {
-                let (t, p) = arg.rsplit_once(':').ok_or("lan:tcp needs <target>:<port>")?;
+            "tcp" | "udp" => {
+                let (t, p) = arg.rsplit_once(':').ok_or_else(|| format!("lan:{kind} needs <target>:<port>"))?;
                 let (t, p) = (LanTarget::parse(t)?, LanPort::parse(p)?);
                 if p == LanPort::Discovered && t != LanTarget::Discovered {
                     return Err("a {discovered} port needs a {discovered} target".into());
                 }
-                LanCapability::Tcp(t, p)
+                if kind == "tcp" { LanCapability::Tcp(t, p) } else { LanCapability::Udp(t, p) }
             }
+            "udp-broadcast" => match LanPort::parse(arg) {
+                Ok(LanPort::Fixed(p)) => LanCapability::UdpBroadcast(p),
+                _ => return Err("lan:udp-broadcast needs a port number".into()),
+            },
+            "udp-multicast" => {
+                let (g, p) = arg.rsplit_once(':').ok_or("lan:udp-multicast needs <group>:<port>")?;
+                let group = match g.parse::<std::net::Ipv4Addr>() {
+                    Ok(g) if g.is_multicast() => g,
+                    _ => {
+                        return Err(format!(
+                            "lan:udp-multicast needs an IPv4 multicast group (224.0.0.0/4), not \"{g}\""
+                        ));
+                    }
+                };
+                match LanPort::parse(p) {
+                    Ok(LanPort::Fixed(5353)) => {
+                        return Err(
+                            "lan:udp-multicast can't use port 5353: mDNS is the host's (lan:discover:mdns)".into()
+                        );
+                    }
+                    Ok(LanPort::Fixed(p)) => LanCapability::UdpMulticast(group, p),
+                    _ => return Err("lan:udp-multicast needs a port number".into()),
+                }
+            }
+            "udp-bind" => match LanPort::parse(arg) {
+                Ok(LanPort::Fixed(1900 | 5353)) => {
+                    return Err("lan:udp-bind can't use 1900 or 5353: SSDP and mDNS are the host's".into());
+                }
+                Ok(LanPort::Fixed(p)) if p >= 1024 => LanCapability::UdpBind(p),
+                _ => return Err("lan:udp-bind needs a port number of 1024 or above".into()),
+            },
             "discover" => match arg.split_once(':') {
                 Some(("mdns", t)) if valid_service_type(t) => LanCapability::DiscoverMdns(t.into()),
                 Some(("ssdp", st)) if valid_ssdp_target(st) => LanCapability::DiscoverSsdp(st.into()),
@@ -199,6 +247,21 @@ impl LanCapability {
             LanCapability::Wol(_) => "lan:wol",
             LanCapability::Listen(_) => "lan:listen",
             LanCapability::AdvertiseMdns(_) => "lan:advertise:mdns",
+            LanCapability::Udp(..) => "lan:udp",
+            LanCapability::UdpBroadcast(_) => "lan:udp-broadcast",
+            LanCapability::UdpMulticast(..) => "lan:udp-multicast",
+            LanCapability::UdpBind(_) => "lan:udp-bind",
+        }
+    }
+
+    /// The extension a manifest must declare to use this capability.
+    pub fn extension(&self) -> &'static str {
+        match self {
+            LanCapability::Udp(..)
+            | LanCapability::UdpBroadcast(_)
+            | LanCapability::UdpMulticast(..)
+            | LanCapability::UdpBind(_) => UDP_EXTENSION,
+            _ => EXTENSION,
         }
     }
 
@@ -217,16 +280,29 @@ impl LanCapability {
             LanCapability::Wol(t) => format!("Wake the device whose MAC address is {}", t.describe()),
             LanCapability::Listen(n) => format!("Accept connections from devices on your local network (`{n}`)"),
             LanCapability::AdvertiseMdns(t) => format!("Announce itself on your local network as `{t}`"),
+            LanCapability::Udp(t, p) => format!("Send UDP messages to {} on {}", t.describe(), p.describe()),
+            LanCapability::UdpBroadcast(p) => {
+                format!("Send UDP messages to every device on your local network on port {p}, to find devices")
+            }
+            LanCapability::UdpMulticast(g, p) => {
+                format!("Send UDP messages to the {g} group on your local network on port {p}, to find devices")
+            }
+            LanCapability::UdpBind(p) => format!("Receive UDP messages from devices it talks to on port {p}"),
         }
     }
 
     pub fn risk(&self) -> crate::capability::Risk {
         use crate::capability::Risk;
         match self {
-            LanCapability::Http(t) | LanCapability::Tcp(t, _) if t.is_wide() => Risk::High,
-            LanCapability::Http(_) | LanCapability::Tcp(..) => Risk::Review,
+            LanCapability::Http(t) | LanCapability::Tcp(t, _) | LanCapability::Udp(t, _) if t.is_wide() => Risk::High,
+            LanCapability::Http(_) | LanCapability::Tcp(..) | LanCapability::Udp(..) => Risk::Review,
             LanCapability::Listen(_) | LanCapability::AdvertiseMdns(_) => Risk::Review,
-            LanCapability::DiscoverMdns(_) | LanCapability::DiscoverSsdp(_) | LanCapability::Wol(_) => Risk::Low,
+            LanCapability::DiscoverMdns(_)
+            | LanCapability::DiscoverSsdp(_)
+            | LanCapability::Wol(_)
+            | LanCapability::UdpBroadcast(_)
+            | LanCapability::UdpMulticast(..)
+            | LanCapability::UdpBind(_) => Risk::Low,
         }
     }
 }
@@ -281,6 +357,10 @@ impl fmt::Display for LanCapability {
             LanCapability::Wol(t) => write!(f, "lan:wol:{t}"),
             LanCapability::Listen(n) => write!(f, "lan:listen:{n}"),
             LanCapability::AdvertiseMdns(t) => write!(f, "lan:advertise:mdns:{t}"),
+            LanCapability::Udp(t, p) => write!(f, "lan:udp:{t}:{p}"),
+            LanCapability::UdpBroadcast(p) => write!(f, "lan:udp-broadcast:{p}"),
+            LanCapability::UdpMulticast(g, p) => write!(f, "lan:udp-multicast:{g}:{p}"),
+            LanCapability::UdpBind(p) => write!(f, "lan:udp-bind:{p}"),
         }
     }
 }
@@ -330,9 +410,20 @@ mod tests {
             "lan:wol:{config.mac}",
             "lan:listen:hap",
             "lan:advertise:mdns:_hap._tcp.local.",
+            "lan:udp:{config.host}:38899",
+            "lan:udp:{discovered}:{discovered}",
+            "lan:udp:192.168.1.0/24:56700",
+            "lan:udp-broadcast:38899",
+            "lan:udp-multicast:239.255.255.250:4001",
+            "lan:udp-bind:4002",
         ] {
             assert_eq!(p(s).unwrap().to_string(), s);
         }
+        assert_eq!(p("lan:udp-bind:4002").unwrap().extension(), UDP_EXTENSION);
+        assert_eq!(p("lan:udp-multicast:239.255.255.250:4001").unwrap().extension(), UDP_EXTENSION);
+        assert_eq!(p("lan:udp-broadcast:38899").unwrap(), LanCapability::UdpBroadcast(38899));
+        assert_eq!(p("lan:udp:{discovered}:38899").unwrap().extension(), UDP_EXTENSION);
+        assert_eq!(p("lan:tcp:{discovered}:80").unwrap().extension(), EXTENSION);
         assert_eq!(
             p("lan:tcp:{config.host}:20554").unwrap(),
             LanCapability::Tcp(LanTarget::Config("host".into()), LanPort::Fixed(20554))
@@ -357,7 +448,22 @@ mod tests {
             "lan:discover:ssdp:",
             "lan:wol:{discovered}",
             "lan:wol:192.168.1.0/24",
-            "lan:udp:{config.host}:1",
+            "lan:udp:{config.host}",
+            "lan:udp:{config.host}:{discovered}",
+            "lan:udp-broadcast:{config.port}",
+            "lan:udp-broadcast:0",
+            "lan:udp-broadcast:",
+            "lan:udp-multicast:192.168.1.5:4001",
+            "lan:udp-multicast:{config.group}:4001",
+            "lan:udp-multicast:ff02::1:4001",
+            "lan:udp-multicast:224.0.0.251:5353",
+            "lan:udp-multicast:239.255.255.250",
+            "lan:udp-bind:80",
+            "lan:udp-bind:{config.port}",
+            "lan:udp-bind:0",
+            "lan:udp-bind:5353",
+            "lan:udp-bind:1900",
+            "lan:udpx:{config.host}:1",
         ] {
             assert!(p(s).is_err(), "{s} should be rejected");
         }
@@ -387,5 +493,8 @@ mod tests {
         assert_eq!(p("lan:http:192.168.1.0/24").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:tcp:{config.host}:20554").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:discover:mdns:_hue._tcp.local.").unwrap().risk(), Risk::Low);
+        assert_eq!(p("lan:udp:10.0.0.0/8:1").unwrap().risk(), Risk::High);
+        assert_eq!(p("lan:udp:{discovered}:38899").unwrap().risk(), Risk::Review);
+        assert_eq!(p("lan:udp-broadcast:38899").unwrap().risk(), Risk::Low);
     }
 }

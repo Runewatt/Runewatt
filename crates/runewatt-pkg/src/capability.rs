@@ -35,7 +35,7 @@ pub enum Capability {
     EventsSubscribe(String),
     EventsFire(String),
     NetworkHttp,
-    /// `lan:*`, usable only with the `runewatt:lan@0.1.0` extension.
+    /// `lan:*`, usable only with the `runewatt:lan@0.1.0` extension (`lan:udp*` with `runewatt:udp@0.1.0`).
     Lan(LanCapability),
 }
 

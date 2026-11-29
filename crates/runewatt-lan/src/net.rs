@@ -106,6 +106,27 @@ pub trait Network: Send {
     fn synchronous(&self) -> bool {
         false
     }
+    /// Bind a UDP socket on local `port`, or one of the backend's choosing for 0
+    /// (runewatt:udp). A port in use is `Conflict`.
+    fn udp_bind(&mut self, _port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        Err(LanError::Unsupported("UDP isn't supported by this network backend".into()))
+    }
+}
+
+/// One datagram as the backend saw it: sender address, sender port, bytes.
+pub type Received = (IpAddr, u16, Vec<u8>);
+
+/// A bound UDP socket. The session checks every address before calling it and
+/// filters what it receives.
+pub trait Datagrams: Send {
+    fn local_port(&self) -> u16;
+    fn send_to(&mut self, ip: IpAddr, port: u16, data: &[u8]) -> Result<(), LanError>;
+    /// Send to `port` at the local segment's broadcast address.
+    fn broadcast(&mut self, port: u16, data: &[u8]) -> Result<(), LanError>;
+    /// Send to multicast `group`:`port` with a TTL of 1 (the local segment only).
+    fn multicast(&mut self, group: std::net::Ipv4Addr, port: u16, data: &[u8]) -> Result<(), LanError>;
+    /// The next datagram within `timeout` (zero = only one already waiting), whoever sent it.
+    fn recv(&mut self, timeout: Duration) -> Result<Option<Received>, LanError>;
 }
 
 /// An accepted connection and the client's address.

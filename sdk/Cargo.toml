@@ -1,6 +1,6 @@
 [package]
 name = "runewatt-plugin-sdk"
-description = "Write Runewatt plugins in Rust (wasm32-wasip2 components; runewatt:plugin@0.2.0 + runewatt:lan@0.1.0 + runewatt:locale@0.1.0)"
+description = "Write Runewatt plugins in Rust (wasm32-wasip2 components; runewatt:plugin@0.2.0 + runewatt:lan@0.1.0 + runewatt:locale@0.1.0 + runewatt:udp@0.1.0)"
 version = "0.2.0"
 edition = "2024"
 license = "MIT-0"

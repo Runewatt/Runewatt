@@ -278,6 +278,38 @@ host delivers a `runewatt.lan_ready` event to its existing `on-event` export whe
 is waiting or an accepted connection has data, so servers can answer immediately
 (timers can't go below one second, and a HomeKit pairing is six round trips).
 
+### UDP (`runewatt:udp`)
+
+Source: [`wit/udp/v0.1.0/`](../wit/udp/v0.1.0/), package `runewatt:udp@0.1.0`, world
+`imports`. For devices that speak UDP: LIFX, WiZ, Govee, KNX, CoAP, Yeelight discovery. It is
+a separate extension, declared as `"extensions": ["runewatt:udp@0.1.0"]`, so plugins that
+don't use it don't depend on a host that has it. It is served by the same `LanSession`, so
+it follows the [safety rules](#lan-safety) and shares runewatt:lan's new-targets budget,
+`{discovered}` addresses and audit log.
+
+`udp.open()` gives a `socket` the host bound on a port of its choosing; `udp.open-on(port)`
+one on a fixed local port, for devices that always answer to a port of their own choosing
+(Govee answers to 4002). `send-to(host, port, data)` sends one datagram, `broadcast(port,
+data)` sends one to every device on the local segment (255.255.255.255, which routers don't
+forward), `multicast(group, port, data)` sends one to an IPv4 multicast group with a TTL of
+1, so it stays on the local segment, and `receive(max, timeout-ms)` returns the next datagram
+the plugin may see. The host drops everything else. A socket receives:
+
+- datagrams from an address it sent to, from any of its ports (some devices answer from
+  another port than the one they listen on);
+- for 10 seconds after a broadcast or multicast, datagrams from any LAN address. Each such
+  sender (address and source port) becomes `{discovered}`, as discovery answers do, so a
+  plugin granted `lan:udp:{discovered}:<port>` can then talk to it directly.
+
+Unicast targets are never loopback, multicast, cloud metadata or this machine, as for TCP.
+Multicast is a grant of its own, for one literal group and port, never mDNS's port 5353 (the
+host's own `discover` covers mDNS). Fixed ports are 1024 or above, never SSDP's 1900 or mDNS's
+5353. Limits per plugin: 4 open sockets, 600 datagrams sent a minute, 6 broadcasts and
+multicasts a minute, 1472 bytes a datagram sent. IPv4 only for now, and a plugin can't join a
+multicast group to hear what's sent to it. In Rust, `runewatt_plugin_sdk::udp::UdpSocket`
+wraps it, with `collect` (everything within a window, for discovery) and `request` (send and
+wait for that device's answer).
+
 ### LAN capabilities
 
 | Capability | Grants | Risk shown |
@@ -289,6 +321,10 @@ is waiting or an accepted connection has data, so servers can answer immediately
 | `lan:wol:{config.<key>}` | magic packets to the MAC in that config field | low |
 | `lan:listen:<name>` | one host-owned listener | review |
 | `lan:advertise:mdns:<type>` | announce the plugin's own listeners under one type | review |
+| `lan:udp:<target>:<port>` | `runewatt:udp` datagrams to `<target>:<port>`, and its answers | review; high for wide CIDRs |
+| `lan:udp-broadcast:<port>` | `runewatt:udp` broadcasts to `<port>` on the local segment, and answers for 10 s | low |
+| `lan:udp-multicast:<group>:<port>` | `runewatt:udp` datagrams to one IPv4 multicast group (a literal) at `<port>`, TTL 1, and answers for 10 s | low |
+| `lan:udp-bind:<port>` | a `runewatt:udp` socket on that fixed local port (1024 or above) | low |
 
 `<target>` is `{config.<key>}` (the host, or list of hosts, the user typed into that config
 field), `{discovered}` (addresses this plugin's own discovery calls returned) or a CIDR.
@@ -323,6 +359,7 @@ attacks each one with the `sandbox-probe` fixture.
 | Every new (kind, address, port) audited and logged | silent lateral movement |
 | Listeners: host-chosen ports, LAN clients only (no loopback, public or metadata peers), ≤ 4 listeners, ≤ 16 inbound connections, ≤ 120 accepts/min, new clients audited | a backdoor to the internet or to local programs |
 | Announcements: only the plugin's own listener ports, only declared types, host-filled addresses, bounded TXT, ≤ 4 records, ≤ 20 updates/min; closing a listener withdraws them | spoofing other devices or services, mDNS floods |
+| UDP: answers only from addresses and ports the socket sent to, or from LAN addresses for 10 s after a broadcast; ≤ 4 sockets, ≤ 600 datagrams/min, ≤ 6 broadcasts/min, ≤ 1472 bytes | spoofed datagrams, amplification, floods |
 | Keystore: ≤ 16 keys per plugin, kept under the host-reserved storage prefix (the plugin's `storage` calls can't read it); `set-certificate` refuses a certificate for a different key | key exfiltration, confused pairings |
 
 Server settings: `--lan-advertise-ip` (the address put in announcements when Runewatt can't
@@ -337,7 +374,7 @@ agent is covered in [lan-deployment.md](lan-deployment.md).
 | Long-lived streams | Hue SSE, Lutron LEAP, UniFi websocket, ESPHome, MQTT | drain `read(…, 0)` on a fast timer today; `stream<u8>` in an async (WASI 0.3) world |
 | Inbound HTTP callbacks | Sonos UPnP GENA, webhooks | possible on `listener` today; a host-side HTTP router with per-path grants would be lighter |
 | Internet-reachable endpoints | Alexa Smart Home skill, SmartThings webhooks | not `listener` (LAN-only by design): a host-managed relay with its own consent |
-| UDP | LIFX, WiZ, KNX, Yeelight discovery | `lan:udp:<target>:<port>` with the same target rules, plus a local-subnet broadcast grant |
+| Joining multicast groups, IPv6 | WS-Discovery listeners, CoAP observe, Matter | `runewatt:udp` sends unicast, broadcast and multicast over IPv4 today, but can't join a group to hear what's sent to it |
 | Shared brokers | several plugins on one MQTT broker | host `runewatt:mqtt` with subscriptions as events |
 | Secrets | OAuth refresh tokens (keys are in `keystore`) | a host secret store for tokens |
 | Serial/USB, Bluetooth LE | Zigbee/Z-Wave sticks, BLE sensors | a device grammar; until then Zigbee2MQTT, Z-Wave JS, ESPHome BLE proxies |

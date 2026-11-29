@@ -1,4 +1,5 @@
-//! Host side of the `runewatt:lan@0.1.0` extension (see `wit/lan/v0.1.0`).
+//! Host side of the `runewatt:lan@0.1.0` extension (see `wit/lan/v0.1.0`) and of
+//! `runewatt:udp@0.1.0` (`wit/udp/v0.1.0`), which shares its rules, limits and audit.
 //!
 //! Everything a host needs to serve a plugin's LAN imports, independent of
 //! wasmtime: the capability gate and LAN safety rules ([`policy`]), TLS
@@ -18,12 +19,16 @@ pub mod session;
 pub mod sysnet;
 pub mod types;
 
-pub use fake::{Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, Inbound, Req, Resp, parse_query};
+pub use fake::{
+    Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, Inbound, Req, Resp, parse_query,
+};
 pub use keystore::{KeyEntry, Keystore};
 pub use live::LiveNet;
-pub use net::{Acceptor, Identity, Network, PinCheck, Stream, parse_mac, sha256_hex, url_host};
+pub use net::{Acceptor, Datagrams, Identity, Network, PinCheck, Received, Stream, parse_mac, sha256_hex, url_host};
 pub use session::{Clock, LanConfig, LanSession, LanState};
 pub use types::*;
 
 /// The extension name plugins list in their manifest `extensions`.
 pub use runewatt_pkg::lan::EXTENSION;
+/// The UDP extension's name (wit/udp/v0.1.0), served by the same session.
+pub use runewatt_pkg::lan::UDP_EXTENSION;

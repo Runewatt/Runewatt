@@ -6,15 +6,15 @@
 //! the result; resources are plain `u32` handles here.
 
 use crate::keystore::Keystore;
-use crate::net::{Acceptor, Network, PeerFingerprint, PinCheck, Stream, parse_mac, url_host, url_port};
+use crate::net::{Acceptor, Datagrams, Network, PeerFingerprint, PinCheck, Stream, parse_mac, url_host, url_port};
 use crate::policy::{self, Audit, Limits};
 use crate::types::*;
 use runewatt_pkg::lan::{LanCapability, LanTarget};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Upper bound on any single blocking LAN call.
 pub const MAX_IO_TIMEOUT_MS: u32 = 15_000;
@@ -91,6 +91,16 @@ struct Listener {
     acceptor: Box<dyn Acceptor>,
 }
 
+/// A runewatt:udp socket and who may answer it.
+struct UdpSock {
+    sock: Box<dyn Datagrams>,
+    /// Addresses it sent to: their datagrams are let through, from any port (some devices
+    /// answer from another port than the one they listen on).
+    peers: HashSet<IpAddr>,
+    /// Until then (session ms), any LAN sender's datagrams are, after a broadcast or multicast.
+    broadcast_until: u64,
+}
+
 pub struct LanSession {
     pub cfg: LanConfig,
     pub net: Box<dyn Network>,
@@ -116,6 +126,7 @@ pub struct LanSession {
     logs: Vec<(LogLevel, String)>,
     conns: HashMap<u32, Conn>,
     listeners: HashMap<u32, Listener>,
+    udps: HashMap<u32, UdpSock>,
     next_handle: u32,
     dirty: bool,
 }
@@ -146,6 +157,7 @@ impl LanSession {
             logs: vec![],
             conns: HashMap::new(),
             listeners: HashMap::new(),
+            udps: HashMap::new(),
             next_handle: 1,
             dirty: false,
         }
@@ -273,7 +285,7 @@ impl LanSession {
             .iter()
             .filter_map(|c| match (kind, c) {
                 ("http", LanCapability::Http(t)) => Some(t),
-                ("tcp", LanCapability::Tcp(t, p))
+                ("tcp", LanCapability::Tcp(t, p)) | ("udp", LanCapability::Udp(t, p))
                     if p.matches(port, host, config, &self.discovered_ports)
                         || p.matches(port, &ip_s, config, &self.discovered_ports) =>
                 {
@@ -284,10 +296,9 @@ impl LanSession {
             .filter(|t| t.matches(host, config, &self.discovered) || t.matches(&ip_s, config, &self.discovered))
             .collect();
         if matching.is_empty() {
-            return Err(LanError::Denied(if kind == "tcp" {
-                format!("lan:tcp:{host}:{port}")
-            } else {
-                format!("lan:http:{host}")
+            return Err(LanError::Denied(match kind {
+                "http" => format!("lan:http:{host}"),
+                _ => format!("lan:{kind}:{host}:{port}"),
             }));
         }
         if self.cfg.gateways.contains(&ip) && !matching.iter().any(|t| matches!(t, LanTarget::Config(_))) {
@@ -432,7 +443,7 @@ impl LanSession {
         if delim.is_empty() {
             return Err(LanError::Invalid("empty delimiter".into()));
         }
-        let deadline = std::time::Instant::now() + self.clamp(timeout_ms);
+        let deadline = Instant::now() + self.clamp(timeout_ms);
         // Simulators answer synchronously: an empty read means nothing more is coming.
         let synchronous = self.net.synchronous();
         loop {
@@ -446,7 +457,7 @@ impl LanSession {
             if conn.buf.len() >= max as usize {
                 return Err(LanError::LimitExceeded("delimiter not found within max bytes".into()));
             }
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Err(LanError::Unavailable("read timed out".into()));
             }
@@ -591,6 +602,170 @@ impl LanSession {
             return true;
         }
         self.conns.values_mut().filter(|c| c.inbound).any(|c| !c.buf.is_empty() || c.stream.readable())
+    }
+
+    // ----------------------------------------------------------------- udp --
+
+    /// `udp.open`: needs at least one lan:udp, lan:udp-broadcast or lan:udp-multicast grant.
+    pub fn udp_open(&mut self) -> LanResult<u32> {
+        if !self.has(|c| {
+            matches!(c, LanCapability::Udp(..) | LanCapability::UdpBroadcast(_) | LanCapability::UdpMulticast(..))
+        }) {
+            return Err(LanError::Denied("lan:udp, lan:udp-broadcast or lan:udp-multicast".into()));
+        }
+        self.udp_bind(0)
+    }
+
+    /// `udp.open-on`: needs lan:udp-bind:<port>.
+    pub fn udp_open_on(&mut self, port: u16) -> LanResult<u32> {
+        if !self.has(|c| matches!(c, LanCapability::UdpBind(p) if *p == port)) {
+            return Err(LanError::Denied(format!("lan:udp-bind:{port}")));
+        }
+        self.udp_bind(port)
+    }
+
+    fn udp_bind(&mut self, port: u16) -> LanResult<u32> {
+        if self.udps.len() >= policy::MAX_UDP_SOCKETS {
+            return Err(LanError::LimitExceeded(format!("at most {} UDP sockets per plugin", policy::MAX_UDP_SOCKETS)));
+        }
+        let sock = self.net.udp_bind(port)?;
+        self.io_log(format!("udp open :{}", sock.local_port()));
+        let h = self.handle();
+        self.udps.insert(h, UdpSock { sock, peers: HashSet::new(), broadcast_until: 0 });
+        Ok(h)
+    }
+
+    fn udp(&mut self, h: u32) -> LanResult<&mut UdpSock> {
+        self.udps.get_mut(&h).ok_or_else(|| LanError::Invalid("unknown UDP socket".into()))
+    }
+
+    pub fn udp_local_port(&self, h: u32) -> u16 {
+        self.udps.get(&h).map(|u| u.sock.local_port()).unwrap_or(0)
+    }
+
+    fn udp_size(data: &[u8]) -> LanResult<()> {
+        if data.len() > policy::MAX_DATAGRAM {
+            return Err(LanError::Invalid(format!(
+                "a datagram is at most {} bytes; this one is {}",
+                policy::MAX_DATAGRAM,
+                data.len()
+            )));
+        }
+        Ok(())
+    }
+
+    /// `socket.send-to`: needs lan:udp:<target>:<port>; its answers are then let through.
+    pub fn udp_send_to(&mut self, h: u32, host: &str, port: u16, data: &[u8]) -> LanResult<()> {
+        self.udp(h)?;
+        Self::udp_size(data)?;
+        if host.parse::<IpAddr>().is_ok_and(|ip| ip.is_ipv6()) {
+            return Err(LanError::Unsupported("runewatt:udp is IPv4 only for now".into()));
+        }
+        let ip = self.check_lan_target("udp", host, port)?;
+        if ip.is_ipv6() {
+            return Err(LanError::Unsupported(format!("{host} -> {ip}: runewatt:udp is IPv4 only for now")));
+        }
+        if !self.limits.udp_sends.allow(self.now(), 60_000, policy::MAX_UDP_SENDS_PER_MIN) {
+            return Err(LanError::LimitExceeded("too many UDP datagrams per minute".into()));
+        }
+        let u = self.udp(h)?;
+        u.sock.send_to(ip, port, data)?;
+        u.peers.insert(ip);
+        self.io_log(format!("udp {host}:{port} ({ip}) > {}", printable(data)));
+        Ok(())
+    }
+
+    /// `socket.broadcast`: needs lan:udp-broadcast:<port>. For a while after, any LAN
+    /// device's answer is let through, and becomes `{discovered}`.
+    pub fn udp_broadcast(&mut self, h: u32, port: u16, data: &[u8]) -> LanResult<()> {
+        self.udp(h)?;
+        Self::udp_size(data)?;
+        if !self.has(|c| matches!(c, LanCapability::UdpBroadcast(p) if *p == port)) {
+            return Err(LanError::Denied(format!("lan:udp-broadcast:{port}")));
+        }
+        let now = self.now();
+        if !self.limits.broadcasts.allow(now, 60_000, policy::MAX_BROADCASTS_PER_MIN) {
+            return Err(LanError::LimitExceeded("too many UDP broadcasts per minute".into()));
+        }
+        let all = IpAddr::V4(std::net::Ipv4Addr::BROADCAST);
+        if self.audit.record("udp-broadcast", "broadcast", all, port, now) {
+            self.log(LogLevel::Info, format!("UDP BROADCAST to port {port}"));
+        }
+        let u = self.udp(h)?;
+        u.sock.broadcast(port, data)?;
+        u.broadcast_until = now + policy::BROADCAST_ANSWER_MS;
+        self.io_log(format!("udp broadcast :{port} > {}", printable(data)));
+        Ok(())
+    }
+
+    /// `socket.multicast`: needs lan:udp-multicast:<group>:<port>. Answers are let through
+    /// as for a broadcast, and share its budget.
+    pub fn udp_multicast(&mut self, h: u32, group: &str, port: u16, data: &[u8]) -> LanResult<()> {
+        self.udp(h)?;
+        Self::udp_size(data)?;
+        let g = match group.parse::<IpAddr>() {
+            Ok(IpAddr::V4(g)) if g.is_multicast() => g,
+            Ok(IpAddr::V6(_)) => return Err(LanError::Unsupported("runewatt:udp is IPv4 only for now".into())),
+            _ => return Err(LanError::Invalid(format!("{group} isn't an IPv4 multicast group"))),
+        };
+        if !self.has(|c| matches!(c, LanCapability::UdpMulticast(cg, p) if *cg == g && *p == port)) {
+            return Err(LanError::Denied(format!("lan:udp-multicast:{g}:{port}")));
+        }
+        let now = self.now();
+        if !self.limits.broadcasts.allow(now, 60_000, policy::MAX_BROADCASTS_PER_MIN) {
+            return Err(LanError::LimitExceeded("too many UDP broadcasts and multicasts per minute".into()));
+        }
+        if self.audit.record("udp-multicast", "multicast", IpAddr::V4(g), port, now) {
+            self.log(LogLevel::Info, format!("UDP MULTICAST to {g}:{port}"));
+        }
+        let u = self.udp(h)?;
+        u.sock.multicast(g, port, data)?;
+        u.broadcast_until = now + policy::BROADCAST_ANSWER_MS;
+        self.io_log(format!("udp multicast {g}:{port} > {}", printable(data)));
+        Ok(())
+    }
+
+    /// Whether a datagram from `ip` may reach socket `h`'s plugin: `Some(true)` when it
+    /// answers a broadcast or multicast, `Some(false)` when it comes from a peer the socket
+    /// sent to.
+    fn udp_admits(&self, h: u32, ip: IpAddr) -> Option<bool> {
+        let u = self.udps.get(&h)?;
+        if policy::hard_block(ip).is_some() || self.cfg.self_ips.contains(&ip) {
+            return None;
+        }
+        if u.peers.contains(&ip) {
+            return Some(false);
+        }
+        let lan = policy::is_private(ip) || self.extra(&ip.to_string());
+        (lan && self.now() < u.broadcast_until).then_some(true)
+    }
+
+    /// `socket.receive`: the next datagram from an address it sent to, or from any LAN
+    /// device shortly after a broadcast or multicast. Everything else is dropped.
+    pub fn udp_receive(&mut self, h: u32, max: u32, timeout_ms: u32) -> LanResult<Option<Datagram>> {
+        let deadline = Instant::now() + self.clamp(timeout_ms);
+        // A flood of dropped datagrams can't keep the call past its budget.
+        for _ in 0..1024 {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let Some((ip, port, mut data)) = self.udp(h)?.sock.recv(left)? else { return Ok(None) };
+            let Some(answer) = self.udp_admits(h, ip) else {
+                self.io_log(format!("udp dropped {ip}:{port}"));
+                continue;
+            };
+            if answer {
+                self.remember(ip.to_string(), Some(port));
+            }
+            data.truncate(max as usize);
+            self.io_log(format!("udp {ip}:{port} < {}", printable(&data)));
+            return Ok(Some(Datagram { address: ip.to_string(), port, data }));
+        }
+        Ok(None)
+    }
+
+    pub fn udp_close(&mut self, h: u32) {
+        if let Some(u) = self.udps.remove(&h) {
+            self.io_log(format!("udp close :{}", u.sock.local_port()));
+        }
     }
 
     // ----------------------------------------------------------- advertise --
@@ -801,6 +976,7 @@ impl LanSession {
         for h in conns {
             self.tcp_close(h);
         }
+        self.udps.clear();
     }
 }
 
@@ -884,5 +1060,133 @@ mod tests {
         s.close_all();
         assert!(inbound.listening().is_empty());
         assert_eq!(s.export_state().listen_ports.get("hap"), Some(&port));
+    }
+
+    fn echo_bulb(name: &'static str) -> impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send {
+        move |d: &[u8]| vec![[name.as_bytes(), b":", d].concat()]
+    }
+
+    #[test]
+    fn udp_send_and_answers() {
+        let net = FakeNet::new().udp("192.168.1.40", 38899, echo_bulb("a")).udp("192.168.1.41", 38899, echo_bulb("b"));
+        let udp = net.udp_handle();
+        let mut s = session(&["lan:udp:{config.host}:38899"], json!({"host": "192.168.1.40"}), net);
+        let h = s.udp_open().unwrap();
+        assert!(s.udp_local_port(h) > 0);
+        // Only the granted address and port.
+        assert!(matches!(s.udp_send_to(h, "192.168.1.41", 38899, b"x"), Err(LanError::Denied(_))));
+        assert!(matches!(s.udp_send_to(h, "192.168.1.40", 38900, b"x"), Err(LanError::Denied(_))));
+        assert!(matches!(s.udp_send_to(h, "127.0.0.1", 38899, b"x"), Err(LanError::Denied(_))));
+        assert!(matches!(s.udp_send_to(h, "fe80::1", 38899, b"x"), Err(LanError::Unsupported(_))));
+        assert!(matches!(s.udp_broadcast(h, 38899, b"x"), Err(LanError::Denied(_))));
+        assert!(matches!(s.udp_send_to(h, "192.168.1.40", 38899, &[0; 1473]), Err(LanError::Invalid(_))));
+        s.udp_send_to(h, "192.168.1.40", 38899, b"hello").unwrap();
+        // A stray from elsewhere is dropped; the answer comes through, cut to `max`.
+        udp.stray("192.168.1.99", 38899, b"spoof");
+        let d = s.udp_receive(h, 5, 0).unwrap().unwrap();
+        assert_eq!((d.address.as_str(), d.port, d.data.as_slice()), ("192.168.1.40", 38899, &b"a:hel"[..]));
+        assert_eq!(s.udp_receive(h, 100, 0).unwrap(), None);
+        assert!(s.take_logs().iter().any(|(_, m)| m.starts_with("NEW LAN TARGET udp 192.168.1.40")));
+        assert_eq!(udp.sent().len(), 1);
+        assert!(s.tcp_log.iter().any(|l| l == "udp dropped 192.168.1.99:38899"), "{:?}", s.tcp_log);
+    }
+
+    #[test]
+    fn udp_broadcast_discovers() {
+        let net = FakeNet::new()
+            .udp("192.168.1.40", 38899, echo_bulb("a"))
+            .udp("192.168.1.41", 38899, echo_bulb("b"))
+            .udp("192.168.1.42", 9999, echo_bulb("other"));
+        let udp = net.udp_handle();
+        let mut s = session(&["lan:udp-broadcast:38899", "lan:udp:{discovered}:{discovered}"], json!({}), net);
+        s.cfg.self_ips = vec!["192.168.1.2".parse().unwrap()];
+        let h = s.udp_open().unwrap();
+        // Nothing has been discovered yet.
+        assert!(matches!(s.udp_send_to(h, "192.168.1.40", 38899, b"x"), Err(LanError::Denied(_))));
+        assert!(matches!(s.udp_broadcast(h, 9999, b"x"), Err(LanError::Denied(_))));
+        s.udp_broadcast(h, 38899, b"getPilot").unwrap();
+        udp.stray("8.8.8.8", 38899, b"public");
+        udp.stray("192.168.1.2", 38899, b"me");
+        udp.stray("192.168.1.43", 38899, b"late");
+        let mut got = vec![];
+        while let Some(d) = s.udp_receive(h, 1500, 0).unwrap() {
+            got.push((d.address, d.data));
+        }
+        assert_eq!(
+            got,
+            vec![
+                ("192.168.1.43".to_string(), b"late".to_vec()),
+                ("192.168.1.40".to_string(), b"a:getPilot".to_vec()),
+                ("192.168.1.41".to_string(), b"b:getPilot".to_vec()),
+            ]
+        );
+        // Each answer is now {discovered}, at the port it answered from.
+        s.udp_send_to(h, "192.168.1.41", 38899, b"setPilot").unwrap();
+        assert_eq!(s.udp_receive(h, 1500, 0).unwrap().unwrap().data, b"b:setPilot");
+        // After the window, only peers it sent to get through.
+        s.set_clock(Clock::Manual(1_767_225_600_000 + policy::BROADCAST_ANSWER_MS));
+        udp.stray("192.168.1.40", 38899, b"unasked");
+        udp.stray("192.168.1.41", 38899, b"push");
+        assert_eq!(s.udp_receive(h, 1500, 0).unwrap().unwrap().data, b"push");
+        assert_eq!(s.udp_receive(h, 1500, 0).unwrap(), None);
+        assert!(s.take_logs().iter().any(|(_, m)| m == "UDP BROADCAST to port 38899"));
+    }
+
+    #[test]
+    fn udp_multicast_and_fixed_port() {
+        // A Govee-like device: hears scans on 4001 and commands on 4003, answers to port 4002.
+        let net = FakeNet::new().udp_replying_to("192.168.1.60", 4001, 4002, echo_bulb("scan")).udp_replying_to(
+            "192.168.1.60",
+            4003,
+            4002,
+            echo_bulb("cmd"),
+        );
+        let udp = net.udp_handle();
+        let caps = ["lan:udp-multicast:239.255.255.250:4001", "lan:udp-bind:4002", "lan:udp:{discovered}:4003"];
+        let mut s = session(&caps, json!({}), net);
+        assert!(matches!(s.udp_open_on(4003), Err(LanError::Denied(_))));
+        let h = s.udp_open_on(4002).unwrap();
+        assert_eq!(s.udp_local_port(h), 4002);
+        assert!(matches!(s.udp_open_on(4002), Err(LanError::Conflict(_))));
+        assert!(matches!(s.udp_multicast(h, "239.255.255.251", 4001, b"x"), Err(LanError::Denied(_))));
+        assert!(matches!(s.udp_multicast(h, "192.168.1.60", 4001, b"x"), Err(LanError::Invalid(_))));
+        assert!(matches!(s.udp_multicast(h, "ff02::1", 4001, b"x"), Err(LanError::Unsupported(_))));
+        s.udp_multicast(h, "239.255.255.250", 4001, b"scan").unwrap();
+        assert_eq!(udp.sent()[0].0.to_string(), "239.255.255.250");
+        let d = s.udp_receive(h, 1500, 0).unwrap().unwrap();
+        assert_eq!((d.address.as_str(), d.port, d.data.as_slice()), ("192.168.1.60", 4001, &b"scan:scan"[..]));
+        // It answered, so it's {discovered}; its answer to a command comes from another port.
+        s.udp_send_to(h, "192.168.1.60", 4003, b"devStatus").unwrap();
+        assert_eq!(s.udp_receive(h, 1500, 0).unwrap().unwrap().data, b"cmd:devStatus");
+        s.set_clock(Clock::Manual(1_767_225_600_000 + policy::BROADCAST_ANSWER_MS));
+        udp.stray("192.168.1.60", 4005, b"any port");
+        udp.stray("192.168.1.61", 4001, b"never asked");
+        assert_eq!(s.udp_receive(h, 1500, 0).unwrap().unwrap().data, b"any port");
+        assert_eq!(s.udp_receive(h, 1500, 0).unwrap(), None);
+        assert!(s.take_logs().iter().any(|(_, m)| m == "UDP MULTICAST to 239.255.255.250:4001"));
+        // Closed, the port is free again; an ordinary socket doesn't get the device's answers.
+        s.udp_close(h);
+        let h = s.udp_open_on(4002).unwrap();
+        s.udp_close(h);
+        let other = s.udp_open().unwrap();
+        s.udp_send_to(other, "192.168.1.60", 4003, b"lost").unwrap();
+        assert_eq!(s.udp_receive(other, 1500, 0).unwrap(), None);
+    }
+
+    #[test]
+    fn udp_limits() {
+        let mut s = session(&["lan:udp-broadcast:38899"], json!({}), FakeNet::new());
+        let socks: Vec<u32> = (0..policy::MAX_UDP_SOCKETS).map(|_| s.udp_open().unwrap()).collect();
+        assert!(matches!(s.udp_open(), Err(LanError::LimitExceeded(_))));
+        s.udp_close(socks[0]);
+        let h = s.udp_open().unwrap();
+        for _ in 0..policy::MAX_BROADCASTS_PER_MIN {
+            s.udp_broadcast(h, 38899, b"x").unwrap();
+        }
+        assert!(matches!(s.udp_broadcast(h, 38899, b"x"), Err(LanError::LimitExceeded(_))));
+        s.close_all();
+        assert!(matches!(s.udp_receive(h, 1, 0), Err(LanError::Invalid(_))));
+        let mut none = session(&["lan:tcp:{config.host}:1"], json!({}), FakeNet::new());
+        assert!(matches!(none.udp_open(), Err(LanError::Denied(_))));
     }
 }

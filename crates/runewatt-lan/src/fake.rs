@@ -1,13 +1,14 @@
-//! In-process device simulators for tests: HTTP and TCP fakes, mDNS/SSDP
+//! In-process device simulators for tests: HTTP, TCP and UDP fakes, mDNS/SSDP
 //! answers, DNS overrides, certificate fingerprints, and inbound clients for
 //! plugins that listen.
 
 use crate::net::{
-    Accepted, Acceptor, Identity, Network, PeerFingerprint, PinCheck, Stream, parse_mac, sha256_hex, url_host,
+    Accepted, Acceptor, Datagrams, Identity, Network, PeerFingerprint, PinCheck, Received, Stream, parse_mac,
+    sha256_hex, url_host,
 };
 use crate::types::{HttpRequest, HttpResponse, LanError, MdnsService, SsdpResponse, TlsOptions, Trust};
 use serde_json::Value;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -133,6 +134,114 @@ pub struct FakeNet {
     /// Scheme+host pairs that must use a particular trust (asserts plugins pin correctly).
     pub required_trust: HashMap<String, fn(&Trust) -> bool>,
     inbound: Inbound,
+    udp: FakeUdp,
+}
+
+// ----------------------------------------------------------------- udp ----
+
+/// A UDP device: given a datagram, the datagrams it answers with (from its own address and port).
+type UdpDevice = Box<dyn FnMut(&[u8]) -> Vec<Vec<u8>> + Send>;
+
+struct FakeDevice {
+    answer: UdpDevice,
+    /// The local port it answers to, whoever sent; `None` answers the sender.
+    reply_to: Option<u16>,
+}
+
+#[derive(Default)]
+struct FakeUdpState {
+    devices: BTreeMap<(IpAddr, u16), FakeDevice>,
+    sent: Vec<Received>,
+    strays: VecDeque<Received>,
+    /// Datagrams waiting, by the local port they were sent to.
+    mailboxes: HashMap<u16, VecDeque<Received>>,
+    /// Local ports bound now.
+    bound: HashSet<u16>,
+    next_port: u16,
+}
+
+impl FakeUdpState {
+    /// Run device `key` on `data` and post its answers.
+    fn deliver(&mut self, key: (IpAddr, u16), from_port: u16, data: &[u8]) {
+        let Some(d) = self.devices.get_mut(&key) else { return };
+        let to = d.reply_to.unwrap_or(from_port);
+        let answers = (d.answer)(data);
+        // Answers to a port no one has bound are lost, as on a real network.
+        if self.bound.contains(&to) {
+            self.mailboxes.entry(to).or_default().extend(answers.into_iter().map(|r| (key.0, key.1, r)));
+        }
+    }
+}
+
+/// A FakeNet's UDP side, for tests to see what was sent and to inject datagrams.
+#[derive(Clone, Default)]
+pub struct FakeUdp(Arc<Mutex<FakeUdpState>>);
+
+impl FakeUdp {
+    /// Every datagram plugins sent, in order: (address, port, data). Broadcasts show as
+    /// 255.255.255.255, multicasts as their group.
+    pub fn sent(&self) -> Vec<Received> {
+        self.0.lock().unwrap().sent.clone()
+    }
+    /// A datagram from `ip`:`port` that no one asked for; the next socket to receive gets it,
+    /// ahead of any answers waiting for that socket.
+    pub fn stray(&self, ip: &str, port: u16, data: &[u8]) {
+        self.0.lock().unwrap().strays.push_back((ip.parse().expect("ip"), port, data.to_vec()));
+    }
+}
+
+struct FakeDatagrams {
+    udp: FakeUdp,
+    port: u16,
+}
+
+impl Drop for FakeDatagrams {
+    fn drop(&mut self) {
+        let mut st = self.udp.0.lock().unwrap();
+        st.bound.remove(&self.port);
+        st.mailboxes.remove(&self.port);
+    }
+}
+
+impl Datagrams for FakeDatagrams {
+    fn local_port(&self) -> u16 {
+        self.port
+    }
+
+    fn send_to(&mut self, ip: IpAddr, port: u16, data: &[u8]) -> Result<(), LanError> {
+        let mut st = self.udp.0.lock().unwrap();
+        st.sent.push((ip, port, data.to_vec()));
+        st.deliver((ip, port), self.port, data);
+        Ok(())
+    }
+
+    fn broadcast(&mut self, port: u16, data: &[u8]) -> Result<(), LanError> {
+        self.send_to_all(IpAddr::V4(std::net::Ipv4Addr::BROADCAST), port, data)
+    }
+
+    /// Every device on `port` hears it, as for a broadcast.
+    fn multicast(&mut self, group: std::net::Ipv4Addr, port: u16, data: &[u8]) -> Result<(), LanError> {
+        self.send_to_all(IpAddr::V4(group), port, data)
+    }
+
+    /// Strays first: they were already waiting when the answers to this socket's sends came.
+    fn recv(&mut self, _timeout: Duration) -> Result<Option<Received>, LanError> {
+        let mut st = self.udp.0.lock().unwrap();
+        let port = self.port;
+        Ok(st.strays.pop_front().or_else(|| st.mailboxes.get_mut(&port)?.pop_front()))
+    }
+}
+
+impl FakeDatagrams {
+    fn send_to_all(&self, shown_as: IpAddr, port: u16, data: &[u8]) -> Result<(), LanError> {
+        let mut st = self.udp.0.lock().unwrap();
+        st.sent.push((shown_as, port, data.to_vec()));
+        let keys: Vec<(IpAddr, u16)> = st.devices.keys().filter(|(_, p)| *p == port).copied().collect();
+        for k in keys {
+            st.deliver(k, self.port, data);
+        }
+        Ok(())
+    }
 }
 
 // ------------------------------------------------------------- inbound ----
@@ -400,6 +509,31 @@ impl FakeNet {
         self.wol.push((parse_mac(mac).expect("mac"), Box::new(f)));
         self
     }
+    /// Register a UDP device at `ip`:`port`: `f` gets each datagram sent to it (or broadcast to
+    /// its port) and returns its answers.
+    pub fn udp(self, ip: &str, port: u16, f: impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send + 'static) -> Self {
+        let d = FakeDevice { answer: Box::new(f), reply_to: None };
+        self.udp.0.lock().unwrap().devices.insert((ip.parse().expect("ip"), port), d);
+        self
+    }
+
+    /// Like [`FakeNet::udp`], for a device that sends its answers to local port `reply_to`
+    /// whoever asked (Govee answers to 4002). They're lost if no socket is bound there.
+    pub fn udp_replying_to(
+        self,
+        ip: &str,
+        port: u16,
+        reply_to: u16,
+        f: impl FnMut(&[u8]) -> Vec<Vec<u8>> + Send + 'static,
+    ) -> Self {
+        let d = FakeDevice { answer: Box::new(f), reply_to: Some(reply_to) };
+        self.udp.0.lock().unwrap().devices.insert((ip.parse().expect("ip"), port), d);
+        self
+    }
+    /// Handle for reading what was sent over UDP and injecting datagrams.
+    pub fn udp_handle(&self) -> FakeUdp {
+        self.udp.clone()
+    }
 
     fn fingerprint(&self, target: &str) -> String {
         self.certs.get(target).cloned().unwrap_or_else(|| sha256_hex(format!("fake-cert:{target}").as_bytes()))
@@ -539,6 +673,21 @@ impl Network for FakeNet {
 
     fn synchronous(&self) -> bool {
         true
+    }
+
+    fn udp_bind(&mut self, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        let mut st = self.udp.0.lock().unwrap();
+        let port = if port == 0 {
+            st.next_port = st.next_port.max(49_151) + 1;
+            st.next_port
+        } else {
+            port
+        };
+        if !st.bound.insert(port) {
+            return Err(LanError::Conflict(format!("UDP port {port} is in use")));
+        }
+        drop(st);
+        Ok(Box::new(FakeDatagrams { udp: self.udp.clone(), port }))
     }
 }
 

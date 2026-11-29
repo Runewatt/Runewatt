@@ -368,7 +368,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 | LAN HTTP/HTTPS, raw TCP/TLS, discovery | JVC, Sonos, PowerView, Hue, UniFi, Lutron, Zigbee, ratgdo/ESPHome, Z-Wave | `runewatt:lan@0.1.0` (implemented in `crates/runewatt-lan`, shared by the server and the harness) |
 | Long-lived streams / push | Hue SSE, Lutron LEAP, UniFi ws, ESPHome, MQTT | drain-on-timer now; `stream<u8>` in a WASI 0.3 world |
 | Inbound callbacks | Sonos GENA, Alexa skill, webhooks | `callback.register` in the LAN agent design (lan-deployment.md) |
-| UDP broadcast / WoL | Samsung TV power-on, LIFX/WiZ-style devices | WoL: `wake` interface (done); general UDP: not designed yet |
+| UDP broadcast / WoL | Samsung TV power-on, LIFX/WiZ-style devices | WoL: `wake` interface (done); general UDP: `runewatt:udp@0.1.0` (done) |
 | Shared MQTT | Zigbee2MQTT, ratgdo-MQTT, Tasmota… | host `runewatt:mqtt` interface |
 | Key storage | Lutron client certs, tokens | `keystore` interface (done for keys/certs; tokens still in storage) |
 | Serial/USB | native Zigbee/Z-Wave | device capability grammar (spec open question) |

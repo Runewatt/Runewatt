@@ -18,11 +18,12 @@
 
 pub mod bindings {
     wasmtime::component::bindgen!({
-        path: ["../../wit/v0.2.0", "../../wit/lan/v0.1.0", "../../wit/locale/v0.1.0", "wit"],
+        path: ["../../wit/v0.2.0", "../../wit/lan/v0.1.0", "../../wit/locale/v0.1.0", "../../wit/udp/v0.1.0", "wit"],
         world: "runewatt:harness/plugin",
         with: {
             "runewatt:lan/tcp.connection": crate::host::Conn,
             "runewatt:lan/listener.server": crate::host::Listener,
+            "runewatt:udp/udp.socket": crate::host::UdpSock,
         },
     });
 }
@@ -37,8 +38,8 @@ pub use runewatt_plugin_host::bridge::LocaleInfo;
 pub use host::{EntityRecord, HostState, glob};
 pub use runewatt_lan;
 pub use runewatt_lan::{
-    Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, Inbound, LanError, LiveNet, MdnsService, Network,
-    Req, Resp, SsdpResponse, Trust,
+    Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, Inbound, LanError, LiveNet, MdnsService,
+    Network, Req, Resp, SsdpResponse, Trust,
 };
 pub use runewatt_pkg::Manifest;
 pub use serde_json::{Value, json};
@@ -349,6 +350,13 @@ impl Builder {
             }
             if i.starts_with(runewatt_pkg::lan::WIT_PACKAGE) && !lan_ext {
                 bail!("component imports {i} but the manifest does not declare extension {}", runewatt_lan::EXTENSION);
+            }
+            if i.starts_with(runewatt_pkg::lan::UDP_WIT_PACKAGE) && !manifest.has_extension(runewatt_lan::UDP_EXTENSION)
+            {
+                bail!(
+                    "component imports {i} but the manifest does not declare extension {}",
+                    runewatt_lan::UDP_EXTENSION
+                );
             }
             if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
             {

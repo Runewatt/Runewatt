@@ -12,6 +12,7 @@ changing it, are in [docs/plugin-api.md](../docs/plugin-api.md).
 | `v0.1.0/` | `runewatt:plugin@0.1.0` | previous (N-1), still loads |
 | `lan/v0.1.0/` | `runewatt:lan@0.1.0` | current optional extension |
 | `locale/v0.1.0/` | `runewatt:locale@0.1.0` | current optional extension: language, regional settings, run-time translation ([docs/localization.md](../docs/localization.md)) |
+| `udp/v0.1.0/` | `runewatt:udp@0.1.0` | current optional extension: UDP datagrams to and from LAN devices, under `lan:udp*` grants ([docs/plugins.md](../docs/plugins.md#udp-runewattudp)) |
 | `experimental/v0.3.0-draft/` | `runewatt:plugin@0.3.0-draft` | experimental async (WASI 0.3); **not frozen**, changes without notice |
 | `lan/experimental/v0.2.0-draft/` | `runewatt:lan@0.2.0-draft` | async LAN for draft plugins; reuses 0.1's types; **not frozen** |
 
@@ -43,7 +44,10 @@ without the extension. A plugin that does import `runewatt:lan/*` must declare
 see [docs/plugins.md](../docs/plugins.md#lan-access-runewattlan).
 
 `runewatt:locale` follows the same rules: import-only, self-contained, declared as
-`"extensions": ["runewatt:locale@0.1.0"]`. It needs no capability.
+`"extensions": ["runewatt:locale@0.1.0"]`. It needs no capability. So does `runewatt:udp`,
+declared as `"extensions": ["runewatt:udp@0.1.0"]`, with `lan:udp:<target>:<port>`,
+`lan:udp-broadcast:<port>`, `lan:udp-multicast:<group>:<port>` and `lan:udp-bind:<port>`
+capabilities.
 
 Bindings that need several packages pass every directory, e.g.
 `path: ["wit/v0.2.0", "wit/lan/v0.1.0", "wit"]`. The draft also needs `wit/v0.2.0`,

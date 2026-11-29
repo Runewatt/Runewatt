@@ -11,7 +11,7 @@
 use crate::bridge::*;
 use crate::policy::{Grants, HostPolicy};
 use crate::runtime::{Msg, PluginState, PluginStats, Shared};
-use crate::{draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, v0_1, v0_2};
+use crate::{draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, udp_v0_1, v0_1, v0_2};
 use async_trait::async_trait;
 use runewatt_pkg::Package;
 use serde::Serialize;
@@ -221,6 +221,7 @@ impl PluginManager {
         v0_2::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         let advertise_ip = Arc::new(std::sync::RwLock::new(policy.lan_advertise_ip));
         let live_ip = advertise_ip.clone();
         Ok(PluginManager {
@@ -245,15 +246,15 @@ impl PluginManager {
         self
     }
 
-    /// The `runewatt:lan` session for a plugin whose manifest declares the extension, with
-    /// its persisted pins, keystore and listener ports restored.
+    /// The LAN session for a plugin whose manifest declares `runewatt:lan` or `runewatt:udp`
+    /// (one session serves both), with its persisted pins, keystore and listener ports restored.
     async fn lan_session(
         &self,
         m: &runewatt_pkg::Manifest,
         grants: &Grants,
         config: &Value,
     ) -> Option<Arc<Mutex<runewatt_lan::LanSession>>> {
-        if !grants.lan_extension {
+        if !grants.lan_extension && !grants.udp_extension {
             return None;
         }
         let p = self.policy();
@@ -314,6 +315,7 @@ impl PluginManager {
                     draft_v0_3::add_to_linker(&mut linker)?;
                     lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+                    udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     lan_draft::add_to_linker(&mut linker)?;
                     Ok((engine, Arc::new(linker)))
                 };
@@ -380,6 +382,7 @@ impl PluginManager {
         for (extension, package) in [
             (runewatt_lan::EXTENSION, runewatt_pkg::lan::WIT_PACKAGE),
             (runewatt_pkg::i18n::EXTENSION, runewatt_pkg::i18n::WIT_PACKAGE),
+            (runewatt_pkg::lan::UDP_EXTENSION, runewatt_pkg::lan::UDP_WIT_PACKAGE),
         ] {
             if m.has_extension(extension) {
                 continue;

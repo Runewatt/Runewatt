@@ -13,6 +13,8 @@ pub enum LanError {
     Conflict(String),
     LimitExceeded(String),
     Unavailable(String),
+    /// A valid request this host can't do yet (an IPv6 UDP target, a backend without UDP).
+    Unsupported(String),
     Internal(String),
 }
 
@@ -25,6 +27,7 @@ impl LanError {
             | Self::Conflict(m)
             | Self::LimitExceeded(m)
             | Self::Unavailable(m)
+            | Self::Unsupported(m)
             | Self::Internal(m) => m,
         }
     }
@@ -39,6 +42,7 @@ impl fmt::Display for LanError {
             Self::Conflict(m) => write!(f, "conflict: {m}"),
             Self::LimitExceeded(m) => write!(f, "limit exceeded: {m}"),
             Self::Unavailable(m) => write!(f, "unavailable: {m}"),
+            Self::Unsupported(m) => write!(f, "not supported: {m}"),
             Self::Internal(m) => write!(f, "internal: {m}"),
         }
     }
@@ -127,4 +131,13 @@ pub enum KeyAlgorithm {
 pub struct InboundConn {
     pub conn: u32,
     pub peer: String,
+}
+
+/// A datagram a runewatt:udp socket received.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Datagram {
+    /// The sender's address (an IP literal).
+    pub address: String,
+    pub port: u16,
+    pub data: Vec<u8>,
 }

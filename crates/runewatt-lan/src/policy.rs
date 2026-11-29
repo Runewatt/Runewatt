@@ -16,6 +16,14 @@ pub const MAX_INBOUND_CONNS: usize = 16;
 pub const MAX_ACCEPTS_PER_MIN: usize = 120;
 pub const MAX_ADVERTS_PER_MIN: usize = 20;
 pub const MAX_ADVERTS: usize = 4;
+/// runewatt:udp: open sockets, datagrams sent a minute, broadcasts and multicasts a minute.
+pub const MAX_UDP_SOCKETS: usize = 4;
+pub const MAX_UDP_SENDS_PER_MIN: usize = 600;
+pub const MAX_BROADCASTS_PER_MIN: usize = 6;
+/// Largest datagram a plugin may send: one Ethernet frame's worth.
+pub const MAX_DATAGRAM: usize = 1472;
+/// How long after a broadcast or multicast any LAN sender's answer is let through.
+pub const BROADCAST_ANSWER_MS: u64 = 10_000;
 /// First port the host hands out for plugin listeners (stable per plugin + name).
 pub const LISTEN_PORT_BASE: u16 = 21070;
 
@@ -120,6 +128,8 @@ pub struct Limits {
     pub wol: Window,
     pub accepts: Window,
     pub adverts: Window,
+    pub udp_sends: Window,
+    pub broadcasts: Window,
 }
 
 #[derive(Debug, Clone, Serialize)]

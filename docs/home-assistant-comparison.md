@@ -124,7 +124,8 @@ What was built: see docs/cameras.md.
 |---|---|---|
 | Number of integrations | More than 2,000 core integrations, plus HACS | 18 plugins: JVC projector, iAqualink, Sonos, ecobee, Samsung TV, SmartThings, PowerView, Lutron Caséta, Hue, MQTT (and Zigbee2MQTT), ESPHome (and ratgdo, BTHome via proxies), HomeKit controller, HomeKit bridge, Matter, Z-Wave, RTSP camera; Alexa and UniFi are scaffolds. **Most are tested only against fakes.** |
 | Zigbee, Z-Wave, Matter | Native ZHA, Z-Wave JS add-on, Matter Server add-on | 🟡 Only through external Zigbee2MQTT, Z-Wave JS and Matter Server. |
-| Bluetooth, USB/serial, UDP | ✅ | ❌ No capabilities for them yet. Missing UDP blocks LIFX, WiZ, Govee, KNX and Yeelight. |
+| UDP devices (LIFX, WiZ, Govee, KNX) | ✅ | 🟡 Plugins can use UDP (`runewatt:udp`), but no plugin does yet. |
+| Bluetooth, USB/serial | ✅ | ❌ No capabilities for them yet. |
 | Cloud callbacks (OAuth redirects, webhooks from the internet) | ✅ Nabu Casa or your own URL | ❌ No relay. Webhooks work if you expose the server yourself. |
 | Writing integrations | Python, in-process | ➕ Rust to wasm, sandboxed and signed, tested in a deterministic harness. Rust is the only SDK. |
 | Integration store | HACS (unsigned) | ➕ Signed packages, signed index, revocation, Sigstore provenance. 🟡 No public catalog is published, and the publishing workflow has never run on GitHub. |
@@ -173,7 +174,7 @@ What was built: see docs/cameras.md.
 In order of how often a household would notice them:
 
 1. **Real-device testing** of the existing plugins, cameras included.
-2. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
+2. **Integration breadth:** plugins for UDP devices (LIFX, WiZ, Govee), and a Bluetooth capability.
 3. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
 4. **Updates from the web app.**
 

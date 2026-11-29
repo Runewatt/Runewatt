@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.74 (2026-11-28)
+
+**UDP for plugins** ([docs/plugins.md](docs/plugins.md#udp-runewattudp))
+
+- A new optional plugin extension, `runewatt:udp@0.1.0`, lets plugins talk to devices that
+  speak UDP, such as LIFX, WiZ, Govee and KNX. Plugins for them can now be written.
+- New permissions: `lan:udp:<target>:<port>` to send to a device and hear its answers,
+  `lan:udp-broadcast:<port>` and `lan:udp-multicast:<group>:<port>` to find devices on the
+  local network, and `lan:udp-bind:<port>` for devices that always answer to a fixed port.
+  Devices that answer a broadcast or multicast count as discovered.
+- The LAN safety rules apply as for TCP. A plugin only hears from devices it sent to, or, for
+  10 seconds after a broadcast or multicast, from devices on the LAN. Multicasts stay on the
+  local network. Sockets, datagrams and broadcasts are limited per plugin.
+- The Rust SDK has `udp::UdpSocket`, and the test harness has fake UDP devices.
+
 ## v0.3.73 (2026-11-28)
 
 **Running actions and following triggers from outside** ([docs/api.md](docs/api.md#running-actions-and-following-triggers))

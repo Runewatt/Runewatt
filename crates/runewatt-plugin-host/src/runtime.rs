@@ -92,6 +92,7 @@ pub(crate) fn lan_err(e: runewatt_lan::LanError) -> BridgeError {
         L::Conflict(m) => BridgeError::Conflict(m),
         L::LimitExceeded(m) => BridgeError::LimitExceeded(m),
         L::Unavailable(m) => BridgeError::Unavailable(m),
+        L::Unsupported(m) => BridgeError::Unsupported(m),
         L::Internal(m) => BridgeError::Internal(m),
     }
 }

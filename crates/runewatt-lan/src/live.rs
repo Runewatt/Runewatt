@@ -1,5 +1,5 @@
 //! Real network access: TCP (optionally TLS via rustls), a minimal HTTP/1.1
-//! client, mDNS browse/announce, SSDP search and Wake-on-LAN.
+//! client, mDNS browse/announce, SSDP search, Wake-on-LAN and UDP sockets.
 //!
 //! Every connection goes to the address the session already checked (no
 //! second DNS lookup, so no rebinding). TLS trust is always enforced: public
@@ -9,7 +9,8 @@
 //! written. LAN requests never use a proxy.
 
 use crate::net::{
-    Accepted, Acceptor, Identity, Network, PeerFingerprint, PinCheck, Stream, sha256_hex, url_host, url_port,
+    Accepted, Acceptor, Datagrams, Identity, Network, PeerFingerprint, PinCheck, Received, Stream, sha256_hex,
+    url_host, url_port,
 };
 use crate::types::{HttpRequest, HttpResponse, LanError, MdnsService, SsdpResponse, TlsOptions, Trust};
 use std::io::{Read, Write};
@@ -34,8 +35,8 @@ impl LiveNet {
     }
 }
 
-/// `RUNEWATT_LAN_LOOPBACK=1` keeps every socket on this machine: listeners bind 127.0.0.1, and
-/// mDNS, SSDP and Wake-on-LAN do nothing. The repo's `.cargo/config.toml` sets it for
+/// `RUNEWATT_LAN_LOOPBACK=1` keeps every socket on this machine: listeners and UDP sockets bind
+/// 127.0.0.1, and mDNS, SSDP, Wake-on-LAN and UDP broadcasts do nothing. The repo's `.cargo/config.toml` sets it for
 /// `cargo test` and `cargo run`, so test runs never open a port on the network (on Windows that
 /// asks to let each freshly built test binary through the firewall).
 pub fn loopback_only() -> bool {
@@ -168,6 +169,87 @@ impl Network for LiveNet {
         s.set_broadcast(true).map_err(unavailable)?;
         s.send_to(&pkt, "255.255.255.255:9").map_err(unavailable)?;
         Ok(())
+    }
+
+    fn udp_bind(&mut self, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        let host = if loopback_only() { "127.0.0.1" } else { "0.0.0.0" };
+        let s = std::net::UdpSocket::bind((host, port)).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AddrInUse => LanError::Conflict(format!("UDP port {port} is in use")),
+            _ => unavailable(e),
+        })?;
+        let port = s.local_addr().map_err(unavailable)?.port();
+        Ok(Box::new(LiveDatagrams { s, port, broadcast: false }))
+    }
+}
+
+// ----------------------------------------------------------------- udp ----
+
+struct LiveDatagrams {
+    s: std::net::UdpSocket,
+    port: u16,
+    broadcast: bool,
+}
+
+/// Errors a receive shrugs off: Windows reports an ICMP "port unreachable" for an earlier
+/// send as a reset on the next receive.
+fn udp_transient(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionRefused)
+}
+
+impl Datagrams for LiveDatagrams {
+    fn local_port(&self) -> u16 {
+        self.port
+    }
+
+    fn send_to(&mut self, ip: IpAddr, port: u16, data: &[u8]) -> Result<(), LanError> {
+        self.s.send_to(data, SocketAddr::new(ip, port)).map_err(unavailable)?;
+        Ok(())
+    }
+
+    fn broadcast(&mut self, port: u16, data: &[u8]) -> Result<(), LanError> {
+        if loopback_only() {
+            return Ok(());
+        }
+        if !self.broadcast {
+            self.s.set_broadcast(true).map_err(unavailable)?;
+            self.broadcast = true;
+        }
+        self.s.send_to(data, ("255.255.255.255", port)).map_err(unavailable)?;
+        Ok(())
+    }
+
+    fn multicast(&mut self, group: std::net::Ipv4Addr, port: u16, data: &[u8]) -> Result<(), LanError> {
+        if loopback_only() {
+            return Ok(());
+        }
+        self.s.set_multicast_ttl_v4(1).map_err(unavailable)?;
+        self.s.send_to(data, (group, port)).map_err(unavailable)?;
+        Ok(())
+    }
+
+    fn recv(&mut self, timeout: Duration) -> Result<Option<Received>, LanError> {
+        let deadline = Instant::now() + timeout;
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                self.s.set_nonblocking(true).map_err(unavailable)?;
+            } else {
+                self.s.set_nonblocking(false).map_err(unavailable)?;
+                self.s.set_read_timeout(Some(left)).map_err(unavailable)?;
+            }
+            match self.s.recv_from(&mut buf) {
+                Ok((n, from)) => {
+                    buf.truncate(n);
+                    return Ok(Some((from.ip(), from.port(), buf)));
+                }
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                    return Ok(None);
+                }
+                Err(e) if udp_transient(&e) => continue,
+                Err(e) => return Err(unavailable(e)),
+            }
+        }
     }
 }
 
@@ -701,5 +783,22 @@ mod tests {
         t.join().unwrap();
         assert_eq!(r.status, 200);
         assert_eq!(r.body, b"abc");
+    }
+
+    #[test]
+    fn udp_over_loopback() {
+        let sock = |s: std::net::UdpSocket| {
+            let port = s.local_addr().unwrap().port();
+            LiveDatagrams { s, port, broadcast: false }
+        };
+        let mut a = sock(std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
+        let mut b = sock(std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
+        let lo = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        assert_eq!(a.recv(Duration::ZERO).unwrap(), None);
+        let t = Instant::now();
+        assert_eq!(a.recv(Duration::from_millis(50)).unwrap(), None);
+        assert!(t.elapsed() >= Duration::from_millis(40));
+        b.send_to(lo, a.port, b"ping").unwrap();
+        assert_eq!(a.recv(Duration::from_secs(2)).unwrap(), Some((lo, b.port, b"ping".to_vec())));
     }
 }

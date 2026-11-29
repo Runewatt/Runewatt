@@ -62,8 +62,8 @@ What those plugins already reach:
 | 2 | **Modbus TCP** | Port 502 register maps for solar inverters, batteries, heat pumps and EV chargers, defined in config | none |
 | 2 | **WLED, Nanoleaf, Yeelight** | HTTP JSON + mDNS; Yeelight is TCP 55443 | none (Yeelight discovery needs UDP) |
 | 2 | **Tuya local** | TCP 6668, AES with device keys fetched once from the Tuya cloud | none |
-| 3 | **LIFX, WiZ, Govee LAN** | UDP request/response and broadcast | **`lan:udp`** |
-| 3 | **KNX** | KNXnet/IP tunnelling (UDP 3671, or TCP with KNX IP Secure) | `lan:udp` for most installs |
+| 3 | **LIFX, WiZ, Govee LAN** | UDP request/response and broadcast | none (`runewatt:udp`) |
+| 3 | **KNX** | KNXnet/IP tunnelling (UDP 3671, or TCP with KNX IP Secure) | none (`runewatt:udp`); multicast for routing mode |
 | 3 | **ONVIF cameras** | SOAP over HTTP works today with a configured IP; WS-Discovery and RTSP streams don't | `lan:udp` (discovery), a host **media pipeline** (streams) |
 | 3 | **BACnet/IP**, **DALI** gateways, **EnOcean** | Commercial and niche; EnOcean is a USB stick | `lan:udp`; serial |
 | 3 | **Google Nest SDM**, **Alexa Smart Home** | Cloud APIs. Nest needs Google's one-time fee and a Pub/Sub topic; Alexa needs an inbound skill endpoint (`alexa` scaffold) | inbound **callbacks** |
@@ -74,7 +74,7 @@ What those plugins already reach:
 
 | Gap | Blocks | Proposal |
 |---|---|---|
-| UDP | LIFX, WiZ, Govee, KNX, Yeelight discovery, WS-Discovery, native Matter/CoAP | `lan:udp:<target>:<port>` with the same target rules, plus a separate broadcast grant on the local subnet only |
+| ~~UDP~~ | LIFX, WiZ, Govee, KNX, Yeelight discovery | done: `runewatt:udp@0.1.0` with `lan:udp:<target>:<port>`, `lan:udp-broadcast:<port>`, `lan:udp-multicast:<group>:<port>` and `lan:udp-bind:<port>`. Joining multicast groups (WS-Discovery listeners, CoAP observe) and IPv6 (native Matter) still missing |
 | Inbound listener | ~~HomeKit bridge~~ (done: `lan:listen`), Sonos GENA events | done for LAN clients; internet-facing endpoints (Alexa skill, webhooks) need a relay with its own consent |
 | mDNS advertise | ~~HomeKit bridge~~ (done: `lan:advertise:mdns`), Matter devices hosted by Runewatt | done |
 | Bluetooth LE | HAP-BLE, SwitchBot, BTHome, Matter commissioning | `lan:ble:scan:<service-uuid>` and GATT connect; until then, ESPHome Bluetooth proxies |

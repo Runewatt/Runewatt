@@ -1,5 +1,5 @@
-//! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` + `runewatt:locale@0.1.0`
-//! for the harness.
+//! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` + `runewatt:udp@0.1.0` +
+//! `runewatt:locale@0.1.0` for the harness.
 //!
 //! The plugin interfaces mirror the production host's rules (grants from
 //! `runewatt_plugin_host::Grants`, the same entity naming, quotas from
@@ -19,6 +19,7 @@ use crate::bindings::runewatt::plugin::types::{
 use crate::bindings::runewatt::plugin::{
     config, entities, events, host as host_api, http, log, services, storage, timers, types,
 };
+use crate::bindings::runewatt::udp::{types as ut, udp};
 use runewatt_lan::{Clock, LanError, LanSession, PinCheck};
 use runewatt_pkg::Manifest;
 use runewatt_pkg::i18n;
@@ -39,6 +40,8 @@ pub const EPOCH_MS: u64 = 1_767_225_600_000;
 pub struct Conn(pub u32);
 /// Guest handle for a `runewatt:lan/listener.server` (a session listener id).
 pub struct Listener(pub u32);
+/// Guest handle for a `runewatt:udp/udp.socket` (a session socket id).
+pub struct UdpSock(pub u32);
 
 #[derive(Debug, Clone)]
 pub struct EntityRecord {
@@ -177,7 +180,23 @@ fn lan_err(e: LanError) -> lt::Error {
         LanError::Conflict(m) => lt::Error::Conflict(m),
         LanError::LimitExceeded(m) => lt::Error::LimitExceeded(m),
         LanError::Unavailable(m) => lt::Error::Unavailable(m),
+        LanError::Unsupported(m) => lt::Error::Unsupported(m),
         LanError::Internal(m) => lt::Error::Internal(m),
+    }
+}
+
+/// runewatt:udp has its own copy of the error variant.
+fn udp_err(e: lt::Error) -> ut::Error {
+    match e {
+        lt::Error::Denied(m) => ut::Error::Denied(m),
+        lt::Error::NotFound(m) => ut::Error::NotFound(m),
+        lt::Error::Invalid(m) => ut::Error::Invalid(m),
+        lt::Error::Conflict(m) => ut::Error::Conflict(m),
+        lt::Error::LimitExceeded(m) => ut::Error::LimitExceeded(m),
+        lt::Error::Unavailable(m) => ut::Error::Unavailable(m),
+        lt::Error::Timeout(m) => ut::Error::Timeout(m),
+        lt::Error::Unsupported(m) => ut::Error::Unsupported(m),
+        lt::Error::Internal(m) => ut::Error::Internal(m),
     }
 }
 
@@ -190,6 +209,7 @@ fn core_err(e: LanError) -> HostError {
         LanError::Conflict(m) => HostError::Conflict(m),
         LanError::LimitExceeded(m) => HostError::LimitExceeded(m),
         LanError::Unavailable(m) => HostError::Unavailable(m),
+        LanError::Unsupported(m) => HostError::Invalid(m),
         LanError::Internal(m) => HostError::Internal(m),
     }
 }
@@ -809,6 +829,50 @@ impl tcp::HostConnection for HostState {
         let h = self.table.delete(c)?.0;
         let _ = self.lan(|s| {
             s.tcp_close(h);
+            Ok(())
+        });
+        Ok(())
+    }
+}
+
+impl ut::Host for HostState {}
+
+impl udp::Host for HostState {
+    fn open(&mut self) -> Result<Resource<UdpSock>, ut::Error> {
+        let h = self.lan(LanSession::udp_open).map_err(udp_err)?;
+        self.table.push(UdpSock(h)).map_err(|e| ut::Error::Internal(format!("resource table: {e}")))
+    }
+    fn open_on(&mut self, port: u16) -> Result<Resource<UdpSock>, ut::Error> {
+        let h = self.lan(|s| s.udp_open_on(port)).map_err(udp_err)?;
+        self.table.push(UdpSock(h)).map_err(|e| ut::Error::Internal(format!("resource table: {e}")))
+    }
+}
+
+impl udp::HostSocket for HostState {
+    fn local_port(&mut self, u: Resource<UdpSock>) -> u16 {
+        self.table.get(&u).map(|u| self.lan.udp_local_port(u.0)).unwrap_or(0)
+    }
+    fn send_to(&mut self, u: Resource<UdpSock>, host: String, port: u16, data: Vec<u8>) -> Result<(), ut::Error> {
+        let h = self.table.get(&u).map_err(|e| udp_err(table_err(e)))?.0;
+        self.lan(|s| s.udp_send_to(h, &host, port, &data)).map_err(udp_err)
+    }
+    fn broadcast(&mut self, u: Resource<UdpSock>, port: u16, data: Vec<u8>) -> Result<(), ut::Error> {
+        let h = self.table.get(&u).map_err(|e| udp_err(table_err(e)))?.0;
+        self.lan(|s| s.udp_broadcast(h, port, &data)).map_err(udp_err)
+    }
+    fn multicast(&mut self, u: Resource<UdpSock>, group: String, port: u16, data: Vec<u8>) -> Result<(), ut::Error> {
+        let h = self.table.get(&u).map_err(|e| udp_err(table_err(e)))?.0;
+        self.lan(|s| s.udp_multicast(h, &group, port, &data)).map_err(udp_err)
+    }
+    fn receive(&mut self, u: Resource<UdpSock>, max: u32, timeout_ms: u32) -> Result<Option<udp::Datagram>, ut::Error> {
+        let h = self.table.get(&u).map_err(|e| udp_err(table_err(e)))?.0;
+        let got = self.lan(|s| s.udp_receive(h, max, timeout_ms)).map_err(udp_err)?;
+        Ok(got.map(|d| udp::Datagram { address: d.address, port: d.port, data: d.data }))
+    }
+    fn drop(&mut self, u: Resource<UdpSock>) -> wasmtime::Result<()> {
+        let h = self.table.delete(u)?.0;
+        let _ = self.lan(|s| {
+            s.udp_close(h);
             Ok(())
         });
         Ok(())
