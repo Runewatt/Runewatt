@@ -1,6 +1,6 @@
 # Developing Runewatt
 
-How the code is laid out, how to build it from source and how it's tested. For the design itself, see [SPEC.md](../SPEC.md); for where things stand, [STATUS.md](../STATUS.md).
+How the code is laid out, how to build it from source and how it's tested. For where things stand, see [STATUS.md](../STATUS.md); each area's design is in its own page in `docs/`.
 
 ## Architecture
 
@@ -87,7 +87,6 @@ curl -H "Authorization: Bearer $TOKEN" -X POST localhost:9288/api/services/clima
 | `plugins/` | example plugins: `virtual-thermostat`, `hello`, the integrations in `docs/integrations.md`, and security fixtures `malicious-test` (attacks the sandbox), `attack-fixture` (the v0.1 review's PoCs), `gate-fixture` (the v0.2 gate review's PoCs) and `sandbox-probe` (attacks `runewatt:lan`) |
 | `web/` | Vue 3 + TypeScript UI: dashboard, entities, plugins, six themes, command palette |
 | `docs/` | `core.md`, `plugins.md`, `plugin-api.md`, `wasi-0.3-plan.md`, `integrations.md`, `standards.md`, `lan-deployment.md`, `ui.md`, `distribution.md`, `api.md`, `automations.md`, `cameras.md`, `home-assistant-comparison.md`, `reviews/` |
-| `research/ecosystem.md` | the research behind the design (wasmtime/WASI status, distribution, HA API surface) |
 | `scripts/e2e.sh` | black-box end-to-end check against the real binary |
 
 ## Testing

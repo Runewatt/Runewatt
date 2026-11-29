@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.133 (2026-11-29)
+
+**Old notes cleared out** ([STATUS.md](STATUS.md))
+
+- STATUS.md is rewritten for where things stand now: what's built, what's been tried on real
+  devices, the decision on out-of-process plugins, the next steps and the open questions.
+- Gone: SPEC.md (each area's page in `docs/` is the design now, and its open items moved to
+  STATUS.md), the parallel-build coordination notes (docs/HANDOFF.md, docs/CONTRACT.md), the
+  research snapshot from before v0.1, and `notes/` (review scratch files, proof-of-concept crates
+  and logs; the reviews themselves stay in docs/reviews/, and the files are in the history).
+  The Measure workflow no longer runs the v0.3 review's timing proofs, which lived there.
+- The French README moved to docs/i18n/README.fr.md, where further translations will go.
+
 ## v0.3.132 (2026-11-29)
 
 **Serial ports for plugins** ([docs/plugins.md](docs/plugins.md#serial-ports-runewattserial))

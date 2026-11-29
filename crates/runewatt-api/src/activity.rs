@@ -10,7 +10,7 @@
 //!   service call (or a service the plugin calls in turn) is still "by *Claude*, via MCP".
 //!
 //! That is what lets the UI and agents answer "who turned the heating on at 2 am?" and lets an
-//! owner see everything an agent token did (SPEC.md "AI agents", the Hoard `OVER_MCP` idea).
+//! owner see everything an agent token did (docs/api.md, "Activity log"; the Hoard `OVER_MCP` idea).
 //!
 //! In memory and bounded, like the recorder: at most [`MAX_ENTRIES`] entries and
 //! [`MAX_CONTEXTS`] known contexts, oldest dropped first; strings are clipped. With an

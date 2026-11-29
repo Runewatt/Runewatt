@@ -5,7 +5,7 @@
   <img alt="Runewatt: home automation, sandboxed. Speaks Home Assistant's API and runs every integration as a signed WebAssembly plugin." src="docs/images/hero-light.png" width="100%">
 </picture>
 
-**English** · [Français](README.fr.md)
+**English** · [Français](docs/i18n/README.fr.md)
 
 [![CI](https://github.com/Runewatt/Runewatt/actions/workflows/ci.yml/badge.svg)](https://github.com/Runewatt/Runewatt/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Runewatt/Runewatt)](https://github.com/Runewatt/Runewatt/releases/latest)
@@ -216,8 +216,7 @@ lately cameras over WebRTC and ONVIF, building and energy standards (KNX, BACnet
 SunSpec), Tuya, Shelly and a run of TVs and speakers, on top of accounts with passkeys, an
 installable app with notifications, backups you can restore from the web app and a Home
 Assistant importer. Next up: v0.4, a dedicated security pass, with the option to run plugins in
-a separate locked-down process. See [STATUS.md](STATUS.md) for what's done and what's next, and
-[SPEC.md](SPEC.md) for the full design.
+a separate locked-down process. See [STATUS.md](STATUS.md) for what's done and what's next.
 
 ## Contributing
 

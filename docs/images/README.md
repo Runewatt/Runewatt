@@ -3,7 +3,7 @@
 | File | Size | Use |
 |---|---|---|
 | `hero-light.png`, `hero-dark.png` | 2560 × 960 | README banner (switched by `prefers-color-scheme`) |
-| `hero-fr-light.png`, `hero-fr-dark.png` | 2560 × 960 | README.fr.md banner |
+| `hero-fr-light.png`, `hero-fr-dark.png` | 2560 × 960 | docs/i18n/README.fr.md banner |
 | `social.png` | 1280 × 640 | GitHub social preview (Settings → General → Social preview) and Open Graph |
 | `overview`, `plugins`, `install`, `automation`, `energy` (`-light.png`, `-dark.png`) | 2880 wide | README screenshots |
 | `phone-light.png`, `phone-dark.png` | 1170 × 2532 | README phone screenshot |

@@ -2,7 +2,6 @@
 # - module shapes: every example plugin against the wasm module-shape caps;
 # - engines: the sandbox and plugin end-to-end suites on Cranelift and on Pulley, plus the
 #   engine benchmark (release build);
-# - review timing: the v0.3 review's two timing PoCs (L4, M5), against this tree.
 # Results go to the job summaries and the `measure-*` artifacts. docs/security.md records them.
 name: Measure
 
@@ -103,49 +102,4 @@ jobs:
         if: always()
         with:
           name: measure-engines-${{ matrix.engine }}
-          path: out/
-
-  review-timing:
-    name: v0.3 review timing PoCs
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-wasip2
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            .
-            plugins
-      - run: ./plugins/build.sh
-      # The PoCs point at the reviewer's checkout; point them here and use this tree's lockfile.
-      - name: Repoint the PoC crate
-        run: |
-          sed -i "s#/home/claude/runewatt#$GITHUB_WORKSPACE#g" notes/review3/poc/Cargo.toml notes/review3/poc/tests/*.rs
-          cp Cargo.lock notes/review3/poc/Cargo.lock
-          { echo; echo "[workspace]"; } >> notes/review3/poc/Cargo.toml
-      - name: Run (each asserts the old behavior, so a failure means fixed)
-        working-directory: notes/review3/poc
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          for t in theme_list_reverifies_packs_on_every_call mcp_batch_amplification_large_house; do
-            cargo test --release "$t" -- --exact --nocapture 2>&1 | tee "$GITHUB_WORKSPACE/out/$t.txt" || true
-          done
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo '### v0.3 review timing PoCs'
-            echo '```'
-            grep -hE "pings|themes/list|MCP|KiB|MiB|panicked|test result|error" out/*.txt || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: measure-review-timing
           path: out/

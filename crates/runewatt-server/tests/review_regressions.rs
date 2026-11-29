@@ -538,7 +538,7 @@ async fn l2_storage_writes_do_not_block_the_server() {
     server.shutdown().await.unwrap();
 }
 
-/// HANDOFF wiring: a signed network catalog is fetched, verified and cached; packages are
+/// Network catalog wiring: a signed network catalog is fetched, verified and cached; packages are
 /// downloaded over http(s) and installed with consent; a revocation in a later catalog stops
 /// the plugin; a tampered catalog falls back to the last good copy.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1,2 +1,0 @@
-[hog x4] victim light.turn_on: 155 calls, max 844 ms, 0 failed; victim status="running" restarts=0 call_timeouts=0
-victim light state: "off"

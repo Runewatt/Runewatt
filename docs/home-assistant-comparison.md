@@ -168,7 +168,7 @@ What was built: see docs/cameras.md.
 | Paste HA automations | n/a | ✅ HA syntax and older spellings parse; unsupported features are flagged. |
 | Use HA clients with Runewatt, or Runewatt's UI with HA | n/a | ✅ |
 | Run beside HA in bridge mode | n/a | 🟡 Entities, devices and rooms mirrored, control and chosen HA actions forwarded (docs/ha-bridge.md). Tested against Runewatt's own HA protocol, not a real HA yet. No camera video or non-state events. |
-| Import HA's registries, history and dashboards | n/a | 🟡 Areas, devices, entities, helpers, automations, scripts and scenes, from HA's config folder or a running HA (docs/migrating-from-home-assistant.md). History and dashboards are proposed in SPEC.md. |
+| Import HA's registries, history and dashboards | n/a | 🟡 Areas, devices, entities, helpers, automations, scripts and scenes, from HA's config folder or a running HA (docs/migrating-from-home-assistant.md). History, statistics and dashboards aren't imported. |
 
 ## What would close the biggest gaps
 

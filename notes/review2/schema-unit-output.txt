@@ -1,3 +1,0 @@
-[self] self: Ok(()) in 10.074193ms
-[allof] memory allocation of 143253 bytes failed
-[mutual] memory allocation of 173945 bytes failed

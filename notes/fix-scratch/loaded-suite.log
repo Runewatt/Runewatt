@@ -1,7 +1,0 @@
-=== run 1 start 08:25:18 load=1.45 0.95 0.94
-=== run 1 end 08:26:22 rc=0 passed=122 failed=0 load=2.07 1.21 1.03
-=== run 2 start 08:26:22 load=2.07 1.21 1.03
-=== run 2 end 08:27:24 rc=0 passed=122 failed=0 load=2.21 1.43 1.12
-=== run 3 start 08:27:24 load=2.21 1.43 1.12
-=== run 3 end 08:28:27 rc=0 passed=122 failed=0 load=2.45 1.63 1.21
-DONE

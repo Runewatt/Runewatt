@@ -236,7 +236,9 @@ token ends its streams. Neither HTTP route is offered to MCP agents.
 - WebSocket: `WsExtension::commands()` (required) returns `WsCommandSpec`s; the dispatcher checks
   the `Need` before calling the extension and answers `unknown_command` for anything undeclared.
 - Inside handlers use `principal.scopes` / `req.scopes` (`can_read_entity`, `can_call`, …) for
-  entity-level filtering. See `docs/HANDOFF.md` → "v0.3 scope API".
+  entity-level filtering; a command or page that shows an entity the caller can't read mustn't
+  give away its state or name. Never name a WebSocket param `id` (it's HA's message id). The
+  needs a route or command can declare are `runewatt_api::scope::Need`.
 
 ## OpenAPI
 

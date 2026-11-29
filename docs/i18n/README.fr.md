@@ -1,18 +1,18 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-fr-dark.png">
-  <img alt="Runewatt : la domotique, bien isolée. Compatible avec l’API de Home Assistant, chaque intégration tourne dans un plugin WebAssembly signé." src="docs/images/hero-fr-light.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/hero-fr-dark.png">
+  <img alt="Runewatt : la domotique, bien isolée. Compatible avec l’API de Home Assistant, chaque intégration tourne dans un plugin WebAssembly signé." src="../../docs/images/hero-fr-light.png" width="100%">
 </picture>
 
-[English](README.md) · **Français**
+[English](../../README.md) · **Français**
 
 [![CI](https://github.com/Runewatt/Runewatt/actions/workflows/ci.yml/badge.svg)](https://github.com/Runewatt/Runewatt/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/github/v/release/Runewatt/Runewatt?label=version)](https://github.com/Runewatt/Runewatt/releases/latest)
-[![Docker](https://img.shields.io/badge/docker-ghcr.io%2Frunewatt%2Frunewatt-2496ED?logo=docker&logoColor=white)](docs/docker.md)
-[![Licence : MIT-0](https://img.shields.io/badge/licence-MIT--0-blue)](LICENSE)
+[![Docker](https://img.shields.io/badge/docker-ghcr.io%2Frunewatt%2Frunewatt-2496ED?logo=docker&logoColor=white)](../../docs/docker.md)
+[![Licence : MIT-0](https://img.shields.io/badge/licence-MIT--0-blue)](../../LICENSE)
 
-[Démarrage rapide](#démarrage-rapide) · [Fonctionnalités](#ce-que-vous-y-gagnez) · [Intégrations](#intégrations) · [Sécurité](docs/security.md) · [Écrire un plugin](docs/plugins.md#author-workflow) · [Feuille de route](STATUS.md)
+[Démarrage rapide](#démarrage-rapide) · [Fonctionnalités](#ce-que-vous-y-gagnez) · [Intégrations](#intégrations) · [Sécurité](../../docs/security.md) · [Écrire un plugin](../../docs/plugins.md#author-workflow) · [Feuille de route](../../STATUS.md)
 
 </div>
 
@@ -32,7 +32,7 @@ bibliothèques et flux Node-RED que vous utilisez déjà continuent de fonctionn
 
 ### 🛡️ Des intégrations qui ne font que ce que vous avez permis
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/install-dark.png"><img align="right" width="34%" alt="La fiche d’installation d’un plugin, qui liste chaque permission demandée avec son niveau de risque et sa justification" src="docs/images/install-light.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/images/install-dark.png"><img align="right" width="34%" alt="La fiche d’installation d’un plugin, qui liste chaque permission demandée avec son niveau de risque et sa justification" src="../../docs/images/install-light.png"></picture>
 
 Avant d’installer un plugin, vous voyez exactement ce qu’il demande, en clair : quels appareils
 il peut voir, ce qu’il peut commander, quels sites il peut joindre, et pourquoi il dit en avoir
@@ -47,7 +47,7 @@ mise à jour qui demande *plus* d’accès s’arrête et vous redemande votre a
 
 ### 🧯 Un plugin défaillant ne fait pas tomber la maison
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/plugins-dark.png"><img align="right" width="44%" alt="La page des plugins : deux plugins en marche avec leur processeur et leur mémoire en direct, un planté avec un message clair et un bouton de redémarrage" src="docs/images/plugins-light.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/images/plugins-dark.png"><img align="right" width="44%" alt="La page des plugins : deux plugins en marche avec leur processeur et leur mémoire en direct, un planté avec un message clair et un bouton de redémarrage" src="../../docs/images/plugins-light.png"></picture>
 
 Un plugin qui boucle à l’infini, fuit de la mémoire ou plante est arrêté et relancé tout seul.
 Vos lumières, serrures et automatisations continuent comme si de rien n’était. Chaque plugin
@@ -63,15 +63,15 @@ clientes et Node-RED existants s’y connectent tels quels.
 
 Vous utilisez déjà Home Assistant ? Activez le **mode passerelle** : Runewatt reflète toute votre
 installation et la pilote à travers Home Assistant. Migrez une pièce, un appareil ou une
-automatisation à la fois, à votre rythme ([le mode passerelle en détail](docs/ha-bridge.md), en
+automatisation à la fois, à votre rythme ([le mode passerelle en détail](../../docs/ha-bridge.md), en
 anglais).
 
 ### 🎨 Un tableau de bord qu’on a envie d’afficher au mur
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-    <img alt="Le tableau de bord Vue d’ensemble : l’heure, la météo, la consommation, les pièces et leurs lumières allumées, un clavier d’alarme, les portes et serrures, et l’activité récente" src="docs/images/overview-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/overview-dark.png">
+    <img alt="Le tableau de bord Vue d’ensemble : l’heure, la météo, la consommation, les pièces et leurs lumières allumées, un clavier d’alarme, les portes et serrures, et l’activité récente" src="../../docs/images/overview-light.png" width="100%">
   </picture>
 </p>
 
@@ -84,7 +84,7 @@ de code. Sur téléphone, sur une tablette murale ou sur ordinateur.
 
 ### ⚡ Des automatisations vérifiées avant de s’exécuter
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/automation-dark.png"><img align="right" width="44%" alt="L’éditeur d’automatisations : déclencheurs, conditions et actions en phrases simples, avec un panneau de vérification qui liste les permissions nécessaires" src="docs/images/automation-light.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/images/automation-dark.png"><img align="right" width="44%" alt="L’éditeur d’automatisations : déclencheurs, conditions et actions en phrases simples, avec un panneau de vérification qui liste les permissions nécessaires" src="../../docs/images/automation-light.png"></picture>
 
 Les automatisations se lisent comme des phrases (« Au coucher du soleil, allumer la lumière du
 perron ») et sont vérifiées à l’enregistrement. Runewatt signale les problèmes avant qu’ils ne
@@ -98,38 +98,38 @@ ignoré en silence.
 
 ### 📹 Caméras et énergie intégrées
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/energy-dark.png"><img align="right" width="44%" alt="La page Énergie : la consommation du réseau, le solaire et la réinjection d’une journée heure par heure, et ce que chaque appareil a consommé" src="docs/images/energy-light.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/images/energy-dark.png"><img align="right" width="44%" alt="La page Énergie : la consommation du réseau, le solaire et la réinjection d’une journée heure par heure, et ce que chaque appareil a consommé" src="../../docs/images/energy-light.png"></picture>
 
 La vidéo en direct des caméras RTSP et ONVIF se lit dans le navigateur en WebRTC : le H.264 ou
 le H.265 de la caméra est relayé tel quel, sans transcodage ni serveur supplémentaire, avec une
-seule connexion à la caméra quel que soit le nombre de spectateurs ([caméras](docs/cameras.md),
+seule connexion à la caméra quel que soit le nombre de spectateurs ([caméras](../../docs/cameras.md),
 en anglais). Les caméras ONVIF sont trouvées toutes seules sur le réseau, et leurs alertes de
 mouvement, de personnes et de sabotage deviennent des capteurs.
 
 La page **Énergie** montre ce qui vient du réseau et du soleil, ce qui y repart, ce que chaque
 appareil a consommé, le gaz, l’eau et le coût, par heure, par jour ou par mois, avec les
-réglages de Home Assistant ([énergie](docs/energy.md), en anglais). Les onduleurs solaires,
+réglages de Home Assistant ([énergie](../../docs/energy.md), en anglais). Les onduleurs solaires,
 batteries et compteurs qui parlent SunSpec apparaissent sans autre réglage que leur adresse.
 
 <br clear="right">
 
 ### 📱 Une application sur votre téléphone, sans magasin d’applications
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png"><img align="right" width="24%" alt="Le tableau de bord Overview sur un téléphone" src="docs/images/phone-light.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/images/phone-dark.png"><img align="right" width="24%" alt="Le tableau de bord Overview sur un téléphone" src="../../docs/images/phone-light.png"></picture>
 
 Ajoutez l’application web à l’écran d’accueil de votre téléphone et c’est une application :
 sans magasin d’applications, sans compte chez qui que ce soit, avec les notifications de vos
-automatisations ([notifications](docs/notifications.md), en anglais). Hors de chez vous, elle
+automatisations ([notifications](../../docs/notifications.md), en anglais). Hors de chez vous, elle
 rejoint la maison par Tailscale, Cloudflare Tunnel ou Pangolin, sans abonnement ni relais tenu
-par quelqu’un d’autre ([accès à distance](docs/remote-access.md), en anglais). Les applis
-mobiles de Home Assistant fonctionnent aussi ([applis mobiles](docs/mobile-app.md), en anglais).
+par quelqu’un d’autre ([accès à distance](../../docs/remote-access.md), en anglais). Les applis
+mobiles de Home Assistant fonctionnent aussi ([applis mobiles](../../docs/mobile-app.md), en anglais).
 
 <br clear="right">
 
 ### 🤖 Prêt à confier à un agent IA
 
 Donnez à un assistant IA un jeton limité aux seules pièces et appareils qu’il doit voir, et
-connectez-le via le [serveur MCP](docs/api.md) intégré. Consulter et modifier sont deux outils
+connectez-le via le [serveur MCP](../../docs/api.md) intégré. Consulter et modifier sont deux outils
 distincts : votre client peut laisser l’agent regarder librement, mais vous demander avant
 d’agir. Tout ce que fait un agent lui est attribué dans le journal d’activité, et révoquer son
 jeton le coupe en quelques secondes.
@@ -161,8 +161,8 @@ export_plugin!(Hello);
 
 La publication passe par une GitHub Action : après une demande de référencement unique, il
 suffit de créer un tag pour construire, signer avec la provenance du build et publier une
-nouvelle version ([guide de l’auteur](docs/plugins.md#author-workflow),
-[publication](docs/distribution.md), en anglais).
+nouvelle version ([guide de l’auteur](../../docs/plugins.md#author-workflow),
+[publication](../../docs/distribution.md), en anglais).
 
 ## Intégrations
 
@@ -178,7 +178,7 @@ Runewatt est livré avec des plugins pour :
 | **Bluetooth** | Capteurs BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon et SensorPush, SwitchBot, sur l’adaptateur du serveur ou via des proxys ESPHome |
 
 Runewatt peut aussi apparaître dans **Maison d’Apple** comme passerelle HomeKit. L’état de chaque
-intégration est dans [docs/integrations.md](docs/integrations.md) (en anglais).
+intégration est dans [docs/integrations.md](../../docs/integrations.md) (en anglais).
 
 ## Démarrage rapide
 
@@ -192,7 +192,7 @@ docker logs runewatt   # affiche votre jeton d’accès propriétaire au premier
 
 Ouvrez <http://localhost:9288>, choisissez **Use an access token instead**, collez le jeton, et c’est parti. Rendez-vous dans
 **Plugins → Parcourir** pour ajouter votre première intégration
-([guide Docker](docs/docker.md), [sans Docker, en service systemd](docs/systemd.md), [installation sur votre réseau](docs/lan-deployment.md), [une adresse https avec Tailscale, Cloudflare Tunnel ou Pangolin](docs/remote-access.md), en anglais). Avec une adresse https, installez-la sur l’écran d’accueil de votre téléphone depuis **Settings → This device** : elle s’installe comme une application, sans boutique d’applications, et reçoit les [notifications](docs/notifications.md) de vos automatisations (en anglais).
+([guide Docker](../../docs/docker.md), [sans Docker, en service systemd](../../docs/systemd.md), [installation sur votre réseau](../../docs/lan-deployment.md), [une adresse https avec Tailscale, Cloudflare Tunnel ou Pangolin](../../docs/remote-access.md), en anglais). Avec une adresse https, installez-la sur l’écran d’accueil de votre téléphone depuis **Settings → This device** : elle s’installe comme une application, sans boutique d’applications, et reçoit les [notifications](../../docs/notifications.md) de vos automatisations (en anglais).
 
 **Juste pour voir ?** Ouvrez l’interface avec `?demo` : une maison de démonstration entièrement
 interactive, qui tourne dans votre navigateur.
@@ -203,7 +203,7 @@ La sécurité ne s’ajoute pas à la fin. Runewatt a été construit dans l’a
 
 - **Des audits indépendants.** Chaque version jusqu’ici a fait l’objet d’un audit de sécurité
   indépendant, avec de vraies attaques en preuve de concept. Chaque faille est corrigée et le
-  reste grâce à un test de non-régression ([les audits](docs/reviews/)).
+  reste grâce à un test de non-régression ([les audits](../../docs/reviews/)).
 - **Rien par défaut.** Un plugin démarre sans fichiers, sans environnement, sans réseau et sans
   accès à la maison au-delà de ses propres appareils. Tout le reste exige une raison déclarée et
   votre accord.
@@ -212,7 +212,7 @@ La sécurité ne s’ajoute pas à la fin. Runewatt a été construit dans l’a
 - **Un serveur verrouillé.** Il n’écoute que sur votre propre machine tant que vous ne dites pas
   le contraire, chaque appel d’API exige un jeton, et chaque jeton peut être limité à son usage.
 
-Le modèle complet est dans [docs/security.md](docs/security.md) (en anglais).
+Le modèle complet est dans [docs/security.md](../../docs/security.md) (en anglais).
 
 ## Où en est-on
 
@@ -222,16 +222,15 @@ l’énergie (KNX, BACnet, Modbus et SunSpec), Tuya, Shelly et toute une série 
 d’enceintes, en plus des comptes avec passkeys, d’une application installable avec
 notifications, des sauvegardes à restaurer depuis l’application web, d’un import depuis Home
 Assistant et des applis mobiles de Home Assistant. Ensuite : la v0.4, une passe de sécurité
-dédiée, avec l’option de faire tourner les plugins dans un processus séparé et verrouillé. Voir [STATUS.md](STATUS.md)
-pour ce qui est fait et ce qui vient, et [SPEC.md](SPEC.md) pour la conception complète (en
-anglais).
+dédiée, avec l’option de faire tourner les plugins dans un processus séparé et verrouillé. Voir [STATUS.md](../../STATUS.md)
+pour ce qui est fait et ce qui vient (en anglais).
 
 ## Contribuer
 
 Compilation depuis les sources, organisation du dépôt et suites de tests :
-[docs/development.md](docs/development.md) (en anglais). Rapports de bugs, plugins et pull
+[docs/development.md](../../docs/development.md) (en anglais). Rapports de bugs, plugins et pull
 requests sont les bienvenus.
 
 ## Licence
 
-[MIT-0](LICENSE) : utilisez-le pour ce que vous voulez, sans obligation de mention.
+[MIT-0](../../LICENSE) : utilisez-le pour ce que vous voulez, sans obligation de mention.
