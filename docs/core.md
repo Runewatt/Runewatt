@@ -1,7 +1,8 @@
-# Runewatt core server (v0.1)
+# Runewatt core server
 
 Three crates: **runewatt-core** (runtime + data model), **runewatt-api** (HA-compatible HTTP/WS),
-**runewatt-server** (binary + wiring + built-in demo integration).
+**runewatt-server** (binary + wiring + everything built in: the recorder, automations, helpers,
+plugins, the demo integration and more).
 
 ```
            ┌──────────────── runewatt-server ────────────────┐
@@ -36,7 +37,10 @@ Three crates: **runewatt-core** (runtime + data model), **runewatt-api** (HA-com
 | `api::routes` | `RouteSpec`: REST routes built from declarations + the enforcement layer (default deny) |
 | `api::tokens` | `runewatt/tokens/*` (WS) and `/api/runewatt/tokens` (REST) |
 | `api::openapi` | `/api/openapi.json` generated from the declarations |
-| `api::mcp` | `/api/mcp`, the four-tool MCP endpoint (see `docs/api.md`) |
+| `api::mcp` | `/api/mcp`, the five-tool MCP endpoint (see `docs/api.md`) |
+| `api::login` | HA's login flow over HTTP (`/auth/login_flow`, `/auth/token`, `/auth/revoke`), passkeys (`/auth/passkey/*`); see docs/accounts.md |
+| `api::users` | Accounts over the WebSocket with HA's commands (`config/auth/*`, `config/auth_provider/homeassistant/*`) |
+| `api::activity` | The activity log: who changed what, and through which door (REST, WebSocket or MCP) |
 | `api::rest` | REST endpoints |
 | `api::ws` | WebSocket protocol |
 | `server::demo` | Demo light (dimmable), switch, sun-elevation sensor, two devices, "Living Room" area |
@@ -58,22 +62,22 @@ server; not for share links; 100 keys of up to 64 KiB each), `call_service`
 (runs concurrently; result `{context, response?}`), `fire_event` (admin), `subscribe_events`
 (no type = admin; non-admin limited to HA's allowlist), `unsubscribe_events`,
 `subscribe_entities` (initial `a`, then `a`/`c`/`r` diffs with `s/a/c/lc/lu`),
-`config/entity_registry/list|get|list_for_display`, `config/device_registry/list`,
-`config/area_registry/list`, and (from the server's recorder extension)
-`history/history_during_period`.
+`config/entity_registry/list|get|list_for_display|update|remove`,
+`config/device_registry/list|update`, `config/area_registry/list|create|update|delete`,
+`config/auth/*` and `auth/long_lived_access_token` (accounts and tokens, docs/accounts.md),
+`person/*`, `render_template`, `subscribe_trigger`, `execute_script`, and from server extensions
+`history/history_during_period`, `recorder/*` statistics (docs/statistics.md) and `energy/*`
+(docs/energy.md).
 Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, `unauthorized`,
 `not_allowed`, `service_validation_error`, `home_assistant_error`. Slow clients are disconnected once
 4096 messages **or 16 MiB** are queued (v0.2 gate N2).
 
-**Not yet**: login flow / OAuth2 `/auth/*` (tokens are minted by onboarding or
-`runewatt-server token create`), refresh tokens, non-admin user management API, registry
-*update* commands over WS,
-`/api/history` (REST; the WS history command exists), `/api/logbook`, `/api/error_log`,
-`/api/calendars`, server-side message coalescing, labels/floors registries (`floor_id` /
-`label_id` targets are refused with `service_validation_error` rather than silently matching
-nothing), config entries, persistent history (the recorder is in memory).
+**Not yet**: `/api/history` (REST; the WS history command exists), `/api/logbook`,
+`/api/error_log`, `/api/calendars`, server-side message coalescing, labels/floors registries
+(`floor_id` / `label_id` targets are refused with `service_validation_error` rather than
+silently matching nothing), config entries.
 
-**HA fidelity details (v0.2).**
+**HA fidelity details.**
 - Area and device targets skip disabled, hidden and `entity_category` (config/diagnostic)
   entities, as HA's `async_extract_referenced_entity_ids` does. Explicit entity ids still reach
   them.
@@ -90,10 +94,18 @@ nothing), config entries, persistent history (the recorder is in memory).
 | Module | Purpose |
 |---|---|
 | `entity_services` | `EntityServiceRouter`: HA's entity-platform dispatch. Integrations *claim* entities with a handler; the router registers each domain's standard services (`light.turn_on`, `climate.set_temperature`, `cover.open_cover`, …) once, splits each call's resolved targets by owner and calls every owner with only its own entities. Owners run concurrently, each with a deadline; the call succeeds if any owner did (partial success, failures logged). Secret fields (`code`) only go to owners whose entities were named explicitly. The demo integration and every plugin use it. |
-| `recorder` | In-memory history fed by `state_changed`; serves `history/history_during_period` (minimal/compressed format, start-time state included). Bounded in bytes: attributes over 16 KiB aren't recorded, identical attributes are shared, ≤ 1 MiB and 2,880 points / 48 h per entity, ≤ 64 MiB total (evicting from the largest series). |
+| `recorder` | History fed by `state_changed`; serves `history/history_during_period` (minimal/compressed format, start-time state included). Two layers: the last 48 h in memory, bounded in bytes (attributes over 16 KiB aren't recorded, identical attributes are shared, ≤ 1 MiB and 2,880 points per entity, ≤ 64 MiB total, evicting from the largest series), and `history.db` (SQLite) on disk for as long as Settings › Server › History keeps it, purged by age and size. |
 | `restore` | `core.restore_state`: periodic + shutdown save, start-up placeholders (see above). |
 | `plugins` | `PluginSystem` (install/verify/load/unload, catalogs, stats) and the `runewatt/plugins/*` WS API; `plugins::bridge::CoreBridge` implements the plugin host's `HostBridge` on runewatt-core. See docs/plugins.md → Host integration. |
 | `settings` | Server settings changed from the web (`runewatt/settings/*`), on top of the start-up flags. See [Settings](#settings). |
+
+The other modules have their own pages: `automations` (docs/automations.md), `scripts`,
+`scenes`, `helpers`, `person` and `zone` (docs/scripts.md, docs/scenes.md, docs/helpers.md,
+docs/people.md), `dashboards` (docs/dashboards.md), `statistics` and `energy`
+(docs/statistics.md, docs/energy.md), `camera` (docs/cameras.md), `mobile_app` and `notify`
+(docs/mobile-app.md, docs/notifications.md), `backup` and `offsite` (docs/backups.md),
+`ha_bridge` and `ha_import` (docs/ha-bridge.md, docs/migrating-from-home-assistant.md),
+`mqtt_broker` (docs/mqtt-broker.md), and `radios`, `zigbee` and `zwave` (docs/radios.md).
 
 **WebSocket extensions.** Commands outside HA's core protocol are provided through
 `runewatt_api::ext::WsExtension` (one-shot `command` or validated `subscribe`), registered with
@@ -136,15 +148,19 @@ that finds it by name or description. Command-line flags only give starting valu
 - Only the config folder (`--config-dir`), the listen address (`--bind`), the web folder
   (`--web-dir`) and `--allow-unsigned` are start-up only; they're shown read-only under
   Settings › Server. These three folder and address flags also read `RUNEWATT_CONFIG_DIR`,
-  `RUNEWATT_BIND` and `RUNEWATT_WEB_DIR`, for containers. No other option reads the environment.
+  `RUNEWATT_BIND` and `RUNEWATT_WEB_DIR`, for containers. No other server option reads the
+  environment (`backup restore` also takes its key from `RUNEWATT_BACKUP_KEY`).
 
 | Page | Settings |
 |---|---|
 | Home | name; coordinates (one field: latitude and longitude, pasted from a map, a map link or degrees-minutes-seconds), elevation, home radius; units, time zone, currency, country, language; external, internal and other addresses; trusted proxies (docs/tailscale.md) |
-| Local network | announce address (mDNS), extra LAN hosts, this machine's addresses, gateways, first listener port |
-| Plugins | run plugins, engine (Cranelift / Pulley); catalog address, name, refresh interval, system proxy; local catalogs |
+| Local network | announce address (mDNS), extra LAN hosts, this machine's addresses, gateways, first listener port; the built-in MQTT broker (on or off, port, user name, password, devices without a password) |
+| Plugins | run plugins, engine (Cranelift / Pulley), experimental async plugins; catalog address, name, refresh interval, system proxy; local catalogs |
 | Plugin limits | memory and work per call, call and start-up time; service-call deadline, calls at once, missed answers; restart back-off and crash limit; entities, state memory, update and event rates; timers and subscriptions; storage; log rate; message, attribute, request and response sizes |
-| Server | allowed web origins (CORS), demo house; read-only start-up values |
+| Server | allowed web origins (CORS), demo house; how long to keep history and automation runs, and their size limits; camera WebRTC, its address, viewers per camera; read-only start-up values |
+| Home Assistant | bridge mode: address, access token, entities to mirror or leave out, diagnostic entities, HA actions to offer (docs/ha-bridge.md) |
+| Backups | how often and at what hour, how many to keep, history included or not, folder; off-site copies (docs/backups.md) |
+| Radios | no settings of its own: the Zigbee and Z-Wave sticks plugged in, and what Runewatt needs to use them (docs/radios.md) |
 
 Every setting is declared once in `crates/runewatt-server/src/settings.rs` (page, section, label,
 help, the values it takes, how it maps onto the server options, when it applies). The web pages

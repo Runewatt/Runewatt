@@ -12,15 +12,23 @@ web/
       entities.ts    subscribe_entities compressed-diff apply/diff
       mock.ts        in-browser demo server (speaks the same protocol over a fake socket)
       mockData.ts    the "Maple House" demo home
-    plugins/       plugin-management API types + mock registry (proposed runewatt/ API)
-    themes/        schema.ts (validation, contrast audit), builtin.ts (5 light + 5 dark), apply.ts (themeVars), appVars.ts (pins the app theme on security UI)
+      signin.ts, passkeys.ts   the login flow and passkey sign-in
+      registry.ts    registry and helper editing
+    plugins/       `runewatt/plugins/*` API types + the demo catalog
+    themes/        schema.ts (validation, contrast audit), builtin.ts (8 light + 9 dark), apply.ts (themeVars), appVars.ts (pins the app theme on security UI)
     dashboards/    model, theme validator/compiler, store, demo mock, cards/, editor sheets (see dashboards.md)
     tokens/        model.ts (scopes, risk, presets), mockTokens.ts
     automations/   types.ts (API shapes), model.ts (block kinds, sentences, paths, diff), mock.ts (demo server)
+    scripts/, scenes/   the same for scripts and scenes
+    energy/        the Energy page's model and demo data
+    camera/        the WebSocket video stream (WebCodecs)
+    settings/      server settings model, the HA importer, coordinates and location
+    share/         share links (sharing.md)
     dev/           openapi.ts (explorer helpers, MCP tools), sampleOpenapi.ts
-    stores/        hass (connection/entities/optimistic), theme, plugins, automations, toasts, ui
-    components/    shell, cards/, plugins/, automations/ (BlockCard, SectionEditor, TraceView, ReviewSheet, ModeSwitcher), Sheet, CommandPalette, Sparkline, Icon
-    views/         Login, Dashboard, ThemeEditor, Entities, Automations, AutomationEditor, Plugins, settings/ (Appearance, Tokens, Developer, Connection)
+    stores/        hass (connection/entities/optimistic), theme, plugins, automations, scripts, scenes, settings, accounts, tokens, people, phones, notifications, toasts, ui
+    components/    shell, cards/, plugins/, automations/ (BlockCard, SectionEditor, TraceView, ReviewSheet, ModeSwitcher), scripts/, settings/, Sheet, CommandPalette, CameraPlayer, EntityDrawer, NewsTray, Sparkline, Icon
+    views/         Login, Dashboard, ThemeEditor, Entities, Automations, AutomationEditor, Scripts, ScriptEditor, Scenes, SceneEditor, Energy, Plugins, settings/ (Appearance, Device, ServerSettings, Areas, Helpers, Accounts, Developer, Connection)
+    news.ts        What's new (below)
   scripts/         screenshots.py, smoke.py (Playwright, run against `vite preview`)
   screenshots/     local captures of each screen / theme (not committed; README images: docs/images/)
 ```
@@ -128,7 +136,7 @@ actions in the bar with `<Teleport to="#appbar-actions" defer :disabled="!phone"
 the dashboard does this with Edit and its ⋯ menu, so its tab strip is hidden on phones. Keyboard
 hints are hidden on touch screens (`@media (hover: none)`).
 
-## Theming spec (app theme, v0.3)
+## Theming spec (app theme)
 
 There are two theme layers. The **app theme** described here dresses the owner's admin UI. **Dashboard
 themes** dress individual dashboards: they're more detailed and can be shared as theme packs. Both
@@ -348,7 +356,8 @@ words (case and accents ignored); a page whose name matches keeps all of its sec
 page name to open it; Esc clears the search; "No setting matches" shows when nothing does.
 Pages found only by name (Access tokens, API and MCP) are listed without their contents.
 
-The server pages (Home, Local network, Plugins, Plugin limits, Server) are built from
+The server pages (Home, Local network, Plugins, Plugin limits, Server, Home Assistant, Backups,
+Radios) are built from
 `runewatt/settings/get` by `ServerSettingsView`: one card per section, one field per setting with
 its help text, unit, default, a Reset button when saved, and when the change applies. Fields
 save on change (blur or Enter) and show the server's error under the field if it refuses. They
@@ -448,18 +457,19 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
   `entities:read:light.*`, `services:call:light.turn_on`, `network:http`; it is what goes into
   `grants` (`grantKey()` in `types.ts` is the single place this is decided). `id` is the
   capability *kind* used for copy and risk (`entities:read`, `services:call`,
-  `events:subscribe`, `events:fire`, `network:http`; future kinds `net:lan`, `net:mdns`,
-  `serial`, `secrets:read` are already described). `scope` is the kind's argument (glob, domain
+  `events:subscribe`, `events:fire`, `network:http`, the `lan:*`, `ble:*` and `dev:serial` kinds;
+  `secrets:read` and the older `net:lan` and `net:mdns` are described too). `scope` is the kind's argument (glob, domain
   or host allowlist). Unknown ids render as high-risk with the raw id, so new capabilities
   degrade safely. Runewatt marks every capability `optional: true`: a denied call returns an error
   value and plugins degrade, so users may decline any of them.
-- `provenance: {verified, signer?, source_repo?, commit?, log_index?, digest}`. v0.1 packages are
-  ed25519-signed by a trusted key (`signer` = key name, badge reads "Signed"); once Sigstore
-  verification lands, `commit` + `log_index` are filled and the badge reads "Verified build".
+- `provenance: {verified, signer?, source_repo?, commit?, log_index?, digest}`. A package signed
+  by a trusted ed25519 key has `signer` (the key name; the badge reads "Signed"). One whose
+  Sigstore provenance verified (distribution.md) also has `commit` and `log_index`, and the badge
+  reads "Verified build".
 - `status: running | starting | stopped | crashed | disabled`, `last_error?` (shown verbatim — write it as
   an instruction, e.g. "Plug in the coordinator stick, then restart the plugin.").
 
-## Plugins page in v0.2 (trust, consent, settings)
+## Plugins page (trust, consent, settings)
 
 - **Trust tiers, not author claims.** `ProvenanceBlock` shows the server's `TrustTier`:
   - *Verified build from github.com/owner/repo*: Sigstore build provenance pinned by a signed

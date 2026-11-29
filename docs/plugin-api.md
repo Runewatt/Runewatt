@@ -3,7 +3,8 @@
 This records why `runewatt:plugin@0.2.0` looks the way it does, the rules for changing it,
 and what is still open. The reference for what each call does is the WIT itself
 ([`wit/v0.2.0/runewatt-plugin.wit`](../wit/v0.2.0/runewatt-plugin.wit)) and
-[plugins.md](plugins.md). The async track is planned in [wasi-0.3-plan.md](wasi-0.3-plan.md).
+[plugins.md](plugins.md). The async track (a working draft behind a setting) and what must
+hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 
 ## Versions in the tree
 
@@ -12,7 +13,15 @@ and what is still open. The reference for what each call does is the WIT itself
 | `runewatt:plugin@0.2.0` | **current**, frozen | every SDK-built plugin (`runewatt-plugin-sdk` 0.2) |
 | `runewatt:plugin@0.1.0` | previous (N-1), frozen, still loads | old packages; `plugins/compat-v0-1` keeps it tested |
 | `runewatt:lan@0.1.0` | current extension | LAN plugins (`world imports`, combined with any core version) |
+| `runewatt:udp@0.1.0` | current extension | UDP plugins (`govee`, `lifx`, `wiz`, `knx`, `bacnet`, ...) |
+| `runewatt:ble@0.1.0` | current extension | Bluetooth LE plugins (`ble-sensors`, `bthome`, `switchbot`) |
+| `runewatt:serial@0.1.0` | current extension | plugins for devices on the host's serial ports (SDK `serial` module) |
+| `runewatt:locale@0.1.0` | current extension | plugins that follow the home's language and regional settings (`virtual-thermostat`) |
 | `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | opt-in async plugins (`sdk/experimental`, `plugins/async-hello`) |
+| `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
+
+Every extension is import-only and self-contained, so it combines with any core version and
+versions on its own. [wit/README.md](../wit/README.md) lists each one's capabilities.
 
 The host accepts `>=0.1.0, <0.3.0`. When the server setting **Experimental async plugins**
 (`plugin_experimental_async`) is on, it also accepts exactly `0.3.0-draft`. No other
@@ -99,8 +108,9 @@ workarounds later. 0.1 plugins keep running unchanged (N-1).
 
 13. **`runewatt:lan` stands alone.** It has its own `types` (error, HTTP records) and a
     `world imports`. It combines with any core version, so the extension and the core
-    contract version independently. The SDK world is
-    `include runewatt:plugin/plugin@0.2.0; include runewatt:lan/imports@0.1.0;`.
+    contract version independently. `runewatt:udp`, `runewatt:ble`, `runewatt:serial` and
+    `runewatt:locale` follow the same rule. The SDK world includes the core world and every
+    extension ([`sdk/wit/world.wit`](../sdk/wit/world.wit)).
 
 14. **JSON payloads stay strings.** Attributes, event data, service data, responses and
     config cross as JSON text, the shape HA uses. The host validates and size-caps it.

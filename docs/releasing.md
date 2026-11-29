@@ -71,4 +71,6 @@ Between releases, every push to `main` publishes `:edge` and `:sha-<commit>` ima
 
 ## After a release
 
-Set the version to the next `-dev` version, such as `0.6.0-dev`.
+Runewatt ships each change as its own patch release, so the version usually stays at the last
+release until the next change bumps it. If `main` will carry unreleased work for a while, set
+the next `-dev` version, such as `0.6.0-dev`, so builds say which release is coming.

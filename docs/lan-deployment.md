@@ -41,7 +41,7 @@ gives it its own address on your LAN, ideally your IoT VLAN:
 ```yaml
 services:
   runewatt:
-    image: runewatt:latest
+    image: ghcr.io/runewatt/runewatt:latest
     networks:
       frontend: {}                       # UI/API, behind your reverse proxy
       iot:
@@ -203,10 +203,10 @@ Split the network edge out of the process that runs plugin code:
 ```yaml
 services:
   runewatt:
-    image: runewatt:latest
+    image: ghcr.io/runewatt/runewatt:latest
     networks: [frontend, sealed]
     volumes: [agent-sock:/run/runewatt-agent]   # then Settings › Local network › LAN agent:
-                                              #   /run/runewatt-agent/agent.sock
+                                                #   /run/runewatt-agent/agent.sock
   lan-agent:
     image: runewatt-lan-agent:latest
     network_mode: host                   # or the macvlan from B (best: only the agent gets it)

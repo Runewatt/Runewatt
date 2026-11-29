@@ -39,11 +39,11 @@ world plugin {
 
 The SDK ([`sdk/wit/world.wit`](../sdk/wit/world.wit)) and the harness
 ([`crates/runewatt-plugin-harness/wit/world.wit`](../crates/runewatt-plugin-harness/wit/world.wit))
-both use that world. wit-component drops the imports a plugin never calls, so a
-cloud-only plugin's component contains no `runewatt:lan` imports and loads on a host
-without the extension. A plugin that does import `runewatt:lan/*` must declare
-`"extensions": ["runewatt:lan@0.1.0"]` in its manifest and request `lan:*` capabilities;
-see [docs/plugins.md](../docs/plugins.md#lan-access-runewattlan).
+both use that world, with the other extensions below included the same way. wit-component
+drops the imports a plugin never calls, so a cloud-only plugin's component contains no
+`runewatt:lan` imports and loads on a host without the extension. A plugin that does import
+`runewatt:lan/*` must declare `"extensions": ["runewatt:lan@0.1.0"]` in its manifest and
+request `lan:*` capabilities; see [docs/plugins.md](../docs/plugins.md#lan-access-runewattlan).
 
 `runewatt:locale` follows the same rules: import-only, self-contained, declared as
 `"extensions": ["runewatt:locale@0.1.0"]`. It needs no capability. So does `runewatt:udp`,

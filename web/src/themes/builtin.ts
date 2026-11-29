@@ -1,6 +1,6 @@
 import type { Theme } from './schema'
 
-// Five light and five dark themes. Every pair the UI draws text or controls on is checked for
+// Eight light and nine dark themes. Every pair the UI draws text or controls on is checked for
 // WCAG AA contrast in schema.test.ts (`auditTheme`).
 export const BUILTIN_THEMES: Theme[] = [
   {

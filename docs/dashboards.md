@@ -1,6 +1,6 @@
-# Dashboards, dashboard themes and theme packs (v0.3)
+# Dashboards, dashboard themes and theme packs
 
-Runewatt has two theme layers. The **app theme** (see [ui.md](ui.md#theming-spec-app-theme-v03))
+Runewatt has two theme layers. The **app theme** (see [ui.md](ui.md#theming-spec-app-theme))
 dresses the owner's admin UI. **Dashboard themes** dress individual dashboards: they're more
 detailed, people can share them, and they come from strangers. This document covers dashboards and
 dashboard themes, and the `.rwp` **theme packs** used to share them.

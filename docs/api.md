@@ -1,4 +1,4 @@
-# Runewatt API: scoped tokens, OpenAPI, MCP (v0.3)
+# Runewatt API: scoped tokens, OpenAPI, MCP
 
 Everything a client can do goes through one declared API. Each REST route and WebSocket command
 declares the token scope it needs; the server enforces exactly that declaration, publishes it in
@@ -243,8 +243,9 @@ token ends its streams. Neither HTTP route is offered to MCP agents.
 ## OpenAPI
 
 `GET /api/openapi.json` (any valid token): OpenAPI 3.1 with `x-runewatt-scope` on every operation,
-tags = areas (`states`, `services`, `events`, `config`, `history`, `registries`, `plugins`,
-`dashboards`, `tokens`, `meta`), and the WebSocket commands under `x-runewatt-websocket`
+tags = areas (`states`, `services`, `events`, `config`, `history`, `automations`, `registries`,
+`plugins`, `dashboards`, `tokens`, `meta`, plus others a part of the server adds, such as
+`scripts`, `scenes` and `auth`), and the WebSocket commands under `x-runewatt-websocket`
 (`name, summary, scope, params, result, subscription`). It is generated from the same
 declarations the server enforces, so it can't drift.
 

@@ -6,13 +6,13 @@ and where the prototype stands. Status as of 2026-11-29.
 | # | Device | Plugin crate | Status | Transport | Contract |
 |---|---|---|---|---|---|
 | 1 | JVC projector | `jvc-projector` | **functional** (8 tests) | LAN TCP 20554 | needs `runewatt:lan` |
-| 2 | Jandy iAqualink pool | `iaqualink` | **functional** (8 tests) | cloud HTTPS | **v0.1 as-is** |
+| 2 | Jandy iAqualink pool | `iaqualink` | **functional** (8 tests) | cloud HTTPS | **core contract only** |
 | 3 | Sonos | `sonos` | **functional** (5 tests) | LAN HTTP :1400 (UPnP/SOAP) + SSDP | needs `runewatt:lan` |
-| 4 | Alexa / Echo | `alexa` | scaffold | cloud HTTPS (unofficial) | v0.1 as-is |
-| 5 | ecobee | `ecobee` | **functional** (6 tests) | cloud HTTPS (Auth0 login) | **v0.1 as-is** |
+| 4 | Alexa / Echo | `alexa` | scaffold | cloud HTTPS (unofficial) | core contract only |
+| 5 | ecobee | `ecobee` | **functional** (6 tests) | cloud HTTPS (Auth0 login) | **core contract only** |
 | 6 | UniFi | `unifi` | scaffold | LAN HTTPS (self-signed) | needs `runewatt:lan` |
 | 7a | Samsung TV | `samsung-tv` | **functional** (7 tests) | LAN HTTP :8001 + WebSocket/TLS :8002 + WoL | needs `runewatt:lan` |
-| 7b | Samsung appliances | `samsung-smartthings` | **functional** (4 tests) | cloud HTTPS (OAuth) | **v0.1 as-is** |
+| 7b | Samsung appliances | `samsung-smartthings` | **functional** (4 tests) | cloud HTTPS (OAuth) | **core contract only** |
 | 8 | PowerView shades | `powerview` | **functional** (4 tests) | LAN HTTP | needs `runewatt:lan` |
 | 9 | Lutron Caséta | `lutron` | **functional** (6 tests) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
 | 10 | Philips Hue | `hue` | **functional** (6 tests) | LAN HTTPS (private CA) + mDNS | needs `runewatt:lan` |
@@ -24,6 +24,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | S4 | ESPHome + BLE (BTHome) | `esphome` | **functional** (10 tests) | LAN TCP 6053 + mDNS | needs `runewatt:lan` |
 | S5 | Z-Wave | `zwave-js` | **functional** (6 tests) | LAN WebSocket to Z-Wave JS | needs `runewatt:lan` |
 | S6 | Runewatt in Apple Home | `homekit-bridge` | **functional** (6 tests, end to end with `homekit`) | inbound LAN TCP + mDNS announcement | needs `runewatt:lan` listener + advertise |
+| S7 | RTSP cameras | `rtsp-camera` | **functional** (3 tests, plus end to end in `plugins_e2e.rs`) | LAN RTSP (TCP 554) + HTTP snapshots; video relayed by the core | needs `runewatt:lan` |
 | 13 | WiZ lights | `wiz` | **functional** (6 tests) | LAN UDP 38899 (JSON) + broadcast discovery | needs `runewatt:udp` |
 | 14 | LIFX lights | `lifx` | **functional** (6 tests) | LAN UDP 56700 (binary) + broadcast discovery | needs `runewatt:udp` |
 | 15 | Govee lights | `govee` | **functional** (6 tests) | LAN UDP 4001/4002/4003 (JSON) + multicast discovery | needs `runewatt:udp` (multicast, fixed port) |
@@ -47,16 +48,18 @@ and where the prototype stands. Status as of 2026-11-29.
 | 33 | ONVIF cameras | `onvif` | **functional** (5 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses, PTZ and PullPoint events + WS-Discovery multicast on UDP 3702; RTSP video played by the core | needs `runewatt:lan` + `runewatt:udp` |
 | 34 | BACnet building controllers | `bacnet` | **functional** (5 tests) | BACnet/IP on UDP 47808 (Who-Is/I-Am, ReadProperty and ReadPropertyMultiple, WriteProperty with a priority, SubscribeCOV), MS/TP devices through BACnet routers | needs `runewatt:udp` |
 
-Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
+Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
 
 Plus `hello` (minimal SDK example), `sandbox-probe` (an adversarial fixture
-that attacks the LAN rules; 10 tests in `lan_safety.rs`) and `contract` tests
+that attacks the LAN rules; 14 tests in `lan_safety.rs`) and `contract` tests
 that hold every plugin to the manifest/import rules.
 
-The headline finding: **most of these need LAN access that the frozen v0.1
-contract can't express** (v0.1's only network path is HTTPS to allowlisted internet
-hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-access-runewattlan).
+The headline finding: **most of these need LAN access that the core plugin contract can't
+express** (its only network path is HTTPS to allowlisted internet hosts). The optional
+`runewatt:lan`, `runewatt:udp` and `runewatt:ble` extensions add it; see
+[plugins.md](plugins.md#lan-access-runewattlan). "Core contract only" in the table means a plugin
+needs none of them.
 
 ---
 
@@ -99,15 +102,16 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   mute, now-playing (title/artist/album/art/duration/position; double-escaped DIDL decoded).
 - **Gaps:** grouping (ZoneGroupTopology: only coordinators accept transport commands, members
   answer UPnP 800, which the plugin surfaces), queue/favorites/TTS. Real-time updates need UPnP
-  GENA event subscriptions = inbound HTTP NOTIFY callbacks, which **no contract offers**; the
-  prototype polls every 10 s. Sonos also has a cloud Control API (OAuth) that would fit v0.1.
+  GENA event subscriptions = inbound HTTP NOTIFY callbacks, which the `runewatt:lan` `listener`
+  interface could take but the plugin doesn't use yet; it polls every 10 s. Sonos also has a cloud
+  Control API (OAuth) that would fit the core contract alone.
 
 ## 4. Alexa (`alexa`): scaffold
 
 - **Two different asks:** (a) control Echo devices (announce/TTS, media, DND), or (b) let Alexa
   control Runewatt (voice). (a) has no official API: mirror HA's core `alexa_devices`
   integration (aioamazondevices: Amazon sign-in + OTP, device registration, then
-  alexa.amazon.com APIs). It fits v0.1 the same way ecobee does (plugin-managed redirects and
+  alexa.amazon.com APIs). It fits the core contract the same way ecobee does (plugin-managed redirects and
   cookies), but it's unofficial, region-specific and rate-limited. (b) Smart Home Skill needs
   **inbound** HTTPS from AWS, which is a host-level cloud relay, not a plugin capability.
 - **Question for you:** which of (a)/(b) matters more?
@@ -121,9 +125,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `Location` of the off-domain callback; tokens via `/oauth/token`; data via
   `api.ecobee.com/1/thermostat` (tenths of °F; `setHold` needs both set points ≥ `heatCoolMinDelta`
   apart; status code 14 = expired token → refresh).
-- **Contract finding:** this runs on **frozen v0.1**. The host never follows redirects, so the
-  plugin walks Auth0's 302 chain itself with its own cookie jar, and PKCE randomness comes from
-  `wasi:random`.
+- **Contract finding:** this runs on the **core contract alone** (written against frozen v0.1,
+  now on 0.2). The host never follows redirects, so the plugin walks Auth0's 302 chain itself
+  with its own cookie jar, and PKCE randomness comes from `wasi:random`.
 - **Entities:** `climate` (heat_cool/heat/cool/off, range or single set point, fan auto/on,
   hvac_action from equipmentStatus), humidity, remote-sensor temperature + occupancy.
   Services `ecobee_cloud.submit_mfa_code`, `ecobee_cloud.resume_program`.
@@ -168,7 +172,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `POST /devices/{id}/commands`. Personal access tokens made after Dec 2024 expire in 24 h,
   so it uses an OAuth app (create one with the SmartThings CLI): `smartthings.authorize`
   returns the approval URL, `smartthings.finish {code}` completes it. Refresh tokens rotate
-  and are persisted, as with ecobee. Fits v0.1 unchanged.
+  and are persisted, as with ecobee. Fits the core contract unchanged.
 - **Entities:** classified by capability: TV (power, input source, volume), climate, lock,
   appliance (washer/dryer/dishwasher job state and completion time), light, switch,
   binary and numeric sensors, plus battery, power, energy and humidity extras.
@@ -255,8 +259,8 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 - **Verification:** the fake accessory in `crates/runewatt-plugin-harness/src/fakes/homekit.rs` is an independent
   server-side implementation; the SRP constants were also checked against aiohomekit's.
 - **Next:** color (hue/saturation) lights, security systems, garage doors, buttons
-  (programmable switch events), HAP-BLE (needs a BLE capability), and the reverse direction:
-  a HomeKit *bridge* exposing Runewatt to Apple Home (needs an inbound listener + mDNS advertise).
+  (programmable switch events), HAP-BLE (over `runewatt:ble`). The reverse direction, Runewatt
+  in Apple Home, is `homekit-bridge` (S6).
 
 ## S2. Matter (`matter`): functional
 
@@ -1078,9 +1082,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 | Gap | Who needs it | Proposal |
 |---|---|---|
 | LAN HTTP/HTTPS, raw TCP/TLS, discovery | JVC, Sonos, PowerView, Hue, UniFi, Lutron, Zigbee, ratgdo/ESPHome, Z-Wave | `runewatt:lan@0.1.0` (implemented in `crates/runewatt-lan`, shared by the server and the harness) |
-| Long-lived streams / push | Hue SSE, Lutron LEAP, UniFi ws, ESPHome, MQTT | drain-on-timer now; `stream<u8>` in a WASI 0.3 world |
-| Inbound callbacks | Sonos GENA, Alexa skill, webhooks | `callback.register` in the LAN agent design (lan-deployment.md) |
+| Long-lived streams / push | Hue SSE, Lutron LEAP, UniFi ws, ESPHome, MQTT | drain-on-timer now; async reads in the draft `runewatt:lan@0.2.0-draft` ([wasi-0.3-plan.md](wasi-0.3-plan.md)) |
+| Inbound callbacks | Sonos GENA, Alexa skill, webhooks | from the LAN: the `listener` interface (done, used by `homekit-bridge`); from the internet: not designed yet |
 | UDP broadcast / WoL | Samsung TV power-on, LIFX/WiZ-style devices | WoL: `wake` interface (done); general UDP: `runewatt:udp@0.1.0` (done) |
 | Shared MQTT | Zigbee2MQTT, ratgdo-MQTT, Tasmota… | host `runewatt:mqtt` interface |
 | Key storage | Lutron client certs, tokens | `keystore` interface (done for keys/certs; tokens still in storage) |
-| Serial/USB | native Zigbee/Z-Wave | device capability grammar (spec open question) |
+| Serial/USB | EnOcean, Insteon, RS-485 meters | `runewatt:serial@0.1.0` (done; no plugin uses it yet). Zigbee and Z-Wave sticks go through Zigbee2MQTT and Z-Wave JS, run by Runewatt (radios.md) |

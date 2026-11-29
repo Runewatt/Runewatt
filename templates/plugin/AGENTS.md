@@ -68,6 +68,9 @@ a developer.
 | A cloud API | `network:http`, with the hosts listed in the manifest's `"network": {"allow": ["api.example.com"]}` |
 | Reading other entities | `entities:read:sensor.outdoor_*` (as narrow as possible) |
 
+The serial port extension is in the SDK from v0.3.132 on: to use it, move the tag in
+`Cargo.toml` (and `RUNEWATT_TAG` in both workflows) to that release or later.
+
 LAN capabilities need `"runewatt:lan@0.1.0"` in `extensions` (already there). Prefer
 `{config.host}` and `{discovered}` over address ranges. A plugin can't reach the router's
 admin page, the internet through `lan:`, or any address it didn't declare. Calls outside

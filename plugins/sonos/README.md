@@ -10,7 +10,7 @@ Sonos speakers over their local UPnP API: play/pause/stop/skip, volume and mute,
 
 - **status**: functional prototype (per-player control; grouping/queue/favorites next)
 - **protocol**: UPnP SOAP to http://<ip>:1400 (AVTransport, RenderingControl), device_description.xml for room names, SSDP ZonePlayer discovery
-- **contract**: needs runewatt:lan (plain HTTP on the LAN, SSDP). Real Sonos integrations also use UPnP GENA event subscriptions (inbound HTTP NOTIFY callbacks), which no contract offers yet; this prototype polls.
+- **contract**: needs runewatt:lan (plain HTTP on the LAN, SSDP). Real Sonos integrations also use UPnP GENA event subscriptions (inbound HTTP NOTIFY callbacks), which the `listener` interface of runewatt:lan can now take; this prototype still polls.
 - **reference**: github.com/SoCo/SoCo
 
 ## Testing

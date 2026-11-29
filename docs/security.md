@@ -1,11 +1,14 @@
 # Security model
 
-Every release through v0.3 had an independent security review. The reviewer never saw the code
+Every release through v0.3.0 had an independent security review. The reviewer never saw the code
 being written, and wrote proofs of concept that pass while a bug reproduces. Every finding is
 fixed with a regression test, and each review ends with a table of fixes:
 - [`v0.1-review.md`](reviews/v0.1-review.md);
 - [`v0.2-review.md`](reviews/v0.2-review.md) and its [re-run](reviews/v0.2-rerun-review.md);
 - [`v0.3-review.md`](reviews/v0.3-review.md). Its proofs were rerun against v0.3.6 and now fail.
+
+The v0.3.x patch releases since then haven't been independently reviewed yet. v0.4 is tagged
+only when the next review passes (STATUS.md).
 
 See also [resilience](resilience.md): what happens when the disk, a database or a bug breaks
 something.

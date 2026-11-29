@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.135 (2026-11-29)
+
+**Docs brought up to date** ([docs/](docs/))
+
+- A pass over every doc against the code: version numbers, contract versions, features that
+  have since shipped but were still listed as missing, and pages that disagreed with each
+  other. The README counts 17 built-in themes (8 light, 9 dark), not 10.
+
 ## v0.3.134 (2026-11-29)
 
 **The server checks plugins' grants itself** ([docs/process-isolation.md](docs/process-isolation.md))

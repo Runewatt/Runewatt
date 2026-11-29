@@ -21,7 +21,7 @@ How the code is laid out, how to build it from source and how it's tested. For w
 ├─────────────────────────────────────────────┴───────────────────────────────────────────────┤
 │ runewatt-pkg      .rwp format · manifest · ed25519 signatures + scoped trust · index · lockfile│
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
-           ▲ plugin.wasm (wasm32-wasip2 component, any language) built against wit/v0.1.0
+           ▲ plugin.wasm (wasm32-wasip2 component, any language) built against wit/v0.2.0
 ```
 
 ## Building from source
@@ -76,27 +76,32 @@ curl -H "Authorization: Bearer $TOKEN" -X POST localhost:9288/api/services/clima
 | `crates/runewatt-serial` | serial ports for `runewatt:serial`: the host's ports through `serial2` (USB ids from sysfs on Linux), and fake ports for tests |
 | `crates/runewatt-automation` | the automation engine: HA-syntax parsing and save-time checks, triggers, conditions, actions, run modes, dry runs, traces, sun times |
 | `crates/runewatt-plugin-harness` | test host that runs one plugin against fake (or real) devices; per-plugin tests |
-| `crates/runewatt-server` | the binary: wiring, demo integration, entity-service router, recorder, `CoreBridge`, plugin lifecycle and `runewatt/plugins/*` API |
+| `crates/runewatt-server` | the binary: wiring, demo integration, entity-service router, recorder and statistics, `CoreBridge`, plugin lifecycle and `runewatt/plugins/*` API, settings, and everything else built in: automations, scripts, scenes, helpers, people, dashboards, energy, cameras, phone apps and notifications, backups, the HA bridge and importer, the MQTT broker and the radios (docs/core.md) |
 | `wit/v0.2.0`, `wit/v0.1.0` | the frozen plugin contracts (`runewatt:plugin@0.2.0` current, `@0.1.0` still loads) |
 | `wit/experimental/v0.3.0-draft` | the experimental async contract (WASI 0.3), behind a setting |
 | `wit/lan/v0.1.0` | the optional LAN extension (`runewatt:lan@0.1.0`) |
 | `wit/udp/v0.1.0` | the optional UDP extension (`runewatt:udp@0.1.0`) |
 | `wit/ble/v0.1.0` | the optional Bluetooth LE extension (`runewatt:ble@0.1.0`) |
 | `wit/serial/v0.1.0` | the optional serial port extension (`runewatt:serial@0.1.0`) |
+| `wit/locale/v0.1.0` | the optional locale extension (`runewatt:locale@0.1.0`) |
+| `wit/lan/experimental/v0.2.0-draft` | the async LAN extension for draft plugins (`runewatt:lan@0.2.0-draft`) |
 | `sdk/` | Rust guest SDK (`impl Plugin` + `export_plugin!`); `sdk/experimental` is the async SDK for the draft contract |
-| `plugins/` | example plugins: `virtual-thermostat`, `hello`, the integrations in `docs/integrations.md`, and security fixtures `malicious-test` (attacks the sandbox), `attack-fixture` (the v0.1 review's PoCs), `gate-fixture` (the v0.2 gate review's PoCs) and `sandbox-probe` (attacks `runewatt:lan`) |
-| `web/` | Vue 3 + TypeScript UI: dashboard, entities, plugins, six themes, command palette |
-| `docs/` | `core.md`, `plugins.md`, `plugin-api.md`, `wasi-0.3-plan.md`, `integrations.md`, `standards.md`, `lan-deployment.md`, `ui.md`, `distribution.md`, `api.md`, `automations.md`, `cameras.md`, `home-assistant-comparison.md`, `reviews/` |
+| `plugins/` | example plugins: `virtual-thermostat`, `hello`, `async-hello` and `async-lan` (the draft contract), `compat-v0-1` (built from the 0.1 WIT), the integrations in `docs/integrations.md`, `ble-formats` (a library the Bluetooth plugins share), example theme packs in `themes/`, and security fixtures `malicious-test` (attacks the sandbox), `attack-fixture` (the v0.1 review's PoCs), `gate-fixture` (the v0.2 gate review's PoCs) and `sandbox-probe` (attacks `runewatt:lan`) |
+| `web/` | Vue 3 + TypeScript UI: dashboards, entities, automations, scripts, scenes, energy, plugins, settings, 17 built-in themes, command palette (docs/ui.md) |
+| `docs/` | one page per area (start with `core.md`, `plugins.md`, `api.md` and `ui.md`), `reviews/` (the security reviews), `contracts/`, `i18n/` (translated READMEs) |
+| `templates/plugin` | a repository to start a plugin of your own from (docs/plugins.md) |
+| `fuzz/` | cargo-fuzz targets for every parser that takes outside input (`scripts/fuzz.sh`) |
+| `packaging/` | the systemd unit (docs/systemd.md) |
 | `scripts/e2e.sh` | black-box end-to-end check against the real binary |
 
 ## Testing
 
 ```sh
 ./plugins/build.sh                       # REQUIRED first: tests load the wasm fixtures and signed packages it builds
-cargo test --workspace -j2               # 158 Rust tests: core, API, scopes, MCP, dashboards, sandbox, plugin e2e, review + gate regressions
+cargo test --workspace -j2               # Rust tests: core, API, scopes, MCP, dashboards, sandbox, plugin e2e, review + gate regressions
 cargo fmt --all                          # rustfmt.toml: 120 columns
 cargo clippy --workspace --all-targets -- -D warnings   # lint levels: [workspace.lints] in Cargo.toml
-(cd web && npm test && npm run build)    # 157 unit tests + type-checked production build
+(cd web && npm test && npm run build)    # unit tests + type-checked production build
 ./scripts/e2e.sh                         # black-box: CLI install → binary → REST
 python3 scripts/check-words.py           # US spelling in the English localization files (en.json) only
 ```

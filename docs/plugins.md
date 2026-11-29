@@ -221,7 +221,7 @@ the index's claim).
 | SSRF | no redirects; public addresses only (one strict check shared with the package fetcher, enforced in the resolver at connect time), including embedded-IPv4 forms (NAT64, 6to4, IPv4-compatible); environment proxies ignored |
 | Entity-id squatting | sensitive entities always get `<domain>.<last label>_<16 hex of sha256(plugin id)>_<name>`; if another integration holds that id, registration is refused with an owner-visible warning (never silently `_2`); codes reach only explicitly named entities |
 | Tampered package | sha256 of every file pinned in manifest; zip-slip/symlink/bomb checks |
-| Untrusted publisher | ed25519 signatures + scoped trust store (Sigstore planned) |
+| Untrusted publisher | ed25519 signatures + scoped trust store, and Sigstore build provenance ([distribution.md](distribution.md)) |
 
 Guest stdout/stderr is captured (last 8 KiB) and appended to failure reasons,
 so a Rust panic message shows up in the UI instead of just "unreachable".
@@ -448,7 +448,7 @@ agent is covered in [lan-deployment.md](lan-deployment.md).
 
 | Gap | Examples | Direction |
 |---|---|---|
-| Long-lived streams | Hue SSE, Lutron LEAP, UniFi websocket, ESPHome, MQTT | drain `read(…, 0)` on a fast timer today; `stream<u8>` in an async (WASI 0.3) world |
+| Long-lived streams | Hue SSE, Lutron LEAP, UniFi websocket, ESPHome, MQTT | drain `read(…, 0)` on a fast timer today; reads that wait in the async draft (`runewatt:lan@0.2.0-draft`, above) |
 | Inbound HTTP callbacks | Sonos UPnP GENA, webhooks | possible on `listener` today; a host-side HTTP router with per-path grants would be lighter |
 | Internet-reachable endpoints | Alexa Smart Home skill, SmartThings webhooks | not `listener` (LAN-only by design): a host-managed relay with its own consent |
 | Joining multicast groups, IPv6 | WS-Discovery listeners, CoAP observe, Matter | `runewatt:udp` sends unicast, broadcast and multicast over IPv4 today, but can't join a group to hear what's sent to it |

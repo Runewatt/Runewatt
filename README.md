@@ -79,7 +79,7 @@ Assistant** in the web app ([migrating](docs/migrating-from-home-assistant.md)).
 Lights that are on glow in their own color, and everything that's off stays quiet. The house
 is summed up in a sentence ("4 lights are on in 3 rooms. The front door is locked."), and every
 phrase in it does something when you tap it. Build your own dashboards with a drag-and-drop
-editor, pick from 10 built-in themes (all WCAG AA), or install theme packs, which can change
+editor, pick from 17 built-in themes (all WCAG AA), or install theme packs, which can change
 how things look but can never run code. Works on a phone, a tablet on the wall, and a desktop.
 
 ### ⚡ Automations you can check before they run

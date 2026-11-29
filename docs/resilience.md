@@ -263,4 +263,4 @@ directory as it was.
 - A clock that jumps far forward while the server is off. History and automation runs older
   than their retention (by the new time) are deleted at the next start. The server can't tell
   this from having really been off that long.
-- Process isolation for plugins (see STATUS.md).
+- Process isolation for plugins (see [process-isolation.md](process-isolation.md)).

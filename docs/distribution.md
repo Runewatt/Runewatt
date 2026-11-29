@@ -9,9 +9,10 @@ can trust what arrives. Three layers:
 | **Signed index** (`index.json` + `.sig`) | discovery, review status, the pinned build identity, revocations | listing, pins, revocations: never integrity |
 | **Sigstore provenance** (embedded in the `.rwp`) | proof that the pinned GitHub workflow built this exact package | the *Verified build* badge |
 
-Runewatt servers download one small signed file and pull packages by digest. They
-never call the GitHub API, so there are no per-user rate limits (the HACS
-failure mode).
+For catalog installs, Runewatt servers download one small signed file and pull
+packages by digest. They never call the GitHub API, so there are no per-user rate
+limits (the HACS failure mode). Only Install from GitHub (docs/plugins.md) asks
+GitHub's API for releases.
 
 ---
 

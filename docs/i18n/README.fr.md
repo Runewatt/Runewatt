@@ -78,7 +78,7 @@ anglais).
 Les lumières allumées brillent de leur propre couleur, et tout ce qui est éteint reste discret.
 La maison se résume en une phrase (« 4 lumières sont allumées dans 3 pièces. La porte d’entrée
 est verrouillée. »), et chaque morceau de phrase agit quand on le touche. Créez vos propres
-tableaux de bord par glisser-déposer, choisissez parmi 10 thèmes intégrés (tous conformes WCAG
+tableaux de bord par glisser-déposer, choisissez parmi 17 thèmes intégrés (tous conformes WCAG
 AA) ou installez des packs de thèmes, qui changent l’apparence mais ne peuvent jamais exécuter
 de code. Sur téléphone, sur une tablette murale ou sur ordinateur.
 

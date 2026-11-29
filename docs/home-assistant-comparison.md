@@ -1,9 +1,10 @@
 # Runewatt compared with Home Assistant
 
-Where Runewatt stands against Home Assistant, area by area, as of 2026-11-27. "Runewatt" means this
-tree: the v0.4 work in progress, which is **not released or independently reviewed** (the last
-verified release is v0.3.0). "Against fakes" means tested against simulated devices in the
-plugin harness, not real hardware.
+Where Runewatt stands against Home Assistant, area by area, as of 2026-11-29. "Runewatt" means the
+current v0.3.x patch release (CHANGELOG.md). The last independently reviewed release is v0.3.0;
+what came after it is **not yet independently reviewed** (v0.4 is tagged when that review
+passes). "Against fakes" means tested against simulated devices in the plugin harness, not real
+hardware.
 
 **Legend:** ✅ comparable to HA · 🟡 partly there · ❌ not built · ➕ Runewatt goes further than HA
 
@@ -11,14 +12,14 @@ plugin harness, not real hardware.
 
 | Area | | Summary |
 |---|---|---|
-| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. `render_template`, `/api/template`, `execute_script` and `subscribe_trigger` work. The login flow and most of the HA frontend's other config commands are missing. |
+| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. `render_template`, `/api/template`, `execute_script` and `subscribe_trigger` work, and so does HA's login flow. Most of the HA frontend's other config commands are missing. |
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
 | Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, template sensors and groups, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
 | Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy cards or picture-elements (energy has its own page). |
-| Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
-| Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
+| Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots), a generic RTSP plugin and an ONVIF plugin (PTZ, presets, events). No audio, recording, MJPEG or HLS. **Not yet tried with a physical camera.** |
+| Integrations | 🟡 | 40 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through bridges: Zigbee2MQTT and Z-Wave JS UI (which Runewatt can run for you) and the Matter Server. |
 | History | ✅ | State history and the activity log on disk (10 days by default), and long-term statistics kept for good (docs/statistics.md). |
 | Energy | 🟡 | An Energy page with grid, solar, battery, gas, water, devices and cost, using HA's energy settings (docs/energy.md). Fixed prices only, no forecasts. |
 | Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
@@ -58,7 +59,7 @@ plugin harness, not real hardware.
 | OpenAPI document | ❌ | ➕ Generated from the route declarations. |
 | MCP for AI agents | Assist API (LLM integrations) | ➕ Five tools, limited by the token's scopes. Reads and changes are separate tools. |
 | Independent security reviews | Community and bug bounty | ➕ v0.1, v0.2 and v0.3 reviewed, with regression tests. v0.4 is not yet reviewed. |
-| Out-of-process plugins, OS confinement | n/a | ❌ A decision is waiting (STATUS.md). |
+| Out-of-process plugins, OS confinement | n/a | ❌ Decided: an opt-in, locked-down worker process on Linux. Not built yet (STATUS.md). |
 
 ### Automations
 
@@ -79,8 +80,8 @@ plugin harness, not real hardware.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Scripts | ✅ | 🟡 HA's syntax (`sequence`, `fields`, `variables`, modes), `script.<id>` (waits) and `script.turn_on`/`turn_off`/`toggle`/`reload`, on while running, least-privilege scopes like automations (docs/scripts.md), and a Scripts page with a step editor. No import or `response_variable` yet. |
-| Scenes (capture and apply, editor) | ✅ | 🟡 Saved scenes in HA's syntax, `scene.turn_on`/`apply`/`create` (with snapshots)/`delete`/`reload`, capture, least-privilege checks, and a Scenes page to activate and edit them (docs/scenes.md). No import yet. Plugins' own scenes work through `scene.turn_on` too. |
+| Scripts | ✅ | 🟡 HA's syntax (`sequence`, `fields`, `variables`, modes), `script.<id>` (waits) and `script.turn_on`/`turn_off`/`toggle`/`reload`, on while running, least-privilege scopes like automations (docs/scripts.md), and a Scripts page with a step editor. No `response_variable` yet. |
+| Scenes (capture and apply, editor) | ✅ | 🟡 Saved scenes in HA's syntax, `scene.turn_on`/`apply`/`create` (with snapshots)/`delete`/`reload`, capture, least-privilege checks, and a Scenes page to activate and edit them (docs/scenes.md). Plugins' own scenes work through `scene.turn_on` too. |
 | Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, with HA's services, events, storage and WebSocket commands, template sensors (value or on/off), groups of lights, switches, fans, binary sensors and sensors, and a Helpers page in the web app (docs/helpers.md). No lock, cover or media player groups. |
 | People and device trackers | ✅ | ✅ Every account gets a person; trackers from the phone apps or plugins (docs/people.md). |
 | Zones | ✅ | 🟡 `zone.home` only (from Settings). |
@@ -123,7 +124,7 @@ What was built: see docs/cameras.md.
 | Feature | HA | Runewatt |
 |---|---|---|
 | Number of integrations | More than 2,000 core integrations, plus HACS | 40 plugins: JVC projector, iAqualink, Sonos, Yamaha MusicCast, Denon HEOS, SofaBaton X2, Awair, Shelly, Modbus TCP (and SunSpec, and RTU through gateways), BACnet, Nanoleaf, Xiaomi, Qingping, Govee and Inkbird Bluetooth sensors, ecobee, Samsung TV, LG webOS, Sony BRAVIA, Roku, SmartThings, Tuya (local), PowerView, Lutron Caséta, Hue, WiZ, LIFX, Govee, Yeelight, WLED, KNX, BTHome, SwitchBot, MQTT (and Zigbee2MQTT), ESPHome (and ratgdo; BTHome, Xiaomi, Qingping, Govee and Inkbird sensors via proxies), HomeKit controller, HomeKit bridge, Matter, Z-Wave, RTSP camera, ONVIF cameras; Alexa and UniFi are scaffolds. **Most are tested only against fakes.** |
-| Zigbee, Z-Wave, Matter | Native ZHA, Z-Wave JS add-on, Matter Server add-on | 🟡 Only through external Zigbee2MQTT, Z-Wave JS and Matter Server. |
+| Zigbee, Z-Wave, Matter | Native ZHA, Z-Wave JS add-on, Matter Server add-on | 🟡 Only through Zigbee2MQTT, Z-Wave JS and the Matter Server. For a stick plugged into its own machine, Runewatt runs Zigbee2MQTT or Z-Wave JS UI itself (docs/radios.md). |
 | UDP devices (LIFX, WiZ, Govee, KNX) | ✅ | ✅ Plugins can use UDP (`runewatt:udp`), multicast included. WiZ, LIFX, Govee and KNX (tunneling; not IP Secure or routing yet) have plugins. |
 | Bluetooth | ✅ | 🟡 Plugins can scan and connect over Bluetooth LE (`runewatt:ble`) on a Linux host with BlueZ; no pairing yet. BTHome sensors (encrypted ones too) and SwitchBot devices have plugins on it; BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors also work through ESPHome proxies. |
 | USB/serial | ✅ | 🟡 Plugins can use serial ports (`runewatt:serial`), USB serial adapters included, on Linux and Windows hosts; no plugins use it yet, and other USB devices (HID) have no capability. Zigbee and Z-Wave sticks work through Zigbee2MQTT and Z-Wave JS, run by Runewatt. |
@@ -155,7 +156,7 @@ What was built: see docs/cameras.md.
 | Feature | HA | Runewatt |
 |---|---|---|
 | Install | HA OS, container, supervised, core | 🟡 Container image for amd64 and arm64 (docs/docker.md), and release tarballs with a systemd unit (docs/systemd.md). No OS image. |
-| Add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor | 🟡 An MQTT broker is built in (docs/mqtt-broker.md) and Zigbee2MQTT is run for you (docs/radios.md); run the rest yourself. |
+| Add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor | 🟡 An MQTT broker is built in (docs/mqtt-broker.md), and Zigbee2MQTT and Z-Wave JS UI are run for you (docs/radios.md); run the rest yourself. |
 | Updates | ✅ One click | ❌ |
 | Backups | ✅ Scheduled, encrypted, off-site | ✅ Daily, encrypted, copied to S3-compatible storage or WebDAV, restored from the web app or an off-site copy (docs/backups.md). |
 | Settings in the UI | ✅ Mostly | ✅ Nearly every option, searchable, saved in `.storage`. Not yet checked in a browser against a live server. |
@@ -178,18 +179,3 @@ In order of how often a household would notice them:
 2. **Integration breadth:** more plugins, Bluetooth ones included.
 3. **Cameras phase 2:** audio, MJPEG, and an NVR integration (Frigate) for recording and events.
 4. **Updates from the web app.**
-
-## Docs that disagree (found while writing this)
-
-These are stale statements in the repo, not product gaps:
-
-- docs/core.md calls MCP "four-tool"; it has five tools. It also lists persistent history and `/api/history` as "not yet", though history is now on disk. It's still headed "(v0.1)".
-- STATUS.md says "19 integration plugins". There are 17 integration crates plus `rtsp-camera`; docs/integrations.md lists MQTT and ESPHome twice. (README no longer gives a count.)
-- SPEC.md says six built-in themes; README v0.3 and docs/ui.md say five light and five dark.
-- SPEC.md still says scoped tokens and OpenAPI/MCP are "planned for v0.3" (they shipped), and that v0.2 is in its release gate.
-- STATUS.md says the web app is unchanged since v0.3.0; the Unreleased changelog lists major web work.
-- README says 158 Rust tests; STATUS.md says 171. Both are out of date.
-- SPEC.md says code cards are planned for v0.4; STATUS.md says not started.
-- docs/plugins.md says Sigstore is planned; docs/distribution.md says it's implemented.
-- docs/integrations.md lists the HomeKit bridge as "Next" under S1 and as built under S6.
-- SPEC.md promises a YAML text view for automations; only JSON exists.
