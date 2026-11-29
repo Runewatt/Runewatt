@@ -161,3 +161,52 @@ fn leaves_first_generation_devices_and_notices_outages() {
     let mut bad = Harness::new("shelly").config(json!({ "discover": false })).net(FakeNet::new()).build().unwrap();
     assert!(bad.init().unwrap_err().contains("discovery is off"));
 }
+
+#[test]
+fn hears_changes_and_button_presses_as_they_happen() {
+    let relay = Device::plus_1pm(1);
+    let shutter = Device::plus_2pm_cover(2).with_password("pa55word");
+    let net = shutter.register(relay.register(FakeNet::new(), RELAY), SHUTTER);
+    let mut h = started(net, json!({ "hosts": [RELAY, SHUTTER], "discover": false, "password": "pa55word" }));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(relay.state().ws_clients, 1);
+    // The shutter turned the first call away with a challenge and took the signed one.
+    assert_eq!(shutter.state().ws_clients, 1);
+    assert!(logged(&h, "as they happen"), "{:?}", h.host().logs);
+
+    // A change shows within a second, long before the next poll; the parts the notification
+    // leaves out (the relay's energy) stay as they were.
+    let r = id(&relay);
+    let sw = h.find("switch", &format!("{r}-switch-0"));
+    relay.notify_status(json!({ "switch:0": { "id": 0, "output": true, "apower": 52.5 } }));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&sw).state, "on");
+    assert_eq!(h.state(&h.find("sensor", &format!("{r}-switch-0-power"))).state, "52.5");
+    assert_eq!(h.state(&h.find("sensor", &format!("{r}-switch-0-energy"))).state, "1.235");
+    relay.notify_status(json!({ "switch:0": { "apower": 48.0 } }));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&sw).state, "on");
+    assert_eq!(h.state(&h.find("sensor", &format!("{r}-switch-0-power"))).state, "48");
+
+    // Button presses on the shutter's inputs fire events.
+    shutter.press(1, "double_push");
+    shutter.press(0, "config_changed");
+    h.advance(Duration::from_secs(1)).unwrap();
+    let clicks: Vec<&Value> =
+        h.host().fired.iter().filter(|(t, _)| t == "shelly_devices_click").map(|(_, v)| v).collect();
+    assert_eq!(clicks.len(), 1, "{:?}", h.host().fired);
+    assert_eq!(clicks[0]["click_type"], json!("double"));
+    assert_eq!(clicks[0]["channel"], json!(2));
+    assert_eq!(clicks[0]["device_id"], json!(id(&shutter)));
+
+    // The socket drops: opened again a little later.
+    relay.state().ws_hang_up = true;
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert!(logged(&h, "notification socket closed"), "{:?}", h.host().logs);
+    relay.state().ws_hang_up = false;
+    h.advance(Duration::from_secs(12)).unwrap();
+    assert_eq!(relay.state().ws_clients, 2);
+    relay.notify_status(json!({ "switch:0": { "output": false } }));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&sw).state, "off");
+}

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.113 (2026-11-29)
+
+**Shelly: changes as they happen, button presses as events** ([plugins/shelly](plugins/shelly/README.md))
+
+- The `shelly` plugin keeps a WebSocket open to each device, so a relay switched at the
+  wall or a power reading shows within a second instead of at the next poll. Inputs in
+  button mode fire `shelly_devices_click` (single, double, triple and long presses) for
+  automations to trigger on. Devices with a password sign in over it too.
+
 ## v0.3.112 (2026-11-29)
 
 **ThermoBeacon, SensorPush and barbecue probes over Bluetooth** ([plugins/ble-sensors](plugins/ble-sensors/README.md))

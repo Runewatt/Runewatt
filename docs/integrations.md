@@ -36,7 +36,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 22 | Yamaha MusicCast | `musiccast` | **functional** (4 tests) | LAN HTTP JSON (Yamaha Extended Control) + SSDP media renderers | needs `runewatt:lan` |
 | 23 | Awair | `awair` | **functional** (3 tests) | LAN HTTP JSON (Awair Local API) + mDNS `_http._tcp` | needs `runewatt:lan` |
 | 24 | SofaBaton X2 | `sofabaton` | **functional** (4 tests) | MQTT to your broker, which the X2 hub is linked to | needs `runewatt:lan` (TCP to the broker) |
-| 25 | Shelly (Gen2 and later) | `shelly` | **functional** (4 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in) + mDNS `_shelly._tcp` | needs `runewatt:lan` |
+| 25 | Shelly (Gen2 and later) | `shelly` | **functional** (5 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in), WebSocket notifications and button presses + mDNS `_shelly._tcp` | needs `runewatt:lan` |
 | 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (4 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16 | needs `runewatt:lan` |
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
 | 28 | Bluetooth thermometers and sensors | `ble-sensors` | **functional** (6 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Qingping 0xFDCD; Govee, Inkbird (iBBQ probes too), ThermoBeacon and SensorPush manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
@@ -667,11 +667,22 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `Cover.Open`/`Close`/`Stop`/`GoToPosition` and `Light.Set`/`Toggle`. With a password on,
   requests are signed with HTTP digest authentication (SHA-256, user `admin`); the device's
   nonce is kept and used until it asks again.
+- **Notifications (v0.3.113):** the same RPC over a WebSocket on `/rpc`. After a first call
+  carrying a `src` of its own (`runewatt-<random>`), the device sends `NotifyStatus` (only
+  the fields that changed, deep-merged over the last full status so a frame with just
+  `apower` doesn't turn the relay off), `NotifyFullStatus` and `NotifyEvent`. With a
+  password on, the first call comes back as error 401 with the digest challenge as JSON in
+  its message; each frame after carries `auth` (`realm`, `username`, `nonce`, `nc` as a
+  number, `cnonce`, `response` over HA2 = SHA-256 of `dummy_method:dummy_uri`). Button
+  inputs' `single_push`, `double_push`, `triple_push`, `long_push`, `btn_down` and `btn_up`
+  fire `shelly_devices_click` (`device_id`, `device`, `input`, `channel` from 1,
+  `click_type`). A closed socket is opened again after 10 seconds, one that can't be opened
+  every minute; polling carries on underneath.
 - **Discovery:** mDNS `_shelly._tcp` (again every 10 minutes, or on `shelly_devices.discover`), which
   only Gen2 and later devices announce. Or addresses typed in. A first-generation device
   typed in is left alone with a note in the log to use MQTT for it.
 - **Contract:** `lan:discover:mdns:_shelly._tcp.local.`, `lan:http:{discovered}`,
-  `lan:http:{config.hosts}`.
+  `lan:http:{config.hosts}`, `lan:tcp:{discovered}:80`, `lan:tcp:{config.hosts}:80`.
 - **Entities**, keyed by device id: a `switch` per relay, a `cover` per shutter (with
   position once calibrated), a `light` per dimmer channel, a `binary_sensor` per switch
   input, and sensors for power, energy (kWh), voltage and current on relays, shutters,
@@ -681,9 +692,12 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 - **Verification:** harness tests against a fake Plus 1PM, Plus 2PM in shutter mode, Plus
   Wall Dimmer, Pro 4PM and Shelly 1 (discovery, every entity kind, commands, positions,
   digest sign-in with right and wrong passwords and a changed nonce, a device going away and
-  coming back, a first-generation device left alone). **Not yet tried with a real device.**
-- **Next:** button presses as events (they need the device's WebSocket notifications), RGB
-  and RGBW channels, Gen1 devices over their HTTP API, BLU devices through a gateway.
+  coming back, a first-generation device left alone), and over the fake's WebSocket:
+  partial notifications laid over the status, a password challenge answered, button
+  presses as events (and other events ignored), a dropped socket opened again. The
+  WebSocket sign-in follows the published API description and an open-source client's
+  reading of it. **Not yet tried with a real device.**
+- **Next:** `event` entities for buttons, RGB and RGBW channels, Gen1 devices over their HTTP API, BLU devices through a gateway.
 
 ---
 

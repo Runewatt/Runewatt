@@ -1,7 +1,10 @@
 //! A simulated Shelly Gen2+ device: `GET /shelly` and JSON-RPC on `POST /rpc`, with HTTP
-//! digest authentication (SHA-256, user `admin`) when a password is set.
+//! digest authentication (SHA-256, user `admin`) when a password is set, and the same RPC
+//! over a WebSocket on `/rpc` that sends `NotifyStatus` and `NotifyEvent` to the `src`
+//! that called it (signed with an `auth` object once a password is set).
 
-use runewatt_lan::{FakeHttp, MdnsService, Req, Resp};
+use super::wsserver::{client_frames, text_frame, upgrade};
+use runewatt_lan::{ConnInfo, FakeHttp, FakeNet, FakeTcpSession, MdnsService, Req, Resp};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -26,6 +29,14 @@ pub struct State {
     /// Requests turned away for a missing or wrong signature.
     pub refused: u32,
     pub offline: bool,
+    /// The nonce WebSocket clients are challenged with (a number, as devices send it).
+    pub ws_nonce: u64,
+    /// WebSocket clients that have called something (signed in, with a password set).
+    pub ws_clients: u32,
+    /// Notifications waiting for the WebSocket client.
+    pub outbox: Vec<Value>,
+    /// Hang up every WebSocket.
+    pub ws_hang_up: bool,
 }
 
 #[derive(Clone)]
@@ -56,6 +67,10 @@ impl Device {
             calls: vec![],
             refused: 0,
             offline: false,
+            ws_nonce: 1_625_038_762,
+            ws_clients: 0,
+            outbox: vec![],
+            ws_hang_up: false,
         })))
     }
 
@@ -131,6 +146,31 @@ impl Device {
     pub fn with_password(self, p: &str) -> Self {
         self.state().password = Some(p.into());
         self
+    }
+
+    /// Answer HTTP at `ip` and WebSockets on its port 80.
+    pub fn register(&self, net: FakeNet, ip: &str) -> FakeNet {
+        let d = self.clone();
+        net.http(ip, self.clone()).tcp_with(ip, 80, move |_: &ConnInfo| {
+            Some(Box::new(WsSession { dev: d.clone(), buf: vec![], open: false, src: None, closed: false })
+                as Box<dyn FakeTcpSession>)
+        })
+    }
+
+    /// Something changed on the device: lay `partial` over its status and tell the client.
+    pub fn notify_status(&self, partial: Value) {
+        let mut s = self.state();
+        merge(&mut s.status, &partial);
+        let mut params = partial;
+        params["ts"] = json!(1_700_000_000.5);
+        s.outbox.push(json!({ "method": "NotifyStatus", "params": params }));
+    }
+
+    /// A button input was pressed (`single_push`, `double_push`, `long_push` ...).
+    pub fn press(&self, input: u32, event: &str) {
+        self.state().outbox.push(json!({ "method": "NotifyEvent", "params": { "ts": 1_700_000_000.5, "events": [
+            { "component": format!("input:{input}"), "id": input, "event": event, "ts": 1_700_000_000.5 }
+        ] } }));
     }
 
     pub fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -241,6 +281,119 @@ impl State {
                 }
             }
         }
+    }
+}
+
+fn merge(dst: &mut Value, src: &Value) {
+    match (dst, src) {
+        (Value::Object(d), Value::Object(s)) => {
+            for (k, v) in s {
+                merge(d.entry(k.clone()).or_insert(Value::Null), v);
+            }
+        }
+        (d, s) => *d = s.clone(),
+    }
+}
+
+/// A WebSocket client of the device.
+struct WsSession {
+    dev: Device,
+    buf: Vec<u8>,
+    open: bool,
+    /// The client's `src`, once it has called something.
+    src: Option<String>,
+    closed: bool,
+}
+
+impl WsSession {
+    fn frame(&mut self, f: &Value) -> Value {
+        let mut s = self.dev.state();
+        let (id, src) = (f["id"].clone(), f["src"].as_str().unwrap_or("").to_string());
+        let me = s.id.clone();
+        if let Some(p) = s.password.clone() {
+            let a = &f["auth"];
+            let nonce = match &a["nonce"] {
+                Value::String(n) => n.clone(),
+                v => v.to_string(),
+            };
+            let ha1 = sha(&format!("admin:{}:{p}", s.id));
+            let want = sha(&format!(
+                "{ha1}:{nonce}:{}:{}:auth:{}",
+                a["nc"],
+                a["cnonce"].as_str().unwrap_or(""),
+                sha("dummy_method:dummy_uri")
+            ));
+            let ok = a["realm"] == json!(s.id)
+                && a["username"] == json!("admin")
+                && nonce == s.ws_nonce.to_string()
+                && a["response"] == json!(want);
+            if !ok {
+                s.refused += 1;
+                let challenge = json!({ "auth_type": "digest", "nonce": s.ws_nonce, "nc": 1, "realm": s.id,
+                                        "algorithm": "SHA-256" });
+                return json!({ "id": id, "src": me, "dst": src,
+                               "error": { "code": 401, "message": challenge.to_string() } });
+            }
+        }
+        if self.src.is_none() {
+            s.ws_clients += 1;
+        }
+        self.src = Some(src.clone());
+        let params = f.get("params").cloned().unwrap_or(json!({}));
+        match s.rpc(f["method"].as_str().unwrap_or(""), &params) {
+            Ok(result) => json!({ "id": id, "src": me, "dst": src, "result": result }),
+            Err(m) => json!({ "id": id, "src": me, "dst": src, "error": { "code": -105, "message": m } }),
+        }
+    }
+}
+
+impl FakeTcpSession for WsSession {
+    fn on_data(&mut self, data: &[u8]) -> Option<Vec<u8>> {
+        if self.closed {
+            return None;
+        }
+        self.buf.extend_from_slice(data);
+        if !self.open {
+            match upgrade(&mut self.buf)? {
+                Ok((path, resp)) if path == "/rpc" => {
+                    self.open = true;
+                    return Some(resp);
+                }
+                _ => return Some(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".to_vec()),
+            }
+        }
+        let mut out = vec![];
+        for (op, payload) in client_frames(&mut self.buf)? {
+            match op {
+                0x1 => {
+                    let f: Value = serde_json::from_slice(&payload).unwrap_or(Value::Null);
+                    out.extend(text_frame(&self.frame(&f).to_string()));
+                }
+                0x8 => return None,
+                _ => {}
+            }
+        }
+        Some(out)
+    }
+
+    fn poll(&mut self) -> Vec<u8> {
+        let mut s = self.dev.state();
+        if s.ws_hang_up {
+            self.closed = true;
+        }
+        let Some(src) = self.src.clone().filter(|_| !self.closed) else { return vec![] };
+        let me = s.id.clone();
+        let mut out = vec![];
+        for mut n in s.outbox.drain(..) {
+            n["src"] = json!(me);
+            n["dst"] = json!(src);
+            out.extend(text_frame(&n.to_string()));
+        }
+        out
+    }
+
+    fn is_closed(&self) -> bool {
+        self.closed
     }
 }
 

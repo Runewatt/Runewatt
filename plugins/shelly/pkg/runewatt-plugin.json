@@ -7,7 +7,7 @@
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Shelly Gen2 and later devices (Plus, Pro, Mini, Gen3, Gen4) over their local RPC: relays, shutters, dimmers, switch inputs, power and energy meters, and temperature and humidity sensors. Finds devices on the network by themselves, or uses the addresses you enter. No MQTT setup needed.",
+  "description": "Shelly Gen2 and later devices (Plus, Pro, Mini, Gen3, Gen4) over their local RPC: relays, shutters, dimmers, switch inputs, power and energy meters, and temperature and humidity sensors, with changes shown as they happen and button presses as events. Finds devices on the network by themselves, or uses the addresses you enter. No MQTT setup needed.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -35,6 +35,14 @@
     {
       "capability": "lan:http:{config.hosts}",
       "reason": "Reads and controls the Shelly devices at the addresses you entered."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:80",
+      "reason": "Hears changes and button presses from the Shelly devices it found as they happen."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:80",
+      "reason": "Hears changes and button presses from the Shelly devices at the addresses you entered as they happen."
     }
   ],
   "config_schema": {

@@ -8,11 +8,22 @@
 //! With a password on, requests are signed with HTTP digest authentication (SHA-256, user
 //! `admin`). Devices announce themselves over mDNS as `_shelly._tcp`, or are typed in.
 //!
+//! The same RPC also runs over a WebSocket on `/rpc`. Once a client has called something
+//! there with a `src` of its own, the device sends it `NotifyStatus` (what changed, part of
+//! a component's status at a time), `NotifyFullStatus` and `NotifyEvent` (button presses:
+//! `single_push`, `double_push`, `triple_push`, `long_push`, `btn_down`, `btn_up`). With a
+//! password on, the first call is refused with a digest challenge as JSON in the error's
+//! message, and each frame after carries an `auth` object. Changes show as they happen and
+//! presses fire `shelly_devices_click`; polling carries on underneath, for devices whose
+//! socket is down.
+//!
 //! First-generation devices speak a different API; they're left to MQTT.
 
-use runewatt_plugin_sdk::lan::{Trust, browse_mdns};
+use runewatt_plugin_sdk::lan::{TcpConn, Trust, browse_mdns};
 use runewatt_plugin_sdk::prelude::*;
+use runewatt_plugin_sdk::serde_json;
 use runewatt_plugin_sdk::services::ServiceDef;
+use runewatt_plugin_sdk::ws::{Message, WebSocket};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -21,6 +32,10 @@ const MDNS: &str = "_shelly._tcp.local.";
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// Polls in a row a device can miss before it shows as unavailable.
 const MISSES: u32 = 3;
+/// How long to wait before trying a device's notification socket again, after it couldn't
+/// be opened and after it closed.
+const PUSH_RETRY_MS: u64 = 60_000;
+const PUSH_AGAIN_MS: u64 = 10_000;
 /// Cover features: open, close, set position, stop.
 const COVER_OPEN_CLOSE_STOP: u32 = 1 | 2 | 8;
 const COVER_POSITION: u32 = 4;
@@ -213,6 +228,126 @@ pub fn authorization(realm: &str, nonce: &str, password: &str, nc: u32, cnonce: 
     )
 }
 
+/// `host[:port]` → (host, port), port 80 when there's none.
+pub fn host_port(h: &str) -> (&str, u16) {
+    match h.rsplit_once(':').map(|(a, p)| (a, p.parse::<u16>())) {
+        Some((a, Ok(p))) => (a, p),
+        _ => (h, 80),
+    }
+}
+
+/// The `auth` object a WebSocket frame carries once the device asked for a password: the
+/// HTTP digest's sums, over `dummy_method:dummy_uri` instead of a request line, with `nc`
+/// a plain number.
+pub fn ws_auth(realm: &str, nonce: &Value, nc: u64, password: &str, cnonce: &str) -> Value {
+    let ha1 = sha(&format!("admin:{realm}:{password}"));
+    let ha2 = sha("dummy_method:dummy_uri");
+    let n = match nonce {
+        Value::String(s) => s.clone(),
+        v => v.to_string(),
+    };
+    let response = sha(&format!("{ha1}:{n}:{nc}:{cnonce}:auth:{ha2}"));
+    json!({ "realm": realm, "username": "admin", "nonce": nonce, "nc": nc, "cnonce": cnonce,
+            "response": response, "algorithm": "SHA-256" })
+}
+
+/// Lay `src` over `dst`, object by object (a `NotifyStatus` carries only what changed).
+pub fn merge(dst: &mut Value, src: &Value) {
+    match (dst, src) {
+        (Value::Object(d), Value::Object(s)) => {
+            for (k, v) in s {
+                merge(d.entry(k.clone()).or_insert(Value::Null), v);
+            }
+        }
+        (d, s) => *d = s.clone(),
+    }
+}
+
+/// A button input's event, as `shelly_devices_click` names it.
+pub fn click(event: &str) -> Option<&'static str> {
+    Some(match event {
+        "single_push" => "single",
+        "double_push" => "double",
+        "triple_push" => "triple",
+        "long_push" => "long",
+        "btn_down" => "down",
+        "btn_up" => "up",
+        _ => return None,
+    })
+}
+
+/// The WebSocket on `/rpc` a device sends its changes and button presses over, to the
+/// `src` that last called it over the socket.
+struct Push {
+    ws: WebSocket,
+    src: String,
+    next_id: u64,
+    /// (realm, nonce, nc) once the device asked for a password.
+    auth: Option<(String, Value, u64)>,
+}
+
+impl Push {
+    /// Connect and call `Shelly.GetStatus`, signing in when asked to. Gives back the status.
+    fn open(host: &str, password: &str, src: &str) -> Result<(Push, Value)> {
+        let (ip, port) = host_port(host);
+        let conn = TcpConn::connect(ip, port, TIMEOUT)?;
+        let ws = WebSocket::handshake(conn, host, "/rpc", TIMEOUT)?;
+        let mut p = Push { ws, src: src.to_string(), next_id: 0, auth: None };
+        let status = p.call("Shelly.GetStatus", password)?;
+        Ok((p, status))
+    }
+
+    fn call(&mut self, method: &str, password: &str) -> Result<Value> {
+        loop {
+            self.next_id += 1;
+            let mut f = json!({ "id": self.next_id, "src": self.src, "method": method });
+            if let Some((realm, nonce, nc)) = &mut self.auth {
+                let mut c = [0u8; 8];
+                getrandom::fill(&mut c).map_err(|e| Error::msg(format!("random: {e}")))?;
+                f["auth"] = ws_auth(realm, nonce, *nc, password, &hex(&c));
+                *nc += 1;
+            }
+            self.ws.send_text(&f.to_string())?;
+            let answer = self.answer(self.next_id)?;
+            if let Some(r) = answer.get("result") {
+                return Ok(r.clone());
+            }
+            let e = &answer["error"];
+            if e["code"] != json!(401) {
+                bail!("{method}: {}", e["message"].as_str().unwrap_or("refused"));
+            }
+            if password.is_empty() {
+                bail!("it has a password: enter it in the plugin's settings");
+            }
+            if self.auth.is_some() {
+                bail!("it didn't take the password");
+            }
+            let c: Value = serde_json::from_str(e["message"].as_str().unwrap_or(""))
+                .map_err(|_| Error::msg("it asked for a password in a way this plugin doesn't understand"))?;
+            let realm = c["realm"].as_str().unwrap_or("").to_string();
+            let nc = c["nc"].as_u64().or_else(|| c["nc"].as_str().and_then(|s| s.parse().ok())).unwrap_or(1);
+            self.auth = Some((realm, c["nonce"].clone(), nc));
+        }
+    }
+
+    fn answer(&mut self, id: u64) -> Result<Value> {
+        for _ in 0..50 {
+            match self.ws.recv(TIMEOUT)? {
+                Some(Message::Text(t)) => {
+                    let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
+                    if v["id"] == json!(id) {
+                        return Ok(v);
+                    }
+                }
+                Some(Message::Close) => bail!("it closed the connection"),
+                Some(Message::Binary(_)) => {}
+                None => break,
+            }
+        }
+        bail!("no answer")
+    }
+}
+
 /// One device's address and sign-in.
 struct Conn {
     host: String,
@@ -286,6 +421,13 @@ struct Device {
     /// By `{component key}-{reading key}`.
     sensors: BTreeMap<String, Entity>,
     misses: u32,
+    /// The last full status, which notifications are laid over.
+    status: Value,
+    push: Option<Push>,
+    /// When to try the notification socket next.
+    push_at: u64,
+    /// Said already that it couldn't be opened.
+    push_said: bool,
 }
 
 impl Device {
@@ -387,7 +529,92 @@ impl Device {
 
     fn refresh(&mut self) -> Result<()> {
         let status = self.conn.rpc("Shelly.GetStatus", json!({}))?;
-        self.update(&status)
+        self.update(&status)?;
+        self.status = status;
+        Ok(())
+    }
+
+    /// Open the notification socket when it's down and due.
+    fn connect_push(&mut self, src: &str) -> Result<()> {
+        let now = timers::now_ms();
+        if self.push.is_some() || now < self.push_at {
+            return Ok(());
+        }
+        match Push::open(&self.conn.host, &self.conn.password, src) {
+            Ok((p, status)) => {
+                info!("{}: hearing its changes and button presses as they happen", self.name);
+                self.push = Some(p);
+                self.push_said = false;
+                self.update(&status)?;
+                self.status = status;
+            }
+            Err(e) => {
+                self.push_at = now + PUSH_RETRY_MS;
+                if !self.push_said {
+                    info!("{}: no notification socket ({e}), so changes show at the next poll", self.name);
+                    self.push_said = true;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Everything the socket brought since the last look.
+    fn listen(&mut self) -> Result<()> {
+        loop {
+            let Some(p) = self.push.as_mut() else { return Ok(()) };
+            let text = match p.ws.recv(Duration::ZERO) {
+                Ok(Some(Message::Text(t))) => t,
+                Ok(Some(Message::Binary(_))) => continue,
+                Ok(None) => return Ok(()),
+                Ok(Some(Message::Close)) | Err(_) => {
+                    info!("{}: its notification socket closed; opening it again soon", self.name);
+                    self.push = None;
+                    self.push_at = timers::now_ms() + PUSH_AGAIN_MS;
+                    return Ok(());
+                }
+            };
+            let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+            self.notified(&v)?;
+        }
+    }
+
+    fn notified(&mut self, v: &Value) -> Result<()> {
+        let mut params = v["params"].clone();
+        if let Some(o) = params.as_object_mut() {
+            o.remove("ts");
+        }
+        match v["method"].as_str().unwrap_or("") {
+            "NotifyStatus" => {
+                merge(&mut self.status, &params);
+                let mut changed = serde_json::Map::new();
+                for k in params.as_object().into_iter().flat_map(|o| o.keys()) {
+                    changed.insert(k.clone(), self.status[k].clone());
+                }
+                self.update(&Value::Object(changed))?;
+            }
+            "NotifyFullStatus" => {
+                self.update(&params)?;
+                self.status = params;
+            }
+            "NotifyEvent" => {
+                for ev in params["events"].as_array().into_iter().flatten() {
+                    let comp = ev["component"].as_str().unwrap_or("");
+                    let (Some(kind), Some(("input", n))) = (ev["event"].as_str().and_then(click), split_key(comp))
+                    else {
+                        continue;
+                    };
+                    debug!("{} {comp}: {kind}", self.name);
+                    events::fire(
+                        "shelly_devices_click",
+                        &json!({ "device_id": self.id, "device": self.name, "input": self.label(comp),
+                                 "channel": n + 1, "click_type": kind }),
+                    )?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     fn owns(&self, eid: &str) -> Option<String> {
@@ -431,6 +658,8 @@ impl Device {
 
 struct Shelly {
     cfg: Cfg,
+    /// The `src` its WebSocket calls carry, which notifications are addressed to.
+    src: String,
     /// By device id (`shellyplus1pm-a8032ab12345`).
     devices: BTreeMap<String, Device>,
 }
@@ -505,8 +734,13 @@ impl Shelly {
             inputs: BTreeMap::new(),
             sensors: BTreeMap::new(),
             misses: 0,
+            status: Value::Null,
+            push: None,
+            push_at: 0,
+            push_said: false,
         };
         d.update(&status)?;
+        d.status = status;
         info!("{} ({id}) at {host}: {} outputs, {} sensors", d.name, d.outputs.len(), d.sensors.len());
         self.devices.insert(id, d);
         Ok(())
@@ -569,17 +803,27 @@ impl Plugin for Shelly {
         ServiceDef::new("shelly_devices", "discover")
             .description("Look for new Shelly devices on the network.")
             .register()?;
-        let mut me = Shelly { cfg, devices: BTreeMap::new() };
+        let mut r = [0u8; 4];
+        getrandom::fill(&mut r).map_err(|e| Error::msg(format!("random: {e}")))?;
+        let mut me = Shelly { cfg, src: format!("runewatt-{}", hex(&r)), devices: BTreeMap::new() };
         me.scan()?;
         info!("{} Shelly devices", me.devices.len());
         timers::every("poll", Duration::from_secs(me.cfg.poll_seconds.max(2)))?;
         timers::every("discover", Duration::from_secs(600))?;
+        timers::every("listen", Duration::from_secs(1))?;
         Ok(me)
     }
 
     fn on_timer(&mut self, timer: &str) -> Result<()> {
         if timer == "discover" {
             return self.scan();
+        }
+        if timer == "listen" {
+            for d in self.devices.values_mut() {
+                d.connect_push(&self.src)?;
+                d.listen()?;
+            }
+            return Ok(());
         }
         let ids: Vec<String> = self.devices.keys().cloned().collect();
         for id in ids {
@@ -639,5 +883,30 @@ mod tests {
         let ha2 = sha("POST:/rpc");
         let want = sha(&format!("{ha1}:60dc59c6:00000001:abcd:auth:{ha2}"));
         assert!(h.contains(&format!("response=\"{want}\"")), "{h}");
+        // Over the WebSocket: the request line is a dummy one and nc a plain number.
+        let a = ws_auth("shellypro4pm-f008d1d8b8b8", &json!(1625038762), 1, "pa55word", "abcd");
+        let ha1 = sha("admin:shellypro4pm-f008d1d8b8b8:pa55word");
+        let ha2 = sha("dummy_method:dummy_uri");
+        assert_eq!(a["response"], json!(sha(&format!("{ha1}:1625038762:1:abcd:auth:{ha2}"))));
+        assert_eq!(
+            (a["nonce"].clone(), a["nc"].clone(), a["username"].clone()),
+            (json!(1625038762), json!(1), json!("admin"))
+        );
+    }
+
+    #[test]
+    fn lays_notifications_over_the_status() {
+        let mut s = json!({ "switch:0": { "id": 0, "output": false, "apower": 0.0, "aenergy": { "total": 10.0, "by_minute": [1, 2] } } });
+        merge(
+            &mut s,
+            &json!({ "switch:0": { "apower": 52.5, "aenergy": { "total": 10.5 } }, "input:0": { "id": 0, "state": true } }),
+        );
+        assert_eq!(s["switch:0"]["output"], json!(false));
+        assert_eq!(s["switch:0"]["apower"], json!(52.5));
+        assert_eq!(s["switch:0"]["aenergy"], json!({ "total": 10.5, "by_minute": [1, 2] }));
+        assert_eq!(s["input:0"]["state"], json!(true));
+        assert_eq!(host_port("192.168.1.20"), ("192.168.1.20", 80));
+        assert_eq!(host_port("192.168.1.20:8080"), ("192.168.1.20", 8080));
+        assert_eq!((click("double_push"), click("config_changed")), (Some("double"), None));
     }
 }
