@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.85 (2026-11-28)
+
+**Yamaha MusicCast** ([docs/integrations.md](docs/integrations.md#22-yamaha-musiccast-musiccast-functional))
+
+- A plugin for Yamaha MusicCast receivers, sound bars and speakers over their local API, one
+  media player per zone: power, volume, mute, inputs and sound programs, and on streaming
+  and USB inputs play, pause, skip and what's playing with artwork.
+- It finds devices on the network by itself, and can use addresses you type instead. Names
+  come from the MusicCast app.
+- Not tried with a real device yet, only against fakes.
+
 ## v0.3.84 (2026-11-28)
 
 **Roku** ([docs/integrations.md](docs/integrations.md#21-roku-roku-functional))

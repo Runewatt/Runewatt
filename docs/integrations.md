@@ -33,6 +33,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 19 | SwitchBot | `switchbot` | **functional** (4 tests) | Bluetooth LE advertisements (state) and GATT writes (commands) through the host's adapter | needs `runewatt:ble` (scan and connect) |
 | 20 | WLED | `wled` | **functional** (4 tests) | LAN HTTP JSON API + mDNS `_wled._tcp` | needs `runewatt:lan` |
 | 21 | Roku | `roku` | **functional** (4 tests) | LAN HTTP (ECP, port 8060) + SSDP `roku:ecp` | needs `runewatt:lan` |
+| 22 | Yamaha MusicCast | `musiccast` | **functional** (4 tests) | LAN HTTP JSON (Yamaha Extended Control) + SSDP media renderers | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -565,6 +566,32 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   apps" lockout, a device going away and coming back, typed addresses). **Not yet tried with
   a real device.**
 - **Next:** TV inputs and channels as sources, app icons as artwork, text entry.
+
+---
+
+## 22. Yamaha MusicCast (`musiccast`): functional
+
+- **Protocol:** Yamaha Extended Control, HTTP JSON on port 80 under
+  `/YamahaExtendedControl/v1/`: `system/getDeviceInfo`, `getFeatures` (zones, inputs, sound
+  programs, volume ranges), `getNameText`, `getNetworkStatus`, `<zone>/getStatus` and
+  `netusb/getPlayInfo`; commands are GETs (`setPower`, `setVolume`, `setMute`, `setInput`,
+  `setSoundProgram`, `netusb/setPlayback`). A nonzero `response_code` becomes an error that
+  says what it means (a zone in standby answers "guarded"). Polled every 10 seconds.
+- **Discovery:** an SSDP search for UPnP media renderers (again every 10 minutes, or on
+  `musiccast.discover`); each renderer that answers gets one `getDeviceInfo`, and those that
+  answer like MusicCast are added. Or addresses typed in.
+- **Contract:** `lan:discover:ssdp:urn:schemas-upnp-org:device:MediaRenderer:1`,
+  `lan:http:{discovered}`, `lan:http:{config.hosts}`.
+- **Entities:** a media player per zone (main, zone 2 ...), keyed by device id and zone, named
+  as in the MusicCast app: power, volume as a fraction of the zone's own range, mute, the
+  zone's inputs as sources, sound programs as sound modes. On network and USB inputs also
+  play, pause, stop, next, previous, and title, artist, album, artwork and position.
+- **Verification:** harness tests against a fake two-zone receiver (discovery next to a
+  renderer that isn't MusicCast, volume and mute, sound programs, inputs per zone, playback,
+  standby refusals, changes made in the MusicCast app, the receiver going away and coming
+  back, typed addresses). **Not yet tried with a real device.**
+- **Next:** MusicCast link groups, tuner and CD play info, presets, the UDP event stream for
+  instant updates.
 
 ---
 
