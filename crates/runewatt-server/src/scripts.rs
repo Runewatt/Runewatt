@@ -132,6 +132,12 @@ fn check_doc(runewatt: &Runewatt, doc: &Value) -> Checked {
     Checked { problems, ready }
 }
 
+/// A script document ready to run, with the scopes it needs, or its problems.
+pub(crate) fn checked(runewatt: &Runewatt, doc: &Value) -> Result<(Automation, ScopeSet), Vec<Problem>> {
+    let c = check_doc(runewatt, doc);
+    c.ready.ok_or(c.problems)
+}
+
 /// Add Home Assistant's scripts to the ones stored in `config_dir` (`runewatt import-ha`, with
 /// the server stopped), each with the least it needs to run. One with problems, or whose id is
 /// already here, is left out. With `write` false nothing is saved (a preview).

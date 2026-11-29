@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.73 (2026-11-28)
+
+**Running actions and following triggers from outside** ([docs/api.md](docs/api.md#running-actions-and-following-triggers))
+
+- Home Assistant's `execute_script` runs actions once without saving a script, and answers
+  when they end.
+- `subscribe_trigger` sends an event each time a trigger fires, until unsubscribed.
+- Each needs only the scopes its actions or triggers use, not an admin, and changes a run makes
+  are the caller's in the activity log. Share links can't use them.
+
 ## v0.3.72 (2026-11-28)
 
 **Templates from outside** ([docs/api.md](docs/api.md#templates))

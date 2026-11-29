@@ -210,7 +210,7 @@ not one process per plugin.
    `recorder/statistics_during_period` (v0.3.69, docs/statistics.md). The Energy page:
    grid, solar, battery, gas, water, devices and cost, with HA's energy settings (v0.3.70,
    docs/energy.md), brought over by the importer (v0.3.71). HA's `render_template` and
-   `/api/template` (v0.3.72). Next: `execute_script` and `subscribe_trigger`, then
+   `/api/template` (v0.3.72), `execute_script` and `subscribe_trigger` (v0.3.73). Next:
    integration breadth.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)

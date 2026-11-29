@@ -1,5 +1,6 @@
 //! Runewatt server wiring: load core, onboard, mount the API, run until shutdown.
 
+pub mod adhoc;
 pub mod automations;
 pub mod backup;
 pub mod backups;
@@ -252,6 +253,9 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     // Scripts run as the actor the activity log knows them by, as automations do.
     let scripts = scripts::ScriptSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));
     state = state.with_extension(Arc::new(scripts::ScriptsExt(scripts.clone())));
+    // `execute_script` and `subscribe_trigger`.
+    let adhoc = adhoc::AdHoc::start(&runewatt, state.activity.clone());
+    state = state.with_extension(Arc::new(adhoc::AdHocExt(adhoc)));
     extra_routes.extend(scripts::routes(scripts.clone()));
     extra_routes.extend(templates::routes(runewatt.clone()));
     state = state.with_extension(Arc::new(scenes::ScenesExt(scenes.clone())));

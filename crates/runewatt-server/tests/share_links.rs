@@ -201,6 +201,11 @@ async fn view_only_link_sees_only_its_dashboard_and_nothing_about_the_home() {
     assert_eq!(r["success"], false, "a link can't mint: {r}");
     let r = call(&mut g, 13, json!({"type": "render_template", "template": "{{ states.light | count }}"})).await;
     assert_eq!(r["error"]["code"], "unauthorized", "a link can't render templates: {r}");
+    let r = call(&mut g, 14, json!({"type": "execute_script", "sequence": [{"delay": 0}]})).await;
+    assert_eq!(r["error"]["code"], "unauthorized", "a link can't run actions: {r}");
+    let r = call(&mut g, 15, json!({"type": "subscribe_trigger", "trigger": {"trigger": "state", "entity_id": LAMP}}))
+        .await;
+    assert_eq!(r["error"]["code"], "unauthorized", "a link can't follow triggers: {r}");
 
     // Same over REST.
     let (st, cfg) = rest(&server, &link, "GET", "/api/config", None).await;

@@ -61,6 +61,9 @@ pub trait Hooks: Send + Sync + 'static {
     /// A real run ended (finished, failed, stopped by a condition, aborted or refused). Called
     /// with the trace locked, sometimes with the engine locked too: don't call back into it.
     fn trace_finished(&self, _trace: &Trace) {}
+    /// A run passed its conditions and is about to start (or be turned away by its mode), with
+    /// its `trigger` variable and context. Don't call back into the engine.
+    fn run_started(&self, _automation_id: &str, _trigger: &Value, _context: &Context) {}
 }
 
 /// Hooks that allow everything (tests, embedding).
@@ -243,6 +246,8 @@ pub struct Engine {
     me: Weak<Engine>,
     /// What it runs: `automation` or `script` (the domain of the entities it publishes).
     domain: &'static str,
+    /// Whether each one shows as an `automation.<id>` or `script.<id>` entity.
+    listed: bool,
     /// Woken whenever runs end, for [`Engine::wait`].
     ended: tokio::sync::Notify,
 }
@@ -319,16 +324,26 @@ fn local_at(tz: &Tz, day: NaiveDate, t: NaiveTime) -> Option<DateTime<Utc>> {
 
 impl Engine {
     pub fn new(runewatt: Runewatt, hooks: Arc<dyn Hooks>) -> Arc<Self> {
-        Self::with_domain(runewatt, hooks, "automation")
+        Self::with_domain(runewatt, hooks, "automation", true)
+    }
+
+    /// An engine for automations no one sees: no `automation.<id>` entities.
+    pub fn new_unlisted(runewatt: Runewatt, hooks: Arc<dyn Hooks>) -> Arc<Self> {
+        Self::with_domain(runewatt, hooks, "automation", false)
+    }
+
+    /// An engine for scripts no one sees: no `script.<id>` entities.
+    pub fn new_unlisted_scripts(runewatt: Runewatt, hooks: Arc<dyn Hooks>) -> Arc<Self> {
+        Self::with_domain(runewatt, hooks, "script", false)
     }
 
     /// An engine for scripts: what it holds has no triggers, publishes `script.<id>` (on while
     /// running), and is started with [`Engine::run_with`].
     pub fn new_scripts(runewatt: Runewatt, hooks: Arc<dyn Hooks>) -> Arc<Self> {
-        Self::with_domain(runewatt, hooks, "script")
+        Self::with_domain(runewatt, hooks, "script", true)
     }
 
-    fn with_domain(runewatt: Runewatt, hooks: Arc<dyn Hooks>, domain: &'static str) -> Arc<Self> {
+    fn with_domain(runewatt: Runewatt, hooks: Arc<dyn Hooks>, domain: &'static str, listed: bool) -> Arc<Self> {
         Arc::new_cyclic(|me| Self {
             runewatt,
             hooks,
@@ -336,6 +351,7 @@ impl Engine {
             manual_now: Mutex::new(None),
             me: me.clone(),
             domain,
+            listed,
             ended: tokio::sync::Notify::new(),
         })
     }
@@ -483,7 +499,10 @@ impl Engine {
     pub fn remove(&self, id: &str) -> bool {
         let why = format!("the {} was deleted", self.domain);
         let removed = self.inner.lock().slots.remove(id).map(|mut s| s.abort_all(&why)).is_some();
-        if removed && let Ok(e) = EntityId::new(self.entity(id)) {
+        if removed
+            && self.listed
+            && let Ok(e) = EntityId::new(self.entity(id))
+        {
             self.runewatt.states.remove(&e, None);
         }
         self.ended.notify_waiters();
@@ -595,6 +614,9 @@ impl Engine {
     /// `automation.<id>`: on/off (turned on or not), with HA's attributes. `script.<id>`: on
     /// while running.
     fn publish(&self, id: &str, ctx: Option<Context>) {
+        if !self.listed {
+            return;
+        }
         let script = self.domain == "script";
         // Held until the state is written: two runs ending at once on different threads could
         // otherwise write what each saw out of order, leaving a script that's done showing on.
@@ -1133,6 +1155,7 @@ impl Engine {
             keep(trace);
             return Ok(run_id);
         }
+        self.hooks.run_started(id, run.vars.get("trigger").unwrap_or(&Value::Null), &ctx);
 
         {
             let mut inner = self.inner.lock();

@@ -67,7 +67,7 @@ Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, 
 
 **Not yet**: login flow / OAuth2 `/auth/*` (tokens are minted by onboarding or
 `runewatt-server token create`), refresh tokens, non-admin user management API, registry
-*update* commands over WS, `subscribe_trigger`, `execute_script`,
+*update* commands over WS,
 `/api/history` (REST; the WS history command exists), `/api/logbook`, `/api/error_log`,
 `/api/calendars`, server-side message coalescing, labels/floors registries (`floor_id` /
 `label_id` targets are refused with `service_validation_error` rather than silently matching

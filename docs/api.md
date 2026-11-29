@@ -196,6 +196,23 @@ Both read states with the token's permissions. Reading an entity the token can't
 error, and iterating `states` skips what it can't read. Share links can't use either. Unlike
 Home Assistant, neither needs an admin.
 
+## Running actions and following triggers
+
+- **`execute_script`** (WebSocket) runs `sequence`, a script's actions
+  ([scripts.md](scripts.md)), once with `variables`, and answers when they end with
+  `{"context": ..., "response": null}`. A sequence with mistakes fails with `invalid_format`,
+  and a run that fails fails with `home_assistant_error`. Nothing is saved, and no `script.*`
+  entity appears.
+- **`subscribe_trigger`** (WebSocket) takes `trigger`, one trigger or a list
+  ([automations.md](automations.md)), and `variables`. It sends
+  `{"variables": {"trigger": ...}, "context": ...}` each time a trigger fires, until
+  `unsubscribe_events` or the connection ends. A server follows at most 200 at once.
+
+As when saving an automation, each works out the least scopes its actions or triggers need. The
+token must hold them, or the command fails with `unauthorized`, and every call a run makes is
+checked again. Changes a run makes are the caller's in the activity log. Share links can't use
+either. Unlike Home Assistant, neither needs an admin.
+
 ## Cameras
 
 Full details in [cameras](cameras.md).

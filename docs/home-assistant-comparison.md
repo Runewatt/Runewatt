@@ -11,7 +11,7 @@ plugin harness, not real hardware.
 
 | Area | | Summary |
 |---|---|---|
-| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. `render_template` and `/api/template` work. The login flow, `subscribe_trigger`, `execute_script` and most of the HA frontend's other config commands are missing. |
+| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. `render_template`, `/api/template`, `execute_script` and `subscribe_trigger` work. The login flow and most of the HA frontend's other config commands are missing. |
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
@@ -40,7 +40,7 @@ plugin harness, not real hardware.
 | REST: states, services (with `return_response`), events, config | ✅ | ✅ |
 | WebSocket: auth, `subscribe_events`, compressed `subscribe_entities`, registries list/get, history | ✅ | ✅ |
 | `render_template`, `/api/template` | ✅ Admins only | ✅ With `states:read`, reading only what the token may (docs/api.md#templates) |
-| `subscribe_trigger`, `execute_script` | ✅ | ❌ |
+| `subscribe_trigger`, `execute_script` | ✅ Admins only | ✅ When the token holds the scopes the triggers or actions need (docs/api.md#running-actions-and-following-triggers). No script responses. |
 | `/api/logbook`, `/api/calendars`, `/api/error_log` | ✅ | ❌ |
 | `/api/camera_proxy` | ✅ | ✅ The same route, with a 5-minute token bound to the camera and the caller. |
 | Registry update commands (rename an entity, create an area) | ✅ | ✅ Areas, devices and entities, also from the web app (docs/api.md#registries). Entities a plugin provides keep their id. |

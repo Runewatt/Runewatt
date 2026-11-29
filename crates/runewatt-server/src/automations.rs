@@ -153,6 +153,12 @@ fn check_doc(runewatt: &Runewatt, doc: &Value) -> Checked {
     Checked { source: auto.source, problems, ready }
 }
 
+/// An automation document ready to run, with the scopes it needs, or its problems.
+pub(crate) fn checked(runewatt: &Runewatt, doc: &Value) -> Result<(Automation, ScopeSet), Vec<Problem>> {
+    let c = check_doc(runewatt, doc);
+    c.ready.ok_or(c.problems)
+}
+
 /// Add Home Assistant's automations to the ones stored in `config_dir` (`runewatt import-ha`,
 /// with the server stopped). They come over turned off, so they don't run twice while HA still
 /// runs them, and one with problems is kept as a draft to fix. An id already here is left
