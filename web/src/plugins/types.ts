@@ -19,6 +19,8 @@
 //   runewatt/plugins/github_account               -> GithubAccount  (admin; never the token)
 //   runewatt/plugins/github_set_token {token}     -> GithubAccount  (checked with GitHub first)
 //   runewatt/plugins/github_sign_out              -> GithubAccount
+//   runewatt/plugins/github_updates               -> Record<id, GithubUpdate>  (admin; plugins whose
+//     repository has a newer release, asked of GitHub at most hourly)
 //   runewatt/plugins/catalog_status / refresh_catalog -> CatalogStatus
 //   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
 
@@ -206,6 +208,15 @@ export interface JsonSchema {
   properties?: Record<string, JsonSchema>
   required?: string[]
   additionalProperties?: boolean
+}
+
+/** A newer release of a plugin installed from GitHub. */
+export interface GithubUpdate {
+  /** owner/repo */
+  repo: string
+  /** Release tags. */
+  installed: string
+  latest: string
 }
 
 export interface InstalledPlugin extends RegistryPlugin {

@@ -7,7 +7,7 @@ import { DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
-import { MOCK_REGISTRY, initialInstalled, mockGithubPlugin } from '@/plugins/mockRegistry'
+import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, initialInstalled, mockGithubPlugin } from '@/plugins/mockRegistry'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
@@ -680,6 +680,14 @@ class MockServer {
           this.githubFound = [...this.githubFound.filter((g) => g.ref !== p.ref), p]
           return ok(p)
         }
+        case 'runewatt/plugins/github_updates': {
+          const out: Record<string, { repo: string; installed: string; latest: string }> = {}
+          for (const p of this.plugins) {
+            const repo = p.github?.repo
+            if (repo && p.version !== MOCK_GITHUB_LATEST) out[p.id] = { repo, installed: `v${p.version}`, latest: `v${MOCK_GITHUB_LATEST}` }
+          }
+          return ok(out)
+        }
         case 'runewatt/plugins/inspect': {
           const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
           return p ? ok(p) : fail('not_found', `No package at ${String(msg.ref)}.`)
@@ -687,7 +695,10 @@ class MockServer {
         case 'runewatt/plugins/install': {
           const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
           if (!p) return fail('not_found', `No package at ${String(msg.ref)}.`)
-          if (this.plugins.some((i) => i.id === p.id)) return fail('already_installed', `${p.name} is already installed.`)
+          const before = this.plugins.find((i) => i.id === p.id)
+          if (before && before.version === p.version) return fail('already_installed', `${p.name} is already installed.`)
+          // A newer version: the old one makes way.
+          if (before) this.plugins = this.plugins.filter((i) => i.id !== p.id)
           const grants = asArray(msg.grants)
           const missing = p.capabilities.filter((c) => !c.optional && !grants.includes(c.capability ?? c.id))
           if (missing.length) return fail('capabilities_required', `${p.name} needs ${missing.map((m) => m.id).join(', ')} to run.`)

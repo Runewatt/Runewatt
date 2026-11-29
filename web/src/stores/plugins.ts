@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
-import type { CatalogStatus, ConsentDiff, GithubAccount, InstallPlan, InstalledPlugin, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
+import type { CatalogStatus, ConsentDiff, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 
@@ -13,6 +13,8 @@ export const usePlugins = defineStore('plugins', () => {
   const supported = ref<boolean | null>(null)
   const loading = ref(false)
   const catalog = ref<CatalogStatus | null>(null)
+  /** Newer releases of plugins installed from GitHub, by plugin id (admins only). */
+  const githubUpdates = ref<Record<string, GithubUpdate>>({})
   let unsub: (() => Promise<void>) | null = null
 
   async function refresh() {
@@ -23,6 +25,11 @@ export const usePlugins = defineStore('plugins', () => {
       installed.value = await c.sendMessagePromise<InstalledPlugin[]>({ type: 'runewatt/plugins/list' })
       supported.value = true
       catalog.value = await c.sendMessagePromise<CatalogStatus>({ type: 'runewatt/plugins/catalog_status' }).catch(() => null)
+      // Not waited for: it may ask GitHub, and it's only for admins (and newer servers).
+      void c
+        .sendMessagePromise<Record<string, GithubUpdate>>({ type: 'runewatt/plugins/github_updates' })
+        .then((u) => (githubUpdates.value = u ?? {}))
+        .catch(() => (githubUpdates.value = {}))
       if (!unsub) {
         unsub = await c.subscribeMessage<PluginStatsEvent>((ev) => {
           const p = installed.value.find((x) => x.plugin_id === ev.plugin_id)
@@ -195,5 +202,5 @@ export const usePlugins = defineStore('plugins', () => {
     },
   )
 
-  return { installed, results, supported, loading, catalog, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, githubUpdates, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'github-updates', date: '2026-11-29', where: '/plugins', crumb: ['Plugins'],
+    title: 'Updates for plugins from GitHub',
+    body: "A plugin you installed from a GitHub repository says when the repository has a newer release. Update to it in one press, after seeing what it was built by and what changes.",
+  },
+  {
     id: 'zwave-ui', date: '2026-11-29', where: '/settings/radios', crumb: ['Settings', 'Radios'],
     title: "Z-Wave JS UI's own page",
     body: "Open Z-Wave JS UI from the Radios page for each device's settings, firmware updates and the network's health. It opens through Runewatt, with nothing else to set up.",

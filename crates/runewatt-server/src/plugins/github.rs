@@ -196,6 +196,16 @@ pub fn forget_auth(plugins: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Whether release `latest` is newer than `installed` (tags, with or without a leading `v`). Tags
+/// that aren't versions count as newer when they differ, since GitHub calls `latest` the latest.
+pub fn newer(installed: &str, latest: &str) -> bool {
+    let v = |t: &str| semver::Version::parse(t.trim_start_matches(['v', 'V'])).ok();
+    match (v(installed), v(latest)) {
+        (Some(a), Some(b)) => b > a,
+        _ => installed.trim_start_matches(['v', 'V']) != latest.trim_start_matches(['v', 'V']),
+    }
+}
+
 /// What an install from GitHub remembers about a plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
@@ -372,6 +382,17 @@ mod tests {
         assert!(check_pin(Some(&pinned), "a/b", None).unwrap_err().contains("has none"));
         assert!(check_pin(Some(&pinned), "a/b", Some(".github/workflows/other.yml")).is_err());
         assert!(check_pin(Some(&pinned), "c/b", Some(wf)).is_err());
+    }
+
+    #[test]
+    fn knows_a_newer_release() {
+        assert!(newer("v1.0.0", "v1.1.0"));
+        assert!(newer("1.0.0", "v1.0.1"));
+        assert!(!newer("v1.1.0", "1.1.0"));
+        assert!(!newer("v1.2.0", "v1.1.0"));
+        assert!(newer("v1.0.0-beta.1", "v1.0.0"));
+        assert!(newer("nightly-1", "nightly-2"));
+        assert!(!newer("nightly-2", "nightly-2"));
     }
 
     #[test]

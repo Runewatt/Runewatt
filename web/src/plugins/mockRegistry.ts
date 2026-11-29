@@ -102,24 +102,32 @@ export function initialInstalled(): InstalledPlugin[] {
     { ...find('hue'), plugin_id: 'hue', status: 'running', grants: find('hue').capabilities.map((c) => c.id), entities: 9, resources: { cpu_pct: 0.4, mem_bytes: 6.2 * MB, mem_limit_bytes: 32 * MB, restarts: 0 } },
     { ...find('open_meteo'), plugin_id: 'open_meteo', status: 'running', grants: find('open_meteo').capabilities.map((c) => c.id), entities: 4, resources: { cpu_pct: 0.1, mem_bytes: 2.8 * MB, mem_limit_bytes: 16 * MB, restarts: 0 } },
     { ...find('dev.runewatt.examples.theme_linen'), plugin_id: 'dev.runewatt.examples.theme_linen', status: 'active', grants: [], entities: 0, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 0, restarts: 0 } },
+    // Installed from GitHub, one release behind.
+    (() => {
+      const p = mockGithubPlugin('sam', 'pool-pump', '1.0.0')
+      return { ...p, plugin_id: p.id, status: 'running' as const, grants: p.capabilities.map((c) => c.id), entities: 2, resources: { cpu_pct: 0.1, mem_bytes: 1.9 * MB, mem_limit_bytes: 16 * MB, restarts: 0 } }
+    })(),
     { ...find('zigbee'), plugin_id: 'zigbee', status: 'crashed', grants: find('zigbee').capabilities.map((c) => c.id), entities: 14, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 64 * MB, restarts: 3 }, last_error: 'serial: /dev/ttyUSB0 not found. Plug in the coordinator stick, then restart the plugin.' },
   ]
 }
 
+/** The latest release of every repository in demo mode. */
+export const MOCK_GITHUB_LATEST = '1.1.0'
+
 /** Demo mode's "Install from GitHub": any repository has a release built by its own workflow. */
-export function mockGithubPlugin(owner: string, name: string): RegistryPlugin {
+export function mockGithubPlugin(owner: string, name: string, version = MOCK_GITHUB_LATEST): RegistryPlugin {
   const repo = `${owner}/${name}`
   const pretty = name.replace(/^runewatt-/, '').replace(/[-_]+/g, ' ')
   return {
-    ref: `github:${repo}@1.0.0`, id: `com.github.${owner}.${name}`.toLowerCase().replace(/[^a-z0-9.]/g, '_'), name: pretty.charAt(0).toUpperCase() + pretty.slice(1), version: '1.0.0', publisher: 'Unverified publisher',
+    ref: `github:${repo}@${version}`, id: `com.github.${owner}.${name}`.toLowerCase().replace(/[^a-z0-9.]/g, '_'), name: pretty.charAt(0).toUpperCase() + pretty.slice(1), version, publisher: 'Unverified publisher',
     summary: `A plugin from github.com/${repo}.`,
     category: 'utility', size_bytes: 420_000, updated: '2026-11-29',
     capabilities: [
       { id: 'entities:write', justification: 'Each device becomes an entity.' },
       { id: 'net:lan', scope: ['the device (port 80)'], justification: 'Talks to the device on your network.' },
     ],
-    provenance: { tier: 'repo', verified: false, signed: false, source_repo: `github.com/${repo}`, github_repo: `github.com/${repo}`, workflow: '.github/workflows/release.yml', commit: '4f2c9e1', transparency_log_index: 151_004_277, digest: sha(repo) },
+    provenance: { tier: 'repo', verified: false, signed: false, source_repo: `github.com/${repo}`, github_repo: `github.com/${repo}`, workflow: '.github/workflows/release.yml', commit: '4f2c9e1', transparency_log_index: 151_004_277, digest: sha(`${repo}@${version}`) },
     consent: { domains: [name.replace(/\W/g, '_')], entity_domains: [{ domain: 'switch', sensitive: false }], network_allow: [], allow_insecure_http: false, memory_mb: 16, storage_kb: 64 },
-    github: { repo, tag: 'v1.0.0', file: `${name}-1.0.0.rwp` },
+    github: { repo, tag: `v${version}`, file: `${name}-${version}.rwp` },
   }
 }

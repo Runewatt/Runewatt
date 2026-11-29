@@ -553,8 +553,23 @@ supports, or one someone shared. Under **Plugins › Browse**, paste the reposit
 
 Runewatt remembers each plugin's repository and workflow in `plugins/github.json`. Once a
 plugin came with an attestation, a release without one, or built by another workflow or
-repository, is refused until the plugin is removed. Reinstalling from the same box picks up
-new releases (with a consent diff if they ask for more).
+repository, is refused until the plugin is removed.
+
+### Updates
+
+When the repository of a plugin installed from GitHub has a newer release, **Plugins ›
+Installed** says so on the plugin (`v1.1.0 is out on github.com/owner/repo`) with **Update to
+v1.1.0**. That looks the release up exactly as Install from GitHub does: the same attestation
+check and workflow pin, then the consent sheet, with what changes if it asks for more.
+
+Runewatt asks GitHub for each repository's latest release (`/releases/latest`, so drafts and
+pre-releases don't count) when an admin opens the Plugins page, at most once an hour per
+repository, with the GitHub sign-in if there is one. A tag that's a version (`v1.2.0` or
+`1.2.0`) counts as newer only if it's a higher version; any other tag counts as newer when it
+differs from the one installed. Nothing updates by itself.
+
+Over the WebSocket API (admin): `runewatt/plugins/github_updates` returns
+`{plugin id: {repo, installed, latest}}` for the plugins with a newer release.
 
 ### A repository for your own plugin
 

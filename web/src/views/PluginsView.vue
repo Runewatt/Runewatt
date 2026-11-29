@@ -44,6 +44,21 @@ async function fromGithub() {
   }
 }
 
+// A newer release of a plugin installed from GitHub: looked up like a new install, so the
+// sheet shows what it was built by and what changes.
+const updating = ref('')
+async function updateFromGithub(p: InstalledPlugin) {
+  const u = plugins.githubUpdates[p.id]
+  if (!u || updating.value) return
+  updating.value = p.id
+  try {
+    const found = await plugins.fromGithub(u.repo)
+    if (found) await openInstall(found)
+  } finally {
+    updating.value = ''
+  }
+}
+
 // The GitHub sign-in for private repositories (admins only: null hides it).
 const account = ref<GithubAccount | null>(null)
 const token = ref('')
@@ -159,6 +174,10 @@ async function saveConfig(config: Record<string, unknown>) {
                 <RouterLink to="/dashboards/themes" class="link">Open in themes</RouterLink>
               </p>
               <p v-else class="meta">{{ p.publisher }}, version {{ p.version }}. {{ p.entities }} {{ p.entities === 1 ? 'entity' : 'entities' }}, {{ p.grants.length }} of {{ p.capabilities.length }} permissions granted.</p>
+              <p v-if="plugins.githubUpdates[p.id]" class="meta upd" data-testid="github-update">
+                <Icon name="package" :size="16" />{{ plugins.githubUpdates[p.id]!.latest }} is out on github.com/{{ plugins.githubUpdates[p.id]!.repo }} (this is
+                {{ plugins.githubUpdates[p.id]!.installed }}).<NewPip id="github-updates" />
+              </p>
               <p v-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ p.last_error }}</p>
               <p v-if="p.status === 'invalid'" class="meta">Remove it, then reinstall a current version from the catalog.</p>
               <p v-for="w in p.warnings ?? []" :key="w" class="err warn" role="alert"><Icon name="alert" :size="16" />{{ w }}</p>
@@ -181,6 +200,16 @@ async function saveConfig(config: Record<string, unknown>) {
               </div>
             </div>
             <div class="actions">
+              <button
+                v-if="plugins.githubUpdates[p.id] && p.status !== 'invalid'"
+                class="btn btn-small btn-primary"
+                type="button"
+                data-testid="github-update-btn"
+                :disabled="updating === p.id"
+                @click="updateFromGithub(p)"
+              >
+                <Icon name="download" :size="16" />{{ updating === p.id ? 'Looking…' : `Update to ${plugins.githubUpdates[p.id]!.latest}` }}
+              </button>
               <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />Remove</button>
               <button v-else-if="p.status === 'crashed'" class="btn btn-small btn-primary" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />Restart</button>
               <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />Start</button>
@@ -270,6 +299,12 @@ async function saveConfig(config: Record<string, unknown>) {
 </template>
 
 <style scoped>
+.upd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
 .stale {
   display: flex;
   align-items: center;

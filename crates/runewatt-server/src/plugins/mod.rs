@@ -362,6 +362,9 @@ fn registry_json(
     })
 }
 
+/// How long a GitHub repository's latest release is remembered before GitHub is asked again.
+const GITHUB_CHECK_EVERY: Duration = Duration::from_secs(3600);
+
 fn pkg_err(e: runewatt_pkg::Error) -> WsError {
     use runewatt_pkg::Error as E;
     match e {
@@ -415,6 +418,9 @@ pub struct PluginSystem {
     theme_verifications: std::sync::atomic::AtomicU64,
     /// Releases looked up on GitHub, by lowercased `owner/repo`, until installed.
     github: Mutex<HashMap<String, Catalog>>,
+    /// Each GitHub repository's latest release tag (if it has one), by lowercased `owner/repo`,
+    /// and when GitHub was asked.
+    github_latest: Mutex<HashMap<String, (Instant, Option<String>)>>,
 }
 
 /// Verified theme packs, reused until the lockfile, trust store, package store or the set of
@@ -476,6 +482,7 @@ impl PluginSystem {
             theme_cache: Mutex::new(None),
             theme_verifications: std::sync::atomic::AtomicU64::new(0),
             github: Mutex::new(HashMap::new()),
+            github_latest: Mutex::new(HashMap::new()),
         });
         #[allow(
             clippy::redundant_closure_for_method_calls,
@@ -1027,6 +1034,56 @@ impl PluginSystem {
             ),
             _ => pkg_err(e),
         })
+    }
+
+    /// Plugins installed from GitHub whose repository has a newer release:
+    /// `{id: {repo, installed, latest}}` (tags). GitHub is asked about each repository at most
+    /// once every [`GITHUB_CHECK_EVERY`]; a repository it doesn't answer for is left out.
+    pub async fn github_updates(&self) -> Value {
+        let recs = github::load(&self.dir);
+        let api = self.opts.github_api.trim_end_matches('/').to_owned();
+        let auth = github::load_auth(&self.dir);
+        let now = Instant::now();
+        let stale: Vec<String> = {
+            let known = self.github_latest.lock();
+            let mut repos: Vec<String> = recs.values().map(|r| r.repo.to_ascii_lowercase()).collect();
+            repos.sort();
+            repos.dedup();
+            repos
+                .into_iter()
+                .filter(|r| known.get(r).is_none_or(|(at, _)| now.duration_since(*at) >= GITHUB_CHECK_EVERY))
+                .collect()
+        };
+        let asked = futures::future::join_all(stale.into_iter().map(|repo| {
+            let url = github::release_url(&api, &github::RepoRef { repo: repo.clone(), tag: None });
+            let auth = auth.clone();
+            async move {
+                let tag = match self.github_get(&url, 1 << 20, "application/vnd.github+json", auth.as_ref()).await {
+                    Ok(raw) => {
+                        serde_json::from_slice::<github::Release>(&raw).ok().filter(|r| !r.draft).map(|r| r.tag_name)
+                    }
+                    Err(e) => {
+                        tracing::debug!("checking github.com/{repo} for a newer release: {}", e.message);
+                        None
+                    }
+                };
+                (repo, tag)
+            }
+        }))
+        .await;
+        let mut known = self.github_latest.lock();
+        for (repo, tag) in asked {
+            known.insert(repo, (now, tag));
+        }
+        let mut out = Map::new();
+        for (id, rec) in &recs {
+            if let Some((_, Some(latest))) = known.get(&rec.repo.to_ascii_lowercase())
+                && github::newer(&rec.tag, latest)
+            {
+                out.insert(id.clone(), json!({"repo": rec.repo, "installed": rec.tag, "latest": latest}));
+            }
+        }
+        Value::Object(out)
     }
 
     /// Who Runewatt is signed in to GitHub as, for private repositories. Never the token.
@@ -1796,6 +1853,7 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/github_set_token", Need::Admin, "Sign in to GitHub with a token that can read the repositories' contents; checked with GitHub before it's kept")
                 .params(obj(json!({"token": {"type": "string"}}), &["token"])),
             WsCommandSpec::new("runewatt/plugins/github_sign_out", Need::Admin, "Forget the GitHub sign-in"),
+            WsCommandSpec::new("runewatt/plugins/github_updates", Need::Admin, "Plugins installed from GitHub whose repository has a newer release: {plugin id: {repo, installed, latest}}, asked of GitHub at most hourly"),
             WsCommandSpec::new("runewatt/plugins/uninstall", Need::PluginsManage, "Remove a plugin").params(obj(id.clone(), &["plugin_id"])),
             WsCommandSpec::new("runewatt/plugins/set_enabled", Need::PluginsManage, "Start or stop a plugin")
                 .params(obj(json!({"plugin_id": {"type": "string"}, "enabled": {"type": "boolean"}}), &["plugin_id", "enabled"])),
@@ -1827,6 +1885,7 @@ impl WsExtension for PluginsExt {
                 | "github_account"
                 | "github_set_token"
                 | "github_sign_out"
+                | "github_updates"
                 | "install"
                 | "uninstall"
                 | "set_enabled"
@@ -1855,6 +1914,7 @@ impl WsExtension for PluginsExt {
                         sys.from_github(req.str("source").ok_or_else(|| WsError::invalid("source is required"))?).await
                     }
                     "github_account" => Ok(sys.github_account()),
+                    "github_updates" => Ok(sys.github_updates().await),
                     "github_set_token" => {
                         sys.github_set_token(req.str("token").ok_or_else(|| WsError::invalid("token is required"))?)
                             .await

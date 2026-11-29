@@ -829,6 +829,16 @@ async fn installs_a_plugin_from_a_github_release() {
     let again = c.cmd(json!({"type": "runewatt/plugins/plan", "ref": p["ref"]})).await;
     assert_eq!(again["success"], false);
 
+    // Its latest release is the one installed: nothing to update.
+    let up = c.ok(json!({"type": "runewatt/plugins/github_updates"})).await;
+    assert_eq!(up, json!({}));
+    // As if an older release were installed: the latest is newer (from what GitHub said before).
+    let mut recs = recs;
+    recs[THERMO]["tag"] = json!("v0.0.9");
+    std::fs::write(dir.path().join("plugins/github.json"), serde_json::to_vec(&recs).unwrap()).unwrap();
+    let up = c.ok(json!({"type": "runewatt/plugins/github_updates"})).await;
+    assert_eq!(up[THERMO], json!({"repo": "alice/thermo", "installed": "v0.0.9", "latest": "v0.1.0"}));
+
     c.ok(json!({"type": "runewatt/plugins/uninstall", "plugin_id": THERMO})).await;
     let recs: Value = serde_json::from_slice(&std::fs::read(dir.path().join("plugins/github.json")).unwrap()).unwrap();
     assert!(recs.get(THERMO).is_none());

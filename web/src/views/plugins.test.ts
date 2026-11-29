@@ -57,6 +57,38 @@ describe('plugins page', () => {
     expect(input.value).toBe('')
   })
 
+  it('updates a plugin installed from GitHub to its newer release', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' })
+    app.use(createPinia())
+    app.use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    await router.isReady()
+
+    // The demo's Pool pump is one release behind.
+    await until(() => !!el.querySelector('[data-testid="github-update"]'))
+    expect(el.querySelector('[data-testid="github-update"]')!.textContent).toContain('v1.1.0 is out on github.com/sam/pool-pump')
+    const btn = el.querySelector<HTMLButtonElement>('[data-testid="github-update-btn"]')!
+    expect(btn.textContent).toContain('Update to v1.1.0')
+    btn.click()
+    // The same sheet as installing it: where it was built, then install.
+    await until(() => !!document.body.textContent?.includes('Built by github.com/sam/pool-pump'))
+    const ack = document.querySelector<HTMLInputElement>('.ack input')
+    if (ack) {
+      ack.checked = true
+      ack.dispatchEvent(new Event('change'))
+    }
+    await until(() => [...document.querySelectorAll<HTMLButtonElement>('.foot .btn-primary')].some((b) => !b.disabled))
+    document.querySelector<HTMLButtonElement>('.foot .btn-primary')!.click()
+    const plugins = usePlugins()
+    await until(() => plugins.installed.some((p) => p.id === 'com.github.sam.pool_pump' && p.version === '1.1.0'))
+    await until(() => !el.querySelector('[data-testid="github-update"]'), 6000)
+  })
+
   it('signs in to GitHub for private repositories and out again', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')

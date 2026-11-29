@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.97 (2026-11-29)
+
+**Updates for plugins from GitHub** ([docs/plugins.md](docs/plugins.md#updates))
+
+- A plugin installed from a GitHub repository says when the repository has a newer release,
+  with **Update to vX** on Plugins › Installed. Updating goes through the same attestation
+  check, workflow pin and consent sheet as installing.
+- GitHub is asked about each repository at most once an hour, and only when an admin opens
+  the Plugins page. Nothing updates by itself.
+- `runewatt/plugins/github_updates` on the WebSocket API.
+
 ## v0.3.96 (2026-11-29)
 
 **Z-Wave JS UI's own page through Runewatt** ([docs/radios.md](docs/radios.md#z-wave-js-uis-own-page))
