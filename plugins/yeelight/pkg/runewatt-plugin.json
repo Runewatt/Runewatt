@@ -1,0 +1,64 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.yeelight",
+  "name": "Yeelight",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0",
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "Yeelight lights over their LAN protocol: on/off, brightness, color temperature and RGB color, with transitions. Finds bulbs on the network by themselves, or uses the addresses you enter. Switch on LAN Control for each bulb in the Yeelight app first.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "yeelight_lights"
+  ],
+  "entity_domains": [
+    "light"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-multicast:239.255.255.250:1982",
+      "reason": "Asks every Yeelight bulb on your local network to answer, to find them."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:1982",
+      "reason": "Asks the Yeelight bulbs at the addresses you entered what they are."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:55443",
+      "reason": "Controls the Yeelight bulbs that answered."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:55443",
+      "reason": "Controls the Yeelight bulbs at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Bulb addresses (optional; bulbs are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find bulbs on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 5
+      }
+    }
+  }
+}

@@ -219,6 +219,14 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             );
             (json!({}), b.register(a.register(FakeNet::new())))
         }
+        "yeelight" => {
+            use fakes::yeelight::Bulb;
+            let (c, w) = (
+                Bulb::color("192.168.1.80", "0x000000000015243f").named("Desk"),
+                Bulb::white("192.168.1.81", "0x0000000000abcdef"),
+            );
+            (json!({}), w.register(c.register(FakeNet::new())))
+        }
         "lifx" => {
             use fakes::lifx::{Bulb, PORT};
             let (c, w) = (Bulb::color("d073d5112233", "Kitchen"), Bulb::white("d073d5445566", "Hall"));

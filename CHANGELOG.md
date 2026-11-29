@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.78 (2026-11-28)
+
+**Yeelight** ([docs/integrations.md](docs/integrations.md#16-yeelight-yeelight-functional))
+
+- A plugin for Yeelight bulbs and strips over their LAN protocol: on and off, brightness,
+  color temperature and RGB color, with transitions, from Runewatt without the Yeelight cloud.
+- It finds bulbs on the network by itself, and can use addresses you type instead. Each bulb
+  shows what it can do (color, color temperature or dimming only). Switch on "LAN Control"
+  for each bulb in the Yeelight app first.
+- Not tried with real bulbs yet, only against fakes.
+
 ## v0.3.77 (2026-11-28)
 
 **Govee lights** ([docs/integrations.md](docs/integrations.md#15-govee-lights-govee-functional))

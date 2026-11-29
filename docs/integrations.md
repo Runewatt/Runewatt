@@ -27,6 +27,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 13 | WiZ lights | `wiz` | **functional** (6 tests) | LAN UDP 38899 (JSON) + broadcast discovery | needs `runewatt:udp` |
 | 14 | LIFX lights | `lifx` | **functional** (6 tests) | LAN UDP 56700 (binary) + broadcast discovery | needs `runewatt:udp` |
 | 15 | Govee lights | `govee` | **functional** (6 tests) | LAN UDP 4001/4002/4003 (JSON) + multicast discovery | needs `runewatt:udp` (multicast, fixed port) |
+| 16 | Yeelight | `yeelight` | **functional** (5 tests) | LAN TCP 55443 (JSON lines) + multicast discovery on UDP 1982 | needs `runewatt:lan` + `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -421,6 +422,29 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   port, commands, typed addresses, polling and offline lights, answers kept to the light that
   sent them). **Not yet tried with real lights.**
 - **Next:** which models do color temperature (the LAN API doesn't say), scenes (cloud only).
+
+## 16. Yeelight (`yeelight`): functional
+
+- **Protocol:** an SSDP-style `M-SEARCH` (`ST: wifi_bulb`) to multicast group
+  239.255.255.250 port 1982 finds bulbs, or one sent straight to a typed address. The answer
+  carries the id, model, supported methods and state. Control is JSON lines over TCP port
+  55443: `get_prop`, `set_power`, `set_bright`, `set_ct_abx`, `set_rgb`, with `smooth` and a
+  duration for transitions. One connection per bulb, kept open and made again after a failure;
+  `props` notifications on it are applied as they're read. Each bulb needs "LAN Control"
+  switched on in the Yeelight app.
+- **Contract:** `lan:udp-multicast:239.255.255.250:1982` to find bulbs (each that answers
+  becomes `{discovered}`), then `lan:tcp:{discovered}:55443`; `lan:udp:{config.hosts}:1982`
+  and `lan:tcp:{config.hosts}:55443` for typed addresses. The first plugin on both extensions:
+  UDP to find, TCP to control.
+- **Entities:** `light` per bulb, by id, named by the bulb's own name or its model. What it
+  supports decides the color modes: `set_rgb` (color and color temperature, 1700–6500 K),
+  `set_ct_abx` (color temperature, 2700–6500 K) or neither (dimming only). Bulbs refuse
+  changes while off, so `turn_on` powers them first. Polled every 30 s; unavailable after three
+  missed polls. `yeelight_lights.discover` looks for new bulbs, as it does every 10 minutes.
+- **Verification:** harness tests against fake bulbs (multicast discovery, non-Yeelight answers
+  skipped, commands and transitions, one kept connection, typed addresses, polling, offline
+  bulbs and reconnecting). **Not yet tried with real bulbs.**
+- **Next:** color flows as effects, the background light of ceiling lamps, music mode.
 
 ---
 

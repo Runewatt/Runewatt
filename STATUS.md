@@ -64,7 +64,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 |---|---|
 | `runewatt:lan@0.1.0` (`wit/lan/v0.1.0`, `crates/runewatt-lan`, host + server wiring) | Implemented; safety rules attacked by `tests/lan_safety.rs`. **Not independently reviewed.** |
 | `runewatt:udp@0.1.0` (`wit/udp/v0.1.0`, same session as runewatt:lan) | Implemented (v0.3.74); rules covered by `runewatt-lan` unit tests against fake devices. **Not independently reviewed, not tried on a real network.** |
-| 22 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
+| 23 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
 | `crates/runewatt-plugin-harness` | All tests pass |
 | LAN agent sidecar, interface pinning (`docs/lan-deployment.md` option C) | Designed, not built |
 | Web settings (`runewatt/settings/*`, Settings pages with search; flags are starting values) | Implemented; Rust and web unit tests. **Not yet looked at in a browser against a live server** |
@@ -212,8 +212,8 @@ not one process per plugin.
    grid, solar, battery, gas, water, devices and cost, with HA's energy settings (v0.3.70,
    docs/energy.md), brought over by the importer (v0.3.71). HA's `render_template` and
    `/api/template` (v0.3.72), `execute_script` and `subscribe_trigger` (v0.3.73). UDP for
-   plugins, `runewatt:udp@0.1.0` (v0.3.74), with WiZ (v0.3.75), LIFX (v0.3.76) and Govee
-   (v0.3.77) lights on it. Next: integration breadth.
+   plugins, `runewatt:udp@0.1.0` (v0.3.74), with WiZ (v0.3.75), LIFX (v0.3.76), Govee
+   (v0.3.77) and Yeelight (v0.3.78) lights on it. Next: integration breadth.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

@@ -60,7 +60,7 @@ What those plugins already reach:
 | 2 | **Google Cast** | TLS 8009, protobuf channel, mDNS `_googlecast._tcp`: media control for Chromecasts, Nest speakers and TVs | none |
 | 2 | **Roku ECP, LG webOS, Sony Bravia, Denon HEOS, Yamaha MusicCast** | Small LAN HTTP/WebSocket/TCP plugins | none |
 | 2 | **Modbus TCP** | Port 502 register maps for solar inverters, batteries, heat pumps and EV chargers, defined in config | none |
-| 2 | **WLED, Nanoleaf, Yeelight** | HTTP JSON + mDNS; Yeelight is TCP 55443 | none (Yeelight discovery needs UDP) |
+| 2 | **WLED, Nanoleaf, ~~Yeelight~~** | HTTP JSON + mDNS; Yeelight is TCP 55443 and done (`yeelight` plugin) | none |
 | 2 | **Tuya local** | TCP 6668, AES with device keys fetched once from the Tuya cloud | none |
 | 3 | **~~LIFX~~, ~~WiZ~~, ~~Govee LAN~~** | UDP request/response, broadcast and multicast. All three are done (`wiz`, `lifx`, `govee` plugins) | none (`runewatt:udp`) |
 | 3 | **KNX** | KNXnet/IP tunnelling (UDP 3671, or TCP with KNX IP Secure) | none (`runewatt:udp`); multicast for routing mode |

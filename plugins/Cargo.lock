@@ -1088,6 +1088,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "yeelight"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
