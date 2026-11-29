@@ -29,6 +29,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 15 | Govee lights | `govee` | **functional** (6 tests) | LAN UDP 4001/4002/4003 (JSON) + multicast discovery | needs `runewatt:udp` (multicast, fixed port) |
 | 16 | Yeelight | `yeelight` | **functional** (5 tests) | LAN TCP 55443 (JSON lines) + multicast discovery on UDP 1982 | needs `runewatt:lan` + `runewatt:udp` |
 | 17 | KNX | `knx` | **functional** (6 tests) | KNXnet/IP tunneling to a gateway on UDP 3671 | needs `runewatt:udp` |
+| 18 | BTHome sensors | `bthome` | **functional** (4 tests) | Bluetooth LE advertisements (BTHome v2, encrypted too) heard by the host's adapter | needs `runewatt:ble` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -472,6 +473,30 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   real KNX installation.**
 - **Next:** KNX IP Secure, routing mode (multicast 224.0.23.12), more datapoint types
   (climate, scenes), importing group addresses from an ETS project export.
+
+---
+
+## 18. BTHome sensors (`bthome`): functional
+
+- **Protocol:** BTHome v2 advertisements, heard by the host's own Bluetooth adapter: service
+  data for UUID 0xFCD2, a device-info byte, then `object id | little-endian value` pairs.
+  Encrypted devices use AES-CCM with a per-device bindkey (nonce: MAC, `d2 fc`, device-info
+  byte, 4-byte counter; 4-byte tag); packets with an older counter are dropped as replays.
+  The same BTHome sensors also work through ESPHome Bluetooth proxies (`esphome`), for hosts
+  without an adapter in range.
+- **Contract:** `ble:scan:service:fcd2`, nothing else: it never connects, and hears only
+  devices that announce BTHome.
+- **Entities:** one device per sensor, named from its advertisement, with a sensor or binary
+  sensor for each reading it sends (temperature, humidity, pressure, battery, CO2, power,
+  energy, door, window, motion, moisture and about 50 more). Buttons and dimmers fire
+  `bthome_ble_event`. Sensors that send on a schedule go unavailable after an hour of silence
+  (configurable); ones that send only on events don't.
+- **Verification:** unit tests of the decoder against the spec's examples (the encryption
+  example included), and harness tests against fake sensors (plain and encrypted readings,
+  a tampered packet, repeated packets, buttons, silence, bad keys). **Not yet tried with
+  real devices or a real adapter.**
+- **Next:** BTHome v1, other advertisement formats (Xiaomi MiBeacon, Govee, SwitchBot,
+  Inkbird) as their own plugins.
 
 ---
 

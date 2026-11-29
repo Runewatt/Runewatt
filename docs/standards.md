@@ -25,7 +25,7 @@ The strategy has three layers, cheapest first:
 | **MQTT + Home Assistant discovery** | `mqtt` | MQTT 3.1.1 client following `homeassistant/.../config` announcements: sensor, binary_sensor, switch, light (default + JSON schema), cover, lock, fan, climate, button, with availability | 6 |
 | **SmartThings** | `samsung-smartthings` | Cloud REST with OAuth (rotating refresh tokens): TVs, appliances, locks, sensors, anything on a SmartThings hub (including its Zigbee/Z-Wave/Matter devices) | 4 |
 | **ESPHome native API** | `esphome` | TCP 6053, protobuf frames, plaintext or Noise_NNpsk0 encryption (checked against the `snow` crate); mDNS discovery; all common entity types; ratgdo garage controllers | 7 |
-| **Bluetooth LE (BTHome v2)** | `esphome` | Raw advertisements from ESPHome Bluetooth proxies, decoded as BTHome v2: sensors, binary sensors, button events; duplicates across proxies dropped | (in the 7) |
+| **Bluetooth LE (BTHome v2)** | `esphome`, `bthome` | Raw advertisements from ESPHome Bluetooth proxies, decoded as BTHome v2: sensors, binary sensors, button events; duplicates across proxies dropped. `bthome` hears them on the host's own adapter (`runewatt:ble`), encrypted ones included | (in the 7) |
 | **Z-Wave** | `zwave-js` | WebSocket client for Z-Wave JS Server (port 3000): node values, `node.set_value`, S2 inclusion with the DSK PIN, central-scene events | 6 |
 | **HomeKit bridge** (Runewatt *in* Apple Home) | `homekit-bridge` | HAP accessory server on a host-owned listener with a host-made mDNS announcement: setup code / QR pairing, encrypted sessions, live events; HomeKit writes become Runewatt service calls, so Siri and Home-app scenes control any exposed entity | 6 (+ 4 listener safety tests) |
 

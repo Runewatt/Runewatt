@@ -227,6 +227,8 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             );
             (json!({}), w.register(c.register(FakeNet::new())))
         }
+        // Its devices are on the fake air instead (see `run`).
+        "bthome" => (json!({}), FakeNet::new()),
         "knx" => {
             use fakes::knx::{Gateway, PORT, Val, dpt9};
             let g = Gateway::new();
@@ -340,6 +342,9 @@ fn run(args: &[String]) -> Result<()> {
     if demo_mode {
         let (cfg, net) = demo(&name)?;
         b = b.config(cfg).net(net);
+        if name == "bthome" {
+            b = b.ble(&fakes::bthome::demo());
+        }
     } else {
         b = b.config(config).live().settings(&net_settings);
     }

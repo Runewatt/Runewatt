@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.81 (2026-11-28)
+
+**BTHome sensors** ([docs/integrations.md](docs/integrations.md#18-bthome-sensors-bthome-functional))
+
+- A plugin for Bluetooth sensors that speak BTHome v2 (Shelly BLU, thermometers with PVVX or
+  ATC firmware, b-parasite and others), heard by Runewatt's own Bluetooth adapter, without an
+  ESPHome proxy.
+- Each sensor shows up by itself, with everything it reports: temperature, humidity,
+  battery, doors, windows, motion and more. Button presses fire an event automations can use.
+- Encrypted devices work too: add each one's bindkey in the plugin's settings.
+- It hears only BTHome devices, nothing else around the house, and never connects to them.
+- Not tried with real sensors yet, only against fakes.
+
 ## v0.3.80 (2026-11-28)
 
 **Bluetooth for plugins** ([docs/plugins.md](docs/plugins.md#bluetooth-runewattble))

@@ -65,7 +65,7 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 | `runewatt:lan@0.1.0` (`wit/lan/v0.1.0`, `crates/runewatt-lan`, host + server wiring) | Implemented; safety rules attacked by `tests/lan_safety.rs`. **Not independently reviewed.** |
 | `runewatt:udp@0.1.0` (`wit/udp/v0.1.0`, same session as runewatt:lan) | Implemented (v0.3.74); rules covered by `runewatt-lan` unit tests against fake devices. **Not independently reviewed, not tried on a real network.** |
 | `runewatt:ble@0.1.0` (`wit/ble/v0.1.0`, `crates/runewatt-ble`, same session as runewatt:lan) | Implemented (v0.3.80); grants covered by `runewatt-lan` unit tests against fake devices. The BlueZ backend compiles but **has never run against a real adapter**. **Not independently reviewed.** |
-| 24 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
+| 25 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
 | `crates/runewatt-plugin-harness` | All tests pass |
 | LAN agent sidecar, interface pinning (`docs/lan-deployment.md` option C) | Designed, not built |
 | Web settings (`runewatt/settings/*`, Settings pages with search; flags are starting values) | Implemented; Rust and web unit tests. **Not yet looked at in a browser against a live server** |
@@ -215,7 +215,8 @@ not one process per plugin.
    `/api/template` (v0.3.72), `execute_script` and `subscribe_trigger` (v0.3.73). UDP for
    plugins, `runewatt:udp@0.1.0` (v0.3.74), with WiZ (v0.3.75), LIFX (v0.3.76), Govee
    (v0.3.77) and Yeelight (v0.3.78) lights on it, and KNX (v0.3.79). Bluetooth LE for
-   plugins, `runewatt:ble@0.1.0` (v0.3.80). Next: integration breadth.
+   plugins, `runewatt:ble@0.1.0` (v0.3.80), with BTHome sensors on it (v0.3.81). Next:
+   integration breadth.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 
