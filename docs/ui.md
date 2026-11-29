@@ -330,6 +330,13 @@ that guide (`src/utils/docs.ts`).
   (also on the This device page), which tells the waiting worker to take over and reloads once
   it has. An app left open checks for one every hour.
 - `src/pwa.ts` starts it after the app mounts, only in a production build on a secure page.
+- **Wall tablet** on the same page: **Keep the screen on while Runewatt is open** (the Screen
+  Wake Lock, asked for again whenever the page comes back, since browsers let go of it when it's
+  hidden; kept in this browser only, `src/wakeLock.ts`) and **Full screen** where the browser
+  allows it (not on an iPhone).
+- The manifest gives the installed app **shortcuts** (long-press or right-click its icon) to
+  Energy, Automations and Entities, and **screenshots** (`web/public/screenshots/`, wide and
+  narrow) that Android and desktop browsers show in their install sheet.
 - The same page turns on **notifications** for this device (`src/stores/notifications.ts`), and
   the service worker shows them and opens their page when tapped. See docs/notifications.md.
 

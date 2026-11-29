@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { app, install, installHow, useNewRelease } from '@/pwa'
+import { awake, canFullScreen, setAwake, toggleFullScreen } from '@/wakeLock'
 import { deviceName } from '@/ha/passkeys'
 import { notificationsProblem, useNotifications, type PushDevice } from '@/stores/notifications'
 import { usePhones, type Phone } from '@/stores/phones'
@@ -12,6 +13,7 @@ import { MOBILE_APP_DOCS, REMOTE_ACCESS_DOCS } from '@/utils/docs'
 
 const secure = typeof window !== 'undefined' && window.isSecureContext
 const how = computed(() => installHow())
+const fullScreen = canFullScreen()
 const declined = ref(false)
 
 async function installNow() {
@@ -98,6 +100,20 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
     </p>
   </section>
 
+  <section class="card" aria-label="Wall tablet" data-testid="wall-tablet">
+    <h2><Icon name="monitor" :size="18" />Wall tablet<NewPip id="wall-tablet" /></h2>
+    <p class="hint">For a tablet on the wall: keep its screen on while Runewatt is open, and fill the screen with it. Only this device is changed.</p>
+    <label v-if="awake.supported" class="toggle">
+      <input type="checkbox" :checked="awake.on" data-testid="keep-awake" @change="setAwake(($event.target as HTMLInputElement).checked)" />
+      <span>Keep the screen on while Runewatt is open</span>
+    </label>
+    <p v-else class="hint" data-testid="keep-awake-unsupported">This browser can’t keep the screen on. Set the tablet’s own screen timeout instead.</p>
+    <p v-if="awake.on && awake.supported && !awake.held" class="hint" data-testid="keep-awake-refused">
+      The browser isn’t keeping the screen on right now. It lets go on low battery or in power saving, and asks again when Runewatt is opened.
+    </p>
+    <button v-if="fullScreen" class="btn" type="button" data-testid="full-screen" @click="toggleFullScreen"><Icon name="resize" :size="18" />Full screen</button>
+  </section>
+
   <section class="card" aria-label="Notifications" data-testid="notifications">
     <h2><Icon name="alert" :size="18" />Notifications<NewPip id="notifications" /></h2>
     <p class="hint">
@@ -175,6 +191,17 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
 </template>
 
 <style scoped>
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
 .card {
   display: grid;
   gap: 12px;

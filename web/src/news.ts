@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'wall-tablet', date: '2026-11-29', where: '/settings/device', crumb: ['Settings', 'This device'],
+    title: 'Wall tablets stay on',
+    body: 'A tablet on the wall can keep its screen on while Runewatt is open, and fill the screen. Installed, the app also has shortcuts to Energy, Automations and Entities on its icon.',
+  },
+  {
     id: 'plugin-settings', date: '2026-11-29', where: '/plugins', crumb: ['Plugins'],
     title: 'Fuller plugin settings',
     body: "A plugin's settings take lists one per line, such as the addresses of its devices, and passwords stay hidden: a saved one is kept until you type a new one.",

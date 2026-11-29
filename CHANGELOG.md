@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.131 (2026-11-29)
+
+**Wall tablets stay on** ([docs/ui.md](docs/ui.md#the-app))
+
+- **Settings › This device** has a Wall tablet section: keep the screen on while Runewatt is
+  open (asked for again whenever the page comes back), and full screen where the browser allows
+  it. It's kept on that device only.
+- The installed app has shortcuts to Energy, Automations and Entities on its icon, and its
+  install sheet on Android and desktop browsers shows screenshots.
+
 ## v0.3.130 (2026-11-29)
 
 **The README catches up** ([README.md](README.md))
