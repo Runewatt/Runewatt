@@ -7,7 +7,7 @@
   "extensions": [
     "runewatt:ble@0.1.0"
   ],
-  "description": "Xiaomi (MiBeacon), Qingping, Govee, Inkbird (including iBBQ barbecue probes), ThermoBeacon and SensorPush Bluetooth thermometers and sensors, heard by this machine's own Bluetooth adapter: temperature, humidity, battery, pressure, CO2 and particulates, plant moisture and light, doors and motion. Encrypted Xiaomi devices need their bindkey.",
+  "description": "Xiaomi (MiBeacon), Qingping, Govee, Inkbird (including iBBQ barbecue probes), ThermoBeacon and SensorPush Bluetooth thermometers and sensors, heard by this machine's own Bluetooth adapter: temperature, humidity, battery, pressure, CO2 and particulates, plant moisture and light, doors and motion, and Yeelight remotes and dimmers as events. Encrypted Xiaomi devices need their bindkey.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -89,7 +89,7 @@
           "maxLength": 100
         },
         "title": "Bindkeys for encrypted Xiaomi devices, one per line",
-        "description": "The device's Bluetooth address, a space and its 32-digit bindkey, e.g. A4:C1:38:5D:6E:7F b853075158487ca39a5b5ea9b4f18f9c."
+        "description": "The device's Bluetooth address, a space and its bindkey: 32 digits, or 24 for older devices (Yeelight remotes and dimmers), e.g. A4:C1:38:5D:6E:7F b853075158487ca39a5b5ea9b4f18f9c."
       },
       "unavailable_minutes": {
         "type": "integer",

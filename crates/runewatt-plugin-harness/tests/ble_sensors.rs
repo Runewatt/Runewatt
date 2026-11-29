@@ -85,7 +85,35 @@ fn opens_encrypted_xiaomi_readings_with_the_bindkey() {
 
     let mut bad =
         Harness::new("ble-sensors").config(json!({ "keys": ["A4:C1:38:5D:6E:7F 1234"] })).ble(&air).build().unwrap();
-    assert!(bad.init().unwrap_err().contains("32 hex digits"));
+    assert!(bad.init().unwrap_err().contains("32 hex digits (24 for older devices)"));
+}
+
+/// Yeelight remotes and dimmers, with the older encryption: presses and turns as events.
+#[test]
+fn remote_buttons_as_events() {
+    let air = FakeBle::new();
+    air.advertise(mi_ad(DIMMER_MAC, "yee-rc", DIMMER_PRESSED));
+    let h = started(&air, json!({}));
+    assert!(logged(&h, "add its bindkey"), "{:?}", h.host().logs);
+
+    let mut h = started(&air, json!({ "keys": [format!("{DIMMER_MAC} {LEGACY_KEY}")] }));
+    let fired = |h: &Harness| -> Vec<Value> {
+        h.host().fired.iter().filter(|(t, _)| t == "ble_sensors_button").map(|(_, v)| v.clone()).collect()
+    };
+    assert_eq!(
+        fired(&h),
+        vec![
+            json!({ "address": DIMMER_MAC, "name": "Yeelight dimmer 988B", "button": "dimmer", "event": "press", "presses": 1 })
+        ]
+    );
+    assert!(h.entity_ids().is_empty(), "{:?}", h.entity_ids());
+    air.advertise(mi_ad(DIMMER_MAC, "yee-rc", DIMMER_TURNED));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(fired(&h)[1]["event"], "rotate_left");
+    assert_eq!(fired(&h)[1]["steps"], 1);
+    // The same packet heard again is the same turn.
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(fired(&h).len(), 2);
 }
 
 #[test]

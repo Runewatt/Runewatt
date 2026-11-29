@@ -39,7 +39,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 25 | Shelly (Gen2 and later) | `shelly` | **functional** (5 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in), WebSocket notifications and button presses + mDNS `_shelly._tcp` | needs `runewatt:lan` |
 | 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (4 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16 | needs `runewatt:lan` |
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
-| 28 | Bluetooth thermometers and sensors | `ble-sensors` | **functional** (6 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Qingping 0xFDCD; Govee, Inkbird (iBBQ probes too), ThermoBeacon and SensorPush manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
+| 28 | Bluetooth thermometers and sensors | `ble-sensors` | **functional** (7 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too, the older way as well; Yeelight remotes as events; Qingping 0xFDCD; Govee, Inkbird (iBBQ probes too), ThermoBeacon and SensorPush manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
@@ -308,7 +308,8 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   and binary sensors per BLE address, buttons fire `esphome_native_ble_button`, repeats of a packet id
   (several proxies hear the same advert) are dropped, and silent sensors go unavailable after 15 min.
   The object table was checked against an independent BTHome decoder. Xiaomi MiBeacon (0xFE95
-  service data, encrypted too, with a bindkey under `bindkeys`), Qingping (0xFDCD) and Govee,
+  service data, encrypted too, with a bindkey under `bindkeys`; Yeelight remotes fire
+  `esphome_native_ble_button`), Qingping (0xFDCD) and Govee,
   Inkbird, ThermoBeacon and SensorPush manufacturer data (the service UUID lists, 16 and 128-bit,
   are read too, for devices known by them) are
   read by the `ble-formats` crate that `ble-sensors` (28) uses, into the same `ble-<address>-<reading>`
@@ -766,7 +767,12 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   service data for UUID 0xFE95 (frame control, device type, packet id, MAC, capability,
   then `id | length | value` objects); version 4 and 5 encryption is AES-CCM with the
   device's bindkey (nonce: reversed MAC, device type, packet id, 3-byte counter; 4-byte
-  tag; associated data `0x11`). Govee: manufacturer data from 0xEC88 (H5072, H5075 packed
+  tag; associated data `0x11`). Versions 2 and 3 (v0.3.119) use AES-CCM's counter mode
+  alone: the 24-digit bindkey with `8d3d3c97` in its middle, the nonce the first five bytes,
+  three of the four bytes after the objects and five of the reversed MAC; with no tag, a
+  wrong key shows as objects that don't fit. Object 0x1001 (buttons) fires
+  `ble_sensors_button`: Yeelight remotes' buttons by name, the dimmer's presses, long
+  presses and turns with their count. Govee: manufacturer data from 0xEC88 (H5072, H5075 packed
   24-bit temperature and humidity; H5074 hundredths), 0x8801 (H5179) and 0x0001 with a
   `GVH51` name (H5101, H5102, H5177 ...). Qingping (v0.3.106): service data for 0xFDCD
   (frame control with 0x40 for events, device id, MAC, then `id | length | value` objects:
@@ -800,7 +806,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 - **Verification:** unit tests of both decoders and harness tests against fake
   advertisements (a Mi thermometer, a Flower Care, a door sensor, four Govee models, an
   encrypted LYWSD03MMC with no key, a wrong key and the right one, repeated packets,
-  silence). The encrypted packet was sealed by the test itself, following the published
+  silence, a Yeelight dimmer's press and turn). The older encryption is checked against
+  two packets captured from a dimmer and published with an open-source parser's tests.
+  The newer encrypted packet was sealed by the test itself, following the published
   descriptions of the format, not captured from a device. Qingping and Inkbird (a CO2
   monitor, a door sensor, an unknown Qingping device, an IBS-TH and an ITH-13-B) follow an
   open-source parser's reading of the formats, not a vendor document. ThermoBeacon,

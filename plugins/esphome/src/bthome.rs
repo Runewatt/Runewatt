@@ -170,13 +170,23 @@ struct BleDev {
     ents: BTreeMap<String, Entity>,
 }
 
-#[derive(Default)]
 pub struct Ble {
     devs: BTreeMap<u64, BleDev>,
-    /// Xiaomi and Govee sensors.
+    /// Xiaomi and Govee sensors, and Yeelight remotes.
     others: ble_formats::Devices,
     /// Bindkeys for Xiaomi sensors that encrypt their readings, by address.
     pub keys: BTreeMap<String, [u8; 16]>,
+}
+
+impl Default for Ble {
+    fn default() -> Self {
+        // Remote buttons fire the same event BTHome buttons do.
+        Ble {
+            devs: BTreeMap::new(),
+            others: ble_formats::Devices::new("esphome_native_ble_button"),
+            keys: BTreeMap::new(),
+        }
+    }
 }
 
 impl Ble {

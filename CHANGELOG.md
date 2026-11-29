@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.119 (2026-11-29)
+
+**Yeelight remotes and dimmers, and Xiaomi's older encryption** ([plugins/ble-sensors](plugins/ble-sensors/README.md))
+
+- Xiaomi Bluetooth devices with the older encryption are read now: enter their 24-digit
+  bindkey. Yeelight remotes, dimmers and buttons fire an event for each press and turn
+  (`ble_sensors_button`, or `esphome_native_ble_button` through an ESPHome proxy), with
+  which button and how far the dimmer turned.
+
 ## v0.3.118 (2026-11-29)
 
 **Tuya devices found by their announcements** ([plugins/tuya](plugins/tuya/README.md))

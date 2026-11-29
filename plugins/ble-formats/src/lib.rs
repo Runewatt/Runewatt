@@ -9,7 +9,11 @@
 //! objects of `id (2 bytes) | length | value`. Version 4 and 5 encryption is AES-CCM with
 //! the device's 16-byte bindkey: the nonce is the reversed MAC, the device type, the packet
 //! id and a 3-byte counter that follows the objects, with a 4-byte tag after it and `0x11`
-//! as associated data.
+//! as associated data. Versions 2 and 3 (Yeelight remotes and dimmers) use AES-CCM's
+//! counter mode without checking the tag: the key is the 12-byte bindkey with `8d3d3c97`
+//! in its middle, the nonce the first five bytes, three of the four bytes after the
+//! objects and five bytes of the reversed MAC. A wrong key can't be told apart except by
+//! objects that don't fit. Buttons (object 0x1001) are fired as events, not entities.
 //!
 //! **Govee** thermometers put their readings in manufacturer data: company 0xEC88 (H5072,
 //! H5075 and H5074), 0x8801 (H5179), or 0x0001 with a `GVH51` name (H5101, H5102, H5177 and
@@ -32,6 +36,7 @@
 //! one number in manufacturer data (company id included).
 
 use aes::Aes128;
+use aes::cipher::BlockEncrypt;
 use ccm::Ccm;
 use ccm::aead::generic_array::GenericArray;
 use ccm::aead::{Aead, KeyInit, Payload};
@@ -66,7 +71,8 @@ pub fn mac_bytes(addr: &str) -> [u8; 6] {
     out
 }
 
-/// Bindkeys, one per line: `<address> <32 hex digits>` (or `=` between them).
+/// Bindkeys, one per line: `<address> <32 hex digits>` (or `=` between them), or 24 hex
+/// digits for devices with the older encryption, made into the 16-byte key they use.
 pub fn parse_keys(lines: &[String]) -> Result<BTreeMap<String, [u8; 16]>> {
     let mut out = BTreeMap::new();
     for line in lines.iter().flat_map(|l| l.lines()).map(str::trim).filter(|l| !l.is_empty()) {
@@ -75,13 +81,16 @@ pub fn parse_keys(lines: &[String]) -> Result<BTreeMap<String, [u8; 16]>> {
             bail!("\"{line}\": write a device's address, a space and its bindkey");
         };
         let a = address(a).ok_or_else(|| Error::invalid(format!("\"{a}\" isn't a Bluetooth address")))?;
-        if k.len() != 32 || !k.chars().all(|c| c.is_ascii_hexdigit()) {
-            bail!("the bindkey for {a} should be 32 hex digits");
+        if !matches!(k.len(), 24 | 32) || !k.chars().all(|c| c.is_ascii_hexdigit()) {
+            bail!("the bindkey for {a} should be 32 hex digits (24 for older devices)");
         }
-        let mut key = [0; 16];
-        for (i, b) in key.iter_mut().enumerate() {
-            *b = u8::from_str_radix(&k[2 * i..2 * i + 2], 16).unwrap_or(0);
-        }
+        let bytes: Vec<u8> =
+            (0..k.len() / 2).map(|i| u8::from_str_radix(&k[2 * i..2 * i + 2], 16).unwrap_or(0)).collect();
+        let key: [u8; 16] = if bytes.len() == 12 {
+            [&bytes[..6], &[0x8d, 0x3d, 0x3c, 0x97], &bytes[6..]].concat().try_into().expect("16 bytes")
+        } else {
+            bytes.try_into().expect("16 bytes")
+        };
         out.insert(a, key);
     }
     Ok(out)
@@ -104,6 +113,13 @@ pub enum Reading {
     Gone {
         key: &'static str,
     },
+    /// A button pressed or a dimmer turned: an event, not an entity. `count` is how many
+    /// steps, presses or seconds, when the device says.
+    Button {
+        button: &'static str,
+        event: &'static str,
+        count: Option<(&'static str, u32)>,
+    },
 }
 
 fn measure(key: &'static str, value: f64, unit: &'static str, class: &'static str) -> Reading {
@@ -123,8 +139,6 @@ pub enum Packet {
     NeedsKey,
     /// Encrypted, and the bindkey didn't open it.
     BadKey,
-    /// Encrypted the old way (versions 2 and 3), which isn't read.
-    OldEncryption,
     Readings {
         device_type: u16,
         pid: u8,
@@ -142,6 +156,12 @@ pub fn mi_model(device_type: u16) -> (&'static str, &'static str) {
         0x0347 => ("CGG1", "Qingping thermometer"),
         0x066F => ("CGDK2", "Qingping thermometer"),
         0x0576 => ("CGD1", "Qingping alarm clock"),
+        0x0153 => ("YLYK01YL", "Yeelight remote"),
+        0x068E => ("YLYK01YL-FANCL", "Yeelight fan remote"),
+        0x04E6 => ("YLYK01YL-VENFAN", "Yeelight ventilator remote"),
+        0x03BF => ("YLYB01YL-BHFRC", "Yeelight bathroom heater remote"),
+        0x03B6 => ("YLKG07YL", "Yeelight dimmer"),
+        0x07BF => ("YLAI003", "Yeelight button"),
         _ => ("", "Xiaomi sensor"),
     }
 }
@@ -150,8 +170,62 @@ fn u24(b: &[u8]) -> f64 {
     (b[0] as u32 | (b[1] as u32) << 8 | (b[2] as u32) << 16) as f64
 }
 
+/// Each button of a remote, by the number it sends.
+fn buttons(device_type: u16) -> &'static [&'static str] {
+    match device_type {
+        0x0153 => &["on", "off", "brightness", "plus", "m", "minus"],
+        0x068E => &["fan", "light", "wind_speed", "color_temperature", "wind_mode", "brightness"],
+        0x04E6 => &["swing", "power", "timer_60_minutes", "faster", "timer_30_minutes", "slower"],
+        0x03BF => &["stop", "air_exchange", "fan", "faster", "slower", "dry", "light", "swing", "heat"],
+        _ => &[],
+    }
+}
+
+/// Object 0x1001: which button, a value, and how it was pressed.
+fn button(device_type: u16, v: &[u8]) -> Option<Reading> {
+    let (b, value, how) = (v[0], v[1] as u32, v[2]);
+    let press = |e| match e {
+        0 => Some("press"),
+        1 => Some("double_press"),
+        2 => Some("long_press"),
+        _ => None,
+    };
+    if device_type == 0x03B6 {
+        // The dimmer: presses (and how many), long presses (and how long), and turns,
+        // pressed or not, by a number of steps (above 127 to the left).
+        let turn = |n: u32| if n <= 127 { ("rotate_right", n) } else { ("rotate_left", 256 - n) };
+        let (event, count) = match (how, b) {
+            (3, 0) => ("press", ("presses", value)),
+            (3, 1) => ("long_press", ("seconds", value)),
+            (4, 0) => {
+                let (e, n) = turn(value);
+                (e, ("steps", n))
+            }
+            (4, _) => {
+                let (e, n) = turn(b as u32);
+                (if e == "rotate_right" { "rotate_right_pressed" } else { "rotate_left_pressed" }, ("steps", n))
+            }
+            _ => return None,
+        };
+        return Some(Reading::Button { button: "dimmer", event, count: Some(count) });
+    }
+    let names = buttons(device_type);
+    let button = if names.is_empty() { "button" } else { names.get(b as usize)? };
+    Some(Reading::Button { button, event: press(how)?, count: None })
+}
+
+/// Whether `b` is whole objects and nothing else: the only check the older encryption
+/// allows.
+fn whole_objects(mut b: &[u8]) -> bool {
+    while b.len() >= 3 {
+        let Some(rest) = b.get(3 + b[2] as usize..) else { return false };
+        b = rest;
+    }
+    b.is_empty()
+}
+
 /// MiBeacon objects: `id (2 bytes, little-endian) | length | value`.
-pub fn mi_objects(mut b: &[u8]) -> Vec<Reading> {
+pub fn mi_objects(device_type: u16, mut b: &[u8]) -> Vec<Reading> {
     let mut out = vec![];
     while b.len() >= 3 {
         let id = u16::from_le_bytes([b[0], b[1]]);
@@ -187,6 +261,7 @@ pub fn mi_objects(mut b: &[u8]) -> Vec<Reading> {
             }
             (0x4C02, 1) => out.push(measure("humidity", v[0] as f64, "%", "humidity")),
             (0x4C03, 1) => out.push(measure("battery", v[0].min(100) as f64, "%", "battery")),
+            (0x1001, 3) => out.extend(button(device_type, v)),
             _ => {}
         }
         b = &b[3 + len..];
@@ -223,15 +298,23 @@ pub fn mibeacon(addr: &str, sd: &[u8], key: Option<&[u8; 16]>) -> Packet {
         return Packet::Readings { device_type, pid, readings: vec![] };
     }
     if !encrypted {
-        return Packet::Readings { device_type, pid, readings: mi_objects(sd.get(i..).unwrap_or(&[])) };
-    }
-    if version < 4 {
-        return Packet::OldEncryption;
+        return Packet::Readings { device_type, pid, readings: mi_objects(device_type, sd.get(i..).unwrap_or(&[])) };
     }
     let Some(key) = key else { return Packet::NeedsKey };
     let n = sd.len();
     if n < i + 7 {
         return Packet::BadKey;
+    }
+    if version < 4 {
+        let mut nonce = [0u8; 13];
+        nonce[..5].copy_from_slice(&sd[..5]);
+        nonce[5..8].copy_from_slice(&sd[n - 4..n - 1]);
+        nonce[8..].copy_from_slice(&mac[..5]);
+        let plain = ctr(key, &nonce, &sd[i..n - 4]);
+        if plain.is_empty() || !whole_objects(&plain) {
+            return Packet::BadKey;
+        }
+        return Packet::Readings { device_type, pid, readings: mi_objects(device_type, &plain) };
     }
     let mut nonce = mac.clone();
     nonce.extend_from_slice(&sd[2..5]);
@@ -239,9 +322,28 @@ pub fn mibeacon(addr: &str, sd: &[u8], key: Option<&[u8; 16]>) -> Packet {
     let sealed = [&sd[i..n - 7], &sd[n - 4..]].concat();
     let cipher = Ccm::<Aes128, U4, U12>::new(GenericArray::from_slice(key));
     match cipher.decrypt(GenericArray::from_slice(&nonce), Payload { msg: &sealed, aad: &[0x11] }) {
-        Ok(plain) => Packet::Readings { device_type, pid, readings: mi_objects(&plain) },
+        Ok(plain) => Packet::Readings { device_type, pid, readings: mi_objects(device_type, &plain) },
         Err(_) => Packet::BadKey,
     }
+}
+
+/// AES-CCM's counter mode alone (blocks `01 | nonce | counter from 1`), for the older
+/// MiBeacon encryption, which leaves the tag unchecked.
+fn ctr(key: &[u8; 16], nonce: &[u8; 13], data: &[u8]) -> Vec<u8> {
+    let c = Aes128::new(GenericArray::from_slice(key));
+    let mut out = data.to_vec();
+    for (n, chunk) in out.chunks_mut(16).enumerate() {
+        let mut block = [0u8; 16];
+        block[0] = 0x01;
+        block[1..14].copy_from_slice(nonce);
+        block[14..].copy_from_slice(&(n as u16 + 1).to_be_bytes());
+        let mut ga = GenericArray::from(block);
+        c.encrypt_block(&mut ga);
+        for (x, k) in chunk.iter_mut().zip(ga.iter()) {
+            *x ^= k;
+        }
+    }
+    out
 }
 
 // ---- Govee ---------------------------------------------------------------------------
@@ -666,9 +768,6 @@ pub fn decode(addr: &str, ad: &Ad, key: Option<&[u8; 16]>) -> std::result::Resul
 pub fn trouble(addr: &str, bad: &Packet) -> String {
     match bad {
         Packet::NeedsKey => format!("{addr} sends encrypted readings: add its bindkey in the settings"),
-        Packet::OldEncryption => format!(
-            "{addr} uses Xiaomi's older encryption, which isn't read yet; firmware that sends BTHome works instead"
-        ),
         _ => format!("{addr}: its bindkey doesn't open its readings; check the key in the settings"),
     }
 }
@@ -692,9 +791,18 @@ pub struct Devices {
     devices: BTreeMap<String, Device>,
     /// Devices it told about a missing or wrong key already.
     warned: BTreeMap<String, Packet>,
+    /// What button presses are fired as (the plugin's own domain first).
+    button_event: &'static str,
 }
 
 impl Devices {
+    /// Button presses and dimmer turns are fired as `button_event` with the device's
+    /// `address` and `name`, the `button`, the `event` and, when the device says, `steps`,
+    /// `presses` or `seconds`.
+    pub fn new(button_event: &'static str) -> Self {
+        Devices { button_event, ..Default::default() }
+    }
+
     /// Take in an advertisement (see [`decode`]); `attrs` go on every entity it updates
     /// (`rssi`, the proxy it came through). Returns whether it was one of these formats.
     pub fn heard(&mut self, addr: &str, ad: &Ad, keys: &BTreeMap<String, [u8; 16]>, attrs: Value) -> Result<bool> {
@@ -750,6 +858,17 @@ impl Devices {
                     }
                     continue;
                 }
+                Reading::Button { button, event, count } => {
+                    d.events_only = true;
+                    if !self.button_event.is_empty() {
+                        let mut data = json!({ "address": addr, "name": d.name, "button": button, "event": event });
+                        if let Some((what, n)) = count {
+                            data[*what] = json!(n);
+                        }
+                        events::fire(self.button_event, &data)?;
+                    }
+                    continue;
+                }
             };
             if matches!(r, Reading::Binary { class: "opening" | "motion" | "moisture", .. }) {
                 d.events_only = true;
@@ -767,7 +886,7 @@ impl Devices {
                         *class
                     }
                     Reading::Binary { class, .. } => *class,
-                    Reading::Gone { .. } => "",
+                    Reading::Gone { .. } | Reading::Button { .. } => "",
                 };
                 if !class.is_empty() {
                     desc = desc.device_class(class);
@@ -789,7 +908,7 @@ impl Devices {
                 Reading::Binary { on, .. } => {
                     e.set(if on { "on" } else { "off" }, a)?;
                 }
-                Reading::Gone { .. } => {}
+                Reading::Gone { .. } | Reading::Button { .. } => {}
             }
         }
         Ok(true)
@@ -854,18 +973,21 @@ mod tests {
             vec![measure("temperature", 23.4, "°C", "temperature"), measure("humidity", 56.7, "%", "humidity")]
         );
         // Flower Care: moisture, conductivity, illuminance; negative temperature.
-        let r = mi_objects(&[
-            0x08, 0x10, 0x01, 41, 0x09, 0x10, 0x02, 0x5E, 0x01, 0x07, 0x10, 0x03, 0x10, 0x27, 0x00, 0x04, 0x10, 0x02,
-            0xF6, 0xFF,
-        ]);
+        let r = mi_objects(
+            0x0098,
+            &[
+                0x08, 0x10, 0x01, 41, 0x09, 0x10, 0x02, 0x5E, 0x01, 0x07, 0x10, 0x03, 0x10, 0x27, 0x00, 0x04, 0x10,
+                0x02, 0xF6, 0xFF,
+            ],
+        );
         assert_eq!(r[0], measure("moisture", 41.0, "%", "moisture"));
         assert_eq!(r[1], measure("conductivity", 350.0, "µS/cm", ""));
         assert_eq!(r[2], measure("illuminance", 10000.0, "lx", "illuminance"));
         assert_eq!(r[3], measure("temperature", -1.0, "°C", "temperature"));
         // Door: 0 open, 1 closed, 3 says nothing.
-        assert_eq!(mi_objects(&[0x19, 0x10, 0x01, 0x00]), vec![binary("opening", true, "opening")]);
-        assert_eq!(mi_objects(&[0x19, 0x10, 0x01, 0x01]), vec![binary("opening", false, "opening")]);
-        assert!(mi_objects(&[0x19, 0x10, 0x01, 0x03]).is_empty());
+        assert_eq!(mi_objects(0, &[0x19, 0x10, 0x01, 0x00]), vec![binary("opening", true, "opening")]);
+        assert_eq!(mi_objects(0, &[0x19, 0x10, 0x01, 0x01]), vec![binary("opening", false, "opening")]);
+        assert!(mi_objects(0, &[0x19, 0x10, 0x01, 0x03]).is_empty());
     }
 
     #[test]
@@ -878,9 +1000,35 @@ mod tests {
         assert_eq!(readings[1], measure("humidity", 48.0, "%", "humidity"));
         assert_eq!(mibeacon(MAC, &sd, None), Packet::NeedsKey);
         assert_eq!(mibeacon(MAC, &sd, Some(&[7; 16])), Packet::BadKey);
-        let mut old = sd.clone();
-        old[1] = 0x30;
-        assert_eq!(mibeacon(MAC, &old, Some(&key())), Packet::OldEncryption);
+    }
+
+    #[test]
+    fn opens_the_older_encryption() {
+        // A YLKG07YL dimmer pressed once, then turned one step left (captured packets).
+        const DIMMER: &str = "F8:24:41:C5:98:8B";
+        let keys = parse_keys(&[format!("{DIMMER} b853075158487ca39a5b5ea9")]).unwrap();
+        let key = &keys[DIMMER];
+        let pressed = b"X0\xb6\x03\xd2\x8b\x98\xc5A$\xf8\xc3I\x14vu~\x00\x00\x00\x99";
+        let Packet::Readings { device_type, readings, .. } = mibeacon(DIMMER, pressed, Some(key)) else { panic!() };
+        assert_eq!(device_type, 0x03B6);
+        assert_eq!(readings, vec![Reading::Button { button: "dimmer", event: "press", count: Some(("presses", 1)) }]);
+        let turned = b"X0\xb6\x036\x8b\x98\xc5A$\xf8\x8b\xb8\xf2f\x13Q\x00\x00\x00\xd6";
+        let Packet::Readings { readings, .. } = mibeacon(DIMMER, turned, Some(key)) else { panic!() };
+        assert_eq!(
+            readings,
+            vec![Reading::Button { button: "dimmer", event: "rotate_left", count: Some(("steps", 1)) }]
+        );
+        assert_eq!(mibeacon(DIMMER, pressed, None), Packet::NeedsKey);
+        // The wrong key gives objects that don't fit.
+        let wrong = parse_keys(&[format!("{DIMMER} b853075158487aa39a5b5ea9")]).unwrap();
+        assert_eq!(mibeacon(DIMMER, pressed, Some(&wrong[DIMMER])), Packet::BadKey);
+
+        // A remote's buttons by name.
+        assert_eq!(
+            mi_objects(0x0153, &[0x01, 0x10, 0x03, 0x03, 0x00, 0x02]),
+            vec![Reading::Button { button: "plus", event: "long_press", count: None }]
+        );
+        assert!(parse_keys(&[format!("{DIMMER} b853075158")]).unwrap_err().to_string().contains("24 for older"));
     }
 
     #[test]

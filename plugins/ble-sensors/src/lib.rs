@@ -94,7 +94,7 @@ impl Plugin for Sensors {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
         let keys = parse_keys(&cfg.keys)?;
-        let mut me = Sensors { cfg, keys, devices: Devices::default(), trouble: None };
+        let mut me = Sensors { cfg, keys, devices: Devices::new("ble_sensors_button"), trouble: None };
         me.listen().map_err(|e| Error::unavailable(format!("this Runewatt can't use Bluetooth: {e}")))?;
         timers::every("listen", LISTEN)?;
         timers::every("expire", Duration::from_secs(60))?;
