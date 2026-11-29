@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.83 (2026-11-28)
+
+**WLED** ([docs/integrations.md](docs/integrations.md#20-wled-wled-functional))
+
+- A plugin for WLED LED controllers over their local API: on and off, brightness, color
+  (RGB or RGBW), effects and transitions, plus a select for the presets saved on each
+  controller.
+- It finds controllers on the network by itself, and can use addresses you type instead.
+  Changes made in the WLED app show up within 10 seconds.
+- Not tried with a real controller yet, only against fakes.
+
 ## v0.3.82 (2026-11-28)
 
 **SwitchBot** ([docs/integrations.md](docs/integrations.md#19-switchbot-switchbot-functional))

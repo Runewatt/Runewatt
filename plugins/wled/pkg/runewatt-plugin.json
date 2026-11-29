@@ -1,0 +1,60 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.wled",
+  "name": "WLED",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "WLED LED controllers over their local JSON API: on/off, brightness, color, effects and presets. Finds controllers on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "wled_lights"
+  ],
+  "entity_domains": [
+    "light",
+    "select"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_wled._tcp.local.",
+      "reason": "Finds the WLED controllers on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Controls the WLED controllers it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Controls the WLED controllers at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Controller addresses (optional; controllers are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find controllers on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  }
+}

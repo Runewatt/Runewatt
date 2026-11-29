@@ -219,6 +219,13 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             );
             (json!({}), b.register(a.register(FakeNet::new())))
         }
+        "wled" => {
+            use fakes::wled::Controller;
+            let (a, b) =
+                (Controller::new("Desk strip", "a8032a1b2c3d", false), Controller::new("Shelf", "a8032a4e5f60", true));
+            let n = FakeNet::new().http("192.168.1.90", a.clone()).http("192.168.1.91", b.clone());
+            (json!({}), n.mdns(a.mdns("192.168.1.90")).mdns(b.mdns("192.168.1.91")))
+        }
         "yeelight" => {
             use fakes::yeelight::Bulb;
             let (c, w) = (
