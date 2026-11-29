@@ -114,7 +114,7 @@ What was built: see docs/cameras.md.
 | HLS for browsers without WebRTC | ✅ | ❌ Snapshots instead. |
 | Audio, two-way talk | ✅ Some integrations | ❌ |
 | Recording, `camera.record`, `camera.snapshot`, `play_stream` | ✅ | ❌ |
-| ONVIF (discovery, PTZ, events) | ✅ | ❌ |
+| ONVIF (discovery, PTZ, events) | ✅ | 🟡 The `onvif` plugin: streams, PTZ and presets for cameras at configured addresses. No discovery or events yet. |
 | NVR and vendor integrations (Frigate, UniFi Protect, Reolink, Ring, Nest…) | ✅ Core and custom integrations | ❌ Any camera with an RTSP URL works through `rtsp-camera`, without its events or PTZ. |
 | `rtsps://`, rotating `access_token` in `entity_picture` | ✅ | ❌ |
 
@@ -122,7 +122,7 @@ What was built: see docs/cameras.md.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Number of integrations | More than 2,000 core integrations, plus HACS | 38 plugins: JVC projector, iAqualink, Sonos, Yamaha MusicCast, Denon HEOS, SofaBaton X2, Awair, Shelly, Modbus TCP (and SunSpec), Nanoleaf, Xiaomi, Qingping, Govee and Inkbird Bluetooth sensors, ecobee, Samsung TV, LG webOS, Sony BRAVIA, Roku, SmartThings, Tuya (local), PowerView, Lutron Caséta, Hue, WiZ, LIFX, Govee, Yeelight, WLED, KNX, BTHome, SwitchBot, MQTT (and Zigbee2MQTT), ESPHome (and ratgdo; BTHome, Xiaomi, Qingping, Govee and Inkbird sensors via proxies), HomeKit controller, HomeKit bridge, Matter, Z-Wave, RTSP camera; Alexa and UniFi are scaffolds. **Most are tested only against fakes.** |
+| Number of integrations | More than 2,000 core integrations, plus HACS | 39 plugins: JVC projector, iAqualink, Sonos, Yamaha MusicCast, Denon HEOS, SofaBaton X2, Awair, Shelly, Modbus TCP (and SunSpec), Nanoleaf, Xiaomi, Qingping, Govee and Inkbird Bluetooth sensors, ecobee, Samsung TV, LG webOS, Sony BRAVIA, Roku, SmartThings, Tuya (local), PowerView, Lutron Caséta, Hue, WiZ, LIFX, Govee, Yeelight, WLED, KNX, BTHome, SwitchBot, MQTT (and Zigbee2MQTT), ESPHome (and ratgdo; BTHome, Xiaomi, Qingping, Govee and Inkbird sensors via proxies), HomeKit controller, HomeKit bridge, Matter, Z-Wave, RTSP camera, ONVIF cameras; Alexa and UniFi are scaffolds. **Most are tested only against fakes.** |
 | Zigbee, Z-Wave, Matter | Native ZHA, Z-Wave JS add-on, Matter Server add-on | 🟡 Only through external Zigbee2MQTT, Z-Wave JS and Matter Server. |
 | UDP devices (LIFX, WiZ, Govee, KNX) | ✅ | ✅ Plugins can use UDP (`runewatt:udp`), multicast included. WiZ, LIFX, Govee and KNX (tunneling; not IP Secure or routing yet) have plugins. |
 | Bluetooth | ✅ | 🟡 Plugins can scan and connect over Bluetooth LE (`runewatt:ble`) on a Linux host with BlueZ; no pairing yet. BTHome sensors (encrypted ones too) and SwitchBot devices have plugins on it; BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors also work through ESPHome proxies. |
@@ -176,7 +176,7 @@ In order of how often a household would notice them:
 
 1. **Real-device testing** of the existing plugins, cameras included.
 2. **Integration breadth:** more plugins, Bluetooth ones included.
-3. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
+3. **Cameras phase 2:** audio, ONVIF events and discovery, MJPEG, and an NVR integration (Frigate) for recording and events.
 4. **Updates from the web app.**
 
 ## Docs that disagree (found while writing this)

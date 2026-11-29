@@ -1,7 +1,7 @@
 # Integrations roadmap
 
 Every device on the list, with how it talks, what Runewatt contract it needs,
-and where the prototype stands. Status as of 2026-11-28.
+and where the prototype stands. Status as of 2026-11-29.
 
 | # | Device | Plugin crate | Status | Transport | Contract |
 |---|---|---|---|---|---|
@@ -44,6 +44,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
 | 32 | Tuya Wi-Fi devices | `tuya` | **functional** (8 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
+| 33 | ONVIF cameras | `onvif` | **functional** (3 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses and PTZ; RTSP video played by the core | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -384,7 +385,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `crates/runewatt-server/tests/plugins_e2e.rs`: the real wasm plugin's camera is refused on loopback
   (not granted) and streams H.264 from a LAN address. Played in Chromium over WebRTC and over the
   WebSocket stream against the test camera. **Not yet tried with a physical camera.**
-- **Next:** ONVIF discovery and PTZ, `rtsps://`, a sub-stream for dashboards and main stream when
+- **Next:** `rtsps://`, a sub-stream for dashboards and main stream when
   opened, MJPEG cameras.
 
 ## 13. WiZ lights (`wiz`): functional
@@ -954,6 +955,34 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   heaters and humidifiers as their own kinds, scenes as light effects; finding devices by their UDP
   broadcasts (which needs the host to admit broadcasts from devices the plugin hasn't
   sent to), gateways and their sub-devices.
+
+## 33. ONVIF cameras (`onvif`): functional
+
+- **Transport:** SOAP 1.2 over LAN HTTP to `/onvif/device_service` and the media and PTZ
+  services the camera names, signed with a WS-Security `UsernameToken` (password digest over a
+  random nonce and the camera's own time, from `GetSystemDateAndTime`, so a camera with its
+  clock off still accepts it). The video is RTSP, played by the core as for `rtsp-camera`.
+- **Entities:** a camera per H.264 or H.265 profile (`GetProfiles`, `GetStreamUri`,
+  `GetSnapshotUri`); MJPEG profiles are left out. The first takes the make and model as its
+  name, the others add their profile's name. `brand`, `model_name`, `profile`, `resolution`,
+  `codec`, and `ptz` and `presets` for cameras that move. What each camera said is kept, so its
+  cameras are there, unavailable, when it's away at a restart.
+- **Addresses:** the service, stream and snapshot addresses a camera gives are pointed at the
+  address in the settings, keeping their port and path, since cameras behind another address
+  often name one the plugin can't reach.
+- **Services:** `camera.stream_source` (the core checks the answer against the grants) and
+  `onvif.ptz`: `ContinuousMove` for a time then `Stop`, `RelativeMove`, `GotoPreset` by name or
+  token, `Stop`.
+- **Contract:** `lan:http:{config.hosts}` (services and snapshots, any port) and
+  `lan:tcp:{config.hosts}:554` (streams).
+- **Verification:** unit tests of the password digest (the ONVIF guide's example) and the
+  camera's time, and harness tests against fake cameras that check every digest against their
+  own clock, years from the harness's (streams found and pointed at the configured address, the
+  MJPEG profile left out, a camera on port 8000, the wrong password, an outage and a restart
+  while away, pan, tilt, zoom, presets by name, a fixed camera refusing to move). Written from
+  the ONVIF Core, Media and PTZ specifications. **Not yet tried with a real camera.**
+- **Next:** motion events (PullPoint subscriptions), finding cameras by WS-Discovery
+  (`lan:udp-multicast:239.255.255.250:3702`), HTTP digest sign-in, Media2, RTSP on other ports.
 
 ---
 

@@ -242,6 +242,14 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             p.hold_button();
             (json!({}), FakeNet::new().http("192.168.1.40", p.clone()).mdns(p.mdns("192.168.1.40")))
         }
+        "onvif" => {
+            use fakes::onvif::Camera;
+            let c = Camera::ptz("DS-2DE2A404IW20221122");
+            (
+                json!({ "hosts": ["192.168.1.60"], "username": "admin", "password": "pa55word" }),
+                FakeNet::new().http("192.168.1.60", c),
+            )
+        }
         "musiccast" => {
             use fakes::musiccast::Receiver;
             let r = Receiver::new("Living Room", "AC44F2A1B2C3");

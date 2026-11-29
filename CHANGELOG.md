@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.115 (2026-11-29)
+
+**ONVIF cameras, with pan, tilt and presets** ([plugins/onvif](plugins/onvif/README.md))
+
+- The new `onvif` plugin takes the addresses of ONVIF cameras and NVRs (Hikvision, Dahua,
+  Amcrest, Reolink, Axis, Tapo and most others) with their user name and password, asks
+  each which streams it has, and shows every H.264 or H.265 stream as a camera with live
+  video. Cameras that move pan, tilt, zoom and go to their presets with `onvif.ptz`.
+
 ## v0.3.114 (2026-11-29)
 
 **Tuya: lights, covers, fans and climate as one entity each** ([plugins/tuya](plugins/tuya/README.md))

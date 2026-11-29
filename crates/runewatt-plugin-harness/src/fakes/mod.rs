@@ -20,6 +20,7 @@ pub mod modbus;
 pub mod mqtt;
 pub mod musiccast;
 pub mod nanoleaf;
+pub mod onvif;
 pub mod powerview;
 pub mod roku;
 pub mod samsung;

@@ -1,0 +1,65 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.onvif",
+  "name": "ONVIF cameras",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "IP cameras and NVRs that speak ONVIF (most do): their streams and snapshot addresses found by themselves, every stream as a camera with live video in the web app, and pan, tilt, zoom and presets for cameras that move. Runewatt plays the video itself; this plugin only asks the camera where it is.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "onvif"
+  ],
+  "entity_domains": [
+    "camera"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Asks the cameras at the addresses you enter what streams they have, and fetches their still pictures."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:554",
+      "reason": "The cameras' video comes from their RTSP port; Runewatt streams from it."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "hosts"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Camera addresses",
+        "description": "One per line. Add :port when the camera's ONVIF service isn't on port 80 (often 8000, 8080, or 2020 for Tapo)."
+      },
+      "username": {
+        "type": "string",
+        "title": "User name",
+        "description": "A camera user that may use ONVIF. Some cameras keep ONVIF users apart from the app's, under ONVIF or Integration in their settings."
+      },
+      "password": {
+        "type": "string",
+        "title": "Password",
+        "format": "password"
+      },
+      "check_seconds": {
+        "type": "integer",
+        "title": "Check the cameras answer every (seconds)",
+        "default": 60,
+        "minimum": 15
+      }
+    }
+  }
+}
