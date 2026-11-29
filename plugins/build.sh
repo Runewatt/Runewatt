@@ -22,7 +22,7 @@ PLUGINS=(
   compat-v0-1 async-hello async-lan
   # Integrations
   alexa bthome ecobee esphome govee homekit homekit-bridge hue iaqualink jvc-projector knx lifx lutron
-  matter mqtt powerview rtsp-camera samsung-smartthings samsung-tv sonos unifi wiz yeelight zwave-js
+  matter mqtt powerview rtsp-camera samsung-smartthings samsung-tv sonos switchbot unifi wiz yeelight zwave-js
 )
 THEMES=(neon-arcade linen)
 

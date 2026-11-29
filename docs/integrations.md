@@ -30,6 +30,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 16 | Yeelight | `yeelight` | **functional** (5 tests) | LAN TCP 55443 (JSON lines) + multicast discovery on UDP 1982 | needs `runewatt:lan` + `runewatt:udp` |
 | 17 | KNX | `knx` | **functional** (6 tests) | KNXnet/IP tunneling to a gateway on UDP 3671 | needs `runewatt:udp` |
 | 18 | BTHome sensors | `bthome` | **functional** (4 tests) | Bluetooth LE advertisements (BTHome v2, encrypted too) heard by the host's adapter | needs `runewatt:ble` |
+| 19 | SwitchBot | `switchbot` | **functional** (4 tests) | Bluetooth LE advertisements (state) and GATT writes (commands) through the host's adapter | needs `runewatt:ble` (scan and connect) |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -495,8 +496,32 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   example included), and harness tests against fake sensors (plain and encrypted readings,
   a tampered packet, repeated packets, buttons, silence, bad keys). **Not yet tried with
   real devices or a real adapter.**
-- **Next:** BTHome v1, other advertisement formats (Xiaomi MiBeacon, Govee, SwitchBot,
-  Inkbird) as their own plugins.
+- **Next:** BTHome v1, other advertisement formats (Xiaomi MiBeacon, Govee, Inkbird) as
+  their own plugins.
+
+---
+
+## 19. SwitchBot (`switchbot`): functional
+
+- **Protocol:** each device advertises its state in service data for UUID 0xFD3D (0x0D00 on
+  older firmware), byte 0 being the model letter. Bots and Curtains take commands over GATT:
+  a write to `cba20002-224d-11e6-9fb8-0002a5d5c51b` (`57 01 01` on, `57 01 02` off, `57 01
+  00` press, `57 0f 45 01 05 ff <position>` to move a curtain), answered by a notification
+  on `cba20003-…` whose first byte is 1 when it worked. Each command connects and
+  disconnects, as the devices sleep in between.
+- **Contract:** `ble:scan:service:fd3d`, `ble:scan:service:0d00` and
+  `ble:connect:{discovered}`: it hears only SwitchBot devices and connects only to the
+  ones it heard.
+- **Entities:** Bot (a switch in switch mode, a button in press mode), Curtain (a cover with
+  position; SwitchBot's 0 open is turned around to Home Assistant's 100 open), Meter and Meter
+  Plus (temperature, humidity), Contact Sensor (door, motion), Motion Sensor; every device
+  has a battery sensor. Devices not heard for an hour go unavailable.
+- **Verification:** unit tests of the advertisement decoder and the commands, and harness
+  tests against fake devices (meters and sensors, switch and press Bots, a curtain moving,
+  a device out of reach, a Bot with a password). **Not yet tried with real devices or a
+  real adapter.**
+- **Next:** encrypted devices (locks, the newer models with manufacturer data), Bots with a
+  password, Blind Tilt, plugs.
 
 ---
 

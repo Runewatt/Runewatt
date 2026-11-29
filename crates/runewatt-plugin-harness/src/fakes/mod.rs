@@ -17,6 +17,7 @@ pub mod powerview;
 pub mod samsung;
 pub mod smartthings;
 pub mod sonos;
+pub mod switchbot;
 pub mod wiz;
 pub mod wsserver;
 pub mod yeelight;

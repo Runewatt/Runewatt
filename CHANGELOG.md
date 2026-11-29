@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.82 (2026-11-28)
+
+**SwitchBot** ([docs/integrations.md](docs/integrations.md#19-switchbot-switchbot-functional))
+
+- A plugin for SwitchBot devices over Bluetooth, through Runewatt's own adapter and without a
+  SwitchBot hub: Bots, Curtains, Meters, Contact Sensors and Motion Sensors.
+- Each device shows up by itself. A Bot in switch mode is a switch, in press mode a button;
+  Curtains open, close, stop and go to a position; every device shows its battery.
+- It hears only SwitchBot devices, and connects only to the Bots and Curtains it heard, to
+  send them commands. Bots with a password aren't supported yet.
+- Not tried with real devices yet, only against fakes.
+
 ## v0.3.81 (2026-11-28)
 
 **BTHome sensors** ([docs/integrations.md](docs/integrations.md#18-bthome-sensors-bthome-functional))

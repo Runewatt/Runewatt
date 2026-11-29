@@ -1,0 +1,52 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.switchbot",
+  "name": "SwitchBot",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:ble@0.1.0"
+  ],
+  "description": "SwitchBot devices over Bluetooth, through this machine's own adapter and without a SwitchBot hub: Bots, Curtains, Meters, Contact and Motion Sensors.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "switchbot"
+  ],
+  "entity_domains": [
+    "binary_sensor",
+    "button",
+    "cover",
+    "sensor",
+    "switch"
+  ],
+  "capabilities": [
+    {
+      "capability": "ble:scan:service:fd3d",
+      "reason": "Hears what SwitchBot devices announce about themselves, and no other Bluetooth devices."
+    },
+    {
+      "capability": "ble:scan:service:0d00",
+      "reason": "The same, for SwitchBot devices with older firmware."
+    },
+    {
+      "capability": "ble:connect:{discovered}",
+      "reason": "Connects to the SwitchBot Bots and Curtains it heard, to send them your commands."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "unavailable_minutes": {
+        "type": "integer",
+        "default": 60,
+        "minimum": 1,
+        "title": "Minutes without hearing a device before it shows as unavailable"
+      }
+    }
+  }
+}
