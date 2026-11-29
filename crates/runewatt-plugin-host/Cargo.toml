@@ -22,6 +22,8 @@ url = "2"
 jsonschema = { version = "0.33", default-features = false }
 semver = "1"
 futures = "0.3"
+# The wire format for host calls a plugin worker sends (docs/process-isolation.md).
+postcard = { version = "1", default-features = false, features = ["use-std"] }
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

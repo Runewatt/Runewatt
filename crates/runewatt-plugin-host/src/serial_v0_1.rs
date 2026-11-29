@@ -5,6 +5,7 @@
 //! to its LAN ones, the serial backend the host gave it, and the claims every plugin shares.
 
 use crate::bridge as b;
+use crate::lan_ops::{LanOp, LanReply};
 use crate::runtime::PluginState;
 use runewatt_lan::runewatt_serial as rs;
 use wasmtime::component::Resource;
@@ -70,51 +71,45 @@ fn port_info(p: rs::PortInfo) -> w::serial::PortInfo {
 
 impl w::serial::Host for PluginState {
     async fn list_ports(&mut self) -> Result<Vec<w::serial::PortInfo>, w::types::Error> {
-        let got = self.lan(runewatt_lan::LanSession::serial_list_ports).await?;
+        let got = self.lan_op(LanOp::SerialListPorts).await?.into_ports()?;
         Ok(got.into_iter().map(port_info).collect())
     }
 }
 
 impl w::serial::HostPort for PluginState {
     async fn open(&mut self, device: String, s: w::serial::Settings) -> Result<Resource<Port>, w::types::Error> {
-        let s = settings(s);
-        let h = self.lan(move |l| l.serial_open(&device, &s)).await?;
+        let h = self.lan_op(LanOp::SerialOpen { device, settings: settings(s) }).await?.into_handle()?;
         self.table.push(Port(h)).map_err(table_err)
     }
 
     async fn path(&mut self, p: Resource<Port>) -> String {
         let Ok(h) = self.table.get(&p).map(|x| x.0) else { return String::new() };
-        self.lan(move |s| Ok(s.serial_path(h))).await.unwrap_or_default()
+        self.lan_op(LanOp::SerialPath { port: h }).await.and_then(LanReply::into_text).unwrap_or_default()
     }
 
     async fn write(&mut self, p: Resource<Port>, data: Vec<u8>) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan(move |s| s.serial_write(h, &data)).await?)
+        Ok(self.lan_op(LanOp::SerialWrite { port: h, data }).await?.into_unit()?)
     }
 
     async fn read(&mut self, p: Resource<Port>, max: u32, timeout_ms: u32) -> Result<Vec<u8>, w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan(move |s| s.serial_read(h, max, timeout_ms)).await?)
+        Ok(self.lan_op(LanOp::SerialRead { port: h, max, timeout_ms }).await?.into_bytes()?)
     }
 
     async fn set_signals(&mut self, p: Resource<Port>, dtr: bool, rts: bool) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan(move |s| s.serial_set_signals(h, dtr, rts)).await?)
+        Ok(self.lan_op(LanOp::SerialSetSignals { port: h, dtr, rts }).await?.into_unit()?)
     }
 
     async fn clear_input(&mut self, p: Resource<Port>) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan(move |s| s.serial_clear_input(h)).await?)
+        Ok(self.lan_op(LanOp::SerialClearInput { port: h }).await?.into_unit()?)
     }
 
     async fn drop(&mut self, p: Resource<Port>) -> wasmtime::Result<()> {
         let h = self.table.delete(p)?.0;
-        let _ = self
-            .lan(move |s| {
-                s.serial_close(h);
-                Ok(())
-            })
-            .await;
+        let _ = self.lan_op(LanOp::SerialClose { port: h }).await;
         Ok(())
     }
 }

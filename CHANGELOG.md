@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.138 (2026-11-29)
+
+**LAN calls as messages** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- The second step toward running plugins in a separate process: a plugin's network, Bluetooth
+  and serial calls are now passed to the server as plain messages that could cross a process
+  boundary, instead of as code. Internal groundwork only: nothing changes for plugins or users.
+
 ## v0.3.137 (2026-11-29)
 
 **Install with Docker Compose** ([docs/docker.md](docs/docker.md))

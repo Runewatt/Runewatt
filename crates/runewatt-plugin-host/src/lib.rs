@@ -18,6 +18,7 @@ pub mod bridge;
 pub mod compat;
 mod draft_v0_3;
 mod lan_draft;
+mod lan_ops;
 mod lan_v0_1;
 mod locale_v0_1;
 pub mod manager;

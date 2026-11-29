@@ -9,7 +9,7 @@ license.workspace = true
 [dependencies]
 runewatt-pkg = { path = "../runewatt-pkg", default-features = false }
 zbus = "5"
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 
 [lints]
 workspace = true

@@ -67,8 +67,10 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
    `services:call` and event grants are checked server-side too. `PluginPolicy.grants` carries the
    plugin's full grants; the test is `the_bridge_refuses_what_the_plugin_was_not_granted` in
    `runewatt-server/src/plugins/bridge.rs`.
-2. Serializable LAN ops: `Shared::lan_op(LanOp) -> LanReply` replaces the closures in the lan,
-   udp, ble and draft host impls.
+2. **Done in v0.3.138.** Serializable LAN ops: `Shared::lan_op(LanOp) -> LanReply` replaces the
+   closures in the lan, udp, ble, serial and draft host impls. The ops, the replies and the
+   executor are in `runewatt-plugin-host/src/lan_ops.rs`, with a test that round-trips every op
+   through postcard and JSON.
 3. `PluginState` split into a store side and a host side behind a `HostLink` trait, with a
    version-independent `HostCall` enum; the sandbox tests run through a loopback link that pushes
    every call through the wire codec.

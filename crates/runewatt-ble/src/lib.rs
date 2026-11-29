@@ -46,7 +46,7 @@ impl std::error::Error for BleError {}
 pub type BleResult<T> = Result<T, BleError>;
 
 /// One advertisement, merged with its scan response when the adapter had one.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Advertisement {
     /// `AA:BB:CC:DD:EE:FF`.
     pub address: String,
@@ -95,20 +95,20 @@ impl Advertisement {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Characteristic {
     pub uuid: String,
     /// Any of: read, write, write-without-response, notify, indicate.
     pub properties: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GattService {
     pub uuid: String,
     pub characteristics: Vec<Characteristic>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Notification {
     pub service: String,
     pub characteristic: String,

@@ -10,6 +10,7 @@ license.workspace = true
 # BSD-2-Clause OR Apache-2.0 (used under Apache-2.0); pure Rust over libc and windows-sys,
 # no libudev, so the Docker image needs no extra packages.
 serial2 = "0.2.39"
+serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # flock(2), so a port another program locked (Zigbee2MQTT does) reads as busy.

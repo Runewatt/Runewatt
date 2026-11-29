@@ -4,6 +4,7 @@
 //! delegate here, so every API version enforces the same capability checks.
 
 use crate::bridge::*;
+use crate::lan_ops::{self, LanOp, LanReply};
 use crate::policy::{Grants, HostPolicy, is_ident};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -892,13 +893,11 @@ impl PluginState {
         self.bridge().log(self.id(), level, &msg);
     }
 
-    /// Run one `runewatt:lan` call on a blocking thread (sockets block), then forward the
-    /// session's audit log lines and persist pins/keys if they changed.
-    pub async fn lan<R: Send + 'static>(
-        &mut self,
-        f: impl FnOnce(&mut runewatt_lan::LanSession) -> runewatt_lan::LanResult<R> + Send + 'static,
-    ) -> BridgeResult<R> {
-        self.shared.lan(f).await
+    /// Run one LAN-family call (`runewatt:lan`, `udp`, `ble`, `serial`) on a blocking thread
+    /// (sockets block), then forward the session's audit log lines and persist pins/keys if
+    /// they changed. See [`Shared::lan_op`].
+    pub async fn lan_op(&mut self, op: LanOp) -> BridgeResult<LanReply> {
+        self.shared.lan_op(op).await
     }
 
     pub fn config(&self) -> String {
@@ -1086,12 +1085,10 @@ impl Shared {
         Ok((out, task))
     }
 
-    /// Run `f` on this plugin's LAN session on a blocking thread (the session does blocking
-    /// I/O), then publish its log lines and persist its state if it changed.
-    pub async fn lan<R: Send + 'static>(
-        &self,
-        f: impl FnOnce(&mut runewatt_lan::LanSession) -> runewatt_lan::LanResult<R> + Send + 'static,
-    ) -> BridgeResult<R> {
+    /// Run `op` on this plugin's LAN session ([`lan_ops::apply`]) on a blocking thread (the
+    /// session does blocking I/O), then publish its log lines and persist its state if it
+    /// changed. The op and its reply are plain data, so a call can come from another process.
+    pub async fn lan_op(&self, op: LanOp) -> BridgeResult<LanReply> {
         let Some(lan) = self.lan.clone() else {
             return Err(denied(format!(
                 "runewatt:lan calls require \"extensions\": [\"{}\"] in the manifest",
@@ -1100,7 +1097,7 @@ impl Shared {
         };
         let (r, logs, state) = tokio::task::spawn_blocking(move || {
             let mut s = lock_lan(&lan);
-            let r = f(&mut s);
+            let r = lan_ops::apply(&mut s, op);
             let logs = s.take_logs();
             let state = s.take_dirty().then(|| s.export_state());
             (r, logs, state)

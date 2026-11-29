@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-29)
 
-Runewatt is at **v0.3.137**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.3.138**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4 is a
 security milestone, tagged only when an independent review passes (next steps 1 to 3).
 
@@ -116,12 +116,12 @@ security. In-process stays the default.
 
 The plan, eight releases from server-side checks to the setting, is
 [docs/process-isolation.md](docs/process-isolation.md). Release 1 (the server repeats the plugin
-host's checks) shipped in v0.3.134.
+host's checks) shipped in v0.3.134, release 2 (LAN calls as messages) in v0.3.138.
 
 ## Next steps, in order
 
 1. **Out-of-process plugins**, as an option (above), with the worker confined by seccomp,
-   Landlock and a cgroup memory cap. Next: release 2 of the plan, LAN operations as messages. The hardened systemd unit is done (v0.3.13,
+   Landlock and a cgroup memory cap. Next: release 3 of the plan, splitting the plugin's state from the host side. The hardened systemd unit is done (v0.3.13,
    docs/systemd.md).
 2. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on
    PASS.

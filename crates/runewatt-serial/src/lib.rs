@@ -13,6 +13,7 @@
 pub mod fake;
 pub mod system;
 
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::Duration;
 
@@ -49,7 +50,7 @@ impl std::error::Error for SerialError {}
 
 pub type SerialResult<T> = Result<T, SerialError>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Parity {
     #[default]
     None,
@@ -57,7 +58,7 @@ pub enum Parity {
     Odd,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Flow {
     #[default]
     None,
@@ -65,7 +66,7 @@ pub enum Flow {
 }
 
 /// How to set up the line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub baud: u32,
     /// 5 to 8.
@@ -121,7 +122,7 @@ impl fmt::Display for Settings {
 }
 
 /// A serial port the host sees.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PortInfo {
     /// `/dev/ttyUSB0`, `COM3`.
     pub path: String,

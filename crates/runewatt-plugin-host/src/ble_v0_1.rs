@@ -5,6 +5,7 @@
 //! next to its LAN ones, and the radio the host gave it.
 
 use crate::bridge as b;
+use crate::lan_ops::{LanOp, LanReply};
 use crate::runtime::PluginState;
 use wasmtime::component::Resource;
 
@@ -68,12 +69,12 @@ impl w::ble::Host for PluginState {
         max: u32,
         timeout_ms: u32,
     ) -> Result<Vec<w::ble::Advertisement>, w::types::Error> {
-        let got = self.lan(move |s| s.ble_advertisements(max, timeout_ms)).await?;
+        let got = self.lan_op(LanOp::BleAdvertisements { max, timeout_ms }).await?.into_advertisements()?;
         Ok(got.into_iter().map(ad).collect())
     }
 
     async fn connect(&mut self, address: String, timeout_ms: u32) -> Result<Resource<Peripheral>, w::types::Error> {
-        let h = self.lan(move |s| s.ble_connect(&address, timeout_ms)).await?;
+        let h = self.lan_op(LanOp::BleConnect { address, timeout_ms }).await?.into_handle()?;
         self.table.push(Peripheral(h)).map_err(table_err)
     }
 }
@@ -81,17 +82,17 @@ impl w::ble::Host for PluginState {
 impl w::ble::HostPeripheral for PluginState {
     async fn address(&mut self, p: Resource<Peripheral>) -> String {
         let Ok(h) = self.table.get(&p).map(|x| x.0) else { return String::new() };
-        self.lan(move |s| Ok(s.ble_address(h))).await.unwrap_or_default()
+        self.lan_op(LanOp::BleAddress { peripheral: h }).await.and_then(LanReply::into_text).unwrap_or_default()
     }
 
     async fn connected(&mut self, p: Resource<Peripheral>) -> bool {
         let Ok(h) = self.table.get(&p).map(|x| x.0) else { return false };
-        self.lan(move |s| Ok(s.ble_connected(h))).await.unwrap_or(false)
+        self.lan_op(LanOp::BleConnected { peripheral: h }).await.and_then(LanReply::into_bool).unwrap_or(false)
     }
 
     async fn services(&mut self, p: Resource<Peripheral>) -> Result<Vec<w::ble::GattService>, w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        let got = self.lan(move |s| s.ble_services(h)).await?;
+        let got = self.lan_op(LanOp::BleServices { peripheral: h }).await?.into_services()?;
         Ok(got
             .into_iter()
             .map(|s| w::ble::GattService {
@@ -112,7 +113,7 @@ impl w::ble::HostPeripheral for PluginState {
         characteristic: String,
     ) -> Result<Vec<u8>, w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan(move |s| s.ble_read(h, &service, &characteristic)).await?)
+        Ok(self.lan_op(LanOp::BleRead { peripheral: h, service, characteristic }).await?.into_bytes()?)
     }
 
     async fn write(
@@ -124,7 +125,8 @@ impl w::ble::HostPeripheral for PluginState {
         with_response: bool,
     ) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan(move |s| s.ble_write(h, &service, &characteristic, &data, with_response)).await?)
+        let op = LanOp::BleWrite { peripheral: h, service, characteristic, data, with_response };
+        Ok(self.lan_op(op).await?.into_unit()?)
     }
 
     async fn subscribe(
@@ -134,7 +136,7 @@ impl w::ble::HostPeripheral for PluginState {
         characteristic: String,
     ) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan(move |s| s.ble_subscribe(h, &service, &characteristic)).await?)
+        Ok(self.lan_op(LanOp::BleSubscribe { peripheral: h, service, characteristic }).await?.into_unit()?)
     }
 
     async fn notification(
@@ -143,18 +145,13 @@ impl w::ble::HostPeripheral for PluginState {
         timeout_ms: u32,
     ) -> Result<Option<w::ble::Notification>, w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        let got = self.lan(move |s| s.ble_notification(h, timeout_ms)).await?;
+        let got = self.lan_op(LanOp::BleNotification { peripheral: h, timeout_ms }).await?.into_notification()?;
         Ok(got.map(|n| w::ble::Notification { service: n.service, characteristic: n.characteristic, data: n.data }))
     }
 
     async fn drop(&mut self, p: Resource<Peripheral>) -> wasmtime::Result<()> {
         let h = self.table.delete(p)?.0;
-        let _ = self
-            .lan(move |s| {
-                s.ble_close(h);
-                Ok(())
-            })
-            .await;
+        let _ = self.lan_op(LanOp::BleClose { peripheral: h }).await;
         Ok(())
     }
 }

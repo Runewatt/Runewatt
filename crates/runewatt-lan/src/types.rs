@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Mirrors `runewatt:plugin/types.host-error`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LanError {
     Denied(String),
     NotFound(String),
@@ -61,7 +61,7 @@ pub enum LogLevel {
 }
 
 /// `runewatt:lan/tls.trust`
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Trust {
     PublicRoots,
     CaPem(String),
@@ -70,7 +70,7 @@ pub enum Trust {
 }
 
 /// `runewatt:lan/tls.tls-options`
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TlsOptions {
     pub trust: Trust,
     pub server_name: Option<String>,
@@ -79,7 +79,7 @@ pub struct TlsOptions {
 }
 
 /// `runewatt:plugin/types.http-request`
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HttpRequest {
     pub method: String,
     pub url: String,
@@ -89,7 +89,7 @@ pub struct HttpRequest {
 }
 
 /// `runewatt:plugin/types.http-response`
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HttpResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
@@ -108,7 +108,7 @@ pub struct MdnsService {
 }
 
 /// `runewatt:lan/discovery.ssdp-response`
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SsdpResponse {
     pub address: String,
     pub location: String,
@@ -119,7 +119,7 @@ pub struct SsdpResponse {
 }
 
 /// `runewatt:lan/keystore.key-algorithm`
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KeyAlgorithm {
     EcdsaP256,
     Rsa2048,
@@ -127,14 +127,14 @@ pub enum KeyAlgorithm {
 }
 
 /// An accepted inbound connection: the session handle and the client's address.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InboundConn {
     pub conn: u32,
     pub peer: String,
 }
 
 /// A datagram a runewatt:udp socket received.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Datagram {
     /// The sender's address (an IP literal).
     pub address: String,
