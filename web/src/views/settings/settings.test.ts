@@ -177,6 +177,41 @@ describe('settings pages', () => {
     await until(() => el.querySelector('[data-testid="zigbee-start"]') !== null)
   })
 
+  it('the Radios page sets up Z-Wave and adds a secure device with its PIN', async () => {
+    const { el } = await mount('/settings/radios')
+    await until(() => el.querySelector('[data-testid="zwave-start"]') !== null)
+    expect(el.querySelector('[data-testid="zwave"]')?.textContent).toContain('Zooz 800 Z-Wave Stick')
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-start"]')!.click()
+    await until(() => el.querySelector('[data-testid="zwave-add"]') !== null)
+    expect(el.querySelector('[data-testid="zwave-state"]')?.textContent).toContain('Running')
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-add"]')!.click()
+    // It asks for S2: every class it asked for is ticked.
+    await until(() => el.querySelector('[data-testid="zwave-grant"]') !== null)
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('[data-testid="zwave-grant"] input[type="checkbox"]')]
+    expect(boxes.length).toBe(3)
+    expect(boxes.every((b) => b.checked)).toBe(true)
+    expect(el.querySelector('[data-testid="zwave-grant"]')?.textContent).toContain('S2 Access Control')
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-grant-ok"]')!.click()
+    // Then its PIN, with the rest of its key to check it against.
+    await until(() => el.querySelector('[data-testid="zwave-pin"]') !== null)
+    expect(el.querySelector('[data-testid="zwave-pin"]')?.textContent).toContain('_____-23456')
+    const pin = el.querySelector<HTMLInputElement>('[data-testid="zwave-pin"] input')!
+    expect(el.querySelector<HTMLButtonElement>('[data-testid="zwave-pin-ok"]')!.disabled).toBe(true)
+    pin.value = '12345'
+    pin.dispatchEvent(new Event('input'))
+    await until(() => !el.querySelector<HTMLButtonElement>('[data-testid="zwave-pin-ok"]')!.disabled)
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-pin-ok"]')!.click()
+    await until(() => (el.querySelector('[data-testid="zwave-last"]')?.textContent ?? '').includes('Added device 2'))
+    // Removing: waits for the device, and can be stopped.
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-remove"]')!.click()
+    await until(() => el.querySelector('[data-testid="zwave-stop-pairing"]') !== null)
+    expect(el.querySelector('[data-testid="zwave-pairing"]')?.textContent).toContain('removing')
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-stop-pairing"]')!.click()
+    await until(() => el.querySelector('[data-testid="zwave-add"]') !== null)
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-stop"]')!.click()
+    await until(() => el.querySelector('[data-testid="zwave-start"]') !== null)
+  })
+
   it('search shows only sections with every word, across pages', async () => {
     const { el, router } = await mount('/settings/home')
     await until(() => el.querySelector('[data-key="location_name"]') !== null)

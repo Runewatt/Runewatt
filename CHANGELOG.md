@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.95 (2026-11-29)
+
+**Z-Wave without another container** ([docs/radios.md](docs/radios.md#z-wave-without-another-container))
+
+- With a Z-Wave stick plugged in, **Settings › Radios › Set up Z-Wave** downloads Z-Wave JS UI
+  (checked against a digest built into Runewatt), makes its security keys, connects it to the
+  built-in MQTT broker with Home Assistant discovery on, and keeps it running. Devices show up
+  through the MQTT plugin.
+- **Add a device** and **Remove a device** on the same page, including the security classes
+  and PIN a secure (S2) device asks for.
+- Backups keep the Z-Wave keys and network data and leave the download out.
+- `runewatt/radios/zwave/*` on the WebSocket API.
+
 ## v0.3.94 (2026-11-29)
 
 **Plugins from private GitHub repositories** ([docs/plugins.md](docs/plugins.md#private-repositories))

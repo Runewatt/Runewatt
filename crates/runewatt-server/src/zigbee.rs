@@ -442,51 +442,66 @@ impl Zigbee {
     /// The unpacked pack, downloading and checking it first if it isn't here yet.
     async fn fetch(&self, pack: &Pack) -> Result<PathBuf> {
         let packs = self.dir.join(PACKS_DIR);
-        let root = packs.join(&pack.name);
-        if root.join("node/bin/node").exists() {
-            return Ok(root);
+        if packs.join(&pack.name).join("node/bin/node").exists() {
+            return Ok(packs.join(&pack.name));
         }
         self.set(Phase::Downloading, None);
         self.inner.lock().progress = (0, pack.bytes);
-        std::fs::create_dir_all(&packs).with_context(|| format!("making {}", packs.display()))?;
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(30))
-            .read_timeout(Duration::from_secs(60))
-            .user_agent(concat!("Runewatt/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .context("making an HTTP client")?;
-        let mut resp = client
-            .get(&pack.url)
-            .send()
+        download(&packs, pack, "Zigbee2MQTT", "zigbee2mqtt-", |done| self.inner.lock().progress = (done, pack.bytes))
             .await
-            .and_then(reqwest::Response::error_for_status)
-            .with_context(|| format!("downloading Zigbee2MQTT from {}", pack.url))?;
-        let file = packs.join(format!(".{}.download", pack.name));
-        let mut out = tokio::fs::File::create(&file).await.with_context(|| format!("making {}", file.display()))?;
-        let mut hash = Sha256::new();
-        let mut done = 0u64;
-        while let Some(chunk) = resp.chunk().await.context("downloading Zigbee2MQTT")? {
-            done += chunk.len() as u64;
-            if done > pack.bytes {
-                drop(out);
-                let _ = std::fs::remove_file(&file);
-                bail!("the Zigbee2MQTT download is bigger than it should be");
-            }
-            hash.update(&chunk);
-            out.write_all(&chunk).await.context("saving the Zigbee2MQTT download")?;
-            self.inner.lock().progress = (done, pack.bytes);
-        }
-        out.flush().await?;
-        drop(out);
-        if hex::encode(hash.finalize()) != pack.sha256 {
-            let _ = std::fs::remove_file(&file);
-            bail!("the Zigbee2MQTT download isn't the one Runewatt expects; not using it");
-        }
-        let (name, dir) = (pack.name.clone(), packs.clone());
-        tokio::task::spawn_blocking(move || unpack(&file, &dir, &name)).await.context("unpacking Zigbee2MQTT")??;
-        Ok(root)
     }
+}
+
+/// Download `pack` (`what`, for messages) into `packs`, check it against its pinned digest,
+/// and unpack it, removing older packs whose names start with `prefix`. Returns where it is.
+pub(crate) async fn download(
+    packs: &Path,
+    pack: &Pack,
+    what: &str,
+    prefix: &str,
+    progress: impl Fn(u64),
+) -> Result<PathBuf> {
+    let root = packs.join(&pack.name);
+    std::fs::create_dir_all(packs).with_context(|| format!("making {}", packs.display()))?;
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(30))
+        .read_timeout(Duration::from_secs(60))
+        .user_agent(concat!("Runewatt/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .context("making an HTTP client")?;
+    let mut resp = client
+        .get(&pack.url)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .with_context(|| format!("downloading {what} from {}", pack.url))?;
+    let file = packs.join(format!(".{}.download", pack.name));
+    let mut out = tokio::fs::File::create(&file).await.with_context(|| format!("making {}", file.display()))?;
+    let mut hash = Sha256::new();
+    let mut done = 0u64;
+    while let Some(chunk) = resp.chunk().await.with_context(|| format!("downloading {what}"))? {
+        done += chunk.len() as u64;
+        if done > pack.bytes {
+            drop(out);
+            let _ = std::fs::remove_file(&file);
+            bail!("the {what} download is bigger than it should be");
+        }
+        hash.update(&chunk);
+        out.write_all(&chunk).await.with_context(|| format!("saving the {what} download"))?;
+        progress(done);
+    }
+    out.flush().await?;
+    drop(out);
+    if hex::encode(hash.finalize()) != pack.sha256 {
+        let _ = std::fs::remove_file(&file);
+        bail!("the {what} download isn't the one Runewatt expects; not using it");
+    }
+    let (name, dir, prefix) = (pack.name.clone(), packs.to_path_buf(), prefix.to_string());
+    tokio::task::spawn_blocking(move || unpack(&file, &dir, &name, &prefix))
+        .await
+        .with_context(|| format!("unpacking {what}"))??;
+    Ok(root)
 }
 
 enum Ended {
@@ -498,20 +513,21 @@ enum Ended {
     },
 }
 
-/// Unpack the checked download `file` as `packs/name`, then remove it and any older packs.
-fn unpack(file: &Path, packs: &Path, name: &str) -> Result<()> {
+/// Unpack the checked download `file` as `packs/name`, then remove it and any older packs
+/// (other names starting with `prefix`).
+fn unpack(file: &Path, packs: &Path, name: &str, prefix: &str) -> Result<()> {
     let work = packs.join(format!(".unpack-{name}"));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work)?;
     let gz = flate2::read::GzDecoder::new(std::io::BufReader::new(std::fs::File::open(file)?));
-    tar::Archive::new(gz).unpack(&work).context("unpacking Zigbee2MQTT")?;
+    tar::Archive::new(gz).unpack(&work).with_context(|| format!("unpacking {name}"))?;
     let root = packs.join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::rename(&work, &root)?;
     let _ = std::fs::remove_file(file);
     // Older versions' packs.
     for e in std::fs::read_dir(packs)?.flatten() {
-        if e.file_name().to_string_lossy() != name && e.file_name().to_string_lossy().starts_with("zigbee2mqtt-") {
+        if e.file_name().to_string_lossy() != name && e.file_name().to_string_lossy().starts_with(prefix) {
             let _ = std::fs::remove_dir_all(e.path());
         }
     }
@@ -549,7 +565,7 @@ advanced:
 }
 
 /// Where Zigbee2MQTT, on this machine, reaches a broker listening at `addr`.
-fn reach(addr: SocketAddr) -> SocketAddr {
+pub(crate) fn reach(addr: SocketAddr) -> SocketAddr {
     match addr.ip() {
         IpAddr::V4(ip) if ip.is_unspecified() => SocketAddr::new(Ipv4Addr::LOCALHOST.into(), addr.port()),
         IpAddr::V6(ip) if ip.is_unspecified() => SocketAddr::new(Ipv6Addr::LOCALHOST.into(), addr.port()),
@@ -584,7 +600,7 @@ fn tidy(line: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-async fn read_lines(r: impl tokio::io::AsyncRead + Unpin, tx: tokio::sync::mpsc::UnboundedSender<String>) {
+pub(crate) async fn read_lines(r: impl tokio::io::AsyncRead + Unpin, tx: tokio::sync::mpsc::UnboundedSender<String>) {
     let mut lines = tokio::io::BufReader::new(r).lines();
     while let Ok(Some(l)) = lines.next_line().await {
         if tx.send(l).is_err() {
@@ -593,8 +609,8 @@ async fn read_lines(r: impl tokio::io::AsyncRead + Unpin, tx: tokio::sync::mpsc:
     }
 }
 
-/// Ask Zigbee2MQTT to stop so it saves its state; kill it if it takes too long.
-async fn stop(child: &mut tokio::process::Child) {
+/// Ask a radio's program to stop so it saves its state; kill it if it takes too long.
+pub(crate) async fn stop(child: &mut tokio::process::Child) {
     if let Some(pid) = child.id() {
         terminate(pid);
         if tokio::time::timeout(Duration::from_secs(15), child.wait()).await.is_ok() {
@@ -707,7 +723,7 @@ mod tests {
             t.append_data(&mut h, "node/bin/node", &b"#!/x"[..]).unwrap();
             t.into_inner().unwrap().finish().unwrap();
         }
-        unpack(&file, packs, "zigbee2mqtt-9.9-linux-x64").unwrap();
+        unpack(&file, packs, "zigbee2mqtt-9.9-linux-x64", "zigbee2mqtt-").unwrap();
         assert!(packs.join("zigbee2mqtt-9.9-linux-x64/node/bin/node").is_file());
         assert!(!packs.join("zigbee2mqtt-0.1-linux-x64").exists());
         assert!(!file.exists());

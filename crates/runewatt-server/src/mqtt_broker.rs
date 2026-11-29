@@ -113,7 +113,13 @@ struct State {
     retained_bytes: usize,
     retained_full_warned: bool,
     next: u64,
+    /// Runewatt's own listeners, by topic filter.
+    taps: Vec<(String, Tap)>,
 }
+
+/// Called with each message routed to a topic its filter matches, while the broker is busy: it
+/// must be quick and mustn't use the broker.
+pub type Tap = Arc<dyn Fn(&str, &[u8]) + Send + Sync>;
 
 pub struct Broker {
     opts: MqttOptions,
@@ -202,6 +208,11 @@ impl State {
                         MAX_RETAINED_BYTES >> 20
                     );
                 }
+            }
+        }
+        for (f, tap) in &self.taps {
+            if topic_matches(f, topic) {
+                tap(topic, payload);
             }
         }
         // Subscribers get it without the retain flag: it's news, not a stored value.
@@ -565,6 +576,12 @@ impl Broker {
     /// devices join, for one).
     pub fn publish(&self, topic: &str, payload: &[u8], retain: bool) {
         self.state.lock().route(topic, payload, retain);
+    }
+
+    /// Have `tap` called with every message to a topic `filter` matches (Z-Wave JS UI's
+    /// events, for one). See [`Tap`].
+    pub fn tap(&self, filter: &str, tap: Tap) {
+        self.state.lock().taps.push((filter.to_string(), tap));
     }
 
     /// What's retained under `topic` (Zigbee2MQTT's `bridge/state`, for one).

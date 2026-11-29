@@ -181,8 +181,30 @@ pub fn zigbee_stick(radios: &[Radio], path: Option<&str>) -> Result<Radio, Strin
         .ok_or_else(|| "No Zigbee stick is plugged in".to_string())
 }
 
-/// `runewatt/radios/*`: the sticks, and Zigbee2MQTT run by Runewatt.
-pub struct RadiosExt(pub std::sync::Arc<crate::zigbee::Zigbee>);
+/// The Z-Wave stick to use: `path` if it's a Z-Wave stick here, else the first one Runewatt
+/// may open.
+pub fn zwave_stick(radios: &[Radio], path: Option<&str>) -> Result<Radio, String> {
+    if let Some(p) = path {
+        return radios
+            .iter()
+            .filter(|r| r.kind != Kind::Zigbee)
+            .find(|r| r.path == p)
+            .cloned()
+            .ok_or_else(|| format!("there's no Z-Wave stick at {p}"));
+    }
+    radios
+        .iter()
+        .filter(|r| r.kind == Kind::Zwave)
+        .max_by_key(|r| r.usable)
+        .cloned()
+        .ok_or_else(|| "No Z-Wave stick is plugged in".to_string())
+}
+
+/// `runewatt/radios/*`: the sticks, and Zigbee2MQTT and Z-Wave JS UI run by Runewatt.
+pub struct RadiosExt {
+    pub zigbee: std::sync::Arc<crate::zigbee::Zigbee>,
+    pub zwave: std::sync::Arc<crate::zwave::Zwave>,
+}
 
 impl runewatt_api::ext::WsExtension for RadiosExt {
     fn commands(&self) -> Vec<runewatt_api::ext::WsCommandSpec> {
@@ -192,7 +214,7 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
             WsCommandSpec::new(
                 "runewatt/radios/list",
                 Need::Admin,
-                "Zigbee and Z-Wave USB sticks on this machine, what each is, whether Runewatt may use it, and how Zigbee is doing",
+                "Zigbee and Z-Wave USB sticks on this machine, what each is, whether Runewatt may use it, and how Zigbee and Z-Wave are doing",
             ),
             WsCommandSpec::new(
                 "runewatt/radios/zigbee/start",
@@ -206,19 +228,53 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
                 "Let new Zigbee devices join for seconds (up to 254; 0 stops it)",
             ),
             WsCommandSpec::new("runewatt/radios/zigbee/log", Need::Admin, "Zigbee2MQTT's recent output"),
+            WsCommandSpec::new(
+                "runewatt/radios/zwave/start",
+                Need::Admin,
+                "Run Z-Wave JS UI for a Z-Wave stick (path, or the first one found), downloading it first",
+            ),
+            WsCommandSpec::new(
+                "runewatt/radios/zwave/stop",
+                Need::Admin,
+                "Stop Z-Wave JS UI; paired devices stay paired",
+            ),
+            WsCommandSpec::new(
+                "runewatt/radios/zwave/add",
+                Need::Admin,
+                "Start adding a Z-Wave device (secure if it can be)",
+            ),
+            WsCommandSpec::new(
+                "runewatt/radios/zwave/remove",
+                Need::Admin,
+                "Start removing a Z-Wave device (exclusion; also resets one paired with another hub)",
+            ),
+            WsCommandSpec::new("runewatt/radios/zwave/stop_pairing", Need::Admin, "Stop adding or removing a device"),
+            WsCommandSpec::new(
+                "runewatt/radios/zwave/grant",
+                Need::Admin,
+                "Grant a secure device being added these security classes (classes: from those it asked for)",
+            ),
+            WsCommandSpec::new(
+                "runewatt/radios/zwave/pin",
+                Need::Admin,
+                "The 5-digit PIN of a secure device being added (pin), from its label or QR code",
+            ),
+            WsCommandSpec::new("runewatt/radios/zwave/log", Need::Admin, "Z-Wave JS UI's recent output"),
         ]
     }
 
     fn command(&self, ty: &str, req: runewatt_api::ext::WsRequest) -> Option<runewatt_api::ext::WsFuture> {
         use futures::FutureExt;
         use runewatt_api::ext::WsError;
-        let z = self.0.clone();
+        let z = self.zigbee.clone();
+        let w = self.zwave.clone();
         let fail = |e: anyhow::Error| WsError::new("unknown_error", format!("{e:#}"));
         match ty {
             "runewatt/radios/list" => Some(
                 async move {
                     let mut v = tokio::task::spawn_blocking(view).await.unwrap_or(Value::Null);
                     v["zigbee"] = z.status();
+                    v["zwave"] = w.status();
                     Ok(v)
                 }
                 .boxed(),
@@ -250,6 +306,48 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
                 .boxed(),
             ),
             "runewatt/radios/zigbee/log" => Some(async move { Ok(json!({ "lines": z.log() })) }.boxed()),
+            "runewatt/radios/zwave/start" => Some(
+                async move {
+                    let path = req.str("path").map(str::to_owned);
+                    let radios = tokio::task::spawn_blocking(|| scan(DEV_DIRS)).await.unwrap_or_default();
+                    let stick = zwave_stick(&radios, path.as_deref()).map_err(WsError::invalid)?;
+                    w.start(stick.path).map_err(fail)?;
+                    Ok(w.status())
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zwave/stop" => Some(async move { w.stop().map(|()| w.status()).map_err(fail) }.boxed()),
+            "runewatt/radios/zwave/add" => Some(async move { w.add().map(|()| w.status()).map_err(fail) }.boxed()),
+            "runewatt/radios/zwave/remove" => {
+                Some(async move { w.remove().map(|()| w.status()).map_err(fail) }.boxed())
+            }
+            "runewatt/radios/zwave/stop_pairing" => {
+                Some(async move { w.stop_pairing().map(|()| w.status()).map_err(fail) }.boxed())
+            }
+            "runewatt/radios/zwave/grant" => Some(
+                async move {
+                    let classes: Vec<u8> = req
+                        .msg
+                        .get("classes")
+                        .and_then(Value::as_array)
+                        .ok_or_else(|| WsError::invalid("classes is required"))?
+                        .iter()
+                        .filter_map(|c| c.as_u64().and_then(|c| u8::try_from(c).ok()))
+                        .collect();
+                    w.grant(&classes).map_err(fail)?;
+                    Ok(w.status())
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zwave/pin" => Some(
+                async move {
+                    let pin = req.str("pin").ok_or_else(|| WsError::invalid("pin is required"))?.to_owned();
+                    w.pin(&pin).map_err(fail)?;
+                    Ok(w.status())
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zwave/log" => Some(async move { Ok(json!({ "lines": w.log() })) }.boxed()),
             _ => None,
         }
     }

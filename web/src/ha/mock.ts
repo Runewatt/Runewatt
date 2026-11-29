@@ -22,6 +22,7 @@ import { AccountsError, AccountsMock } from './mockAccounts'
 
 /** The demo's Zigbee stick (Settings › Radios). */
 const STICK = '/host/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_ce8aa0b1ad4bed11-if00-port0'
+const ZWAVE_STICK = '/host/dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_533D004242-if00'
 
 type Sub =
   | { kind: 'entities'; ids?: string[] }
@@ -82,6 +83,23 @@ class MockServer {
   githubFound: RegistryPlugin[] = []
   /** Demo "Install from GitHub" sign-in (never a real token). */
   githubLogin: string | null = null
+  zwave: Record<string, unknown> = {
+    version: '11.27.0',
+    supported: true,
+    why_not: null,
+    download_bytes: 73_878_607,
+    enabled: false,
+    stick: null,
+    state: 'off',
+    error: null,
+    progress: null,
+    retry_in: null,
+    online: false,
+    pairing: null,
+    pairing_left: null,
+    prompt: null,
+    last: null,
+  }
   zigbee: Record<string, unknown> = {
     version: '2.14.3',
     supported: true,
@@ -778,14 +796,43 @@ class MockServer {
           return ok(this.zigbee)
         case 'runewatt/radios/zigbee/log':
           return ok({ lines: this.zigbee.enabled ? ['info: z2m: Starting Zigbee2MQTT version 2.14.3', 'info: z2m: Zigbee2MQTT started!'] : [] })
+        // Adding a device in the demo: it asks for S2, then its PIN.
+        case 'runewatt/radios/zwave/start':
+          this.zwave = { ...this.zwave, enabled: true, state: 'running', online: true, stick: String(msg.path ?? ZWAVE_STICK) }
+          return ok(this.zwave)
+        case 'runewatt/radios/zwave/stop':
+          this.zwave = { ...this.zwave, enabled: false, state: 'off', online: false, pairing: null, pairing_left: null, prompt: null, last: null }
+          return ok(this.zwave)
+        case 'runewatt/radios/zwave/add':
+          if (!this.zwave.online) return fail('unknown_error', "Z-Wave isn't running")
+          this.zwave = { ...this.zwave, pairing: 'adding', pairing_left: 60, last: null, prompt: { kind: 'grant', classes: [0, 1, 2], client_side_auth: false } }
+          return ok(this.zwave)
+        case 'runewatt/radios/zwave/remove':
+          if (!this.zwave.online) return fail('unknown_error', "Z-Wave isn't running")
+          this.zwave = { ...this.zwave, pairing: 'removing', pairing_left: 60, last: null, prompt: null }
+          return ok(this.zwave)
+        case 'runewatt/radios/zwave/stop_pairing':
+          this.zwave = { ...this.zwave, pairing: null, pairing_left: null, prompt: null }
+          return ok(this.zwave)
+        case 'runewatt/radios/zwave/grant':
+          if ((this.zwave.prompt as { kind?: string } | null)?.kind !== 'grant') return fail('unknown_error', 'No device is waiting for that')
+          this.zwave = { ...this.zwave, prompt: { kind: 'pin', dsk: '-23456-34567-45678-56789-01234-12345-23456' } }
+          return ok(this.zwave)
+        case 'runewatt/radios/zwave/pin':
+          if (!/^\d{5}$/.test(String(msg.pin ?? ''))) return fail('unknown_error', "The PIN is the first 5 digits of the device's key, on its label or QR code")
+          this.zwave = { ...this.zwave, pairing: null, pairing_left: null, prompt: null, last: 'Added device 2. It shows up once Z-Wave JS has finished asking it what it is.' }
+          return ok(this.zwave)
+        case 'runewatt/radios/zwave/log':
+          return ok({ lines: this.zwave.enabled ? ['INFO APP: Listening on port 8091', 'INFO Z-WAVE: Driver is ready'] : [] })
         case 'runewatt/radios/list':
           return ok({
             place: 'container',
             sees_serial: true,
             zigbee: this.zigbee,
+            zwave: this.zwave,
             radios: [
               { path: STICK, tty: '/host/dev/ttyUSB0', kind: 'zigbee', name: 'ITead Sonoff Zigbee 3.0 USB Dongle Plus', adapter: 'zstack', usable: true, gid: 20 },
-              { path: '/host/dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_533D004242-if00', tty: '/host/dev/ttyACM0', kind: 'zwave', name: 'Zooz 800 Z-Wave Stick', adapter: null, usable: true, gid: 20 },
+              { path: ZWAVE_STICK, tty: '/host/dev/ttyACM0', kind: 'zwave', name: 'Zooz 800 Z-Wave Stick', adapter: null, usable: true, gid: 20 },
             ],
           })
         default:

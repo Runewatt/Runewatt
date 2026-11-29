@@ -259,6 +259,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
         || rel == Path::new("plugins").join(crate::plugins::github::DOWNLOADS_DIR)
         || rel == Path::new("plugins").join(crate::plugins::github::AUTH_FILE)
         || rel == Path::new(crate::zigbee::DIR).join(crate::zigbee::PACKS_DIR)
+        || crate::zwave::NOT_BACKED_UP.iter().any(|d| rel == Path::new(crate::zigbee::DIR).join(d))
         || name.contains(".corrupt-")
         || name.ends_with(".tmp")
         || name.ends_with(&format!(".{EXTENSION}"))

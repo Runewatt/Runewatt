@@ -38,6 +38,7 @@ pub mod user_data;
 pub mod webhooks;
 pub mod zigbee;
 pub mod zone;
+pub mod zwave;
 
 use anyhow::{Context as _, Result};
 use entity_services::EntityServiceRouter;
@@ -137,6 +138,7 @@ pub struct Server {
     pub mqtt: Arc<mqtt_broker::Broker>,
     pub mqtt_addr: Option<SocketAddr>,
     pub zigbee: Arc<zigbee::Zigbee>,
+    pub zwave: Arc<zwave::Zwave>,
     shutdown: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
     background: Vec<JoinHandle<()>>,
@@ -229,6 +231,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     let mqtt = mqtt_broker::Broker::new(opts.mqtt.clone());
     // Zigbee2MQTT, run by Runewatt on the broker for a USB stick (Settings › Radios).
     let zigbee = zigbee::Zigbee::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
+    let zwave = zwave::Zwave::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
     let plugins = if opts.plugins.enabled {
         let mut popts = opts.plugins.clone();
         popts.local_services.0.push(Arc::new(mqtt_broker::Internal(mqtt.clone())));
@@ -319,7 +322,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     backups.sweep();
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
-    state = state.with_extension(Arc::new(radios::RadiosExt(zigbee.clone())));
+    state = state.with_extension(Arc::new(radios::RadiosExt { zigbee: zigbee.clone(), zwave: zwave.clone() }));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
     // `render_template` and `/api/template`.
@@ -372,6 +375,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         }
     }
     background.push(zigbee.spawn(mqtt_addr));
+    background.push(zwave.spawn(mqtt_addr));
     let (tx, rx) = oneshot::channel::<()>();
     let http = opts.http.clone();
     let join = tokio::spawn(async move {
@@ -405,6 +409,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         mqtt,
         mqtt_addr,
         zigbee,
+        zwave,
         shutdown: Some(tx),
         join,
         background,
@@ -426,7 +431,7 @@ impl Server {
         restore::save(&self.runewatt, &self.config_dir);
         self.bridge.stop();
         // Zigbee2MQTT saves its state as it stops.
-        self.zigbee.shutdown().await;
+        tokio::join!(self.zigbee.shutdown(), self.zwave.shutdown());
         if let Some(p) = &self.plugins {
             // Lets plugins run `shutdown` (and persist their state) before we exit.
             p.shutdown().await;

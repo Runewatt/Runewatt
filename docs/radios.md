@@ -94,6 +94,59 @@ release with its dependencies and the official Node.js runtime, built in the ope
 on GitHub. `SOURCE.md` inside the pack says exactly which versions it holds and where their
 sources are.
 
+## Z-Wave without another container
+
+With a Z-Wave stick plugged in, **Settings › Radios › Set up Z-Wave** has Runewatt run
+[Z-Wave JS UI](https://github.com/zwave-js/zwave-js-ui) for it, the same way as Zigbee:
+
+1. It downloads a pack for this machine (Linux on amd64 or arm64, about 74 MB) into
+   `radios/packs`, checks its SHA-256 against the one built into Runewatt, and unpacks it.
+2. It writes `radios/zwave/settings.json`: the stick, Runewatt's broker with its own login,
+   Home Assistant discovery and events on, statistics off, and security keys (S0, S2 and S2
+   Long Range) made from the system's random source. Z-Wave JS UI doesn't make keys itself.
+3. It runs Z-Wave JS UI with its data in `radios/zwave`, its web page on this machine only
+   (`127.0.0.1`, a free port), and nothing of Runewatt's own environment. If it stops, Runewatt
+   starts it again, waiting longer each time it fails in a row.
+
+Devices are announced on the broker in Home Assistant's discovery format, so with the MQTT
+plugin installed they show up as entities.
+
+### Adding and removing devices
+
+**Add a device** starts Z-Wave inclusion for 60 seconds, secure (S2) when the device supports
+it. For an S2 device the Radios page then asks which security classes to grant (what the device
+asks for is ticked; locks and garage doors need Access Control) and for its PIN: the first
+five digits of the key printed on the device or its QR code label. The rest of the key is shown
+so you can check it's the right device.
+
+**Remove a device** starts exclusion. It works for any Z-Wave device, whichever hub it was
+paired with before, and is the usual first step for one that was.
+
+All of this goes through Z-Wave JS UI's MQTT API (`zwave/_CLIENTS/ZWAVE_GATEWAY-runewatt/api/...`)
+and its controller events (`zwave/_EVENTS/ZWAVE_GATEWAY-runewatt/controller/...`). Over
+Runewatt's WebSocket API (admin): `runewatt/radios/zwave/start {path?}`, `stop`, `add`,
+`remove`, `stop_pairing`, `grant {classes}`, `pin {pin}` and `log`; `runewatt/radios/list`
+has a `zwave` status.
+
+### Backups
+
+Backups keep `radios/zwave`: the security keys and Z-Wave JS UI's view of the network (the
+devices themselves are remembered by the stick). Losing the keys means re-adding every secure
+device, so keep backups on. The pack, Z-Wave JS's device database (`.config-db`) and its logs
+are left out; they're downloaded or made again.
+
+`settings.json` is yours to change in Z-Wave JS UI's own settings too; Runewatt sets only the
+stick, the broker and discovery each time it starts it, and fills in keys and defaults that
+are missing.
+
+### Where it comes from
+
+Z-Wave JS UI is free software under the MIT license, made by its own authors. The pack is the
+npm release with its dependencies and the official Node.js runtime, built by
+`.github/workflows/radio-packs.yml` and published as a `pack-zwave-js-ui-<version>` pre-release;
+`SOURCE.md` inside says which versions it holds.
+
 ## Next
 
-Z-Wave: Z-Wave JS run the same way.
+Z-Wave JS UI's own web page, shown through Runewatt, for what the Radios page doesn't do
+(device settings, firmware updates, network health).

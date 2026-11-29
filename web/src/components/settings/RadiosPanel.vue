@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
 import NewPip from '@/components/NewPip.vue'
+import ZwaveCard, { type ZwaveStatus } from '@/components/settings/ZwaveCard.vue'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 
@@ -43,6 +44,8 @@ interface RadiosView {
   place: 'container' | 'systemd' | 'linux' | 'other'
   /** Missing on servers before v0.3.90. */
   zigbee?: ZigbeeStatus
+  /** Missing on servers before v0.3.95. */
+  zwave?: ZwaveStatus
 }
 
 const hass = useHass()
@@ -102,12 +105,14 @@ let clock: ReturnType<typeof setInterval> | undefined
 let gone = false
 function poll() {
   const s = view.value?.zigbee?.state
+  const w = view.value?.zwave
+  const busy = s === 'downloading' || s === 'starting' || w?.state === 'downloading' || w?.state === 'starting' || !!w?.pairing || !!w?.prompt
   timer = setTimeout(
     async () => {
       await load()
       if (!gone) poll()
     },
-    s === 'downloading' || s === 'starting' ? 1000 : 5000,
+    busy ? 1000 : 5000,
   )
 }
 onMounted(async () => {
@@ -157,6 +162,17 @@ const joinLeft = computed(() => {
   const end = z.value?.permit_join_end
   return end ? Math.max(0, Math.round((end - now.value) / 1000)) : 0
 })
+const w = computed(() => view.value?.zwave)
+/** The Z-Wave stick Runewatt would pick, as `runewatt/radios/zwave/start` does. */
+const zwaveStick = computed(() => {
+  const sticks = view.value?.radios.filter((r) => r.kind === 'zwave') ?? []
+  return sticks.find((r) => r.usable) ?? sticks[0]
+})
+const zwaveShown = computed(() => !!w.value && (w.value.enabled || !!zwaveStick.value))
+const zwaveStickName = computed(() => view.value?.radios.find((r) => r.path === w.value?.stick)?.name ?? zwaveStick.value?.name ?? 'Z-Wave stick')
+function zwaveUpdate(s: ZwaveStatus) {
+  if (view.value) view.value.zwave = s
+}
 const hasMqttPlugin = computed(() => plugins.installed.some((p) => p.plugin_id === 'mqtt' || p.plugin_id.endsWith('.mqtt')))
 const zigbeeText = computed(() => {
   const s = z.value
@@ -273,6 +289,15 @@ const zigbeeText = computed(() => {
         <a href="https://github.com/Runewatt/Runewatt/blob/main/docs/radios.md" target="_blank" rel="noopener">More about it</a>
       </p>
     </section>
+
+    <ZwaveCard
+      v-if="w && zwaveShown"
+      :status="w"
+      :stick="zwaveStick"
+      :stick-name="zwaveStickName"
+      :has-mqtt-plugin="hasMqttPlugin"
+      @update="zwaveUpdate"
+    />
 
     <section v-if="view.place === 'container' && !view.sees_serial" class="card" aria-label="Let Runewatt see USB sticks" data-testid="radios-docker">
       <h2>Let Runewatt see USB sticks</h2>
