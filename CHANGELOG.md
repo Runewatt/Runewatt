@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.137 (2026-11-29)
+
+**Install with Docker Compose** ([docs/docker.md](docs/docker.md))
+
+- The README's quick start is a `compose.yaml` and `docker compose up -d` instead of a long
+  `docker run` line, and the Docker guide gives every option (Bluetooth, serial ports, radios,
+  another port, a host folder for the config) as lines to add to that file.
+
 ## v0.3.136 (2026-11-29)
 
 **Buttons on notifications** ([docs/notifications.md](docs/notifications.md#buttons))

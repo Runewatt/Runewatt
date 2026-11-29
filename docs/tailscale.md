@@ -44,9 +44,16 @@ With host networking (docs/docker.md#networking), step 3 works as it is, on the 
 With bridge networking, publish the port to the host's loopback only, and trust Docker's bridge
 gateway instead of `127.0.0.1`, because that's where the proxied requests appear to come from:
 
+```yaml
+services:
+  runewatt:
+    # in place of network_mode: host
+    ports:
+      - "127.0.0.1:9288:9288"
+```
+
 ```sh
-docker run -d --name runewatt -p 127.0.0.1:9288:9288 -v runewatt-config:/config \
-  ghcr.io/runewatt/runewatt:latest
+docker compose up -d
 sudo tailscale serve --bg 9288
 ```
 

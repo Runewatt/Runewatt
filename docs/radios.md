@@ -34,8 +34,6 @@ services:
       - "c 188:* rmw"   # ttyUSB: SONOFF, SkyConnect, ZBT-1, Aeotec, ...
 ```
 
-With `docker run`: `--device-cgroup-rule="c 166:* rmw" --device-cgroup-rule="c 188:* rmw" -v /dev:/host/dev:ro`.
-
 Sticks plugged in later work without a restart. Read-only is enough: it stops Runewatt
 changing `/dev`, not talking to the sticks. The cgroup rules let it open USB serial devices
 and nothing else.

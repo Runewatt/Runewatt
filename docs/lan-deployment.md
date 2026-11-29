@@ -106,7 +106,7 @@ chose (the IoT VLAN), not every interface, port and loopback service of the host
      --subnet 192.168.20.0/24 --gateway 192.168.20.1 --ip-range 192.168.20.240/28 \
      -o parent=eth0.20 iot
    ```
-5. **Check it:** `docker exec runewatt ip -br addr` shows the macvlan address on
+5. **Check it:** `docker compose exec runewatt ip -br addr` shows the macvlan address on
    `eth1`. From another device on that VLAN, `ping 192.168.20.241`.
 
 ### The host can't reach the container (by design)

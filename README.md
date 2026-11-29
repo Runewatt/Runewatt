@@ -176,12 +176,26 @@ Runewatt can also show up in **Apple Home** as a HomeKit bridge. See
 
 ## Quick start
 
-Runewatt runs anywhere Docker does, on amd64 and arm64:
+Runewatt runs anywhere Docker does, on amd64 and arm64. Save this as `compose.yaml`:
+
+```yaml
+# compose.yaml
+services:
+  runewatt:
+    image: ghcr.io/runewatt/runewatt:latest
+    container_name: runewatt
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - runewatt-config:/config
+
+volumes:
+  runewatt-config:
+```
 
 ```sh
-docker run -d --name runewatt --restart unless-stopped --network host \
-  -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
-docker logs runewatt   # prints your owner access token on first start
+docker compose up -d
+docker compose logs runewatt   # prints your owner access token on first start
 ```
 
 Open <http://localhost:9288>, choose **Use an access token instead**, paste the token, and you're

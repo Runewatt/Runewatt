@@ -182,20 +182,38 @@ intégration est dans [docs/integrations.md](../../docs/integrations.md) (en ang
 
 ## Démarrage rapide
 
-Runewatt tourne partout où tourne Docker, en amd64 comme en arm64 :
+Runewatt tourne partout où tourne Docker, en amd64 comme en arm64. Enregistrez ceci sous
+`compose.yaml` :
 
-```sh
-docker run -d --name runewatt --restart unless-stopped --network host \
-  -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
-docker logs runewatt   # affiche votre jeton d’accès propriétaire au premier démarrage
+```yaml
+# compose.yaml
+services:
+  runewatt:
+    image: ghcr.io/runewatt/runewatt:latest
+    container_name: runewatt
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - runewatt-config:/config
+
+volumes:
+  runewatt-config:
 ```
 
-Ouvrez <http://localhost:9288>, choisissez **Use an access token instead**, collez le jeton, et c’est parti. Rendez-vous dans
+```sh
+docker compose up -d
+docker compose logs runewatt   # affiche votre jeton d’accès propriétaire au premier démarrage
+```
+
+Ouvrez <http://localhost:9288>, choisissez **Use an access token instead**, collez le jeton, et c’est parti.
+Donnez-vous un nom d’utilisateur et un mot de passe dans **Settings → Accounts**, et ajoutez les
+personnes qui vivent avec vous. Rendez-vous dans
 **Plugins → Parcourir** pour ajouter votre première intégration
 ([guide Docker](../../docs/docker.md), [sans Docker, en service systemd](../../docs/systemd.md), [installation sur votre réseau](../../docs/lan-deployment.md), [une adresse https avec Tailscale, Cloudflare Tunnel ou Pangolin](../../docs/remote-access.md), en anglais). Avec une adresse https, installez-la sur l’écran d’accueil de votre téléphone depuis **Settings → This device** : elle s’installe comme une application, sans boutique d’applications, et reçoit les [notifications](../../docs/notifications.md) de vos automatisations (en anglais).
 
-**Juste pour voir ?** Ouvrez l’interface avec `?demo` : une maison de démonstration entièrement
-interactive, qui tourne dans votre navigateur.
+**Juste pour voir ?** [Explorez la maison de démonstration](https://runewatt.github.io/Runewatt/) :
+la vraie application web, entièrement interactive, qui tourne dans votre navigateur sans
+serveur. Elle n’existe que là : l’application que vous installez est pour votre propre maison.
 
 ## Conçu pour mériter votre confiance
 

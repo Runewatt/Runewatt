@@ -1,22 +1,37 @@
 # Running Runewatt in Docker
 
 The image holds the Runewatt server and its web UI, for `amd64` and `arm64`. The arm64 build runs
-on a 64-bit Raspberry Pi OS (Pi 4 or 5).
+on a 64-bit Raspberry Pi OS (Pi 4 or 5). Run it with Docker Compose: save this as
+`compose.yaml` in a folder of its own.
+
+```yaml
+# compose.yaml
+services:
+  runewatt:
+    image: ghcr.io/runewatt/runewatt:latest
+    container_name: runewatt
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - runewatt-config:/config
+
+volumes:
+  runewatt-config:
+```
 
 ```sh
-docker run -d --name runewatt --restart unless-stopped \
-  --network host \
-  -v runewatt-config:/config \
-  ghcr.io/runewatt/runewatt:latest
+docker compose up -d
 ```
 
 Then open `http://<the machine's address>:9288`. On first start Runewatt creates the owner and
 prints their access token once:
 
 ```sh
-docker logs runewatt          # "Welcome to Runewatt! Your owner access token ..."
-docker exec runewatt cat /config/initial_token
+docker compose logs runewatt  # "Welcome to Runewatt! Your owner access token ..."
+docker compose exec runewatt cat /config/initial_token
 ```
+
+The sections below add to `compose.yaml`; run `docker compose up -d` again after changing it.
 
 On the sign-in page, choose **Use an access token instead** and paste it in. Everything else is set in the web UI under **Settings**, and saved
 in `/config`.
@@ -35,25 +50,9 @@ before anything is pushed. Releases come from the version number in `Cargo.toml`
 (docs/releasing.md). Each release also attaches the server and web UI as tarballs for amd64 and
 arm64, for running without Docker.
 
-## Docker Compose
-
-```yaml
-services:
-  runewatt:
-    image: ghcr.io/runewatt/runewatt:latest
-    container_name: runewatt
-    restart: unless-stopped
-    network_mode: host
-    volumes:
-      - runewatt-config:/config
-
-volumes:
-  runewatt-config:
-```
-
 ## Networking
 
-**Use host networking** (`--network host`, `network_mode: host`). Integrations find devices on
+**Use host networking** (`network_mode: host`, as above). Integrations find devices on
 the home network by multicast (mDNS: HomeKit, ESPHome, Hue and others), the HomeKit bridge
 announces itself the same way, and camera video in the browser uses WebRTC over UDP. None of these
 cross Docker's default bridge network.
@@ -61,9 +60,13 @@ cross Docker's default bridge network.
 If you have to use bridge networking, publish the port and tell Runewatt its address on the home
 network. Device discovery won't work:
 
-```sh
-docker run -d --name runewatt -p 9288:9288 -v runewatt-config:/config \
-  ghcr.io/runewatt/runewatt:latest --lan-advertise-ip 192.168.1.20
+```yaml
+services:
+  runewatt:
+    # in place of network_mode: host
+    ports:
+      - "9288:9288"
+    command: ["--lan-advertise-ip", "192.168.1.20"]
 ```
 
 ### Bluetooth
@@ -71,18 +74,18 @@ docker run -d --name runewatt -p 9288:9288 -v runewatt-config:/config \
 Plugins that use Bluetooth (`runewatt:ble`) reach the adapter through BlueZ on the host, over
 the system D-Bus. Run `bluetoothd` on the host as usual and give the container the bus:
 
-```sh
-docker run -d --name runewatt --network host -v /run/dbus:/run/dbus:ro \
-  -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```yaml
+    volumes:
+      - runewatt-config:/config
+      - /run/dbus:/run/dbus:ro
 ```
 
-In Compose, add `- /run/dbus:/run/dbus:ro` to `volumes`. Without it, Bluetooth plugins load but
-hear nothing and say Bluetooth is unavailable. Not yet tried with a real adapter.
+Without it, Bluetooth plugins load but hear nothing and say Bluetooth is unavailable. Not yet tried with a real adapter.
 
 ### MQTT
 
 Runewatt has its own MQTT broker on port 1883 (docs/mqtt-broker.md). With host networking
-devices reach it at the machine's address; with bridge networking add `-p 1883:1883`.
+devices reach it at the machine's address; with bridge networking add `"1883:1883"` to `ports`.
 
 ### Zigbee and Z-Wave sticks
 
@@ -101,16 +104,16 @@ Runewatt finds every stick itself (docs/radios.md):
 
 ### Serial ports
 
-Plugins that use serial ports (`runewatt:serial`) need the device in the container. Pass one
-port with `--device`, best by its stable `/dev/serial/by-id` name, which stays the same
+Plugins that use serial ports (`runewatt:serial`) need the device in the container. List one
+port under `devices`, best by its stable `/dev/serial/by-id` name, which stays the same
 whichever USB socket the adapter is in:
 
-```sh
-docker run -d --name runewatt --network host   --device /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K1234-if00-port0:/dev/ttyUSB0   -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```yaml
+    devices:
+      - /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K1234-if00-port0:/dev/ttyUSB0
 ```
 
-(`--device /dev/ttyUSB0` works too, but the number can change after a reboot.) In Compose, list
-it under `devices:`. Or mount the host's `/dev` at `/host/dev` with the `device_cgroup_rules`
+(`/dev/ttyUSB0` works too, but the number can change after a reboot.) Or mount the host's `/dev` at `/host/dev` with the `device_cgroup_rules`
 above: Runewatt looks for ports there as well, and plugins see every USB serial port they're
 granted, including ones plugged in later. The image's user is in the `dialout` group, which
 owns serial ports on most distributions. The image needs nothing extra to build or run serial
@@ -121,13 +124,13 @@ a real adapter.
 on the same machine, as bridge mode (docs/ha-bridge.md) often wants. To use another, set
 `RUNEWATT_BIND`:
 
-```sh
-docker run -d --name runewatt --network host -e RUNEWATT_BIND=0.0.0.0:9300 \
-  -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```yaml
+    environment:
+      RUNEWATT_BIND: 0.0.0.0:9300
 ```
 
-Before v0.3.40 the port was 8123. A container started with `-p 8123:8123` needs `-p 9288:9288`
-now, or `-p 8123:9288` to keep the old address.
+Before v0.3.40 the port was 8123. A container that published `8123:8123` needs `9288:9288`
+now, or `8123:9288` to keep the old address.
 
 Inside the container Runewatt listens on every address (`0.0.0.0:9288`). With host networking that
 means every address of the machine. Put it behind a reverse proxy for access from outside your
@@ -141,32 +144,31 @@ automations, history, installed plugins and their data. Back it up by copying it
 stopped.
 
 The server runs as user and group `1000`, not root. A named volume (as above) gets the right owner
-by itself. To keep the folder in a directory on the host instead, create it first and run as
-its owner:
+by itself. To keep the folder in a directory on the host instead, create it first
+(`mkdir -p ./config`) and run as its owner, here 1000 (`id -u` and `id -g` tell you yours):
 
-```sh
-mkdir -p ~/runewatt-config
-docker run -d --name runewatt --network host --user "$(id -u):$(id -g)" \
-  -v ~/runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```yaml
+    user: "1000:1000"
+    volumes:
+      - ./config:/config
 ```
 
 ## Updating
 
 ```sh
-docker pull ghcr.io/runewatt/runewatt:latest
-docker rm -f runewatt
-# then the same `docker run` as before
+docker compose pull && docker compose up -d
 ```
 
-With Compose, run `docker compose pull && docker compose up -d`. The config folder is kept.
+The config folder is kept.
 
 ## Command line
 
-Arguments after the image name go to `runewatt-server`. While it runs, use `docker exec`:
+`command` in `compose.yaml` passes arguments to `runewatt-server`. While it runs, use
+`docker compose exec`:
 
 ```sh
-docker exec runewatt runewatt-server token list
-docker exec runewatt runewatt-server token create --name "Wall tablet" --scope "states:read:*"
+docker compose exec runewatt runewatt-server token list
+docker compose exec runewatt runewatt-server token create --name "Wall tablet" --scope "states:read:*"
 ```
 
 Command-line flags are only starting values. A value saved in Settings wins over its flag.
@@ -181,11 +183,11 @@ there is, install a package from a file. Put it in the config folder, trust its 
 then install it:
 
 ```sh
-docker cp acme.pub.json runewatt:/config/
-docker cp thermo.rwp runewatt:/config/
-docker exec runewatt runewatt-server trust add /config/acme.pub.json
-docker exec runewatt runewatt-server plugin install /config/thermo.rwp
-docker restart runewatt
+docker compose cp acme.pub.json runewatt:/config/
+docker compose cp thermo.rwp runewatt:/config/
+docker compose exec runewatt runewatt-server trust add /config/acme.pub.json
+docker compose exec runewatt runewatt-server plugin install /config/thermo.rwp
+docker compose restart runewatt
 ```
 
 It starts with no capabilities. Approve the ones it asks for on the **Plugins** page, or add
