@@ -211,6 +211,11 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let (c, w) = (Bulb::rgb("a8bb5006033d"), Bulb::tunable("a8bb50e1f2a4"));
             (json!({}), FakeNet::new().udp("192.168.1.40", PORT, c.device()).udp("192.168.1.41", PORT, w.device()))
         }
+        "lifx" => {
+            use fakes::lifx::{Bulb, PORT};
+            let (c, w) = (Bulb::color("d073d5112233", "Kitchen"), Bulb::white("d073d5445566", "Hall"));
+            (json!({}), FakeNet::new().udp("192.168.1.50", PORT, c.device()).udp("192.168.1.51", PORT, w.device()))
+        }
         "powerview" => {
             let h = fakes::powerview::Hub::new(3);
             (json!({ "host": "powerview-g3.local" }), FakeNet::new().http("powerview-g3.local", h))

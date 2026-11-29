@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.lifx",
+  "name": "LIFX",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "LIFX lights over their local LAN protocol: on/off, brightness, color temperature and color, with transitions. Finds bulbs on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "lifx_lights"
+  ],
+  "entity_domains": [
+    "light"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-broadcast:56700",
+      "reason": "Asks every LIFX bulb on your local network to answer, to find them."
+    },
+    {
+      "capability": "lan:udp:{discovered}:56700",
+      "reason": "Talks to the LIFX bulbs that answered."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:56700",
+      "reason": "Talks to the LIFX bulbs at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Bulb addresses (optional; bulbs are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find bulbs on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  }
+}

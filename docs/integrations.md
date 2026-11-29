@@ -25,6 +25,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | S5 | Z-Wave | `zwave-js` | **functional** (6 tests) | LAN WebSocket to Z-Wave JS | needs `runewatt:lan` |
 | S6 | Runewatt in Apple Home | `homekit-bridge` | **functional** (6 tests, end to end with `homekit`) | inbound LAN TCP + mDNS announcement | needs `runewatt:lan` listener + advertise |
 | 13 | WiZ lights | `wiz` | **functional** (6 tests) | LAN UDP 38899 (JSON) + broadcast discovery | needs `runewatt:udp` |
+| 14 | LIFX lights | `lifx` | **functional** (6 tests) | LAN UDP 56700 (binary) + broadcast discovery | needs `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -376,6 +377,27 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   addresses, polling and offline bulbs, strays dropped). **Not yet tried with real bulbs.**
 - **Next:** scenes as effects, per-bulb color temperature ranges (`getModelConfig`), push
   updates (`syncPilot`, which needs a registration the bulbs send to).
+
+## 14. LIFX lights (`lifx`): functional
+
+- **Protocol:** the binary LAN protocol on UDP port 56700: a 36-byte header (size, protocol,
+  source, target MAC, flags, sequence, message type), then the payload, all little-endian. A
+  tagged `GetService` broadcast finds bulbs; `GetVersion` gives the product, `GetLabel` the
+  name, `LightGet` the state. `LightSetColor` and `SetLightPower` change it, with a transition,
+  and are acknowledged. Answers are matched by source, sequence and type, so other
+  controllers' traffic is skipped.
+- **Contract:** `lan:udp-broadcast:56700`, `lan:udp:{discovered}:56700` and
+  `lan:udp:{config.hosts}:56700`, as for WiZ.
+- **Entities:** `light` per bulb, by MAC address, named by its label. Color products get `hs`
+  and color temperature (1500–9000 K); white-only products (a list of product ids) get color
+  temperature (2700–6500 K). RGB from a call becomes hue and saturation. Polled every 10 s;
+  unavailable after three missed polls. `lifx_lights.discover` looks for new bulbs, as it
+  does every 10 minutes.
+- **Verification:** harness tests against fake bulbs (discovery, attributes, commands and
+  transitions, typed addresses, polling and offline bulbs, answers to others skipped).
+  **Not yet tried with real bulbs.**
+- **Next:** per-product color temperature ranges (LIFX's product list), multizone strips and
+  tiles, effects (waveforms).
 
 ---
 

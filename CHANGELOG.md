@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.76 (2026-11-28)
+
+**LIFX lights** ([docs/integrations.md](docs/integrations.md#14-lifx-lights-lifx-functional))
+
+- A plugin for LIFX bulbs over their local LAN protocol: on and off, brightness, color
+  temperature and color, with transitions, from Runewatt without the LIFX cloud.
+- It finds bulbs on the network by itself, and can use addresses you type instead. Each bulb
+  is a light named by its label; white-only bulbs show color temperature only.
+- Not tried with real bulbs yet, only against fakes.
+
 ## v0.3.75 (2026-11-28)
 
 **WiZ lights** ([docs/integrations.md](docs/integrations.md#13-wiz-lights-wiz-functional))

@@ -8,7 +8,7 @@ members = [
     # Contract fixtures: the previous version (N-1) and the experimental async draft
     "compat-v0-1", "async-hello", "async-lan",
     # Integrations (cloud: network:http; LAN: runewatt:lan@0.1.0, runewatt:udp@0.1.0)
-    "alexa", "ecobee", "esphome", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "lutron",
+    "alexa", "ecobee", "esphome", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "lifx", "lutron",
     "matter", "mqtt", "powerview", "rtsp-camera", "samsung-smartthings", "samsung-tv", "sonos", "unifi", "wiz", "zwave-js",
 ]
 

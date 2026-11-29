@@ -62,7 +62,7 @@ What those plugins already reach:
 | 2 | **Modbus TCP** | Port 502 register maps for solar inverters, batteries, heat pumps and EV chargers, defined in config | none |
 | 2 | **WLED, Nanoleaf, Yeelight** | HTTP JSON + mDNS; Yeelight is TCP 55443 | none (Yeelight discovery needs UDP) |
 | 2 | **Tuya local** | TCP 6668, AES with device keys fetched once from the Tuya cloud | none |
-| 3 | **LIFX, ~~WiZ~~, Govee LAN** | UDP request/response and broadcast. WiZ is done (`wiz` plugin) | none (`runewatt:udp`) |
+| 3 | **~~LIFX~~, ~~WiZ~~, Govee LAN** | UDP request/response and broadcast. WiZ and LIFX are done (`wiz`, `lifx` plugins) | none (`runewatt:udp`) |
 | 3 | **KNX** | KNXnet/IP tunnelling (UDP 3671, or TCP with KNX IP Secure) | none (`runewatt:udp`); multicast for routing mode |
 | 3 | **ONVIF cameras** | SOAP over HTTP works today with a configured IP; WS-Discovery and RTSP streams don't | `lan:udp` (discovery), a host **media pipeline** (streams) |
 | 3 | **BACnet/IP**, **DALI** gateways, **EnOcean** | Commercial and niche; EnOcean is a USB stick | `lan:udp`; serial |
