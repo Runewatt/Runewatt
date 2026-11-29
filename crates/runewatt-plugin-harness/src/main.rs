@@ -247,6 +247,10 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let r = Receiver::new("Living Room", "AC44F2A1B2C3");
             (json!({}), FakeNet::new().http("192.168.1.70", r.clone()).ssdp(r.ssdp("192.168.1.70")))
         }
+        "bravia" => {
+            let tv = fakes::bravia::Tv::new("KD-55X85J", "4012345", "1234");
+            (json!({ "psk": "1234" }), FakeNet::new().http("192.168.1.70", tv.clone()).ssdp(tv.ssdp("192.168.1.70")))
+        }
         "roku" => {
             use fakes::roku::Device;
             let (tv, stick) =

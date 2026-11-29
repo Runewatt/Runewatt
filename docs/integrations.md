@@ -40,6 +40,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (4 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16 | needs `runewatt:lan` |
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
 | 28 | Xiaomi, Govee and Inkbird Bluetooth sensors | `ble-sensors` | **functional** (5 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Qingping 0xFDCD; Govee and Inkbird manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
+| 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -777,6 +778,31 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   crate, which `esphome` uses for what its Bluetooth proxies hear (v0.3.105).
 - **Next:** Xiaomi's older (version 2 and 3) encryption, buttons as events, Inkbird's
   iBBQ probes, ThermoBeacon, SensorPush.
+
+---
+
+## 29. Sony BRAVIA (`bravia`): functional
+
+- **Protocol:** IP control: JSON-RPC (`{"method", "id", "params", "version"}`) posted over
+  HTTP to `/sony/<service>` with the pre-shared key in `X-Auth-PSK`; answers carry `result`
+  or `error: [code, message]`. `system` (`getSystemInformation`, `getPowerStatus`,
+  `setPowerStatus`, `getRemoteControllerInfo`), `audio` (`getVolumeInformation`,
+  `setAudioVolume` with absolute or `+1`/`-1` steps, `setAudioMute`), `avContent`
+  (`getCurrentExternalInputsStatus`, `getPlayingContentInfo`, `setPlayContent`) and
+  `appControl` (`getApplicationList`, `setActiveApp`). Remote buttons are the TV's own IRCC
+  codes, sent as the `X_SendIRCC` SOAP action to `/sony/IRCC`. Discovery: SSDP for
+  `urn:schemas-sony-com:service:ScalarWebAPI:1`, or typed addresses.
+- **Entities:** one `media_player` per TV, keyed by serial number (or MAC address): on or
+  off, volume and mute, the input showing (named by its label on the TV, or "TV" for the
+  tuner) and its title; inputs then apps as sources. `bravia.send_command` presses any
+  button the TV names; `bravia.discover` looks again. A TV that misses three polls goes
+  unavailable; one whose key is refused is tried again with the next search.
+- **Verification:** unit tests of the answer parsing and harness tests against a fake TV
+  (discovery, a typed address, volume, mute, inputs and apps, buttons, power, a wrong key,
+  an outage). Written from Sony's published IP control documentation. **Not yet tried with
+  a real TV.**
+- **Next:** Wake-on-LAN when Remote start is off, tuner channels, PIN pairing for older
+  TVs, what an app is playing.
 
 ---
 

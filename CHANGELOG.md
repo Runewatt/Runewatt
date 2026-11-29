@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.107 (2026-11-29)
+
+**Sony BRAVIA TVs** ([plugins/bravia](plugins/bravia/README.md))
+
+- A new `bravia` plugin controls Sony BRAVIA TVs over their local IP control: power,
+  volume and mute, inputs and apps as sources, play, pause and skip, and any remote button
+  (`bravia.send_command`). TVs are found on the network; enter the pre-shared key set on
+  the TV.
+
 ## v0.3.106 (2026-11-29)
 
 **Qingping and Inkbird Bluetooth sensors** ([plugins/ble-sensors](plugins/ble-sensors/README.md))

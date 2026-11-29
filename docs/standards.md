@@ -58,7 +58,7 @@ What those plugins already reach:
 | 1 | **More BLE formats** | Xiaomi MiBeacon, Qingping, Govee and Inkbird are done, on the host's adapter (`ble-sensors` plugin) and through ESPHome proxies (`esphome`, sharing the `ble-formats` crate). ThermoBeacon, SensorPush and Inkbird's iBBQ probes aren't; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
 | 2 | **~~Shelly Gen2+ RPC~~** | Done: the `shelly` plugin (local JSON-RPC over HTTP, mDNS `_shelly._tcp`, power metering and inputs without MQTT setup). Button presses over its WebSocket notifications aren't yet | none |
 | 2 | **Google Cast** | TLS 8009, protobuf channel, mDNS `_googlecast._tcp`: media control for Chromecasts, Nest speakers and TVs | none |
-| 2 | **~~Roku ECP~~, LG webOS, Sony Bravia, Denon HEOS, ~~Yamaha MusicCast~~** | Small LAN HTTP/WebSocket/TCP plugins; Roku and MusicCast are done (`roku` and `musiccast` plugins) | none |
+| 2 | **~~Roku ECP~~, LG webOS, ~~Sony Bravia~~, Denon HEOS, ~~Yamaha MusicCast~~** | Small LAN HTTP/WebSocket/TCP plugins; Roku, BRAVIA and MusicCast are done (`roku`, `bravia` and `musiccast` plugins) | none |
 | 2 | **~~Modbus TCP~~** | Done: the `modbus` plugin (SunSpec inverters and meters by themselves; register maps for heat pumps, batteries and EV chargers as lines in its settings). Modbus RTU and bundled maps aren't yet | none |
 | 2 | **~~WLED~~, ~~Nanoleaf~~, ~~Yeelight~~** | HTTP JSON + mDNS; WLED and Nanoleaf are done (`wled` and `nanoleaf` plugins); Yeelight is TCP 55443 and done (`yeelight` plugin) | none |
 | 2 | **Tuya local** | TCP 6668, AES with device keys fetched once from the Tuya cloud | none |

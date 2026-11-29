@@ -2,6 +2,7 @@
 //! test can keep a handle and assert on what the plugin did to the device.
 pub mod awair;
 pub mod ble_sensors;
+pub mod bravia;
 pub mod bthome;
 pub mod caseta;
 pub mod ecobee;

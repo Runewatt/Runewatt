@@ -112,6 +112,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bravia"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "bthome"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,66 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.bravia",
+  "name": "Sony BRAVIA",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Sony BRAVIA TVs over their local IP control: power, volume, inputs and apps as sources, play and pause, and any remote button. Needs the pre-shared key set on the TV. Finds TVs on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "bravia"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:ssdp:urn:schemas-sony-com:service:ScalarWebAPI:1",
+      "reason": "Finds the BRAVIA TVs on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Controls the TVs it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Controls the TVs at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "psk": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 64,
+        "title": "Pre-shared key",
+        "description": "Set on the TV in Settings › Network & Internet › Home network › IP control, with Authentication \"Normal and Pre-Shared Key\"."
+      },
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "TV addresses (optional; TVs are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find TVs on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 5,
+        "minimum": 2
+      }
+    }
+  }
+}
