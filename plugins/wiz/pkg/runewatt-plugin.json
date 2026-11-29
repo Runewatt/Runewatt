@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.wiz",
+  "name": "WiZ",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "WiZ lights over their local UDP API: on/off, brightness, color temperature and RGB color. Finds bulbs on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "wiz_lights"
+  ],
+  "entity_domains": [
+    "light"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-broadcast:38899",
+      "reason": "Asks every WiZ bulb on your local network to answer, to find them."
+    },
+    {
+      "capability": "lan:udp:{discovered}:38899",
+      "reason": "Talks to the WiZ bulbs that answered."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:38899",
+      "reason": "Talks to the WiZ bulbs at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Bulb addresses (optional; bulbs are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find bulbs on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  }
+}

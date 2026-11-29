@@ -125,7 +125,12 @@ fn plugin_names() -> Vec<String> {
 fn list() -> Result<()> {
     for n in plugin_names() {
         let m = load_manifest(&n)?;
-        let lan = if m.has_extension(runewatt_lan::EXTENSION) { "lan" } else { "-" };
+        let lan = match (m.has_extension(runewatt_lan::EXTENSION), m.has_extension(runewatt_lan::UDP_EXTENSION)) {
+            (true, true) => "lan+udp",
+            (true, false) => "lan",
+            (false, true) => "udp",
+            (false, false) => "-",
+        };
         println!("{n:<22} {:<28} {:<8} {lan}", m.name, m.version);
     }
     Ok(())
@@ -200,6 +205,11 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
                 json!({ "username": "nick@example.com", "password": "pa55word" }),
                 FakeNet::new().http("auth.ecobee.com", e.clone()).http("api.ecobee.com", e),
             )
+        }
+        "wiz" => {
+            use fakes::wiz::{Bulb, PORT};
+            let (c, w) = (Bulb::rgb("a8bb5006033d"), Bulb::tunable("a8bb50e1f2a4"));
+            (json!({}), FakeNet::new().udp("192.168.1.40", PORT, c.device()).udp("192.168.1.41", PORT, w.device()))
         }
         "powerview" => {
             let h = fakes::powerview::Hub::new(3);

@@ -1,7 +1,7 @@
 # Integrations roadmap
 
 Every device on the list, with how it talks, what Runewatt contract it needs,
-and where the prototype stands. Status as of 2026-11-25.
+and where the prototype stands. Status as of 2026-11-28.
 
 | # | Device | Plugin crate | Status | Transport | Contract |
 |---|---|---|---|---|---|
@@ -24,6 +24,7 @@ and where the prototype stands. Status as of 2026-11-25.
 | S4 | ESPHome + BLE (BTHome) | `esphome` | **functional** (7 tests) | LAN TCP 6053 + mDNS | needs `runewatt:lan` |
 | S5 | Z-Wave | `zwave-js` | **functional** (6 tests) | LAN WebSocket to Z-Wave JS | needs `runewatt:lan` |
 | S6 | Runewatt in Apple Home | `homekit-bridge` | **functional** (6 tests, end to end with `homekit`) | inbound LAN TCP + mDNS announcement | needs `runewatt:lan` listener + advertise |
+| 13 | WiZ lights | `wiz` | **functional** (6 tests) | LAN UDP 38899 (JSON) + broadcast discovery | needs `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -358,6 +359,23 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   WebSocket stream against the test camera. **Not yet tried with a physical camera.**
 - **Next:** ONVIF discovery and PTZ, `rtsps://`, a sub-stream for dashboards and main stream when
   opened, MJPEG cameras.
+
+## 13. WiZ lights (`wiz`): functional
+
+- **Protocol:** JSON over UDP port 38899. A `registration` broadcast finds bulbs;
+  `getSystemConfig` gives the MAC address and module name, `getPilot` the state, `setPilot`
+  changes it. Bulbs typed into `hosts` are used as well, or alone with `discover` off.
+- **Contract:** `lan:udp-broadcast:38899` to find bulbs, `lan:udp:{discovered}:38899` for each
+  one that answered (the broadcast makes them `{discovered}`), `lan:udp:{config.hosts}:38899`
+  for typed addresses. The first plugin on `runewatt:udp`.
+- **Entities:** `light` per bulb, by MAC address. The module name says what it can do: `RGB`
+  (color temperature and RGB), `TW` (color temperature) or `DW` (dimming only). Brightness
+  maps to WiZ's 10–100%, color temperature to 2200–6500 K. Polled every 10 s; unavailable after
+  three missed polls. `wiz_lights.discover` looks for new bulbs, as it does every 10 minutes.
+- **Verification:** harness tests against fake bulbs (discovery, attributes, commands, typed
+  addresses, polling and offline bulbs, strays dropped). **Not yet tried with real bulbs.**
+- **Next:** scenes as effects, per-bulb color temperature ranges (`getModelConfig`), push
+  updates (`syncPilot`, which needs a registration the bulbs send to).
 
 ---
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.75 (2026-11-28)
+
+**WiZ lights** ([docs/integrations.md](docs/integrations.md#13-wiz-lights-wiz-functional))
+
+- A plugin for WiZ bulbs, the first on UDP: on and off, brightness, color temperature and RGB
+  color, from Runewatt without the WiZ cloud.
+- It finds bulbs on the network by itself, and can use addresses you type instead. Each bulb
+  is a light, showing what it can do (color, tunable white or dimming only).
+- Not tried with real bulbs yet, only against fakes.
+
 ## v0.3.74 (2026-11-28)
 
 **UDP for plugins** ([docs/plugins.md](docs/plugins.md#udp-runewattudp))
