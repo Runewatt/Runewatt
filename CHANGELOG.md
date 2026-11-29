@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.112 (2026-11-29)
+
+**ThermoBeacon, SensorPush and barbecue probes over Bluetooth** ([plugins/ble-sensors](plugins/ble-sensors/README.md))
+
+- ThermoBeacon hygrometers, SensorPush thermometers (HT1, HT.w, HTP.xw with pressure,
+  TC.x thermocouple) and Inkbird's iBBQ and xBBQ barbecue thermometers (up to six probes)
+  show up by themselves, heard by this machine's adapter or through ESPHome Bluetooth
+  proxies. A probe that's unplugged goes unavailable instead of keeping its last
+  temperature.
+
 ## v0.3.111 (2026-11-29)
 
 **Tuya: keys and data points from the Tuya cloud** ([plugins/tuya](plugins/tuya/README.md))

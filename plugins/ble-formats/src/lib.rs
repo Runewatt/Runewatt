@@ -21,7 +21,15 @@
 //!
 //! **Inkbird** thermometers (IBS-TH, IBS-TH2, ITH-11-B ...) are known by their names (`sps`,
 //! `tps`, `ITH-`) and put their readings in manufacturer data, starting with the two bytes
-//! where the company id belongs.
+//! where the company id belongs. Their barbecue thermometers (iBBQ, xBBQ) send up to six
+//! probes the same way.
+//!
+//! **ThermoBeacon** hygrometers (sold under many names) are known by their name and send
+//! temperature, humidity and their battery voltage in manufacturer data whose company id
+//! is the device type.
+//!
+//! **SensorPush** thermometers list a service of their own and pack their readings into
+//! one number in manufacturer data (company id included).
 
 use aes::Aes128;
 use ccm::Ccm;
@@ -81,8 +89,21 @@ pub fn parse_keys(lines: &[String]) -> Result<BTreeMap<String, [u8; 16]>> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reading {
-    Measure { key: &'static str, value: f64, unit: &'static str, class: &'static str },
-    Binary { key: &'static str, on: bool, class: &'static str },
+    Measure {
+        key: &'static str,
+        value: f64,
+        unit: &'static str,
+        class: &'static str,
+    },
+    Binary {
+        key: &'static str,
+        on: bool,
+        class: &'static str,
+    },
+    /// Nothing to read there now (a probe that isn't plugged in): unavailable.
+    Gone {
+        key: &'static str,
+    },
 }
 
 fn measure(key: &'static str, value: f64, unit: &'static str, class: &'static str) -> Reading {
@@ -389,6 +410,143 @@ pub fn inkbird(name: &str, company: u16, d: &[u8]) -> Option<Vec<Reading>> {
     Some(out)
 }
 
+/// Inkbird's barbecue thermometers (iBBQ, xBBQ): up to six probes, in manufacturer data
+/// whose company id is data too. The probes follow eight bytes of it, each a signed
+/// little-endian number of tenths of a degree; 0xFFFF is a probe that isn't plugged in.
+pub fn ibbq(name: &str, d: &[u8]) -> Option<Vec<Reading>> {
+    let n = name.to_ascii_lowercase();
+    if !(n.contains("ibbq") || n.contains("xbbq")) {
+        return None;
+    }
+    let probes = match d.len() {
+        10 => 1,
+        12 => 2,
+        16 => 4,
+        20 => 6,
+        _ => return None,
+    };
+    Some(
+        PROBES[..probes]
+            .iter()
+            .enumerate()
+            .map(|(i, &key)| match i16::from_le_bytes([d[8 + 2 * i], d[9 + 2 * i]]) {
+                -1 => Reading::Gone { key },
+                t => measure(key, t as f64 / 10.0, "°C", "temperature"),
+            })
+            .collect(),
+    )
+}
+
+const PROBES: [&str; 6] = ["probe_1", "probe_2", "probe_3", "probe_4", "probe_5", "probe_6"];
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+// ---- ThermoBeacon --------------------------------------------------------------------
+
+/// ThermoBeacon models, by company id (which is the device type).
+const THERMOBEACON: [(u16, &str); 7] = [
+    (0x10, "Mini hygrometer"),
+    (0x11, "Smart hygrometer"),
+    (0x14, "Smart hygrometer"),
+    (0x15, "Smart hygrometer"),
+    (0x18, "Smart hygrometer"),
+    (0x1B, "Smart hygrometer"),
+    (0x30, "Smart hygrometer"),
+];
+
+/// A ThermoBeacon hygrometer's manufacturer data: 18 bytes, the battery in millivolts at
+/// 8, then temperature and humidity in sixteenths (little-endian). The 20-byte packets in
+/// between carry the day's highs and lows and are skipped. Returns the model too.
+pub fn thermobeacon(company: u16, d: &[u8]) -> Option<(&'static str, Vec<Reading>)> {
+    let (_, model) = THERMOBEACON.iter().find(|(c, _)| *c == company)?;
+    if d.len() != 18 {
+        return None;
+    }
+    let mv = u16::from_le_bytes([d[8], d[9]]);
+    let t = i16::from_le_bytes([d[10], d[11]]) as f64 / 16.0;
+    let h = u16::from_le_bytes([d[12], d[13]]) as f64 / 16.0;
+    if t > 100.0 || h > 100.0 {
+        return None;
+    }
+    // Two AAA cells: full at 3 V, flat by 2.45 V, falling faster near the end.
+    let battery = match mv {
+        3000.. => 100.0,
+        2600.. => 60.0 + (mv - 2600) as f64 * 0.1,
+        2500.. => 40.0 + (mv - 2500) as f64 * 0.2,
+        2450.. => 20.0 + (mv - 2450) as f64 * 0.4,
+        _ => 0.0,
+    };
+    let readings = vec![
+        measure("temperature", round2(t), "°C", "temperature"),
+        measure("humidity", round2(h), "%", "humidity"),
+        measure("battery", battery.round(), "%", "battery"),
+    ];
+    Some((model, readings))
+}
+
+// ---- SensorPush ----------------------------------------------------------------------
+
+/// The service the first SensorPush (HT1, named `s`) lists.
+pub const SENSORPUSH_HT1: &str = "ef090000-11d6-42ba-93b8-9dd7ec090aa9";
+/// The service the newer ones (HT.w, HTP.xw, TC.x) list.
+pub const SENSORPUSH: &str = "ef090000-11d6-42ba-93b8-9dd7ec090ab0";
+
+/// A SensorPush's readings, all in the manufacturer data with its company id. The HT1
+/// packs 12 bits of humidity and 14 of temperature (Sensirion's raw scales) with a device
+/// type of 1. The newer ones send a page byte (low two bits 0 for readings, the rest the
+/// model) and then one number that holds each reading as a digit in a mixed radix: each
+/// reading's count of steps from its minimum, times the number of steps of every reading
+/// before it. Returns the model too.
+pub fn sensorpush(ad: &Ad) -> Option<(&'static str, Vec<Reading>)> {
+    let has = |u: &str| ad.services.iter().any(|s| s == u);
+    let full = |(c, d): &(u16, &[u8])| [&c.to_le_bytes()[..], d].concat();
+    if has(SENSORPUSH_HT1) {
+        let b = ad.manufacturer.iter().rev().map(full).find(|b| b.len() == 4 && (b[3] & 0x7C) >> 2 == 1)?;
+        let h = (b[0] as u32 | (b[1] as u32 & 0x0F) << 8) as f64;
+        let t = (b[1] as u32 >> 4 | (b[2] as u32) << 4 | (b[3] as u32 & 0x03) << 12) as f64;
+        let h = (-6.0 + 125.0 * h / 4096.0).clamp(0.0, 100.0);
+        let t = -46.85 + 175.72 * t / 16384.0;
+        let r = vec![
+            measure("temperature", round2(t), "°C", "temperature"),
+            measure("humidity", round2(h), "%", "humidity"),
+        ];
+        return Some(("HT1", r));
+    }
+    if !has(SENSORPUSH) && !ad.name.starts_with("SensorPush") {
+        return None;
+    }
+    // (key, minimum, steps per unit, number of steps)
+    type Block = (&'static str, f64, f64, u64);
+    const HTP: [Block; 3] =
+        [("temperature", -40.0, 400.0, 72001), ("humidity", 0.0, 400.0, 40001), ("pressure", 30000.0, 1.0, 95001)];
+    const HT: [Block; 2] = [("temperature", -40.0, 400.0, 66001), ("humidity", 0.0, 400.0, 40001)];
+    const TC: [Block; 1] = [("temperature", -200.0, 16.0, 32001)];
+    let b = ad.manufacturer.iter().rev().map(full).find(|b| b[0] & 0x03 == 0)?;
+    let (model, blocks): (&str, &[Block]) = match b[0] >> 2 {
+        0 => ("HTP.xw", &HTP),
+        1 => ("HT.w", &HT),
+        2 => ("TC.x", &TC),
+        _ => return None,
+    };
+    let mut packed: u64 = 0;
+    for (i, x) in b[1..].iter().take(8).enumerate() {
+        packed |= (*x as u64) << (8 * i);
+    }
+    let mut out = vec![];
+    for (key, min, per, steps) in blocks {
+        let v = min + (packed % steps) as f64 / per;
+        packed /= steps;
+        out.push(match *key {
+            "temperature" => measure(key, round2(v), "°C", "temperature"),
+            "humidity" => measure(key, round2(v), "%", "humidity"),
+            _ => measure(key, round2(v / 100.0), "hPa", "pressure"),
+        });
+    }
+    Some((model, out))
+}
+
 // ---- Helpers ------------------------------------------------------------------------
 
 fn title(slot: &str) -> String {
@@ -426,6 +584,22 @@ pub struct Ad<'a> {
     pub qingping: Option<&'a [u8]>,
     /// Manufacturer data: the company id, then the rest.
     pub manufacturer: Vec<(u16, &'a [u8])>,
+    /// The services it lists, as full lowercase UUIDs.
+    pub services: Vec<String>,
+}
+
+/// `0000fff0-0000-1000-8000-00805f9b34fb` for 0xFFF0.
+pub fn uuid16(u: u16) -> String {
+    format!("{u:08x}-0000-1000-8000-00805f9b34fb")
+}
+
+/// A 128-bit UUID as advertisements carry it (little-endian), written out.
+pub fn uuid128(le: &[u8]) -> Option<String> {
+    if le.len() != 16 {
+        return None;
+    }
+    let h: String = le.iter().rev().map(|x| format!("{x:02x}")).collect();
+    Some(format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..]))
 }
 
 /// Read an advertisement from `addr` (`AA:BB:CC:DD:EE:FF`). `Ok(None)` when it's none of
@@ -456,6 +630,23 @@ pub fn decode(addr: &str, ad: &Ad, key: Option<&[u8; 16]>) -> std::result::Resul
     if let Some(readings) = govee_data {
         let model = govee_model(ad.name).unwrap_or_else(|| "thermometer".into());
         return Ok(Some(Heard { maker: "Govee", name: format!("Govee {model} {short}"), model, pid: None, readings }));
+    }
+    if ad.name.starts_with("ThermoBeacon") || ad.services.iter().any(|s| *s == uuid16(0xFFF0)) {
+        let tb = ad.manufacturer.iter().rev().find_map(|(c, d)| thermobeacon(*c, d));
+        if let Some((model, readings)) = tb {
+            let name = format!("ThermoBeacon {short}");
+            return Ok(Some(Heard { maker: "ThermoBeacon", model: model.into(), name, pid: None, readings }));
+        }
+    }
+    if let Some((model, readings)) = sensorpush(ad) {
+        let name = format!("SensorPush {model} {short}");
+        return Ok(Some(Heard { maker: "SensorPush", model: model.into(), name, pid: None, readings }));
+    }
+    if let Some(readings) = ad.manufacturer.last().and_then(|(_, d)| ibbq(ad.name, d)) {
+        let probes = readings.len();
+        let model = format!("{}BBQ-{probes}", if ad.name.to_ascii_lowercase().contains("xbbq") { "x" } else { "i" });
+        let name = format!("Inkbird {model} {short}");
+        return Ok(Some(Heard { maker: "Inkbird", model, name, pid: None, readings }));
     }
     // The company id changes with the temperature: whichever one it sent.
     if let Some(readings) = ad.manufacturer.last().and_then(|(c, d)| inkbird(ad.name, *c, d)) {
@@ -553,6 +744,12 @@ impl Devices {
             let (slot, domain) = match &r {
                 Reading::Measure { key, .. } => (*key, "sensor"),
                 Reading::Binary { key, .. } => (*key, "binary_sensor"),
+                Reading::Gone { key } => {
+                    if let Some(e) = d.entities.get_mut(*key) {
+                        e.unavailable()?;
+                    }
+                    continue;
+                }
             };
             if matches!(r, Reading::Binary { class: "opening" | "motion" | "moisture", .. }) {
                 d.events_only = true;
@@ -570,6 +767,7 @@ impl Devices {
                         *class
                     }
                     Reading::Binary { class, .. } => *class,
+                    Reading::Gone { .. } => "",
                 };
                 if !class.is_empty() {
                     desc = desc.device_class(class);
@@ -591,6 +789,7 @@ impl Devices {
                 Reading::Binary { on, .. } => {
                     e.set(if on { "on" } else { "off" }, a)?;
                 }
+                Reading::Gone { .. } => {}
             }
         }
         Ok(true)
@@ -800,5 +999,105 @@ mod tests {
         assert!(govee("Something", 0x0001, &d).is_none());
         assert_eq!(govee_model("GVH5075_6E7F").as_deref(), Some("H5075"));
         assert_eq!(govee_model("Govee_H5179_6E7F").as_deref(), Some("H5179"));
+    }
+
+    #[test]
+    fn reads_thermobeacon() {
+        // Captured from a smart hygrometer (company 0x10): 3298 mV, 24.0 °C, 43.38 %.
+        let d = b"\x00\x00\xb0\x02\x00\x00G\xa4\xe2\x0c\x80\x01\xb6\x02J\x00\x00\x00";
+        let (model, r) = thermobeacon(0x10, d).unwrap();
+        assert_eq!(model, "Mini hygrometer");
+        assert_eq!(r, climate(24.0, 43.38, 100));
+        // 3141 mV, 28.31 °C, 40.44 %; a lower battery.
+        let mut d = *b"\x00\x00\x9c\r\x00\x00\xfeDE\x0c\xc5\x01\x87\x02\x17\x00\x00\x00";
+        assert_eq!(thermobeacon(0x10, &d).unwrap().1, climate(28.31, 40.44, 100));
+        d[8..10].copy_from_slice(&2550u16.to_le_bytes());
+        assert_eq!(thermobeacon(0x10, &d).unwrap().1[2], measure("battery", 50.0, "%", "battery"));
+        // The highs-and-lows packet, and a company that isn't one of its device types.
+        assert!(thermobeacon(0x10, &[0; 20]).is_none());
+        assert!(thermobeacon(0x99, &d).is_none());
+        // Known by its name, or by the 0xFFF0 service it lists.
+        let ad = Ad { name: "ThermoBeacon", manufacturer: vec![(0x10, &d[..])], ..Ad::default() };
+        let h = decode(MAC, &ad, None).unwrap().unwrap();
+        assert_eq!((h.maker, h.name.as_str()), ("ThermoBeacon", "ThermoBeacon 6E7F"));
+        let ad = Ad { manufacturer: vec![(0x10, &d[..])], services: vec![uuid16(0xFFF0)], ..Ad::default() };
+        assert!(decode(MAC, &ad, None).unwrap().is_some());
+        let ad = Ad { manufacturer: vec![(0x10, &d[..])], ..Ad::default() };
+        assert_eq!(decode(MAC, &ad, None), Ok(None));
+    }
+
+    #[test]
+    fn reads_sensorpush() {
+        let v2 = vec![SENSORPUSH.to_string()];
+        // Captured: an HT.w, 20.53 °C and 44.9 %.
+        let ad = Ad { name: "SensorPush HT.w 0CA1", manufacturer: vec![(0x9A04, b"\xc9\xa5F")], ..Ad::default() };
+        let (model, r) = sensorpush(&ad).unwrap();
+        assert_eq!(model, "HT.w");
+        assert_eq!(
+            r,
+            vec![measure("temperature", 20.53, "°C", "temperature"), measure("humidity", 44.9, "%", "humidity")]
+        );
+        // A TC.x thermocouple with no name, known by its service: 23.56 °C.
+        let ad = Ad { manufacturer: vec![(0xF908, b"\r\x00\x00")], services: v2.clone(), ..Ad::default() };
+        assert_eq!(sensorpush(&ad).unwrap(), ("TC.x", vec![measure("temperature", 23.56, "°C", "temperature")]));
+        // An HTP.xw: 21.5 °C, 40 %, 1013.25 hPa, packed as digits of a mixed radix.
+        let n: u64 = 24600 + 72001 * (16000 + 40001 * 71325);
+        let b = n.to_le_bytes();
+        let ad = Ad {
+            manufacturer: vec![(u16::from_le_bytes([0x00, b[0]]), &b[1..6])],
+            services: v2.clone(),
+            ..Ad::default()
+        };
+        let (model, r) = sensorpush(&ad).unwrap();
+        assert_eq!(model, "HTP.xw");
+        assert_eq!(r[0], measure("temperature", 21.5, "°C", "temperature"));
+        assert_eq!(r[1], measure("humidity", 40.0, "%", "humidity"));
+        assert_eq!(r[2], measure("pressure", 1013.25, "hPa", "pressure"));
+        // Pages other than the readings are skipped.
+        let ad = Ad { manufacturer: vec![(0x9A05, b"\xc9\xa5F")], services: v2, ..Ad::default() };
+        assert!(sensorpush(&ad).is_none());
+        // Captured: an HT1 (named "s"), 13.94 °C and 58.09 %, next to an iBeacon it also sends.
+        let beacon = b"\x02\x15\xef\t\x00\x00\x11\xd6B\xba\x93\xb8\x9d\xd7\xec\t\n\xa9\x00\x01\tV\xc8";
+        let ad = Ad {
+            name: "s",
+            manufacturer: vec![(0x4834, b"b\x05"), (0x004C, beacon)],
+            services: vec![SENSORPUSH_HT1.into()],
+            ..Ad::default()
+        };
+        let h = decode(MAC, &ad, None).unwrap().unwrap();
+        assert_eq!((h.maker, h.name.as_str()), ("SensorPush", "SensorPush HT1 6E7F"));
+        assert_eq!(
+            h.readings,
+            vec![measure("temperature", 13.94, "°C", "temperature"), measure("humidity", 58.09, "%", "humidity")]
+        );
+        // Nothing of SensorPush about it.
+        let ad = Ad { name: "Speaker", manufacturer: vec![(0x9A04, b"\xc9\xa5F")], ..Ad::default() };
+        assert!(sensorpush(&ad).is_none());
+    }
+
+    #[test]
+    fn reads_bbq_probes() {
+        // Captured: an iBBQ with four probes, 26.0, 25.0, 26.0 and 25.0 °C.
+        let d = b"\x00\x000\xe2\x83}\xb5\x02\x04\x01\xfa\x00\x04\x01\xfa\x00";
+        let r = ibbq("iBBQ", d).unwrap();
+        assert_eq!(r.len(), 4);
+        assert_eq!(r[0], measure("probe_1", 26.0, "°C", "temperature"));
+        assert_eq!(r[3], measure("probe_4", 25.0, "°C", "temperature"));
+        // An xBBQ with two, the second not plugged in.
+        let d = b"\x00\x00V\x11\x00\x00\x7fs\xf8\x00\xff\xff";
+        let ad = Ad { name: "xBBQ", manufacturer: vec![(0x0001, &d[..])], ..Ad::default() };
+        let h = decode(MAC, &ad, None).unwrap().unwrap();
+        assert_eq!((h.maker, h.model.as_str(), h.name.as_str()), ("Inkbird", "xBBQ-2", "Inkbird xBBQ-2 6E7F"));
+        assert_eq!(h.readings, vec![measure("probe_1", 24.8, "°C", "temperature"), Reading::Gone { key: "probe_2" }]);
+        // Below zero, an odd length, another name.
+        let d = [&[0u8; 8][..], &(-52i16).to_le_bytes()].concat();
+        assert_eq!(ibbq("iBBQ", &d).unwrap(), vec![measure("probe_1", -5.2, "°C", "temperature")]);
+        assert!(ibbq("iBBQ", &d[..9]).is_none());
+        assert!(ibbq("Speaker", &d).is_none());
+        assert_eq!(
+            uuid128(&[0xa9, 0x0a, 0x09, 0xec, 0xd7, 0x9d, 0xb8, 0x93, 0xba, 0x42, 0xd6, 0x11, 0, 0, 0x09, 0xef])
+                .unwrap(),
+            SENSORPUSH_HT1
+        );
     }
 }

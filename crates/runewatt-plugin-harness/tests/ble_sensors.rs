@@ -149,3 +149,41 @@ fn hears_qingping_and_inkbird_sensors() {
     assert_eq!(h.state(&h.find("sensor", "ble-494208003344-temperature")).state, "-3.5");
     assert_eq!(h.state(&h.find("sensor", "ble-494208003344-humidity")).state, "61.2");
 }
+
+#[test]
+fn hears_thermobeacon_sensorpush_and_bbq_probes() {
+    let air = FakeBle::new();
+    air.advertise(thermobeacon("10:00:00:00:1A:2B", 384, 694, 2550));
+    air.advertise(sensorpush_htw("C0:00:00:00:0C:A1", 21.5, 40.0));
+    air.advertise(ibbq("DD:00:00:00:12:34", &[Some(260), None, Some(-52), Some(1000)]));
+    let mut h = started(&air, json!({}));
+
+    let t = h.find("sensor", "ble-100000001a2b-temperature");
+    assert_eq!(t, "sensor.thermobeacon_1a2b_temperature");
+    assert_eq!(h.state(&t).state, "24");
+    assert_eq!(h.state(&h.find("sensor", "ble-100000001a2b-humidity")).state, "43.38");
+    assert_eq!(h.state(&h.find("sensor", "ble-100000001a2b-battery")).state, "50");
+
+    let sp = h.find("sensor", "ble-c00000000ca1-temperature");
+    assert_eq!(h.state(&sp).state, "21.5");
+    assert_eq!(h.state(&sp).unit.as_deref(), Some("°C"));
+    assert_eq!(h.state(&h.find("sensor", "ble-c00000000ca1-humidity")).state, "40");
+
+    // A probe each, named after it; the one not plugged in has none.
+    let p1 = h.find("sensor", "ble-dd0000001234-probe_1");
+    assert_eq!(p1, "sensor.inkbird_ibbq_4_1234_probe_1");
+    assert_eq!(h.state(&p1).state, "26");
+    assert_eq!(h.state(&p1).device_class.as_deref(), Some("temperature"));
+    assert_eq!(h.state(&h.find("sensor", "ble-dd0000001234-probe_3")).state, "-5.2");
+    assert_eq!(h.state(&h.find("sensor", "ble-dd0000001234-probe_4")).state, "100");
+    assert!(!h.entity_ids().iter().any(|e| h.state(e).unique_id.ends_with("probe_2")));
+
+    // Probe 1 unplugged: unavailable, not stuck at its last temperature. Back in: read again.
+    air.advertise(ibbq("DD:00:00:00:12:34", &[None, None, Some(-50), Some(1000)]));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&p1).state, "unavailable");
+    assert_eq!(h.state(&h.find("sensor", "ble-dd0000001234-probe_3")).state, "-5");
+    air.advertise(ibbq("DD:00:00:00:12:34", &[Some(300), None, Some(-50), Some(1000)]));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&p1).state, "30");
+}

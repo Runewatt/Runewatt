@@ -39,7 +39,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 25 | Shelly (Gen2 and later) | `shelly` | **functional** (4 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in) + mDNS `_shelly._tcp` | needs `runewatt:lan` |
 | 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (4 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16 | needs `runewatt:lan` |
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
-| 28 | Xiaomi, Govee and Inkbird Bluetooth sensors | `ble-sensors` | **functional** (5 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Qingping 0xFDCD; Govee and Inkbird manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
+| 28 | Bluetooth thermometers and sensors | `ble-sensors` | **functional** (6 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Qingping 0xFDCD; Govee, Inkbird (iBBQ probes too), ThermoBeacon and SensorPush manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
@@ -307,8 +307,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   and binary sensors per BLE address, buttons fire `esphome_native_ble_button`, repeats of a packet id
   (several proxies hear the same advert) are dropped, and silent sensors go unavailable after 15 min.
   The object table was checked against an independent BTHome decoder. Xiaomi MiBeacon (0xFE95
-  service data, encrypted too, with a bindkey under `bindkeys`), Qingping (0xFDCD) and Govee and
-  Inkbird manufacturer data are
+  service data, encrypted too, with a bindkey under `bindkeys`), Qingping (0xFDCD) and Govee,
+  Inkbird, ThermoBeacon and SensorPush manufacturer data (the service UUID lists, 16 and 128-bit,
+  are read too, for devices known by them) are
   read by the `ble-formats` crate that `ble-sensors` (28) uses, into the same `ble-<address>-<reading>`
   entities, with the proxy in a `via` attribute; those go unavailable after an hour.
 - **Next:** encrypted BTHome, `select`/`event`/`valve`/`media_player` entities,
@@ -516,7 +517,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   example included), and harness tests against fake sensors (plain and encrypted readings,
   a tampered packet, repeated packets, buttons, silence, bad keys). **Not yet tried with
   real devices or a real adapter.**
-- **Next:** BTHome v1. Xiaomi, Qingping, Govee and Inkbird sensors have their own plugin (`ble-sensors`, 28).
+- **Next:** BTHome v1. Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors have their own plugin (`ble-sensors`, 28).
 
 ---
 
@@ -744,7 +745,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 
 ---
 
-## 28. Xiaomi, Govee and Inkbird Bluetooth sensors (`ble-sensors`): functional
+## 28. Bluetooth thermometers and sensors (`ble-sensors`): functional
 
 - **Protocol:** advertisements heard by the host's own Bluetooth adapter. Xiaomi MiBeacon:
   service data for UUID 0xFE95 (frame control, device type, packet id, MAC, capability,
@@ -759,15 +760,27 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   Inkbird (v0.3.106): known by name (`sps` IBS-TH, `tps` IBS-TH2, `ITH-...`, `IBS-P02B`);
   the 9-byte ones carry the temperature in hundredths in the company id's two bytes, then
   humidity in hundredths and the battery at byte 7; the 18-byte ones tenths at bytes 6 to 9
-  and the battery at 10.
+  and the battery at 10. Inkbird barbecue thermometers (v0.3.112): `iBBQ` or `xBBQ` names,
+  12, 14, 18 or 22 bytes counting the company id for 1, 2, 4 or 6 probes, each a signed
+  little-endian number of tenths from byte 10; 0xFFFF is an unplugged probe (unavailable).
+  ThermoBeacon (v0.3.112): the company id is the device type (0x10, 0x11, 0x14, 0x15,
+  0x18, 0x1B, 0x30); 20 bytes counting it, battery millivolts at 10, temperature and
+  humidity in sixteenths at 12 and 14; the 22-byte highs-and-lows packets are skipped.
+  SensorPush (v0.3.112): known by their services (`ef090000-11d6-42ba-93b8-9dd7ec090aa9`
+  for the HT1, `...0ab0` for the rest) or name; the HT1 packs 12-bit humidity and 14-bit
+  temperature on Sensirion's scales with device type 1 in byte 3; the HT.w, HTP.xw and
+  TC.x send a page byte (low two bits 0 for readings, the model above them) and then
+  temperature, humidity and pressure as the digits of one little-endian number in a mixed
+  radix (66001, 72001 or 32001 temperature steps, 40001 humidity steps, 95001 pascals).
 - **Contract:** `ble:scan:service:fe95`, `ble:scan:service:fdcd`,
   `ble:scan:manufacturer:0xec88`, `ble:scan:manufacturer:0x8801`, `ble:scan:name:GVH5`,
-  `ble:scan:name:sps`, `ble:scan:name:tps`, `ble:scan:name:ITH-`, `ble:scan:name:IBS-P02B`.
-  It never connects.
+  `ble:scan:name:sps`, `ble:scan:name:tps`, `ble:scan:name:ITH-`, `ble:scan:name:IBS-P02B`,
+  `ble:scan:name:iBBQ`, `ble:scan:name:xBBQ`, `ble:scan:name:ThermoBeacon` and SensorPush's
+  two services (`ble:scan:service:ef090000-...`). It never connects.
 - **Entities:** one device per sensor, keyed by address, named by model and the address's
   last four digits: temperature, humidity, battery (diagnostic), illuminance, moisture,
   conductivity, light, door, motion, water leak, pressure, CO2, PM2.5, PM10, VOC index,
-  noise. Thermometers go unavailable after an hour
+  noise, barbecue probes (`probe_1` to `probe_6`). Thermometers go unavailable after an hour
   of silence (configurable); door and motion sensors don't. A repeated packet id is skipped.
 - **Verification:** unit tests of both decoders and harness tests against fake
   advertisements (a Mi thermometer, a Flower Care, a door sensor, four Govee models, an
@@ -775,12 +788,15 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   silence). The encrypted packet was sealed by the test itself, following the published
   descriptions of the format, not captured from a device. Qingping and Inkbird (a CO2
   monitor, a door sensor, an unknown Qingping device, an IBS-TH and an ITH-13-B) follow an
-  open-source parser's reading of the formats, not a vendor document. **Not yet tried with
-  real devices or a real adapter.**
+  open-source parser's reading of the formats, not a vendor document. ThermoBeacon,
+  SensorPush (HT1, HT.w and TC.x) and the barbecue probes are checked against
+  advertisements captured from devices and published with that parser's tests, and
+  harness tests cover a hygrometer, an HT.w (through an ESPHome proxy too, known only by
+  its 128-bit service) and a four-probe iBBQ with a probe pulled out and put back. **Not
+  yet tried with real devices or a real adapter.**
 - **Proxies:** the decoders and the devices they make live in the `plugins/ble-formats`
   crate, which `esphome` uses for what its Bluetooth proxies hear (v0.3.105).
-- **Next:** Xiaomi's older (version 2 and 3) encryption, buttons as events, Inkbird's
-  iBBQ probes, ThermoBeacon, SensorPush.
+- **Next:** Xiaomi's older (version 2 and 3) encryption, buttons as events.
 
 ---
 

@@ -255,7 +255,9 @@ fn raw_adv(name: &str, service_data: Option<&[u8]>, manufacturer: Option<(u16, &
 
 #[test]
 fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
-    use runewatt_harness::fakes::ble_sensors::{ENCRYPTED, ENCRYPTED_MAC, KEY, mibeacon, object, packed};
+    use runewatt_harness::fakes::ble_sensors::{
+        ENCRYPTED, ENCRYPTED_MAC, KEY, mibeacon, object, packed, sensorpush_htw_data,
+    };
     let h = home();
     let mut x = start(
         &h,
@@ -277,6 +279,12 @@ fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
     );
     // An Inkbird IBS-TH: 22.54 °C where the company id goes.
     h.proxy.advertise(0x494206001122, -77, &raw_adv("sps", None, Some((0x08CE, &[0x66, 0x12, 0, 0, 0, 77, 0]))));
+    // A SensorPush HT.w with no name, known by the 128-bit service it lists (little-endian).
+    let (company, md) = sensorpush_htw_data(21.5, 40.0);
+    let mut sp = raw_adv("", None, Some((company, &md)));
+    sp.extend([17, 0x07]);
+    sp.extend([0xb0, 0x0a, 0x09, 0xec, 0xd7, 0x9d, 0xb8, 0x93, 0xba, 0x42, 0xd6, 0x11, 0x00, 0x00, 0x09, 0xef]);
+    h.proxy.advertise(0xC00000000CA1, -70, &sp);
     // An encrypted LYWSD03MMC, opened with its bindkey.
     h.proxy.advertise(0xA4C1385D6E7F, -65, &raw_adv("LYWSD03MMC", Some(&ENCRYPTED), None));
     x.advance(Duration::from_secs(1)).unwrap();
@@ -292,6 +300,7 @@ fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
     assert_eq!(x.state(&g).state, "21.4");
     assert_eq!(x.state(&x.find("sensor", "ble-a4c138778899-humidity")).state, "45.5");
     assert_eq!(x.state(&x.find("sensor", "ble-494206001122-temperature")).state, "22.54");
+    assert_eq!(x.state(&x.find("sensor", "ble-c00000000ca1-humidity")).state, "40");
     assert_eq!(x.state(&x.find("sensor", "ble-a4c1385d6e7f-temperature")).state, "21.5");
     assert_eq!(x.state(&x.find("sensor", "ble-a4c1385d6e7f-humidity")).state, "48");
 

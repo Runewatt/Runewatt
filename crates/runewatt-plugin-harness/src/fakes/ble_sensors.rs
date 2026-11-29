@@ -1,5 +1,5 @@
-//! Xiaomi (MiBeacon, service data 0xFE95), Qingping (0xFDCD), Govee and Inkbird
-//! (manufacturer data) Bluetooth sensors on a [`FakeBle`].
+//! Xiaomi (MiBeacon, service data 0xFE95), Qingping (0xFDCD), Govee, Inkbird, ThermoBeacon and
+//! SensorPush (manufacturer data) Bluetooth sensors on a [`FakeBle`].
 
 use crate::{Advertisement, FakeBle};
 
@@ -82,6 +82,49 @@ pub fn ith(address: &str, name: &str, t10: i16, h10: u16, battery: u8) -> Advert
     d[6..8].copy_from_slice(&h10.to_le_bytes());
     d[8] = battery;
     Advertisement::new(address).name(name).rssi(-77).manufacturer(0x2449, &d)
+}
+
+/// A ThermoBeacon smart hygrometer (company 0x11): millivolts, then sixteenths of a degree
+/// and of a percent.
+pub fn thermobeacon(address: &str, t16: i16, h16: u16, mv: u16) -> Advertisement {
+    let mut d = vec![0; 18];
+    d[8..10].copy_from_slice(&mv.to_le_bytes());
+    d[10..12].copy_from_slice(&t16.to_le_bytes());
+    d[12..14].copy_from_slice(&h16.to_le_bytes());
+    Advertisement::new(address).name("ThermoBeacon").rssi(-66).service("fff0").manufacturer(0x11, &d)
+}
+
+/// The service SensorPush HT.w, HTP.xw and TC.x thermometers list.
+pub const SENSORPUSH: &str = "ef090000-11d6-42ba-93b8-9dd7ec090ab0";
+
+/// A SensorPush HT.w's manufacturer data (company id, rest): the page byte for an HT.w's
+/// readings, then temperature and humidity in steps of 0.0025 as the digits of one number
+/// (66001 temperature steps).
+pub fn sensorpush_htw_data(t: f64, h: f64) -> (u16, Vec<u8>) {
+    let n = ((t + 40.0) * 400.0).round() as u64 + 66001 * (h * 400.0).round() as u64;
+    let b = n.to_le_bytes();
+    (u16::from_le_bytes([0x04, b[0]]), b[1..4].to_vec())
+}
+
+/// A SensorPush HT.w, named and listing its service.
+pub fn sensorpush_htw(address: &str, t: f64, h: f64) -> Advertisement {
+    let (company, d) = sensorpush_htw_data(t, h);
+    let short = address[12..].replace(':', "");
+    Advertisement::new(address)
+        .name(&format!("SensorPush HT.w {short}"))
+        .rssi(-70)
+        .service(SENSORPUSH)
+        .manufacturer(company, &d)
+}
+
+/// An Inkbird iBBQ: eight bytes, then tenths of a degree for each probe (None: not plugged
+/// in, 0xFFFF).
+pub fn ibbq(address: &str, probes: &[Option<i16>]) -> Advertisement {
+    let mut d = vec![0; 8];
+    for p in probes {
+        d.extend(p.unwrap_or(-1).to_le_bytes());
+    }
+    Advertisement::new(address).name("iBBQ").rssi(-60).manufacturer(0x0000, &d)
 }
 
 /// A Xiaomi thermometer, a Flower Care, a door sensor, a Govee H5075, a Qingping CO2

@@ -1,13 +1,13 @@
 {
   "manifest_version": 1,
   "id": "dev.runewatt.examples.ble-sensors",
-  "name": "Xiaomi, Govee and Inkbird Bluetooth sensors",
+  "name": "Bluetooth thermometers and sensors",
   "version": "0.1.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:ble@0.1.0"
   ],
-  "description": "Xiaomi (MiBeacon), Qingping, Govee and Inkbird Bluetooth thermometers and sensors, heard by this machine's own Bluetooth adapter: temperature, humidity, battery, pressure, CO2 and particulates, plant moisture and light, doors and motion. Encrypted Xiaomi devices need their bindkey.",
+  "description": "Xiaomi (MiBeacon), Qingping, Govee, Inkbird (including iBBQ barbecue probes), ThermoBeacon and SensorPush Bluetooth thermometers and sensors, heard by this machine's own Bluetooth adapter: temperature, humidity, battery, pressure, CO2 and particulates, plant moisture and light, doors and motion. Encrypted Xiaomi devices need their bindkey.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -56,6 +56,26 @@
     {
       "capability": "ble:scan:name:IBS-P02B",
       "reason": "Hears Inkbird IBS-P02B pool thermometers."
+    },
+    {
+      "capability": "ble:scan:name:iBBQ",
+      "reason": "Hears Inkbird barbecue thermometers' probes."
+    },
+    {
+      "capability": "ble:scan:name:xBBQ",
+      "reason": "Hears Inkbird barbecue thermometers that call themselves xBBQ."
+    },
+    {
+      "capability": "ble:scan:name:ThermoBeacon",
+      "reason": "Hears ThermoBeacon hygrometers."
+    },
+    {
+      "capability": "ble:scan:service:ef090000-11d6-42ba-93b8-9dd7ec090aa9",
+      "reason": "Hears SensorPush HT1 thermometers, which are named only \"s\"."
+    },
+    {
+      "capability": "ble:scan:service:ef090000-11d6-42ba-93b8-9dd7ec090ab0",
+      "reason": "Hears SensorPush HT.w, HTP.xw and TC.x thermometers."
     }
   ],
   "config_schema": {

@@ -124,6 +124,8 @@ pub struct Adv {
     /// Manufacturer data: company id, then the rest.
     pub manufacturer: Vec<(u16, Vec<u8>)>,
     pub name: Option<String>,
+    /// The services it lists, as full lowercase UUIDs.
+    pub services: Vec<String>,
 }
 
 /// Pull service data, manufacturer data and the local name out of raw advertisement data.
@@ -144,6 +146,10 @@ pub fn parse_adv(data: &[u8]) -> Adv {
                 adv.manufacturer.push((u16::from_le_bytes([body[0], body[1]]), body[2..].to_vec()))
             }
             0x08 | 0x09 => adv.name = Some(String::from_utf8_lossy(body).to_string()),
+            0x02 | 0x03 => {
+                adv.services.extend(body.as_chunks::<2>().0.iter().map(|u| ble_formats::uuid16(u16::from_le_bytes(*u))))
+            }
+            0x06 | 0x07 => adv.services.extend(body.as_chunks::<16>().0.iter().filter_map(|u| ble_formats::uuid128(u))),
             _ => {}
         }
         i += 1 + len;
@@ -183,6 +189,7 @@ impl Ble {
                 mibeacon: adv.mibeacon.as_deref(),
                 qingping: adv.qingping.as_deref(),
                 manufacturer: adv.manufacturer.iter().map(|m| (m.0, m.1.as_slice())).collect(),
+                services: adv.services.clone(),
             };
             self.others.heard(&mac(addr), &other, &self.keys, json!({ "rssi": rssi, "via": via }))?;
             return Ok(());

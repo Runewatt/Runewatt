@@ -55,7 +55,7 @@ What those plugins already reach:
 
 | P | Standard | Plan | Contract needs |
 |---|---|---|---|
-| 1 | **More BLE formats** | Xiaomi MiBeacon, Qingping, Govee and Inkbird are done, on the host's adapter (`ble-sensors` plugin) and through ESPHome proxies (`esphome`, sharing the `ble-formats` crate). ThermoBeacon, SensorPush and Inkbird's iBBQ probes aren't; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
+| 1 | **More BLE formats** | Xiaomi MiBeacon, Qingping, Govee, Inkbird (iBBQ probes too), ThermoBeacon and SensorPush are done, on the host's adapter (`ble-sensors` plugin) and through ESPHome proxies (`esphome`, sharing the `ble-formats` crate). Xiaomi's older encryption isn't; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
 | 2 | **~~Shelly Gen2+ RPC~~** | Done: the `shelly` plugin (local JSON-RPC over HTTP, mDNS `_shelly._tcp`, power metering and inputs without MQTT setup). Button presses over its WebSocket notifications aren't yet | none |
 | 2 | **Google Cast** | TLS 8009, protobuf channel, mDNS `_googlecast._tcp`: media control for Chromecasts, Nest speakers and TVs | a TLS trust mode for devices whose self-signed certificate changes every day or two (Cast devices do; trust on first use would refuse them after the first change). Adding a variant to the WIT `trust` type breaks plugins built against the current one, so it waits for the next `runewatt:lan` version |
 | 2 | **~~Roku ECP~~, ~~LG webOS~~, ~~Sony Bravia~~, ~~Denon HEOS~~, ~~Yamaha MusicCast~~** | Small LAN HTTP/WebSocket/TCP plugins; all done (`roku`, `webos`, `bravia`, `heos` and `musiccast` plugins) | none |

@@ -1,6 +1,7 @@
 //! Bluetooth thermometers and sensors that announce their readings in their own formats,
-//! heard by the host's adapter (`runewatt:ble`): Xiaomi's MiBeacon and Govee's
-//! thermometers. (BTHome devices have their own plugin.)
+//! heard by the host's adapter (`runewatt:ble`): Xiaomi's MiBeacon, Qingping, Govee, Inkbird
+//! (thermometers and barbecue probes), ThermoBeacon and SensorPush. (BTHome devices have
+//! their own plugin.)
 //!
 //! **MiBeacon** is service data for UUID 0xFE95: a 2-byte frame control (bit 3 encrypted,
 //! bit 4 MAC included, bit 5 capability included, bit 6 objects included, bits 12-15 the
@@ -18,8 +19,9 @@
 //! The decoders and the devices they make are in the `ble-formats` crate, which the
 //! `esphome` plugin uses for its Bluetooth proxies too.
 //!
-//! It only listens, and only to these: the grants are `ble:scan:service:fe95`,
-//! `ble:scan:manufacturer:0xec88`, `ble:scan:manufacturer:0x8801` and `ble:scan:name:GVH5`.
+//! It only listens, and only to these: the grants are `ble:scan:service:` for each format's
+//! service, `ble:scan:manufacturer:` for Govee's companies and `ble:scan:name:` for the
+//! devices known by their names.
 
 use ble_formats::{Ad, Devices, MIBEACON, QINGPING, parse_keys};
 use runewatt_plugin_sdk::ble;
@@ -74,6 +76,7 @@ impl Sensors {
                     mibeacon: ad.service_data_for(MIBEACON),
                     qingping: ad.service_data_for(QINGPING),
                     manufacturer: ad.manufacturer_data.iter().map(|m| (m.company, m.data.as_slice())).collect(),
+                    services: ad.service_uuids.clone(),
                 };
                 let heard = self.devices.heard(&ad.address, &heard, &self.keys, json!({ "rssi": ad.rssi }));
                 if let Err(e) = heard {
@@ -95,7 +98,7 @@ impl Plugin for Sensors {
         me.listen().map_err(|e| Error::unavailable(format!("this Runewatt can't use Bluetooth: {e}")))?;
         timers::every("listen", LISTEN)?;
         timers::every("expire", Duration::from_secs(60))?;
-        info!("listening for Xiaomi and Govee sensors ({} bindkeys)", me.keys.len());
+        info!("listening for Bluetooth sensors ({} bindkeys)", me.keys.len());
         Ok(me)
     }
 
