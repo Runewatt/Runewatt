@@ -1,0 +1,148 @@
+# Build the radio packs Runewatt downloads to drive USB radio sticks itself (docs/radios.md):
+# Zigbee2MQTT with the Node runtime it runs on, for Linux amd64 and arm64.
+#
+# A pack is published once, as a pre-release (so release.yml never takes it for the newest
+# Runewatt), and never replaced: Runewatt pins each file's SHA-256 in
+# crates/runewatt-server/src/radio_packs.rs and refuses anything else. To make one, push its tag
+# yourself (the workflow token can't make tags):
+#
+#   git push origin <full sha>:refs/tags/pack-zigbee2mqtt-2.14.3
+#
+# then copy the digests from the run's summary into radio_packs.rs.
+name: Radio packs
+
+on:
+  push:
+    tags: ['pack-zigbee2mqtt-*']
+    # Build and check without publishing.
+    branches: [radio-packs]
+  workflow_dispatch:
+
+concurrency:
+  group: radio-packs-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  zigbee2mqtt:
+    name: Zigbee2MQTT (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      NODE_MAJOR: '24'
+    steps:
+      - name: Which Zigbee2MQTT
+        id: v
+        run: |
+          set -euo pipefail
+          ref='${{ github.ref_name }}'
+          case "$ref" in
+            # pack-zigbee2mqtt-2.14.3, or -2.14.3-r2 for a second pack of the same version.
+            pack-zigbee2mqtt-*) rev="${ref#pack-zigbee2mqtt-}" ;;
+            *) rev=2.14.3 ;;
+          esac
+          echo "version=${rev%%-r*}" >> "$GITHUB_OUTPUT"
+          echo "name=zigbee2mqtt-$rev-linux-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+
+      - name: Node runtime (checked against nodejs.org's SHA-256 list)
+        run: |
+          set -euo pipefail
+          node_v=$(curl -fsSL https://nodejs.org/dist/index.json \
+            | jq -r --arg m "v$NODE_MAJOR." '[.[] | select(.version | startswith($m))][0].version')
+          file="node-$node_v-linux-${{ matrix.arch }}.tar.xz"
+          curl -fsSLO "https://nodejs.org/dist/$node_v/$file"
+          curl -fsSL "https://nodejs.org/dist/$node_v/SHASUMS256.txt" | grep " $file\$" | sha256sum -c -
+          mkdir -p pack/node
+          tar -xJf "$file" -C pack/node --strip-components=1
+          # Only the runtime: no npm, headers or man pages.
+          rm -rf pack/node/include pack/node/share pack/node/lib pack/node/bin/npm pack/node/bin/npx pack/node/bin/corepack
+          echo "NODE_V=$node_v" >> "$GITHUB_ENV"
+          echo "PATH=$PWD/node-tools/bin:$PATH" >> "$GITHUB_ENV"
+          # npm to install with, from the same tarball, outside the pack.
+          mkdir -p node-tools && tar -xJf "$file" -C node-tools --strip-components=1
+
+      - name: Install Zigbee2MQTT
+        run: |
+          set -euo pipefail
+          mkdir -p pack/app
+          cd pack/app
+          echo '{"private":true}' > package.json
+          npm install --omit=dev --no-audit --no-fund --no-package-lock "zigbee2mqtt@${{ steps.v.outputs.version }}"
+          test -f node_modules/zigbee2mqtt/dist/.hash
+
+      - name: Check it starts
+        run: |
+          set -euo pipefail
+          node=pack/node/bin/node
+          "$node" --version
+          # The serial port library's native part loads.
+          bindings=$(dirname "$(find pack/app/node_modules -path '*/@serialport/bindings-cpp/package.json' | head -1)")
+          "$node" -e "require(process.argv[1])" "$PWD/$bindings"
+          # Zigbee2MQTT starts without rebuilding itself, gets past its settings, and stops for
+          # want of a stick.
+          data=$(mktemp -d)
+          printf 'version: 5\nmqtt:\n  server: mqtt://127.0.0.1:1\nserial:\n  port: /dev/null-stick\nadvanced:\n  log_output: [console]\n' > "$data/configuration.yaml"
+          cd "$data"
+          ZIGBEE2MQTT_DATA="$data" Z2M_ONBOARD_NO_SERVER=1 GIT_DIR=/nonexistent \
+            timeout 120 "$GITHUB_WORKSPACE/$node" "$GITHUB_WORKSPACE/pack/app/node_modules/zigbee2mqtt/index.js" > log.txt 2>&1 || true
+          cat log.txt
+          ! grep -q 'Building Zigbee2MQTT' log.txt
+          grep -q "Starting Zigbee2MQTT version ${{ steps.v.outputs.version }}" log.txt
+
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          cat > pack/SOURCE.md <<EOF
+          # Where this came from
+
+          - Zigbee2MQTT ${{ steps.v.outputs.version }} (GPL-3.0) and its npm dependencies, as published on npm:
+            https://github.com/Koenkk/zigbee2mqtt/tree/${{ steps.v.outputs.version }}
+          - Node.js $NODE_V (MIT and others, see node/LICENSE): https://github.com/nodejs/node/tree/$NODE_V
+
+          Built by https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          from ${{ github.sha }}. Each package's own license is in app/node_modules/<package>.
+          EOF
+          tar -czf "${{ steps.v.outputs.name }}.tar.gz" -C pack .
+          sha=$(sha256sum "${{ steps.v.outputs.name }}.tar.gz" | cut -d' ' -f1)
+          size=$(stat -c %s "${{ steps.v.outputs.name }}.tar.gz")
+          echo "| \`${{ steps.v.outputs.name }}.tar.gz\` | $size | \`$sha\` | Node $NODE_V |" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.v.outputs.name }}
+          path: ${{ steps.v.outputs.name }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: zigbee2mqtt
+    if: startsWith(github.ref, 'refs/tags/pack-')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release
+        run: |
+          set -euo pipefail
+          tag='${{ github.ref_name }}'
+          (cd dist && sha256sum *.tar.gz) | tee SHA256SUMS
+          cp SHA256SUMS dist/
+          # Published once: Runewatt pins these digests, so a pack is never replaced.
+          gh release create "$tag" dist/* --verify-tag --prerelease --latest=false \
+            --title "Radio pack: ${tag#pack-}" \
+            --notes "Downloaded by Runewatt's Settings › Radios to run Zigbee2MQTT for a USB Zigbee stick (docs/radios.md). Not a Runewatt release. Sources: SOURCE.md inside each pack."
