@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.99 (2026-11-29)
+
+**Zigbee2MQTT's own page through Runewatt** ([docs/radios.md](docs/radios.md#the-radio-programs-own-pages))
+
+- **Open Zigbee2MQTT** on Settings › Radios opens Zigbee2MQTT's own page in a new tab, for each
+  device's settings and firmware updates, groups, bindings and the network map. It goes through
+  Runewatt as Z-Wave JS UI's does, with the same expiring links.
+- Runewatt now runs Zigbee2MQTT with its web page on, listening on `127.0.0.1` only.
+- `runewatt/radios/zigbee/ui` on the WebSocket API.
+
 ## v0.3.98 (2026-11-29)
 
 **Z-Wave devices added by their QR code** ([docs/radios.md](docs/radios.md#adding-and-removing-devices))

@@ -173,6 +173,11 @@ describe('settings pages', () => {
     await until(() => /Pairing for \d+s/.test(el.querySelector('[data-testid="zigbee-join"]')?.textContent ?? ''))
     el.querySelector<HTMLButtonElement>('[data-testid="zigbee-log-toggle"]')!.click()
     await until(() => (el.querySelector('[data-testid="zigbee-log"]')?.textContent ?? '').includes('Zigbee2MQTT started'))
+    // Its own page: the demo has none, so it says so.
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    el.querySelector<HTMLButtonElement>('[data-testid="zigbee-ui"]')!.click()
+    await until(() => (el.querySelector('[role="alert"]')?.textContent ?? '').includes('not in the demo'))
+    open.mockRestore()
     el.querySelector<HTMLButtonElement>('[data-testid="zigbee-stop"]')!.click()
     await until(() => el.querySelector('[data-testid="zigbee-start"]') !== null)
   })

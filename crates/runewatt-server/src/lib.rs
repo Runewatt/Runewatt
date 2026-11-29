@@ -22,6 +22,7 @@ pub mod notify;
 pub mod offsite;
 pub mod person;
 pub mod plugins;
+pub mod radio_ui;
 pub mod radios;
 pub mod recorder;
 pub mod registry_ws;
@@ -39,7 +40,6 @@ pub mod webhooks;
 pub mod zigbee;
 pub mod zone;
 pub mod zwave;
-pub mod zwave_ui;
 
 use anyhow::{Context as _, Result};
 use entity_services::EntityServiceRouter;
@@ -337,7 +337,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         helpers: helpers.clone(),
     }));
     extra_routes.extend(backups::routes(backups.clone()));
-    extra_routes.extend(zwave_ui::routes(zwave.clone()));
+    extra_routes.extend(radio_ui::routes(zigbee.clone(), zwave.clone()));
     state = state.with_extension(Arc::new(settings::SettingsExt {
         settings,
         runewatt: runewatt.clone(),

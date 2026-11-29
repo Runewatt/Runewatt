@@ -849,6 +849,8 @@ class MockServer {
           }
           return ok({ ...this.zwave, added: listed ? 'listed' : 'now' })
         }
+        case 'runewatt/radios/zigbee/ui':
+          return fail('unknown_error', "Zigbee2MQTT's own page opens on your own Runewatt, not in the demo")
         case 'runewatt/radios/zwave/ui':
           return fail('unknown_error', "Z-Wave JS UI's own page opens on your own Runewatt, not in the demo")
         case 'runewatt/radios/zwave/log':

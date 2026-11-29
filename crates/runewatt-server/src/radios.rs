@@ -266,6 +266,11 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
             ),
             WsCommandSpec::new("runewatt/radios/zwave/log", Need::Admin, "Z-Wave JS UI's recent output"),
             WsCommandSpec::new(
+                "runewatt/radios/zigbee/ui",
+                Need::Admin,
+                "A link to Zigbee2MQTT's own page through Runewatt ({path}), working for 8 hours while it runs",
+            ),
+            WsCommandSpec::new(
                 "runewatt/radios/zwave/ui",
                 Need::Admin,
                 "A link to Z-Wave JS UI's own page through Runewatt ({path}), working for 8 hours while Z-Wave runs",
@@ -368,6 +373,9 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
                 .boxed(),
             ),
             "runewatt/radios/zwave/log" => Some(async move { Ok(json!({ "lines": w.log() })) }.boxed()),
+            "runewatt/radios/zigbee/ui" => {
+                Some(async move { z.ui_link().map(|path| json!({ "path": path })).map_err(fail) }.boxed())
+            }
             "runewatt/radios/zwave/ui" => {
                 Some(async move { w.ui_link().map(|path| json!({ "path": path })).map_err(fail) }.boxed())
             }

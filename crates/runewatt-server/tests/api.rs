@@ -485,7 +485,7 @@ async fn pages_on_the_homes_other_addresses_may_use_the_api() {
 }
 
 #[tokio::test]
-async fn zwave_ui_links_need_a_ticket() {
+async fn radio_page_links_need_a_ticket() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(&dir).await;
     let token = server.initial_token.clone().unwrap();
@@ -503,10 +503,18 @@ async fn zwave_ui_links_need_a_ticket() {
         assert!(r.text().await.unwrap().contains("Settings › Radios"));
     }
 
-    // No link while Z-Wave isn't running.
+    // Zigbee2MQTT's page the same way; a radio Runewatt doesn't run has none.
+    for path in ["zigbee/ui/abc/", "zigbee/ui/abc/api", "other/ui/abc/"] {
+        let r = c.get(format!("http://{}/api/radios/{path}", server.local_addr)).send().await.unwrap();
+        assert_eq!(r.status(), 404, "{path}");
+    }
+
+    // No link while Z-Wave or Zigbee isn't running.
     let mut ws = connect(&server, &token).await;
-    send(&mut ws, json!({"id": 1, "type": "runewatt/radios/zwave/ui"})).await;
-    let m = recv(&mut ws).await;
-    assert_eq!(m["success"], false, "{m}");
-    assert!(m["error"]["message"].as_str().unwrap().contains("isn't running"), "{m}");
+    for (id, radio) in [(1, "zwave"), (2, "zigbee")] {
+        send(&mut ws, json!({"id": id, "type": format!("runewatt/radios/{radio}/ui")})).await;
+        let m = recv(&mut ws).await;
+        assert_eq!(m["success"], false, "{m}");
+        assert!(m["error"]["message"].as_str().unwrap().contains("isn't running"), "{m}");
+    }
 }

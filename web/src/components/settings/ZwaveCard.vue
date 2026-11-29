@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
+import { openRadioPage } from '@/utils/radioPage'
 
 /** Z-Wave JS UI run by Runewatt, in `runewatt/radios/list`. */
 export interface ZwaveStatus {
@@ -132,16 +133,9 @@ async function openUi() {
   const c = hass.conn
   if (!c) return
   failed.value = ''
-  // Opened now, while the click still counts, so it isn't taken for a pop-up.
-  const tab = window.open('about:blank', '_blank')
   try {
-    const { path } = await c.sendMessagePromise<{ path: string }>({ type: 'runewatt/radios/zwave/ui' })
-    if (tab) {
-      tab.opener = null
-      tab.location.href = path
-    } else uiLink.value = path
+    uiLink.value = (await openRadioPage(c, 'zwave')) ?? ''
   } catch (e) {
-    tab?.close()
     failed.value = (e as { message?: string }).message ?? String(e)
   }
 }

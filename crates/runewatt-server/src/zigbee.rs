@@ -144,6 +144,8 @@ pub struct Zigbee {
     stopping: AtomicBool,
     /// Zigbee2MQTT is running.
     child: watch::Sender<bool>,
+    /// Links to its web page, while it runs (`/api/radios/zigbee/ui/<ticket>/`).
+    pub(crate) pages: crate::radio_ui::Pages,
 }
 
 impl Zigbee {
@@ -176,7 +178,17 @@ impl Zigbee {
             wake: Notify::new(),
             stopping: AtomicBool::new(false),
             child: watch::Sender::new(false),
+            pages: crate::radio_ui::Pages::default(),
         })
+    }
+
+    /// A link to Zigbee2MQTT's own page, for an admin: `/api/radios/zigbee/ui/<ticket>/`, working
+    /// for a few hours while it runs (radio_ui).
+    pub fn ui_link(&self) -> Result<String> {
+        if self.inner.lock().phase != Phase::Running {
+            bail!("Zigbee2MQTT isn't running");
+        }
+        self.pages.link("zigbee").context("Zigbee2MQTT isn't running")
     }
 
     /// Start looking after Zigbee2MQTT, with the broker listening at `addr` (none: it isn't).
@@ -349,6 +361,11 @@ impl Zigbee {
         }
         let data = self.dir.join(DATA_DIR);
         write_config(&data)?;
+        // Its web page, on this machine only, for Runewatt to show (radio_ui); any free port.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|l| l.local_addr())
+            .map(|a| a.port())
+            .context("finding a port for Zigbee2MQTT's page")?;
         let mut cmd = tokio::process::Command::new(root.join("node/bin/node"));
         cmd.arg(root.join("app/node_modules/zigbee2mqtt/index.js"))
             .current_dir(&data)
@@ -367,6 +384,9 @@ impl Zigbee {
             .env("ZIGBEE2MQTT_CONFIG_MQTT_USER", &self.mqtt.username)
             .env("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD", &self.mqtt.password)
             .env("ZIGBEE2MQTT_CONFIG_SERIAL_PORT", &saved.stick)
+            .env("ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED", "true")
+            .env("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST", "127.0.0.1")
+            .env("ZIGBEE2MQTT_CONFIG_FRONTEND_PORT", port.to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -383,6 +403,7 @@ impl Zigbee {
         self.inner.lock().log.clear();
         let mut child = cmd.spawn().context("starting Zigbee2MQTT")?;
         self.child.send_replace(true);
+        self.pages.open(port);
         let started = Instant::now();
         let (tx, mut lines) = tokio::sync::mpsc::unbounded_channel::<String>();
         if let Some(out) = child.stdout.take() {
@@ -417,6 +438,7 @@ impl Zigbee {
             }
         };
         self.child.send_replace(false);
+        self.pages.close();
         Ok(ended)
     }
 
@@ -534,9 +556,9 @@ fn unpack(file: &Path, packs: &Path, name: &str, prefix: &str) -> Result<()> {
     Ok(())
 }
 
-/// Zigbee2MQTT's settings, the first time: Home Assistant discovery on, its own web page off,
-/// and a network key of its own. Runewatt passes the broker and the stick each time it starts
-/// it; the rest is the owner's to change.
+/// Zigbee2MQTT's settings, the first time: Home Assistant discovery on and a network key of its
+/// own. Runewatt passes the broker, the stick and its web page (on this machine only) each time
+/// it starts it; the rest is the owner's to change.
 fn write_config(data: &Path) -> Result<()> {
     let file = data.join("configuration.yaml");
     if file.exists() {
@@ -544,13 +566,12 @@ fn write_config(data: &Path) -> Result<()> {
     }
     std::fs::create_dir_all(data).with_context(|| format!("making {}", data.display()))?;
     let yaml = "\
-# Runewatt runs Zigbee2MQTT for you (docs/radios.md). It sets the MQTT broker and the stick
-# each time it starts it; anything else here is yours to change.
+# Runewatt runs Zigbee2MQTT for you (docs/radios.md). It sets the MQTT broker, the stick and
+# the web page (on this machine only, shown through Runewatt) each time it starts it; anything
+# else here is yours to change.
 version: 5
 homeassistant:
   enabled: true
-frontend:
-  enabled: false
 mqtt:
   base_topic: zigbee2mqtt
 serial: {}
@@ -787,6 +808,7 @@ mod tests {
         assert!(env.contains("ZIGBEE2MQTT_CONFIG_MQTT_SERVER=mqtt://127.0.0.1:1883"), "{env}");
         assert!(env.contains("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD=a-long-password"));
         assert!(env.contains("ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER=ember"));
+        assert!(env.contains("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST=127.0.0.1"), "{env}");
         assert!(env.contains(&format!("ZIGBEE2MQTT_CONFIG_SERIAL_PORT={}", stick.display())));
         assert!(!env.contains("RUNEWATT_"), "none of Runewatt's own environment");
         assert!(dir.path().join("radios/zigbee/configuration.yaml").exists());

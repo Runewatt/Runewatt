@@ -6,6 +6,7 @@ import NewPip from '@/components/NewPip.vue'
 import ZwaveCard, { type ZwaveStatus } from '@/components/settings/ZwaveCard.vue'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
+import { openRadioPage } from '@/utils/radioPage'
 
 /** One stick in `runewatt/radios/list`. */
 interface Radio {
@@ -97,6 +98,19 @@ async function zigbee(type: string, extra: Record<string, unknown> = {}) {
 function toggleLog() {
   showLog.value = !showLog.value
   if (showLog.value) void loadLog()
+}
+
+/** Zigbee2MQTT's own page, through Runewatt. */
+const zigbeeLink = ref('')
+async function openZigbeePage() {
+  const c = hass.conn
+  if (!c) return
+  failed.value = ''
+  try {
+    zigbeeLink.value = (await openRadioPage(c, 'zigbee')) ?? ''
+  } catch (e) {
+    failed.value = (e as { message?: string }).message ?? String(e)
+  }
 }
 
 // Sticks come and go as they're plugged in; Zigbee moves along faster while it's busy.
@@ -276,11 +290,20 @@ const zigbeeText = computed(() => {
           >
             <Icon :name="joinLeft ? 'stop' : 'plus'" :size="18" />{{ joinLeft ? `Pairing for ${joinLeft}s · Stop` : 'Pair a device' }}
           </button>
+          <button v-if="z.state === 'running'" type="button" class="btn btn-small" data-testid="zigbee-ui" @click="openZigbeePage">
+            <Icon name="external" :size="18" />Open Zigbee2MQTT<NewPip id="zigbee-ui" />
+          </button>
           <button type="button" class="btn btn-small" data-testid="zigbee-log-toggle" @click="toggleLog">
             <Icon name="terminal" :size="18" />{{ showLog ? 'Hide the log' : 'Show the log' }}
           </button>
           <button type="button" class="btn btn-small" :disabled="busy" data-testid="zigbee-stop" @click="zigbee('stop')">Turn off Zigbee</button>
         </div>
+        <p v-if="zigbeeLink" class="hint" data-testid="zigbee-ui-link">
+          Your browser didn't open a new tab. <a :href="zigbeeLink" target="_blank" rel="noopener noreferrer">Open Zigbee2MQTT</a>
+        </p>
+        <p v-if="z.state === 'running'" class="hint small">
+          Zigbee2MQTT's own page has what this one doesn't: each device's settings and firmware updates, groups, bindings and a map of the network.
+        </p>
         <pre v-if="showLog" class="log" data-testid="zigbee-log">{{ log.length ? log.join('\n') : 'Nothing yet.' }}</pre>
       </template>
       <p v-if="failed" class="bad-text" role="alert">{{ failed }}</p>

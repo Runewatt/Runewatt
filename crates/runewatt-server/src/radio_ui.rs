@@ -1,18 +1,18 @@
-//! Z-Wave JS UI's own web page, through Runewatt.
+//! The radio programs' own web pages, through Runewatt: Zigbee2MQTT's and Z-Wave JS UI's.
 //!
-//! Z-Wave JS UI listens on `127.0.0.1` only. An admin asks for a link
-//! (`runewatt/radios/zwave/ui`) and gets `/api/radios/zwave/ui/<ticket>/`: everything under it,
-//! websockets included, is passed to Z-Wave JS UI as it is. Its page uses relative paths only, so
-//! it works under that prefix unchanged. The ticket is the key (a browser opening a page sends no
-//! bearer token), it's long and random, and it stops working after a few hours or when Z-Wave
-//! stops.
+//! Each listens on `127.0.0.1` only. An admin asks for a link (`runewatt/radios/zigbee/ui`,
+//! `runewatt/radios/zwave/ui`) and gets `/api/radios/<radio>/ui/<ticket>/`: everything under it,
+//! websockets included, is passed to that program as it is. Their pages use relative paths only
+//! (as they do behind Home Assistant's ingress), so they work under that prefix unchanged. The
+//! ticket is the key (a browser opening a page sends no bearer token), it's long and random, and
+//! it stops working after a few hours or when the program stops.
 //!
-//! The page is Z-Wave JS UI's own code running at Runewatt's address. That gives it nothing it
-//! hasn't got already: it's the program Runewatt runs, on this machine, with its own files.
+//! A page is that program's own code running at Runewatt's address. That gives it nothing it
+//! hasn't got already: it's a program Runewatt runs, on this machine, with its own files.
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::extract::ws::{Message as Ax, WebSocket, WebSocketUpgrade};
@@ -21,26 +21,98 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header}
 use axum::response::{IntoResponse, Response};
 use axum::routing::MethodFilter;
 use futures::{SinkExt, StreamExt};
+use parking_lot::Mutex;
 use runewatt_api::routes::RouteSpec;
 use runewatt_api::scope::Need;
 use tokio_tungstenite::tungstenite::Message as Tg;
 
+use crate::zigbee::Zigbee;
 use crate::zwave::Zwave;
 
-/// Where the links start.
-pub const BASE: &str = "/api/radios/zwave/ui";
+/// Where the links start: `/api/radios/<radio>/ui/<ticket>/`.
+const BASE: &str = "/api/radios/{radio}/ui";
+/// How long a link works.
+const TICKET_LIFE: Duration = Duration::from_secs(8 * 3600);
+/// Links handed out and still working, at most, per program.
+const MAX_TICKETS: usize = 32;
 
-/// Its page needs inline scripts and styles of its own; nothing outside this address.
+/// Their pages need inline scripts and styles of their own; nothing outside this address.
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; \
 form-action 'self'";
+
+/// Links to one program's page: where it listens while it runs, and the tickets handed out.
+#[derive(Default)]
+pub struct Pages {
+    port: Mutex<Option<u16>>,
+    tickets: Mutex<HashMap<String, Instant>>,
+}
+
+impl Pages {
+    /// The program runs, with its page at `port`.
+    pub fn open(&self, port: u16) {
+        *self.port.lock() = Some(port);
+    }
+
+    /// The program stopped: its links stop working.
+    pub fn close(&self) {
+        *self.port.lock() = None;
+        self.tickets.lock().clear();
+    }
+
+    /// A new link, `/api/radios/<radio>/ui/<ticket>/`, while the program runs.
+    pub fn link(&self, radio: &str) -> Option<String> {
+        self.port.lock().as_ref()?;
+        let mut b = [0u8; 24];
+        {
+            use rand::RngCore;
+            rand::rngs::OsRng.fill_bytes(&mut b);
+        }
+        let ticket = hex::encode(b);
+        let now = Instant::now();
+        let mut t = self.tickets.lock();
+        t.retain(|_, until| *until > now);
+        if t.len() >= MAX_TICKETS
+            && let Some(oldest) = t.iter().min_by_key(|(_, until)| **until).map(|(k, _)| k.clone())
+        {
+            t.remove(&oldest);
+        }
+        t.insert(ticket.clone(), now + TICKET_LIFE);
+        Some(format!("/api/radios/{radio}/ui/{ticket}/"))
+    }
+
+    /// The page's port, if `ticket` is a working link to it.
+    pub fn port_for(&self, ticket: &str) -> Option<u16> {
+        let port = (*self.port.lock())?;
+        let now = Instant::now();
+        let t = self.tickets.lock();
+        // Compared in full each time, so how long it takes says nothing about the ticket.
+        let mut found = false;
+        for (k, until) in t.iter() {
+            found |= same(k.as_bytes(), ticket.as_bytes()) && *until > now;
+        }
+        found.then_some(port)
+    }
+}
+
+/// Equal, looking at every byte whatever the answer.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
+    }
+    diff == 0
+}
+
+/// The page's port for a radio's ticket.
+type Finder = Arc<dyn Fn(&str, &str) -> Option<u16> + Send + Sync>;
 
 fn gone() -> Response {
     (
         StatusCode::NOT_FOUND,
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-        "This link to Z-Wave JS UI doesn't work any more: it lasts a few hours, and only while Z-Wave runs. \
-         Open it again from Settings › Radios.",
+        "This link doesn't work any more: it lasts a few hours, and only while the radio's program runs. Open it \
+         again from Settings › Radios.",
     )
         .into_response()
 }
@@ -80,11 +152,11 @@ fn client() -> &'static reqwest::Client {
     })
 }
 
-/// A `Location` from Z-Wave JS UI, as the browser should see it.
-fn relocate(loc: &str, port: u16, ticket: &str) -> String {
+/// A `Location` from the program, as the browser should see it under `base`.
+fn relocate(loc: &str, port: u16, base: &str) -> String {
     let local = format!("http://127.0.0.1:{port}");
     let path = loc.strip_prefix(&local).unwrap_or(loc);
-    if path.starts_with('/') && !path.starts_with("//") { format!("{BASE}/{ticket}{path}") } else { path.to_owned() }
+    if path.starts_with('/') && !path.starts_with("//") { format!("{base}{path}") } else { path.to_owned() }
 }
 
 /// The path and query to ask Z-Wave JS UI for.
@@ -95,9 +167,11 @@ fn upstream_path(rest: &str, query: Option<&str>) -> String {
     }
 }
 
-async fn proxy(z: Arc<Zwave>, params: HashMap<String, String>, req: Request) -> Response {
+async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> Response {
+    let radio = params.get("radio").map(String::as_str).unwrap_or_default();
     let ticket = params.get("ticket").map(String::as_str).unwrap_or_default();
-    let Some(port) = z.ui_port_for(ticket) else { return gone() };
+    let Some(port) = find(radio, ticket) else { return gone() };
+    let base = format!("/api/radios/{radio}/ui/{ticket}");
     let rest = params.get("rest").map(String::as_str).unwrap_or_default();
     let path = upstream_path(rest, req.uri().query());
     let wants_ws = req
@@ -128,8 +202,8 @@ async fn proxy(z: Arc<Zwave>, params: HashMap<String, String>, req: Request) -> 
     let answer = match out.send().await {
         Ok(a) => a,
         Err(e) => {
-            tracing::debug!("Z-Wave JS UI didn't answer: {e}");
-            return (StatusCode::BAD_GATEWAY, "Z-Wave JS UI didn't answer. It may be starting; try again in a moment.")
+            tracing::debug!("{radio}'s page didn't answer: {e}");
+            return (StatusCode::BAD_GATEWAY, "It didn't answer. It may be starting; try again in a moment.")
                 .into_response();
         }
     };
@@ -139,7 +213,7 @@ async fn proxy(z: Arc<Zwave>, params: HashMap<String, String>, req: Request) -> 
             continue;
         }
         if k == header::LOCATION
-            && let Some(moved) = v.to_str().ok().map(|l| relocate(l, port, ticket))
+            && let Some(moved) = v.to_str().ok().map(|l| relocate(l, port, &base))
             && let Ok(v) = HeaderValue::from_str(&moved)
         {
             headers.insert(header::LOCATION, v);
@@ -160,7 +234,7 @@ async fn proxy(z: Arc<Zwave>, params: HashMap<String, String>, req: Request) -> 
 /// Messages both ways until either side closes.
 async fn bridge(browser: WebSocket, url: String) {
     let Ok((upstream, _)) = tokio_tungstenite::connect_async(&url).await else {
-        tracing::debug!("couldn't open Z-Wave JS UI's websocket");
+        tracing::debug!("couldn't open the page's websocket at {url}");
         return;
     };
     let (mut b_tx, mut b_rx) = browser.split();
@@ -202,32 +276,38 @@ async fn bridge(browser: WebSocket, url: String) {
     }
 }
 
-pub fn routes(z: Arc<Zwave>) -> Vec<RouteSpec> {
+pub fn routes(zigbee: Arc<Zigbee>, zwave: Arc<Zwave>) -> Vec<RouteSpec> {
+    let find: Finder = Arc::new(move |radio, ticket| match radio {
+        "zigbee" => zigbee.pages.port_for(ticket),
+        "zwave" => zwave.pages.port_for(ticket),
+        _ => None,
+    });
     let mut v = Vec::new();
     // Without the slash, relative paths in the page would miss the ticket.
     v.push(
         RouteSpec::get(
             &format!("{BASE}/{{ticket}}"),
-            "zwave_ui_root",
+            "radio_ui_root",
             "radios",
             Need::Public,
-            "Z-Wave JS UI's page (moves to the same path with a slash)",
+            "A radio program's page (moves to the same path with a slash)",
             || {
-                axum::routing::get(|Path(t): Path<String>| async move {
-                    (StatusCode::FOUND, [(header::LOCATION, format!("{BASE}/{t}/"))]).into_response()
+                axum::routing::get(|Path((radio, t)): Path<(String, String)>| async move {
+                    (StatusCode::FOUND, [(header::LOCATION, format!("/api/radios/{radio}/ui/{t}/"))]).into_response()
                 })
             },
         )
+        .path_param("radio", "zigbee or zwave")
         .hidden()
         .not_for_agents(),
     );
     let methods = [Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE];
     for path in [format!("{BASE}/{{ticket}}/"), format!("{BASE}/{{ticket}}/{{*rest}}")] {
         for m in &methods {
-            let z = z.clone();
+            let find = find.clone();
             let filter = MethodFilter::try_from(m.clone()).expect("a plain method");
             let op =
-                format!("zwave_ui_{}{}", m.as_str().to_lowercase(), if path.ends_with('/') { "_root" } else { "" });
+                format!("radio_ui_{}{}", m.as_str().to_lowercase(), if path.ends_with('/') { "_root" } else { "" });
             v.push(
                 RouteSpec::new(
                     m.clone(),
@@ -235,14 +315,15 @@ pub fn routes(z: Arc<Zwave>) -> Vec<RouteSpec> {
                     &op,
                     "radios",
                     Need::Public,
-                    "Z-Wave JS UI's own page, with a link from runewatt/radios/zwave/ui (the ticket is the key)",
+                    "A radio program's own page (Zigbee2MQTT's, Z-Wave JS UI's), with a link from runewatt/radios/<radio>/ui (the ticket is the key)",
                     move || {
-                        let z = z.clone();
+                        let find = find.clone();
                         axum::routing::on(filter, move |Path(p): Path<HashMap<String, String>>, req: Request| {
-                            proxy(z.clone(), p, req)
+                            proxy(find.clone(), p, req)
                         })
                     },
                 )
+                .path_param("radio", "zigbee or zwave")
                 .hidden()
                 .not_for_agents(),
             );
@@ -257,11 +338,32 @@ mod tests {
 
     #[test]
     fn moves_stay_under_the_ticket() {
-        assert_eq!(relocate("/settings", 5000, "abc"), "/api/radios/zwave/ui/abc/settings");
-        assert_eq!(relocate("http://127.0.0.1:5000/x?y=1", 5000, "abc"), "/api/radios/zwave/ui/abc/x?y=1");
-        assert_eq!(relocate("settings", 5000, "abc"), "settings");
-        assert_eq!(relocate("https://example.com/", 5000, "abc"), "https://example.com/");
-        assert_eq!(relocate("//example.com/", 5000, "abc"), "//example.com/");
+        let base = "/api/radios/zwave/ui/abc";
+        assert_eq!(relocate("/settings", 5000, base), "/api/radios/zwave/ui/abc/settings");
+        assert_eq!(relocate("http://127.0.0.1:5000/x?y=1", 5000, base), "/api/radios/zwave/ui/abc/x?y=1");
+        assert_eq!(relocate("settings", 5000, base), "settings");
+        assert_eq!(relocate("https://example.com/", 5000, base), "https://example.com/");
+        assert_eq!(relocate("//example.com/", 5000, base), "//example.com/");
+    }
+
+    #[test]
+    fn links_work_only_while_the_program_runs() {
+        let pages = Pages::default();
+        assert_eq!(pages.link("zwave"), None);
+        pages.open(4567);
+        let link = pages.link("zwave").unwrap();
+        let ticket = link.trim_start_matches("/api/radios/zwave/ui/").trim_end_matches('/');
+        assert_eq!(ticket.len(), 48);
+        assert_eq!(pages.port_for(ticket), Some(4567));
+        assert_eq!(pages.port_for(&ticket[1..]), None);
+        assert_eq!(pages.port_for(""), None);
+        for _ in 0..MAX_TICKETS + 3 {
+            pages.link("zwave").unwrap();
+        }
+        assert_eq!(pages.tickets.lock().len(), MAX_TICKETS);
+        pages.close();
+        assert_eq!(pages.port_for(ticket), None);
+        assert!(same(b"abc", b"abc") && !same(b"abc", b"abd") && !same(b"abc", b"ab"));
     }
 
     #[test]
@@ -274,15 +376,6 @@ mod tests {
         }
         assert_eq!(upstream_path("", None), "/");
         assert_eq!(upstream_path("socket.io/", Some("EIO=4&transport=polling")), "/socket.io/?EIO=4&transport=polling");
-    }
-
-    fn zwave() -> (Arc<Zwave>, tempfile::TempDir) {
-        let broker = crate::mqtt_broker::Broker::new(crate::mqtt_broker::MqttOptions {
-            password: "a-long-password".into(),
-            ..crate::mqtt_broker::MqttOptions::default()
-        });
-        let d = tempfile::tempdir().unwrap();
-        (Zwave::new(d.path(), broker, crate::mqtt_broker::MqttOptions::default()), d)
     }
 
     async fn serve(app: axum::Router) -> u16 {
@@ -332,25 +425,29 @@ mod tests {
                 }),
             );
         let up = serve(upstream).await;
-        let (z, _d) = zwave();
+        let pages = Arc::new(Pages::default());
+        let find: Finder = {
+            let pages = pages.clone();
+            Arc::new(move |radio, ticket| if radio == "zwave" { pages.port_for(ticket) } else { None })
+        };
         let front = axum::Router::new().route(
             &format!("{BASE}/{{ticket}}/{{*rest}}"),
-            axum::routing::any({
-                let z = z.clone();
-                move |Path(p): Path<HashMap<String, String>>, req: Request| proxy(z.clone(), p, req)
-            }),
+            axum::routing::any(move |Path(p): Path<HashMap<String, String>>, req: Request| proxy(find.clone(), p, req)),
         );
         let port = serve(front).await;
         let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).no_proxy().build().unwrap();
-        let at = |t: &str, rest: &str| format!("http://127.0.0.1:{port}{BASE}/{t}/{rest}");
+        let at = |t: &str, rest: &str| format!("http://127.0.0.1:{port}/api/radios/zwave/ui/{t}/{rest}");
 
         // No link yet: nothing gets through.
         let r = c.get(at("nope", "hello")).send().await.unwrap();
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
 
-        z.pretend_running(up);
-        let link = z.ui_link().unwrap();
-        let t = link.trim_start_matches(BASE).trim_matches('/').to_owned();
+        pages.open(up);
+        let link = pages.link("zwave").unwrap();
+        let t = link.trim_start_matches("/api/radios/zwave/ui/").trim_matches('/').to_owned();
+        // Another radio's address with this ticket gets nothing.
+        let r = c.get(format!("http://127.0.0.1:{port}/api/radios/zigbee/ui/{t}/hello")).send().await.unwrap();
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
         let r = c
             .get(at(&t, "hello?a=1"))
             .header(header::AUTHORIZATION, "Bearer runewatt-token")
@@ -366,20 +463,21 @@ mod tests {
 
         let r = c.get(at(&t, "move")).send().await.unwrap();
         assert_eq!(r.status(), StatusCode::FOUND);
-        assert_eq!(r.headers()[header::LOCATION], format!("{BASE}/{t}/hello"));
+        assert_eq!(r.headers()[header::LOCATION], format!("/api/radios/zwave/ui/{t}/hello"));
 
         let body = vec![7u8; 3 * 1024 * 1024];
         let r = c.post(at(&t, "echo")).body(body.clone()).send().await.unwrap();
         assert_eq!(r.text().await.unwrap(), body.len().to_string());
 
-        let (mut ws, _) =
-            tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}{BASE}/{t}/ws")).await.unwrap();
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/api/radios/zwave/ui/{t}/ws"))
+            .await
+            .unwrap();
         ws.send(Tg::text("ping")).await.unwrap();
         let m = ws.next().await.unwrap().unwrap();
         assert_eq!(m.into_text().unwrap().as_str(), "echo ping");
 
         // Turned off: the link stops working.
-        z.pretend_stopped();
+        pages.close();
         let r = c.get(at(&t, "hello")).send().await.unwrap();
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
     }
@@ -391,8 +489,8 @@ mod tests {
             ..crate::mqtt_broker::MqttOptions::default()
         });
         let d = tempfile::tempdir().unwrap();
-        let z = Zwave::new(d.path(), broker, crate::mqtt_broker::MqttOptions::default());
-        let r = routes(z);
+        let mqtt = crate::mqtt_broker::MqttOptions::default();
+        let r = routes(Zigbee::new(d.path(), broker.clone(), mqtt.clone()), Zwave::new(d.path(), broker, mqtt));
         assert_eq!(r.len(), 11);
         assert!(r.iter().all(|s| s.need == Need::Public && s.hidden));
         let ops: std::collections::HashSet<_> = r.iter().map(|s| s.operation_id.clone()).collect();

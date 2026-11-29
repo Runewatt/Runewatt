@@ -64,10 +64,11 @@ With a Zigbee stick plugged in, **Settings › Radios** offers **Set up Zigbee**
 
 1. downloads Zigbee2MQTT with the Node runtime it runs on (about 60 MB, once) into
    `radios/packs` in its config folder, and checks it against the SHA-256 built into Runewatt;
-2. writes Zigbee2MQTT's settings in `radios/zigbee`: Home Assistant discovery on, its own web
-   page off, a network key and PAN id made up for this network;
-3. runs it with the stick and Runewatt's MQTT broker (docs/mqtt-broker.md) handed over, and
-   starts it again if it stops (after 5 s, then 15 s, a minute, five minutes).
+2. writes Zigbee2MQTT's settings in `radios/zigbee`: Home Assistant discovery on, a network key
+   and PAN id made up for this network;
+3. runs it with the stick and Runewatt's MQTT broker (docs/mqtt-broker.md) handed over, its web
+   page on this machine only (`127.0.0.1`, a free port), and starts it again if it stops (after
+   5 s, then 15 s, a minute, five minutes).
 
 Zigbee2MQTT announces each paired device on the broker, and the MQTT plugin turns those
 announcements into entities. Install the MQTT plugin from Plugins if you haven't; it uses
@@ -83,7 +84,12 @@ which is what the Docker image runs on anyway. Runewatt only ever runs the Zigbe
 it, so it can't be pointed at another version; a newer one comes with a Runewatt update.
 
 Zigbee2MQTT's settings in `radios/zigbee/configuration.yaml` are yours to change (channel,
-device names, and so on); Runewatt sets only the broker and the stick each time it starts it.
+device names, and so on); Runewatt sets only the broker, the stick and where its web page
+listens each time it starts it.
+
+**Open Zigbee2MQTT** opens Zigbee2MQTT's own page in a new tab, through Runewatt (see
+[the radio programs' own pages](#the-radio-programs-own-pages)): each device's settings and
+firmware updates, groups, bindings, and a map of the network.
 
 ### Where it comes from
 
@@ -165,12 +171,16 @@ What the Radios page doesn't do is in Z-Wave JS UI's own page: each device's set
 updates, the network's health and its map. **Open Z-Wave JS UI** on the Radios page opens it in
 a new tab, through Runewatt, so there's no other port to open or address to remember.
 
-Z-Wave JS UI listens on this machine only. The button asks Runewatt
-(`runewatt/radios/zwave/ui`, admin) for a link, `/api/radios/zwave/ui/<ticket>/`, and Runewatt
-passes everything under it to Z-Wave JS UI, websockets included. The ticket is the key, since a
-browser opening a page sends no token: it's 48 random hex digits, works for 8 hours, and stops
-working when Z-Wave JS UI stops or restarts, or Runewatt does. Don't share the link. Runewatt's own
-token and cookies aren't passed on to Z-Wave JS UI.
+## The radio programs' own pages
 
-The page is Z-Wave JS UI's code running at Runewatt's address. That gives it nothing it hasn't
-got already: it's the program Runewatt runs on this machine, with Runewatt's files.
+Zigbee2MQTT and Z-Wave JS UI listen on this machine only. **Open Zigbee2MQTT** and **Open
+Z-Wave JS UI** ask Runewatt (`runewatt/radios/zigbee/ui`, `runewatt/radios/zwave/ui`, admin)
+for a link, `/api/radios/<radio>/ui/<ticket>/`, and Runewatt passes everything under it to that
+program, websockets included. Their pages use relative addresses only (as they do behind Home
+Assistant's ingress), so they work there unchanged. The ticket is the key, since a browser
+opening a page sends no token: it's 48 random hex digits, works for 8 hours, and stops working
+when that program stops or restarts, or Runewatt does. Don't share the link. Runewatt's own
+token and cookies aren't passed on.
+
+A page is that program's code running at Runewatt's address. That gives it nothing it hasn't
+got already: it's a program Runewatt runs on this machine, with Runewatt's files.
