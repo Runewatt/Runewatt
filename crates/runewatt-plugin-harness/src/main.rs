@@ -225,6 +225,16 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let n = FakeNet::new().http("192.168.1.80", a.clone()).http("192.168.1.81", b.clone());
             (json!({}), n.mdns(a.mdns("192.168.1.80")).mdns(b.mdns("192.168.1.81")))
         }
+        "bacnet" => {
+            use fakes::bacnet::{ANALOG_INPUT, BINARY_OUTPUT, Device, PORT, Site};
+            let d = Device::new(1001, "AHU-1").analog(ANALOG_INPUT, 1, "Supply air temperature", 13.5, 62).binary(
+                BINARY_OUTPUT,
+                1,
+                "Supply fan",
+                true,
+            );
+            (json!({}), FakeNet::new().udp_replying_to("192.168.1.80", PORT, PORT, Site(vec![d]).responder()))
+        }
         "shelly" => {
             use fakes::shelly::Device;
             let (a, b) = (Device::plus_1pm(1), Device::plus_2pm_cover(2));

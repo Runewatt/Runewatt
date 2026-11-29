@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.124 (2026-11-29)
+
+**BACnet building controllers** ([plugins/bacnet](plugins/bacnet/README.md))
+
+- A new plugin for BACnet/IP: thermostats, VAV boxes, air handlers, chillers, boilers,
+  lighting panels and meters are found on the network by themselves, those on an MS/TP
+  bus behind a BACnet router too. Their inputs become sensors with the right units, their
+  outputs switches, numbers and selects, and set points can be shown as controls too.
+
 ## v0.3.123 (2026-11-29)
 
 **Batteries of SunSpec hybrid inverters** ([plugins/modbus](plugins/modbus/README.md))

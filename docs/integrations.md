@@ -45,6 +45,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
 | 32 | Tuya Wi-Fi devices | `tuya` | **functional** (11 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); devices found by their UDP 6666/6667 announcements; keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
 | 33 | ONVIF cameras | `onvif` | **functional** (5 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses, PTZ and PullPoint events + WS-Discovery multicast on UDP 3702; RTSP video played by the core | needs `runewatt:lan` + `runewatt:udp` |
+| 34 | BACnet building controllers | `bacnet` | **functional** (3 tests) | BACnet/IP on UDP 47808 (Who-Is/I-Am, ReadProperty, WriteProperty with a priority), MS/TP devices through BACnet routers | needs `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1026,6 +1027,33 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   camera found there at a restart). Written from
   the ONVIF Core, Media and PTZ specifications. **Not yet tried with a real camera.**
 - **Next:** HTTP digest sign-in, Media2, RTSP on other ports.
+
+---
+
+## 34. BACnet building controllers (`bacnet`): functional
+
+- **Transport:** BACnet/IP on UDP 47808: BVLC (unicast, broadcast, and forwarded by a BBMD),
+  NPDU with destination and source networks, and APDUs for Who-Is, I-Am, ReadProperty and
+  WriteProperty, with invoke ids matched and errors, rejects and aborts given in words. The
+  socket is bound to 47808 when it's free, since I-Am answers are often broadcast there.
+- **Discovery:** Who-Is to network 0xFFFF every 15 minutes, so routers answer for their
+  MS/TP devices, which are then addressed through the router with their network and MAC.
+  Addresses typed in are asked for device object 4194303's identifier.
+- **Entities:** analog, binary and multi-state inputs (sensors, binary sensors, enum sensors),
+  outputs (numbers, switches, selects) and values (like inputs, or like outputs with
+  `writable_values`); units and device classes from the engineering units, number limits from
+  the min and max present values, options from the state texts. Writes go at `priority`
+  (8 by default) and are read back. Three silent polls and a device's entities are unavailable.
+- **Contract:** `lan:udp-bind:47808`, `lan:udp-broadcast:47808`, `lan:udp:{discovered}:47808`,
+  `lan:udp:{config.hosts}:47808`.
+- **Verification:** unit tests of the framing (a routed I-Am, a ReadProperty ack, object list
+  entries, an extended-length name, errors and aborts, signed values) and harness tests against
+  fake devices: an air handler on BACnet/IP that is also the router to a VAV box on MS/TP
+  (whose object list has to be read an entry at a time), every object kind, writes at the
+  priority, a refused option, changes at the next poll, values as controls with a refused
+  write, an address typed in with discovery off, an outage and recovery, bad settings.
+  Enumerations checked against the bacnet-stack project's. **Not yet tried with a real device.**
+- **Next:** COV subscriptions, ReadPropertyMultiple, foreign-device registration with a BBMD.
 
 ---
 

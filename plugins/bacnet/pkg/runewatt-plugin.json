@@ -1,0 +1,88 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.bacnet",
+  "name": "BACnet",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "Building controllers over BACnet/IP: thermostats, VAV boxes, air handlers, chillers, boilers, lighting panels and meters. Finds devices on the network by themselves (those on an MS/TP bus behind a BACnet router too), or uses the addresses you enter; their inputs become sensors and their outputs controls.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "bacnet"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "switch",
+    "number",
+    "select"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-bind:47808",
+      "reason": "Listens on the BACnet port, where devices send their answer to a search."
+    },
+    {
+      "capability": "lan:udp-broadcast:47808",
+      "reason": "Asks every BACnet device on your local network to answer, to find them."
+    },
+    {
+      "capability": "lan:udp:{discovered}:47808",
+      "reason": "Reads and controls the BACnet devices that answered (and the routers in front of MS/TP devices)."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:47808",
+      "reason": "Reads and controls the BACnet devices at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses (optional; devices are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find devices on the network"
+      },
+      "writable_values": {
+        "type": "boolean",
+        "default": false,
+        "title": "Show values as controls",
+        "description": "Analog, binary and multi-state values (often set points and modes) become numbers, switches and selects instead of sensors. Writing one the device doesn't allow fails with its error."
+      },
+      "priority": {
+        "type": "integer",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 16,
+        "title": "Write priority",
+        "description": "The priority outputs are written at: 1 is the highest; 8 is manual operator. A higher-priority command (life safety, the building's own schedule) still wins."
+      },
+      "max_objects": {
+        "type": "integer",
+        "default": 200,
+        "minimum": 1,
+        "maximum": 5000,
+        "title": "Most objects per device"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 5
+      }
+    }
+  }
+}
