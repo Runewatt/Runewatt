@@ -1,0 +1,87 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.modbus",
+  "name": "Modbus TCP",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Solar inverters, batteries, meters, heat pumps and EV chargers over Modbus TCP. SunSpec inverters and meters (SMA, Fronius, SolarEdge and many more) are read by themselves once their address is entered; anything else is described one register per line, as a sensor, binary sensor, switch or number.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "modbus"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "switch",
+    "number"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.hosts}:{config.port}",
+      "reason": "Reads and controls the Modbus TCP devices at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "hosts"
+    ],
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses",
+        "description": "The address of each Modbus TCP device or gateway."
+      },
+      "port": {
+        "type": "integer",
+        "default": 502,
+        "minimum": 1,
+        "maximum": 65535,
+        "title": "Port"
+      },
+      "sunspec": {
+        "type": "boolean",
+        "default": true,
+        "title": "Look for SunSpec inverters and meters"
+      },
+      "sunspec_units": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "default": [
+          1
+        ],
+        "title": "Unit ids to look for SunSpec devices at",
+        "description": "Most use 1; SMA inverters use 126."
+      },
+      "registers": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "title": "Registers",
+        "description": "entity | name | address[/unit] | table register | options. Entities: sensor, binary_sensor, switch, number. Tables: holding, input, coil, discrete. Options: a type (uint16, int16, uint32, int32, float32, uint64, int64, float64), little (word order), scale=, offset=, precision=, unit=, class=, state_class=, on= and off= (switches on registers), min=, max=, step= (numbers). For example: sensor | Flow temperature | 192.168.1.60/1 | holding 100 | int16 scale=0.1 unit=°C class=temperature"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 15,
+        "minimum": 2
+      }
+    }
+  }
+}

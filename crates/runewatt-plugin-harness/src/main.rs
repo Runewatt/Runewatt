@@ -231,6 +231,11 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let n = FakeNet::new().http("192.168.1.120", a.clone()).http("192.168.1.121", b.clone());
             (json!({}), n.mdns(a.mdns("192.168.1.120")).mdns(b.mdns("192.168.1.121")))
         }
+        "modbus" => {
+            use fakes::modbus::Server;
+            let n = FakeNet::new().tcp_with("192.168.1.150", 502, Server::fronius(1).factory());
+            (json!({ "hosts": ["192.168.1.150"] }), n)
+        }
         "musiccast" => {
             use fakes::musiccast::Receiver;
             let r = Receiver::new("Living Room", "AC44F2A1B2C3");

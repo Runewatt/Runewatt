@@ -1,0 +1,9 @@
+{
+  "hosts": [
+    "192.168.1.60"
+  ],
+  "registers": [
+    "sensor | Flow temperature | 192.168.1.60 | holding 100 | int16 scale=0.1 unit=°C class=temperature state_class=measurement",
+    "switch | Circulation pump | 192.168.1.60 | coil 1"
+  ]
+}

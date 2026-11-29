@@ -37,6 +37,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 23 | Awair | `awair` | **functional** (3 tests) | LAN HTTP JSON (Awair Local API) + mDNS `_http._tcp` | needs `runewatt:lan` |
 | 24 | SofaBaton X2 | `sofabaton` | **functional** (4 tests) | MQTT to your broker, which the X2 hub is linked to | needs `runewatt:lan` (TCP to the broker) |
 | 25 | Shelly (Gen2 and later) | `shelly` | **functional** (4 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in) + mDNS `_shelly._tcp` | needs `runewatt:lan` |
+| 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (4 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16 | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -673,6 +674,39 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   coming back, a first-generation device left alone). **Not yet tried with a real device.**
 - **Next:** button presses as events (they need the device's WebSocket notifications), RGB
   and RGBW channels, Gen1 devices over their HTTP API, BLU devices through a gateway.
+
+---
+
+## 26. Modbus TCP (`modbus`): functional
+
+- **Protocol:** Modbus TCP on port 502 (configurable): read holding and input registers (3,
+  4), coils and discrete inputs (1, 2); write a coil (5) and holding registers (6, 16). One
+  connection per address, kept between polls (every 15 seconds) and opened again once if
+  the device closed it. Exceptions are logged by name with the unit they came from.
+- **SunSpec:** the `SunS` marker at 40000, 0 or 50000, then the model chain. Each common
+  model starts a device (maker, model, firmware, serial), so an inverter and its meter are
+  separate. Inverter models 101–103 (integers with scale factors) and 111–113 (floats) and
+  meter models 201–204; values marked as not implemented show as unknown. Probed at unit 1,
+  or the unit ids listed in the settings.
+- **Register map:** for everything else, one line per register in the settings:
+  `entity | name | address[/unit] | table register | options`, with the data type (16, 32
+  and 64-bit integers, 32 and 64-bit floats), word order, scale, offset, precision, unit,
+  device and state class, on/off values for holding-register switches, and number limits.
+  A bad line stops the plugin with its line number. KNX-style lines rather than nested
+  objects, because plugin settings are flat (docs/plugins.md).
+- **Contract:** `lan:tcp:{config.hosts}:{config.port}`.
+- **Entities:** SunSpec sensors keyed by maker and serial, with an enum `Status` on
+  inverters; mapped `sensor`, `binary_sensor`, `switch` and `number` entities keyed by
+  address, unit, table and register. Three missed polls and a unit's entities are
+  unavailable; other units at the same address carry on.
+- **Verification:** harness tests against a fake Modbus TCP server: a Fronius inverter (103)
+  and meter (203) in one SunSpec chain; a heat pump's register map (int16 with a scale,
+  little-endian uint32, a discrete input, a coil switch, a holding-register switch with its
+  own on value, a number with limits, a second unit behind the gateway); writes; the device
+  dropping the connection; an unreachable unit; an outage and recovery; bad settings.
+  **Not yet tried with a real device.**
+- **Next:** Modbus RTU (serial, and RTU over TCP gateways), SunSpec storage models,
+  writing SunSpec controls, bundled maps for popular devices, batched reads.
 
 ---
 

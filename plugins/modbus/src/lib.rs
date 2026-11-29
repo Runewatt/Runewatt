@@ -1,0 +1,994 @@
+//! Modbus TCP devices: solar inverters, batteries, meters, heat pumps and EV chargers.
+//!
+//! Two ways to describe a device. **SunSpec** inverters and meters (SMA, Fronius, SolarEdge,
+//! Huawei, Kostal and many more) describe themselves: the plugin finds the `SunS` marker at
+//! register 40000 (or 0, or 50000), walks the chain of models after it and shows what it
+//! knows: the common model (maker, model, serial number), inverters (101–103 with scale
+//! factors, 111–113 in floating point) and meters (201–204). **Register maps** cover
+//! everything else: each register is named in the settings with its table, type, word order,
+//! scale and unit, and becomes a sensor, binary sensor, switch or number.
+//!
+//! Modbus TCP itself: a 7-byte MBAP header (transaction id, protocol 0, length, unit id) and
+//! a PDU. Functions 1–4 read coils, discrete inputs, holding and input registers; 5, 6 and 16
+//! write a coil, a register and several registers. One connection per address, kept open
+//! between polls and opened again when it drops.
+
+use runewatt_plugin_sdk::lan::TcpConn;
+use runewatt_plugin_sdk::prelude::*;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+const TIMEOUT: Duration = Duration::from_secs(3);
+/// Polls in a row a device can miss before it shows as unavailable.
+const MISSES: u32 = 3;
+/// Where SunSpec devices put their `SunS` marker, in the order they're tried.
+const SUNSPEC_BASES: [u16; 3] = [40000, 0, 50000];
+const SUNS: [u16; 2] = [0x5375, 0x6e53];
+
+// ---- Settings ------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct Cfg {
+    #[serde(default)]
+    hosts: Vec<String>,
+    #[serde(default = "default_port")]
+    port: u16,
+    #[serde(default = "default_poll")]
+    poll_seconds: u64,
+    #[serde(default = "yes")]
+    sunspec: bool,
+    #[serde(default = "default_units")]
+    sunspec_units: Vec<u8>,
+    #[serde(default)]
+    registers: Vec<String>,
+}
+fn default_port() -> u16 {
+    502
+}
+fn default_poll() -> u64 {
+    15
+}
+fn yes() -> bool {
+    true
+}
+fn default_units() -> Vec<u8> {
+    vec![1]
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Table {
+    #[default]
+    Holding,
+    Input,
+    Coil,
+    Discrete,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum DataType {
+    #[default]
+    Uint16,
+    Int16,
+    Uint32,
+    Int32,
+    Float32,
+    Uint64,
+    Int64,
+    Float64,
+}
+
+impl DataType {
+    pub fn words(self) -> u16 {
+        match self {
+            DataType::Uint16 | DataType::Int16 => 1,
+            DataType::Uint32 | DataType::Int32 | DataType::Float32 => 2,
+            _ => 4,
+        }
+    }
+
+    fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "uint16" => DataType::Uint16,
+            "int16" => DataType::Int16,
+            "uint32" => DataType::Uint32,
+            "int32" => DataType::Int32,
+            "float32" => DataType::Float32,
+            "uint64" => DataType::Uint64,
+            "int64" => DataType::Int64,
+            "float64" => DataType::Float64,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum WordOrder {
+    /// The most significant word first (the Modbus convention).
+    #[default]
+    Big,
+    Little,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Sensor,
+    BinarySensor,
+    Switch,
+    Number,
+}
+
+/// One register (or coil) from a `registers` line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reg {
+    pub host: String,
+    pub unit: u8,
+    pub kind: Kind,
+    pub name: String,
+    pub table: Table,
+    pub address: u16,
+    pub data_type: DataType,
+    pub word_order: WordOrder,
+    pub scale: f64,
+    pub offset: f64,
+    pub precision: Option<u32>,
+    pub unit_of_measurement: String,
+    pub device_class: String,
+    pub state_class: String,
+    /// For a switch on a holding register: the values written for on and off.
+    pub on_value: f64,
+    pub off_value: f64,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub step: Option<f64>,
+}
+
+/// Reads a `registers` line:
+/// `entity | name | address[/unit] | table register | options`, for example
+/// `sensor | Flow temperature | 192.168.1.60/1 | holding 100 | int16 scale=0.1 unit=°C class=temperature`.
+pub fn parse_line(line: &str) -> std::result::Result<Reg, String> {
+    let parts: Vec<&str> = line.split('|').map(str::trim).collect();
+    if parts.len() < 4 {
+        return Err("needs at least entity | name | address | table register".into());
+    }
+    let kind = match parts[0] {
+        "sensor" => Kind::Sensor,
+        "binary_sensor" => Kind::BinarySensor,
+        "switch" => Kind::Switch,
+        "number" => Kind::Number,
+        k => return Err(format!("unknown entity type \"{k}\" (sensor, binary_sensor, switch or number)")),
+    };
+    let name = parts[1].to_string();
+    if name.is_empty() {
+        return Err("needs a name".into());
+    }
+    let (host, unit) = match parts[2].split_once('/') {
+        Some((h, u)) => (h.trim(), u.trim().parse::<u8>().map_err(|_| format!("bad unit id \"{u}\""))?),
+        None => (parts[2], 1),
+    };
+    if host.is_empty() {
+        return Err("needs the device's address".into());
+    }
+    let mut reg_words = parts[3].split_whitespace();
+    let (table, address) = match (reg_words.next(), reg_words.next()) {
+        (Some(t), Some(a)) => {
+            let table = match t {
+                "holding" => Table::Holding,
+                "input" => Table::Input,
+                "coil" => Table::Coil,
+                "discrete" => Table::Discrete,
+                _ => return Err(format!("unknown table \"{t}\" (holding, input, coil or discrete)")),
+            };
+            let address = match a.strip_prefix("0x") {
+                Some(h) => u16::from_str_radix(h, 16),
+                None => a.parse(),
+            }
+            .map_err(|_| format!("bad register number \"{a}\""))?;
+            (table, address)
+        }
+        _ => return Err("the fourth part is the table and register number, like \"holding 100\"".into()),
+    };
+    let mut r = Reg {
+        host: host.to_string(),
+        unit,
+        kind,
+        name,
+        table,
+        address,
+        data_type: DataType::Uint16,
+        word_order: WordOrder::Big,
+        scale: 1.0,
+        offset: 0.0,
+        precision: None,
+        unit_of_measurement: String::new(),
+        device_class: String::new(),
+        state_class: String::new(),
+        on_value: 1.0,
+        off_value: 0.0,
+        min: None,
+        max: None,
+        step: None,
+    };
+    let num = |k: &str, v: &str| v.parse::<f64>().map_err(|_| format!("{k}={v} isn't a number"));
+    for opt in parts.get(4).map(|o| o.split_whitespace().collect::<Vec<_>>()).unwrap_or_default() {
+        if let Some(t) = DataType::parse(opt) {
+            r.data_type = t;
+            continue;
+        }
+        match opt.split_once('=') {
+            None if opt == "little" => r.word_order = WordOrder::Little,
+            None if opt == "big" => r.word_order = WordOrder::Big,
+            Some(("scale", v)) => r.scale = num("scale", v)?,
+            Some(("offset", v)) => r.offset = num("offset", v)?,
+            Some(("precision", v)) => {
+                r.precision = Some(v.parse().map_err(|_| format!("precision={v} isn't a whole number"))?)
+            }
+            Some(("unit", v)) => r.unit_of_measurement = v.to_string(),
+            Some(("class", v)) => r.device_class = v.to_string(),
+            Some(("state_class", v)) => r.state_class = v.to_string(),
+            Some(("on", v)) => r.on_value = num("on", v)?,
+            Some(("off", v)) => r.off_value = num("off", v)?,
+            Some(("min", v)) => r.min = Some(num("min", v)?),
+            Some(("max", v)) => r.max = Some(num("max", v)?),
+            Some(("step", v)) => r.step = Some(num("step", v)?),
+            _ => return Err(format!("unknown option \"{opt}\"")),
+        }
+    }
+    r.check()?;
+    Ok(r)
+}
+
+impl Reg {
+    /// What's wrong with this register's settings, if anything.
+    pub fn check(&self) -> std::result::Result<(), String> {
+        let bits = matches!(self.table, Table::Coil | Table::Discrete);
+        let writable = matches!(self.table, Table::Coil | Table::Holding);
+        match self.kind {
+            Kind::Switch | Kind::Number if !writable => Err(format!(
+                "\"{}\": a {:?} table can't be written; use a holding register or a coil",
+                self.name, self.table
+            )),
+            Kind::Number | Kind::Sensor if bits => Err(format!(
+                "\"{}\": coils and discrete inputs are on or off; make it a binary_sensor or a switch",
+                self.name
+            )),
+            _ if self.scale == 0.0 => Err(format!("\"{}\": scale can't be 0", self.name)),
+            _ => Ok(()),
+        }
+    }
+
+    /// The register's raw words as the value to show.
+    pub fn value(&self, words: &[u16]) -> f64 {
+        decode(words, self.data_type, self.word_order) * self.scale + self.offset
+    }
+
+    /// The words to write for `v`.
+    pub fn raw(&self, v: f64) -> Vec<u16> {
+        encode((v - self.offset) / self.scale, self.data_type, self.word_order)
+    }
+}
+
+// ---- Values --------------------------------------------------------------------------
+
+/// A number from registers, the most significant word first unless `order` says otherwise.
+pub fn decode(words: &[u16], t: DataType, order: WordOrder) -> f64 {
+    let mut w: Vec<u16> = words.iter().copied().take(t.words() as usize).collect();
+    if order == WordOrder::Little {
+        w.reverse();
+    }
+    let bits = w.iter().fold(0u64, |acc, x| (acc << 16) | *x as u64);
+    match t {
+        DataType::Uint16 | DataType::Uint32 | DataType::Uint64 => bits as f64,
+        DataType::Int16 => bits as u16 as i16 as f64,
+        DataType::Int32 => bits as u32 as i32 as f64,
+        DataType::Int64 => bits as i64 as f64,
+        DataType::Float32 => f32::from_bits(bits as u32) as f64,
+        DataType::Float64 => f64::from_bits(bits),
+    }
+}
+
+/// The registers for `v`, rounded and clamped to what the type holds.
+pub fn encode(v: f64, t: DataType, order: WordOrder) -> Vec<u16> {
+    let r = v.round();
+    let bits: u64 = match t {
+        DataType::Uint16 => r.clamp(0.0, u16::MAX as f64) as u64,
+        DataType::Int16 => r.clamp(i16::MIN as f64, i16::MAX as f64) as i16 as u16 as u64,
+        DataType::Uint32 => r.clamp(0.0, u32::MAX as f64) as u64,
+        DataType::Int32 => r.clamp(i32::MIN as f64, i32::MAX as f64) as i32 as u32 as u64,
+        DataType::Uint64 => r.max(0.0) as u64,
+        DataType::Int64 => r as i64 as u64,
+        DataType::Float32 => (v as f32).to_bits() as u64,
+        DataType::Float64 => v.to_bits(),
+    };
+    let n = t.words() as usize;
+    let mut w: Vec<u16> = (0..n).rev().map(|i| (bits >> (16 * i)) as u16).collect();
+    if order == WordOrder::Little {
+        w.reverse();
+    }
+    w
+}
+
+/// A number with `decimals` places, without trailing zeros past the point.
+pub fn number(v: f64, decimals: u32) -> String {
+    let s = format!("{v:.*}", decimals as usize);
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+}
+
+// ---- Modbus TCP ----------------------------------------------------------------------
+
+pub fn exception(code: u8) -> &'static str {
+    match code {
+        1 => "illegal function",
+        2 => "illegal data address",
+        3 => "illegal data value",
+        4 => "device failure",
+        5 => "acknowledged, still working",
+        6 => "device busy",
+        0x0a => "gateway path unavailable",
+        0x0b => "no answer from the device behind the gateway",
+        _ => "error",
+    }
+}
+
+/// A request frame: MBAP header and PDU.
+pub fn frame(tid: u16, unit: u8, pdu: &[u8]) -> Vec<u8> {
+    let mut f = Vec::with_capacity(7 + pdu.len());
+    f.extend_from_slice(&tid.to_be_bytes());
+    f.extend_from_slice(&[0, 0]);
+    f.extend_from_slice(&((pdu.len() + 1) as u16).to_be_bytes());
+    f.push(unit);
+    f.extend_from_slice(pdu);
+    f
+}
+
+struct Client {
+    host: String,
+    port: u16,
+    conn: Option<TcpConn>,
+    tid: u16,
+}
+
+impl Client {
+    fn exchange(&mut self, unit: u8, pdu: &[u8]) -> Result<Vec<u8>> {
+        if self.conn.is_none() {
+            self.conn = Some(TcpConn::connect(&self.host, self.port, TIMEOUT)?);
+        }
+        self.tid = self.tid.wrapping_add(1);
+        let c = self.conn.as_ref().expect("connected");
+        c.write(&frame(self.tid, unit, pdu))?;
+        loop {
+            let h = c.read_exact(7, TIMEOUT)?;
+            let tid = u16::from_be_bytes([h[0], h[1]]);
+            let len = u16::from_be_bytes([h[4], h[5]]) as usize;
+            if !(2..=254).contains(&len) {
+                bail!("{} sent a frame that isn't Modbus TCP", self.host);
+            }
+            let body = c.read_exact(len - 1, TIMEOUT)?;
+            // An answer to an earlier request that timed out: skip it.
+            if tid == self.tid {
+                return Ok(body);
+            }
+        }
+    }
+
+    /// Sends `pdu` and gives back the answer's PDU, or the device's exception as an error.
+    fn call(&mut self, unit: u8, pdu: &[u8]) -> Result<Vec<u8>> {
+        let had = self.conn.is_some();
+        let r = match self.exchange(unit, pdu) {
+            Ok(r) => r,
+            Err(e) => {
+                self.conn = None;
+                if !had {
+                    return Err(e);
+                }
+                // The connection kept from the last poll may have been closed by the device.
+                self.exchange(unit, pdu).inspect_err(|_| self.conn = None)?
+            }
+        };
+        match r.first() {
+            Some(f) if *f == pdu[0] | 0x80 => {
+                bail!("{} unit {unit}: {}", self.host, exception(r.get(1).copied().unwrap_or(0)))
+            }
+            Some(f) if *f == pdu[0] => Ok(r),
+            _ => bail!("{} answered a different request", self.host),
+        }
+    }
+
+    fn read_regs(&mut self, unit: u8, table: Table, addr: u16, count: u16) -> Result<Vec<u16>> {
+        let fc = if table == Table::Input { 4 } else { 3 };
+        let [ah, al] = addr.to_be_bytes();
+        let [ch, cl] = count.to_be_bytes();
+        let r = self.call(unit, &[fc, ah, al, ch, cl])?;
+        if r.len() < 2 || r[1] as usize != count as usize * 2 || r.len() < 2 + r[1] as usize {
+            bail!("{} sent the wrong number of registers", self.host);
+        }
+        Ok(r[2..2 + count as usize * 2].chunks(2).map(|b| u16::from_be_bytes([b[0], b[1]])).collect())
+    }
+
+    fn read_bit(&mut self, unit: u8, table: Table, addr: u16) -> Result<bool> {
+        let fc = if table == Table::Discrete { 2 } else { 1 };
+        let [ah, al] = addr.to_be_bytes();
+        let r = self.call(unit, &[fc, ah, al, 0, 1])?;
+        if r.len() < 3 {
+            bail!("{} sent no coil state", self.host);
+        }
+        Ok(r[2] & 1 == 1)
+    }
+
+    fn write_coil(&mut self, unit: u8, addr: u16, on: bool) -> Result<()> {
+        let [ah, al] = addr.to_be_bytes();
+        self.call(unit, &[5, ah, al, if on { 0xff } else { 0 }, 0])?;
+        Ok(())
+    }
+
+    fn write_regs(&mut self, unit: u8, addr: u16, words: &[u16]) -> Result<()> {
+        let [ah, al] = addr.to_be_bytes();
+        if let [w] = words {
+            let [vh, vl] = w.to_be_bytes();
+            self.call(unit, &[6, ah, al, vh, vl])?;
+        } else {
+            let [ch, cl] = (words.len() as u16).to_be_bytes();
+            let mut pdu = vec![16, ah, al, ch, cl, (words.len() * 2) as u8];
+            for w in words {
+                pdu.extend_from_slice(&w.to_be_bytes());
+            }
+            self.call(unit, &pdu)?;
+        }
+        Ok(())
+    }
+}
+
+// ---- SunSpec -------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Field {
+    Int16,
+    Uint16,
+    Acc32,
+    Float32,
+}
+
+/// A SunSpec point: (key, label, offset into the model, type, scale factor offset, device
+/// class, unit, state class, factor).
+pub type Point = (&'static str, &'static str, u16, Field, Option<u16>, &'static str, &'static str, &'static str, f64);
+
+const INVERTER_INT: &[Point] = &[
+    ("power", "AC power", 12, Field::Int16, Some(13), "power", "W", "measurement", 1.0),
+    ("energy", "Energy", 22, Field::Acc32, Some(24), "energy", "kWh", "total_increasing", 0.001),
+    ("current", "AC current", 0, Field::Uint16, Some(4), "current", "A", "measurement", 1.0),
+    ("voltage", "AC voltage", 8, Field::Uint16, Some(11), "voltage", "V", "measurement", 1.0),
+    ("frequency", "Frequency", 14, Field::Uint16, Some(15), "frequency", "Hz", "measurement", 1.0),
+    ("dc_power", "DC power", 29, Field::Int16, Some(30), "power", "W", "measurement", 1.0),
+    ("dc_voltage", "DC voltage", 27, Field::Uint16, Some(28), "voltage", "V", "measurement", 1.0),
+    ("dc_current", "DC current", 25, Field::Uint16, Some(26), "current", "A", "measurement", 1.0),
+    ("temperature", "Cabinet temperature", 31, Field::Int16, Some(35), "temperature", "°C", "measurement", 1.0),
+];
+const INVERTER_INT_STATE: u16 = 36;
+
+const INVERTER_FLOAT: &[Point] = &[
+    ("power", "AC power", 20, Field::Float32, None, "power", "W", "measurement", 1.0),
+    ("energy", "Energy", 30, Field::Float32, None, "energy", "kWh", "total_increasing", 0.001),
+    ("current", "AC current", 0, Field::Float32, None, "current", "A", "measurement", 1.0),
+    ("voltage", "AC voltage", 14, Field::Float32, None, "voltage", "V", "measurement", 1.0),
+    ("frequency", "Frequency", 22, Field::Float32, None, "frequency", "Hz", "measurement", 1.0),
+    ("dc_power", "DC power", 36, Field::Float32, None, "power", "W", "measurement", 1.0),
+    ("dc_voltage", "DC voltage", 34, Field::Float32, None, "voltage", "V", "measurement", 1.0),
+    ("dc_current", "DC current", 32, Field::Float32, None, "current", "A", "measurement", 1.0),
+    ("temperature", "Cabinet temperature", 38, Field::Float32, None, "temperature", "°C", "measurement", 1.0),
+];
+const INVERTER_FLOAT_STATE: u16 = 46;
+
+const METER_INT: &[Point] = &[
+    ("power", "Power", 16, Field::Int16, Some(20), "power", "W", "measurement", 1.0),
+    ("energy_imported", "Energy imported", 44, Field::Acc32, Some(52), "energy", "kWh", "total_increasing", 0.001),
+    ("energy_exported", "Energy exported", 36, Field::Acc32, Some(52), "energy", "kWh", "total_increasing", 0.001),
+    ("current", "Current", 0, Field::Int16, Some(4), "current", "A", "measurement", 1.0),
+    ("voltage", "Voltage", 5, Field::Int16, Some(13), "voltage", "V", "measurement", 1.0),
+    ("frequency", "Frequency", 14, Field::Int16, Some(15), "frequency", "Hz", "measurement", 1.0),
+];
+
+/// The operating states of SunSpec inverters (`St`).
+pub const INVERTER_STATES: &[&str] =
+    &["off", "sleeping", "starting", "producing", "throttled", "shutting_down", "fault", "standby"];
+
+/// The points a model has, and where its operating state is.
+pub fn points(model: u16) -> Option<(&'static [Point], Option<u16>)> {
+    match model {
+        101..=103 => Some((INVERTER_INT, Some(INVERTER_INT_STATE))),
+        111..=113 => Some((INVERTER_FLOAT, Some(INVERTER_FLOAT_STATE))),
+        201..=204 => Some((METER_INT, None)),
+        _ => None,
+    }
+}
+
+/// A point's value from a model's registers, or None where the device doesn't have it.
+pub fn point(regs: &[u16], p: &Point) -> Option<f64> {
+    let (_, _, off, field, sf, ..) = *p;
+    let at = |i: u16| regs.get(i as usize).copied();
+    let raw = match field {
+        Field::Int16 => Some(at(off)?).filter(|v| *v != 0x8000).map(|v| v as i16 as f64),
+        Field::Uint16 => Some(at(off)?).filter(|v| *v != 0xffff).map(|v| v as f64),
+        // An accumulator of 0 means "not implemented" in SunSpec.
+        Field::Acc32 => Some(((at(off)? as u32) << 16) | at(off + 1)? as u32).filter(|v| *v != 0).map(|v| v as f64),
+        Field::Float32 => {
+            Some(f32::from_bits(((at(off)? as u32) << 16) | at(off + 1)? as u32) as f64).filter(|v| v.is_finite())
+        }
+    }?;
+    let scale = match sf {
+        Some(s) => {
+            let s = at(s)?;
+            if s == 0x8000 {
+                return None;
+            }
+            10f64.powi((s as i16).clamp(-10, 10) as i32)
+        }
+        None => 1.0,
+    };
+    Some(raw * scale * p.8)
+}
+
+/// Text from SunSpec string registers (two characters each).
+pub fn text(regs: &[u16]) -> String {
+    let bytes: Vec<u8> = regs.iter().flat_map(|w| w.to_be_bytes()).collect();
+    String::from_utf8_lossy(&bytes).trim_matches(|c: char| c == '\0' || c.is_whitespace()).to_string()
+}
+
+/// Model (id, start of its points, length) along a SunSpec chain.
+type Model = (u16, u16, u16);
+
+/// A device in a SunSpec chain: its common model and the models that follow it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SunDevice {
+    pub maker: String,
+    pub model: String,
+    pub version: String,
+    pub serial: String,
+    pub models: Vec<(u16, u16, u16)>,
+}
+
+/// Splits a chain of models into devices: each common model (1) starts one.
+pub fn group(chain: &[(Model, Vec<u16>)]) -> Vec<SunDevice> {
+    let mut out: Vec<SunDevice> = vec![];
+    for ((id, start, len), regs) in chain {
+        if *id == 1 {
+            let s = |a: usize, b: usize| text(regs.get(a..b.min(regs.len())).unwrap_or(&[]));
+            out.push(SunDevice {
+                maker: s(0, 16),
+                model: s(16, 32),
+                version: s(40, 48),
+                serial: s(48, 64),
+                models: vec![],
+            });
+        } else if points(*id).is_some()
+            && let Some(d) = out.last_mut()
+        {
+            d.models.push((*id, *start, *len));
+        }
+    }
+    out.retain(|d| !d.models.is_empty());
+    out
+}
+
+fn slug(s: &str) -> String {
+    let s: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+    s.trim_matches('_').to_string()
+}
+
+// ---- Devices -------------------------------------------------------------------------
+
+struct Sensor {
+    point: Point,
+    entity: Entity,
+}
+
+/// A SunSpec model being polled.
+struct Polled {
+    start: u16,
+    len: u16,
+    sensors: Vec<Sensor>,
+    state: Option<(u16, Entity)>,
+}
+
+/// A register-map entity.
+struct Mapped {
+    reg: Reg,
+    entity: Entity,
+}
+
+struct Device {
+    unit: u8,
+    name: String,
+    polled: Vec<Polled>,
+    mapped: Vec<Mapped>,
+    misses: u32,
+}
+
+/// Everything at one address: its connection and the devices (unit ids) behind it.
+struct Host {
+    client: Client,
+    devices: Vec<Device>,
+}
+
+fn sensor_attrs(class: &str, unit: &str, sc: &str) -> Value {
+    let mut a = json!({});
+    if !class.is_empty() {
+        a["device_class"] = json!(class);
+    }
+    if !unit.is_empty() {
+        a["unit_of_measurement"] = json!(unit);
+    }
+    if !sc.is_empty() {
+        a["state_class"] = json!(sc);
+    }
+    a
+}
+
+impl Device {
+    fn poll(&mut self, c: &mut Client) -> Result<()> {
+        for m in &mut self.polled {
+            let regs = c.read_regs(self.unit, Table::Holding, m.start, m.len.min(125))?;
+            for s in &mut m.sensors {
+                let (_, _, _, _, _, class, unit, sc, _) = s.point;
+                match point(&regs, &s.point) {
+                    Some(v) => {
+                        let decimals = if unit == "kWh" { 3 } else { 2 };
+                        s.entity.set(&number(v, decimals), sensor_attrs(class, unit, sc))?;
+                    }
+                    None => {
+                        s.entity.set("unknown", sensor_attrs(class, unit, sc))?;
+                    }
+                }
+            }
+            if let Some((off, e)) = m.state.as_mut() {
+                let st = regs.get(*off as usize).copied().unwrap_or(0) as usize;
+                let shown = st.checked_sub(1).and_then(|i| INVERTER_STATES.get(i)).copied().unwrap_or("unknown");
+                e.set(shown, json!({ "device_class": "enum", "options": INVERTER_STATES }))?;
+            }
+        }
+        for m in &mut self.mapped {
+            let r = &m.reg;
+            match m.reg.kind {
+                Kind::BinarySensor | Kind::Switch if matches!(r.table, Table::Coil | Table::Discrete) => {
+                    let on = c.read_bit(self.unit, r.table, r.address)?;
+                    m.entity.set(if on { "on" } else { "off" }, json!({}))?;
+                }
+                kind => {
+                    let words = c.read_regs(self.unit, r.table, r.address, r.data_type.words())?;
+                    let v = r.value(&words);
+                    let (state, attrs) = match kind {
+                        Kind::BinarySensor => ((if v != 0.0 { "on" } else { "off" }).to_string(), json!({})),
+                        Kind::Switch => {
+                            let on = (v - r.on_value).abs() < 1e-9;
+                            ((if on { "on" } else { "off" }).to_string(), json!({}))
+                        }
+                        _ => {
+                            let decimals = r.precision.unwrap_or(if r.scale.fract() == 0.0 { 0 } else { 3 });
+                            let mut a = sensor_attrs(&r.device_class, &r.unit_of_measurement, &r.state_class);
+                            if kind == Kind::Number {
+                                a["min"] = json!(r.min.unwrap_or(0.0));
+                                a["max"] = json!(r.max.unwrap_or(65535.0 * r.scale + r.offset));
+                                a["step"] = json!(r.step.unwrap_or(r.scale.abs()));
+                                a["mode"] = json!("box");
+                            }
+                            (number(v, decimals), a)
+                        }
+                    };
+                    m.entity.set(&state, attrs)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn unavailable(&mut self) -> Result<()> {
+        for m in &mut self.polled {
+            for s in &mut m.sensors {
+                s.entity.unavailable()?;
+            }
+            if let Some((_, e)) = m.state.as_mut() {
+                e.unavailable()?;
+            }
+        }
+        for m in &mut self.mapped {
+            m.entity.unavailable()?;
+        }
+        Ok(())
+    }
+}
+
+/// Looks for a SunSpec chain at `unit` and reads it.
+fn sunspec(c: &mut Client, unit: u8) -> Result<Vec<SunDevice>> {
+    let mut base = None;
+    for b in SUNSPEC_BASES {
+        if let Ok(w) = c.read_regs(unit, Table::Holding, b, 2)
+            && w == SUNS
+        {
+            base = Some(b);
+            break;
+        }
+    }
+    let Some(base) = base else { return Ok(vec![]) };
+    let mut chain = vec![];
+    let mut at = base as u32 + 2;
+    for _ in 0..64 {
+        let Ok(h) = c.read_regs(unit, Table::Holding, at as u16, 2) else { break };
+        let (id, len) = (h[0], h[1]);
+        if id == 0xffff || len == 0 {
+            break;
+        }
+        // The common model is read for its names; the others when polled.
+        let regs = if id == 1 { c.read_regs(unit, Table::Holding, at as u16 + 2, len.min(66))? } else { vec![] };
+        chain.push(((id, (at + 2) as u16, len), regs));
+        at += 2 + len as u32;
+        if at > u16::MAX as u32 {
+            break;
+        }
+    }
+    Ok(group(&chain))
+}
+
+struct Modbus {
+    cfg: Cfg,
+    /// By address as typed.
+    hosts: BTreeMap<String, Host>,
+}
+
+impl Modbus {
+    /// The SunSpec devices and mapped registers at one unit id behind `addr`.
+    fn setup(&mut self, addr: &str, unit: u8, regs: &[Reg]) -> Result<Option<Device>> {
+        let probe = self.cfg.sunspec && self.cfg.sunspec_units.contains(&unit);
+        let h = self.hosts.get_mut(addr).expect("host");
+        let c = &mut h.client;
+        let name = if unit == 1 { format!("Modbus {addr}") } else { format!("Modbus {addr} unit {unit}") };
+        let mut dev = Device { unit, name, polled: vec![], mapped: vec![], misses: 0 };
+        if probe {
+            match sunspec(c, unit) {
+                Ok(found) => {
+                    for (i, sd) in found.iter().enumerate() {
+                        let key = if sd.serial.is_empty() {
+                            format!("{}-{unit}-{i}", slug(addr))
+                        } else {
+                            slug(&format!("{}-{}", sd.maker, sd.serial))
+                        };
+                        let title = format!("{} {}", sd.maker, sd.model).trim().to_string();
+                        let name = if title.is_empty() { format!("SunSpec device {}", i + 1) } else { title };
+                        let mut info = DeviceInfo::new(format!("sunspec:{key}"), &name)
+                            .manufacturer(&sd.maker)
+                            .model(&sd.model)
+                            .sw_version(&sd.version);
+                        if !sd.serial.is_empty() {
+                            info = info.serial_number(&sd.serial);
+                        }
+                        for &(id, start, len) in &sd.models {
+                            let (pts, state_at) = points(id).expect("known model");
+                            let mut sensors = vec![];
+                            for p in pts {
+                                let (k, label, _, _, _, class, unit_s, sc, _) = *p;
+                                let d = EntityDescription::new("sensor", format!("{key}-{id}-{k}"))
+                                    .name(format!("{name} {label}"))
+                                    .device(&info)
+                                    .device_class(class)
+                                    .unit(unit_s)
+                                    .state_class(sc);
+                                sensors.push(Sensor { point: *p, entity: Entity::register(d, "unknown", json!({}))? });
+                            }
+                            let state = match state_at {
+                                Some(off) => {
+                                    let d = EntityDescription::new("sensor", format!("{key}-{id}-state"))
+                                        .name(format!("{name} Status"))
+                                        .device(&info)
+                                        .device_class("enum")
+                                        .icon("mdi:solar-power");
+                                    Some((off, Entity::register(d, "unknown", json!({ "options": INVERTER_STATES }))?))
+                                }
+                                None => None,
+                            };
+                            dev.polled.push(Polled { start, len, sensors, state });
+                        }
+                        info!("{addr} unit {unit}: SunSpec {name} ({} models)", sd.models.len());
+                    }
+                }
+                Err(e) => debug!("{addr} unit {unit}: no SunSpec ({e})"),
+            }
+        }
+        if !regs.is_empty() {
+            let info = DeviceInfo::new(format!("modbus:{}-{unit}", slug(addr)), &dev.name).manufacturer("Modbus");
+            for r in regs {
+                let domain = match r.kind {
+                    Kind::Sensor => "sensor",
+                    Kind::BinarySensor => "binary_sensor",
+                    Kind::Switch => "switch",
+                    Kind::Number => "number",
+                };
+                let table = format!("{:?}", r.table).to_ascii_lowercase();
+                let mut d = EntityDescription::new(domain, format!("{}-{unit}-{table}-{}", slug(addr), r.address))
+                    .name(&r.name)
+                    .device(&info);
+                if !r.device_class.is_empty() {
+                    d = d.device_class(&r.device_class);
+                }
+                if !r.unit_of_measurement.is_empty() {
+                    d = d.unit(&r.unit_of_measurement);
+                }
+                if !r.state_class.is_empty() {
+                    d = d.state_class(&r.state_class);
+                }
+                dev.mapped.push(Mapped { reg: r.clone(), entity: Entity::register(d, "unknown", json!({}))? });
+            }
+        }
+        if dev.polled.is_empty() && dev.mapped.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(dev))
+    }
+
+    fn poll(&mut self) -> Result<()> {
+        for (addr, h) in &mut self.hosts {
+            for d in &mut h.devices {
+                match d.poll(&mut h.client) {
+                    Ok(()) => d.misses = 0,
+                    Err(e) => {
+                        d.misses += 1;
+                        if d.misses == MISSES {
+                            warn!("{addr} unit {}: {e}", d.unit);
+                        }
+                        if d.misses >= MISSES {
+                            d.unavailable()?;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn command(&mut self, eid: &str, call: &ServiceCall) -> Result<bool> {
+        for h in self.hosts.values_mut() {
+            for d in &mut h.devices {
+                let Some(i) = d.mapped.iter().position(|m| m.entity.id == eid) else { continue };
+                let r = d.mapped[i].reg.clone();
+                let c = &mut h.client;
+                match (r.kind, call.domain.as_str(), call.service.as_str()) {
+                    (Kind::Switch, "switch", s @ ("turn_on" | "turn_off" | "toggle")) => {
+                        let on = match s {
+                            "turn_on" => true,
+                            "turn_off" => false,
+                            _ => d.mapped[i].entity.state() != Some("on"),
+                        };
+                        if r.table == Table::Coil {
+                            c.write_coil(d.unit, r.address, on)?;
+                        } else {
+                            c.write_regs(d.unit, r.address, &r.raw(if on { r.on_value } else { r.off_value }))?;
+                        }
+                    }
+                    (Kind::Number, "number", "set_value") => {
+                        let v = call.f64("value").ok_or_else(|| Error::invalid("set_value needs `value`"))?;
+                        if r.min.is_some_and(|m| v < m) || r.max.is_some_and(|m| v > m) {
+                            return Err(Error::invalid(format!(
+                                "{v} is outside {} to {}",
+                                r.min.map_or("any".into(), |m| m.to_string()),
+                                r.max.map_or("any".into(), |m| m.to_string())
+                            )));
+                        }
+                        c.write_regs(d.unit, r.address, &r.raw(v))?;
+                    }
+                    _ => return Err(call.unsupported()),
+                }
+                d.poll(c)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+impl Plugin for Modbus {
+    fn init(config: Config) -> Result<Self> {
+        let cfg: Cfg = config.de()?;
+        let hosts: Vec<String> = cfg.hosts.iter().map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).collect();
+        if hosts.is_empty() {
+            bail!("no device addresses are set: add the address of each Modbus TCP device");
+        }
+        let mut regs: Vec<Reg> = vec![];
+        for (i, line) in cfg.registers.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+            let r = parse_line(line).map_err(|e| Error::invalid(format!("register line {}: {e}", i + 1)))?;
+            let Some(h) = hosts.iter().find(|h| h.eq_ignore_ascii_case(&r.host)) else {
+                bail!("register line {}: {} isn't in the device addresses; add it there too", i + 1, r.host);
+            };
+            regs.push(Reg { host: h.clone(), ..r });
+        }
+        let mut me = Modbus { cfg, hosts: BTreeMap::new() };
+        for addr in &hosts {
+            let client = Client { host: addr.clone(), port: me.cfg.port, conn: None, tid: 0 };
+            me.hosts.insert(addr.clone(), Host { client, devices: vec![] });
+            let mut units: Vec<u8> = if me.cfg.sunspec { me.cfg.sunspec_units.clone() } else { vec![] };
+            units.extend(regs.iter().filter(|r| r.host == *addr).map(|r| r.unit));
+            units.sort_unstable();
+            units.dedup();
+            for unit in units {
+                let mine: Vec<Reg> = regs.iter().filter(|r| r.host == *addr && r.unit == unit).cloned().collect();
+                match me.setup(addr, unit, &mine) {
+                    Ok(Some(dev)) => me.hosts.get_mut(addr).expect("host").devices.push(dev),
+                    Ok(None) => {
+                        warn!("{addr} unit {unit}: no SunSpec device found; add its registers in the settings")
+                    }
+                    Err(e) => warn!("{addr} unit {unit}: {e}"),
+                }
+            }
+        }
+        me.poll()?;
+        timers::every("poll", Duration::from_secs(me.cfg.poll_seconds.max(2)))?;
+        Ok(me)
+    }
+
+    fn on_timer(&mut self, _timer: &str) -> Result<()> {
+        self.poll()
+    }
+
+    fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        for eid in &call.entity_ids {
+            self.command(eid, &call)?;
+        }
+        Ok(None)
+    }
+}
+
+export_plugin!(Modbus);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_and_encodes() {
+        assert_eq!(decode(&[0xffff], DataType::Int16, WordOrder::Big), -1.0);
+        assert_eq!(decode(&[0x0001, 0x0002], DataType::Uint32, WordOrder::Big), 65538.0);
+        assert_eq!(decode(&[0x0002, 0x0001], DataType::Uint32, WordOrder::Little), 65538.0);
+        assert_eq!(decode(&[0x4148, 0x0000], DataType::Float32, WordOrder::Big), 12.5);
+        assert_eq!(encode(-2.0, DataType::Int16, WordOrder::Big), vec![0xfffe]);
+        assert_eq!(encode(65538.0, DataType::Uint32, WordOrder::Little), vec![0x0002, 0x0001]);
+        assert_eq!(encode(12.5, DataType::Float32, WordOrder::Big), vec![0x4148, 0x0000]);
+    }
+
+    #[test]
+    fn reads_register_lines() {
+        let r = parse_line(
+            "number | Flow set point | 192.168.1.60/3 | holding 0x10 | int16 scale=0.1 unit=°C min=20 max=60",
+        )
+        .unwrap();
+        assert_eq!(
+            (r.host.as_str(), r.unit, r.kind, r.table, r.address),
+            ("192.168.1.60", 3, Kind::Number, Table::Holding, 16)
+        );
+        assert_eq!((r.data_type, r.scale, r.unit_of_measurement.as_str()), (DataType::Int16, 0.1, "°C"));
+        assert_eq!(r.raw(21.5), vec![215]);
+        assert_eq!(r.value(&[215]), 21.5);
+        let e = parse_line("sensor | Energy | 192.168.1.60 | input 30 | uint32 little scale=0.001 unit=kWh class=energy state_class=total_increasing").unwrap();
+        assert_eq!((e.unit, e.word_order, e.data_type), (1, WordOrder::Little, DataType::Uint32));
+        assert!(parse_line("switch | Run | 192.168.1.60 | discrete 3").unwrap_err().contains("can't be written"));
+        assert!(parse_line("sensor | Run | 192.168.1.60 | coil 3").unwrap_err().contains("on or off"));
+        assert!(parse_line("light | Run | 192.168.1.60 | coil 3").unwrap_err().contains("unknown entity type"));
+        assert!(
+            parse_line("sensor | X | 192.168.1.60 | holding 1 | flavor=red").unwrap_err().contains("unknown option")
+        );
+    }
+
+    #[test]
+    fn frames_requests() {
+        assert_eq!(frame(1, 1, &[3, 0x9c, 0x40, 0, 2]), vec![0, 1, 0, 0, 0, 6, 1, 3, 0x9c, 0x40, 0, 2]);
+    }
+
+    #[test]
+    fn reads_sunspec_points() {
+        let mut regs = vec![0u16; 50];
+        regs[12] = 32100; // W
+        regs[13] = (-1i16) as u16; // W_SF
+        regs[22] = 0x00bc;
+        regs[23] = 0x614e; // WH = 12345678
+        regs[24] = 0; // WH_SF
+        regs[0] = 0xffff; // A not implemented
+        assert_eq!(point(&regs, &INVERTER_INT[0]), Some(3210.0));
+        assert_eq!(point(&regs, &INVERTER_INT[1]), Some(12345.678));
+        assert_eq!(point(&regs, &INVERTER_INT[2]), None);
+        assert_eq!(text(&[0x4672, 0x6f6e, 0x6975, 0x7300, 0]), "Fronius");
+    }
+}

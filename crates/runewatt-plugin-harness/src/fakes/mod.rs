@@ -13,6 +13,7 @@ pub mod jvc;
 pub mod knx;
 pub mod lifx;
 pub mod matter;
+pub mod modbus;
 pub mod mqtt;
 pub mod musiccast;
 pub mod powerview;

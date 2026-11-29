@@ -122,7 +122,7 @@ What was built: see docs/cameras.md.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Number of integrations | More than 2,000 core integrations, plus HACS | 31 plugins: JVC projector, iAqualink, Sonos, Yamaha MusicCast, SofaBaton X2, Awair, Shelly, ecobee, Samsung TV, Roku, SmartThings, PowerView, Lutron Caséta, Hue, WiZ, LIFX, Govee, Yeelight, WLED, KNX, BTHome, SwitchBot, MQTT (and Zigbee2MQTT), ESPHome (and ratgdo, BTHome via proxies), HomeKit controller, HomeKit bridge, Matter, Z-Wave, RTSP camera; Alexa and UniFi are scaffolds. **Most are tested only against fakes.** |
+| Number of integrations | More than 2,000 core integrations, plus HACS | 32 plugins: JVC projector, iAqualink, Sonos, Yamaha MusicCast, SofaBaton X2, Awair, Shelly, Modbus TCP (and SunSpec), ecobee, Samsung TV, Roku, SmartThings, PowerView, Lutron Caséta, Hue, WiZ, LIFX, Govee, Yeelight, WLED, KNX, BTHome, SwitchBot, MQTT (and Zigbee2MQTT), ESPHome (and ratgdo, BTHome via proxies), HomeKit controller, HomeKit bridge, Matter, Z-Wave, RTSP camera; Alexa and UniFi are scaffolds. **Most are tested only against fakes.** |
 | Zigbee, Z-Wave, Matter | Native ZHA, Z-Wave JS add-on, Matter Server add-on | 🟡 Only through external Zigbee2MQTT, Z-Wave JS and Matter Server. |
 | UDP devices (LIFX, WiZ, Govee, KNX) | ✅ | ✅ Plugins can use UDP (`runewatt:udp`), multicast included. WiZ, LIFX, Govee and KNX (tunneling; not IP Secure or routing yet) have plugins. |
 | Bluetooth | ✅ | 🟡 Plugins can scan and connect over Bluetooth LE (`runewatt:ble`) on a Linux host with BlueZ; no pairing yet. BTHome sensors (encrypted ones too) and SwitchBot devices have plugins on it; BTHome also works through ESPHome proxies. |

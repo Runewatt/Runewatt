@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.102 (2026-11-29)
+
+**Modbus TCP** ([plugins/modbus](plugins/modbus/README.md))
+
+- A new `modbus` plugin for solar inverters, batteries, meters, heat pumps and EV chargers.
+  SunSpec inverters and meters (SMA, Fronius, SolarEdge and many more) are read by
+  themselves once their address is entered: power, energy, voltage, current, frequency, the
+  DC side, temperature and operating state.
+- Anything else is described one register per line in the plugin's settings, as a sensor,
+  binary sensor, switch or number, with its data type, word order, scale and unit.
+  Switches and numbers write back to the device.
+- Devices behind a Modbus gateway are reached by their unit id, and one that stops
+  answering goes unavailable without taking the others with it.
+
 ## v0.3.101 (2026-11-29)
 
 **Fuller plugin settings** ([docs/ui.md](docs/ui.md))
