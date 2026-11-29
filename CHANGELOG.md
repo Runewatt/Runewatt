@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.70 (2026-11-28)
+
+**Energy** ([docs/energy.md](docs/energy.md))
+
+- A new **Energy** page: what came from the grid and solar panels, what went back, what a
+  battery stored, and what the home and each device used. It shows gas, water and the cost at
+  a fixed price, by the hour, day, week, month or year, as a chart or a table.
+- **Choose meters** picks them from the sensors that have long-term statistics, and the page
+  says when one is missing, unavailable or in the wrong unit.
+- Home Assistant's energy settings and commands (`energy/get_prefs`, `energy/save_prefs`,
+  `energy/validate`, `energy/info`), kept in `.storage/energy`.
+- The demo house has meters, solar panels, gas and water to try it with.
+
 ## v0.3.69 (2026-11-28)
 
 **Long-term statistics** ([docs/statistics.md](docs/statistics.md))

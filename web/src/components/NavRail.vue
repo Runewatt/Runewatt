@@ -12,6 +12,7 @@ const ui = useUi()
 
 const links: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Home', icon: 'home' },
+  { to: '/energy', label: 'Energy', icon: 'leaf' },
   { to: '/entities', label: 'Entities', icon: 'list' },
   { to: '/automations', label: 'Automations', icon: 'bolt' },
   { to: '/scripts', label: 'Scripts', icon: 'code' },

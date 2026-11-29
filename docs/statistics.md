@@ -31,7 +31,8 @@ Rows come from states as they change. They aren't read back out of history.
 
 ## Reading them
 
-Home Assistant's WebSocket commands, which its energy dashboard and statistics cards use. Each
+The [Energy page](energy.md) reads them. So do Home Assistant's WebSocket commands, which its
+energy dashboard and statistics cards use. Each
 needs a token that can read history (`history:read`). Sensors the token can't read are left out.
 
 - `recorder/list_statistic_ids` (`statistic_type`: `mean` or `sum`) lists the sensors with
@@ -53,7 +54,6 @@ needs a token that can read history (`history:read`). Sensors the token can't re
 
 ## Not yet
 
-- An energy dashboard. It comes next, built on these.
 - Statistics from integrations (`recorder/import_statistics`, external statistics such as
   electricity prices), and changing or fixing rows (`recorder/adjust_sum_statistics`,
   `recorder/clear_statistics`).

@@ -16,11 +16,11 @@ plugin harness, not real hardware.
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
 | Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, template sensors and groups, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
-| Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy or picture-elements. |
+| Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy cards or picture-elements (energy has its own page). |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots) and one generic RTSP plugin. No audio, recording, PTZ, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | 🟡 | 18 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through external bridges. |
 | History | ✅ | State history and the activity log on disk (10 days by default), and long-term statistics kept for good (docs/statistics.md). |
-| Energy | ❌ | Not built. |
+| Energy | 🟡 | An Energy page with grid, solar, battery, gas, water, devices and cost, using HA's energy settings (docs/energy.md). Fixed prices only, no forecasts. |
 | Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
 | Mobile apps, push, location | 🟡 | Home Assistant's phone apps register, report sensors and location, and get notifications; people follow their phones (docs/mobile-app.md, docs/people.md). |
 | Voice (Assist) | ❌ | Not built. Siri through the HomeKit bridge is untested on a real iPhone. |
@@ -135,7 +135,7 @@ What was built: see docs/cameras.md.
 | State history | ✅ SQLite/MariaDB/PostgreSQL, 10 days by default | ✅ SQLite on disk, purged by age and size (10 days and 1 GiB by default). |
 | Long-term statistics | ✅ | ✅ Five-minute and hourly mean/min/max and sums, with HA's `recorder/statistics_during_period` (docs/statistics.md). The statistic card still computes from state history. |
 | Logbook | ✅ | 🟡 A card derived from history, with "changed by" from the activity log. No logbook page of its own. |
-| Energy dashboard | ✅ | ❌ |
+| Energy dashboard | ✅ | 🟡 Grid, solar, battery, gas, water, devices and cost by hour, day or month, with HA's `energy/*` commands (docs/energy.md). No price sensors, forecasts or carbon share. |
 
 ### Users, apps, voice and notifications
 
@@ -174,8 +174,7 @@ In order of how often a household would notice them:
 1. **Real-device testing** of the existing plugins, cameras included.
 2. **Integration breadth:** the UDP and Bluetooth capabilities unblock the most popular missing devices.
 3. **Cameras phase 2:** audio, ONVIF/PTZ, MJPEG, and an NVR integration (Frigate) for recording and events.
-4. **Energy:** the dashboard, on top of long-term statistics.
-5. **Updates from the web app.**
+4. **Updates from the web app.**
 
 ## Docs that disagree (found while writing this)
 

@@ -8,6 +8,7 @@ pub mod coordinates;
 pub mod dashboards;
 pub mod demo;
 pub mod dir_lock;
+pub mod energy;
 pub mod entity_services;
 pub mod ha_bridge;
 pub mod ha_import;
@@ -291,6 +292,9 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
+    // The energy dashboard's meters (`energy/*`), read from long-term statistics.
+    let energy = energy::Energy::load(runewatt.clone(), statistics.clone(), Some(opts.config_dir.clone()));
+    state = state.with_extension(Arc::new(energy::EnergyExt(energy)));
     // Each account's own app settings (What's new, ...), as Home Assistant keeps them.
     state = state.with_extension(Arc::new(user_data::UserDataExt(user_data::UserData::load(Some(&opts.config_dir)))));
     state = state.with_extension(Arc::new(registry_ws::RegistryExt {

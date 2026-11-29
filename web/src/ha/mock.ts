@@ -17,6 +17,7 @@ import { ScenesError, ScenesMock } from '@/scenes/mock'
 import { descendants, type CreateTokenRequest, type TokenRecord } from '@/tokens/model'
 import { SettingsError, SettingsMock } from '@/settings/mock'
 import { BackupsMock } from './mockBackups'
+import { EnergyMock } from '@/energy/mock'
 import { AccountsError, AccountsMock } from './mockAccounts'
 
 type Sub =
@@ -85,6 +86,7 @@ class MockServer {
   config = structuredClone(DEMO_CONFIG)
   settings = new SettingsMock(this.config)
   backups = new BackupsMock()
+  energy = new EnergyMock(() => [...this.entities.values()])
   accounts = new AccountsMock()
   registries = new RegistriesMock(this)
   scripts = new ScriptsMock({
@@ -751,6 +753,14 @@ class MockServer {
               .then((r) => ok(r))
               .catch((e: { code?: string; message?: string }) => fail(e.code ?? 'unknown_error', e.message ?? String(e)))
             return
+          }
+          if (msg.type.startsWith('energy/') || msg.type.startsWith('recorder/')) {
+            try {
+              return ok(this.energy.handle(msg as unknown as Record<string, unknown>))
+            } catch (e) {
+              const err = e as { code?: string; message?: string }
+              return fail(err.code ?? 'unknown_error', err.message ?? String(e))
+            }
           }
           if (msg.type.startsWith('runewatt/backups/')) {
             try {

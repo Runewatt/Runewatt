@@ -30,6 +30,7 @@ const burger = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 
 const places: { to: string; label: string; icon: IconName }[] = [
+  { to: '/energy', label: 'Energy', icon: 'leaf' },
   { to: '/entities', label: 'Entities', icon: 'list' },
   { to: '/automations', label: 'Automations', icon: 'bolt' },
   { to: '/scripts', label: 'Scripts', icon: 'code' },

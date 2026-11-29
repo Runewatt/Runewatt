@@ -48,7 +48,7 @@ impl Client {
             }
         }
     }
-    async fn ok(&mut self, mut v: Value) -> Value {
+    async fn cmd(&mut self, mut v: Value) -> Value {
         let id = self.next;
         self.next += 1;
         v["id"] = json!(id);
@@ -56,10 +56,14 @@ impl Client {
         loop {
             let m = self.recv().await;
             if m["id"] == id && m["type"] == "result" {
-                assert_eq!(m["success"], true, "{v} -> {m}");
-                return m["result"].clone();
+                return m;
             }
         }
+    }
+    async fn ok(&mut self, v: Value) -> Value {
+        let m = self.cmd(v.clone()).await;
+        assert_eq!(m["success"], true, "{v} -> {m}");
+        m["result"].clone()
     }
 }
 
@@ -167,5 +171,75 @@ async fn sensors_become_long_term_statistics() {
     let last = five["sensor.meter"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(last["sum"], 8.0, "{last}");
     assert_eq!(last["change"], 2.5);
+    s.shutdown().await.unwrap();
+}
+
+/// The energy dashboard's meters: none until saved, kept in Home Assistant's shape across a
+/// restart, saved only by admins, and checked (`energy/validate`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn energy_meters_are_chosen_kept_and_checked() {
+    use runewatt_core::SetStateOptions;
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let set = |id: &str, v: &str, class: &str, unit: &str| {
+        let mut a = Attributes::new();
+        a.insert("state_class".into(), json!(class));
+        a.insert("unit_of_measurement".into(), json!(unit));
+        s.runewatt.states.set(EntityId::new(id).unwrap(), v, a, SetStateOptions::default()).unwrap();
+    };
+    set("sensor.grid_in", "1200.5", "total_increasing", "kWh");
+    set("sensor.solar", "unavailable", "total_increasing", "kWh");
+    set("sensor.gas", "310", "total_increasing", "W");
+    set("sensor.power", "640", "measurement", "W");
+    // The grid meter has statistics already; the others don't.
+    s.statistics.observe_at(&sensor("sensor.grid_in", 1200.0, "total_increasing", "kWh"), at("2026-11-01T10:00:00Z"));
+    s.statistics.close_at(at("2026-11-01T10:05:00Z")).unwrap();
+
+    let mut ws = Client::connect(&s, &owner).await;
+    let none = ws.cmd(json!({"type": "energy/get_prefs"})).await;
+    assert_eq!(none["error"]["code"], "not_found", "{none}");
+    let prefs = json!({"energy_sources": [
+        {"type": "grid", "flow_from": [{"stat_energy_from": "sensor.grid_in", "number_energy_price": 0.31}], "flow_to": []},
+        {"type": "solar", "stat_energy_from": "sensor.solar"},
+        {"type": "gas", "stat_energy_from": "sensor.gas"},
+    ], "device_consumption": [{"stat_consumption": "sensor.power"}, {"stat_consumption": "sensor.gone"}]});
+    let saved = ws.ok(json!({"type": "energy/save_prefs", "energy_sources": prefs["energy_sources"], "device_consumption": prefs["device_consumption"]})).await;
+    assert_eq!(saved["energy_sources"][0]["flow_from"][0]["number_energy_price"], 0.31);
+    // Only the parts given change.
+    let saved = ws.ok(json!({"type": "energy/save_prefs", "device_consumption": []})).await;
+    assert_eq!(saved["energy_sources"].as_array().unwrap().len(), 3);
+    let bad = ws.cmd(json!({"type": "energy/save_prefs", "energy_sources": [{"type": "wind"}]})).await;
+    assert_eq!(bad["error"]["code"], "invalid_format", "{bad}");
+
+    ws.ok(json!({"type": "energy/save_prefs", "device_consumption": prefs["device_consumption"]})).await;
+    let v = ws.ok(json!({"type": "energy/validate"})).await;
+    let types = |issues: &Value| -> Vec<String> {
+        issues.as_array().unwrap().iter().map(|i| i["type"].as_str().unwrap().to_owned()).collect()
+    };
+    assert!(v["energy_sources"][0].as_array().unwrap().is_empty(), "{v}");
+    assert_eq!(types(&v["energy_sources"][1]), ["entity_unavailable"]);
+    assert_eq!(types(&v["energy_sources"][2]), ["entity_unexpected_unit_gas"]);
+    assert_eq!(v["energy_sources"][2][0]["affected_entities"], json!([["sensor.gas", "W"]]));
+    assert_eq!(types(&v["device_consumption"][0]), ["entity_unexpected_state_class", "entity_unexpected_unit_energy"]);
+    assert_eq!(types(&v["device_consumption"][1]), ["entity_not_defined"]);
+    assert_eq!(ws.ok(json!({"type": "energy/info"})).await["solar_forecast_domains"], json!([]));
+
+    // Saving takes an admin; reading takes history.
+    let owner_id = s.auth.users()[0].id.clone();
+    let set = ScopeSet::parse_all(&["history:read".to_owned(), "states:read:*".to_owned()]).unwrap();
+    let (_, reader) = s.auth.create_token_with(&owner_id, "reader", &set, TokenKind::User, None).unwrap();
+    let mut rws = Client::connect(&s, &reader).await;
+    assert_eq!(rws.ok(json!({"type": "energy/get_prefs"})).await["energy_sources"].as_array().unwrap().len(), 3);
+    let refused = rws.cmd(json!({"type": "energy/save_prefs", "device_consumption": []})).await;
+    assert_eq!(refused["success"], false, "{refused}");
+    drop((ws, rws));
+    s.shutdown().await.unwrap();
+
+    let s = start(tmp.path()).await;
+    let mut ws = Client::connect(&s, &owner).await;
+    let kept = ws.ok(json!({"type": "energy/get_prefs"})).await;
+    assert_eq!(kept["device_consumption"].as_array().unwrap().len(), 2);
+    assert!(tmp.path().join(".storage/energy").is_file());
     s.shutdown().await.unwrap();
 }

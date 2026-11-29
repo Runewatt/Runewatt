@@ -207,8 +207,9 @@ not one process per plugin.
    and off, following what they read (v0.3.65). Groups of lights, switches, fans and sensors,
    on the Helpers page (v0.3.67). Off-site copies of backups, to S3-compatible storage or
    WebDAV, brought back to restore (v0.3.68). Long-term statistics of sensors, with HA's
-   `recorder/statistics_during_period` (v0.3.69, docs/statistics.md). Next: the energy
-   dashboard.
+   `recorder/statistics_during_period` (v0.3.69, docs/statistics.md). The Energy page:
+   grid, solar, battery, gas, water, devices and cost, with HA's energy settings (v0.3.70,
+   docs/energy.md). Next: integration breadth.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 

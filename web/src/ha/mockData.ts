@@ -104,6 +104,15 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'light.porch', state: 'off', area: 'outside', attributes: light('Porch', { color_mode: null, brightness: null, supported_color_modes: ['brightness'] }) },
   // Whole home
   { entity_id: 'sensor.home_power', state: '642', attributes: { friendly_name: 'Home power draw', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement' } },
+  // Meters, for the energy page (src/energy/mock.ts makes up their statistics).
+  { entity_id: 'sensor.grid_energy_in', state: '4821.6', attributes: { friendly_name: 'Grid energy in', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
+  { entity_id: 'sensor.grid_energy_out', state: '1290.2', attributes: { friendly_name: 'Grid energy out', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
+  { entity_id: 'sensor.solar_energy', state: '3518.9', area: 'outside', attributes: { friendly_name: 'Solar production', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
+  { entity_id: 'sensor.heat_pump_energy', state: '2210.4', area: 'outside', attributes: { friendly_name: 'Heat pump energy', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
+  { entity_id: 'sensor.car_charger_energy', state: '1655.0', area: 'outside', attributes: { friendly_name: 'Car charger energy', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
+  { entity_id: 'sensor.dishwasher_energy', state: '311.7', area: 'kitchen', attributes: { friendly_name: 'Dishwasher energy', device_class: 'energy', unit_of_measurement: 'kWh', state_class: 'total_increasing' } },
+  { entity_id: 'sensor.gas_meter', state: '1873.42', attributes: { friendly_name: 'Gas meter', device_class: 'gas', unit_of_measurement: 'm³', state_class: 'total_increasing' } },
+  { entity_id: 'sensor.water_meter', state: '412880', attributes: { friendly_name: 'Water meter', device_class: 'water', unit_of_measurement: 'L', state_class: 'total_increasing' } },
   { entity_id: 'select.home_mode', state: 'home', attributes: { friendly_name: 'Home mode', icon: 'mdi:home-switch', options: ['home', 'away', 'night', 'guests', 'vacation'] } },
   // Where the sun really is over the demo house right now.
   { entity_id: 'sun.sun', ...sunState(Date.now(), 45.5, -73.57) },

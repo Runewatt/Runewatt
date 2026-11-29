@@ -158,6 +158,8 @@ defaults to a day ago.
 Long-term statistics (docs/statistics.md) come from HA's `recorder/statistics_during_period`,
 `recorder/list_statistic_ids` and `recorder/get_statistics_metadata`, with the same scope and
 the same skipping.
+The energy page's settings (docs/energy.md) use HA's `energy/get_prefs`, `energy/validate` and
+`energy/info` (scope `history:read`) and `energy/save_prefs` (admin).
 
 The recorder keeps two layers:
 - **Memory**: the last 48 hours, bounded by bytes (1 MiB per entity, 64 MiB in total).

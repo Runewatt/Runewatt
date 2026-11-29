@@ -8,6 +8,7 @@ export const router = createRouter({
     // A share link: its first dashboard at /share, any others it covers at /share/<id>.
     { path: '/share/:id?', name: 'share', component: () => import('./views/DashboardView.vue'), meta: { title: 'Shared dashboard' } },
     { path: '/dashboards/themes', name: 'dashboard-themes', component: () => import('./views/ThemeEditorView.vue'), meta: { title: 'Dashboard themes' } },
+    { path: '/energy', name: 'energy', component: () => import('./views/EnergyView.vue'), meta: { title: 'Energy' } },
     { path: '/entities', name: 'entities', component: () => import('./views/EntitiesView.vue'), meta: { title: 'Entities' } },
     { path: '/automations', name: 'automations', component: () => import('./views/AutomationsView.vue'), meta: { title: 'Automations' } },
     { path: '/automations/:id', name: 'automation', component: () => import('./views/AutomationEditorView.vue'), meta: { title: 'Automation' } },
