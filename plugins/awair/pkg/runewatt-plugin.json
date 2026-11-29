@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.awair",
+  "name": "Awair",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Awair air quality monitors over their Local API, without the cloud: the Awair score, temperature, humidity, CO₂, VOCs and fine dust, plus light and sound on an Omni. Finds monitors on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "awair"
+  ],
+  "entity_domains": [
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_http._tcp.local.",
+      "reason": "Finds the Awair monitors on your local network (it looks only at the ones named Awair)."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Reads the Awair monitors it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads the Awair monitors at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Monitor addresses (optional; monitors are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find monitors on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10
+      }
+    }
+  }
+}

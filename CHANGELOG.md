@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.86 (2026-11-28)
+
+**Awair** ([docs/integrations.md](docs/integrations.md#23-awair-awair-functional))
+
+- A plugin for Awair air quality monitors over their Local API, without the cloud: the Awair
+  score, temperature, humidity, CO₂, VOCs, PM2.5 and PM10, and light and sound on an Omni.
+- It finds monitors on the network by itself, and can use addresses you type instead. Turn
+  on the Local API in the Awair Home app first (Awair+ › Awair APIs › Local API).
+- Not tried with a real monitor yet, only against fakes.
+
 ## v0.3.85 (2026-11-28)
 
 **Yamaha MusicCast** ([docs/integrations.md](docs/integrations.md#22-yamaha-musiccast-musiccast-functional))
