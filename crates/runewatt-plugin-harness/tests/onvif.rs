@@ -131,3 +131,71 @@ fn pans_tilts_and_goes_to_presets() {
     let err = h.call("onvif.ptz", &[&fixed], json!({ "pan": "LEFT" })).unwrap_err();
     assert!(err.contains("doesn't pan"), "{err}");
 }
+
+fn fired(h: &Harness) -> Vec<Value> {
+    h.host().fired.iter().filter(|(t, _)| t == "onvif_event").map(|(_, v)| v.clone()).collect()
+}
+
+#[test]
+fn motion_and_other_events() {
+    let (a, b, net) = two();
+    let mut h = started(net, config("pa55word"));
+    h.advance(Duration::from_secs(2)).unwrap();
+    // Subscribing tells the state now: no motion.
+    let motion = h.find(
+        "binary_sensor",
+        &format!("onvif-{SERIAL}-motion-videosourcetoken-videoanalyticstoken-mymotiondetectorrule"),
+    );
+    assert_eq!(motion, "binary_sensor.hikvision_ds_2de2a404iw_de3_motion");
+    assert_eq!(h.state(&motion).state, "off");
+    assert_eq!(h.state(&motion).device_class.as_deref(), Some("motion"));
+    assert!(fired(&h).is_empty(), "{:?}", fired(&h));
+
+    a.motion(true);
+    h.advance(Duration::from_secs(2)).unwrap();
+    assert_eq!(h.state(&motion).state, "on");
+    let f = fired(&h);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0]["topic"], json!("tns1:RuleEngine/CellMotionDetector/Motion"));
+    assert_eq!(f[0]["data"], json!({ "IsMotion": "true" }));
+    assert_eq!(f[0]["entity_id"], json!("camera.hikvision_ds_2de2a404iw_de3"));
+    a.motion(false);
+    h.advance(Duration::from_secs(2)).unwrap();
+    assert_eq!(h.state(&motion).state, "off");
+
+    // A person (as Reolink says it) is a new sensor; a line crossing only an event.
+    a.event("tns1:RuleEngine/MyRuleDetector/PeopleDetect", &[("Source", "000")], &[("State", "true")]);
+    a.event("tns1:RuleEngine/LineDetector/Crossed", &[("Rule", "Gate")], &[("ObjectId", "7")]);
+    h.advance(Duration::from_secs(2)).unwrap();
+    let person = h.find("binary_sensor", &format!("onvif-{SERIAL}-person-000"));
+    assert_eq!(h.state(&person).state, "on");
+    let f = fired(&h);
+    assert_eq!(f.last().unwrap()["source"], json!({ "Rule": "Gate" }));
+    assert_eq!(f.len(), 4, "{f:?}");
+    assert_eq!(h.entity_ids().iter().filter(|e| e.starts_with("binary_sensor.")).count(), 2);
+
+    // Renewed every five minutes; a camera that restarts forgets it, and it's made again.
+    h.advance(Duration::from_secs(300)).unwrap();
+    assert!(a.state().renewals >= 1);
+    assert_eq!(a.state().subscriptions, 1);
+    a.state().motion = true;
+    a.forget_subscriptions();
+    h.advance(Duration::from_secs(34)).unwrap();
+    assert_eq!(a.state().subscriptions, 2);
+    assert_eq!(h.state(&motion).state, "on");
+
+    // The fixed camera has no event service and isn't asked.
+    assert!(!b.state().calls.iter().any(|c| c == "CreatePullPointSubscription"));
+
+    // After a restart with the camera away, its sensors are there, unavailable.
+    a.state().offline = true;
+    h.restart().unwrap();
+    assert_eq!(h.state(&motion).state, "unavailable");
+    assert_eq!(h.state(&person).state, "unavailable");
+    a.state().offline = false;
+    h.advance(Duration::from_secs(62)).unwrap();
+    assert_eq!(h.state(&motion).state, "on");
+    // Stopping ends the subscription rather than leaving it to run out.
+    h.shutdown();
+    assert_eq!(a.state().unsubscribed, 1);
+}

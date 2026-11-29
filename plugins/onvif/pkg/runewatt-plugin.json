@@ -7,7 +7,7 @@
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "IP cameras and NVRs that speak ONVIF (most do): their streams and snapshot addresses found by themselves, every stream as a camera with live video in the web app, and pan, tilt, zoom and presets for cameras that move. Runewatt plays the video itself; this plugin only asks the camera where it is.",
+  "description": "IP cameras and NVRs that speak ONVIF (most do): their streams and snapshot addresses found by themselves, every stream as a camera with live video in the web app, motion, people, tamper and the camera's other events as sensors, and pan, tilt, zoom and presets for cameras that move. Runewatt plays the video itself; this plugin only asks the camera where it is.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -17,7 +17,8 @@
     "onvif"
   ],
   "entity_domains": [
-    "camera"
+    "camera",
+    "binary_sensor"
   ],
   "capabilities": [
     {
@@ -59,6 +60,12 @@
         "title": "Check the cameras answer every (seconds)",
         "default": 60,
         "minimum": 15
+      },
+      "events": {
+        "type": "boolean",
+        "title": "Motion and other events",
+        "description": "Subscribe to each camera's events: motion, people, tamper and the rest as sensors, and every change as an onvif_event.",
+        "default": true
       }
     }
   }

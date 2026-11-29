@@ -1,4 +1,6 @@
-//! An ONVIF camera: SOAP 1.2 on `/onvif/device_service`, `/onvif/Media` and `/onvif/PTZ`,
+//! An ONVIF camera: SOAP 1.2 on `/onvif/device_service`, `/onvif/Media`, `/onvif/PTZ` and
+//! `/onvif/Events` (PullPoint subscriptions at `/onvif/Subscription?Idx=n`, with a reference
+//! parameter that must come back as a header),
 //! checking each request's WS-Security password digest against its own clock (which is
 //! set far from the harness's, as a camera's often is, so a client must take the camera's
 //! time from `GetSystemDateAndTime`). The addresses it hands out name another host, as a
@@ -40,6 +42,34 @@ pub struct State {
     pub refused: u32,
     /// PTZ requests: `ContinuousMove -0.5 0 0`, `Stop`, `GotoPreset 2`.
     pub moves: Vec<String>,
+    /// Whether it has an event service.
+    pub events: bool,
+    /// Motion now: sent as `Initialized` when subscribing.
+    pub motion: bool,
+    /// Notifications waiting for the next pull.
+    pub queue: Vec<String>,
+    /// Subscriptions made, and the one that's live.
+    pub subscriptions: u32,
+    pub active: Option<u32>,
+    pub renewals: u32,
+    pub unsubscribed: u32,
+}
+
+const HIK_SOURCE: &[(&str, &str)] = &[
+    ("VideoSourceConfigurationToken", "VideoSourceToken"),
+    ("VideoAnalyticsConfigurationToken", "VideoAnalyticsToken"),
+    ("Rule", "MyMotionDetectorRule"),
+];
+
+fn note(topic: &str, op: &str, source: &[(&str, &str)], data: &[(&str, &str)]) -> String {
+    let items = |v: &[(&str, &str)]| -> String {
+        v.iter().map(|(n, v)| format!(r#"<tt:SimpleItem Name="{n}" Value="{v}"/>"#)).collect()
+    };
+    format!(
+        r#"<wsnt:NotificationMessage><wsnt:Topic Dialect="http://www.onvif.org/ver10/tev/topicExpression/ConcreteSet">{topic}</wsnt:Topic><wsnt:Message><tt:Message UtcTime="2026-11-29T08:53:20Z" PropertyOperation="{op}"><tt:Source>{}</tt:Source><tt:Data>{}</tt:Data></tt:Message></wsnt:Message></wsnt:NotificationMessage>"#,
+        items(source),
+        items(data)
+    )
 }
 
 #[derive(Clone)]
@@ -70,7 +100,36 @@ impl Camera {
             calls: vec![],
             refused: 0,
             moves: vec![],
+            events: true,
+            motion: false,
+            queue: vec![],
+            subscriptions: 0,
+            active: None,
+            renewals: 0,
+            unsubscribed: 0,
         })))
+    }
+
+    /// A notification, delivered at the next pull if there's a subscription.
+    pub fn event(&self, topic: &str, source: &[(&str, &str)], data: &[(&str, &str)]) {
+        let mut s = self.state();
+        if s.active.is_some() {
+            s.queue.push(note(topic, "Changed", source, data));
+        }
+    }
+
+    /// Motion starts or stops, as a Hikvision camera says it.
+    pub fn motion(&self, on: bool) {
+        self.state().motion = on;
+        let v = if on { "true" } else { "false" };
+        self.event("tns1:RuleEngine/CellMotionDetector/Motion", HIK_SOURCE, &[("IsMotion", v)]);
+    }
+
+    /// A restart: its subscriptions are gone.
+    pub fn forget_subscriptions(&self) {
+        let mut s = self.state();
+        s.active = None;
+        s.queue.clear();
     }
 
     /// A fixed camera with one stream.
@@ -83,6 +142,7 @@ impl Camera {
             s.profiles = vec![profile("MediaProfile000", "MainStream", "H264", 2592, 1944, false)];
             s.ptz = false;
             s.presets = vec![];
+            s.events = false;
         }
         c
     }
@@ -139,7 +199,7 @@ fn parse_time(t: &str) -> Option<i64> {
 
 fn envelope(body: &str) -> Resp {
     let mut r = Resp::xml(&format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema" xmlns:tds="http://www.onvif.org/ver10/device/wsdl" xmlns:trt="http://www.onvif.org/ver10/media/wsdl" xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl"><env:Body>{body}</env:Body></env:Envelope>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="http://www.onvif.org/ver10/schema" xmlns:tds="http://www.onvif.org/ver10/device/wsdl" xmlns:trt="http://www.onvif.org/ver10/media/wsdl" xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tev="http://www.onvif.org/ver10/events/wsdl" xmlns:wsnt="http://docs.oasis-open.org/wsn/b-2" xmlns:wsa5="http://www.w3.org/2005/08/addressing" xmlns:tns1="http://www.onvif.org/ver10/topics"><env:Body>{body}</env:Body></env:Envelope>"#
     ));
     r.headers = vec![("Content-Type".into(), "application/soap+xml; charset=utf-8".into())];
     r
@@ -210,8 +270,16 @@ impl FakeHttp for Camera {
                 } else {
                     String::new()
                 };
+                let events = if s.events {
+                    format!(
+                        "<tt:Events><tt:XAddr>{}</tt:XAddr><tt:WSSubscriptionPolicySupport>true</tt:WSSubscriptionPolicySupport><tt:WSPullPointSupport>true</tt:WSPullPointSupport></tt:Events>",
+                        s.uri("/onvif/Events")
+                    )
+                } else {
+                    String::new()
+                };
                 envelope(&format!(
-                    "<tds:GetCapabilitiesResponse><tds:Capabilities><tt:Device><tt:XAddr>{}</tt:XAddr></tt:Device><tt:Media><tt:XAddr>{}</tt:XAddr><tt:StreamingCapabilities><tt:RTP_RTSP_TCP>true</tt:RTP_RTSP_TCP></tt:StreamingCapabilities></tt:Media>{ptz}</tds:Capabilities></tds:GetCapabilitiesResponse>",
+                    "<tds:GetCapabilitiesResponse><tds:Capabilities><tt:Device><tt:XAddr>{}</tt:XAddr></tt:Device>{events}<tt:Media><tt:XAddr>{}</tt:XAddr><tt:StreamingCapabilities><tt:RTP_RTSP_TCP>true</tt:RTP_RTSP_TCP></tt:StreamingCapabilities></tt:Media>{ptz}</tds:Capabilities></tds:GetCapabilitiesResponse>",
                     s.uri("/onvif/device_service"),
                     s.uri("/onvif/Media")
                 ))
@@ -298,6 +366,54 @@ impl FakeHttp for Camera {
                         envelope("<tptz:StopResponse/>")
                     }
                     _ => fault(400, "ter:ActionNotSupported", "Not supported"),
+                }
+            }
+            ("/onvif/Events", "CreatePullPointSubscription") if s.events => {
+                s.subscriptions += 1;
+                let n = s.subscriptions;
+                s.active = Some(n);
+                let v = if s.motion { "true" } else { "false" };
+                s.queue = vec![note(
+                    "tns1:RuleEngine/CellMotionDetector/Motion",
+                    "Initialized",
+                    HIK_SOURCE,
+                    &[("IsMotion", v)],
+                )];
+                envelope(&format!(
+                    r#"<tev:CreatePullPointSubscriptionResponse><tev:SubscriptionReference><wsa5:Address>{}</wsa5:Address><wsa5:ReferenceParameters><dom0:SubscriptionId xmlns:dom0="http://www.example.com/event">{n}</dom0:SubscriptionId></wsa5:ReferenceParameters></tev:SubscriptionReference><wsnt:CurrentTime>2026-11-29T08:53:20Z</wsnt:CurrentTime><wsnt:TerminationTime>2026-11-29T09:03:20Z</wsnt:TerminationTime></tev:CreatePullPointSubscriptionResponse>"#,
+                    s.uri(&format!("/onvif/Subscription?Idx={n}"))
+                ))
+            }
+            ("/onvif/Subscription", "PullMessages" | "Renew" | "Unsubscribe") if s.events => {
+                let idx = r.query.iter().find(|(k, _)| k == "Idx").and_then(|(_, v)| v.parse::<u32>().ok());
+                let header = inner(&body, "Header").unwrap_or("");
+                let addressed = inner(header, "To")
+                    .is_some_and(|t| t.ends_with(&format!("Subscription?Idx={}", idx.unwrap_or(0))))
+                    && inner(header, "SubscriptionId").map(str::trim) == idx.map(|i| i.to_string()).as_deref();
+                if idx.is_none() || s.active != idx {
+                    return fault(400, "wsrf-rw:ResourceUnknownFault", "No such subscription");
+                }
+                if !addressed {
+                    return fault(400, "wsa:InvalidAddressingHeader", "Missing To or reference parameters");
+                }
+                match action.as_str() {
+                    "PullMessages" => {
+                        let list: String = s.queue.drain(..).collect();
+                        envelope(&format!(
+                            "<tev:PullMessagesResponse><tev:CurrentTime>2026-11-29T08:53:20Z</tev:CurrentTime><tev:TerminationTime>2026-11-29T09:03:20Z</tev:TerminationTime>{list}</tev:PullMessagesResponse>"
+                        ))
+                    }
+                    "Renew" => {
+                        s.renewals += 1;
+                        envelope(
+                            "<wsnt:RenewResponse><wsnt:TerminationTime>2026-11-29T09:03:20Z</wsnt:TerminationTime></wsnt:RenewResponse>",
+                        )
+                    }
+                    _ => {
+                        s.unsubscribed += 1;
+                        s.active = None;
+                        envelope("<wsnt:UnsubscribeResponse/>")
+                    }
                 }
             }
             _ => fault(400, "ter:ActionNotSupported", "Not supported"),

@@ -13,19 +13,36 @@
 //! What the camera said is kept, so its cameras are there (unavailable) when it's away at
 //! a restart. Every `check_seconds` the camera's clock is asked again: it keeps the
 //! digest's time right and shows when the camera is off the network.
+//!
+//! Motion and the other events come from a PullPoint subscription to the camera's event
+//! service: asked every two seconds (waiting up to a second for news), renewed every five
+//! minutes, made again when the camera forgets it. Events that say true or false (motion,
+//! a person, tamper, an input) become binary sensors on the camera's device; every change
+//! is fired as an `onvif_event` too, for line crossings and the rest.
 
 mod soap;
+mod topics;
 
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::ServiceDef;
 use serde::{Deserialize, Serialize};
-use soap::{DEVICE, Login, MEDIA, PTZ, all, call, camera_time, first, text};
+use soap::{DEVICE, EVENTS, Login, MEDIA, NOTIFY, PTZ, To, all, call, call_to, camera_time, first, text};
 use std::collections::BTreeMap;
+use topics::{Note, Sensor};
 
 /// HA's `CameraEntityFeature.STREAM`.
 const SUPPORT_STREAM: u32 = 2;
 /// The RTSP port this plugin may point the core at.
 const RTSP_PORT: u16 = 554;
+/// How often the event subscriptions are asked for news.
+const PULL_EVERY: Duration = Duration::from_secs(2);
+/// Subscriptions last ten minutes and are renewed every five.
+const RENEW_MS: u64 = 5 * 60_000;
+/// After a pull fails (a camera that restarted forgets its subscriptions), and after a
+/// camera won't subscribe, before trying again.
+const PULL_RETRY_MS: u64 = 30_000;
+const SUBSCRIBE_RETRY_MS: u64 = 60_000;
+const WSN: &str = "http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager";
 
 #[derive(Deserialize)]
 struct Cfg {
@@ -37,10 +54,16 @@ struct Cfg {
     password: String,
     #[serde(default = "sixty")]
     check_seconds: u64,
+    #[serde(default = "yes")]
+    events: bool,
 }
 
 fn sixty() -> u64 {
     60
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// `host` without a `:port`.
@@ -107,6 +130,11 @@ struct Desc {
     ptz_url: Option<String>,
     profiles: Vec<Prof>,
     presets: Vec<Preset>,
+    #[serde(default)]
+    events_url: Option<String>,
+    /// The binary sensors its events have made so far.
+    #[serde(default)]
+    events: Vec<Sensor>,
 }
 
 impl Desc {
@@ -212,6 +240,8 @@ fn describe(host: &str, login: &mut Login) -> Result<Desc> {
         ptz_url,
         profiles,
         presets,
+        events_url: xaddr("Events"),
+        events: vec![],
     })
 }
 
@@ -290,16 +320,30 @@ fn stop_body(token: &str) -> (String, String) {
     )
 }
 
+/// A PullPoint subscription.
+#[derive(Clone, Debug)]
+struct Sub {
+    to: To,
+    renew_at: u64,
+}
+
 struct Cam {
     host: String,
     login: Login,
     desc: Option<Desc>,
     /// One per profile, in the same order.
     entities: Vec<Entity>,
+    /// One per `desc.events`, in the same order, and whether each is on.
+    sensors: Vec<Entity>,
+    on: Vec<bool>,
     /// Described since the plugin started (or since it came back).
     fresh: bool,
     failures: u32,
     said: bool,
+    sub: Option<Sub>,
+    /// When to try subscribing again (ms).
+    next_sub: u64,
+    said_events: bool,
 }
 
 impl Cam {
@@ -342,21 +386,171 @@ impl Cam {
             for e in self.entities.drain(..) {
                 let _ = runewatt_plugin_sdk::entity::remove(&e.id);
             }
+            for e in self.sensors.drain(..) {
+                let _ = runewatt_plugin_sdk::entity::remove(&e.id);
+            }
+            self.on.clear();
             let d = self.desc.clone().unwrap_or_default();
             let key = self.key();
-            let dev = DeviceInfo::new(format!("onvif:{key}"), d.name())
-                .manufacturer(&d.manufacturer)
-                .model(&d.model)
-                .sw_version(&d.firmware)
-                .serial_number(&d.serial);
+            let dev = self.device();
             for (i, p) in d.profiles.iter().enumerate() {
                 let name = if i == 0 { d.name() } else { format!("{} {}", d.name(), p.name) };
                 let desc = EntityDescription::new("camera", format!("onvif-{key}-{}", p.token)).name(name).device(&dev);
                 let e = Entity::register(desc, "idle", self.attrs(p))?;
                 self.entities.push(e);
             }
+            for s in &d.events {
+                self.add_sensor(s, "off")?;
+            }
         }
         Ok(())
+    }
+
+    fn device(&self) -> DeviceInfo {
+        let d = self.desc.clone().unwrap_or_default();
+        DeviceInfo::new(format!("onvif:{}", self.key()), d.name())
+            .manufacturer(&d.manufacturer)
+            .model(&d.model)
+            .sw_version(&d.firmware)
+            .serial_number(&d.serial)
+    }
+
+    fn add_sensor(&mut self, s: &Sensor, state: &str) -> Result<()> {
+        let name = self.desc.as_ref().map(Desc::name).unwrap_or_default();
+        let mut desc = EntityDescription::new("binary_sensor", format!("onvif-{}-{}", self.key(), s.key))
+            .name(format!("{name} {}", s.name))
+            .device(&self.device());
+        if let Some(c) = &s.class {
+            desc = desc.device_class(c);
+        }
+        self.sensors.push(Entity::register(desc, state, json!({}))?);
+        self.on.push(state == "on");
+        Ok(())
+    }
+
+    /// A sensor's news: new ones are added (and kept, with the description).
+    fn sensor_says(&mut self, s: &Sensor, on: bool) -> Result<()> {
+        let state = if on { "on" } else { "off" };
+        let at = self.desc.as_ref().and_then(|d| d.events.iter().position(|x| x.key == s.key));
+        match at {
+            Some(i) => {
+                if let Some(e) = self.sensors.get_mut(i)
+                    && self.on.get(i) != Some(&on)
+                {
+                    e.set(state, json!({}))?;
+                    self.on[i] = on;
+                }
+            }
+            None => {
+                let Some(d) = &mut self.desc else { return Ok(()) };
+                d.events.push(s.clone());
+                info!("{}: {} from its events", d.name(), s.name);
+                self.add_sensor(s, state)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn subscribe(&mut self, now: u64) {
+        let Some(d) = &self.desc else { return };
+        let Some(url) = d.events_url.clone() else { return };
+        let name = d.name();
+        let to = To { address: url.clone(), refs: String::new() };
+        let body = format!(
+            r#"<CreatePullPointSubscription xmlns="{EVENTS}"><InitialTerminationTime>PT10M</InitialTerminationTime></CreatePullPointSubscription>"#
+        );
+        let uri = format!("{EVENTS}/EventPortType/CreatePullPointSubscriptionRequest");
+        match call_to(&to, &uri, "CreatePullPointSubscription", &body, &self.login) {
+            Ok(x) => {
+                let r = first(&x, "SubscriptionReference");
+                let address =
+                    r.and_then(|r| r.text("Address")).filter(|a| !a.is_empty()).map(|a| rehost(&a, &self.host));
+                let refs = r.and_then(|r| first(r.body, "ReferenceParameters")).map(|p| p.body.trim().to_string());
+                let to = To { address: address.unwrap_or(url), refs: refs.unwrap_or_default() };
+                self.sub = Some(Sub { to, renew_at: now + RENEW_MS });
+                self.said_events = false;
+            }
+            Err(e) => {
+                if !self.said_events {
+                    info!("{name} at {} gives no events: {e}", self.host);
+                    self.said_events = true;
+                }
+                self.next_sub = now + SUBSCRIBE_RETRY_MS;
+            }
+        }
+    }
+
+    /// Ask the subscription for news (subscribing or renewing first when due). Gives back
+    /// the `onvif_event`s to fire.
+    fn pull(&mut self, now: u64) -> Result<Vec<Value>> {
+        if !self.fresh || self.desc.as_ref().is_none_or(|d| d.events_url.is_none()) {
+            return Ok(vec![]);
+        }
+        if self.sub.is_none() && now >= self.next_sub {
+            self.subscribe(now);
+        }
+        let Some(sub) = self.sub.clone() else { return Ok(vec![]) };
+        if now >= sub.renew_at {
+            let body = format!(r#"<Renew xmlns="{NOTIFY}"><TerminationTime>PT10M</TerminationTime></Renew>"#);
+            match call_to(&sub.to, &format!("{WSN}/RenewRequest"), "Renew", &body, &self.login) {
+                Ok(_) => {
+                    if let Some(s) = &mut self.sub {
+                        s.renew_at = now + RENEW_MS;
+                    }
+                }
+                Err(e) => {
+                    // Some cameras don't renew: a new subscription instead, at the next pull.
+                    debug!("{}: renewing the event subscription: {e}", self.host);
+                    self.sub = None;
+                    return Ok(vec![]);
+                }
+            }
+        }
+        let body = format!(
+            r#"<PullMessages xmlns="{EVENTS}"><Timeout>PT1S</Timeout><MessageLimit>32</MessageLimit></PullMessages>"#
+        );
+        let uri = format!("{EVENTS}/PullPointSubscription/PullMessagesRequest");
+        let x = match call_to(&sub.to, &uri, "PullMessages", &body, &self.login) {
+            Ok(x) => x,
+            Err(e) => {
+                debug!("{}: events: {e}", self.host);
+                self.sub = None;
+                self.next_sub = now + PULL_RETRY_MS;
+                return Ok(vec![]);
+            }
+        };
+        let mut fire = vec![];
+        for n in topics::notes(&x) {
+            if let Some(s) = Sensor::of(&n) {
+                self.sensor_says(&s, topics::flag(&n.data) == Some(true))?;
+            }
+            if n.op != "Initialized" {
+                fire.push(self.event(&n));
+            }
+        }
+        Ok(fire)
+    }
+
+    fn event(&self, n: &Note) -> Value {
+        let map = |items: &[(String, String)]| -> runewatt_plugin_sdk::serde_json::Map<String, Value> {
+            items.iter().map(|(k, v)| (k.clone(), json!(v))).collect()
+        };
+        json!({
+            "entity_id": self.entities.first().map(|e| e.id.clone()),
+            "device": self.desc.as_ref().map(Desc::name),
+            "host": self.host,
+            "topic": n.topic,
+            "operation": n.op,
+            "source": map(&n.source),
+            "data": map(&n.data),
+        })
+    }
+
+    fn unsubscribe(&mut self) {
+        if let Some(sub) = self.sub.take() {
+            let body = format!(r#"<Unsubscribe xmlns="{NOTIFY}"/>"#);
+            let _ = call_to(&sub.to, &format!("{WSN}/UnsubscribeRequest"), "Unsubscribe", &body, &self.login);
+        }
     }
 
     fn available(&mut self) -> Result<()> {
@@ -367,6 +561,9 @@ impl Cam {
                 e.set("idle", a)?;
             }
         }
+        for (e, on) in self.sensors.iter_mut().zip(&self.on) {
+            e.set(if *on { "on" } else { "off" }, json!({}))?;
+        }
         Ok(())
     }
 
@@ -375,15 +572,17 @@ impl Cam {
             warn!("can't reach the ONVIF camera at {}: {why}", self.host);
             self.said = true;
         }
-        for e in &mut self.entities {
+        for e in self.entities.iter_mut().chain(&mut self.sensors) {
             let _ = e.unavailable();
         }
+        self.sub = None;
     }
 
     fn check(&mut self) -> Result<bool> {
         if !self.fresh {
             return match describe(&self.host, &mut self.login) {
-                Ok(d) => {
+                Ok(mut d) => {
+                    d.events = self.desc.as_ref().map(|o| o.events.clone()).unwrap_or_default();
                     let first = self.desc.is_none();
                     let changed = self.desc.as_ref() != Some(&d);
                     self.apply(d)?;
@@ -468,6 +667,21 @@ impl Onvif {
         Ok(())
     }
 
+    fn pull(&mut self) -> Result<()> {
+        let now = timers::now_ms();
+        let mut fire = vec![];
+        for c in &mut self.cams {
+            fire.extend(c.pull(now)?);
+        }
+        for f in fire {
+            if let Err(e) = events::fire("onvif_event", &f) {
+                warn!("couldn't fire onvif_event: {e}");
+            }
+        }
+        self.remember();
+        Ok(())
+    }
+
     /// The camera and profile behind an entity.
     fn find(&self, eid: &str) -> Option<(usize, usize)> {
         self.cams.iter().enumerate().find_map(|(i, c)| c.entities.iter().position(|e| e.id == eid).map(|j| (i, j)))
@@ -509,13 +723,18 @@ impl Plugin for Onvif {
                 login: login.clone(),
                 desc: None,
                 entities: vec![],
+                sensors: vec![],
+                on: vec![],
                 fresh: false,
                 failures: 0,
                 said: false,
+                sub: None,
+                next_sub: 0,
+                said_events: false,
             };
             if let Some(d) = known.get(&host) {
                 c.apply(d.clone())?;
-                for e in &mut c.entities {
+                for e in c.entities.iter_mut().chain(&mut c.sensors) {
                     e.unavailable()?;
                 }
             }
@@ -524,7 +743,16 @@ impl Plugin for Onvif {
         let mut me = Onvif { cams, known };
         me.check()?;
         timers::every("check", Duration::from_secs(cfg.check_seconds.max(15)))?;
+        if cfg.events {
+            timers::every("pull", PULL_EVERY)?;
+        }
         Ok(me)
+    }
+
+    fn shutdown(&mut self) {
+        for c in &mut self.cams {
+            c.unsubscribe();
+        }
     }
 
     fn on_timer(&mut self, timer: &str) -> Result<()> {
@@ -541,6 +769,9 @@ impl Plugin for Onvif {
                 }
             }
             return Ok(());
+        }
+        if timer == "pull" {
+            return self.pull();
         }
         self.check()
     }

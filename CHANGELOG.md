@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.116 (2026-11-29)
+
+**ONVIF: motion, people and tamper as sensors** ([plugins/onvif](plugins/onvif/README.md))
+
+- ONVIF cameras now tell Runewatt about motion, people, vehicles, tamper, their inputs
+  and their other events. Each one becomes a sensor on the camera the first time it's
+  heard, and every change, line crossings included, is fired as an `onvif_event` for
+  automations.
+
 ## v0.3.115 (2026-11-29)
 
 **ONVIF cameras, with pan, tilt and presets** ([plugins/onvif](plugins/onvif/README.md))

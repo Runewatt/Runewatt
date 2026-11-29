@@ -116,8 +116,9 @@ See `plugins/rtsp-camera` (docs/integrations.md, S7). In outline:
 - **No audio**, and no two-way talk.
 - **RTSP only:** no `rtsps://`, no HLS output for older browsers. A
   browser without WebRTC or WebCodecs gets snapshots.
-- **No recording**, timeline, motion events or object detection. Those belong to an NVR (Frigate,
-  Blue Iris, the camera's own app). A plugin can expose its events as entities.
+- **No recording**, timeline or object detection. Those belong to an NVR (Frigate,
+  Blue Iris, the camera's own app). A plugin can expose its events as entities, as `onvif`
+  does with motion, people and tamper.
 - **No `camera.snapshot` / `camera.record` / `camera.play_stream` services**, and
   `entity_picture` doesn't carry a rotating `access_token` as HA's does. HA clients that build
   `/api/camera_proxy` URLs themselves use their bearer token.

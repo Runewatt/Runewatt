@@ -16,6 +16,10 @@ pub const DEVICE: &str = "http://www.onvif.org/ver10/device/wsdl";
 pub const MEDIA: &str = "http://www.onvif.org/ver10/media/wsdl";
 pub const PTZ: &str = "http://www.onvif.org/ver20/ptz/wsdl";
 pub const SCHEMA: &str = "http://www.onvif.org/ver10/schema";
+pub const EVENTS: &str = "http://www.onvif.org/ver10/events/wsdl";
+/// WS-BaseNotification, for renewing and ending subscriptions.
+pub const NOTIFY: &str = "http://docs.oasis-open.org/wsn/b-2";
+const ADDRESSING: &str = "http://www.w3.org/2005/08/addressing";
 const IO: Duration = Duration::from_secs(5);
 
 /// The password digest: base64(SHA-1(nonce + created + password)).
@@ -67,18 +71,18 @@ pub struct Login {
 
 impl Login {
     /// The `Security` header for a request made now.
-    fn header(&self) -> Result<String> {
+    fn security(&self) -> Result<String> {
         let mut nonce = [0u8; 16];
         getrandom::fill(&mut nonce).map_err(|e| Error::msg(format!("random: {e}")))?;
         let created = iso((timers::now_ms() / 1000) as i64 + self.offset);
         Ok(format!(
             concat!(
-                r#"<s:Header><Security s:mustUnderstand="1" xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">"#,
+                r#"<Security s:mustUnderstand="1" xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd">"#,
                 "<UsernameToken><Username>{}</Username>",
                 r#"<Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">{}</Password>"#,
                 r#"<Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">{}</Nonce>"#,
                 r#"<Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">{}</Created>"#,
-                "</UsernameToken></Security></s:Header>"
+                "</UsernameToken></Security>"
             ),
             xml_escape(&self.user),
             digest(&nonce, &created, &self.password),
@@ -89,9 +93,18 @@ impl Login {
 }
 
 pub fn envelope(header: &str, body: &str) -> String {
+    let header = if header.is_empty() { String::new() } else { format!("<s:Header>{header}</s:Header>") };
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="{SCHEMA}">{header}<s:Body>{body}</s:Body></s:Envelope>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="{SCHEMA}" xmlns:wsa="{ADDRESSING}">{header}<s:Body>{body}</s:Body></s:Envelope>"#
     )
+}
+
+/// Where a WS-Addressing request goes: a subscription's address, and the reference
+/// parameters it came with (sent back as headers, as some cameras need).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct To {
+    pub address: String,
+    pub refs: String,
 }
 
 /// Why the camera refused, from a SOAP fault.
@@ -108,12 +121,30 @@ pub fn fault(xml: &str) -> Option<String> {
 /// Call `action` (in namespace `ns`) at `url`, signed in when `login` is given. `body` is
 /// the request element, `<GetProfiles xmlns="…"/>`. Gives back the answer's XML.
 pub fn call(url: &str, ns: &str, action: &str, body: &str, login: Option<&Login>) -> Result<String> {
-    let header = match login {
-        Some(l) if !l.user.is_empty() => l.header()?,
+    send(url, &format!("{ns}/{action}"), action, body, login, None)
+}
+
+/// Call with WS-Addressing headers, as the event service wants: `uri` is the action's
+/// full URI, `action` its short name for messages.
+pub fn call_to(to: &To, uri: &str, action: &str, body: &str, login: &Login) -> Result<String> {
+    send(&to.address, uri, action, body, Some(login), Some(to))
+}
+
+fn send(url: &str, uri: &str, action: &str, body: &str, login: Option<&Login>, to: Option<&To>) -> Result<String> {
+    let mut header = match login {
+        Some(l) if !l.user.is_empty() => l.security()?,
         _ => String::new(),
     };
+    if let Some(to) = to {
+        header.push_str(&format!(
+            "<wsa:Action>{}</wsa:Action><wsa:To>{}</wsa:To>{}",
+            xml_escape(uri),
+            xml_escape(&to.address),
+            to.refs
+        ));
+    }
     let r = Request::post(url)
-        .header("Content-Type", format!("application/soap+xml; charset=utf-8; action=\"{ns}/{action}\""))
+        .header("Content-Type", format!("application/soap+xml; charset=utf-8; action=\"{uri}\""))
         .body(envelope(&header, body))
         .timeout(IO)
         .send_lan(Trust::PublicRoots)?;

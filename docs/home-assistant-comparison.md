@@ -114,7 +114,7 @@ What was built: see docs/cameras.md.
 | HLS for browsers without WebRTC | ✅ | ❌ Snapshots instead. |
 | Audio, two-way talk | ✅ Some integrations | ❌ |
 | Recording, `camera.record`, `camera.snapshot`, `play_stream` | ✅ | ❌ |
-| ONVIF (discovery, PTZ, events) | ✅ | 🟡 The `onvif` plugin: streams, PTZ and presets for cameras at configured addresses. No discovery or events yet. |
+| ONVIF (discovery, PTZ, events) | ✅ | 🟡 The `onvif` plugin: streams, PTZ, presets and events (motion, people, tamper as sensors) for cameras at configured addresses. No discovery yet. |
 | NVR and vendor integrations (Frigate, UniFi Protect, Reolink, Ring, Nest…) | ✅ Core and custom integrations | ❌ Any camera with an RTSP URL works through `rtsp-camera`, without its events or PTZ. |
 | `rtsps://`, rotating `access_token` in `entity_picture` | ✅ | ❌ |
 
@@ -176,7 +176,7 @@ In order of how often a household would notice them:
 
 1. **Real-device testing** of the existing plugins, cameras included.
 2. **Integration breadth:** more plugins, Bluetooth ones included.
-3. **Cameras phase 2:** audio, ONVIF events and discovery, MJPEG, and an NVR integration (Frigate) for recording and events.
+3. **Cameras phase 2:** audio, ONVIF discovery, MJPEG, and an NVR integration (Frigate) for recording and events.
 4. **Updates from the web app.**
 
 ## Docs that disagree (found while writing this)
