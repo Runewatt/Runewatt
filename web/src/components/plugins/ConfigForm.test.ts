@@ -1,0 +1,84 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { createApp, nextTick, type App } from 'vue'
+import ConfigForm from './ConfigForm.vue'
+import type { JsonSchema } from '@/plugins/types'
+
+let app: App | null = null
+afterEach(() => {
+  app?.unmount()
+  app = null
+  document.body.innerHTML = ''
+})
+
+const schema: JsonSchema = {
+  type: 'object',
+  properties: {
+    hosts: { type: 'array', items: { type: 'string' }, title: 'Addresses' },
+    units: { type: 'array', items: { type: 'integer' }, default: [1] },
+    password: { type: 'string', format: 'password', title: 'Password' },
+    poll_seconds: { type: 'integer', default: 10, minimum: 2 },
+    notes: { type: 'string', format: 'multiline' },
+  },
+}
+
+function mount(value: Record<string, unknown>, secrets?: Record<string, boolean>) {
+  const saved: Record<string, unknown>[] = []
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  app = createApp(ConfigForm, { schema, value, secrets, onSave: (c: Record<string, unknown>) => saved.push(c) })
+  app.mount(el)
+  return { el, saved }
+}
+
+function field(el: HTMLElement, id: string) {
+  return el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="cfg-${id}"]`)!
+}
+
+function type(el: HTMLElement, id: string, text: string) {
+  const f = field(el, id)
+  f.value = text
+  f.dispatchEvent(new Event('input'))
+}
+
+async function submit(el: HTMLElement) {
+  await nextTick()
+  el.querySelector('form')!.dispatchEvent(new Event('submit'))
+  await nextTick()
+}
+
+describe('ConfigForm', () => {
+  it('edits lists one per line', async () => {
+    const { el, saved } = mount({ hosts: ['192.168.1.20', '192.168.1.21'] })
+    expect(field(el, 'hosts').tagName).toBe('TEXTAREA')
+    expect(field(el, 'hosts').value).toBe('192.168.1.20\n192.168.1.21')
+    expect(field(el, 'units').value).toBe('1')
+    expect(field(el, 'notes').tagName).toBe('TEXTAREA')
+
+    type(el, 'hosts', ' 192.168.1.20 \n\n192.168.1.30\n')
+    type(el, 'units', '1\n126')
+    type(el, 'notes', 'line one\nline two')
+    await submit(el)
+    expect(saved).toEqual([{ hosts: ['192.168.1.20', '192.168.1.30'], units: [1, 126], poll_seconds: 10, notes: 'line one\nline two' }])
+  })
+
+  it("won't save a list of numbers with something else in it", async () => {
+    const { el } = mount({})
+    type(el, 'units', '1\nseven')
+    await nextTick()
+    expect(el.textContent).toContain("Line 2 isn't a whole number")
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+  })
+
+  it('keeps a saved password unless a new one is typed', async () => {
+    const { el, saved } = mount({ hosts: [] }, { password: true })
+    const pw = field(el, 'password') as HTMLInputElement
+    expect(pw.type).toBe('password')
+    expect(pw.value).toBe('')
+    expect(el.textContent).toContain('Saved; leave empty to keep it.')
+    await submit(el)
+    expect(saved[0]).not.toHaveProperty('password')
+    type(el, 'password', 'n3w')
+    await submit(el)
+    expect(saved[1]).toMatchObject({ password: 'n3w' })
+  })
+})

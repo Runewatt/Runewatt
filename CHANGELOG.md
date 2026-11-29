@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.101 (2026-11-29)
+
+**Fuller plugin settings** ([docs/ui.md](docs/ui.md))
+
+- Lists in a plugin's settings, such as the addresses of its devices, are edited one per line.
+  Before, they showed as a single text box and were saved as text, which the plugin refused.
+- Passwords and tokens are hidden as you type them. A saved one is never shown or sent back:
+  the form says it's saved, and leaving the box empty keeps it.
+- Settings marked `multiline` get a text box, and lists of numbers are checked line by line.
+
 ## v0.3.100 (2026-11-29)
 
 **Shelly** ([docs/integrations.md](docs/integrations.md#25-shelly-shelly-functional))

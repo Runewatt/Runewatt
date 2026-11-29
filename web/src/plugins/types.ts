@@ -206,6 +206,8 @@ export interface JsonSchema {
   maximum?: number
   format?: string
   properties?: Record<string, JsonSchema>
+  /** What an array holds. */
+  items?: JsonSchema
   required?: string[]
   additionalProperties?: boolean
 }
@@ -226,8 +228,10 @@ export interface InstalledPlugin extends RegistryPlugin {
   entities: number
   resources: PluginResources
   last_error?: string
-  /** The config it runs with. */
+  /** The config it runs with, without its secrets. */
   config?: Record<string, unknown>
+  /** Whether each secret setting (a password, a token) is set; they're never sent back. */
+  config_secrets?: Record<string, boolean>
   /** Revocation reason from the catalog, if revoked. */
   revoked?: string
   /** Problems the owner should look at, e.g. a sensitive entity id another plugin holds. */

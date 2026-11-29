@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-settings', date: '2026-11-29', where: '/plugins', crumb: ['Plugins'],
+    title: 'Fuller plugin settings',
+    body: "A plugin's settings take lists one per line, such as the addresses of its devices, and passwords stay hidden: a saved one is kept until you type a new one.",
+  },
+  {
     id: 'zigbee-ui', date: '2026-11-29', where: '/settings/radios', crumb: ['Settings', 'Radios'],
     title: "Zigbee2MQTT's own page",
     body: "Open Zigbee2MQTT from the Radios page for each device's settings and firmware updates, groups, bindings and a map of the network. It opens through Runewatt, with nothing else to set up.",

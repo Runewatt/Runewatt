@@ -477,7 +477,9 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
   catalog claims (`listing_only`), so the sheet inspects the real package before showing it.
 - **Settings:** for plugins with a `config_schema`, the Permissions button becomes Settings and
   the sheet adds a form generated from the schema. It handles string, number and integer (with
-  bounds), boolean and enum properties, validates client-side, and saves through
+  bounds), boolean and enum properties; arrays as one item per line (numbers checked); `multiline`
+  strings as a text box; and `password` strings as a hidden field that's never filled in (the
+  server says only whether it's set, and leaving it empty keeps it). It validates client-side, and saves through
   `runewatt/plugins/set_config`. The server re-validates against the schema and restarts the
   plugin.
 - **Stale catalog banner:** shown when `runewatt/plugins/catalog_status` reports `stale` (the

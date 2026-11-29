@@ -4,6 +4,7 @@ import Sheet from '../Sheet.vue'
 import Icon from '../Icon.vue'
 import ProvenanceBlock from './ProvenanceBlock.vue'
 import ConfigForm from './ConfigForm.vue'
+import NewPip from '@/components/NewPip.vue'
 import { capabilityInfo, grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin, type Risk } from '@/plugins/types'
 
 const props = defineProps<{
@@ -202,8 +203,10 @@ function toggle(id: string, optional?: boolean) {
       </section>
 
       <section v-if="mode === 'edit' && plugin.config_schema?.properties" aria-labelledby="cfg-h">
-        <h3 id="cfg-h">Settings</h3>
-        <ConfigForm :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}" @save="(c) => emit('config', c)" />
+        <h3 id="cfg-h">Settings<NewPip id="plugin-settings" /></h3>
+        <ConfigForm :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}"
+          :secrets="'config_secrets' in plugin ? plugin.config_secrets : undefined"
+          @save="(c) => emit('config', c)" />
       </section>
 
       <div v-if="!isTheme" class="sandbox">

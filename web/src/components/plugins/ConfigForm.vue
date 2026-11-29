@@ -2,46 +2,96 @@
 import { computed, ref, watch } from 'vue'
 import type { JsonSchema } from '@/plugins/types'
 
-// A form generated from a plugin's config JSON Schema (flat objects of string / number /
-// integer / boolean / enum properties). The server validates again before restarting the
-// plugin, so this is a convenience, not the check.
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown> }>()
+// A form generated from a plugin's config JSON Schema (flat: docs/plugins.md): text, numbers,
+// switches and choices; lists one per line; `multiline` text; and passwords, which are never
+// sent back (the server only says whether each is set, and an empty box keeps it). The server
+// validates again before restarting the plugin, so this is a convenience, not the check.
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean> }>()
 const emit = defineEmits<{ save: [config: Record<string, unknown>] }>()
+
+type Kind = 'choice' | 'switch' | 'number' | 'text' | 'multiline' | 'secret' | 'lines'
+
+function kindOf(p: JsonSchema): Kind {
+  if (p.enum) return 'choice'
+  if (p.type === 'boolean') return 'switch'
+  if (p.type === 'number' || p.type === 'integer') return 'number'
+  if (p.type === 'array') return 'lines'
+  if (p.format === 'password') return 'secret'
+  if (p.format === 'multiline') return 'multiline'
+  return 'text'
+}
+
+function numeric(p: JsonSchema): boolean {
+  return p.items?.type === 'number' || p.items?.type === 'integer'
+}
+
+function lines(v: unknown): string[] {
+  return String(v ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+}
+
+function shown(p: JsonSchema, v: unknown): unknown {
+  const k = kindOf(p)
+  const value = v ?? p.default
+  if (k === 'secret') return ''
+  if (k === 'lines') return Array.isArray(value) ? value.join('\n') : ''
+  return value ?? (k === 'switch' ? false : '')
+}
 
 const draft = ref<Record<string, unknown>>({})
 watch(
   () => props.value,
   (v) => {
     const out: Record<string, unknown> = {}
-    for (const [k, p] of Object.entries(props.schema.properties ?? {})) out[k] = v[k] ?? p.default ?? (p.type === 'boolean' ? false : '')
+    for (const [k, p] of Object.entries(props.schema.properties ?? {})) out[k] = shown(p, v[k])
     draft.value = out
   },
   { immediate: true, deep: true },
 )
 
-const fields = computed(() => Object.entries(props.schema.properties ?? {}).map(([key, p]) => ({ key, p, required: props.schema.required?.includes(key) ?? false })))
+const fields = computed(() =>
+  Object.entries(props.schema.properties ?? {}).map(([key, p]) => ({ key, p, kind: kindOf(p), required: props.schema.required?.includes(key) ?? false })),
+)
 
-function problem(key: string, p: JsonSchema, required: boolean): string | null {
+function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): string | null {
   const v = draft.value[key]
-  if (v === '' || v === undefined || v === null) return required ? 'Required' : null
-  if (p.type === 'number' || p.type === 'integer') {
+  if (v === '' || v === undefined || v === null) return required && !(kind === 'secret' && props.secrets?.[key]) ? 'Required' : null
+  if (kind === 'number') {
     const n = Number(v)
     if (Number.isNaN(n)) return 'Must be a number'
     if (p.type === 'integer' && !Number.isInteger(n)) return 'Must be a whole number'
     if (p.minimum !== undefined && n < p.minimum) return `At least ${p.minimum}`
     if (p.maximum !== undefined && n > p.maximum) return `At most ${p.maximum}`
   }
+  if (kind === 'lines' && numeric(p)) {
+    const whole = p.items?.type === 'integer'
+    const bad = lines(v).findIndex((l) => Number.isNaN(Number(l)) || (whole && !Number.isInteger(Number(l))))
+    if (bad >= 0) return `Line ${bad + 1} isn't ${whole ? 'a whole number' : 'a number'}`
+  }
   return null
 }
-const problems = computed(() => Object.fromEntries(fields.value.map((f) => [f.key, problem(f.key, f.p, f.required)])))
+const problems = computed(() => Object.fromEntries(fields.value.map((f) => [f.key, problem(f.key, f.p, f.kind, f.required)])))
 const valid = computed(() => Object.values(problems.value).every((x) => !x))
+
+function help(key: string, p: JsonSchema, kind: Kind): string {
+  const d = p.description ?? ''
+  if (kind === 'lines') return d ? `${d} One per line.` : 'One per line.'
+  if (kind === 'secret' && props.secrets?.[key]) return d ? `${d} Saved; leave empty to keep it.` : 'Saved; leave empty to keep it.'
+  return d
+}
 
 function save() {
   const out: Record<string, unknown> = {}
-  for (const { key, p } of fields.value) {
+  for (const { key, p, kind } of fields.value) {
     const v = draft.value[key]
+    if (kind === 'lines') {
+      out[key] = numeric(p) ? lines(v).map(Number) : lines(v)
+      continue
+    }
     if (v === '' || v === undefined) continue
-    out[key] = p.type === 'number' || p.type === 'integer' ? Number(v) : v
+    out[key] = kind === 'number' ? Number(v) : v
   }
   emit('save', out)
 }
@@ -51,22 +101,35 @@ function save() {
   <form class="cfg" @submit.prevent="save">
     <label v-for="f in fields" :key="f.key" class="field">
       <span class="lbl">{{ f.p.title ?? f.key }}<span v-if="f.required" aria-hidden="true"> *</span></span>
-      <select v-if="f.p.enum" v-model="draft[f.key]" class="input">
+      <select v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
         <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ f.p['x-enum-labels']?.[String(o)] ?? o }}</option>
       </select>
-      <input v-else-if="f.p.type === 'boolean'" v-model="draft[f.key]" type="checkbox" class="check" />
+      <input v-else-if="f.kind === 'switch'" v-model="draft[f.key]" type="checkbox" class="check" />
+      <textarea
+        v-else-if="f.kind === 'lines' || f.kind === 'multiline'"
+        v-model="draft[f.key] as string"
+        class="input"
+        :rows="f.kind === 'lines' ? 4 : 3"
+        spellcheck="false"
+        :data-testid="`cfg-${f.key}`"
+        :aria-invalid="!!problems[f.key]"
+        :aria-describedby="`cfg-${f.key}-help`"
+      ></textarea>
       <input
         v-else
         v-model="draft[f.key]"
         class="input"
-        :type="f.p.type === 'number' || f.p.type === 'integer' ? 'number' : 'text'"
+        :type="f.kind === 'number' ? 'number' : f.kind === 'secret' ? 'password' : 'text'"
+        :autocomplete="f.kind === 'secret' ? 'new-password' : undefined"
+        :placeholder="f.kind === 'secret' && secrets?.[f.key] ? '••••••••' : undefined"
         :min="f.p.minimum"
         :max="f.p.maximum"
         :step="f.p.type === 'integer' ? 1 : 'any'"
+        :data-testid="`cfg-${f.key}`"
         :aria-invalid="!!problems[f.key]"
         :aria-describedby="`cfg-${f.key}-help`"
       />
-      <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? f.p.description ?? '' }}</span>
+      <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
     </label>
     <button class="btn btn-primary" type="submit" :disabled="!valid">Save and restart plugin</button>
   </form>
@@ -93,6 +156,9 @@ function save() {
   background: var(--surface);
   color: inherit;
   font: inherit;
+}
+textarea.input {
+  resize: vertical;
 }
 .help {
   font-size: var(--t-xs);
