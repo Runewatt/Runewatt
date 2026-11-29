@@ -4,6 +4,7 @@ import Icon from '@/components/Icon.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
+import { usePlugins } from '@/stores/plugins'
 
 /** One stick in `runewatt/radios/list`. */
 interface Radio {
@@ -16,17 +17,43 @@ interface Radio {
   gid: number | null
 }
 
+/** Zigbee2MQTT run by Runewatt, in `runewatt/radios/list`. */
+interface ZigbeeStatus {
+  version: string
+  supported: boolean
+  why_not: string | null
+  download_bytes: number | null
+  enabled: boolean
+  stick: string | null
+  state: 'off' | 'downloading' | 'starting' | 'running' | 'waiting' | 'unsupported'
+  error: string | null
+  progress: { done: number; total: number } | null
+  retry_in: number | null
+  online: boolean
+  /** When pairing stops (ms since 1970), while it's on. */
+  permit_join_end: number | null
+  devices: number | null
+}
+
 /** `runewatt/radios/list`. */
 interface RadiosView {
   radios: Radio[]
   /** Some serial device directory exists, so an empty list means nothing's plugged in. */
   sees_serial: boolean
   place: 'container' | 'systemd' | 'linux' | 'other'
+  /** Missing on servers before v0.3.90. */
+  zigbee?: ZigbeeStatus
 }
 
 const hass = useHass()
+const plugins = usePlugins()
 const view = ref<RadiosView | null>(null)
 const unsupported = ref(false)
+const busy = ref(false)
+const failed = ref('')
+const showLog = ref(false)
+const log = ref<string[]>([])
+const now = ref(Date.now())
 
 async function load() {
   const c = hass.conn
@@ -36,15 +63,64 @@ async function load() {
   } catch {
     unsupported.value = true
   }
+  if (showLog.value) await loadLog()
 }
 
-// Sticks come and go as they're plugged in.
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  void load()
-  timer = setInterval(() => void load(), 5000)
+async function loadLog() {
+  const c = hass.conn
+  if (!c) return
+  try {
+    log.value = (await c.sendMessagePromise<{ lines: string[] }>({ type: 'runewatt/radios/zigbee/log' })).lines
+  } catch {
+    log.value = []
+  }
+}
+
+async function zigbee(type: string, extra: Record<string, unknown> = {}) {
+  const c = hass.conn
+  const v = view.value
+  if (!c || !v) return
+  busy.value = true
+  failed.value = ''
+  try {
+    v.zigbee = await c.sendMessagePromise<ZigbeeStatus>({ type: `runewatt/radios/zigbee/${type}`, ...extra })
+  } catch (e) {
+    failed.value = (e as { message?: string }).message ?? String(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+function toggleLog() {
+  showLog.value = !showLog.value
+  if (showLog.value) void loadLog()
+}
+
+// Sticks come and go as they're plugged in; Zigbee moves along faster while it's busy.
+let timer: ReturnType<typeof setTimeout> | undefined
+let clock: ReturnType<typeof setInterval> | undefined
+let gone = false
+function poll() {
+  const s = view.value?.zigbee?.state
+  timer = setTimeout(
+    async () => {
+      await load()
+      if (!gone) poll()
+    },
+    s === 'downloading' || s === 'starting' ? 1000 : 5000,
+  )
+}
+onMounted(async () => {
+  clock = setInterval(() => (now.value = Date.now()), 1000)
+  if (!plugins.installed.length) void plugins.refresh()
+  await load()
+  if (!gone) poll()
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  gone = true
+  clearTimeout(timer)
+  clearInterval(clock)
+})
 
 const KINDS = { zigbee: 'Zigbee', zwave: 'Z-Wave', unknown: 'USB serial adapter' }
 
@@ -66,6 +142,42 @@ const blocked = computed(() => view.value?.radios.filter((r) => !r.usable) ?? []
 /** The group ids the blocked sticks belong to, for `group_add`. */
 const gids = computed(() => [...new Set(blocked.value.map((r) => r.gid).filter((g): g is number => g !== null))])
 const groupAdd = computed(() => `    group_add:\n${gids.value.map((g) => `      - "${g}"`).join('\n')}`)
+
+const z = computed(() => view.value?.zigbee)
+/** The Zigbee stick Runewatt would pick, as `runewatt/radios/zigbee/start` does. */
+const zigbeeStick = computed(() => {
+  const sticks = view.value?.radios.filter((r) => r.kind === 'zigbee') ?? []
+  return sticks.find((r) => r.usable) ?? sticks[0]
+})
+const zigbeeShown = computed(() => !!z.value && (z.value.enabled || !!zigbeeStick.value))
+const stickName = computed(() => view.value?.radios.find((r) => r.path === z.value?.stick)?.name ?? zigbeeStick.value?.name ?? 'Zigbee stick')
+const megabytes = computed(() => Math.round((z.value?.download_bytes ?? 0) / 1e6))
+/** Seconds of pairing left. */
+const joinLeft = computed(() => {
+  const end = z.value?.permit_join_end
+  return end ? Math.max(0, Math.round((end - now.value) / 1000)) : 0
+})
+const hasMqttPlugin = computed(() => plugins.installed.some((p) => p.plugin_id === 'mqtt' || p.plugin_id.endsWith('.mqtt')))
+const zigbeeText = computed(() => {
+  const s = z.value
+  if (!s) return ''
+  switch (s.state) {
+    case 'downloading': {
+      const p = s.progress
+      const pct = p && p.total ? Math.floor((p.done / p.total) * 100) : 0
+      return `Downloading Zigbee2MQTT ${s.version}… ${pct}%`
+    }
+    case 'starting':
+      return 'Starting Zigbee2MQTT…'
+    case 'running':
+      if (!s.online) return 'Starting Zigbee2MQTT…'
+      return s.devices === 1 ? 'Running, with 1 device paired' : `Running, with ${s.devices ?? 0} devices paired`
+    case 'waiting':
+      return s.retry_in ? `Stopped. Trying again in ${s.retry_in}s.` : 'Stopped. Trying again…'
+    default:
+      return 'Off'
+  }
+})
 </script>
 
 <template>
@@ -93,6 +205,72 @@ const groupAdd = computed(() => `    group_add:\n${gids.value.map((g) => `      
       <p v-else-if="view.place === 'other'" class="note" data-testid="radios-none">USB sticks need Runewatt on Linux.</p>
       <p v-else-if="view.sees_serial || view.place !== 'container'" class="note" data-testid="radios-none">
         No USB sticks are plugged in. Plug one in and it shows up here.
+      </p>
+    </section>
+
+    <section v-if="z && zigbeeShown" class="card" aria-label="Zigbee" data-testid="zigbee">
+      <h2>Zigbee<NewPip id="zigbee" /></h2>
+      <p v-if="!z.supported" class="hint">{{ z.why_not }}</p>
+      <template v-else-if="!z.enabled">
+        <p class="hint">
+          Runewatt can run Zigbee2MQTT for your {{ stickName }}: it downloads it once ({{ megabytes }} MB), gives it a network of its own and keeps it
+          running. There's no other container to set up.
+        </p>
+        <div class="actions">
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="busy"
+            data-testid="zigbee-start"
+            @click="zigbee('start', zigbeeStick ? { path: zigbeeStick.path } : {})"
+          >
+            <Icon name="power" :size="18" />Set up Zigbee
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <p class="zstate" :data-state="z.state" data-testid="zigbee-state">
+          <Icon
+            :name="z.online ? 'check' : z.state === 'waiting' ? 'alert' : 'clock'"
+            :size="18"
+            :class="z.online ? 'ok' : z.state === 'waiting' ? 'bad' : ''"
+          />
+          <span>{{ zigbeeText }}</span>
+        </p>
+        <progress v-if="z.progress" :value="z.progress.done" :max="z.progress.total" />
+        <p v-if="z.error" class="bad-text" data-testid="zigbee-error">{{ z.error }}</p>
+        <p class="path-line">
+          <code class="path">{{ z.stick }}</code>
+        </p>
+        <p v-if="z.online && !hasMqttPlugin" class="hint" data-testid="zigbee-mqtt">
+          Your Zigbee devices show up as entities through the MQTT plugin. Install it from <RouterLink to="/plugins?browse=1">Plugins</RouterLink>; it
+          finds Runewatt's broker by itself.
+        </p>
+        <p v-if="z.online" class="hint">
+          To pair a device, press Pair a device, then reset the device or hold its button as its instructions say. It shows up within a minute.
+        </p>
+        <div class="actions">
+          <button
+            v-if="z.online"
+            type="button"
+            class="btn btn-primary"
+            :disabled="busy"
+            data-testid="zigbee-join"
+            @click="zigbee('permit_join', { seconds: joinLeft ? 0 : 254 })"
+          >
+            <Icon :name="joinLeft ? 'stop' : 'plus'" :size="18" />{{ joinLeft ? `Pairing for ${joinLeft}s · Stop` : 'Pair a device' }}
+          </button>
+          <button type="button" class="btn btn-small" data-testid="zigbee-log-toggle" @click="toggleLog">
+            <Icon name="terminal" :size="18" />{{ showLog ? 'Hide the log' : 'Show the log' }}
+          </button>
+          <button type="button" class="btn btn-small" :disabled="busy" data-testid="zigbee-stop" @click="zigbee('stop')">Turn off Zigbee</button>
+        </div>
+        <pre v-if="showLog" class="log" data-testid="zigbee-log">{{ log.length ? log.join('\n') : 'Nothing yet.' }}</pre>
+      </template>
+      <p v-if="failed" class="bad-text" role="alert">{{ failed }}</p>
+      <p class="hint small">
+        Zigbee2MQTT is free software (GPL-3.0) by its own authors; Runewatt downloads it unchanged, with the Node runtime it needs.
+        <a href="https://github.com/Runewatt/Runewatt/blob/main/docs/radios.md" target="_blank" rel="noopener">More about it</a>
       </p>
     </section>
 
@@ -210,6 +388,38 @@ const groupAdd = computed(() => `    group_add:\n${gids.value.map((g) => `      
 .bad-text {
   color: var(--danger);
   font-weight: 700;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zstate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 700;
+}
+.path-line {
+  margin: 0;
+}
+progress {
+  width: 100%;
+}
+.small {
+  font-size: var(--t-xs);
+}
+.log {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-m);
+  background: var(--fill);
+  font-size: var(--t-xs);
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .snippet {
   display: flex;

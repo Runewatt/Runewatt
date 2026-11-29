@@ -210,8 +210,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
 
 ## 11. Zigbee (`mqtt` via Zigbee2MQTT): functional
 
-- **Approach:** run Zigbee2MQTT next to Runewatt (USB stick, or a network coordinator such as an
-  SMLIGHT SLZB-06 on port 6638) with `homeassistant: true`. Z2M announces every device with
+- **Approach:** Zigbee2MQTT, which Runewatt downloads and runs itself for a USB stick
+  (Settings › Radios, docs/radios.md), or one you run next to it (USB stick, or a network
+  coordinator such as an SMLIGHT SLZB-06 on port 6638) with `homeassistant: true`. Z2M announces every device with
   MQTT discovery and the generic `mqtt` plugin turns those announcements into entities. A native
   Zigbee stack in wasm is possible later (network coordinators are reachable over `lan:tcp`) but
   would duplicate a very mature project.

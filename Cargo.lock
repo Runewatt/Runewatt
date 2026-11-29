@@ -1568,6 +1568,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3655,7 +3665,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-api"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "argon2",
  "axum",
@@ -3684,7 +3694,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-automation"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -3702,7 +3712,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-ble"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "runewatt-pkg",
  "serde",
@@ -3711,7 +3721,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-core"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "chrono",
  "futures",
@@ -3727,7 +3737,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-lan"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "ed25519-dalek",
  "if-addrs",
@@ -3748,7 +3758,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-pkg"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "anyhow",
  "axum",
@@ -3777,7 +3787,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-harness"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "anyhow",
  "chacha20poly1305",
@@ -3803,7 +3813,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-host"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3825,7 +3835,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-server"
-version = "0.3.89"
+version = "0.3.90"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3836,6 +3846,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "clap",
+ "flate2",
  "futures",
  "hex",
  "hmac",
@@ -3860,6 +3871,7 @@ dependencies = [
  "serde_urlencoded",
  "sha2 0.10.9",
  "str0m",
+ "tar",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
@@ -4691,6 +4703,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+dependencies = [
+ "filetime",
+ "libc",
+ "xattr",
 ]
 
 [[package]]
@@ -6201,6 +6224,16 @@ dependencies = [
  "rusticata-macros",
  "thiserror 2.0.21",
  "time",
+]
+
+[[package]]
+name = "xattr"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
+dependencies = [
+ "libc",
+ "rustix",
 ]
 
 [[package]]

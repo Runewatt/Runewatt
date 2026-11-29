@@ -160,6 +160,23 @@ describe('settings pages', () => {
     expect(el.querySelector('[data-testid="radios-docker"]')).toBeNull()
   })
 
+  it('the Radios page sets up Zigbee and pairs devices', async () => {
+    const { el } = await mount('/settings/radios')
+    await until(() => el.querySelector('[data-testid="zigbee-start"]') !== null)
+    expect(el.querySelector('[data-testid="zigbee"]')?.textContent).toContain('Sonoff Zigbee 3.0 USB Dongle Plus')
+    el.querySelector<HTMLButtonElement>('[data-testid="zigbee-start"]')!.click()
+    await until(() => el.querySelector('[data-testid="zigbee-join"]') !== null)
+    expect(el.querySelector('[data-testid="zigbee-state"]')?.textContent).toContain('Running, with 0 devices paired')
+    // The demo has no MQTT plugin: the page says to install it.
+    expect(el.querySelector('[data-testid="zigbee-mqtt"]')).not.toBeNull()
+    el.querySelector<HTMLButtonElement>('[data-testid="zigbee-join"]')!.click()
+    await until(() => /Pairing for \d+s/.test(el.querySelector('[data-testid="zigbee-join"]')?.textContent ?? ''))
+    el.querySelector<HTMLButtonElement>('[data-testid="zigbee-log-toggle"]')!.click()
+    await until(() => (el.querySelector('[data-testid="zigbee-log"]')?.textContent ?? '').includes('Zigbee2MQTT started'))
+    el.querySelector<HTMLButtonElement>('[data-testid="zigbee-stop"]')!.click()
+    await until(() => el.querySelector('[data-testid="zigbee-start"]') !== null)
+  })
+
   it('search shows only sections with every word, across pages', async () => {
     const { el, router } = await mount('/settings/home')
     await until(() => el.querySelector('[data-key="location_name"]') !== null)

@@ -20,6 +20,9 @@ import { BackupsMock } from './mockBackups'
 import { EnergyMock } from '@/energy/mock'
 import { AccountsError, AccountsMock } from './mockAccounts'
 
+/** The demo's Zigbee stick (Settings › Radios). */
+const STICK = '/host/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_ce8aa0b1ad4bed11-if00-port0'
+
 type Sub =
   | { kind: 'entities'; ids?: string[] }
   | { kind: 'events'; eventType?: string }
@@ -75,6 +78,21 @@ class MockServer {
   history = new Map<string, { s: string; lu: number }[]>()
   sockets = new Set<MockSocket>()
   plugins: InstalledPlugin[] = initialInstalled()
+  zigbee: Record<string, unknown> = {
+    version: '2.14.3',
+    supported: true,
+    why_not: null,
+    download_bytes: 61_671_639,
+    enabled: false,
+    stick: null,
+    state: 'off',
+    error: null,
+    progress: null,
+    retry_in: null,
+    online: false,
+    permit_join_end: null,
+    devices: null,
+  }
   dashboards = new DashboardsMock(() => this.plugins)
   automations = new AutomationsMock({
     state: (id) => this.entities.get(id)?.state,
@@ -726,12 +744,25 @@ class MockServer {
         case 'runewatt/ha_bridge/reconnect':
           return ok(this.settings.bridgeStatus())
         // The demo house has a Zigbee stick and a Z-Wave stick plugged in.
+        case 'runewatt/radios/zigbee/start':
+          this.zigbee = { ...this.zigbee, enabled: true, state: 'running', online: true, devices: 0, stick: String(msg.path ?? STICK) }
+          return ok(this.zigbee)
+        case 'runewatt/radios/zigbee/stop':
+          this.zigbee = { ...this.zigbee, enabled: false, state: 'off', online: false, devices: null, permit_join_end: null }
+          return ok(this.zigbee)
+        case 'runewatt/radios/zigbee/permit_join':
+          if (!this.zigbee.online) return fail('unknown_error', "Zigbee isn't running")
+          this.zigbee = { ...this.zigbee, permit_join_end: Number(msg.seconds) > 0 ? Date.now() + Number(msg.seconds) * 1000 : null }
+          return ok(this.zigbee)
+        case 'runewatt/radios/zigbee/log':
+          return ok({ lines: this.zigbee.enabled ? ['info: z2m: Starting Zigbee2MQTT version 2.14.3', 'info: z2m: Zigbee2MQTT started!'] : [] })
         case 'runewatt/radios/list':
           return ok({
             place: 'container',
             sees_serial: true,
+            zigbee: this.zigbee,
             radios: [
-              { path: '/host/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_ce8aa0b1ad4bed11-if00-port0', tty: '/host/dev/ttyUSB0', kind: 'zigbee', name: 'ITead Sonoff Zigbee 3.0 USB Dongle Plus', adapter: 'zstack', usable: true, gid: 20 },
+              { path: STICK, tty: '/host/dev/ttyUSB0', kind: 'zigbee', name: 'ITead Sonoff Zigbee 3.0 USB Dongle Plus', adapter: 'zstack', usable: true, gid: 20 },
               { path: '/host/dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_533D004242-if00', tty: '/host/dev/ttyACM0', kind: 'zwave', name: 'Zooz 800 Z-Wave Stick', adapter: null, usable: true, gid: 20 },
             ],
           })

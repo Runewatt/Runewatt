@@ -561,6 +561,17 @@ impl Broker {
         self.state.lock().clients.len()
     }
 
+    /// Send `payload` to `topic`'s subscribers from Runewatt itself (asking Zigbee2MQTT to let
+    /// devices join, for one).
+    pub fn publish(&self, topic: &str, payload: &[u8], retain: bool) {
+        self.state.lock().route(topic, payload, retain);
+    }
+
+    /// What's retained under `topic` (Zigbee2MQTT's `bridge/state`, for one).
+    pub fn retained(&self, topic: &str) -> Option<Vec<u8>> {
+        self.state.lock().retained.get(topic).cloned()
+    }
+
     /// Accept devices on `listener` until the task is dropped.
     pub async fn serve(self: Arc<Self>, listener: TcpListener) {
         loop {

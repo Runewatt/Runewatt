@@ -166,23 +166,90 @@ pub fn view() -> Value {
     json!({ "radios": radios, "sees_serial": sees_serial, "place": place() })
 }
 
-pub struct RadiosExt;
+/// The Zigbee stick to use: `path` if it's a Zigbee stick here, else the first one Runewatt may
+/// open (or the first at all, so the error says why).
+pub fn zigbee_stick(radios: &[Radio], path: Option<&str>) -> Result<Radio, String> {
+    let zigbee = || radios.iter().filter(|r| r.kind != Kind::Zwave);
+    if let Some(p) = path {
+        return zigbee().find(|r| r.path == p).cloned().ok_or_else(|| format!("there's no Zigbee stick at {p}"));
+    }
+    radios
+        .iter()
+        .filter(|r| r.kind == Kind::Zigbee)
+        .max_by_key(|r| r.usable)
+        .cloned()
+        .ok_or_else(|| "No Zigbee stick is plugged in".to_string())
+}
+
+/// `runewatt/radios/*`: the sticks, and Zigbee2MQTT run by Runewatt.
+pub struct RadiosExt(pub std::sync::Arc<crate::zigbee::Zigbee>);
 
 impl runewatt_api::ext::WsExtension for RadiosExt {
     fn commands(&self) -> Vec<runewatt_api::ext::WsCommandSpec> {
-        vec![runewatt_api::ext::WsCommandSpec::new(
-            "runewatt/radios/list",
-            runewatt_api::scope::Need::Admin,
-            "Zigbee and Z-Wave USB sticks on this machine, what each is, and whether Runewatt may use it",
-        )]
+        use runewatt_api::ext::WsCommandSpec;
+        use runewatt_api::scope::Need;
+        vec![
+            WsCommandSpec::new(
+                "runewatt/radios/list",
+                Need::Admin,
+                "Zigbee and Z-Wave USB sticks on this machine, what each is, whether Runewatt may use it, and how Zigbee is doing",
+            ),
+            WsCommandSpec::new(
+                "runewatt/radios/zigbee/start",
+                Need::Admin,
+                "Run Zigbee2MQTT for a Zigbee stick (path, or the first one found), downloading it first",
+            ),
+            WsCommandSpec::new("runewatt/radios/zigbee/stop", Need::Admin, "Stop Zigbee2MQTT; paired devices are kept"),
+            WsCommandSpec::new(
+                "runewatt/radios/zigbee/permit_join",
+                Need::Admin,
+                "Let new Zigbee devices join for seconds (up to 254; 0 stops it)",
+            ),
+            WsCommandSpec::new("runewatt/radios/zigbee/log", Need::Admin, "Zigbee2MQTT's recent output"),
+        ]
     }
 
-    fn command(&self, ty: &str, _req: runewatt_api::ext::WsRequest) -> Option<runewatt_api::ext::WsFuture> {
+    fn command(&self, ty: &str, req: runewatt_api::ext::WsRequest) -> Option<runewatt_api::ext::WsFuture> {
         use futures::FutureExt;
+        use runewatt_api::ext::WsError;
+        let z = self.0.clone();
+        let fail = |e: anyhow::Error| WsError::new("unknown_error", format!("{e:#}"));
         match ty {
-            "runewatt/radios/list" => {
-                Some(async { Ok(tokio::task::spawn_blocking(view).await.unwrap_or(Value::Null)) }.boxed())
-            }
+            "runewatt/radios/list" => Some(
+                async move {
+                    let mut v = tokio::task::spawn_blocking(view).await.unwrap_or(Value::Null);
+                    v["zigbee"] = z.status();
+                    Ok(v)
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zigbee/start" => Some(
+                async move {
+                    let path = req.str("path").map(str::to_owned);
+                    let radios = tokio::task::spawn_blocking(|| scan(DEV_DIRS)).await.unwrap_or_default();
+                    let stick = zigbee_stick(&radios, path.as_deref()).map_err(WsError::invalid)?;
+                    z.start(stick.path, stick.adapter.map(str::to_owned)).map_err(fail)?;
+                    Ok(z.status())
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zigbee/stop" => Some(
+                async move {
+                    z.stop().map_err(fail)?;
+                    Ok(z.status())
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zigbee/permit_join" => Some(
+                async move {
+                    let seconds =
+                        req.msg.get("seconds").and_then(Value::as_u64).unwrap_or(crate::zigbee::MAX_PERMIT_JOIN);
+                    z.permit_join(seconds).map_err(fail)?;
+                    Ok(z.status())
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zigbee/log" => Some(async move { Ok(json!({ "lines": z.log() })) }.boxed()),
             _ => None,
         }
     }
@@ -228,6 +295,29 @@ mod tests {
         );
         assert_eq!(pretty("usb-Zooz_800_Z-Wave_Stick_533D004242-if00"), "Zooz 800 Z-Wave Stick");
         assert_eq!(pretty("usb-0658_0200-if00"), "0658 0200");
+    }
+
+    #[test]
+    fn picks_a_zigbee_stick() {
+        let stick = |path: &str, kind, usable| Radio {
+            path: path.into(),
+            tty: String::new(),
+            kind,
+            name: String::new(),
+            adapter: None,
+            usable,
+            gid: None,
+        };
+        let radios = [
+            stick("/dev/serial/by-id/zwave", Kind::Zwave, true),
+            stick("/dev/serial/by-id/blocked", Kind::Zigbee, false),
+            stick("/dev/serial/by-id/ok", Kind::Zigbee, true),
+            stick("/dev/serial/by-id/cp2102", Kind::Unknown, true),
+        ];
+        assert_eq!(zigbee_stick(&radios, None).unwrap().path, "/dev/serial/by-id/ok");
+        assert_eq!(zigbee_stick(&radios, Some("/dev/serial/by-id/cp2102")).unwrap().path, "/dev/serial/by-id/cp2102");
+        assert!(zigbee_stick(&radios, Some("/dev/serial/by-id/zwave")).is_err());
+        assert!(zigbee_stick(&radios[..1], None).is_err());
     }
 
     #[cfg(unix)]

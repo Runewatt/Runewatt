@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.90 (2026-11-29)
+
+**Zigbee without another container** ([docs/radios.md](docs/radios.md))
+
+- Settings › Radios has **Set up Zigbee** for a Zigbee stick: Runewatt downloads Zigbee2MQTT
+  2.14.3 with its Node runtime (about 60 MB, checked against a digest built into Runewatt),
+  sets it up with a network of its own on the built-in MQTT broker, and keeps it running.
+- **Pair a device**, the network's state and device count, and Zigbee2MQTT's log, on the same
+  page. Devices become entities through the MQTT plugin.
+- Backups keep the Zigbee network and leave the download out.
+- The packs are built in the open (`.github/workflows/radio-packs.yml`) for amd64 and arm64.
+
 ## v0.3.89 (2026-11-28)
 
 **Zigbee and Z-Wave sticks** ([docs/radios.md](docs/radios.md))

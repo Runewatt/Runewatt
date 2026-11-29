@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'zigbee', date: '2026-11-29', where: '/settings/radios', crumb: ['Settings', 'Radios'],
+    title: 'Zigbee without another container',
+    body: 'With a Zigbee stick plugged in, press Set up Zigbee: Runewatt downloads Zigbee2MQTT, gives it a network of its own and keeps it running on its built-in broker. Pair devices from the same page; they show up through the MQTT plugin.',
+  },
+  {
     id: 'radios', date: '2026-11-28', where: '/settings/radios', crumb: ['Settings', 'Radios'],
     title: 'Zigbee and Z-Wave sticks',
     body: "See the USB sticks plugged into this machine and whether Runewatt can use them. In Docker, it gives you the lines to add to your compose file, so there's no device path to look up.",

@@ -10,7 +10,7 @@
 //! restoring onto a new machine needs it.
 //!
 //! What's left out: the key, the first-run token, the lock, backups themselves, damaged copies
-//! (`.corrupt-`), temporary files and the plugin catalog cache. History and automation runs
+//! (`.corrupt-`), temporary files, the plugin catalog cache and downloaded radio packs. History and automation runs
 //! (`history.db`, `traces.db`) only with [`Options::history`]: they can be large, and the house
 //! works without them. SQLite databases are copied with `VACUUM INTO`, so a backup taken while
 //! the server runs is consistent.
@@ -256,6 +256,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
         return true;
     }
     rel == Path::new("plugins").join("index-cache")
+        || rel == Path::new(crate::zigbee::DIR).join(crate::zigbee::PACKS_DIR)
         || name.contains(".corrupt-")
         || name.ends_with(".tmp")
         || name.ends_with(&format!(".{EXTENSION}"))

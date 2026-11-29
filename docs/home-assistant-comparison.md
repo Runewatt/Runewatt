@@ -155,7 +155,7 @@ What was built: see docs/cameras.md.
 | Feature | HA | Runewatt |
 |---|---|---|
 | Install | HA OS, container, supervised, core | 🟡 Container image for amd64 and arm64 (docs/docker.md), and release tarballs with a systemd unit (docs/systemd.md). No OS image. |
-| Add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor | 🟡 An MQTT broker is built in (docs/mqtt-broker.md); run the rest yourself. |
+| Add-ons (Z-Wave JS, Mosquitto, Frigate…) | ✅ Supervisor | 🟡 An MQTT broker is built in (docs/mqtt-broker.md) and Zigbee2MQTT is run for you (docs/radios.md); run the rest yourself. |
 | Updates | ✅ One click | ❌ |
 | Backups | ✅ Scheduled, encrypted, off-site | ✅ Daily, encrypted, copied to S3-compatible storage or WebDAV, restored from the web app or an off-site copy (docs/backups.md). |
 | Settings in the UI | ✅ Mostly | ✅ Nearly every option, searchable, saved in `.storage`. Not yet checked in a browser against a live server. |
