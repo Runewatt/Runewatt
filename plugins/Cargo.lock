@@ -137,8 +137,7 @@ dependencies = [
 name = "bthome"
 version = "0.1.0"
 dependencies = [
- "aes",
- "ccm",
+ "ble-formats",
  "runewatt-plugin-sdk",
  "serde",
 ]

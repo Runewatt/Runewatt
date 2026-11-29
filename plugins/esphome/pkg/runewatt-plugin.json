@@ -88,7 +88,7 @@
           "type": "string",
           "maxLength": 100
         },
-        "title": "Bindkeys for encrypted Xiaomi devices, one per line",
+        "title": "Bindkeys for encrypted Xiaomi and BTHome devices, one per line",
         "description": "The device's Bluetooth address, a space and its bindkey: 32 digits, or 24 for older devices (Yeelight remotes and dimmers), e.g. A4:C1:38:5D:6E:7F b853075158487ca39a5b5ea9b4f18f9c."
       }
     }

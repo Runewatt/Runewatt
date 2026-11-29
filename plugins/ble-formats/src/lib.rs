@@ -1,7 +1,8 @@
 //! Bluetooth LE advertisement formats for thermometers and sensors, shared by the plugins
 //! that hear them: `ble-sensors` (this machine's own adapter) and `esphome` (Bluetooth
-//! proxies). The decoders are plain functions; [`Devices`] turns what they read into
-//! devices and entities the same way for both.
+//! proxies), and [`bthome`], shared by the `bthome` plugin and `esphome`. The decoders are
+//! plain functions; [`Devices`] turns what they read into devices and entities the same way
+//! for both.
 //!
 //! **MiBeacon** is service data for UUID 0xFE95: a 2-byte frame control (bit 3 encrypted,
 //! bit 4 MAC included, bit 5 capability included, bit 6 objects included, bits 12-15 the
@@ -34,6 +35,8 @@
 //!
 //! **SensorPush** thermometers list a service of their own and pack their readings into
 //! one number in manufacturer data (company id included).
+
+pub mod bthome;
 
 use aes::Aes128;
 use aes::cipher::BlockEncrypt;

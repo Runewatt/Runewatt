@@ -1,116 +1,13 @@
-//! BTHome v2 sensors heard through ESPHome Bluetooth proxies, and Xiaomi (MiBeacon),
-//! Qingping, Govee and Inkbird sensors, read by the `ble-formats` crate the `ble-sensors` plugin uses.
+//! BTHome v2 sensors heard through ESPHome Bluetooth proxies, encrypted too, decoded as the
+//! `bthome` plugin decodes them; and Xiaomi (MiBeacon), Qingping, Govee and Inkbird
+//! sensors, read by the `ble-formats` crate the `ble-sensors` plugin uses.
 //!
-//! An advertisement carries AD structures; BTHome lives in service data
-//! (AD type 0x16) for UUID 0xFCD2: one device-info byte (bit 0 = encrypted,
-//! bits 5-7 = version 2), then objects of `id | little-endian value`.
-//! Object sizes come from the spec table, so decoding stops at an unknown id.
+//! An advertisement carries AD structures; BTHome lives in service data (AD type 0x16) for
+//! UUID 0xFCD2.
 
+use ble_formats::bthome::{self, Packet, Reading};
 use runewatt_plugin_sdk::prelude::*;
 use std::collections::BTreeMap;
-
-/// (id, bytes, signed, divisor, key, unit, device class); unit None = binary sensor.
-type Object = (u8, usize, bool, f64, &'static str, Option<&'static str>, &'static str);
-const OBJECTS: &[Object] = &[
-    (0x01, 1, false, 1.0, "battery", Some("%"), "battery"),
-    (0x02, 2, true, 100.0, "temperature", Some("°C"), "temperature"),
-    (0x03, 2, false, 100.0, "humidity", Some("%"), "humidity"),
-    (0x04, 3, false, 100.0, "pressure", Some("hPa"), "pressure"),
-    (0x05, 3, false, 100.0, "illuminance", Some("lx"), "illuminance"),
-    (0x08, 2, true, 100.0, "dewpoint", Some("°C"), "temperature"),
-    (0x09, 1, false, 1.0, "count", Some(""), ""),
-    (0x0A, 3, false, 1000.0, "energy", Some("kWh"), "energy"),
-    (0x0B, 3, false, 100.0, "power", Some("W"), "power"),
-    (0x0C, 2, false, 1000.0, "voltage", Some("V"), "voltage"),
-    (0x0D, 2, false, 1.0, "pm25", Some("µg/m³"), "pm25"),
-    (0x0E, 2, false, 1.0, "pm10", Some("µg/m³"), "pm10"),
-    (0x0F, 1, false, 1.0, "generic", None, ""),
-    (0x10, 1, false, 1.0, "power_on", None, "power"),
-    (0x11, 1, false, 1.0, "opening", None, "opening"),
-    (0x12, 2, false, 1.0, "co2", Some("ppm"), "carbon_dioxide"),
-    (0x13, 2, false, 1.0, "tvoc", Some("µg/m³"), "volatile_organic_compounds"),
-    (0x14, 2, false, 100.0, "moisture", Some("%"), "moisture"),
-    (0x15, 1, false, 1.0, "battery_low", None, "battery"),
-    (0x16, 1, false, 1.0, "battery_charging", None, "battery_charging"),
-    (0x1A, 1, false, 1.0, "door", None, "door"),
-    (0x1B, 1, false, 1.0, "garage_door", None, "garage_door"),
-    (0x1F, 1, false, 1.0, "lock", None, "lock"),
-    (0x20, 1, false, 1.0, "moisture_detected", None, "moisture"),
-    (0x21, 1, false, 1.0, "motion", None, "motion"),
-    (0x23, 1, false, 1.0, "occupancy", None, "occupancy"),
-    (0x29, 1, false, 1.0, "smoke", None, "smoke"),
-    (0x2C, 1, false, 1.0, "vibration", None, "vibration"),
-    (0x2D, 1, false, 1.0, "window", None, "window"),
-    (0x2E, 1, false, 1.0, "humidity", Some("%"), "humidity"),
-    (0x2F, 1, false, 1.0, "moisture", Some("%"), "moisture"),
-    (0x3F, 2, true, 10.0, "rotation", Some("°"), ""),
-    (0x40, 2, false, 1.0, "distance", Some("mm"), "distance"),
-    (0x45, 2, true, 10.0, "temperature", Some("°C"), "temperature"),
-    (0x46, 1, false, 10.0, "uv_index", Some(""), ""),
-    (0x4A, 2, false, 10.0, "voltage", Some("V"), "voltage"),
-];
-const PACKET_ID: u8 = 0x00;
-const BUTTON: u8 = 0x3A;
-const BUTTON_EVENTS: &[&str] = &[
-    "none",
-    "press",
-    "double_press",
-    "triple_press",
-    "long_press",
-    "long_double_press",
-    "long_triple_press",
-    "hold_press",
-];
-
-#[derive(Debug, PartialEq)]
-pub enum Reading {
-    Value { key: &'static str, value: f64, unit: Option<&'static str>, class: &'static str },
-    Button(String),
-}
-
-/// Decode BTHome v2 service data (after the UUID). None = not BTHome v2, or encrypted.
-pub fn decode(sd: &[u8]) -> Option<(Option<u8>, Vec<Reading>)> {
-    let info = *sd.first()?;
-    if info >> 5 != 2 || info & 1 == 1 {
-        return None;
-    }
-    let mut out = vec![];
-    let mut pid = None;
-    let mut i = 1;
-    while i < sd.len() {
-        let id = sd[i];
-        i += 1;
-        if id == PACKET_ID {
-            pid = Some(*sd.get(i)?);
-            i += 1;
-            continue;
-        }
-        if id == BUTTON {
-            let e = *sd.get(i)?;
-            i += 1;
-            out.push(Reading::Button(BUTTON_EVENTS.get(e as usize).map(|s| s.to_string()).unwrap_or(if e == 0xFE {
-                "hold".into()
-            } else {
-                format!("event_{e}")
-            })));
-            continue;
-        }
-        let Some(&(_, n, signed, div, key, unit, class)) = OBJECTS.iter().find(|o| o.0 == id) else {
-            break;
-        };
-        let raw = sd.get(i..i + n)?;
-        i += n;
-        let mut v: i64 = 0;
-        for (j, b) in raw.iter().enumerate() {
-            v |= (*b as i64) << (8 * j);
-        }
-        if signed && raw[n - 1] & 0x80 != 0 {
-            v -= 1 << (8 * n);
-        }
-        out.push(Reading::Value { key, value: v as f64 / div, unit, class });
-    }
-    Some((pid, out))
-}
 
 /// What a raw advertisement carries that's read here.
 #[derive(Debug, Default, PartialEq)]
@@ -164,7 +61,10 @@ fn mac(addr: u64) -> String {
 struct BleDev {
     name: String,
     last_pid: Option<u8>,
+    last_counter: Option<u32>,
     last_seen: u64,
+    /// Sends only when something happens (a door, a button), so silence isn't trouble.
+    trigger: bool,
     via: String,
     rssi: i64,
     ents: BTreeMap<String, Entity>,
@@ -174,8 +74,10 @@ pub struct Ble {
     devs: BTreeMap<u64, BleDev>,
     /// Xiaomi and Govee sensors, and Yeelight remotes.
     others: ble_formats::Devices,
-    /// Bindkeys for Xiaomi sensors that encrypt their readings, by address.
+    /// Bindkeys for Xiaomi and BTHome sensors that encrypt their readings, by address.
     pub keys: BTreeMap<String, [u8; 16]>,
+    /// BTHome devices it told about a missing or wrong key already.
+    warned: BTreeMap<String, Packet>,
 }
 
 impl Default for Ble {
@@ -185,6 +87,7 @@ impl Default for Ble {
             devs: BTreeMap::new(),
             others: ble_formats::Devices::new("esphome_native_ble_button"),
             keys: BTreeMap::new(),
+            warned: BTreeMap::new(),
         }
     }
 }
@@ -204,23 +107,50 @@ impl Ble {
             self.others.heard(&mac(addr), &other, &self.keys, json!({ "rssi": rssi, "via": via }))?;
             return Ok(());
         };
-        let Some((pid, readings)) = decode(&sd) else { return Ok(()) };
-        let now = timers::now_ms();
         let m = mac(addr);
+        let (trigger, counter, pid, readings) = match bthome::decode(&m, &sd, self.keys.get(&m)) {
+            Packet::Readings { trigger, counter, pid, readings } => (trigger, counter, pid, readings),
+            Packet::NotBthome => return Ok(()),
+            bad => {
+                if self.warned.get(&m) != Some(&bad) {
+                    match bad {
+                        Packet::NeedsKey => warn!("{m} sends encrypted readings: add its bindkey in the settings"),
+                        _ => warn!("{m}: its bindkey doesn't open its readings; check the key in the settings"),
+                    }
+                    self.warned.insert(m.clone(), bad);
+                }
+                return Ok(());
+            }
+        };
+        self.warned.remove(&m);
+        let now = timers::now_ms();
         let d = self.devs.entry(addr).or_insert_with(|| {
             info!("BTHome device {m} heard via {via}");
             BleDev {
-                name: name.clone().unwrap_or_else(|| format!("BTHome {}", &m[9..])),
+                name: name.clone().unwrap_or_else(|| format!("BTHome {}", m[12..].replace(':', ""))),
                 last_pid: None,
+                last_counter: None,
                 last_seen: now,
+                trigger,
                 via: via.to_string(),
                 rssi,
                 ents: BTreeMap::new(),
             }
         });
+        if let (Some(c), Some(last)) = (counter, d.last_counter) {
+            // An older counter is a replay (or another proxy's copy), unless the device
+            // restarted (counters start at 0).
+            if c == last || (c < last && c >= 100) {
+                return Ok(());
+            }
+        }
         // Several proxies hear the same packet; process each packet id once.
         let dup = pid.is_some() && pid == d.last_pid && now.saturating_sub(d.last_seen) < 60_000;
         d.last_seen = now;
+        d.trigger = trigger;
+        if counter.is_some() {
+            d.last_counter = counter;
+        }
         if dup {
             return Ok(());
         }
@@ -228,48 +158,71 @@ impl Ble {
         d.via = via.to_string();
         d.rssi = rssi;
         let dev = DeviceInfo::new(format!("bthome:{m}"), &d.name).manufacturer("BTHome");
+        let id = m.replace(':', "").to_lowercase();
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for r in readings {
-            match r {
-                Reading::Button(ev) => {
-                    if ev != "none" {
-                        events::fire(
-                            "esphome_native_ble_button",
-                            &json!({ "address": m, "name": d.name, "event": ev }),
-                        )?;
+            let (key, domain) = match &r {
+                Reading::Event { class, kind, steps } => {
+                    if kind != "none" {
+                        let mut data = json!({ "address": m, "name": d.name, "button": class, "event": kind });
+                        if let Some(s) = steps {
+                            data["steps"] = json!(s);
+                        }
+                        events::fire("esphome_native_ble_button", &data)?;
                     }
+                    continue;
                 }
-                Reading::Value { key, value, unit, class } => {
-                    // Devices may repeat an object (two temperature probes): number the extras.
-                    let n = counts.entry(key).or_default();
-                    *n += 1;
-                    let slot = if *n == 1 { key.to_string() } else { format!("{key}_{n}") };
-                    let domain = if unit.is_some() { "sensor" } else { "binary_sensor" };
-                    if !d.ents.contains_key(&slot) {
-                        let label = slot.replace('_', " ");
-                        let mut desc = EntityDescription::new(
-                            domain,
-                            format!("bthome-{}-{slot}", m.replace(':', "").to_lowercase()),
-                        )
-                        .name(format!("{} {}{}", d.name, label[..1].to_uppercase(), &label[1..]))
-                        .device(&dev);
+                Reading::Measure { key, .. } => (*key, "sensor"),
+                Reading::Binary { key, .. } => (*key, "binary_sensor"),
+            };
+            // Devices may repeat an object (two temperature probes): number the extras.
+            let n = counts.entry(key).or_default();
+            *n += 1;
+            let slot = if *n == 1 { key.to_string() } else { format!("{key}_{n}") };
+            if !d.ents.contains_key(&slot) {
+                let label = slot.replace('_', " ");
+                let mut desc = EntityDescription::new(domain, format!("bthome-{id}-{slot}"))
+                    .name(format!("{} {}{}", d.name, label[..1].to_uppercase(), &label[1..]))
+                    .device(&dev);
+                match &r {
+                    Reading::Measure { unit, class, total, .. } => {
                         if !class.is_empty() {
                             desc = desc.device_class(class);
                         }
-                        if let Some(u) = unit.filter(|u| !u.is_empty()) {
-                            desc = desc.unit(u);
+                        if !unit.is_empty() {
+                            desc = desc.unit(unit);
                         }
-                        d.ents.insert(slot.clone(), Entity::register(desc, "unknown", json!({}))?);
+                        desc = desc.state_class(if *total { "total_increasing" } else { "measurement" });
+                        if *class == "battery" {
+                            desc = desc.diagnostic();
+                        }
                     }
-                    let e = d.ents.get_mut(&slot).unwrap();
-                    let attrs = json!({ "rssi": rssi, "via": via, "unit_of_measurement": unit });
-                    if unit.is_some() {
-                        let r = (value * 100.0).round() / 100.0;
-                        e.set(&if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }, attrs)?;
-                    } else {
-                        e.set(if value != 0.0 { "on" } else { "off" }, attrs)?;
+                    Reading::Binary { class, .. } => {
+                        if !class.is_empty() {
+                            desc = desc.device_class(class);
+                        }
+                        if class.starts_with("battery") {
+                            desc = desc.diagnostic();
+                        }
                     }
+                    Reading::Event { .. } => {}
                 }
+                d.ents.insert(slot.clone(), Entity::register(desc, "unknown", json!({}))?);
+            }
+            let e = d.ents.get_mut(&slot).expect("registered");
+            let mut attrs = json!({ "rssi": rssi, "via": via });
+            match r {
+                Reading::Measure { value, unit, .. } => {
+                    if !unit.is_empty() {
+                        attrs["unit_of_measurement"] = json!(unit);
+                    }
+                    let r = (value * 100.0).round() / 100.0;
+                    e.set(&if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }, attrs)?;
+                }
+                Reading::Binary { on, .. } => {
+                    e.set(if on { "on" } else { "off" }, attrs)?;
+                }
+                Reading::Event { .. } => {}
             }
         }
         Ok(())
@@ -280,7 +233,7 @@ impl Ble {
     pub fn expire(&mut self, now: u64) -> Result<()> {
         self.others.expire(60)?;
         for d in self.devs.values_mut() {
-            if now.saturating_sub(d.last_seen) > 15 * 60_000 {
+            if !d.trigger && now.saturating_sub(d.last_seen) > 15 * 60_000 {
                 for e in d.ents.values_mut() {
                     e.unavailable()?;
                 }
@@ -293,27 +246,6 @@ impl Ble {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn spec_example_and_objects() {
-        // bthome.io example: info 0x40, temperature 0x02 C409 = 25.00 °C, humidity 0x03 BF13 = 50.55 %
-        let (pid, r) = decode(&[0x40, 0x02, 0xC4, 0x09, 0x03, 0xBF, 0x13]).unwrap();
-        assert_eq!(pid, None);
-        assert_eq!(r[0], Reading::Value { key: "temperature", value: 25.0, unit: Some("°C"), class: "temperature" });
-        assert_eq!(r[1], Reading::Value { key: "humidity", value: 50.55, unit: Some("%"), class: "humidity" });
-        // negative 0.1 °C temperature (0x45, -5.5 = 0xFFC9), packet id, window open, button double press
-        let (pid, r) = decode(&[0x40, 0x00, 0x07, 0x2D, 0x01, 0x3A, 0x02, 0x45, 0xC9, 0xFF]).unwrap();
-        assert_eq!(pid, Some(7));
-        assert_eq!(r[0], Reading::Value { key: "window", value: 1.0, unit: None, class: "window" });
-        assert_eq!(r[1], Reading::Button("double_press".into()));
-        assert_eq!(r[2], Reading::Value { key: "temperature", value: -5.5, unit: Some("°C"), class: "temperature" });
-        // encrypted (bit 0) and v1 payloads are skipped
-        assert!(decode(&[0x41, 0x02, 0xC4, 0x09]).is_none());
-        assert!(decode(&[0x02, 0x02, 0xC4, 0x09]).is_none());
-        // unknown object stops decoding without panicking
-        let (_, r) = decode(&[0x40, 0x01, 0x64, 0xEE, 0x01, 0x02]).unwrap();
-        assert_eq!(r.len(), 1);
-    }
 
     #[test]
     fn advertisement_parsing() {

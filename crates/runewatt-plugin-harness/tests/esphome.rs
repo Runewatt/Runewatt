@@ -199,7 +199,7 @@ fn bthome_sensors_through_the_bluetooth_proxy() {
     let mut x = running(&h);
     assert!(x.host().logs.iter().any(|(_, m)| m.contains("Living Room Proxy") && m.contains("Bluetooth proxy")));
     // Shelly BLU H&T style: packet id 1, battery 90 %, humidity 45.67 %, temperature 21.5 °C (0x45, 0.1 °C)
-    let adv = bthome_adv("SBHT-003C", &[0x44, 0x00, 0x01, 0x01, 0x5A, 0x03, 0xD7, 0x11, 0x45, 0xD7, 0x00]);
+    let adv = bthome_adv("SBHT-003C", &[0x40, 0x00, 0x01, 0x01, 0x5A, 0x03, 0xD7, 0x11, 0x45, 0xD7, 0x00]);
     h.proxy.advertise(0x3C2EF5A1B2C3, -67, &adv);
     x.advance(Duration::from_secs(1)).unwrap();
     let temp = x.find("sensor", "bthome-3c2ef5a1b2c3-temperature");
@@ -210,10 +210,10 @@ fn bthome_sensors_through_the_bluetooth_proxy() {
     assert_eq!(x.state(&x.find("sensor", "bthome-3c2ef5a1b2c3-battery")).state, "90");
 
     // Same packet id again (another proxy, or a repeat): ignored. A new one updates.
-    h.proxy.advertise(0x3C2EF5A1B2C3, -80, &bthome_adv("SBHT-003C", &[0x44, 0x00, 0x01, 0x45, 0x00, 0x01]));
+    h.proxy.advertise(0x3C2EF5A1B2C3, -80, &bthome_adv("SBHT-003C", &[0x40, 0x00, 0x01, 0x45, 0x00, 0x01]));
     x.advance(Duration::from_secs(1)).unwrap();
     assert_eq!(x.state(&temp).state, "21.5");
-    h.proxy.advertise(0x3C2EF5A1B2C3, -66, &bthome_adv("SBHT-003C", &[0x44, 0x00, 0x02, 0x45, 0x00, 0x01]));
+    h.proxy.advertise(0x3C2EF5A1B2C3, -66, &bthome_adv("SBHT-003C", &[0x40, 0x00, 0x02, 0x45, 0x00, 0x01]));
     x.advance(Duration::from_secs(1)).unwrap();
     assert_eq!(x.state(&temp).state, "25.6");
 
@@ -232,9 +232,47 @@ fn bthome_sensors_through_the_bluetooth_proxy() {
     x.advance(Duration::from_secs(1)).unwrap();
     assert_eq!(x.entity_ids().len(), before);
 
-    // Out of range for 15 minutes: unavailable.
+    // Out of range for 15 minutes: unavailable (it sends on a timer: device info 0x40, not
+    // 0x44, which marks devices that send only when something happens).
     x.advance(Duration::from_secs(16 * 60)).unwrap();
     assert_eq!(x.state(&temp).state, "unavailable");
+}
+
+#[test]
+fn encrypted_bthome_and_dimmers_through_the_bluetooth_proxy() {
+    // bthome.io's encryption example: 25.06 °C and 50.55 %, counter 0x00112233.
+    const MAC: &str = "54:48:E6:8F:80:A5";
+    let sealed = [0x41, 0xE4, 0x45, 0xF3, 0xC9, 0x96, 0x2B, 0x33, 0x22, 0x11, 0x00, 0x6C, 0x7C, 0x45, 0x19];
+    let h = home();
+    let mut x = running(&h);
+    h.proxy.advertise(0x5448E68F80A5, -60, &bthome_adv("ATC_8F80A5", &sealed));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains(MAC) && m.contains("add its bindkey")), "{:?}", x.host().logs);
+    assert!(!x.entity_ids().iter().any(|e| x.state(e).unique_id.starts_with("bthome-")));
+
+    let h = home();
+    let mut x = start(
+        &h,
+        json!({
+            "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+            "bindkeys": [format!("{MAC} 231d39c1d7cc1ab1aee224cd096db932")],
+        }),
+    );
+    h.proxy.advertise(0x5448E68F80A5, -60, &bthome_adv("ATC_8F80A5", &sealed));
+    // A dimmer turned three steps right.
+    h.proxy.advertise(0xA4C138000002, -55, &bthome_adv("BLU RC", &[0x44, 0x00, 0x05, 0x3C, 0x02, 0x03]));
+    x.advance(Duration::from_secs(1)).unwrap();
+    let t = x.find("sensor", "bthome-5448e68f80a5-temperature");
+    assert_eq!(x.state(&t).state, "25.06");
+    assert_eq!(x.state(&x.find("sensor", "bthome-5448e68f80a5-humidity")).state, "50.55");
+    assert!(
+        x.host().fired.iter().any(|(t, d)| t == "esphome_native_ble_button"
+            && d["button"] == "dimmer"
+            && d["event"] == "rotate_right"
+            && d["steps"] == 3),
+        "{:?}",
+        x.host().fired
+    );
 }
 
 /// Raw advertisement data: a name, then MiBeacon service data or manufacturer data.

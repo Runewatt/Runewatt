@@ -17,11 +17,11 @@ and where the prototype stands. Status as of 2026-11-29.
 | 9 | Lutron Caséta | `lutron` | **functional** (6 tests) | LAN TLS 8083/8081 (LEAP) | needs `runewatt:lan` (+ keystore) |
 | 10 | Philips Hue | `hue` | **functional** (6 tests) | LAN HTTPS (private CA) + mDNS | needs `runewatt:lan` |
 | 11 | Zigbee | `mqtt` (via Zigbee2MQTT) | **functional** (6 tests) | MQTT over LAN TCP | needs `runewatt:lan` |
-| 12 | MyQ garage | `esphome` (ratgdo) | **functional** (7 tests) | LAN TCP 6053 (ESPHome API, Noise) | needs `runewatt:lan` |
+| 12 | MyQ garage | `esphome` (ratgdo) | **functional** (10 tests) | LAN TCP 6053 (ESPHome API, Noise) | needs `runewatt:lan` |
 | S1 | HomeKit accessories | `homekit` | **functional** (11 tests) | LAN TCP (HAP, encrypted) + mDNS | needs `runewatt:lan` (+ keystore signing) |
 | S2 | Matter / Thread | `matter` | **functional** (5 tests) | LAN WebSocket to the Matter Server | needs `runewatt:lan` |
 | S3 | MQTT discovery | `mqtt` | **functional** (6 tests) | LAN TCP 1883/8883 | needs `runewatt:lan` |
-| S4 | ESPHome + BLE (BTHome) | `esphome` | **functional** (7 tests) | LAN TCP 6053 + mDNS | needs `runewatt:lan` |
+| S4 | ESPHome + BLE (BTHome) | `esphome` | **functional** (10 tests) | LAN TCP 6053 + mDNS | needs `runewatt:lan` |
 | S5 | Z-Wave | `zwave-js` | **functional** (6 tests) | LAN WebSocket to Z-Wave JS | needs `runewatt:lan` |
 | S6 | Runewatt in Apple Home | `homekit-bridge` | **functional** (6 tests, end to end with `homekit`) | inbound LAN TCP + mDNS announcement | needs `runewatt:lan` listener + advertise |
 | 13 | WiZ lights | `wiz` | **functional** (6 tests) | LAN UDP 38899 (JSON) + broadcast discovery | needs `runewatt:udp` |
@@ -305,16 +305,18 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   a wrong key, a missing key and a key on a plaintext device.
 - **Bluetooth:** devices that advertise passive-scan proxy support get
   `SubscribeBluetoothLEAdvertisements(raw)`; BTHome v2 service data (UUID 0xFCD2) becomes sensors
-  and binary sensors per BLE address, buttons fire `esphome_native_ble_button`, repeats of a packet id
-  (several proxies hear the same advert) are dropped, and silent sensors go unavailable after 15 min.
-  The object table was checked against an independent BTHome decoder. Xiaomi MiBeacon (0xFE95
+  and binary sensors per BLE address, decoded by the same code as the `bthome` plugin (in
+  `ble-formats`, v0.3.120), encrypted devices too with a bindkey under `bindkeys`; buttons and
+  dimmers fire `esphome_native_ble_button`, repeats of a packet id or an encryption counter
+  (several proxies hear the same advert) are dropped, and silent sensors go unavailable after
+  15 min, except those that only send on events. Xiaomi MiBeacon (0xFE95
   service data, encrypted too, with a bindkey under `bindkeys`; Yeelight remotes fire
   `esphome_native_ble_button`), Qingping (0xFDCD) and Govee,
   Inkbird, ThermoBeacon and SensorPush manufacturer data (the service UUID lists, 16 and 128-bit,
   are read too, for devices known by them) are
   read by the `ble-formats` crate that `ble-sensors` (28) uses, into the same `ble-<address>-<reading>`
   entities, with the proxy in a `via` attribute; those go unavailable after an hour.
-- **Next:** encrypted BTHome, `select`/`event`/`valve`/`media_player` entities,
+- **Next:** `select`/`event`/`valve`/`media_player` entities,
   user-defined actions, voice assistant streams.
 
 ## S5. Z-Wave (`zwave-js`): functional

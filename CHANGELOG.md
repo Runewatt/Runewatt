@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.120 (2026-11-29)
+
+**Encrypted BTHome through ESPHome proxies** ([plugins/esphome](plugins/esphome/README.md))
+
+- BTHome sensors that encrypt their readings are read through ESPHome Bluetooth proxies
+  too: add their bindkey under **Bindkeys**. The proxies now read BTHome with the same
+  code as the BTHome plugin, so every kind of reading it knows (weight, current, gas,
+  water and the rest) and dimmer turns come through. Sensors that only send when
+  something happens no longer go unavailable when quiet.
+
 ## v0.3.119 (2026-11-29)
 
 **Yeelight remotes and dimmers, and Xiaomi's older encryption** ([plugins/ble-sensors](plugins/ble-sensors/README.md))
