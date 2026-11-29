@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.139 (2026-11-29)
+
+**A host folder for `/config` just works** ([docs/docker.md](docs/docker.md#the-config-folder))
+
+- Fixed: with a folder on the host bind-mounted at `/config`, which Docker creates owned by
+  root, the server couldn't write to it and stopped with `locking /config: Permission denied`
+  over and over. The container now starts as root only to give `/config` to the user it runs
+  as, then switches to that user before doing anything else, and never runs as root after.
+- `PUID` and `PGID` choose that user (1000 unless set), as most home-server images do.
+  `docker compose exec runewatt runewatt-server …` switches the same way, so it never leaves
+  files root owns.
+- `TZ` sets the home's time zone on first start.
+- If the folder still can't be written (a network share that maps root to nobody), the error
+  says which user Runewatt runs as and how to fix it.
+- The README's and Docker guide's `compose.yaml` keep `/config` in `./config` with `PUID`,
+  `PGID` and `TZ`. The image's check in CI now starts it on a root-owned host folder.
+
 ## v0.3.138 (2026-11-29)
 
 **LAN calls as messages** ([docs/process-isolation.md](docs/process-isolation.md))

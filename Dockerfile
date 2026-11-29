@@ -81,13 +81,17 @@ COPY --from=build /runewatt-server /usr/local/bin/runewatt-server
 COPY --from=web /src/web/dist /usr/share/runewatt/web
 
 # Everything else is a setting in the web UI (Settings), saved in /config.
+# PUID/PGID: who the server runs as. It starts as root only to give /config to that user (a
+# host folder Docker made is root's), then switches to it before doing anything else
+# (crates/runewatt-server/src/run_as.rs).
 ENV RUNEWATT_CONFIG_DIR=/config \
     RUNEWATT_BIND=0.0.0.0:9288 \
-    RUNEWATT_WEB_DIR=/usr/share/runewatt/web
+    RUNEWATT_WEB_DIR=/usr/share/runewatt/web \
+    PUID=1000 \
+    PGID=1000
 VOLUME /config
 # 9288: the web app and API. 1883: the built-in MQTT broker, for devices (docs/mqtt-broker.md).
 EXPOSE 9288 1883
-USER runewatt
 # No demo devices in a real home; Settings → Server → Demo house turns them on. Arguments after
 # the image name are added: `docker run … runewatt token list`.
 ENTRYPOINT ["runewatt-server", "--no-demo"]

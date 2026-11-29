@@ -57,13 +57,17 @@ impl CoreConfig {
         self.external_url.iter().chain(&self.internal_url).chain(&self.other_urls).map(String::as_str)
     }
 
-    /// Load `<config>/.storage/core.config`, writing defaults on first run.
+    /// Load `<config>/.storage/core.config`, writing defaults on first run. The first run takes
+    /// its time zone from `TZ` (as containers are usually given it) when that names one.
     pub fn load_or_init(dir: Option<&Path>) -> Result<Self, crate::storage::StorageError> {
         let Some(store) = Store::new(dir, "core.config", 1, 4) else { return Ok(Self::default()) };
         match store.load() {
             Ok(Some(c)) => Ok(c),
             Ok(None) => {
-                let c = Self::default();
+                let mut c = Self::default();
+                if let Some(tz) = std::env::var("TZ").ok().filter(|t| is_zone_name(t)) {
+                    c.time_zone = tz;
+                }
                 store.save(&c)?;
                 Ok(c)
             }
@@ -124,5 +128,32 @@ impl CoreConfig {
             "whitelist_external_dirs": [],
             "runewatt_version": crate::RUNEWATT_VERSION,
         })
+    }
+}
+
+/// Whether `tz` looks like an IANA time zone name ("UTC", "Europe/Amsterdam"), not a POSIX rule
+/// ("EST5EDT,M3.2.0,M11.1.0") or a file path (":/etc/localtime").
+pub fn is_zone_name(tz: &str) -> bool {
+    tz == "UTC"
+        || (tz.contains('/')
+            && tz.split('/').all(|p| {
+                p.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                    && p.chars().all(|ch| ch.is_ascii_alphanumeric() || "_-+".contains(ch))
+            }))
+}
+
+#[cfg(test)]
+mod zone_tests {
+    use super::is_zone_name;
+
+    #[test]
+    fn zone_names() {
+        for ok in ["UTC", "Europe/Amsterdam", "America/Argentina/Buenos_Aires", "Etc/GMT+5"] {
+            assert!(is_zone_name(ok), "{ok}");
+        }
+        for bad in ["", "EST5EDT,M3.2.0,M11.1.0", ":/etc/localtime", "/usr/share/zoneinfo/UTC", "Europe//x", "europe/x"]
+        {
+            assert!(!is_zone_name(bad), "{bad}");
+        }
     }
 }

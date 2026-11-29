@@ -27,7 +27,7 @@ services:
     image: ghcr.io/runewatt/runewatt:latest
     network_mode: host
     volumes:
-      - runewatt-config:/config
+      - ./config:/config
       - /dev:/host/dev:ro
     device_cgroup_rules:
       - "c 166:* rmw"   # ttyACM: ConBee, Zooz 800, ZBT-2, ...

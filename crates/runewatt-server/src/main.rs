@@ -211,12 +211,19 @@ enum TokenCmd {
     Revoke { id: String },
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=warn")))
         .init();
     let cli = Cli::parse();
+    // In the image: give the config folder to PUID:PGID and stop being root, before any thread
+    // starts (runewatt_server::run_as). Every command, not only the server, so `docker exec`
+    // never leaves files root owns.
+    runewatt_server::run_as::drop_root(&cli.config_dir)?;
+    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run(cli))
+}
+
+async fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Some(Command::Token { action }) => token_cmd(&cli.config_dir, action),
         Some(Command::Plugin { action }) => plugin_cmd(&cli.config_dir, action, cli.allow_unsigned),

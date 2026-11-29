@@ -193,17 +193,22 @@ services:
     container_name: runewatt
     restart: unless-stopped
     network_mode: host
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Paris
     volumes:
-      - runewatt-config:/config
-
-volumes:
-  runewatt-config:
+      - ./config:/config
 ```
 
 ```sh
 docker compose up -d
 docker compose logs runewatt   # affiche votre jeton d’accès propriétaire au premier démarrage
 ```
+
+Tout ce que Runewatt conserve va dans `./config`, et le serveur tourne sous `PUID`:`PGID`
+(`id -u` et `id -g` vous donnent les vôtres), jamais en root. `TZ` est le fuseau horaire de la
+maison au premier démarrage.
 
 Ouvrez <http://localhost:9288>, choisissez **Use an access token instead**, collez le jeton, et c’est parti.
 Donnez-vous un nom d’utilisateur et un mot de passe dans **Settings → Accounts**, et ajoutez les

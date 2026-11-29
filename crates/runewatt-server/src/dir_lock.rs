@@ -27,12 +27,35 @@ impl std::fmt::Display for LockError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             LockError::Busy(d) => write!(f, "another Runewatt is using {d} (stop it first)"),
+            LockError::Io(d, e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                write!(f, "locking {d}: {e}. {}", cant_write_hint(d))
+            }
             LockError::Io(d, e) => write!(f, "locking {d}: {e}"),
         }
     }
 }
 
 impl std::error::Error for LockError {}
+
+/// What to do when the config folder isn't writable: usually a host folder Docker made, owned by
+/// root, while the server runs as someone else.
+#[allow(unsafe_code, reason = "geteuid and getegid have no std equivalent")]
+fn cant_write_hint(d: &str) -> String {
+    #[cfg(unix)]
+    {
+        let _ = d;
+        // SAFETY: plain syscalls.
+        let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+        format!(
+            "Runewatt runs as user {uid}:{gid} and can't write there. Give it the folder (`sudo chown -R \
+             {uid}:{gid} <the folder on the host>`), or in Docker set PUID and PGID to the folder's owner"
+        )
+    }
+    #[cfg(not(unix))]
+    {
+        format!("Runewatt can't write to {d}: check the folder's permissions")
+    }
+}
 
 /// Lock `dir` (creating it if needed), or say it's in use.
 pub fn acquire(dir: &Path) -> Result<DirLock, LockError> {

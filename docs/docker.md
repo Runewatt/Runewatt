@@ -12,11 +12,12 @@ services:
     container_name: runewatt
     restart: unless-stopped
     network_mode: host
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Amsterdam
     volumes:
-      - runewatt-config:/config
-
-volumes:
-  runewatt-config:
+      - ./config:/config
 ```
 
 ```sh
@@ -30,6 +31,14 @@ prints their access token once:
 docker compose logs runewatt  # "Welcome to Runewatt! Your owner access token ..."
 docker compose exec runewatt cat /config/initial_token
 ```
+
+- **`PUID` and `PGID`**: who the server runs as, 1000 if you leave them out. `id -u` and `id -g`
+  tell you your own. The container starts as root only to give `/config` to that user (a folder
+  Docker makes for a bind mount belongs to root), then switches to it before doing anything
+  else, and never runs as root after that.
+- **`TZ`**: the home's time zone on first start, as an IANA name like `America/New_York`. After
+  that it's **Settings → Home → Time zone**.
+- **`./config`**: everything Runewatt keeps (below). A named volume works too.
 
 The sections below add to `compose.yaml`; run `docker compose up -d` again after changing it.
 
@@ -76,7 +85,7 @@ the system D-Bus. Run `bluetoothd` on the host as usual and give the container t
 
 ```yaml
     volumes:
-      - runewatt-config:/config
+      - ./config:/config
       - /run/dbus:/run/dbus:ro
 ```
 
@@ -143,15 +152,16 @@ home (docs/lan-deployment.md); `tailscale serve` is the easiest, with https incl
 automations, history, installed plugins and their data. Back it up by copying it while Runewatt is
 stopped.
 
-The server runs as user and group `1000`, not root. A named volume (as above) gets the right owner
-by itself. To keep the folder in a directory on the host instead, create it first
-(`mkdir -p ./config`) and run as its owner, here 1000 (`id -u` and `id -g` tell you yours):
+Its files belong to `PUID`:`PGID`; the server makes them so each time it starts, so a folder
+copied in as root, or restored from a backup, just works. On a network share that maps root to
+nobody (NFS with `root_squash`), the container can't change owners: set `PUID` and `PGID` to the
+share's owner instead.
 
-```yaml
-    user: "1000:1000"
-    volumes:
-      - ./config:/config
-```
+Compose's `user: "1000:1000"` also works: the server then starts as that user and changes
+nothing, so the folder must already be theirs.
+
+`docker compose exec runewatt runewatt-server …` switches to `PUID`:`PGID` the same way, so it
+never leaves files that root owns.
 
 ## Updating
 

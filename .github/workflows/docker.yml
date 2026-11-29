@@ -134,6 +134,23 @@ jobs:
           code="$(docker inspect runewatt --format '{{.State.ExitCode}}')"
           [ "$code" = 0 ] || { echo "::error::the server exited with $code on SIGTERM"; exit 1; }
 
+          # A host folder Docker made (root's), bind-mounted as most people do, with PUID/PGID:
+          # the server takes it over and runs as that user, never as root.
+          sudo rm -rf /tmp/rw-config && sudo mkdir /tmp/rw-config && sudo touch /tmp/rw-config/old
+          docker run -d --name bound -e PUID=1234 -e PGID=1234 -v /tmp/rw-config:/config -p 127.0.0.1:9289:9288 runewatt:check
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:9289/ -o /dev/null 2>/dev/null && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:9289/ -o /dev/null || { docker logs bound; echo "::error::the server didn't start on a root-owned host folder"; exit 1; }
+          [ "$(stat -c %u:%g /tmp/rw-config/old)" = 1234:1234 ] || { echo "::error::the config folder wasn't given to PUID:PGID"; exit 1; }
+          [ "$(docker top bound -eo uid | tail -n +2 | sort -u | tr -d ' ')" = 1234 ] \
+            || { docker top bound -eo uid,args; echo "::error::the server isn't running as PUID"; exit 1; }
+          docker exec bound runewatt-server token list | grep -qi owner \
+            || { echo "::error::the CLI couldn't read the config folder"; exit 1; }
+          [ -z "$(sudo find /tmp/rw-config ! -uid 1234)" ] || { echo "::error::docker exec left files root owns"; exit 1; }
+          docker rm -f bound
+
       - name: Build (both architectures) and push
         id: push
         uses: docker/build-push-action@v7

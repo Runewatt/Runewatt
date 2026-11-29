@@ -27,6 +27,7 @@ pub mod radios;
 pub mod recorder;
 pub mod registry_ws;
 pub mod restore;
+pub mod run_as;
 pub mod run_log;
 pub mod scenes;
 pub mod scripts;
