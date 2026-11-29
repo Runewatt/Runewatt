@@ -199,6 +199,8 @@ async fn view_only_link_sees_only_its_dashboard_and_nothing_about_the_home() {
     assert_eq!(r["result"]["control"], false);
     let r = call(&mut g, 12, json!({"type": "runewatt/tokens/create", "name": "x", "scopes": ["states:read:*"]})).await;
     assert_eq!(r["success"], false, "a link can't mint: {r}");
+    let r = call(&mut g, 13, json!({"type": "render_template", "template": "{{ states.light | count }}"})).await;
+    assert_eq!(r["error"]["code"], "unauthorized", "a link can't render templates: {r}");
 
     // Same over REST.
     let (st, cfg) = rest(&server, &link, "GET", "/api/config", None).await;
@@ -212,6 +214,8 @@ async fn view_only_link_sees_only_its_dashboard_and_nothing_about_the_home() {
     assert_eq!(ids(&states), vec![LAMP.to_owned(), LOCK.to_owned()]);
     let (st, _) = rest(&server, &link, "GET", &format!("/api/states/{COFFEE}"), None).await;
     assert_ne!(st, 200);
+    let (st, _) = rest(&server, &link, "POST", "/api/template", Some(json!({"template": "{{ 1 }}"}))).await;
+    assert_eq!(st, 401);
     server.shutdown().await.unwrap();
 }
 

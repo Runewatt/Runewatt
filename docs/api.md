@@ -176,6 +176,26 @@ A read uses memory alone when memory reaches back to the start of the window, an
 the older part from disk. One read returns at most 50,000 points. Automation replays
 ([automations](automations.md#replay)) read the same history.
 
+## Templates
+
+Templates ([the syntax](automations.md#templates)) can be rendered from outside, as in Home
+Assistant:
+
+- **`render_template`** (WebSocket, scope `states:read`) takes `template`, and optionally
+  `variables` and `report_errors`. It answers with an event right away and again each time the
+  result changes. The event holds `result` (a number or list keeps its type) and `listeners`
+  (what it read: `entities`, `domains`, `all`, `time`). It renders again when an entity it read
+  changes, at most once a second, and each minute if it reads the time or iterates every state.
+  A template that fails fails the command (`template_error`). With `report_errors`, the failure
+  comes as an event instead, `{"error": ..., "level": "ERROR"}`, and the subscription carries on.
+  `timeout`, `strict` and `entity_ids` are accepted and ignored.
+- **`POST /api/template`** (scope `states:read`) takes `{"template": ..., "variables": ...}` and
+  answers with the result as text, or `400` with `{"message": "Error rendering template: ..."}`.
+
+Both read states with the token's permissions. Reading an entity the token can't read is an
+error, and iterating `states` skips what it can't read. Share links can't use either. Unlike
+Home Assistant, neither needs an admin.
+
 ## Cameras
 
 Full details in [cameras](cameras.md).

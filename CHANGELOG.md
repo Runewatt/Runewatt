@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.72 (2026-11-28)
+
+**Templates from outside** ([docs/api.md](docs/api.md#templates))
+
+- Home Assistant's `render_template` WebSocket command: a template's result now and again
+  each time it changes, as the entities it reads change or the minute turns. Apps and
+  dashboard cards that show templates work against Runewatt.
+- `POST /api/template` renders one once, as text.
+- Both read with the token's permissions, so any token with `states:read` can use them,
+  not only admins. Share links can't.
+
 ## v0.3.71 (2026-11-28)
 
 **Energy settings come over from Home Assistant** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md))

@@ -11,7 +11,7 @@ plugin harness, not real hardware.
 
 | Area | | Summary |
 |---|---|---|
-| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. The login flow, `render_template`, `subscribe_trigger` and most of the HA frontend's other config commands are missing. |
+| HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. `render_template` and `/api/template` work. The login flow, `subscribe_trigger`, `execute_script` and most of the HA frontend's other config commands are missing. |
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
@@ -39,8 +39,9 @@ plugin harness, not real hardware.
 | State model, events, services, target expansion | ✅ | ✅ The state JSON matches, including `last_reported` and ULID contexts; `entity_id`, `device_id`, `area_id` and `all` targets. |
 | REST: states, services (with `return_response`), events, config | ✅ | ✅ |
 | WebSocket: auth, `subscribe_events`, compressed `subscribe_entities`, registries list/get, history | ✅ | ✅ |
-| `render_template`, `subscribe_trigger`, `execute_script` | ✅ | ❌ |
-| `/api/template`, `/api/logbook`, `/api/calendars`, `/api/error_log` | ✅ | ❌ |
+| `render_template`, `/api/template` | ✅ Admins only | ✅ With `states:read`, reading only what the token may (docs/api.md#templates) |
+| `subscribe_trigger`, `execute_script` | ✅ | ❌ |
+| `/api/logbook`, `/api/calendars`, `/api/error_log` | ✅ | ❌ |
 | `/api/camera_proxy` | ✅ | ✅ The same route, with a 5-minute token bound to the camera and the caller. |
 | Registry update commands (rename an entity, create an area) | ✅ | ✅ Areas, devices and entities, also from the web app (docs/api.md#registries). Entities a plugin provides keep their id. |
 | Floors, labels, config entries | ✅ | ❌ `floor_id`/`label_id` targets are refused rather than silently matching nothing. |

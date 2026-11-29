@@ -196,6 +196,9 @@ when it runs, in the trace.
 **Bounded.** Each render has an instruction budget, a recursion limit and a 16 KiB output cap.
 There are no loaders, so `include` and `import` fail. Templates have no side effects.
 
+**Trying one.** `render_template` and `POST /api/template` render a template from outside, as in
+Home Assistant ([api.md](api.md#templates)).
+
 **Permissions.** Every state a template reads goes through the automation's scopes: reading an
 entity it can't read is an error, and iterating a domain skips what it can't read. Entities
 named literally (`states('sensor.temp')`) become part of its least scopes. A template that

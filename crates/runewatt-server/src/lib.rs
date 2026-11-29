@@ -30,6 +30,7 @@ pub mod settings;
 mod sqlite_db;
 pub mod statistics;
 pub mod sun;
+pub mod templates;
 pub mod user_data;
 pub mod webhooks;
 pub mod zone;
@@ -252,6 +253,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let scripts = scripts::ScriptSystem::start(&runewatt, state.activity.clone(), Some(&opts.config_dir));
     state = state.with_extension(Arc::new(scripts::ScriptsExt(scripts.clone())));
     extra_routes.extend(scripts::routes(scripts.clone()));
+    extra_routes.extend(templates::routes(runewatt.clone()));
     state = state.with_extension(Arc::new(scenes::ScenesExt(scenes.clone())));
     extra_routes.extend(scenes::routes(scenes.clone()));
     // Notifications on phones and computers: notify.runewatt, and turning them on from the web app.
@@ -295,6 +297,8 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
+    // `render_template` and `/api/template`.
+    state = state.with_extension(Arc::new(templates::TemplatesExt(runewatt.clone())));
     state = state.with_extension(Arc::new(energy::EnergyExt(energy.clone())));
     // Each account's own app settings (What's new, ...), as Home Assistant keeps them.
     state = state.with_extension(Arc::new(user_data::UserDataExt(user_data::UserData::load(Some(&opts.config_dir)))));
