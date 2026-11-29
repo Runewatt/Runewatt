@@ -1,0 +1,68 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.shelly",
+  "name": "Shelly",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Shelly Gen2 and later devices (Plus, Pro, Mini, Gen3, Gen4) over their local RPC: relays, shutters, dimmers, switch inputs, power and energy meters, and temperature and humidity sensors. Finds devices on the network by themselves, or uses the addresses you enter. No MQTT setup needed.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "shelly_devices"
+  ],
+  "entity_domains": [
+    "switch",
+    "cover",
+    "light",
+    "binary_sensor",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_shelly._tcp.local.",
+      "reason": "Finds the Shelly devices on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Reads and controls the Shelly devices it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads and controls the Shelly devices at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses (optional; devices are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find devices on the network"
+      },
+      "password": {
+        "type": "string",
+        "title": "Device password (only if you turned one on; the same for every device)",
+        "format": "password"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  }
+}

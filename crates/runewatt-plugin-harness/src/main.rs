@@ -225,6 +225,12 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let n = FakeNet::new().http("192.168.1.80", a.clone()).http("192.168.1.81", b.clone());
             (json!({}), n.mdns(a.mdns("192.168.1.80")).mdns(b.mdns("192.168.1.81")))
         }
+        "shelly" => {
+            use fakes::shelly::Device;
+            let (a, b) = (Device::plus_1pm(1), Device::plus_2pm_cover(2));
+            let n = FakeNet::new().http("192.168.1.120", a.clone()).http("192.168.1.121", b.clone());
+            (json!({}), n.mdns(a.mdns("192.168.1.120")).mdns(b.mdns("192.168.1.121")))
+        }
         "musiccast" => {
             use fakes::musiccast::Receiver;
             let r = Receiver::new("Living Room", "AC44F2A1B2C3");

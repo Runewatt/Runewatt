@@ -36,6 +36,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 22 | Yamaha MusicCast | `musiccast` | **functional** (4 tests) | LAN HTTP JSON (Yamaha Extended Control) + SSDP media renderers | needs `runewatt:lan` |
 | 23 | Awair | `awair` | **functional** (3 tests) | LAN HTTP JSON (Awair Local API) + mDNS `_http._tcp` | needs `runewatt:lan` |
 | 24 | SofaBaton X2 | `sofabaton` | **functional** (4 tests) | MQTT to your broker, which the X2 hub is linked to | needs `runewatt:lan` (TCP to the broker) |
+| 25 | Shelly (Gen2 and later) | `shelly` | **functional** (4 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in) + mDNS `_shelly._tcp` | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -643,6 +644,35 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   tried with a real hub.**
 - **Next:** X1 and X1S hubs (their own local protocol, no MQTT), device commands outside an
   activity, remote button presses as automation triggers.
+
+---
+
+## 25. Shelly (`shelly`): functional
+
+- **Protocol:** Shelly's Gen2+ RPC over HTTP. `GET /shelly` says what the device is (id, MAC,
+  model, generation, whether a password is on) and never needs the password; everything else
+  is JSON-RPC posted to `/rpc`: `Shelly.GetConfig` (channel names), `Shelly.GetStatus`
+  (every component's state, polled every 10 seconds), and `Switch.Set`/`Toggle`,
+  `Cover.Open`/`Close`/`Stop`/`GoToPosition` and `Light.Set`/`Toggle`. With a password on,
+  requests are signed with HTTP digest authentication (SHA-256, user `admin`); the device's
+  nonce is kept and used until it asks again.
+- **Discovery:** mDNS `_shelly._tcp` (again every 10 minutes, or on `shelly_devices.discover`), which
+  only Gen2 and later devices announce. Or addresses typed in. A first-generation device
+  typed in is left alone with a note in the log to use MQTT for it.
+- **Contract:** `lan:discover:mdns:_shelly._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Entities**, keyed by device id: a `switch` per relay, a `cover` per shutter (with
+  position once calibrated), a `light` per dimmer channel, a `binary_sensor` per switch
+  input, and sensors for power, energy (kWh), voltage and current on relays, shutters,
+  dimmers, the PM Mini and the Pro EM and 3EM, plus temperature, humidity, illuminance and
+  battery on sensors like the H&T. Channels take their names from the device, or the
+  device's name (numbered when there are several).
+- **Verification:** harness tests against a fake Plus 1PM, Plus 2PM in shutter mode, Plus
+  Wall Dimmer, Pro 4PM and Shelly 1 (discovery, every entity kind, commands, positions,
+  digest sign-in with right and wrong passwords and a changed nonce, a device going away and
+  coming back, a first-generation device left alone). **Not yet tried with a real device.**
+- **Next:** button presses as events (they need the device's WebSocket notifications), RGB
+  and RGBW channels, Gen1 devices over their HTTP API, BLU devices through a gateway.
 
 ---
 

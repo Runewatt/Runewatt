@@ -893,6 +893,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "shelly"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "runewatt-plugin-sdk",
+ "serde",
+ "sha2",
+]
+
+[[package]]
 name = "signature"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

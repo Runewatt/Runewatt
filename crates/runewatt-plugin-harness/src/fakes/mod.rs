@@ -18,6 +18,7 @@ pub mod musiccast;
 pub mod powerview;
 pub mod roku;
 pub mod samsung;
+pub mod shelly;
 pub mod smartthings;
 pub mod sofabaton;
 pub mod sonos;

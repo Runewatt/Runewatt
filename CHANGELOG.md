@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.100 (2026-11-29)
+
+**Shelly** ([docs/integrations.md](docs/integrations.md#25-shelly-shelly-functional))
+
+- A plugin for Shelly Gen2 and later devices (Plus, Pro, Mini, Gen3, Gen4) over their local
+  RPC, with no MQTT setup: relays, shutters with their position, dimmers, switch inputs, power
+  and energy meters, and temperature and humidity sensors.
+- It finds devices on the network by itself, and can use addresses you type instead. If you
+  turned on a device password, enter it in the plugin's settings.
+- Not tried with a real device yet, only against fakes.
+
 ## v0.3.99 (2026-11-29)
 
 **Zigbee2MQTT's own page through Runewatt** ([docs/radios.md](docs/radios.md#the-radio-programs-own-pages))
