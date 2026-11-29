@@ -28,6 +28,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 14 | LIFX lights | `lifx` | **functional** (6 tests) | LAN UDP 56700 (binary) + broadcast discovery | needs `runewatt:udp` |
 | 15 | Govee lights | `govee` | **functional** (6 tests) | LAN UDP 4001/4002/4003 (JSON) + multicast discovery | needs `runewatt:udp` (multicast, fixed port) |
 | 16 | Yeelight | `yeelight` | **functional** (5 tests) | LAN TCP 55443 (JSON lines) + multicast discovery on UDP 1982 | needs `runewatt:lan` + `runewatt:udp` |
+| 17 | KNX | `knx` | **functional** (6 tests) | KNXnet/IP tunneling to a gateway on UDP 3671 | needs `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -445,6 +446,32 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   skipped, commands and transitions, one kept connection, typed addresses, polling, offline
   bulbs and reconnecting). **Not yet tried with real bulbs.**
 - **Next:** color flows as effects, the background light of ceiling lamps, music mode.
+
+## 17. KNX (`knx`): functional
+
+- **Protocol:** KNXnet/IP tunneling to the KNX IP interface or router the user names, on UDP
+  port 3671, in NAT mode (the gateway answers to the address and port that asked). Group
+  telegrams travel as cEMI `L_Data` frames inside `TUNNELING_REQUEST`s, each acknowledged
+  both ways. A `CONNECTIONSTATE_REQUEST` each minute keeps the tunnel open; when the gateway
+  stops answering or forgets the tunnel, the plugin opens a new one and reads every state
+  address again. Gateways allow only a few tunnels (often one to four), and the plugin uses
+  one.
+- **Contract:** `lan:udp:{config.host}:3671`, nothing else. No discovery: KNX installations
+  are set up by hand, and so is this.
+- **Entities:** KNX devices don't describe themselves, so entities come from config, one per
+  line: `type | name | group address | key=value ...`. Types: `light` (`state`,
+  `brightness`, `brightness_state`), `switch` (`state`), `binary_sensor` (`invert`,
+  `class`), `sensor` (`type` = temperature, humidity, illuminance, percent or float: DPT 9
+  and DPT 5.001) and `cover` (`stop`, `position`, `position_state`; KNX's 100% closed is
+  shown as 0% open). The main address is the one commands go to; telegrams on it from wall
+  switches change the state too. Actuators report on their state addresses; without one the
+  entity shows what was sent.
+- **Verification:** harness tests against a fake gateway and bus (the tunnel and its acks,
+  reading states, commands with actuator feedback, telegrams from other devices, covers, a
+  lost tunnel and an offline gateway, a full gateway, config errors). **Not yet tried with a
+  real KNX installation.**
+- **Next:** KNX IP Secure, routing mode (multicast 224.0.23.12), more datapoint types
+  (climate, scenes), importing group addresses from an ETS project export.
 
 ---
 

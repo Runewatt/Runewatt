@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.79 (2026-11-28)
+
+**KNX** ([docs/integrations.md](docs/integrations.md#17-knx-knx-functional))
+
+- A plugin for KNX installations through a KNXnet/IP interface or router: lights (on, off
+  and dimming), switches, binary sensors, sensors (temperature, humidity, illuminance,
+  percent) and covers (up, down, stop and position).
+- KNX devices don't describe themselves, so you list them in the plugin's settings, one per
+  line, with their group addresses. States are read when it connects and follow the bus
+  after that, wall switches included.
+- The tunnel is kept open and opened again after the gateway restarts. KNX IP Secure and
+  routing mode aren't supported yet.
+- Not tried with a real installation yet, only against a fake gateway.
+
 ## v0.3.78 (2026-11-28)
 
 **Yeelight** ([docs/integrations.md](docs/integrations.md#16-yeelight-yeelight-functional))

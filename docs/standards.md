@@ -63,7 +63,7 @@ What those plugins already reach:
 | 2 | **WLED, Nanoleaf, ~~Yeelight~~** | HTTP JSON + mDNS; Yeelight is TCP 55443 and done (`yeelight` plugin) | none |
 | 2 | **Tuya local** | TCP 6668, AES with device keys fetched once from the Tuya cloud | none |
 | 3 | **~~LIFX~~, ~~WiZ~~, ~~Govee LAN~~** | UDP request/response, broadcast and multicast. All three are done (`wiz`, `lifx`, `govee` plugins) | none (`runewatt:udp`) |
-| 3 | **KNX** | KNXnet/IP tunnelling (UDP 3671, or TCP with KNX IP Secure) | none (`runewatt:udp`); multicast for routing mode |
+| 3 | **~~KNX~~** | KNXnet/IP tunneling on UDP 3671 is done (`knx` plugin); KNX IP Secure (TCP) and routing mode aren't | none (`runewatt:udp`); multicast for routing mode |
 | 3 | **ONVIF cameras** | SOAP over HTTP works today with a configured IP; WS-Discovery and RTSP streams don't | `lan:udp` (discovery), a host **media pipeline** (streams) |
 | 3 | **BACnet/IP**, **DALI** gateways, **EnOcean** | Commercial and niche; EnOcean is a USB stick | `lan:udp`; serial |
 | 3 | **Google Nest SDM**, **Alexa Smart Home** | Cloud APIs. Nest needs Google's one-time fee and a Pub/Sub topic; Alexa needs an inbound skill endpoint (`alexa` scaffold) | inbound **callbacks** |

@@ -8,6 +8,7 @@ pub mod homekit;
 pub mod hue;
 pub mod iaqualink;
 pub mod jvc;
+pub mod knx;
 pub mod lifx;
 pub mod matter;
 pub mod mqtt;

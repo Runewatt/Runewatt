@@ -1,0 +1,10 @@
+{
+  "host": "192.168.1.30",
+  "entities": [
+    "light | Kitchen | 1/0/1 | state=1/0/2 | brightness=1/0/3 | brightness_state=1/0/4",
+    "switch | Fan | 1/1/1 | state=1/1/2",
+    "binary_sensor | Window | 2/0/1 | class=window",
+    "sensor | Living room | 3/0/1 | type=temperature",
+    "cover | Blind | 4/0/1 | stop=4/0/2 | position=4/0/3 | position_state=4/0/4"
+  ]
+}

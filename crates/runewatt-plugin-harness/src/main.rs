@@ -227,6 +227,18 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             );
             (json!({}), w.register(c.register(FakeNet::new())))
         }
+        "knx" => {
+            use fakes::knx::{Gateway, PORT, Val, dpt9};
+            let g = Gateway::new();
+            g.set("1/0/2", Val::Small(1)).set("3/0/1", dpt9(21.5)).link("1/0/1", "1/0/2");
+            (
+                json!({ "host": "192.168.1.30", "entities": [
+                    "light | Kitchen | 1/0/1 | state=1/0/2",
+                    "sensor | Living room | 3/0/1 | type=temperature",
+                ] }),
+                FakeNet::new().udp("192.168.1.30", PORT, g.device()),
+            )
+        }
         "lifx" => {
             use fakes::lifx::{Bulb, PORT};
             let (c, w) = (Bulb::color("d073d5112233", "Kitchen"), Bulb::white("d073d5445566", "Hall"));

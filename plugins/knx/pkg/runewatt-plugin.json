@@ -1,0 +1,54 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.knx",
+  "name": "KNX",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "KNX through a KNXnet/IP gateway or interface: lights (with dimming), switches, binary sensors, sensors and covers on the group addresses you set up.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "knx_bus"
+  ],
+  "entity_domains": [
+    "light",
+    "switch",
+    "binary_sensor",
+    "sensor",
+    "cover"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp:{config.host}:3671",
+      "reason": "Talks to your KNX IP gateway or interface, which passes telegrams to and from the bus."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "KNX IP gateway or interface address"
+      },
+      "entities": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "title": "Entities, one per line",
+        "description": "type | name | group address | options. Types: light (state=, brightness=, brightness_state=), switch (state=), binary_sensor (class=, invert=true), sensor (type=temperature, humidity, illuminance, percent or float), cover (stop=, position=, position_state=)."
+      }
+    }
+  }
+}
