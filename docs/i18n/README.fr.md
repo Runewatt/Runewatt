@@ -197,6 +197,7 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Paris
+      - RUNEWATT_BIND=0.0.0.0:9288  # le port (le réseau hôte ignore ports:)
     volumes:
       - ./config:/config
 ```
@@ -208,7 +209,7 @@ docker compose logs runewatt   # affiche votre jeton d’accès propriétaire au
 
 Tout ce que Runewatt conserve va dans `./config`, et le serveur tourne sous `PUID`:`PGID`
 (`id -u` et `id -g` vous donnent les vôtres), jamais en root. `TZ` est le fuseau horaire de la
-maison au premier démarrage.
+maison au premier démarrage, et `RUNEWATT_BIND` l’adresse et le port d’écoute.
 
 Ouvrez <http://localhost:9288>, choisissez **Use an access token instead**, collez le jeton, et c’est parti.
 Donnez-vous un nom d’utilisateur et un mot de passe dans **Settings → Accounts**, et ajoutez les

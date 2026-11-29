@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.143 (2026-11-29)
+
+**The port in the compose file, and tsdproxy** ([docs/tailscale.md](docs/tailscale.md#with-tsdproxy))
+
+- The Compose examples set the port with `RUNEWATT_BIND`, since Docker ignores `ports:` for a
+  container on the host network.
+- How to give Runewatt its own tailnet name with tsdproxy while it keeps host networking, and
+  the home network still reaches it on port 9288.
+
 ## v0.3.142 (2026-11-29)
 
 **The last-known state while the server can't be reached** ([docs/ui.md](docs/ui.md#when-the-server-cant-be-reached))

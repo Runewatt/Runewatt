@@ -39,6 +39,10 @@ certificate that Tailscale renews. The full steps, including Docker, are in
 3. On the Runewatt machine: `sudo tailscale serve --bg 9288`.
 4. Trusted proxies: `127.0.0.1` and `::1`.
 
+Already running [tsdproxy](https://github.com/almeidapaulopt/tsdproxy)? Runewatt can keep host
+networking and still get its own tailnet name:
+[docs/tailscale.md](tailscale.md#with-tsdproxy).
+
 ## Cloudflare Tunnel
 
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)

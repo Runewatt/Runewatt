@@ -16,6 +16,7 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Amsterdam
+      - RUNEWATT_BIND=0.0.0.0:9288  # the port (host networking ignores ports:)
     volumes:
       - ./config:/config
 ```
@@ -38,6 +39,8 @@ docker compose exec runewatt cat /config/initial_token
   else, and never runs as root after that.
 - **`TZ`**: the home's time zone on first start, as an IANA name like `America/New_York`. After
   that it's **Settings → Home → Time zone**.
+- **`RUNEWATT_BIND`**: the address and port Runewatt listens on (below). With host networking
+  Docker ignores `ports:`, so this is where the port goes.
 - **`./config`**: everything Runewatt keeps (below). A named volume works too.
 
 The sections below add to `compose.yaml`; run `docker compose up -d` again after changing it.
@@ -130,12 +133,12 @@ support: the host finds ports and their USB ids in sysfs, without libudev. Not y
 a real adapter.
 
 **The port** is 9288 (WATT on a phone keypad), so Runewatt runs beside Home Assistant (8123)
-on the same machine, as bridge mode (docs/ha-bridge.md) often wants. To use another, set
+on the same machine, as bridge mode (docs/ha-bridge.md) often wants. To use another, change
 `RUNEWATT_BIND`:
 
 ```yaml
     environment:
-      RUNEWATT_BIND: 0.0.0.0:9300
+      - RUNEWATT_BIND=0.0.0.0:9300
 ```
 
 Before v0.3.40 the port was 8123. A container that published `8123:8123` needs `9288:9288`
@@ -144,7 +147,8 @@ now, or `8123:9288` to keep the old address.
 Inside the container Runewatt listens on every address (`0.0.0.0:9288`). With host networking that
 means every address of the machine. Put it behind a reverse proxy for access from outside your
 home (docs/lan-deployment.md); `tailscale serve` is the easiest, with https included
-(docs/tailscale.md; docs/remote-access.md also covers Cloudflare Tunnel and Pangolin).
+(docs/tailscale.md, which also covers tsdproxy; docs/remote-access.md also covers Cloudflare
+Tunnel and Pangolin).
 
 ## The config folder
 

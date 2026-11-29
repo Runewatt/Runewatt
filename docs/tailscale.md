@@ -59,13 +59,76 @@ sudo tailscale serve --bg 9288
 
 Then set **Trusted proxies** to `172.16.0.0/12` (Docker's usual bridge networks).
 
+## With tsdproxy
+
+[tsdproxy](https://github.com/almeidapaulopt/tsdproxy) puts containers on your tailnet, each
+under its own name, from labels on the container. Runewatt keeps host networking, so the home
+network still reaches it at the machine's address on port 9288 and it still finds devices;
+tsdproxy reaches that same port through Docker's gateway to the host.
+
+On Runewatt, add the labels. A container on the host network publishes no ports for tsdproxy to
+find, hence `no_autodetect`:
+
+```yaml
+services:
+  runewatt:
+    # ...as in docs/docker.md, with network_mode: host
+    labels:
+      tsdproxy.enable: "true"
+      tsdproxy.port.1: "443/https:9288/http, no_autodetect"
+```
+
+tsdproxy connects to that port at its Docker provider's `targetHostname`. When tsdproxy runs on a
+network of its own (a `proxy` network, say), map the host's name into its container:
+
+```yaml
+  tsdproxy:
+    # ...
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+and point the provider there in tsdproxy's config:
+
+```yaml
+docker:
+  local:
+    host: unix:///var/run/docker.sock
+    targetHostname: host.docker.internal
+```
+
+When tsdproxy itself uses host networking, use `127.0.0.1` instead.
+
+Then, at Runewatt's new tailnet address, in **Settings › Home › Addresses**, set **External
+address** to it, and **Trusted proxies** to `172.16.0.0/12` (where the gateway's requests come
+from), or `127.0.0.1` when tsdproxy uses host networking. Not yet tried end to end.
+
+**On tsdproxy's network instead.** Runewatt can join the `proxy` network and publish its port to
+the host, in place of host networking. tsdproxy then reaches it over that network (leave out
+`no_autodetect`), but device discovery, the HomeKit bridge and camera video stop working
+(docs/docker.md#networking):
+
+```yaml
+services:
+  runewatt:
+    # in place of network_mode: host
+    networks: [proxy]
+    ports:
+      - "9288:9288"
+    command: ["--lan-advertise-ip", "192.168.1.20"]
+
+networks:
+  proxy:
+    external: true
+```
+
 ## Keeping it to your tailnet
 
 - `tailscale serve` is reachable only by devices on your tailnet. `tailscale funnel` would put
   Runewatt on the public internet: don't use it for your home unless you mean to.
 - Runewatt installed without Docker listens on `127.0.0.1:9288` by default, so the plain http
   port isn't on your network at all, and Tailscale is the only way in from other devices. In
-  Docker, `-p 127.0.0.1:9288:9288` does the same.
+  Docker with bridge networking, publishing `"127.0.0.1:9288:9288"` does the same.
 - To stop: `sudo tailscale serve --https=443 off`.
 
 ## Other reverse proxies

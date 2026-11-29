@@ -190,6 +190,7 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Amsterdam
+      - RUNEWATT_BIND=0.0.0.0:9288  # the port (host networking ignores ports:)
     volumes:
       - ./config:/config
 ```
@@ -200,7 +201,8 @@ docker compose logs runewatt   # prints your owner access token on first start
 ```
 
 Everything Runewatt keeps goes in `./config`, and the server runs as `PUID`:`PGID` (`id -u` and
-`id -g` tell you yours), never as root. `TZ` is your home's time zone on first start.
+`id -g` tell you yours), never as root. `TZ` is your home's time zone on first start, and
+`RUNEWATT_BIND` the address and port it listens on.
 
 Open <http://localhost:9288>, choose **Use an access token instead**, paste the token, and you're
 in. Give yourself a username and password in **Settings → Accounts**, and add the people you live
