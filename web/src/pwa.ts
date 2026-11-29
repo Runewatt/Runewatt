@@ -95,7 +95,25 @@ export async function startApp(opts: { register?: boolean } = {}) {
     const reg = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
     app.worker = true
     watch(reg)
+    seen()
+    document.addEventListener('visibilitychange', seen)
   } catch (e) {
     console.warn('Runewatt: the service worker didn’t start', e)
+  }
+}
+
+/**
+ * The app is in front of someone: clear the number on its icon. The service worker counts
+ * notifications that came while it wasn't (web/sw.template.js, `badge`).
+ */
+export function seen() {
+  if (document.visibilityState !== 'visible') return
+  // A badge is a nicety: never let it get in the way.
+  try {
+    navigator.serviceWorker?.controller?.postMessage('seen')
+    const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> }
+    nav.clearAppBadge?.().catch(() => {})
+  } catch {
+    // An old browser, or no worker yet.
   }
 }

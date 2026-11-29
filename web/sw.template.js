@@ -46,15 +46,37 @@ self.addEventListener('push', (event) => {
     .filter((a) => text(a?.action) && text(a?.title))
     .map((a) => ({ action: a.action, title: a.title, uri: page(a.uri) }))
   event.waitUntil(
-    self.registration.showNotification(text(n.title) ?? 'Runewatt', {
-      body: text(n.body) ?? '',
-      tag: text(n.tag),
-      icon: `${BASE}icon-192.png`,
-      actions: actions.map(({ action, title }) => ({ action, title })),
-      data: { url, answer: text(n.answer), actions },
-    }),
+    Promise.all([
+      self.registration.showNotification(text(n.title) ?? 'Runewatt', {
+        body: text(n.body) ?? '',
+        tag: text(n.tag),
+        icon: `${BASE}icon-192.png`,
+        actions: actions.map(({ action, title }) => ({ action, title })),
+        data: { url, answer: text(n.answer), actions },
+      }),
+      badge(Number.isInteger(n.badge) && n.badge >= 0 ? n.badge : undefined),
+    ]),
   )
 })
+
+// The number on the app's icon: how many notifications came since the app was last open, or
+// the number one set (data.push.badge; 0 clears it). Kept in a cache entry, as a service worker
+// can be stopped between pushes; the cache is named badge because updates clear runewatt-*.
+// The page clears it when it's shown ('seen').
+const BADGE = new URL('__runewatt-badge', self.location.href).href
+
+async function badge(set) {
+  if (!('setAppBadge' in (self.navigator ?? {}))) return
+  try {
+    const store = await caches.open('badge')
+    const was = Number(await (await store.match(BADGE))?.text()) || 0
+    const count = set ?? was + 1
+    await store.put(BADGE, new Response(String(count)))
+    await (count > 0 ? self.navigator.setAppBadge(count) : self.navigator.clearAppBadge())
+  } catch {
+    // A badge is a nicety: never let it stop the notification.
+  }
+}
 
 /** Opens a page of the app: in the app if it's open, in a new window if not. */
 function openPage(url) {
@@ -89,6 +111,7 @@ self.addEventListener('notificationclick', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data === 'switch') self.skipWaiting()
+  if (event.data === 'seen') event.waitUntil?.(badge(0))
 })
 
 /** What a request is: the app's page, one of its files, or something for the server. */

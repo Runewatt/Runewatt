@@ -40,6 +40,8 @@ pub const MAX_MESSAGE: usize = 1000;
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// Buttons on one notification: browsers show at most two.
 pub const MAX_ACTIONS: usize = 2;
+/// The largest number an app's badge is set to.
+pub const MAX_BADGE: u64 = 9999;
 /// The longest button label, in characters, and the longest action id.
 pub const MAX_ACTION_TITLE: usize = 40;
 pub const MAX_ACTION_ID: usize = 64;
@@ -88,6 +90,9 @@ pub struct Notification {
     pub tag: Option<String>,
     /// Its buttons.
     pub actions: Vec<NoteAction>,
+    /// The number on the app's icon (`data.push.badge`, as Home Assistant's iPhone app takes
+    /// it); 0 clears it. Without one, each notification adds one until the app is opened.
+    pub badge: Option<u64>,
 }
 
 /// A page of the app: starts with one `/`, no backslashes, not too long.
@@ -211,7 +216,7 @@ impl Answers {
 }
 
 impl Notification {
-    /// From an action's data (`message`, `title`, `data: {url, tag}`), as Home Assistant's
+    /// From an action's data (`message`, `title`, `data: {url, tag, actions, push: {badge}}`), as Home Assistant's
     /// notify actions take it. `home` is the title when none is given.
     pub fn from_data(data: &Map<String, Value>, home: &str) -> Result<Self, String> {
         let text = |v: Option<&Value>, what: &str| -> Result<Option<String>, String> {
@@ -250,7 +255,15 @@ impl Notification {
         if actions.iter().enumerate().any(|(i, a)| actions[..i].iter().any(|b| b.action == a.action)) {
             return Err("each of data.actions needs its own action".into());
         }
-        Ok(Self { title, message, url, tag, actions })
+        let badge = match extra.and_then(|d| d.get("push")).and_then(|p| p.get("badge")) {
+            None | Some(Value::Null) => None,
+            // A template may hand the number over as text ("3").
+            Some(v) => match v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())) {
+                Some(n) if n <= MAX_BADGE => Some(n),
+                _ => return Err(format!("data.push.badge must be a whole number from 0 to {MAX_BADGE}")),
+            },
+        };
+        Ok(Self { title, message, url, tag, actions, badge })
     }
 
     /// The actions a button tap reports back (the ones that don't only open a page).
@@ -262,6 +275,9 @@ impl Notification {
     /// tapped button.
     pub fn payload(&self, answer: Option<&str>) -> Vec<u8> {
         let mut p = json!({ "title": self.title, "body": self.message, "url": self.url, "tag": self.tag });
+        if let Some(b) = self.badge {
+            p["badge"] = json!(b);
+        }
         if !self.actions.is_empty() {
             p["actions"] =
                 self.actions.iter().map(|a| json!({"action": a.action, "title": a.title, "uri": a.uri})).collect();
@@ -374,7 +390,7 @@ impl Notifier {
             "message": {"required": true, "selector": {"text": {"multiline": true}}, "description": format!("What it says (at most {MAX_MESSAGE} characters)"), "example": "The garage door has been open for 10 minutes."},
             "title": {"selector": {"text": {}}, "description": "Its heading; the home's name when left out", "example": "Garage"},
             "target": {"selector": {"text": {"multiple": true}}, "description": "Who gets it: names, usernames, or device ids. Everyone with notifications on when left out", "example": ["sam"]},
-            "data": {"selector": {"object": {}}, "description": "url: the page tapping it opens (\"/dashboards/home\"); tag: a newer notification with the same tag replaces the older one; actions: up to two buttons, each {action, title}, that fire mobile_app_notification_action without opening the app ({action: URI, title, uri} opens a page instead)", "example": {"url": "/dashboards/home", "tag": "garage", "actions": [{"action": "CLOSE_GARAGE", "title": "Close it"}]}},
+            "data": {"selector": {"object": {}}, "description": "url: the page tapping it opens (\"/dashboards/home\"); tag: a newer notification with the same tag replaces the older one; actions: up to two buttons, each {action, title}, that fire mobile_app_notification_action without opening the app ({action: URI, title, uri} opens a page instead); push: {badge: N} sets the number on the app's icon, 0 clears it", "example": {"url": "/dashboards/home", "tag": "garage", "actions": [{"action": "CLOSE_GARAGE", "title": "Close it"}]}},
         });
         let desc = ServiceDescription {
             name: Some("Send a notification".into()),
@@ -521,6 +537,7 @@ impl WsExtension for NotifyExt {
                     url: Some("/settings/device".into()),
                     tag: Some("runewatt-test".into()),
                     actions: vec![],
+                    badge: None,
                 };
                 let d = me.send(&n, &PushTargets { names: vec![device] }).await.map_err(err)?;
                 match d {
@@ -564,6 +581,7 @@ mod tests {
                 url: Some("/dashboards/home".into()),
                 tag: Some("garage".into()),
                 actions: vec![],
+                badge: None,
             }
         );
         let p: Value = serde_json::from_slice(&n.payload(None)).unwrap();
@@ -580,6 +598,10 @@ mod tests {
             json!({"message": "x", "data": {"url": "//evil.example/"}}),
             json!({"message": "x", "data": {"url": "/\\evil.example"}}),
             json!({"message": "x", "data": {"tag": "t".repeat(65)}}),
+            json!({"message": "x", "data": {"push": {"badge": -1}}}),
+            json!({"message": "x", "data": {"push": {"badge": 1.5}}}),
+            json!({"message": "x", "data": {"push": {"badge": "three"}}}),
+            json!({"message": "x", "data": {"push": {"badge": MAX_BADGE + 1}}}),
             json!({"message": "x", "data": {"actions": {"action": "A", "title": "a"}}}),
             json!({"message": "x", "data": {"actions": [{"action": "A"}]}}),
             json!({"message": "x", "data": {"actions": [{"title": "a"}]}}),
@@ -593,6 +615,26 @@ mod tests {
         ] {
             assert!(Notification::from_data(&data(bad.clone()), "Home").is_err(), "{bad}");
         }
+    }
+
+    /// The app's badge, as Home Assistant's iPhone app takes it: a number, or 0 to clear it.
+    #[test]
+    fn a_badge_number_goes_to_the_app() {
+        let n =
+            Notification::from_data(&data(json!({"message": "x", "data": {"push": {"badge": 3}}})), "Home").unwrap();
+        assert_eq!(n.badge, Some(3));
+        let p: Value = serde_json::from_slice(&n.payload(None)).unwrap();
+        assert_eq!(p["badge"], 3);
+        let clear =
+            Notification::from_data(&data(json!({"message": "x", "data": {"push": {"badge": 0}}})), "Home").unwrap();
+        assert_eq!(clear.badge, Some(0));
+        let text = Notification::from_data(&data(json!({"message": "x", "data": {"push": {"badge": " 4 "}}})), "Home")
+            .unwrap();
+        assert_eq!(text.badge, Some(4));
+        let none = Notification::from_data(&data(json!({"message": "x"})), "Home").unwrap();
+        assert_eq!(none.badge, None);
+        let p: Value = serde_json::from_slice(&none.payload(None)).unwrap();
+        assert!(p.get("badge").is_none());
     }
 
     /// Buttons as Home Assistant's phone apps take them: each fires its action back, except a

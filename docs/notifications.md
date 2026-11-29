@@ -54,12 +54,34 @@ data:
 - **`data.tag`**: a newer notification with the same tag replaces the older one, so a sensor
   that keeps changing doesn't stack up a pile.
 - **`data.actions`**: up to two buttons, as Home Assistant's phone apps take them (below).
+- **`data.push.badge`**: the number on the installed app's icon, as Home Assistant's iPhone app
+  takes it (below). `0` clears it.
 
 With `return_response`, it answers how many were `sent`, how many `failed`, and how many devices
 were `forgotten` because their browser turned notifications off.
 
 Tapping a notification opens its page in the app, or brings the app to the front if it's
 already open.
+
+### The number on the app's icon
+
+Installed, Runewatt's icon shows how many notifications came since you last had the app open,
+and opening it clears the number. To show a number of your own instead, such as how many doors
+are open, give it in `data.push.badge`:
+
+```yaml
+action: notify.runewatt
+data:
+  message: "{{ open_doors }} doors are open"
+  data:
+    push:
+      badge: "{{ open_doors }}"
+```
+
+`0` clears it. The next notification without a number counts up from the one you set.
+
+Chrome and Edge on Windows, macOS and ChromeOS show it, as does Safari for an app on an iPhone
+or iPad home screen. Android shows a dot where the launcher supports one, not the number.
 
 ### Buttons
 

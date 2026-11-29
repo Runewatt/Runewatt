@@ -28,6 +28,12 @@ function worker(files: string[], scope = 'https://home.example/') {
         async addAll(urls: string[]) {
           for (const u of urls) store.set(key(u), new Response(`kept ${new URL(key(u)).pathname}`))
         },
+        async match(r: string | FakeRequest) {
+          return store.get(key(r))?.clone()
+        },
+        async put(r: string | FakeRequest, res: Response) {
+          store.set(key(r), res)
+        },
       }
     },
     keys: async () => [...stores.keys()],
@@ -241,6 +247,29 @@ describe('the service worker', () => {
     await w.tap(null, 'URI', w.self.registration.showNotification.mock.lastCall![1].data as Record<string, unknown>)
     expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://home.example/a')
     expect(w.net.mock.calls.length).toBe(calls)
+  })
+
+  it('counts notifications on the app’s icon until the app is seen, or sets the number it was given', async () => {
+    const w = worker(['assets/a.js'], 'https://home.example/')
+    const setAppBadge = vi.fn(async (_n?: number) => {})
+    const clearAppBadge = vi.fn(async () => {})
+    Object.assign(w.self, { navigator: { setAppBadge, clearAppBadge } })
+    await w.push({ body: 'one' })
+    await w.push({ body: 'two' })
+    expect(setAppBadge).toHaveBeenLastCalledWith(2)
+    await w.push({ body: 'set', badge: 7 })
+    expect(setAppBadge).toHaveBeenLastCalledWith(7)
+    await w.push({ body: 'cleared', badge: 0 })
+    expect(clearAppBadge).toHaveBeenCalledTimes(1)
+    await w.push({ body: 'again', badge: -3 })
+    expect(setAppBadge).toHaveBeenLastCalledWith(1)
+
+    let done: Promise<unknown> = Promise.resolve()
+    w.listeners.message!({ data: 'seen', waitUntil: (p: Promise<unknown>) => (done = p) })
+    await done
+    expect(clearAppBadge).toHaveBeenCalledTimes(2)
+    await w.push({ body: 'after' })
+    expect(setAppBadge).toHaveBeenLastCalledWith(1)
   })
 
   it('waits for the page to say switch before taking over', () => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.141 (2026-11-29)
+
+**A count on the app's icon** ([docs/notifications.md](docs/notifications.md#the-number-on-the-apps-icon))
+
+- Installed, Runewatt's icon shows how many notifications came since the app was last open,
+  and opening the app clears it.
+- `notify.runewatt` takes `data.push.badge`, as Home Assistant's iPhone app does, to show a
+  number of your own (how many doors are open); `0` clears it.
+
 ## v0.3.140 (2026-11-29)
 
 **The Docker image is published again** ([docs/docker.md](docs/docker.md))
