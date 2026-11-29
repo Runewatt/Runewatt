@@ -4,8 +4,9 @@
 //! Huawei, Kostal and many more) describe themselves: the plugin finds the `SunS` marker at
 //! register 40000 (or 0, or 50000), walks the chain of models after it and shows what it
 //! knows: the common model (maker, model, serial number), inverters (101–103 with scale
-//! factors, 111–113 in floating point), meters (201–204) and basic storage (124: battery
-//! charge, voltage and whether it's charging). **Register maps** cover
+//! factors, 111–113 in floating point), meters (201–204), basic storage (124: battery
+//! charge, voltage and whether it's charging) and battery banks (802: charge, health, voltage,
+//! current, power, capacity, cycles and cell voltages). **Register maps** cover
 //! everything else: each register is named in the settings with its table, type, word order,
 //! scale and unit, and becomes a sensor, binary sensor, switch or number.
 //!
@@ -543,6 +544,7 @@ impl Client {
 pub enum Field {
     Int16,
     Uint16,
+    Uint32,
     Acc32,
     Float32,
 }
@@ -599,6 +601,24 @@ const STORAGE: &[Point] = &[
 /// Where storage keeps its charge status (`ChaSt`).
 const STORAGE_STATE: u16 = 9;
 
+/// The battery base model (802), as SunSpec's model file lays it out (offsets after ID and
+/// L); the scale factors sit at the end (WHRtg_SF 51, SoC_SF 54, SoH_SF 56, V_SF 57,
+/// CellV_SF 58, A_SF 59, W_SF 61). Current and power keep the battery's own sign, which
+/// SunSpec leaves to the maker.
+const BATTERY: &[Point] = &[
+    ("battery", "Battery", 9, Field::Uint16, Some(54), "battery", "%", "measurement", 1.0),
+    ("health", "Battery health", 11, Field::Uint16, Some(56), "", "%", "measurement", 1.0),
+    ("battery_voltage", "Battery voltage", 32, Field::Uint16, Some(57), "voltage", "V", "measurement", 1.0),
+    ("battery_current", "Battery current", 42, Field::Int16, Some(59), "current", "A", "measurement", 1.0),
+    ("battery_power", "Battery power", 45, Field::Int16, Some(61), "power", "W", "measurement", 1.0),
+    ("capacity", "Battery capacity", 1, Field::Uint16, Some(51), "energy_storage", "kWh", "measurement", 0.001),
+    ("cycles", "Battery cycles", 12, Field::Uint32, None, "", "", "total_increasing", 1.0),
+    ("cell_voltage_max", "Highest cell voltage", 35, Field::Uint16, Some(58), "voltage", "V", "measurement", 1.0),
+    ("cell_voltage_min", "Lowest cell voltage", 38, Field::Uint16, Some(58), "voltage", "V", "measurement", 1.0),
+];
+/// Where the battery base model keeps its charge status (`ChaSt`, the same values as 124's).
+const BATTERY_STATE: u16 = 14;
+
 /// The operating states of SunSpec inverters (`St`), from 1.
 pub const INVERTER_STATES: &[&str] =
     &["off", "sleeping", "starting", "producing", "throttled", "shutting_down", "fault", "standby"];
@@ -615,6 +635,7 @@ pub fn points(model: u16) -> Option<(&'static [Point], Option<State>)> {
         101..=103 => Some((INVERTER_INT, Some((INVERTER_INT_STATE, INVERTER_STATES, "mdi:solar-power")))),
         111..=113 => Some((INVERTER_FLOAT, Some((INVERTER_FLOAT_STATE, INVERTER_STATES, "mdi:solar-power")))),
         124 => Some((STORAGE, Some((STORAGE_STATE, STORAGE_STATES, "mdi:home-battery")))),
+        802 => Some((BATTERY, Some((BATTERY_STATE, STORAGE_STATES, "mdi:home-battery")))),
         201..=204 => Some((METER_INT, None)),
         _ => None,
     }
@@ -627,6 +648,9 @@ pub fn point(regs: &[u16], p: &Point) -> Option<f64> {
     let raw = match field {
         Field::Int16 => Some(at(off)?).filter(|v| *v != 0x8000).map(|v| v as i16 as f64),
         Field::Uint16 => Some(at(off)?).filter(|v| *v != 0xffff).map(|v| v as f64),
+        Field::Uint32 => {
+            Some(((at(off)? as u32) << 16) | at(off + 1)? as u32).filter(|v| *v != u32::MAX).map(|v| v as f64)
+        }
         // An accumulator of 0 means "not implemented" in SunSpec.
         Field::Acc32 => Some(((at(off)? as u32) << 16) | at(off + 1)? as u32).filter(|v| *v != 0).map(|v| v as f64),
         Field::Float32 => {
@@ -825,7 +849,8 @@ impl Device {
                 let (_, _, _, _, _, class, unit, sc, _) = s.point;
                 match point(&regs, &s.point) {
                     Some(v) => {
-                        let decimals = if unit == "kWh" { 3 } else { 2 };
+                        // Cell voltages differ in millivolts.
+                        let decimals = if unit == "kWh" || s.point.0.starts_with("cell_") { 3 } else { 2 };
                         s.entity.set(&number(v, decimals), sensor_attrs(class, unit, sc))?;
                     }
                     None => {
@@ -973,7 +998,7 @@ impl Modbus {
                             }
                             let state = match state_at {
                                 Some(st @ (_, names, icon)) => {
-                                    let label = if id == 124 { "Battery status" } else { "Status" };
+                                    let label = if matches!(id, 124 | 802) { "Battery status" } else { "Status" };
                                     let d = EntityDescription::new("sensor", format!("{key}-{id}-state"))
                                         .name(format!("{name} {label}"))
                                         .device(&info)
@@ -1247,5 +1272,17 @@ mod tests {
         assert_eq!(point(&st, &STORAGE[0]), Some(81.5));
         assert_eq!(point(&st, &STORAGE[1]), Some(51.2));
         assert_eq!(point(&st, &STORAGE[2]), None);
+        let mut b = vec![0u16; 62];
+        b[9] = 645; // SoC
+        b[54] = (-1i16) as u16; // SoC_SF
+        b[45] = (-125i16) as u16; // W
+        b[61] = 1; // W_SF
+        b[12] = 1;
+        b[13] = 2; // NCyc = 65538
+        b[1] = 10240; // WHRtg
+        assert_eq!(point(&b, &BATTERY[0]), Some(64.5));
+        assert_eq!(point(&b, &BATTERY[4]), Some(-1250.0));
+        assert_eq!(point(&b, &BATTERY[5]), Some(10.24));
+        assert_eq!(point(&b, &BATTERY[6]), Some(65538.0));
     }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.128 (2026-11-29)
+
+**SunSpec battery banks** ([plugins/modbus](plugins/modbus/README.md))
+
+- Batteries that describe themselves with SunSpec's battery model (802) show their charge,
+  health, voltage, current, power, capacity, cycle count, highest and lowest cell voltage
+  and whether they're charging, with no settings beyond their address.
+
 ## v0.3.127 (2026-11-29)
 
 **KNX gateways found by themselves** ([plugins/knx](plugins/knx/README.md))

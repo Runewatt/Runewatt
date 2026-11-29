@@ -293,3 +293,27 @@ fn explains_settings_it_cant_use() {
     assert!(h.entity_ids().is_empty());
     assert!(logged(&h, "no SunSpec device found"), "{:?}", h.host().logs);
 }
+
+#[test]
+fn reads_a_sunspec_battery_bank() {
+    let srv = Server::battery_bank(1);
+    let net = FakeNet::new().tcp_with(INVERTER, 502, srv.factory());
+    let h = started(net, json!({ "hosts": [INVERTER] }));
+    let bat = |k: &str| h.find("sensor", &format!("acme_energy_ps10_0042-802-{k}"));
+    let charge = bat("battery");
+    assert_eq!(charge, "sensor.acme_energy_powerstack_10_battery");
+    assert_eq!(h.state(&charge).state, "64.5");
+    assert_eq!(h.attr(&charge, "device_class"), json!("battery"));
+    let v = |k: &str| h.state(&bat(k)).state.clone();
+    assert_eq!(v("health"), "97");
+    assert_eq!(v("battery_voltage"), "51.3");
+    assert_eq!(v("battery_current"), "24.4");
+    assert_eq!(v("battery_power"), "1250");
+    assert_eq!(v("capacity"), "10.24");
+    assert_eq!(h.attr(&bat("capacity"), "device_class"), json!("energy_storage"));
+    assert_eq!(v("cycles"), "312");
+    assert_eq!(v("cell_voltage_max"), "3.215");
+    assert_eq!(v("cell_voltage_min"), "3.198");
+    assert_eq!(v("state"), "discharging");
+    assert_eq!(bat("state"), "sensor.acme_energy_powerstack_10_battery_status");
+}

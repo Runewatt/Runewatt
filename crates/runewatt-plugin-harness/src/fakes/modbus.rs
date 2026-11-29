@@ -127,6 +127,38 @@ impl Server {
         s
     }
 
+    /// A battery bank (SunSpec 802, the battery base model) at `unit`, from register 40000,
+    /// discharging at 1.25 kW.
+    pub fn battery_bank(unit: u8) -> Self {
+        let s = Server::new();
+        let mut regs: Vec<u16> = vec![0x5375, 0x6e53];
+        regs.extend(common("Acme Energy", "PowerStack 10", "2.0", "PS10-0042"));
+        let mut b = vec![0u16; 62];
+        b[1] = 10240; // WHRtg
+        b[9] = 645; // SoC
+        b[11] = 97; // SoH
+        b[12] = 0;
+        b[13] = 312; // NCyc
+        b[14] = 3; // ChaSt: discharging
+        b[32] = 5130; // V
+        b[35] = 3215; // CellVMax
+        b[38] = 3198; // CellVMin
+        b[42] = 244; // A
+        b[45] = 125; // W
+        b[51] = 0; // WHRtg_SF
+        b[54] = (-1i16) as u16; // SoC_SF
+        b[56] = 0; // SoH_SF
+        b[57] = (-2i16) as u16; // V_SF
+        b[58] = (-3i16) as u16; // CellV_SF
+        b[59] = (-1i16) as u16; // A_SF
+        b[61] = 1; // W_SF
+        regs.extend([802, 62]);
+        regs.extend(b);
+        regs.extend([0xffff, 0]);
+        s.holding(unit, 40000, &regs);
+        s
+    }
+
     /// A connection to it; register with `FakeNet::tcp_with(host, 502, srv.factory())`.
     pub fn factory(&self) -> impl FnMut(&ConnInfo) -> Option<Box<dyn FakeTcpSession>> + Send + 'static {
         let srv = self.clone();

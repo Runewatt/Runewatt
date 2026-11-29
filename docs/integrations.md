@@ -37,7 +37,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 23 | Awair | `awair` | **functional** (3 tests) | LAN HTTP JSON (Awair Local API) + mDNS `_http._tcp` | needs `runewatt:lan` |
 | 24 | SofaBaton X2 | `sofabaton` | **functional** (4 tests) | MQTT to your broker, which the X2 hub is linked to | needs `runewatt:lan` (TCP to the broker) |
 | 25 | Shelly (Gen2 and later) | `shelly` | **functional** (5 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in), WebSocket notifications and button presses + mDNS `_shelly._tcp` | needs `runewatt:lan` |
-| 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (6 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16; Modbus RTU through RS-485 gateways | needs `runewatt:lan` |
+| 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (7 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16; Modbus RTU through RS-485 gateways | needs `runewatt:lan` |
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
 | 28 | Bluetooth thermometers and sensors | `ble-sensors` | **functional** (7 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too, the older way as well; Yeelight remotes as events; Qingping 0xFDCD; Govee, Inkbird (iBBQ probes too), ThermoBeacon and SensorPush manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
@@ -722,7 +722,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   model starts a device (maker, model, firmware, serial), so an inverter and its meter are
   separate. Inverter models 101–103 (integers with scale factors) and 111–113 (floats),
   meter models 201–204, and basic storage 124 (v0.3.123: charge, voltage, stored Ah, maximum
-  charge power, reserve and `ChaSt` as an enum sensor; offsets from SunSpec's model file); values marked as not implemented show as unknown. Probed at unit 1,
+  charge power, reserve and `ChaSt` as an enum sensor; offsets from SunSpec's model file),
+  and the battery base model 802 (v0.3.128: charge, health, voltage, current, power, capacity,
+  cycles, highest and lowest cell voltage and `ChaSt`); values marked as not implemented show as unknown. Probed at unit 1,
   or the unit ids listed in the settings.
 - **Register map:** for everything else, one line per register in the settings:
   `entity | name | address[/unit] | table register | options`, with the data type (16, 32
@@ -744,7 +746,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   address, unit, table and register. Three missed polls and a unit's entities are
   unavailable; other units at the same address carry on.
 - **Verification:** harness tests against a fake Modbus TCP server: a Fronius inverter (103)
-  with a battery (124) and meter (203) in one SunSpec chain; a heat pump's register map (int16 with a scale,
+  with a battery (124) and meter (203) in one SunSpec chain; a battery bank (802); a heat pump's register map (int16 with a scale,
   little-endian uint32, a discrete input, a coil switch, a holding-register switch with its
   own on value, a number with limits, a second unit behind the gateway); writes; the device
   dropping the connection; an unreachable unit; an outage and recovery; bad settings; the
@@ -752,8 +754,8 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   bus; neighboring registers and coils read together (counted in requests), and a device
   that refuses a range read one register at a time. CRC-16 is checked against the serial line guide's example and the standard check value.
   **Not yet tried with a real device.**
-- **Next:** Modbus RTU on a serial port of the Runewatt machine, SunSpec battery models (802),
-  writing SunSpec controls, bundled maps for popular devices.
+- **Next:** Modbus RTU on a serial port of the Runewatt machine, SunSpec lithium-ion details
+  (803–805), writing SunSpec controls, bundled maps for popular devices.
 
 ---
 
