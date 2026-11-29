@@ -58,7 +58,7 @@ What those plugins already reach:
 | 1 | **More BLE formats** | Xiaomi MiBeacon, Govee, Inkbird, Qingping advertisement parsers, on the host's adapter (`runewatt:ble`, as `bthome` and `switchbot` do) and on the `esphome` proxy feed; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
 | 2 | **Shelly Gen2+ RPC** | Local JSON-RPC over HTTP/WebSocket, mDNS `_shelly._tcp`; power metering and inputs without MQTT setup | none |
 | 2 | **Google Cast** | TLS 8009, protobuf channel, mDNS `_googlecast._tcp`: media control for Chromecasts, Nest speakers and TVs | none |
-| 2 | **Roku ECP, LG webOS, Sony Bravia, Denon HEOS, Yamaha MusicCast** | Small LAN HTTP/WebSocket/TCP plugins | none |
+| 2 | **~~Roku ECP~~, LG webOS, Sony Bravia, Denon HEOS, Yamaha MusicCast** | Small LAN HTTP/WebSocket/TCP plugins; Roku is done (`roku` plugin) | none |
 | 2 | **Modbus TCP** | Port 502 register maps for solar inverters, batteries, heat pumps and EV chargers, defined in config | none |
 | 2 | **~~WLED~~, Nanoleaf, ~~Yeelight~~** | HTTP JSON + mDNS; WLED is done (`wled` plugin); Yeelight is TCP 55443 and done (`yeelight` plugin) | none |
 | 2 | **Tuya local** | TCP 6668, AES with device keys fetched once from the Tuya cloud | none |
