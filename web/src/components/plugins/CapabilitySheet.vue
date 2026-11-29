@@ -38,7 +38,7 @@ const consent = computed(() => props.plugin?.consent)
 const sensitive = computed(() => consent.value?.entity_domains.filter((d) => d.sensitive).map((d) => d.domain) ?? [])
 const trusted = computed(() => {
   const t = props.plugin ? trustTier(props.plugin.provenance) : 'sideloaded'
-  return t === 'verified' || t === 'signed'
+  return t === 'verified' || t === 'repo' || t === 'signed'
 })
 const isTheme = computed(() => props.plugin?.kind === 'theme' || props.plugin?.category === 'theme')
 const pack = computed(() => props.plugin?.theme_pack ?? null)
@@ -53,6 +53,8 @@ const needsAck = computed(
 )
 const ackText = computed(() => {
   if (props.diff) return 'I reviewed what this update adds.'
+  const gh = props.plugin?.provenance.github_repo
+  if (!trusted.value && gh) return `I trust ${gh}, and it's fine that nobody has checked what this release was built from.`
   if (!trusted.value) return isTheme.value ? 'I understand nobody I trust has vouched for who made this theme pack.' : 'I understand nobody I trust has vouched for who built this plugin.'
   if (sensitive.value.length) return `I understand this plugin will create ${sensitive.value.join(', ')} entities.`
   return 'I understand this plugin can control devices or reach beyond its own scope.'

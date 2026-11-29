@@ -734,3 +734,103 @@ async fn mqtt_plugin_on_the_built_in_broker() {
     assert_eq!(dev.message().await, ("lamp/set".to_string(), "OFF".to_string()));
     server.shutdown().await.unwrap();
 }
+
+/// A stand-in for GitHub: the release API and its download, on loopback.
+async fn fake_github(rwp: Vec<u8>) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let release = json!({
+        "tag_name": "v0.1.0",
+        "draft": false,
+        "assets": [
+            {"name": "thermo.rwp", "browser_download_url": format!("{base}/alice/thermo/releases/download/v0.1.0/thermo.rwp")},
+            {"name": "entry.json", "browser_download_url": format!("{base}/alice/thermo/releases/download/v0.1.0/entry.json")},
+        ],
+    })
+    .to_string()
+    .into_bytes();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut s, _)) = l.accept().await else { break };
+            let (release, rwp) = (release.clone(), rwp.clone());
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 4096];
+                let n = s.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("").to_string();
+                let (status, body) = match path.as_str() {
+                    "/repos/alice/thermo/releases/latest" => ("200 OK", release),
+                    "/alice/thermo/releases/download/v0.1.0/thermo.rwp" => ("200 OK", rwp),
+                    _ => ("404 Not Found", b"{}".to_vec()),
+                };
+                let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = s.write_all(head.as_bytes()).await;
+                let _ = s.write_all(&body).await;
+            });
+        }
+    });
+    base
+}
+
+/// Install from GitHub: no trusted key and no dev mode, just the repository an admin typed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn installs_a_plugin_from_a_github_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = fake_github(std::fs::read(dist("virtual-thermostat.rwp")).unwrap()).await;
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        plugins: PluginOptions {
+            policy: policy(),
+            github_api: api,
+            net: runewatt_pkg::net::NetConfig {
+                allow_insecure_loopback: true,
+                use_env_proxy: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+
+    let nope = c.cmd(json!({"type": "runewatt/plugins/from_github", "source": "alice/nothing"})).await;
+    assert_eq!(nope["success"], false);
+    assert!(nope["error"]["message"].as_str().unwrap().contains("has no releases"), "{nope}");
+
+    let p = c.ok(json!({"type": "runewatt/plugins/from_github", "source": "https://github.com/alice/thermo"})).await;
+    assert_eq!(p["id"], THERMO);
+    assert_eq!(p["ref"], "github:alice/thermo@0.1.0");
+    assert_eq!(p["github"]["tag"], "v0.1.0");
+    // No build attestation in this package: shown as unverified, with where it came from.
+    assert_eq!(p["provenance"]["tier"], "sideloaded");
+    assert_eq!(p["provenance"]["github_repo"], "github.com/alice/thermo");
+
+    let plan = c.ok(json!({"type": "runewatt/plugins/plan", "ref": p["ref"]})).await;
+    assert_eq!(plan["kind"]["kind"], "fresh");
+    let grants: Vec<Value> = p["capabilities"].as_array().unwrap().iter().map(|c| c["capability"].clone()).collect();
+    let inst = c
+        .ok(json!({"type": "runewatt/plugins/install", "ref": p["ref"], "grants": grants,
+                   "expected_sha256": p["provenance"]["digest"]}))
+        .await;
+    assert_eq!(inst["plugin_id"], THERMO);
+    assert_eq!(inst["github"]["repo"], "alice/thermo");
+    assert_eq!(inst["provenance"]["github_repo"], "github.com/alice/thermo");
+    c.wait_status(THERMO, "running").await;
+
+    let recs: Value = serde_json::from_slice(&std::fs::read(dir.path().join("plugins/github.json")).unwrap()).unwrap();
+    assert_eq!(recs[THERMO]["repo"], "alice/thermo");
+    assert_eq!(std::fs::read_dir(dir.path().join("plugins/downloads")).unwrap().count(), 0, "download kept");
+
+    // The looked-up release is used up by the install.
+    let again = c.cmd(json!({"type": "runewatt/plugins/plan", "ref": p["ref"]})).await;
+    assert_eq!(again["success"], false);
+
+    c.ok(json!({"type": "runewatt/plugins/uninstall", "plugin_id": THERMO})).await;
+    let recs: Value = serde_json::from_slice(&std::fs::read(dir.path().join("plugins/github.json")).unwrap()).unwrap();
+    assert!(recs.get(THERMO).is_none());
+    server.shutdown().await.unwrap();
+}

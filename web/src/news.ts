@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'from-github', date: '2026-11-29', where: '/plugins', crumb: ['Plugins', 'Browse'],
+    title: 'Install plugins from GitHub',
+    body: 'Paste a GitHub repository under Plugins › Browse and Runewatt installs its latest release, checking it was built in that repository. Handy for a plugin you or your AI wrote for a device nobody supports yet.',
+  },
+  {
     id: 'zigbee', date: '2026-11-29', where: '/settings/radios', crumb: ['Settings', 'Radios'],
     title: 'Zigbee without another container',
     body: 'With a Zigbee stick plugged in, press Set up Zigbee: Runewatt downloads Zigbee2MQTT, gives it a network of its own and keeps it running on its built-in broker. Pair devices from the same page; they show up through the MQTT plugin.',

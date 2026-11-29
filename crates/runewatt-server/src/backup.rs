@@ -256,6 +256,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
         return true;
     }
     rel == Path::new("plugins").join("index-cache")
+        || rel == Path::new("plugins").join(crate::plugins::github::DOWNLOADS_DIR)
         || rel == Path::new(crate::zigbee::DIR).join(crate::zigbee::PACKS_DIR)
         || name.contains(".corrupt-")
         || name.ends_with(".tmp")

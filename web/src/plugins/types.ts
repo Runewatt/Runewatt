@@ -14,6 +14,8 @@
 //     (expected_sha256: the digest the consent sheet showed; refused with
 //      `package_changed` if the catalog now serves different bytes)
 //        (an upgrade that widens what was approved fails with code `needs_consent` unless accept_changes)
+//   runewatt/plugins/from_github {source}       -> RegistryPlugin  (admin; owner/repo or a release
+//     link; its `ref` is `github:owner/repo@version` for plan and install)
 //   runewatt/plugins/catalog_status / refresh_catalog -> CatalogStatus
 //   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
 
@@ -38,8 +40,9 @@ export interface CapabilityRequest {
   risk?: 'low' | 'review' | 'high'
 }
 
-/** How much a package can be trusted, strongest first (runewatt-pkg `TrustTier`). */
-export type TrustTier = 'verified' | 'signed' | 'community' | 'sideloaded'
+/** How much a package can be trusted, strongest first (runewatt-pkg `TrustTier`). `repo`: installed
+ *  from a GitHub repository an admin typed, built by one of its workflows (attestation checked). */
+export type TrustTier = 'verified' | 'repo' | 'signed' | 'community' | 'sideloaded'
 
 /** What the user consents to besides capabilities. */
 export interface Consent {
@@ -106,6 +109,8 @@ export interface Provenance {
   /** What the manifest *claims* (packager-controlled, unverified). */
   claimed_author?: string
   claimed_repo?: string
+  /** Installed from (or looked up in) this GitHub repository, e.g. "github.com/alice/thermo". */
+  github_repo?: string
   /** sha256 digest of the .rwp */
   digest: string
 }
@@ -140,6 +145,8 @@ export interface RegistryPlugin {
   languages?: string[]
   /** A network-catalog result described from catalog metadata; inspect before installing. */
   listing_only?: boolean
+  /** Looked up on, or installed from, GitHub: the repository and release tag. */
+  github?: { repo: string; tag: string; file?: string }
   size_bytes: number
   installs?: number
   updated: string

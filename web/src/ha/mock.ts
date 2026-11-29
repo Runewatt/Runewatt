@@ -7,8 +7,8 @@ import { DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
-import { MOCK_REGISTRY, initialInstalled } from '@/plugins/mockRegistry'
-import type { InstalledPlugin } from '@/plugins/types'
+import { MOCK_REGISTRY, initialInstalled, mockGithubPlugin } from '@/plugins/mockRegistry'
+import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
 import { AutomationsMock } from '@/automations/mock'
@@ -78,6 +78,8 @@ class MockServer {
   history = new Map<string, { s: string; lu: number }[]>()
   sockets = new Set<MockSocket>()
   plugins: InstalledPlugin[] = initialInstalled()
+  /** Releases looked up with "Install from GitHub". */
+  githubFound: RegistryPlugin[] = []
   zigbee: Record<string, unknown> = {
     version: '2.14.3',
     supported: true,
@@ -640,12 +642,19 @@ class MockServer {
           const q = String(msg.query ?? '').toLowerCase()
           return ok(MOCK_REGISTRY.filter((p) => !q || `${p.name} ${p.summary} ${p.publisher} ${p.category}`.toLowerCase().includes(q)))
         }
+        case 'runewatt/plugins/from_github': {
+          const m = /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w.-]+)\/([\w.-]+)/.exec(String(msg.source ?? '').trim())
+          if (!m) return fail('invalid_format', `"${String(msg.source)}" isn't a GitHub repository. Use owner/repo or a link to it.`)
+          const p = mockGithubPlugin(m[1]!, m[2]!.replace(/\.git$/, ''))
+          this.githubFound = [...this.githubFound.filter((g) => g.ref !== p.ref), p]
+          return ok(p)
+        }
         case 'runewatt/plugins/inspect': {
-          const p = MOCK_REGISTRY.find((r) => r.ref === msg.ref)
+          const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
           return p ? ok(p) : fail('not_found', `No package at ${String(msg.ref)}.`)
         }
         case 'runewatt/plugins/install': {
-          const p = MOCK_REGISTRY.find((r) => r.ref === msg.ref)
+          const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
           if (!p) return fail('not_found', `No package at ${String(msg.ref)}.`)
           if (this.plugins.some((i) => i.id === p.id)) return fail('already_installed', `${p.name} is already installed.`)
           const grants = asArray(msg.grants)
@@ -697,7 +706,7 @@ class MockServer {
           return ok(p)
         }
         case 'runewatt/plugins/plan': {
-          const p = MOCK_REGISTRY.find((r) => r.ref === msg.ref)
+          const p = [...MOCK_REGISTRY, ...this.githubFound].find((r) => r.ref === msg.ref)
           if (!p) return fail('not_found', `No package at ${String(msg.ref)}.`)
           return ok({ kind: { kind: 'fresh' }, needs_consent: true, diff: null, consent: p.consent ?? null })
         }

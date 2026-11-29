@@ -527,12 +527,42 @@ signature from a trusted key that is out of scope does not count. Installs
 default to `RequireTrusted`; `--allow-unsigned` is a dev mode that still
 rejects *invalid* signatures.
 
-**Roadmap: keyless provenance.** The `Verifier` trait is the hook for Sigstore
-bundles: CI (GitHub Actions OIDC) attests the package digest, Rekor logs it, and
-Runewatt checks the signing identity is a workflow in the manifest's
-`repository`. That gives "this exact package was built from this repo at this
-commit" without anyone managing keys. ed25519 stays for self-hosted and
-air-gapped use.
+**Keyless provenance.** CI (GitHub Actions OIDC) attests the package digest, Rekor logs
+it, and the bundle travels inside the `.rwp` (docs/distribution.md). A catalog pins which
+repository and workflow may build each plugin ("Verified build"); a plugin installed from
+GitHub is checked against the repository the admin typed (below). ed25519 stays for
+self-hosted and air-gapped use.
+
+## Install from GitHub
+
+For a plugin that isn't in the catalog: your own, one your AI wrote for a device nobody
+supports, or one someone shared. Under **Plugins › Browse**, paste the repository
+(`owner/repo`, its link, or a link to one release) into **Install from GitHub**. Runewatt:
+
+1. reads the release from GitHub's API (the latest, or the one the link names; drafts are
+   refused) and downloads its one `.rwp` file, which must be a release file of that
+   repository;
+2. checks the build attestation inside the package, if it has one, against that repository:
+   built by a GitHub Actions workflow in it, from a tag, recorded in Sigstore's public log.
+   A package whose attestation names another repository is refused;
+3. shows the usual consent sheet. An attested package is **Built by github.com/owner/repo**;
+   one without an attestation is **From github.com/owner/repo, not verified**, and must be
+   acknowledged as such;
+4. installs it with the capabilities you approve. No trusted key or dev mode is needed:
+   typing the repository is the trust decision, and only admins can make it.
+
+Runewatt remembers each plugin's repository and workflow in `plugins/github.json`. Once a
+plugin came with an attestation, a release without one, or built by another workflow or
+repository, is refused until the plugin is removed. Reinstalling from the same box picks up
+new releases (with a consent diff if they ask for more).
+
+Packages made by `.github/workflow-templates/runewatt-plugin-publish.yml` carry an
+attestation. GitHub only attests builds in public repositories (or with GitHub Enterprise
+Cloud), so a private repository's release installs as not verified; installing from private
+repositories at all needs a GitHub sign-in, which is next.
+
+Over the WebSocket API: `runewatt/plugins/from_github {source}` (admin) returns the package
+as `inspect` does, with a `ref` of `github:owner/repo@version` for `plan` and `install`.
 
 ---
 

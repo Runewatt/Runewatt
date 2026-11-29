@@ -148,8 +148,55 @@ pub fn check_identity(
 }
 
 /// Verify a Sigstore bundle over `subject_digest` and apply `policy`.
-#[cfg(feature = "sigstore")]
 pub fn verify_bundle(subject_digest: &str, bundle_json: &[u8], policy: &ProvenancePolicy) -> Result<ProvenanceInfo> {
+    verify_bundle_with(subject_digest, bundle_json, |_| Ok(policy.clone()))
+}
+
+/// The workflow a GitHub Actions certificate identity names, when it belongs to `repo`:
+/// `https://github.com/<repo>/<workflow>@<ref>` gives `<workflow>`. For packages installed
+/// straight from a repository the person typed, where no catalog pins the workflow.
+pub fn workflow_in(repo: &str, san: &str) -> Result<String> {
+    let prefix = format!("https://github.com/{repo}/");
+    let rest = san
+        .get(..prefix.len())
+        .filter(|h| h.eq_ignore_ascii_case(&prefix))
+        .map(|_| &san[prefix.len()..])
+        .ok_or_else(|| Error::Provenance(format!("built by {san}, not by a workflow in github.com/{repo}")))?;
+    let (workflow, _) =
+        rest.rsplit_once('@').ok_or_else(|| Error::Provenance(format!("certificate identity {san:?} has no @ref")))?;
+    Ok(workflow.to_string())
+}
+
+/// Verify a package's embedded bundle for a build by any workflow in `repo` from a tag.
+/// `Ok(None)` when the package carries no bundle.
+pub fn verify_package_from_repo(package: &crate::Package, repo: &str) -> Result<Option<ProvenanceInfo>> {
+    let Some(b) = package.provenance_bundle() else { return Ok(None) };
+    verify_bundle_with(package.digest(), b, |san| {
+        Ok(ProvenancePolicy {
+            repository: repo.to_string(),
+            workflow: workflow_in(repo, san)?,
+            refs: vec!["refs/tags/*".into()],
+        })
+    })
+    .map(Some)
+}
+
+#[cfg(not(feature = "sigstore"))]
+fn verify_bundle_with(
+    _subject_digest: &str,
+    _bundle_json: &[u8],
+    _policy: impl FnOnce(&str) -> Result<ProvenancePolicy>,
+) -> Result<ProvenanceInfo> {
+    Err(Error::Unsupported("built without the `sigstore` feature".into()))
+}
+
+/// Verify a Sigstore bundle, then apply the policy `policy` picks for the certificate identity.
+#[cfg(feature = "sigstore")]
+fn verify_bundle_with(
+    subject_digest: &str,
+    bundle_json: &[u8],
+    policy: impl FnOnce(&str) -> Result<ProvenancePolicy>,
+) -> Result<ProvenanceInfo> {
     use sigstore_verify::trust_root::{SIGSTORE_PRODUCTION_TRUSTED_ROOT, TrustedRoot};
     use sigstore_verify::types::{Artifact, ArtifactDigest, Bundle, Sha256Hash};
     use sigstore_verify::{VerificationPolicy, Verifier};
@@ -181,6 +228,7 @@ pub fn verify_bundle(subject_digest: &str, bundle_json: &[u8], policy: &Provenan
         .ok_or_else(|| Error::Provenance("certificate has no identity".into()))?;
     let cert = result.certificate().ok_or_else(|| Error::Provenance("bundle has no certificate".into()))?;
     let claims = &cert.ci_claims;
+    let policy = &policy(&san)?;
     let git_ref = check_identity(policy, result.issuer(), &san, claims.source_repository_uri.as_deref())?;
     let log_index = bundle.verification_material.tlog_entries.first().map(|e| e.log_index.get());
     Ok(ProvenanceInfo {
@@ -195,11 +243,6 @@ pub fn verify_bundle(subject_digest: &str, bundle_json: &[u8], policy: &Provenan
         identity: san,
         subject_digest: subject_digest.to_string(),
     })
-}
-
-#[cfg(not(feature = "sigstore"))]
-pub fn verify_bundle(_subject_digest: &str, _bundle_json: &[u8], _policy: &ProvenancePolicy) -> Result<ProvenanceInfo> {
-    Err(Error::Unsupported("built without the `sigstore` feature".into()))
 }
 
 /// Verify a package's provenance: the embedded bundle (subject = manifest
@@ -235,6 +278,16 @@ mod tests {
             workflow: ".github/workflows/release.yml".into(),
             refs: vec!["refs/tags/v*".into()],
         }
+    }
+
+    #[test]
+    fn workflow_from_identity() {
+        let san = "https://github.com/Alice/Thermo/.github/workflows/release.yml@refs/tags/v1.2.0";
+        assert_eq!(workflow_in("alice/thermo", san).unwrap(), ".github/workflows/release.yml");
+        assert!(workflow_in("alice/thermostat", san).is_err());
+        assert!(workflow_in("mallory/thermo", san).is_err());
+        assert!(workflow_in("alice/thermo", "https://github.com/alice/thermo/x").is_err());
+        assert!(workflow_in("alice/thermo", "https://github.com/alice").is_err());
     }
 
     #[test]

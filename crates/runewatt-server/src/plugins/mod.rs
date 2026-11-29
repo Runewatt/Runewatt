@@ -10,9 +10,12 @@
 //! config/<id>.json         per-plugin user config (defaults come from the manifest schema)
 //! data/<id>/kv.json        per-plugin private storage
 //! index.json               optional local catalog (plus any --plugin-index files)
+//! github.json              the repository each plugin installed from GitHub came from
+//! downloads/<sha256>.rwp   GitHub releases waiting to be installed (not backed up)
 //! ```
 
 pub mod bridge;
+pub mod github;
 pub mod http;
 pub mod storage;
 pub mod translations;
@@ -58,6 +61,8 @@ pub struct PluginOptions {
     pub net: runewatt_pkg::net::NetConfig,
     /// Runewatt's own services LAN plugins reach by name (the built-in MQTT broker).
     pub local_services: runewatt_lan::LocalServices,
+    /// GitHub's API, for installs from a repository's releases (a test server in tests).
+    pub github_api: String,
 }
 
 /// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
@@ -83,6 +88,7 @@ impl Default for PluginOptions {
             // public-address policy can't be enforced (gate L-7). Opt in explicitly.
             net: runewatt_pkg::net::NetConfig { use_env_proxy: false, ..Default::default() },
             local_services: Default::default(),
+            github_api: github::API.into(),
         }
     }
 }
@@ -112,6 +118,8 @@ struct Catalog {
     index: Index,
     /// Signed by a trusted index key (needed for the "Verified build" tier).
     signed: bool,
+    /// `owner/repo` for a release looked up on GitHub (installs without a trusted key).
+    github: Option<String>,
 }
 
 /// Network catalog state, for the UI's "stale catalog" banner.
@@ -267,6 +275,7 @@ fn registry_json(
     verification: &Verification,
     provenance: Option<&ProvenanceInfo>,
     listed_in_signed_index: bool,
+    github: Option<&str>,
     updated: String,
     lang: &str,
 ) -> Value {
@@ -280,8 +289,20 @@ fn registry_json(
     let signer = verification.trusted_signers.first().map(|s| s.split(" (").next().unwrap_or(s).to_string());
     let publisher = signer.clone().unwrap_or_else(|| "Unverified publisher".into());
     let mut prov = Map::new();
-    prov.insert("tier".into(), json!(tier));
-    prov.insert("label".into(), json!(tier.label(verification, provenance)));
+    match (github, provenance) {
+        // Built by a workflow of the repository the admin typed: the "repo" tier.
+        (Some(repo), Some(p)) => {
+            prov.insert("tier".into(), json!("repo"));
+            prov.insert("label".into(), json!(format!("Built by github.com/{repo} ({})", p.workflow)));
+        }
+        _ => {
+            prov.insert("tier".into(), json!(tier));
+            prov.insert("label".into(), json!(tier.label(verification, provenance)));
+        }
+    }
+    if let Some(repo) = github {
+        prov.insert("github_repo".into(), json!(format!("github.com/{repo}")));
+    }
     prov.insert("verified".into(), json!(tier == TrustTier::Verified));
     prov.insert("signed".into(), json!(verification.is_trusted()));
     if let Some(s) = &signer {
@@ -391,6 +412,8 @@ pub struct PluginSystem {
     theme_cache: Mutex<Option<ThemeCache>>,
     /// How many times theme packs were read and verified from disk (for tests and stats).
     theme_verifications: std::sync::atomic::AtomicU64,
+    /// Releases looked up on GitHub, by lowercased `owner/repo`, until installed.
+    github: Mutex<HashMap<String, Catalog>>,
 }
 
 /// Verified theme packs, reused until the lockfile, trust store, package store or the set of
@@ -423,6 +446,7 @@ impl PluginSystem {
             dir.join("config"),
             dir.join("data"),
             dir.join("provenance"),
+            dir.join(github::DOWNLOADS_DIR),
         ] {
             private_dir(&d)?;
         }
@@ -450,6 +474,7 @@ impl PluginSystem {
             theme_packs: Mutex::new(Default::default()),
             theme_cache: Mutex::new(None),
             theme_verifications: std::sync::atomic::AtomicU64::new(0),
+            github: Mutex::new(HashMap::new()),
         });
         #[allow(
             clippy::redundant_closure_for_method_calls,
@@ -557,7 +582,7 @@ impl PluginSystem {
         for id in ids {
             let r = self.with_installer(|i| -> runewatt_pkg::Result<_> {
                 let (entry, pkg) = i.load(id)?;
-                runewatt_pkg::sign::verify_with_policy(i.verifier, &pkg, i.policy)?;
+                self.reverify(i, id, &pkg)?;
                 Ok((entry, pkg))
             });
             match r {
@@ -578,16 +603,41 @@ impl PluginSystem {
     }
 
     fn with_installer<R>(&self, f: impl FnOnce(&Installer<'_>) -> R) -> R {
+        self.with_installer_as(self.verify_policy(), f)
+    }
+
+    /// A release from GitHub needs no trusted key: the repository the admin typed, and its
+    /// build attestation when there is one, stand in for it. Bad signatures are still refused.
+    fn with_installer_for<R>(&self, c: &Catalog, f: impl FnOnce(&Installer<'_>) -> R) -> R {
+        let policy = if c.github.is_some() { VerifyPolicy::AllowUnsigned } else { self.verify_policy() };
+        self.with_installer_as(policy, f)
+    }
+
+    /// Verify an installed package again before it runs (the store could have been tampered
+    /// with). A plugin installed from GitHub answers to its repository instead of a signing
+    /// key: if it came with a verified build, its build must still verify for that workflow.
+    fn reverify(&self, i: &Installer<'_>, id: &str, pkg: &Package) -> runewatt_pkg::Result<()> {
+        let Some(rec) = github::load(&self.dir).remove(id) else {
+            return runewatt_pkg::sign::verify_with_policy(i.verifier, pkg, i.policy).map(drop);
+        };
+        if let Some(pinned) = &rec.workflow {
+            let built = runewatt_pkg::provenance::verify_package_from_repo(pkg, &rec.repo)?;
+            if built.as_ref().map(|p| p.workflow.as_str()) != Some(pinned.as_str()) {
+                return Err(runewatt_pkg::Error::Untrusted(format!(
+                    "{id} was installed as built by {pinned} in github.com/{}, and its package no longer shows that",
+                    rec.repo
+                )));
+            }
+        }
+        runewatt_pkg::sign::verify_with_policy(i.verifier, pkg, VerifyPolicy::AllowUnsigned).map(drop)
+    }
+
+    fn with_installer_as<R>(&self, policy: VerifyPolicy, f: impl FnOnce(&Installer<'_>) -> R) -> R {
         let trust = TrustStore::load_dir(trust_dir(&self.dir)).unwrap_or_else(|e| {
             tracing::error!("cannot read trust store: {e}");
             TrustStore::default()
         });
-        let inst = Installer::new(
-            &self.dir,
-            &trust,
-            self.verify_policy(),
-            supported_api(self.manager.policy().experimental_async),
-        );
+        let inst = Installer::new(&self.dir, &trust, policy, supported_api(self.manager.policy().experimental_async));
         f(&inst)
     }
 
@@ -612,7 +662,7 @@ impl PluginSystem {
         let r = async {
             let (entry, pkg) = self.with_installer(|i| -> runewatt_pkg::Result<_> {
                 let (entry, pkg) = i.load(id)?;
-                runewatt_pkg::sign::verify_with_policy(i.verifier, &pkg, i.policy)?;
+                self.reverify(i, id, &pkg)?;
                 Ok((entry, pkg))
             })?;
             let m = pkg.manifest();
@@ -766,17 +816,28 @@ impl PluginSystem {
                     base: Some(p.parent().map(Path::to_path_buf).unwrap_or_default()),
                     index: idx,
                     signed: false,
+                    github: None,
                 })
             })
             .collect();
         if let Some(v) = self.remote.lock().index.clone() {
-            out.push(Catalog { base: None, signed: v.signer.is_some(), index: v.index });
+            out.push(Catalog { base: None, signed: v.signer.is_some(), index: v.index, github: None });
         }
         out
     }
 
-    /// Resolve `id@version` (or `id` = newest) to an index entry.
-    fn resolve(&self, r: &str) -> Result<(Catalog, IndexVersion), WsError> {
+    /// Resolve `id@version` (or `id` = newest), or `github:owner/repo@version` for a release
+    /// looked up on GitHub, to an index entry and the plugin id.
+    fn resolve(&self, r: &str) -> Result<(Catalog, IndexVersion, String), WsError> {
+        if let Some(gh) = r.strip_prefix(github::REF_PREFIX) {
+            let (repo, ver) = gh.split_once('@').unwrap_or((gh, ""));
+            let again = || WsError::not_found(format!("Look up github.com/{repo} again."));
+            let c = self.github.lock().get(&repo.to_ascii_lowercase()).cloned().ok_or_else(again)?;
+            let p = c.index.plugins.first().ok_or_else(again)?;
+            let v = p.versions.first().filter(|v| ver.is_empty() || v.version.to_string() == ver).ok_or_else(again)?;
+            let (v, id) = (v.clone(), p.id.clone());
+            return Ok((c, v, id));
+        }
         let (id, ver) = r.split_once('@').unwrap_or((r, "*"));
         let req = if ver == "*" {
             semver::VersionReq::STAR
@@ -786,7 +847,7 @@ impl PluginSystem {
         for c in self.catalogs() {
             if let Ok((_, v)) = c.index.resolve(id, &req, &supported_api(self.manager.policy().experimental_async)) {
                 let v = v.clone();
-                return Ok((c, v));
+                return Ok((c, v, id.to_owned()));
             }
         }
         Err(WsError::not_found(format!("No package {r} in the configured catalogs.")))
@@ -844,16 +905,99 @@ impl PluginSystem {
             (runewatt_pkg::Source::File { path }, Some(base)) => mtime_iso(&base.join(path)),
             _ => String::new(),
         };
-        Ok(registry_json(
+        let mut out = registry_json(
             &pkg,
             &sha,
             bytes.len() as u64,
             &ver,
             prov.as_ref(),
             c.signed,
+            c.github.as_deref(),
             updated,
             &self.bridge.language(),
-        ))
+        );
+        if let Some(repo) = &c.github {
+            out["ref"] = json!(format!("{}{repo}@{}", github::REF_PREFIX, v.version));
+        }
+        Ok(out)
+    }
+
+    /// Look up a GitHub repository's release (the latest, or the one a link names), download
+    /// its `.rwp`, and check its build attestation against that repository. Returns the
+    /// package as `inspect` does, with a `github:` ref for `plan` and `install`.
+    pub async fn from_github(&self, source: &str) -> Result<Value, WsError> {
+        let r = github::parse(source).map_err(WsError::invalid)?;
+        let api = self.opts.github_api.trim_end_matches('/');
+        let raw = self.net.fetch_https(&github::release_url(api, &r), 1 << 20).await.map_err(|e| {
+            if e.to_string().contains("HTTP 404") {
+                WsError::not_found(match &r.tag {
+                    Some(t) => format!("github.com/{} has no release {t}, or isn't public.", r.repo),
+                    None => format!("github.com/{} has no releases, or isn't public.", r.repo),
+                })
+            } else {
+                pkg_err(e)
+            }
+        })?;
+        let rel: github::Release = serde_json::from_slice(&raw)
+            .map_err(|e| WsError::new("invalid_format", format!("GitHub's answer for {}: {e}", r.repo)))?;
+        if rel.draft {
+            return Err(WsError::invalid(format!("Release {} is a draft; publish it first.", rel.tag_name)));
+        }
+        let asset = github::pick_asset(api, &r.repo, &rel).map_err(WsError::invalid)?;
+        let bytes = self
+            .net
+            .fetch_https(&asset.browser_download_url, self.opts.net.max_package_bytes)
+            .await
+            .map_err(pkg_err)?;
+        let sha = sha256_digest(&bytes);
+        let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
+        // A bundle that doesn't verify for this repository is refused outright: tampered with,
+        // or built somewhere else. No bundle at all is allowed, and shown as unverified.
+        let prov = runewatt_pkg::provenance::verify_package_from_repo(&pkg, &r.repo).map_err(|e| {
+            WsError::new("provenance", format!("{} can't be traced to github.com/{}: {e}", asset.name, r.repo))
+        })?;
+        let m = pkg.manifest();
+        github::check_pin(github::load(&self.dir).get(&m.id), &r.repo, prov.as_ref().map(|p| p.workflow.as_str()))
+            .map_err(|e| WsError::new("provenance", e))?;
+        let downloads = self.dir.join(github::DOWNLOADS_DIR);
+        prune_downloads(&downloads);
+        let file = format!("{}.rwp", sha.trim_start_matches("sha256:"));
+        write_private(&downloads.join(&file), &bytes).map_err(|e| WsError::new("io", e.to_string()))?;
+        let index = Index {
+            index_version: runewatt_pkg::index::INDEX_VERSION,
+            name: format!("github.com/{}", r.repo),
+            generated_at: None,
+            expires_at: None,
+            plugins: vec![runewatt_pkg::IndexPlugin {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                description: m.description.clone(),
+                repository: Some(format!("https://github.com/{}", r.repo)),
+                keywords: vec![],
+                provenance: prov.as_ref().map(|p| runewatt_pkg::index::ProvenancePolicy {
+                    repository: r.repo.clone(),
+                    workflow: p.workflow.clone(),
+                    refs: vec!["refs/tags/*".into()],
+                }),
+                versions: vec![IndexVersion {
+                    version: m.version.clone(),
+                    api: m.api.clone(),
+                    source: runewatt_pkg::Source::File { path: file },
+                    package_sha256: sha,
+                    manifest_digest: pkg.digest().to_string(),
+                    capabilities: m.capabilities.iter().map(|c| c.capability.clone()).collect(),
+                    yanked: false,
+                    attestation: None,
+                }],
+            }],
+            revoked: vec![],
+        };
+        let c = Catalog { base: Some(downloads), index, signed: false, github: Some(r.repo.clone()) };
+        let (id, v) = (m.id.clone(), c.index.plugins[0].versions[0].clone());
+        self.github.lock().insert(r.repo.to_ascii_lowercase(), c.clone());
+        let mut out = self.catalog_entry(&c, &id, &v).await?;
+        out["github"] = json!({"repo": r.repo, "tag": rel.tag_name, "file": asset.name});
+        Ok(out)
     }
 
     /// Search results. Local packages are opened and verified; network entries are described
@@ -883,9 +1027,8 @@ impl PluginSystem {
     }
 
     pub async fn inspect(&self, r: &str) -> Result<Value, WsError> {
-        let (c, v) = self.resolve(r)?;
-        let id = r.split('@').next().unwrap_or(r);
-        self.catalog_entry(&c, id, &v).await
+        let (c, v, id) = self.resolve(r)?;
+        self.catalog_entry(&c, &id, &v).await
     }
 
     // ------------------------------------------------------------- installed
@@ -955,6 +1098,7 @@ impl PluginSystem {
         // Recompute trust against the *current* trust store, not the install-time snapshot.
         let ver = self.with_installer(|i| i.verifier.verify(&pkg)).unwrap_or_default();
         let (prov, listed) = self.stored_provenance(entry);
+        let from = github::load(&self.dir).remove(&entry.id);
         let mut v = registry_json(
             &pkg,
             &entry.package_sha256,
@@ -962,9 +1106,13 @@ impl PluginSystem {
             &ver,
             prov.as_ref(),
             listed,
+            from.as_ref().map(|r| r.repo.as_str()),
             mtime_iso(&store),
             &self.bridge.language(),
         );
+        if let Some(r) = from {
+            v["github"] = json!({"repo": r.repo, "tag": r.tag});
+        }
         if let Some(r) = &entry.revoked {
             v["revoked"] = json!(r);
         }
@@ -1094,8 +1242,10 @@ impl PluginSystem {
         expected_sha256: Option<&str>,
     ) -> Result<Value, WsError> {
         let _g = self.ops.lock().await;
-        let (c, v) = self.resolve(r)?;
-        let id = r.split('@').next().unwrap_or(r).to_owned();
+        let (c, v, id) = self.resolve(r)?;
+        if c.github.is_some() && !caller.is_admin {
+            return Err(WsError::new("unauthorized", "Installing from GitHub needs an admin."));
+        }
         let bytes = self.fetch(&c, &v.source).await?;
         // Gate L-6: the consent sheet showed one package (inspect = fetch #1); if the catalog
         // republished the same version since, refuse rather than install what wasn't shown.
@@ -1112,9 +1262,14 @@ impl PluginSystem {
         let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
         caller.authorize(pkg.manifest(), grants)?;
         let prov = self.provenance(&c, &id, &v, &pkg, &sha256_digest(&bytes)).await?;
+        let source = match &c.github {
+            // Remember where it came from, not the download that's about to be deleted.
+            Some(repo) => runewatt_pkg::Source::Https { url: format!("https://github.com/{repo}") },
+            None => v.source.clone(),
+        };
         let entry = self
-            .with_installer(|i| -> runewatt_pkg::Result<LockEntry> {
-                let plan = i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v)))?;
+            .with_installer_for(&c, |i| -> runewatt_pkg::Result<LockEntry> {
+                let plan = i.plan(bytes, Some(source), Some((&c.index, &id, &v)))?;
                 if let Some(d) = &plan.consent_diff
                     && d.needs_consent()
                     && !accept_changes
@@ -1125,6 +1280,7 @@ impl PluginSystem {
             })
             .map_err(pkg_err)?;
         self.save_provenance(&entry, prov.as_ref(), c.signed);
+        self.remember_github(&entry, &c, prov.as_ref());
         self.unload(&entry.id).await;
         if let Err(e) = self.load(&entry.id).await {
             tracing::warn!(plugin = %entry.id, "installed but failed to start: {e:#}");
@@ -1148,6 +1304,35 @@ impl PluginSystem {
         }
     }
 
+    /// Record (or forget) the repository a plugin was installed from, and drop the download.
+    fn remember_github(&self, entry: &LockEntry, c: &Catalog, prov: Option<&ProvenanceInfo>) {
+        let mut recs = github::load(&self.dir);
+        let changed = match &c.github {
+            Some(repo) => {
+                let tag = prov.map(|p| p.git_ref.trim_start_matches("refs/tags/").to_string());
+                recs.insert(
+                    entry.id.clone(),
+                    github::Record {
+                        repo: repo.clone(),
+                        workflow: prov.map(|p| p.workflow.clone()),
+                        tag: tag.unwrap_or_else(|| format!("v{}", entry.version)),
+                    },
+                );
+                if let Some(base) = &c.base {
+                    let _ = std::fs::remove_file(
+                        base.join(entry.package_sha256.trim_start_matches("sha256:")).with_extension("rwp"),
+                    );
+                }
+                self.github.lock().remove(&repo.to_ascii_lowercase());
+                true
+            }
+            None => recs.remove(&entry.id).is_some(),
+        };
+        if changed && let Err(e) = github::save(&self.dir, &recs) {
+            tracing::warn!("saving {}: {e}", github::RECORDS_FILE);
+        }
+    }
+
     fn stored_provenance(&self, entry: &LockEntry) -> (Option<ProvenanceInfo>, bool) {
         let path = self.dir.join("provenance").join(format!("{}.json", entry.id));
         let Ok(v) =
@@ -1163,7 +1348,11 @@ impl PluginSystem {
         // Gate L-10: "Verified build" was saved at install and shown forever. When the network
         // catalog is loaded, it must still list this exact release with the same pinned
         // repository and workflow; otherwise (delisted, re-pinned, catalog key removed) the
-        // badge is withdrawn. Offline, the last verification stands.
+        // badge is withdrawn. Offline, the last verification stands. A plugin installed from
+        // GitHub was never in a catalog: its build was checked against the repository itself.
+        if github::load(&self.dir).contains_key(&entry.id) {
+            return (prov, listed);
+        }
         if let (Some(p), Some(idx)) = (&prov, self.remote.lock().index.as_ref().map(|i| i.index.clone())) {
             let still = idx.plugin(&entry.id).is_some_and(|ip| {
                 ip.provenance
@@ -1184,11 +1373,10 @@ impl PluginSystem {
     /// What installing `r` would change: the full request for a fresh install, or the
     /// consent diff for an upgrade.
     pub async fn plan(&self, r: &str) -> Result<Value, WsError> {
-        let (c, v) = self.resolve(r)?;
-        let id = r.split('@').next().unwrap_or(r).to_owned();
+        let (c, v, id) = self.resolve(r)?;
         let bytes = self.fetch(&c, &v.source).await?;
         let plan = self
-            .with_installer(|i| i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v))))
+            .with_installer_for(&c, |i| i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v))))
             .map_err(pkg_err)?;
         // The consent sheet in the server's language; the plan already verified the bytes.
         let catalog = Package::from_bytes(&plan.bytes, &PackageLimits::default())
@@ -1254,6 +1442,12 @@ impl PluginSystem {
         self.with_installer(|i| i.uninstall(id)).map_err(pkg_err)?;
         self.bridge.purge(id);
         let _ = std::fs::remove_file(self.dir.join("config").join(format!("{id}.json")));
+        let mut recs = github::load(&self.dir);
+        if recs.remove(id).is_some()
+            && let Err(e) = github::save(&self.dir, &recs)
+        {
+            tracing::warn!("saving {}: {e}", github::RECORDS_FILE);
+        }
         self.load_errors.lock().remove(id);
         Ok(())
     }
@@ -1425,6 +1619,22 @@ pub fn bridge_policy(m: &Manifest, approved: &[String], host: &HostPolicy) -> Pl
     }
 }
 
+/// Drop GitHub downloads nobody installed within an hour.
+fn prune_downloads(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > Duration::from_secs(3600));
+        if old {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes)?;
@@ -1509,6 +1719,8 @@ impl WsExtension for PluginsExt {
                 .params(obj(json!({
                     "ref": {"type": "string"}, "grants": {"type": "array", "items": {"type": "string"}},
                     "accept_changes": {"type": "boolean"}, "expected_sha256": {"type": "string"}}), &["ref"])),
+            WsCommandSpec::new("runewatt/plugins/from_github", Need::Admin, "Look up a GitHub repository's release (owner/repo or a release link) and check its build attestation; returns the package with a ref for plan and install")
+                .params(obj(json!({"source": {"type": "string"}}), &["source"])),
             WsCommandSpec::new("runewatt/plugins/uninstall", Need::PluginsManage, "Remove a plugin").params(obj(id.clone(), &["plugin_id"])),
             WsCommandSpec::new("runewatt/plugins/set_enabled", Need::PluginsManage, "Start or stop a plugin")
                 .params(obj(json!({"plugin_id": {"type": "string"}, "enabled": {"type": "boolean"}}), &["plugin_id", "enabled"])),
@@ -1536,6 +1748,7 @@ impl WsExtension for PluginsExt {
                 | "search"
                 | "inspect"
                 | "plan"
+                | "from_github"
                 | "install"
                 | "uninstall"
                 | "set_enabled"
@@ -1560,6 +1773,9 @@ impl WsExtension for PluginsExt {
                     "search" => Ok(Value::from(sys.search(req.str("query").unwrap_or("")).await)),
                     "inspect" => sys.inspect(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,
                     "plan" => sys.plan(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,
+                    "from_github" => {
+                        sys.from_github(req.str("source").ok_or_else(|| WsError::invalid("source is required"))?).await
+                    }
                     "catalog_status" => Ok(sys.catalog_status()),
                     "refresh_catalog" => sys.refresh_catalog().await,
                     "install" => {

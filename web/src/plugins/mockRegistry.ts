@@ -105,3 +105,21 @@ export function initialInstalled(): InstalledPlugin[] {
     { ...find('zigbee'), plugin_id: 'zigbee', status: 'crashed', grants: find('zigbee').capabilities.map((c) => c.id), entities: 14, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 64 * MB, restarts: 3 }, last_error: 'serial: /dev/ttyUSB0 not found. Plug in the coordinator stick, then restart the plugin.' },
   ]
 }
+
+/** Demo mode's "Install from GitHub": any repository has a release built by its own workflow. */
+export function mockGithubPlugin(owner: string, name: string): RegistryPlugin {
+  const repo = `${owner}/${name}`
+  const pretty = name.replace(/^runewatt-/, '').replace(/[-_]+/g, ' ')
+  return {
+    ref: `github:${repo}@1.0.0`, id: `com.github.${owner}.${name}`.toLowerCase().replace(/[^a-z0-9.]/g, '_'), name: pretty.charAt(0).toUpperCase() + pretty.slice(1), version: '1.0.0', publisher: 'Unverified publisher',
+    summary: `A plugin from github.com/${repo}.`,
+    category: 'utility', size_bytes: 420_000, updated: '2026-11-29',
+    capabilities: [
+      { id: 'entities:write', justification: 'Each device becomes an entity.' },
+      { id: 'net:lan', scope: ['the device (port 80)'], justification: 'Talks to the device on your network.' },
+    ],
+    provenance: { tier: 'repo', verified: false, signed: false, source_repo: `github.com/${repo}`, github_repo: `github.com/${repo}`, workflow: '.github/workflows/release.yml', commit: '4f2c9e1', transparency_log_index: 151_004_277, digest: sha(repo) },
+    consent: { domains: [name.replace(/\W/g, '_')], entity_domains: [{ domain: 'switch', sensitive: false }], network_allow: [], allow_insecure_http: false, memory_mb: 16, storage_kb: 64 },
+    github: { repo, tag: 'v1.0.0', file: `${name}-1.0.0.rwp` },
+  }
+}

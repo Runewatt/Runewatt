@@ -70,6 +70,17 @@ export const usePlugins = defineStore('plugins', () => {
     }
   }
 
+  /** Look up a GitHub repository's latest release (or the release a link names). */
+  async function fromGithub(source: string): Promise<RegistryPlugin | null> {
+    const c = hass.conn!
+    try {
+      return await c.sendMessagePromise<RegistryPlugin>({ type: 'runewatt/plugins/from_github', source })
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return null
+    }
+  }
+
   async function install(p: RegistryPlugin, grants: string[], acceptChanges = false) {
     const c = hass.conn!
     try {
@@ -157,5 +168,5 @@ export const usePlugins = defineStore('plugins', () => {
     },
   )
 
-  return { installed, results, supported, loading, catalog, refresh, search, prepare, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, refresh, search, prepare, fromGithub, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })

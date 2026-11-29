@@ -29,6 +29,21 @@ async function openInstall(p: RegistryPlugin) {
   if (prepared) sheet.value = { plugin: prepared.plugin, mode: 'install', diff: prepared.diff }
 }
 
+// Install from GitHub: a repository (or release link) whose release has a .rwp.
+const repo = ref('')
+const looking = ref(false)
+async function fromGithub() {
+  const source = repo.value.trim()
+  if (!source || looking.value) return
+  looking.value = true
+  try {
+    const p = await plugins.fromGithub(source)
+    if (p) await openInstall(p)
+  } finally {
+    looking.value = false
+  }
+}
+
 onMounted(async () => {
   await plugins.refresh()
   await plugins.search('')
@@ -60,6 +75,7 @@ async function confirm(grants: string[]) {
     if (await plugins.install(plugin, grants, !!diff)) {
       sheet.value = null
       tab.value = 'installed'
+      if ((plugin as RegistryPlugin).github) repo.value = ''
     }
   } else {
     await plugins.setGrants(plugin as InstalledPlugin, grants)
@@ -164,6 +180,14 @@ async function saveConfig(config: Record<string, unknown>) {
           <button type="button" class="fchip" :aria-pressed="!onlyThemes" @click="onlyThemes = false">Everything</button>
           <button type="button" class="fchip" :aria-pressed="onlyThemes" @click="onlyThemes = true"><Icon name="brush" :size="14" /> Theme packs</button>
         </div>
+        <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
+          <label class="gh-label" for="gh-repo"><Icon name="package" :size="16" /> Install from GitHub<NewPip id="from-github" /></label>
+          <p class="gh-hint">Your own plugin, or one someone shared: paste its repository or a release link. Runewatt installs the release's .rwp file and checks it was built in that repository.</p>
+          <div class="gh-row">
+            <input id="gh-repo" v-model="repo" class="gh-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="owner/repo" />
+            <button class="btn btn-small" type="submit" :disabled="!repo.trim() || looking">{{ looking ? 'Looking…' : 'Look up' }}</button>
+          </div>
+        </form>
         <ul class="catalog">
           <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
             <div class="entry-head">
@@ -403,6 +427,46 @@ async function saveConfig(config: Record<string, unknown>) {
   background: transparent;
   outline: none;
   color: var(--ink);
+}
+.gh {
+  max-width: 560px;
+  margin: 0 0 22px;
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
+  border: 1.5px solid var(--line);
+}
+.gh-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.gh-hint {
+  margin: 4px 0 10px;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.gh-row {
+  display: flex;
+  gap: 8px;
+}
+.gh-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-s, 8px);
+  border: 1.5px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono, ui-monospace, monospace);
+}
+.gh-input:focus {
+  border-color: var(--accent);
+  outline: none;
 }
 .catalog {
   display: grid;

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.92 (2026-11-29)
+
+**Install plugins from GitHub** ([docs/plugins.md](docs/plugins.md#install-from-github))
+
+- Plugins › Browse has **Install from GitHub**: paste a repository or a release link, and
+  Runewatt installs the release's `.rwp` with the capabilities you approve. No signing key or
+  dev mode needed; admins only.
+- The build attestation inside the package is checked against that repository. Attested
+  plugins show **Built by github.com/owner/repo**; others show as not verified and need an
+  acknowledgment. Once a plugin came attested, releases built elsewhere are refused.
+- `runewatt/plugins/from_github` on the WebSocket API.
+
 ## v0.3.91 (2026-11-29)
 
 **The demo house stays on the demo site**

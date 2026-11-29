@@ -108,9 +108,10 @@ install: fetch by digest → package_sha256 + manifest_digest + id + version
 | Tier | Condition | Badge text |
 |---|---|---|
 | **Verified** | listed in a signed index with a provenance pin, *and* the package's Sigstore bundle verified against that pin | "Verified build from github.com/alice/thermo at 1a2b3c4 (refs/tags/v1.2.0)" |
+| **Built on GitHub** (`repo`) | installed from a GitHub repository an admin typed, and the package's Sigstore bundle names a workflow of that repository, from a tag (docs/plugins.md, "Install from GitHub") | "Built by github.com/alice/thermo (.github/workflows/release.yml)" |
 | **Signed** | valid ed25519 signature from a key in your trust store whose scope covers the plugin id | "Signed by <key name>" |
 | **Community** | listed in a signed index, no pin and no trusted signature (crawl results) | "Community listing (not verified)" |
-| **Sideloaded** | a file or URL you supplied | "Sideloaded (unverified)" |
+| **Sideloaded** | a file or URL you supplied, or a GitHub release without an attestation | "Sideloaded (unverified)" |
 
 `TrustTier::assess` and `TrustTier::label` compute these. UIs must not show the
 manifest's `authors` or `repository` as the publisher: the packager writes those

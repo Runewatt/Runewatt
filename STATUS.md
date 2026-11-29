@@ -216,7 +216,7 @@ not one process per plugin.
    plugins, `runewatt:udp@0.1.0` (v0.3.74), with WiZ (v0.3.75), LIFX (v0.3.76), Govee
    (v0.3.77) and Yeelight (v0.3.78) lights on it, and KNX (v0.3.79). Bluetooth LE for
    plugins, `runewatt:ble@0.1.0` (v0.3.80), with BTHome sensors (v0.3.81) and SwitchBot
-   (v0.3.82) on it. WLED (v0.3.83), Roku (v0.3.84), Yamaha MusicCast (v0.3.85), Awair (v0.3.86), SofaBaton X2 (v0.3.87), a built-in MQTT broker (v0.3.88), USB radio sticks found in Settings › Radios (v0.3.89), Zigbee2MQTT downloaded and run by Runewatt (v0.3.90). Next: Z-Wave JS the same way.
+   (v0.3.82) on it. WLED (v0.3.83), Roku (v0.3.84), Yamaha MusicCast (v0.3.85), Awair (v0.3.86), SofaBaton X2 (v0.3.87), a built-in MQTT broker (v0.3.88), USB radio sticks found in Settings › Radios (v0.3.89), Zigbee2MQTT downloaded and run by Runewatt (v0.3.90). Plugins install straight from a GitHub repository's releases (v0.3.92). Next: private repositories, a plugin template repository, then Z-Wave JS the same way as Zigbee.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
 
