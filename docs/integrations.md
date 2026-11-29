@@ -34,6 +34,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 20 | WLED | `wled` | **functional** (4 tests) | LAN HTTP JSON API + mDNS `_wled._tcp` | needs `runewatt:lan` |
 | 21 | Roku | `roku` | **functional** (4 tests) | LAN HTTP (ECP, port 8060) + SSDP `roku:ecp` | needs `runewatt:lan` |
 | 22 | Yamaha MusicCast | `musiccast` | **functional** (4 tests) | LAN HTTP JSON (Yamaha Extended Control) + SSDP media renderers | needs `runewatt:lan` |
+| 23 | Awair | `awair` | **functional** (3 tests) | LAN HTTP JSON (Awair Local API) + mDNS `_http._tcp` | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -592,6 +593,26 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   back, typed addresses). **Not yet tried with a real device.**
 - **Next:** MusicCast link groups, tuner and CD play info, presets, the UDP event stream for
   instant updates.
+
+---
+
+## 23. Awair (`awair`): functional
+
+- **Protocol:** the Awair Local API, HTTP JSON on port 80: `GET /air-data/latest` (readings)
+  and `GET /settings/config/data` (device id, MAC, firmware). Polled every 30 seconds. The
+  Local API has to be turned on per monitor in the Awair Home app (Awair+ › Awair APIs ›
+  Local API); until it is, the monitor answers 404 and the log says how to turn it on.
+- **Discovery:** mDNS `_http._tcp` services named `AWAIR-...` (again every 10 minutes, or on
+  `awair.discover`); other HTTP services are ignored. Or addresses typed in.
+- **Contract:** `lan:discover:mdns:_http._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Entities:** a sensor per reading the monitor reports, keyed by device id: Awair score,
+  temperature, humidity, CO₂, VOC, PM2.5, PM10, dew point, absolute humidity, and on an Omni
+  illuminance and sound level.
+- **Verification:** harness tests against a fake Element and Omni (discovery next to an HTTP
+  service that isn't Awair, every reading, polling, a monitor going away and coming back, the
+  Local API turned on after setup). **Not yet tried with a real monitor.**
+- **Next:** display and LED settings; the Awair cloud API for monitors without the Local API.
 
 ---
 

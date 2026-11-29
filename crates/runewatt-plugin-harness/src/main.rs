@@ -219,6 +219,12 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             );
             (json!({}), b.register(a.register(FakeNet::new())))
         }
+        "awair" => {
+            use fakes::awair::Monitor;
+            let (a, b) = (Monitor::element(5366), Monitor::omni(812));
+            let n = FakeNet::new().http("192.168.1.80", a.clone()).http("192.168.1.81", b.clone());
+            (json!({}), n.mdns(a.mdns("192.168.1.80")).mdns(b.mdns("192.168.1.81")))
+        }
         "musiccast" => {
             use fakes::musiccast::Receiver;
             let r = Receiver::new("Living Room", "AC44F2A1B2C3");
