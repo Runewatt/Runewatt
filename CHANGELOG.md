@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.84 (2026-11-28)
+
+**Roku** ([docs/integrations.md](docs/integrations.md#21-roku-roku-functional))
+
+- A plugin for Roku TVs and streaming players over their local control protocol: what's
+  playing, the installed apps as sources, play and pause, and on TVs power and volume. A
+  `roku_ecp.send_key` service presses any remote button.
+- It finds devices on the network by itself, and can use addresses you type instead.
+  Newer Roku models need "Control by mobile apps" allowed in their settings first.
+- Not tried with a real device yet, only against fakes.
+
 ## v0.3.83 (2026-11-28)
 
 **WLED** ([docs/integrations.md](docs/integrations.md#20-wled-wled-functional))

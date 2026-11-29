@@ -14,6 +14,7 @@ pub mod lifx;
 pub mod matter;
 pub mod mqtt;
 pub mod powerview;
+pub mod roku;
 pub mod samsung;
 pub mod smartthings;
 pub mod sonos;

@@ -219,6 +219,13 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             );
             (json!({}), b.register(a.register(FakeNet::new())))
         }
+        "roku" => {
+            use fakes::roku::Device;
+            let (tv, stick) =
+                (Device::new("Living Room TV", "X00400ABCDEF", true), Device::new("Bedroom", "YN00AA112233", false));
+            let n = FakeNet::new().http("192.168.1.60", tv.clone()).http("192.168.1.61", stick.clone());
+            (json!({}), n.ssdp(tv.ssdp("192.168.1.60")).ssdp(stick.ssdp("192.168.1.61")))
+        }
         "wled" => {
             use fakes::wled::Controller;
             let (a, b) =

@@ -32,6 +32,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 18 | BTHome sensors | `bthome` | **functional** (4 tests) | Bluetooth LE advertisements (BTHome v2, encrypted too) heard by the host's adapter | needs `runewatt:ble` |
 | 19 | SwitchBot | `switchbot` | **functional** (4 tests) | Bluetooth LE advertisements (state) and GATT writes (commands) through the host's adapter | needs `runewatt:ble` (scan and connect) |
 | 20 | WLED | `wled` | **functional** (4 tests) | LAN HTTP JSON API + mDNS `_wled._tcp` | needs `runewatt:lan` |
+| 21 | Roku | `roku` | **functional** (4 tests) | LAN HTTP (ECP, port 8060) + SSDP `roku:ecp` | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -542,6 +543,28 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   coming back, typed addresses). **Not yet tried with a real controller.**
 - **Next:** a light per segment, palettes, effect speed and intensity, CCT strips, the
   WebSocket for instant updates.
+
+---
+
+## 21. Roku (`roku`): functional
+
+- **Protocol:** ECP over HTTP on port 8060: `GET /query/device-info` (name, model, serial,
+  TV or player, power mode), `/query/active-app`, `/query/apps` and `/query/media-player`;
+  `POST /keypress/<key>` and `POST /launch/<app id>`. Polled every 5 seconds. Found by SSDP
+  `roku:ecp` (again every 10 minutes, or on `roku_ecp.discover`), or at addresses typed in.
+  Newer Roku OS versions need "Control by mobile apps" allowed in the advanced system
+  settings; commands refused for that reason say so.
+- **Contract:** `lan:discover:ssdp:roku:ecp`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Entities:** a media player per device, keyed by serial number: playing, paused, idle
+  (home screen) or off; the installed apps (and Home) as sources; play, pause, next and
+  previous. TVs also turn on and off and have volume steps and mute. `roku_ecp.send_key`
+  presses any remote button.
+- **Verification:** harness tests against fake TVs and players (discovery, launching apps,
+  the Play toggle, TV power and volume, changes made with the remote, the "Control by mobile
+  apps" lockout, a device going away and coming back, typed addresses). **Not yet tried with
+  a real device.**
+- **Next:** TV inputs and channels as sources, app icons as artwork, text entry.
 
 ---
 
