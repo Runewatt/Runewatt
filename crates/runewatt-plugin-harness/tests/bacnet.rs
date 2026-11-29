@@ -115,6 +115,74 @@ fn values_as_controls_and_outages() {
 }
 
 #[test]
+fn changes_pushed_by_the_devices() {
+    let (ahu, vav, net) = plant();
+    let udp = net.udp_handle();
+    let mut h = started(net, json!({}));
+    // Every point is subscribed to, for 10 minutes, the VAV box's through the router too.
+    assert_eq!(ahu.state().subscriptions.len(), 8);
+    assert_eq!(ahu.state().subscriptions[0], ((ANALOG_INPUT, 1), 600));
+    assert_eq!(vav.state().subscriptions, vec![((ANALOG_INPUT, 1), 600)]);
+
+    // A change shows within a second, without waiting for the poll.
+    let supply = h.find("sensor", "1001-analog-input-1");
+    let zone = h.find("sensor", "2001-analog-input-1");
+    let fan = h.find("switch", "1001-binary-output-1");
+    let mode = h.find("sensor", "1001-multi-state-input-1");
+    let polls = ahu.state().requests;
+    ahu.set(ANALOG_INPUT, 1, Val::Real(14.75));
+    ahu.set(BINARY_OUTPUT, 1, Val::Binary(false));
+    ahu.set(MULTI_STATE_INPUT, 1, Val::State(3));
+    vav.set(ANALOG_INPUT, 1, Val::Real(21.5));
+    for (dev, kind) in [(&ahu, ANALOG_INPUT), (&ahu, BINARY_OUTPUT), (&ahu, MULTI_STATE_INPUT), (&vav, ANALOG_INPUT)] {
+        udp.stray(ROUTER, PORT, &dev.notification(kind, 1));
+    }
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(ahu.state().requests, polls);
+    assert_eq!(h.state(&supply).state, "14.75");
+    assert_eq!(h.state(&fan).state, "off");
+    assert_eq!(h.state(&mode).state, "Cooling");
+    assert_eq!(h.state(&zone).state, "21.5");
+
+    // A notification arriving while it waits for an answer isn't lost.
+    ahu.set(ANALOG_INPUT, 1, Val::Real(15.0));
+    udp.stray(ROUTER, PORT, &ahu.notification(ANALOG_INPUT, 1));
+    let valve = h.find("number", "1001-analog-output-1");
+    h.call("number.set_value", &[&valve], json!({ "value": 40 })).unwrap();
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&supply).state, "15");
+
+    // Subscriptions are renewed before they run out.
+    h.advance(Duration::from_secs(300)).unwrap();
+    assert_eq!(vav.state().subscriptions.len(), 2);
+}
+
+#[test]
+fn polls_devices_that_cant_push() {
+    let tstat = Device::new(3001, "Lobby thermostat").analog(ANALOG_INPUT, 1, "Temperature", 20.5, 62).analog(
+        ANALOG_INPUT,
+        2,
+        "Humidity",
+        41.0,
+        98,
+    );
+    tstat.state().no_cov = true;
+    let net = FakeNet::new().udp_replying_to(THERMOSTAT, PORT, PORT, Site(vec![tstat.clone()]).responder());
+    let mut h = started(net, json!({ "hosts": [THERMOSTAT], "discover": false }));
+    assert!(tstat.state().subscriptions.is_empty());
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("changes pushed for 0 of 2 points")));
+    let temp = h.find("sensor", "3001-analog-input-1");
+    tstat.set(ANALOG_INPUT, 1, Val::Real(21.0));
+    h.advance(Duration::from_secs(30)).unwrap();
+    assert_eq!(h.state(&temp).state, "21");
+
+    // Turned off: nothing is subscribed to.
+    let (ahu, _vav, net) = plant();
+    started(net, json!({ "cov": false }));
+    assert!(ahu.state().subscriptions.is_empty());
+}
+
+#[test]
 fn explains_settings_it_cant_use() {
     let mut h = Harness::new("bacnet").config(json!({ "discover": false })).net(FakeNet::new()).build().unwrap();
     assert!(h.init().unwrap_err().contains("no device addresses are set"));

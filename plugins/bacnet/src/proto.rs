@@ -38,9 +38,11 @@ pub const STATE_TEXT: u32 = 110;
 pub const UNITS: u32 = 117;
 pub const VENDOR_NAME: u32 = 121;
 
+pub const SUBSCRIBE_COV: u8 = 5;
 pub const READ_PROPERTY: u8 = 12;
 pub const WRITE_PROPERTY: u8 = 15;
 pub const I_AM: u8 = 0;
+pub const COV_NOTIFICATION: u8 = 2;
 pub const WHO_IS: u8 = 8;
 
 /// The device instance that means "whichever device this is", for asking a device its own.
@@ -296,6 +298,16 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// A context-tagged object identifier with tag `number`.
+    fn context_object(&mut self, number: u8) -> Option<ObjectId> {
+        match self.header()? {
+            (n, true, Kind::Data(4)) if n == number => {
+                Some(ObjectId::from_raw(u32::from_be_bytes(self.take(4)?.try_into().ok()?)))
+            }
+            _ => None,
+        }
+    }
+
     fn opening(&mut self, number: u8) -> Option<()> {
         matches!(self.header()?, (n, true, Kind::Open) if n == number).then_some(())
     }
@@ -354,6 +366,17 @@ pub fn write_property(obj: ObjectId, prop: u32, value: &Value, priority: Option<
     b
 }
 
+/// SubscribeCOV: unconfirmed notifications of `obj`'s changes for `lifetime` seconds, to
+/// subscriber process `process`.
+pub fn subscribe_cov(process: u32, obj: ObjectId, lifetime: u32) -> Vec<u8> {
+    let mut b = vec![];
+    context_unsigned(&mut b, 0, process as u64);
+    data(&mut b, 1, true, &obj.raw().to_be_bytes());
+    data(&mut b, 2, true, &[0]); // issueConfirmedNotifications: false
+    context_unsigned(&mut b, 3, lifetime as u64);
+    b
+}
+
 /// A datagram's sender past its IP address, and its APDU.
 pub fn parse(d: &[u8]) -> Option<(Route, &[u8])> {
     if d.len() < 6 || d[0] != 0x81 {
@@ -393,11 +416,34 @@ pub fn parse(d: &[u8]) -> Option<(Route, &[u8])> {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Apdu<'a> {
-    IAm { device: ObjectId, vendor: u32 },
-    Ack { invoke: u8, body: &'a [u8] },
-    Error { invoke: u8, class: u32, code: u32 },
-    Reject { invoke: u8, reason: u8 },
-    Abort { invoke: u8, reason: u8 },
+    IAm {
+        device: ObjectId,
+        vendor: u32,
+    },
+    Ack {
+        invoke: u8,
+        body: &'a [u8],
+    },
+    Error {
+        invoke: u8,
+        class: u32,
+        code: u32,
+    },
+    Reject {
+        invoke: u8,
+        reason: u8,
+    },
+    Abort {
+        invoke: u8,
+        reason: u8,
+    },
+    /// An unconfirmed COV notification: the device that sent it, the object, and its
+    /// present value if the notification has one.
+    Cov {
+        device: u32,
+        obj: ObjectId,
+        value: Option<Value>,
+    },
     Other,
 }
 
@@ -415,6 +461,7 @@ pub fn apdu(b: &[u8]) -> Apdu<'_> {
             };
             Apdu::IAm { device, vendor }
         }
+        1 if at(1) == COV_NOTIFICATION => cov(&b[2..]).unwrap_or(Apdu::Other),
         2 if b.len() >= 3 => Apdu::Ack { invoke: at(1), body: &[] },
         // Segmented answers aren't asked for; one that comes anyway is skipped.
         3 if at(0) & 0x08 == 0 && b.len() >= 3 => Apdu::Ack { invoke: at(1), body: &b[3..] },
@@ -434,6 +481,69 @@ pub fn apdu(b: &[u8]) -> Apdu<'_> {
         7 if b.len() >= 3 => Apdu::Abort { invoke: at(1), reason: at(2) },
         _ => Apdu::Other,
     }
+}
+
+fn cov(b: &[u8]) -> Option<Apdu<'_>> {
+    let mut r = Reader::new(b);
+    r.context(0)?; // subscriber process
+    let device = r.context_object(1)?;
+    let obj = r.context_object(2)?;
+    r.context(3)?; // time remaining
+    r.opening(4)?;
+    let mut value = None;
+    loop {
+        if matches!(r.peek()?, (4, true, Kind::Close)) {
+            break;
+        }
+        let prop = r.context(0)?;
+        if matches!(r.peek()?, (1, true, Kind::Data(_))) {
+            r.context(1)?;
+        }
+        r.opening(2)?;
+        let mut first = None;
+        loop {
+            match r.peek()? {
+                (2, true, Kind::Close) => {
+                    r.header();
+                    break;
+                }
+                (_, true, Kind::Open) => {
+                    // A constructed value (status flags are a bit string, so this is rare):
+                    // skip to its end.
+                    let mut depth = 0;
+                    loop {
+                        match r.header()? {
+                            (_, _, Kind::Open) => depth += 1,
+                            (_, _, Kind::Close) => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                            (_, _, Kind::Data(len)) => {
+                                r.take(len)?;
+                            }
+                        }
+                    }
+                }
+                (_, true, Kind::Data(len)) => {
+                    r.header();
+                    r.take(len)?;
+                }
+                _ => {
+                    let v = r.value()?;
+                    first.get_or_insert(v);
+                }
+            }
+        }
+        if matches!(r.peek(), Some((3, true, Kind::Data(_)))) {
+            r.context(3)?;
+        }
+        if prop == PRESENT_VALUE as u64 {
+            value = first;
+        }
+    }
+    Some(Apdu::Cov { device: device.instance, obj, value })
 }
 
 /// The values in a ReadProperty answer.
@@ -587,6 +697,16 @@ mod tests {
         assert_eq!(apdu(&[0x50, 9, 15, 0x91, 2, 0x91, 40]), Apdu::Error { invoke: 9, class: 2, code: 40 });
         assert_eq!(apdu(&[0x20, 9, 15]), Apdu::Ack { invoke: 9, body: &[] });
         assert_eq!(apdu(&[0x71, 9, 4]), Apdu::Abort { invoke: 9, reason: 4 });
+        // A COV notification from device 1234: analog-input 1 is 21.5, with its status flags.
+        let n = [
+            0x10, 0x02, 0x09, 0x01, 0x1c, 0x02, 0x00, 0x04, 0xd2, 0x2c, 0, 0, 0, 1, 0x39, 0x78, 0x4e, 0x09, 0x55, 0x2e,
+            0x44, 0x41, 0xac, 0, 0, 0x2f, 0x09, 0x6f, 0x2e, 0x82, 0x04, 0x00, 0x2f, 0x4f,
+        ];
+        assert_eq!(apdu(&n), Apdu::Cov { device: 1234, obj: ObjectId::new(0, 1), value: Some(Value::Real(21.5)) });
+        assert_eq!(
+            subscribe_cov(1, ObjectId::new(0, 1), 600),
+            vec![0x09, 1, 0x1c, 0, 0, 0, 1, 0x29, 0, 0x3a, 0x02, 0x58]
+        );
         let mut r = Reader::new(&[0x31, 0xfe, 0x32, 0xff, 0x7f]);
         assert_eq!((r.value(), r.value()), (Some(Value::Signed(-2)), Some(Value::Signed(-129))));
     }

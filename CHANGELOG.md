@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.125 (2026-11-29)
+
+**BACnet changes as they happen** ([plugins/bacnet](plugins/bacnet/README.md))
+
+- BACnet devices are asked to push their changes (COV subscriptions), so a temperature,
+  a fan or a mode shows its new value within a second instead of at the next poll.
+  Devices that can't are polled as before, and **Ask devices to push changes** turns it off.
+
 ## v0.3.124 (2026-11-29)
 
 **BACnet building controllers** ([plugins/bacnet](plugins/bacnet/README.md))

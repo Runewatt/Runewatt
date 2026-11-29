@@ -8,7 +8,9 @@
 //! object list is read (whole, or one entry at a time when it's too big for one answer),
 //! and its analog, binary and multi-state inputs, outputs and values become entities:
 //! inputs read-only, outputs controllable (written at the configured priority), values
-//! read-only unless the settings say otherwise. Present values are polled with ReadProperty.
+//! read-only unless the settings say otherwise. Present values are polled with ReadProperty,
+//! and where a device allows it, each object is subscribed to (SubscribeCOV, unconfirmed
+//! notifications, renewed every 5 minutes for 10) so changes show within a second.
 
 mod proto;
 
@@ -23,6 +25,11 @@ use std::time::Instant;
 const ANSWER: Duration = Duration::from_millis(1500);
 /// Polls in a row a device can miss before its entities show as unavailable.
 const MISSES: u32 = 3;
+/// How long a COV subscription lasts, and how often it's renewed.
+const COV_LIFETIME: u32 = 600;
+const COV_RENEW: Duration = Duration::from_secs(300);
+/// The subscriber process id notifications carry.
+const PROCESS: u32 = 1;
 
 #[derive(Deserialize)]
 struct Cfg {
@@ -38,6 +45,8 @@ struct Cfg {
     priority: u8,
     #[serde(default = "default_max")]
     max_objects: usize,
+    #[serde(default = "yes")]
+    cov: bool,
 }
 fn yes() -> bool {
     true
@@ -72,6 +81,8 @@ struct Point {
     states: Vec<String>,
     attrs: Value,
     state: String,
+    /// Subscribed to its changes.
+    cov: bool,
 }
 
 struct Device {
@@ -88,6 +99,8 @@ struct Bacnet {
     /// By device instance.
     devices: BTreeMap<u32, Device>,
     invoke: u8,
+    /// COV notifications that arrived while waiting for an answer.
+    notes: Vec<Vec<u8>>,
 }
 
 fn kind_name(kind: u16) -> &'static str {
@@ -127,10 +140,14 @@ impl Bacnet {
             loop {
                 let left = end.saturating_duration_since(Instant::now());
                 let Some(d) = self.sock.receive(1500, left)? else { break };
+                let Some((from, a)) = proto::parse(&d.data) else { continue };
+                if matches!(proto::apdu(a), Apdu::Cov { .. }) {
+                    self.notes.push(d.data.clone());
+                    continue;
+                }
                 if d.address != addr {
                     continue;
                 }
-                let Some((from, a)) = proto::parse(&d.data) else { continue };
                 if from != *route {
                     continue;
                 }
@@ -283,7 +300,59 @@ impl Bacnet {
         if let Err(e) = self.poll_device(&mut d) {
             warn!("{}: {e}", d.name);
         }
+        if self.cfg.cov {
+            self.subscribe(&mut d, true);
+        }
         self.devices.insert(instance, d);
+        Ok(())
+    }
+
+    /// Subscribes to each point's changes (`all`), or renews the subscriptions it has.
+    fn subscribe(&mut self, d: &mut Device, all: bool) {
+        let mut n = 0;
+        for p in &mut d.points {
+            if !all && !p.cov {
+                continue;
+            }
+            match self.ask(&d.addr, &d.route, proto::SUBSCRIBE_COV, &proto::subscribe_cov(PROCESS, p.obj, COV_LIFETIME))
+            {
+                Ok(_) => {
+                    p.cov = true;
+                    n += 1;
+                }
+                // Not answering at all: try again at the next renewal.
+                Err(Error::Host(HostError::Unavailable(_))) => break,
+                Err(e) => {
+                    if p.cov || all {
+                        debug!("{}: no changes pushed for {} {}: {e}", d.name, kind_name(p.obj.kind), p.obj.instance);
+                    }
+                    p.cov = false;
+                    // A device that doesn't know the service at all: don't ask for each object.
+                    if all && e.to_string().contains("unrecognized service") {
+                        break;
+                    }
+                }
+            }
+        }
+        if all {
+            info!("{}: changes pushed for {n} of {} points", d.name, d.points.len());
+        }
+    }
+
+    /// Applies the COV notifications waiting (and any already received).
+    fn pump(&mut self) -> Result<()> {
+        while let Some(d) = self.sock.receive(1500, Duration::ZERO)? {
+            self.notes.push(d.data);
+        }
+        for n in std::mem::take(&mut self.notes) {
+            let Some((_, a)) = proto::parse(&n) else { continue };
+            let Apdu::Cov { device, obj, value: Some(v) } = proto::apdu(a) else { continue };
+            let Some(d) = self.devices.get_mut(&device) else { continue };
+            if let Some(p) = d.points.iter_mut().find(|p| p.obj == obj) {
+                d.misses = 0;
+                Self::show(p, &v)?;
+            }
+        }
         Ok(())
     }
 
@@ -378,7 +447,7 @@ impl Bacnet {
             Kind::BinarySensor | Kind::Switch => {}
         }
         let entity = Entity::register(desc, "unknown", attrs.clone())?;
-        Ok(Point { obj, kind, entity, states, attrs, state: "unknown".into() })
+        Ok(Point { obj, kind, entity, states, attrs, state: "unknown".into(), cov: false })
     }
 
     fn show(p: &mut Point, v: &BValue) -> Result<()> {
@@ -485,10 +554,14 @@ impl Plugin for Bacnet {
             }
         };
         let poll = Duration::from_secs(cfg.poll_seconds.max(5));
-        let mut me = Bacnet { sock, cfg, devices: BTreeMap::new(), invoke: 0 };
+        let mut me = Bacnet { sock, cfg, devices: BTreeMap::new(), invoke: 0, notes: vec![] };
         me.scan()?;
         info!("{} BACnet devices", me.devices.len());
         timers::every("poll", poll)?;
+        if me.cfg.cov {
+            timers::every("rx", Duration::from_secs(1))?;
+            timers::every("cov", COV_RENEW)?;
+        }
         if me.cfg.discover {
             timers::every("discover", Duration::from_secs(900))?;
         }
@@ -496,10 +569,25 @@ impl Plugin for Bacnet {
     }
 
     fn on_timer(&mut self, timer: &str) -> Result<()> {
-        if timer == "discover" {
-            return self.scan();
+        match timer {
+            "discover" => self.scan(),
+            "rx" => self.pump(),
+            "cov" => {
+                let ids: Vec<u32> = self.devices.keys().copied().collect();
+                for id in ids {
+                    let mut d = self.devices.remove(&id).expect("device");
+                    // A device that had nothing to push may have restarted with more.
+                    let all = !d.points.iter().any(|p| p.cov);
+                    self.subscribe(&mut d, all);
+                    self.devices.insert(id, d);
+                }
+                self.pump()
+            }
+            _ => {
+                self.poll()?;
+                self.pump()
+            }
         }
-        self.poll()
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {

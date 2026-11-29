@@ -78,6 +78,12 @@
         "maximum": 5000,
         "title": "Most objects per device"
       },
+      "cov": {
+        "type": "boolean",
+        "default": true,
+        "title": "Ask devices to push changes",
+        "description": "Subscribes to each object's changes (COV) where the device allows it, so they show within a second; the rest are polled."
+      },
       "poll_seconds": {
         "type": "integer",
         "default": 30,

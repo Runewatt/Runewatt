@@ -45,7 +45,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
 | 32 | Tuya Wi-Fi devices | `tuya` | **functional** (11 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); devices found by their UDP 6666/6667 announcements; keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
 | 33 | ONVIF cameras | `onvif` | **functional** (5 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses, PTZ and PullPoint events + WS-Discovery multicast on UDP 3702; RTSP video played by the core | needs `runewatt:lan` + `runewatt:udp` |
-| 34 | BACnet building controllers | `bacnet` | **functional** (3 tests) | BACnet/IP on UDP 47808 (Who-Is/I-Am, ReadProperty, WriteProperty with a priority), MS/TP devices through BACnet routers | needs `runewatt:udp` |
+| 34 | BACnet building controllers | `bacnet` | **functional** (5 tests) | BACnet/IP on UDP 47808 (Who-Is/I-Am, ReadProperty, WriteProperty with a priority, SubscribeCOV), MS/TP devices through BACnet routers | needs `runewatt:udp` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1044,16 +1044,21 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `writable_values`); units and device classes from the engineering units, number limits from
   the min and max present values, options from the state texts. Writes go at `priority`
   (8 by default) and are read back. Three silent polls and a device's entities are unavailable.
+- **COV:** each point is subscribed to (SubscribeCOV, unconfirmed, process 1, 10 minutes,
+  renewed every 5) and notifications are read every second, through routers too; ones that
+  arrive during a request are kept. A device that rejects the service is asked once and polled.
+  Polling continues alongside, for outages. `cov: false` turns it off.
 - **Contract:** `lan:udp-bind:47808`, `lan:udp-broadcast:47808`, `lan:udp:{discovered}:47808`,
   `lan:udp:{config.hosts}:47808`.
 - **Verification:** unit tests of the framing (a routed I-Am, a ReadProperty ack, object list
-  entries, an extended-length name, errors and aborts, signed values) and harness tests against
+  entries, an extended-length name, errors and aborts, signed values, a COV notification and subscription) and harness tests against
   fake devices: an air handler on BACnet/IP that is also the router to a VAV box on MS/TP
   (whose object list has to be read an entry at a time), every object kind, writes at the
-  priority, a refused option, changes at the next poll, values as controls with a refused
+  priority, a refused option, changes at the next poll, changes pushed (from the router's
+  VAV box too, and during a write), renewals, a device without COV, values as controls with a refused
   write, an address typed in with discovery off, an outage and recovery, bad settings.
   Enumerations checked against the bacnet-stack project's. **Not yet tried with a real device.**
-- **Next:** COV subscriptions, ReadPropertyMultiple, foreign-device registration with a BBMD.
+- **Next:** ReadPropertyMultiple, foreign-device registration with a BBMD.
 
 ---
 

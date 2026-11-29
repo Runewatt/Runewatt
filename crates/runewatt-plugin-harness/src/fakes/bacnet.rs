@@ -1,5 +1,6 @@
-//! Simulated BACnet/IP devices: Who-Is / I-Am, ReadProperty and WriteProperty on UDP 47808,
-//! for analog, binary and multi-state objects. A [`Site`] at one IP address holds a device
+//! Simulated BACnet/IP devices: Who-Is / I-Am, ReadProperty, WriteProperty and SubscribeCOV
+//! on UDP 47808, for analog, binary and multi-state objects; [`Device::notification`] builds
+//! the COV notification a test then delivers with `FakeUdp::stray`. A [`Site`] at one IP address holds a device
 //! on BACnet/IP itself and any number of MS/TP devices behind it (the address is then a
 //! BACnet router's), answering for those with their network and MAC as the source.
 //! Register with `FakeNet::udp_replying_to(ip, PORT, PORT, site.responder())`: devices
@@ -54,6 +55,10 @@ pub struct State {
     /// Every write: (object, value, priority).
     pub writes: Vec<((u16, u32), Val, Option<u8>)>,
     pub requests: u32,
+    /// Objects subscribed to: (object, lifetime in seconds), the latest last.
+    pub subscriptions: Vec<((u16, u32), u32)>,
+    /// Doesn't know SubscribeCOV (rejects it as an unrecognized service).
+    pub no_cov: bool,
 }
 
 #[derive(Clone)]
@@ -72,6 +77,8 @@ impl Device {
             offline: false,
             writes: vec![],
             requests: 0,
+            subscriptions: vec![],
+            no_cov: false,
         })))
     }
 
@@ -126,6 +133,36 @@ impl Device {
 
     pub fn value(&self, kind: u16, instance: u32) -> Val {
         self.state().objects[&(kind, instance)].value.clone()
+    }
+
+    /// The unconfirmed COV notification for an object's present value (with its status
+    /// flags), framed as the device sends it: with its network and MAC when behind a router.
+    pub fn notification(&self, kind: u16, instance: u32) -> Vec<u8> {
+        let s = self.state();
+        let mut a = vec![0x10, 0x02];
+        tag(&mut a, 0, true, &[1]);
+        tag(&mut a, 1, true, &objid(DEVICE, s.instance));
+        tag(&mut a, 2, true, &objid(kind, instance));
+        tag(&mut a, 3, true, &uint(540));
+        a.push(0x4e);
+        tag(&mut a, 0, true, &[85]);
+        a.push(0x2e);
+        present(&mut a, &s.objects[&(kind, instance)].value);
+        a.push(0x2f);
+        tag(&mut a, 0, true, &[111]);
+        a.push(0x2e);
+        tag(&mut a, 8, false, &[4, 0]);
+        a.push(0x2f);
+        a.push(0x4f);
+        frame(s.route, &a)
+    }
+}
+
+fn present(out: &mut Vec<u8>, v: &Val) {
+    match v {
+        Val::Real(x) => tag(out, 4, false, &x.to_be_bytes()),
+        Val::Binary(b) => tag(out, 9, false, &[*b as u8]),
+        Val::State(s) => tag(out, 2, false, &uint(*s)),
     }
 }
 
@@ -281,6 +318,7 @@ impl State {
                 match service {
                     12 => Some(self.read(invoke, body)),
                     15 => Some(self.write(invoke, body)),
+                    5 if !self.no_cov => Some(self.subscribe(invoke, body)),
                     _ => Some(vec![0x60, invoke, 9]),
                 }
             }
@@ -333,9 +371,7 @@ impl State {
             let Some(obj) = self.objects.get(&(kind, instance)) else { return error(invoke, 12, 1, 31) };
             match (prop, &obj.value) {
                 (77, _) => text(&mut v, &obj.name),
-                (85, Val::Real(x)) => tag(&mut v, 4, false, &x.to_be_bytes()),
-                (85, Val::Binary(b)) => tag(&mut v, 9, false, &[*b as u8]),
-                (85, Val::State(s)) => tag(&mut v, 2, false, &uint(*s)),
+                (85, value) => present(&mut v, value),
                 (117, Val::Real(_)) => tag(&mut v, 9, false, &uint(obj.units)),
                 (110, Val::State(_)) => {
                     for s in &obj.states {
@@ -355,6 +391,21 @@ impl State {
         a.extend(v);
         a.push(0x3f);
         a
+    }
+
+    fn subscribe(&mut self, invoke: u8, body: &[u8]) -> Vec<u8> {
+        let mut at = 0;
+        let Some((0, true, _, _)) = read_tag(body, &mut at) else { return vec![0x60, invoke, 5] };
+        let Some((1, true, _, o)) = read_tag(body, &mut at) else { return vec![0x60, invoke, 5] };
+        let Some((2, true, _, _)) = read_tag(body, &mut at) else { return vec![0x60, invoke, 5] };
+        let Some((3, true, _, life)) = read_tag(body, &mut at) else { return vec![0x60, invoke, 5] };
+        let raw = be(o);
+        let key = ((raw >> 22) as u16, raw & 0x3f_ffff);
+        if !self.objects.contains_key(&key) {
+            return error(invoke, 5, 1, 31);
+        }
+        self.subscriptions.push((key, be(life)));
+        vec![0x20, invoke, 5]
     }
 
     fn write(&mut self, invoke: u8, body: &[u8]) -> Vec<u8> {
