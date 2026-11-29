@@ -56,4 +56,31 @@ describe('plugins page', () => {
     await until(() => plugins.installed.some((p) => p.id === 'com.github.alice.garage-door'.replace(/-/g, '_')))
     expect(input.value).toBe('')
   })
+
+  it('signs in to GitHub for private repositories and out again', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' })
+    app.use(createPinia())
+    app.use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    await router.isReady()
+
+    el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
+    await until(() => !!el.querySelector('[data-testid="github-account"] details'))
+    const box = el.querySelector<HTMLElement>('[data-testid="github-account"]')!
+    const tokenInput = box.querySelector<HTMLInputElement>('input[type="password"]')!
+    tokenInput.value = 'github_pat_0123456789abcdefghij'
+    tokenInput.dispatchEvent(new Event('input'))
+    await wait(0)
+    box.querySelector<HTMLButtonElement>('button')!.click()
+    await until(() => !!box.textContent?.includes('signed in to GitHub as demo-user'))
+    expect(box.querySelector('input[type="password"]')).toBeNull()
+
+    box.querySelector<HTMLButtonElement>('.gh-link')!.click()
+    await until(() => !!box.querySelector('details'))
+  })
 })

@@ -16,6 +16,9 @@
 //        (an upgrade that widens what was approved fails with code `needs_consent` unless accept_changes)
 //   runewatt/plugins/from_github {source}       -> RegistryPlugin  (admin; owner/repo or a release
 //     link; its `ref` is `github:owner/repo@version` for plan and install)
+//   runewatt/plugins/github_account               -> GithubAccount  (admin; never the token)
+//   runewatt/plugins/github_set_token {token}     -> GithubAccount  (checked with GitHub first)
+//   runewatt/plugins/github_sign_out              -> GithubAccount
 //   runewatt/plugins/catalog_status / refresh_catalog -> CatalogStatus
 //   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
 
@@ -75,6 +78,14 @@ export interface InstallPlan {
   needs_consent: boolean
   diff: ConsentDiff | null
   consent: Consent
+}
+
+/** The GitHub sign-in used for private repositories. */
+export interface GithubAccount {
+  signed_in: boolean
+  login?: string
+  /** `token`: a token an admin pasted. */
+  kind?: string
 }
 
 export interface CatalogStatus {

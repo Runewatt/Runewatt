@@ -3,6 +3,9 @@
 //! from GitHub's API, downloads its one `.rwp`, and checks the build attestation embedded in it
 //! against that repository. The repository and workflow are remembered per plugin, so a later
 //! release built anywhere else is refused.
+//!
+//! Private repositories need a GitHub sign-in: a token with read access to the repository's
+//! contents, kept in the plugins folder (left out of backups) and sent only to GitHub's API.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -16,6 +19,10 @@ pub const RECORDS_FILE: &str = "github.json";
 pub const DOWNLOADS_DIR: &str = "downloads";
 /// Prefix of the package refs these installs use in `inspect`, `plan` and `install`.
 pub const REF_PREFIX: &str = "github:";
+/// The GitHub sign-in (in the plugins folder; left out of backups).
+pub const AUTH_FILE: &str = "github-auth.json";
+/// GitHub REST API version these calls are written against.
+const API_VERSION: &str = "2022-11-28";
 
 /// A repository, and the release tag if the link named one (else the latest release).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +102,9 @@ pub struct Release {
 pub struct Asset {
     pub name: String,
     pub browser_download_url: String,
+    /// The API address of the file, which a token can download from a private repository.
+    #[serde(default)]
+    pub url: String,
 }
 
 /// The release's plugin package: exactly one `.rwp` file, downloaded from the repository itself.
@@ -123,6 +133,67 @@ pub fn pick_asset<'a>(api: &str, repo: &str, rel: &'a Release) -> Result<&'a Ass
         return Err(format!("{} isn't a release file of github.com/{repo}", a.browser_download_url));
     }
     Ok(a)
+}
+
+/// Where to download the release's package from. Signed in, that's the API address of the
+/// file (the only one a private repository's files can be read from with a token, as
+/// `application/octet-stream`); otherwise the public download link.
+pub fn download_url(api: &str, repo: &str, asset: &Asset, signed_in: bool) -> Result<String, String> {
+    if !signed_in {
+        return Ok(asset.browser_download_url.clone());
+    }
+    let want = format!("{api}/repos/{repo}/releases/assets/").to_ascii_lowercase();
+    let id = asset.url.get(want.len()..).unwrap_or_default();
+    if !asset.url.to_ascii_lowercase().starts_with(&want) || id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!("{} isn't a release file of github.com/{repo}", asset.url));
+    }
+    Ok(asset.url.clone())
+}
+
+/// A GitHub sign-in: the token and whose it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Auth {
+    pub token: String,
+    /// The GitHub account the token belongs to.
+    pub login: String,
+    /// How it was made: `token` (pasted by an admin).
+    pub kind: String,
+}
+
+/// Headers for a call to GitHub's API, signed in or not; `accept` is the media type wanted.
+pub fn headers(auth: Option<&Auth>, accept: &str) -> Vec<(&'static str, String)> {
+    let mut h = vec![("Accept", accept.to_string()), ("X-GitHub-Api-Version", API_VERSION.to_string())];
+    if let Some(a) = auth {
+        h.push(("Authorization", format!("Bearer {}", a.token)));
+    }
+    h
+}
+
+/// A token as pasted: GitHub's tokens are short runs of letters, digits and `_`.
+pub fn token_ok(t: &str) -> bool {
+    (20..=255).contains(&t.len()) && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// GitHub's `/user` answer, which names the account a token belongs to.
+#[derive(Debug, Deserialize)]
+pub struct User {
+    pub login: String,
+}
+
+pub fn load_auth(plugins: &Path) -> Option<Auth> {
+    std::fs::read(plugins.join(AUTH_FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+
+pub fn save_auth(plugins: &Path, auth: &Auth) -> std::io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(auth).map_err(std::io::Error::other)?;
+    super::write_private(&plugins.join(AUTH_FILE), &bytes)
+}
+
+pub fn forget_auth(plugins: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(plugins.join(AUTH_FILE)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 /// What an install from GitHub remembers about a plugin.
@@ -214,7 +285,10 @@ mod tests {
         Release {
             tag_name: "v1.0.0".into(),
             draft: false,
-            assets: names.iter().map(|(n, u)| Asset { name: (*n).into(), browser_download_url: (*u).into() }).collect(),
+            assets: names
+                .iter()
+                .map(|(n, u)| Asset { name: (*n).into(), browser_download_url: (*u).into(), url: String::new() })
+                .collect(),
         }
     }
 
@@ -239,6 +313,52 @@ mod tests {
         let test_api = "http://127.0.0.1:9";
         let local = rel(&[("t.rwp", "http://127.0.0.1:9/alice/thermo/releases/download/v1.0.0/t.rwp")]);
         assert!(pick_asset(test_api, "alice/thermo", &local).is_ok());
+    }
+
+    #[test]
+    fn signed_in_downloads_come_from_the_api() {
+        let mut a = Asset {
+            name: "t.rwp".into(),
+            browser_download_url: "https://github.com/alice/thermo/releases/download/v1/t.rwp".into(),
+            url: "https://api.github.com/repos/Alice/Thermo/releases/assets/123".into(),
+        };
+        assert_eq!(download_url(API, "alice/thermo", &a, false).unwrap(), a.browser_download_url);
+        assert_eq!(download_url(API, "alice/thermo", &a, true).unwrap(), a.url);
+        for u in [
+            "https://api.github.com/repos/mallory/thermo/releases/assets/123",
+            "https://api.github.com/repos/alice/thermo/releases/assets/",
+            "https://api.github.com/repos/alice/thermo/releases/assets/1/../../x",
+            "https://evil.example/repos/alice/thermo/releases/assets/1",
+            "",
+        ] {
+            a.url = u.into();
+            assert!(download_url(API, "alice/thermo", &a, true).is_err(), "{u}");
+        }
+    }
+
+    #[test]
+    fn auth_round_trip_and_headers() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(load_auth(d.path()).is_none());
+        forget_auth(d.path()).unwrap();
+        let a = Auth { token: "github_pat_0123456789abcdefghij".into(), login: "alice".into(), kind: "token".into() };
+        assert!(token_ok(&a.token));
+        assert!(
+            !token_ok("short")
+                && !token_ok("ghp_has spaces in it 0123456789")
+                && !token_ok(
+                    "ghp_
+0123456789012345678"
+                )
+        );
+        save_auth(d.path(), &a).unwrap();
+        assert_eq!(load_auth(d.path()), Some(a.clone()));
+        let h = headers(Some(&a), "application/octet-stream");
+        assert!(h.contains(&("Authorization", "Bearer github_pat_0123456789abcdefghij".to_string())));
+        assert!(h.contains(&("Accept", "application/octet-stream".to_string())));
+        assert!(!headers(None, "application/json").iter().any(|(k, _)| *k == "Authorization"));
+        forget_auth(d.path()).unwrap();
+        assert!(load_auth(d.path()).is_none());
     }
 
     #[test]

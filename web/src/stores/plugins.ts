@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
-import type { CatalogStatus, ConsentDiff, InstallPlan, InstalledPlugin, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
+import type { CatalogStatus, ConsentDiff, GithubAccount, InstallPlan, InstalledPlugin, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 
@@ -75,6 +75,33 @@ export const usePlugins = defineStore('plugins', () => {
     const c = hass.conn!
     try {
       return await c.sendMessagePromise<RegistryPlugin>({ type: 'runewatt/plugins/from_github', source })
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return null
+    }
+  }
+
+  /** Who Runewatt is signed in to GitHub as (admins only; null for everyone else). */
+  async function githubAccount(): Promise<GithubAccount | null> {
+    try {
+      return await hass.conn!.sendMessagePromise<GithubAccount>({ type: 'runewatt/plugins/github_account' })
+    } catch {
+      return null
+    }
+  }
+
+  async function githubSignIn(token: string): Promise<GithubAccount | null> {
+    try {
+      return await hass.conn!.sendMessagePromise<GithubAccount>({ type: 'runewatt/plugins/github_set_token', token })
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return null
+    }
+  }
+
+  async function githubSignOut(): Promise<GithubAccount | null> {
+    try {
+      return await hass.conn!.sendMessagePromise<GithubAccount>({ type: 'runewatt/plugins/github_sign_out' })
     } catch (e) {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')
       return null
@@ -168,5 +195,5 @@ export const usePlugins = defineStore('plugins', () => {
     },
   )
 
-  return { installed, results, supported, loading, catalog, refresh, search, prepare, fromGithub, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })

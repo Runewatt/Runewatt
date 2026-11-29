@@ -138,7 +138,10 @@ rwp pack pkg -o plugin.rwp && rwp inspect plugin.rwp
    capabilities, install, and fill in the settings.
 
 In a public repository the release carries a build attestation, and Runewatt shows the plugin
-as built by this repository. In a private one it installs as not verified.
+as built by this repository. A private one works too: in Runewatt, sign in to GitHub under
+**Install from GitHub › In a private repository?** with a fine-grained token that can read
+the repository's contents. Its plugins install as not verified (GitHub doesn't attest builds
+in private repositories).
 
 ## Done means
 

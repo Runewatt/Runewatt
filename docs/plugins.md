@@ -569,8 +569,29 @@ CI builds the template against the current SDK so it keeps working.
 Packages made by the template's release workflow, or by
 `.github/workflow-templates/runewatt-plugin-publish.yml`, carry an attestation. GitHub only attests builds in public repositories (or with GitHub Enterprise
 Cloud), so a private repository's release installs as not verified (the template skips the
-step there); installing from private repositories at all needs a GitHub sign-in, which is
-next.
+step there).
+
+### Private repositories
+
+Under **Install from GitHub**, **In a private repository?** takes a GitHub token. Make a
+[fine-grained token](https://github.com/settings/personal-access-tokens/new) for the
+repositories with read-only **Contents** access (no other permissions). Runewatt asks GitHub
+whose it is before keeping it, then:
+
+- keeps it in `plugins/github-auth.json`, readable by Runewatt only and left out of backups
+  (sign in again after a restore);
+- sends it to GitHub's API only: release lookups, and package downloads through the API's
+  asset address, whose redirect to GitHub's download servers is followed without it;
+- never shows it back. Settings shows the account it belongs to, and **Sign out** forgets it.
+  Plugins already installed keep running.
+
+Signed in, public repositories are read with the token too, which lifts GitHub's limit of 60
+anonymous API calls an hour. A token that expires or is revoked gets a clear "sign in again".
+Signing in with a GitHub device code instead of a token is planned.
+
+Over the WebSocket API (admin): `runewatt/plugins/github_account`,
+`runewatt/plugins/github_set_token {token}` and `runewatt/plugins/github_sign_out`; each
+returns `{signed_in, login?}`.
 
 Over the WebSocket API: `runewatt/plugins/from_github {source}` (admin) returns the package
 as `inspect` does, with a `ref` of `github:owner/repo@version` for `plan` and `install`.

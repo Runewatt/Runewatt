@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.94 (2026-11-29)
+
+**Plugins from private GitHub repositories** ([docs/plugins.md](docs/plugins.md#private-repositories))
+
+- **Install from GitHub** can sign in to GitHub with a fine-grained, read-only token, so your
+  own plugins can live in a private repository. Runewatt checks the token with GitHub, shows
+  only the account it belongs to, keeps it out of backups, and never sends it anywhere but
+  GitHub's API.
+- `runewatt/plugins/github_account`, `github_set_token` and `github_sign_out` on the
+  WebSocket API.
+
 ## v0.3.93 (2026-11-29)
 
 **A plugin template to start your own** ([templates/plugin](templates/plugin))

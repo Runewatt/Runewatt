@@ -834,3 +834,117 @@ async fn installs_a_plugin_from_a_github_release() {
     assert!(recs.get(THERMO).is_none());
     server.shutdown().await.unwrap();
 }
+
+/// A private repository on a stand-in GitHub: its release is only visible with the token, the
+/// package comes from the API's asset address, and that redirects to a "CDN" on another host
+/// that refuses any request still carrying the token.
+async fn fake_private_github(rwp: Vec<u8>) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const TOKEN: &str = "authorization: bearer github_pat_good_0123456789abcdef";
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    let base = format!("http://127.0.0.1:{port}");
+    let release = json!({
+        "tag_name": "v0.1.0",
+        "draft": false,
+        "assets": [{
+            "name": "thermo.rwp",
+            "browser_download_url": format!("{base}/alice/secret/releases/download/v0.1.0/thermo.rwp"),
+            "url": format!("{base}/repos/alice/secret/releases/assets/7"),
+        }],
+    })
+    .to_string()
+    .into_bytes();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut s, _)) = l.accept().await else { break };
+            let (release, rwp) = (release.clone(), rwp.clone());
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 8192];
+                let n = s.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                let path = req.split_whitespace().nth(1).unwrap_or("").to_string();
+                let authed = req.contains(TOKEN);
+                let mut extra = String::new();
+                let (status, body) = match path.as_str() {
+                    "/user" if authed => ("200 OK", br#"{"login":"alice"}"#.to_vec()),
+                    "/user" => ("401 Unauthorized", b"{}".to_vec()),
+                    "/repos/alice/secret/releases/latest" if authed => ("200 OK", release),
+                    "/repos/alice/secret/releases/assets/7"
+                        if authed && req.contains("accept: application/octet-stream") =>
+                    {
+                        extra = format!("Location: http://localhost:{port}/cdn/thermo.rwp?sig=1\r\n");
+                        ("302 Found", vec![])
+                    }
+                    "/cdn/thermo.rwp?sig=1" if !req.contains("authorization:") => ("200 OK", rwp),
+                    "/cdn/thermo.rwp?sig=1" => ("400 Bad Request", b"token sent to the CDN".to_vec()),
+                    _ => ("404 Not Found", b"{}".to_vec()),
+                };
+                let head =
+                    format!("HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = s.write_all(head.as_bytes()).await;
+                let _ = s.write_all(&body).await;
+            });
+        }
+    });
+    base
+}
+
+/// Private repositories: a token an admin pastes, checked with GitHub, never shown back, kept
+/// out of backups, and sent to GitHub's API but not on to where downloads redirect.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn installs_a_plugin_from_a_private_github_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = fake_private_github(std::fs::read(dist("virtual-thermostat.rwp")).unwrap()).await;
+    let server = runewatt_server::start(ServerOptions {
+        config_dir: dir.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        plugins: PluginOptions {
+            policy: policy(),
+            github_api: api,
+            net: runewatt_pkg::net::NetConfig {
+                allow_insecure_loopback: true,
+                use_env_proxy: false,
+                https_redirect_hosts: vec!["localhost".into()],
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut c = Client::connect(&server).await;
+
+    let acct = c.ok(json!({"type": "runewatt/plugins/github_account"})).await;
+    assert_eq!(acct["signed_in"], false);
+    let hidden = c.cmd(json!({"type": "runewatt/plugins/from_github", "source": "alice/secret"})).await;
+    assert_eq!(hidden["success"], false);
+    assert!(hidden["error"]["message"].as_str().unwrap().contains("sign in to GitHub"), "{hidden}");
+
+    let bad =
+        c.cmd(json!({"type": "runewatt/plugins/github_set_token", "token": "github_pat_bad_0123456789abcdef"})).await;
+    assert_eq!(bad["success"], false);
+    assert_eq!(bad["error"]["code"], "github_auth", "{bad}");
+    assert!(!dir.path().join("plugins/github-auth.json").exists());
+
+    let acct =
+        c.ok(json!({"type": "runewatt/plugins/github_set_token", "token": " github_pat_good_0123456789abcdef "})).await;
+    assert_eq!(acct["signed_in"], true);
+    assert_eq!(acct["login"], "alice");
+    assert!(!acct.to_string().contains("github_pat"), "{acct}");
+
+    let p = c.ok(json!({"type": "runewatt/plugins/from_github", "source": "alice/secret"})).await;
+    assert_eq!(p["id"], THERMO);
+    assert_eq!(p["provenance"]["tier"], "sideloaded");
+    let grants: Vec<Value> = p["capabilities"].as_array().unwrap().iter().map(|c| c["capability"].clone()).collect();
+    c.ok(json!({"type": "runewatt/plugins/install", "ref": p["ref"], "grants": grants})).await;
+    c.wait_status(THERMO, "running").await;
+
+    // Signing out forgets the token; the installed plugin keeps running.
+    let acct = c.ok(json!({"type": "runewatt/plugins/github_sign_out"})).await;
+    assert_eq!(acct["signed_in"], false);
+    assert!(!dir.path().join("plugins/github-auth.json").exists());
+    c.wait_status(THERMO, "running").await;
+    server.shutdown().await.unwrap();
+}

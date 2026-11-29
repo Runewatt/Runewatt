@@ -7,7 +7,7 @@ import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import { usePlugins } from '@/stores/plugins'
 import { useHass } from '@/stores/hass'
-import type { ConsentDiff, InstalledPlugin, RegistryPlugin } from '@/plugins/types'
+import type { ConsentDiff, GithubAccount, InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 import { capabilityInfo, riskOf } from '@/plugins/types'
 import { cap } from '@/utils/entity'
 
@@ -44,15 +44,40 @@ async function fromGithub() {
   }
 }
 
+// The GitHub sign-in for private repositories (admins only: null hides it).
+const account = ref<GithubAccount | null>(null)
+const token = ref('')
+const signingIn = ref(false)
+async function githubSignIn() {
+  const t = token.value.trim()
+  if (!t || signingIn.value) return
+  signingIn.value = true
+  try {
+    const a = await plugins.githubSignIn(t)
+    if (a) {
+      account.value = a
+      token.value = ''
+    }
+  } finally {
+    signingIn.value = false
+  }
+}
+async function githubSignOut() {
+  const a = await plugins.githubSignOut()
+  if (a) account.value = a
+}
+
 onMounted(async () => {
   await plugins.refresh()
   await plugins.search('')
+  account.value = await plugins.githubAccount()
 })
 watch(
   () => hass.conn,
   async () => {
     await plugins.refresh()
     await plugins.search('')
+    account.value = await plugins.githubAccount()
   },
 )
 
@@ -186,6 +211,23 @@ async function saveConfig(config: Record<string, unknown>) {
           <div class="gh-row">
             <input id="gh-repo" v-model="repo" class="gh-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="owner/repo" />
             <button class="btn btn-small" type="submit" :disabled="!repo.trim() || looking">{{ looking ? 'Looking…' : 'Look up' }}</button>
+          </div>
+          <div v-if="account" class="gh-acct" data-testid="github-account">
+            <p v-if="account.signed_in" class="gh-signed">
+              Private repositories: signed in to GitHub as <b>{{ account.login }}</b><NewPip id="github-private" />
+              <button type="button" class="gh-link" @click="githubSignOut">Sign out</button>
+            </p>
+            <details v-else>
+              <summary>In a private repository?<NewPip id="github-private" /></summary>
+              <p class="gh-hint">
+                On GitHub, make a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> for the repositories with read-only <b>Contents</b> access, and paste it here.
+                Runewatt keeps it on this server, only uses it to read releases from GitHub, and leaves it out of backups.
+              </p>
+              <div class="gh-row">
+                <input v-model="token" class="gh-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub token" @keydown.enter.prevent="githubSignIn" />
+                <button class="btn btn-small" type="button" :disabled="!token.trim() || signingIn" @click="githubSignIn">{{ signingIn ? 'Checking…' : 'Sign in' }}</button>
+              </div>
+            </details>
           </div>
         </form>
         <ul class="catalog">
@@ -463,6 +505,37 @@ async function saveConfig(config: Record<string, unknown>) {
   background: transparent;
   color: var(--ink);
   font-family: var(--mono, ui-monospace, monospace);
+}
+.gh-acct {
+  margin-top: 12px;
+  font-size: var(--t-s);
+}
+.gh-acct summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+}
+.gh-acct details[open] summary {
+  color: var(--ink);
+}
+.gh-signed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink-muted);
+}
+.gh-signed b {
+  color: var(--ink);
+}
+.gh-link {
+  margin-left: auto;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }
 .gh-input:focus {
   border-color: var(--accent);

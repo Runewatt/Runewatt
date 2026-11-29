@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'github-private', date: '2026-11-29', where: '/plugins', crumb: ['Plugins', 'Browse'],
+    title: 'Plugins from private GitHub repositories',
+    body: 'Keep your own plugins in a private repository: sign in to GitHub with a read-only token under Install from GitHub, and Runewatt can install their releases too.',
+  },
+  {
     id: 'from-github', date: '2026-11-29', where: '/plugins', crumb: ['Plugins', 'Browse'],
     title: 'Install plugins from GitHub',
     body: 'Paste a GitHub repository under Plugins › Browse and Runewatt installs its latest release, checking it was built in that repository. Handy for a plugin you or your AI wrote for a device nobody supports yet.',

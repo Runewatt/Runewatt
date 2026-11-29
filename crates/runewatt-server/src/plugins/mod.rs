@@ -11,6 +11,7 @@
 //! data/<id>/kv.json        per-plugin private storage
 //! index.json               optional local catalog (plus any --plugin-index files)
 //! github.json              the repository each plugin installed from GitHub came from
+//! github-auth.json         the GitHub sign-in for private repositories (not backed up)
 //! downloads/<sha256>.rwp   GitHub releases waiting to be installed (not backed up)
 //! ```
 
@@ -928,27 +929,33 @@ impl PluginSystem {
     pub async fn from_github(&self, source: &str) -> Result<Value, WsError> {
         let r = github::parse(source).map_err(WsError::invalid)?;
         let api = self.opts.github_api.trim_end_matches('/');
-        let raw = self.net.fetch_https(&github::release_url(api, &r), 1 << 20).await.map_err(|e| {
-            if e.to_string().contains("HTTP 404") {
-                WsError::not_found(match &r.tag {
-                    Some(t) => format!("github.com/{} has no release {t}, or isn't public.", r.repo),
-                    None => format!("github.com/{} has no releases, or isn't public.", r.repo),
-                })
-            } else {
-                pkg_err(e)
-            }
-        })?;
+        let auth = github::load_auth(&self.dir);
+        let raw = self
+            .github_get(&github::release_url(api, &r), 1 << 20, "application/vnd.github+json", auth.as_ref())
+            .await
+            .map_err(|e| {
+                if e.message.contains("HTTP 404") {
+                    let hidden = match &auth {
+                        Some(a) => format!("or {} can't see it", a.login),
+                        None => "or it's private (sign in to GitHub below)".to_string(),
+                    };
+                    WsError::not_found(match &r.tag {
+                        Some(t) => format!("github.com/{} has no release {t}, {hidden}.", r.repo),
+                        None => format!("github.com/{} has no releases, {hidden}.", r.repo),
+                    })
+                } else {
+                    e
+                }
+            })?;
         let rel: github::Release = serde_json::from_slice(&raw)
             .map_err(|e| WsError::new("invalid_format", format!("GitHub's answer for {}: {e}", r.repo)))?;
         if rel.draft {
             return Err(WsError::invalid(format!("Release {} is a draft; publish it first.", rel.tag_name)));
         }
         let asset = github::pick_asset(api, &r.repo, &rel).map_err(WsError::invalid)?;
-        let bytes = self
-            .net
-            .fetch_https(&asset.browser_download_url, self.opts.net.max_package_bytes)
-            .await
-            .map_err(pkg_err)?;
+        let url = github::download_url(api, &r.repo, asset, auth.is_some()).map_err(WsError::invalid)?;
+        let bytes =
+            self.github_get(&url, self.opts.net.max_package_bytes, "application/octet-stream", auth.as_ref()).await?;
         let sha = sha256_digest(&bytes);
         let pkg = Package::from_bytes(&bytes, &PackageLimits::default()).map_err(pkg_err)?;
         // A bundle that doesn't verify for this repository is refused outright: tampered with,
@@ -998,6 +1005,70 @@ impl PluginSystem {
         let mut out = self.catalog_entry(&c, &id, &v).await?;
         out["github"] = json!({"repo": r.repo, "tag": rel.tag_name, "file": asset.name});
         Ok(out)
+    }
+
+    /// GET from GitHub, with the sign-in if there is one. A refused token says so.
+    async fn github_get(
+        &self,
+        url: &str,
+        cap: u64,
+        accept: &str,
+        auth: Option<&github::Auth>,
+    ) -> Result<Vec<u8>, WsError> {
+        let h = github::headers(auth, accept);
+        let h: Vec<(&str, &str)> = h.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        self.net.fetch_https_with(url, cap, &h).await.map_err(|e| match auth {
+            Some(a) if e.to_string().contains("HTTP 401") => WsError::new(
+                "github_auth",
+                format!(
+                    "GitHub refused the token for {}: it expired or was revoked. Sign in to GitHub again.",
+                    a.login
+                ),
+            ),
+            _ => pkg_err(e),
+        })
+    }
+
+    /// Who Runewatt is signed in to GitHub as, for private repositories. Never the token.
+    pub fn github_account(&self) -> Value {
+        match github::load_auth(&self.dir) {
+            Some(a) => json!({"signed_in": true, "login": a.login, "kind": a.kind}),
+            None => json!({"signed_in": false}),
+        }
+    }
+
+    /// Sign in to GitHub with a token an admin pasted: checked by asking GitHub whose it is.
+    pub async fn github_set_token(&self, token: &str) -> Result<Value, WsError> {
+        let token = token.trim();
+        if !github::token_ok(token) {
+            return Err(WsError::invalid(
+                "That doesn't look like a GitHub token. Copy the whole token GitHub showed you.",
+            ));
+        }
+        let api = self.opts.github_api.trim_end_matches('/');
+        let mut auth = github::Auth { token: token.into(), login: String::new(), kind: "token".into() };
+        let raw = self
+            .github_get(&format!("{api}/user"), 1 << 20, "application/vnd.github+json", Some(&auth))
+            .await
+            .map_err(|e| {
+                if e.code == "github_auth" {
+                    WsError::new("github_auth", "GitHub didn't accept that token.")
+                } else {
+                    e
+                }
+            })?;
+        let user: github::User = serde_json::from_slice(&raw)
+            .map_err(|e| WsError::new("invalid_format", format!("GitHub's answer for the token: {e}")))?;
+        auth.login = user.login;
+        github::save_auth(&self.dir, &auth).map_err(|e| WsError::new("io", e.to_string()))?;
+        tracing::info!("signed in to GitHub as {} for plugin installs", auth.login);
+        Ok(self.github_account())
+    }
+
+    /// Forget the GitHub sign-in. Plugins already installed keep working.
+    pub fn github_sign_out(&self) -> Result<Value, WsError> {
+        github::forget_auth(&self.dir).map_err(|e| WsError::new("io", e.to_string()))?;
+        Ok(self.github_account())
     }
 
     /// Search results. Local packages are opened and verified; network entries are described
@@ -1721,6 +1792,10 @@ impl WsExtension for PluginsExt {
                     "accept_changes": {"type": "boolean"}, "expected_sha256": {"type": "string"}}), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/from_github", Need::Admin, "Look up a GitHub repository's release (owner/repo or a release link) and check its build attestation; returns the package with a ref for plan and install")
                 .params(obj(json!({"source": {"type": "string"}}), &["source"])),
+            WsCommandSpec::new("runewatt/plugins/github_account", Need::Admin, "Who Runewatt is signed in to GitHub as, for installing from private repositories (never the token)"),
+            WsCommandSpec::new("runewatt/plugins/github_set_token", Need::Admin, "Sign in to GitHub with a token that can read the repositories' contents; checked with GitHub before it's kept")
+                .params(obj(json!({"token": {"type": "string"}}), &["token"])),
+            WsCommandSpec::new("runewatt/plugins/github_sign_out", Need::Admin, "Forget the GitHub sign-in"),
             WsCommandSpec::new("runewatt/plugins/uninstall", Need::PluginsManage, "Remove a plugin").params(obj(id.clone(), &["plugin_id"])),
             WsCommandSpec::new("runewatt/plugins/set_enabled", Need::PluginsManage, "Start or stop a plugin")
                 .params(obj(json!({"plugin_id": {"type": "string"}, "enabled": {"type": "boolean"}}), &["plugin_id", "enabled"])),
@@ -1749,6 +1824,9 @@ impl WsExtension for PluginsExt {
                 | "inspect"
                 | "plan"
                 | "from_github"
+                | "github_account"
+                | "github_set_token"
+                | "github_sign_out"
                 | "install"
                 | "uninstall"
                 | "set_enabled"
@@ -1776,6 +1854,12 @@ impl WsExtension for PluginsExt {
                     "from_github" => {
                         sys.from_github(req.str("source").ok_or_else(|| WsError::invalid("source is required"))?).await
                     }
+                    "github_account" => Ok(sys.github_account()),
+                    "github_set_token" => {
+                        sys.github_set_token(req.str("token").ok_or_else(|| WsError::invalid("token is required"))?)
+                            .await
+                    }
+                    "github_sign_out" => sys.github_sign_out(),
                     "catalog_status" => Ok(sys.catalog_status()),
                     "refresh_catalog" => sys.refresh_catalog().await,
                     "install" => {

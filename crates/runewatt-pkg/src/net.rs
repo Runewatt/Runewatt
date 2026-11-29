@@ -135,13 +135,25 @@ impl NetFetcher {
 
     /// GET an https URL with the redirect allowlist and a size cap.
     pub async fn fetch_https(&self, url: &str, cap: u64) -> Result<Vec<u8>> {
+        self.fetch_https_with(url, cap, &[]).await
+    }
+
+    /// [`fetch_https`](Self::fetch_https) with extra request headers (an API token, say). They
+    /// go to the starting host only: a redirect to another host (a CDN with a signed link)
+    /// is followed without them.
+    pub async fn fetch_https_with(&self, url: &str, cap: u64, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
         let start = reqwest::Url::parse(url).map_err(|e| Error::Fetch(format!("bad url {url}: {e}")))?;
         let origin_host = start.host_str().unwrap_or_default().to_ascii_lowercase();
         let mut url = start;
         for _ in 0..=MAX_REDIRECTS {
             self.check_url(&url).await?;
-            let resp =
-                self.client.get(url.clone()).send().await.map_err(|e| Error::Fetch(format!("GET {url}: {e}")))?;
+            let mut req = self.client.get(url.clone());
+            if url.host_str().is_some_and(|h| h.eq_ignore_ascii_case(&origin_host)) {
+                for (k, v) in headers {
+                    req = req.header(*k, *v);
+                }
+            }
+            let resp = req.send().await.map_err(|e| Error::Fetch(format!("GET {url}: {e}")))?;
             if resp.status().is_redirection() {
                 let next = redirect_target(&url, &resp)?;
                 let host = next.host_str().unwrap_or_default().to_ascii_lowercase();

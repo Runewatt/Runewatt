@@ -80,6 +80,8 @@ class MockServer {
   plugins: InstalledPlugin[] = initialInstalled()
   /** Releases looked up with "Install from GitHub". */
   githubFound: RegistryPlugin[] = []
+  /** Demo "Install from GitHub" sign-in (never a real token). */
+  githubLogin: string | null = null
   zigbee: Record<string, unknown> = {
     version: '2.14.3',
     supported: true,
@@ -642,6 +644,17 @@ class MockServer {
           const q = String(msg.query ?? '').toLowerCase()
           return ok(MOCK_REGISTRY.filter((p) => !q || `${p.name} ${p.summary} ${p.publisher} ${p.category}`.toLowerCase().includes(q)))
         }
+        case 'runewatt/plugins/github_account':
+          return ok(this.githubLogin ? { signed_in: true, login: this.githubLogin, kind: 'token' } : { signed_in: false })
+        case 'runewatt/plugins/github_set_token': {
+          const t = String(msg.token ?? '').trim()
+          if (!/^\w{20,255}$/.test(t)) return fail('invalid_format', "That doesn't look like a GitHub token. Copy the whole token GitHub showed you.")
+          this.githubLogin = 'demo-user'
+          return ok({ signed_in: true, login: this.githubLogin, kind: 'token' })
+        }
+        case 'runewatt/plugins/github_sign_out':
+          this.githubLogin = null
+          return ok({ signed_in: false })
         case 'runewatt/plugins/from_github': {
           const m = /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w.-]+)\/([\w.-]+)/.exec(String(msg.source ?? '').trim())
           if (!m) return fail('invalid_format', `"${String(msg.source)}" isn't a GitHub repository. Use owner/repo or a link to it.`)
