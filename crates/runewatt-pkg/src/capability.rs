@@ -15,10 +15,12 @@
 //! | `events:fire:<glob>`               | fire matching event types outside the plugin's own domains |
 //! | `network:http`                     | outbound HTTP to hosts in `network.allow` |
 //! | `lan:...`                          | LAN access through the `runewatt:lan` extension (see [`crate::lan`]) |
+//! | `ble:...`                          | Bluetooth LE through the `runewatt:ble` extension (see [`crate::ble`]) |
 //!
 //! There is deliberately no capability to write another plugin's entities: to
 //! change something you don't own, call a service, as HA automations do.
 
+use crate::ble::BleCapability;
 use crate::lan::LanCapability;
 use crate::util::glob_match;
 use serde::{Deserialize, Serialize};
@@ -37,6 +39,8 @@ pub enum Capability {
     NetworkHttp,
     /// `lan:*`, usable only with the `runewatt:lan@0.1.0` extension (`lan:udp*` with `runewatt:udp@0.1.0`).
     Lan(LanCapability),
+    /// `ble:*`, usable only with the `runewatt:ble@0.1.0` extension.
+    Ble(BleCapability),
 }
 
 /// Consent risk tier.
@@ -133,6 +137,9 @@ impl FromStr for Capability {
         if let Some(rest) = s.strip_prefix("lan:") {
             return LanCapability::parse(rest).map(Capability::Lan);
         }
+        if let Some(rest) = s.strip_prefix("ble:") {
+            return BleCapability::parse(rest).map(Capability::Ble);
+        }
         let (kind, arg) = s.rsplit_once(':').ok_or_else(bad)?;
         match kind {
             "entities:read" if valid_pattern(arg) => Ok(Capability::EntitiesRead(arg.into())),
@@ -165,6 +172,7 @@ impl fmt::Display for Capability {
             Capability::EventsFire(p) => write!(f, "events:fire:{p}"),
             Capability::NetworkHttp => write!(f, "network:http"),
             Capability::Lan(l) => l.fmt(f),
+            Capability::Ble(b) => b.fmt(f),
         }
     }
 }
@@ -183,6 +191,7 @@ impl Capability {
             Capability::EventsFire(p) => format!("Fire `{p}` events"),
             Capability::NetworkHttp => "Make HTTPS requests to the listed hosts".into(),
             Capability::Lan(l) => l.describe(),
+            Capability::Ble(b) => b.describe(),
         }
     }
 
@@ -225,6 +234,7 @@ impl Capability {
             Capability::EventsFire(_) => Risk::Review,
             Capability::NetworkHttp => Risk::Review,
             Capability::Lan(l) => l.risk(),
+            Capability::Ble(b) => b.risk(),
         }
     }
 
@@ -252,6 +262,22 @@ impl Capability {
     pub fn as_lan(&self) -> Option<&LanCapability> {
         match self {
             Capability::Lan(l) => Some(l),
+            _ => None,
+        }
+    }
+
+    pub fn as_ble(&self) -> Option<&BleCapability> {
+        match self {
+            Capability::Ble(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    /// The extension a manifest must declare to use this capability, if any.
+    pub fn extension(&self) -> Option<&'static str> {
+        match self {
+            Capability::Lan(l) => Some(l.extension()),
+            Capability::Ble(_) => Some(crate::ble::EXTENSION),
             _ => None,
         }
     }

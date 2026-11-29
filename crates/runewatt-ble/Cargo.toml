@@ -1,0 +1,15 @@
+[package]
+name = "runewatt-ble"
+description = "Bluetooth LE backends for the runewatt:ble@0.1.0 extension: the radio and GATT traits, BlueZ over D-Bus, and a fake for tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+runewatt-pkg = { path = "../runewatt-pkg", default-features = false }
+zbus = "5"
+serde = "1"
+
+[lints]
+workspace = true

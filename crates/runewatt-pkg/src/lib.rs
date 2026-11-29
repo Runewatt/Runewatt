@@ -14,6 +14,7 @@
 //! digest signs the whole package. Signature files are excluded from the digest
 //! so signatures can be added without changing the package identity.
 
+pub mod ble;
 pub mod capability;
 pub mod config_schema;
 pub mod consent;

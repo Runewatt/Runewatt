@@ -130,7 +130,8 @@ pub const RESERVED_DOMAINS: &[&str] = &[
 ];
 
 /// WIT extensions a manifest may declare in `extensions`.
-pub const KNOWN_EXTENSIONS: &[&str] = &[crate::lan::EXTENSION, crate::i18n::EXTENSION, crate::lan::UDP_EXTENSION];
+pub const KNOWN_EXTENSIONS: &[&str] =
+    &[crate::lan::EXTENSION, crate::i18n::EXTENSION, crate::lan::UDP_EXTENSION, crate::ble::EXTENSION];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in
 /// `entity_domains`). Plugins can never create entities in other domains.
@@ -460,10 +461,10 @@ impl Manifest {
             if r.reason.trim().is_empty() {
                 return err(format!("capability {} needs a reason", r.capability));
             }
-            if let Some(l) = c.as_lan()
-                && !self.has_extension(l.extension())
+            if let Some(ext) = c.extension()
+                && !self.has_extension(ext)
             {
-                return err(format!("capability {} requires \"extensions\": [\"{}\"]", r.capability, l.extension()));
+                return err(format!("capability {} requires \"extensions\": [\"{}\"]", r.capability, ext));
             }
         }
         let has_net = caps.contains(&Capability::NetworkHttp);

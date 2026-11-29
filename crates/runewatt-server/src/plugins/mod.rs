@@ -156,6 +156,10 @@ pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> 
     let (id, scope): (&str, Vec<String>) = match cap.parse::<Capability>() {
         Ok(Capability::NetworkHttp) => ("network:http", network_allow.to_vec()),
         Ok(Capability::Lan(l)) => (l.kind(), vec![l.scope()]),
+        Ok(Capability::Ble(b)) => {
+            let s = b.to_string();
+            (b.kind(), vec![s[b.kind().len() + 1..].to_string()])
+        }
         Ok(Capability::EntitiesRead(p)) => ("entities:read", if p == "*" { vec![] } else { vec![p] }),
         Ok(Capability::EventsSubscribe(p)) => ("events:subscribe", if p == "*" { vec![] } else { vec![p] }),
         Ok(Capability::EventsFire(p)) => ("events:fire", vec![p]),
@@ -1343,8 +1347,8 @@ impl Caller {
                 }
                 Capability::EventsSubscribe(p) => Glob::parse(p).ok().map(Scope::EventsSubscribe),
                 Capability::EventsFire(p) => Glob::parse(p).ok().map(Scope::EventsFire),
-                // Network and LAN access have no token scope equivalent: admin only.
-                Capability::NetworkHttp | Capability::Lan(_) => None,
+                // Network, LAN and Bluetooth access have no token scope equivalent: admin only.
+                Capability::NetworkHttp | Capability::Lan(_) | Capability::Ble(_) => None,
             };
             let covered = need.is_some_and(|n| self.scopes.covers_all(&ScopeSet::new(vec![n])).is_ok());
             if !covered {

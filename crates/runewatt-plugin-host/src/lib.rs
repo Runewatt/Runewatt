@@ -13,6 +13,7 @@
 //! * **versioned API**: bindings per frozen WIT version (`v0_1`, ...), chosen
 //!   from the manifest's `api` field.
 
+mod ble_v0_1;
 pub mod bridge;
 pub mod compat;
 mod draft_v0_3;
@@ -30,8 +31,8 @@ mod v0_2;
 
 pub use bridge::{BridgeError, BridgeResult, HostBridge, PluginHandler, StopReason};
 pub use manager::{
-    ApiVersion, EXPERIMENTAL_API, HostError, LAN_READY_EVENT, LanNetworkFactory, PluginInfo, PluginManager,
-    PluginStatus, SUPPORTED_API, StatsSnapshot, supported_api,
+    ApiVersion, BleRadioFactory, EXPERIMENTAL_API, HostError, LAN_READY_EVENT, LanNetworkFactory, PluginInfo,
+    PluginManager, PluginStatus, SUPPORTED_API, StatsSnapshot, supported_api,
 };
 pub use policy::{EngineKind, Grants, HostPolicy};
 pub use runewatt_lan;

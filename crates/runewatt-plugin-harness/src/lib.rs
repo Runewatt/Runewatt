@@ -18,12 +18,20 @@
 
 pub mod bindings {
     wasmtime::component::bindgen!({
-        path: ["../../wit/v0.2.0", "../../wit/lan/v0.1.0", "../../wit/locale/v0.1.0", "../../wit/udp/v0.1.0", "wit"],
+        path: [
+            "../../wit/v0.2.0",
+            "../../wit/lan/v0.1.0",
+            "../../wit/locale/v0.1.0",
+            "../../wit/udp/v0.1.0",
+            "../../wit/ble/v0.1.0",
+            "wit",
+        ],
         world: "runewatt:harness/plugin",
         with: {
             "runewatt:lan/tcp.connection": crate::host::Conn,
             "runewatt:lan/listener.server": crate::host::Listener,
             "runewatt:udp/udp.socket": crate::host::UdpSock,
+            "runewatt:ble/ble.peripheral": crate::host::BlePeripheral,
         },
     });
 }
@@ -37,6 +45,8 @@ pub use runewatt_plugin_host::bridge::LocaleInfo;
 
 pub use host::{EntityRecord, HostState, glob};
 pub use runewatt_lan;
+pub use runewatt_lan::runewatt_ble::fake::{FakeBle, FakePeripheral};
+pub use runewatt_lan::runewatt_ble::{Advertisement, full_uuid};
 pub use runewatt_lan::{
     Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, Inbound, LanError, LiveNet, MdnsService,
     Network, Req, Resp, SsdpResponse, Trust,
@@ -239,6 +249,7 @@ pub struct Builder {
     name: String,
     config: Value,
     net: Option<Box<dyn Network>>,
+    ble: Option<FakeBle>,
     revoked: Vec<String>,
     live: bool,
     echo: bool,
@@ -269,6 +280,11 @@ impl Builder {
     }
     pub fn net(mut self, n: impl Network + 'static) -> Self {
         self.net = Some(Box::new(n));
+        self
+    }
+    /// Simulated Bluetooth devices for a `runewatt:ble` plugin (none by default).
+    pub fn ble(mut self, air: &FakeBle) -> Self {
+        self.ble = Some(air.clone());
         self
     }
     /// Withhold a capability the manifest requests (test degradation paths).
@@ -358,6 +374,12 @@ impl Builder {
                     runewatt_lan::UDP_EXTENSION
                 );
             }
+            if i.starts_with(runewatt_pkg::ble::WIT_PACKAGE) && !manifest.has_extension(runewatt_lan::BLE_EXTENSION) {
+                bail!(
+                    "component imports {i} but the manifest does not declare extension {}",
+                    runewatt_lan::BLE_EXTENSION
+                );
+            }
             if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
             {
                 bail!(
@@ -390,6 +412,7 @@ impl Builder {
         // As the host does: `{config.<key>}` grants see the schema defaults.
         let lan_config = runewatt_pkg::config_schema::with_defaults(manifest.config_schema.as_ref(), &self.config);
         let mut cfg = LanConfig::new(manifest.id.clone(), grants.lan(), lan_config);
+        cfg.ble = grants.ble();
         cfg.self_ips = self.self_ips;
         cfg.gateways = self.gateways;
         cfg.record_io = true;
@@ -402,7 +425,13 @@ impl Builder {
             (None, true) => Box::new(LiveNet { advertise_ip: self.advertise_ip }),
             (None, false) => Box::new(FakeNet::new()),
         };
-        let lan = LanSession::new(cfg, net);
+        let mut lan = LanSession::new(cfg, net);
+        lan.radio = match (self.ble, self.live) {
+            (Some(air), _) => air.radio(),
+            (None, true) if cfg!(target_os = "linux") => runewatt_lan::runewatt_ble::bluez::radio(),
+            (None, true) => runewatt_lan::runewatt_ble::NoRadio::boxed("Bluetooth needs a Linux host with BlueZ"),
+            (None, false) => FakeBle::new().radio(),
+        };
 
         let catalog = load_translations(&self.name, &manifest)?;
         let mut state = HostState::new(manifest, grants, self.config, lan, self.revoked);
@@ -466,6 +495,7 @@ impl Harness {
             name: name.to_string(),
             config: json!({}),
             net: None,
+            ble: None,
             revoked: vec![],
             live: false,
             echo: false,

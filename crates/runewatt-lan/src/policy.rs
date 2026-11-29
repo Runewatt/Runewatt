@@ -18,6 +18,12 @@ pub const MAX_ADVERTS_PER_MIN: usize = 20;
 pub const MAX_ADVERTS: usize = 4;
 /// runewatt:udp: open sockets, datagrams sent a minute, broadcasts and multicasts a minute.
 pub const MAX_UDP_SOCKETS: usize = 4;
+/// Bluetooth (`runewatt:ble@0.1.0`): connections at once, advertisements a call returns,
+/// connects and GATT operations a minute, bytes a write.
+pub const MAX_BLE_CONNECTIONS: usize = 2;
+pub const MAX_BLE_ADS: usize = 256;
+pub const MAX_GATT_OPS_PER_MIN: usize = 600;
+pub const MAX_GATT_WRITE: usize = 512;
 pub const MAX_UDP_SENDS_PER_MIN: usize = 600;
 pub const MAX_BROADCASTS_PER_MIN: usize = 6;
 /// Largest datagram a plugin may send: one Ethernet frame's worth.
@@ -130,6 +136,7 @@ pub struct Limits {
     pub adverts: Window,
     pub udp_sends: Window,
     pub broadcasts: Window,
+    pub gatt_ops: Window,
 }
 
 #[derive(Debug, Clone, Serialize)]

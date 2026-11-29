@@ -13,6 +13,7 @@ changing it, are in [docs/plugin-api.md](../docs/plugin-api.md).
 | `lan/v0.1.0/` | `runewatt:lan@0.1.0` | current optional extension |
 | `locale/v0.1.0/` | `runewatt:locale@0.1.0` | current optional extension: language, regional settings, run-time translation ([docs/localization.md](../docs/localization.md)) |
 | `udp/v0.1.0/` | `runewatt:udp@0.1.0` | current optional extension: UDP datagrams to and from LAN devices, under `lan:udp*` grants ([docs/plugins.md](../docs/plugins.md#udp-runewattudp)) |
+| `ble/v0.1.0/` | `runewatt:ble@0.1.0` | current optional extension: Bluetooth LE advertisements and GATT connections, under `ble:*` grants ([docs/plugins.md](../docs/plugins.md#bluetooth-runewattble)) |
 | `experimental/v0.3.0-draft/` | `runewatt:plugin@0.3.0-draft` | experimental async (WASI 0.3); **not frozen**, changes without notice |
 | `lan/experimental/v0.2.0-draft/` | `runewatt:lan@0.2.0-draft` | async LAN for draft plugins; reuses 0.1's types; **not frozen** |
 
@@ -47,7 +48,9 @@ see [docs/plugins.md](../docs/plugins.md#lan-access-runewattlan).
 `"extensions": ["runewatt:locale@0.1.0"]`. It needs no capability. So does `runewatt:udp`,
 declared as `"extensions": ["runewatt:udp@0.1.0"]`, with `lan:udp:<target>:<port>`,
 `lan:udp-broadcast:<port>`, `lan:udp-multicast:<group>:<port>` and `lan:udp-bind:<port>`
-capabilities.
+capabilities, and `runewatt:ble`, declared as `"extensions": ["runewatt:ble@0.1.0"]`, with
+`ble:scan:service:<uuid>`, `ble:scan:manufacturer:<company>`, `ble:scan:name:<prefix>` and
+`ble:connect:{discovered}` or `ble:connect:{config.<key>}`.
 
 Bindings that need several packages pass every directory, e.g.
 `path: ["wit/v0.2.0", "wit/lan/v0.1.0", "wit"]`. The draft also needs `wit/v0.2.0`,

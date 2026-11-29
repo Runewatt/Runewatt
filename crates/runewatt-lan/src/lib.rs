@@ -28,6 +28,8 @@ pub use net::{Acceptor, Datagrams, Identity, Network, PinCheck, Received, Stream
 pub use session::{Clock, LanConfig, LanSession, LanState};
 pub use types::*;
 
+pub use runewatt_ble;
+pub use runewatt_pkg::ble::EXTENSION as BLE_EXTENSION;
 /// The extension name plugins list in their manifest `extensions`.
 pub use runewatt_pkg::lan::EXTENSION;
 /// The UDP extension's name (wit/udp/v0.1.0), served by the same session.

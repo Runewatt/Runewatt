@@ -71,7 +71,8 @@ curl -H "Authorization: Bearer $TOKEN" -X POST localhost:9288/api/services/clima
 | `crates/runewatt-api` | REST `/api/*` and WebSocket `/api/websocket` (HA protocol incl. compressed `subscribe_entities`), auth, `WsExtension` hook |
 | `crates/runewatt-plugin-host` | wasmtime embedding: per-plugin store, capability checks, fuel, memory limiter, crash isolation and restart, stats |
 | `crates/runewatt-pkg` | `.rwp` packages, manifest validation, signing and trust store, catalog index, installer + lockfile, `rwp` CLI |
-| `crates/runewatt-lan` | the `runewatt:lan` and `runewatt:udp` implementation: LAN target rules, rate limits, TLS pinning, keystore, discovery, listeners, UDP sockets |
+| `crates/runewatt-lan` | the `runewatt:lan` and `runewatt:udp` implementation: LAN target rules, rate limits, TLS pinning, keystore, discovery, listeners, UDP sockets, Bluetooth grants |
+| `crates/runewatt-ble` | Bluetooth LE radios for `runewatt:ble`: BlueZ over D-Bus on Linux, and fake devices for tests |
 | `crates/runewatt-automation` | the automation engine: HA-syntax parsing and save-time checks, triggers, conditions, actions, run modes, dry runs, traces, sun times |
 | `crates/runewatt-plugin-harness` | test host that runs one plugin against fake (or real) devices; per-plugin tests |
 | `crates/runewatt-server` | the binary: wiring, demo integration, entity-service router, recorder, `CoreBridge`, plugin lifecycle and `runewatt/plugins/*` API |
@@ -79,6 +80,7 @@ curl -H "Authorization: Bearer $TOKEN" -X POST localhost:9288/api/services/clima
 | `wit/experimental/v0.3.0-draft` | the experimental async contract (WASI 0.3), behind a setting |
 | `wit/lan/v0.1.0` | the optional LAN extension (`runewatt:lan@0.1.0`) |
 | `wit/udp/v0.1.0` | the optional UDP extension (`runewatt:udp@0.1.0`) |
+| `wit/ble/v0.1.0` | the optional Bluetooth LE extension (`runewatt:ble@0.1.0`) |
 | `sdk/` | Rust guest SDK (`impl Plugin` + `export_plugin!`); `sdk/experimental` is the async SDK for the draft contract |
 | `plugins/` | example plugins: `virtual-thermostat`, `hello`, the integrations in `docs/integrations.md`, and security fixtures `malicious-test` (attacks the sandbox), `attack-fixture` (the v0.1 review's PoCs), `gate-fixture` (the v0.2 gate review's PoCs) and `sandbox-probe` (attacks `runewatt:lan`) |
 | `web/` | Vue 3 + TypeScript UI: dashboard, entities, plugins, six themes, command palette |

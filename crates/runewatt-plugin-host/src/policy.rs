@@ -206,6 +206,8 @@ pub struct Grants {
     pub lan_extension: bool,
     /// The manifest declares the `runewatt:udp@0.1.0` extension.
     pub udp_extension: bool,
+    /// The manifest declares the `runewatt:ble@0.1.0` extension.
+    pub ble_extension: bool,
 }
 
 impl Grants {
@@ -226,6 +228,7 @@ impl Grants {
             allow_insecure_http: net && m.network.allow_insecure_http,
             lan_extension: m.has_extension(runewatt_lan::EXTENSION),
             udp_extension: m.has_extension(runewatt_lan::UDP_EXTENSION),
+            ble_extension: m.has_extension(runewatt_lan::BLE_EXTENSION),
             capabilities,
             memory_bytes: ((m.limits.memory_mb as usize) << 20).min(policy.max_memory_bytes),
             storage_bytes: ((m.limits.storage_kb as u64) << 10).min(policy.max_storage_bytes),
@@ -277,6 +280,11 @@ impl Grants {
     /// Granted `lan:*` capabilities.
     pub fn lan(&self) -> Vec<LanCapability> {
         self.capabilities.iter().filter_map(|c| c.as_lan().cloned()).collect()
+    }
+
+    /// Granted `ble:*` capabilities.
+    pub fn ble(&self) -> Vec<runewatt_pkg::ble::BleCapability> {
+        self.capabilities.iter().filter_map(|c| c.as_ble().cloned()).collect()
     }
 
     pub fn host_allowed(&self, host: &str) -> bool {

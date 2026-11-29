@@ -249,6 +249,14 @@ export const CAPABILITY_INFO: Record<string, CapabilityInfo> = {
   'lan:wol': { title: 'Wake a device', describe: () => 'Sends a wake-up packet to the device whose address you enter.', risk: 'low' },
   'lan:listen': { title: 'Accept connections from your network', describe: () => 'Opens a port that devices on your local network (never the internet) can connect to.', risk: 'medium' },
   'lan:advertise:mdns': { title: 'Announce itself on your network', describe: (s) => (s?.length ? `Announces itself as ${s.join(', ')} so devices can find it.` : 'Announces itself so devices can find it.'), risk: 'medium' },
+  'lan:udp': { title: 'Talk to devices on your network', describe: (s) => `Sends messages to ${lanTarget(s)} on your local network.`, risk: 'medium' },
+  'lan:udp-broadcast': { title: 'Discover devices nearby', describe: () => 'Calls out to every device on your local network to find the ones it supports.', risk: 'low' },
+  'lan:udp-multicast': { title: 'Discover devices nearby', describe: () => 'Calls out to devices on your local network to find the ones it supports.', risk: 'low' },
+  'lan:udp-bind': { title: 'Hear devices on your network', describe: (s) => (s?.length ? `Hears the devices it talks to on port ${s[0]}.` : 'Hears the devices it talks to.'), risk: 'low' },
+  'ble:scan:service': { title: 'Hear Bluetooth devices nearby', describe: (s) => `Hears Bluetooth devices that announce the ${s?.[0] ?? 'one'} service, and no others.`, risk: 'low' },
+  'ble:scan:manufacturer': { title: 'Hear Bluetooth devices nearby', describe: (s) => `Hears Bluetooth devices made by company ${s?.[0] ?? 'one maker'}, and no others.`, risk: 'low' },
+  'ble:scan:name': { title: 'Hear Bluetooth devices nearby', describe: (s) => `Hears Bluetooth devices whose names start with "${s?.[0] ?? ''}", and no others.`, risk: 'low' },
+  'ble:connect': { title: 'Connect to Bluetooth devices', describe: (s) => `Connects to and controls ${bleTarget(s)}.`, risk: 'medium' },
   'storage:kv': { title: 'Remember settings', describe: () => 'Stores a small amount of private data for itself.', risk: 'low' },
   'timers': { title: 'Run on a schedule', describe: () => 'Wakes up periodically to poll devices.', risk: 'low' },
   'secrets:read': { title: 'Use saved credentials', describe: (s) => (s?.length ? `Reads the secrets ${s.join(', ')}.` : 'Reads secrets you assign to it.'), risk: 'medium' },
@@ -266,6 +274,12 @@ function lanTarget(s?: string[]): string {
       return `any device in ${x.split(':')[0]}`
     })
     .join(', ')
+}
+
+/** Human copy for a `ble:connect` scope: `{discovered}` or `{config.<key>}`. */
+function bleTarget(s?: string[]): string {
+  const cfg = /^\{config\.(\w+)\}$/.exec(s?.[0] ?? '')
+  return cfg ? `the Bluetooth devices whose addresses you enter for ${cfg[1]}` : 'the Bluetooth devices it finds'
 }
 
 /** The string to put in `grants` for a requested capability. */

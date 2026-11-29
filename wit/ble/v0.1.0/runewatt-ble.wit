@@ -1,0 +1,137 @@
+// runewatt:ble@0.1.0 — optional extension: Bluetooth Low Energy devices near the host.
+// Frozen once released, like the core contract: never edit, add a new version.
+//
+// Self-contained and import-only, like runewatt:lan and runewatt:udp: its own `types`, no
+// exports, no `use` of runewatt:plugin, so it combines with every core version. A plugin whose
+// component imports it must list "runewatt:ble@0.1.0" in its manifest `extensions`.
+//
+// For sensors that only advertise (BTHome, thermometers, plant sensors, scales) and for
+// devices controlled over GATT (switches, locks, lights, blinds). The host owns the adapter:
+//  * One scan for everyone. The host listens all the time (passively where it can) and hands
+//    each plugin only the advertisements its grants match, so a plugin for one kind of sensor
+//    never learns which phones, watches and headphones are nearby.
+//  * Host-mediated GATT: connections, reads, writes and notifications go through checks; a
+//    plugin can't pair, bond or change the adapter.
+//  * Sync, WASI 0.2 compatible. A wait lasts at most its timeout, which the host clamps to the
+//    per-call wall-clock budget.
+//
+// Capability grammar (manifest `capabilities[].capability`):
+//   ble:scan:service:<uuid>          advertisements that carry service data for, or list, the
+//                                    service <uuid> (16-bit `fcd2`, or 128-bit)
+//   ble:scan:manufacturer:<company>  advertisements with manufacturer data from <company> (a
+//                                    Bluetooth SIG company id: `0x0969` or `2409`)
+//   ble:scan:name:<prefix>           advertisements whose local name starts with <prefix>
+//   ble:connect:<target>             GATT connections to <target>: `{discovered}` (devices whose
+//                                    advertisements this plugin was given) or `{config.<key>}`
+//                                    (the address or addresses the user typed there)
+//
+// Limits per plugin: at most 2 connections at once (adapters manage a handful in all), 256
+// advertisements waiting (the oldest are dropped), 600 GATT operations a minute, and 512 bytes
+// a write. Addresses are `AA:BB:CC:DD:EE:FF`; UUIDs come back in their 128-bit lowercase form,
+// and calls take either form. The host needs Linux with BlueZ; elsewhere every call is
+// `unsupported`.
+
+package runewatt:ble@0.1.0;
+
+/// Shared types.
+interface types {
+    /// Why a call failed. Same cases as runewatt:lan's `error`.
+    variant error {
+        /// Missing capability, or a refused device (the message says which).
+        denied(string),
+        not-found(string),
+        invalid(string),
+        conflict(string),
+        limit-exceeded(string),
+        /// Transient: adapter off, device out of range.
+        unavailable(string),
+        timeout(string),
+        /// No Bluetooth on this host, or something it can't do.
+        unsupported(string),
+        internal(string),
+    }
+}
+
+interface ble {
+    use types.{error};
+
+    record manufacturer-data {
+        /// The Bluetooth SIG company id.
+        company: u16,
+        data: list<u8>,
+    }
+
+    record service-data {
+        uuid: string,
+        data: list<u8>,
+    }
+
+    /// One advertisement (with its scan response, when the adapter had one).
+    record advertisement {
+        address: string,
+        name: option<string>,
+        /// Signal strength in dBm.
+        rssi: s16,
+        manufacturer-data: list<manufacturer-data>,
+        service-data: list<service-data>,
+        /// Services the device lists.
+        service-uuids: list<string>,
+        /// When the host heard it, in milliseconds since the Unix epoch.
+        seen-ms: u64,
+    }
+
+    /// A characteristic and what it allows.
+    record characteristic {
+        uuid: string,
+        /// Any of: read, write, write-without-response, notify, indicate.
+        properties: list<string>,
+    }
+
+    record gatt-service {
+        uuid: string,
+        characteristics: list<characteristic>,
+    }
+
+    /// A value a device sent for a characteristic this plugin subscribed to.
+    record notification {
+        service: string,
+        characteristic: string,
+        data: list<u8>,
+    }
+
+    /// Advertisements the host heard since the last call that this plugin's scan grants admit,
+    /// oldest first, at most `max`. Waits up to `timeout-ms` for the first when none are
+    /// waiting (0 = don't wait). Each address it returns becomes `{discovered}`.
+    advertisements: func(max: u32, timeout-ms: u32) -> result<list<advertisement>, error>;
+
+    /// A GATT connection. Dropped (or the plugin stopped) => disconnected by the host.
+    resource peripheral {
+        address: func() -> string;
+
+        /// False once the device went away; connect again for a new one.
+        connected: func() -> bool;
+
+        /// The device's services and characteristics.
+        services: func() -> result<list<gatt-service>, error>;
+
+        read: func(service: string, characteristic: string) -> result<list<u8>, error>;
+
+        /// `with-response` waits for the device to confirm.
+        write: func(service: string, characteristic: string, data: list<u8>, with-response: bool) -> result<_, error>;
+
+        /// Ask for notifications (or indications) of a characteristic's value.
+        subscribe: func(service: string, characteristic: string) -> result<_, error>;
+
+        /// The next notification, or none if nothing came within `timeout-ms` (0 = only one
+        /// already waiting).
+        notification: func(timeout-ms: u32) -> result<option<notification>, error>;
+    }
+
+    /// Connect to the device at `address`. Needs a ble:connect grant that matches it.
+    connect: func(address: string, timeout-ms: u32) -> result<peripheral, error>;
+}
+
+/// What a plugin imports.
+world imports {
+    import ble;
+}

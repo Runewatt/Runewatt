@@ -66,6 +66,19 @@ docker run -d --name runewatt -p 9288:9288 -v runewatt-config:/config \
   ghcr.io/runewatt/runewatt:latest --lan-advertise-ip 192.168.1.20
 ```
 
+### Bluetooth
+
+Plugins that use Bluetooth (`runewatt:ble`) reach the adapter through BlueZ on the host, over
+the system D-Bus. Run `bluetoothd` on the host as usual and give the container the bus:
+
+```sh
+docker run -d --name runewatt --network host -v /run/dbus:/run/dbus:ro \
+  -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```
+
+In Compose, add `- /run/dbus:/run/dbus:ro` to `volumes`. Without it, Bluetooth plugins load but
+hear nothing and say Bluetooth is unavailable. Not yet tried with a real adapter.
+
 **The port** is 9288 (WATT on a phone keypad), so Runewatt runs beside Home Assistant (8123)
 on the same machine, as bridge mode (docs/ha-bridge.md) often wants. To use another, set
 `RUNEWATT_BIND`:

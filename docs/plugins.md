@@ -310,6 +310,37 @@ multicast group to hear what's sent to it. In Rust, `runewatt_plugin_sdk::udp::U
 wraps it, with `collect` (everything within a window, for discovery) and `request` (send and
 wait for that device's answer).
 
+### Bluetooth (`runewatt:ble`)
+
+Source: [`wit/ble/v0.1.0/`](../wit/ble/v0.1.0/), package `runewatt:ble@0.1.0`, world
+`imports`. For Bluetooth LE devices near the host: BTHome sensors, thermometers, plugs, locks,
+anything that advertises or offers GATT. Declared as `"extensions": ["runewatt:ble@0.1.0"]`,
+and served by the same `LanSession` as runewatt:lan, so it has the same audit log and the
+session's limits.
+
+The host scans all the time, with one scan for every plugin. `ble.advertisements(max,
+timeout-ms)` returns the advertisements heard since the last call, at most `max`, waiting up
+to `timeout-ms` for the first when none are waiting. A plugin gets only the advertisements its
+scan grants admit (a service UUID, a manufacturer's company id, or a name prefix), so it can't
+see the phones, watches and headphones around the house. Each device it's given becomes
+`{discovered}`.
+
+`ble.connect(address, timeout-ms)` opens a GATT connection, a `peripheral` with `services`,
+`read`, `write` (with or without response), `subscribe` and `notification(timeout-ms)`.
+Service and characteristic UUIDs are 16-bit (`fff0`) or 128-bit. A plugin may connect only to
+devices a `ble:connect` grant names: ones it was given (`{discovered}`), or the addresses the
+user typed in a config field (`{config.<key>}`, one address or a list). Dropping the
+`peripheral` disconnects. Limits per plugin: 2 connections at once, 600 Bluetooth operations a
+minute, 512 bytes a write, 256 advertisements waiting (older ones are dropped). Every new
+connection is logged as `BLUETOOTH CONNECT <address>`. In Rust,
+`runewatt_plugin_sdk::ble` wraps it, with `Advertisement::service_data_for` and
+`manufacturer_data_for` for parsing and `Peripheral::request` (write, then wait for the
+device's answer on a notify characteristic).
+
+The host needs Linux with BlueZ and a Bluetooth adapter; it talks to BlueZ over the system
+D-Bus (in Docker, see [docker.md](docker.md#bluetooth)). Elsewhere every call returns
+`unsupported`. The harness simulates devices with `FakeBle` and `FakePeripheral`.
+
 ### LAN capabilities
 
 | Capability | Grants | Risk shown |
@@ -325,6 +356,11 @@ wait for that device's answer).
 | `lan:udp-broadcast:<port>` | `runewatt:udp` broadcasts to `<port>` on the local segment, and answers for 10 s | low |
 | `lan:udp-multicast:<group>:<port>` | `runewatt:udp` datagrams to one IPv4 multicast group (a literal) at `<port>`, TTL 1, and answers for 10 s | low |
 | `lan:udp-bind:<port>` | a `runewatt:udp` socket on that fixed local port (1024 or above) | low |
+| `ble:scan:service:<uuid>` | `runewatt:ble` advertisements that list or carry data for that service (`fcd2`, or 128-bit) | low |
+| `ble:scan:manufacturer:<company>` | advertisements with manufacturer data from that company id (`0x0969` or `2409`) | low |
+| `ble:scan:name:<prefix>` | advertisements whose device name starts with `<prefix>` (1 to 32 characters) | low |
+| `ble:connect:{discovered}` | GATT connections to the devices its scan grants found | review |
+| `ble:connect:{config.<key>}` | GATT connections to the addresses the user typed in that config field | review |
 
 `<target>` is `{config.<key>}` (the host, or list of hosts, the user typed into that config
 field), `{discovered}` (addresses this plugin's own discovery calls returned) or a CIDR.
@@ -360,6 +396,7 @@ attacks each one with the `sandbox-probe` fixture.
 | Listeners: host-chosen ports, LAN clients only (no loopback, public or metadata peers), ≤ 4 listeners, ≤ 16 inbound connections, ≤ 120 accepts/min, new clients audited | a backdoor to the internet or to local programs |
 | Announcements: only the plugin's own listener ports, only declared types, host-filled addresses, bounded TXT, ≤ 4 records, ≤ 20 updates/min; closing a listener withdraws them | spoofing other devices or services, mDNS floods |
 | UDP: answers only from addresses and ports the socket sent to, or from LAN addresses for 10 s after a broadcast; ≤ 4 sockets, ≤ 600 datagrams/min, ≤ 6 broadcasts/min, ≤ 1472 bytes | spoofed datagrams, amplification, floods |
+| Bluetooth: only the advertisements the scan grants admit; connections only to devices found that way or typed by the user; ≤ 2 connections, ≤ 600 operations/min, ≤ 512 bytes a write | tracking the household's phones and watches, pairing with devices nobody chose |
 | Keystore: ≤ 16 keys per plugin, kept under the host-reserved storage prefix (the plugin's `storage` calls can't read it); `set-certificate` refuses a certificate for a different key | key exfiltration, confused pairings |
 
 Server settings: `--lan-advertise-ip` (the address put in announcements when Runewatt can't
@@ -377,7 +414,8 @@ agent is covered in [lan-deployment.md](lan-deployment.md).
 | Joining multicast groups, IPv6 | WS-Discovery listeners, CoAP observe, Matter | `runewatt:udp` sends unicast, broadcast and multicast over IPv4 today, but can't join a group to hear what's sent to it |
 | Shared brokers | several plugins on one MQTT broker | host `runewatt:mqtt` with subscriptions as events |
 | Secrets | OAuth refresh tokens (keys are in `keystore`) | a host secret store for tokens |
-| Serial/USB, Bluetooth LE | Zigbee/Z-Wave sticks, BLE sensors | a device grammar; until then Zigbee2MQTT, Z-Wave JS, ESPHome BLE proxies |
+| Serial/USB | Zigbee/Z-Wave sticks, EnOcean | a device grammar; until then Zigbee2MQTT, Z-Wave JS |
+| Bluetooth beyond Linux, pairing | BLE on macOS and Windows hosts, devices that need bonding | `runewatt:ble` works through BlueZ only, and doesn't pair; ESPHome Bluetooth proxies cover the rest |
 | IPv6 link-local | native Matter/Thread | `fe80::/10` with interface scoping |
 
 Open questions: should `{discovered}` expire or need the user's confirmation; how does a

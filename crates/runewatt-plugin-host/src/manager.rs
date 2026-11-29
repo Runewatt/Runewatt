@@ -11,7 +11,7 @@
 use crate::bridge::*;
 use crate::policy::{Grants, HostPolicy};
 use crate::runtime::{Msg, PluginState, PluginStats, Shared};
-use crate::{draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, udp_v0_1, v0_1, v0_2};
+use crate::{ble_v0_1, draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, udp_v0_1, v0_1, v0_2};
 use async_trait::async_trait;
 use runewatt_pkg::Package;
 use serde::Serialize;
@@ -160,6 +160,8 @@ pub struct PluginManager {
     global_state_bytes: Arc<std::sync::atomic::AtomicUsize>,
     /// Makes the network backend for each `runewatt:lan` plugin (real sockets by default).
     lan_network: LanNetworkFactory,
+    /// Makes the Bluetooth radio for each `runewatt:ble` plugin (BlueZ on Linux by default).
+    ble_radio: BleRadioFactory,
     /// This machine's addresses and gateways, detected once when a LAN plugin first loads
     /// (reset when the policy changes).
     lan_host: Mutex<Option<(Vec<std::net::IpAddr>, Vec<std::net::IpAddr>)>>,
@@ -169,6 +171,18 @@ pub struct PluginManager {
 
 /// Builds the network backend for one plugin's `runewatt:lan` session.
 pub type LanNetworkFactory = Arc<dyn Fn(&str) -> Box<dyn runewatt_lan::Network> + Send + Sync>;
+
+/// Builds the Bluetooth radio for one plugin's `runewatt:ble` calls.
+pub type BleRadioFactory = Arc<dyn Fn(&str) -> Box<dyn runewatt_lan::runewatt_ble::Radio> + Send + Sync>;
+
+/// The host's adapter through BlueZ on Linux; nothing elsewhere.
+fn default_ble_radio(_plugin: &str) -> Box<dyn runewatt_lan::runewatt_ble::Radio> {
+    if cfg!(target_os = "linux") {
+        runewatt_lan::runewatt_ble::bluez::radio()
+    } else {
+        runewatt_lan::runewatt_ble::NoRadio::boxed("Bluetooth needs a Linux host with BlueZ")
+    }
+}
 
 /// Build the (Cranelift) engine every plugin shares.
 pub fn engine() -> anyhow::Result<Engine> {
@@ -222,6 +236,7 @@ impl PluginManager {
         lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         let advertise_ip = Arc::new(std::sync::RwLock::new(policy.lan_advertise_ip));
         let live_ip = advertise_ip.clone();
         Ok(PluginManager {
@@ -234,6 +249,7 @@ impl PluginManager {
             components: Mutex::new(HashMap::new()),
             global_state_bytes: Default::default(),
             lan_network: Arc::new(move |_| Box::new(runewatt_lan::LiveNet { advertise_ip: *live_ip.read().unwrap() })),
+            ble_radio: Arc::new(default_ble_radio),
             lan_host: Default::default(),
             advertise_ip,
         })
@@ -246,15 +262,23 @@ impl PluginManager {
         self
     }
 
-    /// The LAN session for a plugin whose manifest declares `runewatt:lan` or `runewatt:udp`
-    /// (one session serves both), with its persisted pins, keystore and listener ports restored.
+    /// Use a different Bluetooth radio for `runewatt:ble` plugins (simulated devices in
+    /// tests). The factory gets the plugin id.
+    pub fn with_ble_radio(mut self, factory: BleRadioFactory) -> Self {
+        self.ble_radio = factory;
+        self
+    }
+
+    /// The device session for a plugin whose manifest declares `runewatt:lan`, `runewatt:udp`
+    /// or `runewatt:ble` (one session serves all three), with its persisted pins, keystore and
+    /// listener ports restored.
     async fn lan_session(
         &self,
         m: &runewatt_pkg::Manifest,
         grants: &Grants,
         config: &Value,
     ) -> Option<Arc<Mutex<runewatt_lan::LanSession>>> {
-        if !grants.lan_extension && !grants.udp_extension {
+        if !grants.lan_extension && !grants.udp_extension && !grants.ble_extension {
             return None;
         }
         let p = self.policy();
@@ -271,6 +295,7 @@ impl PluginManager {
         // `{config.<key>}` grants see the schema defaults the plugin itself applies.
         let config = runewatt_pkg::config_schema::with_defaults(m.config_schema.as_ref(), config);
         let mut cfg = runewatt_lan::LanConfig::new(m.id.clone(), grants.lan(), config);
+        cfg.ble = grants.ble();
         cfg.self_ips = self_ips;
         cfg.gateways = gateways;
         cfg.extra_lan = p.lan_extra_hosts.clone();
@@ -279,6 +304,9 @@ impl PluginManager {
         cfg.max_io_timeout_ms =
             (p.call_timeout.as_millis() as u32 / 2).clamp(100, runewatt_lan::session::MAX_IO_TIMEOUT_MS);
         let mut session = runewatt_lan::LanSession::new(cfg, (self.lan_network)(&m.id));
+        if grants.ble_extension {
+            session.radio = (self.ble_radio)(&m.id);
+        }
         match self.bridge.storage_get(&m.id, crate::runtime::LAN_STATE_KEY).await {
             Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
                 Ok(state) => session.import_state(state),
@@ -316,6 +344,7 @@ impl PluginManager {
                     lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+                    ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     lan_draft::add_to_linker(&mut linker)?;
                     Ok((engine, Arc::new(linker)))
                 };
@@ -383,6 +412,7 @@ impl PluginManager {
             (runewatt_lan::EXTENSION, runewatt_pkg::lan::WIT_PACKAGE),
             (runewatt_pkg::i18n::EXTENSION, runewatt_pkg::i18n::WIT_PACKAGE),
             (runewatt_pkg::lan::UDP_EXTENSION, runewatt_pkg::lan::UDP_WIT_PACKAGE),
+            (runewatt_pkg::ble::EXTENSION, runewatt_pkg::ble::WIT_PACKAGE),
         ] {
             if m.has_extension(extension) {
                 continue;

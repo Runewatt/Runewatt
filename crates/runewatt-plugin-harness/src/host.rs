@@ -1,4 +1,5 @@
 //! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` + `runewatt:udp@0.1.0` +
+//! `runewatt:ble@0.1.0` +
 //! `runewatt:locale@0.1.0` for the harness.
 //!
 //! The plugin interfaces mirror the production host's rules (grants from
@@ -8,6 +9,7 @@
 //! [`runewatt_lan::LanSession`] the production host uses, so the LAN safety rules
 //! tested here are the shipped ones.
 
+use crate::bindings::runewatt::ble::{ble as bt, types as bty};
 use crate::bindings::runewatt::lan::{
     advertise, discovery, http_local, keystore, listener, tcp, tls, types as lt, wake,
 };
@@ -42,6 +44,8 @@ pub struct Conn(pub u32);
 pub struct Listener(pub u32);
 /// Guest handle for a `runewatt:udp/udp.socket` (a session socket id).
 pub struct UdpSock(pub u32);
+/// Guest handle for a `runewatt:ble/ble.peripheral` (a session connection id).
+pub struct BlePeripheral(pub u32);
 
 #[derive(Debug, Clone)]
 pub struct EntityRecord {
@@ -873,6 +877,119 @@ impl udp::HostSocket for HostState {
         let h = self.table.delete(u)?.0;
         let _ = self.lan(|s| {
             s.udp_close(h);
+            Ok(())
+        });
+        Ok(())
+    }
+}
+
+impl bty::Host for HostState {}
+
+/// runewatt:ble has its own copy of the error variant.
+fn ble_err(e: lt::Error) -> bty::Error {
+    match e {
+        lt::Error::Denied(m) => bty::Error::Denied(m),
+        lt::Error::NotFound(m) => bty::Error::NotFound(m),
+        lt::Error::Invalid(m) => bty::Error::Invalid(m),
+        lt::Error::Conflict(m) => bty::Error::Conflict(m),
+        lt::Error::LimitExceeded(m) => bty::Error::LimitExceeded(m),
+        lt::Error::Unavailable(m) => bty::Error::Unavailable(m),
+        lt::Error::Timeout(m) => bty::Error::Timeout(m),
+        lt::Error::Unsupported(m) => bty::Error::Unsupported(m),
+        lt::Error::Internal(m) => bty::Error::Internal(m),
+    }
+}
+
+impl bt::Host for HostState {
+    fn advertisements(&mut self, max: u32, timeout_ms: u32) -> Result<Vec<bt::Advertisement>, bty::Error> {
+        let got = self.lan(|s| s.ble_advertisements(max, timeout_ms)).map_err(ble_err)?;
+        Ok(got
+            .into_iter()
+            .map(|a| bt::Advertisement {
+                address: a.address,
+                name: a.name,
+                rssi: a.rssi,
+                manufacturer_data: a
+                    .manufacturer_data
+                    .into_iter()
+                    .map(|(company, data)| bt::ManufacturerData { company, data })
+                    .collect(),
+                service_data: a.service_data.into_iter().map(|(uuid, data)| bt::ServiceData { uuid, data }).collect(),
+                service_uuids: a.service_uuids,
+                seen_ms: a.seen_ms,
+            })
+            .collect())
+    }
+    fn connect(&mut self, address: String, timeout_ms: u32) -> Result<Resource<BlePeripheral>, bty::Error> {
+        let h = self.lan(|s| s.ble_connect(&address, timeout_ms)).map_err(ble_err)?;
+        self.table.push(BlePeripheral(h)).map_err(|e| bty::Error::Internal(format!("resource table: {e}")))
+    }
+}
+
+impl bt::HostPeripheral for HostState {
+    fn address(&mut self, p: Resource<BlePeripheral>) -> String {
+        self.table.get(&p).map(|p| self.lan.ble_address(p.0)).unwrap_or_default()
+    }
+    fn connected(&mut self, p: Resource<BlePeripheral>) -> bool {
+        self.table.get(&p).map(|p| self.lan.ble_connected(p.0)).unwrap_or(false)
+    }
+    fn services(&mut self, p: Resource<BlePeripheral>) -> Result<Vec<bt::GattService>, bty::Error> {
+        let h = self.table.get(&p).map_err(|e| ble_err(table_err(e)))?.0;
+        let got = self.lan(|s| s.ble_services(h)).map_err(ble_err)?;
+        Ok(got
+            .into_iter()
+            .map(|s| bt::GattService {
+                uuid: s.uuid,
+                characteristics: s
+                    .characteristics
+                    .into_iter()
+                    .map(|c| bt::Characteristic { uuid: c.uuid, properties: c.properties })
+                    .collect(),
+            })
+            .collect())
+    }
+    fn read(
+        &mut self,
+        p: Resource<BlePeripheral>,
+        service: String,
+        characteristic: String,
+    ) -> Result<Vec<u8>, bty::Error> {
+        let h = self.table.get(&p).map_err(|e| ble_err(table_err(e)))?.0;
+        self.lan(|s| s.ble_read(h, &service, &characteristic)).map_err(ble_err)
+    }
+    fn write(
+        &mut self,
+        p: Resource<BlePeripheral>,
+        service: String,
+        characteristic: String,
+        data: Vec<u8>,
+        with_response: bool,
+    ) -> Result<(), bty::Error> {
+        let h = self.table.get(&p).map_err(|e| ble_err(table_err(e)))?.0;
+        self.lan(|s| s.ble_write(h, &service, &characteristic, &data, with_response)).map_err(ble_err)
+    }
+    fn subscribe(
+        &mut self,
+        p: Resource<BlePeripheral>,
+        service: String,
+        characteristic: String,
+    ) -> Result<(), bty::Error> {
+        let h = self.table.get(&p).map_err(|e| ble_err(table_err(e)))?.0;
+        self.lan(|s| s.ble_subscribe(h, &service, &characteristic)).map_err(ble_err)
+    }
+    fn notification(
+        &mut self,
+        p: Resource<BlePeripheral>,
+        timeout_ms: u32,
+    ) -> Result<Option<bt::Notification>, bty::Error> {
+        let h = self.table.get(&p).map_err(|e| ble_err(table_err(e)))?.0;
+        let got = self.lan(|s| s.ble_notification(h, timeout_ms)).map_err(ble_err)?;
+        Ok(got.map(|n| bt::Notification { service: n.service, characteristic: n.characteristic, data: n.data }))
+    }
+    fn drop(&mut self, p: Resource<BlePeripheral>) -> wasmtime::Result<()> {
+        let h = self.table.delete(p)?.0;
+        let _ = self.lan(|s| {
+            s.ble_close(h);
             Ok(())
         });
         Ok(())

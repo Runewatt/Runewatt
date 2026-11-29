@@ -32,7 +32,9 @@
 //! in its manifest. The manifest's `api` is [`API_VERSION`]. The same goes for the
 //! locale extension (`runewatt:locale/imports@0.1.0`, the [`locale`] module and [`t!`]),
 //! declared as `"runewatt:locale@0.1.0"`, and the UDP extension
-//! (`runewatt:udp/imports@0.1.0`, the [`udp`] module), declared as `"runewatt:udp@0.1.0"`.
+//! (`runewatt:udp/imports@0.1.0`, the [`udp`] module), declared as `"runewatt:udp@0.1.0"`,
+//! and the Bluetooth extension (`runewatt:ble/imports@0.1.0`, the [`ble`] module), declared
+//! as `"runewatt:ble@0.1.0"`.
 //!
 //! Plugins that want the experimental async contract (`runewatt:plugin@0.3.0-draft`)
 //! use the separate `runewatt-plugin-sdk-experimental` crate instead.
@@ -45,7 +47,14 @@ pub use wit_bindgen as __wit_bindgen;
 /// Raw generated bindings (for advanced use).
 pub mod bindings {
     wit_bindgen::generate!({
-        path: ["../wit/v0.2.0", "../wit/lan/v0.1.0", "../wit/locale/v0.1.0", "../wit/udp/v0.1.0", "wit"],
+        path: [
+            "../wit/v0.2.0",
+            "../wit/lan/v0.1.0",
+            "../wit/locale/v0.1.0",
+            "../wit/udp/v0.1.0",
+            "../wit/ble/v0.1.0",
+            "wit",
+        ],
         world: "runewatt:sdk/plugin",
         pub_export_macro: true,
         export_macro_name: "__export_runewatt_world",
@@ -55,6 +64,7 @@ pub mod bindings {
     });
 }
 
+pub mod ble;
 pub mod entity;
 mod error;
 pub mod http;

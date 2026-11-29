@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { riskOf, trustTier } from './types'
+import { capabilityInfo, riskOf, trustTier } from './types'
 
 describe('plugin consent helpers', () => {
   it('treats state_changed and call_service subscriptions as high risk (review M5)', () => {
@@ -15,6 +15,15 @@ describe('plugin consent helpers', () => {
   it("prefers the server's risk assessment", () => {
     expect(riskOf({ id: 'network:http', scope: ['api.example.com'], justification: '', risk: 'high' })).toBe('high')
     expect(riskOf({ id: 'entities:read', scope: ['sensor.x'], justification: '', risk: 'review' })).toBe('medium')
+  })
+
+  it('describes UDP and Bluetooth grants', () => {
+    expect(capabilityInfo('lan:udp').describe(['{discovered}:56700'])).toBe('Sends messages to devices it discovers on your local network.')
+    expect(capabilityInfo('lan:udp-bind').describe(['4002'])).toBe('Hears the devices it talks to on port 4002.')
+    expect(capabilityInfo('ble:scan:service').describe(['fcd2'])).toBe('Hears Bluetooth devices that announce the fcd2 service, and no others.')
+    expect(capabilityInfo('ble:connect').describe(['{config.locks}'])).toBe('Connects to and controls the Bluetooth devices whose addresses you enter for locks.')
+    expect(capabilityInfo('ble:connect').describe(['{discovered}'])).toBe('Connects to and controls the Bluetooth devices it finds.')
+    expect(riskOf({ id: 'ble:scan:name', scope: ['GVH5'], justification: '' })).toBe('low')
   })
 
   it('never calls a merely signed package a verified build (review L4/F4)', () => {

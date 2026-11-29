@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.80 (2026-11-28)
+
+**Bluetooth for plugins** ([docs/plugins.md](docs/plugins.md#bluetooth-runewattble))
+
+- A new plugin extension, `runewatt:ble@0.1.0`: plugins can hear Bluetooth LE advertisements
+  and connect to devices over GATT (read, write, notifications).
+- A plugin hears only the devices its permissions name, by service, maker or name prefix, so
+  it can't see the phones and watches in the house. It connects only to devices it found that
+  way or whose addresses you typed in its settings.
+- It works through BlueZ on a Linux host; in Docker, share `/run/dbus` with the container
+  ([docs/docker.md](docs/docker.md#bluetooth)). Elsewhere Bluetooth plugins say it's
+  unavailable. No pairing yet.
+- The plugin SDK has `runewatt_plugin_sdk::ble`, and the test harness has simulated devices.
+- Not tried with a real Bluetooth adapter yet, only against fakes. No plugins use it yet.
+- The permission sheet now describes UDP and Bluetooth permissions in plain words instead of
+  calling them unrecognized.
+
 ## v0.3.79 (2026-11-28)
 
 **KNX** ([docs/integrations.md](docs/integrations.md#17-knx-knx-functional))

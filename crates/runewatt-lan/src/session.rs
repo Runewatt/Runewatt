@@ -9,6 +9,7 @@ use crate::keystore::Keystore;
 use crate::net::{Acceptor, Datagrams, Network, PeerFingerprint, PinCheck, Stream, parse_mac, url_host, url_port};
 use crate::policy::{self, Audit, Limits};
 use crate::types::*;
+use runewatt_pkg::ble::BleCapability;
 use runewatt_pkg::lan::{LanCapability, LanTarget};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,6 +20,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Upper bound on any single blocking LAN call.
 pub const MAX_IO_TIMEOUT_MS: u32 = 15_000;
 /// Discovery answers remembered per plugin (for `{discovered}` grants).
+mod ble;
+
 const MAX_DISCOVERED: usize = 1024;
 const MAX_IO_LOG: usize = 10_000;
 
@@ -28,6 +31,8 @@ pub struct LanConfig {
     pub plugin_id: String,
     /// The plugin's granted (not revoked) LAN capabilities.
     pub caps: Vec<LanCapability>,
+    /// The plugin's granted Bluetooth capabilities (`runewatt:ble@0.1.0`).
+    pub ble: Vec<BleCapability>,
     /// The plugin's config object (for `{config.<key>}` targets).
     pub config: Value,
     /// This machine's addresses: never reachable.
@@ -49,6 +54,7 @@ impl LanConfig {
         Self {
             plugin_id: plugin_id.into(),
             caps,
+            ble: vec![],
             config,
             self_ips: vec![],
             gateways: vec![],
@@ -127,6 +133,12 @@ pub struct LanSession {
     conns: HashMap<u32, Conn>,
     listeners: HashMap<u32, Listener>,
     udps: HashMap<u32, UdpSock>,
+    /// The host's Bluetooth adapter as this plugin sees it.
+    pub radio: Box<dyn runewatt_ble::Radio>,
+    ble_listening: bool,
+    /// Addresses of the Bluetooth devices whose advertisements this plugin was given.
+    pub ble_discovered: Vec<String>,
+    peripherals: HashMap<u32, ble::Peripheral>,
     next_handle: u32,
     dirty: bool,
 }
@@ -158,6 +170,10 @@ impl LanSession {
             conns: HashMap::new(),
             listeners: HashMap::new(),
             udps: HashMap::new(),
+            radio: runewatt_ble::NoRadio::boxed("this host has no Bluetooth backend"),
+            ble_listening: false,
+            ble_discovered: vec![],
+            peripherals: HashMap::new(),
             next_handle: 1,
             dirty: false,
         }
@@ -977,6 +993,7 @@ impl LanSession {
             self.tcp_close(h);
         }
         self.udps.clear();
+        self.peripherals.clear();
     }
 }
 
