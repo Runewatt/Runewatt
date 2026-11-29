@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.98 (2026-11-29)
+
+**Z-Wave devices added by their QR code** ([docs/radios.md](docs/radios.md#adding-and-removing-devices))
+
+- **Add by QR code** on Settings › Radios: paste the text of a device's Z-Wave QR code, or scan
+  it with the camera in browsers that can read QR codes. An S2 code adds the device at once with
+  no PIN to type; a SmartStart code lists it to join by itself when it's powered.
+- When Z-Wave JS UI refuses to add, remove or list a device, the Radios page says why.
+- Runewatt's pages may now ask to use the camera (`Permissions-Policy: camera=(self)`); the
+  browser still asks first.
+- `runewatt/radios/zwave/add_qr` on the WebSocket API.
+
 ## v0.3.97 (2026-11-29)
 
 **Updates for plugins from GitHub** ([docs/plugins.md](docs/plugins.md#updates))

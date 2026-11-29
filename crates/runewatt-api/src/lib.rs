@@ -194,7 +194,8 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
         .layer(h("x-frame-options", "DENY"))
         .layer(h("referrer-policy", "no-referrer"))
         .layer(h("cross-origin-opener-policy", "same-origin"))
-        .layer(h("permissions-policy", "camera=(), microphone=(), geolocation=()"))
+        // The camera for this page only, where the browser still asks: scanning a device's QR code.
+        .layer(h("permissions-policy", "camera=(self), microphone=(), geolocation=()"))
         .layer(h("content-security-policy", CSP));
 
     // Allowed: the origins set for other web apps, and every address the home itself answers at

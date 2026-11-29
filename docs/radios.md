@@ -119,14 +119,27 @@ asks for is ticked; locks and garage doors need Access Control) and for its PIN:
 five digits of the key printed on the device or its QR code label. The rest of the key is shown
 so you can check it's the right device.
 
+**Add by QR code** takes the text of the Z-Wave QR code on a device or its box (a long number
+starting with `90`): paste what a phone's camera app shows when it reads the code, or, in a
+browser that can read QR codes itself (Chrome on Android, for one), press **Scan** to read it
+with the camera. Then:
+
+- an **S2** code adds the device at once, secure, with the security it asks for and no PIN to
+  type (the code holds its key). Put it in pairing mode as usual;
+- a **SmartStart** code puts it on the SmartStart list, and it joins by itself, usually within a
+  few minutes of being powered on (or reset if it was paired before). Z-Wave JS UI lists a new
+  Long Range device turned off, so its own page can ask which protocol to use; Runewatt turns it
+  on, as an ordinary Z-Wave mesh device. Z-Wave JS UI's own page shows and edits the list.
+
 **Remove a device** starts exclusion. It works for any Z-Wave device, whichever hub it was
 paired with before, and is the usual first step for one that was.
 
 All of this goes through Z-Wave JS UI's MQTT API (`zwave/_CLIENTS/ZWAVE_GATEWAY-runewatt/api/...`)
 and its controller events (`zwave/_EVENTS/ZWAVE_GATEWAY-runewatt/controller/...`). Over
 Runewatt's WebSocket API (admin): `runewatt/radios/zwave/start {path?}`, `stop`, `add`,
-`remove`, `stop_pairing`, `grant {classes}`, `pin {pin}` and `log`; `runewatt/radios/list`
-has a `zwave` status.
+`remove`, `stop_pairing`, `grant {classes}`, `pin {pin}`, `add_qr {code}` (the status, with
+`added`: `now` or `listed`) and `log`; `runewatt/radios/list` has a `zwave` status. When Z-Wave
+JS UI answers one of these with a failure, the Radios page says why.
 
 ### Backups
 
@@ -161,7 +174,3 @@ token and cookies aren't passed on to Z-Wave JS UI.
 
 The page is Z-Wave JS UI's code running at Runewatt's address. That gives it nothing it hasn't
 got already: it's the program Runewatt runs on this machine, with Runewatt's files.
-
-## Next
-
-Adding a device by scanning its QR code (SmartStart) with a phone's camera, on the Radios page.

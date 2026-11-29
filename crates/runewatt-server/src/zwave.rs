@@ -99,6 +99,29 @@ fn api_topic(api: &str) -> String {
     topic(&format!("_CLIENTS/ZWAVE_GATEWAY-{NAME}/api/{api}/set"))
 }
 
+/// A Z-Wave QR code, from its text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QrKind {
+    /// Added at once, securely, with no PIN to type.
+    S2,
+    /// Put on the SmartStart list: the device joins by itself when it's powered.
+    SmartStart,
+}
+
+/// What's in a Z-Wave QR code (its text: "90", a version, then digits), checked enough to tell
+/// someone who pasted something else. Z-Wave JS checks the rest, its checksum included.
+fn qr_kind(code: &str) -> std::result::Result<QrKind, String> {
+    let bad = "That isn't a Z-Wave QR code. Its text is all digits and starts with 90.";
+    if code.len() < 52 || !code.starts_with("90") || !code.chars().all(|c| c.is_ascii_digit()) {
+        return Err(bad.into());
+    }
+    match &code[2..4] {
+        "00" => Ok(QrKind::S2),
+        "01" => Ok(QrKind::SmartStart),
+        _ => Err("Runewatt doesn't know this kind of Z-Wave QR code.".into()),
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Saved {
     enabled: bool,
@@ -195,6 +218,15 @@ impl Zwave {
             Arc::new(move |t, payload| {
                 let event = t.rsplit('/').next().unwrap_or_default();
                 on_event(&mut events.lock(), event, payload);
+            }),
+        );
+        // What Z-Wave JS UI answers to the API calls above.
+        let answers = inner.clone();
+        broker.tap(
+            &topic(&format!("_CLIENTS/ZWAVE_GATEWAY-{NAME}/api/+")),
+            Arc::new(move |t, payload| {
+                let api = t.rsplit('/').next().unwrap_or_default();
+                on_answer(&mut answers.lock(), api, payload);
             }),
         );
         Arc::new(Zwave {
@@ -314,6 +346,35 @@ impl Zwave {
         i.prompt = None;
         i.last = None;
         Ok(())
+    }
+
+    /// Add a device by its QR code's text. An S2 code adds it now, secure with nothing to type;
+    /// a SmartStart code puts it on the list of devices that join by themselves when powered.
+    pub fn add_qr(&self, code: &str) -> Result<QrAdded> {
+        let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+        let kind = qr_kind(&code).map_err(anyhow::Error::msg)?;
+        match kind {
+            QrKind::S2 => {
+                // 4: Security S2, with the code as its provisioning.
+                self.api("startInclusion", json!([4, { "qrString": code }]))?;
+                let mut i = self.inner.lock();
+                i.pairing = Some((Pairing::Adding, Instant::now() + Duration::from_secs(PAIRING_SECONDS)));
+                i.prompt = None;
+                i.last = None;
+                Ok(QrAdded::Now)
+            }
+            QrKind::SmartStart => {
+                // Z-Wave JS UI puts a new Long Range device on the list turned off, for its own page
+                // to ask which protocol to use. Provisioning it again turns it on, as Z-Wave mesh.
+                self.api("provisionSmartStartNode", json!([code]))?;
+                self.api("provisionSmartStartNode", json!([code]))?;
+                self.inner.lock().last = Some(
+                    "On the SmartStart list. Power the device on, or reset it, and it joins by itself, usually within a few minutes."
+                        .into(),
+                );
+                Ok(QrAdded::Listed)
+            }
+        }
     }
 
     /// Start removing a device (Z-Wave "exclusion"): also what a device paired with another
@@ -659,6 +720,37 @@ fn on_event(i: &mut Inner, event: &str, payload: &[u8]) {
     }
 }
 
+/// What adding a device by its QR code did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QrAdded {
+    /// It's being added now.
+    Now,
+    /// It's on the SmartStart list, to join when powered.
+    Listed,
+}
+
+/// Z-Wave JS UI's answer to an API call: a failure is said where adding and removing are.
+fn on_answer(i: &mut Inner, api: &str, payload: &[u8]) {
+    let Ok(v) = serde_json::from_slice::<Value>(payload) else { return };
+    if v.get("success").and_then(Value::as_bool) != Some(false) {
+        return;
+    }
+    let why = v.get("message").and_then(Value::as_str).unwrap_or("it didn't say why");
+    let what = match api {
+        "startInclusion" => "Adding a device",
+        "startExclusion" => "Removing a device",
+        "provisionSmartStartNode" => "Putting the device on the SmartStart list",
+        "grantSecurityClasses" | "validateDSK" => "Adding the device",
+        _ => return,
+    };
+    if matches!(api, "startInclusion" | "startExclusion") {
+        i.pairing = None;
+    }
+    i.prompt = None;
+    i.last = Some(format!("{what} didn't work: {why}"));
+}
+
 /// 32 hex characters from the system's random source: one security key.
 fn new_key() -> String {
     use rand::RngCore;
@@ -835,6 +927,36 @@ mod tests {
         assert_eq!(i.pairing.map(|p| p.0), Some(Pairing::Removing));
         on_event(&mut i, "node_removed", br#"{"data":[{"id":7}]}"#);
         assert_eq!(i.last.as_deref(), Some("Removed device 7."));
+    }
+
+    #[test]
+    fn reads_qr_codes_and_failed_answers() {
+        let s2 = format!("9000{}", "1".repeat(60));
+        let ss = format!("9001{}", "2".repeat(60));
+        assert_eq!(qr_kind(&s2), Ok(QrKind::S2));
+        assert_eq!(qr_kind(&ss), Ok(QrKind::SmartStart));
+        assert!(qr_kind("12345").unwrap_err().contains("starts with 90"));
+        assert!(qr_kind(&format!("9001{}x", "2".repeat(60))).is_err());
+        assert!(qr_kind(&format!("9007{}", "2".repeat(60))).unwrap_err().contains("kind"));
+
+        let mut i = Inner {
+            saved: Saved::default(),
+            phase: Phase::Running,
+            error: None,
+            progress: (0, 0),
+            retry_at: None,
+            log: VecDeque::new(),
+            pairing: Some((Pairing::Adding, Instant::now())),
+            prompt: None,
+            last: None,
+        };
+        on_answer(&mut i, "startInclusion", br#"{"success":true,"message":"Success zwave api call"}"#);
+        assert!(i.pairing.is_some() && i.last.is_none());
+        on_answer(&mut i, "startInclusion", br#"{"success":false,"message":"Invalid QR code string"}"#);
+        assert!(i.pairing.is_none());
+        assert_eq!(i.last.as_deref(), Some("Adding a device didn't work: Invalid QR code string"));
+        on_answer(&mut i, "getNodes", br#"{"success":false,"message":"x"}"#);
+        assert_eq!(i.last.as_deref(), Some("Adding a device didn't work: Invalid QR code string"));
     }
 
     #[test]

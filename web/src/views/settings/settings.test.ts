@@ -208,6 +208,21 @@ describe('settings pages', () => {
     expect(el.querySelector('[data-testid="zwave-pairing"]')?.textContent).toContain('removing')
     el.querySelector<HTMLButtonElement>('[data-testid="zwave-stop-pairing"]')!.click()
     await until(() => el.querySelector('[data-testid="zwave-add"]') !== null)
+    // By QR code: something else is refused; a SmartStart code goes on the list.
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-qr-toggle"]')!.click()
+    await until(() => el.querySelector('[data-testid="zwave-qr"]') !== null)
+    const code = el.querySelector<HTMLInputElement>('[data-testid="zwave-qr"] input')!
+    code.value = 'https://example.com'
+    code.dispatchEvent(new Event('input'))
+    await wait(0)
+    expect(el.querySelector<HTMLButtonElement>('[data-testid="zwave-qr-ok"]')!.disabled).toBe(true)
+    code.value = `9001 ${'0'.repeat(60)}`
+    code.dispatchEvent(new Event('input'))
+    await until(() => !el.querySelector<HTMLButtonElement>('[data-testid="zwave-qr-ok"]')!.disabled)
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-qr-ok"]')!.click()
+    await until(() => (el.querySelector('[data-testid="zwave-last"]')?.textContent ?? '').includes('SmartStart list'))
+    expect(el.querySelector('[data-testid="zwave-qr"]')).toBeNull()
+
     // Its own page opens in a new tab; the demo has none to show, so the tab closes again.
     const tab = { close: vi.fn(), opener: {}, location: { href: '' } }
     const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)

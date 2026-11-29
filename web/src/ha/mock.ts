@@ -833,6 +833,22 @@ class MockServer {
           if (!/^\d{5}$/.test(String(msg.pin ?? ''))) return fail('unknown_error', "The PIN is the first 5 digits of the device's key, on its label or QR code")
           this.zwave = { ...this.zwave, pairing: null, pairing_left: null, prompt: null, last: 'Added device 2. It shows up once Z-Wave JS has finished asking it what it is.' }
           return ok(this.zwave)
+        case 'runewatt/radios/zwave/add_qr': {
+          if (!this.zwave.online) return fail('unknown_error', "Z-Wave isn't running")
+          const code = String(msg.code ?? '').replace(/\s+/g, '')
+          if (!/^90\d{50,}$/.test(code)) return fail('unknown_error', "That isn't a Z-Wave QR code. Its text is all digits and starts with 90.")
+          const listed = code.startsWith('9001')
+          this.zwave = {
+            ...this.zwave,
+            pairing: null,
+            pairing_left: null,
+            prompt: null,
+            last: listed
+              ? 'On the SmartStart list. Power the device on, or reset it, and it joins by itself, usually within a few minutes.'
+              : 'Added device 3. It shows up once Z-Wave JS has finished asking it what it is.',
+          }
+          return ok({ ...this.zwave, added: listed ? 'listed' : 'now' })
+        }
         case 'runewatt/radios/zwave/ui':
           return fail('unknown_error', "Z-Wave JS UI's own page opens on your own Runewatt, not in the demo")
         case 'runewatt/radios/zwave/log':

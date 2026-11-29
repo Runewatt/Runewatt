@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'zwave-qr', date: '2026-11-29', where: '/settings/radios', crumb: ['Settings', 'Radios'],
+    title: 'Z-Wave devices by QR code',
+    body: "Add by QR code on the Radios page takes the code on a device or its box. A secure device is added with no PIN to type, and a SmartStart one joins by itself once it's powered.",
+  },
+  {
     id: 'github-updates', date: '2026-11-29', where: '/plugins', crumb: ['Plugins'],
     title: 'Updates for plugins from GitHub',
     body: "A plugin you installed from a GitHub repository says when the repository has a newer release. Update to it in one press, after seeing what it was built by and what changes.",

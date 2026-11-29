@@ -259,6 +259,11 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
                 Need::Admin,
                 "The 5-digit PIN of a secure device being added (pin), from its label or QR code",
             ),
+            WsCommandSpec::new(
+                "runewatt/radios/zwave/add_qr",
+                Need::Admin,
+                "Add a device by its QR code's text (code): an S2 code adds it now, a SmartStart code lists it to join when powered; returns the status with added: now | listed",
+            ),
             WsCommandSpec::new("runewatt/radios/zwave/log", Need::Admin, "Z-Wave JS UI's recent output"),
             WsCommandSpec::new(
                 "runewatt/radios/zwave/ui",
@@ -349,6 +354,16 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
                     let pin = req.str("pin").ok_or_else(|| WsError::invalid("pin is required"))?.to_owned();
                     w.pin(&pin).map_err(fail)?;
                     Ok(w.status())
+                }
+                .boxed(),
+            ),
+            "runewatt/radios/zwave/add_qr" => Some(
+                async move {
+                    let code = req.str("code").ok_or_else(|| WsError::invalid("code is required"))?.to_owned();
+                    let added = w.add_qr(&code).map_err(fail)?;
+                    let mut v = w.status();
+                    v["added"] = json!(added);
+                    Ok(v)
                 }
                 .boxed(),
             ),

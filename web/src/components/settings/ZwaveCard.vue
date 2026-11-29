@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
@@ -40,19 +40,82 @@ const showLog = ref(false)
 const log = ref<string[]>([])
 const pin = ref('')
 
-async function send(type: string, extra: Record<string, unknown> = {}) {
+async function send(type: string, extra: Record<string, unknown> = {}): Promise<boolean> {
   const c = hass.conn
-  if (!c) return
+  if (!c) return false
   busy.value = true
   failed.value = ''
   try {
     emit('update', await c.sendMessagePromise<ZwaveStatus>({ type: `runewatt/radios/zwave/${type}`, ...extra }))
+    return true
   } catch (e) {
     failed.value = (e as { message?: string }).message ?? String(e)
+    return false
   } finally {
     busy.value = false
   }
 }
+
+/** Adding by QR code: its text pasted, or read here by the camera where the browser can. */
+const qrOpen = ref(false)
+const qr = ref('')
+const qrOk = computed(() => /^90\d{50,}$/.test(qr.value.replace(/\s+/g, '')))
+interface Detector {
+  detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>
+}
+type DetectorClass = new (o: { formats: string[] }) => Detector
+const Barcode = (globalThis as { BarcodeDetector?: DetectorClass }).BarcodeDetector
+const canScan = !!Barcode && !!navigator.mediaDevices?.getUserMedia
+const scanning = ref(false)
+const video = ref<HTMLVideoElement | null>(null)
+let stream: MediaStream | null = null
+let scanTimer: ReturnType<typeof setTimeout> | null = null
+function stopScan() {
+  if (scanTimer) clearTimeout(scanTimer)
+  scanTimer = null
+  stream?.getTracks().forEach((t) => t.stop())
+  stream = null
+  scanning.value = false
+}
+async function scan() {
+  if (!Barcode) return
+  failed.value = ''
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+  } catch {
+    failed.value = "The camera didn't open. Paste the code's text instead."
+    return
+  }
+  scanning.value = true
+  await Promise.resolve()
+  const v = video.value
+  if (!v) return stopScan()
+  v.srcObject = stream
+  await v.play().catch(() => {})
+  const detector = new Barcode({ formats: ['qr_code'] })
+  const look = async () => {
+    if (!scanning.value) return
+    const found = (await detector.detect(v).catch(() => [])).find((b) => /^90\d{50,}$/.test(b.rawValue))
+    if (found) {
+      qr.value = found.rawValue
+      stopScan()
+      await addQr()
+    } else scanTimer = setTimeout(look, 250)
+  }
+  void look()
+}
+async function addQr() {
+  if (!qrOk.value) return
+  if (await send('add_qr', { code: qr.value.replace(/\s+/g, '') })) {
+    qrOpen.value = false
+    qr.value = ''
+  }
+}
+function toggleQr() {
+  qrOpen.value = !qrOpen.value
+  if (!qrOpen.value) stopScan()
+}
+onBeforeUnmount(stopScan)
 
 async function loadLog() {
   const c = hass.conn
@@ -211,6 +274,24 @@ const text = computed(() => {
         To add a device, press Add a device, then put it in pairing mode. If it was paired with another hub before, remove it first: Remove a device works for
         any device, whichever hub it was paired with.
       </p>
+      <form v-if="qrOpen && status.online && !status.prompt && !status.pairing" class="ask" data-testid="zwave-qr" @submit.prevent="addQr">
+        <p class="ask-title">Add a device by its QR code</p>
+        <p class="hint">
+          The QR code on the device or its box (Z-Wave ones say SmartStart or S2). <template v-if="canScan">Scan it here, or paste</template
+          ><template v-else>Paste</template> its text: a long number starting with 90, as a phone's camera app shows it. A secure device is added at once,
+          with no PIN to type; a SmartStart one joins by itself once it's powered.
+        </p>
+        <video v-if="scanning" ref="video" class="scan" muted playsinline data-testid="zwave-qr-video"></video>
+        <div class="actions">
+          <input v-model="qr" class="qr" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="9001…" aria-label="QR code text" />
+          <button type="submit" class="btn btn-primary" :disabled="busy || !qrOk" data-testid="zwave-qr-ok">Add</button>
+          <button v-if="canScan && !scanning" type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-qr-scan" @click="scan">
+            <Icon name="camera" :size="18" />Scan
+          </button>
+          <button v-if="scanning" type="button" class="btn btn-small" @click="stopScan">Stop scanning</button>
+          <button type="button" class="btn btn-small" @click="toggleQr">Cancel</button>
+        </div>
+      </form>
       <p v-if="status.last" class="last" data-testid="zwave-last">{{ status.last }}</p>
 
       <div class="actions">
@@ -224,6 +305,9 @@ const text = computed(() => {
           <template v-else>
             <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-add" @click="send('add')">
               <Icon name="plus" :size="18" />Add a device
+            </button>
+            <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-qr-toggle" @click="toggleQr">
+              <Icon name="qr" :size="18" />Add by QR code<NewPip id="zwave-qr" />
             </button>
             <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-remove" @click="send('remove')">Remove a device</button>
           </template>
@@ -343,6 +427,25 @@ progress {
   font-family: var(--mono, ui-monospace, monospace);
   font-size: var(--t-l);
   letter-spacing: 0.1em;
+}
+.qr {
+  flex: 1 1 16ch;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-s, 8px);
+  border: 1.5px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--t-s);
+}
+.scan {
+  width: 100%;
+  max-height: 280px;
+  border-radius: var(--radius-m);
+  background: #000;
+  object-fit: cover;
 }
 .pairing {
   color: var(--ink);
