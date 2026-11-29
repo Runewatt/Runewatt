@@ -1,0 +1,66 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.heos",
+  "name": "Denon HEOS",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Denon and Marantz HEOS speakers, soundbars and receivers over the HEOS control protocol: play, pause and skip, volume and mute, shuffle and repeat, what is playing, and your HEOS favorites as sources. Finds HEOS devices on the network by themselves, or uses the address you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "heos"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:ssdp:urn:schemas-denon-com:device:ACT-Denon:1",
+      "reason": "Finds the HEOS devices on your local network."
+    },
+    {
+      "capability": "lan:tcp:{discovered}:1255",
+      "reason": "Controls the HEOS players through a device it found."
+    },
+    {
+      "capability": "lan:tcp:{config.hosts}:1255",
+      "reason": "Controls the HEOS players through the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "HEOS device addresses (optional; devices are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find HEOS devices on the network"
+      },
+      "username": {
+        "type": "string",
+        "maxLength": 128,
+        "title": "HEOS account email (optional)",
+        "description": "Signs the devices in to your HEOS account, so your HEOS favorites show up as sources."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "maxLength": 128,
+        "title": "HEOS account password"
+      }
+    }
+  }
+}

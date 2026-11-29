@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.108 (2026-11-29)
+
+**Denon HEOS** ([plugins/heos](plugins/heos/README.md))
+
+- A new `heos` plugin controls Denon and Marantz HEOS speakers, soundbars and receivers:
+  play, pause and skip, volume and mute, shuffle and repeat, and what's playing, kept up to
+  date by the devices' own change events. Enter a HEOS account to get its favorites as
+  sources. Devices are found on the network.
+
 ## v0.3.107 (2026-11-29)
 
 **Sony BRAVIA TVs** ([plugins/bravia](plugins/bravia/README.md))

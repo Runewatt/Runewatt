@@ -41,6 +41,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
 | 28 | Xiaomi, Govee and Inkbird Bluetooth sensors | `ble-sensors` | **functional** (5 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too; Qingping 0xFDCD; Govee and Inkbird manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
+| 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -803,6 +804,33 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   a real TV.**
 - **Next:** Wake-on-LAN when Remote start is off, tuner channels, PIN pairing for older
   TVs, what an app is playing.
+
+---
+
+## 30. Denon HEOS (`heos`): functional
+
+- **Protocol:** the HEOS CLI on TCP port 1255. Commands are lines like
+  `heos://player/get_volume?pid=1`; answers are JSON lines (`{"heos": {"command",
+  "result", "message"}, "payload"}`) with the details in the message as `key=value&...`,
+  and slow commands answer "command under process" first. One connection to any HEOS
+  device reaches every player. After `system/register_for_change_events?enable=on` the
+  device sends `event/...` lines (play state, volume, now playing and its progress, shuffle
+  and repeat, players and sources changed), so nothing is polled; a heartbeat every 30
+  seconds keeps the connection open. Favorites come from `browse/browse?sid=1028` once
+  `system/sign_in` has signed the devices in to the HEOS account in the settings.
+  Discovery: SSDP for `urn:schemas-denon-com:device:ACT-Denon:1`, or typed addresses.
+- **Entities:** one `media_player` per HEOS player, keyed by its player id: playing,
+  paused or idle, volume and mute, title, artist, album, cover art, station, position and
+  length, shuffle and repeat; the favorites as sources (`browse/play_preset`); an http(s)
+  URL plays with `play_media` (`browse/play_stream`). A lost connection marks every player
+  unavailable and is opened again.
+- **Verification:** unit tests of the message parsing and harness tests against a fake
+  HEOS system (discovery, a typed address, events from elsewhere, a player joining,
+  playback, volume, shuffle and repeat, sign-in and favorites, a wrong password, an
+  outage). Written from Denon's HEOS CLI protocol specification. **Not yet tried with a
+  real device.**
+- **Next:** groups, receiver inputs (HDMI, optical, AUX), the queue, browsing music
+  services.
 
 ---
 

@@ -8,6 +8,7 @@ pub mod caseta;
 pub mod ecobee;
 pub mod esphome;
 pub mod govee;
+pub mod heos;
 pub mod homekit;
 pub mod hue;
 pub mod iaqualink;
