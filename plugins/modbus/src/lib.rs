@@ -12,6 +12,12 @@
 //! a PDU. Functions 1–4 read coils, discrete inputs, holding and input registers; 5, 6 and 16
 //! write a coil, a register and several registers. One connection per address, kept open
 //! between polls and opened again when it drops.
+//!
+//! **RTU-over-TCP gateways** (serial-to-Ethernet or Wi-Fi adapters on an RS-485 bus, such as
+//! the Elfin EW11, Waveshare and USR boxes) pass Modbus RTU frames through unchanged: the
+//! unit id, the PDU and a CRC-16 (polynomial 0xA001, low byte first), with no header. An
+//! answer's length follows from its function code, and with no transaction id to match, a
+//! late or garbled answer closes the connection so it can't be taken for the next one.
 
 use runewatt_plugin_sdk::lan::TcpConn;
 use runewatt_plugin_sdk::prelude::*;
@@ -41,9 +47,17 @@ struct Cfg {
     sunspec_units: Vec<u8>,
     #[serde(default)]
     registers: Vec<String>,
+    /// Gateways that pass Modbus RTU frames through over TCP.
+    #[serde(default)]
+    rtu_gateways: Vec<String>,
+    #[serde(default = "default_rtu_port")]
+    rtu_port: u16,
 }
 fn default_port() -> u16 {
     502
+}
+fn default_rtu_port() -> u16 {
+    8899
 }
 fn default_poll() -> u64 {
     15
@@ -340,17 +354,54 @@ pub fn frame(tid: u16, unit: u8, pdu: &[u8]) -> Vec<u8> {
     f
 }
 
+/// Modbus RTU's CRC-16: polynomial 0xA001 (reflected 0x8005), starting at 0xFFFF.
+pub fn crc16(data: &[u8]) -> u16 {
+    let mut crc = 0xffffu16;
+    for b in data {
+        crc ^= *b as u16;
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xa001 } else { crc >> 1 };
+        }
+    }
+    crc
+}
+
+/// An RTU frame: unit id, PDU and CRC, low byte first.
+pub fn rtu_frame(unit: u8, pdu: &[u8]) -> Vec<u8> {
+    let mut f = Vec::with_capacity(3 + pdu.len());
+    f.push(unit);
+    f.extend_from_slice(pdu);
+    f.extend_from_slice(&crc16(&f).to_le_bytes());
+    f
+}
+
+/// How many bytes follow the unit id and function code of an RTU answer, CRC included,
+/// given the byte after the function code (`next`).
+pub fn rtu_rest(fc: u8, next: u8) -> Option<usize> {
+    match fc {
+        f if f & 0x80 != 0 => Some(3),
+        1..=4 => Some(1 + next as usize + 2),
+        5 | 6 | 15 | 16 => Some(6),
+        _ => None,
+    }
+}
+
 struct Client {
     host: String,
     port: u16,
     conn: Option<TcpConn>,
     tid: u16,
+    /// An RTU-over-TCP gateway rather than a Modbus TCP device.
+    rtu: bool,
 }
 
 impl Client {
     fn exchange(&mut self, unit: u8, pdu: &[u8]) -> Result<Vec<u8>> {
         if self.conn.is_none() {
             self.conn = Some(TcpConn::connect(&self.host, self.port, TIMEOUT)?);
+        }
+        if self.rtu {
+            return self.exchange_rtu(unit, pdu);
         }
         self.tid = self.tid.wrapping_add(1);
         let c = self.conn.as_ref().expect("connected");
@@ -368,6 +419,30 @@ impl Client {
                 return Ok(body);
             }
         }
+    }
+
+    fn exchange_rtu(&mut self, unit: u8, pdu: &[u8]) -> Result<Vec<u8>> {
+        let c = self.conn.as_ref().expect("connected");
+        c.write(&rtu_frame(unit, pdu))?;
+        let mut f = match c.read_exact(3, TIMEOUT) {
+            Ok(f) => f,
+            Err(e) => bail!(
+                "{}: no answer from unit {unit} ({e}); check its unit id and the gateway's serial settings",
+                self.host
+            ),
+        };
+        let Some(rest) = rtu_rest(f[1], f[2]) else {
+            bail!("{} sent a frame that isn't Modbus RTU", self.host);
+        };
+        f.extend(c.read_exact(rest - 1, TIMEOUT)?);
+        let n = f.len() - 2;
+        if crc16(&f[..n]).to_le_bytes() != [f[n], f[n + 1]] {
+            bail!("{} sent a frame with a bad checksum (noise on the RS-485 wires?)", self.host);
+        }
+        if f[0] != unit {
+            bail!("{} answered for unit {} instead of {unit}", self.host, f[0]);
+        }
+        Ok(f[1..n].to_vec())
     }
 
     /// Sends `pdu` and gives back the answer's PDU, or the device's exception as an error.
@@ -884,21 +959,35 @@ impl Modbus {
 impl Plugin for Modbus {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
-        let hosts: Vec<String> = cfg.hosts.iter().map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).collect();
+        let clean = |l: &[String]| -> Vec<String> {
+            l.iter().map(|h| h.trim().to_string()).filter(|h| !h.is_empty()).collect()
+        };
+        let rtu = clean(&cfg.rtu_gateways);
+        let mut hosts = clean(&cfg.hosts);
+        if let Some(h) = rtu.iter().find(|g| hosts.iter().any(|h| h.eq_ignore_ascii_case(g))) {
+            bail!("{h} is both a device address and an RTU gateway; keep it in one of the two");
+        }
+        hosts.extend(rtu.iter().cloned());
         if hosts.is_empty() {
-            bail!("no device addresses are set: add the address of each Modbus TCP device");
+            bail!("no device addresses are set: add the address of each Modbus TCP device or RTU gateway");
         }
         let mut regs: Vec<Reg> = vec![];
         for (i, line) in cfg.registers.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
             let r = parse_line(line).map_err(|e| Error::invalid(format!("register line {}: {e}", i + 1)))?;
             let Some(h) = hosts.iter().find(|h| h.eq_ignore_ascii_case(&r.host)) else {
-                bail!("register line {}: {} isn't in the device addresses; add it there too", i + 1, r.host);
+                bail!(
+                    "register line {}: {} isn't in the device addresses or RTU gateways; add it there too",
+                    i + 1,
+                    r.host
+                );
             };
             regs.push(Reg { host: h.clone(), ..r });
         }
         let mut me = Modbus { cfg, hosts: BTreeMap::new() };
         for addr in &hosts {
-            let client = Client { host: addr.clone(), port: me.cfg.port, conn: None, tid: 0 };
+            let is_rtu = rtu.contains(addr);
+            let port = if is_rtu { me.cfg.rtu_port } else { me.cfg.port };
+            let client = Client { host: addr.clone(), port, conn: None, tid: 0, rtu: is_rtu };
             me.hosts.insert(addr.clone(), Host { client, devices: vec![] });
             let mut units: Vec<u8> = if me.cfg.sunspec { me.cfg.sunspec_units.clone() } else { vec![] };
             units.extend(regs.iter().filter(|r| r.host == *addr).map(|r| r.unit));
@@ -975,6 +1064,13 @@ mod tests {
     #[test]
     fn frames_requests() {
         assert_eq!(frame(1, 1, &[3, 0x9c, 0x40, 0, 2]), vec![0, 1, 0, 0, 0, 6, 1, 3, 0x9c, 0x40, 0, 2]);
+        // The read-holding-registers example from the Modbus serial line guide.
+        assert_eq!(rtu_frame(1, &[3, 0, 0, 0, 0x0a]), vec![1, 3, 0, 0, 0, 0x0a, 0xc5, 0xcd]);
+        assert_eq!(crc16(b"123456789"), 0x4b37);
+        assert_eq!(rtu_rest(3, 4), Some(7));
+        assert_eq!(rtu_rest(0x83, 2), Some(3));
+        assert_eq!(rtu_rest(6, 0), Some(6));
+        assert_eq!(rtu_rest(0x2b, 0), None);
     }
 
     #[test]

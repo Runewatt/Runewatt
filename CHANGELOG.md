@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.121 (2026-11-29)
+
+**Modbus RTU through RS-485 gateways** ([plugins/modbus](plugins/modbus/README.md))
+
+- Devices with only an RS-485 port (many heat pumps, energy meters and inverters) are
+  reached through an RS-485 to Ethernet or Wi-Fi adapter such as an Elfin EW11: enter it
+  under **RTU-over-TCP gateways** and use it as the address in register lines, with each
+  device's unit id. Answers are checked for wiring noise, and a device that drops off the
+  bus goes unavailable while the others carry on.
+
 ## v0.3.120 (2026-11-29)
 
 **Encrypted BTHome through ESPHome proxies** ([plugins/esphome](plugins/esphome/README.md))

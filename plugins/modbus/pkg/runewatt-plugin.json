@@ -7,7 +7,7 @@
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Solar inverters, batteries, meters, heat pumps and EV chargers over Modbus TCP. SunSpec inverters and meters (SMA, Fronius, SolarEdge and many more) are read by themselves once their address is entered; anything else is described one register per line, as a sensor, binary sensor, switch or number.",
+  "description": "Solar inverters, batteries, meters, heat pumps and EV chargers over Modbus TCP, or Modbus RTU through an RTU-over-TCP gateway. SunSpec inverters and meters (SMA, Fronius, SolarEdge and many more) are read by themselves once their address is entered; anything else is described one register per line, as a sensor, binary sensor, switch or number.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -26,14 +26,15 @@
     {
       "capability": "lan:tcp:{config.hosts}:{config.port}",
       "reason": "Reads and controls the Modbus TCP devices at the addresses you entered."
+    },
+    {
+      "capability": "lan:tcp:{config.rtu_gateways}:{config.rtu_port}",
+      "reason": "Reads and controls the Modbus RTU devices behind the RS-485 gateways you entered."
     }
   ],
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "hosts"
-    ],
     "properties": {
       "hosts": {
         "type": "array",
@@ -41,7 +42,7 @@
           "type": "string"
         },
         "title": "Device addresses",
-        "description": "The address of each Modbus TCP device or gateway."
+        "description": "The address of each Modbus TCP device, or of a Modbus TCP gateway."
       },
       "port": {
         "type": "integer",
@@ -49,6 +50,22 @@
         "minimum": 1,
         "maximum": 65535,
         "title": "Port"
+      },
+      "rtu_gateways": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "RTU-over-TCP gateways",
+        "description": "The address of each RS-485 to Ethernet or Wi-Fi adapter that passes Modbus RTU frames through unchanged (transparent mode, such as an Elfin EW11). Use them like device addresses in register lines."
+      },
+      "rtu_port": {
+        "type": "integer",
+        "default": 8899,
+        "minimum": 1,
+        "maximum": 65535,
+        "title": "Gateway port",
+        "description": "The TCP port the gateways listen on: 8899 on Elfin adapters, 4196 on Waveshare's."
       },
       "sunspec": {
         "type": "boolean",

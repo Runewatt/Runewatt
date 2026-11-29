@@ -121,9 +121,35 @@ impl Server {
                 return None;
             }
             s.connections += 1;
-            Some(Box::new(Session { srv: srv.clone(), buf: vec![] }) as Box<dyn FakeTcpSession>)
+            Some(Box::new(Session { srv: srv.clone(), buf: vec![], rtu: false }) as Box<dyn FakeTcpSession>)
         }
     }
+
+    /// The same devices on an RS-485 bus behind an RTU-over-TCP gateway: RTU frames (unit,
+    /// PDU, CRC-16) with no header. Frames with a bad CRC get no answer, as on a real bus.
+    pub fn rtu_factory(&self) -> impl FnMut(&ConnInfo) -> Option<Box<dyn FakeTcpSession>> + Send + 'static {
+        let srv = self.clone();
+        move |_| {
+            let mut s = srv.state();
+            if s.offline {
+                return None;
+            }
+            s.connections += 1;
+            Some(Box::new(Session { srv: srv.clone(), buf: vec![], rtu: true }) as Box<dyn FakeTcpSession>)
+        }
+    }
+}
+
+/// Modbus RTU's CRC-16 (polynomial 0xA001, starting at 0xFFFF).
+pub fn crc16(data: &[u8]) -> u16 {
+    let mut crc = 0xffffu16;
+    for b in data {
+        crc ^= *b as u16;
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xa001 } else { crc >> 1 };
+        }
+    }
+    crc
 }
 
 /// A SunSpec common model (1): maker, model, version and serial number.
@@ -148,6 +174,7 @@ fn common(maker: &str, model: &str, version: &str, serial: &str) -> Vec<u16> {
 struct Session {
     srv: Server,
     buf: Vec<u8>,
+    rtu: bool,
 }
 
 fn exception(fc: u8, code: u8) -> Vec<u8> {
@@ -231,6 +258,30 @@ impl FakeTcpSession for Session {
         }
         self.buf.extend_from_slice(data);
         let mut out = vec![];
+        if self.rtu {
+            // Requests: unit, function, address, count or value (8 bytes with the CRC), and
+            // for function 16 a byte count and the values before the CRC.
+            while self.buf.len() >= 8 {
+                let len = if self.buf[1] == 16 { 9 + self.buf[6] as usize } else { 8 };
+                if self.buf.len() < len {
+                    break;
+                }
+                let frame: Vec<u8> = self.buf.drain(..len).collect();
+                if crc16(&frame[..len - 2]).to_le_bytes() != [frame[len - 2], frame[len - 1]] {
+                    continue;
+                }
+                let unit = frame[0];
+                // A unit that isn't on the bus doesn't answer, and the gateway says nothing.
+                if !s.units.contains_key(&unit) {
+                    continue;
+                }
+                let mut a = vec![unit];
+                a.extend(s.answer(unit, &frame[1..len - 2]));
+                a.extend_from_slice(&crc16(&a).to_le_bytes());
+                out.extend(a);
+            }
+            return Some(out);
+        }
         while self.buf.len() >= 7 {
             let len = u16::from_be_bytes([self.buf[4], self.buf[5]]) as usize;
             if self.buf.len() < 6 + len {

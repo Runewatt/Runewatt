@@ -133,6 +133,43 @@ fn maps_registers_and_writes_them() {
 }
 
 #[test]
+fn reaches_rs485_devices_through_an_rtu_gateway() {
+    const GATEWAY: &str = "192.168.1.152";
+    let srv = heat_pump();
+    let net = FakeNet::new().tcp_with(GATEWAY, 8899, srv.rtu_factory());
+    let lines: Vec<String> = MAP.iter().map(|l| l.replace(HEAT_PUMP, GATEWAY)).collect();
+    let mut h = started(net, json!({ "rtu_gateways": [GATEWAY], "registers": lines, "sunspec": false }));
+    let at = |unit: u8, table: &str, address: u16| format!("192_168_1_152-{unit}-{table}-{address}");
+
+    assert_eq!(h.state(&h.find("sensor", &at(1, "holding", 100))).state, "45.5");
+    assert_eq!(h.state(&h.find("sensor", &at(1, "input", 30))).state, "85.536");
+    assert_eq!(h.state(&h.find("sensor", &at(3, "input", 7))).state, "21.5");
+    let pump = h.find("switch", &at(1, "coil", 1));
+    h.call("switch.turn_on", &[&pump], json!({})).unwrap();
+    assert_eq!(srv.state().writes.last(), Some(&(1, 5, 1, vec![0xff00])));
+    let setpoint = h.find("number", &at(1, "holding", 300));
+    h.call("number.set_value", &[&setpoint], json!({ "value": 22.5 })).unwrap();
+    assert_eq!(srv.state().writes.last(), Some(&(1, 6, 300, vec![45])));
+    assert_eq!(srv.state().connections, 1);
+
+    // A device that drops off the bus goes quiet (RTU has no "not there" answer): its
+    // entities go unavailable, and the gateway's other device carries on.
+    srv.state().units.remove(&3);
+    for _ in 0..3 {
+        h.advance(Duration::from_secs(15)).unwrap();
+    }
+    assert_eq!(h.state(&h.find("sensor", &at(3, "input", 7))).state, "unavailable");
+    assert_eq!(h.state(&h.find("sensor", &at(1, "holding", 100))).state, "45.5");
+
+    let fail = |config: Value| {
+        let mut h = Harness::new("modbus").config(config).net(FakeNet::new()).build().unwrap();
+        h.init().unwrap_err()
+    };
+    let e = fail(json!({ "hosts": [GATEWAY], "rtu_gateways": [GATEWAY] }));
+    assert!(e.contains("both a device address and an RTU gateway"), "{e}");
+}
+
+#[test]
 fn reconnects_and_notices_outages() {
     let srv = heat_pump();
     let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory());
