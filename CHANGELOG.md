@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.126 (2026-11-29)
+
+**Faster BACnet polling** ([plugins/bacnet](plugins/bacnet/README.md))
+
+- A BACnet device's values are read 20 at a time in one request (ReadPropertyMultiple)
+  instead of one request each, so a controller with a hundred points is polled in five
+  round trips. Older devices that can't are still read one at a time.
+
 ## v0.3.125 (2026-11-29)
 
 **BACnet changes as they happen** ([plugins/bacnet](plugins/bacnet/README.md))

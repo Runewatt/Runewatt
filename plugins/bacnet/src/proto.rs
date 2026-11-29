@@ -40,6 +40,7 @@ pub const VENDOR_NAME: u32 = 121;
 
 pub const SUBSCRIBE_COV: u8 = 5;
 pub const READ_PROPERTY: u8 = 12;
+pub const READ_PROPERTY_MULTIPLE: u8 = 14;
 pub const WRITE_PROPERTY: u8 = 15;
 pub const I_AM: u8 = 0;
 pub const COV_NOTIFICATION: u8 = 2;
@@ -311,6 +312,10 @@ impl<'a> Reader<'a> {
     fn opening(&mut self, number: u8) -> Option<()> {
         matches!(self.header()?, (n, true, Kind::Open) if n == number).then_some(())
     }
+
+    fn closing(&mut self, number: u8) -> Option<()> {
+        matches!(self.header()?, (n, true, Kind::Close) if n == number).then_some(())
+    }
 }
 
 fn bvlc(function: u8, npdu_apdu: &[u8]) -> Vec<u8> {
@@ -351,6 +356,71 @@ pub fn read_property(obj: ObjectId, prop: u32, index: Option<u32>) -> Vec<u8> {
         context_unsigned(&mut b, 2, i as u64);
     }
     b
+}
+
+/// ReadPropertyMultiple: property `prop` of each of `objs`.
+pub fn read_property_multiple(objs: &[ObjectId], prop: u32) -> Vec<u8> {
+    let mut b = vec![];
+    for obj in objs {
+        data(&mut b, 0, true, &obj.raw().to_be_bytes());
+        header(&mut b, 1, true, 6);
+        context_unsigned(&mut b, 0, prop as u64);
+        header(&mut b, 1, true, 7);
+    }
+    b
+}
+
+/// A ReadPropertyMultiple answer: for each object, `prop`'s first value or the device's
+/// error for it, in words.
+pub fn read_multiple_ack(body: &[u8], prop: u32) -> Option<Vec<(ObjectId, Result<Value, String>)>> {
+    let mut r = Reader::new(body);
+    let mut out = vec![];
+    while r.peek().is_some() {
+        let obj = r.context_object(0)?;
+        r.opening(1)?;
+        loop {
+            if matches!(r.peek()?, (1, true, Kind::Close)) {
+                r.header();
+                break;
+            }
+            let p = r.context(2)?;
+            if matches!(r.peek()?, (3, true, Kind::Data(_))) {
+                r.context(3)?;
+            }
+            let result = match r.header()? {
+                (4, true, Kind::Open) => {
+                    let mut first = None;
+                    loop {
+                        match r.peek()? {
+                            (4, true, Kind::Close) => {
+                                r.header();
+                                break;
+                            }
+                            (_, true, _) => return None,
+                            _ => {
+                                let v = r.value()?;
+                                first.get_or_insert(v);
+                            }
+                        }
+                    }
+                    first.ok_or_else(|| "no value".to_string())
+                }
+                (5, true, Kind::Open) => {
+                    let e = match (r.value()?, r.value()?) {
+                        (Value::Enumerated(class), Value::Enumerated(code)) => error_text(class, code),
+                        _ => "error".to_string(),
+                    };
+                    r.closing(5)?;
+                    Err(e)
+                }
+                _ => return None,
+            };
+            if p == prop as u64 {
+                out.push((obj, result));
+            }
+        }
+    }
+    Some(out)
 }
 
 pub fn write_property(obj: ObjectId, prop: u32, value: &Value, priority: Option<u8>) -> Vec<u8> {
@@ -697,6 +767,20 @@ mod tests {
         assert_eq!(apdu(&[0x50, 9, 15, 0x91, 2, 0x91, 40]), Apdu::Error { invoke: 9, class: 2, code: 40 });
         assert_eq!(apdu(&[0x20, 9, 15]), Apdu::Ack { invoke: 9, body: &[] });
         assert_eq!(apdu(&[0x71, 9, 4]), Apdu::Abort { invoke: 9, reason: 4 });
+        // ReadPropertyMultiple of two present values, the second refused.
+        let objs = [ObjectId::new(0, 1), ObjectId::new(3, 2)];
+        assert_eq!(
+            read_property_multiple(&objs, PRESENT_VALUE),
+            vec![0x0c, 0, 0, 0, 1, 0x1e, 0x09, 0x55, 0x1f, 0x0c, 0, 0xc0, 0, 2, 0x1e, 0x09, 0x55, 0x1f]
+        );
+        let ack = [
+            0x0c, 0, 0, 0, 1, 0x1e, 0x29, 0x55, 0x4e, 0x44, 0x41, 0xac, 0, 0, 0x4f, 0x1f, 0x0c, 0, 0xc0, 0, 2, 0x1e,
+            0x29, 0x55, 0x5e, 0x91, 1, 0x91, 31, 0x5f, 0x1f,
+        ];
+        assert_eq!(
+            read_multiple_ack(&ack, PRESENT_VALUE),
+            Some(vec![(objs[0], Ok(Value::Real(21.5))), (objs[1], Err("no such object".to_string()))])
+        );
         // A COV notification from device 1234: analog-input 1 is 21.5, with its status flags.
         let n = [
             0x10, 0x02, 0x09, 0x01, 0x1c, 0x02, 0x00, 0x04, 0xd2, 0x2c, 0, 0, 0, 1, 0x39, 0x78, 0x4e, 0x09, 0x55, 0x2e,

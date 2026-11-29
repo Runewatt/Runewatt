@@ -8,7 +8,9 @@
 //! object list is read (whole, or one entry at a time when it's too big for one answer),
 //! and its analog, binary and multi-state inputs, outputs and values become entities:
 //! inputs read-only, outputs controllable (written at the configured priority), values
-//! read-only unless the settings say otherwise. Present values are polled with ReadProperty,
+//! read-only unless the settings say otherwise. Present values are polled with
+//! ReadPropertyMultiple, 20 objects to a request (ReadProperty, one at a time, for devices
+//! that don't know it),
 //! and where a device allows it, each object is subscribed to (SubscribeCOV, unconfirmed
 //! notifications, renewed every 5 minutes for 10) so changes show within a second.
 
@@ -25,6 +27,9 @@ use std::time::Instant;
 const ANSWER: Duration = Duration::from_millis(1500);
 /// Polls in a row a device can miss before its entities show as unavailable.
 const MISSES: u32 = 3;
+/// Objects per ReadPropertyMultiple: about 300 bytes of answer, inside the 480 an MS/TP
+/// device can send unsegmented.
+const BATCH: usize = 20;
 /// How long a COV subscription lasts, and how often it's renewed.
 const COV_LIFETIME: u32 = 600;
 const COV_RENEW: Duration = Duration::from_secs(300);
@@ -91,6 +96,8 @@ struct Device {
     name: String,
     points: Vec<Point>,
     misses: u32,
+    /// Reads present values with ReadPropertyMultiple (until it says it can't).
+    multiple: bool,
 }
 
 struct Bacnet {
@@ -172,6 +179,26 @@ impl Bacnet {
 
     fn read_one(&mut self, addr: &str, route: &Route, obj: ObjectId, prop: u32) -> Result<BValue> {
         self.read(addr, route, obj, prop, None)?.into_iter().next().ok_or_else(|| Error::from("an empty answer"))
+    }
+
+    /// Present values of `objs` in one request: each object's value, or the device's error for it.
+    fn read_many(&mut self, addr: &str, route: &Route, objs: &[ObjectId]) -> Result<Vec<Result<BValue>>> {
+        let body = self.ask(
+            addr,
+            route,
+            proto::READ_PROPERTY_MULTIPLE,
+            &proto::read_property_multiple(objs, proto::PRESENT_VALUE),
+        )?;
+        let got =
+            proto::read_multiple_ack(&body, proto::PRESENT_VALUE).ok_or_else(|| Error::from("a garbled answer"))?;
+        Ok(objs
+            .iter()
+            .map(|o| match got.iter().find(|(g, _)| g == o) {
+                Some((_, Ok(v))) => Ok(v.clone()),
+                Some((_, Err(e))) => Err(Error::from(e.clone())),
+                None => Err(Error::from("missing from the answer")),
+            })
+            .collect())
     }
 
     fn read_text(&mut self, addr: &str, route: &Route, obj: ObjectId, prop: u32) -> Option<String> {
@@ -296,7 +323,7 @@ impl Bacnet {
             }
         }
         info!("BACnet device {name} ({instance}) at {addr}: {} points", points.len());
-        let mut d = Device { addr: addr.to_string(), route, name, points, misses: 0 };
+        let mut d = Device { addr: addr.to_string(), route, name, points, misses: 0, multiple: true };
         if let Err(e) = self.poll_device(&mut d) {
             warn!("{}: {e}", d.name);
         }
@@ -472,7 +499,39 @@ impl Bacnet {
     fn poll_device(&mut self, d: &mut Device) -> Result<()> {
         let mut answered = false;
         let mut last_err = None;
-        for p in &mut d.points {
+        let mut i = 0;
+        while i < d.points.len() {
+            if d.multiple {
+                let end = (i + BATCH).min(d.points.len());
+                let objs: Vec<ObjectId> = d.points[i..end].iter().map(|p| p.obj).collect();
+                match self.read_many(&d.addr, &d.route, &objs) {
+                    Ok(values) => {
+                        answered = true;
+                        for (p, v) in d.points[i..end].iter_mut().zip(values) {
+                            match v {
+                                Ok(v) => Self::show(p, &v)?,
+                                Err(e) => {
+                                    debug!("{}: {} {}: {e}", d.name, kind_name(p.obj.kind), p.obj.instance);
+                                    p.entity.set("unknown", p.attrs.clone())?;
+                                }
+                            }
+                        }
+                        i = end;
+                        continue;
+                    }
+                    Err(e @ Error::Host(HostError::Unavailable(_))) => {
+                        last_err = Some(e);
+                        break;
+                    }
+                    // Refused (an older device, or an answer too big): one at a time from now on.
+                    Err(e) => {
+                        info!("{}: reading its points one at a time ({e})", d.name);
+                        d.multiple = false;
+                    }
+                }
+            }
+            let p = &mut d.points[i];
+            i += 1;
             match self.read_one(&d.addr, &d.route, p.obj, proto::PRESENT_VALUE) {
                 Ok(v) => {
                     answered = true;

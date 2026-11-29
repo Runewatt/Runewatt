@@ -1,4 +1,5 @@
-//! Simulated BACnet/IP devices: Who-Is / I-Am, ReadProperty, WriteProperty and SubscribeCOV
+//! Simulated BACnet/IP devices: Who-Is / I-Am, ReadProperty, ReadPropertyMultiple,
+//! WriteProperty and SubscribeCOV
 //! on UDP 47808, for analog, binary and multi-state objects; [`Device::notification`] builds
 //! the COV notification a test then delivers with `FakeUdp::stray`. A [`Site`] at one IP address holds a device
 //! on BACnet/IP itself and any number of MS/TP devices behind it (the address is then a
@@ -59,6 +60,8 @@ pub struct State {
     pub subscriptions: Vec<((u16, u32), u32)>,
     /// Doesn't know SubscribeCOV (rejects it as an unrecognized service).
     pub no_cov: bool,
+    /// Doesn't know ReadPropertyMultiple.
+    pub no_multiple: bool,
 }
 
 #[derive(Clone)]
@@ -79,6 +82,7 @@ impl Device {
             requests: 0,
             subscriptions: vec![],
             no_cov: false,
+            no_multiple: false,
         })))
     }
 
@@ -319,6 +323,7 @@ impl State {
                     12 => Some(self.read(invoke, body)),
                     15 => Some(self.write(invoke, body)),
                     5 if !self.no_cov => Some(self.subscribe(invoke, body)),
+                    14 if !self.no_multiple => Some(self.read_multiple(invoke, body)),
                     _ => Some(vec![0x60, invoke, 9]),
                 }
             }
@@ -390,6 +395,48 @@ impl State {
         a.push(0x3e);
         a.extend(v);
         a.push(0x3f);
+        a
+    }
+
+    /// ReadPropertyMultiple, answered property by property as ReadProperty would.
+    fn read_multiple(&mut self, invoke: u8, body: &[u8]) -> Vec<u8> {
+        let mut at = 0;
+        let mut a = vec![0x30, invoke, 14];
+        while at < body.len() {
+            let Some((0, true, _, o)) = read_tag(body, &mut at) else { return vec![0x60, invoke, 5] };
+            let Some((1, true, 6, _)) = read_tag(body, &mut at) else { return vec![0x60, invoke, 5] };
+            tag(&mut a, 0, true, o);
+            a.push(0x1e);
+            loop {
+                match read_tag(body, &mut at) {
+                    Some((1, true, 7, _)) => break,
+                    Some((0, true, _, p)) => {
+                        let mut one = vec![];
+                        tag(&mut one, 0, true, o);
+                        tag(&mut one, 1, true, p);
+                        let answer = self.read(invoke, &one);
+                        tag(&mut a, 2, true, p);
+                        if answer[0] == 0x30 {
+                            // The value between the ack's opening and closing tag 3.
+                            let mut i = 3;
+                            while let Some((_, _, lvt, _)) = read_tag(&answer, &mut i) {
+                                if lvt == 6 {
+                                    break;
+                                }
+                            }
+                            a.push(0x4e);
+                            a.extend_from_slice(&answer[i..answer.len() - 1]);
+                            a.push(0x4f);
+                        } else {
+                            let (class, code) = if answer[0] == 0x50 { (answer[4], answer[6]) } else { (2, 0) };
+                            a.extend_from_slice(&[0x5e, 0x91, class, 0x91, code, 0x5f]);
+                        }
+                    }
+                    _ => return vec![0x60, invoke, 5],
+                }
+            }
+            a.push(0x1f);
+        }
         a
     }
 

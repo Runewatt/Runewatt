@@ -73,12 +73,14 @@ fn finds_devices_and_their_points() {
     let e = h.call("select.select_option", &[&speed], json!({ "option": "Turbo" })).unwrap_err();
     assert!(e.contains("isn't one of Low, Medium, High"), "{e}");
 
-    // Changes show at the next poll.
+    // Changes show at the next poll, which reads each device's points in one request.
     ahu.set(ANALOG_INPUT, 1, Val::Real(12.25));
     vav.set(ANALOG_INPUT, 1, Val::Real(23.0));
+    let before = ahu.state().requests;
     h.advance(Duration::from_secs(30)).unwrap();
     assert_eq!(h.state(&supply).state, "12.25");
     assert_eq!(h.state(&zone).state, "23");
+    assert_eq!(ahu.state().requests - before, 1);
 }
 
 #[test]
@@ -158,7 +160,7 @@ fn changes_pushed_by_the_devices() {
 }
 
 #[test]
-fn polls_devices_that_cant_push() {
+fn older_devices() {
     let tstat = Device::new(3001, "Lobby thermostat").analog(ANALOG_INPUT, 1, "Temperature", 20.5, 62).analog(
         ANALOG_INPUT,
         2,
@@ -167,14 +169,20 @@ fn polls_devices_that_cant_push() {
         98,
     );
     tstat.state().no_cov = true;
+    tstat.state().no_multiple = true;
     let net = FakeNet::new().udp_replying_to(THERMOSTAT, PORT, PORT, Site(vec![tstat.clone()]).responder());
     let mut h = started(net, json!({ "hosts": [THERMOSTAT], "discover": false }));
     assert!(tstat.state().subscriptions.is_empty());
     assert!(h.host().logs.iter().any(|(_, m)| m.contains("changes pushed for 0 of 2 points")));
+    assert!(h.host().logs.iter().any(|(_, m)| m.contains("reading its points one at a time (unrecognized service)")));
     let temp = h.find("sensor", "3001-analog-input-1");
     tstat.set(ANALOG_INPUT, 1, Val::Real(21.0));
+    let before = tstat.state().requests;
     h.advance(Duration::from_secs(30)).unwrap();
     assert_eq!(h.state(&temp).state, "21");
+    assert_eq!(h.state(&h.find("sensor", "3001-analog-input-2")).state, "41");
+    // One request per point, and ReadPropertyMultiple isn't asked again.
+    assert_eq!(tstat.state().requests - before, 2);
 
     // Turned off: nothing is subscribed to.
     let (ahu, _vav, net) = plant();
