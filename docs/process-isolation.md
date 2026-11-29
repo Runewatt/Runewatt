@@ -1,0 +1,101 @@
+# Out-of-process plugins
+
+An option, off by default, that runs plugins in one locked-down worker process on Linux instead of
+inside the server. Decided 2026-11-29 (STATUS.md). In-process stays the default and the only mode
+on Windows and macOS. This page is the plan; each release below says when it shipped.
+
+## Where the process boundary goes
+
+Not at `HostBridge`. Most capability checks live in `runewatt-plugin-host/src/runtime.rs`
+(`PluginState`, `Shared`): grants for service calls and events, rate limits, state budgets, timer
+and subscription limits, the storage quota, the reserved `__runewatt` storage keys (the LAN
+keystore's private keys live under `__runewatt_lan/state`), log sanitizing. Run that in the worker
+and an escaped plugin skips them. Before v0.3.134 `CoreBridge` re-checked only some of them; release 1 below made it repeat the
+ones a worker could otherwise skip.
+
+The boundary goes at the guest: the worker holds only the wasmtime `Engine`, `Component`s,
+`Store`s (an empty WASI context), the memory limiter, fuel and the guest output tail. Every
+`runewatt:*` import becomes a request to the server, which keeps the actor, mailbox, `Shared`,
+timers, subscriptions, `LanSession` (sockets, keystore, TLS pins, BlueZ) and `HostBridge` as they
+are. Capability checks don't move.
+
+| Piece | Process | What crosses |
+|---|---|---|
+| `HostBridge` / `CoreBridge` (entities, events, services, storage, HTTP) | server | nothing new |
+| `ActorHandle`: deadlines, in-flight cap, latency | server | `CallExport{instance, kind, args}` → `Done{result, mem_bytes}` |
+| Supervision: backoff, `StopReason`, disabling | server | worker death → `Outcome::Crashed` |
+| Timers, event subscriptions | server | firing → `CallExport(on_timer / on_event)` |
+| `runewatt:lan`, `runewatt:udp`, `runewatt:ble`, keystore signing | server (`LanSession`) | `LanOp` → `LanReply`, bytes copied |
+| `runewatt:locale` | server | request and reply |
+| Fuel, memory cap, WASI clocks and random, output tail | worker | `mem_bytes` and output ride back |
+| Wall-clock timeout | server | `DropInstance`, SIGKILL after 2 s |
+| Compiling (Cranelift or Pulley), in-memory cache | worker | `LoadComponent{digest, wasm, engine}`; recompiled after a worker restart |
+| On-disk compiled cache | none | not added: an escaped worker could poison what the next one loads |
+| Signature checks, shape caps, config schemas | server | only verified wasm is sent |
+
+**No file descriptors are passed.** An unconnected UDP socket would let escaped code send
+anywhere, a connected TCP socket allows raw I/O past the pin check, and a listener accepts anyone.
+Everything is brokered as bytes; copying costs throughput (measure listener-heavy plugins).
+
+## The protocol
+
+- `socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC)`, the child's end as fd 3. The worker is
+  `runewatt plugin-worker` (a hidden subcommand), spawned with a cleared environment, null stdin and
+  stdout, stderr rate-limited into the log, `kill_on_drop` and `PR_SET_PDEATHSIG`. The executable
+  is opened at startup so an upgrade can't swap it. A handshake checks the protocol version.
+- Frames: a u32 length, at most 1 MiB (`LoadComponent` up to the component size cap). An oversize
+  frame or a decode error kills the worker.
+- postcard, with JSON carried as strings (postcard can't do `serde_json::Value`).
+- Multiplexed `{req_id, instance}` frames both ways. Server → worker: `Hello`, `LoadComponent`,
+  `Instantiate`, `CallExport`, `DropInstance`, `Shutdown`. Worker → server: `HostCall` while an
+  export runs.
+- Backpressure: one export in flight per sync instance; a host call only while the server has an
+  export in flight for that instance, one at a time. Anything else kills the worker.
+- Worker death: actors with a call in flight crash with "plugin worker exited"; idle ones restart
+  without counting a failure, so innocent plugins aren't disabled. The worker respawns with its
+  own backoff.
+- The server assigns instance handles. With one worker, an escaped plugin can forge any handle:
+  its worst case is the union of loaded plugins' grants, never tokens, private keys, files or raw
+  network. Per-tier workers narrow it later.
+- Experimental async plugins (WASI 0.3 draft) are refused in worker mode until a later release.
+
+## Releases
+
+1. **Done in v0.3.134.** Server-side defense in depth (no new process): `CoreBridge` refuses the
+   reserved storage keys (the LAN state goes through the new `HostBridge::lan_state_get/set`),
+   enforces the storage quota, `get_state` takes the plugin id and checks owned-or-readable, and
+   `services:call` and event grants are checked server-side too. `PluginPolicy.grants` carries the
+   plugin's full grants; the test is `the_bridge_refuses_what_the_plugin_was_not_granted` in
+   `runewatt-server/src/plugins/bridge.rs`.
+2. Serializable LAN ops: `Shared::lan_op(LanOp) -> LanReply` replaces the closures in the lan,
+   udp, ble and draft host impls.
+3. `PluginState` split into a store side and a host side behind a `HostLink` trait, with a
+   version-independent `HostCall` enum; the sandbox tests run through a loopback link that pushes
+   every call through the wire codec.
+4. The worker protocol (`runewatt-plugin-host/src/ipc/`) and the hidden subcommand, behind an
+   undocumented environment variable on Linux, with a CI job.
+5. Supervision and metrics: worker death, SIGKILL fallback, respawn backoff, memory in replies,
+   worker RSS; a hostile fake worker the server must refuse and kill.
+6. Lockdown before any wasm is read: `no_new_privs`, not dumpable, no core files, cwd `/`, stray
+   fds closed, Landlock with no filesystem (and no TCP on ABI 4+), then a seccomp allowlist that
+   kills on anything else (no `socket`, `connect`, `bind`, `openat`, `execve`, `ptrace`). seccomp
+   is required; Landlock is best effort and reported. A `--self-test` proves it.
+7. A cgroup v2 memory cap where the subtree is delegated, with an optional systemd drop-in;
+   otherwise reported as missing.
+8. The setting (`plugin_isolation`, Settings › Plugins › Runtime, applies on restart), the flag
+   `--plugin-isolation` and `RUNEWATT_PLUGIN_ISOLATION`, docs, and the status on the Plugins page.
+9. Later: async plugins in the worker; per-tier workers.
+
+## Open risks
+
+- One worker: an escape gets every loaded plugin's grants, keystore signing included.
+- The syscall set wasmtime needs differs by architecture and engine (signal traps, `mprotect`,
+  `membarrier` on aarch64, `clone3`); learn it in CI with `SECCOMP_RET_LOG` first.
+- The hardened systemd unit's `SystemCallFilter`, `ProtectControlGroups` and `RestrictNamespaces`
+  may block seccomp, Landlock or cgroups; Docker's seccomp profile and old Pi kernels may lack
+  Landlock.
+- Without a delegated cgroup there's no kernel memory cap (`RLIMIT_AS` is useless with wasmtime's
+  reservations).
+- Every host call becomes a round trip: measure chatty plugins with `measure.yml` before release 8.
+- Blame after a worker crash is guesswork; avoid respawn storms.
+- The call context (`call_started` / `call_finished`) must stay right across processes.

@@ -323,7 +323,7 @@ impl HostBridge for MemoryBridge {
         Ok(())
     }
 
-    async fn get_state(&self, entity_id: &str) -> BridgeResult<Option<EntityState>> {
+    async fn get_state(&self, _plugin_id: &str, entity_id: &str) -> BridgeResult<Option<EntityState>> {
         Ok(self.state(entity_id))
     }
 

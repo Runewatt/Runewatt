@@ -14,6 +14,12 @@ use async_trait::async_trait;
 /// Bytes charged per storage key on top of key and value length, so many tiny keys can't
 /// cost the host far more memory than the quota says (review L2).
 pub const STORAGE_KEY_OVERHEAD: u64 = 64;
+/// Storage key prefix reserved for host data (LAN pins and keystore). Plugins can't read, write
+/// or list it: the plugin host refuses it, and so must a bridge (defense in depth).
+pub const RESERVED_STORAGE_PREFIX: &str = "__runewatt";
+/// Where a plugin's persistent `runewatt:lan` state (TLS pins, keystore, listener ports) lives,
+/// for bridges that keep it beside the plugin's own keys.
+pub const LAN_STATE_KEY: &str = "__runewatt_lan/state";
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -326,7 +332,9 @@ pub trait HostBridge: Send + Sync + 'static {
 
     async fn remove_entity(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<()>;
 
-    async fn get_state(&self, entity_id: &str) -> BridgeResult<Option<EntityState>>;
+    /// An entity's state, for `plugin_id`. The host checked that the plugin owns the entity or
+    /// may read it; a bridge should check again.
+    async fn get_state(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<Option<EntityState>>;
 
     async fn fire_event(&self, plugin_id: &str, event_type: &str, data: Value) -> BridgeResult<()>;
 
@@ -345,6 +353,16 @@ pub trait HostBridge: Send + Sync + 'static {
     async fn storage_list(&self, plugin_id: &str, prefix: &str) -> BridgeResult<Vec<String>>;
     /// Total bytes (keys + values) used by the plugin, for quota checks.
     async fn storage_usage(&self, plugin_id: &str) -> BridgeResult<u64>;
+
+    /// The plugin's saved `runewatt:lan` state (TLS pins, keystore with its private keys,
+    /// listener ports). Host data: the plugin never sees it. A bridge that refuses the
+    /// reserved storage keys must implement both of these on its own store.
+    async fn lan_state_get(&self, plugin_id: &str) -> BridgeResult<Option<Vec<u8>>> {
+        self.storage_get(plugin_id, LAN_STATE_KEY).await
+    }
+    async fn lan_state_set(&self, plugin_id: &str, state: Vec<u8>) -> BridgeResult<()> {
+        self.storage_set(plugin_id, LAN_STATE_KEY, state).await
+    }
 
     /// Perform an HTTP request the host has already allowlisted. The bridge
     /// must not follow redirects (return 3xx to the plugin) so the allowlist

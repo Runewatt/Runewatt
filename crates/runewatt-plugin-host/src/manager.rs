@@ -352,7 +352,7 @@ impl PluginManager {
         if grants.serial_extension {
             session.serial = (self.serial)(&m.id);
         }
-        match self.bridge.storage_get(&m.id, crate::runtime::LAN_STATE_KEY).await {
+        match self.bridge.lan_state_get(&m.id).await {
             Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
                 Ok(state) => session.import_state(state),
                 Err(e) => tracing::warn!(plugin = %m.id, "ignoring unreadable LAN state: {e}"),

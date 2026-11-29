@@ -77,12 +77,6 @@ pub(crate) struct Shared {
     pub catalog: runewatt_pkg::i18n::Catalog,
 }
 
-/// Storage key prefix reserved for host data (LAN pins and keystore); plugins can't read,
-/// write or list it.
-pub(crate) const RESERVED_STORAGE_PREFIX: &str = "__runewatt";
-/// Where a plugin's persistent `runewatt:lan` state (TLS pins, keystore, listener ports) lives.
-pub(crate) const LAN_STATE_KEY: &str = "__runewatt_lan/state";
-
 pub(crate) fn lan_err(e: runewatt_lan::LanError) -> BridgeError {
     use runewatt_lan::LanError as L;
     match e {
@@ -301,7 +295,7 @@ pub(crate) async fn flush_lan(
     if let Some(state) = state {
         match serde_json::to_vec(&state) {
             Ok(bytes) => {
-                if let Err(e) = shared.bridge.storage_set(&shared.id, LAN_STATE_KEY, bytes).await {
+                if let Err(e) = shared.bridge.lan_state_set(&shared.id, bytes).await {
                     tracing::warn!(plugin = %shared.id, "could not save LAN state: {e}");
                 }
             }
@@ -700,7 +694,7 @@ impl PluginState {
         if !self.owns(&entity_id) && !self.grants().can_read(&entity_id) {
             return Err(denied(format!("reading {entity_id} requires entities:read:<pattern>")));
         }
-        self.bridge().get_state(&entity_id).await
+        self.bridge().get_state(self.id(), &entity_id).await
     }
 
     // ------------------------------------------------------------ events

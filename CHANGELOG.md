@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.134 (2026-11-29)
+
+**The server checks plugins' grants itself** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- The first step toward running plugins in a separate, locked-down process (an option, off by
+  default). The server now repeats the plugin host's checks instead of trusting them: a plugin
+  can't read, write or list the host's own storage keys (the LAN keystore with its private
+  keys), can't go over its storage quota, and can't read entities, call services or fire events
+  it wasn't granted, even if it gets past the plugin host.
+- docs/process-isolation.md has the whole plan: where the process boundary goes, the protocol
+  between the server and the worker, and the eight releases to get there.
+
 ## v0.3.133 (2026-11-29)
 
 **Old notes cleared out** ([STATUS.md](STATUS.md))

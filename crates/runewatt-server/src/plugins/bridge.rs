@@ -90,12 +90,24 @@ pub struct PluginPolicy {
     pub entity_domains: Vec<String>,
     /// `entities:read:<glob>` patterns granted.
     pub read: Vec<String>,
+    /// Everything the plugin was granted, for the service-call, event and storage checks the
+    /// bridge repeats. `None` (tests that set only part of a policy) skips those checks; the
+    /// plugin manager always sets it before a plugin loads.
+    pub grants: Option<Arc<runewatt_plugin_host::Grants>>,
 }
 
 impl PluginPolicy {
     pub fn can_read(&self, entity_id: &str) -> bool {
         self.read.iter().any(|p| runewatt_pkg::glob_match(p, entity_id))
     }
+}
+
+/// Plugins can't touch the host's own keys (the LAN keystore) through their storage.
+fn check_storage_key(key: &str) -> BridgeResult<()> {
+    if key.starts_with(RESERVED_STORAGE_PREFIX) {
+        return Err(BridgeError::Denied(format!("storage keys starting with {RESERVED_STORAGE_PREFIX} are reserved")));
+    }
+    Ok(())
 }
 
 /// A plugin as the event filter sees it: it reads the entities it owns and the ones its
@@ -858,7 +870,13 @@ impl HostBridge for CoreBridge {
         Ok(())
     }
 
-    async fn get_state(&self, entity_id: &str) -> BridgeResult<Option<EntityState>> {
+    async fn get_state(&self, plugin_id: &str, entity_id: &str) -> BridgeResult<Option<EntityState>> {
+        let owned =
+            EntityId::new(entity_id).ok().and_then(|id| self.entities.read().get(&id).map(|m| m.plugin == plugin_id))
+                == Some(true);
+        if !owned && !self.policy(plugin_id).can_read(entity_id) {
+            return Err(BridgeError::Denied(format!("reading {entity_id} requires entities:read:<pattern>")));
+        }
         Ok(self.runewatt.states.get_str(entity_id).map(|s| EntityState {
             entity_id: s.entity_id.to_string(),
             state: s.state.clone(),
@@ -872,6 +890,11 @@ impl HostBridge for CoreBridge {
     async fn fire_event(&self, plugin_id: &str, event_type: &str, data: Value) -> BridgeResult<()> {
         if matches!(event_type, "state_changed" | "state_reported") {
             return Err(BridgeError::Denied(format!("{event_type} can only be fired by the state machine")));
+        }
+        if let Some(g) = self.policy(plugin_id).grants
+            && !g.can_fire(event_type)
+        {
+            return Err(BridgeError::Denied(format!("firing {event_type} requires events:fire:{event_type}")));
         }
         let parent = self.parent_of(plugin_id);
         let ctx = Self::plugin_ctx(parent.as_ref());
@@ -955,6 +978,14 @@ impl HostBridge for CoreBridge {
     }
 
     async fn call_service(&self, plugin_id: &str, call: ServiceCall) -> BridgeResult<Option<Value>> {
+        if let Some(g) = self.policy(plugin_id).grants
+            && !g.can_call(&call.domain, &call.service)
+        {
+            return Err(BridgeError::Denied(format!(
+                "calling {}.{} requires services:call:{}",
+                call.domain, call.service, call.domain
+            )));
+        }
         // A plugin's calls are serialized: calling itself would wait on its own mailbox.
         if self.services.read().get(&(call.domain.clone(), call.service.clone())).map(String::as_str) == Some(plugin_id)
         {
@@ -1016,16 +1047,44 @@ impl HostBridge for CoreBridge {
     }
 
     async fn storage_get(&self, plugin_id: &str, key: &str) -> BridgeResult<Option<Vec<u8>>> {
+        check_storage_key(key)?;
         self.storage.get(plugin_id, key)
     }
     async fn storage_set(&self, plugin_id: &str, key: &str, value: Vec<u8>) -> BridgeResult<()> {
+        check_storage_key(key)?;
+        if let Some(g) = self.policy(plugin_id).grants {
+            // The same sum the plugin host makes: what's stored, less the old value, plus the
+            // new one, each key charged its overhead.
+            let used = self.storage.usage(plugin_id)?;
+            let old = self
+                .storage
+                .get(plugin_id, key)?
+                .map(|v| (v.len() + key.len()) as u64 + STORAGE_KEY_OVERHEAD)
+                .unwrap_or(0);
+            let new = used.saturating_sub(old) + (key.len() + value.len()) as u64 + STORAGE_KEY_OVERHEAD;
+            if new > g.storage_bytes {
+                return Err(BridgeError::LimitExceeded(format!(
+                    "storage quota of {} bytes would be exceeded",
+                    g.storage_bytes
+                )));
+            }
+        }
         self.storage.set(plugin_id, key, value).await
     }
     async fn storage_delete(&self, plugin_id: &str, key: &str) -> BridgeResult<()> {
+        check_storage_key(key)?;
         self.storage.delete(plugin_id, key).await
     }
     async fn storage_list(&self, plugin_id: &str, prefix: &str) -> BridgeResult<Vec<String>> {
-        self.storage.list(plugin_id, prefix)
+        let mut keys = self.storage.list(plugin_id, prefix)?;
+        keys.retain(|k| !k.starts_with(RESERVED_STORAGE_PREFIX));
+        Ok(keys)
+    }
+    async fn lan_state_get(&self, plugin_id: &str) -> BridgeResult<Option<Vec<u8>>> {
+        self.storage.get(plugin_id, LAN_STATE_KEY)
+    }
+    async fn lan_state_set(&self, plugin_id: &str, state: Vec<u8>) -> BridgeResult<()> {
+        self.storage.set(plugin_id, LAN_STATE_KEY, state).await
     }
     async fn storage_usage(&self, plugin_id: &str) -> BridgeResult<u64> {
         self.storage.usage(plugin_id)
@@ -1044,6 +1103,80 @@ mod tests {
 
     async fn next(rx: &mut mpsc::Receiver<Event>) -> String {
         tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap().event_type.clone()
+    }
+
+    fn grants(caps: &[&str], storage_bytes: u64) -> Arc<runewatt_plugin_host::Grants> {
+        Arc::new(runewatt_plugin_host::Grants {
+            domains: vec!["evil".into()],
+            entity_domains: vec![],
+            capabilities: caps.iter().map(|c| c.parse().unwrap()).collect(),
+            network_allow: vec![],
+            allow_insecure_http: false,
+            memory_bytes: 1 << 20,
+            storage_bytes,
+            lan_extension: false,
+            udp_extension: false,
+            ble_extension: false,
+            serial_extension: false,
+        })
+    }
+
+    fn denied<T: std::fmt::Debug>(r: BridgeResult<T>) {
+        assert!(matches!(r, Err(BridgeError::Denied(_))), "{r:?}");
+    }
+
+    /// The bridge repeats the plugin host's checks (defense in depth, and the ground work for
+    /// running plugins in another process): a plugin that got past the host still can't touch
+    /// the LAN keystore, overrun its storage quota, or read, call or fire what it wasn't granted.
+    #[tokio::test]
+    async fn the_bridge_refuses_what_the_plugin_was_not_granted() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw.clone()), tmp.path().into()).unwrap();
+        bridge.set_policy(
+            "evil",
+            PluginPolicy { grants: Some(grants(&["services:call:light"], 4096)), ..Default::default() },
+        );
+
+        // The LAN keystore is the host's: only lan_state_* reach it.
+        bridge.lan_state_set("evil", b"private keys".to_vec()).await.unwrap();
+        assert_eq!(bridge.lan_state_get("evil").await.unwrap().as_deref(), Some(&b"private keys"[..]));
+        denied(bridge.storage_get("evil", LAN_STATE_KEY).await);
+        denied(bridge.storage_set("evil", LAN_STATE_KEY, vec![]).await);
+        denied(bridge.storage_delete("evil", LAN_STATE_KEY).await);
+        denied(bridge.storage_set("evil", "__runewatt_other", vec![]).await);
+        bridge.storage_set("evil", "mine", b"x".to_vec()).await.unwrap();
+        assert_eq!(bridge.storage_list("evil", "").await.unwrap(), vec!["mine".to_string()]);
+        assert_eq!(bridge.lan_state_get("evil").await.unwrap().as_deref(), Some(&b"private keys"[..]));
+
+        // The quota counts everything stored.
+        let r = bridge.storage_set("evil", "big", vec![0; 4096]).await;
+        assert!(matches!(r, Err(BridgeError::LimitExceeded(_))), "{r:?}");
+        bridge.storage_set("evil", "small", vec![0; 1024]).await.unwrap();
+
+        // Reading another plugin's (or the core's) entity needs entities:read.
+        let id = EntityId::new("sensor.alarm_code").unwrap();
+        rw.states.set(id, "1234", Map::new(), SetStateOptions::default()).unwrap();
+        denied(bridge.get_state("evil", "sensor.alarm_code").await);
+        bridge.set_policy(
+            "evil",
+            PluginPolicy { read: vec!["sensor.*".into()], grants: Some(grants(&[], 4096)), ..Default::default() },
+        );
+        assert_eq!(bridge.get_state("evil", "sensor.alarm_code").await.unwrap().unwrap().state, "1234");
+
+        // Services and events outside the grants.
+        let call = ServiceCall {
+            domain: "lock".into(),
+            service: "unlock".into(),
+            data: json!({"entity_id": "lock.front_door"}),
+            target_entity_ids: vec![],
+            return_response: false,
+            context: None,
+        };
+        denied(bridge.call_service("evil", call).await);
+        denied(bridge.fire_event("evil", "garage_opened", json!({})).await);
+        bridge.fire_event("evil", "evil_happened", json!({})).await.unwrap();
     }
 
     /// Another plugin's events go out as it wrote them (a keypad's code, say), so a plugin hears

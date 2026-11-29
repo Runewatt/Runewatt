@@ -1753,6 +1753,7 @@ pub fn bridge_policy(m: &Manifest, approved: &[String], host: &HostPolicy) -> Pl
                 _ => None,
             })
             .collect(),
+        grants: Some(Arc::new(g)),
     }
 }
 
