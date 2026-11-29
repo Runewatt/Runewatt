@@ -250,6 +250,12 @@ impl Zigbee {
                 == Some(true)
     }
 
+    /// The stick Zigbee2MQTT runs on, while Zigbee is on (kept from plugins).
+    pub fn stick_in_use(&self) -> Option<String> {
+        let i = self.inner.lock();
+        (i.saved.enabled && !i.saved.stick.is_empty()).then(|| i.saved.stick.clone())
+    }
+
     /// For the Radios page.
     pub fn status(&self) -> Value {
         let online = self.online();

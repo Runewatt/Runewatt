@@ -1,0 +1,22 @@
+[package]
+name = "runewatt-serial"
+description = "Serial port backends for the runewatt:serial@0.1.0 extension: the port traits, the host's ports through serial2, and a fake for tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+# BSD-2-Clause OR Apache-2.0 (used under Apache-2.0); pure Rust over libc and windows-sys,
+# no libudev, so the Docker image needs no extra packages.
+serial2 = "0.2.39"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# flock(2), so a port another program locked (Zigbee2MQTT does) reads as busy.
+rustix = { version = "1", features = ["fs"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

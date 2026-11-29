@@ -25,6 +25,7 @@ pub use fake::{
 pub use keystore::{KeyEntry, Keystore};
 pub use live::LiveNet;
 pub use net::{Acceptor, Datagrams, Identity, Network, PinCheck, Received, Stream, parse_mac, sha256_hex, url_host};
+pub use session::serial::{ReservedPorts, ReservedSerialPorts, SerialClaims, SerialHost};
 pub use session::{Clock, LanConfig, LanSession, LanState, LocalService, LocalServices};
 pub use types::*;
 
@@ -34,3 +35,5 @@ pub use runewatt_pkg::ble::EXTENSION as BLE_EXTENSION;
 pub use runewatt_pkg::lan::EXTENSION;
 /// The UDP extension's name (wit/udp/v0.1.0), served by the same session.
 pub use runewatt_pkg::lan::UDP_EXTENSION;
+pub use runewatt_pkg::serial::EXTENSION as SERIAL_EXTENSION;
+pub use runewatt_serial;

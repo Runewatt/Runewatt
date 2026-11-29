@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.132 (2026-11-29)
+
+**Serial ports for plugins** ([docs/plugins.md](docs/plugins.md#serial-ports-runewattserial))
+
+- A new optional plugin extension, `runewatt:serial@0.1.0`, lets plugins talk to devices on
+  the host's serial ports: EnOcean and Insteon sticks, RS-485 adapters, meters read through an
+  optical head. A plugin asks for the ports of a USB device by its ids
+  (`dev:serial:usb:<vid>:<pid>`) or for the port you enter in its settings
+  (`dev:serial:{config.<key>}`), and gets those and no others.
+- One plugin has a port open at a time, the Zigbee and Z-Wave sticks Runewatt runs its own
+  radios on are never handed out, and every port a plugin opens is written to the log.
+- In Docker, pass the port with `--device` or mount the host's `/dev` at `/host/dev`
+  ([docs/docker.md](docs/docker.md#serial-ports)). The Rust SDK has `serial::SerialPort`, and
+  the test harness simulates ports with `FakeSerial`.
+
 ## v0.3.131 (2026-11-29)
 
 **Wall tablets stay on** ([docs/ui.md](docs/ui.md#the-app))

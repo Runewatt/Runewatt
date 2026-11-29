@@ -24,6 +24,7 @@ pub mod manager;
 pub mod memcost;
 pub mod policy;
 mod runtime;
+mod serial_v0_1;
 pub mod testing;
 mod udp_v0_1;
 mod v0_1;
@@ -32,7 +33,7 @@ mod v0_2;
 pub use bridge::{BridgeError, BridgeResult, HostBridge, PluginHandler, StopReason};
 pub use manager::{
     ApiVersion, BleRadioFactory, EXPERIMENTAL_API, HostError, LAN_READY_EVENT, LanNetworkFactory, PluginInfo,
-    PluginManager, PluginStatus, SUPPORTED_API, StatsSnapshot, supported_api,
+    PluginManager, PluginStatus, SUPPORTED_API, SerialFactory, StatsSnapshot, supported_api,
 };
 pub use policy::{EngineKind, Grants, HostPolicy};
 pub use runewatt_lan;

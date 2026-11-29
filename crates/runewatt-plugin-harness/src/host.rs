@@ -1,5 +1,5 @@
 //! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` + `runewatt:udp@0.1.0` +
-//! `runewatt:ble@0.1.0` +
+//! `runewatt:ble@0.1.0` + `runewatt:serial@0.1.0` +
 //! `runewatt:locale@0.1.0` for the harness.
 //!
 //! The plugin interfaces mirror the production host's rules (grants from
@@ -21,6 +21,7 @@ use crate::bindings::runewatt::plugin::types::{
 use crate::bindings::runewatt::plugin::{
     config, entities, events, host as host_api, http, log, services, storage, timers, types,
 };
+use crate::bindings::runewatt::serial::{serial as sr, types as sty};
 use crate::bindings::runewatt::udp::{types as ut, udp};
 use runewatt_lan::{Clock, LanError, LanSession, PinCheck};
 use runewatt_pkg::Manifest;
@@ -46,6 +47,8 @@ pub struct Listener(pub u32);
 pub struct UdpSock(pub u32);
 /// Guest handle for a `runewatt:ble/ble.peripheral` (a session connection id).
 pub struct BlePeripheral(pub u32);
+/// Guest handle for a `runewatt:serial/serial.port` (a session port id).
+pub struct SerialPort(pub u32);
 
 #[derive(Debug, Clone)]
 pub struct EntityRecord {
@@ -990,6 +993,88 @@ impl bt::HostPeripheral for HostState {
         let h = self.table.delete(p)?.0;
         let _ = self.lan(|s| {
             s.ble_close(h);
+            Ok(())
+        });
+        Ok(())
+    }
+}
+
+impl sty::Host for HostState {}
+
+/// runewatt:serial has its own copy of the error variant.
+fn serial_err(e: lt::Error) -> sty::Error {
+    match e {
+        lt::Error::Denied(m) => sty::Error::Denied(m),
+        lt::Error::NotFound(m) => sty::Error::NotFound(m),
+        lt::Error::Invalid(m) => sty::Error::Invalid(m),
+        lt::Error::Conflict(m) => sty::Error::Conflict(m),
+        lt::Error::LimitExceeded(m) => sty::Error::LimitExceeded(m),
+        lt::Error::Unavailable(m) => sty::Error::Unavailable(m),
+        lt::Error::Timeout(m) => sty::Error::Timeout(m),
+        lt::Error::Unsupported(m) => sty::Error::Unsupported(m),
+        lt::Error::Internal(m) => sty::Error::Internal(m),
+    }
+}
+
+impl sr::Host for HostState {
+    fn list_ports(&mut self) -> Result<Vec<sr::PortInfo>, sty::Error> {
+        let got = self.lan(LanSession::serial_list_ports).map_err(serial_err)?;
+        Ok(got
+            .into_iter()
+            .map(|p| sr::PortInfo {
+                path: p.path,
+                vid: p.vid,
+                pid: p.pid,
+                serial_number: p.serial_number,
+                product: p.product,
+            })
+            .collect())
+    }
+}
+
+impl sr::HostPort for HostState {
+    fn open(&mut self, device: String, settings: sr::Settings) -> Result<Resource<SerialPort>, sty::Error> {
+        use runewatt_lan::runewatt_serial as rs;
+        let settings = rs::Settings {
+            baud: settings.baud,
+            data_bits: settings.data_bits,
+            parity: match settings.parity {
+                sr::Parity::None => rs::Parity::None,
+                sr::Parity::Even => rs::Parity::Even,
+                sr::Parity::Odd => rs::Parity::Odd,
+            },
+            stop_bits: settings.stop_bits,
+            flow: match settings.flow {
+                sr::Flow::None => rs::Flow::None,
+                sr::Flow::RtsCts => rs::Flow::RtsCts,
+            },
+        };
+        let h = self.lan(|s| s.serial_open(&device, &settings)).map_err(serial_err)?;
+        self.table.push(SerialPort(h)).map_err(|e| sty::Error::Internal(format!("resource table: {e}")))
+    }
+    fn path(&mut self, p: Resource<SerialPort>) -> String {
+        self.table.get(&p).map(|p| self.lan.serial_path(p.0)).unwrap_or_default()
+    }
+    fn write(&mut self, p: Resource<SerialPort>, data: Vec<u8>) -> Result<(), sty::Error> {
+        let h = self.table.get(&p).map_err(|e| serial_err(table_err(e)))?.0;
+        self.lan(|s| s.serial_write(h, &data)).map_err(serial_err)
+    }
+    fn read(&mut self, p: Resource<SerialPort>, max: u32, timeout_ms: u32) -> Result<Vec<u8>, sty::Error> {
+        let h = self.table.get(&p).map_err(|e| serial_err(table_err(e)))?.0;
+        self.lan(|s| s.serial_read(h, max, timeout_ms)).map_err(serial_err)
+    }
+    fn set_signals(&mut self, p: Resource<SerialPort>, dtr: bool, rts: bool) -> Result<(), sty::Error> {
+        let h = self.table.get(&p).map_err(|e| serial_err(table_err(e)))?.0;
+        self.lan(|s| s.serial_set_signals(h, dtr, rts)).map_err(serial_err)
+    }
+    fn clear_input(&mut self, p: Resource<SerialPort>) -> Result<(), sty::Error> {
+        let h = self.table.get(&p).map_err(|e| serial_err(table_err(e)))?.0;
+        self.lan(|s| s.serial_clear_input(h)).map_err(serial_err)
+    }
+    fn drop(&mut self, p: Resource<SerialPort>) -> wasmtime::Result<()> {
+        let h = self.table.delete(p)?.0;
+        let _ = self.lan(|s| {
+            s.serial_close(h);
             Ok(())
         });
         Ok(())

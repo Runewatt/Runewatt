@@ -293,7 +293,7 @@ export const CAPABILITY_INFO: Record<string, CapabilityInfo> = {
   'storage:kv': { title: 'Remember settings', describe: () => 'Stores a small amount of private data for itself.', risk: 'low' },
   'timers': { title: 'Run on a schedule', describe: () => 'Wakes up periodically to poll devices.', risk: 'low' },
   'secrets:read': { title: 'Use saved credentials', describe: (s) => (s?.length ? `Reads the secrets ${s.join(', ')}.` : 'Reads secrets you assign to it.'), risk: 'medium' },
-  'serial': { title: 'Use a USB or serial device', describe: (s) => (s?.length ? `Opens ${s.join(', ')}.` : 'Opens a serial port.'), risk: 'high' },
+  'dev:serial': { title: 'Use a serial port', describe: (s) => `Opens ${serialTarget(s)}, and no other.`, risk: 'medium' },
 }
 
 /** Human copy for a `runewatt:lan` target scope like `{config.host}:20554`, `{discovered}` or a CIDR. */
@@ -313,6 +313,14 @@ function lanTarget(s?: string[]): string {
 function bleTarget(s?: string[]): string {
   const cfg = /^\{config\.(\w+)\}$/.exec(s?.[0] ?? '')
   return cfg ? `the Bluetooth devices whose addresses you enter for ${cfg[1]}` : 'the Bluetooth devices it finds'
+}
+
+/** Human copy for a `dev:serial` scope: `usb:<vid>:<pid>` or `{config.<key>}`. */
+function serialTarget(s?: string[]): string {
+  const x = s?.[0] ?? ''
+  if (/^usb:[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$/.test(x)) return `the serial port of the USB device with ids ${x.slice(4).toLowerCase()}`
+  const cfg = /^\{config\.(\w+)\}$/.exec(x)
+  return cfg ? `the serial port you enter for ${cfg[1]}` : 'one serial port'
 }
 
 /** The string to put in `grants` for a requested capability. */

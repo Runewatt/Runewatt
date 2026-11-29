@@ -30,6 +30,7 @@ pub mod manifest;
 pub mod net;
 pub mod package;
 pub mod provenance;
+pub mod serial;
 pub mod sign;
 pub mod theme_pack;
 mod util;

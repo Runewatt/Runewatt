@@ -83,7 +83,7 @@ export const MOCK_REGISTRY: RegistryPlugin[] = [
     category: 'utility', size_bytes: 3_100_000, installs: 22_800, updated: '2026-11-20',
     capabilities: [
       { id: 'entities:write', justification: 'Each paired device becomes entities.' },
-      { id: 'serial', scope: ['/dev/ttyUSB0'], justification: 'Talks to the coordinator stick.' },
+      { id: 'dev:serial', scope: ['usb:10c4:ea60'], justification: 'Talks to the coordinator stick.' },
       { id: 'services:register', justification: 'Adds “permit join” and “remove device” actions.' },
       { id: 'storage:kv', justification: 'Stores the network key and device table.' },
     ],

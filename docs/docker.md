@@ -99,6 +99,24 @@ Runewatt finds every stick itself (docs/radios.md):
 
 **Settings › Radios** shows what it found, and what to add if it can't open a stick.
 
+### Serial ports
+
+Plugins that use serial ports (`runewatt:serial`) need the device in the container. Pass one
+port with `--device`, best by its stable `/dev/serial/by-id` name, which stays the same
+whichever USB socket the adapter is in:
+
+```sh
+docker run -d --name runewatt --network host   --device /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K1234-if00-port0:/dev/ttyUSB0   -v runewatt-config:/config ghcr.io/runewatt/runewatt:latest
+```
+
+(`--device /dev/ttyUSB0` works too, but the number can change after a reboot.) In Compose, list
+it under `devices:`. Or mount the host's `/dev` at `/host/dev` with the `device_cgroup_rules`
+above: Runewatt looks for ports there as well, and plugins see every USB serial port they're
+granted, including ones plugged in later. The image's user is in the `dialout` group, which
+owns serial ports on most distributions. The image needs nothing extra to build or run serial
+support: the host finds ports and their USB ids in sysfs, without libudev. Not yet tried with
+a real adapter.
+
 **The port** is 9288 (WATT on a phone keypad), so Runewatt runs beside Home Assistant (8123)
 on the same machine, as bridge mode (docs/ha-bridge.md) often wants. To use another, set
 `RUNEWATT_BIND`:

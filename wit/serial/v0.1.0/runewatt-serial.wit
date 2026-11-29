@@ -1,0 +1,130 @@
+// runewatt:serial@0.1.0 — optional extension: serial ports on the host (USB sticks, RS-485 and
+// RS-232 adapters). Frozen once released, like the core contract: never edit, add a new version.
+//
+// Self-contained and import-only, like runewatt:lan, runewatt:udp and runewatt:ble: its own
+// `types`, no exports, no `use` of runewatt:plugin, so it combines with every core version. A
+// plugin whose component imports it must list "runewatt:serial@0.1.0" in its manifest
+// `extensions`.
+//
+// For devices on a serial line: EnOcean and Insteon sticks, Modbus RTU over RS-485, alarm
+// panels, AV receivers with an RS-232 port. The host owns the ports:
+//  * Host-mediated: a plugin opens only the ports its grants name, and sees only those in
+//    `list-ports`.
+//  * One owner at a time: a port another plugin has open is refused (`conflict`), and so is a
+//    stick Runewatt runs one of its own radios on (Zigbee, Z-Wave; `denied`, the message says
+//    which).
+//  * Sync, WASI 0.2 compatible. A read waits at most its timeout, and a write at most the
+//    per-call budget; the host clamps both to the per-call wall-clock budget.
+//
+// Capability grammar (manifest `capabilities[].capability`):
+//   dev:serial:usb:<vid>:<pid>   any port on a USB device with these vendor and product ids
+//                                (4 hex digits each: `dev:serial:usb:0403:6001`)
+//   dev:serial:{config.<key>}    the port whose path the user typed into that config field
+//                                (`/dev/serial/by-id/usb-...`, `/dev/ttyUSB0`, `COM3`)
+//
+// Limits per plugin: at most 4 ports open at once, 4096 bytes a write and a read. Every port
+// opened is in the plugin's audit log. Ports close when dropped, and when the plugin stops.
+
+package runewatt:serial@0.1.0;
+
+/// Shared types.
+interface types {
+    /// Why a call failed. Same cases as runewatt:lan's `error`.
+    variant error {
+        /// Missing capability, or a refused port, such as a radio stick Runewatt itself
+        /// uses (the message says which).
+        denied(string),
+        /// No such port, or no port with those USB ids is plugged in.
+        not-found(string),
+        /// Settings the port can't take, a device string that isn't a path or `usb:<vid>:<pid>`,
+        /// a path that isn't a serial port (a file, a terminal), or more than 4096 bytes.
+        invalid(string),
+        /// Busy: another plugin, or another program, has the port open.
+        conflict(string),
+        limit-exceeded(string),
+        /// Transient: the device was unplugged, an I/O error, or a write the port didn't take
+        /// in time (flow control held it off).
+        unavailable(string),
+        /// Kept to match the other extensions; this version doesn't return it. A read that
+        /// waits in vain returns an empty list, and a write the port doesn't take in time is
+        /// `unavailable`.
+        timeout(string),
+        /// No serial ports on this host.
+        unsupported(string),
+        internal(string),
+    }
+}
+
+interface serial {
+    use types.{error};
+
+    enum parity {
+        none,
+        even,
+        odd,
+    }
+
+    enum flow {
+        none,
+        /// Hardware flow control on the RTS and CTS lines.
+        rts-cts,
+    }
+
+    /// How to set up the line. Most sticks want 8 data bits, no parity, 1 stop bit, no flow
+    /// control, at their baud rate (EnOcean: 57600).
+    record settings {
+        baud: u32,
+        /// 5 to 8.
+        data-bits: u8,
+        parity: parity,
+        /// 1 or 2.
+        stop-bits: u8,
+        flow: flow,
+    }
+
+    /// A serial port the host sees.
+    record port-info {
+        /// What to pass to `port.open`: `/dev/ttyUSB0`, `COM3`.
+        path: string,
+        /// USB vendor and product ids, for ports on a USB device.
+        vid: option<u16>,
+        pid: option<u16>,
+        /// The USB device's serial number and product name, when it reports them.
+        serial-number: option<string>,
+        product: option<string>,
+    }
+
+    /// The ports this plugin's grants name that are plugged in now (only those).
+    list-ports: func() -> result<list<port-info>, error>;
+
+    /// An open serial port. Dropped (or the plugin stopped) => closed by the host.
+    resource port {
+        /// Open `device` with `settings`. `device` is a path (the one the user typed, or one
+        /// from `list-ports`), or `usb:<vid>:<pid>` in hex (`usb:0403:6001`) for the first
+        /// port on a USB device with those ids. Needs a dev:serial grant that names it.
+        open: static func(device: string, settings: settings) -> result<port, error>;
+
+        /// The port's path (the one `usb:<vid>:<pid>` found, say).
+        path: func() -> string;
+
+        /// Send `data` (at most 4096 bytes), waiting until the port took all of it.
+        write: func(data: list<u8>) -> result<_, error>;
+
+        /// What arrived, at most `max` bytes (up to 4096): whatever is waiting, or the first
+        /// bytes that come within `timeout-ms` (0 = only what's already waiting). An empty
+        /// list if nothing came in time.
+        read: func(max: u32, timeout-ms: u32) -> result<list<u8>, error>;
+
+        /// Set the DTR and RTS lines (some sticks reset on DTR, some RS-485 adapters switch
+        /// direction on RTS).
+        set-signals: func(dtr: bool, rts: bool) -> result<_, error>;
+
+        /// Throw away whatever arrived and wasn't read yet.
+        clear-input: func() -> result<_, error>;
+    }
+}
+
+/// What a plugin imports.
+world imports {
+    import serial;
+}

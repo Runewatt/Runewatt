@@ -64,6 +64,7 @@ a developer.
 | Finding devices by mDNS | `lan:discover:mdns:_shelly._tcp.local.`, then `lan:http:{discovered}` to talk to what it found |
 | Finding devices by SSDP | `lan:discover:ssdp:<search target>` |
 | Bluetooth LE | `ble:scan:...` and `ble:connect:{discovered}` (add `"runewatt:ble@0.1.0"`) |
+| A serial port (USB serial stick, RS-485 adapter) | `dev:serial:{config.port}` or `dev:serial:usb:0403:6001` (add `"runewatt:serial@0.1.0"`; `runewatt_plugin_sdk::serial`) |
 | A cloud API | `network:http`, with the hosts listed in the manifest's `"network": {"allow": ["api.example.com"]}` |
 | Reading other entities | `entities:read:sensor.outdoor_*` (as narrow as possible) |
 

@@ -341,6 +341,43 @@ The host needs Linux with BlueZ and a Bluetooth adapter; it talks to BlueZ over 
 D-Bus (in Docker, see [docker.md](docker.md#bluetooth)). Elsewhere every call returns
 `unsupported`. The harness simulates devices with `FakeBle` and `FakePeripheral`.
 
+### Serial ports (`runewatt:serial`)
+
+Source: [`wit/serial/v0.1.0/`](../wit/serial/v0.1.0/), package `runewatt:serial@0.1.0`, world
+`imports`. For devices on a serial port of the host: EnOcean and Insteon sticks, RS-485
+adapters for Modbus RTU, smart meters read through an optical head, anything behind a USB
+serial chip. Declared as `"extensions": ["runewatt:serial@0.1.0"]`, and served by the same
+`LanSession` as runewatt:lan, so it has the same audit log and per-call time budget.
+
+A plugin may use only the ports its grants name: `dev:serial:usb:<vid>:<pid>` admits any port
+on a USB device with those vendor and product ids (four hex digits each, `0403:6001`), and
+`dev:serial:{config.<key>}` the port the user entered in that config field (one path or a
+list; a `/dev/serial/by-id` link and the tty it points at are the same port).
+`serial.list-ports()` returns the plugged-in ports its grants admit, with their USB ids, serial
+number and product name where the host knows them.
+
+`port.open(device, settings)` opens one: `device` is a path (`/dev/ttyUSB0`, a by-id link,
+`COM3`) or `usb:<vid>:<pid>` for the first port on such a device; `settings` are the baud rate
+(50 to 4000000), data bits (5 to 8), parity, stop bits (1 or 2) and RTS/CTS flow control. The
+`port` has `write`, `read(max, timeout-ms)` (what's waiting, or the first bytes within the
+timeout; empty when nothing came), `set-signals(dtr, rts)` and `clear-input`. Dropping it
+closes the port, and so does the plugin stopping.
+
+One plugin has a port open at a time: another plugin opening it gets `conflict`, and so does a
+port another program holds. The sticks Runewatt runs Zigbee2MQTT and Z-Wave JS on (Settings ›
+Radios) are never handed out (`denied`). Limits per plugin: 4 ports at once, 4096 bytes a write
+and a read; waits are cut to the per-call budget. Every port opened is logged as
+`SERIAL OPEN <path> (USB <vid>:<pid>) at <settings>`. In Rust, `runewatt_plugin_sdk::serial`
+wraps it: `SerialPort::open(device, Settings::baud(9600))`, `read` with a `Duration`, and
+`read_exact` (exactly n bytes, or a `timeout` error).
+
+On Linux the host finds ports and their USB ids in sysfs (no libudev), in `/dev` and in
+`/host/dev` (in Docker, see [docker.md](docker.md#serial-ports)); on Windows it opens `COM`
+ports, without USB ids. It refuses anything that isn't a serial port: files, terminals,
+pseudo-terminals. The harness simulates ports with `FakeSerial` and `FakeSerialPort`
+(`Harness::new(..).serial(&ports)`), which answer writes, take injected bytes and record what
+was written and how each port was opened.
+
 ### LAN capabilities
 
 | Capability | Grants | Risk shown |
@@ -361,6 +398,8 @@ D-Bus (in Docker, see [docker.md](docker.md#bluetooth)). Elsewhere every call re
 | `ble:scan:name:<prefix>` | advertisements whose device name starts with `<prefix>` (1 to 32 characters) | low |
 | `ble:connect:{discovered}` | GATT connections to the devices its scan grants found | review |
 | `ble:connect:{config.<key>}` | GATT connections to the addresses the user typed in that config field | review |
+| `dev:serial:usb:<vid>:<pid>` | `runewatt:serial` access to the ports of USB devices with those ids (4 hex digits each, `10c4:ea60`) | review |
+| `dev:serial:{config.<key>}` | `runewatt:serial` access to the port (or ports) the user entered in that config field | review |
 
 `<target>` is `{config.<key>}` (the host, or list of hosts, the user typed into that config
 field), `{discovered}` (addresses this plugin's own discovery calls returned) or a CIDR.
@@ -397,6 +436,7 @@ attacks each one with the `sandbox-probe` fixture.
 | Announcements: only the plugin's own listener ports, only declared types, host-filled addresses, bounded TXT, ≤ 4 records, ≤ 20 updates/min; closing a listener withdraws them | spoofing other devices or services, mDNS floods |
 | UDP: answers only from addresses and ports the socket sent to, or from LAN addresses for 10 s after a broadcast; ≤ 4 sockets, ≤ 600 datagrams/min, ≤ 6 broadcasts/min, ≤ 1472 bytes | spoofed datagrams, amplification, floods |
 | Bluetooth: only the advertisements the scan grants admit; connections only to devices found that way or typed by the user; ≤ 2 connections, ≤ 600 operations/min, ≤ 512 bytes a write | tracking the household's phones and watches, pairing with devices nobody chose |
+| Serial: only the ports the grants name (USB ids, or the path the user typed), never files or terminals; one plugin per port; Runewatt's Zigbee and Z-Wave sticks refused; ≤ 4 ports, ≤ 4096 bytes a read or write; every open audited | reading other devices' traffic, taking the radio sticks from under Zigbee2MQTT and Z-Wave JS, opening arbitrary files through a config default |
 | Keystore: ≤ 16 keys per plugin, kept under the host-reserved storage prefix (the plugin's `storage` calls can't read it); `set-certificate` refuses a certificate for a different key | key exfiltration, confused pairings |
 
 Server settings: `--lan-advertise-ip` (the address put in announcements when Runewatt can't
@@ -414,7 +454,7 @@ agent is covered in [lan-deployment.md](lan-deployment.md).
 | Joining multicast groups, IPv6 | WS-Discovery listeners, CoAP observe, Matter | `runewatt:udp` sends unicast, broadcast and multicast over IPv4 today, but can't join a group to hear what's sent to it |
 | Shared brokers | several plugins on one MQTT broker | host `runewatt:mqtt` with subscriptions as events |
 | Secrets | OAuth refresh tokens (keys are in `keystore`) | a host secret store for tokens |
-| Serial/USB | Zigbee/Z-Wave sticks, EnOcean | a device grammar; until then Zigbee2MQTT, Z-Wave JS |
+| USB beyond serial | HID devices, USB-only gadgets | `runewatt:serial` covers serial ports (USB serial adapters included); other USB classes have no capability |
 | Bluetooth beyond Linux, pairing | BLE on macOS and Windows hosts, devices that need bonding | `runewatt:ble` works through BlueZ only, and doesn't pair; ESPHome Bluetooth proxies cover the rest |
 | IPv6 link-local | native Matter/Thread | `fe80::/10` with interface scoping |
 

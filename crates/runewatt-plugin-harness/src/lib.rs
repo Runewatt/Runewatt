@@ -24,6 +24,7 @@ pub mod bindings {
             "../../wit/locale/v0.1.0",
             "../../wit/udp/v0.1.0",
             "../../wit/ble/v0.1.0",
+            "../../wit/serial/v0.1.0",
             "wit",
         ],
         world: "runewatt:harness/plugin",
@@ -32,6 +33,7 @@ pub mod bindings {
             "runewatt:lan/listener.server": crate::host::Listener,
             "runewatt:udp/udp.socket": crate::host::UdpSock,
             "runewatt:ble/ble.peripheral": crate::host::BlePeripheral,
+            "runewatt:serial/serial.port": crate::host::SerialPort,
         },
     });
 }
@@ -47,6 +49,8 @@ pub use host::{EntityRecord, HostState, glob};
 pub use runewatt_lan;
 pub use runewatt_lan::runewatt_ble::fake::{FakeBle, FakePeripheral};
 pub use runewatt_lan::runewatt_ble::{Advertisement, full_uuid};
+pub use runewatt_lan::runewatt_serial::Settings as SerialSettings;
+pub use runewatt_lan::runewatt_serial::fake::{FakeSerial, FakeSerialPort};
 pub use runewatt_lan::{
     Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, Inbound, LanError, LiveNet, MdnsService,
     Network, Req, Resp, SsdpResponse, Trust,
@@ -250,6 +254,7 @@ pub struct Builder {
     config: Value,
     net: Option<Box<dyn Network>>,
     ble: Option<FakeBle>,
+    serial: Option<FakeSerial>,
     revoked: Vec<String>,
     live: bool,
     echo: bool,
@@ -285,6 +290,11 @@ impl Builder {
     /// Simulated Bluetooth devices for a `runewatt:ble` plugin (none by default).
     pub fn ble(mut self, air: &FakeBle) -> Self {
         self.ble = Some(air.clone());
+        self
+    }
+    /// Simulated serial ports for a `runewatt:serial` plugin (none by default).
+    pub fn serial(mut self, ports: &FakeSerial) -> Self {
+        self.serial = Some(ports.clone());
         self
     }
     /// Withhold a capability the manifest requests (test degradation paths).
@@ -380,6 +390,14 @@ impl Builder {
                     runewatt_lan::BLE_EXTENSION
                 );
             }
+            if i.starts_with(runewatt_pkg::serial::WIT_PACKAGE)
+                && !manifest.has_extension(runewatt_lan::SERIAL_EXTENSION)
+            {
+                bail!(
+                    "component imports {i} but the manifest does not declare extension {}",
+                    runewatt_lan::SERIAL_EXTENSION
+                );
+            }
             if i.starts_with(runewatt_pkg::i18n::WIT_PACKAGE) && !manifest.has_extension(runewatt_pkg::i18n::EXTENSION)
             {
                 bail!(
@@ -413,6 +431,7 @@ impl Builder {
         let lan_config = runewatt_pkg::config_schema::with_defaults(manifest.config_schema.as_ref(), &self.config);
         let mut cfg = LanConfig::new(manifest.id.clone(), grants.lan(), lan_config);
         cfg.ble = grants.ble();
+        cfg.serial = grants.serial();
         cfg.self_ips = self.self_ips;
         cfg.gateways = self.gateways;
         cfg.record_io = true;
@@ -431,6 +450,11 @@ impl Builder {
             (None, true) if cfg!(target_os = "linux") => runewatt_lan::runewatt_ble::bluez::radio(),
             (None, true) => runewatt_lan::runewatt_ble::NoRadio::boxed("Bluetooth needs a Linux host with BlueZ"),
             (None, false) => FakeBle::new().radio(),
+        };
+        lan.serial = match (self.serial, self.live) {
+            (Some(ports), _) => ports.serial(),
+            (None, true) => runewatt_lan::runewatt_serial::system::serial(),
+            (None, false) => FakeSerial::new().serial(),
         };
 
         let catalog = load_translations(&self.name, &manifest)?;
@@ -496,6 +520,7 @@ impl Harness {
             config: json!({}),
             net: None,
             ble: None,
+            serial: None,
             revoked: vec![],
             live: false,
             echo: false,

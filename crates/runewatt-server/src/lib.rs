@@ -236,6 +236,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     let plugins = if opts.plugins.enabled {
         let mut popts = opts.plugins.clone();
         popts.local_services.0.push(Arc::new(mqtt_broker::Internal(mqtt.clone())));
+        popts.serial_reserved.0.push(Arc::new(radios::RadioSticks { zigbee: zigbee.clone(), zwave: zwave.clone() }));
         let (sys, task) = PluginSystem::start(&runewatt, router.clone(), &opts.config_dir, popts)
             .await
             .context("starting plugin runtime")?;

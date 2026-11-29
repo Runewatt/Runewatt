@@ -200,6 +200,21 @@ pub fn zwave_stick(radios: &[Radio], path: Option<&str>) -> Result<Radio, String
         .ok_or_else(|| "No Z-Wave stick is plugged in".to_string())
 }
 
+/// The sticks Zigbee2MQTT and Z-Wave JS run on while they're on, kept from `runewatt:serial`
+/// plugins: a plugin opening one would take it from under them.
+pub struct RadioSticks {
+    pub zigbee: std::sync::Arc<crate::zigbee::Zigbee>,
+    pub zwave: std::sync::Arc<crate::zwave::Zwave>,
+}
+
+impl runewatt_lan::ReservedPorts for RadioSticks {
+    fn reserved(&self) -> Vec<(String, String)> {
+        let zigbee = self.zigbee.stick_in_use().map(|s| (s, "Zigbee2MQTT".to_string()));
+        let zwave = self.zwave.stick_in_use().map(|s| (s, "Z-Wave JS".to_string()));
+        zigbee.into_iter().chain(zwave).collect()
+    }
+}
+
 /// `runewatt/radios/*`: the sticks, and Zigbee2MQTT and Z-Wave JS UI run by Runewatt.
 pub struct RadiosExt {
     pub zigbee: std::sync::Arc<crate::zigbee::Zigbee>,

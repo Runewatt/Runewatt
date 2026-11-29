@@ -62,6 +62,9 @@ pub struct PluginOptions {
     pub net: runewatt_pkg::net::NetConfig,
     /// Runewatt's own services LAN plugins reach by name (the built-in MQTT broker).
     pub local_services: runewatt_lan::LocalServices,
+    /// Serial ports Runewatt uses itself (its radio sticks); `runewatt:serial` plugins can't
+    /// open them.
+    pub serial_reserved: runewatt_lan::ReservedSerialPorts,
     /// GitHub's API, for installs from a repository's releases (a test server in tests).
     pub github_api: String,
 }
@@ -89,6 +92,7 @@ impl Default for PluginOptions {
             // public-address policy can't be enforced (gate L-7). Opt in explicitly.
             net: runewatt_pkg::net::NetConfig { use_env_proxy: false, ..Default::default() },
             local_services: Default::default(),
+            serial_reserved: Default::default(),
             github_api: github::API.into(),
         }
     }
@@ -172,6 +176,7 @@ pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> 
             let s = b.to_string();
             (b.kind(), vec![s[b.kind().len() + 1..].to_string()])
         }
+        Ok(Capability::Serial(c)) => (c.kind(), vec![c.scope()]),
         Ok(Capability::EntitiesRead(p)) => ("entities:read", if p == "*" { vec![] } else { vec![p] }),
         Ok(Capability::EventsSubscribe(p)) => ("events:subscribe", if p == "*" { vec![] } else { vec![p] }),
         Ok(Capability::EventsFire(p)) => ("events:fire", vec![p]),
@@ -465,6 +470,9 @@ impl PluginSystem {
         let mut manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
         for s in &opts.local_services.0 {
             manager = manager.with_local_service(s.clone());
+        }
+        for r in &opts.serial_reserved.0 {
+            manager = manager.with_reserved_serial_ports(r.clone());
         }
         let (stats_tx, _) = broadcast::channel(256);
         let me = Arc::new(Self {
@@ -1675,8 +1683,9 @@ impl Caller {
                 }
                 Capability::EventsSubscribe(p) => Glob::parse(p).ok().map(Scope::EventsSubscribe),
                 Capability::EventsFire(p) => Glob::parse(p).ok().map(Scope::EventsFire),
-                // Network, LAN and Bluetooth access have no token scope equivalent: admin only.
-                Capability::NetworkHttp | Capability::Lan(_) | Capability::Ble(_) => None,
+                // Network, LAN, Bluetooth and serial access have no token scope equivalent:
+                // admin only.
+                Capability::NetworkHttp | Capability::Lan(_) | Capability::Ble(_) | Capability::Serial(_) => None,
             };
             let covered = need.is_some_and(|n| self.scopes.covers_all(&ScopeSet::new(vec![n])).is_ok());
             if !covered {

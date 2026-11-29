@@ -24,6 +24,9 @@ pub const MAX_BLE_CONNECTIONS: usize = 2;
 pub const MAX_BLE_ADS: usize = 256;
 pub const MAX_GATT_OPS_PER_MIN: usize = 600;
 pub const MAX_GATT_WRITE: usize = 512;
+/// Serial ports (`runewatt:serial@0.1.0`): ports open at once, bytes a write or a read.
+pub const MAX_SERIAL_PORTS: usize = 4;
+pub const MAX_SERIAL_IO: usize = 4096;
 pub const MAX_UDP_SENDS_PER_MIN: usize = 600;
 pub const MAX_BROADCASTS_PER_MIN: usize = 6;
 /// Largest datagram a plugin may send: one Ethernet frame's worth.

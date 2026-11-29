@@ -130,8 +130,13 @@ pub const RESERVED_DOMAINS: &[&str] = &[
 ];
 
 /// WIT extensions a manifest may declare in `extensions`.
-pub const KNOWN_EXTENSIONS: &[&str] =
-    &[crate::lan::EXTENSION, crate::i18n::EXTENSION, crate::lan::UDP_EXTENSION, crate::ble::EXTENSION];
+pub const KNOWN_EXTENSIONS: &[&str] = &[
+    crate::lan::EXTENSION,
+    crate::i18n::EXTENSION,
+    crate::lan::UDP_EXTENSION,
+    crate::ble::EXTENSION,
+    crate::serial::EXTENSION,
+];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in
 /// `entity_domains`). Plugins can never create entities in other domains.
@@ -590,6 +595,25 @@ mod tests {
         assert!(with(crate::lan::UDP_EXTENSION).unwrap().has_extension(crate::lan::UDP_EXTENSION));
         let e = with(crate::lan::EXTENSION).unwrap_err().to_string();
         assert!(e.contains(crate::lan::UDP_EXTENSION), "{e}");
+    }
+
+    /// Serial grants need the serial extension declared.
+    #[test]
+    fn serial_extension() {
+        let with = |exts: serde_json::Value| {
+            let mut m = base();
+            m["extensions"] = exts;
+            m["capabilities"] = serde_json::json!([
+                {"capability": "dev:serial:usb:0403:6001", "reason": "Talks to the EnOcean stick"},
+                {"capability": "dev:serial:{config.port}", "reason": "Talks to the stick you pick"},
+            ]);
+            Manifest::from_slice(m.to_string().as_bytes())
+        };
+        let m = with(serde_json::json!([crate::serial::EXTENSION])).unwrap();
+        let caps = m.parsed_capabilities().unwrap();
+        assert!(caps.iter().all(|c| c.as_serial().is_some()));
+        let e = with(serde_json::json!([crate::lan::EXTENSION])).unwrap_err().to_string();
+        assert!(e.contains(crate::serial::EXTENSION), "{e}");
     }
 
     #[test]

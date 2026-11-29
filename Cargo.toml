@@ -9,13 +9,14 @@ members = [
     "crates/runewatt-pkg",
     "crates/runewatt-lan",
     "crates/runewatt-ble",
+    "crates/runewatt-serial",
     "crates/runewatt-plugin-harness",
 ]
 # Guest-side code (SDK + example plugins) targets wasm32-wasip2 and lives in its own workspace under plugins/.
 exclude = ["sdk", "plugins", "web"]
 
 [workspace.package]
-version = "0.3.131"
+version = "0.3.132"
 edition = "2024"
 license = "MIT-0"
 rust-version = "1.97"  # wasmtime 51 needs 1.97

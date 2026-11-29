@@ -11,6 +11,7 @@ use crate::policy::{self, Audit, Limits};
 use crate::types::*;
 use runewatt_pkg::ble::BleCapability;
 use runewatt_pkg::lan::{LanCapability, LanTarget};
+use runewatt_pkg::serial::SerialCapability;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -20,9 +21,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Upper bound on any single blocking LAN call.
 pub const MAX_IO_TIMEOUT_MS: u32 = 15_000;
-/// Discovery answers remembered per plugin (for `{discovered}` grants).
 mod ble;
+pub mod serial;
 
+/// Discovery answers remembered per plugin (for `{discovered}` grants).
 const MAX_DISCOVERED: usize = 1024;
 const MAX_IO_LOG: usize = 10_000;
 
@@ -34,6 +36,11 @@ pub struct LanConfig {
     pub caps: Vec<LanCapability>,
     /// The plugin's granted Bluetooth capabilities (`runewatt:ble@0.1.0`).
     pub ble: Vec<BleCapability>,
+    /// The plugin's granted serial port capabilities (`runewatt:serial@0.1.0`).
+    pub serial: Vec<SerialCapability>,
+    /// What every plugin's serial ports share: who has which port open, and the ports
+    /// Runewatt keeps for itself.
+    pub serial_host: serial::SerialHost,
     /// The plugin's config object (for `{config.<key>}` targets).
     pub config: Value,
     /// This machine's addresses: never reachable.
@@ -84,6 +91,8 @@ impl LanConfig {
             plugin_id: plugin_id.into(),
             caps,
             ble: vec![],
+            serial: vec![],
+            serial_host: serial::SerialHost::default(),
             config,
             self_ips: vec![],
             gateways: vec![],
@@ -169,6 +178,9 @@ pub struct LanSession {
     /// Addresses of the Bluetooth devices whose advertisements this plugin was given.
     pub ble_discovered: Vec<String>,
     peripherals: HashMap<u32, ble::Peripheral>,
+    /// The host's serial ports as this plugin sees them.
+    pub serial: Box<dyn runewatt_serial::Serial>,
+    serial_ports: HashMap<u32, serial::OpenPort>,
     next_handle: u32,
     dirty: bool,
 }
@@ -204,6 +216,8 @@ impl LanSession {
             ble_listening: false,
             ble_discovered: vec![],
             peripherals: HashMap::new(),
+            serial: runewatt_serial::NoSerial::boxed("this host has no serial port backend"),
+            serial_ports: HashMap::new(),
             next_handle: 1,
             dirty: false,
         }
@@ -1048,6 +1062,7 @@ impl LanSession {
         }
         self.udps.clear();
         self.peripherals.clear();
+        self.serial_ports.clear();
     }
 }
 

@@ -78,7 +78,7 @@ What those plugins already reach:
 | Inbound listener | ~~HomeKit bridge~~ (done: `lan:listen`), Sonos GENA events | done for LAN clients; internet-facing endpoints (Alexa skill, webhooks) need a relay with its own consent |
 | mDNS advertise | ~~HomeKit bridge~~ (done: `lan:advertise:mdns`), Matter devices hosted by Runewatt | done |
 | ~~Bluetooth LE~~ | HAP-BLE, SwitchBot, BTHome, Matter commissioning | done: `runewatt:ble@0.1.0` with `ble:scan:service:<uuid>`, `ble:scan:manufacturer:<company>`, `ble:scan:name:<prefix>` and `ble:connect:{discovered}`/`{config.<key>}`, through BlueZ on Linux hosts. Pairing (bonded devices) and non-Linux hosts still missing; ESPHome Bluetooth proxies cover those |
-| Serial / USB | Zigbee and Z-Wave sticks, EnOcean, Insteon PLM | device grammar `dev:serial:<vendor:product>`; until then, Zigbee2MQTT / Z-Wave JS bridges |
+| ~~Serial / USB~~ | Zigbee and Z-Wave sticks, EnOcean, Insteon PLM | done: `runewatt:serial@0.1.0` with `dev:serial:usb:<vid>:<pid>` and `dev:serial:{config.<key>}`, on Linux and Windows hosts. Runewatt's own Zigbee and Z-Wave sticks stay with Zigbee2MQTT / Z-Wave JS; USB devices that aren't serial ports (HID) still missing |
 | IPv6 link-local | native Matter/Thread | allow `fe80::/10` with interface scoping in the target rules |
 | Shared connections | several plugins on one MQTT broker | host `runewatt:mqtt` with subscriptions as events |
 | Media | cameras, intercoms | host media pipeline (RTSP/WebRTC); plugins hand over stream URLs |

@@ -400,6 +400,12 @@ impl Zwave {
             && self.retained("driver/status").and_then(|v| v.as_bool()) == Some(true)
     }
 
+    /// The stick Z-Wave JS runs on, while Z-Wave is on (kept from plugins).
+    pub fn stick_in_use(&self) -> Option<String> {
+        let i = self.inner.lock();
+        (i.saved.enabled && !i.saved.stick.is_empty()).then(|| i.saved.stick.clone())
+    }
+
     pub fn status(&self) -> Value {
         let online = self.online();
         let mut i = self.inner.lock();

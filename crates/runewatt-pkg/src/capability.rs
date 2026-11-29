@@ -16,12 +16,14 @@
 //! | `network:http`                     | outbound HTTP to hosts in `network.allow` |
 //! | `lan:...`                          | LAN access through the `runewatt:lan` extension (see [`crate::lan`]) |
 //! | `ble:...`                          | Bluetooth LE through the `runewatt:ble` extension (see [`crate::ble`]) |
+//! | `dev:serial:...`                   | serial ports through the `runewatt:serial` extension (see [`crate::serial`]) |
 //!
 //! There is deliberately no capability to write another plugin's entities: to
 //! change something you don't own, call a service, as HA automations do.
 
 use crate::ble::BleCapability;
 use crate::lan::LanCapability;
+use crate::serial::SerialCapability;
 use crate::util::glob_match;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -41,6 +43,8 @@ pub enum Capability {
     Lan(LanCapability),
     /// `ble:*`, usable only with the `runewatt:ble@0.1.0` extension.
     Ble(BleCapability),
+    /// `dev:serial:*`, usable only with the `runewatt:serial@0.1.0` extension.
+    Serial(SerialCapability),
 }
 
 /// Consent risk tier.
@@ -140,6 +144,9 @@ impl FromStr for Capability {
         if let Some(rest) = s.strip_prefix("ble:") {
             return BleCapability::parse(rest).map(Capability::Ble);
         }
+        if let Some(rest) = s.strip_prefix(crate::serial::PREFIX) {
+            return SerialCapability::parse(rest).map(Capability::Serial);
+        }
         let (kind, arg) = s.rsplit_once(':').ok_or_else(bad)?;
         match kind {
             "entities:read" if valid_pattern(arg) => Ok(Capability::EntitiesRead(arg.into())),
@@ -173,6 +180,7 @@ impl fmt::Display for Capability {
             Capability::NetworkHttp => write!(f, "network:http"),
             Capability::Lan(l) => l.fmt(f),
             Capability::Ble(b) => b.fmt(f),
+            Capability::Serial(c) => c.fmt(f),
         }
     }
 }
@@ -192,6 +200,7 @@ impl Capability {
             Capability::NetworkHttp => "Make HTTPS requests to the listed hosts".into(),
             Capability::Lan(l) => l.describe(),
             Capability::Ble(b) => b.describe(),
+            Capability::Serial(c) => c.describe(),
         }
     }
 
@@ -235,6 +244,7 @@ impl Capability {
             Capability::NetworkHttp => Risk::Review,
             Capability::Lan(l) => l.risk(),
             Capability::Ble(b) => b.risk(),
+            Capability::Serial(c) => c.risk(),
         }
     }
 
@@ -273,11 +283,19 @@ impl Capability {
         }
     }
 
+    pub fn as_serial(&self) -> Option<&SerialCapability> {
+        match self {
+            Capability::Serial(c) => Some(c),
+            _ => None,
+        }
+    }
+
     /// The extension a manifest must declare to use this capability, if any.
     pub fn extension(&self) -> Option<&'static str> {
         match self {
             Capability::Lan(l) => Some(l.extension()),
             Capability::Ble(_) => Some(crate::ble::EXTENSION),
+            Capability::Serial(_) => Some(crate::serial::EXTENSION),
             _ => None,
         }
     }

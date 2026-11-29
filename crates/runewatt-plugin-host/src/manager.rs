@@ -11,7 +11,7 @@
 use crate::bridge::*;
 use crate::policy::{Grants, HostPolicy};
 use crate::runtime::{Msg, PluginState, PluginStats, Shared};
-use crate::{ble_v0_1, draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, udp_v0_1, v0_1, v0_2};
+use crate::{ble_v0_1, draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, serial_v0_1, udp_v0_1, v0_1, v0_2};
 use async_trait::async_trait;
 use runewatt_pkg::Package;
 use serde::Serialize;
@@ -162,6 +162,11 @@ pub struct PluginManager {
     lan_network: LanNetworkFactory,
     /// Makes the Bluetooth radio for each `runewatt:ble` plugin (BlueZ on Linux by default).
     ble_radio: BleRadioFactory,
+    /// Makes the serial backend for each `runewatt:serial` plugin (the host's ports by default).
+    serial: SerialFactory,
+    /// What every plugin's serial ports share: who has which open, and the ports Runewatt
+    /// keeps for its own radios.
+    serial_host: runewatt_lan::SerialHost,
     /// This machine's addresses and gateways, detected once when a LAN plugin first loads
     /// (reset when the policy changes).
     lan_host: Mutex<Option<(Vec<std::net::IpAddr>, Vec<std::net::IpAddr>)>>,
@@ -184,6 +189,14 @@ fn default_ble_radio(_plugin: &str) -> Box<dyn runewatt_lan::runewatt_ble::Radio
     } else {
         runewatt_lan::runewatt_ble::NoRadio::boxed("Bluetooth needs a Linux host with BlueZ")
     }
+}
+
+/// Builds the serial backend for one plugin's `runewatt:serial` calls.
+pub type SerialFactory = Arc<dyn Fn(&str) -> Box<dyn runewatt_lan::runewatt_serial::Serial> + Send + Sync>;
+
+/// The host's own serial ports.
+fn default_serial(_plugin: &str) -> Box<dyn runewatt_lan::runewatt_serial::Serial> {
+    runewatt_lan::runewatt_serial::system::serial()
 }
 
 /// Build the (Cranelift) engine every plugin shares.
@@ -239,6 +252,7 @@ impl PluginManager {
         locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
         let advertise_ip = Arc::new(std::sync::RwLock::new(policy.lan_advertise_ip));
         let live_ip = advertise_ip.clone();
         Ok(PluginManager {
@@ -252,6 +266,8 @@ impl PluginManager {
             global_state_bytes: Default::default(),
             lan_network: Arc::new(move |_| Box::new(runewatt_lan::LiveNet { advertise_ip: *live_ip.read().unwrap() })),
             ble_radio: Arc::new(default_ble_radio),
+            serial: Arc::new(default_serial),
+            serial_host: Default::default(),
             lan_host: Default::default(),
             advertise_ip,
             local_services: Default::default(),
@@ -278,16 +294,30 @@ impl PluginManager {
         self
     }
 
-    /// The device session for a plugin whose manifest declares `runewatt:lan`, `runewatt:udp`
-    /// or `runewatt:ble` (one session serves all three), with its persisted pins, keystore and
-    /// listener ports restored.
+    /// Use a different serial backend for `runewatt:serial` plugins (simulated ports in tests).
+    /// The factory gets the plugin id.
+    pub fn with_serial(mut self, factory: SerialFactory) -> Self {
+        self.serial = factory;
+        self
+    }
+
+    /// Keep the ports `reserved` names from every `runewatt:serial` plugin (the sticks Runewatt
+    /// runs its own radios on).
+    pub fn with_reserved_serial_ports(mut self, reserved: Arc<dyn runewatt_lan::ReservedPorts>) -> Self {
+        self.serial_host.reserved.0.push(reserved);
+        self
+    }
+
+    /// The device session for a plugin whose manifest declares `runewatt:lan`, `runewatt:udp`,
+    /// `runewatt:ble` or `runewatt:serial` (one session serves all four), with its persisted
+    /// pins, keystore and listener ports restored.
     async fn lan_session(
         &self,
         m: &runewatt_pkg::Manifest,
         grants: &Grants,
         config: &Value,
     ) -> Option<Arc<Mutex<runewatt_lan::LanSession>>> {
-        if !grants.lan_extension && !grants.udp_extension && !grants.ble_extension {
+        if !grants.lan_extension && !grants.udp_extension && !grants.ble_extension && !grants.serial_extension {
             return None;
         }
         let p = self.policy();
@@ -305,6 +335,8 @@ impl PluginManager {
         let config = runewatt_pkg::config_schema::with_defaults(m.config_schema.as_ref(), config);
         let mut cfg = runewatt_lan::LanConfig::new(m.id.clone(), grants.lan(), config);
         cfg.ble = grants.ble();
+        cfg.serial = grants.serial();
+        cfg.serial_host = self.serial_host.clone();
         cfg.self_ips = self_ips;
         cfg.gateways = gateways;
         cfg.extra_lan = p.lan_extra_hosts.clone();
@@ -316,6 +348,9 @@ impl PluginManager {
         let mut session = runewatt_lan::LanSession::new(cfg, (self.lan_network)(&m.id));
         if grants.ble_extension {
             session.radio = (self.ble_radio)(&m.id);
+        }
+        if grants.serial_extension {
+            session.serial = (self.serial)(&m.id);
         }
         match self.bridge.storage_get(&m.id, crate::runtime::LAN_STATE_KEY).await {
             Ok(Some(bytes)) => match serde_json::from_slice(&bytes) {
@@ -355,6 +390,7 @@ impl PluginManager {
                     locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+                    serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
                     lan_draft::add_to_linker(&mut linker)?;
                     Ok((engine, Arc::new(linker)))
                 };
@@ -423,6 +459,7 @@ impl PluginManager {
             (runewatt_pkg::i18n::EXTENSION, runewatt_pkg::i18n::WIT_PACKAGE),
             (runewatt_pkg::lan::UDP_EXTENSION, runewatt_pkg::lan::UDP_WIT_PACKAGE),
             (runewatt_pkg::ble::EXTENSION, runewatt_pkg::ble::WIT_PACKAGE),
+            (runewatt_pkg::serial::EXTENSION, runewatt_pkg::serial::WIT_PACKAGE),
         ] {
             if m.has_extension(extension) {
                 continue;

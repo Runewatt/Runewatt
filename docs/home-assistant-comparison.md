@@ -126,7 +126,7 @@ What was built: see docs/cameras.md.
 | Zigbee, Z-Wave, Matter | Native ZHA, Z-Wave JS add-on, Matter Server add-on | 🟡 Only through external Zigbee2MQTT, Z-Wave JS and Matter Server. |
 | UDP devices (LIFX, WiZ, Govee, KNX) | ✅ | ✅ Plugins can use UDP (`runewatt:udp`), multicast included. WiZ, LIFX, Govee and KNX (tunneling; not IP Secure or routing yet) have plugins. |
 | Bluetooth | ✅ | 🟡 Plugins can scan and connect over Bluetooth LE (`runewatt:ble`) on a Linux host with BlueZ; no pairing yet. BTHome sensors (encrypted ones too) and SwitchBot devices have plugins on it; BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors also work through ESPHome proxies. |
-| USB/serial | ✅ | ❌ No capability for it yet. |
+| USB/serial | ✅ | 🟡 Plugins can use serial ports (`runewatt:serial`), USB serial adapters included, on Linux and Windows hosts; no plugins use it yet, and other USB devices (HID) have no capability. Zigbee and Z-Wave sticks work through Zigbee2MQTT and Z-Wave JS, run by Runewatt. |
 | Cloud callbacks (OAuth redirects, webhooks from the internet) | ✅ Nabu Casa or your own URL | 🟡 No relay, by design. Webhooks from the internet work at a public https address from Cloudflare Tunnel or Pangolin (docs/remote-access.md); Tailscale keeps the server private to your own devices. |
 | Writing integrations | Python, in-process | ➕ Rust to wasm, sandboxed and signed, tested in a deterministic harness. Rust is the only SDK. |
 | Integration store | HACS (unsigned) | ➕ Signed packages, signed index, revocation, Sigstore provenance. 🟡 No public catalog is published, and the publishing workflow has never run on GitHub. |

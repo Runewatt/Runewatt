@@ -33,8 +33,9 @@
 //! locale extension (`runewatt:locale/imports@0.1.0`, the [`locale`] module and [`t!`]),
 //! declared as `"runewatt:locale@0.1.0"`, and the UDP extension
 //! (`runewatt:udp/imports@0.1.0`, the [`udp`] module), declared as `"runewatt:udp@0.1.0"`,
-//! and the Bluetooth extension (`runewatt:ble/imports@0.1.0`, the [`ble`] module), declared
-//! as `"runewatt:ble@0.1.0"`.
+//! the Bluetooth extension (`runewatt:ble/imports@0.1.0`, the [`ble`] module), declared
+//! as `"runewatt:ble@0.1.0"`, and the serial extension (`runewatt:serial/imports@0.1.0`,
+//! the [`serial`] module), declared as `"runewatt:serial@0.1.0"`.
 //!
 //! Plugins that want the experimental async contract (`runewatt:plugin@0.3.0-draft`)
 //! use the separate `runewatt-plugin-sdk-experimental` crate instead.
@@ -53,6 +54,7 @@ pub mod bindings {
             "../wit/locale/v0.1.0",
             "../wit/udp/v0.1.0",
             "../wit/ble/v0.1.0",
+            "../wit/serial/v0.1.0",
             "wit",
         ],
         world: "runewatt:sdk/plugin",
@@ -70,6 +72,7 @@ mod error;
 pub mod http;
 pub mod lan;
 pub mod locale;
+pub mod serial;
 pub mod udp;
 pub mod util;
 pub mod ws;
