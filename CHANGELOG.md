@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.129 (2026-11-29)
+
+**The spelling check reads display text only** ([docs/development.md](docs/development.md))
+
+- `scripts/check-words.py` (and CI's "US spelling" job) now checks only the English
+  localization files, the common dictionary and each plugin's `translations/en.json`. Code,
+  docs and protocol names are no longer checked, so names a device or service spells its own
+  way can be used as it spells them.
+
 ## v0.3.128 (2026-11-29)
 
 **SunSpec battery banks** ([plugins/modbus](plugins/modbus/README.md))

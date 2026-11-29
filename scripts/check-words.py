@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Runewatt is written in US English. This fails on British spellings in tracked text files.
+"""Runewatt's English display text is in US English. This fails on British spellings in the
+English localization files: the common dictionary (crates/runewatt-pkg/locales/common/en.json) and
+each plugin's translations/en.json.
 
     python3 scripts/check-words.py          # report, exit 1 if any
     python3 scripts/check-words.py --list   # the words it looks for
 
-Home Assistant's own names keep their spelling (its `timer.cancelled` event, say): add them to
-ALLOWED below, where Runewatt also accepts the US spelling as an alias. For a one-off, put
-`words: ok` on the line. Translations, quoted security reviews and private notes aren't checked.
+Only those files are checked. Code, docs and protocol names are left alone, because devices,
+services and standards spell things their own way (Tuya's `colour_data`, Home Assistant's
+`timer.cancelled`), and a name a device expects must be sent as it spells it. For a one-off in
+an en.json file, add the text to ALLOWED below.
 """
 
 import re
@@ -92,30 +95,11 @@ WORDS = {
     r'specialis(e|es|ed|ing|ation)': 'specializ…',
 }
 
-# Home Assistant's names, kept as it spells them. Runewatt also accepts the US spelling.
-ALLOWED = {
-    'timer.cancelled',
-    # GitHub Actions' cancelled() and wasmtime's StreamResult::Cancelled.
-    'cancelled()',
-    '::Cancelled',
-    # Tuya's data point codes and values (`colour_data`, `work_mode: "colour"`).
-    'colour_data',
-    '"colour"',
-    '`colour`',
-}
+# Text an en.json file may use as it is (a device's or service's own name, say).
+ALLOWED: set[str] = set()
 
-# Not written by us in US English: translations, quoted reviews, private notes.
-EXCLUDE = [
-    re.compile(r'^README\.[a-z]{2}(-[A-Za-z]+)?\.md$'),
-    re.compile(r'(^|/)(locales|translations)/.*(?<!/en)\.json$'),
-    re.compile(r'^docs/reviews/'),
-    re.compile(r'^notes/'),
-    # Released WIT is frozen, comments and all.
-    re.compile(r'^wit/v[0-9]'),
-    re.compile(r'(^|/)(package-lock\.json|Cargo\.lock)$'),
-    re.compile(r'^scripts/check-words\.py$'),
-]
-TEXT = re.compile(r'\.(rs|ts|vue|js|mjs|md|toml|ya?ml|json|py|sh|css|html|txt|wit|service)$|(^|/)Dockerfile[^/]*$')
+# The English localization files: locales/**/en.json and translations/en.json.
+CHECKED = re.compile(r'(^|/)(locales|translations)/(.*/)?en\.json$')
 
 PATTERN = re.compile(
     r'(?<![A-Za-z])(' + '|'.join(f'(?:{k})' for k in WORDS) + r')(?![A-Za-z])',
@@ -131,13 +115,11 @@ def suggestion(word: str) -> str:
 def files():
     out = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True, check=True).stdout
     for p in out.decode().split('\0'):
-        if p and TEXT.search(p) and not any(e.search(p) for e in EXCLUDE):
+        if p and CHECKED.search(p):
             yield p
 
 
 def allowed(line: str, start: int, end: int) -> bool:
-    if 'words: ok' in line:
-        return True
     for a in ALLOWED:
         i = line.find(a)
         while i != -1:
@@ -166,7 +148,7 @@ def main() -> int:
                 found += 1
                 print(f'{p}:{n}: "{m.group(1)}" → {suggestion(m.group(1))}')
     if found:
-        print(f'\n{found} British spelling(s). Runewatt is written in US English; see scripts/check-words.py.')
+        print(f'\n{found} British spelling(s). Runewatt’s English display text is in US English; see scripts/check-words.py.')
         return 1
     print('No British spellings.')
     return 0

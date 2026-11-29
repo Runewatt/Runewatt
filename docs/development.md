@@ -97,7 +97,7 @@ cargo fmt --all                          # rustfmt.toml: 120 columns
 cargo clippy --workspace --all-targets -- -D warnings   # lint levels: [workspace.lints] in Cargo.toml
 (cd web && npm test && npm run build)    # 157 unit tests + type-checked production build
 ./scripts/e2e.sh                         # black-box: CLI install → binary → REST
-python3 scripts/check-words.py           # US spelling; Home Assistant's own names (timer.cancelled) are allowed
+python3 scripts/check-words.py           # US spelling in the English localization files (en.json) only
 ```
 
 `.cargo/config.toml` sets `RUNEWATT_LAN_LOOPBACK=1` for `cargo test` and `cargo run`. Plugin
