@@ -16,8 +16,9 @@ The server also ships a **common dictionary**: a few hundred phrases every integ
 (states like *Locked* and *Away*, device classes like *Humidity*, settings like *Password* or
 *Polling interval*, and messages like *Can't reach {host}.*), already translated. Point at
 an entry instead of writing the text, and the plugin is translated into every language the
-dictionary has: today English, German, Spanish, French, Italian, Japanese, Korean, Dutch,
-Portuguese (Brazilian), and Simplified and Traditional Chinese.
+dictionary has: today English, Czech, Danish, German, Spanish, French, Italian, Japanese,
+Korean, Norwegian (Bokmål), Dutch, Polish, Portuguese (Brazilian and European), Swedish,
+Turkish, and Simplified and Traditional Chinese.
 
 ## Shipping translations
 
@@ -155,6 +156,9 @@ Chinese picks its script from the region when the tag doesn't name one: `zh`, `z
 `zh-SG` read `zh-Hans`, and `zh-TW`, `zh-HK` and `zh-MO` read `zh-Hant`. Name the files by
 script (`zh-Hans.json`, `zh-Hant.json`), not by country.
 
+Portuguese outside Brazil (`pt-AO`, `pt-MZ`, …) tries `pt-PT` before `pt`, and plain `pt`
+means Brazilian. Norwegian (`no`) and Nynorsk (`nn`) try Bokmål (`nb`) before English.
+
 ## Limits
 
 Each file: at most 64 KiB, 2048 strings, 6 levels deep, 2000 characters per string, and no
@@ -204,6 +208,6 @@ which extension is missing. The harness runs it too: `Harness::new("my-plugin").
 
 ## Not yet
 
-- More languages in the common dictionary (Polish, Swedish, Danish, Norwegian, Czech,
-  Turkish, …), and a European Portuguese one (`pt-PT` reads the Brazilian `pt` for now).
+- More languages in the common dictionary (Finnish, Greek, Hungarian, Romanian, Ukrainian,
+  Russian, Arabic, Hebrew, …).
 - Translating the Runewatt web app itself, which is English only.

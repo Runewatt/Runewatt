@@ -103,8 +103,8 @@ async fn mirrors_entities_forwards_calls_and_follows_the_connection() {
 
     let runewatt = start(&dir, false, opts(&ha, &token)).await;
     until("the lamp to be mirrored", || state(&runewatt, LAMP).as_deref() == Some("off")).await;
-    let st = runewatt.bridge.status_json();
-    assert_eq!(st["state"], "connected", "{st}");
+    // The status says connected once the first states are in, a moment after they're mirrored.
+    until("the bridge to say it's connected", || runewatt.bridge.status_json()["state"] == "connected").await;
 
     // Same entity id, the bridge's platform, the device and its room.
     let lamp = EntityId::new(LAMP).unwrap();

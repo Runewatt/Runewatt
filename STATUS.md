@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-29)
 
-Runewatt is at **v0.3.143**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.3.144**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4 is a
 security milestone, tagged only when an independent review passes (next steps 1 to 3).
 
@@ -149,7 +149,8 @@ host's checks) shipped in v0.3.134, release 2 (LAN calls as messages) in v0.3.13
      agents. The review sheet for proposed automations and replay against history are built.
    - The LAN agent sidecar with interface pinning (docs/lan-deployment.md, option C): designed,
      not built.
-   - More languages in the common dictionary, and translating the web app itself.
+   - More languages in the common dictionary (18 since v0.3.144), and translating the web app
+     itself.
    - Reading HA backup archives isn't planned: the importer already reads the config folder
      inside one.
 

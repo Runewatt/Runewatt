@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.144 (2026-11-29)
+
+**Seven more languages in the common dictionary** ([docs/localization.md](docs/localization.md#the-common-dictionary))
+
+- Plugins that point at `@common.` phrases now read Polish, Czech, Swedish, Danish, Norwegian
+  (Bokmål), Turkish and European Portuguese as well, with nothing to change in the plugin:
+  18 languages in all.
+- `pt-PT`, and Portuguese outside Brazil (`pt-AO`, `pt-MZ`, …), read the European file, and
+  count 0 as plural ("0 minutos"). Plain `no` and Nynorsk (`nn`) read Bokmål before English.
+
 ## v0.3.143 (2026-11-29)
 
 **The port in the compose file, and tsdproxy** ([docs/tailscale.md](docs/tailscale.md#with-tsdproxy))
