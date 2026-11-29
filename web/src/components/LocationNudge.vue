@@ -10,7 +10,7 @@ import { loadJSON, saveJSON } from '@/utils/storage'
 const KEY = 'runewatt.location-nudge-dismissed'
 const hass = useHass()
 const dismissed = ref(loadJSON<boolean>(KEY, false))
-const show = computed(() => hass.mode === 'live' && !dismissed.value && isDefaultHome(hass.config))
+const show = computed(() => hass.mode === 'live' && !hass.offline && !dismissed.value && isDefaultHome(hass.config))
 
 function dismiss() {
   dismissed.value = true

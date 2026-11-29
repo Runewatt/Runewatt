@@ -74,10 +74,14 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
 
 <template>
   <section class="card" aria-label="The app" data-testid="device">
-    <h2><Icon name="download" :size="18" />The app<NewPip id="app" /></h2>
+    <h2><Icon name="download" :size="18" />The app<NewPip id="app" /><NewPip id="last-state" /></h2>
     <p class="hint">
       Install Runewatt to open it from your home screen or app list, in a window of its own. It's this same page, no app store: it
       updates itself with each release and opens at once, even on a slow connection.
+    </p>
+    <p class="hint" data-testid="last-state">
+      Away from home, or while the server restarts, it opens on what your home last showed on this device, and catches up by itself once
+      it can reach the server again.
     </p>
 
     <p v-if="app.installed" class="done" data-testid="installed"><Icon name="check" :size="18" />Runewatt is installed on this device, and open as the app now.</p>

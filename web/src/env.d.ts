@@ -7,5 +7,7 @@ import 'vue-router'
 declare module 'vue-router' {
   interface RouteMeta {
     title?: string
+    /** Works offline, on the last-known state (src/utils/lastState.ts); other pages wait for the connection. */
+    offline?: boolean
   }
 }

@@ -3,13 +3,13 @@ import { createRouter, createWebHistory } from 'vue-router'
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', name: 'home', component: () => import('./views/DashboardView.vue'), meta: { title: 'Home' } },
-    { path: '/d/:id', name: 'dashboard', component: () => import('./views/DashboardView.vue'), meta: { title: 'Dashboard' } },
+    { path: '/', name: 'home', component: () => import('./views/DashboardView.vue'), meta: { title: 'Home', offline: true } },
+    { path: '/d/:id', name: 'dashboard', component: () => import('./views/DashboardView.vue'), meta: { title: 'Dashboard', offline: true } },
     // A share link: its first dashboard at /share, any others it covers at /share/<id>.
     { path: '/share/:id?', name: 'share', component: () => import('./views/DashboardView.vue'), meta: { title: 'Shared dashboard' } },
     { path: '/dashboards/themes', name: 'dashboard-themes', component: () => import('./views/ThemeEditorView.vue'), meta: { title: 'Dashboard themes' } },
     { path: '/energy', name: 'energy', component: () => import('./views/EnergyView.vue'), meta: { title: 'Energy' } },
-    { path: '/entities', name: 'entities', component: () => import('./views/EntitiesView.vue'), meta: { title: 'Entities' } },
+    { path: '/entities', name: 'entities', component: () => import('./views/EntitiesView.vue'), meta: { title: 'Entities', offline: true } },
     { path: '/automations', name: 'automations', component: () => import('./views/AutomationsView.vue'), meta: { title: 'Automations' } },
     { path: '/automations/:id', name: 'automation', component: () => import('./views/AutomationEditorView.vue'), meta: { title: 'Automation' } },
     { path: '/scripts', name: 'scripts', component: () => import('./views/ScriptsView.vue'), meta: { title: 'Scripts' } },

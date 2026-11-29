@@ -48,7 +48,7 @@ function stopAll() {
 
 async function fetchSession(): Promise<CameraSession> {
   const c = hass.conn
-  if (!c) throw new Error('Not connected')
+  if (!c || hass.offline) throw new Error(hass.offline ? 'The camera shows again when the server is back' : 'Not connected')
   return c.sendMessagePromise<CameraSession>({ type: 'runewatt/camera/stream', entity_id: props.entityId })
 }
 

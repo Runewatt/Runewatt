@@ -17,3 +17,12 @@ export function relative(iso: string | null, empty: string): string {
   const unit = steps.find(([limit]) => abs < limit)![1]
   return rtf.format(Math.round(diff / div[unit]!), unit)
 }
+
+/** When something was, for a sentence: "at 9:42 PM" today, "on Nov 28 at 9:42 PM" before. */
+export function atTime(ms: number, now = Date.now()): string {
+  const d = new Date(ms)
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  if (d.toDateString() === new Date(now).toDateString()) return `at ${time}`
+  const day = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })
+  return `on ${day} at ${time}`
+}

@@ -11,6 +11,19 @@ const unsupported = (e: unknown) => e instanceof HassCommandError && e.code === 
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 const MAX_UNDO = 60
+/** The dashboards kept to show offline (src/utils/lastState.ts): the ones opened most recently. */
+const MAX_KEPT = 20
+const KEPT = 'dashboards'
+
+/** What the last-known state keeps of the dashboards, so the ones opened before show offline. */
+interface KeptDashboards {
+  supported: boolean | null
+  list: DashboardSummary[]
+  /** Oldest first. */
+  byId: Record<string, Dashboard>
+  /** The themes those dashboards use. */
+  themes: ThemeEntry[]
+}
 
 export const useDashboards = defineStore('dashboards', () => {
   const hass = useHass()
@@ -53,14 +66,52 @@ export const useDashboards = defineStore('dashboards', () => {
   }
   const send = <T>(msg: Record<string, unknown>) => conn().sendMessagePromise<T>(msg as { type: string })
 
+  /** The list on screen came from the last-known state: ask for it again once connected. */
+  let listKept = false
+
+  /** Keep what's on screen (and `opened`) with the last-known state. */
+  function remember(opened?: Dashboard) {
+    if (hass.mode !== 'live' || hass.offline) return
+    const prev = hass.kept<KeptDashboards>(KEPT)
+    const byId = { ...prev?.byId }
+    if (opened) {
+      delete byId[opened.id]
+      byId[opened.id] = opened
+    }
+    const ids = Object.keys(byId)
+    for (const id of ids.slice(0, Math.max(0, ids.length - MAX_KEPT))) delete byId[id]
+    const used = new Set(Object.values(byId).map((d) => d.theme))
+    const byRef = new Map([...(prev?.themes ?? []), ...themes.value].map((t) => [t.ref, t]))
+    hass.keep(KEPT, {
+      supported: supported.value,
+      list: list.value,
+      byId,
+      themes: [...byRef.values()].filter((t) => used.has(t.ref)),
+    } satisfies KeptDashboards)
+  }
+
+  /** Offline: the dashboard as it was last opened on this device (none if it never was). */
+  function openKept(id: string) {
+    const k = hass.kept<KeptDashboards>(KEPT)
+    supported.value = k?.supported ?? null
+    list.value = k?.list ?? []
+    themes.value = k?.themes ?? []
+    stored.value = k?.byId[id] ?? null
+    listKept = true
+  }
+
   async function refreshList() {
     try {
       list.value = await send<DashboardSummary[]>({ type: 'runewatt/dashboards/list' })
       supported.value = true
+      listKept = false
+      remember()
     } catch (e) {
       if (unsupported(e)) {
         supported.value = false
         list.value = [{ dashboard_id: 'home', title: 'Home', icon: 'home', generated: true, theme: null, cards: 0 }]
+        listKept = false
+        remember()
       } else toasts.push(msgOf(e), 'error')
     }
   }
@@ -69,6 +120,7 @@ export const useDashboards = defineStore('dashboards', () => {
     if (supported.value === false) return
     try {
       themes.value = await send<ThemeEntry[]>({ type: 'runewatt/dashboards/themes/list' })
+      remember()
       templates.value = await send<TemplateEntry[]>({ type: 'runewatt/dashboards/templates/list' })
     } catch (e) {
       if (!unsupported(e)) toasts.push(msgOf(e), 'error')
@@ -77,14 +129,16 @@ export const useDashboards = defineStore('dashboards', () => {
 
   async function open(id: string) {
     if (editing.value && draft.value?.id !== id) cancelEdit()
+    if (hass.offline) return openKept(id)
     loading.value = true
     try {
-      if (supported.value === null) await refreshList()
+      if (supported.value === null || listKept) await refreshList()
       if (supported.value === false) {
         stored.value = { ...generatedHome.value }
         return
       }
       stored.value = await send<Dashboard>({ type: 'runewatt/dashboards/get', dashboard_id: id })
+      remember(stored.value)
       void refreshThemes()
     } catch (e) {
       if (e instanceof HassCommandError && e.code === 'not_found') stored.value = null
@@ -108,6 +162,8 @@ export const useDashboards = defineStore('dashboards', () => {
     if (!/^[0-9a-f]{64}$/.test(id)) return null
     const have = assets.get(id)
     if (have) return have
+    // Offline: pictures come back with the connection (the conn watcher doesn't reset it then).
+    if (!hass.conn || hass.offline) return null
     if (!pendingAssets.has(id)) {
       pendingAssets.add(id)
       send<AssetPayload>({ type: 'runewatt/dashboards/asset', asset_id: id })
@@ -376,10 +432,12 @@ export const useDashboards = defineStore('dashboards', () => {
     }
   }
 
-  // Reset when the connection changes (demo ↔ live).
+  // Reset when the connection changes (demo ↔ live). Not when an offline session comes back: the
+  // dashboard it showed stays on screen until the live one replaces it.
   watch(
     () => hass.conn,
     () => {
+      if (hass.offline) return
       supported.value = null
       stored.value = null
       list.value = []

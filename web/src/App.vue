@@ -12,6 +12,7 @@ import ConnectionBanner from '@/components/ConnectionBanner.vue'
 import DemoStrip from '@/components/DemoStrip.vue'
 import LocationNudge from '@/components/LocationNudge.vue'
 import NewsTray from '@/components/NewsTray.vue'
+import OfflinePage from '@/components/OfflinePage.vue'
 import LoginView from '@/views/LoginView.vue'
 import PinSheet from '@/share/PinSheet.vue'
 import ShareGone from '@/share/ShareGone.vue'
@@ -86,9 +87,10 @@ function onKey(e: KeyboardEvent) {
       <DemoStrip />
       <ConnectionBanner />
       <LocationNudge />
-      <RouterView v-slot="{ Component }">
+      <RouterView v-slot="{ Component, route }">
         <Transition name="page" mode="out-in">
-          <component :is="Component" />
+          <!-- Offline, only pages that work from the last-known state open; the rest say they need the connection. -->
+          <component :is="hass.offline && !route.meta.offline ? OfflinePage : Component" />
         </Transition>
       </RouterView>
     </main>

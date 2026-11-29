@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'last-state', date: '2026-11-29', where: '/settings/device', crumb: ['Settings', 'This device'],
+    title: 'Opens away from home',
+    body: 'When Runewatt can’t reach your server, it opens on what your home last showed, says when that was, and catches up by itself once the server is back. Dashboards you opened before show too.',
+  },
+  {
     id: 'app-badge', date: '2026-11-29', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'A count on the app’s icon',
     body: 'Installed, Runewatt’s icon shows how many notifications came while it was closed. An automation can set its own number with data.push.badge.',

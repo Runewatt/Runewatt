@@ -17,6 +17,7 @@ import {
 import type { EntityRegistryEntry } from '@/ha/registry'
 import { domainOf } from '@/utils/entity'
 import { loadJSON, saveJSON } from '@/utils/storage'
+import { clearLastState, loadLastState, saveLastState, type LastState } from '@/utils/lastState'
 import { shareVerdict, type ShareInfo } from '@/share/link'
 import { externalToken, revokeExternal } from '@/ha/externalAuth'
 import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow, signInWithPasskey as passkeyFlow, type Tokens } from '@/ha/signin'
@@ -49,6 +50,14 @@ const SESSION_KEY = 'runewatt.session.v1'
 /** A share link is kept apart from the owner's own session, so opening one never signs them out. */
 const SHARE_KEY = 'runewatt.share.v1'
 const NOT_ALLOWED = 'This shared dashboard can’t do that.'
+/** The last-known state is kept at most this often while states change. */
+const SAVE_EVERY = 30_000
+/** Opening the app: how long to wait for the server before showing the last-known state. */
+const SLOW_MS = 6_000
+/** A connection attempt that was overtaken (signed out, or another session opened meanwhile). */
+const SUPERSEDED = 'superseded'
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export const useHass = defineStore('hass', () => {
   const toasts = useToasts()
@@ -73,8 +82,18 @@ export const useHass = defineStore('hass', () => {
   const signedOutWhy = ref<string | null>(null)
   /** Bumped when a share link reconnects (its dashboard changed): views reload. */
   const shareEpoch = ref(0)
+  /**
+   * Offline: the server can't be reached, and the page shows the last-known state, taken at this
+   * time (0 when there was none to show). null when connected, or not signed in.
+   */
+  const stale = ref<number | null>(null)
+  const offline = computed(() => stale.value !== null)
   let unsubs: (() => Promise<void>)[] = []
   let resetOnNextFull = false
+  /** What other parts of the app keep in the last-known state (keep / kept). */
+  let extras: Record<string, unknown> = {}
+  /** Bumped by every disconnect, so a connection attempt from before it can tell it's been overtaken. */
+  let epoch = 0
 
   /** Entities with optimistic overrides merged in. */
   const entities = computed<HassEntities>(() => {
@@ -123,11 +142,13 @@ export const useHass = defineStore('hass', () => {
       }
       optimistic.value = kept
     }
+    scheduleSave()
   }
 
-  async function start(c: HassConnection) {
-    conn.value = c
+  /** `current` says whether this attempt still matters (see connectSaved). */
+  async function start(c: HassConnection, current: () => boolean = () => true) {
     c.onStatus((s) => {
+      if (!current()) return
       status.value = s
       // A share link that was turned off or ran out: say so instead of a stale dashboard.
       if (s === 'auth_invalid' && mode.value === 'share' && ready.value) void endShare()
@@ -140,7 +161,17 @@ export const useHass = defineStore('hass', () => {
       if (mode.value === 'share') void refreshShare()
       else toasts.push('Reconnected', 'success')
     })
-    await c.connect()
+    try {
+      await c.connect()
+    } catch (e) {
+      c.close()
+      throw e
+    }
+    if (!current()) {
+      c.close()
+      throw new Error(SUPERSEDED)
+    }
+    conn.value = c
     const [cfg, svc] = await Promise.all([c.getConfig(), c.getServices()])
     config.value = cfg
     services.value = svc
@@ -163,7 +194,12 @@ export const useHass = defineStore('hass', () => {
         }
       }
     }
+    if (!current()) throw new Error(SUPERSEDED)
+    // Live data has replaced the last-known state. Dropping it in the same tick as setting ready
+    // means views always see one or the other, never a gap between them.
+    stale.value = null
     ready.value = true
+    scheduleSave()
   }
 
   /** Areas, devices and entities; optional, since older servers may not support list_for_display. */
@@ -191,6 +227,7 @@ export const useHass = defineStore('hass', () => {
       entityArea.value = map
       hiddenEntities.value = hidden
       registry.value = full
+      scheduleSave()
     } catch {
       areas.value = []
     }
@@ -212,7 +249,10 @@ export const useHass = defineStore('hass', () => {
    */
   async function edit<T = unknown>(msg: Record<string, unknown> & { type: string }): Promise<T> {
     const c = conn.value
-    if (!c) throw new Error('Not connected')
+    if (!c || stale.value !== null) {
+      if (stale.value !== null) cantReach()
+      throw new Error('Not connected')
+    }
     try {
       return await c.sendMessagePromise<T>(msg)
     } catch (e) {
@@ -373,6 +413,7 @@ export const useHass = defineStore('hass', () => {
   async function signedOut() {
     await disconnect()
     saveJSON(SESSION_KEY, null)
+    await clearLastState()
     signedOutWhy.value = 'You’ve been signed out. Sign in again.'
   }
 
@@ -448,27 +489,187 @@ export const useHass = defineStore('hass', () => {
       saveJSON(SESSION_KEY, null)
       return false
     }
+    if (s.mode === 'demo') {
+      try {
+        await connectDemo()
+        return true
+      } catch {
+        return false
+      }
+    }
+    if (s.mode !== 'live' || !s.url || !(s.refresh || s.external || s.token)) return false
     try {
-      if (s.mode === 'demo') await connectDemo()
-      else if (s.url && (s.refresh || s.external)) await openSession(s.url)
-      else if (s.url && s.token) await connectLive(s.url, s.token)
-      else return false
-      return true
+      websocketUrl(s.url)
     } catch {
       return false
     }
+    const saved = await loadLastState(s.url)
+    extras = saved?.extras ?? {}
+    mode.value = 'live'
+    const my = epoch
+    const attempt = connectSaved(s, my)
+    const outcome = (p: Promise<void>) => p.then(() => 'live' as const, (e: Error) => e)
+    let first = await Promise.race([outcome(attempt), sleep(SLOW_MS).then(() => 'slow' as const)])
+    // Reached the server and loading what it has: worth the wait.
+    if (first === 'slow' && conn.value) first = await outcome(attempt)
+    if (first === 'live') return true
+    if (first instanceof Error && first.message === ERR_INVALID_AUTH) {
+      await signedOut()
+      return false
+    }
+    // The server can't be reached (or is slow to answer), but the session is still good: open on
+    // what it last showed rather than the sign-in page, and keep trying.
+    openOffline(saved)
+    if (first === 'slow') follow(attempt, my)
+    else scheduleRetry()
+    return true
+  }
+
+  // ------------------------------------------------------------ the last-known state
+
+  /**
+   * Connect with the live session kept in this browser. A failure leaves what's on screen as it
+   * is (the last-known state, while offline); an attempt overtaken by a disconnect gives up.
+   */
+  async function connectSaved(s: Session, my: number) {
+    const token = s.refresh || s.external ? () => accessToken() : s.token!
+    const c = new HassConnection({ url: websocketUrl(s.url!), token })
+    try {
+      await start(c, () => my === epoch)
+    } catch (e) {
+      c.close()
+      if (conn.value === c) {
+        conn.value = null
+        unsubs = []
+      }
+      throw e
+    }
+  }
+
+  /** Show the last-known state (if there is one), marked offline. */
+  function openOffline(saved: LastState | null) {
+    mode.value = 'live'
+    stale.value = saved?.at ?? 0
+    status.value = 'closed'
+    // The first full update after reconnecting replaces it, entities gone since included.
+    resetOnNextFull = true
+    if (!saved) return
+    config.value = saved.config
+    raw.value = saved.states
+    areas.value = saved.areas
+    entityArea.value = saved.entityArea
+    hiddenEntities.value = new Set(saved.hidden)
+  }
+
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let retryAttempt = 0
+  let retrying = false
+
+  /** Wait on an attempt made while offline: live when it works, else try again later. */
+  function follow(attempt: Promise<void>, my: number) {
+    retrying = true
+    attempt
+      .then(
+        () => {
+          retryAttempt = 0
+          toasts.push('Reconnected', 'success')
+        },
+        (e: Error) => {
+          if (my !== epoch) return
+          if (e.message === ERR_INVALID_AUTH) void signedOut()
+          else scheduleRetry()
+        },
+      )
+      .finally(() => {
+        if (my === epoch) retrying = false
+      })
+  }
+
+  /** Try again in a few seconds, then less and less often, up to every 30 s. */
+  function scheduleRetry() {
+    if (retryTimer) clearTimeout(retryTimer)
+    const delay = Math.min(30_000, 3_000 * 2 ** retryAttempt++)
+    retryTimer = setTimeout(retryNow, delay)
+  }
+
+  /** Offline: try to reach the server now (on the timer, when the device is back online, or when the page is shown). */
+  function retryNow() {
+    if (stale.value === null || retrying) return
+    if (retryTimer) clearTimeout(retryTimer)
+    retryTimer = null
+    const s = loadJSON<Session | null>(SESSION_KEY, null)
+    // Signed out in another tab meanwhile.
+    if (s?.mode !== 'live' || !s.url) return void signedOut()
+    resetOnNextFull = true
+    follow(connectSaved(s, epoch), epoch)
+  }
+
+  /** Offline: say a change can't be made, once however often it's tried. */
+  function cantReach() {
+    const msg = `Can’t reach ${config.value?.location_name ?? 'your server'} right now. Try again when it’s back.`
+    if (!toasts.items.some((t) => t.message === msg)) toasts.push(msg, 'error')
+  }
+
+  /** Keep something else to show offline with the last-known state (the dashboards that were opened). */
+  function keep(key: string, value: unknown) {
+    extras = { ...extras, [key]: value }
+    scheduleSave()
+  }
+
+  /** What was kept under `key`: by this session, or by the last one when it was picked up. */
+  function kept<T>(key: string): T | undefined {
+    return extras[key] as T | undefined
+  }
+
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
+  let lastSave = 0
+
+  /** Keep the last-known state soon: at most every SAVE_EVERY while things change. Live sessions only. */
+  function scheduleSave() {
+    if (saveTimer || mode.value !== 'live' || !ready.value || stale.value !== null) return
+    saveTimer = setTimeout(saveNow, Math.max(0, lastSave + SAVE_EVERY - Date.now()))
+  }
+
+  function saveNow() {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = null
+    const s = loadJSON<Session | null>(SESSION_KEY, null)
+    if (mode.value !== 'live' || !ready.value || stale.value !== null || s?.mode !== 'live' || !s.url || !config.value) return
+    lastSave = Date.now()
+    void saveLastState({
+      v: 1,
+      url: s.url,
+      at: lastSave,
+      config: config.value,
+      states: raw.value,
+      areas: areas.value,
+      entityArea: entityArea.value,
+      hidden: [...hiddenEntities.value],
+      extras,
+    })
   }
 
   async function disconnect() {
+    epoch++
+    stale.value = null
+    if (retryTimer) clearTimeout(retryTimer)
+    if (saveTimer) clearTimeout(saveTimer)
+    retryTimer = saveTimer = null
+    retryAttempt = 0
+    retrying = false
+    lastSave = 0
+    extras = {}
+    // Before waiting on the unsubscribes: a state arriving meanwhile mustn't keep a half-cleared state.
+    ready.value = false
     for (const u of unsubs) await u().catch(() => {})
     unsubs = []
     conn.value?.close()
     conn.value = null
-    ready.value = false
     raw.value = {}
     optimistic.value = {}
     areas.value = []
     entityArea.value = {}
+    hiddenEntities.value = new Set()
     registry.value = []
     config.value = null
     mode.value = null
@@ -501,6 +702,7 @@ export const useHass = defineStore('hass', () => {
     const s = loadJSON<Session | null>(SESSION_KEY, null)
     await disconnect()
     saveJSON(SESSION_KEY, null)
+    await clearLastState()
     // Signing out of a session ends it on the server too.
     if (s?.mode === 'live' && s.url && s.refresh) await revoke(s.url, s.refresh)
     // Inside Home Assistant's app, the app's session: it goes back to its own sign-in.
@@ -511,8 +713,18 @@ export const useHass = defineStore('hass', () => {
   // plain HTTP calls and the next reconnect have a good one.
   if (typeof window !== 'undefined') {
     setInterval(() => {
-      if (mode.value === 'live') void accessToken(5 * 60_000).catch(() => {})
+      if (mode.value === 'live' && stale.value === null) void accessToken(5 * 60_000).catch(() => {})
     }, 60_000)
+    // Offline: try again as soon as there's reason to think it may work.
+    window.addEventListener('online', () => {
+      retryAttempt = 0
+      retryNow()
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') retryNow()
+      // Keep what's changed before the app is put away: it may be closed without coming back.
+      else if (saveTimer) saveNow()
+    })
   }
 
   /**
@@ -527,7 +739,11 @@ export const useHass = defineStore('hass', () => {
     opts?: { optimistic?: { entity_id: string; state: string; attributes?: HassAttributes }; quiet?: boolean },
   ) {
     const c = conn.value
-    if (!c) throw new Error('Not connected')
+    // Offline: say so, and never show a change that can't happen.
+    if (!c || stale.value !== null) {
+      if (stale.value !== null) cantReach()
+      throw new Error('Not connected')
+    }
     if (mode.value === 'share') {
       // Check against what the link offers before showing anything optimistic.
       const ids = target?.entity_id === undefined ? [] : ([] as string[]).concat(target.entity_id)
@@ -616,7 +832,7 @@ export const useHass = defineStore('hass', () => {
 
   return {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
-    registry, loadRegistries, edit,
+    registry, loadRegistries, edit, stale, offline, keep, kept,
     areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, fetchHistory, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,
     domainOf,

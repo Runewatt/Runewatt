@@ -49,7 +49,8 @@ const tabs = computed(() => {
 const dash = computed(() => store.current)
 const theme = computed(() => store.themeFor(dash.value))
 const isHome = computed(() => dash.value?.id === 'home')
-const canEdit = computed(() => store.supported === true && !shared.value)
+// Offline, a dashboard is the copy last opened here: nothing to edit, nothing to save it to.
+const canEdit = computed(() => store.supported === true && !shared.value && !hass.offline)
 const missing = ref(false)
 const iconOf = (n?: string): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
 
@@ -63,7 +64,7 @@ async function load() {
   }
 }
 onMounted(() => {
-  if (hass.ready) void load()
+  if (hass.ready || hass.offline) void load()
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', onBeforeUnload)
 })
@@ -271,6 +272,14 @@ function rename(ev: Event) {
       </div>
       <button v-if="store.editing" class="add-section" type="button" @click="store.addSection()"><Icon name="plus" :size="18" /> Add a section</button>
     </DashboardCanvas>
+    <div v-else-if="hass.offline" class="empty" data-testid="dashboard-not-kept">
+      <Icon name="cloud" :size="32" />
+      <h2>{{ hass.stale ? 'Nothing saved for this one' : 'Nothing saved yet' }}</h2>
+      <p>
+        {{ hass.stale ? 'This dashboard hasn’t been opened on this device yet' : 'Nothing from your home was saved on this device yet' }}, so there’s
+        nothing to show until {{ hass.config?.location_name ?? 'your server' }} is back.
+      </p>
+    </div>
     <div v-else-if="!hass.ready || store.loading" class="loading" aria-busy="true">{{ shared ? 'Loading…' : 'Loading your home…' }}</div>
     <div v-else-if="missing" class="empty">
       <Icon name="dashboard" :size="32" />

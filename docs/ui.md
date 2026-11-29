@@ -333,7 +333,8 @@ that guide (`src/utils/docs.ts`).
 - It keeps the page and the build's files, so the app opens at once, even on a slow connection.
   The page is always asked of the server first and the kept copy used only when the server
   can't be reached. `/api`, `/auth`, anything that isn't a GET, other sites, and files it
-  doesn't know always go straight to the server: it never keeps the home's data.
+  doesn't know always go straight to the server: it never keeps the home's data (the page keeps
+  its own last-known state, below).
 - A new release waits: the page shows **A new version of Runewatt is ready** with **Reload**
   (also on the This device page), which tells the waiting worker to take over and reloads once
   it has. An app left open checks for one every hour.
@@ -347,6 +348,34 @@ that guide (`src/utils/docs.ts`).
   narrow) that Android and desktop browsers show in their install sheet.
 - The same page turns on **notifications** for this device (`src/stores/notifications.ts`), and
   the service worker shows them and opens their page when tapped. See docs/notifications.md.
+
+### When the server can't be reached
+
+Opened away from home, or while the server restarts, the app doesn't land on the sign-in page:
+it opens on the **last-known state**, what a signed-in session last showed on this device, and
+says so: *Can't reach Elm Street. Showing what it last showed, at 9:42 PM. Trying again…*
+
+- **What's kept** (`src/utils/lastState.ts`): the time, `get_config`, the entity states, areas,
+  each entity's area and the hidden entities, plus the last-opened copy of up to 20 dashboards
+  (with the list of dashboards and the themes they use). Not the entity registry, services or
+  history. Live signed-in sessions only, never the demo house or a share link.
+- **Where:** IndexedDB (`src/utils/idb.ts`), one JSON string, since a 1000-entity home is about a
+  megabyte. It's written at most every 30 s while states change, and when the page is hidden.
+  Over 5 million characters, entities bigger than 8 KB keep only the attributes cards show;
+  still over, it isn't written and the previous one (with its own time) stays.
+- **Whose:** it belongs to the session's server address and is never shown for another. Signing
+  out deletes it, and so does being signed out by the server.
+- **Opening:** `hass.resume()` waits up to 6 s for the server. If it can't be reached (or is
+  that slow), the app opens with `hass.stale` set to the snapshot's time (0 with none kept), and
+  tries again after 3 s, doubling up to every 30 s, and at once when the device comes back
+  online or the page is shown. A refused session (`auth_invalid`, a refresh answered 400) still
+  signs out as before. Once a try works, live data replaces the snapshot in place: no reload,
+  and the dashboard on screen stays until the live one replaces it.
+- **What works offline:** Home, the dashboards opened here before, Entities and the entity
+  drawer (no history or camera). Controls don't change anything on screen and say *Can't reach
+  Elm Street right now. Try again when it's back.* Editing is off. Other pages (route meta
+  without `offline: true`) say they need the connection; on Settings that page also offers
+  **Sign out**, for a server that moved for good.
 
 ## Settings layout and search
 

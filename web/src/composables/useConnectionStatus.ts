@@ -4,8 +4,10 @@ import { useHass } from '@/stores/hass'
 /** A short label for the connection ("Connected", "Reconnecting", ...), shown in the rail and the phone menu. */
 export function useConnectionStatus() {
   const hass = useHass()
+  // Showing the last-known state: offline, however each attempt to reconnect is going.
+  const status = computed(() => (hass.offline ? 'closed' : hass.status))
   const text = computed(() => {
-    switch (hass.status) {
+    switch (status.value) {
       case 'connected': return hass.mode === 'demo' ? 'Demo house' : 'Connected'
       case 'reconnecting': return 'Reconnecting'
       case 'connecting':
@@ -13,5 +15,5 @@ export function useConnectionStatus() {
       default: return 'Offline'
     }
   })
-  return { status: computed(() => hass.status), text }
+  return { status, text }
 }

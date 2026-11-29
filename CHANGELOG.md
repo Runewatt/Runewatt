@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.142 (2026-11-29)
+
+**The last-known state while the server can't be reached** ([docs/ui.md](docs/ui.md#when-the-server-cant-be-reached))
+
+- Opened away from home, or while the server restarts, the app no longer lands on the sign-in
+  page as if you'd been signed out. It opens on what your home last showed on this device, says
+  when that was, and goes live by itself once the server is back, with no reload.
+- Home, the dashboards you opened before, Entities and the entity drawer work from it. Controls
+  say they can't reach the home instead of changing anything, and other pages say they need the
+  connection.
+
 ## v0.3.141 (2026-11-29)
 
 **A count on the app's icon** ([docs/notifications.md](docs/notifications.md#the-number-on-the-apps-icon))
