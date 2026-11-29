@@ -47,6 +47,10 @@ const BACKOFF: &[u64] = &[5, 15, 60, 300];
 const SETTLED: Duration = Duration::from_secs(600);
 /// How long adding or removing a device waits for one (Z-Wave JS UI's `commandsTimeout`).
 pub const PAIRING_SECONDS: u64 = 60;
+/// How long a link to Z-Wave JS UI's own page works.
+const TICKET_LIFE: Duration = Duration::from_secs(8 * 3600);
+/// Links handed out and still working, at most.
+const MAX_TICKETS: usize = 32;
 
 const RELEASE: &str = "https://github.com/Runewatt/Runewatt/releases/download/pack-zwave-js-ui-11.27.0";
 /// (`std::env::consts::ARCH`, file, SHA-256, size) for each pack published.
@@ -156,6 +160,10 @@ pub struct Zwave {
     wake: Notify,
     stopping: AtomicBool,
     child: watch::Sender<bool>,
+    /// Where its web page listens on this machine, while it runs.
+    ui_port: Mutex<Option<u16>>,
+    /// Links to that page (`/api/radios/zwave/ui/<ticket>/`) and when each stops working.
+    tickets: Mutex<std::collections::HashMap<String, Instant>>,
 }
 
 impl Zwave {
@@ -199,7 +207,60 @@ impl Zwave {
             wake: Notify::new(),
             stopping: AtomicBool::new(false),
             child: watch::Sender::new(false),
+            ui_port: Mutex::new(None),
+            tickets: Mutex::new(std::collections::HashMap::new()),
         })
+    }
+
+    /// A link to Z-Wave JS UI's own page, for an admin: `/api/radios/zwave/ui/<ticket>/`, working
+    /// for [`TICKET_LIFE`] while Z-Wave runs. The ticket is the only key to it, so it's long and
+    /// random, and it stops working when Z-Wave does.
+    pub fn ui_link(&self) -> Result<String> {
+        if self.ui_port.lock().is_none() || self.inner.lock().phase != Phase::Running {
+            bail!("Z-Wave JS UI isn't running");
+        }
+        let mut b = [0u8; 24];
+        {
+            use rand::RngCore;
+            rand::rngs::OsRng.fill_bytes(&mut b);
+        }
+        let ticket = hex::encode(b);
+        let now = Instant::now();
+        let mut t = self.tickets.lock();
+        t.retain(|_, until| *until > now);
+        if t.len() >= MAX_TICKETS
+            && let Some(oldest) = t.iter().min_by_key(|(_, until)| **until).map(|(k, _)| k.clone())
+        {
+            t.remove(&oldest);
+        }
+        t.insert(ticket.clone(), now + TICKET_LIFE);
+        Ok(format!("/api/radios/zwave/ui/{ticket}/"))
+    }
+
+    /// As if Z-Wave JS UI were running with its page at `port`.
+    #[cfg(test)]
+    pub(crate) fn pretend_running(&self, port: u16) {
+        *self.ui_port.lock() = Some(port);
+        self.set(Phase::Running, None);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pretend_stopped(&self) {
+        *self.ui_port.lock() = None;
+        self.tickets.lock().clear();
+    }
+
+    /// The port of Z-Wave JS UI's page, if `ticket` is a working link to it.
+    pub fn ui_port_for(&self, ticket: &str) -> Option<u16> {
+        let port = (*self.ui_port.lock())?;
+        let now = Instant::now();
+        let t = self.tickets.lock();
+        // Compared in full each time, so how long it takes says nothing about the ticket.
+        let mut found = false;
+        for (k, until) in t.iter() {
+            found |= same(k.as_bytes(), ticket.as_bytes()) && *until > now;
+        }
+        found.then_some(port)
     }
 
     pub fn spawn(self: &Arc<Self>, addr: Option<SocketAddr>) -> tokio::task::JoinHandle<()> {
@@ -471,6 +532,7 @@ impl Zwave {
         self.set(Phase::Starting, None);
         self.inner.lock().log.clear();
         let mut child = cmd.spawn().context("starting Z-Wave JS UI")?;
+        *self.ui_port.lock() = Some(port);
         self.child.send_replace(true);
         let started = Instant::now();
         let (tx, mut lines) = tokio::sync::mpsc::unbounded_channel::<String>();
@@ -505,6 +567,8 @@ impl Zwave {
             }
         };
         self.child.send_replace(false);
+        *self.ui_port.lock() = None;
+        self.tickets.lock().clear();
         Ok(ended)
     }
 
@@ -526,6 +590,15 @@ impl Zwave {
         }
         i.log.push_back(line);
     }
+}
+
+/// Equal, looking at every byte whatever the answer.
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
+    }
+    diff == 0
 }
 
 enum Ended {
@@ -811,6 +884,30 @@ mod tests {
         assert_eq!(s["supported"], false);
         assert_eq!(s["state"], "unsupported");
         assert!(z.add().is_err(), "not running");
+    }
+
+    #[test]
+    fn links_to_its_page_only_while_it_runs() {
+        let broker = Broker::new(MqttOptions { password: "a-long-password".into(), ..MqttOptions::default() });
+        let d = tempfile::tempdir().unwrap();
+        let pack = Pack { url: String::new(), sha256: String::new(), bytes: 0, name: "zwave-js-ui-test".into() };
+        let z = Zwave::with_pack(d.path(), broker, MqttOptions::default(), Some(pack));
+        assert!(z.ui_link().is_err());
+        *z.ui_port.lock() = Some(4567);
+        z.set(Phase::Running, None);
+        let link = z.ui_link().unwrap();
+        let ticket = link.trim_start_matches("/api/radios/zwave/ui/").trim_end_matches('/');
+        assert_eq!(ticket.len(), 48);
+        assert_eq!(z.ui_port_for(ticket), Some(4567));
+        assert_eq!(z.ui_port_for(&ticket[1..]), None);
+        assert_eq!(z.ui_port_for(""), None);
+        for _ in 0..MAX_TICKETS + 3 {
+            z.ui_link().unwrap();
+        }
+        assert_eq!(z.tickets.lock().len(), MAX_TICKETS);
+        *z.ui_port.lock() = None;
+        assert_eq!(z.ui_port_for(ticket), None);
+        assert!(same(b"abc", b"abc") && !same(b"abc", b"abd") && !same(b"abc", b"ab"));
     }
 
     #[test]

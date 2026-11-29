@@ -483,3 +483,30 @@ async fn pages_on_the_homes_other_addresses_may_use_the_api() {
     assert_eq!(r["success"], false, "{r}");
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn zwave_ui_links_need_a_ticket() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let token = server.initial_token.clone().unwrap();
+    let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    let base = format!("http://{}/api/radios/zwave/ui", server.local_addr);
+
+    // Without the slash it moves to the same path with one, so the page's relative paths work.
+    let r = c.get(format!("{base}/abc")).send().await.unwrap();
+    assert_eq!(r.status(), 302);
+    assert_eq!(r.headers()["location"], "/api/radios/zwave/ui/abc/");
+    // A made-up ticket gets nothing through, whatever the method, and no token is asked for.
+    for (m, path) in [("GET", "abc/"), ("GET", "abc/socket.io/"), ("POST", "abc/api/x"), ("DELETE", "abc/x")] {
+        let r = c.request(m.parse().unwrap(), format!("{base}/{path}")).send().await.unwrap();
+        assert_eq!(r.status(), 404, "{m} {path}");
+        assert!(r.text().await.unwrap().contains("Settings › Radios"));
+    }
+
+    // No link while Z-Wave isn't running.
+    let mut ws = connect(&server, &token).await;
+    send(&mut ws, json!({"id": 1, "type": "runewatt/radios/zwave/ui"})).await;
+    let m = recv(&mut ws).await;
+    assert_eq!(m["success"], false, "{m}");
+    assert!(m["error"]["message"].as_str().unwrap().contains("isn't running"), "{m}");
+}

@@ -63,6 +63,26 @@ async function loadLog() {
     log.value = []
   }
 }
+/** Z-Wave JS UI's own page, through Runewatt: a link that works for a few hours while it runs. */
+const uiLink = ref('')
+async function openUi() {
+  const c = hass.conn
+  if (!c) return
+  failed.value = ''
+  // Opened now, while the click still counts, so it isn't taken for a pop-up.
+  const tab = window.open('about:blank', '_blank')
+  try {
+    const { path } = await c.sendMessagePromise<{ path: string }>({ type: 'runewatt/radios/zwave/ui' })
+    if (tab) {
+      tab.opener = null
+      tab.location.href = path
+    } else uiLink.value = path
+  } catch (e) {
+    tab?.close()
+    failed.value = (e as { message?: string }).message ?? String(e)
+  }
+}
+
 function toggleLog() {
   showLog.value = !showLog.value
   if (showLog.value) void loadLog()
@@ -208,11 +228,20 @@ const text = computed(() => {
             <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-remove" @click="send('remove')">Remove a device</button>
           </template>
         </template>
+        <button v-if="status.state === 'running'" type="button" class="btn btn-small" data-testid="zwave-ui" @click="openUi">
+          <Icon name="external" :size="18" />Open Z-Wave JS UI<NewPip id="zwave-ui" />
+        </button>
         <button type="button" class="btn btn-small" data-testid="zwave-log-toggle" @click="toggleLog">
           <Icon name="terminal" :size="18" />{{ showLog ? 'Hide the log' : 'Show the log' }}
         </button>
         <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-stop" @click="send('stop')">Turn off Z-Wave</button>
       </div>
+      <p v-if="uiLink" class="hint" data-testid="zwave-ui-link">
+        Your browser didn't open a new tab. <a :href="uiLink" target="_blank" rel="noopener noreferrer">Open Z-Wave JS UI</a>
+      </p>
+      <p v-if="status.state === 'running'" class="hint small">
+        Z-Wave JS UI's own page has what this one doesn't: each device's settings, firmware updates and the network's health.
+      </p>
       <pre v-if="showLog" class="log" data-testid="zwave-log">{{ log.length ? log.join('\n') : 'Nothing yet.' }}</pre>
     </template>
     <p v-if="failed" class="bad-text" role="alert">{{ failed }}</p>

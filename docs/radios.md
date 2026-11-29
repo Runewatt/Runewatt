@@ -146,7 +146,22 @@ npm release with its dependencies and the official Node.js runtime, built by
 `.github/workflows/radio-packs.yml` and published as a `pack-zwave-js-ui-<version>` pre-release;
 `SOURCE.md` inside says which versions it holds.
 
+### Z-Wave JS UI's own page
+
+What the Radios page doesn't do is in Z-Wave JS UI's own page: each device's settings, firmware
+updates, the network's health and its map. **Open Z-Wave JS UI** on the Radios page opens it in
+a new tab, through Runewatt, so there's no other port to open or address to remember.
+
+Z-Wave JS UI listens on this machine only. The button asks Runewatt
+(`runewatt/radios/zwave/ui`, admin) for a link, `/api/radios/zwave/ui/<ticket>/`, and Runewatt
+passes everything under it to Z-Wave JS UI, websockets included. The ticket is the key, since a
+browser opening a page sends no token: it's 48 random hex digits, works for 8 hours, and stops
+working when Z-Wave JS UI stops or restarts, or Runewatt does. Don't share the link. Runewatt's own
+token and cookies aren't passed on to Z-Wave JS UI.
+
+The page is Z-Wave JS UI's code running at Runewatt's address. That gives it nothing it hasn't
+got already: it's the program Runewatt runs on this machine, with Runewatt's files.
+
 ## Next
 
-Z-Wave JS UI's own web page, shown through Runewatt, for what the Radios page doesn't do
-(device settings, firmware updates, network health).
+Adding a device by scanning its QR code (SmartStart) with a phone's camera, on the Radios page.

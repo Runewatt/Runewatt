@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -208,6 +208,14 @@ describe('settings pages', () => {
     expect(el.querySelector('[data-testid="zwave-pairing"]')?.textContent).toContain('removing')
     el.querySelector<HTMLButtonElement>('[data-testid="zwave-stop-pairing"]')!.click()
     await until(() => el.querySelector('[data-testid="zwave-add"]') !== null)
+    // Its own page opens in a new tab; the demo has none to show, so the tab closes again.
+    const tab = { close: vi.fn(), opener: {}, location: { href: '' } }
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    el.querySelector<HTMLButtonElement>('[data-testid="zwave-ui"]')!.click()
+    expect(open).toHaveBeenCalledWith('about:blank', '_blank')
+    await until(() => tab.close.mock.calls.length > 0)
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('not in the demo')
+    open.mockRestore()
     el.querySelector<HTMLButtonElement>('[data-testid="zwave-stop"]')!.click()
     await until(() => el.querySelector('[data-testid="zwave-start"]') !== null)
   })

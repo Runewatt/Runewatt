@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.96 (2026-11-29)
+
+**Z-Wave JS UI's own page through Runewatt** ([docs/radios.md](docs/radios.md#z-wave-js-uis-own-page))
+
+- **Open Z-Wave JS UI** on Settings › Radios opens Z-Wave JS UI's own page in a new tab, for
+  device settings, firmware updates and network health. It goes through Runewatt, websockets
+  included, so Z-Wave JS UI still listens on this machine only.
+- The link is an unguessable ticket that works for 8 hours, and only while Z-Wave runs.
+- `runewatt/radios/zwave/ui` on the WebSocket API.
+
 ## v0.3.95 (2026-11-29)
 
 **Z-Wave without another container** ([docs/radios.md](docs/radios.md#z-wave-without-another-container))

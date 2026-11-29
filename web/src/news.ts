@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'zwave-ui', date: '2026-11-29', where: '/settings/radios', crumb: ['Settings', 'Radios'],
+    title: "Z-Wave JS UI's own page",
+    body: "Open Z-Wave JS UI from the Radios page for each device's settings, firmware updates and the network's health. It opens through Runewatt, with nothing else to set up.",
+  },
+  {
     id: 'zwave', date: '2026-11-29', where: '/settings/radios', crumb: ['Settings', 'Radios'],
     title: 'Z-Wave without another container',
     body: 'With a Z-Wave stick plugged in, press Set up Z-Wave: Runewatt downloads Z-Wave JS UI, makes its security keys and keeps it running. Add and remove devices from the same page, PIN for secure ones included; they show up through the MQTT plugin.',

@@ -822,6 +822,8 @@ class MockServer {
           if (!/^\d{5}$/.test(String(msg.pin ?? ''))) return fail('unknown_error', "The PIN is the first 5 digits of the device's key, on its label or QR code")
           this.zwave = { ...this.zwave, pairing: null, pairing_left: null, prompt: null, last: 'Added device 2. It shows up once Z-Wave JS has finished asking it what it is.' }
           return ok(this.zwave)
+        case 'runewatt/radios/zwave/ui':
+          return fail('unknown_error', "Z-Wave JS UI's own page opens on your own Runewatt, not in the demo")
         case 'runewatt/radios/zwave/log':
           return ok({ lines: this.zwave.enabled ? ['INFO APP: Listening on port 8091', 'INFO Z-WAVE: Driver is ready'] : [] })
         case 'runewatt/radios/list':
