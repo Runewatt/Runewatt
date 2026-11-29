@@ -144,8 +144,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:9289/ -o /dev/null || { docker logs bound; echo "::error::the server didn't start on a root-owned host folder"; exit 1; }
           [ "$(stat -c %u:%g /tmp/rw-config/old)" = 1234:1234 ] || { echo "::error::the config folder wasn't given to PUID:PGID"; exit 1; }
-          [ "$(docker top bound -eo uid | tail -n +2 | sort -u | tr -d ' ')" = 1234 ] \
-            || { docker top bound -eo uid,args; echo "::error::the server isn't running as PUID"; exit 1; }
+          # docker top needs the pid column to match processes to the container.
+          [ "$(docker top bound -eo pid,uid | awk 'NR > 1 { print $2 }' | sort -u)" = 1234 ] \
+            || { docker top bound -eo pid,uid,args; echo "::error::the server isn't running as PUID"; exit 1; }
           docker exec bound runewatt-server token list | grep -qi owner \
             || { echo "::error::the CLI couldn't read the config folder"; exit 1; }
           [ -z "$(sudo find /tmp/rw-config ! -uid 1234)" ] || { echo "::error::docker exec left files root owns"; exit 1; }

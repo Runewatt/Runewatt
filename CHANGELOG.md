@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.140 (2026-11-29)
+
+**The Docker image is published again** ([docs/docker.md](docs/docker.md))
+
+- v0.3.139's new image check (a root-owned host folder for `/config`) asked `docker top` for
+  user ids without process ids, which it refuses, so the check failed and the v0.3.139 image
+  wasn't published. The server itself started fine; this release only fixes the check.
+
 ## v0.3.139 (2026-11-29)
 
 **A host folder for `/config` just works** ([docs/docker.md](docs/docker.md#the-config-folder))
