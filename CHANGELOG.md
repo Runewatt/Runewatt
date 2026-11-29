@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.105 (2026-11-29)
+
+**Xiaomi and Govee sensors through ESPHome Bluetooth proxies** ([plugins/esphome](plugins/esphome/README.md))
+
+- The ESPHome plugin now reads Xiaomi sensors (encrypted ones too, with their bindkey under
+  the new **Bindkeys** setting) and Govee thermometers from what its Bluetooth proxies hear,
+  as well as BTHome. They show up just as they do with the Bluetooth sensors plugin, with
+  the proxy that heard them.
+- Both plugins share one set of decoders (`plugins/ble-formats`).
+
 ## v0.3.104 (2026-11-29)
 
 **Xiaomi and Govee Bluetooth sensors** ([plugins/ble-sensors](plugins/ble-sensors/README.md))

@@ -11,5 +11,4 @@ crate-type = ["cdylib"]
 [dependencies]
 runewatt-plugin-sdk.workspace = true
 serde.workspace = true
-aes.workspace = true
-ccm.workspace = true
+ble-formats.workspace = true

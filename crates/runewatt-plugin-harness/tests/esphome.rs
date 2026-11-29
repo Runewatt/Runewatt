@@ -236,3 +236,88 @@ fn bthome_sensors_through_the_bluetooth_proxy() {
     x.advance(Duration::from_secs(16 * 60)).unwrap();
     assert_eq!(x.state(&temp).state, "unavailable");
 }
+
+/// Raw advertisement data: a name, then MiBeacon service data or manufacturer data.
+fn raw_adv(name: &str, service_data: Option<&[u8]>, manufacturer: Option<(u16, &[u8])>) -> Vec<u8> {
+    let mut d = vec![0x02, 0x01, 0x06, (name.len() + 1) as u8, 0x09];
+    d.extend(name.as_bytes());
+    if let Some(sd) = service_data {
+        d.extend([(sd.len() + 3) as u8, 0x16, 0x95, 0xFE]);
+        d.extend(sd);
+    }
+    if let Some((company, md)) = manufacturer {
+        d.extend([(md.len() + 3) as u8, 0xFF]);
+        d.extend(company.to_le_bytes());
+        d.extend(md);
+    }
+    d
+}
+
+#[test]
+fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
+    use runewatt_harness::fakes::ble_sensors::{ENCRYPTED, ENCRYPTED_MAC, KEY, mibeacon, object, packed};
+    let h = home();
+    let mut x = start(
+        &h,
+        json!({
+            "encryption_keys": [format!("ratgdov25i-1a2b3c={KEY_B64}")],
+            "bindkeys": [format!("{ENCRYPTED_MAC} {KEY}")],
+        }),
+    );
+
+    // A Mi thermometer (23.4 °C, 56.7 %, battery 87) and a Govee H5075 (21.4 °C, 45.5 %, 76).
+    let thermo = "A4:C1:38:1A:2B:3C";
+    let sd = mibeacon(thermo, 0x01AA, 1, &[object(0x100D, &[0xEA, 0x00, 0x37, 0x02]), object(0x100A, &[87])].concat());
+    h.proxy.advertise(0xA4C1381A2B3C, -61, &raw_adv("MJ_HT_V1", Some(&sd), None));
+    let p = packed(214, 455);
+    h.proxy.advertise(
+        0xA4C138778899,
+        -72,
+        &raw_adv("GVH5075_8899", None, Some((0xEC88, &[0, p[0], p[1], p[2], 76, 0]))),
+    );
+    // An encrypted LYWSD03MMC, opened with its bindkey.
+    h.proxy.advertise(0xA4C1385D6E7F, -65, &raw_adv("LYWSD03MMC", Some(&ENCRYPTED), None));
+    x.advance(Duration::from_secs(1)).unwrap();
+
+    let t = x.find("sensor", "ble-a4c1381a2b3c-temperature");
+    assert_eq!(t, "sensor.xiaomi_thermometer_2b3c_temperature");
+    assert_eq!(x.state(&t).state, "23.4");
+    assert_eq!(x.attr(&t, "rssi"), json!(-61));
+    assert_eq!(x.attr(&t, "via"), json!("Living Room Proxy"));
+    assert_eq!(x.state(&x.find("sensor", "ble-a4c1381a2b3c-battery")).state, "87");
+    let g = x.find("sensor", "ble-a4c138778899-temperature");
+    assert_eq!(g, "sensor.govee_h5075_8899_temperature");
+    assert_eq!(x.state(&g).state, "21.4");
+    assert_eq!(x.state(&x.find("sensor", "ble-a4c138778899-humidity")).state, "45.5");
+    assert_eq!(x.state(&x.find("sensor", "ble-a4c1385d6e7f-temperature")).state, "21.5");
+    assert_eq!(x.state(&x.find("sensor", "ble-a4c1385d6e7f-humidity")).state, "48");
+
+    // The same packet through the proxy again changes nothing; a new one does.
+    let again = mibeacon(thermo, 0x01AA, 1, &object(0x1004, &[0x00, 0x00]));
+    h.proxy.advertise(0xA4C1381A2B3C, -61, &raw_adv("MJ_HT_V1", Some(&again), None));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.state(&t).state, "23.4");
+    let next = mibeacon(thermo, 0x01AA, 2, &object(0x1004, &[0xDC, 0x00]));
+    h.proxy.advertise(0xA4C1381A2B3C, -61, &raw_adv("MJ_HT_V1", Some(&next), None));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(x.state(&t).state, "22");
+
+    // An hour without a reading: unavailable.
+    x.advance(Duration::from_secs(61 * 60)).unwrap();
+    assert_eq!(x.state(&g).state, "unavailable");
+}
+
+#[test]
+fn encrypted_xiaomi_without_a_bindkey_says_so() {
+    use runewatt_harness::fakes::ble_sensors::ENCRYPTED;
+    let h = home();
+    let mut x = running(&h);
+    h.proxy.advertise(0xA4C1385D6E7F, -65, &raw_adv("LYWSD03MMC", Some(&ENCRYPTED), None));
+    x.advance(Duration::from_secs(1)).unwrap();
+    assert!(!x.entity_ids().iter().any(|e| x.state(e).unique_id.starts_with("ble-")));
+    assert!(x.host().logs.iter().any(|(_, m)| m.contains("A4:C1:38:5D:6E:7F") && m.contains("add its bindkey")));
+
+    let mut bad =
+        Harness::new("esphome").config(json!({ "bindkeys": ["A4:C1:38:5D:6E:7F 1234"] })).net(net(&h)).build().unwrap();
+    assert!(bad.init().unwrap_err().contains("32 hex digits"));
+}

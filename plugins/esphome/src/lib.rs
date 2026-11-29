@@ -9,7 +9,7 @@
 //!                states pushed (21..27, 47, 50, 59); commands (30..33, 48, 51, 60, 62);
 //!                Ping(7/8) both ways, GetTime(36->37), Disconnect(5/6)
 //! bluetooth      SubscribeBluetoothLEAdvertisements(66, flags=raw) -> raw adverts (93),
-//!                decoded as BTHome v2 into sensors (bthome.rs)
+//!                decoded as BTHome v2, Xiaomi MiBeacon or Govee into sensors (bthome.rs)
 //! ```
 
 mod bthome;
@@ -47,6 +47,9 @@ struct Cfg {
     discover: bool,
     #[serde(default = "yes")]
     bluetooth: bool,
+    /// `<address> <bindkey>` for Xiaomi sensors that encrypt their readings.
+    #[serde(default)]
+    bindkeys: Vec<String>,
 }
 fn yes() -> bool {
     true
@@ -777,7 +780,9 @@ impl Plugin for EspHome {
             .description("ESPHome devices Runewatt knows about and their connection state.")
             .response(ResponseSupport::Only)
             .register()?;
-        let mut me = EspHome { devs: BTreeMap::new(), ble: bthome::Ble::default(), last_scan: 0, cfg };
+        let mut ble = bthome::Ble::default();
+        ble.keys = ble_formats::parse_keys(&cfg.bindkeys)?;
+        let mut me = EspHome { devs: BTreeMap::new(), ble, last_scan: 0, cfg };
         for h in me.cfg.hosts.clone() {
             me.devs.insert(h.clone(), Dev::new(h, None, false));
         }

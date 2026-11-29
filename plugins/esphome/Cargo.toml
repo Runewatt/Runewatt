@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 runewatt-plugin-sdk.workspace = true
 serde.workspace = true
+ble-formats.workspace = true
 sha2.workspace = true
 hmac.workspace = true
 getrandom.workspace = true

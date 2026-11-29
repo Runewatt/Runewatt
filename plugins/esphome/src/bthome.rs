@@ -1,4 +1,5 @@
-//! BTHome v2 sensors heard through ESPHome Bluetooth proxies.
+//! BTHome v2 sensors heard through ESPHome Bluetooth proxies, and Xiaomi (MiBeacon) and
+//! Govee sensors, read by the `ble-formats` crate the `ble-sensors` plugin uses.
 //!
 //! An advertisement carries AD structures; BTHome lives in service data
 //! (AD type 0x16) for UUID 0xFCD2: one device-info byte (bit 0 = encrypted,
@@ -111,9 +112,21 @@ pub fn decode(sd: &[u8]) -> Option<(Option<u8>, Vec<Reading>)> {
     Some((pid, out))
 }
 
-/// Pull BTHome service data and the local name out of raw advertisement data.
-pub fn parse_adv(data: &[u8]) -> (Option<Vec<u8>>, Option<String>) {
-    let (mut sd, mut name) = (None, None);
+/// What a raw advertisement carries that's read here.
+#[derive(Debug, Default, PartialEq)]
+pub struct Adv {
+    /// Service data for 0xFCD2 (BTHome).
+    pub bthome: Option<Vec<u8>>,
+    /// Service data for 0xFE95 (Xiaomi's MiBeacon).
+    pub mibeacon: Option<Vec<u8>>,
+    /// Manufacturer data: company id, then the rest.
+    pub manufacturer: Vec<(u16, Vec<u8>)>,
+    pub name: Option<String>,
+}
+
+/// Pull service data, manufacturer data and the local name out of raw advertisement data.
+pub fn parse_adv(data: &[u8]) -> Adv {
+    let mut adv = Adv::default();
     let mut i = 0;
     while i < data.len() {
         let len = data[i] as usize;
@@ -122,13 +135,17 @@ pub fn parse_adv(data: &[u8]) -> (Option<Vec<u8>>, Option<String>) {
         }
         let (ty, body) = (data[i + 1], &data[i + 2..i + 1 + len]);
         match ty {
-            0x16 if body.len() >= 2 && body[0] == 0xD2 && body[1] == 0xFC => sd = Some(body[2..].to_vec()),
-            0x08 | 0x09 => name = Some(String::from_utf8_lossy(body).to_string()),
+            0x16 if body.starts_with(&[0xD2, 0xFC]) => adv.bthome = Some(body[2..].to_vec()),
+            0x16 if body.starts_with(&[0x95, 0xFE]) => adv.mibeacon = Some(body[2..].to_vec()),
+            0xFF if body.len() >= 2 => {
+                adv.manufacturer.push((u16::from_le_bytes([body[0], body[1]]), body[2..].to_vec()))
+            }
+            0x08 | 0x09 => adv.name = Some(String::from_utf8_lossy(body).to_string()),
             _ => {}
         }
         i += 1 + len;
     }
-    (sd, name)
+    adv
 }
 
 fn mac(addr: u64) -> String {
@@ -147,11 +164,28 @@ struct BleDev {
 #[derive(Default)]
 pub struct Ble {
     devs: BTreeMap<u64, BleDev>,
+    /// Xiaomi and Govee sensors.
+    others: ble_formats::Devices,
+    /// Bindkeys for Xiaomi sensors that encrypt their readings, by address.
+    pub keys: BTreeMap<String, [u8; 16]>,
 }
 
 impl Ble {
     pub fn advert(&mut self, via: &str, addr: u64, rssi: i64, data: &[u8]) -> Result<()> {
-        let (Some(sd), name) = parse_adv(data) else { return Ok(()) };
+        let adv = parse_adv(data);
+        let name = adv.name;
+        let Some(sd) = adv.bthome else {
+            let manufacturer = &adv.manufacturer;
+            self.others.heard(
+                &mac(addr),
+                name.as_deref().unwrap_or_default(),
+                adv.mibeacon.as_deref(),
+                |c| manufacturer.iter().find(|m| m.0 == c).map(|m| m.1.as_slice()),
+                &self.keys,
+                json!({ "rssi": rssi, "via": via }),
+            )?;
+            return Ok(());
+        };
         let Some((pid, readings)) = decode(&sd) else { return Ok(()) };
         let now = timers::now_ms();
         let m = mac(addr);
@@ -223,8 +257,10 @@ impl Ble {
         Ok(())
     }
 
-    /// Sensors not heard for 15 minutes go unavailable (out of range, battery dead).
+    /// BTHome sensors not heard for 15 minutes go unavailable (out of range, battery dead);
+    /// Xiaomi and Govee thermometers after an hour, as the `ble-sensors` plugin does.
     pub fn expire(&mut self, now: u64) -> Result<()> {
+        self.others.expire(60)?;
         for d in self.devs.values_mut() {
             if now.saturating_sub(d.last_seen) > 15 * 60_000 {
                 for e in d.ents.values_mut() {
@@ -267,9 +303,14 @@ mod tests {
         let adv = [
             0x02, 0x01, 0x06, 0x07, 0x09, b'S', b'h', b'e', b'l', b'l', b'y', 0x06, 0x16, 0xD2, 0xFC, 0x40, 0x01, 0x5A,
         ];
-        let (sd, name) = parse_adv(&adv);
-        assert_eq!(name.as_deref(), Some("Shelly"));
-        assert_eq!(sd.unwrap(), vec![0x40, 0x01, 0x5A]);
+        let a = parse_adv(&adv);
+        assert_eq!(a.name.as_deref(), Some("Shelly"));
+        assert_eq!(a.bthome.unwrap(), vec![0x40, 0x01, 0x5A]);
+        // MiBeacon service data and Govee manufacturer data
+        let a = parse_adv(&[0x06, 0x16, 0x95, 0xFE, 0x50, 0x20, 0x05, 0x05, 0xFF, 0x88, 0xEC, 0x00, 0x03]);
+        assert_eq!(a.mibeacon.unwrap(), vec![0x50, 0x20, 0x05]);
+        assert_eq!(a.manufacturer, vec![(0xEC88, vec![0x00, 0x03])]);
+        assert!(a.bthome.is_none());
         assert_eq!(mac(0x00A4C1381A2B3C), "A4:C1:38:1A:2B:3C");
     }
 }

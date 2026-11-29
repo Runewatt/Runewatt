@@ -302,8 +302,11 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   `SubscribeBluetoothLEAdvertisements(raw)`; BTHome v2 service data (UUID 0xFCD2) becomes sensors
   and binary sensors per BLE address, buttons fire `esphome_native_ble_button`, repeats of a packet id
   (several proxies hear the same advert) are dropped, and silent sensors go unavailable after 15 min.
-  The object table was checked against an independent BTHome decoder.
-- **Next:** encrypted BTHome, other BLE formats, `select`/`event`/`valve`/`media_player` entities,
+  The object table was checked against an independent BTHome decoder. Xiaomi MiBeacon (0xFE95
+  service data, encrypted too, with a bindkey under `bindkeys`) and Govee manufacturer data are
+  read by the `ble-formats` crate that `ble-sensors` (28) uses, into the same `ble-<address>-<reading>`
+  entities, with the proxy in a `via` attribute; those go unavailable after an hour.
+- **Next:** encrypted BTHome, Inkbird and Qingping formats, `select`/`event`/`valve`/`media_player` entities,
   user-defined actions, voice assistant streams.
 
 ## S5. Z-Wave (`zwave-js`): functional
@@ -757,8 +760,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   silence). The encrypted packet was sealed by the test itself, following the published
   descriptions of the format, not captured from a device. **Not yet tried with real
   devices or a real adapter.**
-- **Next:** the same formats through ESPHome Bluetooth proxies, Xiaomi's older (version 2
-  and 3) encryption, buttons as events, Inkbird, Qingping's own format, ThermoBeacon.
+- **Proxies:** the decoders and the devices they make live in the `plugins/ble-formats`
+  crate, which `esphome` uses for what its Bluetooth proxies hear (v0.3.105).
+- **Next:** Xiaomi's older (version 2 and 3) encryption, buttons as events, Inkbird, Qingping's own format, ThermoBeacon.
 
 ---
 

@@ -17,8 +17,9 @@ Nothing to do for sensors that send their readings in the clear: they show up wh
 - **Govee**: manufacturer data from company 0xEC88 (H5072, H5075: temperature and humidity packed into 24 bits; H5074: hundredths), 0x8801 (H5179) and 0x0001 with a name starting `GVH51` (H5101, H5102, H5177 and others like them).
 - **entities**: keyed by Bluetooth address (`ble-a4c1381a2b3c-temperature`), named after the model and the address's last four digits. Battery is a diagnostic sensor. Thermometers go unavailable after an hour without a reading (configurable); door and motion sensors, which only send when something happens, don't.
 - **contract**: `ble:scan:service:fe95`, `ble:scan:manufacturer:0xec88`, `ble:scan:manufacturer:0x8801` and `ble:scan:name:GVH5`. It hears nothing else, and never connects to a device.
-- **not yet**: these formats through ESPHome Bluetooth proxies, Xiaomi's older encryption, buttons and remotes as events, Inkbird, Qingping's own format (0xFDCD), ThermoBeacon and SensorPush.
+- **ESPHome proxies**: the [ESPHome](../esphome/README.md) plugin reads the same formats from what its Bluetooth proxies hear, with the decoders shared (`plugins/ble-formats`), for hosts without an adapter or sensors out of its range.
+- **not yet**: Xiaomi's older encryption, buttons and remotes as events, Inkbird, Qingping's own format (0xFDCD), ThermoBeacon and SensorPush.
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p ble-sensors` in `plugins/`. Deterministic tests against fake advertisements: `cargo test -p runewatt-plugin-harness --test ble_sensors`
+Unit tests of the decoders: `cargo test --target <host triple> -p ble-formats` in `plugins/`. Deterministic tests against fake advertisements: `cargo test -p runewatt-plugin-harness --test ble_sensors`

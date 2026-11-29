@@ -37,7 +37,7 @@ What those plugins already reach:
 | `homekit` | ecobee (local, no cloud), Lutron Caséta, Hue, Eve, Aqara, Nanoleaf, VOCOlinc, Meross, Netatmo, many locks and sensors, any Homebridge or HOOBS instance (and the thousands of community plugins behind it) |
 | `mqtt` | **Zigbee** (Zigbee2MQTT), **Z-Wave** (Z-Wave JS UI gateway), **ESPHome** (`mqtt:`), Shelly, Tasmota (`SetOption19 1`), **ratgdo** MQTT firmware, OpenMQTTGateway (BLE sensors, 433 MHz, IR), rtl_433, Frigate, Valetudo, Teslamate |
 | `samsung-smartthings` | Samsung appliances and TVs, SmartThings-hub Zigbee/Z-Wave devices |
-| `esphome` | Every ESPHome device (sensors, relays, LED strips, air quality, mmWave presence), **ratgdo**, Bluetooth proxies and the BTHome sensors they hear (Shelly BLU, PVVX-flashed Xiaomi thermometers, b-parasite ...) |
+| `esphome` | Every ESPHome device (sensors, relays, LED strips, air quality, mmWave presence), **ratgdo**, Bluetooth proxies and the BTHome, Xiaomi and Govee sensors they hear (Shelly BLU, PVVX-flashed and stock Xiaomi thermometers, Govee thermometers, b-parasite ...) |
 | `zwave-js` | Any Z-Wave Plus device on a Zooz, Aeotec or other controller run by Z-Wave JS: switches, dimmers, locks, thermostats, garage doors, sensors, scene controllers |
 
 ### For your devices
@@ -55,7 +55,7 @@ What those plugins already reach:
 
 | P | Standard | Plan | Contract needs |
 |---|---|---|---|
-| 1 | **More BLE formats** | Xiaomi MiBeacon and Govee thermometers are done on the host's adapter (`ble-sensors` plugin). Inkbird and Qingping parsers, and all of them on the `esphome` proxy feed, aren't; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
+| 1 | **More BLE formats** | Xiaomi MiBeacon and Govee thermometers are done, on the host's adapter (`ble-sensors` plugin) and through ESPHome proxies (`esphome`, sharing the `ble-formats` crate). Inkbird and Qingping parsers aren't; encrypted BTHome works on the host's adapter; active BLE connections through the proxy | none |
 | 2 | **~~Shelly Gen2+ RPC~~** | Done: the `shelly` plugin (local JSON-RPC over HTTP, mDNS `_shelly._tcp`, power metering and inputs without MQTT setup). Button presses over its WebSocket notifications aren't yet | none |
 | 2 | **Google Cast** | TLS 8009, protobuf channel, mDNS `_googlecast._tcp`: media control for Chromecasts, Nest speakers and TVs | none |
 | 2 | **~~Roku ECP~~, LG webOS, Sony Bravia, Denon HEOS, ~~Yamaha MusicCast~~** | Small LAN HTTP/WebSocket/TCP plugins; Roku and MusicCast are done (`roku` and `musiccast` plugins) | none |

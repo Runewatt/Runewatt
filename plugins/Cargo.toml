@@ -8,7 +8,7 @@ members = [
     # Contract fixtures: the previous version (N-1) and the experimental async draft
     "compat-v0-1", "async-hello", "async-lan",
     # Integrations (cloud: network:http; LAN: runewatt:lan@0.1.0, runewatt:udp@0.1.0, runewatt:ble@0.1.0)
-    "alexa", "awair", "ble-sensors", "bthome", "ecobee", "esphome", "govee", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "knx", "lifx", "lutron",
+    "alexa", "awair", "ble-formats", "ble-sensors", "bthome", "ecobee", "esphome", "govee", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "knx", "lifx", "lutron",
     "matter", "modbus", "mqtt", "musiccast", "nanoleaf", "powerview", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "shelly", "sofabaton", "sonos", "switchbot", "unifi", "wiz", "wled", "yeelight", "zwave-js",
 ]
 
@@ -34,6 +34,7 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std", "z
 # BTHome encryption.
 aes = "0.8"
 ccm = "0.5"
+ble-formats = { path = "ble-formats" }
 
 [profile.release]
 opt-level = "s"
