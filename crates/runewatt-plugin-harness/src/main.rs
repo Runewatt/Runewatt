@@ -219,6 +219,11 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             );
             (json!({}), b.register(a.register(FakeNet::new())))
         }
+        "musiccast" => {
+            use fakes::musiccast::Receiver;
+            let r = Receiver::new("Living Room", "AC44F2A1B2C3");
+            (json!({}), FakeNet::new().http("192.168.1.70", r.clone()).ssdp(r.ssdp("192.168.1.70")))
+        }
         "roku" => {
             use fakes::roku::Device;
             let (tv, stick) =

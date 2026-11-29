@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.musiccast",
+  "name": "Yamaha MusicCast",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Yamaha MusicCast receivers, sound bars and speakers over their local API: power, volume, inputs, sound programs and what's playing, for every zone. Finds devices on the network by themselves, or uses the addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "musiccast"
+  ],
+  "entity_domains": [
+    "media_player"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:ssdp:urn:schemas-upnp-org:device:MediaRenderer:1",
+      "reason": "Finds the MusicCast devices on your local network among its media players."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Asks the media players it found whether they are MusicCast devices, and controls the ones that are."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Controls the MusicCast devices at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses (optional; devices are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find devices on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  }
+}
