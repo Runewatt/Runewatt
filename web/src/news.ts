@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'notification-buttons', date: '2026-11-29', where: '/settings/device', crumb: ['Settings', 'This device'],
+    title: 'Buttons on notifications',
+    body: 'Notifications from notify.runewatt can have up to two buttons. Tapping one fires mobile_app_notification_action, so an automation can close the garage without opening the app.',
+  },
+  {
     id: 'wall-tablet', date: '2026-11-29', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'Wall tablets stay on',
     body: 'A tablet on the wall can keep its screen on while Runewatt is open, and fill the screen. Installed, the app also has shortcuts to Energy, Automations and Entities on its icon.',

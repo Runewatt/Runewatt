@@ -6,29 +6,75 @@
 //! * `runewatt/push/key`: the key browsers subscribe with.
 //! * `runewatt/push/subscribe|list|rename|delete`: your own devices.
 //! * `runewatt/push/test`: a notification to one of your devices.
+//! * `POST /api/runewatt/push/action`: a notification's button was tapped. The service worker
+//!   sends the notification's signed answer with it, and Home Assistant's
+//!   `mobile_app_notification_action` event goes out for automations to act on.
 
+use axum::body::Bytes;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use futures::future::join_all;
+use hmac::{Hmac, Mac};
+use parking_lot::Mutex;
+use rand::RngCore;
 use runewatt_api::auth::{AuthStore, PushOutcome, PushTargets, TokenError};
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
 use runewatt_api::push::PushRequest;
+use runewatt_api::routes::RouteSpec;
 use runewatt_api::scope::Need;
 use runewatt_api::tokens::ws_code;
-use runewatt_core::{Runewatt, ServiceCall, ServiceDescription, ServiceError, SupportsResponse};
+use runewatt_core::{Context, Runewatt, ServiceCall, ServiceDescription, ServiceError, SupportsResponse};
 use serde_json::{Map, Value, json};
+use sha2::Sha256;
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The longest title and message, in characters.
 pub const MAX_TITLE: usize = 100;
 pub const MAX_MESSAGE: usize = 1000;
 /// How long a push service has to answer.
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// Buttons on one notification: browsers show at most two.
+pub const MAX_ACTIONS: usize = 2;
+/// The longest button label, in characters, and the longest action id.
+pub const MAX_ACTION_TITLE: usize = 40;
+pub const MAX_ACTION_ID: usize = 64;
+/// The event a button fires, the one Home Assistant's phone apps fire, so automations written
+/// for those work as they are.
+pub const ACTION_EVENT: &str = "mobile_app_notification_action";
+/// How long a notification's buttons keep working after it's sent.
+pub const ANSWER_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
+/// The key answers are signed with, kept in the config directory so buttons still work after a
+/// restart.
+const ANSWER_KEY_FILE: &str = "push-actions.key";
 
 /// Sends notifications.
 pub struct Notifier {
     auth: Arc<AuthStore>,
     runewatt: Runewatt,
     client: reqwest::Client,
+    answers: Answers,
+}
+
+/// A button on a notification (Home Assistant's `data.actions`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoteAction {
+    /// What `mobile_app_notification_action` says was tapped; `URI` only opens `uri`.
+    pub action: String,
+    pub title: String,
+    /// A page of the app it opens.
+    pub uri: Option<String>,
+}
+
+impl NoteAction {
+    /// Opens a page and nothing else (Home Assistant's `URI` action).
+    pub fn only_opens(&self) -> bool {
+        self.action == "URI"
+    }
 }
 
 /// A notification, checked.
@@ -40,6 +86,128 @@ pub struct Notification {
     pub url: Option<String>,
     /// A newer notification with the same tag replaces the older one.
     pub tag: Option<String>,
+    /// Its buttons.
+    pub actions: Vec<NoteAction>,
+}
+
+/// A page of the app: starts with one `/`, no backslashes, not too long.
+fn is_page(u: &str) -> bool {
+    u.starts_with('/') && !u.starts_with("//") && !u.contains('\\') && u.len() <= 512
+}
+
+fn action_from(v: &Value) -> Result<NoteAction, String> {
+    let o = v.as_object().ok_or("each of data.actions must be an object with action and title")?;
+    let s = |k: &str| o.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let action = s("action").ok_or("each of data.actions needs an action")?.to_string();
+    if action.len() > MAX_ACTION_ID
+        || !action.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))
+    {
+        return Err(format!("an action can be at most {MAX_ACTION_ID} letters, digits and _ - . : (got {action:?})"));
+    }
+    let title = s("title").ok_or("each of data.actions needs a title")?.to_string();
+    if title.chars().count() > MAX_ACTION_TITLE {
+        return Err(format!("an action's title can be at most {MAX_ACTION_TITLE} characters"));
+    }
+    let uri = s("uri").map(str::to_string);
+    if uri.as_deref().is_some_and(|u| !is_page(u)) {
+        return Err("an action's uri must be a page of Runewatt, starting with /".into());
+    }
+    let a = NoteAction { action, title, uri };
+    if a.only_opens() && a.uri.is_none() {
+        return Err("a URI action needs a uri".into());
+    }
+    Ok(a)
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default()
+}
+
+/// Signed answers: what a notification's buttons may say, until when. A button the service
+/// worker reports comes with its notification's answer, so nobody can fire the event for a
+/// notification that wasn't sent, or with an action it didn't have, and each notification is
+/// answered once.
+struct Answers {
+    key: [u8; 32],
+    /// Answers already used, until they'd have expired anyway.
+    used: Mutex<HashMap<String, u64>>,
+}
+
+/// Answers remembered as used, at most (more are refused until old ones expire).
+const MAX_USED: usize = 100_000;
+
+impl Answers {
+    fn new(key: [u8; 32]) -> Self {
+        Self { key, used: Mutex::new(HashMap::new()) }
+    }
+
+    /// The key in `config_dir`, made and saved there the first time; a key for this run only
+    /// without one.
+    fn key(config_dir: Option<&Path>) -> [u8; 32] {
+        let mut key = [0u8; 32];
+        if let Some(dir) = config_dir {
+            let path = dir.join(ANSWER_KEY_FILE);
+            if let Ok(s) = std::fs::read_to_string(&path)
+                && hex::decode_to_slice(s.trim(), &mut key).is_ok()
+            {
+                return key;
+            }
+            rand::thread_rng().fill_bytes(&mut key);
+            if let Err(e) = runewatt_api::auth::write_secret_file(&path, &format!("{}\n", hex::encode(key))) {
+                tracing::warn!("couldn't save the key for notification buttons; they'll stop working on restart: {e}");
+            }
+            return key;
+        }
+        rand::thread_rng().fill_bytes(&mut key);
+        key
+    }
+
+    fn mac(&self, payload: &[u8]) -> Hmac<Sha256> {
+        let mut m = Hmac::<Sha256>::new_from_slice(&self.key).expect("any key length works");
+        m.update(payload);
+        m
+    }
+
+    /// An answer allowing `actions`, for a notification with `tag`.
+    fn issue(&self, tag: Option<&str>, actions: &[&str], ttl: Duration) -> String {
+        let mut nonce = [0u8; 12];
+        rand::thread_rng().fill_bytes(&mut nonce);
+        let payload =
+            format!("{}|{}|{}|{}", now() + ttl.as_secs(), B64.encode(nonce), actions.join(","), tag.unwrap_or(""));
+        let sig = self.mac(payload.as_bytes()).finalize().into_bytes();
+        format!("{}.{}", B64.encode(payload.as_bytes()), B64.encode(sig))
+    }
+
+    /// If `answer` is good and allows `action`, the notification's tag (if it had one). Each
+    /// answer is used once.
+    fn redeem(&self, answer: &str, action: &str) -> Result<Option<String>, &'static str> {
+        let bad = "not an answer to a notification Runewatt sent";
+        let (p, s) = answer.split_once('.').ok_or(bad)?;
+        let (payload, sig) = (B64.decode(p).map_err(|_| bad)?, B64.decode(s).map_err(|_| bad)?);
+        self.mac(&payload).verify_slice(&sig).map_err(|_| bad)?;
+        let payload = String::from_utf8(payload).map_err(|_| bad)?;
+        let mut parts = payload.splitn(4, '|');
+        let (exp, nonce, actions, tag) =
+            (parts.next().ok_or(bad)?, parts.next().ok_or(bad)?, parts.next().ok_or(bad)?, parts.next().ok_or(bad)?);
+        let exp: u64 = exp.parse().map_err(|_| bad)?;
+        let t = now();
+        if exp < t {
+            return Err("this notification is too old to answer");
+        }
+        if !actions.split(',').any(|a| a == action) {
+            return Err("this notification has no such action");
+        }
+        let mut used = self.used.lock();
+        used.retain(|_, e| *e >= t);
+        if used.contains_key(nonce) {
+            return Err("this notification was answered already");
+        }
+        if used.len() >= MAX_USED {
+            return Err("too many answers at once; try again later");
+        }
+        used.insert(nonce.to_string(), exp);
+        Ok(Some(tag.to_string()).filter(|t| !t.is_empty()))
+    }
 }
 
 impl Notification {
@@ -64,21 +232,42 @@ impl Notification {
         }
         let extra = data.get("data").and_then(Value::as_object);
         let url = text(extra.and_then(|d| d.get("url")), "data.url")?;
-        if let Some(u) = &url
-            && (!u.starts_with('/') || u.starts_with("//") || u.contains('\\') || u.len() > 512)
-        {
+        if url.as_deref().is_some_and(|u| !is_page(u)) {
             return Err("data.url must be a page of Runewatt, starting with /".into());
         }
         let tag = text(extra.and_then(|d| d.get("tag")), "data.tag")?;
         if tag.as_ref().is_some_and(|t| t.len() > 64) {
             return Err("data.tag can be at most 64 characters".into());
         }
-        Ok(Self { title, message, url, tag })
+        let actions = match extra.and_then(|d| d.get("actions")) {
+            None | Some(Value::Null) => vec![],
+            Some(Value::Array(a)) => a.iter().map(action_from).collect::<Result<Vec<_>, _>>()?,
+            Some(_) => return Err("data.actions must be a list".into()),
+        };
+        if actions.len() > MAX_ACTIONS {
+            return Err(format!("a notification can have at most {MAX_ACTIONS} actions"));
+        }
+        if actions.iter().enumerate().any(|(i, a)| actions[..i].iter().any(|b| b.action == a.action)) {
+            return Err("each of data.actions needs its own action".into());
+        }
+        Ok(Self { title, message, url, tag, actions })
     }
 
-    /// What the service worker gets (web/sw.template.js, `push`).
-    pub fn payload(&self) -> Vec<u8> {
-        json!({ "title": self.title, "body": self.message, "url": self.url, "tag": self.tag }).to_string().into_bytes()
+    /// The actions a button tap reports back (the ones that don't only open a page).
+    fn answerable(&self) -> Vec<&str> {
+        self.actions.iter().filter(|a| !a.only_opens()).map(|a| a.action.as_str()).collect()
+    }
+
+    /// What the service worker gets (web/sw.template.js, `push`). `answer` goes back with a
+    /// tapped button.
+    pub fn payload(&self, answer: Option<&str>) -> Vec<u8> {
+        let mut p = json!({ "title": self.title, "body": self.message, "url": self.url, "tag": self.tag });
+        if !self.actions.is_empty() {
+            p["actions"] =
+                self.actions.iter().map(|a| json!({"action": a.action, "title": a.title, "uri": a.uri})).collect();
+            p["answer"] = json!(answer);
+        }
+        p.to_string().into_bytes()
     }
 }
 
@@ -104,13 +293,39 @@ pub struct Delivery {
 }
 
 impl Notifier {
-    pub fn new(runewatt: Runewatt, auth: Arc<AuthStore>) -> anyhow::Result<Arc<Self>> {
+    /// `config_dir` keeps the key notification buttons are signed with.
+    pub fn new(runewatt: Runewatt, auth: Arc<AuthStore>, config_dir: Option<&Path>) -> anyhow::Result<Arc<Self>> {
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(TIMEOUT)
             .user_agent(concat!("Runewatt/", env!("CARGO_PKG_VERSION")))
             .build()?;
-        Ok(Arc::new(Self { auth, runewatt, client }))
+        let answers = Answers::new(Answers::key(config_dir));
+        Ok(Arc::new(Self { auth, runewatt, client, answers }))
+    }
+
+    /// A tapped button, from the service worker: `{answer, action}`. Fires
+    /// `mobile_app_notification_action` with the action (and the notification's tag).
+    fn answer(&self, body: &[u8]) -> Response {
+        #[derive(serde::Deserialize)]
+        struct Tap {
+            answer: String,
+            action: String,
+        }
+        let Ok(tap) = serde_json::from_slice::<Tap>(body) else {
+            return (StatusCode::BAD_REQUEST, "send {\"answer\": ..., \"action\": ...}").into_response();
+        };
+        match self.answers.redeem(&tap.answer, &tap.action) {
+            Ok(tag) => {
+                let mut data = json!({ "action": tap.action });
+                if let Some(t) = tag {
+                    data["tag"] = json!(t);
+                }
+                self.runewatt.bus.fire(ACTION_EVENT, data, Context::new());
+                StatusCode::NO_CONTENT.into_response()
+            }
+            Err(why) => (StatusCode::FORBIDDEN, why).into_response(),
+        }
     }
 
     async fn post(&self, r: PushRequest) -> PushOutcome {
@@ -134,7 +349,9 @@ impl Notifier {
 
     /// Send `n` to every device of the people `to` names.
     pub async fn send(&self, n: &Notification, to: &PushTargets) -> Result<Delivery, TokenError> {
-        let requests = self.auth.push_requests(to, &n.payload())?;
+        let answerable = n.answerable();
+        let answer = (!answerable.is_empty()).then(|| self.answers.issue(n.tag.as_deref(), &answerable, ANSWER_TTL));
+        let requests = self.auth.push_requests(to, &n.payload(answer.as_deref()))?;
         let ids: Vec<String> = requests.iter().map(|(id, _)| id.clone()).collect();
         let outcomes = join_all(requests.into_iter().map(|(_, r)| self.post(r))).await;
         let results: Vec<(String, PushOutcome)> = ids.into_iter().zip(outcomes).collect();
@@ -157,7 +374,7 @@ impl Notifier {
             "message": {"required": true, "selector": {"text": {"multiline": true}}, "description": format!("What it says (at most {MAX_MESSAGE} characters)"), "example": "The garage door has been open for 10 minutes."},
             "title": {"selector": {"text": {}}, "description": "Its heading; the home's name when left out", "example": "Garage"},
             "target": {"selector": {"text": {"multiple": true}}, "description": "Who gets it: names, usernames, or device ids. Everyone with notifications on when left out", "example": ["sam"]},
-            "data": {"selector": {"object": {}}, "description": "url: the page tapping it opens (\"/dashboards/home\"); tag: a newer notification with the same tag replaces the older one", "example": {"url": "/dashboards/home", "tag": "garage"}},
+            "data": {"selector": {"object": {}}, "description": "url: the page tapping it opens (\"/dashboards/home\"); tag: a newer notification with the same tag replaces the older one; actions: up to two buttons, each {action, title}, that fire mobile_app_notification_action without opening the app ({action: URI, title, uri} opens a page instead)", "example": {"url": "/dashboards/home", "tag": "garage", "actions": [{"action": "CLOSE_GARAGE", "title": "Close it"}]}},
         });
         let desc = ServiceDescription {
             name: Some("Send a notification".into()),
@@ -188,6 +405,35 @@ impl Notifier {
             tracing::error!("registering notify.runewatt: {e}");
         }
     }
+}
+
+/// `POST /api/runewatt/push/action`: no token, the notification's signed answer is the key.
+pub fn routes(n: Arc<Notifier>) -> Vec<RouteSpec> {
+    vec![
+        RouteSpec::post(
+            "/api/runewatt/push/action",
+            "push_action",
+            "notifications",
+            Need::Public,
+            "A notification's button was tapped (sent by the app's service worker)",
+            move || {
+                let n = n.clone();
+                axum::routing::post(move |body: Bytes| {
+                    let n = n.clone();
+                    async move { n.answer(&body) }
+                })
+            },
+        )
+        .describe(
+            "Body: {answer, action}, the answer the notification came with and the action of the button. \
+             Fires mobile_app_notification_action with {action, tag}. Answers 204, or 403 for an answer that \
+             isn't good (forged, too old, used already, or without that action).",
+        )
+        .body(json!({"type": "object", "required": ["answer", "action"], "properties": {
+            "answer": {"type": "string"}, "action": {"type": "string"}}}))
+        .response(json!({"type": "object"}))
+        .not_for_agents(),
+    ]
 }
 
 pub struct NotifyExt(pub Arc<Notifier>);
@@ -274,6 +520,7 @@ impl WsExtension for NotifyExt {
                     message: "Notifications work on this device.".into(),
                     url: Some("/settings/device".into()),
                     tag: Some("runewatt-test".into()),
+                    actions: vec![],
                 };
                 let d = me.send(&n, &PushTargets { names: vec![device] }).await.map_err(err)?;
                 match d {
@@ -315,10 +562,11 @@ mod tests {
                 title: "Garage".into(),
                 message: "Door open".into(),
                 url: Some("/dashboards/home".into()),
-                tag: Some("garage".into())
+                tag: Some("garage".into()),
+                actions: vec![],
             }
         );
-        let p: Value = serde_json::from_slice(&n.payload()).unwrap();
+        let p: Value = serde_json::from_slice(&n.payload(None)).unwrap();
         assert_eq!(p, json!({"title": "Garage", "body": "Door open", "url": "/dashboards/home", "tag": "garage"}));
         assert_eq!(Notification::from_data(&data(json!({"message": 42})), "Cabin").unwrap().title, "Cabin");
 
@@ -332,9 +580,77 @@ mod tests {
             json!({"message": "x", "data": {"url": "//evil.example/"}}),
             json!({"message": "x", "data": {"url": "/\\evil.example"}}),
             json!({"message": "x", "data": {"tag": "t".repeat(65)}}),
+            json!({"message": "x", "data": {"actions": {"action": "A", "title": "a"}}}),
+            json!({"message": "x", "data": {"actions": [{"action": "A"}]}}),
+            json!({"message": "x", "data": {"actions": [{"title": "a"}]}}),
+            json!({"message": "x", "data": {"actions": [{"action": "A,B", "title": "a"}]}}),
+            json!({"message": "x", "data": {"actions": [{"action": "A|B", "title": "a"}]}}),
+            json!({"message": "x", "data": {"actions": [{"action": "A", "title": "t".repeat(MAX_ACTION_TITLE + 1)}]}}),
+            json!({"message": "x", "data": {"actions": [{"action": "A", "title": "a"}, {"action": "A", "title": "b"}]}}),
+            json!({"message": "x", "data": {"actions": [{"action": "A", "title": "a"}, {"action": "B", "title": "b"}, {"action": "C", "title": "c"}]}}),
+            json!({"message": "x", "data": {"actions": [{"action": "URI", "title": "Open"}]}}),
+            json!({"message": "x", "data": {"actions": [{"action": "URI", "title": "Open", "uri": "https://evil.example/"}]}}),
         ] {
             assert!(Notification::from_data(&data(bad.clone()), "Home").is_err(), "{bad}");
         }
+    }
+
+    /// Buttons as Home Assistant's phone apps take them: each fires its action back, except a
+    /// URI one, which only opens a page.
+    #[test]
+    fn buttons_go_to_the_app_with_an_answer() {
+        let n = Notification::from_data(
+            &data(json!({"message": "Garage open", "data": {"tag": "garage", "actions": [
+                {"action": "CLOSE_GARAGE", "title": "Close it"},
+                {"action": "URI", "title": "Show", "uri": "/dashboards/home"}]}})),
+            "Home",
+        )
+        .unwrap();
+        assert_eq!(n.answerable(), ["CLOSE_GARAGE"]);
+        let p: Value = serde_json::from_slice(&n.payload(Some("signed"))).unwrap();
+        assert_eq!(
+            p["actions"],
+            json!([{"action": "CLOSE_GARAGE", "title": "Close it", "uri": null},
+                   {"action": "URI", "title": "Show", "uri": "/dashboards/home"}])
+        );
+        assert_eq!(p["answer"], "signed");
+    }
+
+    /// An answer is what lets a tap fire the event: it must be one Runewatt signed, not
+    /// expired, for an action the notification had, and used once.
+    #[test]
+    fn answers_are_signed_scoped_and_used_once() {
+        let a = Answers::new([7; 32]);
+        let ans = a.issue(Some("garage"), &["CLOSE_GARAGE", "SNOOZE"], ANSWER_TTL);
+        assert_eq!(a.redeem(&ans, "OPEN_GARAGE"), Err("this notification has no such action"));
+        assert_eq!(a.redeem(&ans, "CLOSE_GARAGE"), Ok(Some("garage".into())));
+        assert_eq!(a.redeem(&ans, "SNOOZE"), Err("this notification was answered already"));
+
+        let untagged = a.issue(None, &["GO"], ANSWER_TTL);
+        assert_eq!(a.redeem(&untagged, "GO"), Ok(None));
+
+        // Another server's key, a changed payload, an expired answer, junk.
+        let other = Answers::new([8; 32]).issue(None, &["GO"], ANSWER_TTL);
+        assert!(a.redeem(&other, "GO").is_err());
+        let (p, s) =
+            a.issue(None, &["GO"], ANSWER_TTL).split_once('.').map(|(p, s)| (p.to_owned(), s.to_owned())).unwrap();
+        let forged = String::from_utf8(B64.decode(&p).unwrap()).unwrap().replace("GO", "GO,OPEN");
+        assert!(a.redeem(&format!("{}.{s}", B64.encode(forged)), "OPEN").is_err());
+        let old = a.issue(None, &["GO"], Duration::ZERO);
+        // Issued with no time to live: good for this second at most.
+        std::thread::sleep(Duration::from_millis(1100));
+        assert_eq!(a.redeem(&old, "GO"), Err("this notification is too old to answer"));
+        for junk in ["", ".", "abc", "abc.def"] {
+            assert!(a.redeem(junk, "GO").is_err(), "{junk}");
+        }
+    }
+
+    #[test]
+    fn the_answer_key_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let k = Answers::key(Some(dir.path()));
+        assert_eq!(Answers::key(Some(dir.path())), k);
+        assert_ne!(Answers::key(None), k);
     }
 
     #[test]

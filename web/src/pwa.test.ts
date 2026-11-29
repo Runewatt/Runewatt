@@ -77,10 +77,11 @@ function worker(files: string[], scope = 'https://home.example/') {
     listeners.push!({ data: payload, waitUntil: (p: Promise<unknown>) => (done = p) })
     await done
   }
-  async function tap(url: unknown) {
+  /** Tap a notification whose page is `url` (or with this `data`), or one of its buttons. */
+  async function tap(url: unknown, action = '', data: Record<string, unknown> = { url }) {
     let done: Promise<unknown> = Promise.resolve()
-    const notification = { close: vi.fn(), data: { url } }
-    listeners.notificationclick!({ notification, waitUntil: (p: Promise<unknown>) => (done = p) })
+    const notification = { close: vi.fn(), data }
+    listeners.notificationclick!({ notification, action, waitUntil: (p: Promise<unknown>) => (done = p) })
     await done
     return notification
   }
@@ -167,12 +168,13 @@ describe('the service worker', () => {
       body: 'The door is open.',
       tag: 'garage',
       icon: '/Runewatt/icon-192.png',
-      data: { url: '/dashboards/home' },
+      actions: [],
+      data: { url: '/dashboards/home', answer: undefined, actions: [] },
     })
     await w.push({ body: 'x', url: 'https://evil.example/' })
-    expect(w.self.registration.showNotification).toHaveBeenLastCalledWith('Runewatt', expect.objectContaining({ data: { url: '/' } }))
+    expect(w.self.registration.showNotification.mock.lastCall![1].data).toEqual({ url: '/', actions: [] })
     await w.push({ body: 'x', url: '//evil.example/' })
-    expect(w.self.registration.showNotification.mock.lastCall![1].data).toEqual({ url: '/' })
+    expect(w.self.registration.showNotification.mock.lastCall![1].data).toEqual({ url: '/', actions: [] })
     await w.push('plain words')
     expect(w.self.registration.showNotification).toHaveBeenLastCalledWith('Runewatt', expect.objectContaining({ body: 'plain words' }))
     await w.push(undefined)
@@ -192,6 +194,53 @@ describe('the service worker', () => {
     expect(tab.focus).toHaveBeenCalled()
     expect(navigate).toHaveBeenCalledWith('https://example.github.io/Runewatt/automations')
     expect(w.self.clients.openWindow).toHaveBeenCalledOnce()
+  })
+
+  it('shows a notification’s buttons and sends a tapped one back to the server', async () => {
+    const w = worker(['assets/a.js'], 'https://home.example/')
+    await w.push({
+      title: 'Garage',
+      body: 'Open',
+      url: '/dashboards/home',
+      answer: 'signed',
+      actions: [
+        { action: 'CLOSE_GARAGE', title: 'Close it', uri: null },
+        { action: 'URI', title: 'Show', uri: '/dashboards/garage' },
+        { title: 'No action' },
+      ],
+    })
+    const options = w.self.registration.showNotification.mock.lastCall![1] as NotificationOptions & {
+      actions: unknown[]
+      data: Record<string, unknown>
+    }
+    expect(options.actions).toEqual([
+      { action: 'CLOSE_GARAGE', title: 'Close it' },
+      { action: 'URI', title: 'Show' },
+    ])
+    const data = options.data
+
+    // A button that fires an action: posted to the server, the app stays closed.
+    w.net.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await w.tap(null, 'CLOSE_GARAGE', data)
+    const [url, init] = w.net.mock.lastCall! as unknown as [string, RequestInit]
+    expect(url).toBe('https://home.example/api/runewatt/push/action')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ answer: 'signed', action: 'CLOSE_GARAGE' })
+    expect(w.self.clients.openWindow).not.toHaveBeenCalled()
+
+    // Turned down (answered already, too old): the notification's page opens instead.
+    w.net.mockResolvedValueOnce(new Response('answered already', { status: 403 }))
+    await w.tap(null, 'CLOSE_GARAGE', data)
+    expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://home.example/dashboards/home')
+
+    // A URI button only opens its page, and only one of the app's own.
+    const calls = w.net.mock.calls.length
+    await w.tap(null, 'URI', data)
+    expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://home.example/dashboards/garage')
+    await w.push({ body: 'x', url: '/a', actions: [{ action: 'URI', title: 'Away', uri: 'https://evil.example/' }] })
+    await w.tap(null, 'URI', w.self.registration.showNotification.mock.lastCall![1].data as Record<string, unknown>)
+    expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://home.example/a')
+    expect(w.net.mock.calls.length).toBe(calls)
   })
 
   it('waits for the page to say switch before taking over', () => {

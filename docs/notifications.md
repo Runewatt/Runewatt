@@ -53,12 +53,68 @@ data:
   page if you leave it out.
 - **`data.tag`**: a newer notification with the same tag replaces the older one, so a sensor
   that keeps changing doesn't stack up a pile.
+- **`data.actions`**: up to two buttons, as Home Assistant's phone apps take them (below).
 
 With `return_response`, it answers how many were `sent`, how many `failed`, and how many devices
 were `forgotten` because their browser turned notifications off.
 
 Tapping a notification opens its page in the app, or brings the app to the front if it's
 already open.
+
+### Buttons
+
+```yaml
+action: notify.runewatt
+data:
+  message: The garage door is open.
+  data:
+    tag: garage
+    actions:
+      - action: CLOSE_GARAGE
+        title: Close it
+      - action: URI
+        title: Show me
+        uri: /dashboards/garage
+```
+
+Each button has an **`action`** (at most 64 letters, digits and `_ - . :`) and a **`title`**
+(at most 40 characters). Tapping one fires a **`mobile_app_notification_action`** event with
+`action` and the notification's `tag`, the same event Home Assistant's phone apps fire, so
+automations written for them work unchanged:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: CLOSE_GARAGE
+actions:
+  - action: cover.close_cover
+    target:
+      entity_id: cover.garage
+```
+
+The app doesn't open for that. A button whose action is **`URI`** only opens its `uri`, a page
+of Runewatt starting with `/`, and fires nothing.
+
+Chrome and Edge show the buttons, on Android, Windows, macOS and Linux. Firefox and Safari,
+which includes every iPhone and iPad, don't: there tapping the notification only opens its
+page.
+
+A tap reaches your server without signing in, since the browser has no session for it. What
+stops anyone else from firing the event:
+
+- Each notification with buttons carries an answer that your server signed (HMAC-SHA256 with a
+  key kept in `<config>/push-actions.key`), naming its buttons and its tag. Only those buttons
+  can fire, only with that tag.
+- An answer works once: the second tap, on this device or another one the notification went
+  to, is turned down, and the notification's page opens instead. (Used answers are remembered
+  in memory: after the server restarts, one that hasn't expired could be used once more, by
+  someone holding the notification.)
+- An answer is good for seven days after it's sent.
+
+The tap goes to `POST /api/runewatt/push/action`, which takes `{"answer", "action"}` and answers
+204, or 403 when it's turned down.
 
 ## How it works
 

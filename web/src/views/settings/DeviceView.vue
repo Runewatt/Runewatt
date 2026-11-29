@@ -115,7 +115,7 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
   </section>
 
   <section class="card" aria-label="Notifications" data-testid="notifications">
-    <h2><Icon name="alert" :size="18" />Notifications<NewPip id="notifications" /></h2>
+    <h2><Icon name="alert" :size="18" />Notifications<NewPip id="notifications" /><NewPip id="notification-buttons" /></h2>
     <p class="hint">
       Get your home's notifications here, from automations and scripts that use the <code>notify.runewatt</code> action: a door left open, the
       dryer finished, someone at the door.

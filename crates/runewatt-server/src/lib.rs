@@ -286,8 +286,10 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(scenes::ScenesExt(scenes.clone())));
     extra_routes.extend(scenes::routes(scenes.clone()));
     // Notifications on phones and computers: notify.runewatt, and turning them on from the web app.
-    let notifier = notify::Notifier::new(runewatt.clone(), auth.clone()).context("starting notifications")?;
+    let notifier = notify::Notifier::new(runewatt.clone(), auth.clone(), Some(&opts.config_dir))
+        .context("starting notifications")?;
     notifier.register();
+    extra_routes.extend(notify::routes(notifier.clone()));
     state = state.with_extension(Arc::new(notify::NotifyExt(notifier)));
     // Bridge mode: Home Assistant's entities, mirrored (does nothing until turned on).
     let bridge = ha_bridge::HaBridge::new(runewatt.clone(), router.clone(), Some(opts.config_dir.clone()));

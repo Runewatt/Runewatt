@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.136 (2026-11-29)
+
+**Buttons on notifications** ([docs/notifications.md](docs/notifications.md#buttons))
+
+- `notify.runewatt` takes `data.actions` as Home Assistant's phone apps do: up to two buttons,
+  each with an `action` and a `title`. Tapping one fires `mobile_app_notification_action` with
+  the action and the notification's tag, without opening the app, so automations written for
+  the phone apps work unchanged. A `URI` button opens a page of Runewatt instead.
+- The tap reaches the server without a session, so each notification carries an answer the
+  server signed for its own buttons and tag. It works once and for seven days; the key is kept
+  in `<config>/push-actions.key`.
+- Chrome and Edge show the buttons. Firefox and Safari (every iPhone and iPad) don't, and there
+  a tap only opens the notification's page.
+
 ## v0.3.135 (2026-11-29)
 
 **Docs brought up to date** ([docs/](docs/))

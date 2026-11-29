@@ -39,28 +39,51 @@ self.addEventListener('push', (event) => {
     n = { body: event.data ? event.data.text() : '' }
   }
   const text = (v) => (typeof v === 'string' && v.trim() ? v : undefined)
-  const url = text(n.url) && n.url.startsWith('/') && !n.url.startsWith('//') ? n.url : '/'
+  const page = (v) => (text(v) && v.startsWith('/') && !v.startsWith('//') ? v : undefined)
+  const url = page(n.url) ?? '/'
+  // Buttons (data.actions): each is {action, title, uri}; a URI one only opens its page.
+  const actions = (Array.isArray(n.actions) ? n.actions : [])
+    .filter((a) => text(a?.action) && text(a?.title))
+    .map((a) => ({ action: a.action, title: a.title, uri: page(a.uri) }))
   event.waitUntil(
     self.registration.showNotification(text(n.title) ?? 'Runewatt', {
       body: text(n.body) ?? '',
       tag: text(n.tag),
       icon: `${BASE}icon-192.png`,
-      data: { url },
+      actions: actions.map(({ action, title }) => ({ action, title })),
+      data: { url, answer: text(n.answer), actions },
     }),
   )
 })
 
-// Tapping one opens its page: in the app if it's open, in a new window if not.
+/** Opens a page of the app: in the app if it's open, in a new window if not. */
+function openPage(url) {
+  const target = new URL(BASE + String(url ?? '/').replace(/^\/+/, ''), self.location.origin).href
+  return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
+    const app = open.find((c) => new URL(c.url).pathname.startsWith(BASE))
+    if (!app) return self.clients.openWindow(target)
+    return app.focus().then((c) => (c ?? app).navigate(target))
+  })
+}
+
+// Tapping a notification opens its page. Tapping one of its buttons sends the button back to
+// the server, which fires mobile_app_notification_action for automations, without opening the
+// app; if the server turns it down (too old, answered already), the page opens instead.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const path = String(event.notification.data?.url ?? '/').replace(/^\/+/, '')
-  const target = new URL(BASE + path, self.location.origin).href
+  const data = event.notification.data ?? {}
+  const button = event.action ? (data.actions ?? []).find((a) => a.action === event.action) : undefined
+  if (!button) return event.waitUntil(openPage(data.url))
+  if (button.action === 'URI') return event.waitUntil(openPage(button.uri ?? data.url))
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
-      const app = open.find((c) => new URL(c.url).pathname.startsWith(BASE))
-      if (!app) return self.clients.openWindow(target)
-      return app.focus().then((c) => (c ?? app).navigate(target))
-    }),
+    fetch(new URL('/api/runewatt/push/action', self.location.origin).href, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answer: data.answer ?? '', action: button.action }),
+      credentials: 'omit',
+    })
+      .then((res) => (res.ok ? undefined : openPage(data.url)))
+      .catch(() => openPage(data.url)),
   )
 })
 
