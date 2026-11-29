@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.111 (2026-11-29)
+
+**Tuya: keys and data points from the Tuya cloud** ([plugins/tuya](plugins/tuya/README.md))
+
+- Enter a Tuya cloud project's access id and secret, and the `tuya` plugin fetches each
+  device's local key, name and what its data points are, once: device lines need only the
+  address and id. Data points become switches, numbers (with their ranges), selects and
+  sensors with units instead of bare switches and sensors. A device paired in the app
+  again gets its new key by itself, and `tuya_local.cloud_devices` lists the devices on
+  the account with their ids. Nothing goes to the cloud while running.
+
 ## v0.3.110 (2026-11-29)
 
 **Tuya Wi-Fi devices, locally** ([plugins/tuya](plugins/tuya/README.md))

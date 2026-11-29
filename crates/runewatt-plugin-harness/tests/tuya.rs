@@ -1,4 +1,4 @@
-use runewatt_harness::fakes::tuya::Device;
+use runewatt_harness::fakes::tuya::{Cloud, CloudDevice, Device};
 use runewatt_harness::*;
 use std::time::Duration;
 
@@ -132,4 +132,110 @@ fn settings_mistakes() {
             .contains("isn't in the device addresses")
     );
     assert!(bad(config(&format!("{IP} | {ID} | short"))).contains("16 characters"));
+}
+
+fn model() -> Value {
+    json!({ "modelId": "m1", "services": [{ "properties": [
+        { "abilityId": 1, "code": "switch_led", "accessMode": "rw", "typeSpec": { "type": "bool" } },
+        { "abilityId": 2, "code": "work_mode", "accessMode": "rw", "typeSpec": { "type": "enum", "range": ["white", "scene", "music"] } },
+        { "abilityId": 3, "code": "bright_value", "accessMode": "rw", "typeSpec": { "type": "value", "min": 10, "max": 1000, "step": 1, "scale": 0, "unit": "" } },
+        { "abilityId": 6, "code": "cur_voltage", "accessMode": "ro", "typeSpec": { "type": "value", "min": 0, "max": 5000, "step": 1, "scale": 1, "unit": "V" } },
+        { "abilityId": 8, "code": "fault_alarm", "accessMode": "ro", "typeSpec": { "type": "bool" } },
+        { "abilityId": 30, "code": "cycle_time", "accessMode": "rw", "typeSpec": { "type": "raw" } }
+    ]}]})
+}
+
+fn cloud(secret: &str) -> Cloud {
+    Cloud::new("acc1", secret).with(CloudDevice {
+        id: ID.into(),
+        name: "Desk lamp".into(),
+        key: KEY.into(),
+        category: "dj".into(),
+        product: "Smart bulb".into(),
+        model: model(),
+    })
+}
+
+fn bulb(ver: &str) -> Device {
+    Device::new(IP, ID, KEY, ver, json!({ "1": true, "2": "white", "3": 500, "6": 2301, "8": false, "30": "AAEC" }))
+}
+
+fn cloud_config() -> Value {
+    json!({ "hosts": [IP], "devices": [format!("{IP} | {ID}")], "access_id": "acc1", "access_secret": "sec1" })
+}
+
+#[test]
+fn keys_and_meanings_from_the_cloud() {
+    let (d, c) = (bulb("3.4"), cloud("sec1"));
+    let mut h = started(c.register(d.register(FakeNet::new())), cloud_config());
+    let sw = h.find("switch", &format!("tuya-{ID}-1"));
+    assert_eq!(sw, "switch.desk_lamp");
+    assert_eq!(h.state(&sw).state, "on");
+    let bright = h.find("number", &format!("tuya-{ID}-3"));
+    assert_eq!(bright, "number.desk_lamp_bright_value");
+    assert_eq!(h.state(&bright).state, "500");
+    assert_eq!(h.attr(&bright, "min"), json!(10.0));
+    assert_eq!(h.attr(&bright, "max"), json!(1000.0));
+    let volts = h.find("sensor", &format!("tuya-{ID}-6"));
+    assert_eq!(h.state(&volts).state, "230.1");
+    assert_eq!(h.attr(&volts, "unit_of_measurement"), json!("V"));
+    assert_eq!(h.attr(&volts, "device_class"), json!("voltage"));
+    let mode = h.find("select", &format!("tuya-{ID}-2"));
+    assert_eq!(h.state(&mode).state, "white");
+    assert_eq!(h.attr(&mode, "options"), json!(["white", "scene", "music"]));
+    let fault = h.find("binary_sensor", &format!("tuya-{ID}-8"));
+    assert_eq!(h.state(&fault).state, "off");
+    assert!(!h.entity_ids().iter().any(|e| e.contains("cycle")), "{:?}", h.entity_ids());
+
+    h.call("number.set_value", &[&bright], json!({ "value": 250 })).unwrap();
+    assert_eq!(d.state().dps["3"], json!(250));
+    assert_eq!(h.state(&bright).state, "250");
+    h.call("select.select_option", &[&mode], json!({ "option": "Scene" })).unwrap();
+    assert_eq!(d.state().dps["2"], json!("scene"));
+    let err = h.call("select.select_option", &[&mode], json!({ "option": "disco" })).unwrap_err();
+    assert!(err.contains("isn't one of"), "{err}");
+    d.set_dp("6", json!(2299));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&volts).state, "229.9");
+
+    // The account's devices, for writing the lines; no keys in the answer.
+    let r = h.call("tuya_local.cloud_devices", &[], json!({})).unwrap().unwrap();
+    assert_eq!(r["devices"][0]["id"], ID);
+    assert_eq!(r["devices"][0]["name"], "Desk lamp");
+    assert!(r["devices"][0].get("local_key").is_none());
+
+    // What the cloud said is kept: a restart doesn't ask again.
+    let asked = c.state().requests.len();
+    h.restart().unwrap();
+    assert_eq!(h.state(&bright).state, "250");
+    assert_eq!(c.state().requests.len(), asked);
+}
+
+#[test]
+fn a_device_paired_again_gets_its_new_key() {
+    let (d, c) = (bulb("3.3"), cloud("sec1"));
+    let mut h = started(c.register(d.register(FakeNet::new())), cloud_config());
+    let sw = h.find("switch", &format!("tuya-{ID}-1"));
+    assert_eq!(h.state(&sw).state, "on");
+
+    // Paired again in the app: a new key on the device and in the cloud.
+    d.set(|s| s.offline = true);
+    h.advance(Duration::from_secs(11)).unwrap();
+    assert_eq!(h.state(&sw).state, "unavailable");
+    d.set(|s| {
+        s.key = *b"fedcba9876543210";
+        s.offline = false;
+    });
+    c.set(|s| s.devices[0].key = "fedcba9876543210".into());
+    h.advance(Duration::from_secs(20)).unwrap();
+    assert_eq!(h.state(&sw).state, "on");
+    assert!(logged(&h, "has a new local key"), "{:?}", h.host().logs);
+
+    // The wrong secret: the cloud refuses, and it says so.
+    let d = bulb("3.3");
+    let c = cloud("another-secret");
+    let h = started(c.register(d.register(FakeNet::new())), cloud_config());
+    assert!(logged(&h, "sign invalid"), "{:?}", h.host().logs);
+    assert!(logged(&h, "no local key"), "{:?}", h.host().logs);
+    assert!(h.entity_ids().is_empty());
 }

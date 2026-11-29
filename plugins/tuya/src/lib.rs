@@ -2,23 +2,27 @@
 //! local connection: TCP port 6668, protocol versions 3.3, 3.4 and 3.5, encrypted with
 //! each device's local key. No cloud at run time.
 //!
-//! A device is a set of numbered data points (DPs): `{"1": true, "20": 350}`. Without the
-//! device's schema there's no telling which is brightness and which is a timer, so each
-//! true/false DP becomes a switch and every other one a sensor, and `tuya_local.set_dp` writes
-//! any of them. DP 1 is the main switch on nearly every device.
+//! A device is a set of numbered data points (DPs): `{"1": true, "20": 350}`. With a Tuya
+//! cloud project in the settings, each device's local key and its thing model come from
+//! the cloud once (see [`cloud`]), and the model says what each DP is: a switch, a number
+//! with its range and unit, a choice from a list, a reading. Without it, each true/false DP
+//! becomes a switch and every other one a sensor. `tuya_local.set_dp` writes any DP. DP 1
+//! is the main switch on nearly every device.
 //!
 //! The device answers status queries (`DP_QUERY`), takes changes (`CONTROL`) and sends a
 //! `STATUS` frame by itself whenever something changes, so one long-lived connection with
 //! a heartbeat every 10 seconds follows it. Devices take only one or two connections at a
 //! time: close the phone app's local control, or another integration, if it won't connect.
 
+mod cloud;
 mod proto;
 
+use cloud::{Cloud, Prop, Spec};
 use proto::*;
 use runewatt_plugin_sdk::lan::TcpConn;
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::serde_json;
-use runewatt_plugin_sdk::services::ServiceDef;
+use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -29,6 +33,8 @@ const IO: Duration = Duration::from_secs(5);
 const PROBE: Duration = Duration::from_secs(3);
 const HEARTBEAT_MS: u64 = 10_000;
 const RETRY_MS: u64 = 15_000;
+/// Ask the cloud for a new key at most this often.
+const REKEY_MS: u64 = 600_000;
 const VERSIONS: [Ver; 3] = [Ver::V33, Ver::V34, Ver::V35];
 
 #[derive(Deserialize)]
@@ -39,39 +45,57 @@ struct Cfg {
     devices: Vec<String>,
     #[serde(default = "thirty")]
     poll_seconds: u64,
+    /// A Tuya cloud project, for the local keys and what the data points are.
+    #[serde(default)]
+    access_id: String,
+    #[serde(default)]
+    access_secret: String,
+    #[serde(default = "us")]
+    region: String,
+}
+fn us() -> String {
+    "us".into()
 }
 fn thirty() -> u64 {
     30
 }
 
-/// One device from the settings: `address | device id | local key | name | options`.
+/// One device from the settings: `address | device id | local key | name | options`. The
+/// key may be left out when the cloud provides it.
 #[derive(Debug, Clone)]
 struct Line {
     host: String,
     id: String,
-    key: [u8; 16],
-    name: String,
+    key: Option<[u8; 16]>,
+    name: Option<String>,
     ver: Option<Ver>,
     labels: BTreeMap<String, String>,
 }
 
-fn parse_line(s: &str, hosts: &[String]) -> Result<Option<Line>> {
+fn parse_line(s: &str, hosts: &[String], cloud: bool) -> Result<Option<Line>> {
     if s.trim().is_empty() {
         return Ok(None);
     }
     let f: Vec<&str> = s.split('|').map(str::trim).collect();
-    if f.len() < 3 || f[..3].iter().any(|x| x.is_empty()) {
-        bail!("\"{}\" should be address | device id | local key | name (the name and options are optional)", s.trim());
+    let need = if cloud { 2 } else { 3 };
+    if f.len() < need || f[..need].iter().any(|x| x.is_empty()) {
+        bail!(
+            "\"{}\" should be address | device id | local key | name (the name and options are optional, and the key too with a Tuya cloud project set up)",
+            s.trim()
+        );
     }
-    let (host, id, key) = (f[0], f[1], f[2]);
-    let key: [u8; 16] = key
-        .as_bytes()
-        .try_into()
-        .map_err(|_| Error::invalid(format!("the local key for {id} should be 16 characters, not {}", key.len())))?;
+    let (host, id) = (f[0], f[1]);
+    let key =
+        match f.get(2).copied().unwrap_or("") {
+            "" => None,
+            k => Some(<[u8; 16]>::try_from(k.as_bytes()).map_err(|_| {
+                Error::invalid(format!("the local key for {id} should be 16 characters, not {}", k.len()))
+            })?),
+        };
     if !hosts.iter().any(|h| h.trim().eq_ignore_ascii_case(host)) {
         bail!("{host} (for {id}) isn't in the device addresses: add it there too, so the plugin may reach it");
     }
-    let name = f.get(3).filter(|n| !n.is_empty()).unwrap_or(&id).to_string();
+    let name = f.get(3).filter(|n| !n.is_empty()).map(|n| n.to_string());
     let mut ver = None;
     let mut labels = BTreeMap::new();
     for opt in f.get(4).map(|o| o.split(',').map(str::trim).filter(|o| !o.is_empty()).collect()).unwrap_or(vec![]) {
@@ -149,9 +173,9 @@ struct Link {
 }
 
 impl Link {
-    fn open(line: &Line, ver: Ver) -> std::result::Result<Link, Fail> {
-        let conn = TcpConn::connect(&line.host, PORT, CONNECT).map_err(Fail::Unreachable)?;
-        let mut link = Link { conn, codec: Codec::new(ver, line.key), buf: vec![], pushes: VecDeque::new() };
+    fn open(host: &str, key: [u8; 16], ver: Ver) -> std::result::Result<Link, Fail> {
+        let conn = TcpConn::connect(host, PORT, CONNECT).map_err(Fail::Unreachable)?;
+        let mut link = Link { conn, codec: Codec::new(ver, key), buf: vec![], pushes: VecDeque::new() };
         if ver == Ver::V33 {
             return Ok(link);
         }
@@ -162,12 +186,12 @@ impl Link {
         let Some((SESS_RESP, p)) = answer else {
             return Err(rejected(format!("it didn't start a {} session", ver.name())));
         };
-        if p.len() < 48 || p[16..48] != hmac(&line.key, &local) {
+        if p.len() < 48 || p[16..48] != hmac(&key, &local) {
             return Err(rejected("its session answer doesn't match the local key".into()));
         }
         let remote: [u8; 16] = p[..16].try_into().unwrap();
-        link.send(SESS_FINISH, &hmac(&line.key, &remote)).map_err(|e| rejected(e.to_string()))?;
-        link.codec.key = session_key(ver, &line.key, &local, &remote);
+        link.send(SESS_FINISH, &hmac(&key, &remote)).map_err(|e| rejected(e.to_string()))?;
+        link.codec.key = session_key(ver, &key, &local, &remote);
         Ok(link)
     }
 
@@ -253,8 +277,79 @@ impl Link {
     }
 }
 
+/// What the cloud said about a device, kept between runs.
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
+struct CloudDev {
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    product: String,
+    #[serde(default)]
+    uid: String,
+    #[serde(default)]
+    props: BTreeMap<String, Prop>,
+}
+
+fn humanize(code: &str) -> String {
+    let s = code.replace('_', " ");
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => s,
+    }
+}
+
+fn scaled(v: f64, scale: u32) -> f64 {
+    v / 10f64.powi(scale as i32)
+}
+
+/// The entity domain for a DP: from its thing model, or from its value without one. None
+/// for DPs not worth showing (binary blobs).
+fn domain(prop: Option<&Prop>, kind: Kind) -> Option<&'static str> {
+    Some(match prop.map(|p| (&p.spec, p.writable)) {
+        Some((Spec::Bool, true)) => "switch",
+        Some((Spec::Bool, false)) => "binary_sensor",
+        Some((Spec::Value { .. }, true)) => "number",
+        Some((Spec::Enum { .. }, true)) => "select",
+        Some((Spec::Raw, _)) => return None,
+        Some(_) => "sensor",
+        None if kind == Kind::Switch => "switch",
+        None => "sensor",
+    })
+}
+
+fn unit_of(u: &str) -> &str {
+    match u {
+        "℃" => "°C",
+        "℉" => "°F",
+        "kW·h" => "kWh",
+        u => u,
+    }
+}
+
+fn class_of(unit: &str, code: &str) -> Option<&'static str> {
+    match unit_of(unit) {
+        "°C" | "°F" => Some("temperature"),
+        "W" | "kW" => Some("power"),
+        "V" => Some("voltage"),
+        "A" | "mA" => Some("current"),
+        "kWh" => Some("energy"),
+        "%" if code.contains("humidity") => Some("humidity"),
+        "%" if code.contains("battery") => Some("battery"),
+        _ => None,
+    }
+}
+
 struct Dev {
     line: Line,
+    name: String,
+    key: Option<[u8; 16]>,
+    product: String,
+    props: BTreeMap<String, Prop>,
     /// The version it speaks, from the settings or learned.
     ver: Option<Ver>,
     link: Option<Link>,
@@ -265,45 +360,135 @@ struct Dev {
     poll_at: u64,
     /// Said that it can't be reached, until it can again.
     trouble: bool,
+    /// When the cloud may next be asked for a new key, after this one was refused.
+    rekeyed_at: u64,
 }
 
 impl Dev {
+    fn new(line: Line, known: &Known) -> Dev {
+        Dev {
+            name: line.name.clone().unwrap_or_else(|| line.id.clone()),
+            key: line.key,
+            product: String::new(),
+            props: BTreeMap::new(),
+            ver: line.ver.or(known.ver),
+            line,
+            link: None,
+            dps: BTreeMap::new(),
+            entities: BTreeMap::new(),
+            retry_at: 0,
+            beat_at: 0,
+            poll_at: 0,
+            trouble: false,
+            rekeyed_at: 0,
+        }
+    }
+
+    /// Take in what the cloud knows. True when the data points' meanings changed.
+    fn learn(&mut self, c: &CloudDev) -> bool {
+        if self.line.key.is_none()
+            && let Ok(k) = <[u8; 16]>::try_from(c.key.as_bytes())
+        {
+            self.key = Some(k);
+        }
+        if self.line.name.is_none() && !c.name.trim().is_empty() {
+            self.name = c.name.trim().to_string();
+        }
+        self.product = c.product.clone();
+        let changed = self.props != c.props;
+        self.props = c.props.clone();
+        changed
+    }
+
     fn device(&self) -> DeviceInfo {
-        DeviceInfo::new(format!("tuya:{}", self.line.id), &self.line.name).manufacturer("Tuya")
+        let d = DeviceInfo::new(format!("tuya:{}", self.line.id), &self.name).manufacturer("Tuya");
+        if self.product.is_empty() { d } else { d.model(&self.product) }
     }
 
     fn label(&self, dp: &str, kind: Kind) -> String {
-        match self.line.labels.get(dp) {
-            Some(l) => format!("{} {l}", self.line.name),
-            None if dp == "1" && kind == Kind::Switch => self.line.name.clone(),
-            None => format!("{} {dp}", self.line.name),
+        if let Some(l) = self.line.labels.get(dp) {
+            return format!("{} {l}", self.name);
+        }
+        let prop = self.props.get(dp);
+        let switch = prop.map_or(kind == Kind::Switch, |p| p.spec == Spec::Bool && p.writable);
+        match prop {
+            _ if dp == "1" && switch => self.name.clone(),
+            Some(p) => format!("{} {}", self.name, humanize(&p.code)),
+            None => format!("{} {dp}", self.name),
         }
     }
 
     /// The entity for a DP, made the first time it's seen.
-    fn entity(&mut self, dp: &str, kind: Kind) -> Result<&mut Entity> {
+    fn entity(&mut self, dp: &str, kind: Kind) -> Result<Option<&mut Entity>> {
         if !self.entities.contains_key(dp) {
-            let domain = if kind == Kind::Switch { "switch" } else { "sensor" };
-            let e = Entity::register(
-                EntityDescription::new(domain, format!("tuya-{}-{dp}", self.line.id))
-                    .name(self.label(dp, kind))
-                    .device(&self.device()),
-                "unknown",
-                json!({ "dp": dp }),
-            )?;
+            let prop = self.props.get(dp).cloned();
+            let Some(domain) = domain(prop.as_ref(), kind) else { return Ok(None) };
+            let mut d = EntityDescription::new(domain, format!("tuya-{}-{dp}", self.line.id))
+                .name(self.label(dp, kind))
+                .device(&self.device());
+            if let Some(Prop { spec: Spec::Value { unit, .. }, code, .. }) = &prop
+                && !unit.is_empty()
+            {
+                d = d.unit(unit_of(unit));
+                if let Some(c) = class_of(unit, code) {
+                    d = d.device_class(c);
+                }
+                if domain == "sensor" {
+                    d = d.state_class("measurement");
+                }
+            }
+            let e = Entity::register(d, "unknown", self.attrs(dp))?;
             self.entities.insert(dp.to_string(), e);
         }
-        Ok(self.entities.get_mut(dp).expect("just added"))
+        Ok(self.entities.get_mut(dp))
+    }
+
+    fn attrs(&self, dp: &str) -> Value {
+        let mut a = json!({ "dp": dp });
+        if let Some(p) = self.props.get(dp) {
+            a["code"] = json!(p.code);
+            if let Spec::Value { unit, .. } = &p.spec
+                && !unit.is_empty()
+            {
+                a["unit_of_measurement"] = json!(unit_of(unit));
+                if let Some(c) = class_of(unit, &p.code) {
+                    a["device_class"] = json!(c);
+                }
+                if !p.writable {
+                    a["state_class"] = json!("measurement");
+                }
+            }
+            match &p.spec {
+                Spec::Value { min, max, step, scale, .. } if p.writable => {
+                    a["min"] = json!(scaled(*min, *scale));
+                    a["max"] = json!(scaled(*max, *scale));
+                    a["step"] = json!(scaled(*step, *scale));
+                    a["mode"] = json!("auto");
+                }
+                Spec::Enum { options } if p.writable => a["options"] = json!(options),
+                _ => {}
+            }
+        }
+        a
+    }
+
+    fn state_of(&self, dp: &str, v: &Value) -> String {
+        match (self.props.get(dp).map(|p| &p.spec), v) {
+            (_, Value::Bool(b)) => (if *b { "on" } else { "off" }).to_string(),
+            (Some(Spec::Value { scale, .. }), Value::Number(n)) => {
+                format!("{}", scaled(n.as_f64().unwrap_or(0.0), *scale))
+            }
+            (_, Value::String(s)) => s.chars().take(255).collect(),
+            (_, Value::Null) => "unknown".to_string(),
+            (_, v) => v.to_string(),
+        }
     }
 
     fn show(&mut self, dp: &str, v: &Value) -> Result<()> {
-        let state = match v {
-            Value::Bool(b) => (if *b { "on" } else { "off" }).to_string(),
-            Value::String(s) => s.chars().take(255).collect(),
-            Value::Null => "unknown".to_string(),
-            v => v.to_string(),
-        };
-        self.entity(dp, Kind::of(v))?.set(&state, json!({ "dp": dp }))?;
+        let (state, attrs) = (self.state_of(dp, v), self.attrs(dp));
+        if let Some(e) = self.entity(dp, Kind::of(v))? {
+            e.set(&state, attrs)?;
+        }
         Ok(())
     }
 
@@ -316,9 +501,32 @@ impl Dev {
         Ok(())
     }
 
+    /// Make the entities again after the data points' meanings changed.
+    fn rebuild(&mut self, known: &Known) -> Result<()> {
+        for e in std::mem::take(&mut self.entities).into_values() {
+            runewatt_plugin_sdk::entity::remove(&e.id)?;
+        }
+        for (dp, kind) in &known.dps {
+            if !self.dps.contains_key(dp)
+                && let Some(e) = self.entity(dp, *kind)?
+            {
+                e.unavailable()?;
+            }
+        }
+        for (dp, v) in self.dps.clone() {
+            self.show(&dp, &v)?;
+        }
+        if self.link.is_none() {
+            for e in self.entities.values_mut() {
+                e.unavailable()?;
+            }
+        }
+        Ok(())
+    }
+
     fn lost(&mut self, why: &str) {
         if self.link.take().is_some() {
-            warn!("lost the connection to {}: {why}", self.line.name);
+            warn!("lost the connection to {}: {why}", self.name);
         }
         for e in self.entities.values_mut() {
             let _ = e.unavailable();
@@ -328,11 +536,14 @@ impl Dev {
 
     /// Connect, working out the version when it isn't known, and read every DP.
     fn connect(&mut self) -> Result<()> {
+        let Some(key) = self.key else {
+            bail!("there's no local key for it: add it to its line, or set up a Tuya cloud project to fetch it");
+        };
         let tries: Vec<Ver> = self.ver.map(|v| vec![v]).unwrap_or(VERSIONS.to_vec());
         let mut last = String::new();
         for v in &tries {
             let wait = if tries.len() > 1 { PROBE } else { IO };
-            let mut link = match Link::open(&self.line, *v) {
+            let mut link = match Link::open(&self.line.host, key, *v) {
                 Ok(l) => l,
                 Err(Fail::Unreachable(e)) => return Err(e),
                 Err(Fail::Rejected(e)) => {
@@ -345,8 +556,7 @@ impl Dev {
                     self.ver = Some(*v);
                     self.link = Some(link);
                     self.apply(&dps)?;
-                    let now = timers::now_ms();
-                    self.beat_at = now + HEARTBEAT_MS;
+                    self.beat_at = timers::now_ms() + HEARTBEAT_MS;
                     return Ok(());
                 }
                 Err(e) => last = e.to_string(),
@@ -361,7 +571,7 @@ impl Dev {
                 "it didn't answer in 3.3, 3.4 or 3.5 ({last}): check its local key, which changes when the device is paired in the app again"
             );
         }
-        bail!("{last}");
+        bail!("{last}: check its local key, which changes when the device is paired in the app again");
     }
 
     /// Status frames waiting, read already or still on the connection.
@@ -383,9 +593,9 @@ impl Dev {
             match serde_json::from_slice::<Value>(&p) {
                 Ok(v) => match dps_of(&v) {
                     Some(dps) => self.apply(&dps.clone())?,
-                    None => debug!("{}: status without data points: {v}", self.line.name),
+                    None => debug!("{}: status without data points: {v}", self.name),
                 },
-                Err(_) => debug!("{}: unreadable status", self.line.name),
+                Err(_) => debug!("{}: unreadable status", self.name),
             }
         }
     }
@@ -393,7 +603,7 @@ impl Dev {
     fn set(&mut self, dps: &Value) -> Result<()> {
         let id = self.line.id.clone();
         let Some(link) = self.link.as_mut() else {
-            bail!("{} isn't connected", self.line.name);
+            bail!("{} isn't connected", self.name);
         };
         if let Err(e) = link.control(&id, dps) {
             self.lost(&e.to_string());
@@ -401,26 +611,37 @@ impl Dev {
         }
         self.drain()
     }
+
+    /// The value to send for a DP from the number a service call gave.
+    fn number(&self, dp: &str, x: f64) -> Value {
+        match self.props.get(dp).map(|p| &p.spec) {
+            Some(Spec::Value { min, max, scale, .. }) => {
+                json!((x * 10f64.powi(*scale as i32)).round().clamp(*min, *max) as i64)
+            }
+            _ if x.fract() == 0.0 => json!(x as i64),
+            _ => json!(x),
+        }
+    }
 }
 
 struct Tuya {
     devs: Vec<Dev>,
     known: BTreeMap<String, Known>,
     poll_ms: u64,
+    cloud: Option<Cloud>,
+    clouds: BTreeMap<String, CloudDev>,
 }
 
 impl Tuya {
     fn remember(&mut self) {
         let mut known = BTreeMap::new();
         for d in &self.devs {
-            let k = Known {
+            let mut k = Known {
                 ver: if d.line.ver.is_some() { None } else { d.ver },
                 dps: d.dps.iter().map(|(dp, v)| (dp.clone(), Kind::of(v))).collect(),
             };
-            let old = self.known.get(&d.line.id).cloned().unwrap_or_default();
             // Keep DPs known from before that this run hasn't seen yet.
-            let mut k = k;
-            for (dp, kind) in old.dps {
+            for (dp, kind) in self.known.get(&d.line.id).cloned().unwrap_or_default().dps {
                 k.dps.entry(dp).or_insert(kind);
             }
             known.insert(d.line.id.clone(), k);
@@ -433,26 +654,79 @@ impl Tuya {
         }
     }
 
+    /// Ask the cloud about device `i`. True when its data points' meanings changed.
+    fn fetch(&mut self, i: usize) -> Result<bool> {
+        let id = self.devs[i].line.id.clone();
+        let Some(cloud) = self.cloud.as_mut() else { bail!("no Tuya cloud project is set up") };
+        let d = cloud.device(&id)?;
+        let text = |k: &str| d[k].as_str().unwrap_or("").to_string();
+        let props = match cloud.model(&id) {
+            Ok(p) => p.into_iter().collect(),
+            Err(e) => {
+                warn!("no thing model for {id} from the Tuya cloud: {e}");
+                self.clouds.get(&id).map(|c| c.props.clone()).unwrap_or_default()
+            }
+        };
+        let c = CloudDev {
+            key: text("local_key"),
+            name: text("name"),
+            category: text("category"),
+            product: text("product_name"),
+            uid: text("uid"),
+            props,
+        };
+        let changed = self.devs[i].learn(&c);
+        self.clouds.insert(id, c);
+        if let Err(e) = storage::set_json("cloud", &self.clouds) {
+            warn!("couldn't save what the Tuya cloud said: {e}");
+        }
+        Ok(changed)
+    }
+
+    /// Paired again in the app: the cloud has the new key. At most every REKEY_MS.
+    fn rekey(&mut self, i: usize, now: u64) {
+        let d = &mut self.devs[i];
+        if self.cloud.is_none() || d.line.key.is_some() || now < d.rekeyed_at {
+            return;
+        }
+        d.rekeyed_at = now + REKEY_MS;
+        let old = d.key;
+        match self.fetch(i) {
+            Ok(_) if self.devs[i].key != old => {
+                let d = &mut self.devs[i];
+                info!("{} has a new local key from the Tuya cloud", d.name);
+                d.retry_at = 0;
+                d.trouble = false;
+            }
+            Ok(_) => {}
+            Err(e) => warn!("couldn't ask the Tuya cloud for a new key: {e}"),
+        }
+    }
+
     fn tick(&mut self) -> Result<()> {
         let now = timers::now_ms();
         let poll_ms = self.poll_ms;
-        for d in self.devs.iter_mut() {
+        for i in 0..self.devs.len() {
+            let d = &mut self.devs[i];
             if d.link.is_none() {
                 if now < d.retry_at {
                     continue;
                 }
                 match d.connect() {
                     Ok(()) => {
-                        info!("{} connected (Tuya {})", d.line.name, d.ver.map(Ver::name).unwrap_or("?"));
+                        info!("{} connected (Tuya {})", d.name, d.ver.map(Ver::name).unwrap_or("?"));
                         d.trouble = false;
                         d.poll_at = now + poll_ms;
                     }
                     Err(e) => {
                         if !d.trouble {
-                            warn!("can't reach {} at {}: {e}", d.line.name, d.line.host);
+                            warn!("can't reach {} at {}: {e}", d.name, d.line.host);
                             d.trouble = true;
                         }
                         d.lost(&e.to_string());
+                        if e.to_string().contains("local key") {
+                            self.rekey(i, now);
+                        }
                     }
                 }
                 continue;
@@ -486,47 +760,114 @@ impl Tuya {
             .enumerate()
             .find_map(|(i, d)| d.entities.iter().find(|(_, e)| e.id == eid).map(|(dp, _)| (i, dp.clone())))
     }
+
+    fn uid_of(&mut self, id: &str) -> Result<String> {
+        let Some(cloud) = self.cloud.as_mut() else { bail!("no Tuya cloud project is set up") };
+        let d = cloud.device(id)?;
+        d["uid"]
+            .as_str()
+            .map(String::from)
+            .ok_or_else(|| Error::msg(format!("the Tuya cloud didn't say whose {id} is")))
+    }
+
+    /// The devices of the app account, from the cloud, for writing the device lines.
+    fn cloud_devices(&mut self, call: &ServiceCall) -> Result<Value> {
+        let uid = match call.str("device_id").map(str::trim).filter(|s| !s.is_empty()) {
+            Some(id) => self.uid_of(id)?,
+            None => match self.clouds.values().map(|c| c.uid.clone()).find(|u| !u.is_empty()) {
+                Some(u) => u,
+                None => {
+                    let Some(id) = self.devs.first().map(|d| d.line.id.clone()) else {
+                        bail!(
+                            "give `device_id`: any one device's id, from the app's device information (its virtual ID)"
+                        );
+                    };
+                    self.uid_of(&id)?
+                }
+            },
+        };
+        let Some(cloud) = self.cloud.as_mut() else { bail!("no Tuya cloud project is set up") };
+        let mut list: Vec<Value> = cloud
+            .user_devices(&uid)?
+            .iter()
+            .map(|d| {
+                json!({
+                    "id": d["id"], "name": d["name"], "category": d["category"],
+                    "product": d["product_name"], "online": d["online"],
+                })
+            })
+            .collect();
+        list.sort_by_key(|d| d["name"].as_str().unwrap_or("").to_lowercase());
+        Ok(json!({ "devices": list }))
+    }
 }
 
 impl Plugin for Tuya {
     fn init(config: Config) -> Result<Self> {
         let cfg: Cfg = config.de()?;
+        let cloud = match (cfg.access_id.trim(), cfg.access_secret.trim()) {
+            ("", "") => None,
+            ("", _) | (_, "") => bail!("the Tuya cloud needs both the access id and the access secret"),
+            (id, secret) => Some(Cloud::new(&cfg.region, id, secret)?),
+        };
         let mut lines = vec![];
         for s in &cfg.devices {
-            if let Some(l) = parse_line(s, &cfg.hosts)? {
+            if let Some(l) = parse_line(s, &cfg.hosts, cloud.is_some())? {
                 if lines.iter().any(|o: &Line| o.id == l.id) {
                     bail!("{} is listed twice", l.id);
                 }
                 lines.push(l);
             }
         }
-        if lines.is_empty() {
+        if lines.is_empty() && cloud.is_none() {
             bail!("no devices: add one per line as address | device id | local key | name");
         }
         ServiceDef::new("tuya_local", "set_dp")
             .description("Set a data point on the device behind the entity: `dp` (its number) and `value` (true/false, a number or text).")
             .register()?;
-        let known: BTreeMap<String, Known> = storage::get_json("known").ok().flatten().unwrap_or_default();
-        let mut devs = vec![];
-        for line in lines {
-            let k = known.get(&line.id).cloned().unwrap_or_default();
-            let mut d = Dev {
-                ver: line.ver.or(k.ver),
-                line,
-                link: None,
-                dps: BTreeMap::new(),
-                entities: BTreeMap::new(),
-                retry_at: 0,
-                beat_at: 0,
-                poll_at: 0,
-                trouble: false,
-            };
-            for (dp, kind) in &k.dps {
-                d.entity(dp, *kind)?.unavailable()?;
-            }
-            devs.push(d);
+        if cloud.is_some() {
+            ServiceDef::new("tuya_local", "refresh_cloud")
+                .description("Ask the Tuya cloud again for the devices' local keys and what their data points are.")
+                .register()?;
+            ServiceDef::new("tuya_local", "cloud_devices")
+                .description("List the devices on the Tuya account with their ids, for the device lines. Takes `device_id`, any one device's id, until a device is set up.")
+                .response(ResponseSupport::Optional)
+                .register()?;
         }
-        let mut me = Tuya { devs, known, poll_ms: cfg.poll_seconds.max(5) * 1000 };
+        let known: BTreeMap<String, Known> = storage::get_json("known").ok().flatten().unwrap_or_default();
+        let clouds: BTreeMap<String, CloudDev> = storage::get_json("cloud").ok().flatten().unwrap_or_default();
+        let devs = lines
+            .into_iter()
+            .map(|line| {
+                let k = known.get(&line.id).cloned().unwrap_or_default();
+                let mut d = Dev::new(line, &k);
+                if let Some(c) = clouds.get(&d.line.id) {
+                    d.learn(c);
+                }
+                d
+            })
+            .collect();
+        let mut me = Tuya { devs, known, poll_ms: cfg.poll_seconds.max(5) * 1000, cloud, clouds };
+        if me.cloud.is_some() {
+            if me.devs.is_empty() {
+                info!("no devices yet: tuya_local.cloud_devices lists the ones on the Tuya account");
+            }
+            for i in 0..me.devs.len() {
+                if !me.clouds.contains_key(&me.devs[i].line.id)
+                    && let Err(e) = me.fetch(i)
+                {
+                    warn!("couldn't ask the Tuya cloud about {}: {e}", me.devs[i].line.id);
+                }
+            }
+        }
+        for d in me.devs.iter_mut() {
+            let k = me.known.get(&d.line.id).cloned().unwrap_or_default();
+            for (dp, kind) in &k.dps {
+                if let Some(e) = d.entity(dp, *kind)? {
+                    e.unavailable()?;
+                }
+            }
+        }
         me.tick()?;
         timers::every("tick", Duration::from_secs(1))?;
         Ok(me)
@@ -540,6 +881,21 @@ impl Plugin for Tuya {
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.is("tuya_local", "cloud_devices") {
+            return self.cloud_devices(&call).map(Some);
+        }
+        if call.is("tuya_local", "refresh_cloud") {
+            for i in 0..self.devs.len() {
+                if self.fetch(i)? {
+                    let k = self.known.get(&self.devs[i].line.id).cloned().unwrap_or_default();
+                    self.devs[i].rebuild(&k)?;
+                }
+                if self.devs[i].link.is_none() {
+                    self.devs[i].retry_at = 0;
+                }
+            }
+            return Ok(None);
+        }
         let mut changes: BTreeMap<usize, serde_json::Map<String, Value>> = BTreeMap::new();
         for eid in &call.entity_ids {
             let Some((i, dp)) = self.find(eid) else { continue };
@@ -550,6 +906,22 @@ impl Plugin for Tuya {
                 ("switch" | "homeassistant", "toggle") => {
                     let on = d.dps.get(&dp).and_then(Value::as_bool).unwrap_or(false);
                     (dp, json!(!on))
+                }
+                ("number", "set_value") => {
+                    let x = call.f64("value").ok_or_else(|| Error::invalid("set_value needs `value`"))?;
+                    let v = d.number(&dp, x);
+                    (dp, v)
+                }
+                ("select", "select_option") => {
+                    let want = call.str("option").ok_or_else(|| Error::invalid("select_option needs `option`"))?;
+                    let options = match d.props.get(&dp).map(|p| &p.spec) {
+                        Some(Spec::Enum { options }) => options.clone(),
+                        _ => vec![],
+                    };
+                    let Some(o) = options.iter().find(|o| o.eq_ignore_ascii_case(want)) else {
+                        bail!("\"{want}\" isn't one of {}", options.join(", "));
+                    };
+                    (dp, json!(o))
                 }
                 ("tuya_local", "set_dp") => {
                     let want = match call.data.get("dp") {
@@ -585,18 +957,24 @@ mod tests {
         let l = parse_line(
             "192.168.1.40 | bf1234567890abcdef | 0123456789abcdef | Desk lamp | 3.4, 1=Power, 22=Brightness",
             &hosts,
+            false,
         )
         .unwrap()
         .unwrap();
         assert_eq!(l.id, "bf1234567890abcdef");
-        assert_eq!(&l.key, b"0123456789abcdef");
-        assert_eq!(l.name, "Desk lamp");
+        assert_eq!(l.key, Some(*b"0123456789abcdef"));
+        assert_eq!(l.name.as_deref(), Some("Desk lamp"));
         assert_eq!(l.ver, Some(Ver::V34));
         assert_eq!(l.labels["22"], "Brightness");
-        let l = parse_line("192.168.1.40|abc|0123456789abcdef", &hosts).unwrap().unwrap();
-        assert_eq!((l.name.as_str(), l.ver), ("abc", None));
-        assert!(parse_line("  ", &hosts).unwrap().is_none());
-        let err = |s| parse_line(s, &hosts).unwrap_err().to_string();
+        let l = parse_line("192.168.1.40|abc|0123456789abcdef", &hosts, false).unwrap().unwrap();
+        assert_eq!((l.name, l.ver), (None, None));
+        assert!(parse_line("  ", &hosts, false).unwrap().is_none());
+        // The cloud has the key.
+        let l = parse_line("192.168.1.40 | abc", &hosts, true).unwrap().unwrap();
+        assert_eq!(l.key, None);
+        let l = parse_line("192.168.1.40 | abc | | Lamp", &hosts, true).unwrap().unwrap();
+        assert_eq!((l.key, l.name.as_deref()), (None, Some("Lamp")));
+        let err = |s| parse_line(s, &hosts, false).unwrap_err().to_string();
         assert!(err("192.168.1.40 | abc | short").contains("16 characters"));
         assert!(err("192.168.1.41 | abc | 0123456789abcdef").contains("isn't in the device addresses"));
         assert!(err("192.168.1.40 | abc | 0123456789abcdef | x | 3.9").contains("unknown option"));
@@ -610,5 +988,30 @@ mod tests {
         assert_eq!(dps_of(&a).unwrap()["1"], json!(true));
         assert_eq!(dps_of(&b).unwrap()["20"], json!(300));
         assert!(dps_of(&json!({})).is_none());
+    }
+
+    #[test]
+    fn domains_names_and_values() {
+        let v = |unit: &str, w| Prop {
+            code: "cur_voltage".into(),
+            writable: w,
+            spec: Spec::Value { min: 0.0, max: 5000.0, step: 1.0, scale: 1, unit: unit.into() },
+        };
+        assert_eq!(domain(Some(&v("V", false)), Kind::Number), Some("sensor"));
+        assert_eq!(domain(Some(&v("", true)), Kind::Number), Some("number"));
+        let raw = Prop { code: "x".into(), writable: true, spec: Spec::Raw };
+        assert_eq!(domain(Some(&raw), Kind::Text), None);
+        assert_eq!(domain(None, Kind::Switch), Some("switch"));
+        assert_eq!(class_of("℃", "temp_current"), Some("temperature"));
+        assert_eq!(humanize("bright_value"), "Bright value");
+        let line = Line { host: "h".into(), id: "x".into(), key: None, name: None, ver: None, labels: BTreeMap::new() };
+        let mut d = Dev::new(line, &Known::default());
+        d.props.insert("6".into(), v("V", false));
+        d.props.insert("3".into(), v("", true));
+        assert_eq!(d.state_of("6", &json!(2301)), "230.1");
+        assert_eq!(d.number("3", 23.44), json!(234));
+        assert_eq!(d.number("3", 9999.0), json!(5000));
+        assert_eq!(d.number("9", 5.0), json!(5));
+        assert_eq!(d.label("6", Kind::Number), "x Cur voltage");
     }
 }

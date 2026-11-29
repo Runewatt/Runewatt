@@ -43,7 +43,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
-| 32 | Tuya Wi-Fi devices | `tuya` | **functional** (5 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes) | needs `runewatt:lan` |
+| 32 | Tuya Wi-Fi devices | `tuya` | **functional** (7 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); keys and data point meanings once from the Tuya cloud (signed HTTPS) | needs `runewatt:lan` (+ `network:http` for the cloud) |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -878,22 +878,35 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   point, `CONTROL` or `CONTROL_NEW` changes some, `HEART_BEAT` every 10 seconds keeps the
   connection, and the device sends `STATUS` frames whenever a data point changes. The
   version is worked out on first contact (3.3, then 3.4, then 3.5) and remembered.
-- **Entities:** one per data point, keyed `tuya-<device id>-<dp>`: true/false data points
-  as switches, numbers and text as sensors, named after the device (data point 1, the main
-  switch on nearly every device, takes the device's name alone) or as named in the
-  device's line. `tuya_local.set_dp` writes any data point. Known data points stay,
-  unavailable, while the device is away and across restarts.
+- **Cloud:** with a Tuya cloud project's access id and secret, signed requests
+  (`HMAC-SHA256(secret, client_id + token + t + method, body hash and path)`) fetch each
+  device's local key and name (`/v1.0/devices/<id>`) and its thing model
+  (`/v2.0/cloud/thing/<id>/model`: each data point's code, type, range, scale, unit and
+  whether it's writable) once, kept in storage. A key that stops working is fetched again
+  (a device paired in the app again), at most every 10 minutes. `tuya_local.cloud_devices`
+  lists the account's devices (`/v1.0/users/<uid>/devices`) for writing the lines;
+  `tuya_local.refresh_cloud` fetches everything again.
+- **Entities:** one per data point, keyed `tuya-<device id>-<dp>`. With the thing model:
+  switches, binary sensors (read-only true/false), numbers (scaled, with range and step),
+  sensors with units and device classes, selects (lists); binary data points aren't shown.
+  Without it: true/false data points as switches, the rest as sensors. Named by the
+  model's code (`Desk lamp Bright value`), the device's line, or the device alone for data
+  point 1 when it's the main switch. `tuya_local.set_dp` writes any data point. Known data
+  points stay, unavailable, while the device is away and across restarts.
 - **Settings:** the device addresses (which the LAN grant names), and one line per device:
-  address, device id, local key, name, then the version and data point names. The ids and
-  keys come from the Tuya cloud once, by hand for now.
+  address and device id, then the local key (not needed with the cloud project), a name,
+  the version and data point names.
 - **Verification:** unit tests of the framing and encryption in all three versions, the
   session key and the settings lines, and harness tests against fake devices in each
   version (pushes, switches, `set_dp`, a data point appearing, heartbeats, the version
-  worked out and remembered, the wrong key, an outage and a restart while away). Written
-  from the protocol as the tinytuya and tuya-local projects describe it. **Not yet tried
-  with a real device.**
-- **Next:** fetching the keys and each device's data point schema from the Tuya cloud
-  (lights, fans, covers and climate with proper entities), finding devices by their UDP
+  worked out and remembered, the wrong key, an outage and a restart while away), and
+  against a fake Tuya cloud that checks the signatures (keys, names and thing models as
+  typed entities, scaled numbers and selects, the account's device list, nothing asked
+  again after a restart, a new key after pairing again, the wrong secret). Written from
+  the protocol as the tinytuya and tuya-local projects describe it and Tuya's cloud API
+  documentation. **Not yet tried with a real device.**
+- **Next:** lights, fans, covers and climate as one entity each, from the device's
+  category and its standard data point codes; finding devices by their UDP
   broadcasts (which needs the host to admit broadcasts from devices the plugin hasn't
   sent to), gateways and their sub-devices.
 

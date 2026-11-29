@@ -2,7 +2,8 @@
 //! their local key: status queries, changes with a status frame after each, heartbeats,
 //! and the session-key exchange 3.4 and 3.5 start with. A frame in another version, or
 //! under another key, gets the connection closed, as real devices do. Changes made with
-//! [`Device::set_dp`] reach connected clients as status frames.
+//! [`Device::set_dp`] reach connected clients as status frames. [`Cloud`] is the Tuya cloud
+//! the local keys and thing models come from.
 
 use aes::Aes128;
 use aes::cipher::generic_array::GenericArray;
@@ -11,7 +12,7 @@ use aes_gcm::Aes128Gcm;
 use aes_gcm::aead::{Aead, Payload};
 use hmac::{Hmac, Mac};
 use rand::RngCore;
-use runewatt_lan::{FakeNet, FakeTcpSession};
+use runewatt_lan::{FakeHttp, FakeNet, FakeTcpSession, Req, Resp};
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
 use std::sync::{Arc, Mutex};
@@ -408,5 +409,131 @@ impl FakeTcpSession for Session {
 
     fn is_closed(&self) -> bool {
         self.closed || self.dev.state().offline
+    }
+}
+
+/// The Tuya cloud's Western America data center.
+pub const CLOUD_HOST: &str = "openapi.tuyaus.com";
+
+/// A device as the Tuya cloud knows it.
+#[derive(Debug, Clone)]
+pub struct CloudDevice {
+    pub id: String,
+    pub name: String,
+    pub key: String,
+    pub category: String,
+    pub product: String,
+    /// The thing model (`services[].properties[]`).
+    pub model: Value,
+}
+
+#[derive(Debug, Clone)]
+pub struct CloudState {
+    pub access_id: String,
+    pub secret: String,
+    /// The app account the devices belong to.
+    pub uid: String,
+    pub devices: Vec<CloudDevice>,
+    /// The paths asked for, in order.
+    pub requests: Vec<String>,
+    pub tokens: u32,
+}
+
+/// A simulated Tuya cloud project: signed requests (checked), tokens, device details with
+/// their local keys, thing models, and the devices of the linked app account.
+#[derive(Clone)]
+pub struct Cloud(pub Arc<Mutex<CloudState>>);
+
+impl Cloud {
+    pub fn new(access_id: &str, secret: &str) -> Self {
+        Cloud(Arc::new(Mutex::new(CloudState {
+            access_id: access_id.into(),
+            secret: secret.into(),
+            uid: "az1700000000abcd".into(),
+            devices: vec![],
+            requests: vec![],
+            tokens: 0,
+        })))
+    }
+    pub fn with(self, d: CloudDevice) -> Self {
+        self.0.lock().unwrap().devices.push(d);
+        self
+    }
+    pub fn state(&self) -> CloudState {
+        self.0.lock().unwrap().clone()
+    }
+    pub fn set(&self, f: impl FnOnce(&mut CloudState)) {
+        f(&mut self.0.lock().unwrap());
+    }
+    pub fn register(&self, net: FakeNet) -> FakeNet {
+        net.http(CLOUD_HOST, self.clone())
+    }
+}
+
+/// The request signature, as Tuya documents it.
+pub fn cloud_sign(id: &str, secret: &str, token: &str, t: &str, method: &str, url: &str, body: &[u8]) -> String {
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    let to_sign = format!("{method}\n{}\n\n{url}", hex(&<Sha256 as sha2::Digest>::digest(body)));
+    hex(&hmac(secret.as_bytes(), format!("{id}{token}{t}{to_sign}").as_bytes())).to_uppercase()
+}
+
+impl FakeHttp for Cloud {
+    fn handle(&mut self, r: &Req) -> Resp {
+        let mut s = self.0.lock().unwrap();
+        s.requests.push(r.path.clone());
+        let ok = |v: Value| Resp::json(200, &json!({ "success": true, "result": v, "t": 1_700_000_000_000u64 }));
+        let fail =
+            |code: u32, msg: &str| Resp::json(200, &json!({ "success": false, "code": code, "msg": msg, "t": 1 }));
+        if r.method != "GET" {
+            return fail(1108, "uri path invalid");
+        }
+        if r.header("client_id") != Some(s.access_id.as_str()) {
+            return fail(1005, "clientId is invalid");
+        }
+        let t = r.header("t").unwrap_or("");
+        let token = r.header("access_token").unwrap_or("");
+        let mut url = r.path.clone();
+        if !r.query.is_empty() {
+            let q: Vec<String> = r.query.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            url = format!("{url}?{}", q.join("&"));
+        }
+        let want = cloud_sign(&s.access_id, &s.secret, token, t, "GET", &url, &r.body);
+        if r.header("sign") != Some(want.as_str()) || r.header("sign_method") != Some("HMAC-SHA256") {
+            return fail(1004, "sign invalid");
+        }
+        if r.path == "/v1.0/token" {
+            if !r.query.iter().any(|(k, v)| k == "grant_type" && v == "1") {
+                return fail(1108, "uri path invalid");
+            }
+            s.tokens += 1;
+            return ok(json!({
+                "access_token": format!("tok-{}", s.tokens), "expire_time": 7200,
+                "refresh_token": "refresh", "uid": "owner-uid",
+            }));
+        }
+        if token.is_empty() || token != format!("tok-{}", s.tokens) {
+            return fail(1010, "token invalid");
+        }
+        let parts: Vec<&str> = r.path.trim_start_matches('/').split('/').collect();
+        let details = |d: &CloudDevice, uid: &str| {
+            json!({
+                "id": d.id, "name": d.name, "local_key": d.key, "category": d.category,
+                "product_name": d.product, "uid": uid, "online": true, "ip": "203.0.113.7",
+            })
+        };
+        match parts.as_slice() {
+            ["v1.0", "devices", id] => match s.devices.iter().find(|d| d.id == *id) {
+                Some(d) => ok(details(d, &s.uid)),
+                None => fail(1106, "permission deny"),
+            },
+            ["v2.0", "cloud", "thing", id, "model"] => match s.devices.iter().find(|d| d.id == *id) {
+                Some(d) => ok(json!({ "model": d.model.to_string() })),
+                None => fail(1106, "permission deny"),
+            },
+            ["v1.0", "users", uid, "devices"] if *uid == s.uid => {
+                ok(Value::Array(s.devices.iter().map(|d| details(d, &s.uid)).collect()))
+            }
+            _ => fail(1106, "permission deny"),
+        }
     }
 }

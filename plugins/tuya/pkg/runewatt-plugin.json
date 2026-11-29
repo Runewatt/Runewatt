@@ -7,7 +7,7 @@
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Tuya Wi-Fi devices (Smart Life and the many brands built on Tuya) over their local connection, with no cloud while running: each on/off data point as a switch, the others as sensors, and any data point set with tuya_local.set_dp. Needs each device's id and local key.",
+  "description": "Tuya Wi-Fi devices (Smart Life and the many brands built on Tuya) over their local connection, with no cloud while running. With a Tuya cloud project set up, each device's local key and what its data points are come from the cloud once: switches, numbers with their ranges and units, choices and readings. Without one, on/off data points become switches and the rest sensors.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -18,12 +18,19 @@
   ],
   "entity_domains": [
     "switch",
-    "sensor"
+    "sensor",
+    "binary_sensor",
+    "number",
+    "select"
   ],
   "capabilities": [
     {
       "capability": "lan:tcp:{config.hosts}:6668",
       "reason": "Controls the Tuya devices at the addresses you entered."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Asks the Tuya cloud once for each device's local key and what its data points are, when you set up a Tuya cloud project."
     }
   ],
   "config_schema": {
@@ -45,7 +52,7 @@
           "maxLength": 300
         },
         "title": "Devices",
-        "description": "address | device id | local key | name | options. The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) and names for data points, like 1=Fan, 9=Timer. For example: 192.168.1.40 | bf1234567890abcdef | 0123456789abcdef | Desk lamp | 20=Light"
+        "description": "address | device id | local key | name | options. The key can be left out with a Tuya cloud project set up, and the name too (the app's name is used). The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) and names for data points, like 1=Fan, 9=Timer. For example: 192.168.1.40 | bf1234567890abcdef | | Desk lamp"
       },
       "poll_seconds": {
         "type": "integer",
@@ -53,7 +60,41 @@
         "minimum": 5,
         "title": "Read every data point every (seconds)",
         "description": "Changes arrive by themselves; this catches any that were missed."
+      },
+      "access_id": {
+        "type": "string",
+        "title": "Tuya cloud access id (optional)",
+        "description": "From a cloud project on the Tuya developer platform with your Smart Life app account linked. Used to fetch the local keys and what the data points are."
+      },
+      "access_secret": {
+        "type": "string",
+        "format": "password",
+        "title": "Tuya cloud access secret"
+      },
+      "region": {
+        "type": "string",
+        "enum": [
+          "us",
+          "us-e",
+          "eu",
+          "eu-w",
+          "cn",
+          "in"
+        ],
+        "default": "us",
+        "title": "Tuya cloud data center",
+        "description": "The data center your cloud project uses: us (Western America), us-e (Eastern America), eu (Central Europe), eu-w (Western Europe), cn (China) or in (India)."
       }
     }
+  },
+  "network": {
+    "allow": [
+      "openapi.tuyaus.com",
+      "openapi-ueaz.tuyaus.com",
+      "openapi.tuyaeu.com",
+      "openapi-weaz.tuyaeu.com",
+      "openapi.tuyacn.com",
+      "openapi.tuyain.com"
+    ]
   }
 }
