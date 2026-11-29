@@ -4,7 +4,8 @@
 //! Huawei, Kostal and many more) describe themselves: the plugin finds the `SunS` marker at
 //! register 40000 (or 0, or 50000), walks the chain of models after it and shows what it
 //! knows: the common model (maker, model, serial number), inverters (101–103 with scale
-//! factors, 111–113 in floating point) and meters (201–204). **Register maps** cover
+//! factors, 111–113 in floating point), meters (201–204) and basic storage (124: battery
+//! charge, voltage and whether it's charging). **Register maps** cover
 //! everything else: each register is named in the settings with its table, type, word order,
 //! scale and unit, and becomes a sensor, binary sensor, switch or number.
 //!
@@ -585,15 +586,35 @@ const METER_INT: &[Point] = &[
     ("frequency", "Frequency", 14, Field::Int16, Some(15), "frequency", "Hz", "measurement", 1.0),
 ];
 
-/// The operating states of SunSpec inverters (`St`).
+/// Basic storage controls (124), as SunSpec's model file lays them out; the scale factors
+/// sit at the end (WChaMax_SF 16, MinRsvPct_SF 19, ChaState_SF 20, StorAval_SF 21,
+/// InBatV_SF 22). Only what it reports is read; its controls aren't written.
+const STORAGE: &[Point] = &[
+    ("battery", "Battery", 6, Field::Uint16, Some(20), "battery", "%", "measurement", 1.0),
+    ("battery_voltage", "Battery voltage", 8, Field::Uint16, Some(22), "voltage", "V", "measurement", 1.0),
+    ("stored_charge", "Stored charge", 7, Field::Uint16, Some(21), "", "Ah", "measurement", 1.0),
+    ("max_charge_power", "Maximum charge power", 0, Field::Uint16, Some(16), "power", "W", "measurement", 1.0),
+    ("reserve", "Minimum reserve", 5, Field::Uint16, Some(19), "", "%", "measurement", 1.0),
+];
+/// Where storage keeps its charge status (`ChaSt`).
+const STORAGE_STATE: u16 = 9;
+
+/// The operating states of SunSpec inverters (`St`), from 1.
 pub const INVERTER_STATES: &[&str] =
     &["off", "sleeping", "starting", "producing", "throttled", "shutting_down", "fault", "standby"];
+/// The charge states of SunSpec storage (`ChaSt`), from 1.
+pub const STORAGE_STATES: &[&str] = &["off", "empty", "discharging", "charging", "full", "holding", "testing"];
 
-/// The points a model has, and where its operating state is.
-pub fn points(model: u16) -> Option<(&'static [Point], Option<u16>)> {
+/// Where a model keeps an operating state: its register, the names of its values (from 1)
+/// and an icon.
+pub type State = (u16, &'static [&'static str], &'static str);
+
+/// The points a model has, and its operating state.
+pub fn points(model: u16) -> Option<(&'static [Point], Option<State>)> {
     match model {
-        101..=103 => Some((INVERTER_INT, Some(INVERTER_INT_STATE))),
-        111..=113 => Some((INVERTER_FLOAT, Some(INVERTER_FLOAT_STATE))),
+        101..=103 => Some((INVERTER_INT, Some((INVERTER_INT_STATE, INVERTER_STATES, "mdi:solar-power")))),
+        111..=113 => Some((INVERTER_FLOAT, Some((INVERTER_FLOAT_STATE, INVERTER_STATES, "mdi:solar-power")))),
+        124 => Some((STORAGE, Some((STORAGE_STATE, STORAGE_STATES, "mdi:home-battery")))),
         201..=204 => Some((METER_INT, None)),
         _ => None,
     }
@@ -684,7 +705,7 @@ struct Polled {
     start: u16,
     len: u16,
     sensors: Vec<Sensor>,
-    state: Option<(u16, Entity)>,
+    state: Option<(State, Entity)>,
 }
 
 /// A register-map entity.
@@ -812,10 +833,10 @@ impl Device {
                     }
                 }
             }
-            if let Some((off, e)) = m.state.as_mut() {
+            if let Some(((off, names, _), e)) = m.state.as_mut() {
                 let st = regs.get(*off as usize).copied().unwrap_or(0) as usize;
-                let shown = st.checked_sub(1).and_then(|i| INVERTER_STATES.get(i)).copied().unwrap_or("unknown");
-                e.set(shown, json!({ "device_class": "enum", "options": INVERTER_STATES }))?;
+                let shown = st.checked_sub(1).and_then(|i| names.get(i)).copied().unwrap_or("unknown");
+                e.set(shown, json!({ "device_class": "enum", "options": *names }))?;
             }
         }
         for b in &mut self.batches {
@@ -940,22 +961,25 @@ impl Modbus {
                             let mut sensors = vec![];
                             for p in pts {
                                 let (k, label, _, _, _, class, unit_s, sc, _) = *p;
-                                let d = EntityDescription::new("sensor", format!("{key}-{id}-{k}"))
+                                let mut d = EntityDescription::new("sensor", format!("{key}-{id}-{k}"))
                                     .name(format!("{name} {label}"))
                                     .device(&info)
-                                    .device_class(class)
                                     .unit(unit_s)
                                     .state_class(sc);
+                                if !class.is_empty() {
+                                    d = d.device_class(class);
+                                }
                                 sensors.push(Sensor { point: *p, entity: Entity::register(d, "unknown", json!({}))? });
                             }
                             let state = match state_at {
-                                Some(off) => {
+                                Some(st @ (_, names, icon)) => {
+                                    let label = if id == 124 { "Battery status" } else { "Status" };
                                     let d = EntityDescription::new("sensor", format!("{key}-{id}-state"))
-                                        .name(format!("{name} Status"))
+                                        .name(format!("{name} {label}"))
                                         .device(&info)
                                         .device_class("enum")
-                                        .icon("mdi:solar-power");
-                                    Some((off, Entity::register(d, "unknown", json!({ "options": INVERTER_STATES }))?))
+                                        .icon(icon);
+                                    Some((st, Entity::register(d, "unknown", json!({ "options": names }))?))
                                 }
                                 None => None,
                             };
@@ -1214,5 +1238,14 @@ mod tests {
         assert_eq!(point(&regs, &INVERTER_INT[1]), Some(12345.678));
         assert_eq!(point(&regs, &INVERTER_INT[2]), None);
         assert_eq!(text(&[0x4672, 0x6f6e, 0x6975, 0x7300, 0]), "Fronius");
+        let mut st = vec![0u16; 24];
+        st[6] = 8150; // ChaState
+        st[20] = (-2i16) as u16; // ChaState_SF
+        st[8] = 5120; // InBatV
+        st[22] = (-2i16) as u16;
+        st[7] = 0xffff; // StorAval not implemented
+        assert_eq!(point(&st, &STORAGE[0]), Some(81.5));
+        assert_eq!(point(&st, &STORAGE[1]), Some(51.2));
+        assert_eq!(point(&st, &STORAGE[2]), None);
     }
 }

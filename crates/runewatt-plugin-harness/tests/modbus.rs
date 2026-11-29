@@ -67,6 +67,18 @@ fn reads_a_sunspec_inverter_and_its_meter() {
     let energy = h.find("sensor", "fronius_34119102-103-energy");
     assert_eq!(h.attr(&energy, "state_class"), json!("total_increasing"));
 
+    // Its battery (basic storage, 124) belongs to the same device.
+    let battery = h.find("sensor", "fronius_34119102-124-battery");
+    assert_eq!(battery, "sensor.fronius_symo_10_0_3_m_battery");
+    assert_eq!(h.state(&battery).state, "76.5");
+    assert_eq!(h.attr(&battery, "device_class"), json!("battery"));
+    let store = |k: &str| h.state(&h.find("sensor", &format!("fronius_34119102-124-{k}"))).state.clone();
+    assert_eq!(store("battery_voltage"), "51.24");
+    assert_eq!(store("max_charge_power"), "5000");
+    assert_eq!(store("reserve"), "10");
+    assert_eq!(store("stored_charge"), "unknown");
+    assert_eq!(store("state"), "charging");
+
     // The meter after it in the chain is a device of its own; negative power is export.
     let meter = |k: &str| h.state(&h.find("sensor", &format!("fronius_m1-203-{k}"))).state.clone();
     assert_eq!(meter("power"), "-1500");

@@ -63,8 +63,8 @@ impl Server {
         self.state().units.entry(unit).or_default().discrete.insert(at, on);
     }
 
-    /// A Fronius inverter (SunSpec 103, integers with scale factors) and its meter (203) at
-    /// `unit`, from register 40000.
+    /// A Fronius inverter (SunSpec 103, integers with scale factors) with a battery (124)
+    /// and its meter (203) at `unit`, from register 40000.
     pub fn fronius(unit: u8) -> Self {
         let s = Server::new();
         let mut regs: Vec<u16> = vec![0x5375, 0x6e53];
@@ -92,6 +92,19 @@ impl Server {
         inv[36] = 4; // St: producing
         regs.extend([103, 50]);
         regs.extend(inv);
+        let mut st = vec![0u16; 24];
+        st[0] = 5000; // WChaMax
+        st[5] = 100; // MinRsvPct
+        st[6] = 7650; // ChaState
+        st[7] = 0xffff; // StorAval: not implemented
+        st[8] = 5124; // InBatV
+        st[9] = 4; // ChaSt: charging
+        st[16] = 0; // WChaMax_SF
+        st[19] = (-1i16) as u16; // MinRsvPct_SF
+        st[20] = (-2i16) as u16; // ChaState_SF
+        st[22] = (-2i16) as u16; // InBatV_SF
+        regs.extend([124, 24]);
+        regs.extend(st);
         regs.extend(common("Fronius", "Smart Meter 63A", "", "M1"));
         let mut m = vec![0u16; 105];
         m[0] = 520; // A

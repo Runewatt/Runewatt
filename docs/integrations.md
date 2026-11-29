@@ -713,8 +713,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   the device closed it. Exceptions are logged by name with the unit they came from.
 - **SunSpec:** the `SunS` marker at 40000, 0 or 50000, then the model chain. Each common
   model starts a device (maker, model, firmware, serial), so an inverter and its meter are
-  separate. Inverter models 101–103 (integers with scale factors) and 111–113 (floats) and
-  meter models 201–204; values marked as not implemented show as unknown. Probed at unit 1,
+  separate. Inverter models 101–103 (integers with scale factors) and 111–113 (floats),
+  meter models 201–204, and basic storage 124 (v0.3.123: charge, voltage, stored Ah, maximum
+  charge power, reserve and `ChaSt` as an enum sensor; offsets from SunSpec's model file); values marked as not implemented show as unknown. Probed at unit 1,
   or the unit ids listed in the settings.
 - **Register map:** for everything else, one line per register in the settings:
   `entity | name | address[/unit] | table register | options`, with the data type (16, 32
@@ -736,7 +737,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   address, unit, table and register. Three missed polls and a unit's entities are
   unavailable; other units at the same address carry on.
 - **Verification:** harness tests against a fake Modbus TCP server: a Fronius inverter (103)
-  and meter (203) in one SunSpec chain; a heat pump's register map (int16 with a scale,
+  with a battery (124) and meter (203) in one SunSpec chain; a heat pump's register map (int16 with a scale,
   little-endian uint32, a discrete input, a coil switch, a holding-register switch with its
   own on value, a number with limits, a second unit behind the gateway); writes; the device
   dropping the connection; an unreachable unit; an outage and recovery; bad settings; the
@@ -744,7 +745,7 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   bus; neighboring registers and coils read together (counted in requests), and a device
   that refuses a range read one register at a time. CRC-16 is checked against the serial line guide's example and the standard check value.
   **Not yet tried with a real device.**
-- **Next:** Modbus RTU on a serial port of the Runewatt machine, SunSpec storage models,
+- **Next:** Modbus RTU on a serial port of the Runewatt machine, SunSpec battery models (802),
   writing SunSpec controls, bundled maps for popular devices.
 
 ---

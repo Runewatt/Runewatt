@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.123 (2026-11-29)
+
+**Batteries of SunSpec hybrid inverters** ([plugins/modbus](plugins/modbus/README.md))
+
+- A hybrid inverter that reports its battery over SunSpec (basic storage) now shows the
+  battery's charge, voltage, maximum charge power, minimum reserve and whether it's
+  charging, discharging, full or empty, on the inverter's own device.
+
 ## v0.3.122 (2026-11-29)
 
 **Modbus reads neighboring registers together** ([plugins/modbus](plugins/modbus/README.md))
