@@ -26,6 +26,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | S6 | Runewatt in Apple Home | `homekit-bridge` | **functional** (6 tests, end to end with `homekit`) | inbound LAN TCP + mDNS announcement | needs `runewatt:lan` listener + advertise |
 | 13 | WiZ lights | `wiz` | **functional** (6 tests) | LAN UDP 38899 (JSON) + broadcast discovery | needs `runewatt:udp` |
 | 14 | LIFX lights | `lifx` | **functional** (6 tests) | LAN UDP 56700 (binary) + broadcast discovery | needs `runewatt:udp` |
+| 15 | Govee lights | `govee` | **functional** (6 tests) | LAN UDP 4001/4002/4003 (JSON) + multicast discovery | needs `runewatt:udp` (multicast, fixed port) |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -398,6 +399,28 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   **Not yet tried with real bulbs.**
 - **Next:** per-product color temperature ranges (LIFX's product list), multizone strips and
   tiles, effects (waveforms).
+
+## 15. Govee lights (`govee`): functional
+
+- **Protocol:** Govee's LAN API, JSON over UDP. A `scan` to multicast group
+  239.255.255.250 port 4001 finds lights; they answer to port 4002 on the asking machine,
+  whoever asked, so the plugin opens its socket there. `devStatus` (state), `turn`,
+  `brightness` and `colorwc` (RGB or color temperature) go to port 4003. Commands aren't
+  acknowledged. Each light needs "LAN Control" switched on in the Govee app.
+- **Contract:** `lan:udp-multicast:239.255.255.250:4001` to find lights, `lan:udp-bind:4002`
+  for their answers, `lan:udp:{discovered}:4003` to control the ones that answered;
+  `lan:udp:{config.hosts}:4001` and `:4003` for typed addresses (a scan sent straight to one).
+  The first plugin on multicast and a fixed port.
+- **Entities:** `light` per device, by device id, named by model and the id's last digits.
+  Color temperature (2000–9000 K) and RGB. After a command the state shows what was sent; the
+  poll every 10 s corrects it. Unavailable after three missed polls. `govee_lights.discover`
+  looks for new lights, as it does every 10 minutes.
+- **Limits:** only one program per machine can listen on port 4002, so it can't run beside
+  another Govee integration on the same machine; it says so if the port is taken.
+- **Verification:** harness tests against fake lights (multicast discovery, answers to the fixed
+  port, commands, typed addresses, polling and offline lights, answers kept to the light that
+  sent them). **Not yet tried with real lights.**
+- **Next:** which models do color temperature (the LAN API doesn't say), scenes (cloud only).
 
 ---
 

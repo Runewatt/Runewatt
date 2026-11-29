@@ -211,6 +211,14 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let (c, w) = (Bulb::rgb("a8bb5006033d"), Bulb::tunable("a8bb50e1f2a4"));
             (json!({}), FakeNet::new().udp("192.168.1.40", PORT, c.device()).udp("192.168.1.41", PORT, w.device()))
         }
+        "govee" => {
+            use fakes::govee::Light;
+            let (a, b) = (
+                Light::strip("192.168.1.70", "1F:80:C5:32:32:36:72:4E"),
+                Light::strip("192.168.1.71", "AA:BB:CC:DD:EE:FF:00:11"),
+            );
+            (json!({}), b.register(a.register(FakeNet::new())))
+        }
         "lifx" => {
             use fakes::lifx::{Bulb, PORT};
             let (c, w) = (Bulb::color("d073d5112233", "Kitchen"), Bulb::white("d073d5445566", "Hall"));

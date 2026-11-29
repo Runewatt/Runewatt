@@ -21,7 +21,7 @@ PLUGINS=(
   # Contract fixtures: previous version (0.1) and the experimental async draft
   compat-v0-1 async-hello async-lan
   # Integrations
-  alexa ecobee esphome homekit homekit-bridge hue iaqualink jvc-projector lifx lutron
+  alexa ecobee esphome govee homekit homekit-bridge hue iaqualink jvc-projector lifx lutron
   matter mqtt powerview rtsp-camera samsung-smartthings samsung-tv sonos unifi wiz zwave-js
 )
 THEMES=(neon-arcade linen)

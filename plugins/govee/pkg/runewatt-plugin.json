@@ -1,0 +1,67 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.govee",
+  "name": "Govee",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:udp@0.1.0"
+  ],
+  "description": "Govee lights over their LAN API: on/off, brightness, color temperature and RGB color. Finds lights on the network by themselves, or uses the addresses you enter. Switch on LAN control for each light in the Govee app first.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "govee_lights"
+  ],
+  "entity_domains": [
+    "light"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:udp-multicast:239.255.255.250:4001",
+      "reason": "Asks every Govee light on your local network to answer, to find them."
+    },
+    {
+      "capability": "lan:udp-bind:4002",
+      "reason": "Govee lights always send their answers to port 4002."
+    },
+    {
+      "capability": "lan:udp:{discovered}:4003",
+      "reason": "Controls the Govee lights that answered."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:4001",
+      "reason": "Asks the Govee lights at the addresses you entered what they are."
+    },
+    {
+      "capability": "lan:udp:{config.hosts}:4003",
+      "reason": "Controls the Govee lights at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Light addresses (optional; lights are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find lights on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  }
+}

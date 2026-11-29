@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.77 (2026-11-28)
+
+**Govee lights** ([docs/integrations.md](docs/integrations.md#15-govee-lights-govee-functional))
+
+- A plugin for Govee lights over their LAN API: on and off, brightness, color temperature and
+  RGB color, from Runewatt without the Govee cloud.
+- It finds lights on the network by itself, and can use addresses you type instead. Switch on
+  "LAN Control" for each light in the Govee app first.
+- It can't run beside another Govee integration on the same machine, since only one program
+  can hear Govee's answers there; it says so if one is.
+- Not tried with real lights yet, only against fakes.
+
 ## v0.3.76 (2026-11-28)
 
 **LIFX lights** ([docs/integrations.md](docs/integrations.md#14-lifx-lights-lifx-functional))
