@@ -53,6 +53,10 @@ The settings are Home Assistant's, kept in `.storage/energy`, and the commands a
 The figures come from `recorder/statistics_during_period`. A Home Assistant frontend or app
 pointed at Runewatt finds them where it expects them.
 
+[The importer](migrating-from-home-assistant.md) brings Home Assistant's energy settings over,
+from its config folder or a running Home Assistant, as long as Runewatt has none of its own yet.
+Figures start from the import: Home Assistant's statistics stay behind.
+
 ## Not yet
 
 - Prices from a sensor (`entity_energy_price`), cost sensors (`stat_cost`), and the daily
@@ -62,4 +66,3 @@ pointed at Runewatt finds them where it expects them.
   keeps the extra ones.
 - Solar forecasts, carbon intensity (fossil fuel share), and individual device flows
   (`included_in_stat`).
-- Bringing the energy settings over from Home Assistant in an import.

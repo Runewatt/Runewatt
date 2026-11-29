@@ -28,6 +28,15 @@ fn write(dir: &Path, key: &str, data: Value) {
     std::fs::write(s.join(key), serde_json::to_vec(&body).unwrap()).unwrap();
 }
 
+/// The energy dashboard's settings in HA's `.storage/energy`.
+fn energy_prefs() -> Value {
+    json!({"energy_sources": [
+        {"type": "grid", "flow_from": [{"stat_energy_from": "sensor.grid_in", "stat_cost": null,
+          "entity_energy_price": null, "number_energy_price": 0.25}], "flow_to": [], "cost_adjustment_day": 0.0},
+        {"type": "solar", "stat_energy_from": "sensor.solar", "config_entry_solar_forecast": null}
+    ], "device_consumption": [{"stat_consumption": "sensor.dryer"}]})
+}
+
 fn ha_setup(dir: &Path) {
     write(
         dir,
@@ -76,12 +85,14 @@ async fn an_imported_setup_shows_up_unavailable_until_its_integration_starts() {
     let tmp = tempfile::tempdir().unwrap();
     let (ha, config) = (tmp.path().join("ha"), tmp.path().join("config"));
     ha_setup(&ha);
+    write(&ha, "energy", energy_prefs());
     start(&config).await.shutdown().await.unwrap();
 
     // A preview changes nothing, here or in HA's folder.
     let (before, ha_before) = (snapshot(&config), snapshot(&ha));
     let r = ha_import::preview(&ha, &config).unwrap();
     assert_eq!((r.areas.len(), r.devices.len(), r.entities.len(), r.states), (1, 1, 2, 2));
+    assert_eq!((r.found_energy, r.energy), (1, 1));
     assert_eq!(snapshot(&config), before);
 
     // Not while the server runs.
@@ -93,6 +104,12 @@ async fn an_imported_setup_shows_up_unavailable_until_its_integration_starts() {
     let r = ha_import::apply(&ha, &config).unwrap();
     assert_eq!((r.areas.len(), r.devices.len(), r.entities.len(), r.states), (1, 1, 2, 2));
     assert_eq!(snapshot(&ha), ha_before, "HA's folder is only read");
+    let kept = runewatt_server::energy::stored(&config).unwrap().expect("HA's energy settings");
+    assert_eq!(kept["energy_sources"][0]["flow_from"][0]["stat_energy_from"], "sensor.grid_in");
+    // Settings here are never replaced.
+    let r = ha_import::preview(&ha, &config).unwrap();
+    assert_eq!((r.found_energy, r.energy), (1, 0));
+    assert!(r.skipped.iter().any(|x| x.what == "energy"), "{:?}", r.skipped);
 
     let s = start(&config).await;
     let light = s.runewatt.states.get(&"light.kitchen".parse().unwrap()).expect("a placeholder");
@@ -289,6 +306,7 @@ async fn the_web_app_imports_into_the_running_server() {
     let (ha, config) = (tmp.path().join("ha"), tmp.path().join("config"));
     ha_setup(&ha);
     write(&ha, "input_boolean", json!({"items": [{"id": "guest_mode", "name": "Guest mode"}]}));
+    write(&ha, "energy", energy_prefs());
     std::fs::write(ha.join("automations.yaml"), AUTOMATIONS).unwrap();
     std::fs::write(ha.join("scripts.yaml"), SCRIPTS).unwrap();
     std::fs::write(ha.join("scenes.yaml"), SCENES).unwrap();
@@ -314,6 +332,7 @@ async fn the_web_app_imports_into_the_running_server() {
     assert_eq!(r["automations"], json!(["1700000000000", "1700000000002"]));
     assert_eq!(r["scripts"], json!(["dim"]));
     assert_eq!(r["scenes"], json!(["movie_night"]));
+    assert_eq!((r["found_energy"].clone(), r["energy"].clone()), (json!(1), json!(1)));
     assert!(s.runewatt.states.get(&light).is_none());
     assert!(s.runewatt.registries.entities.get(&light).is_none());
     assert!(s.runewatt.states.get(&"input_boolean.guest_mode".parse().unwrap()).is_none());
@@ -325,6 +344,7 @@ async fn the_web_app_imports_into_the_running_server() {
     assert_eq!(code, 200, "{body}");
     assert_eq!(body["applied"], true);
     assert_eq!(body["report"]["scripts"], json!(["dim"]));
+    assert!(config.join(".storage/energy").is_file(), "HA's energy settings are kept");
     let placeholder = s.runewatt.states.get(&light).expect("a placeholder");
     assert_eq!(placeholder.state, "unavailable");
     assert_eq!(placeholder.attributes["friendly_name"], "Kitchen Light");
@@ -348,6 +368,7 @@ async fn the_web_app_imports_into_the_running_server() {
     for k in ["areas", "devices", "entities", "helpers", "automations", "scripts", "scenes"] {
         assert_eq!(r[k], json!([]), "{k}: {r}");
     }
+    assert_eq!(r["energy"], 0, "the energy settings here are kept: {r}");
     s.shutdown().await.unwrap();
 
     // And it all outlives a restart.
@@ -430,6 +451,7 @@ async fn fake_ha() -> std::net::SocketAddr {
                     s("scene.from_yaml", "unknown", json!({"friendly_name": "No id, so no config"})),
                 ])
             }
+            "energy/get_prefs" => energy_prefs(),
             "input_boolean/list" => json!([{"id": "guest_mode", "name": "Guest mode", "icon": "mdi:account"}]),
             "automation/config" if msg["entity_id"] == "automation.lights_at_sunset" => json!({"config": {
                 "id": "1700", "alias": "Lights at sunset", "triggers": [{"trigger": "sun", "event": "sunset"}],
@@ -524,6 +546,7 @@ async fn imports_from_a_running_home_assistant() {
     assert_eq!(r["automations"], json!(["1700"]));
     assert_eq!(r["scripts"], json!(["goodnight"]));
     assert_eq!(r["scenes"].as_array().map(Vec::len), Some(1), "{r}");
+    assert_eq!(r["energy"], 1, "{r}");
     let light: runewatt_core::EntityId = "light.kitchen".parse().unwrap();
     assert!(s.runewatt.registries.entities.get(&light).is_none());
 

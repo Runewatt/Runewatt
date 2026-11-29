@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.71 (2026-11-28)
+
+**Energy settings come over from Home Assistant** ([docs/migrating-from-home-assistant.md](docs/migrating-from-home-assistant.md))
+
+- The importer brings Home Assistant's energy settings (meters, prices, devices) along with
+  everything else, from its config folder, the web app or a running Home Assistant. It does
+  this only when Runewatt has none of its own yet, and the import summary says which.
+
 ## v0.3.70 (2026-11-28)
 
 **Energy** ([docs/energy.md](docs/energy.md))

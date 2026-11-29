@@ -5,7 +5,8 @@ There are two ways to move over, and they can be combined:
 - **Bridge mode** ([ha-bridge.md](ha-bridge.md)) keeps Home Assistant running and mirrors its
   entities live, so you can switch gradually with nothing to lose.
 - **The importer** (below) copies Home Assistant's areas, devices, entities, helpers,
-  automations, scripts and scenes into Runewatt, for when you want Runewatt to own them.
+  automations, scripts, scenes and energy settings into Runewatt, for when you want Runewatt to
+  own them.
 
 ## The importer
 
@@ -100,6 +101,7 @@ was left out, and why.
 | `automations.yaml` | Each automation, turned **off** ([automations](automations.md)) |
 | `scripts.yaml` | Each script, ready to run ([scripts.md](scripts.md)) |
 | `scenes.yaml` | Each scene, ready to turn on ([scenes.md](scenes.md)) |
+| Energy settings | The meters chosen for the energy dashboard, with their prices ([energy.md](energy.md)), unless Runewatt has its own already |
 
 An imported entity stays `unavailable` until an integration or plugin that provides it starts.
 That one takes the entry over: Runewatt matches an entity on its integration and unique id, as
@@ -149,8 +151,7 @@ imported placeholder holding an entity id makes the bridge's copy take `_2`.
 
 - Helpers defined in YAML, automations, scripts and scenes kept outside the three files above,
   zones and people.
-- Importing over the network from a running Home Assistant.
-- History and long-term statistics.
+- History and long-term statistics. The energy page starts counting from the import.
 - Dashboards.
 
 Home Assistant backup archives aren't read, and won't be. To import from one, open it (it's a

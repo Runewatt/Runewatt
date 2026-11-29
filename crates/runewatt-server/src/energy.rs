@@ -12,7 +12,7 @@ use runewatt_core::Runewatt;
 use runewatt_core::storage::Store;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const SOURCE_TYPES: [&str; 5] = ["grid", "solar", "battery", "gas", "water"];
@@ -36,6 +36,31 @@ pub struct Energy {
 
 fn store(dir: Option<&PathBuf>) -> Option<Store> {
     Store::new(dir.map(PathBuf::as_path), "energy", 1, 1)
+}
+
+/// Home Assistant's energy settings (the `data` of its `.storage/energy`) checked, or None when
+/// they choose nothing.
+pub fn check(v: &Value) -> Result<Option<Value>, String> {
+    let n = normalize(v)?;
+    let empty = n["energy_sources"].as_array().is_none_or(Vec::is_empty)
+        && n["device_consumption"].as_array().is_none_or(Vec::is_empty);
+    Ok((!empty).then_some(n))
+}
+
+/// The settings kept in `config_dir` (for an import with the server stopped).
+pub fn stored(config_dir: &Path) -> Result<Option<Value>, runewatt_core::storage::StorageError> {
+    match Store::new(Some(config_dir), "energy", 1, 1) {
+        Some(s) => s.load::<Value>(),
+        None => Ok(None),
+    }
+}
+
+/// Keep `prefs` (already checked) in `config_dir`.
+pub fn store_prefs(config_dir: &Path, prefs: &Value) -> Result<(), runewatt_core::storage::StorageError> {
+    match Store::new(Some(config_dir), "energy", 1, 1) {
+        Some(s) => s.save(prefs),
+        None => Ok(()),
+    }
 }
 
 impl Energy {
@@ -69,6 +94,15 @@ impl Energy {
         }
         *self.prefs.lock() = Some(next.clone());
         Ok(next)
+    }
+
+    /// Take settings from an import (checked): only when there are none yet.
+    pub fn import(&self, prefs: Value) -> Result<bool, WsError> {
+        if self.prefs().is_some() {
+            return Ok(false);
+        }
+        self.save(&prefs)?;
+        Ok(true)
     }
 
     /// What's wrong with each meter chosen, as HA's `energy/validate` gives it: a list of

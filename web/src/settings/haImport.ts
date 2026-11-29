@@ -8,7 +8,7 @@ const HELPERS = ['input_boolean', 'input_button', 'input_number', 'input_select'
 
 /** The files read, by their path in HA's config folder. */
 export const WANTED: readonly string[] = [
-  ...['core.area_registry', 'core.device_registry', 'core.entity_registry', 'core.restore_state', ...HELPERS].map((f) => `.storage/${f}`),
+  ...['core.area_registry', 'core.device_registry', 'core.entity_registry', 'core.restore_state', ...HELPERS, 'energy'].map((f) => `.storage/${f}`),
   'automations.yaml',
   'scripts.yaml',
   'scenes.yaml',
@@ -70,6 +70,9 @@ export interface ImportReport {
   scripts: string[]
   found_scenes: number
   scenes: string[]
+  /** Servers before v0.3.71 leave these out. */
+  found_energy?: number
+  energy?: number
   skipped: { kind: string; what: string; why: string }[]
 }
 
@@ -83,6 +86,7 @@ export function summary(r: ImportReport): { label: string; n: number; of: number
     { label: 'Automations', n: r.automations.length, of: r.found_automations },
     { label: 'Scripts', n: r.scripts.length, of: r.found_scripts },
     { label: 'Scenes', n: r.scenes.length, of: r.found_scenes },
+    { label: 'Energy settings', n: r.energy ?? 0, of: r.found_energy ?? 0 },
   ].filter((l) => l.of > 0 || l.n > 0)
 }
 

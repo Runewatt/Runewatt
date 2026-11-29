@@ -191,6 +191,8 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     let statistics = statistics::Statistics::open(runewatt.clone(), &opts.config_dir).context("opening statistics")?;
     background.push(statistics.spawn());
     runewatt.add_component("recorder");
+    // The energy dashboard's meters (`energy/*`), read from long-term statistics.
+    let energy = energy::Energy::load(runewatt.clone(), statistics.clone(), Some(opts.config_dir.clone()));
     home_mode::setup(&runewatt, &router, Some(&opts.config_dir));
     // Before plugins, so helpers keep their entity ids.
     let helpers = helpers::setup(&runewatt, &router, Some(&opts.config_dir));
@@ -270,6 +272,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
         scripts: scripts.clone(),
         scenes: scenes.clone(),
         bridge: Some(bridge.clone()),
+        energy: Some(energy.clone()),
         busy: parking_lot::Mutex::new(()),
     })));
     if let Some(p) = &plugins {
@@ -292,9 +295,7 @@ pub async fn start(flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
-    // The energy dashboard's meters (`energy/*`), read from long-term statistics.
-    let energy = energy::Energy::load(runewatt.clone(), statistics.clone(), Some(opts.config_dir.clone()));
-    state = state.with_extension(Arc::new(energy::EnergyExt(energy)));
+    state = state.with_extension(Arc::new(energy::EnergyExt(energy.clone())));
     // Each account's own app settings (What's new, ...), as Home Assistant keeps them.
     state = state.with_extension(Arc::new(user_data::UserDataExt(user_data::UserData::load(Some(&opts.config_dir)))));
     state = state.with_extension(Arc::new(registry_ws::RegistryExt {

@@ -18,10 +18,11 @@ describe('choosing what to send from HA’s folder', () => {
       file('config/.storage/core.entity_registry'),
       file('config/.storage/auth'),
       file('config/.storage/input_boolean'),
+      file('config/.storage/energy'),
       file('config/automations.yaml'),
       file('config/custom_components/x/automations.yaml'),
     ])
-    expect(paths(send)).toEqual(['.storage/core.entity_registry', '.storage/input_boolean', 'automations.yaml'])
+    expect(paths(send)).toEqual(['.storage/core.entity_registry', '.storage/energy', '.storage/input_boolean', 'automations.yaml'])
   })
 
   it('works whether the folder chosen is HA’s or one holding it', () => {
@@ -112,6 +113,7 @@ describe('sending', () => {
       ['Entities', 2, 2],
       ['Automations', 2, 3],
     ])
+    expect(summary({ ...report(), found_energy: 1, energy: 1 }).at(-1)).toEqual({ label: 'Energy settings', n: 1, of: 1 })
   })
 })
 

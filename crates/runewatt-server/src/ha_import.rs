@@ -65,6 +65,8 @@ pub struct Source {
     pub scenes: Vec<(String, Value)>,
     /// How many automations, scripts and scenes the YAML files have, counting ones left out.
     pub found_yaml: [usize; 3],
+    /// The energy dashboard's settings (`.storage/energy`), as stored.
+    pub energy: Option<Value>,
     /// Entries that couldn't be read.
     pub skipped: Vec<Skipped>,
 }
@@ -118,6 +120,10 @@ pub struct Report {
     pub scripts: Vec<String>,
     pub found_scenes: usize,
     pub scenes: Vec<String>,
+    /// Whether HA has energy settings (1 or 0), and whether they came over: only when Runewatt
+    /// has none of its own yet.
+    pub found_energy: usize,
+    pub energy: usize,
     pub skipped: Vec<Skipped>,
 }
 
@@ -141,6 +147,8 @@ impl Report {
             "scripts": self.scripts,
             "found_scenes": self.found_scenes,
             "scenes": self.scenes,
+            "found_energy": self.found_energy,
+            "energy": self.energy,
             "skipped": self.skipped.iter().map(|s| json!({"kind": s.kind, "what": s.what, "why": s.why})).collect::<Vec<_>>(),
         })
     }
@@ -186,6 +194,10 @@ pub fn read(ha_dir: &Path) -> Result<Source> {
     }
     if !found_any {
         bail!("{} has no Home Assistant registries in .storage", ha_dir.display());
+    }
+    match read_data(&storage.join("energy")) {
+        Ok(v) => src.energy = v,
+        Err(e) => src.skipped.push(Skipped { kind: "file", what: "energy".into(), why: format!("{e:#}") }),
     }
     let now = runewatt_core::time::isoformat(&chrono::Utc::now());
     for v in areas {
@@ -443,6 +455,24 @@ fn record_yaml(
 
 /// The `data.<list>` array of an HA storage file (`data` itself when `list` is empty), or `None`
 /// if there's no such file.
+/// The `data` of an HA storage file, or None when there's no such file.
+fn read_data(path: &Path) -> Result<Option<Value>> {
+    let meta = match std::fs::metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    if meta.len() > MAX_FILE_BYTES {
+        bail!("{} is too large ({} bytes)", path.display(), meta.len());
+    }
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut v: Value = serde_json::from_slice(&bytes).with_context(|| format!("{} is not JSON", path.display()))?;
+    match v.get_mut("data").map(Value::take) {
+        Some(d @ Value::Object(_)) => Ok(Some(d)),
+        _ => bail!("{} isn't a Home Assistant storage file", path.display()),
+    }
+}
+
 fn read_list(path: &Path, list: &str) -> Result<Option<Vec<Value>>> {
     let meta = match std::fs::metadata(path) {
         Ok(m) => m,
@@ -665,8 +695,10 @@ pub fn preview(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     let mut src = src;
     let helpers = std::mem::take(&mut src.helpers);
     let yaml = take_yaml(&mut src);
+    let energy = src.energy.take();
     let (mut report, _) = import_into(&mem, src);
     plan_helpers(config_dir, helpers, &mut report)?;
+    plan_energy(stored_energy(config_dir)?, energy, &mut report);
     import_yaml(&mem, config_dir, yaml, false, &mut report)?;
     Ok(report)
 }
@@ -679,6 +711,34 @@ fn take_yaml(src: &mut Source) -> Yaml {
         [std::mem::take(&mut src.automations), std::mem::take(&mut src.scripts), std::mem::take(&mut src.scenes)],
         src.found_yaml,
     )
+}
+
+fn stored_energy(config_dir: &Path) -> Result<bool> {
+    Ok(crate::energy::stored(config_dir).context("reading the energy settings already here")?.is_some())
+}
+
+/// HA's energy settings, checked, if they come over: only when there are none here (`have`).
+fn plan_energy(have: bool, ha: Option<Value>, report: &mut Report) -> Option<Value> {
+    let prefs = match crate::energy::check(&ha?) {
+        Ok(Some(p)) => p,
+        Ok(None) => return None,
+        Err(e) => {
+            report.found_energy = 1;
+            report.skipped.push(Skipped { kind: "file", what: "energy".into(), why: e });
+            return None;
+        }
+    };
+    report.found_energy = 1;
+    if have {
+        report.skipped.push(Skipped {
+            kind: "file",
+            what: "energy".into(),
+            why: "Runewatt has energy settings already, which are kept".into(),
+        });
+        return None;
+    }
+    report.energy = 1;
+    Some(prefs)
 }
 
 /// Helpers by kind, as stored.
@@ -746,10 +806,14 @@ pub fn apply(ha_dir: &Path, config_dir: &Path) -> Result<Report> {
     let mut src = src;
     let helpers = std::mem::take(&mut src.helpers);
     let yaml = take_yaml(&mut src);
+    let energy = src.energy.take();
     let (mut report, states) = import_into(&runewatt, src);
     for (domain, items) in plan_helpers(config_dir, helpers, &mut report)? {
         crate::helpers::save_items(config_dir, domain, &items)
             .with_context(|| format!("saving the {domain} helpers"))?;
+    }
+    if let Some(prefs) = plan_energy(stored_energy(config_dir)?, energy, &mut report) {
+        crate::energy::store_prefs(config_dir, &prefs).context("saving the energy settings")?;
     }
     // Checked against the registries with HA's entities in.
     let done = import_yaml(&runewatt, config_dir, yaml, true, &mut report);
@@ -770,6 +834,7 @@ pub fn wanted_files() -> Vec<String> {
         ["core.area_registry", "core.device_registry", "core.entity_registry", "core.restore_state"]
             .iter()
             .chain(crate::helpers::DOMAINS)
+            .chain(&["energy"])
             .map(|f| format!(".storage/{f}"))
             .collect();
     v.extend(["automations.yaml", "scripts.yaml", "scenes.yaml"].map(str::to_owned));
@@ -814,6 +879,8 @@ pub struct Live {
     pub scenes: Arc<crate::scenes::SceneSystem>,
     /// The bridge, whose address and token an import from a running Home Assistant can use.
     pub bridge: Option<Arc<crate::ha_bridge::HaBridge>>,
+    /// The energy dashboard's settings, which an import fills in if they're empty.
+    pub energy: Option<Arc<crate::energy::Energy>>,
     /// One import at a time.
     pub busy: parking_lot::Mutex<()>,
 }
@@ -826,6 +893,7 @@ impl Live {
         let mut src = read(ha_dir)?;
         let helpers = std::mem::take(&mut src.helpers);
         let yaml = take_yaml(&mut src);
+        let energy = src.energy.take();
         let target = if write {
             self.runewatt.clone()
         } else {
@@ -845,6 +913,13 @@ impl Live {
                     .add_imported(domain, new)
                     .map_err(|e| anyhow!("adding the {domain} helpers: {}", e.message))?;
             }
+        }
+        let have = self.energy.as_ref().is_none_or(|e| e.prefs().is_some());
+        if let Some(prefs) = plan_energy(have, energy, &mut report)
+            && write
+            && let Some(e) = &self.energy
+        {
+            e.import(prefs).map_err(|e| anyhow!("saving the energy settings: {}", e.message))?;
         }
         // Checked against the registries with HA's entities in.
         record_yaml(yaml, &mut report, |kind, items| match kind {
@@ -914,6 +989,10 @@ pub async fn fetch_running(address: &str, token: &str) -> Result<Map<String, Val
     put(".storage/core.entity_registry".into(), storage("core.entity_registry", json!({"entities": entities})));
     let saved: Vec<Value> = states.iter().map(|s| json!({"state": s, "last_seen": s["last_updated"]})).collect();
     put(".storage/core.restore_state".into(), storage("core.restore_state", Value::Array(saved)));
+    // Not set up there: not_found.
+    if let Ok(prefs @ Value::Object(_)) = call(json!({"type": "energy/get_prefs"})).await {
+        put(".storage/energy".into(), storage("energy", prefs));
+    }
     for &domain in crate::helpers::DOMAINS {
         // A helper kind Home Assistant hasn't loaded answers unknown_command: there are none.
         if let Ok(Value::Array(items)) = call(json!({"type": format!("{domain}/list")})).await {
