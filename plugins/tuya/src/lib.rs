@@ -7,7 +7,8 @@
 //! the cloud once (see [`cloud`]), and the model says what each DP is: a switch, a number
 //! with its range and unit, a choice from a list, a reading. Without it, each true/false DP
 //! becomes a switch and every other one a sensor. `tuya_local.set_dp` writes any DP. DP 1
-//! is the main switch on nearly every device.
+//! is the main switch on nearly every device. Data points that together are a light, a
+//! fan, a cover or a thermostat become one entity of that kind (see [`group`]).
 //!
 //! The device answers status queries (`DP_QUERY`), takes changes (`CONTROL`) and sends a
 //! `STATUS` frame by itself whenever something changes, so one long-lived connection with
@@ -15,9 +16,11 @@
 //! time: close the phone app's local control, or another integration, if it won't connect.
 
 mod cloud;
+mod group;
 mod proto;
 
 use cloud::{Cloud, Prop, Spec};
+use group::{Group, View};
 use proto::*;
 use runewatt_plugin_sdk::lan::TcpConn;
 use runewatt_plugin_sdk::prelude::*;
@@ -70,6 +73,8 @@ struct Line {
     name: Option<String>,
     ver: Option<Ver>,
     labels: BTreeMap<String, String>,
+    /// A cover that counts its position the other way (100 closed).
+    inverted: bool,
 }
 
 fn parse_line(s: &str, hosts: &[String], cloud: bool) -> Result<Option<Line>> {
@@ -98,9 +103,12 @@ fn parse_line(s: &str, hosts: &[String], cloud: bool) -> Result<Option<Line>> {
     let name = f.get(3).filter(|n| !n.is_empty()).map(|n| n.to_string());
     let mut ver = None;
     let mut labels = BTreeMap::new();
+    let mut inverted = false;
     for opt in f.get(4).map(|o| o.split(',').map(str::trim).filter(|o| !o.is_empty()).collect()).unwrap_or(vec![]) {
         if let Some(v) = Ver::parse(opt) {
             ver = Some(v);
+        } else if opt.eq_ignore_ascii_case("inverted") {
+            inverted = true;
         } else if let Some((dp, label)) = opt.split_once('=')
             && !dp.trim().is_empty()
             && dp.trim().bytes().all(|b| b.is_ascii_digit())
@@ -108,10 +116,12 @@ fn parse_line(s: &str, hosts: &[String], cloud: bool) -> Result<Option<Line>> {
         {
             labels.insert(dp.trim().to_string(), label.trim().to_string());
         } else {
-            bail!("unknown option \"{opt}\" for {id}: use a version (3.3, 3.4, 3.5) or names like 1=Fan, 9=Timer");
+            bail!(
+                "unknown option \"{opt}\" for {id}: use a version (3.3, 3.4, 3.5), `inverted` for a cover that says 100 when it's closed, or names like 1=Fan, 9=Timer"
+            );
         }
     }
-    Ok(Some(Line { host: host.to_string(), id: id.to_string(), key, name, ver, labels }))
+    Ok(Some(Line { host: host.to_string(), id: id.to_string(), key, name, ver, labels, inverted }))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -349,7 +359,10 @@ struct Dev {
     name: String,
     key: Option<[u8; 16]>,
     product: String,
+    category: String,
     props: BTreeMap<String, Prop>,
+    /// Data points that are one entity together.
+    groups: Vec<Group>,
     /// The version it speaks, from the settings or learned.
     ver: Option<Ver>,
     link: Option<Link>,
@@ -370,7 +383,9 @@ impl Dev {
             name: line.name.clone().unwrap_or_else(|| line.id.clone()),
             key: line.key,
             product: String::new(),
+            category: String::new(),
             props: BTreeMap::new(),
+            groups: vec![],
             ver: line.ver.or(known.ver),
             line,
             link: None,
@@ -395,8 +410,10 @@ impl Dev {
             self.name = c.name.trim().to_string();
         }
         self.product = c.product.clone();
-        let changed = self.props != c.props;
+        let changed = self.props != c.props || self.category != c.category;
         self.props = c.props.clone();
+        self.category = c.category.clone();
+        self.groups = group::find(&self.category, &self.props, self.line.inverted);
         changed
     }
 
@@ -418,8 +435,64 @@ impl Dev {
         }
     }
 
-    /// The entity for a DP, made the first time it's seen.
+    /// The group a DP is part of.
+    fn grouped(&self, dp: &str) -> Option<usize> {
+        self.groups.iter().position(|g| g.holds(dp))
+    }
+
+    fn view(&self, g: usize) -> View<'_> {
+        View { g: &self.groups[g], props: &self.props, dps: &self.dps }
+    }
+
+    /// The entity for group `g`, made the first time it's needed.
+    fn group_entity(&mut self, g: usize) -> Result<&mut Entity> {
+        let key = self.groups[g].key.clone();
+        if !self.entities.contains_key(&key) {
+            let grp = &self.groups[g];
+            let name = match grp.channel() {
+                Some(n) => format!("{} {n}", self.name),
+                None => self.name.clone(),
+            };
+            let d = EntityDescription::new(grp.domain(), format!("tuya-{}-{key}", self.line.id))
+                .name(name)
+                .device(&self.device())
+                .features(grp.features(&self.props));
+            let (_, attrs) = self.view(g).state();
+            let e = Entity::register(d, "unknown", attrs)?;
+            self.entities.insert(key.clone(), e);
+        }
+        Ok(self.entities.get_mut(&key).expect("just made"))
+    }
+
+    fn show_group(&mut self, g: usize) -> Result<()> {
+        let (state, attrs) = self.view(g).state();
+        self.group_entity(g)?.set(&state, attrs)?;
+        Ok(())
+    }
+
+    /// Entities for what's known from before, unavailable until the device answers.
+    fn placeholders(&mut self, known: &Known) -> Result<()> {
+        for (dp, kind) in &known.dps {
+            if !self.dps.contains_key(dp)
+                && let Some(e) = self.entity(dp, *kind)?
+            {
+                e.unavailable()?;
+            }
+        }
+        for g in 0..self.groups.len() {
+            if !self.entities.contains_key(&self.groups[g].key) {
+                self.group_entity(g)?.unavailable()?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The entity for a DP, made the first time it's seen. None for a DP that's part of a
+    /// group, or not worth showing.
     fn entity(&mut self, dp: &str, kind: Kind) -> Result<Option<&mut Entity>> {
+        if self.grouped(dp).is_some() {
+            return Ok(None);
+        }
         if !self.entities.contains_key(dp) {
             let prop = self.props.get(dp).cloned();
             let Some(domain) = domain(prop.as_ref(), kind) else { return Ok(None) };
@@ -485,6 +558,9 @@ impl Dev {
     }
 
     fn show(&mut self, dp: &str, v: &Value) -> Result<()> {
+        if let Some(g) = self.grouped(dp) {
+            return self.show_group(g);
+        }
         let (state, attrs) = (self.state_of(dp, v), self.attrs(dp));
         if let Some(e) = self.entity(dp, Kind::of(v))? {
             e.set(&state, attrs)?;
@@ -506,13 +582,7 @@ impl Dev {
         for e in std::mem::take(&mut self.entities).into_values() {
             runewatt_plugin_sdk::entity::remove(&e.id)?;
         }
-        for (dp, kind) in &known.dps {
-            if !self.dps.contains_key(dp)
-                && let Some(e) = self.entity(dp, *kind)?
-            {
-                e.unavailable()?;
-            }
-        }
+        self.placeholders(known)?;
         for (dp, v) in self.dps.clone() {
             self.show(&dp, &v)?;
         }
@@ -862,11 +932,7 @@ impl Plugin for Tuya {
         }
         for d in me.devs.iter_mut() {
             let k = me.known.get(&d.line.id).cloned().unwrap_or_default();
-            for (dp, kind) in &k.dps {
-                if let Some(e) = d.entity(dp, *kind)? {
-                    e.unavailable()?;
-                }
-            }
+            d.placeholders(&k)?;
         }
         me.tick()?;
         timers::every("tick", Duration::from_secs(1))?;
@@ -900,6 +966,14 @@ impl Plugin for Tuya {
         for eid in &call.entity_ids {
             let Some((i, dp)) = self.find(eid) else { continue };
             let d = &self.devs[i];
+            if let Some(g) = d.groups.iter().position(|g| g.key == dp) {
+                if call.domain != d.groups[g].domain() && call.domain != "homeassistant" {
+                    return Err(call.unsupported());
+                }
+                let dps = d.view(g).command(&call.service, &call.data)?;
+                changes.entry(i).or_default().extend(dps);
+                continue;
+            }
             let (key, value) = match (call.domain.as_str(), call.service.as_str()) {
                 ("switch" | "homeassistant", "turn_on") => (dp, json!(true)),
                 ("switch" | "homeassistant", "turn_off") => (dp, json!(false)),
@@ -978,6 +1052,8 @@ mod tests {
         assert!(err("192.168.1.40 | abc | short").contains("16 characters"));
         assert!(err("192.168.1.41 | abc | 0123456789abcdef").contains("isn't in the device addresses"));
         assert!(err("192.168.1.40 | abc | 0123456789abcdef | x | 3.9").contains("unknown option"));
+        let l = parse_line("192.168.1.40 | abc | 0123456789abcdef | Blind | Inverted", &hosts, false).unwrap().unwrap();
+        assert!(l.inverted);
         assert!(err("192.168.1.40 | abc").contains("address | device id"));
     }
 
@@ -1004,7 +1080,15 @@ mod tests {
         assert_eq!(domain(None, Kind::Switch), Some("switch"));
         assert_eq!(class_of("℃", "temp_current"), Some("temperature"));
         assert_eq!(humanize("bright_value"), "Bright value");
-        let line = Line { host: "h".into(), id: "x".into(), key: None, name: None, ver: None, labels: BTreeMap::new() };
+        let line = Line {
+            host: "h".into(),
+            id: "x".into(),
+            key: None,
+            name: None,
+            ver: None,
+            labels: BTreeMap::new(),
+            inverted: false,
+        };
         let mut d = Dev::new(line, &Known::default());
         d.props.insert("6".into(), v("V", false));
         d.props.insert("3".into(), v("", true));

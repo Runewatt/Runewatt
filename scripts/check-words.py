@@ -98,6 +98,10 @@ ALLOWED = {
     # GitHub Actions' cancelled() and wasmtime's StreamResult::Cancelled.
     'cancelled()',
     '::Cancelled',
+    # Tuya's data point codes and values (`colour_data`, `work_mode: "colour"`).
+    'colour_data',
+    '"colour"',
+    '`colour`',
 }
 
 # Not written by us in US English: translations, quoted reviews, private notes.
@@ -134,7 +138,13 @@ def files():
 def allowed(line: str, start: int, end: int) -> bool:
     if 'words: ok' in line:
         return True
-    return any(a in line and line.find(a) <= start < line.find(a) + len(a) for a in ALLOWED)
+    for a in ALLOWED:
+        i = line.find(a)
+        while i != -1:
+            if i <= start < i + len(a):
+                return True
+            i = line.find(a, i + 1)
+    return False
 
 
 def main() -> int:

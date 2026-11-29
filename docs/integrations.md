@@ -43,7 +43,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
-| 32 | Tuya Wi-Fi devices | `tuya` | **functional** (7 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); keys and data point meanings once from the Tuya cloud (signed HTTPS) | needs `runewatt:lan` (+ `network:http` for the cloud) |
+| 32 | Tuya Wi-Fi devices | `tuya` | **functional** (8 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -923,6 +923,18 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   model's code (`Desk lamp Bright value`), the device's line, or the device alone for data
   point 1 when it's the main switch. `tuya_local.set_dp` writes any data point. Known data
   points stay, unavailable, while the device is away and across restarts.
+- **Grouped entities (v0.3.114):** with the thing model, data points with Tuya's standard
+  codes become one entity: a **light** (`switch_led`, `bright_value[_v2]`,
+  `temp_value[_v2]` as 2700 to 6500 K, `colour_data[_v2]` as hue and saturation, written
+  back as JSON or 12 or 14 hex digits like the device sent, `work_mode`; `_1`, `_2` for
+  dimmer channels), a **cover** (`control`, `percent_control`, `percent_state`; `inverted`
+  in the line for one that says 100 when closed), a **fan** (categories `fs`, `fsd`,
+  `fskg`, or a `fan_switch`: speed steps or a list as percentages, direction, oscillation,
+  `mode` as presets) and a **climate** entity (`temp_set` scaled, `switch`, `temp_current`,
+  `humidity_current`, `fan_speed_enum`, `work_state` as the action, `temp_unit_convert`; a
+  `mode` with `cold`, `hot`, `wet` or `wind` as the HVAC mode, any other as presets with
+  heat, or cool for air conditioners). The grouped data points leave their own entities
+  out; the rest stay.
 - **Settings:** the device addresses (which the LAN grant names), and one line per device:
   address and device id, then the local key (not needed with the cloud project), a name,
   the version and data point names.
@@ -932,11 +944,14 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   worked out and remembered, the wrong key, an outage and a restart while away), and
   against a fake Tuya cloud that checks the signatures (keys, names and thing models as
   typed entities, scaled numbers and selects, the account's device list, nothing asked
-  again after a restart, a new key after pairing again, the wrong secret). Written from
+  again after a restart, a new key after pairing again, the wrong secret), and a color
+  bulb, an inverted blind and an air conditioner as one entity each (colors written in the
+  device's form, positions turned around, HVAC and fan modes, the light there while the
+  bulb is unplugged across a restart). Written from
   the protocol as the tinytuya and tuya-local projects describe it and Tuya's cloud API
   documentation. **Not yet tried with a real device.**
-- **Next:** lights, fans, covers and climate as one entity each, from the device's
-  category and its standard data point codes; finding devices by their UDP
+- **Next:** grouping without a cloud project (by the usual data point numbers), water
+  heaters and humidifiers as their own kinds, scenes as light effects; finding devices by their UDP
   broadcasts (which needs the host to admit broadcasts from devices the plugin hasn't
   sent to), gateways and their sub-devices.
 

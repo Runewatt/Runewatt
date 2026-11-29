@@ -7,7 +7,7 @@
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Tuya Wi-Fi devices (Smart Life and the many brands built on Tuya) over their local connection, with no cloud while running. With a Tuya cloud project set up, each device's local key and what its data points are come from the cloud once: switches, numbers with their ranges and units, choices and readings. Without one, on/off data points become switches and the rest sensors.",
+  "description": "Tuya Wi-Fi devices (Smart Life and the many brands built on Tuya) over their local connection, with no cloud while running. With a Tuya cloud project set up, each device's local key and what its data points are come from the cloud once: bulbs become lights (brightness, white temperature and color), curtains covers, fans fans and thermostats and air conditioners climate entities, and the rest switches, numbers with their ranges and units, choices and readings. Without one, on/off data points become switches and the rest sensors.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -21,7 +21,11 @@
     "sensor",
     "binary_sensor",
     "number",
-    "select"
+    "select",
+    "light",
+    "fan",
+    "cover",
+    "climate"
   ],
   "capabilities": [
     {
@@ -52,7 +56,7 @@
           "maxLength": 300
         },
         "title": "Devices",
-        "description": "address | device id | local key | name | options. The key can be left out with a Tuya cloud project set up, and the name too (the app's name is used). The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) and names for data points, like 1=Fan, 9=Timer. For example: 192.168.1.40 | bf1234567890abcdef | | Desk lamp"
+        "description": "address | device id | local key | name | options. The key can be left out with a Tuya cloud project set up, and the name too (the app's name is used). The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) names for data points, like 1=Fan, 9=Timer, and `inverted` for a curtain that says 100 when it's closed. For example: 192.168.1.40 | bf1234567890abcdef | | Desk lamp"
       },
       "poll_seconds": {
         "type": "integer",

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.114 (2026-11-29)
+
+**Tuya: lights, covers, fans and climate as one entity each** ([plugins/tuya](plugins/tuya/README.md))
+
+- With a Tuya cloud project, a Tuya bulb is now one light with brightness, white
+  temperature and color, instead of a switch, numbers and a select. Curtains become
+  covers (with `inverted` for ones that count the other way), fans become fans with speed,
+  direction and presets, and thermostats and air conditioners become climate entities
+  with their modes, fan speeds and set temperature. Other data points stay as they were.
+
 ## v0.3.113 (2026-11-29)
 
 **Shelly: changes as they happen, button presses as events** ([plugins/shelly](plugins/shelly/README.md))

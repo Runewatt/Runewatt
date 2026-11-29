@@ -136,7 +136,7 @@ fn settings_mistakes() {
 
 fn model() -> Value {
     json!({ "modelId": "m1", "services": [{ "properties": [
-        { "abilityId": 1, "code": "switch_led", "accessMode": "rw", "typeSpec": { "type": "bool" } },
+        { "abilityId": 1, "code": "switch_1", "accessMode": "rw", "typeSpec": { "type": "bool" } },
         { "abilityId": 2, "code": "work_mode", "accessMode": "rw", "typeSpec": { "type": "enum", "range": ["white", "scene", "music"] } },
         { "abilityId": 3, "code": "bright_value", "accessMode": "rw", "typeSpec": { "type": "value", "min": 10, "max": 1000, "step": 1, "scale": 0, "unit": "" } },
         { "abilityId": 6, "code": "cur_voltage", "accessMode": "ro", "typeSpec": { "type": "value", "min": 0, "max": 5000, "step": 1, "scale": 1, "unit": "V" } },
@@ -238,4 +238,150 @@ fn a_device_paired_again_gets_its_new_key() {
     assert!(logged(&h, "sign invalid"), "{:?}", h.host().logs);
     assert!(logged(&h, "no local key"), "{:?}", h.host().logs);
     assert!(h.entity_ids().is_empty());
+}
+
+fn prop(dp: u32, code: &str, mode: &str, spec: Value) -> Value {
+    json!({ "abilityId": dp, "code": code, "accessMode": mode, "typeSpec": spec })
+}
+
+fn device_model(props: Vec<Value>) -> Value {
+    json!({ "modelId": "m", "services": [{ "properties": props }] })
+}
+
+fn range(min: i64, max: i64, unit: &str) -> Value {
+    json!({ "type": "value", "min": min, "max": max, "step": 1, "scale": 0, "unit": unit })
+}
+
+fn choice(o: &[&str]) -> Value {
+    json!({ "type": "enum", "range": o })
+}
+
+#[test]
+fn lights_covers_and_air_conditioners_as_one_entity_each() {
+    let (ip2, ip3) = ("192.168.1.41", "192.168.1.42");
+    let (id2, id3) = ("bf00000000000000cl", "bf00000000000000kt");
+    let bulb = Device::new(
+        IP,
+        ID,
+        KEY,
+        "3.4",
+        json!({ "20": true, "21": "white", "22": 1000, "23": 0, "24": "000003e803e8", "26": 0 }),
+    );
+    let blind = Device::new(ip2, id2, KEY, "3.3", json!({ "1": "stop", "2": 100, "3": 100, "5": "forward" }));
+    let ac = Device::new(ip3, id3, KEY, "3.3", json!({ "1": true, "2": 24, "3": 27, "4": "cold", "5": "auto" }));
+    let dev = |id: &str, name: &str, category: &str, model: Value| CloudDevice {
+        id: id.into(),
+        name: name.into(),
+        key: KEY.into(),
+        category: category.into(),
+        product: name.into(),
+        model,
+    };
+    let c = Cloud::new("acc1", "sec1")
+        .with(dev(
+            ID,
+            "Bulb",
+            "dj",
+            device_model(vec![
+                prop(20, "switch_led", "rw", json!({ "type": "bool" })),
+                prop(21, "work_mode", "rw", choice(&["white", "colour", "scene", "music"])),
+                prop(22, "bright_value_v2", "rw", range(10, 1000, "")),
+                prop(23, "temp_value_v2", "rw", range(0, 1000, "")),
+                prop(24, "colour_data_v2", "rw", json!({ "type": "string", "maxlen": 255 })),
+                prop(26, "countdown_1", "rw", range(0, 86400, "s")),
+            ]),
+        ))
+        .with(dev(
+            id2,
+            "Blind",
+            "cl",
+            device_model(vec![
+                prop(1, "control", "rw", choice(&["open", "stop", "close", "continue"])),
+                prop(2, "percent_control", "rw", range(0, 100, "%")),
+                prop(3, "percent_state", "ro", range(0, 100, "%")),
+                prop(5, "control_back_mode", "rw", choice(&["forward", "back"])),
+            ]),
+        ))
+        .with(dev(
+            id3,
+            "Air conditioner",
+            "kt",
+            device_model(vec![
+                prop(1, "switch", "rw", json!({ "type": "bool" })),
+                prop(2, "temp_set", "rw", range(16, 30, "℃")),
+                prop(3, "temp_current", "ro", range(-20, 50, "℃")),
+                prop(4, "mode", "rw", choice(&["cold", "hot", "wet", "wind", "auto"])),
+                prop(5, "fan_speed_enum", "rw", choice(&["low", "mid", "high", "auto"])),
+            ]),
+        ));
+    let net = c.register(ac.register(blind.register(bulb.register(FakeNet::new()))));
+    let config = json!({
+        "hosts": [IP, ip2, ip3],
+        "devices": [format!("{IP} | {ID}"), format!("{ip2} | {id2} | | | inverted"), format!("{ip3} | {id3}")],
+        "access_id": "acc1", "access_secret": "sec1",
+    });
+    let mut h = started(net, config);
+
+    // The bulb: one light, its timer still a number of its own.
+    let light = h.find("light", &format!("tuya-{ID}-light"));
+    assert_eq!(light, "light.bulb");
+    assert_eq!(h.state(&light).state, "on");
+    assert_eq!(h.attr(&light, "supported_color_modes"), json!(["hs", "color_temp"]));
+    assert_eq!(h.attr(&light, "color_mode"), json!("color_temp"));
+    assert_eq!(h.attr(&light, "color_temp_kelvin"), json!(2700));
+    assert_eq!(h.attr(&light, "brightness"), json!(255));
+    h.find("number", &format!("tuya-{ID}-26"));
+    assert!(
+        !h.entity_ids().iter().any(|e| e.starts_with("switch.") || e.starts_with("select.bulb")),
+        "{:?}",
+        h.entity_ids()
+    );
+    h.call("light.turn_on", &[&light], json!({ "hs_color": [240, 100], "brightness": 128 })).unwrap();
+    assert_eq!(bulb.state().dps["21"], json!("colour"));
+    assert_eq!(bulb.state().dps["24"], json!("00f003e801f6"));
+    assert_eq!(h.attr(&light, "color_mode"), json!("hs"));
+    assert_eq!(h.attr(&light, "hs_color"), json!([240.0, 100.0]));
+    assert_eq!(h.attr(&light, "brightness"), json!(128));
+    h.call("light.turn_off", &[&light], json!({})).unwrap();
+    assert_eq!(h.state(&light).state, "off");
+
+    // The blind counts the other way: 100 is closed.
+    let cover = h.find("cover", &format!("tuya-{id2}-cover"));
+    assert_eq!(h.state(&cover).state, "closed");
+    assert_eq!(h.attr(&cover, "current_position"), json!(0));
+    assert_eq!(h.state(&cover).supported_features, 15);
+    h.call("cover.set_cover_position", &[&cover], json!({ "position": 30 })).unwrap();
+    assert_eq!(blind.state().dps["2"], json!(70));
+    blind.set_dp("3", json!(70));
+    h.advance(Duration::from_secs(1)).unwrap();
+    assert_eq!(h.state(&cover).state, "open");
+    assert_eq!(h.attr(&cover, "current_position"), json!(30));
+    h.call("cover.stop_cover", &[&cover], json!({})).unwrap();
+    assert_eq!(blind.state().dps["1"], json!("stop"));
+    h.find("select", &format!("tuya-{id2}-5"));
+
+    // The air conditioner: modes, fan speeds and the set temperature on one entity.
+    let clim = h.find("climate", &format!("tuya-{id3}-climate"));
+    assert_eq!(clim, "climate.air_conditioner");
+    assert_eq!(h.state(&clim).state, "cool");
+    assert_eq!(h.attr(&clim, "hvac_modes"), json!(["off", "cool", "heat", "dry", "fan_only", "heat_cool"]));
+    assert_eq!(h.attr(&clim, "current_temperature"), json!(27.0));
+    assert_eq!(h.attr(&clim, "fan_modes"), json!(["low", "mid", "high", "auto"]));
+    h.call("climate.set_temperature", &[&clim], json!({ "temperature": 22 })).unwrap();
+    assert_eq!(ac.state().dps["2"], json!(22));
+    assert_eq!(h.attr(&clim, "temperature"), json!(22.0));
+    h.call("climate.set_hvac_mode", &[&clim], json!({ "hvac_mode": "heat" })).unwrap();
+    assert_eq!(ac.state().dps["4"], json!("hot"));
+    assert_eq!(h.state(&clim).state, "heat");
+    h.call("climate.set_fan_mode", &[&clim], json!({ "fan_mode": "high" })).unwrap();
+    assert_eq!(ac.state().dps["5"], json!("high"));
+    h.call("climate.set_hvac_mode", &[&clim], json!({ "hvac_mode": "off" })).unwrap();
+    assert_eq!((ac.state().dps["1"].clone(), h.state(&clim).state.clone()), (json!(false), "off".to_string()));
+    let err = h.call("climate.set_hvac_mode", &[&clim], json!({ "hvac_mode": "eco" })).unwrap_err();
+    assert!(err.contains("isn't one of"), "{err}");
+
+    // After a restart with the bulb unplugged, its light is there, unavailable.
+    bulb.set(|s| s.offline = true);
+    h.restart().unwrap();
+    assert_eq!(h.state(&light).state, "unavailable");
 }
