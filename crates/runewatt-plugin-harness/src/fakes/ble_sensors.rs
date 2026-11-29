@@ -1,5 +1,5 @@
-//! Xiaomi (MiBeacon, service data 0xFE95) and Govee (manufacturer data) Bluetooth sensors
-//! on a [`FakeBle`].
+//! Xiaomi (MiBeacon, service data 0xFE95), Qingping (0xFDCD), Govee and Inkbird
+//! (manufacturer data) Bluetooth sensors on a [`FakeBle`].
 
 use crate::{Advertisement, FakeBle};
 
@@ -60,7 +60,32 @@ pub fn h5101(address: &str, name: &str, t10: i32, h10: u32, battery: u8) -> Adve
     Advertisement::new(address).name(name).rssi(-75).manufacturer(0x0001, &[0x01, 0x01, p[0], p[1], p[2], battery])
 }
 
-/// A Xiaomi thermometer, a Flower Care, a door sensor and a Govee H5075, for the demo.
+/// Qingping service data: frame control, device id, the MAC, then `id | length | value`
+/// objects.
+pub fn qingping(address: &str, device_id: u8, objects: &[u8]) -> Advertisement {
+    let mac: Vec<u8> = address.split(':').rev().map(|h| u8::from_str_radix(h, 16).unwrap()).collect();
+    let sd = [&[0x88, device_id][..], &mac, objects].concat();
+    Advertisement::new(address).name("Qingping").rssi(-68).service_data("fdcd", &sd)
+}
+
+/// An Inkbird IBS-TH (`sps`): the temperature in hundredths where the company id goes.
+pub fn ibs_th(address: &str, t100: i16, h100: u16, battery: u8) -> Advertisement {
+    let h = h100.to_le_bytes();
+    Advertisement::new(address).name("sps").rssi(-77).manufacturer(t100 as u16, &[h[0], h[1], 0, 0, 0, battery, 0])
+}
+
+/// An Inkbird ITH thermometer: tenths at bytes 6 to 9 (counting the company id), battery
+/// at 10.
+pub fn ith(address: &str, name: &str, t10: i16, h10: u16, battery: u8) -> Advertisement {
+    let mut d = vec![0; 16];
+    d[4..6].copy_from_slice(&t10.to_le_bytes());
+    d[6..8].copy_from_slice(&h10.to_le_bytes());
+    d[8] = battery;
+    Advertisement::new(address).name(name).rssi(-77).manufacturer(0x2449, &d)
+}
+
+/// A Xiaomi thermometer, a Flower Care, a door sensor, a Govee H5075, a Qingping CO2
+/// monitor and an Inkbird IBS-TH, for the demo.
 pub fn demo() -> FakeBle {
     let air = FakeBle::new();
     let t = "A4:C1:38:1A:2B:3C";
@@ -83,5 +108,11 @@ pub fn demo() -> FakeBle {
     let d = "E4:AA:EC:00:33:44";
     air.advertise(mi_ad(d, "", &mibeacon(d, 0x098B, 1, &object(0x1019, &[0]))));
     air.advertise(h5075("A4:C1:38:77:88:99", 214, 455, 76));
+    air.advertise(qingping(
+        "58:2D:34:10:20:30",
+        0x33,
+        &[0x01, 0x04, 0xD7, 0x00, 0xE3, 0x01, 0x13, 0x02, 0x20, 0x03, 0x12, 0x04, 12, 0, 20, 0, 0x02, 0x01, 95],
+    ));
+    air.advertise(ibs_th("49:42:06:00:11:22", 2254, 4710, 77));
     air
 }

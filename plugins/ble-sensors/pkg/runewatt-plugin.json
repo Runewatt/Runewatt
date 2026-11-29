@@ -1,13 +1,13 @@
 {
   "manifest_version": 1,
   "id": "dev.runewatt.examples.ble-sensors",
-  "name": "Xiaomi and Govee Bluetooth sensors",
+  "name": "Xiaomi, Govee and Inkbird Bluetooth sensors",
   "version": "0.1.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:ble@0.1.0"
   ],
-  "description": "Xiaomi (MiBeacon) and Govee Bluetooth thermometers and sensors, heard by this machine's own Bluetooth adapter: temperature, humidity, battery, plant moisture and light, doors and motion. Encrypted Xiaomi devices need their bindkey.",
+  "description": "Xiaomi (MiBeacon), Qingping, Govee and Inkbird Bluetooth thermometers and sensors, heard by this machine's own Bluetooth adapter: temperature, humidity, battery, pressure, CO2 and particulates, plant moisture and light, doors and motion. Encrypted Xiaomi devices need their bindkey.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -26,6 +26,10 @@
       "reason": "Hears the readings Xiaomi sensors announce."
     },
     {
+      "capability": "ble:scan:service:fdcd",
+      "reason": "Hears Qingping sensors, which have a format of their own."
+    },
+    {
       "capability": "ble:scan:manufacturer:0xec88",
       "reason": "Hears Govee H5072, H5074 and H5075 thermometers."
     },
@@ -36,6 +40,22 @@
     {
       "capability": "ble:scan:name:GVH5",
       "reason": "Hears other Govee thermometers, which announce themselves by name."
+    },
+    {
+      "capability": "ble:scan:name:sps",
+      "reason": "Hears Inkbird IBS-TH thermometers, named sps."
+    },
+    {
+      "capability": "ble:scan:name:tps",
+      "reason": "Hears Inkbird IBS-TH2 thermometers, named tps."
+    },
+    {
+      "capability": "ble:scan:name:ITH-",
+      "reason": "Hears Inkbird ITH thermometers."
+    },
+    {
+      "capability": "ble:scan:name:IBS-P02B",
+      "reason": "Hears Inkbird IBS-P02B pool thermometers."
     }
   ],
   "config_schema": {

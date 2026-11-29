@@ -15,6 +15,13 @@
 //! H5075 and H5074), 0x8801 (H5179), or 0x0001 with a `GVH51` name (H5101, H5102, H5177 and
 //! others). Most pack temperature and humidity into one 24-bit number: the temperature in
 //! tenths times 1000 plus the humidity in tenths, with the top bit for below zero.
+//!
+//! **Qingping** devices also have a format of their own: service data for UUID 0xFDCD, a
+//! frame control byte, the device id, the MAC, then objects of `id | length | value`.
+//!
+//! **Inkbird** thermometers (IBS-TH, IBS-TH2, ITH-11-B ...) are known by their names (`sps`,
+//! `tps`, `ITH-`) and put their readings in manufacturer data, starting with the two bytes
+//! where the company id belongs.
 
 use aes::Aes128;
 use ccm::Ccm;
@@ -26,6 +33,8 @@ use std::collections::BTreeMap;
 
 /// The service data UUID MiBeacon uses.
 pub const MIBEACON: &str = "fe95";
+/// The service data UUID Qingping's own format uses.
+pub const QINGPING: &str = "fdcd";
 /// Companies whose manufacturer data carries Govee readings.
 pub const GOVEE: [u16; 3] = [0xEC88, 0x8801, 0x0001];
 /// A packet id repeated within this window is the same packet sent again.
@@ -258,7 +267,129 @@ pub fn govee_model(name: &str) -> Option<String> {
     (m.len() == 5 && m[1..].chars().all(|c| c.is_ascii_digit())).then_some(m)
 }
 
-// ---- Devices -------------------------------------------------------------------------
+// ---- Qingping ------------------------------------------------------------------------
+
+/// The model and a name for a Qingping device id (the second byte of its 0xFDCD service
+/// data). None for devices it doesn't know, which are skipped.
+pub fn qingping_model(id: u8) -> Option<(&'static str, &'static str)> {
+    Some(match id {
+        0x01 | 0x07 | 0x16 => ("CGG1", "Qingping thermometer"),
+        0x4F => ("CGG3", "Qingping thermometer"),
+        0x0F => ("CGM1", "Qingping thermometer"),
+        0x10 => ("CGDK2", "Qingping thermometer"),
+        0x15 => ("CGF1W", "Qingping thermometer"),
+        0x04 => ("CGH1", "Qingping door sensor"),
+        0x09 => ("CGP1W", "Qingping barometer"),
+        0x18 | 0x26 => ("CGP23W", "Qingping barometer"),
+        0x0C => ("CGD1", "Qingping alarm clock"),
+        0x1E => ("CGC1", "Qingping clock"),
+        0x0E | 0x24 => ("CGDN1", "Qingping air monitor"),
+        0x52 | 0x62 => ("CGR1PC", "Qingping air monitor"),
+        0x12 => ("CGPR1", "Qingping motion sensor"),
+        0x33 | 0x5D => ("CGP22C", "Qingping CO2 monitor"),
+        _ => return None,
+    })
+}
+
+/// Qingping's own format, service data for UUID 0xFDCD: a frame control byte (0x40: an
+/// event), the device id, six bytes of MAC, then objects of `id | length | value`. Returns
+/// the device id, the packet counter when it sends one, and the readings.
+pub fn qingping(sd: &[u8]) -> Option<(u8, Option<u8>, Vec<Reading>)> {
+    if sd.len() < 8 {
+        return None;
+    }
+    let (event, id) = (sd[0] & 0x40 != 0, sd[1]);
+    qingping_model(id)?;
+    let mut out = vec![];
+    let mut counter = None;
+    let mut b = &sd[8..];
+    while b.len() >= 2 {
+        let (obj, len) = (b[0], b[1] as usize);
+        let Some(v) = b.get(2..2 + len) else { break };
+        let u16_at = |i: usize| u16::from_le_bytes([v[i], v[i + 1]]) as f64;
+        match (obj, len) {
+            (0x01, 4) => {
+                out.push(measure("temperature", i16::from_le_bytes([v[0], v[1]]) as f64 / 10.0, "°C", "temperature"));
+                out.push(measure("humidity", u16_at(2) / 10.0, "%", "humidity"));
+            }
+            // 0xFF: on mains power.
+            (0x02, 1) => out.push(measure("battery", v[0].min(100) as f64, "%", "battery")),
+            // As Xiaomi's: 0 open, 1 closed, 2 left open too long.
+            (0x04, 1) => out.push(binary("opening", v[0] != 1, "opening")),
+            (0x07, 2) => out.push(measure("pressure", u16_at(0) / 10.0, "hPa", "pressure")),
+            (0x08, 4) => {
+                out.push(binary("motion", v[0] != 0, "motion"));
+                if !event {
+                    let lux = u16_at(1) + v[3] as f64 * 65536.0;
+                    out.push(measure("illuminance", lux, "lx", "illuminance"));
+                }
+            }
+            (0x09, 4) => {
+                let lux = u32::from_le_bytes([v[0], v[1], v[2], v[3]]) as f64;
+                out.push(measure("illuminance", lux, "lx", "illuminance"));
+            }
+            (0x0F, 1) => counter = Some(v[0]),
+            (0x11, 1) => out.push(binary("light", v[0] != 0, "light")),
+            (0x12, 4) => {
+                out.push(measure("pm25", u16_at(0), "µg/m³", "pm25"));
+                out.push(measure("pm10", u16_at(2), "µg/m³", "pm10"));
+            }
+            (0x13, 2) => out.push(measure("co2", u16_at(0), "ppm", "carbon_dioxide")),
+            (0x15, 2) => out.push(measure("voc_index", u16_at(0), "", "")),
+            (0x19, 1) => out.push(measure("noise", v[0] as f64, "dB", "sound_pressure")),
+            // 0x18 is a capability bitmap, not a reading.
+            _ => {}
+        }
+        b = &b[2 + len..];
+    }
+    Some((id, counter, out))
+}
+
+// ---- Inkbird -------------------------------------------------------------------------
+
+/// The Inkbird model a local name belongs to.
+pub fn inkbird_model(name: &str) -> Option<String> {
+    let n = name.to_ascii_lowercase();
+    match n.as_str() {
+        "sps" => Some("IBS-TH".into()),
+        "tps" => Some("IBS-TH2".into()),
+        "ibs-p02b" => Some("IBS-P02B".into()),
+        _ if n.starts_with("ith-") => Some(name.to_ascii_uppercase()),
+        _ => None,
+    }
+}
+
+/// An Inkbird thermometer's manufacturer data. Inkbird puts readings where the company id
+/// belongs, so `company` is data too: the 9-byte thermometers (IBS-TH, IBS-TH2) send the
+/// temperature in hundredths there, then humidity in hundredths and the battery; the
+/// 18-byte ones (ITH-11-B, ITH-13-B, IBS-P02B) send tenths at bytes 6 to 9 and the battery
+/// at 10 (counting the company id's two bytes).
+pub fn inkbird(name: &str, company: u16, d: &[u8]) -> Option<Vec<Reading>> {
+    let model = inkbird_model(name)?;
+    let (t, h, battery) = match d.len() + 2 {
+        9 if model.starts_with("IBS-TH") => {
+            let h = u16::from_le_bytes([d[0], d[1]]);
+            let h = (h != 0 && h != 0xFFFF).then_some(h as f64 / 100.0);
+            (company as i16 as f64 / 100.0, h, d[5])
+        }
+        18 if !model.starts_with("IBS-TH") => {
+            let h = u16::from_le_bytes([d[6], d[7]]);
+            (i16::from_le_bytes([d[4], d[5]]) as f64 / 10.0, (h != 0).then_some(h as f64 / 10.0), d[8])
+        }
+        _ => return None,
+    };
+    if h.is_some_and(|h| h > 100.0) || battery > 100 {
+        return None;
+    }
+    let mut out = vec![measure("temperature", t, "°C", "temperature")];
+    if let Some(h) = h {
+        out.push(measure("humidity", h, "%", "humidity"));
+    }
+    out.push(measure("battery", battery as f64, "%", "battery"));
+    Some(out)
+}
+
+// ---- Helpers ------------------------------------------------------------------------
 
 fn title(slot: &str) -> String {
     let label = slot.replace('_', " ");
@@ -284,39 +415,60 @@ pub struct Heard {
     pub readings: Vec<Reading>,
 }
 
-/// Read an advertisement from `addr` (`AA:BB:CC:DD:EE:FF`): its name, its 0xFE95 service
-/// data and its manufacturer data by company. `Ok(None)` when it's none of these formats;
-/// `Err` with the reason when it's MiBeacon that can't be opened.
-pub fn decode<'a>(
-    addr: &str,
-    name: &str,
-    mibeacon_data: Option<&[u8]>,
-    manufacturer: impl Fn(u16) -> Option<&'a [u8]>,
-    key: Option<&[u8; 16]>,
-) -> std::result::Result<Option<Heard>, Packet> {
+/// What an advertisement carries that these formats use.
+#[derive(Debug, Clone, Default)]
+pub struct Ad<'a> {
+    /// Its local name, or "".
+    pub name: &'a str,
+    /// Service data for 0xFE95.
+    pub mibeacon: Option<&'a [u8]>,
+    /// Service data for 0xFDCD.
+    pub qingping: Option<&'a [u8]>,
+    /// Manufacturer data: the company id, then the rest.
+    pub manufacturer: Vec<(u16, &'a [u8])>,
+}
+
+/// Read an advertisement from `addr` (`AA:BB:CC:DD:EE:FF`). `Ok(None)` when it's none of
+/// these formats; `Err` with the reason when it's MiBeacon that can't be opened.
+pub fn decode(addr: &str, ad: &Ad, key: Option<&[u8; 16]>) -> std::result::Result<Option<Heard>, Packet> {
     let short = addr.get(12..).unwrap_or(addr).replace(':', "");
-    if let Some(sd) = mibeacon_data {
-        return match mibeacon(addr, sd, key) {
+    if let Some(sd) = ad.mibeacon {
+        match mibeacon(addr, sd, key) {
             Packet::Readings { device_type, pid, readings } => {
                 let (model, friendly) = mi_model(device_type);
                 let model = if model.is_empty() { format!("type 0x{device_type:04X}") } else { model.to_string() };
-                Ok(Some(Heard {
-                    maker: "Xiaomi",
-                    model,
-                    name: format!("{friendly} {short}"),
-                    pid: Some(pid),
-                    readings,
-                }))
+                let name = format!("{friendly} {short}");
+                return Ok(Some(Heard { maker: "Xiaomi", model, name, pid: Some(pid), readings }));
             }
-            Packet::NotMine => Ok(None),
-            bad => Err(bad),
-        };
+            Packet::NotMine => {}
+            bad => return Err(bad),
+        }
     }
-    let Some(readings) = GOVEE.iter().find_map(|c| manufacturer(*c).and_then(|d| govee(name, *c, d))) else {
-        return Ok(None);
-    };
-    let model = govee_model(name).unwrap_or_else(|| "thermometer".into());
-    Ok(Some(Heard { maker: "Govee", name: format!("Govee {model} {short}"), model, pid: None, readings }))
+    if let Some((id, pid, readings)) = ad.qingping.and_then(qingping) {
+        let (model, friendly) = qingping_model(id).expect("known");
+        let name = format!("{friendly} {short}");
+        return Ok(Some(Heard { maker: "Qingping", model: model.into(), name, pid, readings }));
+    }
+    let govee_data = GOVEE.iter().find_map(|c| {
+        let d = ad.manufacturer.iter().find(|m| m.0 == *c)?;
+        govee(ad.name, *c, d.1)
+    });
+    if let Some(readings) = govee_data {
+        let model = govee_model(ad.name).unwrap_or_else(|| "thermometer".into());
+        return Ok(Some(Heard { maker: "Govee", name: format!("Govee {model} {short}"), model, pid: None, readings }));
+    }
+    // The company id changes with the temperature: whichever one it sent.
+    if let Some(readings) = ad.manufacturer.last().and_then(|(c, d)| inkbird(ad.name, *c, d)) {
+        let model = inkbird_model(ad.name).expect("an Inkbird name");
+        return Ok(Some(Heard {
+            maker: "Inkbird",
+            name: format!("Inkbird {model} {short}"),
+            model,
+            pid: None,
+            readings,
+        }));
+    }
+    Ok(None)
 }
 
 /// What to tell someone about a packet that couldn't be read.
@@ -354,17 +506,9 @@ pub struct Devices {
 impl Devices {
     /// Take in an advertisement (see [`decode`]); `attrs` go on every entity it updates
     /// (`rssi`, the proxy it came through). Returns whether it was one of these formats.
-    pub fn heard<'a>(
-        &mut self,
-        addr: &str,
-        name: &str,
-        mibeacon_data: Option<&[u8]>,
-        manufacturer: impl Fn(u16) -> Option<&'a [u8]>,
-        keys: &BTreeMap<String, [u8; 16]>,
-        attrs: Value,
-    ) -> Result<bool> {
+    pub fn heard(&mut self, addr: &str, ad: &Ad, keys: &BTreeMap<String, [u8; 16]>, attrs: Value) -> Result<bool> {
         let Some(addr) = address(addr) else { return Ok(false) };
-        let heard = match decode(&addr, name, mibeacon_data, manufacturer, keys.get(&addr)) {
+        let heard = match decode(&addr, ad, keys.get(&addr)) {
             Ok(Some(h)) => {
                 self.warned.remove(&addr);
                 h
@@ -544,20 +688,96 @@ mod tests {
     fn decodes_by_format() {
         let mac: Vec<u8> = mac_bytes(MAC).iter().rev().copied().collect();
         let sd = [&[0x50, 0x20, 0xAA, 0x01, 0x07][..], &mac, &[0x0A, 0x10, 0x01, 87]].concat();
-        let h = decode(MAC, "MJ_HT_V1", Some(&sd), |_| None, None).unwrap().unwrap();
+        let ad = Ad { name: "MJ_HT_V1", mibeacon: Some(&sd), ..Ad::default() };
+        let h = decode(MAC, &ad, None).unwrap().unwrap();
         assert_eq!(
             (h.maker, h.model.as_str(), h.name.as_str(), h.pid),
             ("Xiaomi", "LYWSDCGQ", "Xiaomi thermometer 6E7F", Some(7))
         );
         let g = [0x00, 0x03, 0x94, 0x47, 88, 0x00];
-        let h = decode(MAC, "GVH5075_6E7F", None, |c| (c == 0xEC88).then_some(&g[..]), None).unwrap().unwrap();
+        let ad = Ad { name: "GVH5075_6E7F", manufacturer: vec![(0xEC88, &g[..])], ..Ad::default() };
+        let h = decode(MAC, &ad, None).unwrap().unwrap();
         assert_eq!((h.maker, h.name.as_str(), h.pid), ("Govee", "Govee H5075 6E7F", None));
         // Company 0x0001 is everybody's: only a Govee name makes it one.
         let h5101 = [0x01, 0x01, 0x03, 0x94, 0x47, 77];
-        assert_eq!(decode(MAC, "Speaker", None, |c| (c == 0x0001).then_some(&h5101[..]), None), Ok(None));
+        let ad = Ad { name: "Speaker", manufacturer: vec![(0x0001, &h5101[..])], ..Ad::default() };
+        assert_eq!(decode(MAC, &ad, None), Ok(None));
         let sealed = seal(0x055B, 9, &[0x02, 0x4C, 0x01, 48], [1, 0, 0]);
-        assert_eq!(decode(MAC, "", Some(&sealed), |_| None, None), Err(Packet::NeedsKey));
+        let ad = Ad { mibeacon: Some(&sealed), ..Ad::default() };
+        assert_eq!(decode(MAC, &ad, None), Err(Packet::NeedsKey));
+        // Qingping's own format, and an Inkbird with its temperature as the company id.
+        let qp = [0x08, 0x10, 0x7F, 0x6E, 0x5D, 0x38, 0xC1, 0xA4, 0x02, 0x01, 0x55];
+        let h = decode(MAC, &Ad { qingping: Some(&qp), ..Ad::default() }, None).unwrap().unwrap();
+        assert_eq!((h.maker, h.name.as_str()), ("Qingping", "Qingping thermometer 6E7F"));
+        let ink = [0x26, 0x16, 0x00, 0x00, 0x00, 77, 0x00];
+        let ad = Ad { name: "sps", manufacturer: vec![(0x0931, &ink[..])], ..Ad::default() };
+        let h = decode(MAC, &ad, None).unwrap().unwrap();
+        assert_eq!((h.maker, h.name.as_str()), ("Inkbird", "Inkbird IBS-TH 6E7F"));
         assert!(trouble(MAC, &Packet::NeedsKey).contains("bindkey"));
+    }
+
+    #[test]
+    fn reads_qingping() {
+        // CGDK2: counter 9, 21.5 °C and 48.3 %, battery 80.
+        let mac = [0x7F, 0x6E, 0x5D, 0x38, 0xC1, 0xA4];
+        let objects = [0x0F, 0x01, 9, 0x01, 0x04, 0xD7, 0x00, 0xE3, 0x01, 0x02, 0x01, 80];
+        let sd = [&[0x88, 0x10][..], &mac, &objects].concat();
+        let (id, counter, r) = qingping(&sd).unwrap();
+        assert_eq!((id, counter), (0x10, Some(9)));
+        assert_eq!(r, climate(21.5, 48.3, 80));
+        // CGP22C: CO2 and particulates, below-zero temperature, the capability bitmap skipped.
+        let objects = [
+            0x13, 0x02, 0x20, 0x03, 0x12, 0x04, 12, 0, 20, 0, 0x18, 0x02, 0x22, 0x01, 0x01, 0x04, 0xF6, 0xFF, 0x10,
+            0x02,
+        ];
+        let (_, _, r) = qingping(&[&[0x88, 0x33][..], &mac, &objects].concat()).unwrap();
+        assert_eq!(r[0], measure("co2", 800.0, "ppm", "carbon_dioxide"));
+        assert_eq!(r[1], measure("pm25", 12.0, "µg/m³", "pm25"));
+        assert_eq!(r[2], measure("pm10", 20.0, "µg/m³", "pm10"));
+        assert_eq!(r[3], measure("temperature", -1.0, "°C", "temperature"));
+        assert_eq!(r.len(), 5);
+        // CGPR1: motion with illuminance; in an event packet only the motion.
+        let (_, _, r) = qingping(&[&[0x08, 0x12][..], &mac, &[0x08, 0x04, 1, 0x10, 0x27, 0x00]].concat()).unwrap();
+        assert_eq!(r, vec![binary("motion", true, "motion"), measure("illuminance", 10000.0, "lx", "illuminance")]);
+        let (_, _, r) = qingping(&[&[0x48, 0x12][..], &mac, &[0x08, 0x04, 1, 0x10, 0x27, 0x00]].concat()).unwrap();
+        assert_eq!(r, vec![binary("motion", true, "motion")]);
+        // A door sensor: 0 open, 1 closed. Battery 0xFF is mains power.
+        let (_, _, r) = qingping(&[&[0x08, 0x04][..], &mac, &[0x04, 0x01, 1, 0x02, 0x01, 0xFF]].concat()).unwrap();
+        assert_eq!(r, vec![binary("opening", false, "opening"), measure("battery", 100.0, "%", "battery")]);
+        // Unknown devices, short packets and a value running off the end.
+        assert!(qingping(&[&[0x08, 0x77][..], &mac, &[0x02, 0x01, 50]].concat()).is_none());
+        assert!(qingping(&[0x08, 0x10, 1, 2]).is_none());
+        let (_, _, r) = qingping(&[&[0x08, 0x10][..], &mac, &[0x02, 0x01, 50, 0x01, 0x04, 0xD7]].concat()).unwrap();
+        assert_eq!(r, vec![measure("battery", 50.0, "%", "battery")]);
+    }
+
+    #[test]
+    fn reads_inkbird() {
+        // IBS-TH: 22.54 °C as the company id (0x08CE), 47.1 % (0x1266), battery 77.
+        let r = inkbird("sps", 0x08CE, &[0x66, 0x12, 0x00, 0x00, 0x00, 77, 0x00]).unwrap();
+        assert_eq!(
+            r,
+            vec![
+                measure("temperature", 22.54, "°C", "temperature"),
+                measure("humidity", 47.1, "%", "humidity"),
+                measure("battery", 77.0, "%", "battery")
+            ]
+        );
+        // Below zero: -3.5 °C. An IBS-TH2 without a humidity probe sends 0.
+        let r = inkbird("tps", (-350i16) as u16, &[0x00, 0x00, 0x00, 0x00, 0x00, 60, 0x00]).unwrap();
+        assert_eq!(
+            r,
+            vec![measure("temperature", -3.5, "°C", "temperature"), measure("battery", 60.0, "%", "battery")]
+        );
+        // ITH-13-B: tenths at bytes 6 to 9, battery at 10.
+        let d = [0, 0, 0, 0, 0xD7, 0x00, 0xE3, 0x01, 90, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(inkbird("ITH-13-B", 0x2449, &d).unwrap(), climate(21.5, 48.3, 90));
+        assert_eq!(inkbird_model("ITH-13-B").as_deref(), Some("ITH-13-B"));
+        // Out of range, the wrong length, or not an Inkbird name.
+        assert!(inkbird("sps", 0x08CE, &[0x66, 0x52, 0, 0, 0, 77, 0]).is_none());
+        assert!(inkbird("sps", 0x08CE, &[0x66, 0x12, 0, 0, 0, 177, 0]).is_none());
+        assert!(inkbird("sps", 0x08CE, &d).is_none());
+        assert!(inkbird("Speaker", 0x08CE, &[0x66, 0x12, 0, 0, 0, 77, 0]).is_none());
     }
 
     #[test]

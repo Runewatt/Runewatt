@@ -7,7 +7,7 @@
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "ESPHome devices over the native API (plaintext or encrypted), including ratgdo garage door controllers, and Bluetooth sensors (BTHome, Xiaomi and Govee) heard through ESPHome Bluetooth proxies.",
+  "description": "ESPHome devices over the native API (plaintext or encrypted), including ratgdo garage door controllers, and Bluetooth sensors (BTHome, Xiaomi, Qingping, Govee and Inkbird) heard through ESPHome Bluetooth proxies.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -80,7 +80,7 @@
       "bluetooth": {
         "type": "boolean",
         "default": true,
-        "title": "Use Bluetooth proxies for BTHome, Xiaomi and Govee sensors"
+        "title": "Use Bluetooth proxies for BTHome, Xiaomi, Qingping, Govee and Inkbird sensors"
       },
       "bindkeys": {
         "type": "array",

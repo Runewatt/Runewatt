@@ -275,6 +275,8 @@ fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
         -72,
         &raw_adv("GVH5075_8899", None, Some((0xEC88, &[0, p[0], p[1], p[2], 76, 0]))),
     );
+    // An Inkbird IBS-TH: 22.54 °C where the company id goes.
+    h.proxy.advertise(0x494206001122, -77, &raw_adv("sps", None, Some((0x08CE, &[0x66, 0x12, 0, 0, 0, 77, 0]))));
     // An encrypted LYWSD03MMC, opened with its bindkey.
     h.proxy.advertise(0xA4C1385D6E7F, -65, &raw_adv("LYWSD03MMC", Some(&ENCRYPTED), None));
     x.advance(Duration::from_secs(1)).unwrap();
@@ -289,6 +291,7 @@ fn xiaomi_and_govee_sensors_through_the_bluetooth_proxy() {
     assert_eq!(g, "sensor.govee_h5075_8899_temperature");
     assert_eq!(x.state(&g).state, "21.4");
     assert_eq!(x.state(&x.find("sensor", "ble-a4c138778899-humidity")).state, "45.5");
+    assert_eq!(x.state(&x.find("sensor", "ble-494206001122-temperature")).state, "22.54");
     assert_eq!(x.state(&x.find("sensor", "ble-a4c1385d6e7f-temperature")).state, "21.5");
     assert_eq!(x.state(&x.find("sensor", "ble-a4c1385d6e7f-humidity")).state, "48");
 

@@ -21,7 +21,7 @@
 //! It only listens, and only to these: the grants are `ble:scan:service:fe95`,
 //! `ble:scan:manufacturer:0xec88`, `ble:scan:manufacturer:0x8801` and `ble:scan:name:GVH5`.
 
-use ble_formats::{Devices, GOVEE, MIBEACON, parse_keys};
+use ble_formats::{Ad, Devices, MIBEACON, QINGPING, parse_keys};
 use runewatt_plugin_sdk::ble;
 use runewatt_plugin_sdk::prelude::*;
 use serde::Deserialize;
@@ -69,17 +69,13 @@ impl Sensors {
             }
             let n = ads.len();
             for ad in ads {
-                let name = ad.name.as_deref().unwrap_or_default();
-                let mibeacon = ad.service_data_for(MIBEACON);
-                let attrs = json!({ "rssi": ad.rssi });
-                let heard = self.devices.heard(
-                    &ad.address,
-                    name,
-                    mibeacon,
-                    |c| GOVEE.contains(&c).then(|| ad.manufacturer_data_for(c)).flatten(),
-                    &self.keys,
-                    attrs,
-                );
+                let heard = Ad {
+                    name: ad.name.as_deref().unwrap_or_default(),
+                    mibeacon: ad.service_data_for(MIBEACON),
+                    qingping: ad.service_data_for(QINGPING),
+                    manufacturer: ad.manufacturer_data.iter().map(|m| (m.company, m.data.as_slice())).collect(),
+                };
+                let heard = self.devices.heard(&ad.address, &heard, &self.keys, json!({ "rssi": ad.rssi }));
                 if let Err(e) = heard {
                     warn!("{}: {e}", ad.address);
                 }

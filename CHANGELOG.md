@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.106 (2026-11-29)
+
+**Qingping and Inkbird Bluetooth sensors** ([plugins/ble-sensors](plugins/ble-sensors/README.md))
+
+- The Bluetooth sensors plugin now hears Qingping's own format (thermometers, barometers,
+  CO2 and air quality monitors, door and motion sensors: temperature, humidity, pressure,
+  CO2, PM2.5 and PM10 among others) and Inkbird thermometers (IBS-TH, IBS-TH2, ITH-11-B,
+  ITH-13-B, IBS-P02B).
+- They work through ESPHome Bluetooth proxies too.
+- Updating the plugin asks to approve the new things it listens for: Qingping's service
+  data and the names Inkbird thermometers use.
+
 ## v0.3.105 (2026-11-29)
 
 **Xiaomi and Govee sensors through ESPHome Bluetooth proxies** ([plugins/esphome](plugins/esphome/README.md))

@@ -1,5 +1,5 @@
-//! BTHome v2 sensors heard through ESPHome Bluetooth proxies, and Xiaomi (MiBeacon) and
-//! Govee sensors, read by the `ble-formats` crate the `ble-sensors` plugin uses.
+//! BTHome v2 sensors heard through ESPHome Bluetooth proxies, and Xiaomi (MiBeacon),
+//! Qingping, Govee and Inkbird sensors, read by the `ble-formats` crate the `ble-sensors` plugin uses.
 //!
 //! An advertisement carries AD structures; BTHome lives in service data
 //! (AD type 0x16) for UUID 0xFCD2: one device-info byte (bit 0 = encrypted,
@@ -119,6 +119,8 @@ pub struct Adv {
     pub bthome: Option<Vec<u8>>,
     /// Service data for 0xFE95 (Xiaomi's MiBeacon).
     pub mibeacon: Option<Vec<u8>>,
+    /// Service data for 0xFDCD (Qingping's own format).
+    pub qingping: Option<Vec<u8>>,
     /// Manufacturer data: company id, then the rest.
     pub manufacturer: Vec<(u16, Vec<u8>)>,
     pub name: Option<String>,
@@ -137,6 +139,7 @@ pub fn parse_adv(data: &[u8]) -> Adv {
         match ty {
             0x16 if body.starts_with(&[0xD2, 0xFC]) => adv.bthome = Some(body[2..].to_vec()),
             0x16 if body.starts_with(&[0x95, 0xFE]) => adv.mibeacon = Some(body[2..].to_vec()),
+            0x16 if body.starts_with(&[0xCD, 0xFD]) => adv.qingping = Some(body[2..].to_vec()),
             0xFF if body.len() >= 2 => {
                 adv.manufacturer.push((u16::from_le_bytes([body[0], body[1]]), body[2..].to_vec()))
             }
@@ -175,15 +178,13 @@ impl Ble {
         let adv = parse_adv(data);
         let name = adv.name;
         let Some(sd) = adv.bthome else {
-            let manufacturer = &adv.manufacturer;
-            self.others.heard(
-                &mac(addr),
-                name.as_deref().unwrap_or_default(),
-                adv.mibeacon.as_deref(),
-                |c| manufacturer.iter().find(|m| m.0 == c).map(|m| m.1.as_slice()),
-                &self.keys,
-                json!({ "rssi": rssi, "via": via }),
-            )?;
+            let other = ble_formats::Ad {
+                name: name.as_deref().unwrap_or_default(),
+                mibeacon: adv.mibeacon.as_deref(),
+                qingping: adv.qingping.as_deref(),
+                manufacturer: adv.manufacturer.iter().map(|m| (m.0, m.1.as_slice())).collect(),
+            };
+            self.others.heard(&mac(addr), &other, &self.keys, json!({ "rssi": rssi, "via": via }))?;
             return Ok(());
         };
         let Some((pid, readings)) = decode(&sd) else { return Ok(()) };

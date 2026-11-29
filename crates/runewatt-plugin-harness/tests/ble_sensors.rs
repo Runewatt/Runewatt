@@ -119,3 +119,33 @@ fn follows_new_readings_and_silence() {
     h.advance(Duration::from_secs(1)).unwrap();
     assert_eq!(h.state(&h.find("sensor", &format!("{GOVEE_ID}-temperature"))).state, "21.5");
 }
+
+#[test]
+fn hears_qingping_and_inkbird_sensors() {
+    let air = demo();
+    air.advertise(ith("49:42:08:00:33:44", "ITH-13-B", -35, 612, 90));
+    // A door sensor in Qingping's format; a Qingping device it doesn't know is skipped.
+    air.advertise(qingping("58:2D:34:00:00:01", 0x04, &[0x04, 0x01, 0x00, 0x02, 0x01, 100]));
+    air.advertise(qingping("58:2D:34:00:00:02", 0x77, &[0x02, 0x01, 50]));
+    let h = started(&air, json!({}));
+
+    let co2 = h.find("sensor", "ble-582d34102030-co2");
+    assert_eq!(co2, "sensor.qingping_co2_monitor_2030_co2");
+    assert_eq!(h.state(&co2).state, "800");
+    assert_eq!(h.state(&co2).unit.as_deref(), Some("ppm"));
+    assert_eq!(h.state(&co2).device_class.as_deref(), Some("carbon_dioxide"));
+    assert_eq!(h.state(&h.find("sensor", "ble-582d34102030-temperature")).state, "21.5");
+    assert_eq!(h.state(&h.find("sensor", "ble-582d34102030-pm25")).state, "12");
+    assert_eq!(h.state(&h.find("sensor", "ble-582d34102030-battery")).state, "95");
+    let door = h.find("binary_sensor", "ble-582d34000001-opening");
+    assert_eq!(h.state(&door).state, "on");
+    assert!(!h.entity_ids().iter().any(|e| h.state(e).unique_id.starts_with("ble-582d34000002")));
+
+    let t = h.find("sensor", "ble-494206001122-temperature");
+    assert_eq!(t, "sensor.inkbird_ibs_th_1122_temperature");
+    assert_eq!(h.state(&t).state, "22.54");
+    assert_eq!(h.state(&h.find("sensor", "ble-494206001122-humidity")).state, "47.1");
+    assert_eq!(h.state(&h.find("sensor", "ble-494206001122-battery")).state, "77");
+    assert_eq!(h.state(&h.find("sensor", "ble-494208003344-temperature")).state, "-3.5");
+    assert_eq!(h.state(&h.find("sensor", "ble-494208003344-humidity")).state, "61.2");
+}
