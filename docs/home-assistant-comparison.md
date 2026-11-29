@@ -26,7 +26,7 @@ plugin harness, not real hardware.
 | Voice (Assist) | ❌ | Not built. Siri through the HomeKit bridge is untested on a real iPhone. |
 | Notifications | 🟡 | `notify` to the installed web app and Home Assistant's phone apps (docs/notifications.md). No persistent notifications. |
 | Backups | ✅ | Daily, encrypted, copied off-site to S3-compatible storage or WebDAV, restored from the web app (docs/backups.md). |
-| Remote access | ❌ | No cloud relay and no TLS in the server; use a reverse proxy. |
+| Remote access | 🟡 | By design, no Runewatt-run relay or subscription: an https address through Tailscale, Cloudflare Tunnel or Pangolin, with the installed web app (docs/remote-access.md). No TLS in the server itself. |
 | Install and updates | 🟡 | A container image (amd64, arm64) and release tarballs with a systemd unit (docs/docker.md, docs/systemd.md). No OS, add-ons or updater. |
 | Migrating from HA | 🟡 | Bridge mode mirrors a running HA's entities, devices and rooms, and forwards control back. HA automations paste in. Each UI can point at the other server. The importer (Settings → Home Assistant in the web app) brings areas, devices, entities and helpers over from `.storage`, and automations (turned off), scripts and scenes from their YAML files, or all of it from a running HA; not history. |
 
@@ -127,7 +127,7 @@ What was built: see docs/cameras.md.
 | UDP devices (LIFX, WiZ, Govee, KNX) | ✅ | ✅ Plugins can use UDP (`runewatt:udp`), multicast included. WiZ, LIFX, Govee and KNX (tunneling; not IP Secure or routing yet) have plugins. |
 | Bluetooth | ✅ | 🟡 Plugins can scan and connect over Bluetooth LE (`runewatt:ble`) on a Linux host with BlueZ; no pairing yet. BTHome sensors (encrypted ones too) and SwitchBot devices have plugins on it; BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors also work through ESPHome proxies. |
 | USB/serial | ✅ | ❌ No capability for it yet. |
-| Cloud callbacks (OAuth redirects, webhooks from the internet) | ✅ Nabu Casa or your own URL | ❌ No relay. Webhooks work if you expose the server yourself. |
+| Cloud callbacks (OAuth redirects, webhooks from the internet) | ✅ Nabu Casa or your own URL | 🟡 No relay, by design. Webhooks from the internet work at a public https address from Cloudflare Tunnel or Pangolin (docs/remote-access.md); Tailscale keeps the server private to your own devices. |
 | Writing integrations | Python, in-process | ➕ Rust to wasm, sandboxed and signed, tested in a deterministic harness. Rust is the only SDK. |
 | Integration store | HACS (unsigned) | ➕ Signed packages, signed index, revocation, Sigstore provenance. 🟡 No public catalog is published, and the publishing workflow has never run on GitHub. |
 

@@ -95,6 +95,34 @@ doesn't is pointed out, never silently dropped.
 
 <br clear="right">
 
+### 📹 Cameras and energy, built in
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/energy-dark.png"><img align="right" width="44%" alt="The Energy page: a day's grid use, solar and return by the hour, and what each device used" src="docs/images/energy-light.png"></picture>
+
+Live video from RTSP and ONVIF cameras plays in the browser over WebRTC, with the camera's own
+H.264 or H.265 relayed untouched: no transcoding, no extra server, and one connection to the
+camera however many people watch ([cameras](docs/cameras.md)). ONVIF cameras are found on the
+network by themselves, and their motion, people and tamper alerts become sensors.
+
+The **Energy** page shows what came from the grid and the sun, what went back, what each device
+used, gas, water and cost, by the hour, day or month, with Home Assistant's own settings
+([energy](docs/energy.md)). Solar inverters, batteries and meters that speak SunSpec show up
+with no setup beyond their address.
+
+<br clear="right">
+
+### 📱 An app on your phone, no app store needed
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png"><img align="right" width="24%" alt="The Overview dashboard on a phone" src="docs/images/phone-light.png"></picture>
+
+Put the web app on your phone's home screen and it's an app: no app store, no account with
+anyone else, and notifications from your automations ([notifications](docs/notifications.md)).
+Away from home, it reaches your house through Tailscale, Cloudflare Tunnel or Pangolin, with no
+subscription and no relay run by anyone else ([remote access](docs/remote-access.md)). Home
+Assistant's own phone apps work too ([phone apps](docs/mobile-app.md)).
+
+<br clear="right">
+
 ### 🤖 Safe to hand to an AI agent
 
 Give an AI assistant a token scoped to just the rooms and devices it should see, and connect it
@@ -134,13 +162,14 @@ takes to build, sign with build provenance and ship a new version ([the author's
 
 Plugins for these ship with Runewatt:
 
-| Lighting and shades | Climate and energy | Entertainment | Standards and hubs |
-|---|---|---|---|
-| Philips Hue | ecobee | Sonos | Matter / Thread |
-| Lutron Caséta | Jandy iAqualink | Samsung TV | HomeKit accessories |
-| Hunter Douglas PowerView | Samsung SmartThings | JVC projectors | Z-Wave (Z-Wave JS) |
-| | | RTSP cameras | Zigbee (Zigbee2MQTT), MQTT |
-| | | | ESPHome and BLE (BTHome) |
+| | |
+|---|---|
+| **Lighting and shades** | Philips Hue, Lutron Caséta, Hunter Douglas PowerView, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, Shelly, Tuya |
+| **Climate, air and energy** | ecobee, Jandy iAqualink, Awair, Samsung SmartThings, solar, batteries and meters over Modbus and SunSpec |
+| **Entertainment** | Sonos, Samsung TV, LG webOS, Sony BRAVIA, Roku, Denon HEOS, Yamaha MusicCast, JVC projectors, SofaBaton X2 |
+| **Cameras and security** | ONVIF and RTSP cameras, garage doors through ratgdo |
+| **Standards and hubs** | Matter / Thread, HomeKit accessories, Z-Wave (Z-Wave JS), Zigbee (Zigbee2MQTT), MQTT, ESPHome, KNX, BACnet |
+| **Bluetooth** | BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon and SensorPush sensors, SwitchBot, on the server's own adapter or through ESPHome proxies |
 
 Runewatt can also show up in **Apple Home** as a HomeKit bridge. See
 [docs/integrations.md](docs/integrations.md) for the status of each one.
@@ -183,9 +212,11 @@ Read the full model in [docs/security.md](docs/security.md).
 ## Status
 
 Runewatt is young and moving fast. **v0.3** is out, with a patch release for each new thing:
-lately accounts with passkeys, an installable app with notifications, backups you can restore
-from the web app, a Home Assistant importer, and Home Assistant's phone apps. People
-(`person.*`) follow their phones. Next up: v0.4, a dedicated security pass. See [STATUS.md](STATUS.md) for what's done and what's next, and
+lately cameras over WebRTC and ONVIF, building and energy standards (KNX, BACnet, Modbus and
+SunSpec), Tuya, Shelly and a run of TVs and speakers, on top of accounts with passkeys, an
+installable app with notifications, backups you can restore from the web app and a Home
+Assistant importer. Next up: v0.4, a dedicated security pass, with the option to run plugins in
+a separate locked-down process. See [STATUS.md](STATUS.md) for what's done and what's next, and
 [SPEC.md](SPEC.md) for the full design.
 
 ## Contributing

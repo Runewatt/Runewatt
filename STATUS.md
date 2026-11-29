@@ -135,14 +135,15 @@ The two workstreams were interrupted when the cloud session ended. Their code is
 
 **Not started:** out-of-process plugins, OS confinement, code cards (see below).
 
-## Decision waiting on you
+## Decided: out-of-process plugins, as an option
 
-**Out-of-process plugins.** The recommendation: one locked-down plugin worker process by default on Linux,
-not one process per plugin.
+**Out-of-process plugins** (decided 2026-11-29): built, but as a setting to turn on for more
+security. In-process stays the default.
 
-- **The worker:** seccomp, Landlock, a cgroup memory cap, no config directory, no network.
-- **Optional:** separate workers per trust tier (Verified / Community / Sideloaded).
-- **In-process mode** stays available for development and non-Linux platforms.
+- **The worker:** one locked-down plugin worker process on Linux, not one process per plugin:
+  seccomp, Landlock, a cgroup memory cap, no config directory, no network.
+- **Later:** separate workers per trust tier (Verified / Community / Sideloaded).
+- **In-process mode** stays the default, and the only mode on non-Linux platforms.
 - **Why:** a wasmtime sandbox escape (there were several in 2026, two at CVSS 9.9) would otherwise land
   inside the process holding every token and plugin secret. A worker also gives kernel-enforced memory limits.
 - **Cost:** an IPC layer behind the existing `HostBridge` trait. The capability checks stay on the host side.
@@ -156,7 +157,7 @@ not one process per plugin.
 2. ~~**Run the fuzzers.**~~ Done in v0.3.7 on cloud runners (`fuzz.yml`). A 90-minute `ws_frames` run (1.8 M
    inputs) was clean too.
 3. ~~**Measure module caps and Pulley.**~~ Done in v0.3.7 (`measure.yml`, `docs/security.md`).
-4. **Process isolation**, once you decide (above). Then OS confinement. (~~A hardened systemd unit~~: done in v0.3.13, `packaging/runewatt.service`, docs/systemd.md, tested on amd64 and arm64 by `systemd.yml`.)
+4. **Process isolation**, as an option (above). Then OS confinement. (~~A hardened systemd unit~~: done in v0.3.13, `packaging/runewatt.service`, docs/systemd.md, tested on amd64 and arm64 by `systemd.yml`.)
 5. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on PASS.
 6. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card` tokens), only after the gate.
 7. **v0.5 "daily driver":** automations with traces, save-time checks and dry runs;
@@ -220,6 +221,20 @@ not one process per plugin.
    (v0.3.82) on it. WLED (v0.3.83), Roku (v0.3.84), Yamaha MusicCast (v0.3.85), Awair (v0.3.86), SofaBaton X2 (v0.3.87), a built-in MQTT broker (v0.3.88), USB radio sticks found in Settings › Radios (v0.3.89), Zigbee2MQTT downloaded and run by Runewatt (v0.3.90). Plugins install straight from a GitHub repository's releases (v0.3.92), and `templates/plugin` (with a guide for AI coding assistants) starts one (v0.3.93), from private repositories with a GitHub token (v0.3.94). Z-Wave JS UI downloaded and run by Runewatt, with S2 pairing on the Radios page (v0.3.95), and its own page shown through Runewatt (v0.3.96). Plugins from GitHub say when there's a newer release, and update in one press (v0.3.97). Z-Wave devices added by their QR code, S2 or SmartStart (v0.3.98). Zigbee2MQTT's own page through Runewatt too (v0.3.99). Shelly Gen2+ devices over their local RPC (v0.3.100). Plugin settings take lists one per line and keep passwords hidden (v0.3.101). Modbus TCP, with SunSpec inverters and meters read by themselves (v0.3.102). Nanoleaf panels, paired by holding the power button (v0.3.103). Xiaomi and Govee Bluetooth sensors (v0.3.104), through ESPHome Bluetooth proxies too (v0.3.105). Qingping and Inkbird sensors (v0.3.106). Sony BRAVIA TVs (v0.3.107). Denon and Marantz HEOS players (v0.3.108). LG webOS TVs (v0.3.109). Tuya Wi-Fi devices over their local protocol, versions 3.3 to 3.5 (v0.3.110), with their keys and data point meanings fetched once from the Tuya cloud (v0.3.111). ThermoBeacon and SensorPush thermometers and Inkbird barbecue probes over Bluetooth (v0.3.112). Shelly changes as they happen and button presses as events, over the devices' WebSocket (v0.3.113). Tuya bulbs, curtains, fans, thermostats and air conditioners as one light, cover, fan or climate entity each (v0.3.114). ONVIF cameras, their streams found by asking them, with pan, tilt and presets (v0.3.115), and their motion, people and tamper events as sensors (v0.3.116), found on the network by themselves (v0.3.117). Tuya devices found by what they broadcast, and followed when they move (v0.3.118). Yeelight Bluetooth remotes and dimmers, with Xiaomi's older encryption, as events (v0.3.119). Encrypted BTHome sensors through ESPHome Bluetooth proxies (v0.3.120). Modbus RTU devices through RS-485 gateways (v0.3.121), with neighboring registers read in one request (v0.3.122). Hybrid inverters' batteries over SunSpec (v0.3.123). BACnet building controllers, MS/TP ones through routers too (v0.3.124), their changes pushed as they happen (v0.3.125), and polled a device at a time (v0.3.126). KNX gateways found on the network by themselves (v0.3.127). SunSpec battery banks (v0.3.128). Next: signing in to GitHub with a device code.
    Reading HA backup archives isn't planned: too many versions and odd cases, and the importer
    already reads the config folder inside one.)
+8. **From the Home Assistant comparison** (docs/home-assistant-comparison.md), in rough order:
+   - **The installed app (PWA):** action buttons on notifications that run a service without
+     opening the app; the open-alert count as the app's badge; home-screen shortcuts (Cameras,
+     Energy, a favorite dashboard); screen wake lock and a kiosk mode for wall tablets;
+     install screenshots in the manifest; the last-known state shown while reconnecting; NFC
+     tags (Android) that fire a tag event; a share target.
+   - **A map card** for people, phones and zones.
+   - **Voice (Assist)** over the Wyoming protocol, so existing speech-to-text, text-to-speech,
+     wake-word servers and voice satellites work. Several releases.
+   - **Remote access stays bring-your-own** (Tailscale, Cloudflare Tunnel, Pangolin;
+     docs/remote-access.md): no relay or subscription is planned.
+   - **Hardware video decoding** isn't needed while the server relays cameras untouched. If
+     H.265-to-H.264 transcoding or snapshots from the stream are added, find the GPU in the container
+     and say in Settings why it isn't used when it isn't.
 
 ## Resuming on a local machine
 

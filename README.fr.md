@@ -96,6 +96,36 @@ ignoré en silence.
 
 <br clear="right">
 
+### 📹 Caméras et énergie intégrées
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/energy-dark.png"><img align="right" width="44%" alt="La page Énergie : la consommation du réseau, le solaire et la réinjection d’une journée heure par heure, et ce que chaque appareil a consommé" src="docs/images/energy-light.png"></picture>
+
+La vidéo en direct des caméras RTSP et ONVIF se lit dans le navigateur en WebRTC : le H.264 ou
+le H.265 de la caméra est relayé tel quel, sans transcodage ni serveur supplémentaire, avec une
+seule connexion à la caméra quel que soit le nombre de spectateurs ([caméras](docs/cameras.md),
+en anglais). Les caméras ONVIF sont trouvées toutes seules sur le réseau, et leurs alertes de
+mouvement, de personnes et de sabotage deviennent des capteurs.
+
+La page **Énergie** montre ce qui vient du réseau et du soleil, ce qui y repart, ce que chaque
+appareil a consommé, le gaz, l’eau et le coût, par heure, par jour ou par mois, avec les
+réglages de Home Assistant ([énergie](docs/energy.md), en anglais). Les onduleurs solaires,
+batteries et compteurs qui parlent SunSpec apparaissent sans autre réglage que leur adresse.
+
+<br clear="right">
+
+### 📱 Une application sur votre téléphone, sans magasin d’applications
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png"><img align="right" width="24%" alt="Le tableau de bord Overview sur un téléphone" src="docs/images/phone-light.png"></picture>
+
+Ajoutez l’application web à l’écran d’accueil de votre téléphone et c’est une application :
+sans magasin d’applications, sans compte chez qui que ce soit, avec les notifications de vos
+automatisations ([notifications](docs/notifications.md), en anglais). Hors de chez vous, elle
+rejoint la maison par Tailscale, Cloudflare Tunnel ou Pangolin, sans abonnement ni relais tenu
+par quelqu’un d’autre ([accès à distance](docs/remote-access.md), en anglais). Les applis
+mobiles de Home Assistant fonctionnent aussi ([applis mobiles](docs/mobile-app.md), en anglais).
+
+<br clear="right">
+
 ### 🤖 Prêt à confier à un agent IA
 
 Donnez à un assistant IA un jeton limité aux seules pièces et appareils qu’il doit voir, et
@@ -138,13 +168,14 @@ nouvelle version ([guide de l’auteur](docs/plugins.md#author-workflow),
 
 Runewatt est livré avec des plugins pour :
 
-| Éclairage et stores | Climat et énergie | Divertissement | Standards et passerelles |
-|---|---|---|---|
-| Philips Hue | ecobee | Sonos | Matter / Thread |
-| Lutron Caséta | Jandy iAqualink | Samsung TV | Accessoires HomeKit |
-| Hunter Douglas PowerView | Samsung SmartThings | Projecteurs JVC | Z-Wave (Z-Wave JS) |
-| | | Caméras RTSP | Zigbee (Zigbee2MQTT), MQTT |
-| | | | ESPHome et BLE (BTHome) |
+| | |
+|---|---|
+| **Éclairage et stores** | Philips Hue, Lutron Caséta, Hunter Douglas PowerView, LIFX, WiZ, Govee, Yeelight, Nanoleaf, WLED, Shelly, Tuya |
+| **Climat, air et énergie** | ecobee, Jandy iAqualink, Awair, Samsung SmartThings, solaire, batteries et compteurs en Modbus et SunSpec |
+| **Divertissement** | Sonos, Samsung TV, LG webOS, Sony BRAVIA, Roku, Denon HEOS, Yamaha MusicCast, projecteurs JVC, SofaBaton X2 |
+| **Caméras et sécurité** | Caméras ONVIF et RTSP, portes de garage via ratgdo |
+| **Standards et passerelles** | Matter / Thread, accessoires HomeKit, Z-Wave (Z-Wave JS), Zigbee (Zigbee2MQTT), MQTT, ESPHome, KNX, BACnet |
+| **Bluetooth** | Capteurs BTHome, Xiaomi, Qingping, Govee, Inkbird, ThermoBeacon et SensorPush, SwitchBot, sur l’adaptateur du serveur ou via des proxys ESPHome |
 
 Runewatt peut aussi apparaître dans **Maison d’Apple** comme passerelle HomeKit. L’état de chaque
 intégration est dans [docs/integrations.md](docs/integrations.md) (en anglais).
@@ -186,10 +217,12 @@ Le modèle complet est dans [docs/security.md](docs/security.md) (en anglais).
 ## Où en est-on
 
 Runewatt est jeune et avance vite. La **v0.3** est sortie, avec une version corrective pour
-chaque nouveauté : dernièrement les comptes avec passkeys, une application installable avec
-notifications, des sauvegardes à restaurer depuis l’application web et un import depuis Home
-Assistant. Ensuite : les applis mobiles (`mobile_app`) et la v0.4, une passe de sécurité
-dédiée. Voir [STATUS.md](STATUS.md)
+chaque nouveauté : dernièrement les caméras en WebRTC et ONVIF, les standards du bâtiment et de
+l’énergie (KNX, BACnet, Modbus et SunSpec), Tuya, Shelly et toute une série de téléviseurs et
+d’enceintes, en plus des comptes avec passkeys, d’une application installable avec
+notifications, des sauvegardes à restaurer depuis l’application web, d’un import depuis Home
+Assistant et des applis mobiles de Home Assistant. Ensuite : la v0.4, une passe de sécurité
+dédiée, avec l’option de faire tourner les plugins dans un processus séparé et verrouillé. Voir [STATUS.md](STATUS.md)
 pour ce qui est fait et ce qui vient, et [SPEC.md](SPEC.md) pour la conception complète (en
 anglais).
 

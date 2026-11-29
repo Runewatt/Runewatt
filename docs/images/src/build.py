@@ -39,6 +39,14 @@ CHROME_PATHS = [
 
 errors = []
 
+# The demo site's "Demo house" strip is for visitors, not for pictures of the app.
+HIDE_STRIP = (
+    "document.addEventListener('DOMContentLoaded', () => {"
+    " const s = document.createElement('style');"
+    " s.textContent = '[data-testid=demo-strip] { display: none !important }';"
+    " document.head.append(s) });"
+)
+
 
 def find_chrome():
     if len(sys.argv) > 1:
@@ -71,6 +79,7 @@ def page_for(browser, w, h, mode, scale=2):
     page.clock.set_fixed_time(datetime(2026, 11, 26, 10, 0))  # the same picture every run
     state = {"mode": mode, "light": "porcelain", "dark": "dusk", "accent": None, "custom": []}
     page.add_init_script(f"localStorage.setItem('runewatt.theme.v1', {json.dumps(json.dumps(state))});")
+    page.add_init_script(HIDE_STRIP)
     return ctx, page
 
 
@@ -110,6 +119,16 @@ def capture(browser):
         page.screenshot(path=UI / f"automation-{mode}.png", clip={"x": 140, "y": 30, "width": 1290, "height": 880})
         ctx.close()
 
+        # The Energy page.
+        ctx, page = page_for(browser, 1440, 1000, mode)
+        page.goto(f"{BASE}/energy?demo")
+        page.wait_for_timeout(2600)
+        # Yesterday: a whole day, sun included, where today stops at 10 AM.
+        page.get_by_test_id("energy-prev").click()
+        page.wait_for_timeout(1200)
+        page.screenshot(path=UI / f"energy-{mode}.png", clip={"x": 140, "y": 20, "width": 1290, "height": 900})
+        ctx.close()
+
         # Phone.
         ctx, page = page_for(browser, 390, 844, mode, scale=3)
         page.goto(f"{BASE}/d/showcase-overview?demo")
@@ -140,7 +159,7 @@ def render(browser):
         print("wrote", name)
 
     # README screenshots, framed the same way, one per theme.
-    for shot, src in (("overview", "overview"), ("plugins", "plugins-list"), ("install", "install"), ("automation", "automation")):
+    for shot, src in (("overview", "overview"), ("plugins", "plugins-list"), ("install", "install"), ("automation", "automation"), ("energy", "energy"), ("phone", "phone")):
         for theme in ("light", "dark"):
             shutil.copyfile(UI / f"{src}-{theme}.png", OUT / f"{shot}-{theme}.png")
 

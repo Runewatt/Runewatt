@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.130 (2026-11-29)
+
+**The README catches up** ([README.md](README.md))
+
+- The integrations table lists every plugin that ships, by kind, and new sections cover
+  cameras, the Energy page and the installed app, with new screenshots of the Energy page and
+  the phone. The French README has the same changes.
+- The Home Assistant comparison says remote access is bring-your-own by design (Tailscale,
+  Cloudflare Tunnel or Pangolin), with no relay or subscription planned, and STATUS.md records
+  the decision to build out-of-process plugins as an option and the next steps from the
+  comparison (the installed app, a map card, voice).
+
 ## v0.3.129 (2026-11-29)
 
 **The spelling check reads display text only** ([docs/development.md](docs/development.md))
