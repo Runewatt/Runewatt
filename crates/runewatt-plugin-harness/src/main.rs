@@ -236,6 +236,12 @@ fn demo(name: &str) -> Result<(Value, FakeNet)> {
             let n = FakeNet::new().tcp_with("192.168.1.150", 502, Server::fronius(1).factory());
             (json!({ "hosts": ["192.168.1.150"] }), n)
         }
+        "nanoleaf" => {
+            use fakes::nanoleaf::Panel;
+            let p = Panel::canvas(1);
+            p.hold_button();
+            (json!({}), FakeNet::new().http("192.168.1.40", p.clone()).mdns(p.mdns("192.168.1.40")))
+        }
         "musiccast" => {
             use fakes::musiccast::Receiver;
             let r = Receiver::new("Living Room", "AC44F2A1B2C3");

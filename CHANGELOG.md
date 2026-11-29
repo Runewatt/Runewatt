@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.103 (2026-11-29)
+
+**Nanoleaf** ([plugins/nanoleaf](plugins/nanoleaf/README.md))
+
+- A new `nanoleaf` plugin for Light Panels, Canvas, Shapes, Elements and Lines over their
+  local API: on and off, brightness, color, color temperature and the panels' effects.
+- Panels are found on the network. Pairing is holding the power button until the lights
+  flash; the plugin keeps the token, so it isn't asked for again after a restart or when
+  the panels get a new address.
+
 ## v0.3.102 (2026-11-29)
 
 **Modbus TCP** ([plugins/modbus](plugins/modbus/README.md))

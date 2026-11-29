@@ -38,6 +38,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 24 | SofaBaton X2 | `sofabaton` | **functional** (4 tests) | MQTT to your broker, which the X2 hub is linked to | needs `runewatt:lan` (TCP to the broker) |
 | 25 | Shelly (Gen2 and later) | `shelly` | **functional** (4 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in) + mDNS `_shelly._tcp` | needs `runewatt:lan` |
 | 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (4 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16 | needs `runewatt:lan` |
+| 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -707,6 +708,31 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   **Not yet tried with a real device.**
 - **Next:** Modbus RTU (serial, and RTU over TCP gateways), SunSpec storage models,
   writing SunSpec controls, bundled maps for popular devices, batched reads.
+
+---
+
+## 27. Nanoleaf (`nanoleaf`): functional
+
+- **Protocol:** the Open API, HTTP on port 16021. A token comes from `POST /api/v1/new`
+  in the 30 seconds after the controller's power button is held (403 otherwise); the
+  plugin asks each unpaired panel every 5 seconds, so holding the button is the whole
+  pairing. `GET /api/v1/<token>/` (polled every 10 seconds) has the name, serial, model,
+  firmware, state and effects; `PUT .../state` and `PUT .../effects` change them.
+- **Discovery:** mDNS `_nanoleafapi._tcp` (again every 10 minutes, or on
+  `nanoleaf.discover`), addresses typed in, and the address each paired panel was last seen
+  at.
+- **Contract:** `lan:discover:mdns:_nanoleafapi._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Storage:** tokens by serial number, with the last address, so restarts don't pair again
+  and a panel at a new address is recognized. A reset panel refuses its token: it goes
+  unavailable and the log asks for the button again.
+- **Entities:** one `light` per panel set, keyed by serial number: brightness, hs color,
+  color temperature (1200 to 6500 K), the panels' effects, transitions.
+- **Verification:** harness tests against a fake Canvas and Shapes (pairing refused then
+  accepted, the token kept over a restart, colors, temperature, effects, a change made in
+  the app, an outage, a reset panel paired again, a typed address). **Not yet tried with a
+  real device.**
+- **Next:** touch gestures as events (the panels' event stream), per-panel colors.
 
 ---
 

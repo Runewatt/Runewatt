@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.nanoleaf",
+  "name": "Nanoleaf",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Nanoleaf light panels (Light Panels, Canvas, Shapes, Elements, Lines) over their local API: on/off, brightness, color, color temperature and effects. Finds panels on the network by themselves; hold a panel's power button until it flashes to pair it.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "nanoleaf"
+  ],
+  "entity_domains": [
+    "light"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:discover:mdns:_nanoleafapi._tcp.local.",
+      "reason": "Finds the Nanoleaf panels on your local network."
+    },
+    {
+      "capability": "lan:http:{discovered}",
+      "reason": "Pairs with and controls the panels it found."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Pairs with and controls the panels at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Panel addresses (optional; panels are found on the network)"
+      },
+      "discover": {
+        "type": "boolean",
+        "default": true,
+        "title": "Find panels on the network"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2
+      }
+    }
+  }
+}
