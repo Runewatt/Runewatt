@@ -148,6 +148,18 @@ describe('settings pages', () => {
     await until(() => el.querySelector('[data-key="ha_token"] .reset') === null)
   })
 
+  it('the Radios page lists the USB sticks and what each is', async () => {
+    const { el } = await mount('/settings/radios')
+    await until(() => el.querySelector('[data-testid="radios"]') !== null)
+    const rows = [...el.querySelectorAll<HTMLElement>('[data-testid="radios"] li')]
+    expect(rows.map((r) => r.dataset.kind)).toEqual(['zigbee', 'zwave'])
+    expect(rows[0]?.textContent).toContain('Sonoff Zigbee 3.0 USB Dongle Plus')
+    expect(rows[1]?.textContent).toContain('Z-Wave')
+    // Both usable: nothing to fix.
+    expect(el.querySelector('[data-testid="radios-blocked"]')).toBeNull()
+    expect(el.querySelector('[data-testid="radios-docker"]')).toBeNull()
+  })
+
   it('search shows only sections with every word, across pages', async () => {
     const { el, router } = await mount('/settings/home')
     await until(() => el.querySelector('[data-key="location_name"]') !== null)

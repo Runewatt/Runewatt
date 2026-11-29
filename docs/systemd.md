@@ -76,6 +76,9 @@ The server gets the network and its own config folder, and nothing else:
 | `SystemCallFilter=@system-service`, minus `@privileged @resources` | Only the system calls an ordinary service needs |
 | `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`, `LockPersonality` | No containers of its own, no realtime scheduling, no setuid files |
 
+Zigbee and Z-Wave USB sticks need device nodes, so `PrivateDevices=yes` keeps them out. The
+drop-in in docs/radios.md lets Runewatt open USB serial devices and nothing else.
+
 It doesn't set `MemoryDenyWriteExecute`: plugins are compiled to native code when they load,
 which needs memory that becomes executable. With `--plugin-engine pulley` (an interpreter that
 generates no native code; docs/security.md) you can add `MemoryDenyWriteExecute=yes` in a

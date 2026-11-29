@@ -725,6 +725,16 @@ class MockServer {
         case 'runewatt/ha_bridge/status':
         case 'runewatt/ha_bridge/reconnect':
           return ok(this.settings.bridgeStatus())
+        // The demo house has a Zigbee stick and a Z-Wave stick plugged in.
+        case 'runewatt/radios/list':
+          return ok({
+            place: 'container',
+            sees_serial: true,
+            radios: [
+              { path: '/host/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_ce8aa0b1ad4bed11-if00-port0', tty: '/host/dev/ttyUSB0', kind: 'zigbee', name: 'ITead Sonoff Zigbee 3.0 USB Dongle Plus', adapter: 'zstack', usable: true, gid: 20 },
+              { path: '/host/dev/serial/by-id/usb-Zooz_800_Z-Wave_Stick_533D004242-if00', tty: '/host/dev/ttyACM0', kind: 'zwave', name: 'Zooz 800 Z-Wave Stick', adapter: null, usable: true, gid: 20 },
+            ],
+          })
         default:
           if (msg.type.startsWith('runewatt/automations/')) {
             this.automations

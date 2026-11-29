@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'radios', date: '2026-11-28', where: '/settings/radios', crumb: ['Settings', 'Radios'],
+    title: 'Zigbee and Z-Wave sticks',
+    body: "See the USB sticks plugged into this machine and whether Runewatt can use them. In Docker, it gives you the lines to add to your compose file, so there's no device path to look up.",
+  },
+  {
     id: 'mqtt-broker', date: '2026-11-28', where: '/settings/network', crumb: ['Settings', 'Local network'],
     title: 'A built-in MQTT broker',
     body: 'Devices that talk MQTT, such as a SofaBaton X2 hub, ESPHome or Shelly, can connect to Runewatt itself on port 1883 with the user name and password shown here. The MQTT and SofaBaton plugins use it with nothing to fill in.',

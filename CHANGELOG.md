@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.89 (2026-11-28)
+
+**Zigbee and Z-Wave sticks** ([docs/radios.md](docs/radios.md))
+
+- Settings › Radios lists the USB sticks plugged into this machine, says whether each is
+  Zigbee or Z-Wave (by name: SONOFF, SkyConnect, ZBT-1 and ZBT-2, ConBee, SLZB-07, Zooz, Aeotec
+  and more), and whether Runewatt may open it.
+- In Docker, mounting the host's `/dev` read-only at `/host/dev` with two cgroup rules covers
+  every stick, plugged in now or later, with no device path to look up. The page shows those
+  lines when the container can't see USB devices, and the `group_add` line, with this
+  machine's group id, when it can't open one.
+- The Docker image's `runewatt` user is in `dialout`.
+
 ## v0.3.88 (2026-11-28)
 
 **A built-in MQTT broker** ([docs/mqtt-broker.md](docs/mqtt-broker.md))

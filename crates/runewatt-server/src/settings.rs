@@ -401,6 +401,11 @@ const PAGES: &[(&str, &str, &str)] = &[
         "Bridge mode: use a running Home Assistant's devices in Runewatt while you switch over.",
     ),
     ("backups", "Backups", "Encrypted backups of this house: make one now, download one, and when they're made."),
+    (
+        "radios",
+        "Radios",
+        "Zigbee and Z-Wave USB sticks plugged into this machine, and what Runewatt needs to use them.",
+    ),
 ];
 
 /// Every setting, in the order the web shows them.

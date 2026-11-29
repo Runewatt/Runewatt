@@ -34,6 +34,11 @@
       "id": "backups",
       "label": "Backups",
       "blurb": "Encrypted backups of this house: make one now, download one, and when they're made."
+    },
+    {
+      "id": "radios",
+      "label": "Radios",
+      "blurb": "Zigbee and Z-Wave USB sticks plugged into this machine, and what Runewatt needs to use them."
     }
   ],
   "settings": [

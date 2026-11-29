@@ -74,7 +74,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1000 runewatt \
- && useradd --system --uid 1000 --gid runewatt --home-dir /config --no-create-home --shell /usr/sbin/nologin runewatt \
+ && useradd --system --uid 1000 --gid runewatt --groups dialout --home-dir /config --no-create-home --shell /usr/sbin/nologin runewatt \
  && mkdir /config \
  && chown runewatt:runewatt /config
 COPY --from=build /runewatt-server /usr/local/bin/runewatt-server

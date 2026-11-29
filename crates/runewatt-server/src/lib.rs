@@ -22,6 +22,7 @@ pub mod notify;
 pub mod offsite;
 pub mod person;
 pub mod plugins;
+pub mod radios;
 pub mod recorder;
 pub mod registry_ws;
 pub mod restore;
@@ -314,6 +315,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     backups.sweep();
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
+    state = state.with_extension(Arc::new(radios::RadiosExt));
     state = state.with_extension(Arc::new(helpers::HelpersExt(helpers.clone())));
     state = state.with_extension(Arc::new(statistics::StatisticsExt(statistics.clone())));
     // `render_template` and `/api/template`.

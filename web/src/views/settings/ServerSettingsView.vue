@@ -5,6 +5,7 @@ import BackupsPanel from '@/components/settings/BackupsPanel.vue'
 import HaBridgeStatus from '@/components/settings/HaBridgeStatus.vue'
 import HaImportPanel from '@/components/settings/HaImportPanel.vue'
 import LocationPanel from '@/components/settings/LocationPanel.vue'
+import RadiosPanel from '@/components/settings/RadiosPanel.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import { sections } from '@/settings/model'
 import { useServerSettings } from '@/stores/settings'
@@ -37,6 +38,7 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
       </div>
       <BackupsPanel v-if="page === 'backups'" />
       <LocationPanel v-if="page === 'home'" />
+      <RadiosPanel v-if="page === 'radios'" />
       <section v-for="g in groups" :key="g.title" class="card" :aria-label="g.title">
         <h2>{{ g.title }}</h2>
         <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
