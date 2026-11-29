@@ -69,6 +69,14 @@ jobs:
       # The end-to-end tests load the example plugins, built and signed with a throwaway key.
       - name: Build the example plugins
         run: ./plugins/build.sh
+      - name: The plugin template builds against this SDK (templates/plugin)
+        working-directory: templates/plugin
+        run: |
+          patch='patch."https://github.com/Runewatt/Runewatt".runewatt-plugin-sdk.path="../../sdk"'
+          cargo test --config "$patch"
+          cargo build --release --target wasm32-wasip2 --config "$patch"
+          cp target/wasm32-wasip2/release/my_plugin.wasm pkg/plugin.wasm
+          cargo run -q --manifest-path ../../Cargo.toml -p runewatt-pkg --bin rwp -- pack pkg -o "$RUNNER_TEMP/template.rwp"
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast
 

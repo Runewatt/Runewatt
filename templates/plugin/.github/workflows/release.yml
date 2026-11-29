@@ -1,0 +1,85 @@
+# Publish a release Runewatt can install from GitHub (Plugins > Browse > Install from GitHub).
+#
+# Push a tag that matches the manifest version: `v1.2.0` for "version": "1.2.0" in
+# pkg/runewatt-plugin.json. The release gets one .rwp file.
+#
+# In a public repository the package also carries a GitHub build attestation, so Runewatt
+# shows it as "Built by github.com/<you>/<repo>" and refuses later releases built anywhere
+# else. GitHub doesn't attest builds in private repositories (without GitHub Enterprise
+# Cloud); there the step is skipped and the plugin installs as not verified.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write        # create the release
+  id-token: write        # sign the build attestation (Sigstore, no keys to keep)
+  attestations: write
+
+env:
+  RUNEWATT_TAG: v0.3.83
+
+jobs:
+  release:
+    # GitHub's own runners: Runewatt flags builds from self-hosted ones.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - name: Install rwp
+        run: cargo install --locked --git https://github.com/Runewatt/Runewatt --tag "$RUNEWATT_TAG" runewatt-pkg --bin rwp
+      - run: cargo test --locked
+      - run: cargo build --release --locked --target wasm32-wasip2
+
+      - name: Pack
+        id: pack
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cp target/wasm32-wasip2/release/*.wasm pkg/plugin.wasm
+          version="$(jq -r .version pkg/runewatt-plugin.json)"
+          id="$(jq -r .id pkg/runewatt-plugin.json)"
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::tag $TAG doesn't match the manifest version $version"; exit 1
+          fi
+          out="$id-$version.rwp"
+          rwp pack pkg -o "$out"
+          rwp inspect "$out"
+          digest="$(rwp digest "$out")"
+          {
+            echo "package=$out"
+            echo "manifest_digest=$(jq -r .manifest_digest <<<"$digest")"
+            echo "subject_name=$(jq -r .subject_name <<<"$digest")"
+          } >> "$GITHUB_OUTPUT"
+
+      # The attestation covers the package's manifest digest; embedding it doesn't change
+      # that digest, so the package verifies anywhere, offline.
+      - name: Attest the build
+        id: attest
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.pack.outputs.subject_name }}
+          subject-digest: ${{ steps.pack.outputs.manifest_digest }}
+      - name: Embed the attestation
+        if: ${{ steps.attest.outcome == 'success' }}
+        env:
+          PKG: ${{ steps.pack.outputs.package }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: rwp attach-provenance "$PKG" "$BUNDLE"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PKG: ${{ steps.pack.outputs.package }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --notes "Install in Runewatt: Plugins > Browse > Install from GitHub > ${{ github.repository }}"
+          gh release upload "$TAG" "$PKG" --clobber

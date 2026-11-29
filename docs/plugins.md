@@ -556,10 +556,21 @@ plugin came with an attestation, a release without one, or built by another work
 repository, is refused until the plugin is removed. Reinstalling from the same box picks up
 new releases (with a consent diff if they ask for more).
 
-Packages made by `.github/workflow-templates/runewatt-plugin-publish.yml` carry an
-attestation. GitHub only attests builds in public repositories (or with GitHub Enterprise
-Cloud), so a private repository's release installs as not verified; installing from private
-repositories at all needs a GitHub sign-in, which is next.
+### A repository for your own plugin
+
+`templates/plugin` is a whole plugin repository to start from: a switch for a device with a
+local HTTP API, a release workflow that publishes what Install from GitHub needs, CI, and
+`AGENTS.md`, a guide for an AI coding assistant on finding out what a device speaks
+(official APIs, existing open-source integrations, mDNS, captures of the vendor app) and
+turning that into a plugin. Copy it into a new repository, for example with
+`npx degit Runewatt/Runewatt/templates/plugin my-plugin`, then push a `v0.1.0` tag. Runewatt's
+CI builds the template against the current SDK so it keeps working.
+
+Packages made by the template's release workflow, or by
+`.github/workflow-templates/runewatt-plugin-publish.yml`, carry an attestation. GitHub only attests builds in public repositories (or with GitHub Enterprise
+Cloud), so a private repository's release installs as not verified (the template skips the
+step there); installing from private repositories at all needs a GitHub sign-in, which is
+next.
 
 Over the WebSocket API: `runewatt/plugins/from_github {source}` (admin) returns the package
 as `inspect` does, with a `ref` of `github:owner/repo@version` for `plan` and `install`.

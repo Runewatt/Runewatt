@@ -1,0 +1,35 @@
+# Build and test on every push: unit tests, the wasm build, and a package Runewatt would accept.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # The rwp tool comes from the same Runewatt release as the SDK in Cargo.toml.
+  RUNEWATT_TAG: v0.3.83
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - uses: Swatinem/rust-cache@v2
+      - name: Install rwp
+        run: cargo install --locked --git https://github.com/Runewatt/Runewatt --tag "$RUNEWATT_TAG" runewatt-pkg --bin rwp
+      - run: cargo test --locked
+      - run: cargo build --release --locked --target wasm32-wasip2
+      - name: Pack
+        run: |
+          cp target/wasm32-wasip2/release/*.wasm pkg/plugin.wasm
+          rwp pack pkg -o plugin.rwp
+          rwp inspect plugin.rwp

@@ -1,0 +1,23 @@
+[package]
+name = "my-plugin"
+version = "0.1.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The SDK comes from the Runewatt repository. Pin a release tag; move it forward when you
+# want newer SDK features (the plugin keeps working on newer Runewatt either way).
+runewatt-plugin-sdk = { git = "https://github.com/Runewatt/Runewatt", tag = "v0.3.83" }
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+# Keeps this crate out of any workspace it happens to sit in.
+[workspace]

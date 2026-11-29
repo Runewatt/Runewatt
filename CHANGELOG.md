@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.93 (2026-11-29)
+
+**A plugin template to start your own** ([templates/plugin](templates/plugin))
+
+- `templates/plugin` is a whole plugin repository: an example switch for a device with a local
+  HTTP API, CI, and a release workflow that publishes the `.rwp` (with a build attestation in
+  public repositories) that **Install from GitHub** reads.
+- Its `AGENTS.md` guides an AI coding assistant through finding out what a device speaks
+  (official APIs, open-source integrations, mDNS, captures of the vendor app), choosing the
+  fewest capabilities, testing with real device answers, and releasing.
+- Runewatt's CI builds and packs the template against the current SDK, so it keeps working.
+
 ## v0.3.92 (2026-11-29)
 
 **Install plugins from GitHub** ([docs/plugins.md](docs/plugins.md#install-from-github))

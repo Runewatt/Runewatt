@@ -1,0 +1,30 @@
+{
+  "manifest_version": 1,
+  "id": "io.github.your-name.my-plugin",
+  "name": "My device",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": ["runewatt:lan@0.1.0"],
+  "description": "Turns a device on and off over its local HTTP API.",
+  "authors": ["your-name"],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": ["my_plugin"],
+  "entity_domains": ["switch"],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Talks to the device at the address you enter."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": ["host"],
+    "additionalProperties": false,
+    "properties": {
+      "host": { "type": "string", "title": "Device address (like 192.168.1.40)" },
+      "name": { "type": "string", "title": "Name", "default": "My device" },
+      "poll_seconds": { "type": "integer", "title": "Check every (seconds)", "default": 15, "minimum": 2 }
+    }
+  }
+}
