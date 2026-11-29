@@ -1,0 +1,59 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.tuya",
+  "name": "Tuya (local)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Tuya Wi-Fi devices (Smart Life and the many brands built on Tuya) over their local connection, with no cloud while running: each on/off data point as a switch, the others as sensors, and any data point set with tuya_local.set_dp. Needs each device's id and local key.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "tuya_local"
+  ],
+  "entity_domains": [
+    "switch",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.hosts}:6668",
+      "reason": "Controls the Tuya devices at the addresses you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses",
+        "description": "The address of each device. Give them fixed addresses in your router."
+      },
+      "devices": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "title": "Devices",
+        "description": "address | device id | local key | name | options. The options, separated by commas, are the protocol version (3.3, 3.4 or 3.5; worked out when left out) and names for data points, like 1=Fan, 9=Timer. For example: 192.168.1.40 | bf1234567890abcdef | 0123456789abcdef | Desk lamp | 20=Light"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 5,
+        "title": "Read every data point every (seconds)",
+        "description": "Changes arrive by themselves; this catches any that were missed."
+      }
+    }
+  }
+}

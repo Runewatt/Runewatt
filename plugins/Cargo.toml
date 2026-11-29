@@ -9,7 +9,7 @@ members = [
     "compat-v0-1", "async-hello", "async-lan",
     # Integrations (cloud: network:http; LAN: runewatt:lan@0.1.0, runewatt:udp@0.1.0, runewatt:ble@0.1.0)
     "alexa", "awair", "ble-formats", "ble-sensors", "bravia", "bthome", "ecobee", "esphome", "govee", "heos", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "knx", "lifx", "lutron",
-    "matter", "modbus", "mqtt", "musiccast", "nanoleaf", "powerview", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "shelly", "sofabaton", "sonos", "switchbot", "unifi", "webos", "wiz", "wled", "yeelight", "zwave-js",
+    "matter", "modbus", "mqtt", "musiccast", "nanoleaf", "powerview", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "shelly", "sofabaton", "sonos", "switchbot", "tuya", "unifi", "webos", "wiz", "wled", "yeelight", "zwave-js",
 ]
 
 [workspace.package]
@@ -34,6 +34,8 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std", "z
 # BTHome encryption.
 aes = "0.8"
 ccm = "0.5"
+# Tuya local 3.5.
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 ble-formats = { path = "ble-formats" }
 
 [profile.release]

@@ -43,6 +43,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
 | 30 | Denon HEOS | `heos` | **functional** (5 tests) | LAN TCP (HEOS CLI, JSON lines, change events) + SSDP | needs `runewatt:lan` |
 | 31 | LG webOS TV | `webos` | **functional** (5 tests) | LAN WebSocket (second-screen API, TLS on 3001 or plain on 3000, subscriptions) + SSDP + Wake-on-LAN | needs `runewatt:lan` |
+| 32 | Tuya Wi-Fi devices | `tuya` | **functional** (5 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes) | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -864,6 +865,37 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   plain port 3000). Written from LG's second-screen API as LG's Connect SDK and the
   aiowebostv library use it. **Not yet tried with a real TV.**
 - **Next:** the live TV channel and program, sound output, picture settings, text input.
+
+## 32. Tuya, local (`tuya`): functional
+
+- **Protocol:** TCP port 6668, versions 3.3, 3.4 and 3.5. 3.3 and 3.4 frames are
+  `000055AA seq cmd len [return code] payload check 0000AA55`: AES-128-ECB under the
+  device's local key with a CRC-32 (3.3), or under a session key with an HMAC-SHA256
+  (3.4). 3.5 frames are `00006699 0000 seq cmd len iv ciphertext tag 00009966` with
+  AES-128-GCM. 3.4 and 3.5 first agree on the session key: a nonce each way, each side
+  proving the local key with an HMAC of the other's nonce, the key being the XORed nonces
+  encrypted under the local key. Then `DP_QUERY` (3.3) or `DP_QUERY_NEW` reads every data
+  point, `CONTROL` or `CONTROL_NEW` changes some, `HEART_BEAT` every 10 seconds keeps the
+  connection, and the device sends `STATUS` frames whenever a data point changes. The
+  version is worked out on first contact (3.3, then 3.4, then 3.5) and remembered.
+- **Entities:** one per data point, keyed `tuya-<device id>-<dp>`: true/false data points
+  as switches, numbers and text as sensors, named after the device (data point 1, the main
+  switch on nearly every device, takes the device's name alone) or as named in the
+  device's line. `tuya_local.set_dp` writes any data point. Known data points stay,
+  unavailable, while the device is away and across restarts.
+- **Settings:** the device addresses (which the LAN grant names), and one line per device:
+  address, device id, local key, name, then the version and data point names. The ids and
+  keys come from the Tuya cloud once, by hand for now.
+- **Verification:** unit tests of the framing and encryption in all three versions, the
+  session key and the settings lines, and harness tests against fake devices in each
+  version (pushes, switches, `set_dp`, a data point appearing, heartbeats, the version
+  worked out and remembered, the wrong key, an outage and a restart while away). Written
+  from the protocol as the tinytuya and tuya-local projects describe it. **Not yet tried
+  with a real device.**
+- **Next:** fetching the keys and each device's data point schema from the Tuya cloud
+  (lights, fans, covers and climate with proper entities), finding devices by their UDP
+  broadcasts (which needs the host to admit broadcasts from devices the plugin hasn't
+  sent to), gateways and their sub-devices.
 
 ---
 

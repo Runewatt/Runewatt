@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.110 (2026-11-29)
+
+**Tuya Wi-Fi devices, locally** ([plugins/tuya](plugins/tuya/README.md))
+
+- A new `tuya` plugin controls Tuya Wi-Fi devices (Smart Life and the many brands built
+  on Tuya) over their local connection, with no cloud while running: protocol versions
+  3.3, 3.4 and 3.5, worked out by itself. Each on/off data point becomes a switch and the
+  others sensors, kept up to date by the devices' own status messages; `tuya_local.set_dp`
+  sets any data point. Enter each device's address, id and local key.
+
 ## v0.3.109 (2026-11-29)
 
 **LG webOS TVs** ([plugins/webos](plugins/webos/README.md))
