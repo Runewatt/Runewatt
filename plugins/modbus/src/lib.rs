@@ -78,6 +78,13 @@ pub enum Table {
     Discrete,
 }
 
+impl Table {
+    /// Coils and discrete inputs hold bits; the others 16-bit registers.
+    pub fn bits(self) -> bool {
+        matches!(self, Table::Coil | Table::Discrete)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum DataType {
     #[default]
@@ -393,6 +400,8 @@ struct Client {
     tid: u16,
     /// An RTU-over-TCP gateway rather than a Modbus TCP device.
     rtu: bool,
+    /// The exception code of the last request, if the device refused it.
+    last_exception: Option<u8>,
 }
 
 impl Client {
@@ -447,6 +456,7 @@ impl Client {
 
     /// Sends `pdu` and gives back the answer's PDU, or the device's exception as an error.
     fn call(&mut self, unit: u8, pdu: &[u8]) -> Result<Vec<u8>> {
+        self.last_exception = None;
         let had = self.conn.is_some();
         let r = match self.exchange(unit, pdu) {
             Ok(r) => r,
@@ -461,7 +471,9 @@ impl Client {
         };
         match r.first() {
             Some(f) if *f == pdu[0] | 0x80 => {
-                bail!("{} unit {unit}: {}", self.host, exception(r.get(1).copied().unwrap_or(0)))
+                let code = r.get(1).copied().unwrap_or(0);
+                self.last_exception = Some(code);
+                bail!("{} unit {unit}: {}", self.host, exception(code))
             }
             Some(f) if *f == pdu[0] => Ok(r),
             _ => bail!("{} answered a different request", self.host),
@@ -477,6 +489,18 @@ impl Client {
             bail!("{} sent the wrong number of registers", self.host);
         }
         Ok(r[2..2 + count as usize * 2].chunks(2).map(|b| u16::from_be_bytes([b[0], b[1]])).collect())
+    }
+
+    fn read_bits(&mut self, unit: u8, table: Table, addr: u16, count: u16) -> Result<Vec<bool>> {
+        let fc = if table == Table::Discrete { 2 } else { 1 };
+        let [ah, al] = addr.to_be_bytes();
+        let [ch, cl] = count.to_be_bytes();
+        let r = self.call(unit, &[fc, ah, al, ch, cl])?;
+        let n = count as usize;
+        if r.len() < 2 || r[1] as usize != n.div_ceil(8) || r.len() < 2 + r[1] as usize {
+            bail!("{} sent the wrong number of coils", self.host);
+        }
+        Ok((0..n).map(|i| r[2 + i / 8] >> (i % 8) & 1 == 1).collect())
     }
 
     fn read_bit(&mut self, unit: u8, table: Table, addr: u16) -> Result<bool> {
@@ -669,11 +693,51 @@ struct Mapped {
     entity: Entity,
 }
 
+/// Registers next to each other in one table, read with one request.
+#[derive(Debug, PartialEq)]
+struct Batch {
+    table: Table,
+    start: u16,
+    len: u16,
+    /// Indexes into the device's `mapped`.
+    members: Vec<usize>,
+    /// The device refused the range: read its registers one at a time from now on.
+    split: bool,
+}
+
+/// Registers this far apart or closer share a request (the ones between are read too).
+const GAP: u16 = 8;
+/// The most registers one request reads (the protocol allows 125 registers, 2000 bits).
+const MAX_BATCH: u16 = 120;
+
+/// Groups `(table, address, words)` by table and nearness, in address order.
+fn batches(regs: &[(Table, u16, u16)]) -> Vec<Batch> {
+    let mut order: Vec<usize> = (0..regs.len()).collect();
+    order.sort_by_key(|&i| (regs[i].0 as u8, regs[i].1));
+    let mut out: Vec<Batch> = vec![];
+    for i in order {
+        let (table, addr, n) = regs[i];
+        let end = addr as u32 + n as u32;
+        if let Some(b) = out.last_mut()
+            && b.table == table
+            && addr as u32 <= b.start as u32 + b.len as u32 + GAP as u32
+            && end - b.start as u32 <= MAX_BATCH as u32
+        {
+            b.len = b.len.max((end - b.start as u32) as u16);
+            b.members.push(i);
+            continue;
+        }
+        out.push(Batch { table, start: addr, len: n, members: vec![i], split: false });
+    }
+    out
+}
+
 struct Device {
     unit: u8,
     name: String,
     polled: Vec<Polled>,
     mapped: Vec<Mapped>,
+    batches: Vec<Batch>,
     misses: u32,
 }
 
@@ -695,6 +759,41 @@ fn sensor_attrs(class: &str, unit: &str, sc: &str) -> Value {
         a["state_class"] = json!(sc);
     }
     a
+}
+
+impl Mapped {
+    /// Shows what was read: the register's words, or for a coil or discrete input, 0 or 1.
+    fn show(&mut self, words: &[u16]) -> Result<()> {
+        let r = &self.reg;
+        match r.kind {
+            Kind::BinarySensor | Kind::Switch if r.table.bits() => {
+                self.entity.set(if words[0] != 0 { "on" } else { "off" }, json!({}))?;
+            }
+            kind => {
+                let v = r.value(words);
+                let (state, attrs) = match kind {
+                    Kind::BinarySensor => ((if v != 0.0 { "on" } else { "off" }).to_string(), json!({})),
+                    Kind::Switch => {
+                        let on = (v - r.on_value).abs() < 1e-9;
+                        ((if on { "on" } else { "off" }).to_string(), json!({}))
+                    }
+                    _ => {
+                        let decimals = r.precision.unwrap_or(if r.scale.fract() == 0.0 { 0 } else { 3 });
+                        let mut a = sensor_attrs(&r.device_class, &r.unit_of_measurement, &r.state_class);
+                        if kind == Kind::Number {
+                            a["min"] = json!(r.min.unwrap_or(0.0));
+                            a["max"] = json!(r.max.unwrap_or(65535.0 * r.scale + r.offset));
+                            a["step"] = json!(r.step.unwrap_or(r.scale.abs()));
+                            a["mode"] = json!("box");
+                        }
+                        (number(v, decimals), a)
+                    }
+                };
+                self.entity.set(&state, attrs)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Device {
@@ -719,36 +818,39 @@ impl Device {
                 e.set(shown, json!({ "device_class": "enum", "options": INVERTER_STATES }))?;
             }
         }
-        for m in &mut self.mapped {
-            let r = &m.reg;
-            match m.reg.kind {
-                Kind::BinarySensor | Kind::Switch if matches!(r.table, Table::Coil | Table::Discrete) => {
-                    let on = c.read_bit(self.unit, r.table, r.address)?;
-                    m.entity.set(if on { "on" } else { "off" }, json!({}))?;
+        for b in &mut self.batches {
+            let together = if b.split || b.members.len() < 2 {
+                None
+            } else {
+                let got = if b.table.bits() {
+                    c.read_bits(self.unit, b.table, b.start, b.len).map(|v| v.into_iter().map(u16::from).collect())
+                } else {
+                    c.read_regs(self.unit, b.table, b.start, b.len)
+                };
+                match got {
+                    Ok(v) => Some(v),
+                    // Some devices refuse a range with a register they don't have in it.
+                    Err(e) if matches!(c.last_exception, Some(2 | 3)) => {
+                        info!("{} unit {}: {e}; reading these one at a time", c.host, self.unit);
+                        b.split = true;
+                        None
+                    }
+                    Err(e) => return Err(e),
                 }
-                kind => {
-                    let words = c.read_regs(self.unit, r.table, r.address, r.data_type.words())?;
-                    let v = r.value(&words);
-                    let (state, attrs) = match kind {
-                        Kind::BinarySensor => ((if v != 0.0 { "on" } else { "off" }).to_string(), json!({})),
-                        Kind::Switch => {
-                            let on = (v - r.on_value).abs() < 1e-9;
-                            ((if on { "on" } else { "off" }).to_string(), json!({}))
-                        }
-                        _ => {
-                            let decimals = r.precision.unwrap_or(if r.scale.fract() == 0.0 { 0 } else { 3 });
-                            let mut a = sensor_attrs(&r.device_class, &r.unit_of_measurement, &r.state_class);
-                            if kind == Kind::Number {
-                                a["min"] = json!(r.min.unwrap_or(0.0));
-                                a["max"] = json!(r.max.unwrap_or(65535.0 * r.scale + r.offset));
-                                a["step"] = json!(r.step.unwrap_or(r.scale.abs()));
-                                a["mode"] = json!("box");
-                            }
-                            (number(v, decimals), a)
-                        }
-                    };
-                    m.entity.set(&state, attrs)?;
-                }
+            };
+            for &i in &b.members {
+                let m = &mut self.mapped[i];
+                let r = &m.reg;
+                let n = if r.table.bits() { 1 } else { r.data_type.words() };
+                let words = match &together {
+                    Some(v) => {
+                        let at = (r.address - b.start) as usize;
+                        v[at..at + n as usize].to_vec()
+                    }
+                    None if r.table.bits() => vec![u16::from(c.read_bit(self.unit, r.table, r.address)?)],
+                    None => c.read_regs(self.unit, r.table, r.address, n)?,
+                };
+                m.show(&words)?;
             }
         }
         Ok(())
@@ -814,7 +916,7 @@ impl Modbus {
         let h = self.hosts.get_mut(addr).expect("host");
         let c = &mut h.client;
         let name = if unit == 1 { format!("Modbus {addr}") } else { format!("Modbus {addr} unit {unit}") };
-        let mut dev = Device { unit, name, polled: vec![], mapped: vec![], misses: 0 };
+        let mut dev = Device { unit, name, polled: vec![], mapped: vec![], batches: vec![], misses: 0 };
         if probe {
             match sunspec(c, unit) {
                 Ok(found) => {
@@ -893,6 +995,12 @@ impl Modbus {
         if dev.polled.is_empty() && dev.mapped.is_empty() {
             return Ok(None);
         }
+        let regs: Vec<(Table, u16, u16)> = dev
+            .mapped
+            .iter()
+            .map(|m| (m.reg.table, m.reg.address, if m.reg.table.bits() { 1 } else { m.reg.data_type.words() }))
+            .collect();
+        dev.batches = batches(&regs);
         Ok(Some(dev))
     }
 
@@ -987,7 +1095,7 @@ impl Plugin for Modbus {
         for addr in &hosts {
             let is_rtu = rtu.contains(addr);
             let port = if is_rtu { me.cfg.rtu_port } else { me.cfg.port };
-            let client = Client { host: addr.clone(), port, conn: None, tid: 0, rtu: is_rtu };
+            let client = Client { host: addr.clone(), port, conn: None, tid: 0, rtu: is_rtu, last_exception: None };
             me.hosts.insert(addr.clone(), Host { client, devices: vec![] });
             let mut units: Vec<u8> = if me.cfg.sunspec { me.cfg.sunspec_units.clone() } else { vec![] };
             units.extend(regs.iter().filter(|r| r.host == *addr).map(|r| r.unit));
@@ -1071,6 +1179,26 @@ mod tests {
         assert_eq!(rtu_rest(0x83, 2), Some(3));
         assert_eq!(rtu_rest(6, 0), Some(6));
         assert_eq!(rtu_rest(0x2b, 0), None);
+    }
+
+    #[test]
+    fn batches_neighbors() {
+        use Table::*;
+        let b = batches(&[
+            (Holding, 10, 1),
+            (Coil, 0, 1),
+            (Holding, 0, 2),
+            (Holding, 3, 1),
+            (Holding, 30, 4),
+            (Coil, 1, 1),
+        ]);
+        let got: Vec<(Table, u16, u16, Vec<usize>)> =
+            b.into_iter().map(|b| (b.table, b.start, b.len, b.members)).collect();
+        assert_eq!(got, vec![(Holding, 0, 11, vec![2, 3, 0]), (Holding, 30, 4, vec![4]), (Coil, 0, 2, vec![1, 5])]);
+        // A batch stops short of the request limit.
+        let far: Vec<(Table, u16, u16)> = (0..40).map(|i| (Input, i * 4, 2)).collect();
+        let b = batches(&far);
+        assert_eq!(b.iter().map(|b| (b.start, b.len)).collect::<Vec<_>>(), vec![(0, 118), (120, 38)]);
     }
 
     #[test]

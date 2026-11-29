@@ -23,6 +23,8 @@ pub struct State {
     /// The next request closes its connection instead of being answered.
     pub hang_up: bool,
     pub connections: u32,
+    /// Requests answered (exceptions included).
+    pub requests: u32,
 }
 
 #[derive(Clone, Default)]
@@ -183,6 +185,7 @@ fn exception(fc: u8, code: u8) -> Vec<u8> {
 
 impl State {
     fn answer(&mut self, unit: u8, pdu: &[u8]) -> Vec<u8> {
+        self.requests += 1;
         let Some(&fc) = pdu.first() else { return exception(0, 1) };
         let word = |i: usize| pdu.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
         let (Some(addr), Some(arg)) = (word(1), word(3)) else { return exception(fc, 3) };

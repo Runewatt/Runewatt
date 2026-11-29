@@ -37,7 +37,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 23 | Awair | `awair` | **functional** (3 tests) | LAN HTTP JSON (Awair Local API) + mDNS `_http._tcp` | needs `runewatt:lan` |
 | 24 | SofaBaton X2 | `sofabaton` | **functional** (4 tests) | MQTT to your broker, which the X2 hub is linked to | needs `runewatt:lan` (TCP to the broker) |
 | 25 | Shelly (Gen2 and later) | `shelly` | **functional** (5 tests) | LAN HTTP JSON-RPC (`/rpc`, digest sign-in), WebSocket notifications and button presses + mDNS `_shelly._tcp` | needs `runewatt:lan` |
-| 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (5 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16; Modbus RTU through RS-485 gateways | needs `runewatt:lan` |
+| 26 | Modbus TCP (and SunSpec) | `modbus` | **functional** (6 tests) | LAN TCP 502, Modbus TCP functions 1–6 and 16; Modbus RTU through RS-485 gateways | needs `runewatt:lan` |
 | 27 | Nanoleaf | `nanoleaf` | **functional** (4 tests) | LAN HTTP (Open API, port 16021) + mDNS `_nanoleafapi._tcp` | needs `runewatt:lan` |
 | 28 | Bluetooth thermometers and sensors | `ble-sensors` | **functional** (7 tests) | Bluetooth LE advertisements (MiBeacon, encrypted too, the older way as well; Yeelight remotes as events; Qingping 0xFDCD; Govee, Inkbird (iBBQ probes too), ThermoBeacon and SensorPush manufacturer data) heard by the host's adapter | needs `runewatt:ble` |
 | 29 | Sony BRAVIA | `bravia` | **functional** (4 tests) | LAN HTTP (IP control REST API with a pre-shared key, IRCC) + SSDP | needs `runewatt:lan` |
@@ -727,6 +727,9 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   PDU, CRC-16 with polynomial 0xA001, low byte first) and answers are framed by their function
   code (byte count for reads, 6 bytes for writes, 3 for exceptions) and checked by CRC. A
   late, garbled or wrong-unit answer closes the connection, since RTU has no transaction id.
+- **Batched reads (v0.3.122):** register lines in one table and unit no more than 8 registers
+  apart share a request (up to 120 registers); a device that refuses the range with
+  exception 2 or 3 has those registers read one at a time from then on.
 - **Contract:** `lan:tcp:{config.hosts}:{config.port}`, `lan:tcp:{config.rtu_gateways}:{config.rtu_port}`.
 - **Entities:** SunSpec sensors keyed by maker and serial, with an enum `Status` on
   inverters; mapped `sensor`, `binary_sensor`, `switch` and `number` entities keyed by
@@ -738,10 +741,11 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   own on value, a number with limits, a second unit behind the gateway); writes; the device
   dropping the connection; an unreachable unit; an outage and recovery; bad settings; the
   same heat pump on an RS-485 bus behind an RTU gateway, including a device dropping off the
-  bus. CRC-16 is checked against the serial line guide's example and the standard check value.
+  bus; neighboring registers and coils read together (counted in requests), and a device
+  that refuses a range read one register at a time. CRC-16 is checked against the serial line guide's example and the standard check value.
   **Not yet tried with a real device.**
 - **Next:** Modbus RTU on a serial port of the Runewatt machine, SunSpec storage models,
-  writing SunSpec controls, bundled maps for popular devices, batched reads.
+  writing SunSpec controls, bundled maps for popular devices.
 
 ---
 

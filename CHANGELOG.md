@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.122 (2026-11-29)
+
+**Modbus reads neighboring registers together** ([plugins/modbus](plugins/modbus/README.md))
+
+- Registers close to each other are read with one request instead of one each, so a
+  device with many registers, above all on a slow RS-485 bus, is polled much faster. A
+  device that won't answer for a range has its registers read one at a time.
+
 ## v0.3.121 (2026-11-29)
 
 **Modbus RTU through RS-485 gateways** ([plugins/modbus](plugins/modbus/README.md))

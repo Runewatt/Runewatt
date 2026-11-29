@@ -170,6 +170,63 @@ fn reaches_rs485_devices_through_an_rtu_gateway() {
 }
 
 #[test]
+fn reads_neighboring_registers_together() {
+    let srv = Server::new();
+    srv.holding(1, 0, &[10, 20, 30, 0x0001, 0x0002]);
+    srv.holding(1, 20, &[7]);
+    srv.coil(1, 0, true);
+    srv.coil(1, 1, false);
+    srv.coil(1, 2, true);
+    // Unit 2 has nothing at registers 1 to 3 and refuses a range that includes them.
+    srv.holding(2, 0, &[5]);
+    srv.holding(2, 4, &[9]);
+    let lines = [
+        "sensor | A | 192.168.1.151 | holding 0",
+        "sensor | B | 192.168.1.151 | holding 1",
+        "sensor | C | 192.168.1.151 | holding 2",
+        "sensor | D | 192.168.1.151 | holding 3 | uint32",
+        "sensor | E | 192.168.1.151 | holding 20",
+        "switch | P0 | 192.168.1.151 | coil 0",
+        "switch | P1 | 192.168.1.151 | coil 1",
+        "switch | P2 | 192.168.1.151 | coil 2",
+        "sensor | F | 192.168.1.151/2 | holding 0",
+        "sensor | G | 192.168.1.151/2 | holding 4",
+    ];
+    let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory());
+    let mut h = started(net, json!({ "hosts": [HEAT_PUMP], "registers": lines, "sunspec": false }));
+    let value = |h: &Harness, unit: u8, table: &str, at: u16| {
+        let domain = if table == "coil" { "switch" } else { "sensor" };
+        h.state(&h.find(domain, &mapped(unit, table, at))).state.clone()
+    };
+
+    let show = |h: &Harness| {
+        (
+            [0, 1, 2, 3, 20].map(|a| value(h, 1, "holding", a)),
+            [0, 1, 2].map(|a| value(h, 1, "coil", a)),
+            [0, 4].map(|a| value(h, 2, "holding", a)),
+        )
+    };
+    let want = (
+        ["10", "20", "30", "65538", "7"].map(String::from),
+        ["on", "off", "on"].map(String::from),
+        ["5", "9"].map(String::from),
+    );
+    assert_eq!(show(&h), want);
+    assert!(logged(&h, "reading these one at a time"), "{:?}", h.host().logs);
+
+    // Each poll: registers 0 to 4 in one request, 20 alone, the coils in one, and unit 2's
+    // two one at a time (it refused the range once, and isn't asked again).
+    let before = srv.state().requests;
+    h.advance(Duration::from_secs(15)).unwrap();
+    assert_eq!(srv.state().requests - before, 5);
+    srv.holding(1, 3, &[0, 3]);
+    srv.coil(1, 1, true);
+    h.advance(Duration::from_secs(15)).unwrap();
+    assert_eq!(value(&h, 1, "holding", 3), "3");
+    assert_eq!(value(&h, 1, "coil", 1), "on");
+}
+
+#[test]
 fn reconnects_and_notices_outages() {
     let srv = heat_pump();
     let net = FakeNet::new().tcp_with(HEAT_PUMP, 502, srv.factory());
