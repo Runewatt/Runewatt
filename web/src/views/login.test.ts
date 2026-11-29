@@ -8,6 +8,9 @@ vi.mock('@/utils/demoSite', () => ({
   get demoSite() {
     return site.demo
   },
+  get demoAllowed() {
+    return site.demo
+  },
   publicUrl: (p: string) => '/' + p,
 }))
 
@@ -37,7 +40,9 @@ describe('sign-in', () => {
     const el = await mount()
     expect(el.querySelector('[data-testid="sign-in"] input[name="username"]')).not.toBeNull()
     expect(el.querySelector('[data-testid="sign-in"] input[type="password"][autocomplete="current-password"]')).not.toBeNull()
-    expect(el.textContent).toContain('Explore the demo house')
+    // The demo house is on the demo site, not in the app people install.
+    expect(el.querySelector('button.demo')).toBeNull()
+    expect(el.querySelector('a[href="https://runewatt.github.io/Runewatt/"]')).not.toBeNull()
     expect(el.querySelector('[data-testid="first-time"]')?.textContent).toContain('Settings › Accounts')
     ;(el.querySelector('[data-testid="use-token"]') as HTMLButtonElement).click()
     await nextTick()

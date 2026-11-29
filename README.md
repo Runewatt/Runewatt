@@ -160,8 +160,8 @@ in. Give yourself a username and password in **Settings → Accounts**, and add 
 with. Go to **Plugins → Browse** to add your first integration ([Docker guide](docs/docker.md), [without Docker, as a systemd service](docs/systemd.md), [running on your network](docs/lan-deployment.md), [an https address with Tailscale, Cloudflare Tunnel or Pangolin](docs/remote-access.md)). Once it has an https address, put it on your phone's home screen from **Settings → This device**: it installs as an app, with no app store, and gets [notifications](docs/notifications.md) from your automations.
 
 **Just want a look?** [Explore the demo house](https://runewatt.github.io/Runewatt/): the real
-web app, fully interactive, running entirely in your browser with no server. Your own copy has
-it too: open the web UI with `?demo`.
+web app, fully interactive, running entirely in your browser with no server. It lives only
+there: the app you install is for your own home.
 
 ## Built to be trusted
 

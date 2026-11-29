@@ -28,7 +28,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # The demo site's build: the demo house is only there.
       - run: npm run build
+        env:
+          VITE_DEMO_SITE: '1'
       - name: Playwright
         run: |
           python3 -m pip install --user playwright

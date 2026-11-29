@@ -440,9 +440,14 @@ export const useHass = defineStore('hass', () => {
     return connectShare(s.url, s.token)
   }
 
-  async function resume(): Promise<boolean> {
+  /** Pick up the saved session. `demo: false` forgets a saved demo house instead. */
+  async function resume(opts: { demo?: boolean } = {}): Promise<boolean> {
     const s = loadJSON<Session | null>(SESSION_KEY, null)
     if (!s) return false
+    if (s.mode === 'demo' && opts.demo === false) {
+      saveJSON(SESSION_KEY, null)
+      return false
+    }
     try {
       if (s.mode === 'demo') await connectDemo()
       else if (s.url && (s.refresh || s.external)) await openSession(s.url)

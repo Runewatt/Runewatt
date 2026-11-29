@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.91 (2026-11-29)
+
+**The demo house stays on the demo site**
+
+- The app you install no longer offers the demo house on its sign-in page, ignores `?demo`, and
+  forgets a demo session an older version saved, so nobody gets stuck in it. The sign-in page
+  links to the [demo site](https://runewatt.github.io/Runewatt/) instead.
+- The demo site shows a strip on every page saying it's a demo, with a link to get Runewatt.
+
 ## v0.3.90 (2026-11-29)
 
 **Zigbee without another container** ([docs/radios.md](docs/radios.md))

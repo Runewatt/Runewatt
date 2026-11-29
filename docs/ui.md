@@ -39,7 +39,10 @@ python3 scripts/screenshots.py  # regenerate screenshots/
 python3 scripts/screenshots_v03.py  # v0.3 screens: themes, tokens, API and MCP
 ```
 
-Append `?demo` to any URL to jump straight into the demo house.
+The demo house is only on the [demo site](https://runewatt.github.io/Runewatt/) (built with
+`VITE_DEMO_SITE=1`), which shows a strip with the way back to Runewatt. In a development build
+(`npm run dev`), append `?demo` to any URL to open it; the app people install ignores `?demo`
+and forgets a demo session saved by an older version.
 
 ## Connection layer
 

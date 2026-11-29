@@ -213,9 +213,10 @@ async function connect() {
         <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? 'Connecting…' : 'Connect' }}</button>
         <button class="link" type="button" data-testid="use-password" @click="switchTo('password')">Sign in with a username and password</button>
       </form>
-      <div class="or"><span>or</span></div>
-      <button class="btn demo" type="button" :disabled="busy !== null" @click="demo">{{ busy === 'demo' ? 'Opening…' : 'Explore the demo house' }}</button>
-      <p class="fine">The demo runs entirely in your browser. Works with Runewatt and Home Assistant servers.</p>
+      <p class="fine">
+        Works with Runewatt and Home Assistant servers. To look around first,
+        <a href="https://runewatt.github.io/Runewatt/">explore the demo house</a>.
+      </p>
     </section>
   </div>
 </template>

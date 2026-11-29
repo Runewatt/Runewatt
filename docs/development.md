@@ -49,8 +49,8 @@ plugin's thermostat in the Living Room. The **Plugins** page lists running plugi
 CPU and memory, and **Browse** installs from the catalog with a permission review.
 
 - **No backend?** Try the [demo site](https://runewatt.github.io/Runewatt/) (built by
-  `.github/workflows/pages.yml` whenever `web/` changes), or open the UI with `?demo` (or run
-  `npm run dev` in `web/`) for an in-browser mock house.
+  `.github/workflows/pages.yml` whenever `web/` changes), or run `npm run dev` in `web/` and
+  open it with `?demo` for an in-browser mock house.
 - **Already have Home Assistant?** Turn on bridge mode (Settings → Home Assistant) and Runewatt
   mirrors its entities and controls them through it, so you can switch over a piece at a time
   (docs/ha-bridge.md). The UI also speaks HA's protocol, so you can point it at a real HA

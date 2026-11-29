@@ -9,13 +9,14 @@ import ToastHost from '@/components/ToastHost.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import EntityDrawer from '@/components/EntityDrawer.vue'
 import ConnectionBanner from '@/components/ConnectionBanner.vue'
+import DemoStrip from '@/components/DemoStrip.vue'
 import LocationNudge from '@/components/LocationNudge.vue'
 import NewsTray from '@/components/NewsTray.vue'
 import LoginView from '@/views/LoginView.vue'
 import PinSheet from '@/share/PinSheet.vue'
 import ShareGone from '@/share/ShareGone.vue'
 import { takePendingShare } from '@/share/link'
-import { demoSite } from '@/utils/demoSite'
+import { demoAllowed, demoSite } from '@/utils/demoSite'
 import { watchNews } from '@/news'
 import { askedForExternalAuth, inExternalApp } from '@/ha/externalAuth'
 
@@ -35,15 +36,15 @@ async function openShare() {
   else await hass.resumeShare()
 }
 
-// ?demo in the URL jumps straight into the demo house (handy for screenshots and sharing), and
-// the demo site always does.
+// The demo site always opens the demo house; a development build does with ?demo in the URL.
+// The app people install has no demo house.
 onMounted(async () => {
   const params = new URLSearchParams(location.search)
   if (isShare) await openShare()
-  else if (params.has('demo') || demoSite) await hass.connectDemo().catch(() => {})
+  else if ((params.has('demo') && demoAllowed) || demoSite) await hass.connectDemo().catch(() => {})
   // Inside Home Assistant's phone app, which signs this page in with its own session.
-  else if (askedForExternalAuth() || inExternalApp()) await hass.connectExternal().catch(() => hass.resume())
-  else await hass.resume()
+  else if (askedForExternalAuth() || inExternalApp()) await hass.connectExternal().catch(() => hass.resume({ demo: demoAllowed }))
+  else await hass.resume({ demo: demoAllowed })
   booting.value = false
   window.addEventListener('keydown', onKey)
 })
@@ -82,6 +83,7 @@ function onKey(e: KeyboardEvent) {
     <NavRail />
     <PhoneNav />
     <main id="main" class="main" tabindex="-1">
+      <DemoStrip />
       <ConnectionBanner />
       <LocationNudge />
       <RouterView v-slot="{ Component }">
