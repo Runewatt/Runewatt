@@ -31,6 +31,7 @@ and where the prototype stands. Status as of 2026-11-28.
 | 17 | KNX | `knx` | **functional** (6 tests) | KNXnet/IP tunneling to a gateway on UDP 3671 | needs `runewatt:udp` |
 | 18 | BTHome sensors | `bthome` | **functional** (4 tests) | Bluetooth LE advertisements (BTHome v2, encrypted too) heard by the host's adapter | needs `runewatt:ble` |
 | 19 | SwitchBot | `switchbot` | **functional** (4 tests) | Bluetooth LE advertisements (state) and GATT writes (commands) through the host's adapter | needs `runewatt:ble` (scan and connect) |
+| 20 | WLED | `wled` | **functional** (4 tests) | LAN HTTP JSON API + mDNS `_wled._tcp` | needs `runewatt:lan` |
 
 Rows S1–S6 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -522,6 +523,25 @@ hosts). That's what `wit/lan/v0.1.0` proposes; see [plugins.md](plugins.md#lan-a
   real adapter.**
 - **Next:** encrypted devices (locks, the newer models with manufacturer data), Bots with a
   password, Blind Tilt, plugs.
+
+---
+
+## 20. WLED (`wled`): functional
+
+- **Protocol:** WLED's JSON API over HTTP on port 80: `GET /json` (state, info, effect
+  names), `GET /presets.json`, and `POST /json/state` with a partial state and `"v": true`,
+  which answers with the new state. Polled every 10 seconds. Found by mDNS `_wled._tcp`
+  (again every 10 minutes, or on `wled_lights.discover`), or at addresses typed in.
+- **Contract:** `lan:discover:mdns:_wled._tcp.local.`, `lan:http:{discovered}`,
+  `lan:http:{config.hosts}`.
+- **Entities:** a light per controller (on/off, brightness for the whole strip, the main
+  segment's RGB or RGBW color and effect, transitions) and a preset select when it has
+  presets. Controllers are keyed by MAC, so one that gets a new address is the same light.
+- **Verification:** harness tests against fake controllers (discovery, RGB and RGBW, colors,
+  effects, transitions, presets, changes made in the WLED app, a controller going away and
+  coming back, typed addresses). **Not yet tried with a real controller.**
+- **Next:** a light per segment, palettes, effect speed and intensity, CCT strips, the
+  WebSocket for instant updates.
 
 ---
 

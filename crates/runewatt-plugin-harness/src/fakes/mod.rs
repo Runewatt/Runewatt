@@ -19,6 +19,7 @@ pub mod smartthings;
 pub mod sonos;
 pub mod switchbot;
 pub mod wiz;
+pub mod wled;
 pub mod wsserver;
 pub mod yeelight;
 pub mod zwave;
