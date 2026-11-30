@@ -196,9 +196,13 @@ on.
 
 ## Plugins
 
-The image doesn't include any plugins yet, and there's no public plugin catalog to browse. Until
-there is, install a package from a file. Put it in the config folder, trust its publisher's key,
-then install it:
+The image doesn't include any plugins yet, and there's no public plugin catalog to browse. The
+easiest way in is **Plugins › Install from GitHub**: paste a plugin's repository and Runewatt
+fetches its latest release and checks where it was built
+([plugins.md](plugins.md#install-from-github)).
+
+A package you have as a file installs from the command line. Put it in the config folder, trust
+its publisher's key, then install it:
 
 ```sh
 docker compose cp acme.pub.json runewatt:/config/
@@ -210,6 +214,11 @@ docker compose restart runewatt
 
 It starts with no capabilities. Approve the ones it asks for on the **Plugins** page, or add
 `--grant <capability>` (or `--grant-all`) to the install command.
+
+**Separate plugin process** (Settings › Plugins, experimental) works in the container too. The
+Plugins page shows how much of the lockdown it got: older Docker versions' seccomp profile
+blocks Landlock, and the memory cap needs a writable cgroup, which Docker doesn't give a
+container by default ([process-isolation.md](process-isolation.md)).
 
 ## Building it yourself
 

@@ -1,7 +1,7 @@
 //! A plugin's LAN-family calls (`runewatt:lan`, `runewatt:udp`, `runewatt:ble`,
 //! `runewatt:serial`) as data: one [`LanOp`] per [`LanSession`] operation and a [`LanReply`] per
 //! result shape. Both are plain owned values with serde derives (no wasmtime types, references
-//! or closures), so a call can cross a process boundary (docs/process-isolation.md, release 2).
+//! or closures), so a call can cross a process boundary (docs/process-isolation.md).
 //!
 //! The host impls build an op, send it through the store's link (a `HostCall::Lan`) to
 //! [`crate::runtime::Shared::lan_op`] (which runs [`apply`] on the plugin's session) and unpack

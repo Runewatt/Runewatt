@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.187 (2026-11-30)
+
+**Docs: Docker's plugin section is up to date** ([docs/docker.md](docs/docker.md#plugins))
+
+- It said a plugin could only be installed from a file. It now starts with **Install from GitHub**,
+  and says what the separate plugin process gets in a container.
+- Code comments no longer point at the process-isolation plan's release numbers, which the
+  document dropped.
+
 ## v0.3.186 (2026-11-30)
 
 **Security: after a password change, Settings says your tokens keep working** ([docs/accounts.md](docs/accounts.md#sessions))

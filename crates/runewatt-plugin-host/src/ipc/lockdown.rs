@@ -1,4 +1,4 @@
-//! The plugin worker's lockdown (docs/process-isolation.md, release 6), applied by
+//! The plugin worker's lockdown (docs/process-isolation.md), applied by
 //! `runewatt plugin-worker` before it reads a byte from the server or starts a thread, so
 //! every thread it ever has inherits it:
 //!

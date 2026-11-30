@@ -1,7 +1,7 @@
 //! A plugin's host calls as data: one [`HostCall`] per version-independent operation of the
 //! server side ([`HostSide`]) and a [`HostReply`] per result shape. Both are plain owned values
-//! with serde derives, so a call can cross a process boundary (docs/process-isolation.md,
-//! release 3). JSON travels as text, because postcard can't encode `serde_json::Value`.
+//! with serde derives, so a call can cross a process boundary (docs/process-isolation.md).
+//! JSON travels as text, because postcard can't encode `serde_json::Value`.
 //!
 //! The versioned host impls are the store side ([`crate::runtime::PluginState`]): they only
 //! translate WIT types and reach the server side through their [`Link`]. In-process the link

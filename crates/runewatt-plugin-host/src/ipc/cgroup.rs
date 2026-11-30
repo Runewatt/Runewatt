@@ -1,4 +1,4 @@
-//! The plugin worker's memory cap (docs/process-isolation.md, release 7): a cgroup v2 child of
+//! The plugin worker's memory cap (docs/process-isolation.md): a cgroup v2 child of
 //! the server's own cgroup with `memory.max` set, where that cgroup is delegated to Runewatt
 //! (systemd `Delegate=`, or a container given its cgroup writable). Elsewhere there's no cap,
 //! and the reason is reported.

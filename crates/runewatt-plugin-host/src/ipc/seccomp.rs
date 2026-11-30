@@ -1,4 +1,4 @@
-//! The plugin worker's seccomp filter (docs/process-isolation.md, release 6): the last step of
+//! The plugin worker's seccomp filter (docs/process-isolation.md): the last step of
 //! the lockdown. Only the syscalls the worker's engine, runtime and socket need get through;
 //! anything else kills the worker. So no `socket`, `connect`, `bind`, `execve`, `ptrace` or
 //! `kill`, whatever code ends up running in it.
