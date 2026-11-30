@@ -13,6 +13,10 @@
 //!   the filter's reach).
 //! - `tgkill` only on the worker itself (an abort raises a signal on its own thread).
 //! - `prctl` only `PR_SET_NAME` (thread names): not `PR_SET_DUMPABLE` back on.
+//! - `fcntl` without `F_SETOWN`, `F_SETOWN_EX` or `F_SETSIG` (`EPERM`): those point a
+//!   socket's signals at another process, and the server shares the worker's user, so the
+//!   worker could send it SIGKILL or SIGSTOP through its own socket.
+//! - `prlimit64` only on the worker itself: never lowering the server's limits.
 //! - The architecture is checked first, and on x86-64 the x32 syscall numbers are refused.
 //!
 //! With `RUNEWATT_PLUGIN_WORKER_SECCOMP=log` in the server's environment, the worker logs
@@ -33,8 +37,12 @@ const AUDIT_ARCH: u32 = 0xC000_00B7;
 const X32_SYSCALL_BIT: u32 = 0x4000_0000;
 
 const PR_SET_NAME: u32 = 15;
+const F_SETOWN: u32 = 8;
+const F_SETSIG: u32 = 10;
+const F_SETOWN_EX: u32 = 15;
 const ENOSYS: u32 = 38;
 const EACCES: u32 = 13;
+const EPERM: u32 = 1;
 const AF_UNIX: u32 = 1;
 
 // seccomp_data: nr at 0, arch at 4, the instruction pointer at 8, args from 16 (8 bytes each,
@@ -42,6 +50,7 @@ const AF_UNIX: u32 = 1;
 const OFF_NR: u32 = 0;
 const OFF_ARCH: u32 = 4;
 const OFF_ARG0_LOW: u32 = 16;
+const OFF_ARG1_LOW: u32 = 24;
 
 /// BPF_LD | BPF_W | BPF_ABS (the first two are 0).
 const LD_W_ABS: u16 = 0x20;
@@ -73,7 +82,6 @@ fn allowed() -> Vec<libc::c_long> {
         SYS_sendmsg,
         SYS_shutdown,
         SYS_close,
-        SYS_fcntl,
         // Memory: wasm linear memories, guard pages, Cranelift's code, copy-on-write images.
         SYS_mmap,
         SYS_munmap,
@@ -121,7 +129,6 @@ fn allowed() -> Vec<libc::c_long> {
         SYS_getppid,
         SYS_getuid,
         SYS_uname,
-        SYS_prlimit64,
     ];
     v.extend_from_slice(OLD_SYSCALLS);
     v
@@ -163,6 +170,17 @@ fn program(default: u32, pid: u32) -> Vec<libc::sock_filter> {
         Ins::Jump(JEQ_K, nr(libc::SYS_prctl), To::Next, To::Skip(2)),
         Ins::Load(OFF_ARG0_LOW),
         Ins::Jump(JEQ_K, PR_SET_NAME, To::Allow, To::Default),
+        Ins::Jump(JEQ_K, nr(libc::SYS_fcntl), To::Next, To::Skip(5)),
+        Ins::Load(OFF_ARG1_LOW),
+        Ins::Jump(JEQ_K, F_SETOWN, To::Skip(2), To::Next),
+        Ins::Jump(JEQ_K, F_SETOWN_EX, To::Skip(1), To::Next),
+        Ins::Jump(JEQ_K, F_SETSIG, To::Next, To::Allow),
+        Ins::Ret(libc::SECCOMP_RET_ERRNO | EPERM),
+        // prlimit64 on pid 0 (itself) or its own pid.
+        Ins::Jump(JEQ_K, nr(libc::SYS_prlimit64), To::Next, To::Skip(3)),
+        Ins::Load(OFF_ARG0_LOW),
+        Ins::Jump(JEQ_K, 0, To::Allow, To::Next),
+        Ins::Jump(JEQ_K, pid, To::Allow, To::Default),
         Ins::Jump(JEQ_K, nr(libc::SYS_socketpair), To::Next, To::Skip(2)),
         Ins::Load(OFF_ARG0_LOW),
         Ins::Jump(JEQ_K, AF_UNIX, To::Allow, To::Default),
@@ -245,6 +263,11 @@ mod tests {
 
     /// Run the filter on a syscall, as the kernel would.
     fn run(prog: &[libc::sock_filter], arch: u32, nr: u32, arg0: u32) -> u32 {
+        run2(prog, arch, nr, arg0, 0)
+    }
+
+    /// [`run`] with a second argument.
+    fn run2(prog: &[libc::sock_filter], arch: u32, nr: u32, arg0: u32, arg1: u32) -> u32 {
         let (mut pc, mut acc) = (0usize, 0u32);
         loop {
             let ins = prog[pc];
@@ -255,6 +278,7 @@ mod tests {
                         OFF_NR => nr,
                         OFF_ARCH => arch,
                         OFF_ARG0_LOW => arg0,
+                        OFF_ARG1_LOW => arg1,
                         k => panic!("load at {k}"),
                     }
                 }
@@ -302,6 +326,18 @@ mod tests {
         assert_eq!(ok(libc::SYS_tgkill, 1), KILL);
         assert_eq!(ok(libc::SYS_prctl, PR_SET_NAME), ALLOW);
         assert_eq!(ok(libc::SYS_prctl, libc::PR_SET_DUMPABLE as u32), KILL);
+        // fcntl, but never pointing a socket's signals at another process (the server).
+        let fcntl = |cmd: u32| run2(&prog, AUDIT_ARCH, libc::SYS_fcntl as u32, 3, cmd);
+        for cmd in [libc::F_GETFD, libc::F_SETFD, libc::F_GETFL, libc::F_SETFL, libc::F_DUPFD_CLOEXEC] {
+            assert_eq!(fcntl(cmd as u32), ALLOW, "fcntl {cmd}");
+        }
+        for cmd in [F_SETOWN, F_SETOWN_EX, F_SETSIG] {
+            assert_eq!(fcntl(cmd), libc::SECCOMP_RET_ERRNO | EPERM, "fcntl {cmd}");
+        }
+        // Its own limits only, never the server's.
+        assert_eq!(ok(libc::SYS_prlimit64, 0), ALLOW);
+        assert_eq!(ok(libc::SYS_prlimit64, pid), ALLOW);
+        assert_eq!(ok(libc::SYS_prlimit64, 1), KILL);
         // Another architecture's numbers never get through, even in log mode.
         let logging = program(libc::SECCOMP_RET_LOG, pid);
         assert_eq!(run(&logging, 0x4000_0003, libc::SYS_read as u32, 0), KILL);

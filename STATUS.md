@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-29)
 
-Runewatt is at **v0.3.160**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.3.161**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4 is a
 security milestone, tagged only when an independent review passes (next steps 1 to 3).
 

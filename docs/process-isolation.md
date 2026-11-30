@@ -105,6 +105,9 @@ Before it reads anything from the server or starts a thread, the worker locks it
     library falls back to `clone`.
   - `tgkill` only on the worker itself.
   - `prctl` only `PR_SET_NAME`.
+  - `fcntl` without `F_SETOWN`, `F_SETOWN_EX` or `F_SETSIG`, which would point a socket's
+    signals at the server (`EPERM`).
+  - `prlimit64` only on the worker itself.
   - `socketpair` only for Unix sockets, which the runtime's signal handling makes.
   - `openat` and `open` fail with `EACCES` instead of killing. Libraries probe cgroup files for
     the CPU count and carry on without them.

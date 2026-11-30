@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.161 (2026-11-30)
+
+**Security: the separate plugin process can't stop or slow the server** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- Found by the v0.4 security review. Code that broke out of a plugin's sandbox into the plugin
+  process could point its socket's signals at the server, and stop or kill it. It could also
+  lower the server's limits, such as how many files it may open.
+- The process's system call filter now refuses both. It only ever changes its own limits.
+
 ## v0.3.160 (2026-11-30)
 
 **Security: a device on the LAN can't steer a plugin to Runewatt's MQTT broker** ([docs/mqtt-broker.md](docs/mqtt-broker.md))
