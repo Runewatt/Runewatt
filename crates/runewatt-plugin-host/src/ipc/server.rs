@@ -10,7 +10,9 @@
 use super::WorkerCommand;
 use super::flow::{Flow, Verdict, Violation};
 use super::frame::{self, FrameError, MAX_FRAME};
-use super::messages::{ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker};
+use super::messages::{
+    ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker, UndeclaredExtension,
+};
 use crate::bridge::{BridgeError, Event, ServiceCall};
 use crate::host_call::{HostCall, HostReply};
 use crate::manager::{CallError, guarded, settle, with_output_tail};
@@ -232,22 +234,36 @@ impl WorkerConn {
         rx.await.map_err(|_| self.exit_reason())
     }
 
-    /// Compile a component in the worker unless it already has it.
-    pub(super) async fn ensure_loaded(&self, digest: &str, wasm: &[u8], engine: EngineKind) -> Result<(), String> {
+    /// Compile and type-check a component in the worker unless it already has it.
+    pub(crate) async fn ensure_loaded(
+        &self,
+        digest: &str,
+        wasm: &[u8],
+        engine: EngineKind,
+        api: SyncApi,
+        undeclared: &[UndeclaredExtension],
+    ) -> Result<(), LoadError> {
         let key = (engine, digest.to_string());
         if self.state.lock().unwrap().loaded.contains(&key) {
             return Ok(());
         }
-        let msg = ToWorker::LoadComponent { digest: digest.to_string(), wasm: wasm.to_vec(), engine };
+        let msg = ToWorker::LoadComponent {
+            digest: digest.to_string(),
+            wasm: wasm.to_vec(),
+            engine,
+            api,
+            undeclared: undeclared.to_vec(),
+        };
         match tokio::time::timeout(LOAD_TIMEOUT, self.request(0, msg)).await {
             Ok(Ok(FromWorker::Ok)) => {
                 self.state.lock().unwrap().loaded.insert(key);
                 Ok(())
             }
-            Ok(Ok(FromWorker::Failed(e))) => Err(format!("failed to compile component: {e}")),
-            Ok(Ok(other)) => Err(format!("plugin worker answered LoadComponent with {other:?}")),
-            Ok(Err(e)) => Err(e),
-            Err(_) => Err("plugin worker took too long to compile the component".into()),
+            Ok(Ok(FromWorker::Failed(e))) => Err(LoadError::Compile(e)),
+            Ok(Ok(FromWorker::LinkFailed(e))) => Err(LoadError::Link(e)),
+            Ok(Ok(other)) => Err(LoadError::Worker(format!("plugin worker answered LoadComponent with {other:?}"))),
+            Ok(Err(e)) => Err(LoadError::Worker(e)),
+            Err(_) => Err(LoadError::Worker("plugin worker took too long to compile the component".into())),
         }
     }
 
@@ -310,7 +326,7 @@ impl WorkerConn {
                     let _ = route.send(Inbound::Done { result, mem_bytes, output });
                 }
             }
-            reply @ (FromWorker::Hello { .. } | FromWorker::Ok | FromWorker::Failed(_)) => {
+            reply @ (FromWorker::Hello { .. } | FromWorker::Ok | FromWorker::Failed(_) | FromWorker::LinkFailed(_)) => {
                 match s.pending.remove(&req_id).ok_or(Violation::UnexpectedReply(req_id))? {
                     Waiter::Reply(tx) => {
                         let _ = tx.send(reply);
@@ -523,6 +539,18 @@ async fn connect(_command: &WorkerCommand) -> Result<Arc<WorkerConn>, String> {
     Err("plugin workers run only on Linux".into())
 }
 
+/// Why the worker didn't load a component.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum LoadError {
+    #[error("failed to compile component: {0}")]
+    Compile(String),
+    #[error("component does not match the runewatt:plugin world: {0}")]
+    Link(String),
+    /// The worker couldn't be asked: it's gone, or too slow.
+    #[error("{0}")]
+    Worker(String),
+}
+
 /// What an actor needs to run its plugin in the worker.
 pub(crate) struct WorkerPlan {
     pub pool: Arc<WorkerPool>,
@@ -530,6 +558,16 @@ pub(crate) struct WorkerPlan {
     pub wasm: Arc<[u8]>,
     pub engine: EngineKind,
     pub api: SyncApi,
+    pub undeclared: Vec<UndeclaredExtension>,
+}
+
+impl WorkerPlan {
+    /// Compile and type-check the component in the worker (starting one if need be).
+    pub(crate) async fn load(&self) -> Result<Arc<WorkerConn>, LoadError> {
+        let conn = self.pool.get().await.map_err(LoadError::Worker)?;
+        conn.ensure_loaded(&self.digest, &self.wasm, self.engine, self.api, &self.undeclared).await?;
+        Ok(conn)
+    }
 }
 
 /// A live instance in the worker; the in-process `Instance`'s stand-in. Dropping it drops the
@@ -553,8 +591,7 @@ impl RemoteInstance {
     pub(crate) async fn new(plan: &WorkerPlan, shared: Arc<Shared>) -> Result<Self, String> {
         // A fresh instance starts with no memory of its own.
         shared.stats.mem_bytes.store(0, Ordering::Relaxed);
-        let conn = plan.pool.get().await?;
-        conn.ensure_loaded(&plan.digest, &plan.wasm, plan.engine).await?;
+        let conn = plan.load().await.map_err(|e| e.to_string())?;
         let (id, rx) = conn.add_instance()?;
         let policy = &shared.policy;
         let msg = ToWorker::Instantiate {

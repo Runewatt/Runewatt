@@ -29,9 +29,9 @@ mod spawn;
 mod worker;
 
 pub use messages::Lockdown;
-pub(crate) use messages::SyncApi;
+pub(crate) use messages::{SyncApi, UndeclaredExtension};
 pub use server::WorkerStatus;
-pub(crate) use server::{RemoteInstance, WorkerPlan, WorkerPool};
+pub(crate) use server::{LoadError, RemoteInstance, WorkerPlan, WorkerPool};
 pub use worker::worker_main;
 pub use worker::worker_self_test;
 
@@ -88,7 +88,7 @@ mod tests {
     use super::*;
 
     /// The whole protocol in memory: a real worker serving a real server connection over a
-    /// duplex stream. The component is empty, so it compiles but doesn't link as a plugin.
+    /// duplex stream. The component is empty, so it compiles but fails the type check.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_worker_serves_a_server_over_a_stream() {
         let (server_end, worker_end) = tokio::io::duplex(1 << 16);
@@ -97,15 +97,17 @@ mod tests {
 
         let wasm = b"(component)".to_vec();
         let engine = crate::policy::EngineKind::Pulley;
-        conn.ensure_loaded("sha256:empty", &wasm, engine).await.expect("compiles");
-        // Loaded once per connection.
-        conn.ensure_loaded("sha256:empty", &wasm, engine).await.unwrap();
-        let err = conn.ensure_loaded("sha256:junk", b"not wasm", engine).await.unwrap_err();
-        assert!(err.contains("failed to compile"), "{err}");
+        let err = conn.ensure_loaded("sha256:empty", &wasm, engine, SyncApi::V0_2, &[]).await.unwrap_err();
+        assert!(
+            matches!(&err, LoadError::Link(e) if e.contains("runewatt:plugin")),
+            "an empty component lacks the plugin exports: {err}"
+        );
+        let err = conn.ensure_loaded("sha256:junk", b"not wasm", engine, SyncApi::V0_1, &[]).await.unwrap_err();
+        assert!(matches!(err, LoadError::Compile(_)), "{err}");
+        assert!(err.to_string().contains("failed to compile"), "{err}");
 
+        // A component that failed its type check isn't kept.
         let err = conn.instantiate_for_test("sha256:empty", engine, SyncApi::V0_2).await.unwrap_err();
-        assert!(err.contains("runewatt:plugin"), "an empty component lacks the plugin exports: {err}");
-        let err = conn.instantiate_for_test("sha256:missing", engine, SyncApi::V0_1).await.unwrap_err();
         assert!(err.contains("not loaded"), "{err}");
         assert!(!conn.is_dead());
 

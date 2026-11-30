@@ -4,11 +4,14 @@
 //! Each instance runs in its own task, so a long export doesn't hold up the others or the
 //! frame reader (which routes host replies and drops instances mid-call).
 
+use super::LoadError;
 use super::frame::{self, FrameError, MAX_FRAME, max_load_frame};
-use super::messages::{ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker};
+use super::messages::{
+    ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker, UndeclaredExtension,
+};
 use crate::bridge::BridgeError;
 use crate::host_call::{HostCall, HostLink, HostReply, Link, ReplyFuture, StreamFuture};
-use crate::manager::{describe_error, engine_for, sync_linker, v1, v2};
+use crate::manager::{check_extension_imports, describe_error, engine_for, sync_linker, v1, v2};
 use crate::policy::EngineKind;
 use crate::runtime::{PluginState, PluginStats};
 use crate::{v0_1, v0_2};
@@ -122,20 +125,27 @@ impl Worker {
         Ok((engine, linker))
     }
 
-    async fn load(self: Arc<Self>, req_id: u64, digest: String, wasm: Vec<u8>, kind: EngineKind) {
+    /// Compile and type-check a component: the server compiles no plugin wasm itself, so
+    /// mismatches still fail at load, not at start.
+    async fn load(self: Arc<Self>, req_id: u64, load: Load) {
         let w = self.clone();
-        let compiled = tokio::task::spawn_blocking(move || {
-            let (engine, _) = w.engine(kind)?;
-            Component::new(&engine, &wasm).map_err(|e| format!("{e:#}"))
+        let Load { digest, wasm, engine: kind, api, undeclared } = load;
+        let checked = tokio::task::spawn_blocking(move || {
+            let (engine, linker) = w.engine(kind).map_err(LoadError::Compile)?;
+            let c = Component::new(&engine, &wasm).map_err(|e| LoadError::Compile(format!("{e:#}")))?;
+            sync_pre(&linker, &c, api).map_err(LoadError::Link)?;
+            check_extension_imports(&c, &engine, &undeclared).map_err(LoadError::Link)?;
+            Ok(c)
         })
         .await
-        .unwrap_or_else(|e| Err(e.to_string()));
-        let reply = match compiled {
+        .unwrap_or_else(|e| Err(LoadError::Compile(e.to_string())));
+        let reply = match checked {
             Ok(c) => {
                 self.components.lock().unwrap().insert((kind, digest), c);
                 FromWorker::Ok
             }
-            Err(e) => FromWorker::Failed(e),
+            Err(LoadError::Link(e)) => FromWorker::LinkFailed(e),
+            Err(LoadError::Compile(e) | LoadError::Worker(e)) => FromWorker::Failed(e),
         };
         self.wire.send(req_id, 0, reply);
     }
@@ -144,13 +154,26 @@ impl Worker {
         let component = self.components.lock().unwrap().get(&(kind, digest.clone())).cloned();
         let component = component.ok_or_else(|| format!("component {digest} is not loaded"))?;
         let (engine, linker) = self.engine(kind)?;
-        let pre = linker.instantiate_pre(&component).map_err(|e| format!("{e:#}"))?;
-        let pre = match api {
-            SyncApi::V0_1 => SyncPre::V0_1(v0_1::Pre::new(pre).map_err(|e| format!("{e:#}"))?),
-            SyncApi::V0_2 => SyncPre::V0_2(v0_2::Pre::new(pre).map_err(|e| format!("{e:#}"))?),
-        };
-        Ok((engine, pre))
+        Ok((engine, sync_pre(&linker, &component, api)?))
     }
+}
+
+/// A `LoadComponent` request.
+struct Load {
+    digest: String,
+    wasm: Vec<u8>,
+    engine: EngineKind,
+    api: SyncApi,
+    undeclared: Vec<UndeclaredExtension>,
+}
+
+/// Type-check a component's imports and exports against one sync contract.
+fn sync_pre(linker: &Linker<PluginState>, component: &Component, api: SyncApi) -> Result<SyncPre, String> {
+    let pre = linker.instantiate_pre(component).map_err(|e| format!("{e:#}"))?;
+    Ok(match api {
+        SyncApi::V0_1 => SyncPre::V0_1(v0_1::Pre::new(pre).map_err(|e| format!("{e:#}"))?),
+        SyncApi::V0_2 => SyncPre::V0_2(v0_2::Pre::new(pre).map_err(|e| format!("{e:#}"))?),
+    })
 }
 
 /// The limits an instance's store gets, from `Instantiate`.
@@ -303,8 +326,8 @@ where
             match msg {
                 ToWorker::Hello { .. } => return Err("a second Hello".into()),
                 ToWorker::Shutdown => return Ok(()),
-                ToWorker::LoadComponent { digest, wasm, engine } => {
-                    tokio::spawn(worker.clone().load(req_id, digest, wasm, engine));
+                ToWorker::LoadComponent { digest, wasm, engine, api, undeclared } => {
+                    tokio::spawn(worker.clone().load(req_id, Load { digest, wasm, engine, api, undeclared }));
                 }
                 ToWorker::Instantiate { digest, engine, api, memory_bytes, fuel_per_call, fuel_yield_interval } => {
                     if instances.contains_key(&instance) {

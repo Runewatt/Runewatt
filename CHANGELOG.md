@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.155 (2026-11-30)
+
+**Out-of-process plugins: the load-time type check runs in the worker** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- In worker mode, the server no longer compiles a plugin to check its imports and exports.
+  The worker does it, under its lockdown, so no plugin wasm is compiled in the server.
+- A plugin that doesn't match its contract, or imports an extension its manifest doesn't
+  declare, still fails at load.
+- Worker mode is still experimental and off by default.
+
 ## v0.3.154 (2026-11-30)
 
 **Out-of-process plugins, release 6, second step: a seccomp allowlist** ([docs/process-isolation.md](docs/process-isolation.md))

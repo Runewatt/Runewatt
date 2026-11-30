@@ -10,7 +10,7 @@ use crate::policy::EngineKind;
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any change to these types; the handshake refuses a mismatch.
-pub(crate) const PROTOCOL_VERSION: u32 = 3;
+pub(crate) const PROTOCOL_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Frame<M> {
@@ -26,12 +26,16 @@ pub(crate) enum ToWorker {
     Hello {
         version: u32,
     },
-    /// Compile a component (already verified and shape-checked by the server) and keep it
-    /// under `digest`. Recompiled after a worker restart: nothing is cached on disk.
+    /// Compile a component (already verified and shape-checked by the server), type-check it
+    /// against `api`, and keep it under `digest`. The server compiles no plugin wasm itself.
+    /// Recompiled after a worker restart: nothing is cached on disk.
     LoadComponent {
         digest: String,
         wasm: Vec<u8>,
         engine: EngineKind,
+        api: SyncApi,
+        /// Extensions the manifest doesn't declare: importing one fails the type check.
+        undeclared: Vec<UndeclaredExtension>,
     },
     /// Make a store and instance of a loaded component as the frame's `instance`.
     Instantiate {
@@ -70,9 +74,12 @@ pub(crate) enum FromWorker {
     Hello { version: u32, lockdown: Lockdown },
     /// `LoadComponent`, `Instantiate` or `DropInstance` succeeded.
     Ok,
-    /// `LoadComponent` or `Instantiate` failed: a compile or link error, or a trap in the
-    /// component's start functions.
+    /// `LoadComponent` or `Instantiate` failed: a compile error, or a trap in the component's
+    /// start functions.
     Failed(String),
+    /// `LoadComponent` compiled the component, but it doesn't match the contract or imports an
+    /// extension its manifest doesn't declare.
+    LinkFailed(String),
     /// A `CallExport` finished. `mem_bytes` is the instance's linear memory, all memories
     /// together. `output` is the tail of the guest's stdout and stderr, sent with a crash
     /// (the only time anyone sees it), else empty.
@@ -102,6 +109,14 @@ pub struct Lockdown {
     pub seccomp: bool,
     /// It logs instead of killing (`RUNEWATT_PLUGIN_WORKER_SECCOMP=log`).
     pub seccomp_log_only: bool,
+}
+
+/// An extension's WIT package, which a component may import only when its manifest declares
+/// the extension.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct UndeclaredExtension {
+    pub extension: String,
+    pub package: String,
 }
 
 /// The sync contract an instance is bound to. Async plugins don't run in a worker.
@@ -277,6 +292,11 @@ mod tests {
                 digest: "sha256:ab".into(),
                 wasm: vec![0, 0x61, 0x73, 0x6d],
                 engine: EngineKind::Pulley,
+                api: SyncApi::V0_2,
+                undeclared: vec![UndeclaredExtension {
+                    extension: "runewatt:lan".into(),
+                    package: "runewatt:lan/".into(),
+                }],
             },
             ToWorker::Instantiate {
                 digest: "sha256:ab".into(),
@@ -320,7 +340,8 @@ mod tests {
                 lockdown: Lockdown { landlock_abi: 6, ..Default::default() },
             },
             FromWorker::Ok,
-            FromWorker::Failed("component does not match".into()),
+            FromWorker::Failed("not a component".into()),
+            FromWorker::LinkFailed("component does not match".into()),
             FromWorker::HostCall(HostCall::StorageSet { key: "k".into(), value: vec![1, 2] }),
             FromWorker::HostCall(HostCall::Config),
         ];
@@ -329,7 +350,7 @@ mod tests {
             mem_bytes: 1 << 20,
             output: "thread 'main' panicked".into(),
         }));
-        let mut seen = [false; 5];
+        let mut seen = [false; 6];
         for m in &v {
             seen[match m {
                 FromWorker::Hello { .. } => 0,
@@ -337,6 +358,7 @@ mod tests {
                 FromWorker::Failed(_) => 2,
                 FromWorker::Done { .. } => 3,
                 FromWorker::HostCall(_) => 4,
+                FromWorker::LinkFailed(_) => 5,
             }] = true;
         }
         assert!(seen.iter().all(|s| *s), "every FromWorker needs a sample");

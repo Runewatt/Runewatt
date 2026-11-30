@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-29)
 
-Runewatt is at **v0.3.154**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.3.155**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4 is a
 security milestone, tagged only when an independent review passes (next steps 1 to 3).
 
@@ -121,13 +121,14 @@ host's checks) shipped in v0.3.134, release 2 (LAN calls as messages) in v0.3.13
 and the hidden `plugin-worker` subcommand, experimental) in v0.3.150, release 5 (supervision:
 kills, respawn backoff, idle plugins not blamed, worker status) in v0.3.152, and release 6's first
 step (the worker's lockdown: no new privileges, not dumpable, Landlock) in v0.3.153, and its
-second (a seccomp allowlist) in v0.3.154.
+second (a seccomp allowlist) in v0.3.154. The load-time type check moved into the worker in
+v0.3.155.
 
 ## Next steps, in order
 
 1. **Out-of-process plugins**, as an option (above), with the worker confined by seccomp,
-   Landlock and a cgroup memory cap. Next: moving the load-time type check into the worker, then release 7 (a cgroup memory cap). The hardened systemd unit is done (v0.3.13,
-   docs/systemd.md).
+   Landlock and a cgroup memory cap. Next: release 7, a cgroup memory cap. The hardened
+   systemd unit is done (v0.3.13, docs/systemd.md).
 2. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on
    PASS.
 3. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card`

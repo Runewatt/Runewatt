@@ -94,6 +94,16 @@ pub enum HostError {
     Start(String),
 }
 
+impl From<crate::ipc::LoadError> for HostError {
+    fn from(e: crate::ipc::LoadError) -> Self {
+        match e {
+            crate::ipc::LoadError::Compile(e) => HostError::Compile(e),
+            crate::ipc::LoadError::Link(e) => HostError::Link(e),
+            crate::ipc::LoadError::Worker(e) => HostError::Start(e),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum PluginStatus {
@@ -434,18 +444,23 @@ impl PluginManager {
             .map_err(HostError::Compile)
     }
 
+    /// Module-shape caps before Cranelift sees the bytes (v0.4). Packages were checked against
+    /// the defaults at install; this re-checks at every load, with the host's (possibly
+    /// tighter) limits.
+    fn check_shape(&self, wasm: &[u8]) -> Result<(), HostError> {
+        let limits = self.policy().module_limits.clamp_to(&runewatt_pkg::ShapeLimits::default());
+        runewatt_pkg::check_component(wasm, &limits)
+            .map(drop)
+            .map_err(|e| HostError::Compile(format!("refused before compiling: {e}")))
+    }
+
     async fn component(&self, pkg: &Package, engine: &Engine, cache_key: &str) -> Result<Component, HostError> {
         if let Some(c) = self.components.lock().unwrap().get(cache_key) {
             return Ok(c.clone());
         }
         let engine = engine.clone();
         let wasm = pkg.wasm().to_vec();
-        // Module-shape caps before Cranelift sees the bytes (v0.4). Packages were checked
-        // against the defaults at install; this re-checks at every load, with the host's
-        // (possibly tighter) limits.
-        let limits = self.policy().module_limits.clamp_to(&runewatt_pkg::ShapeLimits::default());
-        runewatt_pkg::check_component(&wasm, &limits)
-            .map_err(|e| HostError::Compile(format!("refused before compiling: {e}")))?;
+        self.check_shape(&wasm)?;
         let c = tokio::task::spawn_blocking(move || Component::new(&engine, &wasm))
             .await
             .map_err(|e| HostError::Compile(e.to_string()))?
@@ -481,35 +496,36 @@ impl PluginManager {
             }
             _ => (self.engine.clone(), self.linker.clone(), pkg.digest().to_string()),
         };
-        let component = self.component(pkg, &engine, &cache_key).await?;
-        // Type-check imports/exports now so mismatches fail at load, not at start.
-        let pre = linker.instantiate_pre(&component).map_err(|e| HostError::Link(format!("{e:#}")))?;
-        let link = |e: wasmtime::Error| HostError::Link(format!("{e:#} (manifest api {})", m.api));
-        let pre = match version {
-            ApiVersion::V0_1 => BoundPre::V0_1(v0_1::Pre::new(pre).map_err(link)?),
-            ApiVersion::V0_2 => BoundPre::V0_2(v0_2::Pre::new(pre).map_err(link)?),
-            ApiVersion::Draft0_3 => BoundPre::Draft(draft_v0_3::Pre::new(pre).map_err(link)?),
+        let undeclared = undeclared_extensions(m);
+        let worker = match (&self.worker, version) {
+            (Some(pool), ApiVersion::V0_1 | ApiVersion::V0_2) => Some(crate::ipc::WorkerPlan {
+                pool: pool.clone(),
+                digest: pkg.digest().to_string(),
+                wasm: Arc::from(pkg.wasm()),
+                engine: pool.engine,
+                api: if version == ApiVersion::V0_1 { crate::ipc::SyncApi::V0_1 } else { crate::ipc::SyncApi::V0_2 },
+                undeclared: undeclared.clone(),
+            }),
+            _ => None,
         };
-        // Extension imports must be declared: LAN access is an opt-in the user saw on the
-        // consent sheet, and declaring the locale extension makes an older host refuse the
-        // package at install instead of failing to link it.
-        for (extension, package) in [
-            (runewatt_lan::EXTENSION, runewatt_pkg::lan::WIT_PACKAGE),
-            (runewatt_pkg::i18n::EXTENSION, runewatt_pkg::i18n::WIT_PACKAGE),
-            (runewatt_pkg::lan::UDP_EXTENSION, runewatt_pkg::lan::UDP_WIT_PACKAGE),
-            (runewatt_pkg::ble::EXTENSION, runewatt_pkg::ble::WIT_PACKAGE),
-            (runewatt_pkg::serial::EXTENSION, runewatt_pkg::serial::WIT_PACKAGE),
-        ] {
-            if m.has_extension(extension) {
-                continue;
-            }
-            let ty = component.component_type();
-            if let Some((name, _)) = ty.imports(&engine).find(|(n, _)| n.starts_with(package)) {
-                return Err(HostError::Link(format!(
-                    "component imports {name} but the manifest does not declare \"extensions\": [\"{extension}\"]"
-                )));
-            }
-        }
+        // Type-check imports/exports now so mismatches fail at load, not at start.
+        let pre = if let Some(plan) = &worker {
+            // In the worker, which compiles it: the server compiles no plugin wasm itself.
+            self.check_shape(pkg.wasm())?;
+            plan.load().await.map_err(HostError::from)?;
+            BoundPre::InWorker
+        } else {
+            let component = self.component(pkg, &engine, &cache_key).await?;
+            let pre = linker.instantiate_pre(&component).map_err(|e| HostError::Link(format!("{e:#}")))?;
+            let link = |e: wasmtime::Error| HostError::Link(format!("{e:#} (manifest api {})", m.api));
+            let pre = match version {
+                ApiVersion::V0_1 => BoundPre::V0_1(v0_1::Pre::new(pre).map_err(link)?),
+                ApiVersion::V0_2 => BoundPre::V0_2(v0_2::Pre::new(pre).map_err(link)?),
+                ApiVersion::Draft0_3 => BoundPre::Draft(draft_v0_3::Pre::new(pre).map_err(link)?),
+            };
+            check_extension_imports(&component, &engine, &undeclared).map_err(HostError::Link)?;
+            pre
+        };
 
         let policy = self.policy();
         let grants = Grants::from_manifest(m, approved, &policy);
@@ -546,20 +562,6 @@ impl PluginManager {
         });
         let status = Arc::new(Mutex::new(PluginStatus::Starting));
         let (ready_tx, ready_rx) = oneshot::channel();
-        let worker = self.worker.as_ref().and_then(|pool| {
-            let api = match version {
-                ApiVersion::V0_1 => crate::ipc::SyncApi::V0_1,
-                ApiVersion::V0_2 => crate::ipc::SyncApi::V0_2,
-                ApiVersion::Draft0_3 => return None,
-            };
-            Some(crate::ipc::WorkerPlan {
-                pool: pool.clone(),
-                digest: pkg.digest().to_string(),
-                wasm: Arc::from(pkg.wasm()),
-                engine: pool.engine,
-                api,
-            })
-        });
         let actor = Actor {
             engine,
             pre,
@@ -896,6 +898,46 @@ pub(crate) enum BoundPre {
     V0_1(v0_1::Pre<PluginState>),
     V0_2(v0_2::Pre<PluginState>),
     Draft(draft_v0_3::Pre<PluginState>),
+    /// Type-checked in the plugin worker, which keeps the compiled component.
+    InWorker,
+}
+
+/// The extensions a manifest doesn't declare, with the WIT package each one's imports are in.
+/// Extension imports must be declared: LAN access is an opt-in the user saw on the consent
+/// sheet, and declaring the locale extension makes an older host refuse the package at install
+/// instead of failing to link it.
+pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ipc::UndeclaredExtension> {
+    [
+        (runewatt_lan::EXTENSION, runewatt_pkg::lan::WIT_PACKAGE),
+        (runewatt_pkg::i18n::EXTENSION, runewatt_pkg::i18n::WIT_PACKAGE),
+        (runewatt_pkg::lan::UDP_EXTENSION, runewatt_pkg::lan::UDP_WIT_PACKAGE),
+        (runewatt_pkg::ble::EXTENSION, runewatt_pkg::ble::WIT_PACKAGE),
+        (runewatt_pkg::serial::EXTENSION, runewatt_pkg::serial::WIT_PACKAGE),
+    ]
+    .into_iter()
+    .filter(|(extension, _)| !m.has_extension(extension))
+    .map(|(extension, package)| crate::ipc::UndeclaredExtension {
+        extension: extension.to_owned(),
+        package: package.to_owned(),
+    })
+    .collect()
+}
+
+/// Refuse a component that imports from an extension its manifest doesn't declare.
+pub(crate) fn check_extension_imports(
+    component: &Component,
+    engine: &Engine,
+    undeclared: &[crate::ipc::UndeclaredExtension],
+) -> Result<(), String> {
+    for (name, _) in component.component_type().imports(engine) {
+        if let Some(u) = undeclared.iter().find(|u| name.starts_with(u.package.as_str())) {
+            return Err(format!(
+                "component imports {name} but the manifest does not declare \"extensions\": [\"{}\"]",
+                u.extension
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A live instance of a sync contract version.
@@ -1014,6 +1056,7 @@ impl Instance {
             BoundPre::V0_1(p) => p.instantiate_async(&mut store).await.map(Bound::V0_1),
             BoundPre::V0_2(p) => p.instantiate_async(&mut store).await.map(Bound::V0_2),
             BoundPre::Draft(_) => unreachable!("async plugins run in draft_v0_3"),
+            BoundPre::InWorker => return Err("the plugin runs in the plugin worker".into()),
         }
         .map_err(|e| describe_trap(&e, &store))?;
         Ok(Instance { store, world, host })

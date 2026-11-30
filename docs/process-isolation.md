@@ -29,7 +29,7 @@ are. Capability checks don't move.
 | `runewatt:locale` | server | request and reply |
 | Fuel, memory cap, WASI clocks and random, output tail | worker | `mem_bytes` and output ride back |
 | Wall-clock timeout | server | `DropInstance`, SIGKILL after 2 s |
-| Compiling (Cranelift or Pulley), in-memory cache | worker | `LoadComponent{digest, wasm, engine}`; recompiled after a worker restart |
+| Compiling (Cranelift or Pulley), the load-time type check, in-memory cache | worker | `LoadComponent{digest, wasm, engine, api, undeclared}`; recompiled after a worker restart |
 | On-disk compiled cache | none | not added: an escaped worker could poison what the next one loads |
 | Signature checks, shape caps, config schemas | server | only verified wasm is sent |
 
@@ -101,8 +101,7 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
    (`PluginManager::with_worker`, switched on by `RUNEWATT_TEST_PLUGIN_WORKER=1`).
 
    Deferred:
-   - To release 6's second step: moving the load-time type check into the worker (the server
-     still compiles each component once to check its imports).
+   - Done in v0.3.155: moving the load-time type check into the worker (release 6, below).
    - Before release 8: replies over the frame cap (HTTP response bodies above 1 MiB) fail
      with `limit exceeded` in worker mode.
 5. **Done in v0.3.152.** Supervision, in `ipc/server.rs`:
@@ -161,8 +160,12 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
        forks two locked-down children. One makes a forbidden call and must die of `SIGSYS`.
        The other starts threads and an async runtime and must exit cleanly. When CI fails,
        it prints the syscalls the filter refused.
-   - Next: moving the load-time type check into the worker, so no wasm is compiled outside the
-     lockdown.
+   - **Done in v0.3.155**: the load-time type check runs in the worker, so in worker mode no
+     plugin wasm is compiled outside the lockdown. `LoadComponent` carries the contract
+     (`api`) and the extensions the manifest doesn't declare. The worker compiles the
+     component, checks its imports and exports against the contract, and refuses imports
+     from an undeclared extension. A mismatch comes back as `LinkFailed` and fails the load
+     as before. The server still checks signatures and shape caps first.
 7. A cgroup v2 memory cap where the subtree is delegated, with an optional systemd drop-in;
    otherwise reported as missing.
 8. The setting (`plugin_isolation`, Settings › Plugins › Runtime, applies on restart), the flag
