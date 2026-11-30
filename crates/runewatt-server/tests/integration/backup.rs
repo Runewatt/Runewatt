@@ -272,13 +272,18 @@ async fn a_backup_uploaded_and_restored_from_the_web_app_goes_in_at_restart() {
     let (my_key, _) = backup::load_or_create_key(&home).unwrap();
     let e = s.backups.restore(&name, &my_key.show(), None).await.unwrap_err();
     assert!(e.to_string().contains("doesn't open"), "{e}");
-    // One of this house's own, with its key, needs no code.
-    let mine = s.backups.folder().join(backup::file_name(chrono::Utc::now() - chrono::Duration::days(1)));
-    let (d, f, k) = (home.clone(), mine.clone(), my_key.clone());
-    tokio::task::spawn_blocking(move || backup::create(&d, &f, &k, &Options::default())).await.unwrap().unwrap();
-    let own = mine.file_name().unwrap().to_str().unwrap().to_owned();
+    // One this server made needs no code.
+    let (own, _) = s.backups.create(false, false).await.unwrap();
     s.backups.restore(&own, &my_key.show(), None).await.unwrap();
     assert_eq!(s.backups.logged_code(), None);
+    // One made elsewhere with this house's own key (which an admin token can ask for once)
+    // does (v0.4 review).
+    let forged = s.backups.folder().join(backup::file_name(chrono::Utc::now() - chrono::Duration::days(1)));
+    let (d, f, k) = (home.clone(), forged.clone(), my_key.clone());
+    tokio::task::spawn_blocking(move || backup::create(&d, &f, &k, &Options::default())).await.unwrap().unwrap();
+    let forged = forged.file_name().unwrap().to_str().unwrap().to_owned();
+    let e = s.backups.restore(&forged, &my_key.show(), None).await.unwrap_err();
+    assert!(e.is::<runewatt_server::backups::NeedsCode>(), "{e}");
     // Made with another key, it also needs the code Runewatt writes to its log, which an access
     // token can't read (v0.4 review). A wrong code makes a new one.
     let e = s.backups.restore(&name, &their_key.show(), None).await.unwrap_err();

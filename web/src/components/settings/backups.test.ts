@@ -44,12 +44,12 @@ async function mount(restore: (msg: Record<string, unknown>) => Promise<unknown>
 const q = <T extends HTMLElement = HTMLElement>(sel: string) => document.body.querySelector<T>(sel)
 
 describe('restoring a backup from the web app', () => {
-  it('asks for the code from the log for a backup made with another key', async () => {
+  it('asks for the code from the log for a backup this server didn’t make', async () => {
     const codes: unknown[] = []
     const { sent } = await mount(async (msg) => {
       codes.push(msg.code)
       if (msg.code !== 'K7PQ-M2XD')
-        throw Object.assign(new Error('this backup was made with another backup key'), { code: 'needs_code' })
+        throw Object.assign(new Error('this backup wasn’t made by this server'), { code: 'needs_code' })
       return { restarting: true }
     })
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })))

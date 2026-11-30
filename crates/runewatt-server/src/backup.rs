@@ -166,6 +166,13 @@ pub struct Header {
     nonce: String,
 }
 
+impl Header {
+    /// Random, and different for every backup: which backup this is.
+    pub fn nonce(&self) -> &str {
+        &self.nonce
+    }
+}
+
 /// What to put in a backup.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -248,6 +255,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
     if top
         && (name == KEY_FILE
             || name == crate::backups::KEY_SHOWN_FILE
+            || name == crate::backups::MADE_FILE
             || name == crate::INITIAL_TOKEN_FILE
             || name == dir_lock::LOCK_FILE
             || name == BACKUP_DIR
@@ -585,6 +593,7 @@ pub fn apply_staged(config_dir: &Path) -> Result<Option<Applied>> {
             || name == dir_lock::LOCK_FILE
             || name == KEY_FILE
             || name == crate::backups::KEY_SHOWN_FILE
+            || name == crate::backups::MADE_FILE
             || name == BACKUP_DIR
             || name.contains(".before-restore-")
             || name.starts_with(".restore-staging-")

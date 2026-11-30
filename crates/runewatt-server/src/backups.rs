@@ -14,11 +14,11 @@
 //!
 //! Restoring from the web app (`runewatt/backups/restore`) takes the backup key too, typed in,
 //! even for a backup this server made: a leaked admin token alone can't roll the house back to
-//! an older one (with its older accounts and tokens). A backup made with another key (another
-//! house, or this one before its key changed) takes a code as well, which Runewatt writes only to
-//! its own log ([`Confirm`]): otherwise an admin token could upload a house of its own making,
-//! with accounts it knows and radio-program code, and restore it with its own key (v0.4
-//! review). The backup is unpacked and checked while
+//! an older one (with its older accounts and tokens). A backup this server didn't make
+//! ([`MADE_FILE`]: uploaded, or fetched from off-site) takes a code as well, whatever its key,
+//! which Runewatt writes only to its own log ([`Confirm`]): otherwise an admin token could
+//! upload a house of its own making, with accounts it knows and radio-program code, and restore
+//! it (v0.4 review). The backup is unpacked and checked while
 //! the server runs ([`backup::stage`]), then the server restarts and swaps it in before loading
 //! anything ([`backup::apply_staged`]). A backup made elsewhere is uploaded first
 //! (`POST /api/runewatt/backups`).
@@ -63,7 +63,7 @@ pub struct NeedsCode;
 impl std::fmt::Display for NeedsCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(
-            "this backup was made with another backup key (another house's, or this one's before it changed). To restore              it here, type the code Runewatt just wrote to its log (docker logs, or journalctl -u runewatt), which is on              the server, out of reach of an access token",
+            "this backup wasn't made by this server (it was uploaded, or fetched from off-site storage). To restore it              here, type the code Runewatt just wrote to its log (docker logs, or journalctl -u runewatt), which is on              the server, out of reach of an access token",
         )
     }
 }
@@ -72,6 +72,11 @@ impl std::error::Error for NeedsCode {}
 
 /// Marks that the backup key was shown through the web app.
 pub const KEY_SHOWN_FILE: &str = "backup.key.shown";
+/// The backups this server made (their headers' nonces, one per line, newest last): only they
+/// restore without a code from the log. Not in backups, and kept across a restore.
+pub const MADE_FILE: &str = "backups.made";
+/// How many [`MADE_FILE`] remembers.
+const MADE_KEPT: usize = 1000;
 /// How long after starting the first scheduled check happens.
 pub const FIRST_CHECK: Duration = Duration::from_secs(120);
 /// How often the schedule is checked.
@@ -272,7 +277,10 @@ impl Backups {
         if header.key_id != key.id() {
             bail!("that key doesn't open this backup: it needs the key {}", header.key_id);
         }
-        if self.own_key_id().as_deref() != Some(header.key_id.as_str()) && !self.confirmed(name, &header.key_id, code) {
+        // Not only another key: the house's own key can be asked for once through the web app,
+        // so a backup this server didn't make takes the code whatever key it's made with
+        // (v0.4 review).
+        if !self.made(&header) && !self.confirmed(name, &header.key_id, code) {
             return Err(NeedsCode.into());
         }
         let _busy = self.busy.lock().await;
@@ -285,6 +293,69 @@ impl Backups {
             .map_err(|e| anyhow!("the restore stopped: {e}"))??;
         tracing::warn!(name, "a backup is ready to restore; restarting to put it in place");
         Ok(header)
+    }
+
+    /// Whether this server made the backup with `header` ([`MADE_FILE`]).
+    fn made(&self, header: &Header) -> bool {
+        std::fs::read_to_string(self.config_dir.join(MADE_FILE)).is_ok_and(|s| s.lines().any(|l| l == header.nonce()))
+    }
+
+    /// Note that this server made the backup with `header`.
+    fn remember_made(config_dir: &Path, header: &Header) -> Result<()> {
+        let path = config_dir.join(MADE_FILE);
+        let old = std::fs::read_to_string(&path).unwrap_or_default();
+        let mut lines: Vec<&str> = old.lines().filter(|l| !l.is_empty()).collect();
+        lines.push(header.nonce());
+        let from = lines.len().saturating_sub(MADE_KEPT);
+        runewatt_core::storage::write_atomic(
+            &path,
+            format!(
+                "{}
+",
+                lines[from..].join(
+                    "
+"
+                )
+            )
+            .as_bytes(),
+        )
+        .with_context(|| format!("saving {}", path.display()))
+    }
+
+    /// Once, on the first start with [`MADE_FILE`]: the backups already here made with this
+    /// house's key count as made here.
+    pub fn adopt_made(&self) {
+        let path = self.config_dir.join(MADE_FILE);
+        if path.exists() {
+            return;
+        }
+        let own = self.own_key_id();
+        let Ok(rd) = std::fs::read_dir(self.folder()) else {
+            let _ = runewatt_core::storage::write_atomic(&path, b"");
+            return;
+        };
+        let mut nonces = Vec::new();
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if is_backup_name(&name)
+                && let Ok(h) = backup::read_header(&e.path())
+                && own.as_deref() == Some(h.key_id.as_str())
+            {
+                nonces.push(h.nonce().to_owned());
+            }
+        }
+        let body = nonces
+            .iter()
+            .map(|n| {
+                format!(
+                    "{n}
+"
+                )
+            })
+            .collect::<String>();
+        if let Err(e) = runewatt_core::storage::write_atomic(&path, body.as_bytes()) {
+            tracing::warn!("saving {}: {e}", path.display());
+        }
     }
 
     /// This house's backup key's id, if it has one.
@@ -468,6 +539,7 @@ impl Backups {
                 name = backup::file_name(now);
             }
             let header = backup::create(&dir, &folder.join(&name), &key, &backup::Options { history })?;
+            Self::remember_made(&dir, &header)?;
             prune(&folder, keep);
             Ok((name, header))
         })

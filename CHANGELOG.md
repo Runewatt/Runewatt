@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.189 (2026-11-30)
+
+**Security: only backups this server made restore without the code from the log** ([docs/backups.md](docs/backups.md))
+
+- Found by checking the v0.4 review's fixes. A backup made with another key needed the code from
+  the log, but one made with this house's own key didn't, and an admin token can ask for that key
+  once through the web app. It could then upload a house of its own making under the house key.
+- Runewatt now remembers the backups it made (`backups.made` in the config folder). Any other
+  backup, uploaded or brought back from off-site, takes the code, whatever key it's made with.
+  Backups already in the folder that are made with this house's key count as its own.
+
 ## v0.3.188 (2026-11-30)
 
 **Security: nothing waits for a radio program on its control topics** ([docs/mqtt-broker.md](docs/mqtt-broker.md))

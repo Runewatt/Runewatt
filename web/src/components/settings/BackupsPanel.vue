@@ -134,7 +134,7 @@ const restoring = ref<Backup | null>(null)
 const restoreKey = ref('')
 const restoreError = ref('')
 const restoreBusy = ref(false)
-// A backup made with another key also takes the code Runewatt writes to its log.
+// A backup this server didn't make (uploaded, or fetched from off-site) also takes the code Runewatt writes to its log.
 const needsCode = ref(false)
 const restoreCode = ref('')
 /** Restored: Runewatt is restarting. 'late' once it's taking longer than it should. */
@@ -463,7 +463,7 @@ const status = computed(() => {
       </p>
       <template v-if="needsCode">
         <p class="hint" data-testid="restore-needs-code">
-          This backup was made with another backup key: another house's, or this one's before its key changed. Runewatt has written a code
+          This server didn’t make this backup: it was uploaded, or brought back from off-site storage. Runewatt has written a code
           to its log, on the server (<code>docker logs</code>, or <code>journalctl -u runewatt</code>). Type it here: an access token can't
           read the log, so a token alone can't replace your house with one of its own.
         </p>

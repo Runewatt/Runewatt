@@ -356,6 +356,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Backups on a schedule and from the web app (`runewatt/backups/*`).
     let backups = backups::Backups::new(&opts.config_dir, settings.clone(), runewatt.clone());
     backups.sweep();
+    backups.adopt_made();
     background.push(backups.spawn(opts.backup_first_check));
     state = state.with_extension(Arc::new(backups::BackupsExt(backups.clone())));
     state = state.with_extension(Arc::new(radios::RadiosExt { zigbee: zigbee.clone(), zwave: zwave.clone() }));

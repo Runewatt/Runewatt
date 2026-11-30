@@ -118,12 +118,15 @@ The key is asked for even for a backup this server made and could open itself: o
 anyone holding an admin token could put an older house back, with its older accounts and
 tokens. `runewatt backup key` on the server shows it.
 
-A backup made with another key (another house's, as on a new machine, or this one's before its
-key changed) takes a code as well. Runewatt writes it to its log when you press **Restore and
+A backup this server didn't make (uploaded, as on a new machine, or brought back from off-site
+storage) takes a code as well, whatever key it's made with: this house's key can be shown once
+through the web app, so an admin token could have it. Runewatt writes it to its log when you press **Restore and
 restart** (`docker logs runewatt`, or `journalctl -u runewatt`), and the page asks for it. It
 works for 15 minutes, and a wrong one makes a new one. An access token can't read the log, so a
 token alone can't upload a house of its own making (accounts it knows, code for the radio
-programs) and restore it with its own key.
+programs) and restore it. Runewatt remembers the backups it made in `backups.made` in the config
+folder; backups already in the folder when it first started keeping that list count as its own
+if they're made with this house's key.
 
 Runewatt restarts itself, keeping the same process (in Docker and under systemd, nothing else
 notices). If it doesn't come back, start it again: a restore that's waiting goes in as it
