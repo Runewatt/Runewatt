@@ -1,0 +1,123 @@
+# Code cards (design)
+
+**Status: design, not built.** This page is the plan the next releases follow. Each step below
+lands as its own patch release, and the page turns into the user guide as the steps land.
+
+A code card is a dashboard card you write yourself in JavaScript: a chart Runewatt doesn't have,
+a floor plan, a game for the kids' tablet. Home Assistant runs custom cards as ordinary scripts
+in its own page, so any card can read every entity, call any service and send it all anywhere.
+Runewatt runs them the other way round. A card gets only what it declares, the server enforces
+that, and it has no way to send anything off the server.
+
+## What a card is
+
+A code card is stored on its own (`.storage/runewatt.code_cards`), not inside a dashboard, so
+one card can be used on many dashboards:
+
+```json
+{
+  "id": "floor-plan",
+  "name": "Floor plan",
+  "source": "export default function card(rw) { … }",
+  "reads": ["light.*", "binary_sensor.door_*"],
+  "calls": ["light.turn_on", "light.turn_off", "light.toggle"],
+  "height": 3
+}
+```
+
+- `source` is up to 64 KiB of JavaScript, one ES module. No imports: everything it uses is in
+  the source.
+- `reads` is a list of entity globs (the token grammar: `light.*`, `sensor.kitchen_*`). The card
+  sees those entities and no others.
+- `calls` lists the services it may call, each by `domain.service`. Its targets must also be
+  in `reads`. **Sensitive services are refused**: the same list that needs `confirm: true` on a
+  button (unlock, open, alarm arm and disarm, sirens and the rest). A card that should unlock the
+  door is a button with a confirmation, not code.
+- A dashboard places one with `{"type": "code", "options": {"card": "floor-plan", "config":
+  {…}}}`. `config` is up to 4 KiB of JSON handed to the card, so one card can serve many rooms.
+
+Only admins create, change or delete code cards (a `code_cards:write` scope that only `admin`
+covers). Saving one shows its `reads` and `calls` for consent, as installing a plugin does, and
+consent is asked again whenever they widen. A narrower token with `dashboards:write` can place an
+existing card, but it can't write one.
+
+## How a card runs
+
+```
+the app (Runewatt's origin)
+ └─ iframe /code-card/frame          sandbox="allow-scripts", so an opaque origin of its own
+     ├─ Runewatt's shim (ours)       draws, holds the card's token, talks to the server
+     └─ Worker (the card's code)     no DOM, no network, no WebRTC; talks to the shim only
+```
+
+1. **The frame.** The app embeds `/code-card/frame` in a sandboxed iframe without
+   `allow-same-origin`. The frame has an opaque origin, so it can't read the app's storage,
+   cookies or session, and the app's own requests can't be made from it. This is the setup the
+   radio programs' pages have used since v0.3.167. Its CSP is `default-src 'none'; script-src
+   'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'`.
+   A worker made from a `blob:` URL inherits it. There are no popups, no top navigation and no
+   forms.
+2. **The worker.** The shim starts the card's source in a dedicated Worker made from a `blob:`
+   URL. A worker has no DOM, so it can't draw a fake sign-in form or open links. In today's
+   browsers it also has no `RTCPeerConnection`, the one browser API that sends data past
+   `connect-src`. If browsers add WebRTC to workers, the shim removes it like the rest. The shim also
+   removes `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts` and nested
+   workers from the worker's scope before the card's code runs. If one slipped through, the CSP
+   still holds it to Runewatt's own server, where the card's token is all it has.
+3. **Drawing.** The card describes what to show, and the shim draws it: a small tree of allowed
+   elements (`div`, `span`, `button`, `svg` and its shapes, `canvas`, `input type=range` and
+   `checkbox`, and a few more). There are no `a`, `form`, `iframe`, `img src`, `link`, `style`
+   or text inputs, and no inline handlers. Styles go through the same typed values as dashboard
+   themes, and the card's colors come from the dashboard theme. A `canvas` is drawn with commands
+   the worker sends, or with an `OffscreenCanvas` the shim hands it.
+4. **The card's token.** When the app shows a code card, it asks the server for a card token
+   (`runewatt/code_cards/token`). The server mints a short-lived token (an hour, renewed while the
+   card is on screen). Its scopes are the card's `reads` and `calls` **intersected with the
+   viewer's own**, and that rule is enforced by the server, not by the page. The app passes the
+   token to the frame and never uses it itself. A card token can't make tokens, read the
+   registries or history, or reach plugins, config or the admin commands.
+5. **The API.** The card's module exports a function that gets `rw`:
+   - `rw.states`, the readable entities. `rw.on(change)` runs when they change.
+   - `rw.call(service, target, data)` calls an allowed service.
+   - `rw.render(tree)` redraws the card.
+   - `rw.config` is the dashboard's options, and `rw.theme` holds the theme's colors.
+   - `rw.size` is the space the card has. It changes when the card is resized.
+
+## What it guards against
+
+| Threat | Answer |
+|---|---|
+| A card reading everything | It sees its `reads` and nothing else, and the server enforces that through its token. |
+| A card sending the house's data away | No network from the worker, and the frame's CSP allows only Runewatt's server. No WebRTC in a worker, no links, popups, forms or remote images. |
+| A card taking the session | An opaque origin: no cookies, storage or session of the app's. The card token can't make tokens or reach anything admin. |
+| A card unlocking the door | Sensitive services can't be in `calls`, and the server refuses them for card tokens. |
+| A card phishing for a password | It draws through the shim: no text inputs, no forms, no links out. It is drawn inside its card's box, never over the app. |
+| A card that hangs | It runs in a worker. The shim stops one that hasn't answered within a few seconds and says so on the card. |
+| A narrow token placing a card that does more | A card's token is the intersection with the viewer's scopes. Placing a card on a dashboard changes nothing about what it may do. |
+| A shared dashboard (share links) | Code cards don't run on share links at first. A shared view shows them as "not shared". |
+
+Known gaps, written down rather than hidden:
+
+- **Timing and size side channels.** A card can show what it reads, and anyone looking at the
+  screen sees it. That's the point of a card.
+- **DNS prefetch.** Browsers differ on whether CSP stops prefetching names in markup. The shim
+  draws no markup the card controls, so there's nothing to prefetch from.
+
+## The steps
+
+1. This design.
+2. **Storing cards:** the `runewatt.code_cards` store, the validator in Rust and TypeScript with
+   shared vectors, and `runewatt/code_cards/list`, `get`, `save` and `delete` (`code_cards:write`
+   to change).
+3. **Card tokens:** `runewatt/code_cards/token`, scoped to the intersection, short-lived, with
+   sensitive services refused. Tests that a card token can't reach anything else.
+4. **The frame and the shim:** `/code-card/frame` with its CSP, the worker bootstrap, the
+   drawing tree and the API.
+5. **The `code` card type** in dashboards, in both validators, and the app's host component.
+6. **The editor:** writing a card in Settings, with a live preview and the consent sheet for
+   `reads` and `calls`.
+7. **Examples and an independent review** of the whole path before it's on by default. Until
+   then it's behind a setting.
+
+Later: TypeScript (types stripped in the editor), cards from theme packs, and code cards on share
+links with a grant of their own.

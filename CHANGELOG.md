@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.1 (2026-11-30)
+
+**Docs: how code cards will work** ([docs/code-cards.md](docs/code-cards.md))
+
+- Code cards, dashboard cards you write yourself in JavaScript, are next. The design is written
+  down before any code. A card is stored on its own and declares the entities it reads and the
+  services it calls. It runs in a worker inside a sandboxed frame, with no network and no way to
+  reach the app's session. Its token is the card's grants intersected with the viewer's, and the
+  server enforces that.
+- Sensitive services, like unlocking a door, can't be granted to a card.
+- The page lists the seven steps the next releases follow.
+
 ## v0.4.0 (2026-11-30)
 
 **Runewatt 0.4: the security gate passes** ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md))
