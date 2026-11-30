@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.61 (2026-11-30)
+
+- The card editor is translated into all 21 languages: picking a card type, the title, devices, width and height, each card type's own settings (slider, gauge, camera, chart span, text and its live-values hint, code card and config, buttons and when they ask first), card colors and their contrast check, and the buttons at the foot. A new Buttons card's first button is labeled from the common dictionary ("Turn off" in your language).
+
 ## v0.4.60 (2026-11-30)
 
 - Editing a dashboard is translated into all 21 languages: the card types and what each is for, the tools on each card (move, resize, edit, remove), a section's title, columns, width and move/delete buttons, Add card, and the line that says when a hidden card or section shows ("Shown when Hallway motion is on"). A section's "2 lights on" note and a badge for a missing device follow the language too.

@@ -5,13 +5,25 @@ import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
 import { domainOf, entityName } from '@/utils/entity'
 import { CARD_TYPES, type Card, type CardAction, type CardType } from './types'
-import { CARD_INFO, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, isSensitiveService, parseTemplate, renderTemplate, validateDashboard } from './model'
+import { CARD_INFO, cardBlurb, cardTitle, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, isSensitiveService, parseTemplate, renderTemplate, validateDashboard } from './model'
 import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
 import { MAP_DOMAINS } from './map'
 import type { CodeCard } from '@/codecards/model'
+import { aroundLink, common, locale, slotted, t as tr } from '@/i18n'
 
 const props = defineProps<{ open: boolean; card: Card | null; takenIds: string[] }>()
+// The code shown in the live-values hint, by its slot in the translated sentence.
+const HINT_CODE: Record<string, string> = {
+  state: '{{ state(sensor.id) }}',
+  attr: '{{ attr(light.id, brightness) }}',
+  name: '{{ name(sensor.id) }}',
+  round: '| round(1)',
+  upper: '| upper',
+  lower: '| lower',
+  title: '| title',
+}
+const newTitle = (type: CardType) => tr('cs.new', { type: locale.value === 'en' ? cardTitle(type).toLowerCase() : cardTitle(type) })
 const emit = defineEmits<{ close: []; save: [card: Card] }>()
 const hass = useHass()
 
@@ -122,7 +134,7 @@ const services = computed(() => Object.entries(hass.services).flatMap(([d, svcs]
 function addAction() {
   const d = draft.value!
   const first = d.entity ?? hass.entityList.find((e) => domainOf(e.entity_id) === 'light')?.entity_id ?? ''
-  const a: CardAction = { label: 'Turn off', icon: 'power', service: `${first ? domainOf(first) : 'light'}.turn_off`, target: { entity_id: first ? [first] : [] } }
+  const a: CardAction = { label: common('action.turn_off') ?? 'Turn off', icon: 'power', service: `${first ? domainOf(first) : 'light'}.turn_off`, target: { entity_id: first ? [first] : [] } }
   d.actions = [...(d.actions ?? []), a]
 }
 function setService(a: CardAction, s: string) {
@@ -188,7 +200,7 @@ function setConfig(text: string) {
   }
   try {
     const v = JSON.parse(text) as unknown
-    if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('Must be an object, like {"room": "kitchen"}.')
+    if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error(tr('cs.must_object'))
     o.config = v as Record<string, unknown>
     configError.value = ''
   } catch (e) {
@@ -216,27 +228,27 @@ function save() {
   <Sheet :open="open" labelledby="card-sheet-title" width="560px" @close="emit('close')">
     <div class="sheet">
       <header>
-        <h2 id="card-sheet-title">{{ card ? 'Edit card' : step === 'type' ? 'Add a card' : `New ${CARD_INFO[draft!.type].title.toLowerCase()}` }}</h2>
-        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+        <h2 id="card-sheet-title">{{ card ? tr('cs.edit') : step === 'type' ? tr('cs.add') : newTitle(draft!.type) }}</h2>
+        <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </header>
 
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
-          <span class="tn">{{ CARD_INFO[t].title }}</span>
-          <span class="tb">{{ CARD_INFO[t].blurb }}</span>
+          <span class="tn">{{ cardTitle(t) }}</span>
+          <span class="tb">{{ cardBlurb(t) }}</span>
         </button>
       </div>
 
       <form v-else-if="draft" class="form" @submit.prevent="save">
         <label class="field">
-          <span>Title</span>
-          <input v-model="draft.title" class="input" maxlength="60" :placeholder="needs === 'entity' ? 'Uses the device name' : 'Optional'" />
+          <span>{{ tr('cs.title') }}</span>
+          <input v-model="draft.title" class="input" maxlength="60" :placeholder="needs === 'entity' ? tr('cs.title_device') : tr('cs.optional')" />
         </label>
 
         <div v-if="picksOne || needs === 'entities'" class="field">
-          <span>{{ picksOne ? (needs === 'none' ? 'Device (optional)' : 'Device') : `Devices (${draft.entities?.length ?? 0} picked)` }}</span>
-          <input v-model="query" class="input" type="search" placeholder="Search by name or id" aria-label="Search devices" />
+          <span>{{ picksOne ? (needs === 'none' ? tr('cs.device_opt') : tr('cs.device')) : tr('cs.devices', { count: draft.entities?.length ?? 0 }) }}</span>
+          <input v-model="query" class="input" type="search" :placeholder="tr('cs.search')" :aria-label="tr('cs.search_label')" />
           <ul class="picker" role="listbox" :aria-multiselectable="!picksOne">
             <li v-for="e in candidates" :key="e.entity_id">
               <button
@@ -251,159 +263,164 @@ function save() {
                 <Icon v-if="picksOne ? draft.entity === e.entity_id : (draft.entities ?? []).includes(e.entity_id)" name="check" :size="16" />
               </button>
             </li>
-            <li v-if="!candidates.length" class="none">No matching devices.</li>
+            <li v-if="!candidates.length" class="none">{{ tr('cs.no_match') }}</li>
           </ul>
         </div>
 
         <div class="row2">
           <label class="field">
-            <span>Width</span>
+            <span>{{ tr('cs.width') }}</span>
             <select v-model.number="draft.w" class="input">
-              <option v-for="n in 12" :key="n" :value="n">{{ n }} {{ n === 1 ? 'column' : 'columns' }}</option>
+              <option v-for="n in 12" :key="n" :value="n">{{ tr('ds.n_columns', { count: n }) }}</option>
             </select>
           </label>
           <label class="field">
-            <span>Height</span>
+            <span>{{ tr('cs.height') }}</span>
             <select v-model.number="draft.h" class="input">
-              <option v-for="n in 6" :key="n" :value="n">{{ n }} {{ n === 1 ? 'row' : 'rows' }}</option>
+              <option v-for="n in 6" :key="n" :value="n">{{ tr('cs.n_rows', { count: n }) }}</option>
             </select>
           </label>
         </div>
 
         <template v-if="draft.type === 'slider'">
           <label class="field">
-            <span>Controls</span>
+            <span>{{ tr('cs.controls') }}</span>
             <select v-model="opt.attribute" class="input">
-              <option :value="undefined">Automatic for the device</option>
-              <option value="brightness">Brightness</option>
-              <option value="position">Position</option>
-              <option value="temperature">Target temperature</option>
-              <option value="volume">Volume</option>
-              <option value="value">Value</option>
+              <option :value="undefined">{{ tr('cs.auto') }}</option>
+              <option value="brightness">{{ tr('cs.brightness') }}</option>
+              <option value="position">{{ tr('cs.position') }}</option>
+              <option value="temperature">{{ tr('cs.target_temp') }}</option>
+              <option value="volume">{{ tr('cs.volume') }}</option>
+              <option value="value">{{ tr('cs.value') }}</option>
             </select>
           </label>
         </template>
 
         <template v-if="draft.type === 'gauge'">
           <div class="row3">
-            <label class="field"><span>Minimum</span><input v-model.number="opt.min" class="input" type="number" /></label>
-            <label class="field"><span>Maximum</span><input v-model.number="opt.max" class="input" type="number" /></label>
-            <label class="field"><span>Unit</span><input v-model="opt.unit" class="input" maxlength="8" /></label>
+            <label class="field"><span>{{ tr('cs.min') }}</span><input v-model.number="opt.min" class="input" type="number" /></label>
+            <label class="field"><span>{{ tr('cs.max') }}</span><input v-model.number="opt.max" class="input" type="number" /></label>
+            <label class="field"><span>{{ tr('cs.unit') }}</span><input v-model="opt.unit" class="input" maxlength="8" /></label>
           </div>
         </template>
 
         <label v-if="draft.type === 'image' && draft.entity && domainOf(draft.entity) === 'camera'" class="field">
-          <span>Camera</span>
+          <span>{{ tr('cs.camera') }}</span>
           <select v-model="opt.camera_view" class="input">
-            <option :value="undefined">A snapshot every few seconds</option>
-            <option value="live">Live video</option>
+            <option :value="undefined">{{ tr('cs.snapshot') }}</option>
+            <option value="live">{{ tr('cs.live') }}</option>
           </select>
         </label>
 
         <label v-if="draft.type === 'chart'" class="field">
-          <span>Time span</span>
+          <span>{{ tr('cs.span') }}</span>
           <select v-model.number="opt.hours" class="input">
-            <option :value="6">6 hours</option>
-            <option :value="24">24 hours</option>
-            <option :value="72">3 days</option>
-            <option :value="168">A week</option>
+            <option :value="6">{{ tr('cs.hours', { count: 6 }) }}</option>
+            <option :value="24">{{ tr('cs.hours', { count: 24 }) }}</option>
+            <option :value="72">{{ tr('cs.days', { count: 3 }) }}</option>
+            <option :value="168">{{ tr('cs.week') }}</option>
           </select>
         </label>
 
         <template v-if="draft.type === 'value-text'">
           <label class="field">
-            <span>Text</span>
+            <span>{{ tr('cs.text') }}</span>
             <textarea v-model="opt.template" class="input area" rows="3" maxlength="500" spellcheck="false"></textarea>
           </label>
           <p class="hint">
-            Insert live values with <code v-pre>{{ state(sensor.id) }}</code>, <code v-pre>{{ attr(light.id, brightness) }}</code> or
-            <code v-pre>{{ name(sensor.id) }}</code>, then optionally <code>| round(1)</code>, <code>| upper</code>, <code>| lower</code> or <code>| title</code>.
+            <template v-for="(p, i) in slotted(tr('cs.insert_hint'))" :key="i"
+              ><code v-if="p.slot && HINT_CODE[p.slot]">{{ HINT_CODE[p.slot] }}</code
+              ><template v-else>{{ p.text }}</template></template
+            >
           </p>
           <p v-if="templateError" class="err" role="alert">{{ templateError }}</p>
           <p v-else class="preview">“{{ templatePreview }}”</p>
           <label class="field">
-            <span>Size</span>
+            <span>{{ tr('cs.size') }}</span>
             <select v-model="opt.size" class="input">
-              <option value="s">Small</option>
-              <option value="m">Medium</option>
-              <option value="l">Large</option>
+              <option value="s">{{ tr('cs.small') }}</option>
+              <option value="m">{{ tr('cs.medium') }}</option>
+              <option value="l">{{ tr('cs.large') }}</option>
             </select>
           </label>
         </template>
 
         <template v-if="draft.type === 'code'">
           <label class="field">
-            <span>Code card</span>
+            <span>{{ tr('ct.code') }}</span>
             <select v-model="opt.card" class="input" data-testid="code-card-pick">
-              <option :value="undefined" disabled>Pick one</option>
-              <option v-if="opt.card && !codeCards?.some((c) => c.id === opt.card)" :value="opt.card">{{ opt.card }} (missing)</option>
+              <option :value="undefined" disabled>{{ tr('cs.pick_one') }}</option>
+              <option v-if="opt.card && !codeCards?.some((c) => c.id === opt.card)" :value="opt.card">{{ tr('cs.missing', { id: opt.card }) }}</option>
               <option v-for="c in codeCards ?? []" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
           </label>
-          <p v-if="hass.mode !== 'live'" class="hint">Code cards run on your own Runewatt server, not in the demo.</p>
+          <p v-if="hass.mode !== 'live'" class="hint">{{ tr('cs.demo_code') }}</p>
           <p v-else-if="codeCardsError" class="err">{{ codeCardsError }}</p>
-          <p v-else-if="codeCards && !codeCards.length" class="hint">No code cards yet. Write one in <RouterLink to="/settings/code-cards">Settings › Code cards</RouterLink>.</p>
+          <p v-else-if="codeCards && !codeCards.length" class="hint">
+            {{ aroundLink(tr('cs.no_code'))[0] }}<RouterLink to="/settings/code-cards">{{ tr('nav.settings') }} › {{ tr('settings.page.code_cards') }}</RouterLink
+            >{{ aroundLink(tr('cs.no_code'))[1] }}
+          </p>
           <label class="field">
-            <span>Config (optional)</span>
+            <span>{{ tr('cs.config') }}</span>
             <textarea :value="configText" class="input area" rows="3" spellcheck="false" placeholder='{"room": "kitchen"}' @input="setConfig(($event.target as HTMLTextAreaElement).value)"></textarea>
           </label>
-          <p class="hint">Handed to the card as <code>rw.config</code>, so one card can serve many rooms.</p>
+          <p class="hint">{{ aroundLink(tr('cs.config_hint'), 'code')[0] }}<code>rw.config</code>{{ aroundLink(tr('cs.config_hint'), 'code')[1] }}</p>
         </template>
 
         <template v-if="draft.type === 'button-row'">
           <div class="field">
-            <span>Buttons</span>
+            <span>{{ tr('ct.button-row') }}</span>
             <div v-for="(a, i) in draft.actions ?? []" :key="i" class="action">
-              <input v-model="a.label" class="input" maxlength="40" aria-label="Button label" />
-              <select :value="a.service" class="input" aria-label="Service" @change="(e) => setService(a, (e.target as HTMLSelectElement).value)">
+              <input v-model="a.label" class="input" maxlength="40" :aria-label="tr('cs.button_label')" />
+              <select :value="a.service" class="input" :aria-label="tr('cs.service')" @change="(e) => setService(a, (e.target as HTMLSelectElement).value)">
                 <option v-if="!services.includes(a.service)" :value="a.service">{{ a.service }}</option>
-                <option v-for="s in services" :key="s" :value="s">{{ s }}{{ isSensitiveService(s) ? ' (asks first)' : '' }}</option>
+                <option v-for="s in services" :key="s" :value="s">{{ s }}{{ isSensitiveService(s) ? ` ${tr('nd.asks_first')}` : '' }}</option>
               </select>
-              <select multiple class="input targets" aria-label="Devices it acts on" @change="(e) => setTargets(a, e)">
+              <select multiple class="input targets" :aria-label="tr('cs.targets')" @change="(e) => setTargets(a, e)">
                 <option v-for="e in hass.entityList.filter((x) => domainOf(x.entity_id) === a.service.split('.')[0])" :key="e.entity_id" :value="e.entity_id" :selected="a.target.entity_id.includes(e.entity_id)">
                   {{ entityName(e) }}
                 </option>
               </select>
               <label class="check">
                 <input v-model="a.confirm" type="checkbox" :disabled="isSensitiveService(a.service)" />
-                Ask before running{{ isSensitiveService(a.service) ? ' (required for this action)' : '' }}
+                {{ isSensitiveService(a.service) ? tr('cs.ask_required') : tr('cs.ask') }}
               </label>
-              <button class="btn btn-ghost btn-small" type="button" @click="draft.actions!.splice(i, 1)"><Icon name="trash" :size="15" /> Remove</button>
+              <button class="btn btn-ghost btn-small" type="button" @click="draft.actions!.splice(i, 1)"><Icon name="trash" :size="15" /> {{ tr('ap.remove') }}</button>
             </div>
-            <button class="btn btn-small" type="button" :disabled="(draft.actions?.length ?? 0) >= 8" @click="addAction"><Icon name="plus" :size="15" /> Add a button</button>
+            <button class="btn btn-small" type="button" :disabled="(draft.actions?.length ?? 0) >= 8" @click="addAction"><Icon name="plus" :size="15" /> {{ tr('cs.add_button') }}</button>
           </div>
         </template>
 
         <CardExtras :card="draft" />
 
         <details class="look">
-          <summary>Card colors</summary>
-          <p class="hint">Overrides this dashboard’s theme for this card only. Text must stay readable (4.5:1).</p>
+          <summary>{{ tr('cs.colors') }}</summary>
+          <p class="hint">{{ tr('cs.colors_hint') }}</p>
           <div class="row2">
             <label class="field color">
-              <span>Background</span>
+              <span>{{ tr('cs.background') }}</span>
               <span class="cpair">
-                <input type="color" :value="style.surface ?? '#ffffff'" aria-label="Background color" @input="(e) => setStyle('surface', (e.target as HTMLInputElement).value)" />
-                <button v-if="style.surface" type="button" class="btn btn-ghost btn-small" @click="setStyle('surface', '')">Reset</button>
+                <input type="color" :value="style.surface ?? '#ffffff'" :aria-label="tr('cs.bg_color')" @input="(e) => setStyle('surface', (e.target as HTMLInputElement).value)" />
+                <button v-if="style.surface" type="button" class="btn btn-ghost btn-small" @click="setStyle('surface', '')">{{ tr('gen.reset') }}</button>
               </span>
             </label>
             <label class="field color">
-              <span>Text</span>
+              <span>{{ tr('cs.text') }}</span>
               <span class="cpair">
-                <input type="color" :value="style.ink ?? '#111111'" aria-label="Text color" @input="(e) => setStyle('ink', (e.target as HTMLInputElement).value)" />
-                <button v-if="style.ink" type="button" class="btn btn-ghost btn-small" @click="setStyle('ink', '')">Reset</button>
+                <input type="color" :value="style.ink ?? '#111111'" :aria-label="tr('cs.text_color')" @input="(e) => setStyle('ink', (e.target as HTMLInputElement).value)" />
+                <button v-if="style.ink" type="button" class="btn btn-ghost btn-small" @click="setStyle('ink', '')">{{ tr('gen.reset') }}</button>
               </span>
             </label>
           </div>
-          <p v-if="styleContrast !== null" :class="styleContrast >= 4.5 ? 'ok' : 'err'">Contrast {{ styleContrast.toFixed(1) }}:1{{ styleContrast >= 4.5 ? '' : ' — too low; pick darker text or a lighter background' }}</p>
+          <p v-if="styleContrast !== null" :class="styleContrast >= 4.5 ? 'ok' : 'err'">{{ tr(styleContrast >= 4.5 ? 'cs.contrast' : 'cs.contrast_low', { ratio: styleContrast.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) }}</p>
         </details>
 
         <p v-if="errors.length" class="err" role="alert">{{ errors[0] }}</p>
         <div class="foot">
-          <button v-if="!card" class="btn btn-ghost" type="button" @click="step = 'type'">Change type</button>
+          <button v-if="!card" class="btn btn-ghost" type="button" @click="step = 'type'">{{ tr('cs.change_type') }}</button>
           <span class="grow"></span>
-          <button class="btn btn-ghost" type="button" @click="emit('close')">Cancel</button>
-          <button class="btn btn-primary" type="submit" :disabled="errors.length > 0">{{ card ? 'Update card' : 'Add card' }}</button>
+          <button class="btn btn-ghost" type="button" @click="emit('close')">{{ tr('gen.cancel') }}</button>
+          <button class="btn btn-primary" type="submit" :disabled="errors.length > 0">{{ card ? tr('cs.update') : tr('ds.add_card') }}</button>
         </div>
       </form>
     </div>
