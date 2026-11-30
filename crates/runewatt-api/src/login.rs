@@ -44,6 +44,8 @@ const HA_APP_REDIRECT: &str = "homeassistant://auth-callback";
 struct Flow {
     client_id: String,
     started: Instant,
+    /// Who started it (`auth::address_of`).
+    from: std::net::IpAddr,
 }
 
 struct Code {
@@ -73,11 +75,12 @@ fn make_room<T>(m: &mut HashMap<String, T>, started: impl Fn(&T) -> Instant) {
 }
 
 impl Logins {
-    fn start(&self, client_id: &str) -> String {
+    fn start(&self, client_id: &str, from: std::net::IpAddr) -> String {
         let id = new_id();
+        let from = crate::auth::address_of(from);
         let mut f = self.flows.lock();
-        make_room(&mut f, |v| v.started);
-        f.insert(id.clone(), Flow { client_id: client_id.to_owned(), started: Instant::now() });
+        crate::auth::make_room_from(&mut f, from, MAX_PENDING, FLOW_LIFETIME, |v| v.started, |v| v.from);
+        f.insert(id.clone(), Flow { client_id: client_id.to_owned(), started: Instant::now(), from });
         id
     }
 
@@ -286,7 +289,7 @@ async fn start_flow(State(state): State<AppState>, req: Request) -> Response {
     if !redirect_ok(client_id, redirect_uri) {
         return crate::rest::message(StatusCode::BAD_REQUEST, "invalid client id or redirect uri");
     }
-    let flow_id = state.logins.start(client_id);
+    let flow_id = state.logins.start(client_id, client_ip(&parts));
     Json(form(&flow_id, json!({}))).into_response()
 }
 
@@ -348,7 +351,7 @@ async fn passkey_start(State(state): State<AppState>, req: Request) -> Response 
     if client_id.len() > 512 || origin(client_id).is_none() {
         return crate::rest::message(StatusCode::BAD_REQUEST, "Invalid client id");
     }
-    match state.auth.passkey_sign_in_start(client_id) {
+    match state.auth.passkey_sign_in_start_from(client_id, client_ip(&parts)) {
         Ok(options) => Json(json!({"options": options})).into_response(),
         Err(e) => crate::rest::message(StatusCode::BAD_REQUEST, sentence(&e.to_string())),
     }

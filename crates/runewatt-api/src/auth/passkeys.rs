@@ -322,6 +322,8 @@ fn client_data(raw: &[u8], ty: &str) -> Result<(String, String), &'static str> {
 
 pub(super) struct Challenge {
     started: Instant,
+    /// Who asked for it ([`address_of`]); unspecified for a signed-in account adding a passkey.
+    from: IpAddr,
     rp_id: String,
     purpose: Purpose,
 }
@@ -343,15 +345,12 @@ pub enum PasskeyError {
 }
 
 impl AuthStore {
-    fn new_challenge(&self, rp_id: String, purpose: Purpose) -> String {
+    fn new_challenge(&self, rp_id: String, purpose: Purpose, from: IpAddr) -> String {
         let challenge = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
+        let from = address_of(from);
         let mut m = self.passkey_challenges.lock();
-        m.retain(|_, c| c.started.elapsed() < CHALLENGE_LIFETIME);
-        while m.len() >= MAX_CHALLENGES {
-            let Some(oldest) = m.iter().min_by_key(|(_, c)| c.started).map(|(k, _)| k.clone()) else { break };
-            m.remove(&oldest);
-        }
-        m.insert(challenge.clone(), Challenge { started: Instant::now(), rp_id, purpose });
+        make_room_from(&mut m, from, MAX_CHALLENGES, CHALLENGE_LIFETIME, |c| c.started, |c| c.from);
+        m.insert(challenge.clone(), Challenge { started: Instant::now(), from, rp_id, purpose });
         challenge
     }
 
@@ -388,7 +387,8 @@ impl AuthStore {
             let username = d.credentials.iter().find(|c| c.user_id == user_id).map(|c| c.username.clone());
             (user, username, existing)
         };
-        let challenge = self.new_challenge(rp_id.clone(), Purpose::Add { user_id: user_id.into() });
+        let unspecified = IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED);
+        let challenge = self.new_challenge(rp_id.clone(), Purpose::Add { user_id: user_id.into() }, unspecified);
         Ok(json!({
             "challenge": challenge,
             "rp": {"id": rp_id, "name": "Runewatt"},
@@ -502,8 +502,14 @@ impl AuthStore {
     /// with a passkey (`PublicKeyCredentialRequestOptions`, in WebAuthn's JSON form). Any of
     /// the passkeys made at that address will do: the person picks one.
     pub fn passkey_sign_in_start(&self, client_id: &str) -> Result<Value, TokenError> {
+        self.passkey_sign_in_start_from(client_id, IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
+    }
+
+    /// [`Self::passkey_sign_in_start`] for a visitor at `from`, which counts against that
+    /// address ([`make_room_from`]).
+    pub fn passkey_sign_in_start_from(&self, client_id: &str, from: IpAddr) -> Result<Value, TokenError> {
         let rp_id = rp_id_for(client_id)?;
-        let challenge = self.new_challenge(rp_id.clone(), Purpose::SignIn { client_id: client_id.into() });
+        let challenge = self.new_challenge(rp_id.clone(), Purpose::SignIn { client_id: client_id.into() }, from);
         Ok(json!({
             "challenge": challenge,
             "rpId": rp_id,

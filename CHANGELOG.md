@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.181 (2026-11-30)
+
+**Security: a flood of sign-ins can't push out yours**
+
+- Found by the v0.4 security review. Starting a sign-in, or a passkey sign-in, needs no token.
+  Runewatt kept the last 1000 in progress, so a loop starting them pushed out everyone's sign-in
+  in progress.
+- One address now has at most 16 in progress (an IPv6 address counts by its /64), and a 17th
+  pushes out that address's own oldest. When the table is full, the address with the most gives
+  way.
+
 ## v0.3.180 (2026-11-30)
 
 **Security: importing Home Assistant's YAML can't run out of memory through aliases**

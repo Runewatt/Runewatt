@@ -22,6 +22,54 @@ use tokio::sync::broadcast;
 
 use crate::scope::{Scope, ScopeSet, ShareGrant};
 
+/// Sign-ins in progress one address may have at once (an IPv6 address counts by its /64).
+pub(crate) const PENDING_PER_ADDRESS: usize = 16;
+
+/// Who a sign-in in progress counts against: the address, or for IPv6 its /64 (one household,
+/// or one attacker's whole range).
+pub(crate) fn address_of(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) if v6.to_ipv4_mapped().is_none() => {
+            let s = v6.segments();
+            IpAddr::V6(std::net::Ipv6Addr::new(s[0], s[1], s[2], s[3], 0, 0, 0, 0))
+        }
+        IpAddr::V6(v6) => IpAddr::V4(v6.to_ipv4_mapped().expect("mapped")),
+        v4 => v4,
+    }
+}
+
+/// Make room in a table of sign-ins in progress for one more from `from`: forget expired ones,
+/// then `from`'s oldest if it has [`PENDING_PER_ADDRESS`] already, then, while the table is full,
+/// the oldest of whichever address has the most. Starting sign-ins needs no token, so a loop of
+/// them from one place pushed out everyone's (v0.4 review); now it pushes out its own.
+pub(crate) fn make_room_from<T>(
+    m: &mut HashMap<String, T>,
+    from: IpAddr,
+    max: usize,
+    life: Duration,
+    started: impl Fn(&T) -> Instant,
+    address: impl Fn(&T) -> IpAddr,
+) {
+    m.retain(|_, v| started(v).elapsed() < life);
+    let oldest_of = |m: &HashMap<String, T>, who: IpAddr| {
+        m.iter().filter(|(_, v)| address(v) == who).min_by_key(|(_, v)| started(v)).map(|(k, _)| k.clone())
+    };
+    if m.values().filter(|v| address(v) == from).count() >= PENDING_PER_ADDRESS
+        && let Some(k) = oldest_of(m, from)
+    {
+        m.remove(&k);
+    }
+    while m.len() >= max {
+        let mut counts: HashMap<IpAddr, usize> = HashMap::new();
+        for v in m.values() {
+            *counts.entry(address(v)).or_default() += 1;
+        }
+        let Some(busiest) = counts.into_iter().max_by_key(|&(_, n)| n).map(|(a, _)| a) else { break };
+        let Some(k) = oldest_of(m, busiest) else { break };
+        m.remove(&k);
+    }
+}
+
 mod accounts;
 mod passkeys;
 mod push_devices;
@@ -967,6 +1015,35 @@ impl LoginLimiter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A loop of sign-ins from one place pushes out its own, not everyone's (v0.4 review).
+    #[test]
+    fn sign_ins_in_progress_count_against_their_address() {
+        use std::time::{Duration, Instant};
+        let life = Duration::from_secs(600);
+        let (a, b, c): (IpAddr, IpAddr, IpAddr) =
+            ("203.0.113.1".parse().unwrap(), "198.51.100.2".parse().unwrap(), "192.0.2.3".parse().unwrap());
+        let mut m: HashMap<String, (Instant, IpAddr)> = HashMap::new();
+        let add = |m: &mut HashMap<String, (Instant, IpAddr)>, who: IpAddr, max: usize| {
+            make_room_from(m, who, max, life, |v| v.0, |v| v.1);
+            m.insert(format!("{who}-{}", m.len() + rand::random::<u32>() as usize), (Instant::now(), who));
+        };
+        add(&mut m, b, 1000);
+        for _ in 0..100 {
+            add(&mut m, a, 1000);
+        }
+        assert_eq!(m.values().filter(|v| v.1 == a).count(), PENDING_PER_ADDRESS);
+        assert_eq!(m.values().filter(|v| v.1 == b).count(), 1, "b's sign-in is still there");
+        // Full: the busiest address gives way.
+        add(&mut m, c, PENDING_PER_ADDRESS + 1);
+        assert_eq!(m.values().filter(|v| v.1 == b).count(), 1);
+        assert_eq!(m.values().filter(|v| v.1 == c).count(), 1);
+        // An IPv6 range counts as one.
+        let x: IpAddr = "2001:db8:1:2:aaaa::1".parse().unwrap();
+        let y: IpAddr = "2001:db8:1:2:bbbb::2".parse().unwrap();
+        assert_eq!(address_of(x), address_of(y));
+        assert_eq!(address_of("::ffff:192.0.2.3".parse().unwrap()), c);
+    }
 
     /// v0.3 review L2: revoking a (stolen) token revokes every token it minted, transitively,
     /// and nothing else. Survives a reload.
