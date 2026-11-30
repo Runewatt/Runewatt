@@ -1,0 +1,72 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.dropbox",
+  "name": "Dropbox",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Keeps copies of your backups in Dropbox, in a folder of your own Dropbox app. Backups are encrypted before they leave, and the backup key never goes with them.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "dropbox"
+  ],
+  "extensions": [
+    "runewatt:backup@0.1.0"
+  ],
+  "capabilities": [
+    {
+      "capability": "backups:store",
+      "reason": "Keeps copies of your backups in your Dropbox."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Signs in to Dropbox and sends backups to it and brings them back."
+    }
+  ],
+  "network": {
+    "allow": [
+      "api.dropboxapi.com",
+      "content.dropboxapi.com"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "app_key",
+      "app_secret"
+    ],
+    "properties": {
+      "app_key": {
+        "type": "string",
+        "title": "App key",
+        "description": "Make an app at dropbox.com/developers/apps with App folder access and the files.content.write, files.content.read and files.metadata.read permissions, then copy its key."
+      },
+      "app_secret": {
+        "type": "string",
+        "title": "App secret",
+        "format": "password",
+        "description": "From the same page as the key."
+      },
+      "code": {
+        "type": "string",
+        "title": "Access code",
+        "format": "password",
+        "description": "Open https://www.dropbox.com/oauth2/authorize?client_id=YOUR_APP_KEY&response_type=code&token_access_type=offline with your app key in it, allow it, and paste the code here. It's used once."
+      },
+      "folder": {
+        "type": "string",
+        "title": "Folder",
+        "description": "A folder inside the app's folder, if you like. Copies there beyond the number kept are deleted."
+      },
+      "refresh_token": {
+        "type": "string",
+        "title": "Refresh token (instead of a code)",
+        "format": "password"
+      }
+    }
+  }
+}

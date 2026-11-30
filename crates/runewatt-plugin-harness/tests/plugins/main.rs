@@ -9,6 +9,7 @@ mod ble_sensors;
 mod bravia;
 mod bthome;
 mod contract;
+mod dropbox;
 mod ecobee;
 mod esphome;
 mod govee;

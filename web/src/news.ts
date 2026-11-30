@@ -28,10 +28,15 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
-export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
+export const NEW_SETTINGS: Record<string, string> = { backup_offsite: 'plugin-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'plugin-backups', date: '2026-11-30', where: '/settings/backups', crumb: ['Settings', 'Backups'],
+    title: 'Backups to Dropbox',
+    body: 'Off-site copies can now go to a plugin, and there’s one for Dropbox. Install it, give it the key of a Dropbox app of your own, and choose “Dropbox (a plugin)” under Copy each backup to. Copies are encrypted before they leave.',
+  },
   {
     id: 'agent-presets', date: '2026-11-30', where: '/settings/tokens', crumb: ['Settings', 'Access tokens'],
     title: 'Tokens for AI assistants',

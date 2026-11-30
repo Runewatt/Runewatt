@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.38 (2026-11-30)
+
+**Backups to Dropbox**
+- A new plugin, **Dropbox** (`plugins/dropbox`), keeps off-site backup copies in Dropbox. It signs in with a Dropbox app of your own (App folder access), so it reaches only that app's folder: put in the app's key and secret and a one-time code from Dropbox's authorize page, and it keeps the refresh token it gets for it. Then choose **Dropbox (a plugin)** under Settings › Backups › **Copy each backup to**. Copies are encrypted before they leave, as always.
+- Backups go up in 1 MiB parts through Dropbox upload sessions and come back by ranged downloads, into the app's folder or a folder inside it (any name, accents and all). An expired access token is renewed on its own.
+- The plugin harness has a fake Dropbox (`fakes::dropbox`) that checks the OAuth exchange, upload offsets, ranged downloads, listing pages and that header values are ASCII, with four tests for the plugin.
+
 ## v0.4.37 (2026-11-30)
 
 **Off-site copies can go to a plugin**

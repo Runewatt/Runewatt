@@ -47,6 +47,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 32 | Tuya Wi-Fi devices | `tuya` | **functional** (11 tests) | LAN TCP 6668 (Tuya local protocol 3.3, 3.4 and 3.5, AES with each device's local key, status pushes); devices found by their UDP 6666/6667 announcements; keys and data point meanings once from the Tuya cloud (signed HTTPS); lights, covers, fans and climate from standard data point codes | needs `runewatt:lan` (+ `network:http` for the cloud) |
 | 33 | ONVIF cameras | `onvif` | **functional** (5 tests) | LAN HTTP (SOAP 1.2, WS-Security digest with the camera's clock) for profiles, stream addresses, PTZ and PullPoint events + WS-Discovery multicast on UDP 3702; RTSP video played by the core | needs `runewatt:lan` + `runewatt:udp` |
 | 34 | BACnet building controllers | `bacnet` | **functional** (5 tests) | BACnet/IP on UDP 47808 (Who-Is/I-Am, ReadProperty and ReadPropertyMultiple, WriteProperty with a priority, SubscribeCOV), MS/TP devices through BACnet routers | needs `runewatt:udp` |
+| 35 | Dropbox (backup copies) | `dropbox` | **functional** (4 tests) | cloud HTTPS (Dropbox API v2, your own app's OAuth refresh token; upload sessions and ranged downloads, 1 MiB a part) | needs `runewatt:backup` (+ `network:http`) |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).

@@ -301,6 +301,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dropbox"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+]
+
+[[package]]
 name = "ecobee"
 version = "0.1.0"
 dependencies = [

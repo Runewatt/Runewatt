@@ -6,6 +6,7 @@ pub mod ble_sensors;
 pub mod bravia;
 pub mod bthome;
 pub mod caseta;
+pub mod dropbox;
 pub mod ecobee;
 pub mod esphome;
 pub mod govee;
