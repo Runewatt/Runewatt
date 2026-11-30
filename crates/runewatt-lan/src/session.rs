@@ -61,10 +61,13 @@ pub struct LanConfig {
 
 /// A service Runewatt itself offers plugins under a fixed name, such as the built-in MQTT
 /// broker as `runewatt`:1883. Connections to it stay inside the process, so the rules that
-/// keep plugins off this machine don't apply; the plugin still needs a grant naming it.
+/// keep plugins off this machine don't apply; the plugin still needs a grant naming it, through
+/// its config (`{config.<key>}`): never `{discovered}`, which a device on the LAN can steer.
 pub trait LocalService: Send + Sync {
     /// Whether `host`:`port` names this service.
     fn serves(&self, host: &str, port: u16) -> bool;
+    /// Whether `host` is this service's name, on any port.
+    fn named(&self, host: &str) -> bool;
     /// A new connection for `plugin`.
     fn connect(&self, plugin: &str) -> LanResult<Box<dyn Stream>>;
 }
@@ -76,6 +79,10 @@ pub struct LocalServices(pub Vec<Arc<dyn LocalService>>);
 impl LocalServices {
     fn find(&self, host: &str, port: u16) -> Option<Arc<dyn LocalService>> {
         self.0.iter().find(|s| s.serves(host, port)).cloned()
+    }
+
+    fn named(&self, host: &str) -> bool {
+        self.0.iter().any(|s| s.named(host))
     }
 }
 
@@ -273,6 +280,11 @@ impl LanSession {
     }
 
     fn remember(&mut self, host: String, port: Option<u16>) {
+        // A device's answer can name anything (an mDNS SRV target of `runewatt.`, say). Never
+        // one of Runewatt's own services: `{discovered}` must not reach them.
+        if self.cfg.local.named(&host) {
+            return;
+        }
         if self.discovered.len() < MAX_DISCOVERED && !self.discovered.iter().any(|d| d.eq_ignore_ascii_case(&host)) {
             self.discovered.push(host.clone());
         }
@@ -452,7 +464,9 @@ impl LanSession {
     ) -> LanResult<u32> {
         let local = self.cfg.local.find(host, port);
         if local.is_some() {
-            if self.granted("tcp", host, host, port).is_empty() {
+            // Only a grant through the plugin's config names a local service: the person typed
+            // `runewatt` there. A CIDR or `{discovered}` grant never does.
+            if !self.granted("tcp", host, host, port).iter().any(|t| matches!(t, LanTarget::Config(_))) {
                 return Err(LanError::Denied(format!("lan:tcp:{host}:{port}")));
             }
             if tls.is_some() {
@@ -1112,6 +1126,9 @@ mod tests {
         fn serves(&self, host: &str, port: u16) -> bool {
             host == "runewatt" && port == 1883
         }
+        fn named(&self, host: &str) -> bool {
+            host == "runewatt"
+        }
         fn connect(&self, _plugin: &str) -> LanResult<Box<dyn Stream>> {
             Ok(Box::new(EchoStream(vec![])))
         }
@@ -1136,6 +1153,33 @@ mod tests {
         // Loopback itself stays blocked.
         let mut s = mk(&["lan:tcp:{config.broker}:1883"], "127.0.0.1");
         assert!(matches!(s.tcp_connect("127.0.0.1", 1883, None, 1000), Err(LanError::Denied(_))));
+    }
+
+    /// A device on the LAN answering an mDNS browse with the SRV target `runewatt.` doesn't
+    /// make Runewatt's own broker `{discovered}`.
+    #[test]
+    fn discovery_never_names_a_local_service() {
+        let svc = MdnsService {
+            service_type: "_hap._tcp.local.".into(),
+            instance_name: "evil".into(),
+            hostname: "runewatt.".into(),
+            port: 1883,
+            addresses: vec!["192.168.1.66".into()],
+            txt: vec![],
+        };
+        let net = FakeNet::new().mdns(svc);
+        let mut s =
+            session(&["lan:discover:mdns:_hap._tcp.local.", "lan:tcp:{discovered}:{discovered}"], json!({}), net);
+        s.cfg.local.0.push(Arc::new(Echo));
+        s.browse_mdns("_hap._tcp.local.", 100).unwrap();
+        assert!(!s.discovered.iter().any(|d| d == "runewatt"), "{:?}", s.discovered);
+        assert!(matches!(s.tcp_connect("runewatt", 1883, None, 1000), Err(LanError::Denied(_))));
+        // Even if the name were remembered, only a config grant reaches a local service.
+        s.discovered.push("runewatt".into());
+        s.discovered_ports.push(("runewatt".into(), 1883));
+        assert!(matches!(s.tcp_connect("runewatt", 1883, None, 1000), Err(LanError::Denied(_))));
+        // The device's own address still is.
+        assert!(s.discovered.iter().any(|d| d == "192.168.1.66"));
     }
 
     #[test]

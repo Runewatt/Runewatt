@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.160 (2026-11-30)
+
+**Security: a device on the LAN can't steer a plugin to Runewatt's MQTT broker** ([docs/mqtt-broker.md](docs/mqtt-broker.md))
+
+- Found by the v0.4 security review. A device answering a plugin's mDNS search could name
+  `runewatt` as its address. A plugin with a `{discovered}` grant could then reach Runewatt's
+  built-in MQTT broker, which plugins use without a password.
+- Discovery answers that name one of Runewatt's own services are now ignored.
+- Only a grant through the plugin's settings (`{config.<key>}`, where you typed `runewatt`)
+  reaches the broker.
+
 ## v0.3.159 (2026-11-30)
 
 **Docs brought up to date** ([docs/process-isolation.md](docs/process-isolation.md))

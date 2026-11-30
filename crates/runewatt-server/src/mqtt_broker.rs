@@ -655,7 +655,11 @@ pub struct Internal(pub Arc<Broker>);
 
 impl LocalService for Internal {
     fn serves(&self, host: &str, port: u16) -> bool {
-        port == LOCAL_PORT && host.eq_ignore_ascii_case(LOCAL_NAME)
+        port == LOCAL_PORT && self.named(host)
+    }
+
+    fn named(&self, host: &str) -> bool {
+        host.eq_ignore_ascii_case(LOCAL_NAME)
     }
 
     fn connect(&self, plugin: &str) -> Result<Box<dyn Stream>, LanError> {
