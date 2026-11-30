@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.156 (2026-11-30)
+
+**Out-of-process plugins, release 7: a memory cap for the plugin worker** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- Where Runewatt's cgroup is delegated to it (systemd `Delegate=memory`), the plugin worker
+  runs in a cgroup capped at 1 GiB for all plugins together.
+- The kernel kills a worker that goes over, and a new one starts. The worker status says it
+  went over its cap.
+- `RUNEWATT_PLUGIN_WORKER_MEMORY_MB` changes the cap, and `0` turns it off.
+- Without a delegated cgroup, there's no cap, and the worker status says why.
+- Worker mode is still experimental and off by default.
+
 ## v0.3.155 (2026-11-30)
 
 **Out-of-process plugins: the load-time type check runs in the worker** ([docs/process-isolation.md](docs/process-isolation.md))

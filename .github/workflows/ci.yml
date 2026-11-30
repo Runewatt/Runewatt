@@ -85,6 +85,16 @@ jobs:
         run: cargo test --locked -p runewatt-plugin-host --test sandbox
         env:
           RUNEWATT_TEST_PLUGIN_WORKER: 1
+      # The worker test once more as a systemd service with a delegated cgroup, as the hardened
+      # unit runs it: the worker must get its memory cap (docs/process-isolation.md, release 7).
+      - name: Plugin worker memory cap in a delegated cgroup
+        run: |
+          bin=$(cargo test --locked -p runewatt-plugin-host --test sandbox --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true and .target.name == "sandbox") | .executable')
+          sudo systemd-run --wait --pipe --collect --quiet -p Delegate=yes \
+            --uid="$(id -u)" --gid="$(id -g)" --working-directory="$PWD/crates/runewatt-plugin-host" \
+            -E RUNEWATT_TEST_CGROUP=1 -E RUST_BACKTRACE=1 \
+            "$bin" plugins_run_in_a_worker_process --exact --nocapture
       # A worker the seccomp filter killed shows up in the kernel's audit log (x86-64 numbers).
       - name: Syscalls the plugin worker's seccomp filter refused
         if: failure()

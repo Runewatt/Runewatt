@@ -760,6 +760,21 @@ async fn plugins_run_in_a_worker_process() {
     assert!(before.rss_bytes.unwrap_or(0) > 1 << 20, "the worker's memory is reported: {before:?}");
     let lockdown = before.lockdown.as_ref().expect("reported in Hello");
     assert!(lockdown.no_new_privs && lockdown.not_dumpable && lockdown.seccomp, "{lockdown:?}");
+    // A memory cap, or the reason there's none. CI runs this test once more in a delegated
+    // cgroup (`RUNEWATT_TEST_CGROUP=1`), where there must be one.
+    assert_ne!(before.memory_cap_bytes.is_some(), before.memory_cap_error.is_some(), "{before:?}");
+    if std::env::var("RUNEWATT_TEST_CGROUP").as_deref() == Ok("1") {
+        assert_eq!(before.memory_cap_bytes, Some(runewatt_plugin_host::ipc::DEFAULT_MEMORY_BYTES), "{before:?}");
+        assert!(before.memory_used_bytes.unwrap_or(0) > 1 << 20, "charged to the cgroup: {before:?}");
+        let pid = before.pid.unwrap();
+        let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap();
+        let dir = cgroup.lines().find_map(|l| l.strip_prefix("0::")).expect("cgroup v2").trim();
+        assert!(dir.ends_with("/runewatt-plugin-worker"), "{cgroup}");
+        let max = std::fs::read_to_string(format!("/sys/fs/cgroup{dir}/memory.max")).unwrap();
+        assert_eq!(max.trim(), runewatt_plugin_host::ipc::DEFAULT_MEMORY_BYTES.to_string());
+        let ours = std::fs::read_to_string("/proc/self/cgroup").unwrap();
+        assert!(ours.trim_end().ends_with("/runewatt-server"), "the server moved aside: {ours}");
+    }
     let evil_crashes = mgr.stats(EVIL).unwrap().crashes;
     let pid = before.pid.expect("a process").to_string();
     assert!(std::process::Command::new("kill").args(["-9", &pid]).status().unwrap().success());

@@ -166,8 +166,42 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
      component, checks its imports and exports against the contract, and refuses imports
      from an undeclared extension. A mismatch comes back as `LinkFailed` and fails the load
      as before. The server still checks signatures and shape caps first.
-7. A cgroup v2 memory cap where the subtree is delegated, with an optional systemd drop-in;
-   otherwise reported as missing.
+7. **Done in v0.3.156** (`ipc/cgroup.rs`): a cgroup v2 memory cap where the server's cgroup
+   is delegated to it. Otherwise there's no cap, and the worker status says why.
+   - Set up before the first worker starts, under the server's own cgroup:
+     - The server moves itself into a `runewatt-server` leaf, because a cgroup can hand the
+       memory controller to its children only while it holds no processes itself.
+     - It turns on `+memory` for the children.
+     - It creates `runewatt-plugin-worker` with `memory.max`, `memory.swap.max` 0 and
+       `memory.oom.group` 1.
+   - The cap is 1 GiB for all plugins together: four plugins at the 256 MiB a plugin may be
+     given. `RUNEWATT_PLUGIN_WORKER_MEMORY_MB` changes it (at least 32), and `0` turns it off.
+   - The worker moves itself in between fork and exec, by writing `0` to `cgroup.procs`, so
+     all its memory is charged there. The server then checks `/proc/<pid>/cgroup`.
+   - The kernel kills a worker that goes over, and a new one starts as after any worker
+     death. The exit reason says it went over the cap (`oom_kill` in `memory.events`).
+   - `WorkerStatus` gains `memory_cap_bytes`, `memory_used_bytes` (the cgroup's
+     `memory.current`), `memory_cap_error` and `oom_kills`.
+   - Running as root, the server uses only a cgroup systemd delegated (marked
+     `trusted.delegate`) or a container's own cgroup namespace. Root can write any cgroup,
+     but systemd owns the ones it didn't delegate.
+   - Unit tests run the setup on a directory standing in for the cgroup tree. A CI step runs
+     the worker test as a `systemd-run -p Delegate=yes` service and checks the worker is in
+     its capped cgroup.
+   - The optional systemd drop-in (`sudo systemctl edit runewatt`). The packaged unit's
+     `ProtectControlGroups=yes` makes every cgroup read-only, the delegated one included:
+
+     ```ini
+     [Service]
+     Delegate=memory
+     # systemd 257 and later: a cgroup namespace of its own, writable where delegated.
+     ProtectControlGroups=private
+     # Older systemd (Debian 12, Ubuntu 24.04, Raspberry Pi OS 12) instead:
+     # ProtectControlGroups=no
+     ```
+
+     CI checks only `Delegate=yes`, not the drop-in under the packaged unit's other
+     settings. The user docs will get the drop-in with release 8's setting.
 8. The setting (`plugin_isolation`, Settings › Plugins › Runtime, applies on restart), the flag
    `--plugin-isolation` and `RUNEWATT_PLUGIN_ISOLATION`, docs, and the status on the Plugins page.
 9. Later: async plugins in the worker; per-tier workers.

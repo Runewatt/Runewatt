@@ -16,6 +16,7 @@
     allow(dead_code, reason = "worker mode runs only on Linux; the protocol is built and unit-tested everywhere")
 )]
 
+mod cgroup;
 mod flow;
 mod frame;
 #[cfg(target_os = "linux")]
@@ -28,6 +29,7 @@ mod server;
 mod spawn;
 mod worker;
 
+pub use cgroup::{DEFAULT_MEMORY_BYTES, MEMORY_ENV};
 pub use messages::Lockdown;
 pub(crate) use messages::{SyncApi, UndeclaredExtension};
 pub use server::WorkerStatus;

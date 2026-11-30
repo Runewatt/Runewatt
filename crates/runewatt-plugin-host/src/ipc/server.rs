@@ -404,6 +404,9 @@ pub(crate) struct WorkerPool {
     /// Held while a worker starts, so only one does.
     starting: tokio::sync::Mutex<()>,
     state: Mutex<PoolState>,
+    /// The workers' memory-capped cgroup, set up before the first one starts; the reason
+    /// there's none otherwise.
+    cap: std::sync::OnceLock<Result<super::cgroup::MemoryCap, String>>,
 }
 
 #[derive(Default)]
@@ -417,6 +420,10 @@ struct PoolState {
     restarts: u64,
     started_once: bool,
     last_exit: Option<String>,
+    /// The current worker is in the capped cgroup.
+    capped: bool,
+    /// The cgroup's OOM kill count when the current worker started.
+    oom_kills_at_start: u64,
 }
 
 /// The plugin worker, for the Plugins page and logs.
@@ -435,6 +442,14 @@ pub struct WorkerStatus {
     pub rss_bytes: Option<u64>,
     /// How the running worker locked itself down.
     pub lockdown: Option<Lockdown>,
+    /// The kernel memory cap the running worker is under (a cgroup v2 `memory.max`).
+    pub memory_cap_bytes: Option<u64>,
+    /// Why there's no cap, when there isn't.
+    pub memory_cap_error: Option<String>,
+    /// The memory charged to the running worker's cgroup, page cache included.
+    pub memory_used_bytes: Option<u64>,
+    /// Workers the kernel killed for going over the cap.
+    pub oom_kills: u64,
 }
 
 fn respawn_wait(quick_deaths: u32) -> Duration {
@@ -443,7 +458,40 @@ fn respawn_wait(quick_deaths: u32) -> Duration {
 
 impl WorkerPool {
     pub(crate) fn new(command: WorkerCommand, engine: EngineKind) -> Self {
-        WorkerPool { command, engine, starting: tokio::sync::Mutex::new(()), state: Mutex::default() }
+        WorkerPool {
+            command,
+            engine,
+            starting: tokio::sync::Mutex::new(()),
+            state: Mutex::default(),
+            cap: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// The memory-capped cgroup, set up on first use.
+    fn cap(&self) -> Result<&super::cgroup::MemoryCap, &str> {
+        self.cap
+            .get_or_init(|| {
+                let r = set_up_cap();
+                match &r {
+                    Ok(cap) => {
+                        tracing::info!("plugin worker memory cap: {} MiB ({})", cap.bytes >> 20, cap.dir.display());
+                    }
+                    Err(e) => tracing::warn!("no memory cap for the plugin worker: {e}"),
+                }
+                r
+            })
+            .as_ref()
+            .map_err(String::as_str)
+    }
+
+    /// Why a worker ended, and whether the kernel killed it for going over its cap.
+    fn explain_exit(&self, why: String, s: &PoolState) -> String {
+        match self.cap() {
+            Ok(cap) if s.capped && cap.oom_kills().unwrap_or(0) > s.oom_kills_at_start => {
+                format!("{why}; the kernel killed it for going over its {} MiB memory cap", cap.bytes >> 20)
+            }
+            _ => why,
+        }
     }
 
     fn live(&self) -> Option<Arc<WorkerConn>> {
@@ -465,7 +513,7 @@ impl WorkerPool {
                 let lived = died_at.saturating_duration_since(old.started);
                 s.quick_deaths = if lived >= STABLE_AFTER { 1 } else { s.quick_deaths + 1 };
                 s.not_before = Some(died_at + respawn_wait(s.quick_deaths));
-                s.last_exit = Some(why);
+                s.last_exit = Some(self.explain_exit(why, &s));
             }
             s.not_before
         };
@@ -473,7 +521,9 @@ impl WorkerPool {
             tracing::info!("starting the plugin worker again in {} ms", (t - Instant::now()).as_millis());
             tokio::time::sleep_until(t.into()).await;
         }
-        let r = connect(&self.command).await;
+        let cap = self.cap().ok();
+        let oom_kills_at_start = cap.and_then(super::cgroup::MemoryCap::oom_kills).unwrap_or(0);
+        let r = connect(&self.command, cap).await;
         let mut s = self.state.lock().unwrap();
         match r {
             Ok(c) => {
@@ -481,6 +531,11 @@ impl WorkerPool {
                     s.restarts += 1;
                 }
                 s.started_once = true;
+                s.capped = cap.zip(c.pid).is_some_and(|(cap, pid)| cap.holds(pid));
+                s.oom_kills_at_start = oom_kills_at_start;
+                if cap.is_some() && !s.capped {
+                    tracing::warn!("the plugin worker didn't get into its memory-capped cgroup");
+                }
                 tracing::info!(pid = ?c.pid, "plugin worker started");
                 s.conn = Some(c.clone());
                 Ok(c)
@@ -498,8 +553,14 @@ impl WorkerPool {
         let s = self.state.lock().unwrap();
         let live = s.conn.as_ref().filter(|c| !c.is_dead());
         let last_exit = match s.conn.as_ref().filter(|c| c.is_dead()) {
-            Some(dead) => Some(dead.exit_reason()),
+            Some(dead) => Some(self.explain_exit(dead.exit_reason(), &s)),
             None => s.last_exit.clone(),
+        };
+        let cap = self.cap.get().map(|r| r.as_ref());
+        let memory_cap_error = match (cap, live.is_some() && s.capped) {
+            (Some(Err(e)), _) => Some(e.clone()),
+            (Some(Ok(_)), false) if live.is_some() => Some("the worker isn't in its memory-capped cgroup".into()),
+            _ => None,
         };
         WorkerStatus {
             running: live.is_some(),
@@ -509,7 +570,23 @@ impl WorkerPool {
             last_exit,
             rss_bytes: live.and_then(|c| c.pid).and_then(rss_bytes),
             lockdown: live.map(|c| c.lockdown.lock().unwrap().clone()),
+            memory_cap_bytes: cap.and_then(Result::ok).filter(|_| live.is_some() && s.capped).map(|c| c.bytes),
+            memory_cap_error,
+            memory_used_bytes: cap
+                .and_then(Result::ok)
+                .filter(|_| live.is_some() && s.capped)
+                .and_then(super::cgroup::MemoryCap::current),
+            oom_kills: cap.and_then(Result::ok).and_then(super::cgroup::MemoryCap::oom_kills).unwrap_or(0),
         }
+    }
+}
+
+/// The cap asked for, set up.
+fn set_up_cap() -> Result<super::cgroup::MemoryCap, String> {
+    match super::cgroup::wanted_bytes()? {
+        None => Err(format!("turned off ({}=0)", super::cgroup::MEMORY_ENV)),
+        Some(_) if !cfg!(target_os = "linux") => Err("cgroups are Linux only".into()),
+        Some(bytes) => super::cgroup::set_up(bytes),
     }
 }
 
@@ -527,15 +604,16 @@ fn rss_bytes(_pid: u32) -> Option<u64> {
 }
 
 #[cfg(target_os = "linux")]
-async fn connect(command: &WorkerCommand) -> Result<Arc<WorkerConn>, String> {
-    let (child, socket) =
-        super::spawn::spawn(command).map_err(|e| format!("could not start the plugin worker: {e}"))?;
+async fn connect(command: &WorkerCommand, cap: Option<&super::cgroup::MemoryCap>) -> Result<Arc<WorkerConn>, String> {
+    let procs = cap.map(super::cgroup::MemoryCap::procs);
+    let (child, socket) = super::spawn::spawn(command, procs.as_deref())
+        .map_err(|e| format!("could not start the plugin worker: {e}"))?;
     let pid = child.id();
     WorkerConn::start(socket, Some(Box::new(child)), pid).await
 }
 
 #[cfg(not(target_os = "linux"))]
-async fn connect(_command: &WorkerCommand) -> Result<Arc<WorkerConn>, String> {
+async fn connect(_command: &WorkerCommand, _cap: Option<&super::cgroup::MemoryCap>) -> Result<Arc<WorkerConn>, String> {
     Err("plugin workers run only on Linux".into())
 }
 

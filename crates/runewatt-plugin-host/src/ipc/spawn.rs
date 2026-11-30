@@ -1,5 +1,6 @@
 //! Starting the worker process (Linux): a socket pair, the child's end as fd 3, a cleared
-//! environment, null stdin and stdout, stderr into the log, killed with the server.
+//! environment, null stdin and stdout, stderr into the log, killed with the server, and in its
+//! memory-capped cgroup when there is one.
 
 use super::WorkerCommand;
 use std::os::fd::AsRawFd;
@@ -11,10 +12,17 @@ const STDERR_LINES_PER_SEC: f64 = 5.0;
 const STDERR_BURST: f64 = 50.0;
 const MAX_STDERR_LINE: usize = 1024;
 
-pub(crate) fn spawn(command: &WorkerCommand) -> std::io::Result<(tokio::process::Child, tokio::net::UnixStream)> {
+pub(crate) fn spawn(
+    command: &WorkerCommand,
+    cgroup_procs: Option<&std::path::Path>,
+) -> std::io::Result<(tokio::process::Child, tokio::net::UnixStream)> {
     // socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC): neither end leaks into other children.
     let (ours, theirs) = std::os::unix::net::UnixStream::pair()?;
     let fd = theirs.as_raw_fd();
+    // Opened here, written in the child (close-on-exec, like every file std opens). The server
+    // checks afterwards that the worker got there.
+    let procs = cgroup_procs.and_then(|p| std::fs::OpenOptions::new().write(true).open(p).ok());
+    let procs_fd = procs.as_ref().map_or(-1, AsRawFd::as_raw_fd);
     let server = std::process::id();
     let mut cmd = tokio::process::Command::new(&command.program);
     cmd.args(&command.args)
@@ -28,10 +36,14 @@ pub(crate) fn spawn(command: &WorkerCommand) -> std::io::Result<(tokio::process:
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     // SAFETY: the closure runs in the child between fork and exec and only makes
-    // async-signal-safe syscalls (prctl, getppid, fcntl, dup2); it allocates nothing.
+    // async-signal-safe syscalls (write, prctl, getppid, fcntl, dup2); it allocates nothing.
     #[allow(unsafe_code, reason = "pre_exec: set the parent-death signal and put the socket on fd 3")]
     unsafe {
         cmd.pre_exec(move || {
+            // Into the capped cgroup before anything is allocated: `0` is the writer.
+            if procs_fd >= 0 {
+                libc::write(procs_fd, c"0".as_ptr().cast(), 1);
+            }
             // Killed when the thread that started it exits; that is a runtime worker thread,
             // which lives as long as the server's runtime (nothing here uses
             // `block_in_place`, which would hand it to the blocking pool).
@@ -57,6 +69,7 @@ pub(crate) fn spawn(command: &WorkerCommand) -> std::io::Result<(tokio::process:
     }
     let mut child = cmd.spawn()?;
     drop(theirs);
+    drop(procs);
     if let Some(stderr) = child.stderr.take() {
         tokio::spawn(log_stderr(stderr));
     }
