@@ -20,19 +20,26 @@
 //! listener. An `advertise` holds its connection the same way: the record is announced, with the
 //! agent's own address, until the connection closes.
 //!
-//! Not yet: UDP through the agent.
+//! A `udp` binds a socket on the agent; the reply gives its port, and the connection then
+//! carries binary frames both ways: `[kind: u8][length: u32, big-endian][payload]`. From the
+//! core: 1 send (`[ip: 16][port: u16][data]`, IPv4 as `::ffff:a.b.c.d`), 2 broadcast
+//! (`[port: u16][data]`), 3 multicast (`[group: 4][port: u16][data]`). From the agent:
+//! 4 received (`[ip: 16][port: u16][data]`). Datagrams to or from addresses outside the ceiling
+//! are dropped (and logged). Closing the connection closes the socket.
 
 use crate::live::{Wire, fetch_over, http_timeout, live_tls, read_with_timeout, unavailable};
-use crate::net::{Accepted, Acceptor, Identity, Network, PeerFingerprint, PinCheck, Stream, url_host, url_port};
+use crate::net::{
+    Accepted, Acceptor, Datagrams, Identity, Network, PeerFingerprint, PinCheck, Received, Stream, url_host, url_port,
+};
 use crate::policy::{self, Window};
 use crate::types::{HttpRequest, HttpResponse, LanError, MdnsService, SsdpResponse, TlsOptions};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -46,6 +53,12 @@ const AGENT_CONNECT: Duration = Duration::from_secs(5);
 const TAKE_WITHIN: Duration = Duration::from_secs(10);
 /// Lowest port a plugin may listen on through the agent.
 const LISTEN_MIN: u16 = 1024;
+/// Longest UDP frame: a datagram and its address.
+const MAX_FRAME: usize = 65_536 + 32;
+const SEND: u8 = 1;
+const BROADCAST: u8 = 2;
+const MULTICAST: u8 = 3;
+const RECEIVED: u8 = 4;
 
 // ------------------------------------------------------------ transport ----
 
@@ -259,6 +272,11 @@ pub enum Request {
         plugin: String,
         record: MdnsService,
     },
+    /// Bind a UDP socket (`port` 0: any). After the reply (`{"port": …}`), the connection carries frames.
+    Udp {
+        plugin: String,
+        port: u16,
+    },
 }
 
 /// A client a listener accepted, as the control line announces it.
@@ -340,6 +358,9 @@ pub struct Ceiling {
     /// Ports plugins may listen on (the HomeKit bridge's). Empty: any from 1024 up.
     #[serde(default)]
     pub listen_ports: Vec<u16>,
+    /// UDP ports plugins may bind (any port the system picks is always fine). Empty: any from 1024 up.
+    #[serde(default)]
+    pub udp_ports: Vec<u16>,
     /// The address announcements carry, when the agent's machine has several. Empty: its main one.
     #[serde(default)]
     pub advertise_ip: Option<IpAddr>,
@@ -459,6 +480,20 @@ impl Ceiling {
         Ok(())
     }
 
+    /// May a plugin bind UDP `port`?
+    pub fn check_udp(&self, port: u16) -> Result<(), LanError> {
+        if port == 0 {
+            return Ok(());
+        }
+        if port < LISTEN_MIN {
+            return Err(LanError::Denied(format!("UDP port {port}: plugins bind ports from {LISTEN_MIN} up")));
+        }
+        if !self.udp_ports.is_empty() && !self.udp_ports.contains(&port) {
+            return Err(LanError::Denied(format!("UDP port {port} isn't one of the LAN agent's UDP ports")));
+        }
+        Ok(())
+    }
+
     fn keep_mdns(&self, mut s: MdnsService) -> Option<MdnsService> {
         s.addresses.retain(|a| a.parse().is_ok_and(|ip| self.lan_ok(ip).is_ok()));
         (!s.addresses.is_empty()).then_some(s)
@@ -549,6 +584,14 @@ impl Agent {
                     self.relay(conn, listener);
                 }
             }
+            Ok(Answer::Udp(sock)) => {
+                let port = sock.local_addr().map(|a| a.port()).unwrap_or(0);
+                if write_line(&mut conn, &Reply { ok: Some(serde_json::json!({ "port": port })), ..Reply::default() })
+                    .is_ok()
+                {
+                    self.relay_udp(conn, sock);
+                }
+            }
             Ok(Answer::Hold { service_type, instance, full, generation }) => {
                 if write_line(&mut conn, &Reply { ok: Some(Value::Null), ..Reply::default() }).is_ok() {
                     wait_for_close(&mut conn);
@@ -626,7 +669,98 @@ impl Agent {
                 self.ads.lock().unwrap().insert(full.clone(), generation);
                 Answer::Hold { service_type: r.service_type, instance: r.instance_name, full, generation }
             }
+            Request::Udp { port, .. } => {
+                self.ceiling.check_udp(*port)?;
+                let host = if crate::live::loopback_only() { "127.0.0.1" } else { "0.0.0.0" };
+                let s = UdpSocket::bind((host, *port)).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::AddrInUse => LanError::Conflict(format!("UDP port {port} is in use")),
+                    _ => unavailable(e),
+                })?;
+                Answer::Udp(s)
+            }
         })
+    }
+
+    /// Carries a UDP socket's datagrams until the core closes the connection.
+    fn relay_udp(&self, mut control: Conn, sock: UdpSocket) {
+        let (Ok(back), Ok(inbound)) = (control.try_clone(), sock.try_clone()) else { return };
+        let stop = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut back = back;
+                inbound.set_read_timeout(Some(Duration::from_millis(200))).ok();
+                let mut buf = vec![0u8; 65_536];
+                while !stop.load(Ordering::Relaxed) {
+                    let (n, from) = match inbound.recv_from(&mut buf) {
+                        Ok(r) => r,
+                        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                            continue;
+                        }
+                        // Windows reports an earlier send's "port unreachable" on the next receive.
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionRefused
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(_) => break,
+                    };
+                    if self.ceiling.lan_ok(from.ip()).is_err() {
+                        continue;
+                    }
+                    let frame = [&ip16(from.ip())[..], &from.port().to_be_bytes(), &buf[..n]].concat();
+                    if write_frame(&mut back, RECEIVED, &frame).is_err() {
+                        break;
+                    }
+                }
+            });
+            let mut broadcast_on = false;
+            while let Some((kind, body)) = read_frame(&mut control) {
+                if let Err(e) = self.send_frame(&sock, kind, &body, &mut broadcast_on) {
+                    (self.log)(&format!("refused a datagram: {e}"));
+                }
+            }
+            stop.store(true, Ordering::Relaxed);
+        });
+    }
+
+    fn send_frame(&self, sock: &UdpSocket, kind: u8, body: &[u8], broadcast_on: &mut bool) -> Result<(), LanError> {
+        let short = || LanError::Invalid("a short UDP frame".into());
+        match kind {
+            SEND => {
+                let (ip, rest) = body.split_first_chunk::<16>().ok_or_else(short)?;
+                let (port, data) = rest.split_first_chunk::<2>().ok_or_else(short)?;
+                let ip = from_ip16(*ip);
+                self.ceiling.lan_ok(ip)?;
+                sock.send_to(data, (ip, u16::from_be_bytes(*port))).map_err(unavailable)?;
+            }
+            BROADCAST => {
+                let (port, data) = body.split_first_chunk::<2>().ok_or_else(short)?;
+                if !crate::live::loopback_only() {
+                    if !*broadcast_on {
+                        sock.set_broadcast(true).map_err(unavailable)?;
+                        *broadcast_on = true;
+                    }
+                    sock.send_to(data, (Ipv4Addr::BROADCAST, u16::from_be_bytes(*port))).map_err(unavailable)?;
+                }
+            }
+            MULTICAST => {
+                let (group, rest) = body.split_first_chunk::<4>().ok_or_else(short)?;
+                let (port, data) = rest.split_first_chunk::<2>().ok_or_else(short)?;
+                let group = Ipv4Addr::from(*group);
+                if !group.is_multicast() {
+                    return Err(LanError::Denied(format!("{group} isn't a multicast group")));
+                }
+                if !crate::live::loopback_only() {
+                    sock.set_multicast_ttl_v4(1).map_err(unavailable)?;
+                    sock.send_to(data, (group, u16::from_be_bytes(*port))).map_err(unavailable)?;
+                }
+            }
+            other => return Err(LanError::Invalid(format!("UDP frame kind {other}"))),
+        }
+        Ok(())
     }
 
     /// Hands a listener's clients to the core until the core closes the control line.
@@ -673,6 +807,80 @@ impl Agent {
     }
 }
 
+fn ip16(ip: IpAddr) -> [u8; 16] {
+    match ip {
+        IpAddr::V4(v4) => v4.to_ipv6_mapped().octets(),
+        IpAddr::V6(v6) => v6.octets(),
+    }
+}
+
+fn from_ip16(b: [u8; 16]) -> IpAddr {
+    let v6 = Ipv6Addr::from(b);
+    v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6))
+}
+
+fn write_frame(w: &mut impl Write, kind: u8, body: &[u8]) -> Result<(), LanError> {
+    if body.len() > MAX_FRAME {
+        return Err(LanError::Invalid("datagram too large".into()));
+    }
+    let head = [&[kind][..], &(body.len() as u32).to_be_bytes()].concat();
+    w.write_all(&[head.as_slice(), body].concat()).and_then(|()| w.flush()).map_err(unavailable)
+}
+
+/// The next frame, or None once the connection closed (or sent nonsense).
+fn read_frame(r: &mut impl Read) -> Option<(u8, Vec<u8>)> {
+    let mut head = [0u8; 5];
+    r.read_exact(&mut head).ok()?;
+    let len = u32::from_be_bytes([head[1], head[2], head[3], head[4]]) as usize;
+    if len > MAX_FRAME {
+        return None;
+    }
+    let mut body = vec![0u8; len];
+    r.read_exact(&mut body).ok()?;
+    Some((head[0], body))
+}
+
+/// A whole frame from the front of `buf`, if one's there.
+fn split_frame(buf: &mut Vec<u8>) -> Option<(u8, Vec<u8>)> {
+    let head = buf.first_chunk::<5>()?;
+    let len = u32::from_be_bytes([head[1], head[2], head[3], head[4]]) as usize;
+    if buf.len() < 5 + len {
+        return None;
+    }
+    let kind = head[0];
+    let body = buf[5..5 + len].to_vec();
+    buf.drain(..5 + len);
+    Some((kind, body))
+}
+
+/// Reads what's waiting on `conn` into `buf` (waiting up to `wait`; none: not at all). Err once
+/// the agent closed it.
+fn fill(conn: &mut Conn, buf: &mut Vec<u8>, wait: Option<Duration>, closed: &str) -> Result<(), LanError> {
+    let mut b = [0u8; 8192];
+    let r = match wait {
+        Some(t) => {
+            conn.read_timeout(Some(t.max(Duration::from_millis(1))));
+            conn.read(&mut b)
+        }
+        None => {
+            conn.set_nonblocking(true);
+            let r = conn.read(&mut b);
+            conn.set_nonblocking(false);
+            r
+        }
+    };
+    match r {
+        Ok(0) => Err(LanError::Unavailable(closed.into())),
+        Ok(n) => {
+            buf.extend_from_slice(&b[..n]);
+            Ok(())
+        }
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => Ok(()),
+        Err(e) => Err(unavailable(e)),
+    }
+}
+
 /// `instance.type`, as mDNS names a record.
 fn full_name(service_type: &str, instance: &str) -> String {
     if instance.ends_with(service_type) { instance.to_string() } else { format!("{instance}.{service_type}") }
@@ -707,6 +915,7 @@ enum Answer {
     Value(Value),
     Pipe(TcpStream),
     Listen(TcpListener),
+    Udp(UdpSocket),
     Hold { service_type: String, instance: String, full: String, generation: u64 },
 }
 
@@ -873,6 +1082,61 @@ impl Network for AgentNet {
     fn withdraw(&mut self, service_type: &str, instance: &str) {
         self.ads.remove(&full_name(service_type, instance));
     }
+
+    fn udp_bind(&mut self, port: u16) -> Result<Box<dyn Datagrams>, LanError> {
+        #[derive(Deserialize)]
+        struct Bound {
+            port: u16,
+        }
+        let (v, conn) = self.call(&Request::Udp { plugin: self.plugin.clone(), port }, CALL_SLACK)?;
+        let bound: Bound =
+            serde_json::from_value(v).map_err(|e| LanError::Internal(format!("the LAN agent's answer: {e}")))?;
+        conn.write_timeout(Some(CALL_SLACK));
+        Ok(Box::new(AgentDatagrams { conn, port: bound.port, buf: Vec::new() }))
+    }
+}
+
+/// A plugin's UDP socket on the agent.
+struct AgentDatagrams {
+    conn: Conn,
+    port: u16,
+    buf: Vec<u8>,
+}
+
+impl Datagrams for AgentDatagrams {
+    fn local_port(&self) -> u16 {
+        self.port
+    }
+    fn send_to(&mut self, ip: IpAddr, port: u16, data: &[u8]) -> Result<(), LanError> {
+        write_frame(&mut self.conn, SEND, &[&ip16(ip)[..], &port.to_be_bytes(), data].concat())
+    }
+    fn broadcast(&mut self, port: u16, data: &[u8]) -> Result<(), LanError> {
+        write_frame(&mut self.conn, BROADCAST, &[&port.to_be_bytes()[..], data].concat())
+    }
+    fn multicast(&mut self, group: Ipv4Addr, port: u16, data: &[u8]) -> Result<(), LanError> {
+        write_frame(&mut self.conn, MULTICAST, &[&group.octets()[..], &port.to_be_bytes(), data].concat())
+    }
+    fn recv(&mut self, timeout: Duration) -> Result<Option<Received>, LanError> {
+        let deadline = Instant::now() + timeout;
+        let mut waited = false;
+        loop {
+            while let Some((kind, body)) = split_frame(&mut self.buf) {
+                if kind != RECEIVED {
+                    continue;
+                }
+                let Some((ip, rest)) = body.split_first_chunk::<16>() else { continue };
+                let Some((port, data)) = rest.split_first_chunk::<2>() else { continue };
+                return Ok(Some((from_ip16(*ip), u16::from_be_bytes(*port), data.to_vec())));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if waited && left.is_zero() {
+                return Ok(None);
+            }
+            waited = true;
+            let wait = if left.is_zero() { None } else { Some(left) };
+            fill(&mut self.conn, &mut self.buf, wait, "the LAN agent closed the UDP socket")?;
+        }
+    }
 }
 
 /// A plugin's listener on the agent: the control line, and what's been read of it.
@@ -883,31 +1147,8 @@ struct AgentAcceptor {
 }
 
 impl AgentAcceptor {
-    /// Reads what the agent sent (waiting up to `wait`; none: not at all). Err once it stopped listening.
     fn fill(&mut self, wait: Option<Duration>) -> Result<(), LanError> {
-        let mut b = [0u8; 512];
-        let r = match wait {
-            Some(t) => {
-                self.control.read_timeout(Some(t.max(Duration::from_millis(1))));
-                self.control.read(&mut b)
-            }
-            None => {
-                self.control.set_nonblocking(true);
-                let r = self.control.read(&mut b);
-                self.control.set_nonblocking(false);
-                r
-            }
-        };
-        match r {
-            Ok(0) => Err(LanError::Unavailable("the LAN agent stopped listening".into())),
-            Ok(n) => {
-                self.buf.extend_from_slice(&b[..n]);
-                Ok(())
-            }
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => Ok(()),
-            Err(e) => Err(unavailable(e)),
-        }
+        fill(&mut self.control, &mut self.buf, wait, "the LAN agent stopped listening")
     }
 
     fn next_client(&mut self) -> Option<Client> {
@@ -1055,7 +1296,7 @@ mod tests {
         String::from_utf8_lossy(&got).to_string()
     }
 
-    const LOOP: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+    const LOOP: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
     #[test]
     fn carries_a_connection_and_a_request() {
@@ -1210,6 +1451,58 @@ mod tests {
     }
 
     #[test]
+    fn carries_datagrams_both_ways() {
+        let (addr, _) = agent(ceiling(""));
+        let mut d = AgentNet::new(addr, "lights").udp_bind(0).unwrap();
+        assert_ne!(d.local_port(), 0);
+        assert!(d.recv(Duration::ZERO).unwrap().is_none(), "nothing waiting");
+
+        let bulb = UdpSocket::bind("127.0.0.1:0").unwrap();
+        bulb.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let bulb_port = bulb.local_addr().unwrap().port();
+        d.send_to(LOOP, bulb_port, b"{\"method\":\"get_prop\"}").unwrap();
+        let mut buf = [0u8; 64];
+        let (n, from) = bulb.recv_from(&mut buf).unwrap();
+        assert_eq!((&buf[..n], from.port()), (&b"{\"method\":\"get_prop\"}"[..], d.local_port()));
+
+        for reply in [&b"on"[..], b"", &[7u8; 1400][..]] {
+            bulb.send_to(reply, from).unwrap();
+            assert_eq!(d.recv(Duration::from_secs(5)).unwrap(), Some((LOOP, bulb_port, reply.to_vec())));
+        }
+        // Broadcasts and multicasts stay on this machine in tests; they're accepted all the same.
+        d.broadcast(38899, b"discover").unwrap();
+        d.multicast("239.255.255.250".parse().unwrap(), 1982, b"M-SEARCH").unwrap();
+
+        let port = d.local_port();
+        drop(d);
+        eventually("the port is free again", || UdpSocket::bind(("127.0.0.1", port)).is_ok());
+    }
+
+    #[test]
+    fn datagrams_keep_to_its_ceiling() {
+        let (addr, logged) = agent(ceiling("allowed_subnets = [\"192.168.20.0/24\"]\nudp_ports = [6666]"));
+        let mut net = AgentNet::new(addr, "plugs");
+        let err = net.udp_bind(free_port()).err().unwrap();
+        assert!(matches!(&err, LanError::Denied(m) if m.contains("UDP ports")), "{err:?}");
+        let err = net.udp_bind(500).err().unwrap();
+        assert!(matches!(&err, LanError::Denied(m) if m.contains("from 1024")), "{err:?}");
+
+        // Loopback is outside the allowed subnet here: nothing goes out, nothing comes in.
+        let mut d = net.udp_bind(0).unwrap();
+        let other = UdpSocket::bind("127.0.0.1:0").unwrap();
+        other.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        d.send_to(LOOP, other.local_addr().unwrap().port(), b"x").unwrap();
+        eventually("the refusal is logged", || logged.lock().unwrap().iter().any(|m| m.contains("refused a datagram")));
+        assert!(other.recv_from(&mut [0u8; 8]).is_err(), "nothing arrived");
+        other.send_to(b"y", ("127.0.0.1", d.local_port())).unwrap();
+        assert_eq!(d.recv(Duration::from_millis(300)).unwrap(), None);
+        d.multicast("192.168.20.5".parse().unwrap(), 1, b"z").unwrap();
+        eventually("a non-group multicast is refused", || {
+            logged.lock().unwrap().iter().any(|m| m.contains("isn't a multicast group"))
+        });
+    }
+
+    #[test]
     fn keeps_to_its_ceiling() {
         let dev = echo_device();
         let connect = |c: Ceiling, ip: IpAddr, port: u16| {
@@ -1257,12 +1550,13 @@ mod tests {
     #[test]
     fn ceiling_file() {
         let c = Ceiling::parse(
-            "allowed_subnets = [\"192.168.20.0/24\", \"fd00::/8\"]\nallowed_ports = [80]\ndeny = [\"192.168.20.1\"]\nlisten_ports = [21070]\nadvertise_ip = \"192.168.20.2\"\nrate.connects_per_minute = 30\n",
+            "allowed_subnets = [\"192.168.20.0/24\", \"fd00::/8\"]\nallowed_ports = [80]\ndeny = [\"192.168.20.1\"]\nlisten_ports = [21070]\nudp_ports = [6666]\nadvertise_ip = \"192.168.20.2\"\nrate.connects_per_minute = 30\n",
         )
         .unwrap();
         assert_eq!(c.rate.connects_per_minute, 30);
         assert_eq!((c.listen_ports.as_slice(), c.advertise_ip), (&[21070][..], Some("192.168.20.2".parse().unwrap())));
         assert!(c.check_listen(21070).is_ok() && c.check_listen(21071).is_err());
+        assert!(c.check_udp(6666).is_ok() && c.check_udp(0).is_ok() && c.check_udp(6667).is_err());
         assert!(c.check_connect("a", "192.168.20.7".parse().unwrap(), 80, |_| vec![]).is_ok());
         assert!(c.check_connect("a", "192.168.21.7".parse().unwrap(), 80, |_| vec![]).is_err());
         assert!(c.check_connect("a", "192.168.20.1".parse().unwrap(), 80, |_| vec![]).is_err());

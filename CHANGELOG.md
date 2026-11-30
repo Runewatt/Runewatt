@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.47 (2026-11-30)
+
+**LAN agent: UDP**
+- Plugins that use UDP (bulbs and plugs that answer datagrams, broadcasts and multicasts) now work through the LAN agent too, so every local-network feature a plugin can use goes through it. Datagrams to or from addresses outside the agent's allowed subnets are dropped and logged. `lan-agent.toml` gained `udp_ports`.
+
 ## v0.4.46 (2026-11-30)
 
 **LAN agent: listening and announcing**

@@ -186,7 +186,7 @@ Enable a querier (often on the router/gateway) or turn snooping off for the IoT 
 | Host can't open Runewatt's LAN IP | expected; use the bridge network or add the shim |
 | See what arrives | `tcpdump -ni eth0.20 port 5353 or port 1900` on the host; `avahi-browse -art` from a machine on the VLAN |
 
-## C. Core isolated, LAN agent sidecar (most isolated; being built)
+## C. Core isolated, LAN agent sidecar (most isolated)
 
 Split the network edge out of the process that runs plugin code:
 
@@ -264,6 +264,8 @@ allowed_ports   = [80, 443, 1400, 8001, 8002, 8081, 8083, 20554]
 internet_hosts  = ["*.iaqualink.net", "prod.zodiac-io.com", "auth.ecobee.com", "api.ecobee.com"]
 deny            = ["192.168.20.1"]          # router admin, unless you need UniFi
 listen_ports    = [21070]                   # the HomeKit bridge's (empty: any from 1024 up)
+udp_ports       = [6666, 6667]              # UDP ports plugins may bind (empty: any from 1024 up;
+                                            #   a port the system picks is always fine)
 advertise_ip    = "192.168.20.2"            # what announcements carry, if the agent's machine
                                             #   has several addresses (empty: its main one)
 rate.connects_per_minute = 120
@@ -295,7 +297,7 @@ door is the agent and it only knows the request types above.
 
 ### Status
 
-Built so far (v0.4.43 to v0.4.46):
+Built in v0.4.43 to v0.4.47:
 
 - **The agent:** `runewatt-lan-agent --config lan-agent.toml --socket <path | tcp://ip:port>`
   (`crates/runewatt-lan/src/bin/`). It enforces the ceiling above: subnets, ports,
@@ -305,7 +307,7 @@ Built so far (v0.4.43 to v0.4.46):
 - **The core's side:** `AgentNet` in `crates/runewatt-lan/src/agent.rs`, a `Network`
   backend next to `FakeNet` and `LiveNet`. It covers name lookups, HTTP(S), raw TCP and
   TLS connections, mDNS browsing, SSDP searches, Wake-on-LAN, listening for a plugin
-  (`lan:listen`, the HomeKit bridge) and mDNS announcements.
+  (`lan:listen`, the HomeKit bridge), mDNS announcements and UDP (`lan:udp`).
 - **The protocol:** a new connection per request; one JSON line from the core
   (`{"op": "connect", "plugin": …, "host": …, "ip": …, "port": …, "timeout_ms": …}`, or
   `resolve`, `mdns`, `ssdp`, `wol`, `local_ip`), one JSON line back (`{"ok": …}` or
@@ -316,15 +318,16 @@ Built so far (v0.4.43 to v0.4.46):
   `{"id": …, "peer": …}` line for each one, which the core claims with a `take` request
   (that connection then carries the client's bytes). An `advertise` announces the record
   with the agent's own address for as long as its connection stays open, so a plugin that
-  stops, or a core that goes away, withdraws its announcements.
+  stops, or a core that goes away, withdraws its announcements. A `udp` binds a socket on
+  the agent and then carries binary frames each way (sends, broadcasts and multicasts from
+  the core, received datagrams from the agent; the layout is in `agent.rs`); datagrams to
+  or from addresses outside the ceiling are dropped and logged.
 - **The image:** the Runewatt image includes `runewatt-lan-agent`, as in the compose file
   above; `--ping` checks it answers.
 - **The setting:** Settings › Local network › LAN agent (`--lan-agent`). Once it's set,
   every plugin's network goes through the agent; an address the agent doesn't answer at
   fails plugin network calls rather than falling back to this machine's network.
 
-Not yet:
-
-- UDP through the agent (`lan:udp`); plugins that need it get "UDP isn't supported by
-  this network backend".
+Not yet tried against real devices across two containers; the protocol and the ceiling are
+covered by tests over loopback, and the image check starts the agent and pings it.
 

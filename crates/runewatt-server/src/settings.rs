@@ -495,7 +495,7 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(o.plugins.policy.lan_agent.clone().unwrap_or_default()),
             |o, v| o.plugins.policy.lan_agent = opt_text(v))
             .at("network", "LAN agent").applies(Plugins)
-            .help("Where the LAN agent listens, when Runewatt runs without a network of its own and a separate agent reaches your devices for it: a socket path such as /run/runewatt-agent/agent.sock, or tcp://10.0.0.2:9300. Plugins then reach the LAN only through the agent, within the limits in its lan-agent.toml. UDP doesn't go through the agent yet. Empty: this machine's own network."),
+            .help("Where the LAN agent listens, when Runewatt runs without a network of its own and a separate agent reaches your devices for it: a socket path such as /run/runewatt-agent/agent.sock, or tcp://10.0.0.2:9300. Plugins then reach the LAN only through the agent, within the limits in its lan-agent.toml. Empty: this machine's own network."),
         Spec::server("lan_extra_hosts", "Extra LAN hosts", Kind::HostList,
             |o| json!(o.plugins.policy.lan_extra_hosts), |o, v| o.plugins.policy.lan_extra_hosts = strings(v))
             .at("network", "What counts as local").applies(Plugins)

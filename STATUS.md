@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.46**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.47**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -41,7 +41,7 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 | `runewatt:backup@0.1.0` (`wit/backup/v0.1.0`, `backups:store`) | Implemented (v0.4.36 extension, SDK and harness; v0.4.37 server): plugins with the grant are offered as a place for off-site copies; transfers per part, checked in `backup_store.rs` unit tests and an integration test against `plugins/backup-fixture`. v0.4.38: a **Dropbox** plugin (`plugins/dropbox`, your own app's refresh token), tested against a fake Dropbox in the harness. None yet for Google Drive, OneDrive or SFTP. |
 | About 40 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
 | `crates/runewatt-plugin-harness` | All tests pass |
-| LAN agent sidecar, interface pinning (`docs/lan-deployment.md` option C) | Agent (in the Runewatt image), core backend and the LAN agent setting built, with listening and announcing (v0.4.43 to v0.4.46); UDP to come |
+| LAN agent sidecar, interface pinning (`docs/lan-deployment.md` option C) | Built (v0.4.43 to v0.4.47): agent in the Runewatt image, every `runewatt:lan` operation, the LAN agent setting; not yet tried with real devices |
 | Web settings (`runewatt/settings/*`, Settings pages with search; flags are starting values) | Implemented; Rust and web unit tests. **Not yet looked at in a browser against a live server** |
 
 **Plugin API**
@@ -180,10 +180,10 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      confirm (docs/api.md, "Asking first"), and Settings › Access tokens has presets for AI
      assistants. The review sheet for proposed automations and replay against history were built
      before.
-   - The LAN agent sidecar with interface pinning (docs/lan-deployment.md, option C): the agent,
-     the core's backend and the setting that turns it on handle outbound traffic since v0.4.44,
-     the agent is in the Runewatt image since v0.4.45, and listening (the HomeKit bridge) and
-     announcing go through it since v0.4.46. UDP through the agent is next.
+   - The LAN agent sidecar with interface pinning (docs/lan-deployment.md, option C): built in
+     v0.4.43 to v0.4.47 (every `runewatt:lan` operation, including listening, announcements and
+     UDP; the agent is in the Runewatt image). Still to do: try it with real devices across two
+     containers.
    - More languages in the common dictionary (21 since v0.4.39), and translating the web app's
      pages (started in v0.4.40 with the navigation; docs/localization.md, "The web app").
    - Reading HA backup archives isn't planned: the importer already reads the config folder
