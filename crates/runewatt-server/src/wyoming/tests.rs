@@ -80,7 +80,7 @@ fn info() -> Value {
 
 /// A pretend service: answers `describe`, `transcribe` (with the audio's length) and `synthesize`
 /// (with a beep), and remembers what it was sent.
-async fn service() -> (String, tokio::sync::mpsc::UnboundedReceiver<Event>) {
+pub(crate) async fn service() -> (String, tokio::sync::mpsc::UnboundedReceiver<Event>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();

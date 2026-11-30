@@ -174,3 +174,33 @@ async fn subscribe_trigger_follows_a_trigger() {
     assert_eq!(m["error"]["code"], "unauthorized", "{m}");
     s.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn assist_pipeline_run_answers_a_typed_sentence() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = start(tmp.path()).await;
+    let owner = s.initial_token.clone().unwrap();
+    let mut ws = Client::connect(&s, &owner).await;
+
+    let (id, r) = ws
+        .cmd(json!({"type": "assist_pipeline/run", "start_stage": "intent", "end_stage": "intent",
+            "input": {"text": "turn on the moon"}}))
+        .await;
+    assert_eq!(r["success"], true, "{r}");
+    let mut kinds = Vec::new();
+    loop {
+        let ev = ws.event(id).await;
+        let kind = ev["type"].as_str().unwrap().to_owned();
+        if kind == "intent-end" {
+            assert!(ev["data"]["intent_output"]["response"]["speech"]["plain"]["speech"].is_string(), "{ev}");
+        }
+        kinds.push(kind.clone());
+        if kind == "run-end" {
+            break;
+        }
+    }
+    assert_eq!(kinds, ["run-start", "intent-start", "intent-end", "run-end"]);
+
+    let (_, r) = ws.cmd(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "tts"})).await;
+    assert_eq!(r["success"], false, "speech input comes later: {r}");
+}

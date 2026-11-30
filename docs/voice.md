@@ -153,7 +153,10 @@ Each step is a release, as code cards were.
    *v0.4.23: pipelines, stored and edited (HA's `assist_pipeline/pipeline/*` and
    `assist_pipeline/language/list`, in `assist_pipeline.pipelines` as HA keeps them), and the
    `stt.*`, `tts.*` and `wake_word.*` entities each service gets; Settings › Voice edits them.
-   Running one (`assist_pipeline/run`) next.*
+   v0.4.24: running one (`assist_pipeline/run`) from a typed sentence or from text to say, with
+   HA's events; spoken answers are kept ten minutes at `/api/tts_proxy/`, and quick actions can
+   speak their answers (Settings › Voice). Next: `tts.speak` to media players; speech input waits
+   for push-to-talk and satellites.*
 6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
 7. **Push-to-talk in the installed web app**, through the default pipeline.
 8. **An independent review** of the limits above, then the user guide.

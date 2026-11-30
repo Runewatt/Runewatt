@@ -839,6 +839,43 @@ export const useHass = defineStore('hass', () => {
     }
   }
 
+  /**
+   * Say `text` aloud through the preferred pipeline's text-to-speech (docs/voice.md): the address
+   * of the audio, or null when it has none or couldn't. Only the speaking runs as a pipeline, never
+   * the sentence itself: a subscription is sent again after a reconnect, and saying twice is
+   * harmless where doing twice isn't.
+   */
+  async function speak(text: string): Promise<string | null> {
+    const c = conn.value
+    const session = httpSession()
+    if (!c || stale.value !== null || !session || !text.trim()) return null
+    type RunEvent = { type: string; data?: { tts_output?: { url?: string } } | null }
+    return new Promise((resolve) => {
+      let stop: (() => Promise<void>) | null = null
+      let done = false
+      const finish = (url: string | null) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        void stop?.()
+        resolve(url)
+      }
+      const timer = setTimeout(() => finish(null), 30_000)
+      c.subscribeMessage<RunEvent>(
+        (e) => {
+          if (e.type === 'tts-end' && e.data?.tts_output?.url) finish(new URL(e.data.tts_output.url, session.baseUrl).toString())
+          else if (e.type === 'error' || e.type === 'run-end') finish(null)
+        },
+        { type: 'assist_pipeline/run', start_stage: 'tts', end_stage: 'tts', input: { text } },
+      )
+        .then((unsub) => {
+          stop = unsub
+          if (done) void unsub()
+        })
+        .catch(() => finish(null))
+    })
+  }
+
   async function fetchHistory(entityId: string, hours = 24): Promise<{ t: number; v: string }[]> {
     const c = conn.value
     if (!c) return []
@@ -860,7 +897,7 @@ export const useHass = defineStore('hass', () => {
   return {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
     registry, loadRegistries, edit, stale, offline, keep, kept,
-    areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, fetchHistory, httpSession,
+    areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, fetchHistory, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,
     domainOf,
   }

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-speak', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
+    title: 'Spoken answers',
+    body: 'Quick actions can say their answers out loud, through the preferred pipeline’s text-to-speech. Turn on Speak answers in Settings › Voice, on each device you want it on.',
+  },
+  {
     id: 'voice-pipelines', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
     title: 'Voice pipelines',
     body: 'Settings › Voice now has pipelines: which speech-to-text service hears you, and which text-to-speech service and voice answer. One per language, say, and one preferred. HA’s apps read them too.',

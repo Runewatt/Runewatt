@@ -334,6 +334,8 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(conversation::ConversationExt(conversation.clone())));
     let pipelines =
         pipelines::Pipelines::load(Some(&opts.config_dir), voice_services.clone(), conversation.languages());
+    pipelines.with_agent(conversation.clone());
+    extra_routes.extend(pipelines::run::routes(pipelines.clone()));
     state = state.with_extension(Arc::new(pipelines::PipelinesExt(pipelines)));
     extra_routes.extend(conversation::routes(conversation));
     // Notifications on phones and computers: notify.runewatt, and turning them on from the web app.

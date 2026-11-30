@@ -99,6 +99,7 @@ describe('the voice page', () => {
     })
     const el = await mount()
     expect(q('[data-testid="pipeline-preferred"]')).not.toBeNull()
+    expect((q('[data-testid="voice-speak"]') as HTMLInputElement).disabled, 'nothing to speak with yet').toBe(true)
     expect(el.textContent).toContain('typed → the agent → text')
     const tts = q('[data-testid="pipeline-tts"]') as HTMLSelectElement
     tts.value = 'tts.piper'
@@ -107,5 +108,6 @@ describe('the voice page', () => {
     expect(send).toHaveBeenCalledWith({ type: 'assist_pipeline/pipeline/update', pipeline_id: 'p1', tts_engine: 'tts.piper', tts_voice: null })
     expect(el.textContent).toContain('typed → the agent → piper')
     expect(el.textContent).toContain('en_US-lessac-medium')
+    expect((q('[data-testid="voice-speak"]') as HTMLInputElement).disabled).toBe(false)
   })
 })

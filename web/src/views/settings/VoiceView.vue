@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { markSeen } from '@/news'
+import { speakAnswers } from '@/voice/speak'
 import { listens, offers, pipelineLine, portOf, speaks, USUAL_PORTS, voicesFor, type FoundService, type Pipeline, type Tried, type VoiceService } from '@/voice/services'
 
 // Settings › Voice (docs/voice.md, step 4): the Wyoming speech services Runewatt uses, added by
@@ -130,6 +132,7 @@ const pipelines = ref<Pipeline[]>([])
 const preferred = ref<string | null>(null)
 const languages = ref<string[]>([])
 const pipelineError = ref('')
+const preferredSpeaks = computed(() => !!pipelines.value.find((p) => p.id === preferred.value)?.tts_engine)
 const sttChoices = computed(() => services.value.filter((s) => s.entities?.stt).map((s) => ({ id: s.entities!.stt!, name: s.name })))
 const ttsChoices = computed(() => services.value.filter((s) => s.entities?.tts).map((s) => ({ id: s.entities!.tts!, name: s.name })))
 
@@ -137,9 +140,9 @@ async function loadPipelines() {
   if (!live.value) return
   try {
     const r = await send<{ pipelines: Pipeline[]; preferred_pipeline: string | null }>({ type: 'assist_pipeline/pipeline/list' })
-    pipelines.value = r.pipelines
+    pipelines.value = r.pipelines ?? []
     preferred.value = r.preferred_pipeline
-    languages.value = (await send<{ languages: string[] }>({ type: 'assist_pipeline/language/list' })).languages
+    languages.value = (await send<{ languages: string[] }>({ type: 'assist_pipeline/language/list' })).languages ?? []
     pipelineError.value = ''
   } catch (e) {
     pipelineError.value = why(e)
@@ -295,6 +298,12 @@ function play() {
           one unless they name another; one per language, say.
         </p>
         <p v-if="pipelineError" class="err" role="alert">{{ pipelineError }}</p>
+        <label class="switch">
+          <input v-model="speakAnswers" type="checkbox" role="switch" :disabled="!preferredSpeaks && !speakAnswers" data-testid="voice-speak" />
+          <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+          <span>Speak answers from quick actions on this device<NewPip id="voice-speak" /></span>
+        </label>
+        <p v-if="!preferredSpeaks" class="hint">To speak answers, give the preferred pipeline a text-to-speech service.</p>
         <ul class="list">
           <li v-for="p in pipelines" :key="p.id" class="pipeline" :data-pipeline="p.id">
             <div class="fields">
@@ -456,6 +465,53 @@ function play() {
   border-radius: 999px;
   background: var(--accent-soft);
   font-size: var(--t-s);
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+  font-size: var(--t-s);
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.track {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  transition: background-color 160ms;
+}
+.thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 180ms var(--ease-spring);
+}
+.switch:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.switch input:checked + .track {
+  background: var(--accent);
+}
+.switch input:checked + .track .thumb {
+  transform: translateX(18px);
+  background: var(--accent-ink);
+}
+.switch input:focus-visible + .track {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px var(--accent);
 }
 .tried {
   display: flex;

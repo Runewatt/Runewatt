@@ -424,4 +424,4 @@ pub async fn synthesize(addr: &str, program: Option<&str>, text: &str, voice: &V
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

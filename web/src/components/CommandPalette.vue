@@ -10,6 +10,7 @@ import { useToasts } from '@/stores/toasts'
 import { domainOf, entityName, iconFor, TOGGLEABLE } from '@/utils/entity'
 import { fuzzyScore } from '@/utils/fuzzy'
 import { markSeen } from '@/news'
+import { playAnswer, speakAnswers } from '@/voice/speak'
 
 interface Command {
   id: string
@@ -74,6 +75,7 @@ async function say(text: string, conversationId?: string) {
   markSeen('voice-agent')
   markSeen('voice-confirm')
   const r = await hass.converse(text, conversationId)
+  if (speakAnswers.value) void hass.speak(r.speech).then((url) => url && playAnswer(url))
   const asked = r.conversationId
   if (asked) toasts.push(r.speech, 'info', { label: 'Yes', run: () => void say('yes', asked) }, 30_000)
   else toasts.push(r.speech, r.ok ? 'success' : 'error')

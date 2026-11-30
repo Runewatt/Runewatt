@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.24 (2026-11-30)
+
+**Voice step 5: running pipelines, spoken answers**
+- HA's `assist_pipeline/run`, from a typed sentence or from text to say: the agent answers and the pipeline's text-to-speech service says it, with HA's events (`run-start`, `intent-end`, `tts-end`, `run-end` and the rest), so HA's apps can use it.
+- Spoken answers are kept for ten minutes at `/api/tts_proxy/`, at most 64 of them.
+- Settings › Voice has a "Speak answers" switch: quick actions then say their answers aloud through the preferred pipeline.
+- Speech input (the speech-to-text stage) comes with push-to-talk and satellites.
+
 ## v0.4.23 (2026-11-30)
 
 **Voice: real speech services in CI, and pipelines**

@@ -11,9 +11,13 @@ fn voices(names: &[&str]) -> Vec<Artifact> {
 
 /// Piper and faster-whisper, as Settings › Voice would have them.
 fn services() -> Arc<Services> {
-    let rw = runewatt_core::Runewatt::new_in_memory();
+    services_at(&runewatt_core::Runewatt::new_in_memory(), 10200)
+}
+
+/// The same, with Piper at `port` on this machine.
+fn services_at(rw: &runewatt_core::Runewatt, piper_port: u16) -> Arc<Services> {
     let all = Services::load(None);
-    all.with_entities(&rw);
+    all.with_entities(rw);
     let program = |name: &str| Artifact { name: name.into(), ..Default::default() };
     let piper = Info {
         tts: vec![Program {
@@ -25,11 +29,11 @@ fn services() -> Arc<Services> {
     };
     let whisper =
         Info { asr: vec![Program { about: program("faster-whisper"), ..Default::default() }], ..Default::default() };
-    for (id, name, port, info) in [("p1", "Piper", 10200, piper), ("w1", "Whisper", 10300, whisper)] {
+    for (id, name, port, info) in [("p1", "Piper", piper_port, piper), ("w1", "Whisper", 10300, whisper)] {
         all.insert(Service {
             id: id.into(),
             name: name.into(),
-            host: "10.0.0.5".into(),
+            host: "127.0.0.1".into(),
             port,
             info,
             checked_at: None,
@@ -88,4 +92,77 @@ fn a_pipeline_names_services_that_exist() {
     p.delete(&first).unwrap();
     assert_eq!(p.list().0.len(), 1);
     assert!(p.update("gone", &msg(json!({}))).is_err());
+}
+
+/// Run a pipeline; the events it sent.
+async fn run(p: &Pipelines, pipeline: Pipeline, start: run::Stage, end: run::Stage, text: &str) -> Vec<Value> {
+    let events = Mutex::new(Vec::new());
+    let r = run::Run {
+        pipeline,
+        start,
+        end,
+        text: text.into(),
+        conversation_id: None,
+        scopes: None,
+        context: runewatt_core::Context::default(),
+    };
+    p.run(r, &|v| {
+        events.lock().push(v);
+        true
+    })
+    .await;
+    events.into_inner()
+}
+
+fn kinds(events: &[Value]) -> Vec<&str> {
+    events.iter().map(|e| e["type"].as_str().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_typed_sentence_runs_through_the_agent_and_is_spoken() {
+    let (addr, _) = crate::wyoming::tests::service().await;
+    let port: u16 = addr.rsplit_once(':').unwrap().1.parse().unwrap();
+    let rw = runewatt_core::Runewatt::new_in_memory();
+    let services = services_at(&rw, port);
+    let p = Pipelines::load(None, services, vec!["en".into()]);
+    p.with_agent(crate::conversation::Agent::new(&rw));
+    let id = p.list().0[0].id.clone();
+    let spoken = p.update(&id, &msg(json!({"tts_engine": "tts.piper", "tts_voice": "en_US-lessac-medium"}))).unwrap();
+
+    let events = run(&p, spoken.clone(), run::Stage::Intent, run::Stage::Tts, "make me a sandwich").await;
+    assert_eq!(kinds(&events), ["run-start", "intent-start", "intent-end", "tts-start", "tts-end", "run-end"]);
+    assert_eq!(events[0]["data"]["pipeline"], json!(id));
+    let answer = &events[2]["data"]["intent_output"]["response"];
+    assert_eq!(answer["speech"]["plain"]["speech"], "Sorry, I didn't understand that.");
+    assert_eq!(events[3]["data"]["tts_input"], "Sorry, I didn't understand that.");
+    let out = &events[4]["data"]["tts_output"];
+    assert_eq!(out["mime_type"], "audio/wav");
+    let token = out["token"].as_str().unwrap();
+    assert_eq!(out["url"], json!(format!("/api/tts_proxy/{token}")));
+    let wav = p.spoken(token).expect("kept for players");
+    assert_eq!(crate::wyoming::wav::decode(&wav).unwrap().samples.len(), 200);
+    assert!(p.spoken("nope.wav").is_none());
+
+    // Text to say, alone.
+    let events = run(&p, spoken, run::Stage::Tts, run::Stage::Tts, "Dinner is ready").await;
+    assert_eq!(kinds(&events), ["run-start", "tts-start", "tts-end", "run-end"]);
+
+    // A pipeline without text-to-speech answers in text, and says why it can't speak.
+    let quiet = p.update(&id, &msg(json!({"tts_engine": null}))).unwrap();
+    let events = run(&p, quiet.clone(), run::Stage::Intent, run::Stage::Intent, "make me a sandwich").await;
+    assert_eq!(kinds(&events), ["run-start", "intent-start", "intent-end", "run-end"]);
+    let events = run(&p, quiet, run::Stage::Intent, run::Stage::Tts, "make me a sandwich").await;
+    assert_eq!(kinds(&events), ["run-start", "intent-start", "intent-end", "error", "run-end"]);
+    assert_eq!(events[3]["data"]["code"], "tts-not-supported");
+}
+
+#[test]
+fn spoken_answers_are_kept_a_while_and_not_too_many() {
+    let s = run::Spoken::default();
+    let first = s.put(vec![1, 2, 3]);
+    assert_eq!(s.get(&first).unwrap().as_slice(), [1, 2, 3]);
+    for _ in 0..64 {
+        s.put(vec![0]);
+    }
+    assert!(s.get(&first).is_none(), "the oldest goes");
 }

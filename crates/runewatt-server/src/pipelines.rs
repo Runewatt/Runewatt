@@ -8,8 +8,10 @@
 //! for the built-in agent, so HA clients and imports read it). Kept in
 //! `<config>/.storage/assist_pipeline.pipelines`, in HA's layout (`items`, `preferred_item`).
 //! WebSocket, HA's: `assist_pipeline/pipeline/list` and `get` for anyone signed in;
-//! `create`, `update`, `delete` and `set_preferred` for admins; and
-//! `assist_pipeline/language/list`.
+//! `create`, `update`, `delete` and `set_preferred` for admins;
+//! `assist_pipeline/language/list`; and `assist_pipeline/run` (run.rs).
+
+pub mod run;
 
 use crate::wyoming::services::Services;
 use parking_lot::Mutex;
@@ -73,6 +75,8 @@ pub struct Pipelines {
     services: Arc<Services>,
     /// The languages the agent knows.
     languages: Vec<String>,
+    agent: std::sync::OnceLock<Arc<crate::conversation::Agent>>,
+    spoken: run::Spoken,
 }
 
 fn new_id() -> String {
@@ -115,7 +119,14 @@ impl Pipelines {
         if !data.items.iter().any(|p| Some(&p.id) == data.preferred_item.as_ref()) {
             data.preferred_item = data.items.first().map(|p| p.id.clone());
         }
-        Arc::new(Pipelines { store, data: Mutex::new(data), services, languages })
+        Arc::new(Pipelines {
+            store,
+            data: Mutex::new(data),
+            services,
+            languages,
+            agent: Default::default(),
+            spoken: Default::default(),
+        })
     }
 
     fn save(&self, d: &Data) {
@@ -332,6 +343,20 @@ impl WsExtension for PipelinesExt {
             )
             .params(id),
             WsCommandSpec::new("assist_pipeline/language/list", Need::Authenticated, "The languages voice understands"),
+            WsCommandSpec::new(
+                "assist_pipeline/run",
+                Need::Authenticated,
+                "Run a pipeline from a typed sentence (start_stage intent) or text to say (tts); its events follow",
+            )
+            .params(json!({
+                "type": "object", "required": ["start_stage", "end_stage", "input"],
+                "properties": {
+                    "start_stage": {"enum": ["wake_word", "stt", "intent", "tts"]}, "end_stage": {"enum": ["wake_word", "stt", "intent", "tts"]},
+                    "input": {"type": "object", "properties": {"text": {"type": "string"}}},
+                    "pipeline": {"type": "string"}, "conversation_id": {"type": ["string", "null"]}, "timeout": {"type": "number"},
+                },
+            }))
+            .subscription(),
         ]
     }
 
@@ -365,6 +390,10 @@ impl WsExtension for PipelinesExt {
             "assist_pipeline/language/list" => Some(Box::pin(async move { Ok(json!({"languages": me.languages})) })),
             _ => None,
         }
+    }
+
+    fn subscribe(&self, ty: &str, req: &WsRequest) -> Option<Result<runewatt_api::ext::SubscriptionStarter, WsError>> {
+        (ty == "assist_pipeline/run").then(|| self.0.subscribe_run(req))
     }
 }
 
