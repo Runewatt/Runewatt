@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.59 (2026-11-30)
+
+- Renaming a helper's entity (Settings › Entities, or `config/entity_registry/update` with `new_entity_id`) no longer replies before the helper's state is there under its new id. The rename was moved twice at once, by the call and by the registry watcher, and the second could finish first and reply too early; now the second waits for the first.
+
 ## v0.4.58 (2026-11-30)
 
 - The share sheet is translated into all 21 languages: who a link is for, which dashboards it opens, view only or controls, the optional PIN, when it stops working, and the list of links with when each was last used. The Copy button used across Settings is translated too.

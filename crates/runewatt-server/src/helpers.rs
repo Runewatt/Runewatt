@@ -101,6 +101,10 @@ pub struct Helpers {
     /// Held across each create, update or delete, from reading the items to saving them, so
     /// two at once can't lose one.
     edits: Mutex<()>,
+    /// Held across each `follow_rename`. The entity websocket call and the registry watcher both
+    /// move a renamed helper; whichever comes second must wait until the first has published the
+    /// state under the new id, or it returns before the state is there.
+    renames: Mutex<()>,
     /// Wakes `follow_schedules` when a schedule is added or changed.
     schedules_changed: Arc<tokio::sync::Notify>,
     /// What each template sensor read when last worked out, and when, by its id.
@@ -250,6 +254,7 @@ pub fn setup(runewatt: &Runewatt, router: &Arc<EntityServiceRouter>, config_dir:
         config_dir: config_dir.map(Path::to_path_buf),
         inner: Mutex::new(Inner::default()),
         edits: Mutex::new(()),
+        renames: Mutex::new(()),
         schedules_changed: Arc::new(tokio::sync::Notify::new()),
         templates: Mutex::new(HashMap::new()),
     });
@@ -1206,6 +1211,7 @@ impl Helpers {
 
     /// Move a helper to its entity's new id (`old`), or show its new name or icon.
     pub(crate) fn follow_rename(self: &Arc<Self>, old: Option<EntityId>, eid: EntityId) {
+        let _moving = self.renames.lock();
         let from = old.clone().unwrap_or_else(|| eid.clone());
         let found = {
             let mut inner = self.inner.lock();
