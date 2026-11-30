@@ -57,10 +57,12 @@ COPY . .
 # target/ goes in the same step, so this layer holds only the binary. Left in, it's ~750 MB for
 # each architecture and each commit in CI's build cache, which can never be reused and pushes
 # out the dependency layers above that can.
-RUN xx-cargo build --release --locked -p runewatt-server --bin runewatt-server \
- && out="target/$(xx-cargo --print-target-triple)/release/runewatt-server" \
- && xx-verify "$out" \
- && cp "$out" /runewatt-server \
+# runewatt-lan-agent rides along for the LAN agent sidecar (docs/lan-deployment.md, option C).
+RUN xx-cargo build --release --locked -p runewatt-server --bin runewatt-server -p runewatt-lan --bin runewatt-lan-agent \
+ && out="target/$(xx-cargo --print-target-triple)/release" \
+ && xx-verify "$out/runewatt-server" \
+ && xx-verify "$out/runewatt-lan-agent" \
+ && cp "$out/runewatt-server" "$out/runewatt-lan-agent" / \
  && rm -rf target
 
 # ---- Files for a release archive ------------------------------------------------------------
@@ -77,9 +79,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1000 runewatt \
  && useradd --system --uid 1000 --gid runewatt --groups dialout --home-dir /config --no-create-home --shell /usr/sbin/nologin runewatt \
- && mkdir /config \
- && chown runewatt:runewatt /config
+ && mkdir /config /run/runewatt-agent \
+ && chown runewatt:runewatt /config /run/runewatt-agent
 COPY --from=build /runewatt-server /usr/local/bin/runewatt-server
+COPY --from=build /runewatt-lan-agent /usr/local/bin/runewatt-lan-agent
 COPY --from=web /src/web/dist /usr/share/runewatt/web
 
 # Everything else is a setting in the web UI (Settings), saved in /config.

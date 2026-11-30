@@ -2,13 +2,15 @@
 //!
 //!     runewatt-lan-agent --config /etc/runewatt/lan-agent.toml --socket /run/runewatt-agent/agent.sock
 //!
-//! `--socket` also takes `tcp://<ip>:<port>`.
+//! `--socket` also takes `tcp://<ip>:<port>`. `runewatt-lan-agent --ping <socket>` checks that an
+//! agent answers there (run it where Runewatt runs).
 
-use runewatt_lan::agent::{Agent, AgentAddr, Ceiling, Listener};
+use runewatt_lan::agent::{Agent, AgentAddr, AgentNet, Ceiling, Listener};
 use runewatt_lan::{LiveNet, Network};
 use std::sync::Arc;
 
-const USAGE: &str = "usage: runewatt-lan-agent --config <lan-agent.toml> --socket <path | tcp://ip:port>";
+const USAGE: &str = "usage: runewatt-lan-agent --config <lan-agent.toml> --socket <path | tcp://ip:port>
+       runewatt-lan-agent --ping <path | tcp://ip:port>";
 
 fn main() {
     if let Err(e) = run() {
@@ -24,6 +26,13 @@ fn run() -> Result<(), String> {
         match a.as_str() {
             "--config" => config = args.next(),
             "--socket" => socket = args.next(),
+            "--ping" => {
+                let addr = AgentAddr::parse(&args.next().ok_or(USAGE)?)?;
+                let ip = AgentNet::new(addr.clone(), "ping").ping().map_err(|e| e.to_string())?;
+                let at = ip.map(|ip| format!(" (its LAN address: {ip})")).unwrap_or_default();
+                println!("the LAN agent at {addr} answers{at}");
+                return Ok(());
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());

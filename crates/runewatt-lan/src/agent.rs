@@ -574,6 +574,11 @@ impl AgentNet {
         }
     }
 
+    /// Asks the agent for its LAN address: whether it answers, and where it is.
+    pub fn ping(&self) -> Result<Option<IpAddr>, LanError> {
+        self.value(&Request::LocalIp, CALL_SLACK)
+    }
+
     fn value<T: serde::de::DeserializeOwned>(&self, req: &Request, timeout: Duration) -> Result<T, LanError> {
         let (v, _) = self.call(req, timeout)?;
         serde_json::from_value(v).map_err(|e| LanError::Internal(format!("the LAN agent's answer: {e}")))
@@ -794,6 +799,15 @@ mod tests {
             HttpRequest { method: "GET".into(), url: format!("http://dev:{web}/status?x=1"), ..Default::default() };
         let (resp, _) = net.fetch(&req, None, Some(LOOP), &PinCheck::None).unwrap();
         assert_eq!((resp.status, String::from_utf8(resp.body).unwrap()), (200, "you asked for /status?x=1".into()));
+    }
+
+    #[test]
+    fn ping_says_whether_the_agent_answers() {
+        let (addr, _) = agent(ceiling(""));
+        assert!(AgentNet::new(addr, "ping").ping().is_ok());
+        let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let err = AgentNet::new(AgentAddr::Tcp(nobody), "ping").ping().unwrap_err();
+        assert!(matches!(&err, LanError::Unavailable(m) if m.contains("can't reach the LAN agent")), "{err:?}");
     }
 
     #[test]

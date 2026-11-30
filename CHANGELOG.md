@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.45 (2026-11-30)
+
+**LAN agent in the image**
+- The Runewatt image now includes `runewatt-lan-agent`, so the agent runs as a second container from the same image (docs/lan-deployment.md, option C, has the compose file). `runewatt-lan-agent --ping <socket>` checks that Runewatt can reach it.
+
 ## v0.4.44 (2026-11-30)
 
 **LAN agent setting**

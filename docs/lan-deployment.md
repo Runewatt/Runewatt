@@ -201,21 +201,32 @@ Split the network edge out of the process that runs plugin code:
 └────────────────────┘                └──────────────────────────┘
 ```
 
+The agent ships in the Runewatt image (`runewatt-lan-agent`), so both services use the
+same image:
+
 ```yaml
 services:
   runewatt:
     image: ghcr.io/runewatt/runewatt:latest
-    networks: [frontend, sealed]
-    volumes: [agent-sock:/run/runewatt-agent]   # then Settings › Local network › LAN agent:
-                                                #   /run/runewatt-agent/agent.sock
+    command: ["--lan-agent", "/run/runewatt-agent/agent.sock"]   # or set it in Settings ›
+    networks: [frontend, sealed]                                 #   Local network › LAN agent
+    ports: ["9288:9288"]
+    volumes:
+      - ./config:/config
+      - agent-sock:/run/runewatt-agent
   lan-agent:
-    image: runewatt-lan-agent:latest
+    image: ghcr.io/runewatt/runewatt:latest
+    entrypoint: ["runewatt-lan-agent", "--config", "/etc/runewatt/lan-agent.toml",
+                 "--socket", "/run/runewatt-agent/agent.sock"]
+    user: "1000:1000"                    # the same user as Runewatt's PUID, to share the socket
+    init: true
     network_mode: host                   # or the macvlan from B (best: only the agent gets it)
     volumes:
       - agent-sock:/run/runewatt-agent
       - ./lan-agent.toml:/etc/runewatt/lan-agent.toml:ro
     read_only: true
     cap_drop: [ALL]
+    restart: unless-stopped
 
 networks:
   frontend: {}
@@ -224,6 +235,10 @@ networks:
 volumes:
   agent-sock: {}
 ```
+
+To check that Runewatt can reach the agent:
+`docker compose exec runewatt runewatt-lan-agent --ping /run/runewatt-agent/agent.sock`.
+The agent logs each request it refuses (`docker compose logs lan-agent`).
 
 ### "Allow specific requests": the agent's API
 
@@ -277,7 +292,7 @@ door is the agent and it only knows the request types above.
 
 ### Status
 
-Built so far (v0.4.43 and v0.4.44):
+Built so far (v0.4.43 to v0.4.45):
 
 - **The agent:** `runewatt-lan-agent --config lan-agent.toml --socket <path | tcp://ip:port>`
   (`crates/runewatt-lan/src/bin/`). It enforces the ceiling above: subnets, ports,
@@ -292,6 +307,8 @@ Built so far (v0.4.43 and v0.4.44):
   `resolve`, `mdns`, `ssdp`, `wol`, `local_ip`), one JSON line back (`{"ok": …}` or
   `{"err": …}`). After an accepted `connect`, the connection carries the device's bytes
   both ways. TLS runs in the core over it, so keys and plaintext never reach the agent.
+- **The image:** the Runewatt image includes `runewatt-lan-agent`, as in the compose file
+  above; `--ping` checks it answers.
 - **The setting:** Settings › Local network › LAN agent (`--lan-agent`). Once it's set,
   every plugin's network goes through the agent; an address the agent doesn't answer at
   fails plugin network calls rather than falling back to this machine's network.
@@ -299,5 +316,4 @@ Built so far (v0.4.43 and v0.4.44):
 Not yet:
 
 - `lan:listen` (the HomeKit bridge), mDNS announcements and UDP through the agent.
-- The agent's container image.
 

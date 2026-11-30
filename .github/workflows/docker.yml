@@ -152,6 +152,22 @@ jobs:
           [ -z "$(sudo find /tmp/rw-config ! -uid 1234)" ] || { echo "::error::docker exec left files root owns"; exit 1; }
           docker rm -f bound
 
+          # The LAN agent (docs/lan-deployment.md, option C): it starts on a fresh named volume as
+          # the runewatt user, read-only with no capabilities, and answers from another container.
+          printf 'allowed_subnets = ["192.168.0.0/16"]\n' > /tmp/lan-agent.toml
+          docker run -d --name agent --init --user 1000:1000 --read-only --cap-drop ALL \
+            -v rw-agent:/run/runewatt-agent -v /tmp/lan-agent.toml:/etc/runewatt/lan-agent.toml:ro \
+            --entrypoint runewatt-lan-agent runewatt:check \
+            --config /etc/runewatt/lan-agent.toml --socket /run/runewatt-agent/agent.sock
+          for _ in $(seq 20); do
+            docker logs agent 2>&1 | grep -q "listening on" && break
+            sleep 1
+          done
+          docker run --rm --user 1000:1000 -v rw-agent:/run/runewatt-agent --entrypoint runewatt-lan-agent runewatt:check \
+            --ping /run/runewatt-agent/agent.sock \
+            || { docker logs agent; echo "::error::the LAN agent didn't answer"; exit 1; }
+          docker rm -f agent
+
       - name: Build (both architectures) and push
         id: push
         uses: docker/build-push-action@v7

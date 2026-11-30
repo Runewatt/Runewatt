@@ -81,6 +81,10 @@ services:
     command: ["--lan-advertise-ip", "192.168.1.20"]
 ```
 
+To keep Runewatt itself off your network entirely, run the LAN agent beside it: a second
+container from the same image that reaches your devices for it, within limits you set
+(docs/lan-deployment.md, option C).
+
 ### Bluetooth
 
 Plugins that use Bluetooth (`runewatt:ble`) reach the adapter through BlueZ on the host, over
