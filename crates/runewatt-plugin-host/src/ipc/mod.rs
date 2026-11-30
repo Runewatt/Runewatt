@@ -1,16 +1,18 @@
-//! The plugin worker protocol (docs/process-isolation.md, release 4): an opt-in mode on Linux
+//! The plugin worker protocol (docs/process-isolation.md): an opt-in mode on Linux
 //! where plugins run in one separate worker process and every `runewatt:*` import crosses a
 //! socket as a [`HostCall`](crate::host_call::HostCall).
 //!
 //! - [`frame`]: length-prefixed postcard frames, capped at 1 MiB (`LoadComponent` at the
-//!   component size cap). An oversize or undecodable frame ends the connection.
+//!   component size cap, `HostReply` at the largest HTTP response). An oversize or undecodable
+//!   frame ends the connection.
 //! - [`messages`]: what crosses, as `{req_id, instance}` frames both ways.
 //! - [`flow`]: the backpressure rules the server holds the worker to.
 //! - [`server`]: the server's end; a `RemoteInstance` stands in for the in-process instance.
 //! - [`worker`]: the worker's end (`runewatt plugin-worker`): engines, components, stores.
 //!
-//! Worker mode is chosen once, when a `PluginManager` is created: only on Linux, and only
-//! with [`WORKER_ENV`] set to `1`. Everywhere else plugins run in-process, as before.
+//! Worker mode is chosen once, when a `PluginManager` is created: only on Linux, through
+//! `PluginManager::with_worker` (the server's `plugin_isolation` setting) or with
+//! [`WORKER_ENV`] set to `1`. Everywhere else plugins run in-process, as before.
 #![cfg_attr(
     not(target_os = "linux"),
     allow(dead_code, reason = "worker mode runs only on Linux; the protocol is built and unit-tested everywhere")

@@ -69,6 +69,9 @@ machinery. A draft plugin that needs periodic work writes a loop.
 - **Lifecycle.** Stop, reload and crash backoff are shared with sync plugins.
   `set_config` calls `on-config-changed`: `Ok` continues, a plugin error reloads, and a
   trap counts as a crash.
+- **In-process only.** With the separate plugin process on
+  ([process-isolation.md](process-isolation.md)), draft plugins are refused at load, with a
+  message to turn that setting off. Running them in the worker is still to do.
 
 ### Version gate
 

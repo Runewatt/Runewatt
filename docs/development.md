@@ -69,7 +69,7 @@ curl -H "Authorization: Bearer $TOKEN" -X POST localhost:9288/api/services/clima
 |---|---|
 | `crates/runewatt-core` | HA-faithful data model and runtime: states (exact JSON, `last_changed`/`last_updated`/`last_reported` rules), event bus, services with target expansion, registries |
 | `crates/runewatt-api` | REST `/api/*` and WebSocket `/api/websocket` (HA protocol incl. compressed `subscribe_entities`), auth, `WsExtension` hook |
-| `crates/runewatt-plugin-host` | wasmtime embedding: per-plugin store, capability checks, fuel, memory limiter, crash isolation and restart, stats |
+| `crates/runewatt-plugin-host` | wasmtime embedding: per-plugin store, capability checks, fuel, memory limiter, crash isolation and restart, stats, and the optional plugin worker process (`src/ipc/`, docs/process-isolation.md) |
 | `crates/runewatt-pkg` | `.rwp` packages, manifest validation, signing and trust store, catalog index, installer + lockfile, `rwp` CLI |
 | `crates/runewatt-lan` | the `runewatt:lan` and `runewatt:udp` implementation: LAN target rules, rate limits, TLS pinning, keystore, discovery, listeners, UDP sockets, Bluetooth and serial grants |
 | `crates/runewatt-ble` | Bluetooth LE radios for `runewatt:ble`: BlueZ over D-Bus on Linux, and fake devices for tests |

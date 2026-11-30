@@ -65,7 +65,11 @@ struct Cli {
     /// Run plugins in a separate, locked-down process (Linux only, experimental): no files, no
     /// network of its own, a short list of system calls, and a memory cap where Runewatt's
     /// cgroup is delegated. See docs/process-isolation.md.
-    #[arg(long = "plugin-isolation", env = "RUNEWATT_PLUGIN_ISOLATION")]
+    #[arg(
+        long = "plugin-isolation",
+        env = "RUNEWATT_PLUGIN_ISOLATION",
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
     plugin_isolation: bool,
 
     /// Extra host names or IP addresses to treat as part of the LAN for `runewatt:lan`
@@ -612,4 +616,28 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     let term = std::future::pending::<()>();
     tokio::select! { () = ctrl_c => {}, () = term => {} }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cli;
+    use clap::{CommandFactory as _, Parser as _};
+
+    /// `RUNEWATT_PLUGIN_ISOLATION=1` (as docs/systemd.md's drop-in sets it) must parse, not only
+    /// `true`: a value clap refuses stops the server from starting at all.
+    #[test]
+    fn plugin_isolation_env_takes_1_and_true() {
+        // The env var goes through the flag's own value parser. Taking a value here runs the
+        // same parser without touching the process environment.
+        let cmd = Cli::command().mut_arg("plugin_isolation", |a| a.action(clap::ArgAction::Set));
+        for (raw, want) in [("1", true), ("true", true), ("yes", true), ("on", true), ("0", false), ("false", false)] {
+            let m = cmd
+                .clone()
+                .try_get_matches_from(["runewatt-server", "--plugin-isolation", raw])
+                .unwrap_or_else(|e| panic!("{raw}: {e}"));
+            assert_eq!(m.get_one::<bool>("plugin_isolation"), Some(&want), "{raw}");
+        }
+        assert!(Cli::try_parse_from(["runewatt-server", "--plugin-isolation"]).is_ok_and(|c| c.plugin_isolation));
+        assert!(Cli::try_parse_from(["runewatt-server"]).is_ok_and(|c| !c.plugin_isolation));
+    }
 }

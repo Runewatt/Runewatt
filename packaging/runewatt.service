@@ -65,6 +65,9 @@ KeyringMode=private
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+# @sandbox (seccomp, Landlock): the separate plugin process locks itself down with them. They
+# only ever take rights away.
+SystemCallFilter=@sandbox
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 # Not MemoryDenyWriteExecute: plugins are compiled to native code at load time (Cranelift),

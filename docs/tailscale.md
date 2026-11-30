@@ -126,9 +126,11 @@ networks:
 
 - `tailscale serve` is reachable only by devices on your tailnet. `tailscale funnel` would put
   Runewatt on the public internet: don't use it for your home unless you mean to.
-- Runewatt installed without Docker listens on `127.0.0.1:9288` by default, so the plain http
-  port isn't on your network at all, and Tailscale is the only way in from other devices. In
-  Docker with bridge networking, publishing `"127.0.0.1:9288:9288"` does the same.
+- `runewatt-server` started by hand listens on `127.0.0.1:9288` by default, so the plain http
+  port isn't on your network at all, and Tailscale is the only way in from other devices. The
+  packaged systemd unit listens on every address instead; its drop-in
+  `Environment=RUNEWATT_BIND=127.0.0.1:9288` does the same (docs/systemd.md#changing-the-unit).
+  In Docker with bridge networking, publishing `"127.0.0.1:9288:9288"` does the same.
 - To stop: `sudo tailscale serve --https=443 off`.
 
 ## Other reverse proxies

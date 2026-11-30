@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.159 (2026-11-30)
+
+**Docs brought up to date** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- docs/process-isolation.md now explains how the separate plugin process works, instead of
+  planning it.
+- STATUS.md, README.md and the Home Assistant comparison catch up with what shipped since
+  v0.3.133: the separate plugin process, NFC tags, the share target and the map card.
+- docs/core.md lists every environment variable the server reads.
+- docs/tailscale.md gives the drop-in that keeps the packaged systemd unit on 127.0.0.1.
+- docs/contracts/v0.3-api.md is marked as a record of the v0.3 design.
+
+**Fix: the separate plugin process works under the packaged systemd unit**
+
+- `RUNEWATT_PLUGIN_ISOLATION=1`, as docs/systemd.md writes it, was refused: only `true` was
+  taken. `1`, `yes` and `on` work now.
+- The packaged unit now lets the process lock itself down (`SystemCallFilter=@sandbox`, for
+  seccomp and Landlock). Copy the new `runewatt.service` when you upgrade, as docs/systemd.md
+  says. Where seccomp's own call is refused, the process falls back to the older way of
+  turning it on.
+- The Plugins page no longer says the process missed its memory-capped cgroup when it's in it.
+
 ## v0.3.158 (2026-11-30)
 
 **A separate plugin process, as a setting** ([docs/systemd.md](docs/systemd.md#separate-plugin-process))

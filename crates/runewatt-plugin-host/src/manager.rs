@@ -188,7 +188,8 @@ pub struct PluginManager {
     /// Push every host call through the wire codec (see [`PluginManager::with_wire_loopback`]).
     wire_loopback: bool,
     /// Run sync plugins in the plugin worker process (docs/process-isolation.md): only on
-    /// Linux with `RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL=1`, or [`PluginManager::with_worker`].
+    /// Linux, through [`PluginManager::with_worker`] (the server's `plugin_isolation` setting)
+    /// or with `RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL=1`.
     worker: Option<Arc<crate::ipc::WorkerPool>>,
 }
 

@@ -15,7 +15,7 @@ hardware.
 | HA API compatibility | 🟡 | The core REST and WebSocket APIs match closely enough that HA clients work, including registry editing and the helper commands. `render_template`, `/api/template`, `execute_script` and `subscribe_trigger` work, and so does HA's login flow. Most of the HA frontend's other config commands are missing. |
 | Security and sandboxing | ➕ | Wasm plugins with consented capability grants, scoped tokens, three independent reviews. HA integrations run as unsandboxed Python with full access. |
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
-| Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
+| Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt` triggers. |
 | Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, template sensors and groups, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
 | Dashboards | 🟡 | 19 card types with themes, tap actions and visibility rules, including a map drawn without tiles. No custom JS cards, calendars, energy cards or picture-elements (energy has its own page). |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots), a generic RTSP plugin and an ONVIF plugin (PTZ, presets, events). No audio, recording, MJPEG or HLS. **Not yet tried with a physical camera.** |
@@ -59,13 +59,13 @@ hardware.
 | OpenAPI document | ❌ | ➕ Generated from the route declarations. |
 | MCP for AI agents | Assist API (LLM integrations) | ➕ Five tools, limited by the token's scopes. Reads and changes are separate tools. |
 | Independent security reviews | Community and bug bounty | ➕ v0.1, v0.2 and v0.3 reviewed, with regression tests. v0.4 is not yet reviewed. |
-| Out-of-process plugins, OS confinement | n/a | ❌ Decided: an opt-in, locked-down worker process on Linux. Not built yet (STATUS.md). |
+| Out-of-process plugins, OS confinement | n/a | ➕ An opt-in plugin process on Linux with seccomp, Landlock and a cgroup memory cap (docs/process-isolation.md). Experimental, off by default. |
 
 ### Automations
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Triggers | state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar, device, mqtt, tag, geo_location, homeassistant, conversation, persistent_notification… | 🟡 state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar (sees only the current event), device, plus Runewatt's `mode`. Unsupported ones are reported when you save. |
+| Triggers | state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar, device, mqtt, tag, geo_location, homeassistant, conversation, persistent_notification… | 🟡 state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar (sees only the current event), device, tag, plus Runewatt's `mode`. Unsupported ones are reported when you save. |
 | Conditions | All of the above kinds | ✅ state, numeric_state, time, sun, trigger, template, zone, device, and/or/not, plus mode. |
 | Actions | Everything, including scripts and helpers | 🟡 Service calls (scripts included), delay, waits, variables, choose, if, repeat, event, scene, device, parallel, stop. |
 | Run modes | single, restart, queued, parallel | ✅ |
@@ -84,7 +84,7 @@ hardware.
 | Scenes (capture and apply, editor) | ✅ | 🟡 Saved scenes in HA's syntax, `scene.turn_on`/`apply`/`create` (with snapshots)/`delete`/`reload`, capture, least-privilege checks, and a Scenes page to activate and edit them (docs/scenes.md). Plugins' own scenes work through `scene.turn_on` too. |
 | Helpers (input_boolean, input_number, input_select, input_text, input_datetime, timer, counter, schedule, template sensors, groups) | ✅ | 🟡 `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, with HA's services, events, storage and WebSocket commands, template sensors (value or on/off), groups of lights, switches, fans, binary sensors and sensors, and a Helpers page in the web app (docs/helpers.md). No lock, cover or media player groups. |
 | People and device trackers | ✅ | ✅ Every account gets a person; trackers from the phone apps or plugins (docs/people.md). |
-| Zones | ✅ | 🟡 `zone.home` only (from Settings). |
+| Zones | ✅ | 🟡 `zone.home` from Settings. Other `zone.*` entities work when a plugin provides them; there's no zone editor. |
 | Sun | ✅ `sun.sun`, location set during onboarding | ✅ `sun.sun` with the same attributes, worked out locally. The location is set in Settings → Home (from the browser if you like), with a reminder until it is. |
 
 ### Dashboards

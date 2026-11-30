@@ -148,14 +148,21 @@ that finds it by name or description. Command-line flags only give starting valu
 - Only the config folder (`--config-dir`), the listen address (`--bind`), the web folder
   (`--web-dir`) and `--allow-unsigned` are start-up only; they're shown read-only under
   Settings › Server. These three folder and address flags also read `RUNEWATT_CONFIG_DIR`,
-  `RUNEWATT_BIND` and `RUNEWATT_WEB_DIR`, for containers. No other server option reads the
-  environment (`backup restore` also takes its key from `RUNEWATT_BACKUP_KEY`).
+  `RUNEWATT_BIND` and `RUNEWATT_WEB_DIR`, for containers. Other environment variables the server
+  reads:
+  - `RUNEWATT_PLUGIN_ISOLATION` (`--plugin-isolation`; docs/systemd.md), and the plugin
+    process's tuning variables (docs/process-isolation.md#environment-variables);
+  - `PUID` and `PGID`, the user to switch to when started as root (docs/docker.md);
+  - `TZ`, the home's time zone on first start;
+  - `RUNEWATT_BACKUP_KEY`, for `backup restore`;
+  - `RUNEWATT_LAN_LOOPBACK=1`, which keeps plugin sockets on this machine for tests
+    (docs/development.md#testing).
 
 | Page | Settings |
 |---|---|
 | Home | name; coordinates (one field: latitude and longitude, pasted from a map, a map link or degrees-minutes-seconds), elevation, home radius; units, time zone, currency, country, language; external, internal and other addresses; trusted proxies (docs/tailscale.md) |
 | Local network | announce address (mDNS), extra LAN hosts, this machine's addresses, gateways, first listener port; the built-in MQTT broker (on or off, port, user name, password, devices without a password) |
-| Plugins | run plugins, engine (Cranelift / Pulley), experimental async plugins; catalog address, name, refresh interval, system proxy; local catalogs |
+| Plugins | run plugins, engine (Cranelift / Pulley), experimental async plugins, separate plugin process (docs/process-isolation.md); catalog address, name, refresh interval, system proxy; local catalogs |
 | Plugin limits | memory and work per call, call and start-up time; service-call deadline, calls at once, missed answers; restart back-off and crash limit; entities, state memory, update and event rates; timers and subscriptions; storage; log rate; message, attribute, request and response sizes |
 | Server | allowed web origins (CORS), demo house; how long to keep history and automation runs, and their size limits; camera WebRTC, its address, viewers per camera; read-only start-up values |
 | Home Assistant | bridge mode: address, access token, entities to mirror or leave out, diagnostic entities, HA actions to offer (docs/ha-bridge.md) |

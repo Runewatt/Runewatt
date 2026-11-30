@@ -73,7 +73,7 @@ The server gets the network and its own config folder, and nothing else:
 | `ProtectProc=invisible`, `ProcSubset=pid` | Other processes are invisible |
 | `ProtectKernel*`, `ProtectClock`, `ProtectHostname`, `ProtectControlGroups` | Can't change the kernel, the clock, the host name or cgroups |
 | `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK` | IP networking, local sockets, and reading the network interfaces. No raw sockets, no Bluetooth |
-| `SystemCallFilter=@system-service`, minus `@privileged @resources` | Only the system calls an ordinary service needs |
+| `SystemCallFilter=@system-service @sandbox`, minus `@privileged @resources` | Only the system calls an ordinary service needs, plus the ones the separate plugin process uses to lock itself down |
 | `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`, `LockPersonality` | No containers of its own, no realtime scheduling, no setuid files |
 
 Zigbee and Z-Wave USB sticks need device nodes, so `PrivateDevices=yes` keeps them out. The

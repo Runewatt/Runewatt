@@ -57,13 +57,11 @@ impl MemoryCap {
         std::fs::read_to_string(self.dir.join("memory.current")).ok()?.trim().parse().ok()
     }
 
-    /// Whether process `pid` is in the worker's cgroup.
+    /// Whether process `pid` is in the worker's cgroup, from the cgroup's own member list.
+    /// Not `/proc/<pid>/cgroup`: the worker isn't dumpable, and under `ProtectProc=invisible`
+    /// (the packaged unit) that hides its `/proc` entry even from the server.
     pub fn holds(&self, pid: u32) -> bool {
-        let leaf = format!("/{WORKER_LEAF}");
-        std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
-            .ok()
-            .and_then(|s| own_cgroup(&s).map(|p| p.ends_with(&leaf)))
-            .unwrap_or(false)
+        std::fs::read_to_string(self.procs()).is_ok_and(|s| lists_pid(&s, pid))
     }
 }
 
@@ -122,6 +120,11 @@ fn own_cgroup(proc_cgroup: &str) -> Option<&str> {
     proc_cgroup.lines().find_map(|l| l.strip_prefix("0::")).map(str::trim)
 }
 
+/// Whether a `cgroup.procs` listing has `pid` in it.
+fn lists_pid(procs: &str, pid: u32) -> bool {
+    procs.lines().any(|l| l.trim().parse() == Ok(pid))
+}
+
 fn has_word(path: &Path, word: &str) -> Result<bool, std::io::Error> {
     Ok(std::fs::read_to_string(path)?.split_whitespace().any(|w| w == word))
 }
@@ -177,6 +180,13 @@ fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<Me
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_pid_matches_whole_lines() {
+        assert!(lists_pid("12\n345\n", 345));
+        assert!(!lists_pid("12\n3456\n", 345));
+        assert!(!lists_pid("", 1));
+    }
 
     fn tree(controllers: &str, subtree: &str) -> (tempfile::TempDir, PathBuf) {
         let mount = tempfile::tempdir().unwrap();

@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-29)
 
-Runewatt is at **v0.3.158**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.3.159**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4 is a
 security milestone, tagged only when an independent review passes (next steps 1 to 3).
 
@@ -29,7 +29,7 @@ security milestone, tagged only when an independent review passes (next steps 1 
 
 | Item | State |
 |---|---|
-| `runewatt:lan@0.1.0` (`wit/lan/v0.1.0`, `crates/runewatt-lan`, host + server wiring) | Implemented; safety rules attacked by `tests/lan_safety.rs`. **Not independently reviewed.** |
+| `runewatt:lan@0.1.0` (`wit/lan/v0.1.0`, `crates/runewatt-lan`, host + server wiring) | Implemented; safety rules attacked by `crates/runewatt-plugin-harness/tests/plugins/lan_safety.rs`. **Not independently reviewed.** |
 | `runewatt:udp@0.1.0` (`wit/udp/v0.1.0`, same session as runewatt:lan) | Implemented (v0.3.74); rules covered by `runewatt-lan` unit tests against fake devices. **Not independently reviewed, not tried on a real network.** |
 | `runewatt:ble@0.1.0` (`wit/ble/v0.1.0`, `crates/runewatt-ble`, same session as runewatt:lan) | Implemented (v0.3.80); grants covered by `runewatt-lan` unit tests against fake devices. The BlueZ backend compiles but **has never run against a real adapter**. **Not independently reviewed.** |
 | `runewatt:serial@0.1.0` (`wit/serial/v0.1.0`, `crates/runewatt-serial`, same session as runewatt:lan) | Implemented (v0.3.132); grants, port ownership and the radio sticks covered by `runewatt-lan` unit tests against fake ports. The `serial2` backend compiles for Linux, Windows and macOS but **has never opened a real port**. No plugin uses it yet. **Not independently reviewed.** |
@@ -53,10 +53,10 @@ security milestone, tagged only when an independent review passes (next steps 1 
 | Item | State |
 |---|---|
 | Translation files per language (`translations` in the manifest), checked at pack and install (`runewatt-pkg/src/i18n.rs`) | Implemented; unit tests. `rwp inspect` lists untranslated keys |
-| Common dictionary (`@common.*`: English, German, French, Japanese, Korean, Simplified Chinese) | Implemented; tests keep every language's keys, placeholders and plural forms in step with English |
-| Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships all six dictionary languages |
-| `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in all six languages. The thermostat's range error uses it |
-| More dictionary languages; translating the web app itself | Not started |
+| Common dictionary (`@common.*`, 18 languages since v0.3.144) | Implemented; tests keep every language's keys, placeholders and plural forms in step with English |
+| Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships six languages |
+| `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in six languages. The thermostat's range error uses it |
+| More dictionary languages (Finnish, Greek, Ukrainian, …); translating the web app itself | Not started |
 
 **Dashboards: Lovelace parity**
 
@@ -70,7 +70,7 @@ security milestone, tagged only when an independent review passes (next steps 1 
 
 | Item | State |
 |---|---|
-| Core relay: one RTSP connection per camera, WebRTC (str0m, ICE-lite), WebSocket stream, snapshots, signed camera tokens | Implemented; unit tests against an in-tree RTSP camera, integration tests (`tests/cameras.rs`), revocation ends streams |
+| Core relay: one RTSP connection per camera, WebRTC (str0m, ICE-lite), WebSocket stream, snapshots, signed camera tokens | Implemented; unit tests against an in-tree RTSP camera, integration tests (`tests/integration/cameras.rs`), revocation ends streams |
 | `plugins/rtsp-camera`, LAN grant checks on the camera address | Implemented; harness tests and the wasm plugin end to end (`plugins_e2e.rs`) |
 | Web player (WebRTC, then WebCodecs, then snapshots), Image card `camera_view`, camera tile and drawer | Implemented; vitest; **played in Chromium** over WebRTC and the WebSocket stream against the test camera |
 | Physical cameras, Safari/Firefox, H.265, a remote browser through a proxy | **Not tried** |
@@ -81,7 +81,7 @@ security milestone, tagged only when an independent review passes (next steps 1 
 
 | Item | State |
 |---|---|
-| `kind: share` tokens, 1-16 `dashboard:<id>[:control]` scopes, expansion from the saved dashboards, PIN with lockout, maker cap, "never" expiry | Implemented; `tests/share_links.rs` (reads, controls, PIN, edits, maker cap, revoke, several dashboards, never ending with the maker) |
+| `kind: share` tokens, 1-16 `dashboard:<id>[:control]` scopes, expansion from the saved dashboards, PIN with lockout, maker cap, "never" expiry | Implemented; `tests/integration/share_links.rs` (reads, controls, PIN, edits, maker cap, revoke, several dashboards, never ending with the maker) |
 | Web: `/share#k=…` view, `/share/<id>` with a guest menu for several dashboards, PIN sheet, Share sheet (dashboard picker, expiry) in the dashboard menu, "isn't available" screen | Implemented; vitest; **checked at phone size and desktop against a live server** (create, open, switch pages, PIN, revoke) |
 | Home-network access with no secret, links open to the internet | Not started (deliberately: option 1 only) |
 
@@ -96,36 +96,32 @@ security milestone, tagged only when an independent review passes (next steps 1 
 | Soak runs and fault injection under load, on cloud runners | Implemented (v0.3.9): `tests/soak.rs`, weekly `soak.yml` |
 | Racing changes to tokens, home settings and automations: both land, or the engine runs what's stored | Implemented (v0.3.11, v0.3.12): two lost updates fixed, each with a test that failed before the fix |
 | Killing the process under load: nothing damaged, nothing confirmed lost | Implemented (v0.3.11): `tests/crash.rs`, 5 kills in CI, 200 weekly in `soak.yml`. Found and fixed an auth store race that could lose a just-created token |
-| Clients that connect and misbehave: stalled sockets closed, connections capped below the open-file limit | Implemented (v0.3.14): `serve.rs`, `tests/connections.rs`, `tests/file_limit.rs` (256 handles, 400 clients) |
-| Two servers on one config directory; losing the machine: encrypted backups and restore, daily by default | Implemented (v0.3.19, v0.3.20): `dir_lock.rs`, `backup.rs`, `backups.rs` (docs/backups.md), `tests/backup.rs` |
-| WebSocket clients that vanish without closing (a phone out of range): pinged every 30 s, closed after 90 s silent | Implemented (v0.3.16): `ws.rs`, a test in `tests/connections.rs` that failed before the fix |
+| Clients that connect and misbehave: stalled sockets closed, connections capped below the open-file limit | Implemented (v0.3.14): `serve.rs`, `tests/integration/connections.rs`, `tests/file_limit.rs` (256 handles, 400 clients) |
+| Two servers on one config directory; losing the machine: encrypted backups and restore, daily by default | Implemented (v0.3.19, v0.3.20): `dir_lock.rs`, `backup.rs`, `backups.rs` (docs/backups.md), `tests/integration/backup.rs` |
+| WebSocket clients that vanish without closing (a phone out of range): pinged every 30 s, closed after 90 s silent | Implemented (v0.3.16): `ws.rs`, a test in `tests/integration/connections.rs` that failed before the fix |
 | The clock jumping (a Raspberry Pi corrected at boot, the clock set by hand): skipped triggers don't all fire, `for` timers keep their time | Implemented (v0.3.14): `ClockWatch` in the automation engine, three tests that failed before the fix |
 
 ## Decided: out-of-process plugins, as an option
 
-**Out-of-process plugins** (decided 2026-11-29): built, but as a setting to turn on for more
-security. In-process stays the default.
+**Out-of-process plugins** (decided 2026-11-29, built through v0.3.158): a setting to turn on for
+more security. In-process stays the default.
 
-- **The worker:** one locked-down plugin worker process on Linux, not one process per plugin:
-  seccomp, Landlock, a cgroup memory cap, no config directory, no network.
-- **Later:** separate workers per trust tier (Verified / Community / Sideloaded).
-- **In-process mode** stays the default, and the only mode on non-Linux platforms.
+- **The worker:** one locked-down plugin process on Linux, not one process per plugin: seccomp,
+  Landlock, a cgroup memory cap where the cgroup is delegated, no config directory, no network.
+- **In-process mode** stays the default, and the only mode on other platforms.
 - **Why:** a wasmtime sandbox escape (there were several in 2026, two at CVSS 9.9) would otherwise land
   inside the process holding every token and plugin secret. A worker also gives kernel-enforced memory limits.
-- **Cost:** an IPC layer behind the existing `HostBridge` trait. The capability checks stay on the host side.
+- **How:** the boundary is at the guest, not at `HostBridge`: every host call crosses as a
+  message, and the capability checks stay in the server.
+- **State:** Settings › Plugins › Runtime › Separate plugin process, `--plugin-isolation` or
+  `RUNEWATT_PLUGIN_ISOLATION=1`, with its status on the Plugins page. Experimental and off by
+  default. CI runs the sandbox tests in a worker and the packaged systemd unit with it on amd64
+  and arm64.
+- **Later:** async plugins in the worker, and separate workers per trust tier (Verified /
+  Community / Sideloaded).
 
-The plan, eight releases from server-side checks to the setting, is
-[docs/process-isolation.md](docs/process-isolation.md). Release 1 (the server repeats the plugin
-host's checks) shipped in v0.3.134, release 2 (LAN calls as messages) in v0.3.138, release 3
-(every host call as a message, through one link) in v0.3.149, release 4 (the worker protocol
-and the hidden `plugin-worker` subcommand, experimental) in v0.3.150, release 5 (supervision:
-kills, respawn backoff, idle plugins not blamed, worker status) in v0.3.152, and release 6's first
-step (the worker's lockdown: no new privileges, not dumpable, Landlock) in v0.3.153, and its
-second (a seccomp allowlist) in v0.3.154. The load-time type check moved into the worker in
-v0.3.155, and release 7 (a cgroup memory cap where the cgroup is delegated) shipped in v0.3.156.
-In worker mode, HTTP responses over 1 MiB reach plugins since v0.3.157. Release 8 (the
-Separate plugin process setting, its flag, and its status on the Plugins page) shipped in
-v0.3.158, so the option is complete. It stays experimental and off by default.
+How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's side:
+[docs/systemd.md](docs/systemd.md#separate-plugin-process).
 
 ## Next steps, in order
 
@@ -182,7 +178,7 @@ v0.3.158, so the option is complete. It stays experimental and off by default.
 | `docs/development.md` | Repository layout, building from source, the test suites |
 | `docs/releasing.md` | Cutting a release |
 | `docs/home-assistant-comparison.md` | Feature by feature against Home Assistant |
-| `docs/security.md`, `docs/reviews/` | The security model; the independent reviews with their "Fixed in" tables |
+| `docs/security.md`, `docs/process-isolation.md`, `docs/reviews/` | The security model; the separate plugin process; the independent reviews with their "Fixed in" tables |
 | `docs/plugins.md`, `docs/plugin-api.md`, `docs/wasi-0.3-plan.md`, `wit/README.md` | Writing plugins; why the contract looks as it does; the async plan |
 | `docs/distribution.md`, `docs/localization.md` | Publishing and trusting plugins; translating them |
 | `docs/integrations.md`, `docs/standards.md`, `docs/lan-deployment.md`, `docs/radios.md` | Integration status and protocols; standards coverage; running without host networking; radio sticks |

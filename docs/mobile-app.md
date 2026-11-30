@@ -93,7 +93,7 @@ A phone acts as the session it signed in with, so it can do what that account ca
 | Run an action (widgets, shortcuts, watch complications) | Checked against the account's permissions, as from the web app. |
 | Fire an event (actionable notifications, shortcuts) | Checked the same way. Nobody can fire `state_changed`. |
 | Render a template (widgets, complications) | Reads only entities the account can read. |
-| Scan an NFC tag | Fires `tag_scanned` with the tag and the phone's device id. |
+| Scan an NFC tag | Fires `tag_scanned` with the tag and the phone's device id, which the `tag` trigger hears (docs/automations.md). |
 | Read the zones | The home zone, and any zone a plugin provides. |
 
 **Signing the phone out stops it.** Signing out in the app, or an admin turning the account off,

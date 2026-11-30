@@ -213,7 +213,21 @@ pub(crate) fn install(log_only: bool, lockdown: &mut Lockdown) -> Result<(), Str
     #[allow(unsafe_code, reason = "installs the seccomp filter")]
     let r = unsafe { libc::syscall(libc::SYS_seccomp, libc::SECCOMP_SET_MODE_FILTER, NO_FLAGS, &raw const prog) };
     if r != 0 {
-        return Err(format!("seccomp: {}", std::io::Error::last_os_error()));
+        let e = std::io::Error::last_os_error();
+        // A service manager's own filter can refuse seccomp(2) (systemd puts it in @sandbox,
+        // which @system-service leaves out). prctl does the same with no flags, and gets
+        // through filters that allow prctl.
+        if !matches!(e.raw_os_error(), Some(libc::EPERM | libc::ENOSYS | libc::EACCES)) {
+            return Err(format!("seccomp: {e}"));
+        }
+        // SAFETY: as above.
+        #[allow(unsafe_code, reason = "installs the seccomp filter through prctl")]
+        let r = unsafe {
+            libc::prctl(libc::PR_SET_SECCOMP, libc::c_ulong::from(libc::SECCOMP_MODE_FILTER), &raw const prog)
+        };
+        if r != 0 {
+            return Err(format!("seccomp: {e}; prctl: {}", std::io::Error::last_os_error()));
+        }
     }
     lockdown.seccomp = true;
     lockdown.seccomp_log_only = log_only;

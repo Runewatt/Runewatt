@@ -222,6 +222,7 @@ the index's claim).
 | Entity-id squatting | sensitive entities always get `<domain>.<last label>_<16 hex of sha256(plugin id)>_<name>`; if another integration holds that id, registration is refused with an owner-visible warning (never silently `_2`); codes reach only explicitly named entities |
 | Tampered package | sha256 of every file pinned in manifest; zip-slip/symlink/bomb checks |
 | Untrusted publisher | ed25519 signatures + scoped trust store, and Sigstore build provenance ([distribution.md](distribution.md)) |
+| A wasmtime sandbox escape | opt-in on Linux: plugins run in a separate process with no files, no network, a seccomp allowlist and a memory cap, while the server keeps every check and secret ([process-isolation.md](process-isolation.md)) |
 
 Guest stdout/stderr is captured (last 8 KiB) and appended to failure reasons,
 so a Rust panic message shows up in the UI instead of just "unreachable".

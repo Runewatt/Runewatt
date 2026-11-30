@@ -130,7 +130,11 @@ something.
 - **Restore state:** registered entities come back as `unavailable` (`restored: true`) after a
   restart, until their integration re-asserts them (HA's `restore_state`).
 - wasmtime had critical sandbox-escape CVEs in 2026, so Runewatt tracks current wasmtime (51) and
-  should be run as an unprivileged user.
+  should be run as an unprivileged user (the systemd unit and the Docker image do).
+- **Separate plugin process** (Linux, experimental, off by default): Settings › Plugins ›
+  Runtime › Separate plugin process runs every plugin in one locked-down process with no
+  files, no network, a seccomp allowlist and a memory cap, so a plugin that escapes wasmtime
+  still holds no tokens or secrets ([process-isolation.md](process-isolation.md)).
 
 ## Plugin code: module caps and engines
 

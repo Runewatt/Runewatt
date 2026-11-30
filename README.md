@@ -232,11 +232,12 @@ Read the full model in [docs/security.md](docs/security.md).
 ## Status
 
 Runewatt is young and moving fast. **v0.3** is out, with a patch release for each new thing:
-lately cameras over WebRTC and ONVIF, building and energy standards (KNX, BACnet, Modbus and
-SunSpec), Tuya, Shelly and a run of TVs and speakers, on top of accounts with passkeys, an
-installable app with notifications, backups you can restore from the web app and a Home
-Assistant importer. Next up: v0.4, a dedicated security pass, with the option to run plugins in
-a separate locked-down process. See [STATUS.md](STATUS.md) for what's done and what's next.
+lately a map card, NFC tags, sharing to your home from other apps, and the option to run plugins
+in a separate locked-down process on Linux (experimental), on top of cameras over WebRTC and
+ONVIF, building and energy standards (KNX, BACnet, Modbus and SunSpec), accounts with passkeys,
+an installable app with notifications, backups you can restore from the web app and a Home
+Assistant importer. Next up: v0.4, a dedicated security pass. See [STATUS.md](STATUS.md) for
+what's done and what's next.
 
 ## Contributing
 

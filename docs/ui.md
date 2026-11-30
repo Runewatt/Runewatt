@@ -533,6 +533,11 @@ an unsupported server via `unknown_command` and shows an explanation instead of 
 | `runewatt/plugins/uninstall` | `plugin_id` | `null` |
 | `runewatt/plugins/set_enabled` | `plugin_id`, `enabled` | `InstalledPlugin` |
 | `runewatt/plugins/set_grants` | `plugin_id`, `grants` | `InstalledPlugin` |
+| `runewatt/plugins/set_config` | `plugin_id`, `config` | `InstalledPlugin` (validated against `config_schema`) |
+| `runewatt/plugins/plan` | `ref` | `InstallPlan` (a fresh request, or an upgrade's diff) |
+| `runewatt/plugins/catalog_status`, `refresh_catalog` | – | `CatalogStatus` |
+| `runewatt/plugins/worker` | – | `PluginProcess`: the separate plugin process, its lockdown, memory and restarts (process-isolation.md) |
+| `runewatt/plugins/from_github`, `github_*` | see plugins.md | installing from a GitHub repository |
 | `runewatt/plugins/subscribe` | – | events `{plugin_id, status, resources:{cpu_pct, mem_bytes, mem_limit_bytes, restarts}}` every ~2 s |
 
 Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply:
@@ -558,6 +563,8 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
 - **Trust tiers, not author claims.** `ProvenanceBlock` shows the server's `TrustTier`:
   - *Verified build from github.com/owner/repo*: Sigstore build provenance pinned by a signed
     catalog, with the workflow, the commit and the transparency-log entry.
+  - *Built by github.com/owner/repo*: installed from a GitHub repository an admin typed, built
+    by one of its workflows (attestation checked; plugins.md).
   - *Signed by \<key name\>*: an ed25519 key in your trust store.
   - *Community*: listed in a trusted catalog only.
   - *Unverified*: sideloaded.
@@ -586,5 +593,8 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
 - **Stale catalog banner:** shown when `runewatt/plugins/catalog_status` reports `stale` (the
   fetched catalog didn't verify, so the last good copy is in use, or there is none), with a
   Retry button (`refresh_catalog`).
+- **Separate plugin process:** when the setting is on, a card shows the process from
+  `runewatt/plugins/worker`: how long it has run, how often it started again, its memory against
+  the cap, its lockdown, and why it last ended (process-isolation.md).
 - Demo mode's catalog uses the same tiers, so `?demo` screenshots no longer overstate what
   ships.
