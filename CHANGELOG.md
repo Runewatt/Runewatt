@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.65 (2026-11-30)
+
+- The dashboard theme editor is translated into all 21 languages: the theme shelf, every color and device-state name, the contrast checks, type, layout, card styles ("Tile cards"), backgrounds, icons and motion, the save and apply bar, and the live preview's sample cards. A duplicated or new theme is named in your language ("Ocean (copy)"). "Capitalise headings" is now spelled "Capitalize headings".
+
 ## v0.4.64 (2026-11-30)
 
 - The script editor is translated into all 21 languages: its header, Run and Stop, the steps' heading, the name, id, fields and how-it-runs panel, the JSON view, the Check panel, and Last runs. How a run ended (Finished, Failed, Stopped, Conditions not met) is translated wherever runs are listed, in the automation editor and its Why panel too. A new script is named "New script" in your language.

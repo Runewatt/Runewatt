@@ -11,7 +11,8 @@ import ThemeSwatch from '@/dashboards/ThemeSwatch.vue'
 import { useDashboards } from '@/dashboards/store'
 import { CARD_TYPES, type CardStyle, type CardType, type Dashboard, type DashboardTheme, type ThemeEntry } from '@/dashboards/types'
 import { DENSITY, FONT_CHOICES, ICON_STYLES, MOTION, STATE_KEYS, contrast, fromAppTheme, normalizeHex, validateDashboardTheme } from '@/dashboards/theme'
-import { CARD_INFO } from '@/dashboards/model'
+import { cardTitle } from '@/dashboards/model'
+import { aroundLink, locale, t as tr, type Key } from '@/i18n'
 
 const hass = useHass()
 const app = useThemeStore()
@@ -49,6 +50,7 @@ function startFromApp() {
   const t = fromAppTheme(app.active as unknown as Parameters<typeof fromAppTheme>[0])
   if (!t) return
   t.id = uniqueId(`${app.active.id}-custom`)
+  t.name = tr('te.custom', { name: app.active.name }).slice(0, 48)
   source.value = null
   draft.value = t
 }
@@ -56,7 +58,7 @@ function duplicate() {
   if (!draft.value) return
   const t = clone(draft.value)
   t.id = uniqueId(`${t.id}-copy`)
-  t.name = `${t.name} (copy)`.slice(0, 48)
+  t.name = tr('te.copy', { name: t.name }).slice(0, 48)
   source.value = null
   draft.value = t
 }
@@ -71,15 +73,20 @@ const set = (fn: (t: DashboardTheme) => void) => {
   fn(t)
   draft.value = t
 }
-const PALETTE_GROUPS: { title: string; keys: string[] }[] = [
-  { title: 'Surfaces', keys: ['bg', 'surface', 'surface-2', 'surface-3', 'line'] },
-  { title: 'Text', keys: ['ink', 'ink-muted'] },
-  { title: 'Accent and signals', keys: ['accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] },
+const PALETTE_GROUPS: { title: Key; keys: string[] }[] = [
+  { title: 'te.g_surfaces', keys: ['bg', 'surface', 'surface-2', 'surface-3', 'line'] },
+  { title: 'cs.text', keys: ['ink', 'ink-muted'] },
+  { title: 'te.g_accent', keys: ['accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] },
 ]
-const LABELS: Record<string, string> = {
-  bg: 'Page', surface: 'Cards', 'surface-2': 'Raised', 'surface-3': 'Pressed', line: 'Lines', ink: 'Text', 'ink-muted': 'Quiet text',
-  accent: 'Accent', 'accent-ink': 'Text on accent', on: 'Switched on', warn: 'Warning', danger: 'Danger', glow: 'Bulb glow',
-  light: 'Light on', heat: 'Heating', cool: 'Cooling', open: 'Open', locked: 'Locked', alarm: 'Alarm', motion: 'Motion',
+/** A palette or state color's name ("Quiet text", "Heating"), in the app's language. */
+const label = (k: string) => tr(`te.l.${k}` as Key)
+const fontName = (f: string) => (f === 'system' ? tr('te.f_system') : f === 'serif' ? tr('te.f_serif') : f[0]!.toUpperCase() + f.slice(1))
+const fixed1 = (n: number) => n.toLocaleString(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+// English writes "Text on page" and "Reset tile style" in lowercase; other languages keep the name as it is.
+const inline = (s: string) => (locale.value === 'en' ? s.toLowerCase() : s)
+const ratioText = (fg: string, bg: string) => {
+  const r = ratio(fg, bg)
+  return tr('te.ratio', { fg: label(fg), bg: inline(label(bg)), ratio: r === null ? '' : fixed1(r) })
 }
 function setPalette(k: string, v: string) {
   const c = normalizeHex(v, false)
@@ -177,26 +184,26 @@ function exportTheme() {
 async function importTheme(ev: Event) {
   const f = (ev.target as HTMLInputElement).files?.[0]
   ;(ev.target as HTMLInputElement).value = ''
-  if (!f || f.size > 64 * 1024) return toasts.push('Theme files are small JSON documents (under 64 KB).', 'error')
+  if (!f || f.size > 64 * 1024) return toasts.push(tr('te.too_big'), 'error')
   let raw: unknown
   try {
     raw = JSON.parse(await f.text())
   } catch {
-    return toasts.push('That file isn’t valid JSON.', 'error')
+    return toasts.push(tr('te.bad_json'), 'error')
   }
   const r = validateDashboardTheme(raw, null)
-  if (!r.ok) return toasts.push(`Not imported: ${r.errors[0]}`, 'error')
+  if (!r.ok) return toasts.push(tr('te.not_imported', { error: r.errors[0] ?? '' }), 'error')
   r.value.id = uniqueId(r.value.id)
   source.value = null
   draft.value = r.value
-  toasts.push(`Loaded “${r.value.name}”. Save it to keep it.`, 'success')
+  toasts.push(tr('te.loaded', { name: r.value.name }), 'success')
 }
 async function apply() {
   if (!source.value || !applyTo.value) return
   await store.open(applyTo.value)
   store.beginEdit()
   store.setTheme(source.value.ref)
-  if (await store.saveDraft()) toasts.push(`“${source.value.theme.name}” is now used on that dashboard`, 'success')
+  if (await store.saveDraft()) toasts.push(tr('te.applied', { name: source.value.theme.name }), 'success')
 }
 
 // ---------- preview ----------
@@ -209,15 +216,15 @@ const sample = computed<Dashboard>(() => {
   const sw = pick((id) => domainOf(id) === 'switch') ?? light
   const climate = pick((id) => domainOf(id) === 'climate')
   const cards: Dashboard['sections'][number]['cards'] = []
-  if (temps[0]) cards.push({ id: 'p-text', type: 'value-text', w: 2, options: { template: `It’s {{ state(${temps[0]}) | round(1) }}° in here right now.`, size: 'm' } })
+  if (temps[0]) cards.push({ id: 'p-text', type: 'value-text', w: 2, options: { template: tr('te.pv_text', { value: `{{ state(${temps[0]}) | round(1) }}` }), size: 'm' } })
   if (climate) cards.push({ id: 'p-climate', type: 'tile', w: 2, entity: climate })
-  if (light) cards.push({ id: 'p-tile', type: 'tile', entity: light }, { id: 'p-slider', type: 'slider', entity: light, title: 'Brightness' })
+  if (light) cards.push({ id: 'p-tile', type: 'tile', entity: light }, { id: 'p-slider', type: 'slider', entity: light, title: tr('cs.brightness') })
   if (sw) cards.push({ id: 'p-toggle', type: 'toggle', entity: sw })
   if (gauge) cards.push({ id: 'p-gauge', type: 'gauge', entity: gauge })
   if (temps.length) cards.push({ id: 'p-chart', type: 'chart', w: 2, entities: temps, options: { hours: 24 } })
-  if (lights.length) cards.push({ id: 'p-list', type: 'list', entities: lights, title: 'Lights', h: 2 })
-  if (lights.length) cards.push({ id: 'p-buttons', type: 'button-row', w: 2, title: 'Scenes', actions: [{ label: 'All on', icon: 'bulb', service: 'light.turn_on', target: { entity_id: lights } }, { label: 'All off', icon: 'power', service: 'light.turn_off', target: { entity_id: lights } }] })
-  return { format: 1, id: 'preview', title: 'Preview', sections: [{ id: 'preview', title: 'Living room', columns: 4, cards }] }
+  if (lights.length) cards.push({ id: 'p-list', type: 'list', entities: lights, title: tr('te.pv_lights'), h: 2 })
+  if (lights.length) cards.push({ id: 'p-buttons', type: 'button-row', w: 2, title: tr('nav.scenes'), actions: [{ label: tr('te.pv_all_on'), icon: 'bulb', service: 'light.turn_on', target: { entity_id: lights } }, { label: tr('te.pv_all_off'), icon: 'power', service: 'light.turn_off', target: { entity_id: lights } }] })
+  return { format: 1, id: 'preview', title: tr('te.pv'), sections: [{ id: 'preview', title: tr('te.pv_room'), columns: 4, cards }] }
 })
 watch(
   () => store.list,
@@ -233,210 +240,210 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
   <div class="view">
     <header class="top">
       <div>
-        <RouterLink to="/" class="back"><Icon name="chevron" :size="16" class="flip" /> Dashboards</RouterLink>
-        <h1>Dashboard themes</h1>
-        <p class="lead">Fine-grained looks for individual dashboards, separate from the app’s light and dark theme. Themes are pure data: colors, sizes and choices from fixed lists. They can’t run code or load anything.</p>
+        <RouterLink to="/" class="back"><Icon name="chevron" :size="16" class="flip" /> {{ tr('nav.dashboards') }}</RouterLink>
+        <h1>{{ tr('te.title') }}</h1>
+        <p class="lead">{{ tr('te.lead') }}</p>
       </div>
       <div class="top-acts">
-        <button class="btn btn-small" type="button" @click="startFromApp"><Icon name="plus" :size="16" /> New from app theme</button>
-        <button class="btn btn-small btn-ghost" type="button" @click="fileInput?.click()"><Icon name="upload" :size="16" /> Import</button>
-        <RouterLink class="btn btn-small btn-ghost" to="/plugins?browse=theme"><Icon name="package" :size="16" /> Theme packs</RouterLink>
+        <button class="btn btn-small" type="button" @click="startFromApp"><Icon name="plus" :size="16" /> {{ tr('te.new_from_app') }}</button>
+        <button class="btn btn-small btn-ghost" type="button" @click="fileInput?.click()"><Icon name="upload" :size="16" /> {{ tr('te.import') }}</button>
+        <RouterLink class="btn btn-small btn-ghost" to="/plugins?browse=theme"><Icon name="package" :size="16" /> {{ tr('te.packs') }}</RouterLink>
         <input ref="fileInput" type="file" accept="application/json,.json" class="visually-hidden" @change="importTheme" />
       </div>
     </header>
 
-    <div class="shelf" role="list" aria-label="Themes">
+    <div class="shelf" role="list" :aria-label="tr('te.themes')">
       <button v-for="t in store.themes" :key="t.ref" role="listitem" class="shelf-item" :class="{ on: source?.ref === t.ref }" type="button" @click="select(t)">
         <ThemeSwatch :theme="t.theme" :image="imageFor(t)" />
         <span class="sn">{{ t.theme.name }}</span>
-        <span class="ss">{{ t.source === 'pack' ? t.pack_name : 'Yours' }}</span>
+        <span class="ss">{{ t.source === 'pack' ? t.pack_name : tr('te.yours') }}</span>
       </button>
       <div v-if="!source && draft" class="shelf-item on unsaved">
         <ThemeSwatch :theme="draft" />
         <span class="sn">{{ draft.name }}</span>
-        <span class="ss">Not saved yet</span>
+        <span class="ss">{{ tr('ed.not_saved') }}</span>
       </div>
     </div>
 
     <div v-if="draft" class="workspace">
-      <aside class="panel" aria-label="Theme settings">
+      <aside class="panel" :aria-label="tr('te.settings')">
         <div v-if="readonly" class="ro">
           <Icon name="shield" :size="18" />
-          <span>From the <strong>{{ source?.pack_name }}</strong> theme pack, so it can’t be changed here.</span>
-          <button class="btn btn-small btn-primary" type="button" @click="duplicate">Duplicate to edit</button>
+          <span>{{ aroundLink(tr('te.from_pack'), 'pack')[0] }}<strong>{{ source?.pack_name }}</strong>{{ aroundLink(tr('te.from_pack'), 'pack')[1] }}</span>
+          <button class="btn btn-small btn-primary" type="button" @click="duplicate">{{ tr('te.duplicate') }}</button>
         </div>
         <fieldset :disabled="readonly">
           <details open>
-            <summary>Basics</summary>
-            <label class="field"><span>Name</span><input class="input" :value="draft.name" maxlength="48" @change="(e) => set((t) => (t.name = (e.target as HTMLInputElement).value))" /></label>
-            <label class="field"><span>Description</span><input class="input" :value="draft.description ?? ''" maxlength="120" @change="(e) => set((t) => (t.description = (e.target as HTMLInputElement).value || undefined))" /></label>
+            <summary>{{ tr('te.basics') }}</summary>
+            <label class="field"><span>{{ tr('nd.name') }}</span><input class="input" :value="draft.name" maxlength="48" @change="(e) => set((t) => (t.name = (e.target as HTMLInputElement).value))" /></label>
+            <label class="field"><span>{{ tr('spe.description') }}</span><input class="input" :value="draft.description ?? ''" maxlength="120" @change="(e) => set((t) => (t.description = (e.target as HTMLInputElement).value || undefined))" /></label>
             <div class="field">
-              <span id="te-scheme">Built for</span>
+              <span id="te-scheme">{{ tr('te.built_for') }}</span>
               <div class="seg" role="radiogroup" aria-labelledby="te-scheme">
-                <button v-for="s in ['light', 'dark'] as const" :key="s" type="button" role="radio" :aria-checked="draft.scheme === s" :class="{ on: draft.scheme === s }" @click="set((t) => (t.scheme = s))">{{ s === 'light' ? 'Light' : 'Dark' }}</button>
+                <button v-for="s in ['light', 'dark'] as const" :key="s" type="button" role="radio" :aria-checked="draft.scheme === s" :class="{ on: draft.scheme === s }" @click="set((t) => (t.scheme = s))">{{ s === 'light' ? tr('ap.light') : tr('ap.dark') }}</button>
               </div>
             </div>
           </details>
 
           <details open>
-            <summary>Colors</summary>
+            <summary>{{ tr('te.colors') }}</summary>
             <div v-for="g in PALETTE_GROUPS" :key="g.title" class="cgroup">
-              <h3>{{ g.title }}</h3>
+              <h3>{{ tr(g.title) }}</h3>
               <div class="swatches">
                 <label v-for="k in g.keys" :key="k" class="sw">
-                  <input type="color" :value="draft.palette[k]" :aria-label="LABELS[k]" @input="(e) => setPalette(k, (e.target as HTMLInputElement).value)" />
-                  <span>{{ LABELS[k] }}</span>
+                  <input type="color" :value="draft.palette[k]" :aria-label="label(k)" @input="(e) => setPalette(k, (e.target as HTMLInputElement).value)" />
+                  <span>{{ label(k) }}</span>
                 </label>
               </div>
             </div>
             <ul class="ratios">
               <li v-for="[fg, bg, min] in ([['ink', 'bg', 4.5], ['ink', 'surface', 4.5], ['ink-muted', 'surface', 3], ['accent-ink', 'accent', 4.5]] as const)" :key="fg + bg" :class="{ bad: (ratio(fg, bg) ?? 0) < min }">
                 <span class="chip" :style="{ background: draft.palette[bg], color: draft.palette[fg] }">Aa</span>
-                {{ LABELS[fg] }} on {{ LABELS[bg]!.toLowerCase() }}: {{ ratio(fg, bg)?.toFixed(1) }}:1
-                <strong v-if="(ratio(fg, bg) ?? 0) < min">needs {{ min }}:1</strong>
+                {{ ratioText(fg, bg) }}
+                <strong v-if="(ratio(fg, bg) ?? 0) < min">{{ tr('te.needs', { min: fixed1(min) }) }}</strong>
               </li>
             </ul>
           </details>
 
           <details>
-            <summary>Device states</summary>
+            <summary>{{ tr('te.states') }}</summary>
             <div class="swatches">
               <label v-for="k in STATE_KEYS" :key="k" class="sw">
-                <input type="color" :value="draft.states?.[k] ?? draft.palette[`state-${k}`] ?? draft.palette.accent" :aria-label="LABELS[k]" @input="(e) => setState(k, (e.target as HTMLInputElement).value)" />
-                <span>{{ LABELS[k] }}</span>
+                <input type="color" :value="draft.states?.[k] ?? draft.palette[`state-${k}`] ?? draft.palette.accent" :aria-label="label(k)" @input="(e) => setState(k, (e.target as HTMLInputElement).value)" />
+                <span>{{ label(k) }}</span>
               </label>
             </div>
           </details>
 
           <details open>
-            <summary>Type</summary>
+            <summary>{{ tr('te.type') }}</summary>
             <div class="row2">
-              <label class="field"><span>Headings</span>
+              <label class="field"><span>{{ tr('te.headings') }}</span>
                 <select class="input" :value="draft.type?.display ?? 'bricolage'" @change="(e) => set((t) => (t.type = { ...(t.type ?? {}), display: (e.target as HTMLSelectElement).value as (typeof FONT_CHOICES)[number] }))">
-                  <option v-for="f in FONT_CHOICES" :key="f" :value="f">{{ { bricolage: 'Bricolage', hyperlegible: 'Hyperlegible', system: 'System', serif: 'Serif' }[f] }}</option>
+                  <option v-for="f in FONT_CHOICES" :key="f" :value="f">{{ fontName(f) }}</option>
                 </select>
               </label>
-              <label class="field"><span>Text</span>
+              <label class="field"><span>{{ tr('cs.text') }}</span>
                 <select class="input" :value="draft.type?.body ?? 'hyperlegible'" @change="(e) => set((t) => (t.type = { ...(t.type ?? {}), body: (e.target as HTMLSelectElement).value as (typeof FONT_CHOICES)[number] }))">
-                  <option v-for="f in FONT_CHOICES" :key="f" :value="f">{{ { bricolage: 'Bricolage', hyperlegible: 'Hyperlegible', system: 'System', serif: 'Serif' }[f] }}</option>
+                  <option v-for="f in FONT_CHOICES" :key="f" :value="f">{{ fontName(f) }}</option>
                 </select>
               </label>
             </div>
-            <label class="field"><span>Size {{ Math.round((draft.type?.scale ?? 1) * 100) }}%</span>
+            <label class="field"><span>{{ tr('te.size', { pct: Math.round((draft.type?.scale ?? 1) * 100) }) }}</span>
               <input class="range" type="range" min="0.875" max="1.35" step="0.025" :value="draft.type?.scale ?? 1" :style="{ '--pct': `${(((draft.type?.scale ?? 1) - 0.875) / 0.475) * 100}%` }" @input="(e) => set((t) => (t.type = { ...(t.type ?? {}), scale: Number((e.target as HTMLInputElement).value) }))" />
             </label>
-            <label class="field"><span>Heading weight {{ draft.type?.display_weight ?? 650 }}</span>
+            <label class="field"><span>{{ tr('te.weight', { n: draft.type?.display_weight ?? 650 }) }}</span>
               <input class="range" type="range" min="300" max="900" step="50" :value="draft.type?.display_weight ?? 650" :style="{ '--pct': `${(((draft.type?.display_weight ?? 650) - 300) / 600) * 100}%` }" @input="(e) => set((t) => (t.type = { ...(t.type ?? {}), display_weight: Number((e.target as HTMLInputElement).value) }))" />
             </label>
-            <label class="check"><input type="checkbox" :checked="draft.type?.title_case === 'upper'" @change="(e) => set((t) => (t.type = { ...(t.type ?? {}), title_case: (e.target as HTMLInputElement).checked ? 'upper' : 'none' }))" /> Capitalise headings</label>
+            <label class="check"><input type="checkbox" :checked="draft.type?.title_case === 'upper'" @change="(e) => set((t) => (t.type = { ...(t.type ?? {}), title_case: (e.target as HTMLInputElement).checked ? 'upper' : 'none' }))" /> {{ tr('te.caps') }}</label>
           </details>
 
           <details>
-            <summary>Layout</summary>
-            <div class="seg" role="radiogroup" aria-label="Density">
-              <button v-for="d in DENSITY" :key="d" type="button" role="radio" :aria-checked="(draft.spacing?.density ?? 'comfortable') === d" :class="{ on: (draft.spacing?.density ?? 'comfortable') === d }" @click="set((t) => (t.spacing = { density: d }))">{{ d[0]!.toUpperCase() + d.slice(1) }}</button>
+            <summary>{{ tr('te.layout') }}</summary>
+            <div class="seg" role="radiogroup" :aria-label="tr('te.density')">
+              <button v-for="d in DENSITY" :key="d" type="button" role="radio" :aria-checked="(draft.spacing?.density ?? 'comfortable') === d" :class="{ on: (draft.spacing?.density ?? 'comfortable') === d }" @click="set((t) => (t.spacing = { density: d }))">{{ tr(`te.d.${d}`) }}</button>
             </div>
-            <label class="field"><span>Corner radius {{ draft.radius?.m ?? 16 }}px</span>
+            <label class="field"><span>{{ tr('te.radius', { px: draft.radius?.m ?? 16 }) }}</span>
               <input class="range" type="range" min="0" max="40" :value="draft.radius?.m ?? 16" :style="{ '--pct': `${((draft.radius?.m ?? 16) / 40) * 100}%` }" @input="(e) => set((t) => { const m = Number((e.target as HTMLInputElement).value); t.radius = { s: Math.round(m / 2), m, l: Math.min(48, Math.round(m * 1.6)) } })" />
             </label>
-            <div class="seg" role="radiogroup" aria-label="Elevation">
-              <button v-for="(n, i) in ['Flat', 'Soft', 'Lifted']" :key="n" type="button" role="radio" :aria-checked="(draft.effects?.elevation ?? 1) === i" :class="{ on: (draft.effects?.elevation ?? 1) === i }" @click="set((t) => (t.effects = { ...(t.effects ?? {}), elevation: i }))">{{ n }}</button>
+            <div class="seg" role="radiogroup" :aria-label="tr('te.elevation')">
+              <button v-for="i in [0, 1, 2]" :key="i" type="button" role="radio" :aria-checked="(draft.effects?.elevation ?? 1) === i" :class="{ on: (draft.effects?.elevation ?? 1) === i }" @click="set((t) => (t.effects = { ...(t.effects ?? {}), elevation: i }))">{{ tr(`te.e.${i}` as Key) }}</button>
             </div>
           </details>
 
           <details>
-            <summary>Cards</summary>
-            <label class="field"><span>Style for</span>
+            <summary>{{ tr('te.cards') }}</summary>
+            <label class="field"><span>{{ tr('te.style_for') }}</span>
               <select v-model="cardKey" class="input">
-                <option value="default">Every card</option>
-                <option v-for="c in CARD_TYPES" :key="c" :value="c">{{ CARD_INFO[c].title }} cards</option>
+                <option value="default">{{ tr('te.every_card') }}</option>
+                <option v-for="c in CARD_TYPES" :key="c" :value="c">{{ tr('te.type_cards', { type: cardTitle(c) }) }}</option>
               </select>
             </label>
             <div class="swatches">
-              <label class="sw"><input type="color" :value="cardStyle.surface ?? draft.palette.surface" aria-label="Card background" @input="(e) => setCard({ surface: (e.target as HTMLInputElement).value })" /><span>Background</span></label>
-              <label class="sw"><input type="color" :value="cardStyle.ink ?? draft.palette.ink" aria-label="Card text" @input="(e) => setCard({ ink: (e.target as HTMLInputElement).value })" /><span>Text</span></label>
-              <label class="sw"><input type="color" :value="(cardStyle.border ?? draft.palette.line ?? '#000000').slice(0, 7)" aria-label="Card border" @input="(e) => setCard({ border: (e.target as HTMLInputElement).value, border_width: cardStyle.border_width ?? 1 })" /><span>Border</span></label>
+              <label class="sw"><input type="color" :value="cardStyle.surface ?? draft.palette.surface" :aria-label="tr('te.card_bg')" @input="(e) => setCard({ surface: (e.target as HTMLInputElement).value })" /><span>{{ tr('cs.background') }}</span></label>
+              <label class="sw"><input type="color" :value="cardStyle.ink ?? draft.palette.ink" :aria-label="tr('te.card_text')" @input="(e) => setCard({ ink: (e.target as HTMLInputElement).value })" /><span>{{ tr('cs.text') }}</span></label>
+              <label class="sw"><input type="color" :value="(cardStyle.border ?? draft.palette.line ?? '#000000').slice(0, 7)" :aria-label="tr('te.card_border')" @input="(e) => setCard({ border: (e.target as HTMLInputElement).value, border_width: cardStyle.border_width ?? 1 })" /><span>{{ tr('te.border') }}</span></label>
             </div>
-            <label class="field"><span>Border width {{ cardStyle.border_width ?? 0 }}px</span>
+            <label class="field"><span>{{ tr('te.border_width', { px: cardStyle.border_width ?? 0 }) }}</span>
               <input class="range" type="range" min="0" max="4" :value="cardStyle.border_width ?? 0" :style="{ '--pct': `${((cardStyle.border_width ?? 0) / 4) * 100}%` }" @input="(e) => setCard({ border_width: Number((e.target as HTMLInputElement).value) })" />
             </label>
-            <label class="field"><span>Glass blur {{ cardStyle.blur ?? 0 }}px</span>
+            <label class="field"><span>{{ tr('te.blur', { px: cardStyle.blur ?? 0 }) }}</span>
               <input class="range" type="range" min="0" max="24" :value="cardStyle.blur ?? 0" :style="{ '--pct': `${((cardStyle.blur ?? 0) / 24) * 100}%` }" @input="(e) => setCard({ blur: Number((e.target as HTMLInputElement).value) || undefined })" />
             </label>
-            <div class="seg" role="radiogroup" aria-label="Card shadow">
-              <button v-for="s in ['none', 'soft', 'lifted', 'glow']" :key="s" type="button" role="radio" :aria-checked="shadowName === s" :class="{ on: shadowName === s }" @click="shadowPreset(s)">{{ s[0]!.toUpperCase() + s.slice(1) }}</button>
+            <div class="seg" role="radiogroup" :aria-label="tr('te.shadow')">
+              <button v-for="s in ['none', 'soft', 'lifted', 'glow']" :key="s" type="button" role="radio" :aria-checked="shadowName === s" :class="{ on: shadowName === s }" @click="shadowPreset(s)">{{ tr(`te.sh.${s}` as Key) }}</button>
             </div>
-            <button class="btn btn-small btn-ghost" type="button" @click="set((t) => { if (t.cards) delete t.cards[cardKey]; })">Reset {{ cardKey === 'default' ? 'card style' : `${CARD_INFO[cardKey].title.toLowerCase()} style` }}</button>
+            <button class="btn btn-small btn-ghost" type="button" @click="set((t) => { if (t.cards) delete t.cards[cardKey]; })">{{ cardKey === 'default' ? tr('te.reset_card') : tr('te.reset_type', { type: inline(cardTitle(cardKey)) }) }}</button>
           </details>
 
           <details open>
-            <summary>Background</summary>
-            <div class="seg" role="radiogroup" aria-label="Background">
+            <summary>{{ tr('cs.background') }}</summary>
+            <div class="seg" role="radiogroup" :aria-label="tr('cs.background')">
               <button v-for="k in ['none', 'solid', 'gradient', 'image']" :key="k" type="button" role="radio" :aria-checked="bgKind === k" :class="{ on: bgKind === k }" :disabled="k === 'image' && !packImages.length" @click="setBgKind(k)">
-                {{ { none: 'Page color', solid: 'Solid', gradient: 'Gradient', image: 'Image' }[k] }}
+                {{ tr(`te.bg.${k}` as Key) }}
               </button>
             </div>
             <div v-if="draft.background?.kind === 'gradient'" class="grad">
               <label v-for="(s, i) in draft.background.stops" :key="i" class="sw">
-                <input type="color" :value="s.color" :aria-label="`Gradient color ${i + 1}`" @input="(e) => set((t) => { if (t.background?.kind === 'gradient') t.background.stops[i]!.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" />
+                <input type="color" :value="s.color" :aria-label="tr('te.grad_color', { n: i + 1 })" @input="(e) => set((t) => { if (t.background?.kind === 'gradient') t.background.stops[i]!.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" />
               </label>
-              <label class="field grow"><span>Angle {{ draft.background.angle }}°</span>
+              <label class="field grow"><span>{{ tr('te.angle', { deg: draft.background.angle }) }}</span>
                 <input class="range" type="range" min="0" max="360" :value="draft.background.angle" :style="{ '--pct': `${(draft.background.angle / 360) * 100}%` }" @input="(e) => set((t) => { if (t.background?.kind === 'gradient') t.background.angle = Number((e.target as HTMLInputElement).value) })" />
               </label>
             </div>
             <div v-if="draft.background?.kind === 'solid'" class="swatches">
-              <label class="sw"><input type="color" :value="draft.background.color" aria-label="Background color" @input="(e) => set((t) => { if (t.background?.kind === 'solid') t.background.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" /><span>Color</span></label>
+              <label class="sw"><input type="color" :value="draft.background.color" :aria-label="tr('cs.bg_color')" @input="(e) => set((t) => { if (t.background?.kind === 'solid') t.background.color = normalizeHex((e.target as HTMLInputElement).value, false)! })" /><span>{{ tr('te.color') }}</span></label>
             </div>
             <template v-if="draft.background?.kind === 'image'">
-              <label class="field"><span>Image (from your installed theme packs)</span>
+              <label class="field"><span>{{ tr('te.image') }}</span>
                 <select class="input" :value="draft.background.asset" @change="(e) => set((t) => { if (t.background?.kind === 'image') t.background.asset = (e.target as HTMLSelectElement).value })">
                   <option v-for="img in packImages" :key="img.asset" :value="img.asset">{{ img.from }}</option>
                 </select>
               </label>
-              <label class="field"><span>Dim {{ Math.round(draft.background.dim * 100) }}% (keeps text readable)</span>
+              <label class="field"><span>{{ tr('te.dim', { pct: Math.round(draft.background.dim * 100) }) }}</span>
                 <input class="range" type="range" min="0.35" max="0.9" step="0.05" :value="draft.background.dim" :style="{ '--pct': `${((draft.background.dim - 0.35) / 0.55) * 100}%` }" @input="(e) => set((t) => { if (t.background?.kind === 'image') t.background.dim = Number((e.target as HTMLInputElement).value) })" />
               </label>
             </template>
           </details>
 
           <details>
-            <summary>Icons and motion</summary>
-            <div class="seg" role="radiogroup" aria-label="Icon style">
-              <button v-for="i in ICON_STYLES" :key="i" type="button" role="radio" :aria-checked="(draft.icons ?? 'outline') === i" :class="{ on: (draft.icons ?? 'outline') === i }" @click="set((t) => (t.icons = i))">{{ i[0]!.toUpperCase() + i.slice(1) }}</button>
+            <summary>{{ tr('te.icons_motion') }}</summary>
+            <div class="seg" role="radiogroup" :aria-label="tr('te.icon_style')">
+              <button v-for="i in ICON_STYLES" :key="i" type="button" role="radio" :aria-checked="(draft.icons ?? 'outline') === i" :class="{ on: (draft.icons ?? 'outline') === i }" @click="set((t) => (t.icons = i))">{{ tr(`te.i.${i}`) }}</button>
             </div>
-            <div class="seg" role="radiogroup" aria-label="Motion">
-              <button v-for="m in MOTION" :key="m" type="button" role="radio" :aria-checked="(draft.motion ?? 'subtle') === m" :class="{ on: (draft.motion ?? 'subtle') === m }" @click="set((t) => (t.motion = m))">{{ m[0]!.toUpperCase() + m.slice(1) }}</button>
+            <div class="seg" role="radiogroup" :aria-label="tr('te.motion')">
+              <button v-for="m in MOTION" :key="m" type="button" role="radio" :aria-checked="(draft.motion ?? 'subtle') === m" :class="{ on: (draft.motion ?? 'subtle') === m }" @click="set((t) => (t.motion = m))">{{ tr(`te.m.${m}`) }}</button>
             </div>
-            <label class="field"><span>Light glow {{ Math.round((draft.effects?.glow ?? 1) * 100) }}%</span>
+            <label class="field"><span>{{ tr('te.glow', { pct: Math.round((draft.effects?.glow ?? 1) * 100) }) }}</span>
               <input class="range" type="range" min="0" max="2" step="0.1" :value="draft.effects?.glow ?? 1" :style="{ '--pct': `${((draft.effects?.glow ?? 1) / 2) * 100}%` }" @input="(e) => set((t) => (t.effects = { ...(t.effects ?? {}), glow: Number((e.target as HTMLInputElement).value) }))" />
             </label>
           </details>
         </fieldset>
 
         <div v-if="errors.length" class="errors" role="alert">
-          <strong>Fix before saving</strong>
+          <strong>{{ tr('te.fix') }}</strong>
           <ul><li v-for="e in errors.slice(0, 4)" :key="e">{{ e }}</li></ul>
         </div>
         <div class="foot">
-          <button v-if="!readonly" class="btn btn-primary" type="button" :disabled="errors.length > 0" @click="save">Save theme</button>
-          <button class="btn btn-ghost btn-small" type="button" @click="exportTheme"><Icon name="download" :size="15" /> Export</button>
-          <button v-if="source?.source === 'user'" class="btn btn-ghost btn-small danger" type="button" @click="remove"><Icon name="trash" :size="15" /> Delete</button>
+          <button v-if="!readonly" class="btn btn-primary" type="button" :disabled="errors.length > 0" @click="save">{{ tr('te.save') }}</button>
+          <button class="btn btn-ghost btn-small" type="button" @click="exportTheme"><Icon name="download" :size="15" /> {{ tr('ap.export_short') }}</button>
+          <button v-if="source?.source === 'user'" class="btn btn-ghost btn-small danger" type="button" @click="remove"><Icon name="trash" :size="15" /> {{ tr('gen.delete') }}</button>
         </div>
         <div v-if="source" class="apply">
-          <label class="field grow"><span>Use on</span>
+          <label class="field grow"><span>{{ tr('te.use_on') }}</span>
             <select v-model="applyTo" class="input">
               <option v-for="d in store.list" :key="d.dashboard_id" :value="d.dashboard_id">{{ d.title }}</option>
             </select>
           </label>
-          <button class="btn btn-small" type="button" @click="apply">Apply</button>
+          <button class="btn btn-small" type="button" @click="apply">{{ tr('te.apply') }}</button>
         </div>
       </aside>
 
-      <section class="stage" aria-label="Live preview">
+      <section class="stage" :aria-label="tr('te.preview')">
         <div class="frame">
           <DashboardCanvas :dashboard="sample" :theme="draft" preview :resolve-asset="store.resolveAsset">
             <template #before>
-              <p class="pv-kicker">Live preview</p>
+              <p class="pv-kicker">{{ tr('te.preview') }}</p>
               <h2 class="pv-title">{{ draft.name }}</h2>
             </template>
           </DashboardCanvas>
