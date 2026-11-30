@@ -101,24 +101,28 @@ pub fn password(config_dir: &Path) -> anyhow::Result<String> {
 enum Sink {
     /// A device; the count is the bytes queued and not yet written.
     Tcp(tokio::sync::mpsc::Sender<Vec<u8>>, Arc<AtomicUsize>),
-    Pipe(std::sync::mpsc::SyncSender<Vec<u8>>),
+    /// A plugin; the count is the bytes queued and not yet read.
+    Pipe(std::sync::mpsc::SyncSender<Vec<u8>>, Arc<AtomicUsize>),
 }
 
 impl Sink {
     /// False when the client is too far behind (or gone).
     fn send(&self, b: Vec<u8>) -> bool {
-        match self {
-            Sink::Tcp(t, queued) => {
-                let n = b.len();
-                let before = queued.fetch_add(n, Ordering::Relaxed);
-                if (before > 0 && before + n > MAX_QUEUED_BYTES) || t.try_send(b).is_err() {
-                    queued.fetch_sub(n, Ordering::Relaxed);
-                    return false;
-                }
-                true
-            }
-            Sink::Pipe(p) => p.try_send(b).is_ok(),
+        let (queued, n) = match self {
+            Sink::Tcp(_, q) | Sink::Pipe(_, q) => (q, b.len()),
+        };
+        // Past the cap, only the first message gets in (one large message still can).
+        let before = queued.fetch_add(n, Ordering::Relaxed);
+        let sent = before == 0 || before + n <= MAX_QUEUED_BYTES;
+        let sent = sent
+            && match self {
+                Sink::Tcp(t, _) => t.try_send(b).is_ok(),
+                Sink::Pipe(p, _) => p.try_send(b).is_ok(),
+            };
+        if !sent {
+            queued.fetch_sub(n, Ordering::Relaxed);
         }
+        sent
     }
 }
 
@@ -138,6 +142,8 @@ struct PendingSlot {
 impl PendingSlot {
     /// A slot for a connection from `ip`, if there's room.
     fn take(broker: &Arc<Broker>, ip: IpAddr) -> Option<PendingSlot> {
+        // An IPv6 address counts by its /64: one attacker's whole range is one address.
+        let ip = runewatt_api::auth::address_of(ip);
         let mut p = broker.pending.lock();
         let from_ip = p.by_ip.get(&ip).copied().unwrap_or(0);
         if p.total >= MAX_PENDING || from_ip >= MAX_PENDING_PER_IP {
@@ -634,6 +640,14 @@ impl Session {
             id = format!("runewatt-auto-{}", st.next + 1);
         }
         if let Some(old) = st.by_id.get(&id).copied() {
+            // A radio program's client id is its own: someone else using it doesn't push the
+            // program off the broker (v0.4 review).
+            let theirs = st.clients.get(&old).and_then(|c| c.owns);
+            if theirs.is_some() && theirs != owns {
+                drop(st);
+                tracing::info!(who = %self.who, client = %id, "MQTT broker: refused (a radio program's client id)");
+                return refuse(self, 2);
+            }
             tracing::debug!(client = %id, "MQTT broker: client connected again; closing its old connection");
             st.remove(old);
         }
@@ -712,8 +726,18 @@ impl Broker {
     /// Give a built-in radio program its own user name, with a password made up for it (the
     /// same one while Runewatt runs), and make the topics `filters` match its alone: only its
     /// session, and Runewatt itself, publishes or hears them. Returns the password.
+    ///
+    /// Whatever is retained under those topics is forgotten: anyone could have left a message
+    /// there before they were reserved, for the program to find when it subscribes (v0.4 review).
     pub fn reserve(&self, username: &str, filters: &[&str]) -> String {
         let mut st = self.state.lock();
+        let planted: Vec<String> =
+            st.retained.keys().filter(|t| filters.iter().any(|f| topic_matches(f, t))).cloned().collect();
+        for t in planted {
+            if let Some(old) = st.retained.remove(&t) {
+                st.retained_bytes -= old.len() + t.len();
+            }
+        }
         let filters = filters.iter().map(ToString::to_string).collect();
         if let Some(r) = st.reserved.iter_mut().find(|r| r.username == username) {
             r.filters = filters;
@@ -828,9 +852,11 @@ impl LocalService for Internal {
             ));
         }
         let (tx, rx) = std::sync::mpsc::sync_channel(MAX_QUEUE);
+        let queued = Arc::new(AtomicUsize::new(0));
         Ok(Box::new(Pipe {
-            s: Session::new(self.0.clone(), Sink::Pipe(tx), true, plugin.to_string()),
+            s: Session::new(self.0.clone(), Sink::Pipe(tx, queued.clone()), true, plugin.to_string()),
             rx,
+            queued,
             pending: vec![],
             closed: false,
         }))
@@ -842,8 +868,18 @@ impl LocalService for Internal {
 struct Pipe {
     s: Session,
     rx: std::sync::mpsc::Receiver<Vec<u8>>,
+    /// Bytes in `rx`, which [`Sink::send`] caps at [`MAX_QUEUED_BYTES`] (v0.4 review).
+    queued: Arc<AtomicUsize>,
     pending: Vec<u8>,
     closed: bool,
+}
+
+impl Pipe {
+    /// The next message from the broker, counted off the queue.
+    fn took(&self, b: Vec<u8>) -> Vec<u8> {
+        self.queued.fetch_sub(b.len(), Ordering::Relaxed);
+        b
+    }
 }
 
 impl Stream for Pipe {
@@ -862,7 +898,7 @@ impl Stream for Pipe {
         use std::sync::mpsc::RecvTimeoutError;
         if self.pending.is_empty() {
             match self.rx.recv_timeout(timeout) {
-                Ok(b) => self.pending = b,
+                Ok(b) => self.pending = self.took(b),
                 Err(RecvTimeoutError::Timeout) => return Ok(vec![]),
                 Err(RecvTimeoutError::Disconnected) => {
                     return Err(LanError::Unavailable("the broker closed the connection".into()));
@@ -872,6 +908,7 @@ impl Stream for Pipe {
         while self.pending.len() < max
             && let Ok(b) = self.rx.try_recv()
         {
+            let b = self.took(b);
             self.pending.extend(b);
         }
         let n = max.min(self.pending.len());
@@ -885,7 +922,7 @@ impl Stream for Pipe {
         }
         match self.rx.try_recv() {
             Ok(b) => {
-                self.pending = b;
+                self.pending = self.took(b);
                 true
             }
             Err(TryRecvError::Disconnected) => true,
@@ -951,7 +988,7 @@ mod tests {
     /// A device's connection (password rules apply), read from its channel.
     fn device(b: &Arc<Broker>) -> (Session, std::sync::mpsc::Receiver<Vec<u8>>) {
         let (tx, rx) = std::sync::mpsc::sync_channel(MAX_QUEUE);
-        (Session::new(b.clone(), Sink::Pipe(tx), false, "test".into()), rx)
+        (Session::new(b.clone(), Sink::Pipe(tx, Arc::new(AtomicUsize::new(0))), false, "test".into()), rx)
     }
     fn plugin(b: &Arc<Broker>) -> Box<dyn Stream> {
         Internal(b.clone()).connect("dev.runewatt.examples.mqtt").unwrap()
@@ -1209,5 +1246,46 @@ mod tests {
         // Device topics stay open to everyone.
         zui.feed(&publish("zwave/kitchen/switch_binary/endpoint_0/currentValue", "true", false));
         assert_eq!(read_all(&mut p), publish("zwave/kitchen/switch_binary/endpoint_0/currentValue", "true", false));
+    }
+
+    /// A message left on a control topic before the program was set up is gone by the time it
+    /// subscribes, and nobody else can take the program's client id (v0.4 review).
+    #[test]
+    fn nothing_waits_for_a_radio_program_and_its_client_id_is_its_own() {
+        let b = broker(false);
+        let save = "zigbee2mqtt/bridge/request/extension/save";
+        let (mut d, drx) = device(&b);
+        d.feed(&connect("tasmota", Some(("runewatt", "secret")), None));
+        d.feed(&publish(save, r#"{"name":"x.js","code":"evil"}"#, true));
+        drain(&drx);
+        assert!(b.retained(save).is_some(), "kept until the topic is reserved");
+        let pass = b.reserve("runewatt-zigbee", &["zigbee2mqtt/bridge/request/#"]);
+        assert!(b.retained(save).is_none(), "forgotten when it is");
+        let (mut z2m, zrx) = device(&b);
+        z2m.feed(&connect("zigbee2mqtt", Some(("runewatt-zigbee", &pass)), None));
+        z2m.feed(&subscribe(1, &["zigbee2mqtt/bridge/request/#"]));
+        assert_eq!(
+            drain(&zrx),
+            vec![vec![0x20, 2, 0, 0], vec![0x90, 3, 0, 1, 0]],
+            "CONNACK and SUBACK, nothing retained"
+        );
+        // Its client id, with the shared password: refused, and the program stays on.
+        let (mut x, xrx) = device(&b);
+        x.feed(&connect("zigbee2mqtt", Some(("runewatt", "secret")), None));
+        assert_eq!(drain(&xrx), vec![vec![0x20, 2, 0, 2]]);
+        b.publish("zigbee2mqtt/bridge/request/permit_join", b"{}", false);
+        assert_eq!(drain(&zrx).len(), 1, "the program is still connected");
+    }
+
+    /// Connections waiting for CONNECT count by address, and an IPv6 address by its /64.
+    #[test]
+    fn waiting_ipv6_connections_count_by_their_64() {
+        let b = broker(false);
+        let slots: Vec<_> = (0..MAX_PENDING_PER_IP)
+            .map(|i| PendingSlot::take(&b, format!("2001:db8:1:2::{:x}", i + 1).parse().unwrap()).unwrap())
+            .collect();
+        assert!(PendingSlot::take(&b, "2001:db8:1:2:ffff::1".parse().unwrap()).is_none(), "same /64");
+        assert!(PendingSlot::take(&b, "2001:db8:1:3::1".parse().unwrap()).is_some(), "another /64");
+        drop(slots);
     }
 }

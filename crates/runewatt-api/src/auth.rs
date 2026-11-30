@@ -27,7 +27,7 @@ pub(crate) const PENDING_PER_ADDRESS: usize = 16;
 
 /// Who a sign-in in progress counts against: the address, or for IPv6 its /64 (one household,
 /// or one attacker's whole range).
-pub(crate) fn address_of(ip: IpAddr) -> IpAddr {
+pub fn address_of(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(v6) if v6.to_ipv4_mapped().is_none() => {
             let s = v6.segments();

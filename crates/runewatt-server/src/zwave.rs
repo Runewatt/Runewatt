@@ -522,7 +522,15 @@ impl Zwave {
         // Its own user name and password, not the one devices share.
         let own = MqttOptions {
             username: MQTT_USER.into(),
-            password: self.broker.reserve(MQTT_USER, &[&format!("{PREFIX}/_CLIENTS/+/api/#")]),
+            // Its API, and the controller's events, which Runewatt acts on (a security prompt
+            // forged there would ask you for a PIN for someone else's device).
+            password: self.broker.reserve(
+                MQTT_USER,
+                &[
+                    &format!("{PREFIX}/_CLIENTS/+/api/#"),
+                    &format!("{PREFIX}/_EVENTS/ZWAVE_GATEWAY-{NAME}/controller/#"),
+                ],
+            ),
             ..self.mqtt.clone()
         };
         write_settings(&data, &saved.stick, reach(addr), &own)?;

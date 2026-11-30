@@ -41,18 +41,20 @@ on a home network.
 
 Not there: MQTT 5 (clients are told to use 3.1.1), TLS, sessions that outlive their connection
 (`clean session` off is accepted but nothing is kept for the client while it's away), and
-access rules you set yourself. A client that falls more than 10,000 messages behind misses the newest
-ones; retained messages are kept up to 64 MiB in all, in memory, so devices announce
+access rules you set yourself. A client that falls more than 10,000 messages (or 16 MiB) behind misses the
+newest ones; retained messages are kept up to 64 MiB in all, in memory, so devices announce
 themselves again after Runewatt restarts (Zigbee2MQTT, ESPHome, Shelly and Tasmota all do).
 
 **The radio programs' controls are theirs.** Zigbee2MQTT and Z-Wave JS UI, when Runewatt runs
 them (docs/radios.md), sign in with a user name and password of their own, not the one devices
 share. Their control topics answer only to them and to Runewatt: Z-Wave JS UI's API
-(`zwave/_CLIENTS/+/api/#`, which can run code) and Zigbee2MQTT's `bridge/request`,
+(`zwave/_CLIENTS/+/api/#`, which can run code) and controller events (which ask for a device's
+PIN), and Zigbee2MQTT's `bridge/request`,
 `bridge/response` and `bridge/info` (which can save code as an extension, or hand out the
 network key). Plugins, devices and anonymous clients can't publish there, and don't hear what's
-said there, whatever they subscribe to. Their devices' own topics stay open, so the MQTT plugin
-still turns them into entities.
+said there, whatever they subscribe to. Nothing retained there from before Runewatt started the
+program is kept, and nobody else can connect with the program's client id. Their devices' own
+topics stay open, so the MQTT plugin still turns them into entities.
 
 **Anonymous devices.** Some devices can't send a user name and password. Turn on **Devices
 without a password** for them; anything on your network can then read MQTT messages and send

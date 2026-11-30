@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.188 (2026-11-30)
+
+**Security: nothing waits for a radio program on its control topics** ([docs/mqtt-broker.md](docs/mqtt-broker.md))
+
+- Found by checking the v0.4 review's fixes. A message retained on Zigbee2MQTT's or Z-Wave JS UI's
+  control topics before Runewatt started the program was handed to it when it subscribed. Now
+  it's forgotten when the topics become the program's.
+- Nobody else can connect with a radio program's client id, which pushed the program off the
+  broker.
+- Z-Wave JS UI's controller events are the program's too. A forged security prompt there would
+  have asked you for a PIN for someone else's device.
+- A plugin that stops reading its broker connection is cut off at 16 MiB, as a device is, not
+  only at 10,000 messages. Connections waiting to sign in count an IPv6 address by its /64.
+
 ## v0.3.187 (2026-11-30)
 
 **Docs: Docker's plugin section is up to date** ([docs/docker.md](docs/docker.md#plugins))
