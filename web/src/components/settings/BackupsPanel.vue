@@ -134,6 +134,9 @@ const restoring = ref<Backup | null>(null)
 const restoreKey = ref('')
 const restoreError = ref('')
 const restoreBusy = ref(false)
+// A backup made with another key also takes the code Runewatt writes to its log.
+const needsCode = ref(false)
+const restoreCode = ref('')
 /** Restored: Runewatt is restarting. 'late' once it's taking longer than it should. */
 const restarting = ref<null | 'waiting' | 'late'>(null)
 
@@ -141,6 +144,8 @@ function askRestore(b: Backup) {
   restoring.value = b
   restoreKey.value = ''
   restoreError.value = ''
+  needsCode.value = false
+  restoreCode.value = ''
 }
 
 async function restoreNow() {
@@ -155,12 +160,18 @@ async function restoreNow() {
   restoreError.value = ''
   try {
     const base = (await hass.freshHttpSession())?.baseUrl ?? location.origin
-    await c.sendMessagePromise({ type: 'runewatt/backups/restore', name: b.name, key: restoreKey.value.trim() })
+    const code = needsCode.value && restoreCode.value.trim() ? { code: restoreCode.value.trim() } : {}
+    await c.sendMessagePromise({ type: 'runewatt/backups/restore', name: b.name, key: restoreKey.value.trim(), ...code })
     restoring.value = null
     restarting.value = 'waiting'
     void waitForRestart(base)
   } catch (e) {
-    restoreError.value = sentence(e)
+    if ((e as { code?: string })?.code === 'needs_code') {
+      // A new code is in the log now; the old one, if any, stopped working.
+      restoreError.value = needsCode.value && restoreCode.value.trim() ? 'That isn’t the code in the log. Runewatt wrote a new one: type that.' : ''
+      needsCode.value = true
+      restoreCode.value = ''
+    } else restoreError.value = sentence(e)
   } finally {
     restoreBusy.value = false
   }
@@ -450,6 +461,27 @@ const status = computed(() => {
         Asked for even for this server's own backups, so that an access token alone can't put an older house back. On the server,
         <code>runewatt backup key</code> shows it.
       </p>
+      <template v-if="needsCode">
+        <p class="hint" data-testid="restore-needs-code">
+          This backup was made with another backup key: another house's, or this one's before its key changed. Runewatt has written a code
+          to its log, on the server (<code>docker logs</code>, or <code>journalctl -u runewatt</code>). Type it here: an access token can't
+          read the log, so a token alone can't replace your house with one of its own.
+        </p>
+        <label class="field">
+          <span>Code from the log</span>
+          <input
+            v-model="restoreCode"
+            class="input"
+            type="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            placeholder="ABCD-EFGH"
+            data-testid="restore-code"
+            @keydown.enter.prevent="restoreNow"
+          />
+        </label>
+      </template>
       <p v-if="restoreError" class="error" role="alert">{{ restoreError }}</p>
       <div class="make">
         <button type="button" class="btn btn-danger" :disabled="restoreBusy" data-testid="restore-now" @click="restoreNow">

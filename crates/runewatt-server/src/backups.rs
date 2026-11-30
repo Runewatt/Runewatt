@@ -14,7 +14,11 @@
 //!
 //! Restoring from the web app (`runewatt/backups/restore`) takes the backup key too, typed in,
 //! even for a backup this server made: a leaked admin token alone can't roll the house back to
-//! an older one (with its older accounts and tokens). The backup is unpacked and checked while
+//! an older one (with its older accounts and tokens). A backup made with another key (another
+//! house, or this one before its key changed) takes a code as well, which Runewatt writes only to
+//! its own log ([`Confirm`]): otherwise an admin token could upload a house of its own making,
+//! with accounts it knows and radio-program code, and restore it with its own key (v0.4
+//! review). The backup is unpacked and checked while
 //! the server runs ([`backup::stage`]), then the server restarts and swaps it in before loading
 //! anything ([`backup::apply_staged`]). A backup made elsewhere is uploaded first
 //! (`POST /api/runewatt/backups`).
@@ -40,6 +44,31 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinHandle;
+
+/// How long a restore code from the log works.
+const CONFIRM_LIFE: Duration = Duration::from_secs(15 * 60);
+
+/// A code for restoring a backup made with another key, written only to the server's log.
+struct Confirm {
+    name: String,
+    key_id: String,
+    code: String,
+    until: std::time::Instant,
+}
+
+/// A restore refused for want of the code in the log: a backup made with another key.
+#[derive(Debug)]
+pub struct NeedsCode;
+
+impl std::fmt::Display for NeedsCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(
+            "this backup was made with another backup key (another house's, or this one's before it changed). To restore              it here, type the code Runewatt just wrote to its log (docker logs, or journalctl -u runewatt), which is on              the server, out of reach of an access token",
+        )
+    }
+}
+
+impl std::error::Error for NeedsCode {}
 
 /// Marks that the backup key was shown through the web app.
 pub const KEY_SHOWN_FILE: &str = "backup.key.shown";
@@ -135,6 +164,8 @@ pub struct Backups {
     copied: Mutex<Option<(CopyRun, OffsiteOptions)>>,
     /// One off-site copy at a time.
     copying: tokio::sync::Mutex<()>,
+    /// The code in the log for restoring a backup made with another key.
+    confirm: Mutex<Option<Confirm>>,
 }
 
 /// How long shutdown waits for a backup being made to finish.
@@ -213,6 +244,7 @@ impl Backups {
             restart: tokio::sync::Notify::new(),
             copied: Mutex::new(None),
             copying: tokio::sync::Mutex::new(()),
+            confirm: Mutex::new(None),
         })
     }
 
@@ -231,13 +263,17 @@ impl Backups {
 
     /// Get the backup `name` ready to replace this house at the next start, opened with `key`
     /// (typed in: see the module docs), and ask for that restart. Nothing changes if the key
-    /// is wrong or the backup is damaged.
-    pub async fn restore(&self, name: &str, key: &str) -> Result<Header> {
+    /// is wrong or the backup is damaged. A backup made with a key other than this house's
+    /// also needs `code`, from the log: without it, one is written there.
+    pub async fn restore(&self, name: &str, key: &str, code: Option<&str>) -> Result<Header> {
         let path = self.path_of(name).ok_or_else(|| anyhow!("there's no backup called {name:?}"))?;
         let key = BackupKey::parse(key)?;
         let header = backup::read_header(&path)?;
         if header.key_id != key.id() {
             bail!("that key doesn't open this backup: it needs the key {}", header.key_id);
+        }
+        if self.own_key_id().as_deref() != Some(header.key_id.as_str()) && !self.confirmed(name, &header.key_id, code) {
+            return Err(NeedsCode.into());
         }
         let _busy = self.busy.lock().await;
         if self.stopping.load(std::sync::atomic::Ordering::SeqCst) {
@@ -249,6 +285,50 @@ impl Backups {
             .map_err(|e| anyhow!("the restore stopped: {e}"))??;
         tracing::warn!(name, "a backup is ready to restore; restarting to put it in place");
         Ok(header)
+    }
+
+    /// This house's backup key's id, if it has one.
+    fn own_key_id(&self) -> Option<String> {
+        let s = std::fs::read_to_string(self.config_dir.join(backup::KEY_FILE)).ok()?;
+        BackupKey::parse(&s).ok().map(|k| k.id())
+    }
+
+    /// Whether `code` is the one in the log for restoring `name` (made with `key_id`). Without
+    /// it, or with a wrong one, a new code is written to the log, and the old one stops working.
+    fn confirmed(&self, name: &str, key_id: &str, code: Option<&str>) -> bool {
+        let mut pending = self.confirm.lock();
+        let now = std::time::Instant::now();
+        if let (Some(c), Some(code)) = (pending.as_ref(), code) {
+            let typed: String =
+                code.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase();
+            // A wrong code makes a new one, so guessing gets nowhere.
+            if c.name == name && c.key_id == key_id && c.until > now && typed == c.code {
+                *pending = None;
+                return true;
+            }
+        }
+        const LETTERS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let code: String = {
+            use rand::Rng;
+            let mut rng = rand::rngs::OsRng;
+            (0..8).map(|_| char::from(LETTERS[rng.gen_range(0..LETTERS.len())])).collect()
+        };
+        tracing::warn!(
+            backup = name,
+            key = key_id,
+            "Someone asked to restore a backup made with another backup key, which replaces this house with it. If it \
+             was you, type this code on the Backups page within 15 minutes: {}-{}",
+            &code[..4],
+            &code[4..]
+        );
+        *pending = Some(Confirm { name: name.to_owned(), key_id: key_id.to_owned(), code, until: now + CONFIRM_LIFE });
+        false
+    }
+
+    /// The code last written to the log, for tests (they can't read the log).
+    #[doc(hidden)]
+    pub fn logged_code(&self) -> Option<String> {
+        self.confirm.lock().as_ref().map(|c| c.code.clone())
     }
 
     /// Restart now (after a restore is staged), once the reply has had a moment to go out.
@@ -674,7 +754,13 @@ impl WsExtension for BackupsExt {
                 let name = req.str("name").ok_or_else(|| WsError::invalid("name is required"))?;
                 let key = req.str("key").ok_or_else(|| WsError::invalid("key is required"))?;
                 b.path_of(name).ok_or_else(|| WsError::not_found(format!("there's no backup called {name:?}")))?;
-                let header = b.restore(name, key).await.map_err(|e| WsError::invalid(format!("{e:#}")))?;
+                let header = b.restore(name, key, req.str("code")).await.map_err(|e| {
+                    if e.is::<NeedsCode>() {
+                        WsError::new("needs_code", e.to_string())
+                    } else {
+                        WsError::invalid(format!("{e:#}"))
+                    }
+                })?;
                 b.request_restart();
                 Ok(json!({"header": header, "restarting": true}))
             }

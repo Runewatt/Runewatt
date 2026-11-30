@@ -44,6 +44,39 @@ async function mount(restore: (msg: Record<string, unknown>) => Promise<unknown>
 const q = <T extends HTMLElement = HTMLElement>(sel: string) => document.body.querySelector<T>(sel)
 
 describe('restoring a backup from the web app', () => {
+  it('asks for the code from the log for a backup made with another key', async () => {
+    const codes: unknown[] = []
+    const { sent } = await mount(async (msg) => {
+      codes.push(msg.code)
+      if (msg.code !== 'K7PQ-M2XD')
+        throw Object.assign(new Error('this backup was made with another backup key'), { code: 'needs_code' })
+      return { restarting: true }
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })))
+    q<HTMLButtonElement>('[data-testid^="restore-runewatt-"]')!.click()
+    await nextTick()
+    const key = q<HTMLInputElement>('[data-testid="restore-key"]')!
+    key.value = 'ABCD-EFGH'
+    key.dispatchEvent(new Event('input'))
+    q<HTMLButtonElement>('[data-testid="restore-now"]')!.click()
+    await until(() => !!q('[data-testid="restore-code"]'))
+    expect(q('[data-testid="restore-needs-code"]')?.textContent).toContain('log')
+    expect(q('[role="alert"]')).toBeNull()
+    // A wrong code: told so, and a new one is in the log.
+    const code = q<HTMLInputElement>('[data-testid="restore-code"]')!
+    code.value = 'NOPE-NOPE'
+    code.dispatchEvent(new Event('input'))
+    q<HTMLButtonElement>('[data-testid="restore-now"]')!.click()
+    await until(() => !!q('[role="alert"]')?.textContent?.includes('new one'))
+    code.value = ' K7PQ-M2XD '
+    code.dispatchEvent(new Event('input'))
+    q<HTMLButtonElement>('[data-testid="restore-now"]')!.click()
+    await until(() => !q('[data-testid="restore-confirm"]'))
+    expect(codes).toEqual([undefined, 'NOPE-NOPE', 'K7PQ-M2XD'])
+    expect(sent.filter((m) => m.type === 'runewatt/backups/restore')).toHaveLength(3)
+    vi.unstubAllGlobals()
+  })
+
   it('asks for the backup key, says why it didn’t work, and waits for the restart', async () => {
     let refuse = true
     const { el, sent } = await mount(async () => {

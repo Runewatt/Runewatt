@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.169 (2026-11-30)
+
+**Security: restoring another house's backup takes a code from the log** ([docs/backups.md](docs/backups.md))
+
+- Found by the v0.4 security review. An admin token could upload a backup of its own making,
+  with accounts it knows, and restore it with its own key. That replaced your house, and its
+  accounts, with theirs.
+- A backup made with another key (another house's, or this one's before its key changed) now
+  also needs a code that Runewatt writes to its log when you press **Restore and restart**. The
+  Backups page asks for it. It works for 15 minutes, and a wrong one makes a new one. Your own
+  backups restore as before.
+
 ## v0.3.168 (2026-11-30)
 
 **Security: templates can't keep the server busy** ([docs/automations.md](docs/automations.md))

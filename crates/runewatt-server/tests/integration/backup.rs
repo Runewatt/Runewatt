@@ -270,9 +270,28 @@ async fn a_backup_uploaded_and_restored_from_the_web_app_goes_in_at_restart() {
 
     // This house's key doesn't open it; theirs does.
     let (my_key, _) = backup::load_or_create_key(&home).unwrap();
-    let e = s.backups.restore(&name, &my_key.show()).await.unwrap_err();
+    let e = s.backups.restore(&name, &my_key.show(), None).await.unwrap_err();
     assert!(e.to_string().contains("doesn't open"), "{e}");
-    s.backups.restore(&name, &their_key.show()).await.unwrap();
+    // One of this house's own, with its key, needs no code.
+    let mine = s.backups.folder().join(backup::file_name(chrono::Utc::now() - chrono::Duration::days(1)));
+    let (d, f, k) = (home.clone(), mine.clone(), my_key.clone());
+    tokio::task::spawn_blocking(move || backup::create(&d, &f, &k, &Options::default())).await.unwrap().unwrap();
+    let own = mine.file_name().unwrap().to_str().unwrap().to_owned();
+    s.backups.restore(&own, &my_key.show(), None).await.unwrap();
+    assert_eq!(s.backups.logged_code(), None);
+    // Made with another key, it also needs the code Runewatt writes to its log, which an access
+    // token can't read (v0.4 review). A wrong code makes a new one.
+    let e = s.backups.restore(&name, &their_key.show(), None).await.unwrap_err();
+    assert!(e.is::<runewatt_server::backups::NeedsCode>(), "{e}");
+    let first = s.backups.logged_code().expect("a code in the log");
+    let e = s.backups.restore(&name, &their_key.show(), Some("WRONG-CODE")).await.unwrap_err();
+    assert!(e.is::<runewatt_server::backups::NeedsCode>(), "{e}");
+    let code = s.backups.logged_code().unwrap();
+    assert_ne!(code, first);
+    assert_eq!(status(&s, &my_token).await, 200, "nothing changed");
+    let typed = format!("{}-{}", &code[..4], code[4..].to_lowercase());
+    s.backups.restore(&name, &their_key.show(), Some(&typed)).await.unwrap();
+    assert_eq!(s.backups.logged_code(), None, "used up");
     assert_eq!(status(&s, &my_token).await, 200, "nothing changes until the restart");
     s.backups.request_restart();
     tokio::time::timeout(Duration::from_secs(5), s.backups.restart_requested()).await.expect("asked to restart");
