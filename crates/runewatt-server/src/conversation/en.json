@@ -5,7 +5,18 @@
       "light": ["light", "lights", "lamp", "lamps"],
       "switch": ["switch", "switches", "plug", "plugs"],
       "fan": ["fan", "fans"],
-      "cover": ["blind", "blinds", "shade", "shades", "curtain", "curtains", "cover", "covers", "shutter", "shutters"],
+      "cover": [
+        "blind",
+        "blinds",
+        "shade",
+        "shades",
+        "curtain",
+        "curtains",
+        "cover",
+        "covers",
+        "shutter",
+        "shutters"
+      ],
       "media_player": ["tv", "tvs", "television", "speaker", "speakers"]
     },
     "state": {
@@ -21,6 +32,19 @@
       "clear": ["clear"],
       "playing": ["playing"],
       "paused": ["paused"]
+    },
+    "color": {
+      "red": ["red"],
+      "orange": ["orange"],
+      "yellow": ["yellow"],
+      "green": ["green"],
+      "cyan": ["cyan", "turquoise"],
+      "blue": ["blue"],
+      "purple": ["purple", "violet"],
+      "pink": ["pink"],
+      "white": ["white"],
+      "warm_white": ["warm white", "warm"],
+      "cool_white": ["cool white", "cool", "daylight"]
     }
   },
   "intents": {
@@ -45,12 +69,24 @@
       "(turn|switch) off [(the|all [the])] {domain}",
       "(turn|switch) [the] {domain} off"
     ],
+    "toggle": [
+      "toggle [the] {name}",
+      "toggle [(the|all [the])] {domain} in [the] {area}",
+      "toggle [(the|all [the])] {area} {domain}",
+      "toggle [(the|all [the])] {domain}"
+    ],
     "set_brightness": [
       "(set|turn|dim|brighten) [the] {name} [brightness] to {number} [percent]",
       "set [the] brightness of [the] {name} to {number} [percent]",
       "(set|turn|dim|brighten) [the] {domain} in [the] {area} to {number} [percent]",
       "(set|turn|dim|brighten) [the] {area} {domain} to {number} [percent]",
       "(set|turn|dim|brighten) [the] {domain} to {number} [percent]"
+    ],
+    "set_color": [
+      "(set|turn|make) [the] {name} [to] {color}",
+      "(set|turn|make) [(the|all [the])] {domain} in [the] {area} [to] {color}",
+      "(set|turn|make) [(the|all [the])] {area} {domain} [to] {color}",
+      "(set|turn|make) [(the|all [the])] {domain} [to] {color}"
     ],
     "set_temperature": [
       "set [the] {name} to {number} [degrees]",
@@ -72,6 +108,12 @@
       "(close|lower|shut) [(the|all [the])] {area} {domain}",
       "(close|lower|shut) [(the|all [the])] {domain}"
     ],
+    "stop": [
+      "stop [the] {name}",
+      "stop [(the|all [the])] {domain} in [the] {area}",
+      "stop [(the|all [the])] {area} {domain}",
+      "stop [(the|all [the])] {domain}"
+    ],
     "get_state": [
       "(is|are) [the] {name} {state}",
       "(what is|what's|how is|how's) [the] {name}",
@@ -86,10 +128,13 @@
   "answers": {
     "turn_on": "Turned on {what}.",
     "turn_off": "Turned off {what}.",
+    "toggle": "Toggled {what}.",
     "set_brightness": "Set {what} to {number}%.",
+    "set_color": "Set {what} to {color}.",
     "set_temperature": "Set {what} to {number} degrees.",
     "open": "Opened {what}.",
     "close": "Closed {what}.",
+    "stop": "Stopped {what}.",
     "state_yes": "Yes, {name} is {state}.",
     "state_no": "No, {name} is {state}.",
     "state_is": "{name} is {state}.",

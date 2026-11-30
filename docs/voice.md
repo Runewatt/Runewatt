@@ -1,7 +1,7 @@
 # Voice (design)
 
 **Status: being built.** The conversation agent works from the API and from the web app's quick
-actions (step 2, v0.4.16–v0.4.17); the rest is the plan the releases follow. This page turns into the user guide as the steps land.
+actions (step 2, v0.4.16–v0.4.18); the rest is the plan the releases follow. This page turns into the user guide as the steps land.
 
 Voice control for the home: say "turn off the kitchen lights" to a speaker in the kitchen, or type
 it, and it happens, with an answer. Runewatt does it the way it does remote access: it brings no
@@ -122,7 +122,8 @@ Each step is a release, as code cards were.
    WebSocket command, and a text box in the web app. *v0.4.16: the agent and its API, with turn
    on and off, brightness, temperature, open and close, and questions about states and
    temperatures. v0.4.17: Say in quick actions (Ctrl/⌘+K), and the voice switch and aliases in
-   each entity's settings. Next: toggle, color and stopping covers.*
+   each entity's settings. v0.4.18: toggle, colors (red to pink, warm and cool white) and
+   stopping covers, and device names. Step 2 is done.*
 3. **The `conversation` trigger**, and confirmations ("are you sure?").
 4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
    a test that sends a WAV through speech-to-text and back through text-to-speech.

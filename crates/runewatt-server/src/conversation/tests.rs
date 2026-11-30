@@ -44,6 +44,8 @@ fn services(rw: &Runewatt) -> Calls {
         ("switch", "turn_off", "off"),
         ("cover", "open_cover", "open"),
         ("cover", "close_cover", "closed"),
+        ("cover", "stop_cover", "keep"),
+        ("light", "toggle", "toggle"),
         ("climate", "set_temperature", "heat"),
     ] {
         let (rw2, calls) = (rw.clone(), calls.clone());
@@ -54,6 +56,13 @@ fn services(rw: &Runewatt) -> Calls {
                     let e = call.data["entity_id"].as_str().unwrap().to_owned();
                     let attrs = rw.states.get_str(&e).map(|s| s.attributes.clone()).unwrap_or_default();
                     calls.lock().push((format!("{}.{}", call.domain, call.service), call.data.clone()));
+                    let now = rw.states.get_str(&e).map(|s| s.state.clone()).unwrap_or_default();
+                    let to = match to {
+                        "toggle" if now == "on" => "off",
+                        "toggle" => "on",
+                        "keep" => now.as_str(),
+                        to => to,
+                    };
                     rw.states.set(id(&e), to, attrs, SetStateOptions::default()).unwrap();
                     Ok(None)
                 }
@@ -187,6 +196,60 @@ async fn aliases_brightness_temperature_and_covers() {
     let r = say(&agent, "open the kitchen blinds").await;
     assert_eq!(r.speech, "Opened the blinds in the Kitchen.");
     assert_eq!(state(&rw, "cover.kitchen_blind"), "open");
+    assert_eq!(say(&agent, "stop the kitchen blind").await.speech, "Stopped Kitchen blind.");
+    assert_eq!(calls.lock().last().unwrap().0, "cover.stop_cover");
+
+    // Colors: a color, or a white by its warmth.
+    let r = say(&agent, "turn the big lamp blue").await;
+    assert_eq!(r.speech, "Set Kitchen ceiling to blue.");
+    assert_eq!(calls.lock().last().unwrap().1["rgb_color"], json!([0, 0, 255]));
+    let r = say(&agent, "set the kitchen lights to warm white").await;
+    assert_eq!(r.speech, "Set the lights in the Kitchen to warm white.");
+    let (svc, data) = calls.lock().last().cloned().unwrap();
+    assert_eq!((svc.as_str(), &data["color_temp_kelvin"]), ("light.turn_on", &json!(2700)));
+
+    // Toggling.
+    let before = state(&rw, "light.porch");
+    assert_eq!(say(&agent, "toggle the porch light").await.speech, "Toggled Porch light.");
+    assert_ne!(state(&rw, "light.porch"), before);
+}
+
+#[tokio::test]
+async fn a_device_lends_its_name_and_area() {
+    let rw = house();
+    services(&rw);
+    let dev = rw
+        .registries
+        .devices
+        .get_or_create(runewatt_core::registry::DeviceInfo {
+            identifiers: vec![("test".into(), "desk".into())],
+            name: Some("Desk lamp".into()),
+            suggested_area_id: Some("garage".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    for (e, state, attrs) in [
+        ("light.bulb_1", "off", json!({"friendly_name": "Bulb 1"})),
+        ("sensor.bulb_1_power", "3", json!({"friendly_name": "Bulb 1 power", "unit_of_measurement": "W"})),
+    ] {
+        let (domain, object) = e.split_once('.').unwrap();
+        let reg = EntityRegistration {
+            domain: domain.into(),
+            platform: "test".into(),
+            unique_id: e.into(),
+            suggested_object_id: Some(object.into()),
+            device_id: Some(dev.id.clone()),
+            ..Default::default()
+        };
+        rw.registries.entities.get_or_create(reg).unwrap();
+        set(&rw, e, state, attrs);
+    }
+    let agent = Agent::new(&rw);
+    assert_eq!(say(&agent, "turn on the desk lamp").await.speech, "Turned on Bulb 1.");
+    assert_eq!(state(&rw, "light.bulb_1"), "on");
+    // In its device's area.
+    assert_eq!(say(&agent, "turn off the garage lights").await.speech, "Turned off the lights in the Garage.");
+    assert_eq!(state(&rw, "light.bulb_1"), "off");
 }
 
 #[tokio::test]

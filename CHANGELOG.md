@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.18 (2026-11-30)
+
+**Voice, step 2 done: toggle, colors, stopping covers, device names**
+
+- The conversation agent toggles ("toggle the porch light"), sets colors ("turn the big lamp blue", "set the kitchen lights to warm white") and stops covers ("stop the kitchen blind").
+- A device's name works as a name for its entities ("turn on the desk lamp"), and an entity with no area of its own is in its device's area.
+
 ## v0.4.17 (2026-11-30)
 
 **Voice, step 2: Say in quick actions, and voice in entity settings**

@@ -44,16 +44,43 @@ struct SentenceFile {
 struct Words {
     domain: BTreeMap<String, Vec<String>>,
     state: BTreeMap<String, Vec<String>>,
+    /// Keys of [`COLORS`].
+    color: BTreeMap<String, Vec<String>>,
 }
+
+/// A color voice can set, as a light takes it.
+#[derive(Debug, Clone, Copy)]
+enum Color {
+    Rgb([u8; 3]),
+    Kelvin(u32),
+}
+
+/// The colors sentence files may name, by key. The same in every language.
+const COLORS: &[(&str, Color)] = &[
+    ("red", Color::Rgb([255, 0, 0])),
+    ("orange", Color::Rgb([255, 128, 0])),
+    ("yellow", Color::Rgb([255, 220, 0])),
+    ("green", Color::Rgb([0, 255, 0])),
+    ("cyan", Color::Rgb([0, 255, 255])),
+    ("blue", Color::Rgb([0, 0, 255])),
+    ("purple", Color::Rgb([150, 0, 255])),
+    ("pink", Color::Rgb([255, 80, 180])),
+    ("white", Color::Rgb([255, 255, 255])),
+    ("warm_white", Color::Kelvin(2700)),
+    ("cool_white", Color::Kelvin(6000)),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Intent {
     TurnOn,
     TurnOff,
+    Toggle,
     SetBrightness,
+    SetColor,
     SetTemperature,
     Open,
     Close,
+    Stop,
     GetState,
     GetTemperature,
 }
@@ -63,10 +90,13 @@ impl Intent {
         Some(match n {
             "turn_on" => Intent::TurnOn,
             "turn_off" => Intent::TurnOff,
+            "toggle" => Intent::Toggle,
             "set_brightness" => Intent::SetBrightness,
+            "set_color" => Intent::SetColor,
             "set_temperature" => Intent::SetTemperature,
             "open" => Intent::Open,
             "close" => Intent::Close,
+            "stop" => Intent::Stop,
             "get_state" => Intent::GetState,
             "get_temperature" => Intent::GetTemperature,
             _ => return None,
@@ -74,13 +104,16 @@ impl Intent {
     }
 
     /// Tried in this order: the more specific first.
-    const ORDER: [Intent; 8] = [
+    const ORDER: [Intent; 11] = [
         Intent::SetBrightness,
+        Intent::SetColor,
         Intent::SetTemperature,
         Intent::TurnOn,
         Intent::TurnOff,
+        Intent::Toggle,
         Intent::Open,
         Intent::Close,
+        Intent::Stop,
         Intent::GetTemperature,
         Intent::GetState,
     ];
@@ -89,10 +122,13 @@ impl Intent {
         match self {
             Intent::TurnOn => "turn_on",
             Intent::TurnOff => "turn_off",
+            Intent::Toggle => "toggle",
             Intent::SetBrightness => "set_brightness",
+            Intent::SetColor => "set_color",
             Intent::SetTemperature => "set_temperature",
             Intent::Open => "open",
             Intent::Close => "close",
+            Intent::Stop => "stop",
             Intent::GetState => "get_state",
             Intent::GetTemperature => "get_temperature",
         }
@@ -113,15 +149,15 @@ impl Intent {
                     | "scene"
                     | "script"
             ),
-            Intent::TurnOff => {
+            Intent::TurnOff | Intent::Toggle => {
                 matches!(
                     domain,
                     "light" | "switch" | "fan" | "input_boolean" | "media_player" | "climate" | "humidifier"
                 )
             }
-            Intent::SetBrightness => domain == "light",
+            Intent::SetBrightness | Intent::SetColor => domain == "light",
             Intent::SetTemperature => domain == "climate",
-            Intent::Open | Intent::Close => domain == "cover",
+            Intent::Open | Intent::Close | Intent::Stop => domain == "cover",
             Intent::GetState => true,
             Intent::GetTemperature => false,
         }
@@ -134,6 +170,7 @@ struct Language {
     intents: Vec<(Intent, Vec<Vec<Node>>)>,
     domains: Vec<(Vec<String>, String)>,
     states: Vec<(Vec<String>, String)>,
+    colors: Vec<(Vec<String>, String)>,
     answers: BTreeMap<String, String>,
 }
 
@@ -149,6 +186,9 @@ impl Language {
         if let Some(unknown) = f.intents.keys().find(|k| Intent::from_name(k).is_none()) {
             return Err(format!("no intent {unknown:?}"));
         }
+        if let Some(unknown) = f.words.color.keys().find(|k| !COLORS.iter().any(|(c, _)| c == k)) {
+            return Err(format!("no color {unknown:?}"));
+        }
         let words = |m: &BTreeMap<String, Vec<String>>| {
             m.iter().flat_map(|(k, ws)| ws.iter().map(move |w| (template::words(w), k.clone()))).collect()
         };
@@ -157,6 +197,7 @@ impl Language {
             intents,
             domains: words(&f.words.domain),
             states: words(&f.words.state),
+            colors: words(&f.words.color),
             answers: f.answers,
         })
     }
@@ -175,6 +216,15 @@ impl Language {
         let s = self.fill(key, args);
         let mut c = s.chars();
         c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+    }
+
+    /// The word for a color key, as the sentences have it ("warm_white" → "warm white").
+    fn color_word(&self, color: &str) -> String {
+        self.colors
+            .iter()
+            .find(|(_, k)| k == color)
+            .map(|(w, _)| w.join(" "))
+            .unwrap_or_else(|| color.replace('_', " "))
     }
 
     /// The word for a state, as the sentences have it ("not_home" → "away").
@@ -215,6 +265,8 @@ enum Fill {
     Domain(String, String),
     Number(f64),
     State(String),
+    /// A key of [`COLORS`].
+    Color(String),
 }
 
 struct Lex<'a> {
@@ -263,6 +315,13 @@ impl Lexicon for Lex<'_> {
                 .iter()
                 .filter(|(p, _)| starts_with(words, at, p))
                 .map(|(p, s)| (p.len(), Fill::State(s.clone())))
+                .collect(),
+            "color" => self
+                .lang
+                .colors
+                .iter()
+                .filter(|(p, _)| starts_with(words, at, p))
+                .map(|(p, c)| (p.len(), Fill::Color(c.clone())))
                 .collect(),
             "number" => words
                 .get(at)
@@ -387,6 +446,7 @@ struct Plan {
     what: String,
     number: Option<f64>,
     state: Option<String>,
+    color: Option<String>,
     area: Option<(String, String)>,
 }
 
@@ -452,8 +512,13 @@ impl Agent {
 
     fn names(&self) -> Names {
         let reg = &self.runewatt.registries;
-        let devices: HashMap<String, Option<String>> =
-            reg.devices.list().into_iter().map(|d| (d.id.clone(), d.area_id.clone())).collect();
+        // Each device's area and name (the one its owner gave it, else its own).
+        let devices: HashMap<String, (Option<String>, Option<String>)> = reg
+            .devices
+            .list()
+            .into_iter()
+            .map(|d| (d.id.clone(), (d.area_id.clone(), d.name_by_user.clone().or(d.name.clone()))))
+            .collect();
         let entries: HashMap<String, EntityEntry> =
             reg.entities.list().into_iter().map(|e| (e.entity_id.to_string(), e)).collect();
         let mut n = Names::default();
@@ -472,12 +537,17 @@ impl Agent {
                 .or_else(|| entry.and_then(|e| e.name.clone()))
                 .unwrap_or_else(|| s.entity_id.object_id().replace('_', " "));
             let area = entry.and_then(|e| {
-                e.area_id.clone().or_else(|| e.device_id.as_ref().and_then(|d| devices.get(d).cloned().flatten()))
+                e.area_id.clone().or_else(|| e.device_id.as_ref().and_then(|d| devices.get(d)?.0.clone()))
             });
             let i = n.ents.len();
             n.phrases.push((template::words(&name), i));
             for a in entry.map(|e| e.aliases.as_slice()).unwrap_or_default() {
                 n.phrases.push((template::words(a), i));
+            }
+            // Its device's name too: "turn on the desk lamp" for the light of a device called that.
+            // A device's sensors share it, and each intent keeps only what it can act on.
+            if let Some(device) = entry.and_then(|e| devices.get(e.device_id.as_deref()?)?.1.as_deref()) {
+                n.phrases.push((template::words(device), i));
             }
             n.ents.push(Ent { id, name, domain, area });
         }
@@ -525,7 +595,8 @@ impl Agent {
         req: &Request,
         names: &Names,
     ) -> Result<Plan, Reply> {
-        let mut plan = Plan { intent, targets: vec![], what: String::new(), number: None, state: None, area: None };
+        let mut plan =
+            Plan { intent, targets: vec![], what: String::new(), number: None, state: None, color: None, area: None };
         let (mut named, mut domain) = (None, None);
         for (_, f) in fills {
             match f {
@@ -534,6 +605,7 @@ impl Agent {
                 Fill::Domain(d, word) => domain = Some((d.clone(), word.clone())),
                 Fill::Number(n) => plan.number = Some(*n),
                 Fill::State(s) => plan.state = Some(s.clone()),
+                Fill::Color(c) => plan.color = Some(c.clone()),
             }
         }
         let no_targets = |what: &str| Reply::error(lang, "no_valid_targets", lang.say("no_targets", &[("what", what)]));
@@ -656,6 +728,16 @@ impl Agent {
                         let service = match plan.intent {
                             Intent::TurnOn => "turn_on",
                             Intent::TurnOff => "turn_off",
+                            Intent::Toggle => "toggle",
+                            Intent::SetColor => {
+                                let color = plan.color.as_deref().and_then(|c| COLORS.iter().find(|(k, _)| *k == c));
+                                match color.map(|(_, c)| *c) {
+                                    Some(Color::Rgb(rgb)) => data.insert("rgb_color".into(), json!(rgb)),
+                                    Some(Color::Kelvin(k)) => data.insert("color_temp_kelvin".into(), json!(k)),
+                                    None => None,
+                                };
+                                "turn_on"
+                            }
                             Intent::SetBrightness => {
                                 let pct = plan.number.unwrap_or(100.0).clamp(0.0, 100.0);
                                 data.insert("brightness_pct".into(), json!(pct.round() as u64));
@@ -667,6 +749,7 @@ impl Agent {
                             }
                             Intent::Open => "open_cover",
                             Intent::Close => "close_cover",
+                            Intent::Stop => "stop_cover",
                             Intent::GetState | Intent::GetTemperature => unreachable!("answered above"),
                         };
                         if service == "turn_off" {
@@ -703,7 +786,9 @@ impl Agent {
                     return Reply::error(lang, "failed_to_handle", lang.say("failed", &[("what", &plan.what)]));
                 }
                 let number = plan.number.map(number_text).unwrap_or_default();
-                let speech = lang.say(plan.intent.answer_key(), &[("what", &plan.what), ("number", &number)]);
+                let color = plan.color.as_deref().map(|c| lang.color_word(c)).unwrap_or_default();
+                let args = [("what", plan.what.as_str()), ("number", &number), ("color", &color)];
+                let speech = lang.say(plan.intent.answer_key(), &args);
                 done(speech, Outcome::ActionDone, success, failed)
             }
         }
