@@ -95,7 +95,18 @@ pub struct Services {
     store: Option<Store>,
     data: Mutex<Data>,
     runewatt: std::sync::OnceLock<runewatt_core::Runewatt>,
+    /// Told when services come, go or change: satellites follow them.
+    on_change: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
+
+/// A satellite's entities, as HA gives them: the key in its unique id, the domain, the name
+/// (none: the device's own) and the category.
+pub const SATELLITE_ENTITIES: [(&str, &str, Option<&str>, Option<&str>); 4] = [
+    ("satellite", "assist_satellite", None, None),
+    ("assist_in_progress", "binary_sensor", Some("Assist in progress"), None),
+    ("mute", "switch", Some("Mute"), Some("config")),
+    ("pipeline", "select", Some("Assistant"), Some("config")),
+];
 
 /// The entity domains a service's programs get, and whether it has each.
 type Has = fn(&Info) -> bool;
@@ -122,7 +133,12 @@ impl Services {
             }
             None => Data::default(),
         };
-        Arc::new(Services { store, data: Mutex::new(data), runewatt: Default::default() })
+        Arc::new(Services {
+            store,
+            data: Mutex::new(data),
+            runewatt: Default::default(),
+            on_change: Default::default(),
+        })
     }
 
     /// Add a service as it is, without asking it anything: for tests elsewhere.
@@ -138,6 +154,28 @@ impl Services {
         self.sync_entities();
     }
 
+    /// Call `f` whenever services come, go or change.
+    pub fn on_change(&self, f: impl Fn() + Send + Sync + 'static) {
+        let _ = self.on_change.set(Box::new(f));
+    }
+
+    /// The device a satellite is.
+    pub fn device_of(&self, id: &str) -> Option<String> {
+        let rw = self.runewatt.get()?;
+        let info = runewatt_core::registry::DeviceInfo {
+            identifiers: vec![(PLATFORM.into(), id.into())],
+            ..Default::default()
+        };
+        rw.registries.devices.find(&info).map(|d| d.id)
+    }
+
+    /// One of a satellite's entities, by its key (`satellite`, `mute`, …).
+    pub fn satellite_entity(&self, id: &str, key: &str) -> Option<runewatt_core::EntityId> {
+        let rw = self.runewatt.get()?;
+        let (_, domain, _, _) = SATELLITE_ENTITIES.iter().find(|(k, ..)| *k == key)?;
+        rw.registries.entities.get_entity_id(domain, PLATFORM, &format!("{id}-{key}"))
+    }
+
     /// The service, and which of its programs, an entity (`stt.*`, `tts.*`) stands for.
     pub fn for_entity(&self, entity_id: &str) -> Option<Service> {
         let rw = self.runewatt.get()?;
@@ -149,11 +187,17 @@ impl Services {
         self.items().into_iter().find(|s| s.id == id)
     }
 
-    /// A service as the WebSocket shows it: with its entities (`entities.stt`, …).
+    /// A service as the WebSocket shows it: with its entities (`entities.stt`, …; a satellite's
+    /// `entities.satellite`, `mute`, `pipeline` and `assist_in_progress`).
     fn shown(&self, s: &Service) -> Value {
         let mut v = json!(s);
-        let entities: serde_json::Map<String, Value> =
+        let mut entities: serde_json::Map<String, Value> =
             ENTITIES.iter().filter_map(|(d, _)| Some((d.to_string(), json!(self.entity_of(s, d)?)))).collect();
+        for (key, ..) in SATELLITE_ENTITIES {
+            if let Some(e) = self.satellite_entity(&s.id, key) {
+                entities.insert(key.into(), json!(e));
+            }
+        }
         v["entities"] = Value::Object(entities);
         v
     }
@@ -168,7 +212,47 @@ impl Services {
         let Some(rw) = self.runewatt.get() else { return };
         let items = self.items();
         let mut wanted = std::collections::HashSet::new();
-        for s in &items {
+        let mut devices = std::collections::HashSet::new();
+        for s in items.iter().filter(|s| s.info.satellite.is_some()) {
+            let about = s.info.satellite.as_ref();
+            let text = |k: &str| about.and_then(|m| m.get(k)).and_then(Value::as_str).map(str::to_owned);
+            let info = runewatt_core::registry::DeviceInfo {
+                identifiers: vec![(PLATFORM.into(), s.id.clone())],
+                name: Some(s.name.clone()),
+                manufacturer: Some("Wyoming".into()),
+                model: Some(text("description").unwrap_or_else(|| "Voice satellite".into())),
+                sw_version: text("version"),
+                ..Default::default()
+            };
+            let device = match rw.registries.devices.get_or_create(info) {
+                Ok(d) => d.id,
+                Err(e) => {
+                    tracing::warn!("couldn't add the satellite {} as a device: {e}", s.name);
+                    continue;
+                }
+            };
+            devices.insert(device.clone());
+            let slug = runewatt_core::entity_id::slugify(&s.name);
+            for (key, domain, name, category) in SATELLITE_ENTITIES {
+                let unique_id = format!("{}-{key}", s.id);
+                let reg = runewatt_core::registry::EntityRegistration {
+                    domain: domain.into(),
+                    platform: PLATFORM.into(),
+                    unique_id: unique_id.clone(),
+                    suggested_object_id: Some(if key == "satellite" { slug.clone() } else { format!("{slug}_{key}") }),
+                    original_name: name.map(str::to_owned),
+                    device_id: Some(device.clone()),
+                    entity_category: category.map(str::to_owned),
+                    has_entity_name: true,
+                    ..Default::default()
+                };
+                wanted.insert(unique_id);
+                if let Err(e) = rw.registries.entities.get_or_create(reg) {
+                    tracing::warn!("couldn't give the satellite {} its {domain} entity: {e}", s.name);
+                }
+            }
+        }
+        for s in items.iter().filter(|s| s.info.satellite.is_none()) {
             for (domain, has) in ENTITIES {
                 if !has(&s.info) {
                     continue;
@@ -202,6 +286,14 @@ impl Services {
                 let _ = rw.registries.entities.remove(&e.entity_id);
                 rw.states.remove(&e.entity_id, None);
             }
+        }
+        for d in rw.registries.devices.list() {
+            if d.identifiers.iter().any(|(dom, _)| dom == PLATFORM) && !devices.contains(&d.id) {
+                let _ = rw.registries.devices.remove(&d.id);
+            }
+        }
+        if let Some(f) = self.on_change.get() {
+            f();
         }
     }
 

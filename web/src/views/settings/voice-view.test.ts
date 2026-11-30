@@ -6,7 +6,13 @@ import VoiceView from './VoiceView.vue'
 import type { VoiceService } from '@/voice/services'
 
 const send = vi.fn()
-const fakeHass = reactive({ mode: 'live' as 'live' | 'demo', conn: { sendMessagePromise: send } as unknown })
+const callService = vi.fn()
+const fakeHass = reactive({
+  mode: 'live' as 'live' | 'demo',
+  conn: { sendMessagePromise: send } as unknown,
+  entities: {} as Record<string, { state: string; attributes: Record<string, unknown> }>,
+  callService,
+})
 vi.mock('@/stores/hass', () => ({ useHass: () => fakeHass }))
 
 let app: App | null = null
@@ -15,7 +21,9 @@ afterEach(() => {
   app = null
   document.body.innerHTML = ''
   send.mockReset()
+  callService.mockReset()
   fakeHass.mode = 'live'
+  fakeHass.entities = {}
 })
 
 const empty = { asr: [], tts: [], wake: [], handle: [], intent: [], mic: [], snd: [] }
@@ -109,5 +117,43 @@ describe('the voice page', () => {
     expect(el.textContent).toContain('typed → the agent → piper')
     expect(el.textContent).toContain('en_US-lessac-medium')
     expect((q('[data-testid="voice-speak"]') as HTMLInputElement).disabled).toBe(false)
+  })
+
+  it('shows what a satellite is doing, and mutes it or changes its pipeline', async () => {
+    const kitchen: VoiceService = {
+      id: 'k', name: 'Kitchen', host: '192.168.1.31', port: 10700, checked_at: null, problem: null,
+      info: { ...empty, satellite: { name: 'Kitchen' } },
+      entities: { satellite: 'assist_satellite.kitchen', mute: 'switch.kitchen_mute', pipeline: 'select.kitchen_pipeline' },
+    }
+    send.mockImplementation(async (m: { type: string }) => {
+      if (m.type === 'runewatt/voice/services/list') return [kitchen]
+      if (m.type === 'assist_pipeline/pipeline/list') return { pipelines: [], preferred_pipeline: null }
+      if (m.type === 'assist_pipeline/language/list') return { languages: ['en'] }
+      throw new Error(m.type)
+    })
+    fakeHass.entities = {
+      'assist_satellite.kitchen': { state: 'listening', attributes: {} },
+      'switch.kitchen_mute': { state: 'off', attributes: {} },
+      'select.kitchen_pipeline': { state: 'preferred', attributes: { options: ['preferred', 'Kitchen Dutch'] } },
+    }
+    const el = await mount()
+    expect(q('[data-testid="satellite-state"]')!.textContent).toContain('Listening')
+    expect(el.textContent).toContain('Satellite: a microphone and speaker')
+
+    const toggle = q('[data-satellite="k"] input[role="switch"]') as HTMLInputElement
+    toggle.checked = true
+    toggle.dispatchEvent(new Event('change'))
+    await settle()
+    expect(callService).toHaveBeenCalledWith('switch', 'turn_on', {}, { entity_id: 'switch.kitchen_mute' })
+    fakeHass.entities['switch.kitchen_mute']!.state = 'on'
+    await settle()
+    expect(q('[data-testid="satellite-state"]')!.textContent).toContain('Muted')
+
+    const pick = q('[data-satellite="k"] select') as HTMLSelectElement
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['The preferred pipeline', 'Kitchen Dutch'])
+    pick.value = 'Kitchen Dutch'
+    pick.dispatchEvent(new Event('change'))
+    await settle()
+    expect(callService).toHaveBeenCalledWith('select', 'select_option', { option: 'Kitchen Dutch' }, { entity_id: 'select.kitchen_pipeline' })
   })
 })

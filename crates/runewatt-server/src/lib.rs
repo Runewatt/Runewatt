@@ -143,6 +143,8 @@ pub struct Server {
     pub backups: Arc<backups::Backups>,
     /// Long-term statistics of sensors.
     pub statistics: Arc<statistics::Statistics>,
+    /// Voice satellites, kept connected.
+    pub satellites: Arc<wyoming::satellite::Satellites>,
     /// The built-in MQTT broker, and the address devices reach it at (None: not listening).
     pub mqtt: Arc<mqtt_broker::Broker>,
     pub mqtt_addr: Option<SocketAddr>,
@@ -336,6 +338,13 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         pipelines::Pipelines::load(Some(&opts.config_dir), voice_services.clone(), conversation.languages());
     pipelines.with_agent(conversation.clone());
     pipelines.register_speak(runewatt.clone());
+    let satellites = wyoming::satellite::Satellites::load(
+        Some(&opts.config_dir),
+        runewatt.clone(),
+        voice_services.clone(),
+        pipelines.clone(),
+    );
+    satellites.start(router.clone());
     extra_routes.extend(pipelines::run::routes(pipelines.clone()));
     state = state.with_extension(Arc::new(pipelines::PipelinesExt(pipelines.clone())));
     extra_routes.extend(conversation::routes(conversation));
@@ -479,6 +488,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         bridge,
         backups,
         statistics,
+        satellites,
         mqtt,
         mqtt_addr,
         zigbee,

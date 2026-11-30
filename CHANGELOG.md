@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.27 (2026-11-30)
+
+**Voice step 6: satellites**
+- Voice satellites (wyoming-satellite on a Raspberry Pi, and the like) are added in Settings › Voice like a speech service, usually at port 10700. Runewatt keeps each connected, hears what's said after its wake word, runs its pipeline and answers through its speaker, as HA does.
+- Each satellite is a device with an `assist_satellite` entity (idle, listening, processing, responding), an "Assist in progress" sensor, a Mute switch and an Assistant select for which pipeline answers it. A muted satellite isn't connected to.
+- What's said on a satellite applies to its room: "turn on the lights" means its area's lights.
+- Settings › Voice shows what each satellite is doing, with its Mute switch, its Assistant and a link to its room and details.
+- The answer's audio comes in the format the satellite asks for; satellites are pinged every 2 seconds and reconnected 10 seconds after they go.
+
 ## v0.4.26 (2026-11-30)
 
 **Voice step 6: speech in**

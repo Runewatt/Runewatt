@@ -4,16 +4,19 @@ import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { useUi } from '@/stores/ui'
 import { markSeen } from '@/news'
 import { speakAnswers } from '@/voice/speak'
-import { listens, offers, pipelineLine, portOf, speaks, USUAL_PORTS, voicesFor, type FoundService, type Pipeline, type Tried, type VoiceService } from '@/voice/services'
+import { listens, offers, pipelineLine, portOf, satelliteState, speaks, USUAL_PORTS, voicesFor, type FoundService, type Pipeline, type Tried, type VoiceService } from '@/voice/services'
 
 // Settings › Voice (docs/voice.md, step 4): the Wyoming speech services Runewatt uses, added by
 // address or found on the network, what each offers, and a try that says a sentence with one and
-// hears it back with another.
+// hears it back with another. Satellites (step 6) are added the same way; each row shows what one
+// is doing, its Mute switch and which pipeline answers it.
 
 const hass = useHass()
 const toasts = useToasts()
+const ui = useUi()
 const live = computed(() => hass.mode === 'live' && !!hass.conn)
 
 const services = ref<VoiceService[]>([])
@@ -74,6 +77,30 @@ async function check(s: VoiceService) {
     toasts.push(why(e), 'error')
   } finally {
     busy.value = null
+  }
+}
+
+const stateOf = (id: string | undefined) => (id ? hass.entities[id] : undefined)
+const muted = (s: VoiceService) => stateOf(s.entities?.mute)?.state === 'on'
+const assistants = (s: VoiceService) => (stateOf(s.entities?.pipeline)?.attributes.options as string[] | undefined) ?? ['preferred']
+
+async function mute(s: VoiceService, on: boolean) {
+  if (!s.entities?.mute) return
+  markSeen('voice-satellites')
+  try {
+    await hass.callService('switch', on ? 'turn_on' : 'turn_off', {}, { entity_id: s.entities.mute })
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  }
+}
+
+async function choose(s: VoiceService, ev: Event) {
+  if (!s.entities?.pipeline) return
+  markSeen('voice-satellites')
+  try {
+    await hass.callService('select', 'select_option', { option: (ev.target as HTMLSelectElement).value }, { entity_id: s.entities.pipeline })
+  } catch (e) {
+    toasts.push(why(e), 'error')
   }
 }
 
@@ -206,7 +233,8 @@ function play() {
         <h2>Speech services</h2>
         <p class="hint">
           Runewatt hears and speaks through Wyoming services: faster-whisper turns speech into text, Piper turns text into speech, openWakeWord listens for a
-          wake word. Each runs as its own small server, usually a container. Wyoming has no encryption or sign-in, so keep them on your own network, or reach
+          wake word. Each runs as its own small server, usually a container. Voice satellites (wyoming-satellite on a Raspberry Pi, and the like) are added
+          the same way, usually at port 10700: Runewatt keeps each connected, hears what’s said after its wake word, and answers through its speaker. Wyoming has no encryption or sign-in, so keep them on your own network, or reach
           them over a VPN. Runewatt sends them only audio and text.
         </p>
         <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
@@ -218,6 +246,23 @@ function play() {
               <span class="addr">{{ s.host }}:{{ s.port }}</span>
               <span v-for="o in offers(s.info)" :key="o.label + o.text" class="offer"><b>{{ o.label }}:</b> {{ o.text }}</span>
               <span v-if="s.problem" class="err"><Icon name="alert" :size="14" /> {{ s.problem }}</span>
+              <span v-if="s.entities?.satellite" class="sat-state" data-testid="satellite-state">
+                {{ satelliteState(stateOf(s.entities.satellite)?.state, muted(s)) }}<NewPip id="voice-satellites" />
+              </span>
+            </div>
+            <div v-if="s.entities?.satellite" class="sat" :data-satellite="s.id">
+              <label class="switch">
+                <input type="checkbox" role="switch" :checked="muted(s)" @change="mute(s, ($event.target as HTMLInputElement).checked)" />
+                <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+                <span>Mute</span>
+              </label>
+              <label class="field">
+                <span>Assistant</span>
+                <select class="input" :value="stateOf(s.entities.pipeline)?.state ?? 'preferred'" @change="choose(s, $event)">
+                  <option v-for="o in assistants(s)" :key="o" :value="o">{{ o === 'preferred' ? 'The preferred pipeline' : o }}</option>
+                </select>
+              </label>
+              <button type="button" class="btn btn-small" @click="ui.openEntity(s.entities.satellite!)">Room and details</button>
             </div>
             <button type="button" class="btn btn-small" :disabled="busy === s.id" @click="check(s)"><Icon name="restart" :size="16" />Check</button>
             <button type="button" class="icon-btn" :aria-label="`Remove ${s.name}`" @click="remove(s)"><Icon name="trash" :size="18" /></button>
@@ -431,6 +476,17 @@ function play() {
 }
 .offer {
   font-size: var(--t-s);
+}
+.sat-state {
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+}
+.sat {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
 }
 .head {
   display: flex;

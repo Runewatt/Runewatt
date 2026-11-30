@@ -95,6 +95,8 @@ pub struct Run {
     /// Speech in, for a run that starts at `stt`: 16 kHz, 16-bit mono chunks. Closing it is
     /// `audio-stop`.
     pub audio: Option<tokio::sync::mpsc::Receiver<Vec<u8>>>,
+    /// Where it was said (an area id): a satellite's area.
+    pub area: Option<String>,
     pub conversation_id: Option<String>,
     pub scopes: Option<Arc<runewatt_api::scope::ScopeSet>>,
     pub context: Context,
@@ -132,6 +134,7 @@ impl Pipelines {
             end,
             text,
             audio: None,
+            area: None,
             conversation_id: req.str("conversation_id").map(str::to_owned),
             scopes: Some(req.scopes.clone()),
             context: req.context(),
@@ -182,7 +185,7 @@ impl Pipelines {
                 .process(Request {
                     text: r.text.clone(),
                     language: Some(p.conversation_language.clone()),
-                    area: None,
+                    area: r.area.clone(),
                     scopes: r.scopes.clone(),
                     context: r.context.clone(),
                     conversation_id: conversation_id.clone(),

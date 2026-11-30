@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-satellites', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
+    title: 'Voice satellites',
+    body: 'Add a voice satellite (wyoming-satellite on a Raspberry Pi, say) in Settings › Voice, as you would a speech service. Runewatt keeps it connected, hears what’s said after its wake word, and answers through its speaker. Each has a Mute switch, a choice of pipeline, and a room, which is where “turn on the lights” means.',
+  },
+  {
     id: 'voice-speak', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
     title: 'Spoken answers',
     body: 'Quick actions can say their answers out loud, through the preferred pipeline’s text-to-speech. Turn on Speak answers in Settings › Voice, on each device you want it on.',

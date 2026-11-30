@@ -165,8 +165,18 @@ Each step is a release, as code cards were.
    decides when the command has ended (0.3 s of speech starts it, 0.7 s of silence ends it once
    it's a second long, 15 s at most, as HA's segmenter does; by loudness above the room's noise),
    then the pipeline's speech-to-text service writes it down. Silence isn't sent to be written
-   down. The real-services CI job checks it with Piper's speech and a quiet room. Connecting
-   satellites next.*
+   down. The real-services CI job checks it with Piper's speech and a quiet room.
+   v0.4.27: satellites, added in Settings › Voice like a service (usually port 10700). Runewatt
+   keeps each connected (pinged every 2 s, reconnected 10 s after it goes), and as HA does sends
+   `run-satellite`, then answers each `run-pipeline` from speech with `transcribe`,
+   `voice-started`, `voice-stopped`, `transcript`, `synthesize`, the answer's audio in the
+   format it asks for (`snd_format`, else 22050 Hz mono) and any `error`. Runs that start at a
+   wake word are refused: the satellite hears its own. Each satellite is a device with an
+   `assist_satellite` entity (idle, listening, processing, responding), an "Assist in progress"
+   sensor, a Mute switch (a muted satellite isn't connected to) and an Assistant select (which
+   pipeline); what's said on it applies to its entity's area, else its device's. Checked against
+   a pretend satellite; a CI job with the real wyoming-satellite could come with step 8. Timers
+   and "who did it" next.*
 7. **Push-to-talk in the installed web app**, through the default pipeline.
 8. **An independent review** of the limits above, then the user guide.
 

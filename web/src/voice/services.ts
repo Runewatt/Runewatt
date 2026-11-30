@@ -36,8 +36,9 @@ export interface VoiceService {
   info: Info
   checked_at: string | null
   problem: string | null
-  /** The entities it has, which pipelines name: `stt.whisper`, `tts.piper`. */
-  entities?: { stt?: string; tts?: string; wake_word?: string }
+  /** The entities it has, which pipelines name: `stt.whisper`, `tts.piper`. A satellite has its
+   *  own: `assist_satellite.kitchen`, its Mute switch, its Assistant select and its busy sensor. */
+  entities?: { stt?: string; tts?: string; wake_word?: string; satellite?: string; mute?: string; pipeline?: string; assist_in_progress?: string }
 }
 
 /** A voice pipeline, as HA's assist_pipeline has it. */
@@ -77,6 +78,7 @@ export const USUAL_PORTS: { port: number; what: string }[] = [
   { port: 10300, what: 'speech to text (faster-whisper)' },
   { port: 10200, what: 'text to speech (Piper)' },
   { port: 10400, what: 'wake words (openWakeWord)' },
+  { port: 10700, what: 'voice satellites (wyoming-satellite)' },
 ]
 
 const KINDS: { key: keyof Info; label: string; items: 'models' | 'voices' }[] = [
@@ -107,7 +109,7 @@ export function offers(info: Info | undefined): { label: string; text: string }[
       out.push({ label: k.label, text: `${p.name || 'unnamed'}${count}${where}` })
     }
   }
-  if (info.satellite) out.push({ label: 'Satellite', text: 'a voice satellite; satellites come in a later release' })
+  if (info.satellite) out.push({ label: 'Satellite', text: 'a microphone and speaker; Runewatt keeps it connected, and it answers with its assistant' })
   return out
 }
 
@@ -132,4 +134,17 @@ export function pipelineLine(p: Pipeline, services: VoiceService[]): string {
   const name = (entity: string | null, kind: 'stt' | 'tts') => services.find((s) => s.entities?.[kind] === entity)?.name ?? entity
   const parts = [p.stt_engine ? name(p.stt_engine, 'stt') : 'typed', 'the agent', p.tts_engine ? `${name(p.tts_engine, 'tts')}${p.tts_voice ? ` (${p.tts_voice})` : ''}` : 'text']
   return parts.join(' → ')
+}
+
+/** A satellite's state, for reading: from its `assist_satellite` entity and its Mute switch. */
+export function satelliteState(state: string | undefined, muted: boolean): string {
+  if (muted) return 'Muted'
+  switch (state) {
+    case 'idle': return 'Waiting for its wake word'
+    case 'listening': return 'Listening'
+    case 'processing': return 'Thinking'
+    case 'responding': return 'Answering'
+    case 'unavailable': return 'Can’t be reached; trying again every 10 seconds'
+    default: return 'Connecting'
+  }
 }

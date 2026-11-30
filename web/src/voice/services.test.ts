@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listens, offers, pipelineLine, portOf, speaks, voicesFor, type Info, type Pipeline, type VoiceService } from './services'
+import { listens, offers, pipelineLine, portOf, satelliteState, speaks, voicesFor, type Info, type Pipeline, type VoiceService } from './services'
 
 const empty: Info = { asr: [], tts: [], wake: [], handle: [], intent: [], mic: [], snd: [] }
 
@@ -50,5 +50,12 @@ describe('speech services', () => {
     }
     expect(pipelineLine(p, [piper])).toBe('stt.whisper → the agent → Piper (en_GB-alan-low)')
     expect(pipelineLine({ ...p, stt_engine: null, tts_engine: null }, [piper])).toBe('typed → the agent → text')
+  })
+
+  it('reads a satellite’s state', () => {
+    expect(satelliteState('idle', false)).toBe('Waiting for its wake word')
+    expect(satelliteState('listening', true)).toBe('Muted')
+    expect(satelliteState('unavailable', false)).toMatch(/^Can’t be reached/)
+    expect(satelliteState(undefined, false)).toBe('Connecting')
   })
 })
