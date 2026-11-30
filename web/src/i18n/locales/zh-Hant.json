@@ -1374,5 +1374,110 @@
   "eg.gas_unit": "瓦斯（{unit}）",
   "eg.water_unit": "水（{unit}）",
   "eg.everything_else": "其餘所有",
-  "eg.empty": "此時段沒有測量到任何數據。選擇計量表並且 Runewatt 看到它計數後，數據才會開始。"
+  "eg.empty": "此時段沒有測量到任何數據。選擇計量表並且 Runewatt 看到它計數後，數據才會開始。",
+  "pv.t_trusted": "已驗證並簽署的外掛",
+  "pv.t_community": "社群外掛",
+  "pv.t_sideloaded": "手動安裝的外掛",
+  "pv.s_running": "執行中",
+  "pv.s_starting": "啟動中",
+  "pv.s_stopped": "已停止",
+  "pv.s_crashed": "已當機",
+  "pv.s_disabled": "已停用",
+  "pv.s_invalid": "無效",
+  "pv.s_active": "已啟用",
+  "pv.w_running": {
+    "other": "{count} 個外掛，已執行 {time}"
+  },
+  "pv.w_starting": "正在重新啟動",
+  "pv.w_restarts": {
+    "other": "，重新啟動 {count} 次"
+  },
+  "pv.w_using": "，使用 {mem}",
+  "pv.end": "。",
+  "pv.up_s": "{n} 秒",
+  "pv.up_min": "{n} 分鐘",
+  "pv.up_h": "{n} 小時",
+  "pv.up_days": {
+    "other": "{count} 天"
+  },
+  "pv.no_files": "無法開啟檔案",
+  "pv.why_landlock": "需要 Landlock（Linux 5.13）",
+  "pv.seccomp_log": "系統呼叫只記錄，不攔截",
+  "pv.no_net": "無法開啟網路連線或啟動程式",
+  "pv.why_seccomp": "沒有系統呼叫過濾器",
+  "pv.no_priv": "無法提升權限或被檢查",
+  "pv.why_not_set": "未設定",
+  "pv.sub": "整合以沙箱化的 WebAssembly 執行。每個整合只取得你核准的權限。",
+  "pv.unsupported_h": "此伺服器不管理外掛",
+  "pv.unsupported": "你連線的伺服器支援 Home Assistant API，但不支援 Runewatt 的外掛 API。請在該伺服器自己的介面中管理整合。",
+  "pv.stale": "目錄已過期。",
+  "pv.stale_last": "顯示最後一份通過驗證的副本。",
+  "pv.stale_unverified": "無法驗證外掛目錄。",
+  "pv.installed": "已安裝",
+  "pv.browse": "瀏覽",
+  "pv.proc_h": "獨立的外掛程序",
+  "pv.proc_unsupported": "已開啟，但只在 Linux 上可用。外掛在 Runewatt 內部執行。",
+  "pv.proc_failed": "已開啟，但 Runewatt 無法啟動它。外掛在 Runewatt 內部執行；原因見記錄。",
+  "pv.proc_waiting": "已開啟。外掛載入時會在其中啟動。",
+  "pv.proc_body": "外掛只與信任等級相同的外掛共用程序，因此即使有外掛突破沙箱，也無法觸及其他外掛。",
+  "pv.proc_mem": "它們共使用 {used}，記憶體上限為 {cap}。",
+  "pv.tier": "{tier}：",
+  "pv.oom": {
+    "other": "因超出記憶體上限被停止 {count} 次。"
+  },
+  "pv.last_exit": "上次結束：{exit}",
+  "pv.check_off": "{label}：關閉（{why}）",
+  "pv.cap_ok": "合計超過 {cap} 時停止",
+  "pv.no_cap": "沒有記憶體上限：{error}",
+  "pv.who": "{publisher}，版本 {version}。",
+  "pv.theme_meta": "主題包：{themes}{templates}。只改變外觀。",
+  "pv.n_themes": {
+    "other": "{count} 個主題"
+  },
+  "pv.n_templates": {
+    "other": "，{count} 個儀表板範本"
+  },
+  "pv.open_themes": "在主題中開啟",
+  "pv.plugin_meta": {
+    "other": "{count} 個實體，已授予 {total} 項權限中的 {granted} 項。"
+  },
+  "pv.gh_update": "github.com/{repo} 上已發布 {latest}（目前為 {installed}）。",
+  "pv.invalid_hint": "移除它，然後從目錄重新安裝目前版本。",
+  "pv.resources": "{name} 的資源使用量",
+  "pv.memory": "記憶體",
+  "pv.mem_of": "{used} / {limit} MB",
+  "pv.update_to": "更新到 {version}",
+  "pv.restart": "重新啟動",
+  "pv.start": "啟動",
+  "pv.permissions": "權限",
+  "pv.remove_named": "移除 {name}",
+  "pv.none": "還沒有外掛。{link}，加入你的第一個整合。",
+  "pv.browse_catalog": "瀏覽目錄",
+  "pv.search": "搜尋外掛",
+  "pv.search_ph": "搜尋燈光、天氣、Zigbee…",
+  "pv.show": "顯示",
+  "pv.everything": "全部",
+  "pv.theme_packs": "主題包",
+  "pv.gh_label": "從 GitHub 安裝",
+  "pv.gh_hint": "你自己的外掛，或別人分享的外掛：貼上它的儲存庫或發布連結。Runewatt 會安裝該發布的 .rwp 檔案，並檢查它是在該儲存庫中建置的。",
+  "pv.look_up": "查詢",
+  "pv.gh_signed": "私人儲存庫：已以 {login} 身分登入 GitHub",
+  "pv.gh_private_q": "在私人儲存庫中？",
+  "pv.gh_token_hint": "在 GitHub 上為這些儲存庫建立一個對 {contents} 唯讀的 {link}，然後貼到這裡。",
+  "pv.gh_token_link": "細緻權限權杖",
+  "pv.gh_keeps": "Runewatt 將其保存在此伺服器上，只用它從 GitHub 讀取發布，並且不放入備份。",
+  "pv.gh_token": "GitHub 權杖",
+  "pv.theme": "主題",
+  "pv.homes": {
+    "other": "，{n} 戶家庭"
+  },
+  "pv.perms_requested": {
+    "other": "要求 {count} 項權限"
+  },
+  "pv.no_perms": "不需權限",
+  "pv.sensitive": "敏感權限",
+  "pv.is_installed": "已安裝",
+  "pv.review": "檢視並安裝",
+  "pv.no_match_themes": "沒有符合「{q}」的主題包。",
+  "pv.no_match": "目錄中沒有符合「{q}」的內容。"
 }

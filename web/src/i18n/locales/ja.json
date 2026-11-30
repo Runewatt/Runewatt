@@ -1374,5 +1374,110 @@
   "eg.gas_unit": "ガス ({unit})",
   "eg.water_unit": "水 ({unit})",
   "eg.everything_else": "その他すべて",
-  "eg.empty": "この期間には何も測定されていません。数値はメーターを選び、Runewatt がその計測を確認してから始まります。"
+  "eg.empty": "この期間には何も測定されていません。数値はメーターを選び、Runewatt がその計測を確認してから始まります。",
+  "pv.t_trusted": "検証済み・署名済みのプラグイン",
+  "pv.t_community": "コミュニティのプラグイン",
+  "pv.t_sideloaded": "手動で入れたプラグイン",
+  "pv.s_running": "実行中",
+  "pv.s_starting": "起動中",
+  "pv.s_stopped": "停止",
+  "pv.s_crashed": "クラッシュ",
+  "pv.s_disabled": "無効",
+  "pv.s_invalid": "不正",
+  "pv.s_active": "有効",
+  "pv.w_running": {
+    "other": "{count} 個のプラグイン、{time} 稼働"
+  },
+  "pv.w_starting": "再起動中",
+  "pv.w_restarts": {
+    "other": "、{count} 回再起動"
+  },
+  "pv.w_using": "、{mem} 使用",
+  "pv.end": "。",
+  "pv.up_s": "{n} 秒",
+  "pv.up_min": "{n} 分",
+  "pv.up_h": "{n} 時間",
+  "pv.up_days": {
+    "other": "{count} 日"
+  },
+  "pv.no_files": "ファイルを開けない",
+  "pv.why_landlock": "Landlock が必要 (Linux 5.13)",
+  "pv.seccomp_log": "システムコールは記録のみで止めない",
+  "pv.no_net": "ネットワーク接続を開けず、プログラムも起動できない",
+  "pv.why_seccomp": "システムコールのフィルターなし",
+  "pv.no_priv": "権限を得られず、調べられることもない",
+  "pv.why_not_set": "未設定",
+  "pv.sub": "連携はサンドボックス化された WebAssembly として動きます。それぞれ、あなたが許可した権限だけを得ます。",
+  "pv.unsupported_h": "このサーバーはプラグインを管理しません",
+  "pv.unsupported": "接続中のサーバーは Home Assistant の API は話せますが、Runewatt のプラグイン API は話せません。連携はそのサーバー自身の画面で管理してください。",
+  "pv.stale": "古いカタログです。",
+  "pv.stale_last": "最後に検証できたコピーを表示しています。",
+  "pv.stale_unverified": "プラグインカタログを検証できませんでした。",
+  "pv.installed": "インストール済み",
+  "pv.browse": "探す",
+  "pv.proc_h": "プラグイン用の別プロセス",
+  "pv.proc_unsupported": "オンですが、Linux でしか動きません。プラグインは Runewatt の中で動いています。",
+  "pv.proc_failed": "オンですが、Runewatt が起動できませんでした。プラグインは Runewatt の中で動いています。理由はログにあります。",
+  "pv.proc_waiting": "オンです。プラグインは読み込まれると、その中で起動します。",
+  "pv.proc_body": "プラグインは同じ信頼度のプラグインとだけプロセスを共有するので、サンドボックスを破ったものがあっても他には届きません。",
+  "pv.proc_mem": "合わせて {cap} のメモリ上限のうち {used} を使用中です。",
+  "pv.tier": "{tier}:",
+  "pv.oom": {
+    "other": "メモリ上限を超えたため {count} 回停止しました。"
+  },
+  "pv.last_exit": "前回の終了: {exit}",
+  "pv.check_off": "{label}: オフ ({why})",
+  "pv.cap_ok": "合わせて {cap} を超えると停止",
+  "pv.no_cap": "メモリ上限なし: {error}",
+  "pv.who": "{publisher}、バージョン {version}。",
+  "pv.theme_meta": "テーマパック: {themes}{templates}。見た目だけを変えます。",
+  "pv.n_themes": {
+    "other": "{count} 個のテーマ"
+  },
+  "pv.n_templates": {
+    "other": "、{count} 個のダッシュボードテンプレート"
+  },
+  "pv.open_themes": "テーマで開く",
+  "pv.plugin_meta": {
+    "other": "エンティティ {count} 個、権限 {total} 個中 {granted} 個を許可。"
+  },
+  "pv.gh_update": "github.com/{repo} で {latest} が出ています (これは {installed})。",
+  "pv.invalid_hint": "削除してから、カタログから最新のバージョンを入れ直してください。",
+  "pv.resources": "{name} のリソース使用量",
+  "pv.memory": "メモリ",
+  "pv.mem_of": "{used} / {limit} MB",
+  "pv.update_to": "{version} に更新",
+  "pv.restart": "再起動",
+  "pv.start": "開始",
+  "pv.permissions": "権限",
+  "pv.remove_named": "{name} を削除",
+  "pv.none": "まだプラグインがありません。{link}、最初の連携を追加しましょう。",
+  "pv.browse_catalog": "カタログを見て",
+  "pv.search": "プラグインを検索",
+  "pv.search_ph": "照明、天気、Zigbee を検索…",
+  "pv.show": "表示",
+  "pv.everything": "すべて",
+  "pv.theme_packs": "テーマパック",
+  "pv.gh_label": "GitHub からインストール",
+  "pv.gh_hint": "自作のプラグインや共有されたもの: リポジトリかリリースのリンクを貼り付けてください。Runewatt はリリースの .rwp ファイルを入れ、そのリポジトリでビルドされたことを確かめます。",
+  "pv.look_up": "調べる",
+  "pv.gh_signed": "非公開リポジトリ: {login} として GitHub にサインイン中",
+  "pv.gh_private_q": "非公開リポジトリですか?",
+  "pv.gh_token_hint": "GitHub で、そのリポジトリの {contents} に読み取り専用でアクセスできる {link} を作り、ここに貼り付けてください。",
+  "pv.gh_token_link": "Fine-grained トークン",
+  "pv.gh_keeps": "Runewatt はこれをこのサーバーに保管し、GitHub からリリースを読むためだけに使い、バックアップには含めません。",
+  "pv.gh_token": "GitHub トークン",
+  "pv.theme": "テーマ",
+  "pv.homes": {
+    "other": "、{n} 世帯"
+  },
+  "pv.perms_requested": {
+    "other": "{count} 個の権限を要求"
+  },
+  "pv.no_perms": "権限なし",
+  "pv.sensitive": "注意が必要な権限",
+  "pv.is_installed": "インストール済み",
+  "pv.review": "確認してインストール",
+  "pv.no_match_themes": "「{q}」に合うテーマパックはありません。",
+  "pv.no_match": "「{q}」に合うものはカタログにありません。"
 }

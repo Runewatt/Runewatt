@@ -1374,5 +1374,110 @@
   "eg.gas_unit": "燃气（{unit}）",
   "eg.water_unit": "水（{unit}）",
   "eg.everything_else": "其余所有",
-  "eg.empty": "此时段没有测量到任何数据。选择计量表并且 Runewatt 看到它计数后，数据才会开始。"
+  "eg.empty": "此时段没有测量到任何数据。选择计量表并且 Runewatt 看到它计数后，数据才会开始。",
+  "pv.t_trusted": "已验证并签名的插件",
+  "pv.t_community": "社区插件",
+  "pv.t_sideloaded": "手动安装的插件",
+  "pv.s_running": "运行中",
+  "pv.s_starting": "启动中",
+  "pv.s_stopped": "已停止",
+  "pv.s_crashed": "已崩溃",
+  "pv.s_disabled": "已停用",
+  "pv.s_invalid": "无效",
+  "pv.s_active": "已启用",
+  "pv.w_running": {
+    "other": "{count} 个插件，已运行 {time}"
+  },
+  "pv.w_starting": "正在重新启动",
+  "pv.w_restarts": {
+    "other": "，重新启动 {count} 次"
+  },
+  "pv.w_using": "，使用 {mem}",
+  "pv.end": "。",
+  "pv.up_s": "{n} 秒",
+  "pv.up_min": "{n} 分钟",
+  "pv.up_h": "{n} 小时",
+  "pv.up_days": {
+    "other": "{count} 天"
+  },
+  "pv.no_files": "无法打开文件",
+  "pv.why_landlock": "需要 Landlock（Linux 5.13）",
+  "pv.seccomp_log": "系统调用只记录，不拦截",
+  "pv.no_net": "无法打开网络连接或启动程序",
+  "pv.why_seccomp": "没有系统调用过滤器",
+  "pv.no_priv": "无法提权或被检查",
+  "pv.why_not_set": "未设置",
+  "pv.sub": "集成以沙盒化的 WebAssembly 运行。每个集成只获得你批准的权限。",
+  "pv.unsupported_h": "此服务器不管理插件",
+  "pv.unsupported": "你连接的服务器支持 Home Assistant API，但不支持 Runewatt 的插件 API。请在该服务器自己的界面中管理集成。",
+  "pv.stale": "目录已过期。",
+  "pv.stale_last": "显示最后一份通过验证的副本。",
+  "pv.stale_unverified": "无法验证插件目录。",
+  "pv.installed": "已安装",
+  "pv.browse": "浏览",
+  "pv.proc_h": "独立的插件进程",
+  "pv.proc_unsupported": "已开启，但只在 Linux 上可用。插件在 Runewatt 内部运行。",
+  "pv.proc_failed": "已开启，但 Runewatt 无法启动它。插件在 Runewatt 内部运行；原因见日志。",
+  "pv.proc_waiting": "已开启。插件加载时会在其中启动。",
+  "pv.proc_body": "插件只与信任级别相同的插件共享进程，因此即使有插件突破沙盒，也无法触及其他插件。",
+  "pv.proc_mem": "它们共使用 {used}，内存上限为 {cap}。",
+  "pv.tier": "{tier}：",
+  "pv.oom": {
+    "other": "因超出内存上限被停止 {count} 次。"
+  },
+  "pv.last_exit": "上次结束：{exit}",
+  "pv.check_off": "{label}：关闭（{why}）",
+  "pv.cap_ok": "合计超过 {cap} 时停止",
+  "pv.no_cap": "没有内存上限：{error}",
+  "pv.who": "{publisher}，版本 {version}。",
+  "pv.theme_meta": "主题包：{themes}{templates}。只改变外观。",
+  "pv.n_themes": {
+    "other": "{count} 个主题"
+  },
+  "pv.n_templates": {
+    "other": "，{count} 个仪表板模板"
+  },
+  "pv.open_themes": "在主题中打开",
+  "pv.plugin_meta": {
+    "other": "{count} 个实体，已授予 {total} 项权限中的 {granted} 项。"
+  },
+  "pv.gh_update": "github.com/{repo} 上已发布 {latest}（当前为 {installed}）。",
+  "pv.invalid_hint": "移除它，然后从目录重新安装当前版本。",
+  "pv.resources": "{name} 的资源占用",
+  "pv.memory": "内存",
+  "pv.mem_of": "{used} / {limit} MB",
+  "pv.update_to": "更新到 {version}",
+  "pv.restart": "重新启动",
+  "pv.start": "启动",
+  "pv.permissions": "权限",
+  "pv.remove_named": "移除 {name}",
+  "pv.none": "还没有插件。{link}，添加你的第一个集成。",
+  "pv.browse_catalog": "浏览目录",
+  "pv.search": "搜索插件",
+  "pv.search_ph": "搜索灯光、天气、Zigbee…",
+  "pv.show": "显示",
+  "pv.everything": "全部",
+  "pv.theme_packs": "主题包",
+  "pv.gh_label": "从 GitHub 安装",
+  "pv.gh_hint": "你自己的插件，或别人分享的插件：粘贴它的仓库或发布链接。Runewatt 会安装该发布的 .rwp 文件，并检查它是在该仓库中构建的。",
+  "pv.look_up": "查找",
+  "pv.gh_signed": "私有仓库：已以 {login} 身份登录 GitHub",
+  "pv.gh_private_q": "在私有仓库中？",
+  "pv.gh_token_hint": "在 GitHub 上为这些仓库创建一个对 {contents} 只读的 {link}，然后粘贴到这里。",
+  "pv.gh_token_link": "细粒度令牌",
+  "pv.gh_keeps": "Runewatt 将其保存在此服务器上，只用它从 GitHub 读取发布，并且不放入备份。",
+  "pv.gh_token": "GitHub 令牌",
+  "pv.theme": "主题",
+  "pv.homes": {
+    "other": "，{n} 户家庭"
+  },
+  "pv.perms_requested": {
+    "other": "请求 {count} 项权限"
+  },
+  "pv.no_perms": "无需权限",
+  "pv.sensitive": "敏感权限",
+  "pv.is_installed": "已安装",
+  "pv.review": "查看并安装",
+  "pv.no_match_themes": "没有与“{q}”匹配的主题包。",
+  "pv.no_match": "目录中没有与“{q}”匹配的内容。"
 }

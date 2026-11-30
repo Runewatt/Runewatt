@@ -222,9 +222,9 @@ and visibility rules), its sheets (sharing by link among them) and the greeting 
 links' PIN and unavailable pages, the Entities page and the entity drawer, the automation, script
 and scene lists, the automation, scene, script and dashboard theme editors, run traces, the review
 sheet for proposed automations, the trigger, condition and action menus and fields, the sentences
-that sum up each block, “Why didn’t it happen?”, the home mode switch, the Energy page, the dry-run
-and replay panels, how runs ended, the names of the Settings pages, the Appearance page, and the
-states of things on tiles and lists.
+that sum up each block, “Why didn’t it happen?”, the home mode switch, the Energy page, the Plugins
+page, the dry-run and replay panels, how runs ended, the names of the Settings pages, the Appearance
+page, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

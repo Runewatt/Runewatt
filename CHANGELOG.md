@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.72 (2026-11-30)
+
+- The Plugins page speaks every language: the installed list, the catalog, installing from GitHub and the separate plugin process card.
+
 ## v0.4.71 (2026-11-30)
 
 - The Energy page speaks every language: its meters, figures, chart, table, setup help and warnings about sensors that can't be used.

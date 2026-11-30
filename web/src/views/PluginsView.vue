@@ -7,9 +7,10 @@ import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import { usePlugins } from '@/stores/plugins'
 import { useHass } from '@/stores/hass'
-import type { ConsentDiff, GithubAccount, InstalledPlugin, RegistryPlugin, WorkerTier } from '@/plugins/types'
+import type { ConsentDiff, GithubAccount, InstalledPlugin, PluginStatus, RegistryPlugin, WorkerStatus, WorkerTier } from '@/plugins/types'
 import { capabilityInfo, riskOf } from '@/plugins/types'
 import { cap } from '@/utils/entity'
+import { aroundLink, locale, slotted, t, type Key } from '@/i18n'
 
 const plugins = usePlugins()
 const hass = useHass()
@@ -94,27 +95,44 @@ const workers = computed(() => proc.value?.workers ?? null)
 /** The lockdown and the memory cap are the same for every tier's process: shown once, from a running one. */
 const lead = computed(() => workers.value?.find((w) => w.running) ?? workers.value?.[0] ?? null)
 const memoryUsed = computed(() => (workers.value ?? []).reduce((n, w) => n + (w.running ? (w.memory_used_bytes ?? w.rss_bytes ?? 0) : 0), 0))
-const TIER_LABEL: Record<WorkerTier, string> = { trusted: 'Verified and signed plugins', community: 'Community plugins', sideloaded: 'Sideloaded plugins' }
-const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`
+const TIER_LABEL: Record<WorkerTier, Key> = { trusted: 'pv.t_trusted', community: 'pv.t_community', sideloaded: 'pv.t_sideloaded' }
+const STATUS: Record<PluginStatus, Key> = {
+  running: 'pv.s_running',
+  starting: 'pv.s_starting',
+  stopped: 'pv.s_stopped',
+  crashed: 'pv.s_crashed',
+  disabled: 'pv.s_disabled',
+  invalid: 'pv.s_invalid',
+  active: 'pv.s_active',
+}
+const statusText = (s: PluginStatus) => (STATUS[s] ? t(STATUS[s]) : cap(s))
+/** One tier's line: how many plugins, how long up, restarts and memory, as one sentence. */
+function workerLine(w: WorkerStatus) {
+  let s = w.running ? t('pv.w_running', { count: w.plugins, time: uptime(w.uptime_secs) }) : t('pv.w_starting')
+  if (w.restarts) s += t('pv.w_restarts', { count: w.restarts })
+  const used = w.memory_used_bytes ?? w.rss_bytes
+  if (w.running && used) s += t('pv.w_using', { mem: mib(used) })
+  return s + t('pv.end')
+}
 const processTimer = setInterval(() => {
   if (proc.value?.enabled && tab.value === 'installed') void plugins.refreshProcess()
 }, 10_000)
 onBeforeUnmount(() => clearInterval(processTimer))
-const mib = (bytes: number) => `${Math.round(bytes / (1 << 20)).toLocaleString()} MiB`
+const mib = (bytes: number) => `${Math.round(bytes / (1 << 20)).toLocaleString(locale.value)} MiB`
 function uptime(secs: number) {
-  if (secs < 120) return `${secs} s`
-  if (secs < 7200) return `${Math.round(secs / 60)} min`
-  if (secs < 172_800) return `${Math.round(secs / 3600)} h`
-  return `${Math.round(secs / 86_400)} days`
+  if (secs < 120) return t('pv.up_s', { n: secs })
+  if (secs < 7200) return t('pv.up_min', { n: Math.round(secs / 60) })
+  if (secs < 172_800) return t('pv.up_h', { n: Math.round(secs / 3600) })
+  return t('pv.up_days', { count: Math.round(secs / 86_400) })
 }
 /** What the process can't do, as it reported when it started. */
 const lockdown = computed(() => {
   const l = lead.value?.lockdown
   if (!l) return []
   return [
-    { ok: l.landlock_fs, label: 'Can’t open files', why: l.landlock_error ? `Landlock: ${l.landlock_error}` : 'needs Landlock (Linux 5.13)' },
-    { ok: l.seccomp, label: l.seccomp_log_only ? 'System calls only logged, not stopped' : 'Can’t open network connections or start programs', why: 'no system call filter' },
-    { ok: l.no_new_privs && l.not_dumpable, label: 'Can’t gain privileges or be inspected', why: 'not set' },
+    { ok: l.landlock_fs, label: t('pv.no_files'), why: l.landlock_error ? `Landlock: ${l.landlock_error}` : t('pv.why_landlock') },
+    { ok: l.seccomp, label: t(l.seccomp_log_only ? 'pv.seccomp_log' : 'pv.no_net'), why: t('pv.why_seccomp') },
+    { ok: l.no_new_privs && l.not_dumpable, label: t('pv.no_priv'), why: t('pv.why_not_set') },
   ]
 })
 watch(
@@ -133,7 +151,11 @@ watch(q, (v) => {
 })
 
 const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
-const mb = (b: number) => (b / 1024 / 1024).toFixed(1)
+const mb = (b: number) => (b / 1024 / 1024).toLocaleString(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const noneParts = computed(() => aroundLink(t('pv.none')))
+const tokenHint = computed(() => slotted(t('pv.gh_token_hint')))
+const signedIn = computed(() => slotted(t('pv.gh_signed')))
+const whoVersion = (p: { publisher: string; version: string }) => t('pv.who', { publisher: p.publisher, version: p.version })
 const statusClass = (s: string) => (s === 'running' || s === 'active' ? 'pill-on' : s === 'crashed' || s === 'invalid' ? 'pill-danger' : s === 'starting' ? 'pill-warn' : '')
 const highRisk = (p: RegistryPlugin) =>
   p.capabilities.some((c) => riskOf(c) === 'high') || !!p.consent?.entity_domains.some((d) => d.sensitive)
@@ -161,15 +183,15 @@ async function saveConfig(config: Record<string, unknown>) {
 <template>
   <div class="page">
     <header class="head">
-      <h1>Plugins<NewPip id="risk-ratings" /></h1>
-      <p class="sub">Integrations run as sandboxed WebAssembly. Each one only gets the permissions you approve.</p>
+      <h1>{{ t('nav.plugins') }}<NewPip id="risk-ratings" /></h1>
+      <p class="sub">{{ t('pv.sub') }}</p>
     </header>
 
     <div v-if="plugins.supported === false" class="unsupported">
       <Icon name="package" :size="28" />
       <div>
-        <h2>This server doesn't manage plugins</h2>
-        <p>You're connected to a server that speaks the Home Assistant API but not Runewatt's plugin API. Manage integrations from that server's own interface.</p>
+        <h2>{{ t('pv.unsupported_h') }}</h2>
+        <p>{{ t('pv.unsupported') }}</p>
       </div>
     </div>
 
@@ -177,50 +199,49 @@ async function saveConfig(config: Record<string, unknown>) {
       <div v-if="plugins.catalog?.stale" class="stale" role="status">
         <Icon name="alert" :size="20" />
         <p>
-          <strong>Stale catalog.</strong>
-          {{ plugins.catalog.plugins ? 'Showing the last copy that verified.' : 'The plugin catalog could not be verified.' }}
+          <strong>{{ t('pv.stale') }}</strong>
+          {{ t(plugins.catalog.plugins ? 'pv.stale_last' : 'pv.stale_unverified') }}
           <template v-if="plugins.catalog.problem"> ({{ plugins.catalog.problem }})</template>
         </p>
-        <button class="btn btn-small" type="button" @click="plugins.refreshCatalog()">Retry</button>
+        <button class="btn btn-small" type="button" @click="plugins.refreshCatalog()">{{ t('gen.try_again') }}</button>
       </div>
-      <div class="tabs" role="tablist" aria-label="Plugins">
+      <div class="tabs" role="tablist" :aria-label="t('nav.plugins')">
         <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
-          Installed <span class="count">{{ plugins.installed.length }}</span>
+          {{ t('pv.installed') }} <span class="count">{{ plugins.installed.length }}</span>
         </button>
-        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">Browse</button>
+        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">{{ t('pv.browse') }}</button>
       </div>
 
       <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
         <div v-if="proc?.enabled" class="process" data-testid="plugin-process">
           <Icon name="shield" :size="20" />
           <div class="process-body">
-            <h2>Separate plugin process <NewPip id="plugin-process" /></h2>
-            <p v-if="!proc.supported" class="meta">Turned on, but it works only on Linux. Plugins run inside Runewatt.</p>
-            <p v-else-if="!workers" class="meta">Turned on, but Runewatt couldn’t start it. Plugins run inside Runewatt; the log says why.</p>
-            <p v-else-if="!lead" class="meta">Turned on. Plugins start in it as they load.</p>
+            <h2>{{ t('pv.proc_h') }} <NewPip id="plugin-process" /></h2>
+            <p v-if="!proc.supported" class="meta">{{ t('pv.proc_unsupported') }}</p>
+            <p v-else-if="!workers" class="meta">{{ t('pv.proc_failed') }}</p>
+            <p v-else-if="!lead" class="meta">{{ t('pv.proc_waiting') }}</p>
             <template v-else>
               <p class="meta">
-                Plugins share a process only with plugins trusted as much, so one that breaks out of its sandbox can’t reach the others.
-                <template v-if="lead.memory_cap_bytes">Using {{ mib(memoryUsed) }} of their {{ mib(lead.memory_cap_bytes) }} memory cap together.</template>
+                {{ t('pv.proc_body') }}
+                <template v-if="lead.memory_cap_bytes">{{ t('pv.proc_mem', { used: mib(memoryUsed), cap: mib(lead.memory_cap_bytes) }) }}</template>
               </p>
               <NewPip id="plugin-workers" />
               <ul class="tiers" data-testid="plugin-workers">
                 <li v-for="w in workers" :key="w.tier" :data-tier="w.tier">
-                  <span class="tier-name">{{ TIER_LABEL[w.tier] }}:</span>{{ ' ' }}
+                  <span class="tier-name">{{ t('pv.tier', { tier: t(TIER_LABEL[w.tier]) }) }}</span>{{ ' ' }}
                   <span class="meta">
-                    <template v-if="w.running">{{ w.plugins }} {{ w.plugins === 1 ? 'plugin' : 'plugins' }}, running for {{ uptime(w.uptime_secs) }}</template>
-                    <template v-else>Starting again</template><template v-if="w.restarts">, started again {{ times(w.restarts) }}</template><template v-if="w.running && (w.memory_used_bytes ?? w.rss_bytes)">, using {{ mib(w.memory_used_bytes ?? w.rss_bytes ?? 0) }}</template>.
-                    <template v-if="w.oom_kills">Stopped {{ times(w.oom_kills) }} for going over the memory cap.</template>
-                    <template v-if="w.last_exit">Last time it ended: {{ w.last_exit }}</template>
+                    {{ workerLine(w) }}
+                    <template v-if="w.oom_kills">{{ t('pv.oom', { count: w.oom_kills }) }}</template>
+                    <template v-if="w.last_exit">{{ t('pv.last_exit', { exit: w.last_exit }) }}</template>
                   </span>
                 </li>
               </ul>
               <ul class="checks">
                 <li v-for="c in lockdown" :key="c.label" :class="{ off: !c.ok }">
-                  <Icon :name="c.ok ? 'check' : 'alert'" :size="14" />{{ c.ok ? c.label : `${c.label}: off (${c.why})` }}
+                  <Icon :name="c.ok ? 'check' : 'alert'" :size="14" />{{ c.ok ? c.label : t('pv.check_off', { label: c.label, why: c.why }) }}
                 </li>
-                <li v-if="lead.memory_cap_bytes"><Icon name="check" :size="14" />Stopped if they use more than {{ mib(lead.memory_cap_bytes) }} together</li>
-                <li v-else-if="lead.memory_cap_error" class="off"><Icon name="alert" :size="14" />No memory cap: {{ lead.memory_cap_error }}</li>
+                <li v-if="lead.memory_cap_bytes"><Icon name="check" :size="14" />{{ t('pv.cap_ok', { cap: mib(lead.memory_cap_bytes) }) }}</li>
+                <li v-else-if="lead.memory_cap_error" class="off"><Icon name="alert" :size="14" />{{ t('pv.no_cap', { error: lead.memory_cap_error }) }}</li>
               </ul>
             </template>
           </div>
@@ -230,20 +251,27 @@ async function saveConfig(config: Record<string, unknown>) {
             <div class="inst-main">
               <div class="inst-head">
                 <h2 class="pname">{{ p.name }}</h2>
-                <span class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ cap(p.status) }}</span>
+                <span class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ statusText(p.status) }}</span>
                 <ProvenanceBlock :provenance="p.provenance" compact />
               </div>
               <p v-if="isTheme(p)" class="meta">
-                {{ p.publisher }}, version {{ p.version }}. Theme pack: {{ p.theme_pack?.themes.length ?? 0 }} {{ p.theme_pack?.themes.length === 1 ? 'theme' : 'themes' }}<template v-if="p.theme_pack?.templates.length">, {{ p.theme_pack.templates.length }} dashboard {{ p.theme_pack.templates.length === 1 ? 'template' : 'templates' }}</template>. Changes appearance only.
-                <RouterLink to="/dashboards/themes" class="link">Open in themes</RouterLink>
+                {{ whoVersion(p) }}
+                {{
+                  t('pv.theme_meta', {
+                    themes: t('pv.n_themes', { count: p.theme_pack?.themes.length ?? 0 }),
+                    templates: p.theme_pack?.templates.length ? t('pv.n_templates', { count: p.theme_pack.templates.length }) : '',
+                  })
+                }}
+                <RouterLink to="/dashboards/themes" class="link">{{ t('pv.open_themes') }}</RouterLink>
               </p>
-              <p v-else class="meta">{{ p.publisher }}, version {{ p.version }}. {{ p.entities }} {{ p.entities === 1 ? 'entity' : 'entities' }}, {{ p.grants.length }} of {{ p.capabilities.length }} permissions granted.</p>
+              <p v-else class="meta">{{ whoVersion(p) }} {{ t('pv.plugin_meta', { count: p.entities, granted: p.grants.length, total: p.capabilities.length }) }}</p>
               <p v-if="plugins.githubUpdates[p.id]" class="meta upd" data-testid="github-update">
-                <Icon name="package" :size="16" />{{ plugins.githubUpdates[p.id]!.latest }} is out on github.com/{{ plugins.githubUpdates[p.id]!.repo }} (this is
-                {{ plugins.githubUpdates[p.id]!.installed }}).<NewPip id="github-updates" />
+                <Icon name="package" :size="16" />{{
+                  t('pv.gh_update', { latest: plugins.githubUpdates[p.id]!.latest, repo: plugins.githubUpdates[p.id]!.repo, installed: plugins.githubUpdates[p.id]!.installed })
+                }}<NewPip id="github-updates" />
               </p>
               <p v-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ p.last_error }}</p>
-              <p v-if="p.status === 'invalid'" class="meta">Remove it, then reinstall a current version from the catalog.</p>
+              <p v-if="p.status === 'invalid'" class="meta">{{ t('pv.invalid_hint') }}</p>
               <p v-for="w in p.warnings ?? []" :key="w" class="err warn" role="alert"><Icon name="alert" :size="16" />{{ w }}</p>
             </div>
             <div v-if="isTheme(p)" class="meters swatch-row" aria-hidden="true">
@@ -251,15 +279,15 @@ async function saveConfig(config: Record<string, unknown>) {
                 <i :style="{ background: t.palette?.accent }"></i>{{ t.name }}
               </span>
             </div>
-            <div v-else class="meters" :aria-label="`${p.name} resource use`">
+            <div v-else class="meters" :aria-label="t('pv.resources', { name: p.name })">
               <div class="meter">
                 <span class="mk"><Icon name="cpu" :size="15" /> CPU</span>
-                <span class="mv">{{ p.resources.cpu_pct.toFixed(1) }}%</span>
+                <span class="mv">{{ p.resources.cpu_pct.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}%</span>
                 <span class="bar"><span :style="{ width: `${Math.min(100, p.resources.cpu_pct * 10)}%` }"></span></span>
               </div>
               <div class="meter">
-                <span class="mk"><Icon name="memory" :size="15" /> Memory</span>
-                <span class="mv">{{ mb(p.resources.mem_bytes) }} of {{ mb(p.resources.mem_limit_bytes) }} MB</span>
+                <span class="mk"><Icon name="memory" :size="15" /> {{ t('pv.memory') }}</span>
+                <span class="mv">{{ t('pv.mem_of', { used: mb(p.resources.mem_bytes), limit: mb(p.resources.mem_limit_bytes) }) }}</span>
                 <span class="bar"><span :style="{ width: `${p.resources.mem_limit_bytes ? (p.resources.mem_bytes / p.resources.mem_limit_bytes) * 100 : 0}%` }"></span></span>
               </div>
             </div>
@@ -272,18 +300,18 @@ async function saveConfig(config: Record<string, unknown>) {
                 :disabled="updating === p.id"
                 @click="updateFromGithub(p)"
               >
-                <Icon name="download" :size="16" />{{ updating === p.id ? 'Looking…' : `Update to ${plugins.githubUpdates[p.id]!.latest}` }}
+                <Icon name="download" :size="16" />{{ updating === p.id ? t('atc.looking') : t('pv.update_to', { version: plugins.githubUpdates[p.id]!.latest }) }}
               </button>
-              <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />Remove</button>
-              <button v-else-if="p.status === 'crashed'" class="btn btn-small btn-primary" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />Restart</button>
-              <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />Start</button>
-              <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ isTheme(p) ? 'Turn off' : 'Stop' }}</button>
-              <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon name="shield" :size="16" />{{ p.config_schema?.properties ? 'Settings' : 'Permissions' }}</button>
-              <button v-if="p.status !== 'invalid'" class="btn btn-small btn-ghost" type="button" :aria-label="`Remove ${p.name}`" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
+              <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
+              <button v-else-if="p.status === 'crashed'" class="btn btn-small btn-primary" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t('pv.restart') }}</button>
+              <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
+              <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ t(isTheme(p) ? 'hh.turn_off' : 'sp.stop') }}</button>
+              <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon name="shield" :size="16" />{{ t(p.config_schema?.properties ? 'nav.settings' : 'pv.permissions') }}</button>
+              <button v-if="p.status !== 'invalid'" class="btn btn-small btn-ghost" type="button" :aria-label="t('pv.remove_named', { name: p.name })" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
             </div>
           </li>
           <li v-if="!plugins.installed.length && !plugins.loading" class="none">
-            No plugins yet. <button class="link" type="button" @click="tab = 'browse'">Browse the catalog</button> to add your first integration.
+            {{ noneParts[0] }}<button class="link" type="button" @click="tab = 'browse'">{{ t('pv.browse_catalog') }}</button>{{ noneParts[1] }}
           </li>
         </ul>
       </section>
@@ -291,34 +319,37 @@ async function saveConfig(config: Record<string, unknown>) {
       <section v-show="tab === 'browse'" id="panel-browse" role="tabpanel" aria-labelledby="tab-browse">
         <label class="searchbox">
           <Icon name="search" :size="18" />
-          <span class="visually-hidden">Search plugins</span>
-          <input v-model="q" type="search" class="sinput" placeholder="Search lights, weather, Zigbee…" />
+          <span class="visually-hidden">{{ t('pv.search') }}</span>
+          <input v-model="q" type="search" class="sinput" :placeholder="t('pv.search_ph')" />
         </label>
-        <div class="filters" role="group" aria-label="Show">
-          <button type="button" class="fchip" :aria-pressed="!onlyThemes" @click="onlyThemes = false">Everything</button>
-          <button type="button" class="fchip" :aria-pressed="onlyThemes" @click="onlyThemes = true"><Icon name="brush" :size="14" /> Theme packs</button>
+        <div class="filters" role="group" :aria-label="t('pv.show')">
+          <button type="button" class="fchip" :aria-pressed="!onlyThemes" @click="onlyThemes = false">{{ t('pv.everything') }}</button>
+          <button type="button" class="fchip" :aria-pressed="onlyThemes" @click="onlyThemes = true"><Icon name="brush" :size="14" /> {{ t('pv.theme_packs') }}</button>
         </div>
         <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
-          <label class="gh-label" for="gh-repo"><Icon name="package" :size="16" /> Install from GitHub<NewPip id="from-github" /></label>
-          <p class="gh-hint">Your own plugin, or one someone shared: paste its repository or a release link. Runewatt installs the release's .rwp file and checks it was built in that repository.</p>
+          <label class="gh-label" for="gh-repo"><Icon name="package" :size="16" /> {{ t('pv.gh_label') }}<NewPip id="from-github" /></label>
+          <p class="gh-hint">{{ t('pv.gh_hint') }}</p>
           <div class="gh-row">
             <input id="gh-repo" v-model="repo" class="gh-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="owner/repo" />
-            <button class="btn btn-small" type="submit" :disabled="!repo.trim() || looking">{{ looking ? 'Looking…' : 'Look up' }}</button>
+            <button class="btn btn-small" type="submit" :disabled="!repo.trim() || looking">{{ looking ? t('atc.looking') : t('pv.look_up') }}</button>
           </div>
           <div v-if="account" class="gh-acct" data-testid="github-account">
             <p v-if="account.signed_in" class="gh-signed">
-              Private repositories: signed in to GitHub as <b>{{ account.login }}</b><NewPip id="github-private" />
-              <button type="button" class="gh-link" @click="githubSignOut">Sign out</button>
+              <template v-for="(s, i) in signedIn" :key="i"><b v-if="s.slot === 'login'">{{ account.login }}</b><template v-else>{{ s.text }}</template></template><NewPip id="github-private" />
+              <button type="button" class="gh-link" @click="githubSignOut">{{ t('op.sign_out') }}</button>
             </p>
             <details v-else>
-              <summary>In a private repository?<NewPip id="github-private" /></summary>
+              <summary>{{ t('pv.gh_private_q') }}<NewPip id="github-private" /></summary>
               <p class="gh-hint">
-                On GitHub, make a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> for the repositories with read-only <b>Contents</b> access, and paste it here.
-                Runewatt keeps it on this server, only uses it to read releases from GitHub, and leaves it out of backups.
+                <template v-for="(s, i) in tokenHint" :key="i"
+                  ><a v-if="s.slot === 'link'" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">{{ t('pv.gh_token_link') }}</a
+                  ><b v-else-if="s.slot === 'contents'">Contents</b><template v-else>{{ s.text }}</template></template
+                >
+                {{ t('pv.gh_keeps') }}
               </p>
               <div class="gh-row">
-                <input v-model="token" class="gh-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub token" @keydown.enter.prevent="githubSignIn" />
-                <button class="btn btn-small" type="button" :disabled="!token.trim() || signingIn" @click="githubSignIn">{{ signingIn ? 'Checking…' : 'Sign in' }}</button>
+                <input v-model="token" class="gh-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" :aria-label="t('pv.gh_token')" @keydown.enter.prevent="githubSignIn" />
+                <button class="btn btn-small" type="button" :disabled="!token.trim() || signingIn" @click="githubSignIn">{{ signingIn ? t('ed.checking') : t('lg.sign_in') }}</button>
               </div>
             </details>
           </div>
@@ -326,27 +357,27 @@ async function saveConfig(config: Record<string, unknown>) {
         <ul class="catalog">
           <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
             <div class="entry-head">
-              <span v-if="isTheme(p)" class="cat theme-badge"><Icon name="brush" :size="13" /> Theme</span>
+              <span v-if="isTheme(p)" class="cat theme-badge"><Icon name="brush" :size="13" /> {{ t('pv.theme') }}</span>
               <span v-else class="cat">{{ cap(p.category) }}</span>
               <ProvenanceBlock :provenance="p.provenance" compact />
             </div>
             <h2 class="pname">{{ p.name }}</h2>
             <p class="psum">{{ p.summary }}</p>
-            <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">, {{ p.installs.toLocaleString() }} homes</template></p>
+            <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</template></p>
             <div v-if="isTheme(p)" class="theme-strip" aria-hidden="true">
               <span v-for="t in p.theme_pack?.themes ?? []" :key="t.id" class="mini-theme" :style="{ background: t.palette?.bg, color: t.palette?.ink }"><i :style="{ background: t.palette?.accent }"></i>{{ t.name }}</span>
             </div>
-            <div v-else class="caps" :aria-label="`${p.capabilities.length} permissions requested`">
+            <div v-else class="caps" :aria-label="t('pv.perms_requested', { count: p.capabilities.length })">
               <span v-for="c in p.capabilities" :key="c.capability ?? c.id" class="cap-chip" :data-risk="riskOf(c)">{{ capabilityInfo(c.id).title }}</span>
             </div>
             <div class="entry-foot">
-              <span v-if="isTheme(p)" class="pill">No permissions</span>
-              <span v-else-if="highRisk(p)" class="pill pill-danger">Sensitive permissions</span>
-              <button v-if="installedIds.has(p.id)" class="btn btn-small" type="button" disabled><Icon name="check" :size="16" />Installed</button>
-              <button v-else class="btn btn-small btn-primary" type="button" @click="openInstall(p)">Review and install</button>
+              <span v-if="isTheme(p)" class="pill">{{ t('pv.no_perms') }}</span>
+              <span v-else-if="highRisk(p)" class="pill pill-danger">{{ t('pv.sensitive') }}</span>
+              <button v-if="installedIds.has(p.id)" class="btn btn-small" type="button" disabled><Icon name="check" :size="16" />{{ t('pv.is_installed') }}</button>
+              <button v-else class="btn btn-small btn-primary" type="button" @click="openInstall(p)">{{ t('pv.review') }}</button>
             </div>
           </li>
-          <li v-if="!shown.length" class="none">{{ onlyThemes ? 'No theme packs match' : 'Nothing in the catalog matches' }} “{{ q }}”.</li>
+          <li v-if="!shown.length" class="none">{{ t(onlyThemes ? 'pv.no_match_themes' : 'pv.no_match', { q }) }}</li>
         </ul>
       </section>
     </template>
