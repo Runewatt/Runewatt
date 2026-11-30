@@ -13,8 +13,12 @@ use yaml_rust2::scanner::{Marker, TScalarStyle};
 
 /// A YAML file larger than this isn't read.
 pub const MAX_BYTES: u64 = 16 << 20;
-/// Values in one file, counting each alias's copy (so a few aliases can't make billions).
+/// Values in one file, counting each alias's copy (so a few aliases can't make billions). A long
+/// string counts once per [`SCALAR_BYTES`], so aliases of one can't make terabytes either (v0.4
+/// review): at most about 128 MiB of text in all.
 const MAX_NODES: usize = 2_000_000;
+/// The bytes of a string that count as one value.
+const SCALAR_BYTES: usize = 64;
 /// Nesting deeper than this isn't a real configuration.
 const MAX_DEPTH: usize = 200;
 
@@ -134,11 +138,12 @@ impl MarkedEventReceiver for Builder {
         }
         match ev {
             Event::Scalar(text, style, anchor, tag) => {
-                if !self.count(1, mark) {
+                let weight = 1 + text.len() / SCALAR_BYTES;
+                if !self.count(weight, mark) {
                     return;
                 }
                 let v = if self.at_key() && tag.is_none() { Value::String(text) } else { scalar(text, style, tag) };
-                self.put(v, anchor, 1, mark);
+                self.put(v, anchor, weight, mark);
             }
             Event::Alias(id) => match self.anchors.get(&id).cloned() {
                 Some((v, size)) => {
@@ -381,6 +386,25 @@ mod tests {
             s.push_str(&format!("a{i}: &a{i} [*a{}, *a{}]\n", i - 1, i - 1));
         }
         assert!(parse(&s).unwrap_err().contains("too many values"));
+        // One long string, aliased: each copy counts its length.
+        let mut s = format!(
+            "a: &big \"{}\"
+b: [",
+            "x".repeat(1 << 20)
+        );
+        s.push_str(&vec!["*big"; 200].join(", "));
+        s.push_str(
+            "]
+",
+        );
+        assert!(parse(&s).unwrap_err().contains("too many values"));
+        let fine = format!(
+            "a: &big \"{}\"
+b: [*big, *big]
+",
+            "x".repeat(1 << 20)
+        );
+        assert!(parse(&fine).is_ok());
         let deep = "[".repeat(5000) + &"]".repeat(5000);
         assert!(parse(&deep).is_err());
         assert!(parse("a: [1, 2\n").is_err());

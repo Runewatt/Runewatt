@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.180 (2026-11-30)
+
+**Security: importing Home Assistant's YAML can't run out of memory through aliases**
+
+- Found by the v0.4 security review. The importer counted each value an alias copied, but a long
+  string counted as one value whatever its length. An 8 MiB string aliased a million times, in a
+  file an admin imported, would have filled the server's memory.
+- A string now counts once per 64 bytes, so a file expands to at most about 128 MiB of text.
+  Real configurations are far below that.
+
 ## v0.3.179 (2026-11-30)
 
 **Security: off-site copies use https beyond your own network** ([docs/backups.md](docs/backups.md))
