@@ -5,7 +5,8 @@
 //! websockets included, is passed to that program as it is. Their pages use relative paths only
 //! (as they do behind Home Assistant's ingress), so they work under that prefix unchanged. The
 //! ticket is the key (a browser opening a page sends no bearer token), it's long and random, and
-//! it stops working an hour after it was last used, or when the program stops.
+//! it stops working an hour after it was last used, eight hours after it was made, or when the
+//! program stops.
 //!
 //! A page is that program's code, showing what radios and MQTT clients say, at Runewatt's
 //! address. So it runs sandboxed (the `sandbox` in [`CSP`]), in an origin of its own: it can't
@@ -37,6 +38,9 @@ use crate::zwave::Zwave;
 const BASE: &str = "/api/radios/{radio}/ui";
 /// How long a link works after it was last used.
 const TICKET_LIFE: Duration = Duration::from_secs(3600);
+/// How long a link works at most, however often it's used: a link that leaked (it's in the
+/// address, so in history and proxy logs) doesn't work for ever (v0.4 review).
+const TICKET_MAX: Duration = Duration::from_secs(8 * 3600);
 /// Links handed out and still working, at most, per program.
 const MAX_TICKETS: usize = 32;
 
@@ -55,7 +59,8 @@ const MAX_PAGE: usize = 8 * 1024 * 1024;
 #[derive(Default)]
 pub struct Pages {
     port: Mutex<Option<u16>>,
-    tickets: Mutex<HashMap<String, Instant>>,
+    /// Each working link: until when, and the latest that can be moved to.
+    tickets: Mutex<HashMap<String, (Instant, Instant)>>,
 }
 
 impl Pages {
@@ -81,28 +86,28 @@ impl Pages {
         let ticket = hex::encode(b);
         let now = Instant::now();
         let mut t = self.tickets.lock();
-        t.retain(|_, until| *until > now);
+        t.retain(|_, (until, _)| *until > now);
         if t.len() >= MAX_TICKETS
-            && let Some(oldest) = t.iter().min_by_key(|(_, until)| **until).map(|(k, _)| k.clone())
+            && let Some(oldest) = t.iter().min_by_key(|(_, (until, _))| *until).map(|(k, _)| k.clone())
         {
             t.remove(&oldest);
         }
-        t.insert(ticket.clone(), now + TICKET_LIFE);
+        t.insert(ticket.clone(), (now + TICKET_LIFE, now + TICKET_MAX));
         Some(format!("/api/radios/{radio}/ui/{ticket}/"))
     }
 
     /// The page's port, if `ticket` is a working link to it. Using it keeps it working for
-    /// another [`TICKET_LIFE`].
+    /// another [`TICKET_LIFE`], up to [`TICKET_MAX`] after it was made.
     pub fn port_for(&self, ticket: &str) -> Option<u16> {
         let port = (*self.port.lock())?;
         let now = Instant::now();
         let mut t = self.tickets.lock();
         // Compared in full each time, so how long it takes says nothing about the ticket.
         let mut found = false;
-        for (k, until) in t.iter_mut() {
+        for (k, (until, latest)) in t.iter_mut() {
             let this = same(k.as_bytes(), ticket.as_bytes()) && *until > now;
             if this {
-                *until = now + TICKET_LIFE;
+                *until = (now + TICKET_LIFE).min(*latest);
             }
             found |= this;
         }
@@ -436,11 +441,16 @@ mod tests {
         let ticket = link.trim_start_matches("/api/radios/zwave/ui/").trim_end_matches('/');
         // Nearly run out, then used: good for another hour.
         let soon = Instant::now() + Duration::from_secs(5);
-        *pages.tickets.lock().get_mut(ticket).unwrap() = soon;
+        pages.tickets.lock().get_mut(ticket).unwrap().0 = soon;
         assert_eq!(pages.port_for(ticket), Some(4567));
-        assert!(pages.tickets.lock()[ticket] > soon + Duration::from_secs(3000));
+        assert!(pages.tickets.lock()[ticket].0 > soon + Duration::from_secs(3000));
+        // Near its eight hours, use moves it only that far.
+        let end = Instant::now() + Duration::from_secs(60);
+        pages.tickets.lock().get_mut(ticket).unwrap().1 = end;
+        assert_eq!(pages.port_for(ticket), Some(4567));
+        assert_eq!(pages.tickets.lock()[ticket].0, end);
         // Run out, it stays out.
-        *pages.tickets.lock().get_mut(ticket).unwrap() = Instant::now();
+        pages.tickets.lock().get_mut(ticket).unwrap().0 = Instant::now();
         assert_eq!(pages.port_for(ticket), None);
     }
 

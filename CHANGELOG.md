@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.190 (2026-11-30)
+
+**Security: a radio program's page link works eight hours at most** ([docs/radios.md](docs/radios.md))
+
+- Found by checking the v0.4 review's fixes. Each use kept a link to Zigbee2MQTT's or Z-Wave JS UI's
+  page working for another hour, with no end, and the link is in the address, so in history and
+  proxy logs. A link that leaked and was used every hour kept working until the program stopped.
+- A link now stops eight hours after it was made, however often it's used. Opening the page
+  again from the Radios page makes a new one.
+
 ## v0.3.189 (2026-11-30)
 
 **Security: only backups this server made restore without the code from the log** ([docs/backups.md](docs/backups.md))

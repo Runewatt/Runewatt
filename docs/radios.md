@@ -177,7 +177,7 @@ for a link, `/api/radios/<radio>/ui/<ticket>/`, and Runewatt passes everything u
 program, websockets included. Their pages use relative addresses only (as they do behind Home
 Assistant's ingress), so they work there unchanged. The ticket is the key, since a browser
 opening a page sends no token: it's 48 random hex digits, works until an hour after it was last
-used, and stops working when that program stops or restarts, or Runewatt does. Don't share the
+used and eight hours after it was made at most, and stops working when that program stops or restarts, or Runewatt does. Don't share the
 link. Runewatt's own token and cookies aren't passed on.
 
 A page is that program's code, showing what devices and MQTT clients tell it. So it runs
