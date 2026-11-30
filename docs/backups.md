@@ -74,6 +74,10 @@ After each backup, Runewatt can copy it to storage away from this machine:
   address is the folder's: `https://cloud.example.com/remote.php/dav/files/me/Runewatt`. The
   folder is made if it isn't there. Use an app password where the service has them.
 
+The address starts with `https://`. Plain `http://` sends the password in the clear, so it's
+taken only for storage on your own network: an address like `192.168.1.10`, or a name like
+`nas.local` or `nas`.
+
 Set them up in **Settings, Backups, Off-site copies**. The newest backup is copied within a
 minute of being made, or of choosing a new place; the newest seven copies there are
 kept (**Keep the newest there**). A copy that fails is tried again an hour later, and the

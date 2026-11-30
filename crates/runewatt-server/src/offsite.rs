@@ -122,6 +122,14 @@ impl Offsite {
         if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
             bail!("the off-site address must start with https://");
         }
+        // The password goes with every request: in the clear only on this machine or your own
+        // network (a NAS's WebDAV), never across the internet (v0.4 review).
+        if url.scheme() == "http" && !on_own_network(&url) {
+            bail!(
+                "plain http:// sends the password in the clear, so it's only for storage on your own network (an \
+                 address like 192.168.1.10 or nas.local): use https:// for anywhere else"
+            );
+        }
         if !url.username().is_empty() || url.password().is_some() {
             bail!("put the user name and password in their own settings, not in the address");
         }
@@ -194,8 +202,9 @@ impl Offsite {
                     if let Some(t) = &token {
                         query.push(("continuation-token".to_owned(), t.clone()));
                     }
-                    let body =
-                        self.s3("GET", None, &query, None).await?.text().await.context("reading the bucket's list")?;
+                    let body = text_of(self.s3("GET", None, &query, None).await?, MAX_LIST)
+                        .await
+                        .context("reading the bucket's list")?;
                     for key in tags(&body, "Key") {
                         if let Some(name) = key.strip_prefix(prefix.as_str()) {
                             names.push(name.to_owned());
@@ -223,7 +232,7 @@ impl Offsite {
                 if resp.status() == reqwest::StatusCode::NOT_FOUND {
                     return Ok(Vec::new()); // no folder yet: nothing copied yet
                 }
-                let text = checked(resp).await?.text().await.context("reading the folder's list")?;
+                let text = text_of(checked(resp).await?, MAX_LIST).await.context("reading the folder's list")?;
                 tags(&text, "href")
                     .into_iter()
                     .filter_map(|h| h.trim_end_matches('/').rsplit('/').next().map(decode))
@@ -400,15 +409,52 @@ async fn body_of(path: &Path) -> Result<reqwest::Body> {
     Ok(reqwest::Body::wrap_stream(crate::backups::file_stream(file)))
 }
 
+/// Most of a list answer read: 64 MiB is hundreds of thousands of names.
+const MAX_LIST: usize = 64 << 20;
+/// Most of an error answer read.
+const MAX_ERROR: usize = 64 << 10;
+
+/// A response's text, up to `max` bytes; more is an error.
+async fn text_of(resp: reqwest::Response, max: usize) -> Result<String> {
+    use futures::StreamExt;
+    let mut body = Vec::new();
+    let mut s = resp.bytes_stream();
+    while let Some(chunk) = s.next().await {
+        let chunk = chunk?;
+        if body.len() + chunk.len() > max {
+            bail!("the storage's answer is larger than {} MiB", max >> 20);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+/// Whether `url` is on this machine or the local network: a loopback, private or link-local
+/// address, or a name that only means something locally (`nas.local`, `nas.lan`, `nas`).
+fn on_own_network(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+        Some(url::Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            !d.contains('.')
+                || [".local", ".lan", ".home.arpa", ".internal", ".localhost"].iter().any(|s| d.ends_with(s))
+        }
+        None => false,
+    }
+}
+
 /// The response, or an error saying what the storage said.
 async fn checked(resp: reqwest::Response) -> Result<reqwest::Response> {
     let status = resp.status();
     if status.is_success() {
         return Ok(resp);
     }
-    let text = resp.text().await.unwrap_or_default();
-    // S3 says why in <Message>; otherwise the start of what came back.
-    let why = tags(&text, "Message").into_iter().next().unwrap_or_else(|| text.chars().take(200).collect());
+    let text = text_of(resp, MAX_ERROR).await.unwrap_or_default();
+    // S3 says why in an <Error>'s <Message>. Other answers aren't repeated: the address may be
+    // anything an admin typed, and this isn't a way to read what's there (v0.4 review).
+    let why = if text.contains("<Error>") { tags(&text, "Message").into_iter().next() } else { None };
+    let why: String = why.unwrap_or_default().chars().take(200).collect();
     let hint = match status.as_u16() {
         401 | 403 => " (check the user name or access key, and the password or secret key)",
         404 => " (check the address, and the bucket's name)",
@@ -604,6 +650,18 @@ mod tests {
         assert!(err("s3", "https://s3.example.com").contains("bucket"));
         assert!(err("s3", "ftp://x/y").contains("https"));
         assert!(err("webdav", "https://me:pw@x/y").contains("own settings"));
+        // Plain http only on this machine or the local network.
+        assert!(err("webdav", "http://cloud.example.com/dav").contains("in the clear"));
+        assert!(err("s3", "http://8.8.8.8:9000/bucket").contains("in the clear"));
+        for local in [
+            "http://127.0.0.1:9000/b",
+            "http://192.168.1.10:5005/dav",
+            "http://nas.local/dav",
+            "http://nas/dav",
+            "http://[fd00::1]/b",
+        ] {
+            assert!(Offsite::from_options(&o("webdav", local)).is_ok(), "{local}");
+        }
         assert!(!format!("{:?}", o("s3", "https://x/b")).contains("s3cret"));
     }
 

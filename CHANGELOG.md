@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.179 (2026-11-30)
+
+**Security: off-site copies use https beyond your own network** ([docs/backups.md](docs/backups.md))
+
+- Found by the v0.4 security review. The off-site address could be plain `http://` anywhere,
+  which sent the password with every request in the clear. Lists of what's there were read
+  whatever their size, and a failure repeated what the address answered, so an admin could use it
+  to read pages on internal addresses.
+- Plain `http://` is now taken only for storage on your own network (`192.168.1.10`, `nas.local`,
+  `nas`). If yours is elsewhere, change it to `https://`: copies stop with a message saying so
+  until you do. Lists are read up to 64 MiB, and a failure shows S3's own error message, nothing
+  else of the answer.
+
 ## v0.3.178 (2026-11-30)
 
 **Security: in Docker, the config folder's new files are private** ([docs/docker.md](docs/docker.md#the-config-folder))
