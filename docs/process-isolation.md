@@ -138,9 +138,31 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
        Landlock.
      - `runewatt plugin-worker --self-test` locks down, then tries what the lockdown forbids.
        `the_worker_locks_itself_down` in `tests/sandbox.rs` runs it in CI.
-   - Next: a seccomp allowlist that kills on anything else (no `socket`, `connect`, `bind`,
-     `openat`, `execve`, `ptrace`), learned in CI first. Then moving the load-time type check
-     into the worker, so no wasm is compiled outside the lockdown. seccomp is required.
+   - **Second step done in v0.3.154** (`ipc/seccomp.rs`): a seccomp allowlist, the last step
+     of the lockdown, installed once the worker's socket is set up. It's required: a worker
+     that can't install it doesn't run.
+     - About 60 syscalls get through: reading and writing, memory, threads, the async
+       runtime's polling, signals, time and randomness.
+     - Anything else kills the worker: `socket`, `connect`, `bind`, `listen`, `execve`,
+       `ptrace`, `kill`, and the rest.
+     - Some calls get through only with the right arguments:
+       - `clone` only with `CLONE_THREAD`, so no new processes. `clone3` answers `ENOSYS`, so
+         the C library falls back to `clone`.
+       - `tgkill` only on the worker itself.
+       - `prctl` only `PR_SET_NAME`.
+       - `socketpair` only for Unix sockets, which the runtime's signal handling makes.
+     - `openat` and `open` fail with `EACCES` instead of killing. Libraries probe cgroup files
+       for the CPU count and carry on without them.
+     - The architecture is checked first, and x32 numbers are refused. x86-64 and arm64 only.
+     - The set was learned in CI. With `RUNEWATT_PLUGIN_WORKER_SECCOMP=log` in the server's
+       environment, the filter logs instead of killing (`dmesg | grep type=1326`). That finds
+       what another kernel or C library needs.
+     - A unit test runs the BPF program the way the kernel does, call by call. The self-test
+       forks two locked-down children. One makes a forbidden call and must die of `SIGSYS`.
+       The other starts threads and an async runtime and must exit cleanly. When CI fails,
+       it prints the syscalls the filter refused.
+   - Next: moving the load-time type check into the worker, so no wasm is compiled outside the
+     lockdown.
 7. A cgroup v2 memory cap where the subtree is delegated, with an optional systemd drop-in;
    otherwise reported as missing.
 8. The setting (`plugin_isolation`, Settings › Plugins › Runtime, applies on restart), the flag
@@ -151,7 +173,8 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
 
 - One worker: an escape gets every loaded plugin's grants, keystore signing included.
 - The syscall set wasmtime needs differs by architecture and engine (signal traps, `mprotect`,
-  `membarrier` on aarch64, `clone3`); learn it in CI with `SECCOMP_RET_LOG` first.
+  `membarrier` on aarch64, `clone3`). x86-64 was learned in CI with `SECCOMP_RET_LOG`. arm64
+  isn't tested in CI yet: try `RUNEWATT_PLUGIN_WORKER_SECCOMP=log` there first.
 - The hardened systemd unit's `SystemCallFilter`, `ProtectControlGroups` and `RestrictNamespaces`
   may block seccomp, Landlock or cgroups; Docker's seccomp profile and old Pi kernels may lack
   Landlock.

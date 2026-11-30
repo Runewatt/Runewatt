@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.154 (2026-11-30)
+
+**Out-of-process plugins, release 6, second step: a seccomp allowlist** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- The plugin worker installs a seccomp filter after its lockdown. Only the syscalls its engine,
+  runtime and connection need get through.
+- Anything else kills the worker, such as opening a network socket, starting a program,
+  attaching a debugger or signaling another process.
+- It can start threads but not processes. Opening a file fails without killing it.
+- The filter is required. A worker that can't install it doesn't run plugins.
+- `RUNEWATT_PLUGIN_WORKER_SECCOMP=log` makes the filter log instead of kill, to find what
+  another platform needs. x86-64 and arm64 only.
+- Worker mode is still experimental and off by default.
+
 ## v0.3.153 (2026-11-30)
 
 **Out-of-process plugins, release 6, first step: the worker locks itself down** ([docs/process-isolation.md](docs/process-isolation.md))

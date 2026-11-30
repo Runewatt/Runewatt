@@ -417,8 +417,17 @@ fn linux_main() -> i32 {
             return 1;
         }
     };
+    // ioctl(FIONBIO), which the filter doesn't allow.
+    if let Err(e) = socket.set_nonblocking(true) {
+        eprintln!("runewatt plugin-worker: {e}");
+        return 1;
+    }
+    let mut lockdown = lockdown;
+    if let Err(e) = super::seccomp::install(super::seccomp::log_only(), &mut lockdown) {
+        eprintln!("runewatt plugin-worker: could not lock down ({e}); refusing to run plugins");
+        return 1;
+    }
     let run = || -> Result<(), String> {
-        socket.set_nonblocking(true).map_err(|e| e.to_string())?;
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(threads)
             .enable_all()

@@ -21,6 +21,8 @@ mod frame;
 #[cfg(target_os = "linux")]
 mod lockdown;
 mod messages;
+#[cfg(target_os = "linux")]
+mod seccomp;
 mod server;
 #[cfg(target_os = "linux")]
 mod spawn;

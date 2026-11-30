@@ -85,6 +85,10 @@ jobs:
         run: cargo test --locked -p runewatt-plugin-host --test sandbox
         env:
           RUNEWATT_TEST_PLUGIN_WORKER: 1
+      # A worker the seccomp filter killed shows up in the kernel's audit log (x86-64 numbers).
+      - name: Syscalls the plugin worker's seccomp filter refused
+        if: failure()
+        run: sudo dmesg | grep 'type=1326' | grep -o 'syscall=[0-9]*' | sort | uniq -c | sort -rn || true
 
   web:
     name: Web UI type check and tests

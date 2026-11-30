@@ -9,7 +9,7 @@
 //!   from Landlock ABI 4, binds and connects no TCP port; from ABI 6 it also can't reach
 //!   abstract Unix sockets or signal processes outside itself.
 //!
-//! A seccomp allowlist follows in the next step of release 6.
+//! The seccomp allowlist (`seccomp.rs`) comes last, once the worker's socket is set up.
 //!
 //! `runewatt plugin-worker --self-test` locks down and then tries what the lockdown forbids.
 
@@ -149,9 +149,86 @@ fn landlock() -> Result<(u32, bool, bool, bool), String> {
     }
 }
 
+/// How a forked probe ended.
+enum Probe {
+    Exited(i32),
+    Signaled(i32),
+}
+
+/// Run `probe` in a forked child that locked itself down, seccomp included. The seccomp probes
+/// need a process of their own: a forbidden syscall kills it.
+fn in_locked_child(probe: fn() -> i32) -> Result<Probe, String> {
+    // SAFETY: the child only locks down, runs the probe and exits with `_exit`; the parent
+    // waits for it.
+    #[allow(unsafe_code, reason = "fork and waitpid for the seccomp probes")]
+    unsafe {
+        let pid = libc::fork();
+        if pid < 0 {
+            return Err(os_err("fork"));
+        }
+        if pid == 0 {
+            let code = match lock_down() {
+                Ok(mut l) => match super::seccomp::install(super::seccomp::log_only(), &mut l) {
+                    Ok(()) => probe(),
+                    Err(_) => 90,
+                },
+                Err(_) => 91,
+            };
+            libc::_exit(code);
+        }
+        let mut status = 0;
+        if libc::waitpid(pid, &mut status, 0) != pid {
+            return Err(os_err("waitpid"));
+        }
+        Ok(if libc::WIFSIGNALED(status) {
+            Probe::Signaled(libc::WTERMSIG(status))
+        } else {
+            Probe::Exited(libc::WEXITSTATUS(status))
+        })
+    }
+}
+
+/// A syscall the filter forbids: `socket`. 0 when it got through.
+fn try_socket() -> i32 {
+    // SAFETY: a plain syscall; the fd, if any, is left to `_exit`.
+    #[allow(unsafe_code, reason = "the forbidden syscall the seccomp probe makes")]
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0) };
+    if fd >= 0 { 0 } else { 3 }
+}
+
+/// What the worker does: start a thread and run an async runtime. 0 when it worked.
+fn try_threads() -> i32 {
+    let thread = std::thread::Builder::new().name("probe".into()).spawn(|| 7);
+    let Ok(Ok(7)) = thread.map(std::thread::JoinHandle::join) else { return 4 };
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build();
+    let Ok(rt) = rt else { return 5 };
+    let n = rt.block_on(async { tokio::spawn(async { 2 + 2 }).await.unwrap_or(0) });
+    if n == 4 { 0 } else { 6 }
+}
+
 /// `runewatt plugin-worker --self-test`: lock down, then try what the lockdown forbids. Prints
 /// one line per check; exit code 0 when everything the lockdown reported holds.
 pub(crate) fn self_test() -> i32 {
+    // seccomp first, in children, while this process can still fork and open files.
+    let log_only = super::seccomp::log_only();
+    let forbidden = in_locked_child(try_socket);
+    let threads = in_locked_child(try_threads);
+    let mut seccomp_failed = false;
+    match (&forbidden, log_only) {
+        (Ok(Probe::Signaled(libc::SIGSYS)), false) => println!("ok   seccomp kills a forbidden syscall (socket)"),
+        (Ok(Probe::Exited(0)), true) => println!("skip seccomp kills: log only ({})", super::seccomp::SECCOMP_ENV),
+        (other, _) => {
+            println!("FAIL seccomp kills a forbidden syscall: {}", describe(other));
+            seccomp_failed = true;
+        }
+    }
+    match &threads {
+        Ok(Probe::Exited(0)) => println!("ok   seccomp lets threads and the async runtime start"),
+        other => {
+            println!("FAIL seccomp lets threads and the async runtime start: {}", describe(other));
+            seccomp_failed = true;
+        }
+    }
     // Something for close_stray_fds to close.
     let stray = std::fs::File::open("/proc/self/status").ok();
     let lockdown = match lock_down() {
@@ -202,5 +279,13 @@ pub(crate) fn self_test() -> i32 {
             println!("skip TCP: needs Landlock ABI 4");
         }
     }
-    i32::from(failed)
+    i32::from(failed || seccomp_failed)
+}
+
+fn describe(probe: &Result<Probe, String>) -> String {
+    match probe {
+        Ok(Probe::Exited(code)) => format!("exited with {code}"),
+        Ok(Probe::Signaled(sig)) => format!("killed by signal {sig}"),
+        Err(e) => e.clone(),
+    }
 }
