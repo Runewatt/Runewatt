@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import BlockCard from './BlockCard.vue'
 import type { Block, Problem } from '@/automations/types'
 import { kindsFor, move, problemsUnder, type NameOf, type Section } from '@/automations/model'
@@ -16,6 +17,7 @@ const TITLES: Record<Section, { title: string; empty: string; add: string }> = {
 }
 const t = computed(() => ({ ...TITLES[props.section], ...(props.title ? { title: props.title } : {}), ...(props.empty ? { empty: props.empty } : {}) }))
 const adding = ref(false)
+const newKinds = computed(() => kindsFor(props.section).flatMap((k) => (k.news ? [k.news] : [])))
 const fresh = ref<number | null>(null)
 
 function add(kind: string) {
@@ -73,10 +75,10 @@ function drop(i: number) {
     </ol>
     <p v-else class="empty">{{ t.empty }}</p>
     <div class="add">
-      <button type="button" class="btn btn-small" :aria-expanded="adding" @click="adding = !adding"><Icon name="plus" :size="16" />{{ t.add }}</button>
+      <button type="button" class="btn btn-small" :aria-expanded="adding" @click="adding = !adding"><Icon name="plus" :size="16" />{{ t.add }}</button><NewPip v-if="!adding" :ids="newKinds" />
       <ul v-if="adding" class="menu" role="list">
         <li v-for="k in kindsFor(section)" :key="k.kind">
-          <button type="button" class="opt" @click="add(k.kind)"><Icon :name="k.icon" :size="16" />{{ k.label }}</button>
+          <button type="button" class="opt" @click="add(k.kind)"><Icon :name="k.icon" :size="16" />{{ k.label }}</button><NewPip v-if="k.news" :id="k.news" />
         </li>
       </ul>
     </div>

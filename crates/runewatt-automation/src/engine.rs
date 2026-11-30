@@ -115,6 +115,10 @@ pub struct Override {
     pub changed_seconds_ago: Option<f64>,
 }
 
+/// A sentence that matched: the automation's id, the automation, its trigger's index, and the
+/// trigger's slots.
+type SentenceMatch = (String, Arc<Automation>, usize, Map<String, Value>);
+
 /// An HTTP request to a webhook.
 #[derive(Debug, Clone, Default)]
 pub struct WebhookCall {
@@ -1015,6 +1019,53 @@ impl Engine {
         out
     }
 
+    /// A sentence was said to the conversation agent (docs/voice.md): start every automation
+    /// (turned on) with a `conversation` trigger one of whose commands matches it, each once.
+    /// Returns each automation's id and run id; [`Engine::wait`] gives what it answered.
+    pub fn conversation(&self, sentence: &str, parent: Option<Context>) -> Vec<(String, String)> {
+        let words = crate::sentence::words(sentence);
+        let matches: Vec<SentenceMatch> = {
+            let inner = self.inner.lock();
+            let mut v: Vec<_> = inner
+                .slots
+                .iter()
+                .filter(|(_, s)| s.enabled)
+                .filter_map(|(id, s)| {
+                    s.auto.triggers.iter().enumerate().find_map(|(i, t)| {
+                        let TriggerKind::Conversation { commands } = &t.kind else { return None };
+                        commands.iter().find_map(|c| {
+                            let nodes = crate::sentence::parse(c).ok()?;
+                            let slots = crate::sentence::wildcards(&nodes, &words)?;
+                            Some((id.clone(), s.auto.clone(), i, slots))
+                        })
+                    })
+                })
+                .collect();
+            v.sort_by(|a, b| a.0.cmp(&b.0));
+            v
+        };
+        let mut out = Vec::new();
+        for (id, auto, i, slots) in matches {
+            let t = &auto.triggers[i];
+            let mut info = triggers::info_for(t, i, format!("“{sentence}” said"));
+            info.context = parent.clone();
+            // As Home Assistant's: trigger.sentence, slots, details, user_input, device_id, satellite_id.
+            info.vars.insert("sentence".into(), json!(sentence));
+            info.vars.insert("user_input".into(), json!({"text": sentence}));
+            let details: Map<String, Value> =
+                slots.iter().map(|(k, v)| (k.clone(), json!({"name": k, "text": v, "value": v}))).collect();
+            info.vars.insert("slots".into(), Value::Object(slots));
+            info.vars.insert("details".into(), Value::Object(details));
+            info.vars.insert("device_id".into(), Value::Null);
+            info.vars.insert("satellite_id".into(), Value::Null);
+            match self.fire(&id, info, false) {
+                Ok(run_id) => out.push((id, run_id)),
+                Err(e) => tracing::info!(automation = %id, "a sentence matched, but it didn't start: {e}"),
+            }
+        }
+        out
+    }
+
     /// The automation's own state (the `this` variable).
     fn this(&self, id: &str) -> Value {
         self.runewatt
@@ -1628,6 +1679,21 @@ impl Engine {
                     self.runewatt.bus.fire(event_type.clone(), Value::Object(event_data), run.ctx.clone());
                 }
                 run.push(step);
+            }
+            ActionKind::SetConversationResponse(src) => {
+                let text = match self.renderer(run).render_str(src) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        return fail(
+                            run,
+                            a,
+                            Step::new(p, "set_conversation_response", json!({"template": src})),
+                            format!("template: {e}"),
+                        );
+                    }
+                };
+                run.trace.lock().conversation_response = Some(text.clone());
+                run.push(Step::new(p, "set_conversation_response", json!({"response": text})));
             }
             ActionKind::Stop { reason, error } => {
                 run.push(Step::new(p, "stop", json!({"reason": reason, "error": error})));

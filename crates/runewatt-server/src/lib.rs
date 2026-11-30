@@ -324,6 +324,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(scenes::routes(scenes.clone()));
     // Voice's conversation agent (docs/voice.md): conversation.process, REST and WebSocket.
     let conversation = conversation::Agent::new(&runewatt);
+    conversation.with_automations(automations.engine().clone());
     conversation.register_service();
     state = state.with_extension(Arc::new(conversation::ConversationExt(conversation.clone())));
     extra_routes.extend(conversation::routes(conversation));

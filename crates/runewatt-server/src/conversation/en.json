@@ -149,6 +149,7 @@
     "not_allowed": "Sorry, I'm not allowed to change {what}.",
     "too_many": "That would change {count} devices. Name fewer, please.",
     "failed": "Sorry, I couldn't change {what}.",
+    "done": "Done.",
     "unknown_state": "I don't know.",
     "language": "Sorry, I only understand English so far."
   }

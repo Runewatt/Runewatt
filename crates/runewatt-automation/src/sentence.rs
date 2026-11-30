@@ -1,6 +1,9 @@
 //! Sentence templates: words, `[optional words]`, `(one|or another)` and `{slots}`. A template
 //! matches a whole sentence, word by word; a slot matches what the [`Lexicon`] says it can at
-//! that point (a name of several words, a number).
+//! that point (a name of several words, a number). The conversation agent (docs/voice.md) fills
+//! slots from the registries; a `conversation` trigger's slots are wildcards ([`wildcards`]).
+
+use serde_json::{Map, Value};
 
 /// A sentence, ready to match: lowercase words. `%` and `°` become words of their own.
 pub fn words(text: &str) -> Vec<String> {
@@ -104,12 +107,31 @@ pub trait Lexicon {
 
 /// The most matches one sentence yields; the rest aren't looked for.
 const MAX_MATCHES: usize = 64;
+/// The most steps one match takes, so a template of many slots can't take long.
+const MAX_STEPS: usize = 20_000;
 
 /// Every way `template` matches all of `words`, as the slots it filled, in order.
 pub fn matches<L: Lexicon>(template: &[Node], words: &[String], lex: &L) -> Vec<Vec<(String, L::Value)>> {
     let mut out = Vec::new();
-    walk(template.to_vec(), words, 0, lex, &mut Vec::new(), &mut out);
+    let mut steps = 0;
+    walk(template.to_vec(), words, 0, lex, &mut Vec::new(), &mut out, &mut steps);
     out
+}
+
+/// Slots that take any words (one or more), as a `conversation` trigger's do.
+pub struct Wildcards;
+
+impl Lexicon for Wildcards {
+    type Value = String;
+    fn at(&self, _slot: &str, words: &[String], at: usize) -> Vec<(usize, String)> {
+        (1..=words.len().saturating_sub(at)).map(|n| (n, words[at..at + n].join(" "))).collect()
+    }
+}
+
+/// Whether a trigger's command matches a sentence, and what its slots took: `{"room": "kitchen"}`.
+pub fn wildcards(template: &[Node], words: &[String]) -> Option<Map<String, Value>> {
+    let m = matches(template, words, &Wildcards).into_iter().next()?;
+    Some(m.into_iter().map(|(k, v)| (k, Value::String(v))).collect())
 }
 
 fn walk<L: Lexicon>(
@@ -119,8 +141,10 @@ fn walk<L: Lexicon>(
     lex: &L,
     filled: &mut Vec<(String, L::Value)>,
     out: &mut Vec<Vec<(String, L::Value)>>,
+    steps: &mut usize,
 ) {
-    if out.len() >= MAX_MATCHES {
+    *steps += 1;
+    if out.len() >= MAX_MATCHES || *steps > MAX_STEPS {
         return;
     }
     let Some((first, rest)) = nodes.split_first() else {
@@ -132,23 +156,23 @@ fn walk<L: Lexicon>(
     match first {
         Node::Word(w) => {
             if words.get(at) == Some(w) {
-                walk(rest.to_vec(), words, at + 1, lex, filled, out);
+                walk(rest.to_vec(), words, at + 1, lex, filled, out, steps);
             }
         }
         Node::Alt { options, optional } => {
             for o in options {
                 let mut next = o.clone();
                 next.extend_from_slice(rest);
-                walk(next, words, at, lex, filled, out);
+                walk(next, words, at, lex, filled, out, steps);
             }
             if *optional {
-                walk(rest.to_vec(), words, at, lex, filled, out);
+                walk(rest.to_vec(), words, at, lex, filled, out, steps);
             }
         }
         Node::Slot(name) => {
             for (n, v) in lex.at(name, words, at) {
                 filled.push((name.clone(), v));
-                walk(rest.to_vec(), words, at + n, lex, filled, out);
+                walk(rest.to_vec(), words, at + n, lex, filled, out, steps);
                 filled.pop();
             }
         }
@@ -204,6 +228,19 @@ mod tests {
         assert_eq!(m[0][1].1, "40");
         let t = parse("[(the|all [the])] {name}").unwrap();
         assert_eq!(matches(&t, &words("all the lamp"), &Lex).len(), 1);
+    }
+
+    #[test]
+    fn wildcard_slots_take_any_words() {
+        let t = parse("[it's] party time [in [the] {room}]").unwrap();
+        assert_eq!(wildcards(&t, &words("Party time!")), Some(Map::new()));
+        let m = wildcards(&t, &words("it's party time in the living room")).unwrap();
+        assert_eq!(m["room"], "living room");
+        assert_eq!(wildcards(&t, &words("party time now")), None);
+        // Many slots don't take long.
+        let t = parse("{a} {b} {c} {d} {e} {f} x").unwrap();
+        let long = words(&"word ".repeat(80));
+        assert_eq!(wildcards(&t, &long), None);
     }
 
     #[test]

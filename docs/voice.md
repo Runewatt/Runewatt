@@ -124,7 +124,9 @@ Each step is a release, as code cards were.
    temperatures. v0.4.17: Say in quick actions (Ctrl/⌘+K), and the voice switch and aliases in
    each entity's settings. v0.4.18: toggle, colors (red to pink, warm and cool white) and
    stopping covers, and device names. Step 2 is done.*
-3. **The `conversation` trigger**, and confirmations ("are you sure?").
+3. **The `conversation` trigger**, and confirmations ("are you sure?"). *v0.4.19: the trigger and
+   `set_conversation_response` (docs/automations.md), in the automation editor too.
+   Confirmations next.*
 4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
    a test that sends a WAV through speech-to-text and back through text-to-speech.
 5. **Pipelines:** language, services, agent; text-to-speech to media players (`tts.speak`).

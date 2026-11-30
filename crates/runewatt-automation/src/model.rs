@@ -202,6 +202,11 @@ pub enum TriggerKind {
         tag_ids: Vec<String>,
         device_ids: Vec<String>,
     },
+    /// A sentence said to the conversation agent that matches one of `commands` (sentence
+    /// templates, docs/voice.md), as Home Assistant's `conversation` trigger.
+    Conversation {
+        commands: Vec<String>,
+    },
     /// Fires when the template's result turns true (and, with `for`, stays true that long).
     Template {
         value_template: String,
@@ -412,6 +417,9 @@ pub enum ActionKind {
         reason: String,
         error: bool,
     },
+    /// What the conversation agent answers, when a `conversation` trigger started the run (a
+    /// template), as Home Assistant's `set_conversation_response`.
+    SetConversationResponse(String),
     Sequence(Vec<Action>),
     /// Branches run at the same time; it is done when all are (the first error stops the rest).
     Parallel(Vec<Action>),
@@ -773,8 +781,7 @@ fn sun_spec(p: &mut P<'_>, v: &Value, path: &str) -> Option<SunEvent> {
     }
 }
 
-const TRIGGER_TYPES: &str =
-    "state, numeric_state, time, time_pattern, sun, event, tag, template, webhook, mode, zone, calendar, device";
+const TRIGGER_TYPES: &str = "state, numeric_state, time, time_pattern, sun, event, tag, conversation, template, webhook, mode, zone, calendar, device";
 
 /// Device triggers: `type` → the state it changes to (by the entity's domain); `None` = any change.
 pub const DEVICE_TRIGGER_TYPES: &[&str] =
@@ -878,6 +885,7 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
         "sun" => "sun",
         "event" => "event",
         "tag" => "tag",
+        "conversation" => "conversation",
         "template" => "template",
         "webhook" => "webhook",
         "zone" => "zone",
@@ -1149,6 +1157,26 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
                 }
             };
             TriggerKind::Event { event_types, event_data }
+        }
+        "conversation" => {
+            p.unknown_keys(m, path, &k(&["command"]));
+            // Not `strings`: a sentence can have a comma in it.
+            let commands: Vec<String> = match m.get("command") {
+                Some(Value::String(s)) => vec![s.trim().to_owned()],
+                Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(|s| s.trim().to_owned()).collect(),
+                _ => vec![],
+            };
+            if commands.iter().all(String::is_empty) {
+                p.err(&format!("{path}/command"), "command is required: a sentence, or a list of them");
+            }
+            for (i, c) in commands.iter().enumerate() {
+                match crate::sentence::parse(c) {
+                    Ok(nodes) if !nodes.is_empty() => {}
+                    Ok(_) => p.err(&format!("{path}/command/{i}"), "the sentence has no words"),
+                    Err(e) => p.err(&format!("{path}/command/{i}"), e),
+                }
+            }
+            TriggerKind::Conversation { commands }
         }
         "tag" => {
             p.unknown_keys(m, path, &k(&["tag_id", "device_id"]));
@@ -1601,6 +1629,16 @@ fn parse_action(p: &mut P<'_>, v: &Value, path: &str, depth: usize) -> Option<Ac
             }
         };
         ActionKind::Event { event_type: runewatt_core::event_types::canonical(event_type).to_owned(), event_data }
+    } else if let Some(r) = m.get("set_conversation_response") {
+        p.unknown_keys(m, path, &k(&["set_conversation_response"]));
+        match r {
+            Value::String(s) => ActionKind::SetConversationResponse(s.clone()),
+            Value::Null => ActionKind::SetConversationResponse(String::new()),
+            _ => {
+                p.err(&format!("{path}/set_conversation_response"), "must be text (a template)");
+                return None;
+            }
+        }
     } else if let Some(s) = m.get("stop") {
         p.unknown_keys(m, path, &k(&["stop", "error", "response_variable"]));
         ActionKind::Stop {

@@ -246,6 +246,10 @@ impl Engine {
                     .push(format!("Trigger {} (webhook) isn't replayed: history doesn't record webhook calls.", i + 1)),
                 TriggerKind::Tag { .. } => notes
                     .push(format!("Trigger {} (tag) isn't replayed: history records states, not tag scans.", i + 1)),
+                TriggerKind::Conversation { .. } => notes.push(format!(
+                    "Trigger {} (conversation) isn't replayed: history records states, not sentences.",
+                    i + 1
+                )),
                 _ => {}
             }
         }

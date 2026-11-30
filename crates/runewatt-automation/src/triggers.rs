@@ -99,6 +99,7 @@ pub fn kind_name(k: &TriggerKind) -> &'static str {
         TriggerKind::Sun { .. } => "sun",
         TriggerKind::Event { .. } => "event",
         TriggerKind::Tag { .. } => "tag",
+        TriggerKind::Conversation { .. } => "conversation",
         TriggerKind::Template { .. } => "template",
         TriggerKind::Webhook { .. } => "webhook",
         TriggerKind::Zone { .. } => "zone",
@@ -328,6 +329,20 @@ pub fn simulated(
             info.vars.insert("tag_id".into(), Value::String(tag.clone()));
             info.vars.insert("device_id".into(), Value::Null);
             info.vars.insert("event".into(), serde_json::json!({"event_type": TAG_SCANNED, "data": {"tag_id": tag}}));
+        }
+        TriggerKind::Conversation { commands } => {
+            let sentence = event_data.and_then(|d| d.get("sentence")).and_then(Value::as_str).map(str::to_owned);
+            let sentence = sentence.or_else(|| commands.first().cloned()).unwrap_or_default();
+            info.description = format!("“{sentence}” said (simulated)");
+            info.vars.insert("sentence".into(), Value::String(sentence.clone()));
+            info.vars.insert("user_input".into(), serde_json::json!({"text": sentence}));
+            info.vars.insert(
+                "slots".into(),
+                event_data.and_then(|d| d.get("slots")).cloned().unwrap_or(Value::Object(Map::new())),
+            );
+            info.vars.insert("details".into(), Value::Object(Map::new()));
+            info.vars.insert("device_id".into(), Value::Null);
+            info.vars.insert("satellite_id".into(), Value::Null);
         }
         TriggerKind::Template { .. } => {
             info.entity_id = entity_id;

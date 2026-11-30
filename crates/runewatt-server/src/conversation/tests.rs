@@ -362,3 +362,42 @@ async fn it_answers_in_the_shape_ha_clients_read() {
     let err = say(&agent, "blah").await.to_json();
     assert_eq!(err["response"]["data"]["code"], "no_intent_match");
 }
+
+#[tokio::test]
+async fn automations_answer_their_own_sentences_first() {
+    use runewatt_automation::engine::{AllowAll, Engine};
+    let rw = house();
+    services(&rw);
+    let engine = Engine::new(rw.clone(), Arc::new(AllowAll));
+    engine.start();
+    let (doc, problems) = runewatt_automation::model::parse(&json!({"id": "night", "alias": "Good night",
+        "triggers": [{"trigger": "conversation", "command": ["good night", "turn off the porch light"]}],
+        "actions": [{"action": "light.turn_off", "target": {"entity_id": "light.kitchen_ceiling"}},
+                    {"set_conversation_response": "Sleep well."}]}));
+    assert!(problems.is_empty(), "{problems:?}");
+    engine.set(doc.unwrap(), true);
+    let agent = Agent::new(&rw);
+    agent.with_automations(engine.clone());
+
+    let r = say(&agent, "Good night!").await;
+    assert_eq!((r.outcome.clone(), r.speech.as_str()), (Outcome::ActionDone, "Sleep well."));
+    assert_eq!(state(&rw, "light.kitchen_ceiling"), "off");
+    // An automation's sentence comes before the agent's own.
+    set(&rw, "light.porch", "on", json!({"friendly_name": "Porch light"}));
+    assert_eq!(say(&agent, "turn off the porch light").await.speech, "Sleep well.");
+    assert_eq!(state(&rw, "light.porch"), "on");
+    // Other languages too: the sentence is the automation's own.
+    let req = Request {
+        text: "good night".into(),
+        language: Some("fr".into()),
+        area: None,
+        scopes: None,
+        context: Context::default(),
+    };
+    assert_eq!(agent.process(req).await.speech, "Sleep well.");
+    // A token that may not trigger automations gets the agent's own answer.
+    let r = say_as(&agent, "good night", Some(&["services:call:light", "states:read:*"])).await;
+    assert_eq!(r.outcome, Outcome::Error("no_intent_match"));
+    let r = say_as(&agent, "good night", Some(&["services:call:automation.trigger"])).await;
+    assert_eq!(r.speech, "Sleep well.");
+}

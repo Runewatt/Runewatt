@@ -87,6 +87,9 @@ pub struct Trace {
     /// Why it stopped early (a `stop` reason, the failed condition, the error).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// What `set_conversation_response` last set: the conversation agent's answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_response: Option<String>,
     #[serde(skip)]
     pub(crate) sink: Option<Sink>,
 }
@@ -106,6 +109,7 @@ impl Trace {
             steps: Vec::new(),
             truncated: false,
             message: None,
+            conversation_response: None,
             sink: None,
         }
     }

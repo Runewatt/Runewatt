@@ -25,6 +25,8 @@ export interface KindSpec {
   fields: FieldSpec[]
   /** A new block of this kind. */
   blank: () => Block
+  /** Its entry in news.ts while it's new: the menu that adds it points it out. */
+  news?: string
 }
 
 const DURATION_HELP = 'Seconds, or HH:MM:SS.'
@@ -140,6 +142,15 @@ export const TRIGGER_KINDS: KindSpec[] = [
       { key: 'device_id', label: 'From the device', type: 'list', placeholder: 'any device', help: 'Only scans by these devices.' },
     ],
   },
+  {
+    kind: 'conversation', label: 'A sentence is said', icon: 'speaker', news: 'conversation-trigger', blank: () => ({ trigger: 'conversation', command: [] }),
+    fields: [
+      {
+        key: 'command', label: 'Sentences', type: 'list', placeholder: "good night, [it's] party time [in the {room}]",
+        help: 'Comma-separated. [words] are optional, (this|that) is either, and {name} takes any words, as trigger.slots.name.',
+      },
+    ],
+  },
 ]
 
 export const CONDITION_KINDS: KindSpec[] = [
@@ -235,9 +246,13 @@ export const ACTION_KINDS: KindSpec[] = [
   { kind: 'repeat', label: 'Repeat', icon: 'restart', blank: () => ({ repeat: { count: 2, sequence: [] } }), fields: [] },
   { kind: 'parallel', label: 'Do at once', icon: 'grid', blank: () => ({ parallel: [] }), fields: [] },
   { kind: 'stop', label: 'Stop', icon: 'stop', blank: () => ({ stop: 'Done' }), fields: [{ key: 'stop', label: 'Why', type: 'text' }] },
+  {
+    kind: 'set_conversation_response', label: 'Answer the sentence', icon: 'speaker', news: 'conversation-trigger', blank: () => ({ set_conversation_response: 'Done.' }),
+    fields: [{ key: 'set_conversation_response', label: 'Answer', type: 'template', help: 'What the home says back when a sentence started it. Templates work: {{ trigger.slots.room }}.' }],
+  },
 ]
 
-const ACTION_KEYS = ['action', 'set_mode', 'delay', 'wait_template', 'wait_for_trigger', 'event', 'condition', 'variables', 'choose', 'if', 'repeat', 'parallel', 'sequence', 'stop', 'scene']
+const ACTION_KEYS = ['action', 'set_mode', 'delay', 'wait_template', 'wait_for_trigger', 'event', 'condition', 'variables', 'choose', 'if', 'repeat', 'parallel', 'sequence', 'stop', 'scene', 'set_conversation_response']
 
 export function kindsFor(section: Section): KindSpec[] {
   return section === 'triggers' ? TRIGGER_KINDS : section === 'conditions' ? CONDITION_KINDS : ACTION_KINDS
@@ -405,6 +420,10 @@ export function describeTrigger(b: Block, name: NameOf): string {
       const tags = toList(b.tag_id).split(', ').filter(Boolean)
       return `When ${tags.length ? `tag ${orList(tags.map((t) => `“${t}”`))}` : 'a tag'} is scanned${b.device_id ? ' by the chosen device' : ''}`
     }
+    case 'conversation': {
+      const said = toList(b.command).split(', ').filter(Boolean)
+      return `When someone says ${said.length ? orList(said.map((s) => `“${s}”`)) : 'a sentence'}`
+    }
     default: return `When ${kindOf('triggers', b) || 'something'} happens`
   }
 }
@@ -493,6 +512,7 @@ export function describeAction(b: Block, name: NameOf): string {
     case 'parallel': return `Do ${count(b.parallel, 'thing')} at once`
     case 'sequence': return `Do ${count(b.sequence, 'step')} in order`
     case 'stop': return `Stop${b.stop ? `: ${b.stop}` : ''}`
+    case 'set_conversation_response': return `Answer “${String(b.set_conversation_response ?? '')}”`
     case 'scene': return `Turn on ${names(b.scene, name)}`
     case 'device': {
       const t = String(b.type ?? '').replace(/_/g, ' ')

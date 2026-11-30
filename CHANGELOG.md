@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.19 (2026-11-30)
+
+**Voice, step 3: the `conversation` trigger**
+
+- Automations get Home Assistant's `conversation` trigger: one or more sentences, with `[optional words]`, `(this|that)` and `{slots}` that take any words. A matching sentence, typed in quick actions or sent to the conversation agent's APIs, starts the automation, before the agent's own sentences. The run sees `trigger.sentence`, `trigger.slots` and `trigger.details`.
+- A new action, `set_conversation_response`, says what the home answers (a template). With nothing set, the answer is "Done."
+- From a token, a sentence starts automations only if the token may call `automation.trigger`.
+- The automation editor has both: A sentence is said, and Answer the sentence.
+
 ## v0.4.18 (2026-11-30)
 
 **Voice, step 2 done: toggle, colors, stopping covers, device names**

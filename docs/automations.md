@@ -51,6 +51,7 @@ id. `enabled: false` turns one trigger off.
 | `sun` | `event` (`sunrise` / `sunset`), `offset` | The sun event plus the offset, at the home's latitude and longitude. |
 | `event` | `event_type` (one or a list), `event_data` | An event of that type fires whose data contains every key and value in `event_data`. |
 | `tag` | `tag_id` (one or a list), `device_id` (one or a list; any device when left out) | One of the NFC tags is scanned (`tag_scanned`), by Home Assistant's phone apps or Runewatt's own app (docs/ui.md#nfc-tags). The run sees `trigger.tag_id`, `trigger.device_id` and `trigger.event`. Saving one needs `events:subscribe:tag_scanned`. |
+| `conversation` | `command`: a sentence or a list of them, with `[optional words]`, `(this\|that)` and `{slots}` that take any words | One of the sentences is said to the conversation agent (docs/voice.md): typed in quick actions, sent to `conversation.process` or the REST and WebSocket APIs. Case and punctuation don't matter. These come before the agent's own sentences. The run sees `trigger.sentence`, `trigger.slots` (`{"room": "living room"}`), `trigger.details` and `trigger.user_input`; `device_id` and `satellite_id` are null until satellites come. From a token, a sentence starts automations only if the token may call `automation.trigger`. |
 | `template` | `value_template`, `for` | The template's result turns true (from false). It is rendered again whenever an entity it reads changes, and once a minute if it uses `now()`. At startup and on save it is only rendered, so a template that is already true doesn't fire until it has been false. |
 | `webhook` | `webhook_id`, `allowed_methods` (default `POST`, `PUT`), `local_only` (default true) | Someone calls `/api/webhook/<webhook_id>` (see "Webhooks"). |
 | `mode` | `to`, `from`, `for` | The home mode changes (see "Home mode"). Shorthand for a `state` trigger on `select.home_mode`. |
@@ -97,6 +98,7 @@ Every action takes `alias` and `enabled: false`. Service calls also take `contin
 | Repeat | `{"repeat": {"count": 3, "sequence": [...]}}`, or `while` / `until` with conditions, or `for_each` with a list (or a template giving one) | At most 10,000 passes. Inside, `repeat.index`, `repeat.first`, `repeat.last` and (with `for_each`) `repeat.item`. |
 | Event | `{"event": "porch_lit", "event_data": {...}}` | Can't fire `state_changed` or `call_service`. |
 | Stop | `{"stop": "reason", "error": false}` | |
+| Answer the sentence | `{"set_conversation_response": "Party in the {{ trigger.slots.room }}!"}` | What the conversation agent answers when a `conversation` trigger started the run (a template). The agent waits up to 10 seconds for the run, then answers with what was set so far; with nothing set, it says "Done." |
 | Sequence | `{"sequence": [...]}` | |
 | Do at once | `{"parallel": [{...}, {"sequence": [...]}]}` | Runs every branch at the same time and waits for all of them (at most 100). Each branch keeps its own variables. The first branch that fails or stops ends the others. In the trace, branch steps are under `…/parallel/<i>`. |
 
@@ -108,7 +110,7 @@ Every action takes `alias` and `enabled: false`. Service calls also take `contin
 
 The top-level `variables` (an object) are set when a run starts, before the conditions.
 
-Triggers HA has that Runewatt doesn't (such as `mqtt`, `tag`, `geo_location` or `homeassistant`)
+Triggers HA has that Runewatt doesn't (such as `mqtt`, `geo_location` or `homeassistant`)
 are errors at the field that uses them, and unknown keys are warnings, so an imported automation
 tells you what to rewrite; nothing is silently dropped.
 

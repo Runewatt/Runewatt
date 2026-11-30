@@ -16,6 +16,7 @@ pub mod engine;
 pub mod eval;
 pub mod model;
 pub mod replay;
+pub mod sentence;
 pub mod sun;
 pub mod template;
 pub mod trace;

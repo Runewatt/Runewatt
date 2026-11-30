@@ -71,9 +71,9 @@ const clone = <T,>(v: T): T => structuredClone(v)
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? [v] : [])
 const hasTemplate = (v: unknown) => typeof v === 'string' && v.includes('{{')
 
-const TRIGGERS = new Set(['state', 'numeric_state', 'time', 'time_pattern', 'sun', 'event', 'tag', 'template', 'webhook', 'mode', 'zone', 'calendar', 'device', 'homeassistant'])
+const TRIGGERS = new Set(['state', 'numeric_state', 'time', 'time_pattern', 'sun', 'event', 'tag', 'conversation', 'template', 'webhook', 'mode', 'zone', 'calendar', 'device', 'homeassistant'])
 const CONDITIONS = new Set(['state', 'numeric_state', 'time', 'sun', 'template', 'and', 'or', 'not', 'trigger', 'mode', 'zone', 'device'])
-const ACTIONS = new Set(['action', 'set_mode', 'delay', 'wait_template', 'wait_for_trigger', 'event', 'variables', 'condition', 'choose', 'if', 'repeat', 'parallel', 'sequence', 'stop', 'scene'])
+const ACTIONS = new Set(['action', 'set_mode', 'delay', 'wait_template', 'wait_for_trigger', 'event', 'variables', 'condition', 'choose', 'if', 'repeat', 'parallel', 'sequence', 'stop', 'scene', 'set_conversation_response'])
 /** Runs kept per automation (the real server keeps them on disk, by age and size). */
 const MAX_RUNS = 1000
 

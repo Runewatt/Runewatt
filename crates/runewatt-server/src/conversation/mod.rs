@@ -10,9 +10,14 @@
 //! (REST, WebSocket), every call is also checked against it, and nothing happens unless all are
 //! allowed.
 //!
+//! Before its own sentences it tries automations' `conversation` triggers (docs/automations.md):
+//! a sentence one matches starts it, and the answer is what it sets with
+//! `set_conversation_response` ("Done." if nothing). From a token, that takes the right to call
+//! `automation.trigger`, since an automation does what it was given the rights to.
+//!
 //! It answers in HA's `conversation.process` shape, so HA clients work with it.
 
-pub mod template;
+use runewatt_automation::sentence as template;
 
 use futures::future::join_all;
 use runewatt_api::Authed;
@@ -453,12 +458,51 @@ struct Plan {
 pub struct Agent {
     runewatt: Runewatt,
     langs: Vec<Language>,
+    automations: std::sync::OnceLock<Arc<runewatt_automation::engine::Engine>>,
 }
+
+/// How long an answer waits for the automations a sentence started; past it, each answers with
+/// what it has set so far and keeps running.
+const AUTOMATION_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl Agent {
     pub fn new(runewatt: &Runewatt) -> Arc<Self> {
         let en = Language::parse(include_str!("en.json")).expect("en.json is checked by a test");
-        Arc::new(Agent { runewatt: runewatt.clone(), langs: vec![en] })
+        Arc::new(Agent { runewatt: runewatt.clone(), langs: vec![en], automations: Default::default() })
+    }
+
+    /// Let sentences start automations with `conversation` triggers.
+    pub fn with_automations(self: &Arc<Self>, engine: Arc<runewatt_automation::engine::Engine>) {
+        let _ = self.automations.set(engine);
+    }
+
+    /// The automations a sentence starts, and their answer; `None` when none matches.
+    async fn automation_answer(&self, req: &Request) -> Option<Reply> {
+        let engine = self.automations.get()?;
+        if req.scopes.as_ref().is_some_and(|s| !s.can_call("automation", "trigger")) {
+            return None;
+        }
+        let runs = engine.conversation(&req.text, Some(req.context.clone()));
+        if runs.is_empty() {
+            return None;
+        }
+        let waits = runs.iter().map(|(id, run)| async move {
+            match tokio::time::timeout(AUTOMATION_WAIT, engine.wait(id, run)).await {
+                Ok(t) => t,
+                Err(_) => engine.trace(id, run),
+            }
+            .and_then(|t| t.conversation_response)
+        });
+        let said = join_all(waits).await.into_iter().flatten().find(|s| !s.trim().is_empty());
+        let lang = self.lang(req.language.as_deref()).unwrap_or(&self.langs[0]);
+        let language = req.language.clone().unwrap_or_else(|| lang.code.clone());
+        Some(Reply {
+            speech: said.unwrap_or_else(|| lang.say("done", &[])),
+            outcome: Outcome::ActionDone,
+            language,
+            success: vec![],
+            failed: vec![],
+        })
     }
 
     /// Register `conversation.process`. It acts with voice's limits alone: whoever may call it
@@ -561,6 +605,11 @@ impl Agent {
 
     /// Do what a sentence says, and answer it.
     pub async fn process(&self, req: Request) -> Reply {
+        if req.text.chars().count() <= MAX_TEXT
+            && let Some(r) = self.automation_answer(&req).await
+        {
+            return r;
+        }
         let Some(lang) = self.lang(req.language.as_deref()) else {
             let en = &self.langs[0];
             return Reply::error(en, "failed_to_handle", en.say("language", &[]));

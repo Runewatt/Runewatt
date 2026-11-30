@@ -336,6 +336,46 @@ async fn tag_triggers_fire_on_their_tags_from_their_devices() {
     assert!(problems.iter().any(|p| p.severity == Severity::Error && p.message.contains("tag_id")), "{problems:#?}");
 }
 
+/// Home Assistant's `conversation` trigger: a sentence that matches a command starts the
+/// automation, with its wildcard slots, and `set_conversation_response` is the answer.
+#[tokio::test(start_paused = true)]
+async fn conversation_triggers_answer_their_sentences() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "party", "alias": "Party",
+        "triggers": [{"trigger": "conversation", "command": ["[it's] party time [in [the] {room}]", "let's party"]}],
+        "actions": [
+            {"event": "party", "event_data": {"room": "{{ trigger.slots.room | default('house') }}", "said": "{{ trigger.sentence }}", "how": "{{ trigger.platform }}"}},
+            {"set_conversation_response": "Party in the {{ trigger.slots.room | default('house') }}!"}
+        ]})), true);
+    let mut party = h.bus.subscribe(Some("party"));
+    assert!(e.conversation("turn on the lights", None).is_empty());
+    let runs = e.conversation("It's party time in the living room!", None);
+    assert_eq!(runs.len(), 1);
+    let t = e.wait(&runs[0].0, &runs[0].1).await.unwrap();
+    assert_eq!(t.conversation_response.as_deref(), Some("Party in the living room!"));
+    let ev = party.try_recv().unwrap();
+    assert_eq!(
+        ev.data,
+        json!({"room": "living room", "said": "It's party time in the living room!", "how": "conversation"})
+    );
+    let runs = e.conversation("let's party", None);
+    let t = e.wait(&runs[0].0, &runs[0].1).await.unwrap();
+    assert_eq!(t.conversation_response.as_deref(), Some("Party in the house!"));
+
+    // Turned off, it doesn't hear.
+    e.set_enabled("party", false);
+    assert!(e.conversation("party time", None).is_empty());
+
+    for (bad, why) in [
+        (json!({"trigger": "conversation"}), "command"),
+        (json!({"trigger": "conversation", "command": "party [time"}), "without"),
+    ] {
+        let (_, problems) = parse(&json!({"id": "x", "alias": "x", "triggers": [bad], "actions": [{"event": "x"}]}));
+        assert!(problems.iter().any(|p| p.severity == Severity::Error && p.message.contains(why)), "{problems:#?}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn loops_are_refused() {
     let (h, _) = house();
