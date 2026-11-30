@@ -459,6 +459,11 @@ impl FakeNet {
     pub fn inbound(&self) -> Inbound {
         self.inbound.clone()
     }
+    /// Share another FakeNet's listeners and advertisements (one network made many times).
+    pub fn with_inbound(mut self, inbound: Inbound) -> Self {
+        self.inbound = inbound;
+        self
+    }
     pub fn http(mut self, host: &str, dev: impl FakeHttp + 'static) -> Self {
         self.http.insert(host.to_ascii_lowercase(), Box::new(dev));
         self

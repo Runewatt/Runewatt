@@ -263,6 +263,9 @@ allowed_subnets = ["192.168.20.0/24"]       # the IoT VLAN, nothing else
 allowed_ports   = [80, 443, 1400, 8001, 8002, 8081, 8083, 20554]
 internet_hosts  = ["*.iaqualink.net", "prod.zodiac-io.com", "auth.ecobee.com", "api.ecobee.com"]
 deny            = ["192.168.20.1"]          # router admin, unless you need UniFi
+listen_ports    = [21070]                   # the HomeKit bridge's (empty: any from 1024 up)
+advertise_ip    = "192.168.20.2"            # what announcements carry, if the agent's machine
+                                            #   has several addresses (empty: its main one)
 rate.connects_per_minute = 120
 ```
 
@@ -292,7 +295,7 @@ door is the agent and it only knows the request types above.
 
 ### Status
 
-Built so far (v0.4.43 to v0.4.45):
+Built so far (v0.4.43 to v0.4.46):
 
 - **The agent:** `runewatt-lan-agent --config lan-agent.toml --socket <path | tcp://ip:port>`
   (`crates/runewatt-lan/src/bin/`). It enforces the ceiling above: subnets, ports,
@@ -301,12 +304,19 @@ Built so far (v0.4.43 to v0.4.45):
   and SSDP answers to allowed LAN addresses and logs each refusal to stderr.
 - **The core's side:** `AgentNet` in `crates/runewatt-lan/src/agent.rs`, a `Network`
   backend next to `FakeNet` and `LiveNet`. It covers name lookups, HTTP(S), raw TCP and
-  TLS connections, mDNS browsing, SSDP searches and Wake-on-LAN.
+  TLS connections, mDNS browsing, SSDP searches, Wake-on-LAN, listening for a plugin
+  (`lan:listen`, the HomeKit bridge) and mDNS announcements.
 - **The protocol:** a new connection per request; one JSON line from the core
   (`{"op": "connect", "plugin": …, "host": …, "ip": …, "port": …, "timeout_ms": …}`, or
   `resolve`, `mdns`, `ssdp`, `wol`, `local_ip`), one JSON line back (`{"ok": …}` or
   `{"err": …}`). After an accepted `connect`, the connection carries the device's bytes
   both ways. TLS runs in the core over it, so keys and plaintext never reach the agent.
+  A `listen` keeps its connection as a control line: the agent binds the port on its LAN
+  side, turns away clients from outside the allowed subnets, and sends a
+  `{"id": …, "peer": …}` line for each one, which the core claims with a `take` request
+  (that connection then carries the client's bytes). An `advertise` announces the record
+  with the agent's own address for as long as its connection stays open, so a plugin that
+  stops, or a core that goes away, withdraws its announcements.
 - **The image:** the Runewatt image includes `runewatt-lan-agent`, as in the compose file
   above; `--ping` checks it answers.
 - **The setting:** Settings › Local network › LAN agent (`--lan-agent`). Once it's set,
@@ -315,5 +325,6 @@ Built so far (v0.4.43 to v0.4.45):
 
 Not yet:
 
-- `lan:listen` (the HomeKit bridge), mDNS announcements and UDP through the agent.
+- UDP through the agent (`lan:udp`); plugins that need it get "UDP isn't supported by
+  this network backend".
 

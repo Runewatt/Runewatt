@@ -35,7 +35,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'lan-agent', date: '2026-11-30', where: '/settings/network', crumb: ['Settings', 'Local network'],
     title: 'A LAN agent',
-    body: 'Runewatt can now run with no network of its own, while a small LAN agent reaches your devices for it within limits you set in its lan-agent.toml. Point Settings › Local network › LAN agent at it. The deployment guide has the setup; the HomeKit bridge doesn’t work through it yet.',
+    body: 'Runewatt can now run with no network of its own, while a small LAN agent reaches your devices for it within limits you set in its lan-agent.toml. Point Settings › Local network › LAN agent at it. The deployment guide has the setup, and the HomeKit bridge works through it too.',
   },
   {
     id: 'web-language', date: '2026-11-30', where: '/settings', crumb: ['Settings', 'Appearance'],

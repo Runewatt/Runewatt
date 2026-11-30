@@ -46,7 +46,8 @@ fn run() -> Result<(), String> {
     let addr = AgentAddr::parse(&socket)?;
     let listener = Listener::bind(&addr).map_err(|e| format!("can't listen on {addr}: {e}"))?;
     eprintln!("runewatt-lan-agent: listening on {addr}");
-    let agent = Agent::new(ceiling, Arc::new(|| Box::new(LiveNet::new()) as Box<dyn Network>))
+    let advertise_ip = ceiling.advertise_ip;
+    let agent = Agent::new(ceiling, Arc::new(move || Box::new(LiveNet { advertise_ip }) as Box<dyn Network>))
         .with_log(|m| eprintln!("runewatt-lan-agent: {m}"));
     Arc::new(agent).serve(listener).map_err(|e| format!("{addr}: {e}"))
 }

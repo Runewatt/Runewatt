@@ -296,7 +296,7 @@
       "page": "network",
       "section": "LAN agent",
       "label": "LAN agent",
-      "help": "Where the LAN agent listens, when Runewatt runs without a network of its own and a separate agent reaches your devices for it: a socket path such as /run/runewatt-agent/agent.sock, or tcp://10.0.0.2:9300. Plugins then reach the LAN only through the agent, within the limits in its lan-agent.toml. Listening (the HomeKit bridge), announcing and UDP don't go through the agent yet. Empty: this machine's own network.",
+      "help": "Where the LAN agent listens, when Runewatt runs without a network of its own and a separate agent reaches your devices for it: a socket path such as /run/runewatt-agent/agent.sock, or tcp://10.0.0.2:9300. Plugins then reach the LAN only through the agent, within the limits in its lan-agent.toml. UDP doesn't go through the agent yet. Empty: this machine's own network.",
       "unit": null,
       "kind": {
         "type": "text",

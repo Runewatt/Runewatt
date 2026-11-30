@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.46 (2026-11-30)
+
+**LAN agent: listening and announcing**
+- Plugins that listen on the network, like the HomeKit bridge, now work through the LAN agent. The agent listens on its LAN side, turns away clients from outside your allowed subnets, and hands each connection to Runewatt. mDNS announcements go out from the agent with its own address and are withdrawn when the plugin stops. `lan-agent.toml` gained `listen_ports` and `advertise_ip`.
+
 ## v0.4.45 (2026-11-30)
 
 **LAN agent in the image**
