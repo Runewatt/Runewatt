@@ -11,6 +11,8 @@ import { domainOf, entityName, iconFor, TOGGLEABLE } from '@/utils/entity'
 import { fuzzyScore } from '@/utils/fuzzy'
 import { markSeen } from '@/news'
 import { playAnswer, speakAnswers } from '@/voice/speak'
+import { canListen, openMic } from '@/voice/listen'
+import NewPip from './NewPip.vue'
 
 interface Command {
   id: string
@@ -76,10 +78,67 @@ async function say(text: string, conversationId?: string) {
   markSeen('voice-confirm')
   const r = await hass.converse(text, conversationId)
   if (speakAnswers.value) void hass.speak(r.speech).then((url) => url && playAnswer(url))
-  const asked = r.conversationId
-  if (asked) toasts.push(r.speech, 'info', { label: 'Yes', run: () => void say('yes', asked) }, 30_000)
-  else toasts.push(r.speech, r.ok ? 'success' : 'error')
+  tell(r.speech, r)
 }
+
+function tell(text: string, r: { ok: boolean; conversationId?: string }) {
+  const asked = r.conversationId
+  if (asked) toasts.push(text, 'info', { label: 'Yes', run: () => void say('yes', asked) }, 30_000)
+  else toasts.push(text, r.ok ? 'success' : 'error')
+}
+
+/** Push-to-talk (docs/voice.md, step 7): shown when the preferred pipeline can hear, on a page
+ *  the browser lets use the microphone. */
+const canTalk = ref(false)
+const talking = ref<'off' | 'opening' | 'listening' | 'thinking'>('off')
+let stopTalking: (() => void) | null = null
+
+async function checkTalk() {
+  if (hass.mode !== 'live' || !canListen() || !hass.conn) return void (canTalk.value = false)
+  try {
+    const r = await hass.conn.sendMessagePromise<{ pipelines: { id: string; stt_engine?: string | null }[]; preferred_pipeline: string | null }>({ type: 'assist_pipeline/pipeline/list' })
+    canTalk.value = !!r.pipelines.find((p) => p.id === r.preferred_pipeline)?.stt_engine
+  } catch {
+    canTalk.value = false
+  }
+}
+
+function micTrouble(e: unknown): string {
+  const name = e instanceof DOMException ? e.name : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'The microphone is blocked for this page. Allow it in the browser’s site settings.'
+  if (name === 'NotFoundError') return 'No microphone was found.'
+  if (name === 'NotReadableError') return 'The microphone is in use by something else.'
+  return e instanceof Error && e.message ? e.message : 'The microphone couldn’t open.'
+}
+
+async function talk() {
+  if (talking.value === 'listening') return stopTalking?.()
+  if (talking.value !== 'off') return
+  markSeen('voice-push-to-talk')
+  query.value = ''
+  talking.value = 'opening'
+  try {
+    const t = await hass.talk(openMic, {
+      speak: speakAnswers.value,
+      heard: (text) => (query.value = text),
+      listening: (on) => (talking.value = on ? 'listening' : 'thinking'),
+    })
+    stopTalking = t.stop
+    const a = await t.answer
+    if (a.audio) playAnswer(a.audio)
+    close()
+    tell(a.heard ? `“${a.heard}” · ${a.speech}` : a.speech, a)
+  } catch (e) {
+    toasts.push(micTrouble(e), 'error')
+  } finally {
+    stopTalking = null
+    talking.value = 'off'
+  }
+}
+
+const placeholder = computed(() =>
+  talking.value === 'listening' ? 'Listening… say a command' : talking.value === 'thinking' ? 'Thinking…' : talking.value === 'opening' ? 'Opening the microphone…' : 'Turn off the porch light, open settings, switch theme…',
+)
 
 const results = computed(() => {
   const q = query.value
@@ -104,9 +163,10 @@ watch(
     if (o) {
       query.value = ''
       activeIdx.value = 0
+      void checkTalk()
       await nextTick()
       input.value?.focus()
-    }
+    } else stopTalking?.()
   },
 )
 
@@ -145,7 +205,8 @@ function onKey(e: KeyboardEvent) {
               v-model="query"
               class="q"
               type="text"
-              placeholder="Turn off the porch light, open settings, switch theme…"
+              :placeholder="placeholder"
+              :readonly="talking !== 'off'"
               role="combobox"
               aria-expanded="true"
               aria-controls="pal-list"
@@ -154,6 +215,20 @@ function onKey(e: KeyboardEvent) {
               autocomplete="off"
               spellcheck="false"
             />
+            <button
+              v-if="canTalk"
+              type="button"
+              class="mic"
+              :class="talking"
+              data-testid="push-to-talk"
+              :aria-label="talking === 'listening' ? 'Done speaking' : 'Say a command'"
+              :aria-pressed="talking !== 'off'"
+              :disabled="talking === 'opening' || talking === 'thinking'"
+              @click="talk"
+            >
+              <Icon name="mic" :size="20" />
+            </button>
+            <NewPip v-if="canTalk" id="voice-push-to-talk" />
             <kbd>Esc</kbd>
           </div>
           <ul id="pal-list" ref="list" class="list" role="listbox" aria-label="Actions">
@@ -226,6 +301,41 @@ function onKey(e: KeyboardEvent) {
 }
 .q::placeholder {
   color: var(--ink-faint);
+}
+.mic {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.mic:hover:not(:disabled) {
+  color: var(--ink);
+}
+.mic.listening {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+.mic.thinking,
+.mic.opening {
+  color: var(--accent);
+  cursor: progress;
+}
+@keyframes mic-pulse {
+  50% {
+    box-shadow: 0 0 0 6px var(--accent-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic.listening {
+    animation: none;
+  }
 }
 kbd {
   font: inherit;

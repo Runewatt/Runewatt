@@ -61,6 +61,8 @@ interface Subscription {
   /** current wire id; changes on reconnect */
   id: number
   active: boolean
+  /** Not sent again after a reconnect: told it's gone instead. */
+  once?: () => void
 }
 
 type Listener = (status: ConnectionStatus) => void
@@ -282,6 +284,11 @@ export class HassConnection {
     this.subs.clear()
     for (const sub of subs) {
       if (!sub.active) continue
+      if (sub.once) {
+        sub.active = false
+        sub.once()
+        continue
+      }
       this.issueSubscription(sub).catch(() => {})
     }
   }
@@ -308,6 +315,13 @@ export class HassConnection {
     return this.sendWithId(this.nextId++, cmd) as Promise<T>
   }
 
+  /** Send a binary frame (push-to-talk audio); false when not connected. */
+  sendBinary(data: Uint8Array): boolean {
+    if (!this.socket || this.socket.readyState !== SOCKET_OPEN || this.status !== 'connected') return false
+    this.socket.send(data)
+    return true
+  }
+
   ping(): Promise<void> {
     const id = this.nextId++
     return new Promise((resolve, reject) => {
@@ -318,11 +332,12 @@ export class HassConnection {
   }
 
   /**
-   * Subscribe with any subscription-style command. The subscription survives reconnects.
-   * Returns an async unsubscribe function.
+   * Subscribe with any subscription-style command. The subscription survives reconnects, unless
+   * `lost` is given: then it isn't sent again, and `lost` is called instead (for a command that
+   * must not run twice, such as a spoken command). Returns an async unsubscribe function.
    */
-  async subscribeMessage<T = unknown>(callback: (event: T) => void, cmd: ClientCommand): Promise<() => Promise<void>> {
-    const sub: Subscription = { kind: 'subscription', cmd, callback: callback as (e: unknown) => void, id: 0, active: true }
+  async subscribeMessage<T = unknown>(callback: (event: T) => void, cmd: ClientCommand, lost?: () => void): Promise<() => Promise<void>> {
+    const sub: Subscription = { kind: 'subscription', cmd, callback: callback as (e: unknown) => void, id: 0, active: true, once: lost }
     try {
       await this.issueSubscription(sub)
     } catch (e) {

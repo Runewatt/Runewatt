@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.31 (2026-11-30)
+
+**Voice step 7: push-to-talk in the web app**
+- Quick actions have a microphone button: press it and say a command instead of typing it. It shows when the preferred pipeline in Settings › Voice has speech-to-text, on a page the browser lets use the microphone (https or localhost).
+- Runewatt hears when the command has ended and closes the microphone; pressing the button again ends it sooner. The answer shows with what was heard ("turn on the lamp" · Turned on the lamp.), with Yes for a question, and is spoken when Settings › Voice says to speak answers.
+- A spoken command is never sent twice: if the connection drops while it runs, the answer says so instead of the command running again.
+- The What's new tray has an entry for push-to-talk.
+
 ## v0.4.30 (2026-11-30)
 
 **Voice step 7: speech over the WebSocket**

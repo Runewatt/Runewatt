@@ -991,8 +991,10 @@ export class MockSocket implements SocketLike {
     this.onmessage?.({ data: JSON.stringify(msg) })
   }
 
-  send(data: string) {
+  send(data: string | Uint8Array) {
     if (this.readyState !== 1) throw new Error('socket not open')
+    // The demo house has no speech-to-text, so it never opens an audio stream.
+    if (typeof data !== 'string') return
     const msg = JSON.parse(data) as Cmd & { access_token?: string }
     const latency = 25 + Math.random() * 90
     setTimeout(() => {

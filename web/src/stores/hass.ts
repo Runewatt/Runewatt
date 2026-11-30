@@ -21,6 +21,7 @@ import { clearLastState, loadLastState, saveLastState, type LastState } from '@/
 import { shareVerdict, type ShareInfo } from '@/share/link'
 import { externalToken, revokeExternal } from '@/ha/externalAuth'
 import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow, signInWithPasskey as passkeyFlow, type Tokens } from '@/ha/signin'
+import { frame, type OpenMic } from '@/voice/listen'
 import { useToasts } from './toasts'
 import { useUi } from './ui'
 
@@ -44,6 +45,17 @@ interface Optimistic {
   attributes?: HassAttributes
   expires: number
   baseUpdated: string
+}
+
+/** What push-to-talk heard and what the home answered (`talk`). */
+export interface TalkAnswer {
+  heard: string
+  speech: string
+  ok: boolean
+  /** Set when the answer asks a question ("are you sure?"): `converse` answers it with this. */
+  conversationId?: string
+  /** The spoken answer, when it was asked for and could be made. */
+  audio: string | null
 }
 
 const SESSION_KEY = 'runewatt.session.v1'
@@ -876,6 +888,96 @@ export const useHass = defineStore('hass', () => {
     })
   }
 
+  /**
+   * Push-to-talk (docs/voice.md, step 7): listen through `open` and send what's heard through
+   * the preferred pipeline, from speech to text to the end. Runewatt decides when the command has
+   * ended, and `stop` ends it sooner. Throws when the microphone can't open. The run is never sent
+   * again after a reconnect, as a spoken command mustn't be done twice.
+   */
+  async function talk(open: OpenMic, o: { speak: boolean; heard?: (text: string) => void; listening?: (on: boolean) => void }): Promise<{ stop: () => void; answer: Promise<TalkAnswer> }> {
+    const c = conn.value
+    const session = httpSession()
+    if (!c || stale.value !== null || !session) throw new Error('Runewatt can’t be reached right now.')
+    let id: number | null = null
+    let ended = false
+    const early: Uint8Array[] = []
+    const mic = await open((pcm) => {
+      if (ended) return
+      if (id === null) early.length < 400 && early.push(pcm)
+      else c.sendBinary(frame(id, pcm))
+    })
+    o.listening?.(true)
+    const end = () => {
+      if (ended) return
+      ended = true
+      clearTimeout(cap)
+      mic.stop()
+      o.listening?.(false)
+      if (id !== null) c.sendBinary(frame(id))
+    }
+    // However long Runewatt waits for the end of a command, the microphone isn't left open.
+    const cap = setTimeout(end, 20_000)
+    const a: TalkAnswer = { heard: '', speech: '', ok: false, audio: null }
+    let resolve: (a: TalkAnswer) => void = () => {}
+    const answer = new Promise<TalkAnswer>((r) => (resolve = r))
+    let unsub: (() => Promise<void>) | null = null
+    let done = false
+    const finish = (fail?: string) => {
+      if (done) return
+      done = true
+      end()
+      clearTimeout(timer)
+      void unsub?.()
+      if (fail) Object.assign(a, { speech: fail, ok: false })
+      else if (!a.speech) a.speech = 'No answer.'
+      resolve(a)
+    }
+    const timer = setTimeout(() => finish('That took too long to answer.'), 60_000)
+    type RunEvent = {
+      type: string
+      data?: {
+        runner_data?: { stt_binary_handler_id?: number | null }
+        stt_output?: { text?: string }
+        intent_output?: { response?: { response_type?: string; speech?: { plain?: { speech?: string } } }; conversation_id?: string | null; continue_conversation?: boolean }
+        tts_output?: { url?: string }
+        message?: string
+      } | null
+    }
+    const dropped = 'The connection dropped before it answered.'
+    c.subscribeMessage<RunEvent>(
+      (e) => {
+        const d = e.data ?? {}
+        if (e.type === 'run-start') {
+          id = d.runner_data?.stt_binary_handler_id ?? null
+          if (id === null) return finish('Runewatt didn’t open a way to hear you.')
+          for (const pcm of early.splice(0)) c.sendBinary(frame(id, pcm))
+          if (ended) c.sendBinary(frame(id))
+        } else if (e.type === 'stt-vad-end') end()
+        else if (e.type === 'stt-end') {
+          end()
+          a.heard = d.stt_output?.text ?? ''
+          o.heard?.(a.heard)
+        } else if (e.type === 'intent-end') {
+          const r = d.intent_output
+          a.speech = r?.response?.speech?.plain?.speech ?? ''
+          a.ok = !!r && r.response?.response_type !== 'error'
+          a.conversationId = r?.continue_conversation && r.conversation_id ? r.conversation_id : undefined
+        } else if (e.type === 'tts-end' && d.tts_output?.url) a.audio = new URL(d.tts_output.url, session.baseUrl).toString()
+        // An answer already given stands when only speaking it failed.
+        else if (e.type === 'error') finish(a.speech ? undefined : d.message || 'Something went wrong.')
+        else if (e.type === 'run-end') finish()
+      },
+      { type: 'assist_pipeline/run', start_stage: 'stt', end_stage: o.speak ? 'tts' : 'intent', input: { sample_rate: mic.sampleRate } },
+      () => finish(dropped),
+    )
+      .then((u) => {
+        unsub = u
+        if (done) void u()
+      })
+      .catch((e) => finish(e instanceof HassCommandError ? e.message : dropped))
+    return { stop: end, answer }
+  }
+
   async function fetchHistory(entityId: string, hours = 24): Promise<{ t: number; v: string }[]> {
     const c = conn.value
     if (!c) return []
@@ -897,7 +999,7 @@ export const useHass = defineStore('hass', () => {
   return {
     conn, mode, status, config, services, entities, entityList, areas, areaGroups, ready, share, shareError, shareEpoch,
     registry, loadRegistries, edit, stale, offline, keep, kept,
-    areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, fetchHistory, httpSession,
+    areaName, connectDemo, connectLive, connectShare, resume, resumeShare, disconnect, logout, callService, converse, speak, talk, fetchHistory, httpSession,
     signIn, signInWithPasskey, signedOutWhy, signedInWithPassword, freshHttpSession, connectExternal,
     domainOf,
   }

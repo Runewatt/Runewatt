@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-push-to-talk', date: '2026-11-30', where: '/', crumb: ['Quick actions'],
+    title: 'Push-to-talk',
+    body: 'Open quick actions (Ctrl+K, or the search button) and press the microphone to say a command instead of typing it. It goes through the preferred pipeline in Settings › Voice, so that needs speech-to-text, and works where the app is opened over https.',
+  },
+  {
     id: 'voice-timers', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
     title: 'Timers on voice satellites',
     body: 'Say “set a 5 minute pizza timer” to a voice satellite and it rings there. Ask how much time is left, pause, resume, add or take off time, or cancel one or all. What a satellite is told to do now shows in history as “by voice, on Kitchen”.',

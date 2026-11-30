@@ -195,7 +195,14 @@ Each step is a release, as code cards were.
    16-bit mono audio (at `input.sample_rate`, 8000 to 48000 Hz, heard at 16 kHz) as binary
    frames, each starting with that id byte; a frame of just the id ends it. Runewatt still ends
    the command itself when the speaker stops. Frames for a stream that isn't open are dropped;
-   a connection can have 255 open at once. The web app's button comes next.*
+   a connection can have 255 open at once.*
+   *v0.4.31: the button. Quick actions show a microphone when the preferred pipeline has
+   speech-to-text and the page may use one (https or localhost). The browser's audio goes at its
+   own rate (a microphone faster than 48 kHz is averaged down), the microphone closes when
+   Runewatt hears the end of the command, or after 20 seconds, or when pressed again, and the
+   answer shows as a toast with what was heard, spoken too when Settings › Voice says so. The
+   run isn't sent again after a reconnect, so a spoken command is never done twice. Step 7 is
+   done.*
 8. **An independent review** of the limits above, then the user guide.
 
 Tests run against fake Wyoming servers written in Rust, so CI needs no speech engine. A CI job

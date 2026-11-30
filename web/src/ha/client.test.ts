@@ -22,7 +22,9 @@ class FakeSocket implements SocketLike {
   serverSend(m: unknown) {
     this.onmessage?.({ data: JSON.stringify(m) })
   }
-  send(data: string) {
+  binary: Uint8Array[] = []
+  send(data: string | Uint8Array) {
+    if (typeof data !== 'string') return void this.binary.push(data)
     const m = JSON.parse(data)
     this.sent.push(m)
     if (m.type === 'auth') this.serverSend(m.access_token === 'good' ? { type: 'auth_ok', ha_version: 'test' } : { type: 'auth_invalid', message: 'nope' })
@@ -103,6 +105,22 @@ describe('HassConnection', () => {
     expect(sub).toBeTruthy()
     second.serverSend({ id: sub!.id, type: 'event', event: { a: {} } })
     expect(got).toEqual([{ a: {} }])
+  })
+
+  // Push-to-talk (docs/voice.md, step 7): a spoken command mustn't be done twice.
+  it('sends binary frames, and tells a one-shot subscription it was lost instead of sending it again', async () => {
+    const c = new HassConnection({ url: 'ws://x', token: 'good', socketFactory: () => new FakeSocket(), pingInterval: 0, maxBackoff: 1 })
+    await c.connect()
+    let lost = 0
+    await c.subscribeMessage(() => {}, { type: 'assist_pipeline/run', start_stage: 'stt' }, () => lost++)
+    expect(c.sendBinary(new Uint8Array([1, 2]))).toBe(true)
+    expect(FakeSocket.all[0]!.binary).toEqual([new Uint8Array([1, 2])])
+    FakeSocket.all[0]!.close()
+    expect(c.sendBinary(new Uint8Array([1]))).toBe(false)
+    await new Promise((r) => setTimeout(r, 30))
+    await flush()
+    expect(lost).toBe(1)
+    expect(FakeSocket.all[1]!.sent.some((m) => m.type === 'assist_pipeline/run')).toBe(false)
   })
 
   // A signed-in session's access token lasts half an hour: each (re)connect asks for a fresh one.

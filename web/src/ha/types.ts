@@ -138,7 +138,8 @@ export type ClientCommand = { type: string; [key: string]: unknown }
 /** Minimal WebSocket surface so the in-browser mock server can stand in for a real socket. */
 export interface SocketLike {
   readonly readyState: number
-  send(data: string): void
+  /** Text, or a binary frame (push-to-talk audio). */
+  send(data: string | Uint8Array): void
   close(code?: number, reason?: string): void
   onopen: ((ev: unknown) => void) | null
   onmessage: ((ev: { data: string }) => void) | null
