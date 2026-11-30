@@ -6,7 +6,7 @@ import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import TraceView from '@/components/automations/TraceView.vue'
-import { ago, describeTrigger, OUTCOME_PILL, OUTCOME_WORDS } from '@/automations/model'
+import { ago, describeTrigger, OUTCOME_PILL, outcomeWord } from '@/automations/model'
 import type { Block, RunSearch, Trace } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
@@ -116,7 +116,7 @@ function quiet(a: Involved): string {
         <ol v-else class="runs">
           <li v-for="r in runsOf(a.id)" :key="r.run_id">
             <button type="button" class="run" :aria-expanded="open?.run_id === r.run_id" @click="toggle(a.id, r.run_id)">
-              <span class="pill" :class="OUTCOME_PILL[r.outcome]">{{ OUTCOME_WORDS[r.outcome] }}</span>
+              <span class="pill" :class="OUTCOME_PILL[r.outcome]">{{ outcomeWord(r.outcome) }}</span>
               <time class="when" :datetime="r.started" :title="new Date(r.started).toLocaleString()">{{ ago(r.started) }}</time>
               <span class="rdesc">{{ r.message || r.trigger.description }}</span>
             </button>

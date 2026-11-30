@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { Step, Trace } from '@/automations/types'
-import { OUTCOME_PILL, OUTCOME_WORDS, pathLabel } from '@/automations/model'
+import { OUTCOME_PILL, outcomeWord, pathLabel } from '@/automations/model'
 
 const props = defineProps<{ trace: Trace; compact?: boolean }>()
 
@@ -38,7 +38,7 @@ function details(s: Step): string {
 <template>
   <div class="trace" :class="{ compact }">
     <div class="top">
-      <span class="pill" :class="OUTCOME_PILL[trace.outcome]">{{ OUTCOME_WORDS[trace.outcome] ?? trace.outcome }}</span>
+      <span class="pill" :class="OUTCOME_PILL[trace.outcome]">{{ outcomeWord(trace.outcome) }}</span>
       <span v-if="trace.dry_run" class="pill">Dry run</span>
       <time class="when" :datetime="trace.started">{{ when }}</time>
     </div>

@@ -10,12 +10,13 @@ import SectionEditor from '@/components/automations/SectionEditor.vue'
 import TraceView from '@/components/automations/TraceView.vue'
 import RunForm from '@/components/scripts/RunForm.vue'
 import type { Block, Problem, Trace, TraceSummary } from '@/automations/types'
-import { OUTCOME_PILL, OUTCOME_WORDS, VALID_ID, ago, pretty, slugify } from '@/automations/model'
+import { OUTCOME_PILL, outcomeWord, VALID_ID, ago, pretty, slugify } from '@/automations/model'
 import type { ScriptDoc, ScriptSummary } from '@/scripts/types'
 import { RESERVED_IDS, blankScript, fieldList, otherProblems, scriptPathLabel, steps, toCards } from '@/scripts/model'
 import { useScripts } from '@/stores/scripts'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { aroundLink, common, t as tr } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -125,7 +126,7 @@ function onText(v: string) {
   text.value = v
   try {
     const parsed = JSON.parse(v)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('a script is a JSON object')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(tr('spe.not_object'))
     textError.value = ''
     doc.value = strip(parsed)
   } catch (e) {
@@ -156,7 +157,7 @@ function jsonBox(key: 'fields' | 'variables') {
       err.value = ''
       set(key, parsed)
     } catch {
-      err.value = 'Not a valid JSON object yet.'
+      err.value = tr('spe.bad_object')
     }
   }
   return { text: t, error: err, input }
@@ -168,9 +169,9 @@ const variablesBox = jsonBox('variables')
 
 const idProblem = computed(() => {
   const sid = effectiveId.value
-  if (!VALID_ID.test(sid)) return 'The id is lowercase letters, digits and _ (up to 64 characters).'
-  if (RESERVED_IDS.includes(sid)) return `${sid} is taken by the script.${sid} service. Pick another id.`
-  if (isNew.value && store.list.some((s) => s.id === sid)) return `There is already a script called ${sid}. Pick another id.`
+  if (!VALID_ID.test(sid)) return tr('ed.id_rule')
+  if (RESERVED_IDS.includes(sid)) return tr('spe.reserved', { id: sid })
+  if (isNew.value && store.list.some((s) => s.id === sid)) return tr('spe.exists', { id: sid })
   return ''
 })
 
@@ -186,7 +187,7 @@ async function save() {
     if (!r) return
     problems.value = r.problems
     scopes.value = r.scopes
-    toasts.push('Saved', 'success')
+    toasts.push(tr('ed.saved'), 'success')
     base.value = pretty(doc.value)
     if (isNew.value) {
       await router.replace(`/scripts/${sid}`)
@@ -199,7 +200,7 @@ async function save() {
 }
 
 async function remove() {
-  if (!detail.value || !confirm(`Delete “${doc.value.alias || detail.value.id}”? This can't be undone.`)) return
+  if (!detail.value || !confirm(tr('ed.delete_confirm', { name: doc.value.alias || detail.value.id }))) return
   if (await store.remove(detail.value.id)) {
     base.value = pretty(doc.value)
     router.push('/scripts')
@@ -221,7 +222,7 @@ async function started(p: Promise<boolean>) {
   return ok
 }
 
-onBeforeRouteLeave(() => (dirty.value ? confirm('Leave without saving your changes?') : true))
+onBeforeRouteLeave(() => (dirty.value ? confirm(tr('ed.leave')) : true))
 
 // ------------------------------------------------------------------ runs
 
@@ -243,9 +244,9 @@ watch(panel, (p) => p === 'runs' && loadTraces())
 
 const statusLine = computed(() => {
   const d = detail.value
-  if (!d) return 'Not saved yet'
-  if (running.value) return 'Running'
-  return d.last_triggered ? `Ran ${ago(d.last_triggered)}` : 'Not run yet'
+  if (!d) return tr('ed.not_saved')
+  if (running.value) return tr('ls.running')
+  return d.last_triggered ? tr('ls.ran', { when: ago(d.last_triggered) }) : tr('ls.not_run')
 })
 
 // Last, so everything load() resets already exists.
@@ -258,12 +259,12 @@ watch(() => route.params.id, load, { immediate: true })
       <option v-for="e in hass.entityList" :key="e.entity_id" :value="e.entity_id">{{ e.attributes.friendly_name }}</option>
     </datalist>
 
-    <RouterLink to="/scripts" class="back"><Icon name="chevron" :size="16" class="flip" />Scripts</RouterLink>
+    <RouterLink to="/scripts" class="back"><Icon name="chevron" :size="16" class="flip" />{{ tr('nav.scripts') }}</RouterLink>
 
     <div v-if="loadError" class="unsupported" role="alert">
       <Icon name="alert" :size="26" />
       <div>
-        <h2>Can't open this script</h2>
+        <h2>{{ tr('spe.cant_open') }}</h2>
         <p>{{ loadError }}</p>
       </div>
     </div>
@@ -271,23 +272,23 @@ watch(() => route.params.id, load, { immediate: true })
     <template v-else>
       <header class="head">
         <div class="title">
-          <label class="visually-hidden" for="alias">Name</label>
-          <input id="alias" class="alias" :value="doc.alias ?? ''" placeholder="Name this script" @input="set('alias', ($event.target as HTMLInputElement).value)" />
+          <label class="visually-hidden" for="alias">{{ tr('nd.name') }}</label>
+          <input id="alias" class="alias" :value="doc.alias ?? ''" :placeholder="tr('spe.name_ph')" @input="set('alias', ($event.target as HTMLInputElement).value)" />
           <p class="status">
             <span class="pill" :class="running ? 'pill-accent' : ''">{{ statusLine }}</span>
             <span v-if="detail" class="pill mono">{{ detail.entity_id }}</span>
-            <span v-if="dirty" class="pill pill-accent">Unsaved changes</span>
-            <span v-if="checking" class="checking">Checking…</span>
+            <span v-if="dirty" class="pill pill-accent">{{ tr('ed.unsaved') }}</span>
+            <span v-if="checking" class="checking">{{ tr('ed.checking') }}</span>
           </p>
         </div>
         <div class="actions">
-          <button v-if="detail && running" type="button" class="btn btn-small" @click="store.stop(detail.id)"><Icon name="stop" :size="14" filled />Stop</button>
-          <button v-else-if="detail" type="button" class="btn btn-small" :aria-expanded="fieldList(detail.config).length ? asking : undefined" :title="dirty ? 'Runs the saved version' : ''" @click="runNow">
-            <Icon name="play" :size="14" filled />Run
+          <button v-if="detail && running" type="button" class="btn btn-small" @click="store.stop(detail.id)"><Icon name="stop" :size="14" filled />{{ tr('sp.stop') }}</button>
+          <button v-else-if="detail" type="button" class="btn btn-small" :aria-expanded="fieldList(detail.config).length ? asking : undefined" :title="dirty ? tr('spe.runs_saved') : ''" @click="runNow">
+            <Icon name="play" :size="14" filled />{{ tr('sp.run') }}
           </button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" aria-label="Delete" data-testid="script-delete" @click="remove"><Icon name="trash" :size="16" /></button>
-          <button type="button" class="btn btn-primary" data-testid="script-save" :disabled="saving || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? 'Fix its problems first' : ''" @click="save">
-            <Icon name="check" :size="16" />Save
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" data-testid="script-delete" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button type="button" class="btn btn-primary" data-testid="script-save" :disabled="saving || errors.length > 0 || (!dirty && !isNew)" :title="errors.length ? tr('au.fix_first') : ''" @click="save">
+            <Icon name="check" :size="16" />{{ tr('gen.save') }}
           </button>
         </div>
       </header>
@@ -299,47 +300,47 @@ watch(() => route.params.id, load, { immediate: true })
       <div class="layout">
         <main class="main">
           <div class="viewbar">
-            <div class="tabs" role="tablist" aria-label="Editor view">
-              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />Visual</button>
+            <div class="tabs" role="tablist" :aria-label="tr('ed.view')">
+              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
               <button role="tab" type="button" class="tab" data-testid="script-json" :aria-selected="view === 'text'" @click="view = 'text'"><Icon name="code" :size="16" />JSON</button>
             </div>
           </div>
 
           <template v-if="view === 'visual'">
-            <SectionEditor section="actions" title="Steps" empty="It does nothing yet. Add its first step." :blocks="steps(doc)" :problems="toCards(problems)" :name="name" @update="setSteps" />
+            <SectionEditor section="actions" :title="tr('spe.steps')" :empty="tr('spe.steps_empty')" :blocks="steps(doc)" :problems="toCards(problems)" :name="name" @update="setSteps" />
 
             <details class="more" :open="isNew">
-              <summary>Name, id, fields and how it runs</summary>
+              <summary>{{ tr('spe.more') }}</summary>
               <div class="more-grid">
                 <label class="field">
-                  <span>Id</span>
+                  <span>{{ tr('ed.id') }}</span>
                   <input class="input mono" :value="isNew ? effectiveId : id" :disabled="!isNew" @input="id = ($event.target as HTMLInputElement).value" />
                   <small v-if="isNew && idProblem" class="bad">{{ idProblem }}</small>
-                  <small v-else class="help">{{ isNew ? 'Made from the name; it’s the entity script.<id> and its service. It can’t change later.' : 'Ids can’t change.' }}</small>
+                  <small v-else class="help">{{ isNew ? tr('spe.id_hint') : tr('ed.id_fixed') }}</small>
                 </label>
                 <label class="field">
-                  <span>Icon</span>
+                  <span>{{ tr('ce.icon') }}</span>
                   <input class="input mono" :value="doc.icon ?? ''" placeholder="mdi:movie-open" @input="set('icon', ($event.target as HTMLInputElement).value)" />
                 </label>
                 <label class="field">
-                  <span>When it's already running</span>
+                  <span>{{ tr('spe.mode') }}</span>
                   <select class="input" :value="doc.mode ?? 'single'" @change="set('mode', ($event.target as HTMLSelectElement).value)">
-                    <option value="single">Don't start it again (single)</option>
-                    <option value="restart">Start over (restart)</option>
-                    <option value="queued">Run again afterwards (queued)</option>
-                    <option value="parallel">Run alongside (parallel)</option>
+                    <option value="single">{{ tr('spe.single') }}</option>
+                    <option value="restart">{{ tr('spe.restart') }}</option>
+                    <option value="queued">{{ tr('spe.queued') }}</option>
+                    <option value="parallel">{{ tr('spe.parallel') }}</option>
                   </select>
                 </label>
                 <label v-if="doc.mode === 'queued' || doc.mode === 'parallel'" class="field">
-                  <span>At most</span>
+                  <span>{{ tr('ce.at_most') }}</span>
                   <input class="input" type="number" min="1" max="100" :value="doc.max ?? 10" @change="set('max', Number(($event.target as HTMLInputElement).value))" />
                 </label>
                 <label class="field wide">
-                  <span>Description</span>
+                  <span>{{ tr('spe.description') }}</span>
                   <textarea class="input" rows="2" :value="doc.description ?? ''" @input="set('description', ($event.target as HTMLTextAreaElement).value)"></textarea>
                 </label>
                 <label class="field wide">
-                  <span>Fields</span>
+                  <span>{{ tr('spe.fields') }}</span>
                   <textarea
                     class="input mono"
                     rows="4"
@@ -348,21 +349,21 @@ watch(() => route.params.id, load, { immediate: true })
                     @input="fieldsBox.input(($event.target as HTMLTextAreaElement).value)"
                   ></textarea>
                   <small v-if="fieldsBox.error.value" class="bad">{{ fieldsBox.error.value }}</small>
-                  <small v-else class="help">What it asks for when started, as Home Assistant describes fields (name, description, required, default, example, selector). Each is a variable in the steps, like <code v-pre>{{ level }}</code>.</small>
+                  <small v-else class="help">{{ aroundLink(tr('spe.fields_hint'), 'code')[0] }}<code v-pre>{{ level }}</code>{{ aroundLink(tr('spe.fields_hint'), 'code')[1] }}</small>
                 </label>
                 <label class="field wide">
-                  <span>Variables</span>
+                  <span>{{ tr('spe.variables') }}</span>
                   <textarea class="input mono" rows="3" placeholder='{"room": "living_room"}' :value="variablesBox.text.value" @input="variablesBox.input(($event.target as HTMLTextAreaElement).value)"></textarea>
                   <small v-if="variablesBox.error.value" class="bad">{{ variablesBox.error.value }}</small>
-                  <small v-else class="help">Values (templates allowed) the steps can use, worked out when it starts, after the fields.</small>
+                  <small v-else class="help">{{ tr('spe.variables_hint') }}</small>
                 </label>
               </div>
             </details>
           </template>
 
           <div v-else class="textview">
-            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" aria-label="Script JSON" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
-            <p v-if="textError" class="bad">Not valid JSON yet: {{ textError }}</p>
+            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" :aria-label="tr('spe.json')" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
+            <p v-if="textError" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
             <ul v-if="problems.length" class="plist">
               <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
             </ul>
@@ -370,47 +371,47 @@ watch(() => route.params.id, load, { immediate: true })
         </main>
 
         <aside class="side">
-          <div class="tabs small" role="tablist" aria-label="Panels">
+          <div class="tabs small" role="tablist" :aria-label="tr('spe.panels')">
             <button role="tab" type="button" class="tab" :aria-selected="panel === 'check'" @click="panel = 'check'">
-              Check<span v-if="errors.length" class="badge">{{ errors.length }}</span>
+              {{ tr('ed.check') }}<span v-if="errors.length" class="badge">{{ errors.length }}</span>
             </button>
-            <button role="tab" type="button" class="tab" :aria-selected="panel === 'runs'" :disabled="!detail" @click="panel = 'runs'">Runs</button>
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'runs'" :disabled="!detail" @click="panel = 'runs'">{{ tr('spe.runs') }}</button>
           </div>
 
           <section v-if="panel === 'check'" class="card">
-            <p v-if="!errors.length" class="ok"><Icon name="check" :size="18" />{{ warnings.length ? 'No problems; see the warnings below.' : 'No problems. Ready to save.' }}</p>
-            <p v-else class="bad-line"><Icon name="alert" :size="18" />{{ errors.length }} {{ errors.length === 1 ? 'problem' : 'problems' }} to fix before it can be saved{{ detail ? '; the saved version keeps working meanwhile' : '' }}.</p>
+            <p v-if="!errors.length" class="ok"><Icon name="check" :size="18" />{{ warnings.length ? tr('ed.ok_warnings') : tr('ed.ok') }}</p>
+            <p v-else class="bad-line"><Icon name="alert" :size="18" />{{ tr(detail ? 'ed.to_fix_live' : 'ed.to_fix', { count: errors.length }) }}</p>
             <ul v-if="problems.length" class="plist">
               <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity">
                 <strong>{{ scriptPathLabel(p.path) }}</strong>
                 <span>{{ p.message }}</span>
               </li>
             </ul>
-            <p v-if="otherProblems(problems).length < problems.length && view === 'visual'" class="help">Problems with a step are also shown on it.</p>
-            <h3><Icon name="shield" :size="16" />It will run with</h3>
-            <p class="help">The least it needs, worked out from what it reads and does. Whoever saves it must have all of these, and anyone allowed to call its service can have it do just this.</p>
+            <p v-if="otherProblems(problems).length < problems.length && view === 'visual'" class="help">{{ tr('spe.on_step') }}</p>
+            <h3><Icon name="shield" :size="16" />{{ tr('spe.runs_with') }}</h3>
+            <p class="help">{{ tr('spe.runs_with_hint') }}</p>
             <div class="chips">
               <ScopeChip v-for="s in scopes" :key="s" :scope="s" />
-              <span v-if="!scopes.length" class="help">Shown once it has no problems.</span>
+              <span v-if="!scopes.length" class="help">{{ tr('ed.scopes_later') }}</span>
             </div>
           </section>
 
           <section v-else class="card">
             <div class="row-head">
-              <h3>Last runs</h3>
-              <button type="button" class="btn btn-small btn-ghost" @click="loadTraces"><Icon name="restart" :size="14" />Refresh</button>
+              <h3>{{ tr('spe.last_runs') }}</h3>
+              <button type="button" class="btn btn-small btn-ghost" @click="loadTraces"><Icon name="restart" :size="14" />{{ common('action.refresh') ?? 'Refresh' }}</button>
             </div>
             <ol v-if="traceList.length" class="runs">
               <li v-for="t in traceList" :key="t.run_id">
                 <button type="button" class="run" :aria-expanded="openTrace?.run_id === t.run_id" @click="openTrace?.run_id === t.run_id ? (openTrace = null) : showTrace(t.run_id)">
-                  <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ OUTCOME_WORDS[t.outcome] }}</span>
+                  <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ outcomeWord(t.outcome) }}</span>
                   <time class="when" :datetime="t.started">{{ ago(t.started) }}</time>
                   <span class="rdesc">{{ t.message || t.trigger.description }}</span>
                 </button>
                 <TraceView v-if="openTrace?.run_id === t.run_id" :trace="openTrace" class="nested" />
               </li>
             </ol>
-            <p v-else class="help">No runs yet. A script's runs are kept until the server restarts.</p>
+            <p v-else class="help">{{ tr('spe.no_runs') }}</p>
           </section>
         </aside>
       </div>

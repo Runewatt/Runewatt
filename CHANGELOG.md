@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.64 (2026-11-30)
+
+- The script editor is translated into all 21 languages: its header, Run and Stop, the steps' heading, the name, id, fields and how-it-runs panel, the JSON view, the Check panel, and Last runs. How a run ended (Finished, Failed, Stopped, Conditions not met) is translated wherever runs are listed, in the automation editor and its Why panel too. A new script is named "New script" in your language.
+
 ## v0.4.63 (2026-11-30)
 
 - The scene editor is translated into all 21 languages: its header and status, the entity rows and their controls, adding entities or a whole room, the id and icon, the JSON view, and the Check and It needs panel. The state choices and each row's summary ("On, brightness 20%") use your language's words too. Its shared pieces (Unsaved changes, the problem count, id rules, leaving without saving) are ready for the script and automation editors.

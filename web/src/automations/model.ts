@@ -3,7 +3,7 @@
 
 import type { IconName } from '@/components/icons'
 import type { AutomationDoc, Block, Missing, Problem } from './types'
-import { t } from '@/i18n'
+import { t, type Key } from '@/i18n'
 import { rtf } from '@/utils/time'
 
 export type Section = 'triggers' | 'conditions' | 'actions'
@@ -718,14 +718,16 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   return rtf().format(-Math.round(s / 86400), 'day')
 }
 
-export const OUTCOME_WORDS: Record<string, string> = {
-  running: 'Running',
-  finished: 'Finished',
-  condition_failed: 'Conditions not met',
-  error: 'Failed',
-  aborted: 'Stopped',
-  refused: 'Refused',
+const OUTCOME_KEYS: Record<string, Key> = {
+  running: 'ls.running',
+  finished: 'out.finished',
+  condition_failed: 'out.condition_failed',
+  error: 'out.error',
+  aborted: 'out.aborted',
+  refused: 'out.refused',
 }
+/** How a run ended ("Finished", "Failed"), in the app's language; an unknown outcome as it is. */
+export const outcomeWord = (outcome: string): string => (OUTCOME_KEYS[outcome] ? t(OUTCOME_KEYS[outcome]) : outcome)
 
 export const OUTCOME_PILL: Record<string, string> = {
   running: 'pill-accent',

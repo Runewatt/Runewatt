@@ -14,7 +14,7 @@ import type { AutomationDetail, AutomationDoc, Block, DryRunResult, Problem, Rep
 import { TRACE_PAGE } from '@/automations/types'
 import {
   OUTCOME_PILL,
-  OUTCOME_WORDS,
+  outcomeWord,
   VALID_ID,
   ago,
   blankAutomation,
@@ -552,7 +552,7 @@ watch(() => route.params.id, load, { immediate: true })
               <ol class="runs">
                 <li v-for="(t, i) in results.replay.report.runs" :key="t.run_id">
                   <button type="button" class="run" :aria-expanded="openRun === i" @click="openRun = openRun === i ? null : i">
-                    <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ OUTCOME_WORDS[t.outcome] }}</span>
+                    <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ outcomeWord(t.outcome) }}</span>
                     <time class="when" :datetime="t.started">{{ new Date(t.started).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</time>
                     <span class="rdesc">{{ t.trigger.description }}</span>
                   </button>
@@ -572,7 +572,7 @@ watch(() => route.params.id, load, { immediate: true })
             <ol v-if="traceList.length" class="runs">
               <li v-for="t in traceList" :key="t.run_id">
                 <button type="button" class="run" :aria-expanded="openTrace?.run_id === t.run_id" @click="openTrace?.run_id === t.run_id ? (openTrace = null) : showTrace(t.run_id)">
-                  <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ OUTCOME_WORDS[t.outcome] }}</span>
+                  <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ outcomeWord(t.outcome) }}</span>
                   <time class="when" :datetime="t.started">{{ ago(t.started) }}</time>
                   <span class="rdesc">{{ t.trigger.description }}</span>
                 </button>

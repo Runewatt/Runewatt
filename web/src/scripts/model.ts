@@ -3,12 +3,13 @@
 
 import type { Block, Problem } from '@/automations/types'
 import { pathLabel } from '@/automations/model'
+import { t } from '@/i18n'
 import type { ScriptDoc, ScriptField } from './types'
 
 /** Ids the shared `script.*` services use. */
 export const RESERVED_IDS = ['turn_on', 'turn_off', 'toggle', 'reload']
 
-export function blankScript(alias = 'New script'): ScriptDoc {
+export function blankScript(alias = t('sp.new')): ScriptDoc {
   return { alias, mode: 'single', sequence: [] }
 }
 
@@ -27,8 +28,8 @@ export function toCards(problems: Problem[]): Problem[] {
 
 /** Where a problem is, in words. */
 export function scriptPathLabel(path: string): string {
-  if (!path) return 'The script'
-  if (path === '/sequence') return 'Steps'
+  if (!path) return t('spe.the_script')
+  if (path === '/sequence') return t('spe.steps')
   if (!path.startsWith('/sequence/')) return pathLabel(path)
   const words = pathLabel(path.replace(/^\/sequence/, '/actions')).replace(/^Then, /, '')
   return words.charAt(0).toUpperCase() + words.slice(1)
