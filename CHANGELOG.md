@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.177 (2026-11-30)
+
+**Security: a session's refresh token works only for the app that signed in** ([docs/accounts.md](docs/accounts.md))
+
+- Found by the v0.4 security review. A refresh that didn't say which app it came from
+  (`client_id`) skipped the check that it was the app that signed in, which the docs promised.
+- It has to say now, as Home Assistant's apps and Runewatt's web app already do.
+
 ## v0.3.176 (2026-11-30)
 
 **Security: only the owner sets the owner's username and password** ([docs/accounts.md](docs/accounts.md))

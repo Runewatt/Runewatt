@@ -318,7 +318,8 @@ impl AuthStore {
             let d = self.data.read();
             let rec = d.tokens.iter().find(|t| t.token_hash == h && t.kind == TokenKind::Session);
             let rec = rec.filter(|r| Self::principal_of(&d, r, now).is_some()).ok_or(RefreshError::Invalid)?;
-            if client_id.is_some_and(|c| rec.client_id.as_deref() != Some(c)) {
+            // Only the app that signed in, which has to say who it is (v0.4 review).
+            if rec.client_id.as_deref() != client_id && (rec.client_id.is_some() || client_id.is_some()) {
                 return Err(RefreshError::WrongClient);
             }
             rec.clone()
@@ -553,6 +554,7 @@ mod tests {
         assert!(s.verify(&refresh).is_none(), "a refresh token isn't an access token");
         assert_eq!(s.refresh(&refresh, Some("https://evil.example/")), Err(RefreshError::WrongClient));
         let (access, secs) = s.refresh(&refresh, Some("https://home.example/")).unwrap();
+        assert_eq!(s.refresh(&refresh, None), Err(RefreshError::WrongClient), "it has to say which app it is");
         assert_eq!(secs, ACCESS_TOKEN_SECONDS);
         let p = s.verify(&access).unwrap();
         assert_eq!(p.user.id, kid.id);
@@ -600,10 +602,10 @@ mod tests {
         s.change_password(&owner.id, "first password", "second password", Some(&here.id)).unwrap();
         assert!(s.check_password("me", "first password").is_none());
         assert!(s.check_password("me", "second password").is_some());
-        assert!(s.refresh(&here_t, None).is_ok(), "the device that changed it stays signed in");
-        assert!(s.refresh(&there_t, None).is_err(), "everywhere else is signed out");
+        assert!(s.refresh(&here_t, Some("https://a/")).is_ok(), "the device that changed it stays signed in");
+        assert!(s.refresh(&there_t, Some("https://a/")).is_err(), "everywhere else is signed out");
         s.change_password_as_admin(&owner.id, "third password", None).unwrap();
-        assert!(s.refresh(&here_t, None).is_err(), "an admin's reset signs out everywhere");
+        assert!(s.refresh(&here_t, Some("https://a/")).is_err(), "an admin's reset signs out everywhere");
     }
 
     #[test]
@@ -619,7 +621,7 @@ mod tests {
         let kid = s.create_user("Kid", false).unwrap();
         s.add_credential(&kid.id, "kid", "correct horse").unwrap();
         let (_, t) = s.start_session(&kid.id, "https://a/", "x").unwrap();
-        let (access, _) = s.refresh(&t, None).unwrap();
+        let (access, _) = s.refresh(&t, Some("https://a/")).unwrap();
         s.update_user(&admin.id, &kid.id, None, Some(false), None).unwrap();
         assert!(s.verify(&access).is_none() && s.check_password("kid", "correct horse").is_none());
         s.delete_user(&admin.id, &kid.id).unwrap();
@@ -631,7 +633,7 @@ mod tests {
     fn what_a_session_makes_outlasts_it() {
         let (_dir, s, owner) = store();
         let (_, t) = s.start_session(&owner.id, "https://a/", "x").unwrap();
-        let (access, _) = s.refresh(&t, None).unwrap();
+        let (access, _) = s.refresh(&t, Some("https://a/")).unwrap();
         let p = s.verify(&access).unwrap();
         let req = |expiry| MintRequest {
             name: "tablet".into(),
