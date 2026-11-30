@@ -89,7 +89,17 @@ describe('the code cards page', () => {
     ;(q('[data-testid="code-card-allow"]') as HTMLButtonElement).click()
     await settle()
     expect(saved).toHaveLength(1)
-    expect(saved[0]).toMatchObject({ id: 'card-1', reads: ['light.*'], calls: ['light.turn_off'] })
+    expect(saved[0]).toMatchObject({ id: 'lights-on', reads: ['light.*'], calls: ['light.turn_off'] })
+  })
+
+  it('starts from an example, with an id of its own', async () => {
+    server([{ ...lamp, id: 'floor-plan' }])
+    const el = await mount()
+    ;(el.querySelector('[data-example="floor-plan"]') as HTMLButtonElement).click()
+    await settle()
+    expect((q('[data-testid="code-card-name"]') as HTMLInputElement).value).toBe('Floor plan')
+    expect((q('input.mono[maxlength="40"]') as HTMLInputElement).value).toBe('floor-plan-2')
+    expect((q('[data-testid="code-card-calls"]') as HTMLTextAreaElement).value).toBe('light.toggle')
   })
 
   it('saves a narrower card without asking, and asks when it widens', async () => {

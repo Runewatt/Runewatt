@@ -138,7 +138,8 @@ the app (Runewatt's origin)
 
 ## Writing a card
 
-Write one in **Settings › Code cards**: **New card** starts from a small working card. Under
+Write one in **Settings › Code cards**: **New card** starts from a small working card, and the
+examples below start from theirs. Under
 **Reads** list the entities it may see, one per line (`light.*`, `sensor.kitchen_temperature`),
 and under **Calls** the services it may call (`light.toggle`). Saving a card that may see or do
 more than before asks first, and shows how many entities each pattern matches now. **Run** tries
@@ -201,6 +202,18 @@ function card(rw) {
   shown on it. So do an error the card doesn't catch and a card that stops answering for five
   seconds.
 
+### Examples
+
+Each one is in the editor's **Or start from an example** list, and each is tested to draw in the
+real frame and to call only what it lists (`web/src/codecards/examples.ts`).
+
+| Example | Reads | Calls | Shows |
+|---|---|---|---|
+| Lights on | `light.*` | `light.turn_off` | How many lights are on, and a button that turns them off. |
+| Floor plan | `light.*` | `light.toggle` | Rooms drawn in SVG, lit when their light is on; tap one to toggle it. Its `config` draws your rooms: `{"rooms": [{"name": "Kitchen", "light": "light.kitchen", "x": 0, "y": 0, "w": 6, "h": 4}]}`. |
+| Temperatures | `sensor.*` | nothing | Every temperature sensor as bars on a canvas, warmest first, in the theme's colors. |
+| Thermostat | `climate.*` | `climate.set_temperature` | One thermostat (`config.entity`, or the first it reads) with buttons that nudge the target. |
+
 ## What it guards against
 
 | Threat | Answer |
@@ -238,7 +251,7 @@ Known gaps, written down rather than hidden:
    with a preview that runs the code being written under the saved card's token, and a sheet
    that asks before saving a card that may read or call more than before. A dashboard's card
    sheet picks a code card and its `config`.
-7. **Examples and an independent review** of the whole path before it's on by default. Until
+7. **Examples** (done, v0.4.7) **and an independent review** of the whole path before it's on by default. Until
    then it's behind a setting.
 
 Later: TypeScript (types stripped in the editor), cards from theme packs, and code cards on share

@@ -3,6 +3,8 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { EXAMPLES } from './examples'
+import { validateCodeCard } from './model'
 
 // Outside the web app's folder, so read from disk rather than imported.
 // Tests run from web/.
@@ -226,5 +228,63 @@ describe('the server', () => {
     ]) {
       expect(api.callMessage(bad).error, JSON.stringify(bad).slice(0, 80)).toBeTruthy()
     }
+  })
+})
+
+describe('the examples', () => {
+  const states: Record<string, any> = {
+    'light.kitchen': { entity_id: 'light.kitchen', state: 'on', attributes: { friendly_name: 'Kitchen' } },
+    'light.hall': { entity_id: 'light.hall', state: 'off', attributes: {} },
+    'sensor.porch': { entity_id: 'sensor.porch', state: '4.5', attributes: { device_class: 'temperature', unit_of_measurement: '°C' } },
+    'sensor.attic': { entity_id: 'sensor.attic', state: '19', attributes: { device_class: 'temperature', unit_of_measurement: '°C', friendly_name: 'Attic' } },
+    'climate.hall': { entity_id: 'climate.hall', state: 'heat', attributes: { current_temperature: 20.5, temperature: 21, target_temp_step: 0.5 } },
+  }
+  /** What one example draws, with the states it may read. */
+  function drawn(x: (typeof EXAMPLES)[number]) {
+    const readable = Object.fromEntries(Object.entries(states).filter(([id]) => x.reads.some((g) => (g.endsWith('*') ? id.startsWith(g.slice(0, -1)) : id === g))))
+    const { scope } = runCard(x.source)
+    scope.send({ t: 'init', states: readable, config: {}, theme: { text: '#111', accent: '#0a7', muted: '#666' }, size: { width: 320, height: 200 } })
+    const last = scope.posted.at(-1)
+    expect(last.t, `${x.id}: ${last.message}`).toBe('render')
+    expect(() => api.check(last.tree), x.id).not.toThrow()
+    return { scope, tree: last.tree }
+  }
+  /** Every handler id in a drawing, depth first. */
+  function handlers(n: any, out: number[] = []): number[] {
+    if (n && typeof n === 'object') {
+      if (n.on?.click !== undefined) out.push(n.on.click)
+      for (const c of n.children ?? []) handlers(c, out)
+    }
+    return out
+  }
+
+  for (const x of EXAMPLES) {
+    it(`${x.id} checks out and draws`, () => {
+      expect(validateCodeCard({ id: x.id, name: x.name, source: x.source, reads: x.reads, calls: x.calls, height: x.height }).ok).toBe(true)
+      drawn(x)
+    })
+  }
+
+  it('call only what they declare', () => {
+    for (const x of EXAMPLES) {
+      const { scope, tree } = drawn(x)
+      for (const h of handlers(tree)) {
+        scope.send({ t: 'event', h, detail: {} })
+        const m = scope.posted.at(-1)
+        if (m.t === 'call') expect(x.calls, x.id).toContain(m.service)
+      }
+    }
+  })
+
+  it('the floor plan toggles the room tapped', () => {
+    const { scope, tree } = drawn(EXAMPLES.find((x) => x.id === 'floor-plan')!)
+    scope.send({ t: 'event', h: handlers(tree)[0], detail: {} })
+    expect(scope.posted.at(-1)).toMatchObject({ t: 'call', service: 'light.toggle', target: 'light.kitchen' })
+  })
+
+  it('the thermostat nudges the target by its step', () => {
+    const { scope, tree } = drawn(EXAMPLES.find((x) => x.id === 'thermostat')!)
+    scope.send({ t: 'event', h: handlers(tree)[1], detail: {} })
+    expect(scope.posted.at(-1)).toMatchObject({ t: 'call', service: 'climate.set_temperature', target: 'climate.hall', data: { temperature: 21.5 } })
   })
 })

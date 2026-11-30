@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import Sheet from '@/components/Sheet.vue'
 import CodeFrame from '@/codecards/CodeFrame.vue'
-import { DEFAULT_HEIGHT, MAX_CONFIG, matching, validateCodeCard, widened, type CodeCard } from '@/codecards/model'
+import { MAX_CONFIG, matching, validateCodeCard, widened, type CodeCard } from '@/codecards/model'
+import { EXAMPLES, type CodeCardExample } from '@/codecards/examples'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
@@ -23,27 +24,6 @@ const enabled = computed(() => {
   const s = settings.view?.settings.find((x) => x.key === 'code_cards')
   return s ? s.value === true : null
 })
-
-const STARTER = `// rw.states holds the entities this card reads (Reads, below), and
-// rw.on(draw) redraws it when they change. rw.config is what the dashboard
-// hands it, and var(--rw-accent) and friends are the dashboard's colors.
-function card(rw) {
-  const draw = () => {
-    const lights = Object.values(rw.states)
-    const on = lights.filter((s) => s.state === 'on')
-    rw.render(
-      rw.h('div', { style: { display: 'grid', gap: '4px' } },
-        rw.h('strong', { style: { fontSize: '32px' } }, \`\${on.length} of \${lights.length}\`),
-        rw.h('span', { style: { color: 'var(--rw-muted)' } }, 'lights on'),
-        on.length > 0 &&
-          rw.h('button', { onClick: () => rw.call('light.turn_off', on.map((s) => s.entity_id)) }, 'Turn them off'),
-      ),
-    )
-  }
-  rw.on(draw)
-  draw()
-}
-`
 
 interface Draft {
   id: string
@@ -92,14 +72,14 @@ async function load() {
   }
 }
 
-function newCard() {
+/** A new card, from an example: the example's id, or the next free `<id>-2`, `<id>-3`… */
+function newCard(from: CodeCardExample = EXAMPLES[0]!) {
   if (dirty.value && !confirm('Leave without saving your changes?')) return
   const taken = new Set(cards.value.map((c) => c.id))
-  let n = 1
-  while (taken.has(`card-${n}`)) n++
-  const id = `card-${n}`
+  let id = from.id
+  for (let n = 2; taken.has(id); n++) id = `${from.id}-${n}`
   original.value = null
-  draft.value = { id, name: 'Lights on', height: DEFAULT_HEIGHT, reads: 'light.*', calls: 'light.turn_off', source: STARTER }
+  draft.value = { id, name: from.name, height: from.height, reads: from.reads.join('\n'), calls: from.calls.join('\n'), source: from.source }
 }
 function edit(c: CodeCard) {
   if (draft.value && original.value?.id !== c.id && dirty.value && !confirm('Leave without saving your changes?')) return
@@ -198,12 +178,16 @@ onMounted(() => {
       <section class="card" aria-label="Your code cards">
         <div class="head">
           <h2>Code cards</h2>
-          <button type="button" class="btn btn-primary" data-testid="code-card-new" @click="newCard"><Icon name="plus" :size="18" />New card</button>
+          <button type="button" class="btn btn-primary" data-testid="code-card-new" @click="newCard()"><Icon name="plus" :size="18" />New card</button>
         </div>
         <p class="hint">
           Dashboard cards written in JavaScript. Each runs sandboxed, sees only the entities it lists under Reads, calls only the services under Calls, and
           never more than the person looking at it may. It can’t reach anything outside Runewatt.
         </p>
+        <div class="examples">
+          <span class="hint">Or start from an example:</span>
+          <button v-for="x in EXAMPLES" :key="x.id" type="button" class="btn btn-small" :title="x.blurb" :data-example="x.id" @click="newCard(x)">{{ x.name }}</button>
+        </div>
         <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
         <p v-else-if="loaded && !cards.length" class="hint">No code cards yet.</p>
         <ul v-else class="list">
@@ -387,6 +371,12 @@ p.err {
   background: color-mix(in oklab, var(--warn) 14%, var(--surface));
   border: 1px solid color-mix(in oklab, var(--warn) 40%, transparent);
   font-size: var(--t-s);
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .list {
   list-style: none;

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.7 (2026-11-30)
+
+**Code cards: examples** ([docs/code-cards.md](docs/code-cards.md#examples))
+
+- Settings › Code cards can start a card from an example: **Lights on**, a **Floor plan** in SVG
+  whose rooms light up and toggle when tapped, **Temperatures** as bars on a canvas, and a
+  **Thermostat** that nudges its target. A new card takes the example's id, or the next free one.
+- Each example is tested to pass the card rules, to draw in the real frame without breaking a
+  limit, and to call only the services it lists.
+
 ## v0.4.6 (2026-11-30)
 
 **Code cards, step 6: the editor** ([docs/code-cards.md](docs/code-cards.md))
