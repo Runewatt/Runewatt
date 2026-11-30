@@ -138,6 +138,8 @@ const edit = reactive({
 })
 /** The owner is always an admin and always on; and nobody takes away their own access. */
 const locked = computed(() => !!editing.value && (editing.value.is_owner || editing.value.id === accounts.me?.id))
+/** The owner's username and password are theirs alone to set. */
+const ownersSignIn = computed(() => !!editing.value?.is_owner && editing.value.id !== accounts.me?.id)
 
 function openEdit(a: Account) {
   editing.value = a
@@ -441,7 +443,8 @@ async function removePerson() {
           <div class="row"><button class="btn btn-primary" type="submit" :disabled="edit.busy">Save</button></div>
         </form>
 
-        <form class="part" data-testid="edit-password" @submit.prevent="savePassword">
+        <p v-if="ownersSignIn" class="part hint" data-testid="owners-sign-in">Only the owner changes the owner’s username and password.</p>
+        <form v-else class="part" data-testid="edit-password" @submit.prevent="savePassword">
           <h3>{{ editing.username ? 'Set a new password' : 'Give them a username and password' }}</h3>
           <p v-if="editing.username" class="hint">They’re signed out everywhere and sign in with the new one.</p>
           <label v-if="!editing.username" class="field"><span>Username</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
@@ -450,7 +453,7 @@ async function removePerson() {
           <div class="row"><button class="btn" type="submit" :disabled="edit.busy">{{ editing.username ? 'Set password' : 'Save' }}</button></div>
         </form>
 
-        <form v-if="editing.username" class="part" data-testid="edit-username" @submit.prevent="saveUsername">
+        <form v-if="editing.username && !ownersSignIn" class="part" data-testid="edit-username" @submit.prevent="saveUsername">
           <label class="field"><span>Username</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
           <div class="row"><button class="btn" type="submit" :disabled="edit.busy || edit.username.trim().toLowerCase() === editing.username">Change username</button></div>
         </form>

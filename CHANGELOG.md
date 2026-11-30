@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.176 (2026-11-30)
+
+**Security: only the owner sets the owner's username and password** ([docs/accounts.md](docs/accounts.md))
+
+- Found by the v0.4 security review. Any admin could reset the owner's password or username,
+  which signed the owner out everywhere, or give an owner who had none a password the admin
+  knew. The docs said nobody could lock out the owner.
+- Only the owner changes those now. Another admin's Settings › Accounts says so in place of the
+  password and username forms.
+
 ## v0.3.175 (2026-11-30)
 
 **Security: the plugin worker can't start threads without end** ([docs/systemd.md](docs/systemd.md))

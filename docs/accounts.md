@@ -38,6 +38,8 @@ Rules:
   characters.
 - The owner is always an active admin. Nobody can turn off, demote or remove their own account,
   so there's always an admin who can put things right.
+- Only the owner sets the owner's username and password. Another admin can't sign the owner out
+  everywhere by resetting them.
 - Turning an account off, or making it an admin or a member, closes its open connections at
   once. If it's still on, its apps reconnect with what it may do now.
 - The owner starts with the first-run token, not a password. To sign in with a password, the

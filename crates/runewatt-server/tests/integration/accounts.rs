@@ -256,6 +256,29 @@ async fn a_person_signs_in_with_a_password_and_uses_the_home() {
     assert_eq!(recv(&mut ws).await["type"], "__closed");
     let mut ws = connect(&server, &access2).await;
     assert_eq!(call(&mut ws, 1, json!({"type": "config/auth/list"})).await["success"], true);
+    // An admin, but not the owner: the owner's username and password are the owner's alone
+    // (v0.4 review).
+    let users = ok(&mut ws, 2, json!({"type": "config/auth/list"})).await;
+    let theirs = users.as_array().unwrap().iter().find(|u| u["is_owner"] == true).unwrap();
+    let owner_id = theirs["id"].as_str().unwrap().to_owned();
+    for (id, msg) in [
+        (
+            20,
+            json!({"type": "config/auth_provider/homeassistant/create", "user_id": owner_id, "username": "mine", "password": "taken over"}),
+        ),
+        (
+            21,
+            json!({"type": "config/auth_provider/homeassistant/admin_change_password", "user_id": owner_id, "password": "taken over"}),
+        ),
+        (
+            22,
+            json!({"type": "config/auth_provider/homeassistant/admin_change_username", "user_id": owner_id, "username": "mine"}),
+        ),
+    ] {
+        let r = call(&mut ws, id, msg).await;
+        assert_eq!(r["success"], false, "{r}");
+        assert!(r["error"]["message"].as_str().unwrap().contains("only the owner"), "{r}");
+    }
     // Demoted, the admin connection doesn't stay open.
     ok(&mut owner, 5, json!({"type": "config/auth/update", "user_id": sam_id, "group_ids": ["system-users"]})).await;
     assert_eq!(recv(&mut ws).await["type"], "__closed");

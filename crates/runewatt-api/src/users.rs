@@ -3,7 +3,8 @@
 //!
 //! * `config/auth/list|create|update|delete`: the accounts (admins).
 //! * `config/auth_provider/homeassistant/create|admin_change_password|admin_change_username`:
-//!   their usernames and passwords (admins).
+//!   their usernames and passwords (admins). The owner's are the owner's alone to set: another
+//!   admin could otherwise sign the owner out everywhere and take their sign-in (v0.4 review).
 //! * `config/auth_provider/homeassistant/change_password`: your own password.
 //! * `runewatt/passkeys/list|add/start|add/finish|rename|delete`: your own passkeys (signing in
 //!   with them is `POST /auth/passkey/start|finish`, in `login.rs`).
@@ -38,6 +39,14 @@ fn admin_from_groups(req: &WsRequest) -> Result<Option<bool>, WsError> {
 
 fn need_str<'a>(req: &'a WsRequest, key: &str) -> Result<&'a str, WsError> {
     req.str(key).ok_or_else(|| WsError::invalid(format!("{key} is required")))
+}
+
+/// Refuses changing the owner's username or password from anyone but the owner.
+fn not_the_owners(auth: &AuthStore, req: &WsRequest, user_id: &str) -> Result<(), WsError> {
+    if user_id != req.user_id && auth.user(user_id).is_some_and(|u| u.is_owner) {
+        return Err(err(TokenError::NotAllowed("only the owner changes the owner's username and password".into())));
+    }
+    Ok(())
 }
 
 /// Hashing a password takes a moment: off the async threads.
@@ -167,12 +176,14 @@ impl WsExtension for UsersExt {
                     need_str(&req, "username")?.to_owned(),
                     need_str(&req, "password")?.to_owned(),
                 );
+                not_the_owners(&auth, &req, &user_id)?;
                 slow(move || auth.add_credential(&user_id, &username, &password)).await?;
                 Ok(Value::Null)
             }),
             "config/auth_provider/homeassistant/admin_change_password" => Box::pin(async move {
                 let (user_id, password) =
                     (need_str(&req, "user_id")?.to_owned(), need_str(&req, "password")?.to_owned());
+                not_the_owners(&auth, &req, &user_id)?;
                 // Resetting your own keeps you signed in here.
                 let keep =
                     (user_id == req.user_id && req.principal.kind == TokenKind::Session).then(|| req.token_id.clone());
@@ -180,6 +191,7 @@ impl WsExtension for UsersExt {
                 Ok(Value::Null)
             }),
             "config/auth_provider/homeassistant/admin_change_username" => Box::pin(async move {
+                not_the_owners(&auth, &req, need_str(&req, "user_id")?)?;
                 auth.set_username(need_str(&req, "user_id")?, need_str(&req, "username")?).map_err(err)?;
                 Ok(Value::Null)
             }),

@@ -66,6 +66,13 @@ export class AccountsMock {
     return a
   }
 
+  /** An account whose username and password the caller may set: the owner's are the owner's alone. */
+  private ownersOwn(id: unknown): DemoAccount {
+    const a = this.find(id)
+    if (a.is_owner && a.id !== this.me) throw new AccountsError('unauthorized', 'only the owner changes the owner’s username and password')
+    return a
+  }
+
   private static username(u: unknown): string {
     const s = String(u ?? '').trim().toLowerCase()
     if (!s || s.length > 64 || /\s/.test(s)) throw invalid('a username is 1 to 64 characters, without spaces')
@@ -137,7 +144,7 @@ export class AccountsMock {
         return null
       }
       case 'config/auth_provider/homeassistant/create': {
-        const a = this.find(msg.user_id)
+        const a = this.ownersOwn(msg.user_id)
         if (a.username) throw invalid('this account already has a username')
         const u = AccountsMock.username(msg.username)
         const p = AccountsMock.password(msg.password)
@@ -147,13 +154,13 @@ export class AccountsMock {
         return null
       }
       case 'config/auth_provider/homeassistant/admin_change_password': {
-        const a = this.find(msg.user_id)
+        const a = this.ownersOwn(msg.user_id)
         if (!a.username) throw invalid('this account has no username yet')
         a.password = AccountsMock.password(msg.password)
         return null
       }
       case 'config/auth_provider/homeassistant/admin_change_username': {
-        const a = this.find(msg.user_id)
+        const a = this.ownersOwn(msg.user_id)
         if (!a.username) throw invalid('this account has no username yet')
         const u = AccountsMock.username(msg.username)
         this.taken(u, a.id)
