@@ -67,20 +67,13 @@ impl Segmenter {
         self.started_at.is_some()
     }
 
-    /// Take a chunk of 16 kHz, 16-bit mono audio. The first change it makes is returned;
-    /// after `Ended` or `TimedOut` it hears nothing more.
-    pub fn feed(&mut self, chunk: &[u8]) -> Heard {
+    /// Take a chunk of 16 kHz, 16-bit mono audio: the changes it makes, in order (a long chunk
+    /// can both start and end a command). After `Ended` or `TimedOut` it hears nothing more.
+    pub fn feed(&mut self, chunk: &[u8]) -> Vec<Heard> {
         self.rest.extend_from_slice(chunk);
         let whole = self.rest.len() / (FRAME * 2) * (FRAME * 2);
         let frames: Vec<u8> = self.rest.drain(..whole).collect();
-        let mut out = Heard::Nothing;
-        for frame in frames.as_chunks::<{ FRAME * 2 }>().0 {
-            let h = self.frame(frame);
-            if out == Heard::Nothing {
-                out = h;
-            }
-        }
-        out
+        frames.as_chunks::<{ FRAME * 2 }>().0.iter().map(|f| self.frame(f)).filter(|h| *h != Heard::Nothing).collect()
     }
 
     fn ms(&self) -> u64 {
@@ -148,7 +141,7 @@ mod tests {
     }
 
     fn heard(s: &mut Segmenter, chunks: &[u8]) -> Vec<Heard> {
-        chunks.chunks(2048).map(|c| s.feed(c)).filter(|h| *h != Heard::Nothing).collect()
+        chunks.chunks(2048).flat_map(|c| s.feed(c)).collect()
     }
 
     #[test]
@@ -163,7 +156,12 @@ mod tests {
         assert!((780..=860).contains(&at), "starts 0.3 s into speech: {at}");
         let Heard::Ended(at) = h[1] else { panic!("{h:?}") };
         assert!((2650..=2750).contains(&at), "ends 0.7 s into silence: {at}");
-        assert!(s.feed(&sound(100, true)) == Heard::Nothing, "nothing after the end");
+        assert!(s.feed(&sound(100, true)).is_empty(), "nothing after the end");
+
+        // All in one chunk, as a client sending big frames would: both are heard.
+        let mut s = Segmenter::default();
+        let h = s.feed(&audio);
+        assert!(matches!(h[..], [Heard::Started(_), Heard::Ended(_)]), "{h:?}");
     }
 
     #[test]

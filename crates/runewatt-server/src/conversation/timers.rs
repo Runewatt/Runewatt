@@ -108,7 +108,7 @@ impl Timers {
 
     /// Start a timer on a device. None when it has too many, or it's too long or short.
     pub fn start(&self, device: &str, name: Option<String>, start: [u64; 3]) -> Option<Timer> {
-        let seconds = start[0] * 3600 + start[1] * 60 + start[2];
+        let seconds = total(start);
         if seconds == 0 || seconds > MAX_SECONDS {
             return None;
         }
@@ -194,6 +194,11 @@ impl Timers {
         self.tell(TimerEvent::Cancelled(t.clone()));
         Some(t)
     }
+}
+
+/// Hours, minutes and seconds as seconds; a duration too long to count is as long as can be.
+pub fn total([h, m, s]: [u64; 3]) -> u64 {
+    h.saturating_mul(3600).saturating_add(m.saturating_mul(60)).saturating_add(s)
 }
 
 /// Seconds as hours, minutes and seconds.

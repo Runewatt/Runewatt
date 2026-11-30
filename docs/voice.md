@@ -79,7 +79,10 @@ its own limits, separate from any user's:
   The answer carries a `conversation_id` and `continue_conversation: true`; "yes" (or "sure", "go
   ahead"…) sent with that id within a minute, by the same user, does it; "no" or "never mind"
   cancels; anything else drops the question and is handled as a sentence of its own. The token's
-  scopes are checked again when the yes comes. The quick actions toast has a Yes button.
+  scopes are checked again when the yes comes, and before asking: a token that couldn't do it,
+  or a lock that needs a code, is answered at once, so a question never names what the asker
+  couldn't change. Each person has at most 5 questions waiting; asking more drops their oldest.
+  The quick actions toast has a Yes button, and a satellite takes the yes it hears next.
 - **Codes.** A lock or panel that needs a code (`code_format`; for arming, also
   `code_arm_required`) isn't changed by voice: a code said out loud isn't a secret. The answer
   says to use the app.
@@ -89,7 +92,9 @@ its own limits, separate from any user's:
   asks to confirm, as above. More than 200 is refused outright.
 - **Tokens.** From the REST API or the WebSocket, the token's own scopes apply too: if any call a
   sentence comes to isn't allowed, nothing happens and the answer says so. `conversation.process`
-  as a service has voice's limits alone, so the service is only for those who may call services.
+  as a service has voice's limits alone, so only a token that can read every entity may call it.
+  Share links and code cards can't use voice at all: not the service, `conversation/process`,
+  its REST endpoint or `assist_pipeline/run`.
 - **Whole house.** "Turn off the lights" with no room, said where no area is known, asks "Which
   room do you mean?" unless there's only one such entity.
 
@@ -102,6 +107,9 @@ README (Wyoming 1.11, MIT): `describe`/`info`; `audio-start`/`audio-chunk`/`audi
 `detect`/`detection`/`not-detected`; `voice-started`/`voice-stopped`; the satellite events
 (`run-satellite`, `pause-satellite`, `run-pipeline`, `streaming-started`, `streaming-stopped`,
 `played`) and the timer events. Unknown events are skipped, and every frame size is capped.
+Audio is converted only from and to 8 kHz or more, and one conversion makes at most 64 MiB, so a
+format that claims a tiny rate can't ask for gigabytes. A satellite's microphone is taken as the
+WebSocket's is: 16-bit, 8 to 48 kHz.
 
 - **Adding a service:** an address, or one found on the LAN. Runewatt sends `describe` and shows
   what the `info` reply offers: models, languages, voices, whether it streams.
@@ -194,8 +202,11 @@ Each step is a release, as code cards were.
    `stt`: its `run-start` names a `stt_binary_handler_id`, and the client sends the microphone's
    16-bit mono audio (at `input.sample_rate`, 8000 to 48000 Hz, heard at 16 kHz) as binary
    frames, each starting with that id byte; a frame of just the id ends it. Runewatt still ends
-   the command itself when the speaker stops. Frames for a stream that isn't open are dropped;
-   a connection can have 255 open at once.*
+   the command itself when the speaker stops. Frames for a stream that isn't open are dropped.
+   Since v0.4.32 a connection can have 8 streams open at once, a frame is at most 16 KiB (a
+   bigger one ends its stream) and 64 wait at most, so a connection holds at most 8 MiB of audio;
+   once the command is heard, what follows is dropped. A sample split across frames is put back
+   together, and a `sample_rate` that isn't a whole number is refused.*
    *v0.4.31: the button. Quick actions show a microphone when the preferred pipeline has
    speech-to-text and the page may use one (https or localhost). The browser's audio goes at its
    own rate (a microphone faster than 48 kHz is averaged down), the microphone closes when
@@ -204,6 +215,12 @@ Each step is a release, as code cards were.
    run isn't sent again after a reconnect, so a spoken command is never done twice. Step 7 is
    done.*
 8. **An independent review** of the limits above, then the user guide.
+   *v0.4.32: the review (docs/reviews/v0.4-review-voice.md) found seven bugs and four likely
+   ones at the limits; all are fixed. Audio is bounded in bytes, a tiny claimed rate can't
+   exhaust memory, a long audio chunk can both start and end a command, timers can't overflow
+   or be added past 24 hours, satellites answer "are you sure?", a satellite that goes stops its
+   run, questions are asked only of those who may do the thing, and share links and code cards
+   can't use voice. The user guide comes next.*
 
 Tests run against fake Wyoming servers written in Rust, so CI needs no speech engine. A CI job
 with real faster-whisper and Piper containers could come later.

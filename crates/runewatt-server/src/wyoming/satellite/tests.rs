@@ -313,3 +313,45 @@ async fn what_a_satellite_hears_is_its_doing_and_its_timers_ring_on_it() {
         "{got:?}"
     );
 }
+
+#[tokio::test]
+async fn a_satellite_answers_the_question_its_answer_asked() {
+    let said = vec!["Unlock the front door.", "Yes."];
+    let House { rw, sats: _sats, mut sat, .. } = house(said, None).await;
+    until("idle", || state(&rw, "assist_satellite.kitchen") == "idle").await;
+    rw.states
+        .set(
+            EntityId::new("lock.front_door").unwrap(),
+            "locked",
+            json!({"friendly_name": "Front door"}).as_object().cloned().unwrap(),
+            Default::default(),
+        )
+        .unwrap();
+    let desc = runewatt_core::ServiceDescription::default();
+    rw.services.register_fn("lock", "unlock", desc, |_call: ServiceCall| async { Ok(None) }).unwrap();
+    // Locks are voice's only when exposed to it.
+    let reg = runewatt_core::registry::EntityRegistration {
+        domain: "lock".into(),
+        platform: "test".into(),
+        unique_id: "front".into(),
+        suggested_object_id: Some("front_door".into()),
+        ..Default::default()
+    };
+    rw.registries.entities.get_or_create(reg).unwrap();
+    let opts = Map::from_iter([("should_expose".to_string(), json!(true))]);
+    let upd =
+        runewatt_core::registry::EntityUpdate { options: Some(("conversation".into(), opts)), ..Default::default() };
+    rw.registries.entities.update(&EntityId::new("lock.front_door").unwrap(), upd).unwrap();
+    let mut calls = rw.bus.subscribe(Some("call_service"));
+
+    let got = command(&mut sat).await;
+    let asked = got.iter().find(|e| e.kind == "synthesize").expect("an answer");
+    assert_eq!(asked.str("text"), Some("Unlock Front door? Say yes to go ahead."));
+    assert!(tokio::time::timeout(Duration::from_millis(200), calls.recv()).await.is_err(), "not yet");
+    sat.send(Event::new("played", json!({}))).await;
+
+    // The yes it hears next answers it.
+    command(&mut sat).await;
+    let call = tokio::time::timeout(Duration::from_secs(5), calls.recv()).await.unwrap().unwrap();
+    assert_eq!(call.data["service"], "unlock");
+}

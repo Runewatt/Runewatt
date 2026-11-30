@@ -398,6 +398,12 @@ async fn speech_comes_over_the_websocket_in_binary_frames() {
     let odd = ask(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "stt",
         "input": {"sample_rate": 4}}));
     assert!(p.run_for(&odd).is_err());
+    // A rate that isn't a whole number is refused, not taken as 16 kHz.
+    for rate in [json!(44100.0), json!("44100")] {
+        let r = ask(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "stt",
+            "input": {"sample_rate": rate}}));
+        assert!(p.run_for(&r).is_err(), "{rate}");
+    }
 }
 
 /// Real Piper speech, then a quiet room, through a pipeline's `stt` stage with real

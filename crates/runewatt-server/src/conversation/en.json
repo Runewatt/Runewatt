@@ -295,6 +295,7 @@
     "which_timer": "Which timer? You have {count}.",
     "timers_need_device": "Timers need a voice satellite to ring on.",
     "timer_refused": "Sorry, I can't set that timer. Timers go up to 24 hours, 20 at a time.",
+    "timer_too_long": "Sorry, timers go up to 24 hours.",
     "duration_hour": "{n} hour",
     "duration_hours": "{n} hours",
     "duration_minute": "{n} minute",

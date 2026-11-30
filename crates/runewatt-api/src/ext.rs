@@ -86,11 +86,16 @@ pub struct WsRequest {
 }
 
 /// How many frames a binary stream holds before more are dropped.
-pub const BINARY_QUEUE: usize = 256;
+pub const BINARY_QUEUE: usize = 64;
+/// The largest binary frame taken: half a second of 16 kHz audio. A bigger one ends its stream.
+pub const MAX_BINARY_FRAME: usize = 16 << 10;
+/// Streams one connection can have open at once. With the two above, at most 8 MiB of audio
+/// waits on a connection.
+pub const MAX_STREAMS: usize = 8;
 
 /// A connection's binary streams, as HA has them (`stt_binary_handler_id`): a command opens one
 /// and tells the client its id; each binary frame starts with an id byte, and a frame with
-/// nothing after it ends that stream. Frames for no open stream are dropped. At most 255 at once.
+/// nothing after it ends that stream. Frames for no open stream are dropped. At most [`MAX_STREAMS`] at once.
 #[derive(Debug, Default)]
 pub struct BinaryHandlers {
     inner: parking_lot::Mutex<Streams>,
@@ -105,10 +110,13 @@ struct Streams {
 
 impl BinaryHandlers {
     /// Open a stream: its id, and its frames. Closed when the receiver is dropped, the client
-    /// ends it, or the connection closes. None when 255 are open.
+    /// ends it, or the connection closes. None when [`MAX_STREAMS`] are open.
     pub fn open(&self) -> Option<(u8, tokio::sync::mpsc::Receiver<Vec<u8>>)> {
         let mut g = self.inner.lock();
         g.open.retain(|_, tx| !tx.is_closed());
+        if g.open.len() >= MAX_STREAMS {
+            return None;
+        }
         for _ in 0..255 {
             g.last = g.last % 255 + 1;
             let id = g.last;
@@ -125,7 +133,7 @@ impl BinaryHandlers {
     pub fn frame(&self, data: &[u8]) {
         let Some((&id, rest)) = data.split_first() else { return };
         let mut g = self.inner.lock();
-        if rest.is_empty() {
+        if rest.is_empty() || rest.len() > MAX_BINARY_FRAME {
             g.open.remove(&id);
             return;
         }
@@ -214,12 +222,19 @@ mod binary_tests {
         // Just the id ends it.
         h.frame(&[a]);
         assert!(matches!(ra.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
-        // Ended and dropped streams free their ids; 255 can be open at once.
+        // Ended and dropped streams free their ids; MAX_STREAMS can be open at once.
         drop(rb);
         let open: Vec<_> = std::iter::from_fn(|| h.open()).collect();
-        assert_eq!(open.len(), 255);
+        assert_eq!(open.len(), MAX_STREAMS);
         assert!(open.iter().all(|(id, _)| *id != 0));
         drop(open);
         assert!(h.open().is_some(), "freed ones come back");
+        // Ids go round 1 to 255, never 0.
+        let ids: Vec<u8> = (0..600).map(|_| h.open().unwrap().0).collect();
+        assert!(ids.iter().all(|id| *id != 0));
+        // A frame too big for audio ends its stream.
+        let (c, mut rc) = h.open().unwrap();
+        h.frame(&[&[c][..], &vec![0; MAX_BINARY_FRAME + 1]].concat());
+        assert!(matches!(rc.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
     }
 }

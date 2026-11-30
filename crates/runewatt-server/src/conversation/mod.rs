@@ -47,6 +47,11 @@ const MAX_EVER: usize = 200;
 pub const CONFIRM_FOR: std::time::Duration = std::time::Duration::from_secs(60);
 /// The most questions waiting at once; the oldest goes first.
 const MAX_PENDING: usize = 100;
+/// Questions one person can have waiting: asking more drops their oldest, not someone else's.
+const MAX_PENDING_EACH: usize = 5;
+
+/// A call a plan makes: the target's index, domain, service and data.
+type Call<'n> = (usize, &'n str, &'static str, Map<String, Value>);
 /// The longest sentence looked at, in characters.
 const MAX_TEXT: usize = 500;
 
@@ -845,11 +850,20 @@ impl Agent {
         let mut pending = self.pending.lock();
         let now = std::time::Instant::now();
         pending.retain(|_, p| p.until > now);
-        while pending.len() >= MAX_PENDING {
-            let Some(oldest) = pending.iter().min_by_key(|(_, p)| p.until).map(|(k, _)| k.clone()) else { break };
-            pending.remove(&oldest);
-        }
         let user = req.context.user_id.clone();
+        let oldest = |pending: &HashMap<String, Pending>, mine: bool| {
+            pending.iter().filter(|(_, p)| !mine || p.user == user).min_by_key(|(_, p)| p.until).map(|(k, _)| k.clone())
+        };
+        while pending.values().filter(|p| p.user == user).count() >= MAX_PENDING_EACH
+            && let Some(k) = oldest(&pending, true)
+        {
+            pending.remove(&k);
+        }
+        while pending.len() >= MAX_PENDING
+            && let Some(k) = oldest(&pending, false)
+        {
+            pending.remove(&k);
+        }
         pending.insert(id.clone(), Pending { user, lang: lang.code.clone(), plan, names, until: now + CONFIRM_FOR });
         Reply {
             speech,
@@ -996,6 +1010,9 @@ impl Agent {
                     match self.plan(lang, *intent, &fills, &req, &names) {
                         Ok(plan) => {
                             if let Some(q) = self.question(lang, &plan, &names) {
+                                if let Err(r) = self.calls(lang, &plan, &req, &names) {
+                                    return *r;
+                                }
                                 return self.ask(lang, q, plan, names.clone(), &req);
                             }
                             return self.run(lang, plan, &req, &names).await;
@@ -1108,6 +1125,94 @@ impl Agent {
         Ok(plan)
     }
 
+    /// The calls a plan that changes things makes, once it's sure they may be made: a lock or
+    /// panel that needs a code, or a call the token may not make, is refused. Checked before
+    /// asking "are you sure?" too, so a question never names what the asker couldn't change.
+    fn calls<'n>(
+        &self,
+        lang: &Language,
+        plan: &Plan,
+        req: &Request,
+        names: &'n Names,
+    ) -> Result<Vec<Call<'n>>, Box<Reply>> {
+        let calls: Vec<Call<'n>> = plan
+            .targets
+            .iter()
+            .map(|&i| {
+                let e = &names.ents[i];
+                let mut data = Map::from_iter([("entity_id".to_string(), json!(e.id))]);
+                let service = match plan.intent {
+                    Intent::TurnOn => "turn_on",
+                    Intent::TurnOff => "turn_off",
+                    Intent::Toggle => "toggle",
+                    Intent::SetColor => {
+                        let color = plan.color.as_deref().and_then(|c| COLORS.iter().find(|(k, _)| *k == c));
+                        match color.map(|(_, c)| *c) {
+                            Some(Color::Rgb(rgb)) => data.insert("rgb_color".into(), json!(rgb)),
+                            Some(Color::Kelvin(k)) => data.insert("color_temp_kelvin".into(), json!(k)),
+                            None => None,
+                        };
+                        "turn_on"
+                    }
+                    Intent::SetBrightness => {
+                        let pct = plan.number.unwrap_or(100.0).clamp(0.0, 100.0);
+                        data.insert("brightness_pct".into(), json!(pct.round() as u64));
+                        if pct == 0.0 { "turn_off" } else { "turn_on" }
+                    }
+                    Intent::SetTemperature => {
+                        data.insert("temperature".into(), json!(plan.number.unwrap_or_default()));
+                        "set_temperature"
+                    }
+                    Intent::Open => "open_cover",
+                    Intent::Close => "close_cover",
+                    Intent::Stop => "stop_cover",
+                    Intent::Lock => "lock",
+                    Intent::Unlock => "unlock",
+                    Intent::Arm => match plan.arm_mode.as_deref() {
+                        Some("home") => "alarm_arm_home",
+                        Some("night") => "alarm_arm_night",
+                        _ => "alarm_arm_away",
+                    },
+                    Intent::Disarm => "alarm_disarm",
+                    _ => unreachable!("answered above"),
+                };
+                if service == "turn_off" {
+                    data.remove("brightness_pct");
+                }
+                (i, e.domain.as_str(), service, data)
+            })
+            .collect();
+        // A code isn't said out loud: locks and panels that need one are left to the app.
+        let needs_code = calls.iter().find(|(i, d, svc, _)| {
+            let Some(s) = self.runewatt.states.get_str(&names.ents[*i].id) else { return false };
+            let has_format = s.attributes.get("code_format").is_some_and(|f| !f.is_null());
+            match (*d, *svc) {
+                ("lock", _) | ("alarm_control_panel", "alarm_disarm") => has_format,
+                ("alarm_control_panel", _) => {
+                    has_format && s.attributes.get("code_arm_required").and_then(Value::as_bool).unwrap_or(true)
+                }
+                _ => false,
+            }
+        });
+        if let Some((i, ..)) = needs_code {
+            let name = names.ents[*i].name.clone();
+            return Err(Box::new(Reply::error(lang, "failed_to_handle", lang.say("needs_code", &[("what", &name)]))));
+        }
+        if let Some(scopes) = &req.scopes {
+            let refused = calls.iter().any(|(_, d, s, data)| {
+                runewatt_api::rest::check_service_call(&self.runewatt, scopes, d, s, data, None).is_err()
+            });
+            if refused {
+                return Err(Box::new(Reply::error(
+                    lang,
+                    "failed_to_handle",
+                    lang.say("not_allowed", &[("what", &plan.what)]),
+                )));
+            }
+        }
+        Ok(calls)
+    }
+
     async fn run(&self, lang: &Language, plan: Plan, req: &Request, names: &Names) -> Reply {
         let done = |speech: String, outcome: Outcome, success: Vec<(String, String)>, failed| Reply {
             speech,
@@ -1153,81 +1258,10 @@ impl Agent {
                 }
             }
             _ => {
-                let calls: Vec<(usize, &str, &str, Map<String, Value>)> = plan
-                    .targets
-                    .iter()
-                    .map(|&i| {
-                        let e = &names.ents[i];
-                        let mut data = Map::from_iter([("entity_id".to_string(), json!(e.id))]);
-                        let service = match plan.intent {
-                            Intent::TurnOn => "turn_on",
-                            Intent::TurnOff => "turn_off",
-                            Intent::Toggle => "toggle",
-                            Intent::SetColor => {
-                                let color = plan.color.as_deref().and_then(|c| COLORS.iter().find(|(k, _)| *k == c));
-                                match color.map(|(_, c)| *c) {
-                                    Some(Color::Rgb(rgb)) => data.insert("rgb_color".into(), json!(rgb)),
-                                    Some(Color::Kelvin(k)) => data.insert("color_temp_kelvin".into(), json!(k)),
-                                    None => None,
-                                };
-                                "turn_on"
-                            }
-                            Intent::SetBrightness => {
-                                let pct = plan.number.unwrap_or(100.0).clamp(0.0, 100.0);
-                                data.insert("brightness_pct".into(), json!(pct.round() as u64));
-                                if pct == 0.0 { "turn_off" } else { "turn_on" }
-                            }
-                            Intent::SetTemperature => {
-                                data.insert("temperature".into(), json!(plan.number.unwrap_or_default()));
-                                "set_temperature"
-                            }
-                            Intent::Open => "open_cover",
-                            Intent::Close => "close_cover",
-                            Intent::Stop => "stop_cover",
-                            Intent::Lock => "lock",
-                            Intent::Unlock => "unlock",
-                            Intent::Arm => match plan.arm_mode.as_deref() {
-                                Some("home") => "alarm_arm_home",
-                                Some("night") => "alarm_arm_night",
-                                _ => "alarm_arm_away",
-                            },
-                            Intent::Disarm => "alarm_disarm",
-                            _ => unreachable!("answered above"),
-                        };
-                        if service == "turn_off" {
-                            data.remove("brightness_pct");
-                        }
-                        (i, e.domain.as_str(), service, data)
-                    })
-                    .collect();
-                // A code isn't said out loud: locks and panels that need one are left to the app.
-                let needs_code = calls.iter().find(|(i, d, svc, _)| {
-                    let Some(s) = self.runewatt.states.get_str(&names.ents[*i].id) else { return false };
-                    let has_format = s.attributes.get("code_format").is_some_and(|f| !f.is_null());
-                    match (*d, *svc) {
-                        ("lock", _) | ("alarm_control_panel", "alarm_disarm") => has_format,
-                        ("alarm_control_panel", _) => {
-                            has_format && s.attributes.get("code_arm_required").and_then(Value::as_bool).unwrap_or(true)
-                        }
-                        _ => false,
-                    }
-                });
-                if let Some((i, ..)) = needs_code {
-                    let name = names.ents[*i].name.clone();
-                    return Reply::error(lang, "failed_to_handle", lang.say("needs_code", &[("what", &name)]));
-                }
-                if let Some(scopes) = &req.scopes {
-                    let refused = calls.iter().any(|(_, d, s, data)| {
-                        runewatt_api::rest::check_service_call(&self.runewatt, scopes, d, s, data, None).is_err()
-                    });
-                    if refused {
-                        return Reply::error(
-                            lang,
-                            "failed_to_handle",
-                            lang.say("not_allowed", &[("what", &plan.what)]),
-                        );
-                    }
-                }
+                let calls = match self.calls(lang, &plan, req, names) {
+                    Ok(c) => c,
+                    Err(r) => return *r,
+                };
                 let runs = calls.into_iter().map(|(i, d, s, data)| async move {
                     let r = self.runewatt.services.call(d, s, data, None, req.context.clone(), false).await;
                     if let Err(e) = &r {
@@ -1335,14 +1369,23 @@ impl Agent {
             let count = ids.len().to_string();
             return Reply::error(lang, "failed_to_handle", lang.say("which_timer", &[("count", &count)]));
         };
-        let seconds = |d: [u64; 3]| (d[0] * 3600 + d[1] * 60 + d[2]) as i64;
+        // Never past 24 hours, so it fits.
+        let by = timers::total(amount.unwrap_or_default()).min(timers::MAX_SECONDS) as i64;
+        if intent == Intent::AddTime
+            && mine
+                .iter()
+                .find(|m| m.id == *id)
+                .is_some_and(|m| m.seconds.saturating_add(by as u64) > timers::MAX_SECONDS)
+        {
+            return Reply::error(lang, "failed_to_handle", lang.say("timer_too_long", &[]));
+        }
         let said = amount.map(|d| lang.duration(d)).unwrap_or_default();
         let (changed, key) = match intent {
             Intent::CancelTimer => (t.cancel(id), "timer_cancelled"),
             Intent::PauseTimer => (t.pause(id), "timer_paused"),
             Intent::ResumeTimer => (t.resume(id), "timer_resumed"),
-            Intent::AddTime => (t.add(id, seconds(amount.unwrap_or_default())), "timer_added"),
-            Intent::RemoveTime => (t.add(id, -seconds(amount.unwrap_or_default())), "timer_removed"),
+            Intent::AddTime => (t.add(id, by), "timer_added"),
+            Intent::RemoveTime => (t.add(id, -by), "timer_removed"),
             _ => (None, "no_such_timer"),
         };
         match changed {
@@ -1401,6 +1444,9 @@ pub fn routes(agent: Arc<Agent>) -> Vec<RouteSpec> {
                 post(move |State(s): State<runewatt_api::AppState>, Authed(p): Authed, body: axum::body::Bytes| {
                     let a = a.clone();
                     async move {
+                        if p.scopes.is_share() || p.scopes.is_card() {
+                            return (axum::http::StatusCode::FORBIDDEN, axum::Json(json!({"message": "voice isn't for this token"})));
+                        }
                         let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
                         let Some(text) = body.get("text").and_then(Value::as_str) else {
                             return (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({"message": "text is required"})));
@@ -1446,6 +1492,10 @@ impl WsExtension for ConversationExt {
         }
         let agent = self.0.clone();
         Some(Box::pin(async move {
+            // Voice is for the people of the home, not for a dashboard's share link or a code card.
+            if req.scopes.is_share() || req.scopes.is_card() {
+                return Err(WsError::unauthorized());
+            }
             let text =
                 req.msg.get("text").and_then(Value::as_str).ok_or_else(|| WsError::invalid("text is required"))?;
             let r = Request {

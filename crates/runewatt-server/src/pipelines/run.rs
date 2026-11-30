@@ -132,12 +132,19 @@ impl Pipelines {
         if start < Stage::Stt {
             return Err(WsError::invalid("wake words are heard by satellites; start at stt, intent or tts"));
         }
+        // Voice is for the people of the home, not for a dashboard's share link or a code card.
+        if req.scopes.is_share() || req.scopes.is_card() {
+            return Err(WsError::unauthorized());
+        }
         let pipeline = self.get(req.str("pipeline")).ok_or_else(|| WsError::not_found("no such pipeline"))?;
         let (text, audio, binary_handler) = if start == Stage::Stt {
-            let rate = req.msg.pointer("/input/sample_rate").and_then(Value::as_u64).unwrap_or(16_000);
-            if !(8_000..=48_000).contains(&rate) {
-                return Err(WsError::invalid("input.sample_rate is 8000 to 48000"));
-            }
+            let rate = match req.msg.pointer("/input/sample_rate") {
+                None | Some(Value::Null) => Some(16_000),
+                Some(v) => v.as_u64(),
+            };
+            let Some(rate) = rate.filter(|r| (8_000..=48_000).contains(r)) else {
+                return Err(WsError::invalid("input.sample_rate is a whole number from 8000 to 48000"));
+            };
             let (id, frames) =
                 req.binary.open().ok_or_else(|| WsError::invalid("too many audio streams on this connection"))?;
             (String::new(), Some(at_16k(frames, rate as u32)), Some(id))
@@ -186,7 +193,10 @@ impl Pipelines {
             return fail("wake-word-not-supported", "wake words are heard by the satellite".into());
         }
         if r.start == Stage::Stt {
-            match self.listen(p, r.audio.as_mut(), &send).await {
+            let heard = self.listen(p, r.audio.as_mut(), &send).await;
+            // Heard: what the client sends now is dropped, not kept until the run ends.
+            r.audio = None;
+            match heard {
                 Ok(text) => r.text = text,
                 Err((code, message)) => return fail(code, message),
             }
@@ -275,18 +285,21 @@ impl Pipelines {
                 Err(_) => break,
             };
             heard.extend_from_slice(&chunk[..chunk.len().min(MAX_HEARD.saturating_sub(heard.len()))]);
-            match seg.feed(&chunk) {
-                Heard::Started(ms) => {
-                    send("stt-vad-start", json!({"timestamp": ms}));
+            let mut over = false;
+            for h in seg.feed(&chunk) {
+                match h {
+                    Heard::Started(ms) => {
+                        send("stt-vad-start", json!({"timestamp": ms}));
+                    }
+                    Heard::Ended(ms) => {
+                        send("stt-vad-end", json!({"timestamp": ms}));
+                        over = true;
+                    }
+                    Heard::TimedOut(_) => over = true,
+                    Heard::Nothing => {}
                 }
-                Heard::Ended(ms) => {
-                    send("stt-vad-end", json!({"timestamp": ms}));
-                    break;
-                }
-                Heard::TimedOut(_) => break,
-                Heard::Nothing => {}
             }
-            if heard.len() >= MAX_HEARD {
+            if over || heard.len() >= MAX_HEARD {
                 break;
             }
         }
@@ -325,17 +338,30 @@ impl Pipelines {
     }
 }
 
-/// 16-bit mono audio at `rate`, as 16 kHz.
+/// 16-bit mono audio at `rate`, as 16 kHz, in whole samples: a frame with an odd byte leaves it
+/// for the next, so a sample split across frames isn't heard a byte out.
 fn at_16k(mut frames: tokio::sync::mpsc::Receiver<Vec<u8>>, rate: u32) -> tokio::sync::mpsc::Receiver<Vec<u8>> {
-    if rate == 16_000 {
-        return frames;
-    }
     let (tx, rx) = tokio::sync::mpsc::channel(runewatt_api::ext::BINARY_QUEUE);
     tokio::spawn(async move {
+        let mut odd: Option<u8> = None;
         while let Some(f) = frames.recv().await {
-            let a = Audio { rate, width: 2, channels: 1, samples: f };
-            let Some(a) = crate::wyoming::services::convert(&a, 16_000, 1) else { continue };
-            if tx.send(a.samples).await.is_err() {
+            let mut samples = Vec::with_capacity(f.len() + 1);
+            samples.extend(odd.take());
+            samples.extend_from_slice(&f);
+            if samples.len() % 2 == 1 {
+                odd = samples.pop();
+            }
+            if samples.is_empty() {
+                continue;
+            }
+            let samples = if rate == 16_000 {
+                samples
+            } else {
+                let a = Audio { rate, width: 2, channels: 1, samples };
+                let Some(a) = crate::wyoming::services::convert(&a, 16_000, 1) else { continue };
+                a.samples
+            };
+            if tx.send(samples).await.is_err() {
                 return;
             }
         }

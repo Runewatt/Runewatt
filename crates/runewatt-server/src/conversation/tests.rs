@@ -501,6 +501,29 @@ async fn risky_changes_ask_first_and_only_a_yes_from_the_asker_goes_ahead() {
 }
 
 #[tokio::test]
+async fn a_question_is_asked_only_of_whoever_may_do_it_and_each_has_a_few() {
+    let rw = house();
+    services(&rw);
+    expose(&rw, "lock.front");
+    let agent = Agent::new(&rw);
+    // A token that can't unlock isn't asked "Unlock Front lock?": that would name it.
+    let r = say_as(&agent, "unlock the front lock", Some(&["states:read:light.*", "services:call:light"])).await;
+    assert_eq!(r.outcome, Outcome::Error("failed_to_handle"));
+    assert_eq!(r.conversation_id, None);
+    assert!(!r.speech.contains("Front lock?"), "{}", r.speech);
+
+    // Asking many questions drops the asker's oldest, not someone else's.
+    let bob = say_in(&agent, "unlock the front lock", "bob", None).await.conversation_id.unwrap();
+    let mut ann = vec![];
+    for _ in 0..6 {
+        ann.push(say_in(&agent, "unlock the front lock", "ann", None).await.conversation_id.unwrap());
+    }
+    assert_eq!(say_in(&agent, "yes", "ann", Some(&ann[0])).await.outcome, Outcome::Error("no_intent_match"));
+    say_in(&agent, "yes", "bob", Some(&bob)).await;
+    assert_eq!(state(&rw, "lock.front"), "unlocked");
+}
+
+#[tokio::test]
 async fn many_changes_ask_first() {
     let rw = house();
     services(&rw);
@@ -544,9 +567,10 @@ async fn alarm_panels_arm_and_disarm_but_codes_stay_in_the_app() {
     // Arming the shed takes no code; disarming it does, and that's not for saying out loud.
     assert_eq!(say(&agent, "arm the shed alarm").await.speech, "Armed Shed alarm.");
     assert_eq!(state(&rw, "alarm_control_panel.shed"), "armed_away");
-    let q = say_in(&agent, "disarm the shed alarm", "ann", None).await;
-    let r = say_in(&agent, "yes", "ann", q.conversation_id.as_deref()).await;
+    // It isn't asked "are you sure?" first, as the answer couldn't be yes.
+    let r = say_in(&agent, "disarm the shed alarm", "ann", None).await;
     assert_eq!(r.speech, "Shed alarm needs its code. Use the app for that.");
+    assert_eq!(r.conversation_id, None);
     assert_eq!(state(&rw, "alarm_control_panel.shed"), "armed_away");
     assert_eq!(say(&agent, "lock the side lock").await.speech, "Side lock needs its code. Use the app for that.");
     let disarmed_shed = |(s, d): &(String, Map<String, Value>)| {
@@ -640,6 +664,17 @@ async fn timers_are_set_asked_about_changed_and_cancelled_on_their_device() {
     assert_eq!(say_on(&agent, "cancel the timer", "sat1").await.speech, "You have no timers.");
     let r = say_on(&agent, "set a timer for 25 hours", "sat1").await;
     assert_eq!(r.outcome, Outcome::Error("failed_to_handle"));
+    // A duration too long to count is too long, not a short timer that wraps round.
+    let r = say_on(&agent, "set a timer for 5124095576030432 hours", "sat1").await;
+    assert_eq!(r.outcome, Outcome::Error("failed_to_handle"));
+    assert!(agent.timers().of("sat1").is_empty());
+    // Nor does adding go past 24 hours, and taking off a lot leaves nothing.
+    say_on(&agent, "set a timer for 23 hours", "sat1").await;
+    assert_eq!(say_on(&agent, "add 2 hours to the timer", "sat1").await.speech, "Sorry, timers go up to 24 hours.");
+    let r = say_on(&agent, "add 5124095576030432 hours to the timer", "sat1").await;
+    assert_eq!(r.speech, "Sorry, timers go up to 24 hours.");
+    let r = say_on(&agent, "take 5124095576030432 hours off the timer", "sat1").await;
+    assert_eq!(r.outcome, Outcome::ActionDone);
     // Everything else is as before.
     assert_eq!(say_on(&agent, "stop the kitchen blind", "sat1").await.speech, "Stopped Kitchen blind.");
 }

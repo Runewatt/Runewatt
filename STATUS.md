@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.31**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.32**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -160,7 +160,8 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      media players, v0.4.25. Step 6, satellites: speech in, ended by Runewatt, v0.4.26;
      satellites connected, heard and answered, with Mute and Assistant, v0.4.27; timers on
      satellites, v0.4.28; who did it, in the activity log, v0.4.29. Step 7, push-to-talk: speech
-     over the WebSocket, v0.4.30; the button in quick actions, v0.4.31.
+     over the WebSocket, v0.4.30; the button in quick actions, v0.4.31. Step 8: the independent
+     review, all eleven findings fixed, v0.4.32; the user guide is next.
    - **Remote access stays bring-your-own** (Tailscale, Cloudflare Tunnel, Pangolin;
      docs/remote-access.md): no relay or subscription is planned.
    - **Hardware video decoding** isn't needed while the server relays cameras untouched. If

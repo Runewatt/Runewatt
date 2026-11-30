@@ -24,6 +24,11 @@ use std::time::Duration;
 
 pub const STORE_KEY: &str = "runewatt.voice_services";
 const MAX_SERVICES: usize = 20;
+/// The slowest audio Runewatt converts: below this, a little audio would make a lot.
+pub const MIN_RATE: u32 = 8_000;
+/// The most audio one conversion makes, so a format that claims a tiny rate can't ask for
+/// gigabytes.
+const MAX_CONVERTED: u64 = 64 << 20;
 const MAX_NAME: usize = 64;
 const MAX_HOST: usize = 253;
 /// The longest sentence `runewatt/voice/services/try` says.
@@ -467,9 +472,14 @@ pub fn to_16k_mono(a: &Audio) -> Option<Audio> {
 }
 
 /// 16-bit audio at another rate and channel count: channels are mixed to one, resampled
-/// linearly, then copied to each channel asked for. Only 16-bit audio is read.
+/// linearly, then copied to each channel asked for. Only 16-bit audio is read, at
+/// [`MIN_RATE`] or more, and none is made past [`MAX_CONVERTED`].
 pub fn convert(a: &Audio, rate: u32, channels: u16) -> Option<Audio> {
-    if a.width != 2 || a.channels == 0 || a.rate == 0 || rate == 0 || channels == 0 {
+    if a.width != 2 || a.channels == 0 || a.rate < MIN_RATE || rate < MIN_RATE || channels == 0 {
+        return None;
+    }
+    let frames = (a.samples.len() / (2 * a.channels as usize)) as u64;
+    if frames * rate as u64 / a.rate as u64 * 2 * channels as u64 > MAX_CONVERTED {
         return None;
     }
     if a.rate == rate && a.channels == channels {

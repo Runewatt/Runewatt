@@ -932,7 +932,9 @@ export const useHass = defineStore('hass', () => {
       else if (!a.speech) a.speech = 'No answer.'
       resolve(a)
     }
-    const timer = setTimeout(() => finish('That took too long to answer.'), 60_000)
+    // Longer than the server can take (listening, speech-to-text, the agent and speaking), so
+    // it never gives up on a command that's still being done.
+    const timer = setTimeout(() => finish('That took too long to answer.'), 180_000)
     type RunEvent = {
       type: string
       data?: {

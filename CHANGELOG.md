@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.32 (2026-11-30)
+
+**Voice step 8: the independent review, and its fixes**
+- An independent review of voice's limits (docs/reviews/v0.4-review-voice.md) found seven bugs and four likely problems. All are fixed.
+- A satellite, or a speech server, claiming a tiny audio rate could make Runewatt ask for gigabytes and stop. Audio is converted only at 8 kHz or more, a conversion makes at most 64 MiB, and a satellite's microphone is taken as 16-bit, 8 to 48 kHz.
+- Push-to-talk audio is bounded in bytes: 8 streams a connection, frames of at most 16 KiB (a bigger one ends its stream), and audio sent after the command is heard is dropped. A `sample_rate` that isn't a whole number is refused rather than taken as 16 kHz, and a sample split across two frames is put back together.
+- A long audio chunk that both starts and ends a command now ends it.
+- Satellites can answer "are you sure?": the yes they hear next goes ahead. A satellite that disconnects mid-command stops its run, so half a command isn't acted on.
+- "Are you sure?" is asked only of a token that could do the thing, and a lock that needs a code is refused at once instead of after the yes. Each person has at most 5 questions waiting.
+- Timers can't overflow: a huge duration is refused instead of wrapping to a short timer, and adding time past 24 hours answers "Sorry, timers go up to 24 hours."
+- Share links and code-card tokens can't use voice (`assist_pipeline/run`, `conversation/process` and `POST /api/conversation/process`), and `conversation.process` as a service needs a token that can read every entity.
+- Push-to-talk in the web app waits up to 3 minutes for an answer, longer than a run can take.
+
 ## v0.4.31 (2026-11-30)
 
 **Voice step 7: push-to-talk in the web app**

@@ -403,6 +403,16 @@ pub fn check_service_call_pin(
     if domain.eq_ignore_ascii_case("tts") && service.eq_ignore_ascii_case("speak") && !scopes.is_admin() {
         speak_players_allowed(scopes, data)?;
     }
+    // `conversation.process` acts with voice's limits on whatever its sentence names, so only a
+    // token that can read every entity may call it: not one limited to a few, a share link or
+    // a code card. Such tokens use `conversation/process`, which applies their scopes.
+    if domain.eq_ignore_ascii_case("conversation")
+        && service.eq_ignore_ascii_case("process")
+        && !scopes.is_admin()
+        && (!scopes.reads_all_entities() || scopes.is_card() || scopes.is_share())
+    {
+        return Err(ServiceError::Unauthorized);
+    }
     // Share links: exactly the (service, entity) pairs their dashboard offers.
     if let Some(v) = share_verdict(runewatt, scopes, domain, service, data, target) {
         use crate::scope::ShareVerdict;
@@ -670,5 +680,17 @@ mod speak_tests {
         assert!(speak_players_allowed(&more, &data(json!("media_player.kitchen"))).is_ok());
         assert!(speak_players_allowed(&more, &data(json!(["media_player.kitchen", "media_player.den"]))).is_err());
         assert!(speak_players_allowed(&more, &data(json!("media_player.kitchen, all"))).is_err());
+    }
+
+    /// `conversation.process` acts on whatever its sentence names, so a token limited to some
+    /// entities can't call it, though one that reads them all can.
+    #[test]
+    fn processing_a_sentence_needs_every_entity() {
+        let rw = runewatt_core::Runewatt::new_in_memory();
+        let text = json!({"text": "unlock the front door"}).as_object().cloned().unwrap();
+        let some = ScopeSet::parse_all(&["services:call:*", "states:read:light.*"]).unwrap();
+        assert!(check_service_call(&rw, &some, "conversation", "process", &text, None).is_err());
+        let all = ScopeSet::parse_all(&["services:call:*", "states:read:*"]).unwrap();
+        assert!(check_service_call(&rw, &all, "conversation", "process", &text, None).is_ok());
     }
 }

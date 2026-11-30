@@ -343,7 +343,10 @@ impl Satellites {
         send(Event::new("run-satellite", json!({})));
         send(Event::new("describe", json!({})));
         let mut mic: Option<mpsc::Sender<Vec<u8>>> = None;
-        let mut running: Option<tokio::task::JoinHandle<bool>> = None;
+        // Its run, stopped if the satellite goes: half a command isn't acted on.
+        let mut running = Running(None);
+        // A question its last answer asked ("are you sure?"), answered by what it hears next.
+        let mut question: Option<String> = None;
         let mut asked: Option<Asked> = None;
         let mut heard_at = tokio::time::Instant::now();
         let mut ping = tokio::time::interval(PING_EVERY);
@@ -359,12 +362,12 @@ impl Satellites {
                         "ping" => send(Event::new("pong", json!({"text": e.str("text")}))),
                         "run-pipeline" => {
                             let Some(a) = self.asked(&e, &send) else { continue };
-                            if let Some(t) = running.take() {
+                            if let Some(t) = running.0.take() {
                                 t.abort();
                             }
                             let (tx, rx) = mpsc::channel(MIC_QUEUE);
                             mic = Some(tx);
-                            running = Some(self.run(id, &a, rx, out.clone()));
+                            running.0 = Some(self.run(id, &a, rx, out.clone(), question.take()));
                             asked = Some(a);
                         }
                         "audio-chunk" => {
@@ -392,14 +395,15 @@ impl Satellites {
                         Err(broadcast::error::RecvError::Closed) => timers = None,
                     }
                 }
-                done = async { running.as_mut().expect("a run").await }, if running.is_some() => {
-                    running = None;
+                done = async { running.0.as_mut().expect("a run").await }, if running.0.is_some() => {
+                    running.0 = None;
                     mic = None;
-                    let failed = done.unwrap_or(true);
+                    let (failed, asks) = done.unwrap_or((true, None));
+                    question = asks;
                     if let Some(a) = asked.clone().filter(|a| a.restart && !failed) {
                         let (tx, rx) = mpsc::channel(MIC_QUEUE);
                         mic = Some(tx);
-                        running = Some(self.run(id, &a, rx, out.clone()));
+                        running.0 = Some(self.run(id, &a, rx, out.clone(), question.take()));
                     }
                 }
             }
@@ -432,7 +436,9 @@ impl Satellites {
         let format = e.data.get("snd_format");
         let n = |k: &str| format.and_then(|f| f.get(k)).and_then(Value::as_u64).filter(|n| *n > 0);
         let speaker = match (n("rate"), n("width"), n("channels")) {
-            (Some(rate), Some(2), Some(ch)) if rate <= 192_000 && ch <= 8 => (rate as u32, 2, ch as u16),
+            (Some(rate), Some(2), Some(ch)) if (8_000..=192_000).contains(&rate) && ch <= 8 => {
+                (rate as u32, 2, ch as u16)
+            }
             _ => SPEAKER,
         };
         let restart = e.data.get("restart_on_end").and_then(Value::as_bool).unwrap_or(false);
@@ -446,7 +452,8 @@ impl Satellites {
         asked: &Asked,
         mic: mpsc::Receiver<Vec<u8>>,
         out: mpsc::UnboundedSender<Event>,
-    ) -> tokio::task::JoinHandle<bool> {
+        question: Option<String>,
+    ) -> tokio::task::JoinHandle<(bool, Option<String>)> {
         let me = self.me.clone();
         let (id, asked) = (id.to_owned(), asked.clone());
         let run_no = self.runs.fetch_add(1, Ordering::SeqCst) + 1;
@@ -470,13 +477,14 @@ impl Satellites {
             log.register(&context, Actor::satellite(entity.as_str(), name.as_deref().unwrap_or(&id)));
         }
         tokio::spawn(async move {
-            let Some(me) = me.upgrade() else { return true };
+            let Some(me) = me.upgrade() else { return (true, None) };
             let Some(pipeline) = pipeline else {
                 let _ =
                     out.send(Event::new("error", json!({"text": "there's no pipeline", "code": "pipeline-not-found"})));
-                return true;
+                return (true, None);
             };
             let failed = std::sync::atomic::AtomicBool::new(false);
+            let asks = Mutex::new(None::<String>);
             let spoke = std::sync::atomic::AtomicBool::new(false);
             let emit = |v: Value| {
                 let kind = v["type"].as_str().unwrap_or_default();
@@ -486,6 +494,12 @@ impl Satellites {
                     "intent-start" => me.show(&id, "processing"),
                     "tts-start" => me.show(&id, "responding"),
                     "error" => failed.store(true, Ordering::SeqCst),
+                    "intent-end" => {
+                        let r = &data["intent_output"];
+                        if r["continue_conversation"].as_bool() == Some(true) {
+                            *asks.lock() = r["conversation_id"].as_str().map(str::to_owned);
+                        }
+                    }
                     _ => {}
                 }
                 for e in to_satellite(kind, data) {
@@ -525,13 +539,24 @@ impl Satellites {
                 binary_handler: None,
                 area,
                 device_id,
-                conversation_id: None,
+                conversation_id: question,
                 scopes: None,
                 context,
             };
             me.pipelines.run(run, &emit).await;
-            failed.load(Ordering::SeqCst)
+            (failed.load(Ordering::SeqCst), asks.lock().take())
         })
+    }
+}
+
+/// A satellite's run: whether it failed, and the question its answer asked. Stopped when dropped.
+struct Running(Option<tokio::task::JoinHandle<(bool, Option<String>)>>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(t) = &self.0 {
+            t.abort();
+        }
     }
 }
 
@@ -575,12 +600,12 @@ async fn keep_connected(me: Weak<Satellites>, id: String) {
 /// Microphone audio as pipelines take it: 16 kHz, 16-bit mono.
 fn mic_audio(e: &Event) -> Option<Vec<u8>> {
     let n = |k: &str| e.data.get(k).and_then(Value::as_u64);
-    let a = Audio {
-        rate: n("rate")? as u32,
-        width: n("width")? as u16,
-        channels: n("channels")? as u16,
-        samples: e.payload.clone(),
-    };
+    let (rate, width, channels) = (n("rate")?, n("width")?, n("channels")?);
+    // As the WebSocket takes it: 16-bit, 8 to 48 kHz.
+    if width != 2 || !(8_000..=48_000).contains(&rate) || !(1..=8).contains(&channels) {
+        return None;
+    }
+    let a = Audio { rate: rate as u32, width: 2, channels: channels as u16, samples: e.payload.clone() };
     super::services::to_16k_mono(&a).map(|a| a.samples)
 }
 
