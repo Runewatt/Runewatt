@@ -319,5 +319,37 @@
   "db.reset_q": "{name} automatisch herstellen?",
   "db.delete_q": "‘{name}’ verwijderen?",
   "db.reset_body": "Je indeling wordt vervangen door een die uit je kamers wordt gemaakt.",
-  "db.delete_body": "Het dashboard wordt voor iedereen verwijderd. De apparaten erop blijven zoals ze zijn."
+  "db.delete_body": "Het dashboard wordt voor iedereen verwijderd. De apparaten erop blijven zoals ze zijn.",
+  "hh.still_up": "Nog wakker",
+  "hh.morning": "Goedemorgen",
+  "hh.afternoon": "Goedemiddag",
+  "hh.evening": "Goedenavond",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} lamp is aan",
+    "other": "{count} lampen zijn aan"
+  },
+  "hh.in_rooms": "{lights} in {n} kamers.",
+  "hh.in_room": "{lights} in {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Alle lampen zijn uit.",
+  "hh.inside": "{temp} binnen",
+  "hh.outside": "{temp} buiten",
+  "hh.temp": "Het is {inside}.",
+  "hh.temps": "Het is {inside} en {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "{thing} staat open.",
+  "hh.openings": {
+    "one": "{count} deur of raam staat open",
+    "other": "{count} deuren en ramen staan open"
+  },
+  "hh.unlocked": "{thing} is niet op slot.",
+  "hh.locked": "{thing} is op slot.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Alle deuren zijn op slot",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Allemaal uitzetten.",
+  "hh.turn_off": "Uitzetten",
+  "hh.quiet": "Het is rustig in huis."
 }

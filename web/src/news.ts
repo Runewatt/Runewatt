@@ -41,7 +41,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'web-language', date: '2026-11-30', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Pick a language',
-    body: 'Runewatt now follows your browser’s language, or the one you pick in Settings › Appearance › Language: 21 languages so far. The menus, the quick actions palette, What’s new, the sign-in page, the NFC tag and share pages, dashboards (their menus, editing bar and empty pages), the entity drawer, the Entities page, the automation, script and scene lists, and the states of things (On, Locked, Away) come first; most other pages are still in English.',
+    body: 'Runewatt now follows your browser’s language, or the one you pick in Settings › Appearance › Language: 21 languages so far. The menus, the quick actions palette, What’s new, the sign-in page, the NFC tag and share pages, dashboards (their menus, editing bar and empty pages), the greeting and summary on Home, the entity drawer, the Entities page, the automation, script and scene lists, and the states of things (On, Locked, Away) come first; most other pages are still in English.',
   },
   {
     id: 'plugin-backups', date: '2026-11-30', where: '/settings/backups', crumb: ['Settings', 'Backups'],

@@ -320,5 +320,39 @@
   "db.reset_q": "Rétablir la disposition automatique de {name} ?",
   "db.delete_q": "Supprimer « {name} » ?",
   "db.reset_body": "Votre disposition est remplacée par une disposition générée à partir de vos pièces.",
-  "db.delete_body": "Le tableau de bord est supprimé pour tout le monde. Ses appareils ne sont pas touchés."
+  "db.delete_body": "Le tableau de bord est supprimé pour tout le monde. Ses appareils ne sont pas touchés.",
+  "hh.still_up": "Encore debout",
+  "hh.morning": "Bonjour",
+  "hh.afternoon": "Bon après-midi",
+  "hh.evening": "Bonsoir",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} lumière allumée",
+    "many": "{count} lumières allumées",
+    "other": "{count} lumières allumées"
+  },
+  "hh.in_rooms": "{lights} dans {n} pièces.",
+  "hh.in_room": "{lights} dans la pièce {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Toutes les lumières sont éteintes.",
+  "hh.inside": "{temp} à l’intérieur",
+  "hh.outside": "{temp} dehors",
+  "hh.temp": "Il fait {inside}.",
+  "hh.temps": "Il fait {inside} et {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Ouvert : {thing}.",
+  "hh.openings": {
+    "one": "{count} porte ou fenêtre ouverte",
+    "many": "{count} portes et fenêtres ouvertes",
+    "other": "{count} portes et fenêtres ouvertes"
+  },
+  "hh.unlocked": "Déverrouillé : {thing}.",
+  "hh.locked": "Verrouillé : {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Toutes les portes sont verrouillées",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Tout éteindre.",
+  "hh.turn_off": "Éteindre",
+  "hh.quiet": "Tout est calme à la maison."
 }

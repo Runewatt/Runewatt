@@ -5,6 +5,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
 import { cap, domainOf, entityName, formatNumber } from '@/utils/entity'
+import { locale, t } from '@/i18n'
 
 const hass = useHass()
 const ui = useUi()
@@ -16,10 +17,10 @@ const lightsOn = computed(() => hass.entityList.filter((e) => domainOf(e.entity_
 // ---------- The house in one sentence ----------
 const greeting = computed(() => {
   const h = new Date(now.value).getHours()
-  if (h < 5) return 'Still up'
-  if (h < 12) return 'Good morning'
-  if (h < 18) return 'Good afternoon'
-  return 'Good evening'
+  if (h < 5) return t('hh.still_up')
+  if (h < 12) return t('hh.morning')
+  if (h < 18) return t('hh.afternoon')
+  return t('hh.evening')
 })
 
 interface Phrase {
@@ -34,7 +35,7 @@ function glued(parts: Phrase[]): Phrase[] {
   const out: Phrase[] = []
   for (const p of parts) {
     const prev = out[out.length - 1]
-    const m = prev && (prev.target || prev.action) && !p.target && !p.action ? p.text.match(/^[.,;:!?]+/) : null
+    const m = prev && (prev.target || prev.action) && !p.target && !p.action ? p.text.match(/^[.,;:!?。、，]+/) : null
     if (!m) {
       out.push({ ...p })
       continue
@@ -46,6 +47,23 @@ function glued(parts: Phrase[]): Phrase[] {
   return out
 }
 
+/** A translated sentence with its `{slots}` filled by tappable phrases, in the order the language puts them. */
+function fill(text: string, slots: Record<string, Phrase>): Phrase[] {
+  const out: Phrase[] = []
+  let last = 0
+  for (const m of text.matchAll(/\{(\w+)\}/g)) {
+    const slot = slots[m[1]!]
+    if (!slot) continue
+    if (m.index > last) out.push({ text: text.slice(last, m.index) })
+    out.push(slot)
+    last = m.index + m[0].length
+  }
+  if (last < text.length) out.push({ text: text.slice(last) })
+  return out
+}
+// English lowercases names inside a sentence ("in the kitchen"); other languages keep them as written.
+const mid = (s: string) => (locale.value === 'en' ? s.toLowerCase() : s)
+
 const unit = computed(() => hass.config?.unit_system.temperature ?? '°')
 const deg = (v: number) => `${formatNumber(v, '°')}${unit.value === '°F' ? '°' : '°'}`
 
@@ -56,10 +74,11 @@ const summary = computed<Phrase[][]>(() => {
   const lit = lightsOn.value
   if (lit.length) {
     const rooms = new Set(lit.map((l) => hass.areaName(l.entity_id)).filter(Boolean))
-    const where = rooms.size > 1 ? ` in ${rooms.size} rooms` : rooms.size === 1 ? ` in the ${[...rooms][0]!.toLowerCase()}` : ''
-    out.push([{ text: `${lit.length} ${lit.length === 1 ? 'light is' : 'lights are'} on`, action: 'lights' }, { text: `${where}.` }])
+    const lights: Phrase = { text: t('hh.lights', { count: lit.length }), action: 'lights' }
+    const text = rooms.size > 1 ? t('hh.in_rooms', { n: rooms.size }) : rooms.size === 1 ? t('hh.in_room', { room: mid([...rooms][0]!) }) : t('hh.lights_alone')
+    out.push(fill(text, { lights }))
   } else if (ents.some((e) => domainOf(e.entity_id) === 'light')) {
-    out.push([{ text: 'Every light is off.' }])
+    out.push([{ text: t('hh.all_off') }])
   }
 
   const climate = ents.find((e) => domainOf(e.entity_id) === 'climate' && typeof e.attributes.current_temperature === 'number')
@@ -69,12 +88,10 @@ const summary = computed<Phrase[][]>(() => {
   const outdoorSensor = ents.find((e) => e.attributes.device_class === 'temperature' && /out/i.test(e.entity_id))
   const outside = weather && typeof weather.attributes.temperature === 'number' ? weather.attributes.temperature : outdoorSensor ? Number(outdoorSensor.state) : NaN
   if (Number.isFinite(inside)) {
-    const s: Phrase[] = [{ text: "It's " }, { text: `${deg(inside)} inside`, target: (climate ?? insideSensor)!.entity_id }]
+    const inP: Phrase = { text: t('hh.inside', { temp: deg(inside) }), target: (climate ?? insideSensor)!.entity_id }
     if (Number.isFinite(outside)) {
-      s.push({ text: ' and ' }, { text: `${deg(outside as number)} out`, target: (weather ?? outdoorSensor)!.entity_id })
-    }
-    s.push({ text: '.' })
-    out.push(s)
+      out.push(fill(t('hh.temps'), { inside: inP, outside: { text: t('hh.outside', { temp: deg(outside as number) }), target: (weather ?? outdoorSensor)!.entity_id } }))
+    } else out.push(fill(t('hh.temp'), { inside: inP }))
   }
 
   const openings = ents.filter((e) => domainOf(e.entity_id) === 'binary_sensor' && ['door', 'window', 'garage_door', 'opening'].includes(String(e.attributes.device_class)) && e.state === 'on')
@@ -83,13 +100,17 @@ const summary = computed<Phrase[][]>(() => {
   if (openings.length) {
     const first = openings[0]!
     const area = hass.areaName(first.entity_id)
-    const label = `${area ? `the ${area.toLowerCase()} ` : ''}${entityName(first, area).toLowerCase()}`
-    out.push([{ text: openings.length === 1 ? cap(label) : `${openings.length} doors and windows`, target: first.entity_id }, { text: openings.length === 1 ? ' is open.' : ' are open.' }])
+    const name = mid(entityName(first, area))
+    const label = area ? t('hh.area_thing', { area: mid(area), name }) : t('hh.the', { name })
+    if (openings.length === 1) out.push(fill(t('hh.is_open'), { thing: { text: cap(label), target: first.entity_id } }))
+    else out.push(fill(t('hh.sentence'), { what: { text: t('hh.openings', { count: openings.length }), target: first.entity_id } }))
   }
   if (unlocked.length) {
-    out.push([{ text: cap(entityName(unlocked[0]!).toLowerCase()), target: unlocked[0]!.entity_id }, { text: ' is unlocked.' }])
+    out.push(fill(t('hh.unlocked'), { thing: { text: cap(mid(entityName(unlocked[0]!))), target: unlocked[0]!.entity_id } }))
+  } else if (locks.length === 1) {
+    out.push(fill(t('hh.locked'), { thing: { text: cap(t('hh.the', { name: mid(entityName(locks[0]!)) })), target: locks[0]!.entity_id } }))
   } else if (locks.length) {
-    out.push([{ text: locks.length === 1 ? `The ${entityName(locks[0]!).toLowerCase()}` : 'Every door', target: locks[0]!.entity_id }, { text: ' is locked.' }])
+    out.push(fill(t('hh.sentence'), { what: { text: t('hh.all_locked'), target: locks[0]!.entity_id } }))
   }
   return out
 })
@@ -109,14 +130,14 @@ function allLightsOff() {
 
 <template>
   <header class="hero" :style="{ '--lit': litColor, '--lit-n': Math.min(1, lightsOn.length / 5) }">
-      <p class="greet">{{ greeting }}{{ hass.config ? `, ${hass.config.location_name}` : '' }}.</p>
+      <p class="greet">{{ hass.config ? t('hh.greet', { greeting, home: hass.config.location_name }) : t('hh.greet_alone', { greeting }) }}</p>
       <h1 class="summary">
         <template v-for="(sentence, si) in summary" :key="si">
           <span class="sentence">
             <template v-for="(p, pi) in glued(sentence)" :key="pi">
               <span v-if="p.action === 'lights'" class="glue"
-                ><button class="phrase lights" type="button" @click="allLightsOff" :aria-label="`${p.text}. Turn them all off.`">
-                  {{ p.text }}<span class="hint" aria-hidden="true">Turn off</span></button
+                ><button class="phrase lights" type="button" @click="allLightsOff" :aria-label="t('hh.turn_all_off', { what: p.text })">
+                  {{ p.text }}<span class="hint" aria-hidden="true">{{ t('hh.turn_off') }}</span></button
                 >{{ p.tail }}</span
               >
               <span v-else-if="p.target" class="glue"
@@ -127,9 +148,9 @@ function allLightsOff() {
           </span>
           {{ ' ' }}
         </template>
-        <span v-if="!summary.length" class="sentence">Your home is quiet.</span>
+        <span v-if="!summary.length" class="sentence">{{ t('hh.quiet') }}</span>
       </h1>
-      <div v-if="scenes.length" class="scenes" role="group" aria-label="Scenes">
+      <div v-if="scenes.length" class="scenes" role="group" :aria-label="t('nav.scenes')">
         <SceneChip v-for="s in scenes" :key="s.entity_id" :entity="s" />
       </div>
     </header>

@@ -319,5 +319,37 @@
   "db.reset_q": "Επαναφορά του {name} σε αυτόματο;",
   "db.delete_q": "Διαγραφή του «{name}»;",
   "db.reset_body": "Η διάταξή σας αντικαθίσταται από μία που δημιουργείται από τα δωμάτιά σας.",
-  "db.delete_body": "Ο πίνακας αφαιρείται για όλους. Οι συσκευές του δεν επηρεάζονται."
+  "db.delete_body": "Ο πίνακας αφαιρείται για όλους. Οι συσκευές του δεν επηρεάζονται.",
+  "hh.still_up": "Ακόμη ξύπνιοι",
+  "hh.morning": "Καλημέρα",
+  "hh.afternoon": "Καλό απόγευμα",
+  "hh.evening": "Καλησπέρα",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} φως αναμμένο",
+    "other": "{count} φώτα αναμμένα"
+  },
+  "hh.in_rooms": "{lights} σε {n} δωμάτια.",
+  "hh.in_room": "{lights} ({room}).",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Όλα τα φώτα είναι σβηστά.",
+  "hh.inside": "{temp} μέσα",
+  "hh.outside": "{temp} έξω",
+  "hh.temp": "Έχει {inside}.",
+  "hh.temps": "Έχει {inside} και {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Ανοιχτό: {thing}.",
+  "hh.openings": {
+    "one": "{count} πόρτα ή παράθυρο ανοιχτό",
+    "other": "{count} πόρτες και παράθυρα ανοιχτά"
+  },
+  "hh.unlocked": "Ξεκλείδωτο: {thing}.",
+  "hh.locked": "Κλειδωμένο: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Όλες οι πόρτες είναι κλειδωμένες",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Σβήστε τα όλα.",
+  "hh.turn_off": "Σβήσιμο",
+  "hh.quiet": "Το σπίτι σας είναι ήσυχο."
 }

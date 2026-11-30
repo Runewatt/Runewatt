@@ -325,5 +325,41 @@
   "db.reset_q": "Przywrócić automatyczny układ pulpitu {name}?",
   "db.delete_q": "Usunąć „{name}”?",
   "db.reset_body": "Twój układ zostanie zastąpiony układem wygenerowanym z Twoich pokoi.",
-  "db.delete_body": "Pulpit zostanie usunięty dla wszystkich. Jego urządzenia pozostaną bez zmian."
+  "db.delete_body": "Pulpit zostanie usunięty dla wszystkich. Jego urządzenia pozostaną bez zmian.",
+  "hh.still_up": "Jeszcze nie śpisz",
+  "hh.morning": "Dzień dobry",
+  "hh.afternoon": "Dzień dobry",
+  "hh.evening": "Dobry wieczór",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} światło włączone",
+    "few": "{count} światła włączone",
+    "many": "{count} świateł włączonych",
+    "other": "{count} światła włączone"
+  },
+  "hh.in_rooms": "{lights} w {n} pomieszczeniach.",
+  "hh.in_room": "{lights} – {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Wszystkie światła są wyłączone.",
+  "hh.inside": "{temp} w środku",
+  "hh.outside": "{temp} na zewnątrz",
+  "hh.temp": "Jest {inside}.",
+  "hh.temps": "Jest {inside} i {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Otwarte: {thing}.",
+  "hh.openings": {
+    "one": "Otwarte: {count} drzwi lub okno",
+    "few": "Otwarte: {count} drzwi i okna",
+    "many": "Otwarte: {count} drzwi i okien",
+    "other": "Otwarte: {count} drzwi i okna"
+  },
+  "hh.unlocked": "Odblokowane: {thing}.",
+  "hh.locked": "Zablokowane: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Wszystkie drzwi są zablokowane",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Wyłącz wszystkie.",
+  "hh.turn_off": "Wyłącz",
+  "hh.quiet": "W domu jest spokojnie."
 }

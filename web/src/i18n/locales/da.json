@@ -319,5 +319,37 @@
   "db.reset_q": "Nulstil {name} til automatisk?",
   "db.delete_q": "Slet »{name}«?",
   "db.reset_body": "Dit layout erstattes af et, der er lavet ud fra dine rum.",
-  "db.delete_body": "Dashboardet fjernes for alle. Dets enheder påvirkes ikke."
+  "db.delete_body": "Dashboardet fjernes for alle. Dets enheder påvirkes ikke.",
+  "hh.still_up": "Stadig oppe",
+  "hh.morning": "Godmorgen",
+  "hh.afternoon": "God eftermiddag",
+  "hh.evening": "Godaften",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} lys er tændt",
+    "other": "{count} lys er tændt"
+  },
+  "hh.in_rooms": "{lights} i {n} rum.",
+  "hh.in_room": "{lights} i {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Alt lys er slukket.",
+  "hh.inside": "{temp} indenfor",
+  "hh.outside": "{temp} udenfor",
+  "hh.temp": "Det er {inside}.",
+  "hh.temps": "Det er {inside} og {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "{thing} står åben.",
+  "hh.openings": {
+    "one": "{count} dør eller vindue står åben",
+    "other": "{count} døre og vinduer står åbne"
+  },
+  "hh.unlocked": "{thing} er ikke låst.",
+  "hh.locked": "{thing} er låst.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Alle døre er låst",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Sluk dem alle.",
+  "hh.turn_off": "Sluk",
+  "hh.quiet": "Der er stille i dit hjem."
 }

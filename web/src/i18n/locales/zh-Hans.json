@@ -316,5 +316,35 @@
   "db.reset_q": "将 {name} 恢复为自动？",
   "db.delete_q": "删除“{name}”？",
   "db.reset_body": "你的布局将被根据房间生成的布局替换。",
-  "db.delete_body": "此仪表板将对所有人删除。其中的设备不受影响。"
+  "db.delete_body": "此仪表板将对所有人删除。其中的设备不受影响。",
+  "hh.still_up": "还没睡",
+  "hh.morning": "早上好",
+  "hh.afternoon": "下午好",
+  "hh.evening": "晚上好",
+  "hh.greet": "{greeting}，{home}。",
+  "hh.greet_alone": "{greeting}。",
+  "hh.lights": {
+    "other": "{count} 盏灯开着"
+  },
+  "hh.in_rooms": "{n} 个房间里{lights}。",
+  "hh.in_room": "{room}里{lights}。",
+  "hh.lights_alone": "{lights}。",
+  "hh.all_off": "所有灯都关了。",
+  "hh.inside": "室内 {temp}",
+  "hh.outside": "室外 {temp}",
+  "hh.temp": "{inside}。",
+  "hh.temps": "{inside}，{outside}。",
+  "hh.area_thing": "{area}的{name}",
+  "hh.is_open": "{thing}开着。",
+  "hh.openings": {
+    "other": "{count} 扇门窗开着"
+  },
+  "hh.unlocked": "{thing}没有上锁。",
+  "hh.locked": "{thing}已上锁。",
+  "hh.the": "{name}",
+  "hh.all_locked": "所有门都已上锁",
+  "hh.sentence": "{what}。",
+  "hh.turn_all_off": "{what}。全部关掉。",
+  "hh.turn_off": "关掉",
+  "hh.quiet": "家里很安静。"
 }

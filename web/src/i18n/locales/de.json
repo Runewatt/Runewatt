@@ -319,5 +319,37 @@
   "db.reset_q": "{name} automatisch zurücksetzen?",
   "db.delete_q": "„{name}“ löschen?",
   "db.reset_body": "Dein Layout wird durch eines ersetzt, das aus deinen Räumen erzeugt wird.",
-  "db.delete_body": "Das Dashboard wird für alle entfernt. Seine Geräte sind nicht betroffen."
+  "db.delete_body": "Das Dashboard wird für alle entfernt. Seine Geräte sind nicht betroffen.",
+  "hh.still_up": "Noch wach",
+  "hh.morning": "Guten Morgen",
+  "hh.afternoon": "Guten Tag",
+  "hh.evening": "Guten Abend",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} Licht ist an",
+    "other": "{count} Lichter sind an"
+  },
+  "hh.in_rooms": "{lights}, in {n} Räumen.",
+  "hh.in_room": "{lights}, im Raum {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Alle Lichter sind aus.",
+  "hh.inside": "{temp} drinnen",
+  "hh.outside": "{temp} draußen",
+  "hh.temp": "Es sind {inside}.",
+  "hh.temps": "Es sind {inside} und {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "{thing} ist offen.",
+  "hh.openings": {
+    "one": "{count} Tür oder Fenster ist offen",
+    "other": "{count} Türen und Fenster sind offen"
+  },
+  "hh.unlocked": "{thing} ist nicht abgeschlossen.",
+  "hh.locked": "{thing} ist abgeschlossen.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Alle Türen sind abgeschlossen",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Alle ausschalten.",
+  "hh.turn_off": "Ausschalten",
+  "hh.quiet": "Bei dir zu Hause ist es ruhig."
 }

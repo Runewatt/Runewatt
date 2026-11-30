@@ -319,5 +319,37 @@
   "db.reset_q": "Tilbakestille {name} til automatisk?",
   "db.delete_q": "Slette «{name}»?",
   "db.reset_body": "Oppsettet ditt erstattes av et som lages ut fra rommene dine.",
-  "db.delete_body": "Dashbordet fjernes for alle. Enhetene på det påvirkes ikke."
+  "db.delete_body": "Dashbordet fjernes for alle. Enhetene på det påvirkes ikke.",
+  "hh.still_up": "Fortsatt oppe",
+  "hh.morning": "God morgen",
+  "hh.afternoon": "God ettermiddag",
+  "hh.evening": "God kveld",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} lys er på",
+    "other": "{count} lys er på"
+  },
+  "hh.in_rooms": "{lights} i {n} rom.",
+  "hh.in_room": "{lights} i {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Alt lys er av.",
+  "hh.inside": "{temp} inne",
+  "hh.outside": "{temp} ute",
+  "hh.temp": "Det er {inside}.",
+  "hh.temps": "Det er {inside} og {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "{thing} står åpen.",
+  "hh.openings": {
+    "one": "{count} dør eller vindu står åpen",
+    "other": "{count} dører og vinduer står åpne"
+  },
+  "hh.unlocked": "{thing} er ikke låst.",
+  "hh.locked": "{thing} er låst.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Alle dører er låst",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Slå av alle.",
+  "hh.turn_off": "Slå av",
+  "hh.quiet": "Det er stille hjemme."
 }

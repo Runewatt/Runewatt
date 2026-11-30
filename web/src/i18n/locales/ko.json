@@ -316,5 +316,35 @@
   "db.reset_q": "{name}을(를) 자동으로 되돌릴까요?",
   "db.delete_q": "\"{name}\"을(를) 삭제할까요?",
   "db.reset_body": "레이아웃이 방을 기준으로 생성된 것으로 바뀝니다.",
-  "db.delete_body": "대시보드가 모두에게서 삭제됩니다. 기기에는 영향이 없습니다."
+  "db.delete_body": "대시보드가 모두에게서 삭제됩니다. 기기에는 영향이 없습니다.",
+  "hh.still_up": "아직 안 주무시네요",
+  "hh.morning": "좋은 아침이에요",
+  "hh.afternoon": "좋은 오후예요",
+  "hh.evening": "좋은 저녁이에요",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "other": "조명 {count}개 켜짐"
+  },
+  "hh.in_rooms": "{n}개 방에서 {lights}.",
+  "hh.in_room": "{room}에서 {lights}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "조명이 모두 꺼져 있습니다.",
+  "hh.inside": "실내 {temp}",
+  "hh.outside": "실외 {temp}",
+  "hh.temp": "{inside}입니다.",
+  "hh.temps": "{inside}, {outside}입니다.",
+  "hh.area_thing": "{name}({area})",
+  "hh.is_open": "열림: {thing}.",
+  "hh.openings": {
+    "other": "문과 창문 {count}곳이 열려 있음"
+  },
+  "hh.unlocked": "잠기지 않음: {thing}.",
+  "hh.locked": "잠김: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "모든 문이 잠겨 있음",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. 모두 끕니다.",
+  "hh.turn_off": "끄기",
+  "hh.quiet": "집이 조용합니다."
 }

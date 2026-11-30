@@ -325,5 +325,41 @@
   "db.reset_q": "Obnovit automatické rozvržení nástěnky {name}?",
   "db.delete_q": "Smazat „{name}“?",
   "db.reset_body": "Vaše rozvržení nahradí jiné, vytvořené podle vašich místností.",
-  "db.delete_body": "Nástěnka se odstraní pro všechny. Její zařízení to neovlivní."
+  "db.delete_body": "Nástěnka se odstraní pro všechny. Její zařízení to neovlivní.",
+  "hh.still_up": "Ještě vzhůru",
+  "hh.morning": "Dobré ráno",
+  "hh.afternoon": "Dobré odpoledne",
+  "hh.evening": "Dobrý večer",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "Svítí {count} světlo",
+    "few": "Svítí {count} světla",
+    "many": "Svítí {count} světla",
+    "other": "Svítí {count} světel"
+  },
+  "hh.in_rooms": "{lights} v {n} místnostech.",
+  "hh.in_room": "{lights} – {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Všechna světla jsou zhasnutá.",
+  "hh.inside": "{temp} uvnitř",
+  "hh.outside": "{temp} venku",
+  "hh.temp": "Je {inside}.",
+  "hh.temps": "Je {inside} a {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Otevřeno: {thing}.",
+  "hh.openings": {
+    "one": "Otevřeno: {count} dveře nebo okno",
+    "few": "Otevřeno: {count} dveře a okna",
+    "many": "Otevřeno: {count} dveří a oken",
+    "other": "Otevřeno: {count} dveří a oken"
+  },
+  "hh.unlocked": "Odemčeno: {thing}.",
+  "hh.locked": "Zamčeno: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Všechny dveře jsou zamčené",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Zhasnout všechna.",
+  "hh.turn_off": "Zhasnout",
+  "hh.quiet": "Doma je klid."
 }

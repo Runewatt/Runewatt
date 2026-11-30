@@ -320,5 +320,39 @@
   "db.reset_q": "Ripristinare {name} in automatico?",
   "db.delete_q": "Eliminare “{name}”?",
   "db.reset_body": "La tua disposizione viene sostituita da una generata dalle tue stanze.",
-  "db.delete_body": "La dashboard viene rimossa per tutti. I suoi dispositivi non cambiano."
+  "db.delete_body": "La dashboard viene rimossa per tutti. I suoi dispositivi non cambiano.",
+  "hh.still_up": "Ancora sveglio",
+  "hh.morning": "Buongiorno",
+  "hh.afternoon": "Buon pomeriggio",
+  "hh.evening": "Buonasera",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} luce accesa",
+    "many": "{count} luci accese",
+    "other": "{count} luci accese"
+  },
+  "hh.in_rooms": "{lights} in {n} stanze.",
+  "hh.in_room": "{lights} in {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Tutte le luci sono spente.",
+  "hh.inside": "{temp} dentro",
+  "hh.outside": "{temp} fuori",
+  "hh.temp": "Ci sono {inside}.",
+  "hh.temps": "Ci sono {inside} e {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Aperto: {thing}.",
+  "hh.openings": {
+    "one": "{count} porta o finestra aperta",
+    "many": "{count} porte e finestre aperte",
+    "other": "{count} porte e finestre aperte"
+  },
+  "hh.unlocked": "Sbloccato: {thing}.",
+  "hh.locked": "Bloccato: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Tutte le porte sono chiuse a chiave",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Spegnile tutte.",
+  "hh.turn_off": "Spegni",
+  "hh.quiet": "La tua casa è tranquilla."
 }

@@ -319,5 +319,37 @@
   "db.reset_q": "Palautetaanko automaattinen asettelu: {name}?",
   "db.delete_q": "Poistetaanko ”{name}”?",
   "db.reset_body": "Asettelusi korvataan huoneidesi mukaan luodulla.",
-  "db.delete_body": "Koontinäyttö poistetaan kaikilta. Sen laitteisiin tämä ei vaikuta."
+  "db.delete_body": "Koontinäyttö poistetaan kaikilta. Sen laitteisiin tämä ei vaikuta.",
+  "hh.still_up": "Vielä hereillä",
+  "hh.morning": "Hyvää huomenta",
+  "hh.afternoon": "Hyvää iltapäivää",
+  "hh.evening": "Hyvää iltaa",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} valo päällä",
+    "other": "{count} valoa päällä"
+  },
+  "hh.in_rooms": "{lights} {n} huoneessa.",
+  "hh.in_room": "{lights} ({room}).",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Kaikki valot ovat pois päältä.",
+  "hh.inside": "sisällä {temp}",
+  "hh.outside": "ulkona {temp}",
+  "hh.temp": "Lämpötila: {inside}.",
+  "hh.temps": "Lämpötila: {inside} ja {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Auki: {thing}.",
+  "hh.openings": {
+    "one": "{count} ovi tai ikkuna auki",
+    "other": "{count} ovea ja ikkunaa auki"
+  },
+  "hh.unlocked": "Lukitsematta: {thing}.",
+  "hh.locked": "Lukittu: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Kaikki ovet ovat lukossa",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Sammuta kaikki.",
+  "hh.turn_off": "Sammuta",
+  "hh.quiet": "Kotona on hiljaista."
 }

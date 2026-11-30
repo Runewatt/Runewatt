@@ -316,5 +316,35 @@
   "db.reset_q": "{name} を自動に戻しますか？",
   "db.delete_q": "「{name}」を削除しますか？",
   "db.reset_body": "レイアウトは部屋から生成されたものに置き換わります。",
-  "db.delete_body": "このダッシュボードは全員から削除されます。デバイスには影響しません。"
+  "db.delete_body": "このダッシュボードは全員から削除されます。デバイスには影響しません。",
+  "hh.still_up": "夜更かしですね",
+  "hh.morning": "おはようございます",
+  "hh.afternoon": "こんにちは",
+  "hh.evening": "こんばんは",
+  "hh.greet": "{greeting}、{home}。",
+  "hh.greet_alone": "{greeting}。",
+  "hh.lights": {
+    "other": "照明 {count} 個がオン"
+  },
+  "hh.in_rooms": "{n} 部屋で{lights}です。",
+  "hh.in_room": "{room}で{lights}です。",
+  "hh.lights_alone": "{lights}です。",
+  "hh.all_off": "照明はすべてオフです。",
+  "hh.inside": "室内 {temp}",
+  "hh.outside": "屋外 {temp}",
+  "hh.temp": "{inside}です。",
+  "hh.temps": "{inside}、{outside}です。",
+  "hh.area_thing": "{name}（{area}）",
+  "hh.is_open": "{thing}が開いています。",
+  "hh.openings": {
+    "other": "ドアと窓 {count} か所が開いています"
+  },
+  "hh.unlocked": "{thing}が解錠されています。",
+  "hh.locked": "{thing}は施錠されています。",
+  "hh.the": "{name}",
+  "hh.all_locked": "ドアはすべて施錠されています",
+  "hh.sentence": "{what}。",
+  "hh.turn_all_off": "{what}。すべて消します。",
+  "hh.turn_off": "消す",
+  "hh.quiet": "家は静かです。"
 }

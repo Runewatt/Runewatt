@@ -320,5 +320,39 @@
   "db.reset_q": "Repor {name} no automático?",
   "db.delete_q": "Eliminar «{name}»?",
   "db.reset_body": "O seu esquema é substituído por um gerado a partir das suas divisões.",
-  "db.delete_body": "O painel é removido para todos. Os dispositivos dele não são afetados."
+  "db.delete_body": "O painel é removido para todos. Os dispositivos dele não são afetados.",
+  "hh.still_up": "Ainda acordado",
+  "hh.morning": "Bom dia",
+  "hh.afternoon": "Boa tarde",
+  "hh.evening": "Boa noite",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} luz acesa",
+    "many": "{count} luzes acesas",
+    "other": "{count} luzes acesas"
+  },
+  "hh.in_rooms": "{lights} em {n} divisões.",
+  "hh.in_room": "{lights} em {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Todas as luzes estão apagadas.",
+  "hh.inside": "{temp} dentro",
+  "hh.outside": "{temp} fora",
+  "hh.temp": "Estão {inside}.",
+  "hh.temps": "Estão {inside} e {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Aberto: {thing}.",
+  "hh.openings": {
+    "one": "{count} porta ou janela aberta",
+    "many": "{count} portas e janelas abertas",
+    "other": "{count} portas e janelas abertas"
+  },
+  "hh.unlocked": "Destrancado: {thing}.",
+  "hh.locked": "Trancado: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Todas as portas estão trancadas",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Apagar todas.",
+  "hh.turn_off": "Apagar",
+  "hh.quiet": "A sua casa está sossegada."
 }

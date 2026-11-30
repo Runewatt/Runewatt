@@ -325,5 +325,41 @@
   "db.reset_q": "Повернути автоматичне компонування панелі {name}?",
   "db.delete_q": "Видалити «{name}»?",
   "db.reset_body": "Ваше компонування замінить створене за вашими кімнатами.",
-  "db.delete_body": "Панель видаляється для всіх. Її пристроїв це не стосується."
+  "db.delete_body": "Панель видаляється для всіх. Її пристроїв це не стосується.",
+  "hh.still_up": "Ще не спите",
+  "hh.morning": "Доброго ранку",
+  "hh.afternoon": "Доброго дня",
+  "hh.evening": "Доброго вечора",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "Увімкнено {count} світло",
+    "few": "Увімкнено {count} світла",
+    "many": "Увімкнено {count} світел",
+    "other": "Увімкнено {count} світла"
+  },
+  "hh.in_rooms": "{lights} у {n} кімнатах.",
+  "hh.in_room": "{lights} – {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Усе світло вимкнено.",
+  "hh.inside": "{temp} всередині",
+  "hh.outside": "{temp} надворі",
+  "hh.temp": "Зараз {inside}.",
+  "hh.temps": "Зараз {inside} і {outside}.",
+  "hh.area_thing": "{name} ({area})",
+  "hh.is_open": "Відчинено: {thing}.",
+  "hh.openings": {
+    "one": "Відчинено {count} двері чи вікно",
+    "few": "Відчинено {count} двері й вікна",
+    "many": "Відчинено {count} дверей і вікон",
+    "other": "Відчинено {count} дверей і вікон"
+  },
+  "hh.unlocked": "Не замкнено: {thing}.",
+  "hh.locked": "Замкнено: {thing}.",
+  "hh.the": "{name}",
+  "hh.all_locked": "Усі двері замкнено",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Вимкнути все.",
+  "hh.turn_off": "Вимкнути",
+  "hh.quiet": "Удома спокійно."
 }

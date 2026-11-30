@@ -319,5 +319,37 @@
   "db.reset_q": "Reset {name} to automatic?",
   "db.delete_q": "Delete “{name}”?",
   "db.reset_body": "Your layout is replaced by one generated from your rooms.",
-  "db.delete_body": "The dashboard is removed for everyone. Its devices aren’t affected."
+  "db.delete_body": "The dashboard is removed for everyone. Its devices aren’t affected.",
+  "hh.still_up": "Still up",
+  "hh.morning": "Good morning",
+  "hh.afternoon": "Good afternoon",
+  "hh.evening": "Good evening",
+  "hh.greet": "{greeting}, {home}.",
+  "hh.greet_alone": "{greeting}.",
+  "hh.lights": {
+    "one": "{count} light is on",
+    "other": "{count} lights are on"
+  },
+  "hh.in_rooms": "{lights} in {n} rooms.",
+  "hh.in_room": "{lights} in the {room}.",
+  "hh.lights_alone": "{lights}.",
+  "hh.all_off": "Every light is off.",
+  "hh.inside": "{temp} inside",
+  "hh.outside": "{temp} out",
+  "hh.temp": "It’s {inside}.",
+  "hh.temps": "It’s {inside} and {outside}.",
+  "hh.area_thing": "the {area} {name}",
+  "hh.is_open": "{thing} is open.",
+  "hh.openings": {
+    "one": "{count} door or window is open",
+    "other": "{count} doors and windows are open"
+  },
+  "hh.unlocked": "{thing} is unlocked.",
+  "hh.locked": "{thing} is locked.",
+  "hh.the": "the {name}",
+  "hh.all_locked": "Every door is locked",
+  "hh.sentence": "{what}.",
+  "hh.turn_all_off": "{what}. Turn them all off.",
+  "hh.turn_off": "Turn off",
+  "hh.quiet": "Your home is quiet."
 }

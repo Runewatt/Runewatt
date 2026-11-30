@@ -316,5 +316,35 @@
   "db.reset_q": "將 {name} 恢復為自動？",
   "db.delete_q": "刪除「{name}」？",
   "db.reset_body": "你的配置將被根據房間產生的配置取代。",
-  "db.delete_body": "此儀表板將對所有人移除。其中的裝置不受影響。"
+  "db.delete_body": "此儀表板將對所有人移除。其中的裝置不受影響。",
+  "hh.still_up": "還沒睡",
+  "hh.morning": "早安",
+  "hh.afternoon": "午安",
+  "hh.evening": "晚上好",
+  "hh.greet": "{greeting}，{home}。",
+  "hh.greet_alone": "{greeting}。",
+  "hh.lights": {
+    "other": "{count} 盞燈開著"
+  },
+  "hh.in_rooms": "{n} 個房間裡{lights}。",
+  "hh.in_room": "{room}裡{lights}。",
+  "hh.lights_alone": "{lights}。",
+  "hh.all_off": "所有燈都關了。",
+  "hh.inside": "室內 {temp}",
+  "hh.outside": "室外 {temp}",
+  "hh.temp": "{inside}。",
+  "hh.temps": "{inside}，{outside}。",
+  "hh.area_thing": "{area}的{name}",
+  "hh.is_open": "{thing}開著。",
+  "hh.openings": {
+    "other": "{count} 扇門窗開著"
+  },
+  "hh.unlocked": "{thing}沒有上鎖。",
+  "hh.locked": "{thing}已上鎖。",
+  "hh.the": "{name}",
+  "hh.all_locked": "所有門都已上鎖",
+  "hh.sentence": "{what}。",
+  "hh.turn_all_off": "{what}。全部關掉。",
+  "hh.turn_off": "關掉",
+  "hh.quiet": "家裡很安靜。"
 }
