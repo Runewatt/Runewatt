@@ -126,6 +126,10 @@ async fn areas_devices_and_entities_can_be_edited() {
     let said = ws.ok(json!({"type": "conversation/process", "text": "turn on the book light"})).await;
     assert_eq!(said["response"]["response_type"], "error");
     assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "off");
+    // Speech services: none yet, and an address that isn't one is refused.
+    assert_eq!(ws.ok(json!({"type": "runewatt/voice/services/list"})).await, json!([]));
+    let bad = json!({"type": "runewatt/voice/services/add", "host": "not a host", "port": 10300});
+    assert_eq!(ws.err(bad).await, "invalid_format");
     let bad =
         json!({"type": "config/entity_registry/update", "entity_id": LAMP, "options_domain": "cloud", "options": {}});
     assert_eq!(ws.err(bad).await, "invalid_format");

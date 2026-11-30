@@ -40,6 +40,7 @@ export function useSettingsPages() {
       pages: [
         { id: 'areas', to: '/settings/areas', label: 'Areas', blurb: 'The rooms and places things are in, for dashboards and automations.', icon: 'home' },
         { id: 'helpers', to: '/settings/helpers', label: 'Helpers', blurb: 'Toggles, numbers, dropdowns, counters and buttons of your own.', icon: 'sliders' },
+        { id: 'voice', to: '/settings/voice', label: 'Voice', blurb: 'The speech services Runewatt hears and speaks through, and trying them.', icon: 'speaker' },
         { id: 'code-cards', to: '/settings/code-cards', label: 'Code cards', blurb: 'Dashboard cards written in JavaScript, sandboxed. A preview.', icon: 'code' },
       ],
     },

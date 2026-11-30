@@ -179,3 +179,48 @@ async fn nobody_there_is_an_error_not_a_hang() {
     });
     assert!(matches!(describe(&addr).await, Err(Error::Protocol(_) | Error::Io(_))));
 }
+
+#[tokio::test]
+async fn services_are_added_checked_tried_and_removed() {
+    use services::Services;
+    let (addr, _) = service().await;
+    let (host, port) = addr.rsplit_once(':').unwrap();
+    let port: u16 = port.parse().unwrap();
+    let all = Services::load(None);
+
+    let s = all.add(host, port, None).await.unwrap();
+    assert_eq!(s.name, "faster-whisper + piper");
+    assert_eq!(s.info.tts[0].about.name, "piper");
+    assert!(all.add(host, port, Some("again")).await.is_err(), "once only");
+    assert!(all.add("not a host!", port, None).await.is_err());
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let e = all.add("127.0.0.1", closed, None).await.unwrap_err();
+    assert_eq!(e.code, "unavailable");
+    assert_eq!(all.items().len(), 1);
+
+    let checked = all.check(&s.id).await.unwrap();
+    assert!(checked.problem.is_none());
+
+    // Piper's 200 bytes at 22 kHz are 72 samples at 16 kHz.
+    let tried = all.try_speech("hello there", None, None).await.unwrap();
+    assert_eq!(tried["heard"], json!("heard 144 bytes"));
+    let wav =
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, tried["wav"].as_str().unwrap()).unwrap();
+    assert_eq!(wav::decode(&wav).unwrap().samples.len(), 200);
+    assert!(all.try_speech("", None, None).await.is_err());
+
+    all.remove(&s.id).unwrap();
+    assert!(all.items().is_empty());
+    assert!(all.try_speech("hello", None, None).await.is_err(), "nothing to say it with");
+}
+
+#[test]
+fn audio_is_made_what_speech_to_text_takes() {
+    // Stereo 32 kHz: left 100, right 300, so mono 200, at half as many samples.
+    let frame = [100i16.to_le_bytes(), 300i16.to_le_bytes()].concat();
+    let a = Audio { rate: 32000, width: 2, channels: 2, samples: frame.repeat(64) };
+    let m = services::to_16k_mono(&a).unwrap();
+    assert_eq!((m.rate, m.width, m.channels, m.samples.len()), (16000, 2, 1, 64));
+    assert!(m.samples.chunks(2).all(|s| i16::from_le_bytes([s[0], s[1]]) == 200));
+    assert!(services::to_16k_mono(&Audio { width: 1, ..a }).is_none());
+}

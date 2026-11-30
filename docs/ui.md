@@ -27,7 +27,7 @@ web/
     dev/           openapi.ts (explorer helpers, MCP tools), sampleOpenapi.ts
     stores/        hass (connection/entities/optimistic), theme, plugins, automations, scripts, scenes, settings, accounts, tokens, people, phones, notifications, toasts, ui
     components/    shell, cards/, plugins/, automations/ (BlockCard, SectionEditor, TraceView, ReviewSheet, ModeSwitcher), scripts/, settings/, Sheet, CommandPalette, CameraPlayer, EntityDrawer, NewsTray, Sparkline, Icon
-    views/         Login, Dashboard, ThemeEditor, Entities, Automations, AutomationEditor, Scripts, ScriptEditor, Scenes, SceneEditor, Energy, Plugins, settings/ (Appearance, Device, ServerSettings, Areas, Helpers, Accounts, Developer, Connection)
+    views/         Login, Dashboard, ThemeEditor, Entities, Automations, AutomationEditor, Scripts, ScriptEditor, Scenes, SceneEditor, Energy, Plugins, settings/ (Appearance, Device, ServerSettings, Areas, Voice, Helpers, Accounts, Developer, Connection)
     news.ts        What's new (below)
   scripts/         screenshots.py, smoke.py (Playwright, run against `vite preview`)
   screenshots/     local captures of each screen / theme (not committed; README images: docs/images/)

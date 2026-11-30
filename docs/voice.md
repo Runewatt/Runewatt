@@ -69,7 +69,7 @@ its own limits, separate from any user's:
   doors, gates and anything a plugin marks sensitive aren't exposed until the admin exposes them,
   entity by entity: each entity's settings (in its details) have a "Voice can use it" switch,
   with a warning on locks, alarm panels, garage doors, gates and doors, and a field for its other
-  names. A Settings › Voice page listing everything voice can see comes with pipelines. Under the hood that's HA's entity option,
+  names. A list on Settings › Voice of everything voice can see comes with pipelines. Under the hood that's HA's entity option,
   `conversation.should_expose`, set with `config/entity_registry/update` (`options_domain`
   `conversation`); it overrides the default either way.
 - **Confirming.** Unlocking a lock, disarming an alarm panel, and opening a garage door, gate or
@@ -141,7 +141,11 @@ Each step is a release, as code cards were.
 4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
    a test that sends a WAV through speech-to-text and back through text-to-speech. *v0.4.21:
    the client (`crates/runewatt-server/src/wyoming`): events, `describe`, `transcribe`,
-   `synthesize`, and WAV files, tested against a pretend service. Adding services next.*
+   `synthesize`, and WAV files, tested against a pretend service. v0.4.22: Settings › Voice adds
+   services by address or from the LAN, shows what each offers, and has a Try that says a
+   sentence with a text-to-speech service, plays it, and hears it back with a speech-to-text one
+   (`runewatt/voice/services/*` over the WebSocket, for admins). Next: the same round trip in CI
+   against real faster-whisper and Piper containers.*
 5. **Pipelines:** language, services, agent; text-to-speech to media players (`tts.speak`).
 6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
 7. **Push-to-talk in the installed web app**, through the default pipeline.

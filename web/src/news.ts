@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-services', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
+    title: 'Speech services',
+    body: 'Settings › Voice adds the Wyoming services Runewatt will hear and speak through (faster-whisper, Piper, openWakeWord), by address or found on your network, shows what each offers, and tries them: it says a sentence and hears it back. Talking to the home comes in the next releases.',
+  },
+  {
     id: 'conversation-trigger', date: '2026-11-30', where: '/automations', crumb: ['Automations'],
     title: 'Automations that answer a sentence',
     body: 'A new trigger, A sentence is said, starts an automation when you say “good night” (or type it in quick actions), and Answer the sentence says what the home answers.',

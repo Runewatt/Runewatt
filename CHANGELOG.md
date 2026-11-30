@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.22 (2026-11-30)
+
+**Settings › Voice: speech services**
+- A new Settings › Voice page adds the Wyoming services Runewatt will hear and speak through (faster-whisper, Piper, openWakeWord): by address, or found on the network.
+- Each service shows what it offers (speech to text, text to speech, wake words, with their models, voices and languages) and can be checked again or removed.
+- Try it: Runewatt says a sentence with a text-to-speech service, plays it in the browser, and hears it back with a speech-to-text service.
+- WebSocket, for admins: `runewatt/voice/services/list`, `add`, `check`, `remove`, `discover` and `try`.
+
 ## v0.4.21 (2026-11-30)
 
 **Voice step 4 begins: a Wyoming client**

@@ -1,0 +1,314 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import Icon from '@/components/Icon.vue'
+import { useHass } from '@/stores/hass'
+import { useToasts } from '@/stores/toasts'
+import { markSeen } from '@/news'
+import { listens, offers, portOf, speaks, USUAL_PORTS, type FoundService, type Tried, type VoiceService } from '@/voice/services'
+
+// Settings › Voice (docs/voice.md, step 4): the Wyoming speech services Runewatt uses, added by
+// address or found on the network, what each offers, and a try that says a sentence with one and
+// hears it back with another.
+
+const hass = useHass()
+const toasts = useToasts()
+const live = computed(() => hass.mode === 'live' && !!hass.conn)
+
+const services = ref<VoiceService[]>([])
+const loaded = ref(false)
+const loadError = ref('')
+const host = ref('')
+const port = ref('10300')
+const adding = ref(false)
+const busy = ref<string | null>(null)
+const found = ref<FoundService[] | null>(null)
+const looking = ref(false)
+
+async function send<T>(msg: Record<string, unknown> & { type: string }): Promise<T> {
+  return hass.conn!.sendMessagePromise<T>(msg)
+}
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+async function load() {
+  if (!live.value) return
+  try {
+    services.value = await send<VoiceService[]>({ type: 'runewatt/voice/services/list' })
+    loadError.value = ''
+  } catch (e) {
+    loadError.value = why(e)
+  } finally {
+    loaded.value = true
+  }
+}
+onMounted(load)
+
+async function add(h = host.value.trim(), p: number | null = portOf(port.value)) {
+  if (!h || !p || adding.value) return
+  adding.value = true
+  try {
+    const s = await send<VoiceService>({ type: 'runewatt/voice/services/add', host: h, port: p })
+    services.value = [...services.value, s]
+    toasts.push(`Added ${s.name}`, 'success')
+    markSeen('voice-services')
+    host.value = ''
+    if (found.value) found.value = found.value.map((f) => (f.host === h && f.port === p ? { ...f, added: true } : f))
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  } finally {
+    adding.value = false
+  }
+}
+
+async function check(s: VoiceService) {
+  busy.value = s.id
+  try {
+    const next = await send<VoiceService>({ type: 'runewatt/voice/services/check', service_id: s.id })
+    services.value = services.value.map((x) => (x.id === s.id ? next : x))
+    toasts.push(next.problem ? `${next.name}: ${next.problem}` : `${next.name} answered`, next.problem ? 'error' : 'success')
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  } finally {
+    busy.value = null
+  }
+}
+
+async function remove(s: VoiceService) {
+  if (!confirm(`Remove ${s.name}? Runewatt stops using it.`)) return
+  try {
+    await send({ type: 'runewatt/voice/services/remove', service_id: s.id })
+    services.value = services.value.filter((x) => x.id !== s.id)
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  }
+}
+
+async function look() {
+  looking.value = true
+  try {
+    found.value = await send<FoundService[]>({ type: 'runewatt/voice/services/discover' })
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  } finally {
+    looking.value = false
+  }
+}
+
+// ---- trying: say a sentence, hear it back ----
+const speakers = computed(() => services.value.filter(speaks))
+const listeners = computed(() => services.value.filter(listens))
+const sentence = ref('The kitchen lights are on.')
+const tts = ref('')
+const asr = ref('')
+const trying = ref(false)
+const tried = ref<Tried | null>(null)
+let player: HTMLAudioElement | null = null
+
+async function tryIt() {
+  if (!sentence.value.trim() || trying.value) return
+  trying.value = true
+  tried.value = null
+  try {
+    const r = await send<Tried>({
+      type: 'runewatt/voice/services/try',
+      text: sentence.value.trim(),
+      ...(tts.value ? { tts: tts.value } : {}),
+      ...(asr.value ? { asr: asr.value } : {}),
+    })
+    tried.value = r
+    play()
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  } finally {
+    trying.value = false
+  }
+}
+function play() {
+  if (!tried.value) return
+  player?.pause()
+  player = new Audio(`data:audio/wav;base64,${tried.value.wav}`)
+  void player.play().catch(() => {})
+}
+</script>
+
+<template>
+  <div class="voice">
+    <section v-if="!live" class="card" aria-label="Voice">
+      <p class="hint" data-testid="voice-demo">Speech services run on your own network and are added to your own Runewatt server, so the demo doesn’t have them.</p>
+    </section>
+
+    <template v-else>
+      <section class="card" aria-label="Speech services">
+        <h2>Speech services</h2>
+        <p class="hint">
+          Runewatt hears and speaks through Wyoming services: faster-whisper turns speech into text, Piper turns text into speech, openWakeWord listens for a
+          wake word. Each runs as its own small server, usually a container. Wyoming has no encryption or sign-in, so keep them on your own network, or reach
+          them over a VPN. Runewatt sends them only audio and text.
+        </p>
+        <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
+        <p v-else-if="loaded && !services.length" class="hint" data-testid="voice-none">No speech services yet.</p>
+        <ul v-else class="list">
+          <li v-for="s in services" :key="s.id" :data-service="s.id">
+            <div class="what">
+              <span class="name">{{ s.name }}</span>
+              <span class="addr">{{ s.host }}:{{ s.port }}</span>
+              <span v-for="o in offers(s.info)" :key="o.label + o.text" class="offer"><b>{{ o.label }}:</b> {{ o.text }}</span>
+              <span v-if="s.problem" class="err"><Icon name="alert" :size="14" /> {{ s.problem }}</span>
+            </div>
+            <button type="button" class="btn btn-small" :disabled="busy === s.id" @click="check(s)"><Icon name="restart" :size="16" />Check</button>
+            <button type="button" class="icon-btn" :aria-label="`Remove ${s.name}`" @click="remove(s)"><Icon name="trash" :size="18" /></button>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" aria-label="Add a speech service">
+        <h2>Add a speech service</h2>
+        <form class="add" @submit.prevent="add()">
+          <label class="field grow">
+            <span>Host name or IP address</span>
+            <input v-model="host" class="input" maxlength="253" placeholder="192.168.1.20" spellcheck="false" autocapitalize="off" data-testid="voice-host" />
+          </label>
+          <label class="field port">
+            <span>Port</span>
+            <input v-model="port" class="input" inputmode="numeric" maxlength="5" data-testid="voice-port" />
+          </label>
+          <button type="submit" class="btn btn-primary" :disabled="!host.trim() || !portOf(port) || adding" data-testid="voice-add"><Icon name="plus" :size="18" />Add</button>
+        </form>
+        <p class="hint">Usual ports: <template v-for="(u, i) in USUAL_PORTS" :key="u.port">{{ i ? ', ' : '' }}{{ u.port }} {{ u.what }}</template>.</p>
+        <div class="look">
+          <button type="button" class="btn" :disabled="looking" data-testid="voice-look" @click="look"><Icon name="search" :size="16" />{{ looking ? 'Looking…' : 'Look on the network' }}</button>
+          <span v-if="found && !found.length" class="hint">None announce themselves. Add one by its address.</span>
+        </div>
+        <ul v-if="found?.length" class="list">
+          <li v-for="f in found" :key="`${f.host}:${f.port}`">
+            <div class="what">
+              <span class="name">{{ f.name }}</span>
+              <span class="addr">{{ f.host }}:{{ f.port }}</span>
+            </div>
+            <span v-if="f.added" class="hint">Added</span>
+            <button v-else type="button" class="btn btn-small" :disabled="adding" @click="add(f.host, f.port)"><Icon name="plus" :size="16" />Add</button>
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="speakers.length && listeners.length" class="card" aria-label="Try speech">
+        <h2>Try it</h2>
+        <p class="hint">Runewatt says the sentence with a text-to-speech service, plays it here, and hears it back with a speech-to-text service.</p>
+        <form class="add" @submit.prevent="tryIt">
+          <label class="field grow">
+            <span>Sentence</span>
+            <input v-model="sentence" class="input" maxlength="200" data-testid="voice-sentence" />
+          </label>
+          <label v-if="speakers.length > 1" class="field">
+            <span>Said by</span>
+            <select v-model="tts" class="input">
+              <option value="">{{ speakers[0]!.name }}</option>
+              <option v-for="s in speakers.slice(1)" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </label>
+          <label v-if="listeners.length > 1" class="field">
+            <span>Heard by</span>
+            <select v-model="asr" class="input">
+              <option value="">{{ listeners[0]!.name }}</option>
+              <option v-for="s in listeners.slice(1)" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary" :disabled="!sentence.trim() || trying" data-testid="voice-try"><Icon name="speaker" :size="18" />{{ trying ? 'Trying…' : 'Try' }}</button>
+        </form>
+        <div v-if="tried" class="tried" role="status" data-testid="voice-tried">
+          <span><b>Heard:</b> “{{ tried.heard || '(nothing)' }}”</span>
+          <button type="button" class="btn btn-small" @click="play"><Icon name="play" :size="16" />Play again ({{ tried.seconds.toFixed(1) }} s)</button>
+        </div>
+      </section>
+      <section v-else-if="loaded && services.length" class="card" aria-label="Try speech">
+        <p class="hint">Add a text-to-speech and a speech-to-text service to try them together.</p>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.voice {
+  display: grid;
+  gap: 20px;
+}
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 20px 24px;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
+  border: var(--outline);
+  box-shadow: var(--elev-1);
+}
+.card h2 {
+  font-size: var(--t-l);
+}
+.hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.err {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--t-s);
+}
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.grow {
+  flex: 1;
+  min-width: 200px;
+}
+.port {
+  width: 110px;
+}
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: var(--outline);
+}
+.what {
+  flex: 1;
+  min-width: 200px;
+  display: grid;
+  gap: 2px;
+}
+.name {
+  font-weight: 600;
+}
+.addr {
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+}
+.offer {
+  font-size: var(--t-s);
+}
+.tried {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+</style>

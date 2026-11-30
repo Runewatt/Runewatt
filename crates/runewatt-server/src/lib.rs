@@ -311,6 +311,8 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     phones.set_people(people.clone());
     state = state.with_extension(Arc::new(mobile_app::MobileAppsExt(phones.clone())));
     state = state.with_extension(Arc::new(person::PeopleExt(people.clone())));
+    let voice_services = wyoming::services::Services::load(Some(&opts.config_dir));
+    state = state.with_extension(Arc::new(wyoming::services::ServicesExt(voice_services)));
     extra_routes.extend(mobile_app::routes(phones.clone()));
     extra_routes.extend(webhooks::routes(automations.clone(), Some(phones)));
     // Scripts run as the actor the activity log knows them by, as automations do.

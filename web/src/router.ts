@@ -32,6 +32,7 @@ export const router = createRouter({
         { path: 'developer', name: 'developer', component: () => import('./views/settings/DeveloperView.vue'), meta: { title: 'API and MCP' } },
         { path: 'areas', name: 'areas', component: () => import('./views/settings/AreasView.vue'), meta: { title: 'Areas' } },
         { path: 'code-cards', name: 'code-cards', component: () => import('./views/settings/CodeCardsView.vue'), meta: { title: 'Code cards' } },
+        { path: 'voice', name: 'voice', component: () => import('./views/settings/VoiceView.vue'), meta: { title: 'Voice' } },
         { path: 'helpers', name: 'helpers', component: () => import('./views/settings/HelpersView.vue'), meta: { title: 'Helpers' } },
         { path: 'connection', name: 'connection', component: () => import('./views/settings/ConnectionView.vue'), meta: { title: 'Connection' } },
         // Server settings pages (home, network, plugins, limits, server, ...), declared by the server.
