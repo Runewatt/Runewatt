@@ -95,5 +95,6 @@ describe('the installed app away from home', () => {
     await router.push('/automations')
     await until(() => !!el.querySelector('[data-testid="offline-page"]'))
     expect(el.querySelector('[data-testid="offline-page"] h1')!.textContent).toBe('Automations needs the connection')
-  })
+    // It mounts the whole app with its routes' first imports, slow while the full suite runs.
+  }, 20_000)
 })

@@ -17,7 +17,7 @@ hardware.
 | AI agents (MCP, OpenAPI) | ➕ | Every route declared once, with scopes. MCP agents can read, change and debug automations within a token's scopes. |
 | Automations | 🟡 | HA syntax, most triggers, conditions and actions, plus dry runs, replay over history and least-privilege scopes (➕). There are no blueprints or `mqtt`/`tag` triggers. |
 | Scripts, scenes, helpers | 🟡 | Helpers: `input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer` and `schedule`, template sensors and groups, made on the web app's Helpers page or over HA's WebSocket commands. Scripts, with HA's syntax and services, on the web app's Scripts page or over the API. Scenes, with HA's syntax and services, on the web app's Scenes page or over the API. |
-| Dashboards | 🟡 | 18 card types with themes, tap actions and visibility rules. No custom JS cards, maps, calendars, energy cards or picture-elements (energy has its own page). |
+| Dashboards | 🟡 | 19 card types with themes, tap actions and visibility rules, including a map drawn without tiles. No custom JS cards, calendars, energy cards or picture-elements (energy has its own page). |
 | Cameras | 🟡 | Live RTSP video (WebRTC, then a WebSocket stream, then snapshots), a generic RTSP plugin and an ONVIF plugin (PTZ, presets, events). No audio, recording, MJPEG or HLS. **Not yet tried with a physical camera.** |
 | Integrations | 🟡 | 40 plugins, most tried only against fakes. HA has more than 2,000. Zigbee, Z-Wave and Matter go through bridges: Zigbee2MQTT and Z-Wave JS UI (which Runewatt can run for you) and the Matter Server. |
 | History | ✅ | State history and the activity log on disk (10 days by default), and long-term statistics kept for good (docs/statistics.md). |
@@ -91,11 +91,12 @@ hardware.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Card types | About 40 built in, plus thousands of custom cards | 🟡 18: tile, toggle, slider, gauge, chart, list, buttons, text, image/camera, glance, button, room, weather, note, logbook, statistic, alarm panel, clock. |
+| Card types | About 40 built in, plus thousands of custom cards | 🟡 19: tile, toggle, slider, gauge, chart, list, buttons, text, image/camera, glance, button, room, weather, note, logbook, statistic, alarm panel, clock, map. |
 | Tap/hold actions, visibility rules, badges, sections | ✅ | ✅ More-info, toggle, navigate, call; state, numeric, screen and time conditions. Badges and section visibility are edited as JSON only. |
 | Themes | YAML themes | ➕ Built-in themes, theme packs as signed plugins, per-dashboard themes, a contrast check (4.5:1). |
 | Custom cards (JS) | ✅ | ❌ Planned as sandboxed "code cards". |
-| Map, calendar, to-do, energy, picture-elements, iframe | ✅ | ❌ Some were left out on purpose; others wait for a backend. |
+| Map | ✅ On map tiles, with history trails | 🟡 Zones to scale with people and trackers, drawn without tiles so no map service sees where anyone is. No streets, no trails. |
+| Calendar, to-do, energy, picture-elements, iframe | ✅ | ❌ Some were left out on purpose; others wait for a backend. |
 | Tried against a live server | n/a | 🟡 The new cards were tried in demo mode only. The weather card reads `forecast` attributes, not `weather.get_forecasts`. |
 
 ### Cameras

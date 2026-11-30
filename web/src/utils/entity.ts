@@ -90,6 +90,7 @@ export function stateLabel(e: HassEntity): string {
     const t = e.attributes.temperature
     return e.state === 'off' ? 'Off' : `${cap(e.state)} to ${typeof t === 'number' ? `${t}°` : ''}`.trim()
   }
+  if ((d === 'person' || d === 'device_tracker') && e.state === 'not_home') return 'Away'
   if (d === 'scene') return 'Scene'
   if (d === 'alarm_control_panel') return cap(e.state.replace('armed_', 'armed ').replace(/_/g, ' '))
   if (d === 'weather') return cap(e.state.replace('partlycloudy', 'partly cloudy').replace(/-/g, ' '))

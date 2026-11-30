@@ -57,7 +57,9 @@ const TAP_TYPES: &[&str] =
     &["button", "area", "statistic", "gauge", "image", "weather", "value-text", "markdown", "clock"];
 const ALARM_MODES: &[&str] = &["home", "away", "night", "vacation"];
 const NEEDS_ENTITY: &[&str] = &["tile", "toggle", "slider", "gauge", "image", "weather", "statistic", "alarm-panel"];
-const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook"];
+const NEEDS_ENTITIES: &[&str] = &["chart", "list", "glance", "logbook", "map"];
+/// What a map card can show: people, their trackers, and zones.
+const MAP_DOMAINS: &[&str] = &["person", "device_tracker", "zone"];
 
 /// Option keys each card type accepts (the UI has the same table in model.ts).
 fn option_keys(ty: &str) -> &'static [&'static str] {
@@ -694,6 +696,14 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
             }
         }
         m.insert("entities".into(), Value::Array(ents.clone()));
+    }
+    if ty == "map" {
+        for (i, e) in ents.iter().enumerate() {
+            let domain = e.as_str().and_then(|e| e.split('.').next()).unwrap_or("");
+            if !MAP_DOMAINS.contains(&domain) {
+                v.err(&format!("{path}.entities[{i}]"), format!("a map card can't show a {domain} entity"));
+            }
+        }
     }
     if NEEDS_ENTITIES.contains(&ty.as_str()) && ents.is_empty() {
         v.err(&format!("{path}.entities"), format!("a {ty} card needs at least one entity"));

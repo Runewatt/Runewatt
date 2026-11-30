@@ -278,7 +278,7 @@ describe('the accounts page', () => {
     await until(() => !!el.querySelector('[data-person="p-alex"]'))
     expect(el.querySelector('[data-person="p-alex"]')!.textContent).toContain('Home')
     const sam = el.querySelector('[data-person="p-sam"]')!.textContent!
-    expect(sam).toContain('device_tracker.pixel_8')
+    expect(sam).toContain('Pixel 8')
     expect(sam).toContain('Sam Rivera')
 
     ;(el.querySelector('[data-testid="add-someone"]') as HTMLButtonElement).click()

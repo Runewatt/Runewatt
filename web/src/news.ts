@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'map-card', date: '2026-11-30', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
+    title: 'A map card',
+    body: 'Add a Map card to a dashboard to see where everyone is, around your zones. It’s drawn without map tiles, so no map service learns where anyone is.',
+  },
+  {
     id: 'nfc-tags', date: '2026-11-30', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'NFC tags',
     body: 'Write a tag from This device with Chrome on Android, stick it by the door, and holding a phone to it runs the automations it triggers, even with the app closed.',

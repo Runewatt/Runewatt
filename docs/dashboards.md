@@ -43,7 +43,7 @@ A dashboard is a JSON document (`format: 1`):
     `options.camera_view` is `auto` (a snapshot every 10 s, the default) or `live` (the video;
     docs/cameras.md)
   - `glance`, `button`, `area`, `weather`, `markdown`, `logbook`, `statistic`, `alarm-panel`,
-    `clock`: see [Cards, taps and visibility](#cards-taps-and-visibility)
+    `clock`, `map`: see [Cards, taps and visibility](#cards-taps-and-visibility)
 - **Layout:** a dashboard's `columns` (1–4) puts sections side by side on wide screens, and a
   section's `span` (1–4) lets it take more than one of them. The view drops to 3, 2 and then 1
   column as the window narrows (1560, 1180 and 820 px), so phones always get one column.
@@ -94,6 +94,7 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `statistic` | mean, min, max, change or current over a period | a numeric entity | `stat`, `hours`, `unit`, `graph` |
 | `alarm-panel` | arm and disarm, with a keypad when the panel has a code | an `alarm_control_panel.*` | `modes`: home, away, night, vacation |
 | `clock` | digital or analog clock, here or in another zone | nothing | `style`, `seconds`, `date`, `time_zone` (IANA name) |
+| `map` | where people and phones are, around zones ([Map](#map)) | `entities`: `person.*`, `device_tracker.*`, `zone.*` | |
 
 The older cards got options too:
 
@@ -103,6 +104,24 @@ The older cards got options too:
 - `image`: `entities` (≤6) shown as badges over the picture, like a picture-glance card.
 
 Options are typed per card type. An option a type doesn't take is refused, not ignored.
+
+### Map
+
+The map card draws its zones to scale around home, with people and trackers on them, in the
+browser. There are no map tiles, so no map service learns where anyone is (the page's CSP
+allows images from the server only), and nothing on it links away.
+
+- North is up. The card fits every zone and everyone within 25 km of home, and a scale bar says
+  how far is how far, in miles and feet when the home uses them.
+- Someone farther away is shown at the edge, toward them, with how far and which way
+  ("504 km west").
+- A person or tracker with no coordinates is shown in the zone their state names (a ring marks
+  them as not exact), or listed under the map ("Jordan: Away").
+- GPS accuracy is drawn as a dashed circle when it's bigger than the marker. Markers on top of
+  each other fan out. Tapping one opens its details.
+- A new map card starts with every person and zone. Pictures show only when the server serves
+  them (`/api/image/…`); otherwise it's the person's initials.
+- `web/src/dashboards/map.ts` holds the geometry, tested in `map.test.ts`.
 
 ### Markdown
 
@@ -181,6 +200,7 @@ refused. Rust runs them in `shared_parity_cases`, and the web side in
 | alarm-panel | `alarm-panel` (keypad, always confirmed) |
 | picture-entity, picture-glance | `image` with badges |
 | clock | `clock` (digital, analog, time zones) |
+| map | `map`, drawn without tiles: zones to scale, people and trackers, no history trail |
 | conditional, card `visibility` | `visible` on cards and sections |
 | vertical-, horizontal-stack, grid | sections with `columns`, card `w` and `h` |
 | sections view, max columns | dashboard `columns`, section `span` |
@@ -191,8 +211,9 @@ refused. Rust runs them in `shared_parity_cases`, and the web side in
 
 Left out on purpose:
 
-- **iframe, map, and url actions:** they load remote content or leave the app, and Runewatt has no
-  URLs in dashboards (see the threat model). A map would need tiles from the internet.
+- **iframe and url actions:** they load remote content or leave the app, and Runewatt has no
+  URLs in dashboards (see the threat model). The map card is drawn without tiles for the same
+  reason.
 - **double-tap:** it slows down every single tap and does little that hold doesn't.
 - **user conditions:** visibility isn't access control, and token scopes already decide what each
   person can see.
@@ -369,6 +390,7 @@ Every image is decoded and re-encoded by Runewatt before anything sees it
 | A theme pack carrying code or permissions | The manifest validator refuses wasm, capabilities, domains and settings when `kind` is `theme`. `verify_files` refuses `.wasm` and anything outside the allowed file types. |
 | Markdown used to inject markup or phish with links | It renders as text nodes only. There's no HTML, no links and no images. |
 | A tap that takes you off the app | `navigate` takes a dashboard id, never a URL, and there's no `url` action. |
+| A map that tells a map service where everyone is | The map card has no tiles and no links out: zones and people are drawn in the browser, and the CSP allows images from the server only. |
 | A tap or hold that quietly unlocks the door | Tap and hold calls are ordinary actions: the same `confirm` rule, listed at consent. Alarm-panel arm and disarm always confirm. `data` can't carry `entity_id`, `device_id` or `area_id`, so it can't widen the target. |
 | A narrow token reading more than its scope through a dashboard | `get` and `export` filter cards by `can_read_entity`, and `save` needs full read access. |
 

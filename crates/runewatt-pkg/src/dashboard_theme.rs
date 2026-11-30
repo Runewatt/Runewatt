@@ -71,6 +71,7 @@ pub const CARD_TYPES: &[&str] = &[
     "statistic",
     "alarm-panel",
     "clock",
+    "map",
 ];
 pub const ICON_STYLES: &[&str] = &["outline", "filled", "duotone"];
 pub const MOTION: &[&str] = &["none", "subtle", "lively"];

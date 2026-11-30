@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.148 (2026-11-30)
+
+**A map card** ([docs/dashboards.md](docs/dashboards.md#map))
+
+- Dashboards get a **Map** card: zones to scale around home, with people and trackers on them,
+  GPS accuracy, a scale bar in the home's units, and anyone far away at the edge with how far
+  and which way. It's drawn in the browser without map tiles, so no map service learns where
+  anyone is.
+- People without coordinates show in the zone their state names, or under the map.
+- Away reads "Away" for people and trackers everywhere, not "Not home".
+- The demo house has a work zone and Sam's phone, and its showcase dashboard has a map.
+
 ## v0.3.147 (2026-11-30)
 
 **NFC tags** ([docs/ui.md](docs/ui.md#nfc-tags))

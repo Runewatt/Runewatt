@@ -355,6 +355,9 @@ async function removePerson() {
         Each person is home, in a zone or away, going by their trackers: their phone with Home Assistant’s app, or a router or presence plugin.
         <code>zone.home</code> counts who’s home, for automations. <a :href="PEOPLE_DOCS" target="_blank" rel="noopener">How it works</a>
       </p>
+      <p class="hint" data-testid="map-hint">
+        A dashboard’s <strong>Map</strong> card shows where everyone is, around your zones, drawn without map tiles.<NewPip id="map-card" />
+      </p>
       <ul class="people" data-testid="person-list">
         <li v-for="p in persons.list" :key="p.id" :data-person="p.id">
           <span class="avatar" aria-hidden="true">{{ p.name.slice(0, 1).toUpperCase() }}</span>

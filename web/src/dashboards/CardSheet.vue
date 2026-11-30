@@ -8,6 +8,7 @@ import { CARD_TYPES, type Card, type CardAction, type CardType } from './types'
 import { CARD_INFO, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, isSensitiveService, parseTemplate, renderTemplate, validateDashboard } from './model'
 import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
+import { MAP_DOMAINS } from './map'
 
 const props = defineProps<{ open: boolean; card: Card | null; takenIds: string[] }>()
 const emit = defineEmits<{ close: []; save: [card: Card] }>()
@@ -47,6 +48,8 @@ function pickType(t: CardType) {
   if (t === 'logbook') c.options = { hours: 24, limit: 12 }
   if (t === 'alarm-panel') c.options = { modes: ['home', 'away'] }
   if (t === 'weather') c.options = { forecast: 'daily', days: 5 }
+  // Everyone and every zone, to start with.
+  if (t === 'map') c.entities = hass.entityList.map((e) => e.entity_id).filter((id) => ['person', 'zone'].includes(domainOf(id))).slice(0, 24)
   draft.value = c
   step.value = 'form'
 }
@@ -69,6 +72,8 @@ const allowed = computed<string[] | null>(() => {
       return ['weather']
     case 'alarm-panel':
       return ['alarm_control_panel']
+    case 'map':
+      return MAP_DOMAINS
     default:
       return null
   }

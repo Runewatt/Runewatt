@@ -116,8 +116,10 @@ export const DEMO_SEEDS: Seed[] = [
   { entity_id: 'select.home_mode', state: 'home', attributes: { friendly_name: 'Home mode', icon: 'mdi:home-switch', options: ['home', 'away', 'night', 'guests', 'vacation'] } },
   // Where the sun really is over the demo house right now.
   { entity_id: 'sun.sun', ...sunState(Date.now(), 45.5, -73.57) },
-  { entity_id: 'person.alex', state: 'home', attributes: { friendly_name: 'Alex', icon: 'mdi:account', id: 'p-alex', editable: true, device_trackers: [], user_id: null } },
+  { entity_id: 'person.alex', state: 'home', attributes: { friendly_name: 'Alex', icon: 'mdi:account', id: 'p-alex', editable: true, device_trackers: [], user_id: null, latitude: 45.50021, longitude: -73.57034, gps_accuracy: 12 } },
   { entity_id: 'zone.home', state: '1', attributes: { friendly_name: 'Home', icon: 'mdi:home', latitude: 45.5, longitude: -73.57, radius: 100, passive: false, editable: false, persons: ['person.alex'] } },
+  { entity_id: 'zone.work', state: '0', attributes: { friendly_name: 'Work', icon: 'mdi:briefcase', latitude: 45.5048, longitude: -73.5772, radius: 150, passive: false, editable: true, persons: [] } },
+  { entity_id: 'device_tracker.pixel_8', state: 'not_home', attributes: { friendly_name: 'Pixel 8', source_type: 'gps', latitude: 45.5023, longitude: -73.5598, gps_accuracy: 25, battery_level: 64 } },
   { entity_id: 'scene.movie_night', state: '2026-11-24T21:14:00+00:00', attributes: { friendly_name: 'Movie night', icon: 'mdi:movie-open' } },
   { entity_id: 'scene.good_night', state: '2026-11-24T04:02:00+00:00', attributes: { friendly_name: 'Good night', icon: 'mdi:weather-night' } },
   { entity_id: 'scene.morning', state: '2026-11-24T12:30:00+00:00', attributes: { friendly_name: 'Morning', icon: 'mdi:weather-sunny' } },

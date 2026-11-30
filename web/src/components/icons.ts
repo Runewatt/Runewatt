@@ -83,6 +83,8 @@ export const ICONS = {
   dashboard: 'M4 4h16v6H4zM4 13h7v7H4zM14 13h6v7h-6z',
   brush: 'M14.5 4.5l5 5-8 8-5-5zM6.5 12.5c-2 0-3 1.5-3 3.5 0 1.5-.5 3-1.5 3.5 3 .5 6-1 6.5-3.5',
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 20h2M20 14v2M7 7h.01M17 7h.01M7 17h.01',
+  map: 'M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
 } as const
 
 export type IconName = keyof typeof ICONS

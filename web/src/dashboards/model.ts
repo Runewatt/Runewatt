@@ -6,6 +6,7 @@ import type { IconName } from '@/components/icons'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
 import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type Section, type TapAction } from './types'
 import { validateOverride, type Checked } from './theme'
+import { MAP_DOMAINS } from './map'
 
 export const MAX_SECTIONS = 20
 export const MAX_CARDS_PER_SECTION = 60
@@ -55,6 +56,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   statistic: ['stat', 'hours', 'unit', 'graph'],
   'alarm-panel': ['modes'],
   clock: ['style', 'seconds', 'date', 'time_zone'],
+  map: [],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -76,6 +78,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   statistic: { title: 'Statistic', blurb: 'Average, lowest, highest or change over a period.', icon: 'chart', needs: 'entity' },
   'alarm-panel': { title: 'Alarm panel', blurb: 'Arm and disarm, with a keypad when a code is set.', icon: 'shield', needs: 'entity' },
   clock: { title: 'Clock', blurb: 'The time and date here or in another time zone.', icon: 'clock', needs: 'none' },
+  map: { title: 'Map', blurb: 'Where people and phones are, around your zones. No map service sees it.', icon: 'map', needs: 'entities' },
 }
 
 /** Domains whose every service is sensitive (doors, alarms, cameras, openings, sirens, buttons). */
@@ -546,7 +549,7 @@ function checkOptions(v: V, path: string, o: Card) {
 }
 
 const NEEDS_ENTITY: CardType[] = ['tile', 'toggle', 'slider', 'gauge', 'image', 'weather', 'statistic', 'alarm-panel']
-const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook']
+const NEEDS_ENTITIES: CardType[] = ['chart', 'list', 'glance', 'logbook', 'map']
 /** Domains a card's `entity` may be in (types not listed take any). */
 const ENTITY_DOMAINS: Partial<Record<CardType, string[]>> = {
   toggle: TOGGLE_DOMAINS,
@@ -581,6 +584,7 @@ function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   const ents = o.entities ?? []
   if (o.entities !== undefined && (!Array.isArray(o.entities) || o.entities.length > MAX_CARD_ENTITIES)) v.err(`${path}.entities`, `must be a list of at most ${MAX_CARD_ENTITIES} entity ids`)
   else ents.forEach((e, i) => validEntityId(e) || v.err(`${path}.entities[${i}]`, 'must be an entity id like light.kitchen'))
+  if (o.type === 'map') ents.forEach((e, i) => typeof e === 'string' && !MAP_DOMAINS.includes(domainOf(e)) && v.err(`${path}.entities[${i}]`, `a map card can't show a ${domainOf(e)} entity`))
   if (NEEDS_ENTITIES.includes(o.type) && !ents.length) v.err(`${path}.entities`, `a ${o.type} card needs at least one entity`)
   const maxEnts = MAX_ENTITIES[o.type]
   if (maxEnts !== undefined && ents.length > maxEnts) v.err(`${path}.entities`, `a ${o.type} card shows at most ${maxEnts} entities`)
@@ -766,6 +770,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'list') return { w: 1, h: 2 }
   if (type === 'logbook') return { w: 2, h: 2 }
   if (type === 'alarm-panel') return { w: 2, h: 3 }
+  if (type === 'map') return { w: 2, h: 2 }
   return { w: 1, h: 1 }
 }
 

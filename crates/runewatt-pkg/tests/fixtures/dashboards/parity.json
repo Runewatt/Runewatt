@@ -225,6 +225,17 @@
    "tap_action": {
     "action": "none"
    }
+  },
+  {
+   "id": "a19",
+   "type": "map",
+   "w": 2,
+   "h": 2,
+   "entities": [
+    "person.sam",
+    "device_tracker.pixel_8",
+    "zone.home"
+   ]
   }
  ],
  "reject_cards": [
@@ -810,6 +821,37 @@
       ]
      }
     ]
+   }
+  },
+  {
+   "why": "a map card needs people, trackers or zones",
+   "card": {
+    "id": "r",
+    "type": "map"
+   }
+  },
+  {
+   "why": "a map card can't show a light",
+   "card": {
+    "id": "r",
+    "type": "map",
+    "entities": [
+     "person.sam",
+     "light.kitchen"
+    ]
+   }
+  },
+  {
+   "why": "a map card takes no options",
+   "card": {
+    "id": "r",
+    "type": "map",
+    "entities": [
+     "person.sam"
+    ],
+    "options": {
+     "zoom": 3
+    }
    }
   }
  ],
