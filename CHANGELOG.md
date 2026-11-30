@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.43 (2026-11-30)
+
+**LAN agent: the first piece**
+- `runewatt-lan-agent` is a small program that can be Runewatt's only door to your network. It enforces its own limits from `lan-agent.toml` (subnets, ports, internet hosts, a deny list and connections per minute), however the server asks. The server's side of it handles lookups, HTTP, device connections (with TLS kept in the server), mDNS, SSDP and Wake-on-LAN. Listening for HomeKit, announcing, UDP, the setting that switches the server over, and a container image come next (docs/lan-deployment.md, option C).
+- Fixed: the Dropbox plugin's tests and formatting, which stopped v0.4.38 from releasing.
+
 ## v0.4.42 (2026-11-30)
 
 **Settings › Appearance in your language**

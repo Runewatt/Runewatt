@@ -46,8 +46,58 @@ pub fn loopback_only() -> bool {
     })
 }
 
-fn unavailable(e: impl std::fmt::Display) -> LanError {
+pub(crate) fn unavailable(e: impl std::fmt::Display) -> LanError {
     LanError::Unavailable(e.to_string())
+}
+
+/// A byte stream that TLS and HTTP run over: a TCP socket to the device, or a connection to it
+/// through the LAN agent ([`crate::agent`]).
+pub(crate) trait Wire: Read + Write + Send + 'static {
+    fn read_timeout(&self, t: Option<Duration>);
+    fn write_timeout(&self, t: Option<Duration>);
+}
+
+impl Wire for TcpStream {
+    fn read_timeout(&self, t: Option<Duration>) {
+        self.set_read_timeout(t).ok();
+    }
+    fn write_timeout(&self, t: Option<Duration>) {
+        self.set_write_timeout(t).ok();
+    }
+}
+
+/// The HTTP timeout a request asks for, within bounds.
+pub(crate) fn http_timeout(req: &HttpRequest) -> Duration {
+    req.timeout_ms.map(|t| Duration::from_millis(t.clamp(100, 60_000) as u64)).unwrap_or(DEFAULT_HTTP_TIMEOUT)
+}
+
+/// One HTTP request over an open connection to `host`:`port`, with TLS for https: the LAN
+/// options when given, else public roots with hostname checks (an internet request).
+#[allow(clippy::too_many_arguments, reason = "each request option is its own argument")]
+pub(crate) fn fetch_over<W: Wire>(
+    mut sock: W,
+    req: &HttpRequest,
+    host: &str,
+    port: u16,
+    https: bool,
+    lan: Option<&TlsOptions>,
+    pin: &PinCheck,
+    timeout: Duration,
+) -> Result<(HttpResponse, PeerFingerprint), LanError> {
+    sock.read_timeout(Some(timeout));
+    sock.write_timeout(Some(timeout));
+    let bytes = encode_request(req, host, port, https)?;
+    if https {
+        // Internet requests: WebPKI roots and hostname verification, always.
+        let public =
+            TlsOptions { trust: Trust::PublicRoots, server_name: None, verify_hostname: true, client_identity: None };
+        let opts = lan.unwrap_or(&public);
+        let (mut tls, fp) = live_tls::connect(sock, host, opts, None, pin, timeout)?;
+        let resp = exchange(&mut tls.0, &bytes, &req.method)?;
+        Ok((resp, fp))
+    } else {
+        Ok((exchange(&mut sock, &bytes, &req.method)?, None))
+    }
 }
 
 impl Network for LiveNet {
@@ -73,8 +123,7 @@ impl Network for LiveNet {
             return Err(LanError::Invalid(format!("unsupported scheme {scheme}")));
         }
         let port = url_port(&req.url);
-        let timeout =
-            req.timeout_ms.map(|t| Duration::from_millis(t.clamp(100, 60_000) as u64)).unwrap_or(DEFAULT_HTTP_TIMEOUT);
+        let timeout = http_timeout(req);
         let ip = match ip {
             Some(ip) => ip,
             None => {
@@ -83,25 +132,7 @@ impl Network for LiveNet {
         };
         let sock = TcpStream::connect_timeout(&SocketAddr::new(ip, port), timeout).map_err(unavailable)?;
         sock.set_nodelay(true).ok();
-        sock.set_read_timeout(Some(timeout)).ok();
-        sock.set_write_timeout(Some(timeout)).ok();
-        let bytes = encode_request(req, &host, port, scheme == "https")?;
-        if scheme == "https" {
-            // Internet requests: WebPKI roots and hostname verification, always.
-            let public = TlsOptions {
-                trust: Trust::PublicRoots,
-                server_name: None,
-                verify_hostname: true,
-                client_identity: None,
-            };
-            let opts = lan.unwrap_or(&public);
-            let (mut tls, fp) = live_tls::connect(sock, &host, opts, None, pin, timeout)?;
-            let resp = exchange(&mut tls.0, &bytes, &req.method)?;
-            Ok((resp, fp))
-        } else {
-            let mut sock = sock;
-            Ok((exchange(&mut sock, &bytes, &req.method)?, None))
-        }
+        fetch_over(sock, req, &host, port, scheme == "https", lan, pin, timeout)
     }
 
     fn tcp_connect(
@@ -454,7 +485,7 @@ impl Acceptor for LiveAcceptor {
     }
 }
 
-fn read_with_timeout(r: &mut impl Read, max: usize) -> Result<Vec<u8>, LanError> {
+pub(crate) fn read_with_timeout(r: &mut impl Read, max: usize) -> Result<Vec<u8>, LanError> {
     let mut buf = vec![0; max.clamp(1, 64 * 1024)];
     match r.read(&mut buf) {
         Ok(0) => Err(LanError::Unavailable("connection closed by peer".into())),
@@ -488,7 +519,7 @@ impl Stream for LiveStream {
 
 // ------------------------------------------------------------------ tls ----
 
-mod live_tls {
+pub(crate) mod live_tls {
     use super::*;
     use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
     use rustls::crypto::WebPkiSupportedAlgorithms;
@@ -571,26 +602,26 @@ mod live_tls {
         }
     }
 
-    pub struct TlsStream(pub StreamOwned<ClientConnection, TcpStream>);
+    pub struct TlsStream<W: Wire>(pub StreamOwned<ClientConnection, W>);
 
-    impl Stream for TlsStream {
+    impl<W: Wire> Stream for TlsStream<W> {
         fn write(&mut self, data: &[u8]) -> Result<(), LanError> {
             self.0.write_all(data).and_then(|()| self.0.flush()).map_err(unavailable)
         }
         fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, LanError> {
-            self.0.sock.set_read_timeout(Some(timeout.max(Duration::from_millis(1)))).ok();
+            self.0.sock.read_timeout(Some(timeout.max(Duration::from_millis(1))));
             read_with_timeout(&mut self.0, max)
         }
     }
 
-    pub fn connect(
-        mut sock: TcpStream,
+    pub fn connect<W: Wire>(
+        mut sock: W,
         host: &str,
         o: &TlsOptions,
         id: Option<&Identity>,
         pin: &PinCheck,
         timeout: Duration,
-    ) -> Result<(TlsStream, PeerFingerprint), LanError> {
+    ) -> Result<(TlsStream<W>, PeerFingerprint), LanError> {
         let err = |e: &dyn std::fmt::Display| LanError::Unavailable(format!("TLS: {e}"));
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let mut roots = RootCertStore::empty();
@@ -630,8 +661,8 @@ mod live_tls {
         let sni = o.server_name.clone().unwrap_or_else(|| host.to_string());
         let name = ServerName::try_from(sni).map_err(|e| err(&e))?;
         let mut conn = ClientConnection::new(Arc::new(cfg), name).map_err(|e| err(&e))?;
-        sock.set_read_timeout(Some(timeout)).ok();
-        sock.set_write_timeout(Some(timeout)).ok();
+        sock.read_timeout(Some(timeout));
+        sock.write_timeout(Some(timeout));
         while conn.is_handshaking() {
             if let Err(e) = conn.complete_io(&mut sock) {
                 if let Some(pin_err) = seen.lock().unwrap().pin_error.take() {

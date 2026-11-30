@@ -185,7 +185,7 @@ Enable a querier (often on the router/gateway) or turn snooping off for the IoT 
 | Host can't open Runewatt's LAN IP | expected; use the bridge network or add the shim |
 | See what arrives | `tcpdump -ni eth0.20 port 5353 or port 1900` on the host; `avahi-browse -art` from a machine on the VLAN |
 
-## C. Core isolated, LAN agent sidecar (most isolated; design, not built yet)
+## C. Core isolated, LAN agent sidecar (most isolated; being built)
 
 Split the network edge out of the process that runs plugin code:
 
@@ -276,10 +276,26 @@ door is the agent and it only knows the request types above.
 
 ### Status
 
-- Designed here; not built yet.
-- The seam exists: the `Network` trait in `crates/runewatt-lan/src/net.rs` is
-  exactly this request set, and both the server and the test harness reach the
-  network only through it. A `LanAgentNet` backend that speaks the socket
-  protocol would slot in next to `FakeNet` and `LiveNet`.
-- The agent would be a small Rust binary sharing `runewatt-lan`'s `policy.rs`
-  with the core.
+Built so far (v0.4.43):
+
+- **The agent:** `runewatt-lan-agent --config lan-agent.toml --socket <path | tcp://ip:port>`
+  (`crates/runewatt-lan/src/bin/`). It enforces the ceiling above: subnets, ports,
+  internet hosts on 443 that must resolve (by the agent's own lookup) to the address the
+  core asks for, the deny list, connections a minute, and the hard rules. It filters mDNS
+  and SSDP answers to allowed LAN addresses and logs each refusal to stderr.
+- **The core's side:** `AgentNet` in `crates/runewatt-lan/src/agent.rs`, a `Network`
+  backend next to `FakeNet` and `LiveNet`. It covers name lookups, HTTP(S), raw TCP and
+  TLS connections, mDNS browsing, SSDP searches and Wake-on-LAN.
+- **The protocol:** a new connection per request; one JSON line from the core
+  (`{"op": "connect", "plugin": …, "host": …, "ip": …, "port": …, "timeout_ms": …}`, or
+  `resolve`, `mdns`, `ssdp`, `wol`, `local_ip`), one JSON line back (`{"ok": …}` or
+  `{"err": …}`). After an accepted `connect`, the connection carries the device's bytes
+  both ways. TLS runs in the core over it, so keys and plaintext never reach the agent.
+
+Not yet:
+
+- `lan:listen` (the HomeKit bridge), mDNS announcements and UDP through the agent.
+- The server setting that switches the core to the agent (Settings › Local network ›
+  LAN agent).
+- The agent's container image.
+

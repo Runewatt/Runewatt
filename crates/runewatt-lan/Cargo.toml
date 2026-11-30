@@ -23,6 +23,7 @@ x509-parser = "0.18"
 ed25519-dalek = "2"
 mdns-sd = "0.18"
 if-addrs = "0.15"
+toml = "1"
 
 [lints]
 workspace = true

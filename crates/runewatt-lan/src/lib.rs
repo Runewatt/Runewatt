@@ -10,6 +10,7 @@
 //! call to the method of the same name. The session is synchronous; async
 //! hosts call it from a blocking thread.
 
+pub mod agent;
 pub mod fake;
 pub mod keystore;
 pub mod live;
@@ -19,6 +20,7 @@ pub mod session;
 pub mod sysnet;
 pub mod types;
 
+pub use agent::{Agent, AgentAddr, AgentNet, Ceiling};
 pub use fake::{
     Bridged, ClientEnd, ConnInfo, FakeHttp, FakeNet, FakeTcpSession, FakeUdp, Inbound, Req, Resp, parse_query,
 };

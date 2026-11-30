@@ -1,0 +1,898 @@
+//! The LAN agent: the network edge in its own process, so the core that runs plugin code needs no
+//! LAN interface at all (docs/lan-deployment.md, option C).
+//!
+//! The agent ([`Agent`], the `runewatt-lan-agent` binary) listens on a Unix socket (or
+//! `tcp://host:port`) and knows only a fixed set of requests: [`Request`]. The core reaches it
+//! through [`AgentNet`], a [`Network`] backend, so a plugin's session checks its grants first,
+//! exactly as with [`LiveNet`](crate::LiveNet). The agent then checks its own ceiling
+//! ([`Ceiling`], `lan-agent.toml`): the subnets and ports the core may reach at all, the internet
+//! hosts it may reach, and the hard rules (no loopback, cloud metadata or multicast targets). A
+//! compromised core still can't reach anything outside that.
+//!
+//! Each request is its own connection: one JSON line from the core, one JSON line back
+//! (`{"ok": …}` or `{"err": …}`). After a `connect` is accepted, the connection carries the
+//! device's raw bytes both ways. TLS runs in the core, over that connection, so client keys and
+//! plaintext never reach the agent.
+//!
+//! Not yet: listening for a plugin (`lan:listen`), mDNS announcements and UDP through the agent.
+
+use crate::live::{Wire, fetch_over, http_timeout, live_tls, read_with_timeout, unavailable};
+use crate::net::{Identity, Network, PeerFingerprint, PinCheck, Stream, url_host, url_port};
+use crate::policy::{self, Window};
+use crate::types::{HttpRequest, HttpResponse, LanError, MdnsService, SsdpResponse, TlsOptions};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::io::{Read, Write};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Longest request or reply line.
+pub const MAX_LINE: usize = 256 * 1024;
+/// Longest a discovery request may listen for.
+pub const MAX_DISCOVERY: Duration = Duration::from_secs(10);
+const CALL_SLACK: Duration = Duration::from_secs(5);
+const AGENT_CONNECT: Duration = Duration::from_secs(5);
+
+// ------------------------------------------------------------ transport ----
+
+/// Where the agent listens and the core connects: a Unix socket path, or `tcp://host:port`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentAddr {
+    Unix(PathBuf),
+    Tcp(SocketAddr),
+}
+
+impl AgentAddr {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        let s = s.trim();
+        if let Some(a) = s.strip_prefix("tcp://") {
+            return a.parse().map(Self::Tcp).map_err(|_| format!("{s}: give tcp://<ip>:<port>"));
+        }
+        if s.is_empty() {
+            return Err("no address for the LAN agent".into());
+        }
+        Ok(Self::Unix(s.into()))
+    }
+}
+
+impl std::fmt::Display for AgentAddr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unix(p) => write!(f, "{}", p.display()),
+            Self::Tcp(a) => write!(f, "tcp://{a}"),
+        }
+    }
+}
+
+/// One connection between the core and the agent.
+pub enum Conn {
+    Tcp(TcpStream),
+    #[cfg(unix)]
+    Unix(std::os::unix::net::UnixStream),
+}
+
+impl Conn {
+    fn connect(addr: &AgentAddr) -> Result<Conn, LanError> {
+        let down = |e: std::io::Error| LanError::Unavailable(format!("can't reach the LAN agent at {addr}: {e}"));
+        match addr {
+            AgentAddr::Tcp(a) => {
+                let s = TcpStream::connect_timeout(a, AGENT_CONNECT).map_err(down)?;
+                s.set_nodelay(true).ok();
+                Ok(Conn::Tcp(s))
+            }
+            #[cfg(unix)]
+            AgentAddr::Unix(p) => std::os::unix::net::UnixStream::connect(p).map(Conn::Unix).map_err(down),
+            #[cfg(not(unix))]
+            AgentAddr::Unix(_) => Err(LanError::Unsupported(format!(
+                "{addr}: Unix sockets aren't available here; give tcp://<ip>:<port>"
+            ))),
+        }
+    }
+    fn try_clone(&self) -> std::io::Result<Conn> {
+        match self {
+            Conn::Tcp(s) => s.try_clone().map(Conn::Tcp),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.try_clone().map(Conn::Unix),
+        }
+    }
+    fn set_nonblocking(&self, on: bool) {
+        match self {
+            Conn::Tcp(s) => s.set_nonblocking(on).ok(),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.set_nonblocking(on).ok(),
+        };
+    }
+    fn shutdown_write(&self) {
+        match self {
+            Conn::Tcp(s) => s.shutdown(Shutdown::Write).ok(),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.shutdown(Shutdown::Write).ok(),
+        };
+    }
+}
+
+impl Read for Conn {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Conn::Tcp(s) => s.read(buf),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.read(buf),
+        }
+    }
+}
+
+impl Write for Conn {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Conn::Tcp(s) => s.write(buf),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Conn::Tcp(s) => s.flush(),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.flush(),
+        }
+    }
+}
+
+impl Wire for Conn {
+    fn read_timeout(&self, t: Option<Duration>) {
+        match self {
+            Conn::Tcp(s) => s.set_read_timeout(t).ok(),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.set_read_timeout(t).ok(),
+        };
+    }
+    fn write_timeout(&self, t: Option<Duration>) {
+        match self {
+            Conn::Tcp(s) => s.set_write_timeout(t).ok(),
+            #[cfg(unix)]
+            Conn::Unix(s) => s.set_write_timeout(t).ok(),
+        };
+    }
+}
+
+/// Where the agent waits for the core.
+pub enum Listener {
+    Tcp(TcpListener),
+    #[cfg(unix)]
+    Unix(std::os::unix::net::UnixListener),
+}
+
+impl Listener {
+    /// Binds `addr`. A Unix socket file left by an earlier run is replaced.
+    pub fn bind(addr: &AgentAddr) -> std::io::Result<Listener> {
+        match addr {
+            AgentAddr::Tcp(a) => TcpListener::bind(a).map(Listener::Tcp),
+            #[cfg(unix)]
+            AgentAddr::Unix(p) => {
+                if std::os::unix::net::UnixStream::connect(p).is_err() {
+                    std::fs::remove_file(p).ok();
+                }
+                std::os::unix::net::UnixListener::bind(p).map(Listener::Unix)
+            }
+            #[cfg(not(unix))]
+            AgentAddr::Unix(_) => Err(std::io::Error::other("Unix sockets aren't available here; use tcp://")),
+        }
+    }
+    /// The TCP address it's bound to (for `tcp://…:0`).
+    pub fn local_addr(&self) -> Option<SocketAddr> {
+        match self {
+            Listener::Tcp(l) => l.local_addr().ok(),
+            #[cfg(unix)]
+            Listener::Unix(_) => None,
+        }
+    }
+    fn accept(&self) -> std::io::Result<Conn> {
+        match self {
+            Listener::Tcp(l) => l.accept().map(|(s, _)| {
+                s.set_nodelay(true).ok();
+                Conn::Tcp(s)
+            }),
+            #[cfg(unix)]
+            Listener::Unix(l) => l.accept().map(|(s, _)| Conn::Unix(s)),
+        }
+    }
+}
+
+// ------------------------------------------------------------- protocol ----
+
+/// Everything the agent will do. Requests that touch the network name the plugin they're for,
+/// for the agent's log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Request {
+    Resolve {
+        host: String,
+    },
+    /// Connect to `ip`:`port` (which the core resolved `host` to) and carry raw bytes after the reply.
+    Connect {
+        plugin: String,
+        host: String,
+        ip: IpAddr,
+        port: u16,
+        timeout_ms: u64,
+    },
+    Mdns {
+        plugin: String,
+        service_type: String,
+        timeout_ms: u64,
+    },
+    Ssdp {
+        plugin: String,
+        search_target: String,
+        timeout_ms: u64,
+    },
+    Wol {
+        plugin: String,
+        mac: [u8; 6],
+    },
+    LocalIp,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Reply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ok: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    err: Option<LanError>,
+}
+
+fn write_line(w: &mut impl Write, v: &impl Serialize) -> Result<(), LanError> {
+    let mut line = serde_json::to_vec(v).map_err(|e| LanError::Internal(e.to_string()))?;
+    line.push(b'\n');
+    w.write_all(&line).and_then(|()| w.flush()).map_err(unavailable)
+}
+
+/// One line, read a byte at a time so nothing after it (a device's first bytes) is taken.
+fn read_line(r: &mut impl Read) -> Result<Vec<u8>, LanError> {
+    let mut line = Vec::new();
+    let mut b = [0u8; 1];
+    loop {
+        match r.read(&mut b) {
+            Ok(0) => return Err(LanError::Unavailable("the LAN agent closed the connection".into())),
+            Ok(_) if b[0] == b'\n' => return Ok(line),
+            Ok(_) if line.len() >= MAX_LINE => return Err(LanError::Invalid("line too long".into())),
+            Ok(_) => line.push(b[0]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                return Err(LanError::Unavailable("the LAN agent didn't answer in time".into()));
+            }
+            Err(e) => return Err(unavailable(e)),
+        }
+    }
+}
+
+// -------------------------------------------------------------- ceiling ----
+
+fn default_connects() -> usize {
+    120
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rate {
+    /// Connections a minute, for all plugins together.
+    #[serde(default = "default_connects")]
+    pub connects_per_minute: usize,
+}
+
+impl Default for Rate {
+    fn default() -> Self {
+        Rate { connects_per_minute: default_connects() }
+    }
+}
+
+/// What the agent lets the core reach at all, whatever a plugin was granted: `lan-agent.toml`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ceiling {
+    /// LAN subnets the core may reach (`192.168.20.0/24`). Empty: any private address.
+    #[serde(default)]
+    pub allowed_subnets: Vec<String>,
+    /// LAN ports the core may connect to. Empty: any.
+    #[serde(default)]
+    pub allowed_ports: Vec<u16>,
+    /// Internet hosts the core may reach on port 443 (`api.example.com`, `*.example.com`).
+    #[serde(default)]
+    pub internet_hosts: Vec<String>,
+    /// Addresses never to reach (the router's admin page, say).
+    #[serde(default)]
+    pub deny: Vec<IpAddr>,
+    #[serde(default)]
+    pub rate: Rate,
+    #[serde(skip)]
+    subnets: Vec<(IpAddr, u8)>,
+    /// Tests only: let loopback count as the LAN.
+    #[serde(skip)]
+    pub allow_loopback: bool,
+}
+
+fn parse_subnet(s: &str) -> Result<(IpAddr, u8), String> {
+    let bad = || format!("{s}: give a subnet such as 192.168.20.0/24");
+    let (ip, bits) = s.trim().split_once('/').ok_or_else(bad)?;
+    let ip: IpAddr = ip.parse().map_err(|_| bad())?;
+    let bits: u8 = bits.parse().map_err(|_| bad())?;
+    if bits > if ip.is_ipv4() { 32 } else { 128 } {
+        return Err(bad());
+    }
+    Ok((ip, bits))
+}
+
+fn in_subnet((net, bits): (IpAddr, u8), ip: IpAddr) -> bool {
+    match (net, ip) {
+        (IpAddr::V4(n), IpAddr::V4(i)) => {
+            let mask = if bits == 0 { 0 } else { u32::MAX << (32 - bits) };
+            u32::from(n) & mask == u32::from(i) & mask
+        }
+        (IpAddr::V6(n), IpAddr::V6(i)) => {
+            let mask = if bits == 0 { 0 } else { u128::MAX << (128 - bits) };
+            u128::from(n) & mask == u128::from(i) & mask
+        }
+        (IpAddr::V4(_), IpAddr::V6(i)) => i.to_ipv4_mapped().is_some_and(|v4| in_subnet((net, bits), IpAddr::V4(v4))),
+        _ => false,
+    }
+}
+
+/// `*.example.com` matches any name under example.com; anything else, that name only.
+fn host_matches(pattern: &str, host: &str) -> bool {
+    let (p, h) = (pattern.trim().to_ascii_lowercase(), host.trim_end_matches('.').to_ascii_lowercase());
+    match p.strip_prefix("*.") {
+        Some(base) => h.ends_with(&format!(".{base}")),
+        None => !p.is_empty() && p == h,
+    }
+}
+
+impl Ceiling {
+    pub fn parse(toml_text: &str) -> Result<Ceiling, String> {
+        let mut c: Ceiling = toml::from_str(toml_text).map_err(|e| e.to_string())?;
+        c.subnets = c.allowed_subnets.iter().map(|s| parse_subnet(s)).collect::<Result<_, _>>()?;
+        Ok(c)
+    }
+
+    fn loopback_ok(&self, ip: IpAddr) -> bool {
+        self.allow_loopback && ip.is_loopback()
+    }
+
+    /// A LAN address the core may reach (ports aside).
+    fn lan_ok(&self, ip: IpAddr) -> Result<(), LanError> {
+        if !self.loopback_ok(ip)
+            && let Some(why) = policy::hard_block(ip)
+        {
+            return Err(LanError::Denied(format!("{ip}: {why}")));
+        }
+        if self.deny.contains(&ip) {
+            return Err(LanError::Denied(format!("{ip} is on the LAN agent's deny list")));
+        }
+        if !(policy::is_private(ip) || self.loopback_ok(ip)) {
+            return Err(LanError::Denied(format!("{ip} isn't a LAN address")));
+        }
+        if !self.subnets.is_empty() && !self.subnets.iter().any(|s| in_subnet(*s, ip)) {
+            return Err(LanError::Denied(format!("{ip} is outside the LAN agent's allowed subnets")));
+        }
+        Ok(())
+    }
+
+    /// May the core connect to `ip`:`port`, which it says is `host`? `resolve` looks a name up
+    /// (the agent's own answer, for internet hosts).
+    pub fn check_connect(
+        &self,
+        host: &str,
+        ip: IpAddr,
+        port: u16,
+        resolve: impl FnOnce(&str) -> Vec<IpAddr>,
+    ) -> Result<(), LanError> {
+        if policy::is_private(ip) || self.loopback_ok(ip) {
+            self.lan_ok(ip)?;
+            if !self.allowed_ports.is_empty() && !self.allowed_ports.contains(&port) {
+                return Err(LanError::Denied(format!("port {port} isn't one of the LAN agent's allowed ports")));
+            }
+            return Ok(());
+        }
+        if let Some(why) = policy::hard_block(ip) {
+            return Err(LanError::Denied(format!("{ip}: {why}")));
+        }
+        if port != 443 {
+            return Err(LanError::Denied("the LAN agent reaches the internet on port 443 only".into()));
+        }
+        if !self.internet_hosts.iter().any(|p| host_matches(p, host)) {
+            return Err(LanError::Denied(format!("{host} isn't one of the LAN agent's internet hosts")));
+        }
+        if !resolve(host).contains(&ip) {
+            return Err(LanError::Denied(format!("{ip} isn't an address of {host}")));
+        }
+        Ok(())
+    }
+
+    fn keep_mdns(&self, mut s: MdnsService) -> Option<MdnsService> {
+        s.addresses.retain(|a| a.parse().is_ok_and(|ip| self.lan_ok(ip).is_ok()));
+        (!s.addresses.is_empty()).then_some(s)
+    }
+
+    fn keep_ssdp(&self, r: &SsdpResponse) -> bool {
+        r.address.parse().is_ok_and(|ip| self.lan_ok(ip).is_ok())
+    }
+}
+
+// ---------------------------------------------------------------- agent ----
+
+/// Makes the backend the agent itself uses for lookups and discovery: a [`LiveNet`](crate::LiveNet).
+pub type NetFactory = Arc<dyn Fn() -> Box<dyn Network> + Send + Sync>;
+
+pub struct Agent {
+    ceiling: Ceiling,
+    net: NetFactory,
+    connects: Mutex<Window>,
+    started: Instant,
+    /// Where it says what it refused and why (stderr in the binary).
+    log: Box<dyn Fn(&str) + Send + Sync>,
+}
+
+impl Agent {
+    pub fn new(ceiling: Ceiling, net: NetFactory) -> Agent {
+        Agent { ceiling, net, connects: Mutex::default(), started: Instant::now(), log: Box::new(|_| {}) }
+    }
+
+    pub fn with_log(mut self, log: impl Fn(&str) + Send + Sync + 'static) -> Agent {
+        self.log = Box::new(log);
+        self
+    }
+
+    /// Answers the core until the listener fails, a thread per connection.
+    pub fn serve(self: Arc<Self>, listener: Listener) -> std::io::Result<()> {
+        loop {
+            let conn = listener.accept()?;
+            let me = self.clone();
+            std::thread::spawn(move || me.handle(conn));
+        }
+    }
+
+    fn handle(&self, mut conn: Conn) {
+        conn.read_timeout(Some(CALL_SLACK));
+        let req = read_line(&mut conn).and_then(|l| {
+            serde_json::from_slice::<Request>(&l).map_err(|e| LanError::Invalid(format!("not a request: {e}")))
+        });
+        let req = match req {
+            Ok(r) => r,
+            Err(e) => {
+                write_line(&mut conn, &Reply { err: Some(e), ..Reply::default() }).ok();
+                return;
+            }
+        };
+        conn.read_timeout(None);
+        match self.answer(&req) {
+            Ok(Answer::Value(v)) => {
+                write_line(&mut conn, &Reply { ok: Some(v), ..Reply::default() }).ok();
+            }
+            Ok(Answer::Pipe(device)) => {
+                if write_line(&mut conn, &Reply { ok: Some(Value::Null), ..Reply::default() }).is_ok() {
+                    splice(conn, device);
+                }
+            }
+            Err(e) => {
+                if matches!(e, LanError::Denied(_) | LanError::LimitExceeded(_)) {
+                    (self.log)(&format!("refused {req:?}: {e}"));
+                }
+                write_line(&mut conn, &Reply { err: Some(e), ..Reply::default() }).ok();
+            }
+        }
+    }
+
+    fn answer(&self, req: &Request) -> Result<Answer, LanError> {
+        let json = |v: &dyn erased::Ser| v.to_value();
+        let mut net = (self.net)();
+        Ok(match req {
+            Request::Resolve { host } => Answer::Value(json(&net.resolve(host)?)),
+            Request::Connect { host, ip, port, timeout_ms, .. } => {
+                let now = self.started.elapsed().as_millis() as u64;
+                if !self.connects.lock().unwrap().allow(now, 60_000, self.ceiling.rate.connects_per_minute) {
+                    return Err(LanError::LimitExceeded("the LAN agent's connections a minute".into()));
+                }
+                self.ceiling.check_connect(host, *ip, *port, |h| net.resolve(h).unwrap_or_default())?;
+                let timeout = Duration::from_millis((*timeout_ms).clamp(100, 60_000));
+                let s = TcpStream::connect_timeout(&SocketAddr::new(*ip, *port), timeout).map_err(unavailable)?;
+                s.set_nodelay(true).ok();
+                Answer::Pipe(s)
+            }
+            Request::Mdns { service_type, timeout_ms, .. } => {
+                let found = net.browse_mdns(service_type, Duration::from_millis(*timeout_ms).min(MAX_DISCOVERY));
+                let kept: Vec<_> = found.into_iter().filter_map(|s| self.ceiling.keep_mdns(s)).collect();
+                Answer::Value(json(&kept))
+            }
+            Request::Ssdp { search_target, timeout_ms, .. } => {
+                let found = net.search_ssdp(search_target, Duration::from_millis(*timeout_ms).min(MAX_DISCOVERY));
+                let kept: Vec<_> = found.into_iter().filter(|r| self.ceiling.keep_ssdp(r)).collect();
+                Answer::Value(json(&kept))
+            }
+            Request::Wol { mac, .. } => {
+                net.send_wol(*mac)?;
+                Answer::Value(Value::Null)
+            }
+            Request::LocalIp => Answer::Value(json(&net.local_ip())),
+        })
+    }
+}
+
+mod erased {
+    pub trait Ser {
+        fn to_value(&self) -> serde_json::Value;
+    }
+    impl<T: serde::Serialize> Ser for T {
+        fn to_value(&self) -> serde_json::Value {
+            serde_json::to_value(self).unwrap_or_default()
+        }
+    }
+}
+
+enum Answer {
+    Value(Value),
+    Pipe(TcpStream),
+}
+
+/// Copies bytes both ways until either side closes.
+fn splice(core: Conn, device: TcpStream) {
+    let (Ok(mut core_r), Ok(mut device_w)) = (core.try_clone(), device.try_clone()) else { return };
+    let mut core_w = core;
+    let mut device_r = device;
+    let up = std::thread::spawn(move || {
+        std::io::copy(&mut core_r, &mut device_w).ok();
+        device_w.shutdown(Shutdown::Write).ok();
+    });
+    std::io::copy(&mut device_r, &mut core_w).ok();
+    core_w.shutdown_write();
+    up.join().ok();
+}
+
+// --------------------------------------------------------------- client ----
+
+/// A [`Network`] that reaches the LAN through the agent, for one plugin.
+pub struct AgentNet {
+    pub addr: AgentAddr,
+    pub plugin: String,
+}
+
+impl AgentNet {
+    pub fn new(addr: AgentAddr, plugin: &str) -> AgentNet {
+        AgentNet { addr, plugin: plugin.to_string() }
+    }
+
+    fn call(&self, req: &Request, timeout: Duration) -> Result<(Value, Conn), LanError> {
+        let mut c = Conn::connect(&self.addr)?;
+        c.read_timeout(Some(timeout + CALL_SLACK));
+        c.write_timeout(Some(CALL_SLACK));
+        write_line(&mut c, req)?;
+        let reply: Reply = serde_json::from_slice(&read_line(&mut c)?)
+            .map_err(|e| LanError::Internal(format!("the LAN agent's answer: {e}")))?;
+        match reply.err {
+            Some(e) => Err(e),
+            None => Ok((reply.ok.unwrap_or_default(), c)),
+        }
+    }
+
+    fn value<T: serde::de::DeserializeOwned>(&self, req: &Request, timeout: Duration) -> Result<T, LanError> {
+        let (v, _) = self.call(req, timeout)?;
+        serde_json::from_value(v).map_err(|e| LanError::Internal(format!("the LAN agent's answer: {e}")))
+    }
+
+    fn open(&self, host: &str, ip: IpAddr, port: u16, timeout: Duration) -> Result<Conn, LanError> {
+        let req = Request::Connect {
+            plugin: self.plugin.clone(),
+            host: host.to_string(),
+            ip,
+            port,
+            timeout_ms: timeout.as_millis() as u64,
+        };
+        let (_, c) = self.call(&req, timeout)?;
+        c.read_timeout(None);
+        Ok(c)
+    }
+}
+
+impl Network for AgentNet {
+    fn resolve(&mut self, host: &str) -> Result<Vec<IpAddr>, LanError> {
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            return Ok(vec![ip]);
+        }
+        self.value(&Request::Resolve { host: host.to_string() }, CALL_SLACK)
+    }
+
+    fn fetch(
+        &mut self,
+        req: &HttpRequest,
+        lan: Option<&TlsOptions>,
+        ip: Option<IpAddr>,
+        pin: &PinCheck,
+    ) -> Result<(HttpResponse, PeerFingerprint), LanError> {
+        let (scheme, host) = url_host(&req.url).ok_or_else(|| LanError::Invalid(format!("bad url {}", req.url)))?;
+        if scheme != "http" && scheme != "https" {
+            return Err(LanError::Invalid(format!("unsupported scheme {scheme}")));
+        }
+        let port = url_port(&req.url);
+        let timeout = http_timeout(req);
+        let ip = match ip {
+            Some(ip) => ip,
+            None => {
+                *self.resolve(&host)?.first().ok_or_else(|| LanError::Unavailable(format!("{host} did not resolve")))?
+            }
+        };
+        let conn = self.open(&host, ip, port, timeout)?;
+        fetch_over(conn, req, &host, port, scheme == "https", lan, pin, timeout)
+    }
+
+    fn tcp_connect(
+        &mut self,
+        host: &str,
+        ip: IpAddr,
+        port: u16,
+        tls: Option<&TlsOptions>,
+        identity: Option<&Identity>,
+        pin: &PinCheck,
+        timeout: Duration,
+    ) -> Result<(Box<dyn Stream>, PeerFingerprint), LanError> {
+        let conn = self.open(host, ip, port, timeout)?;
+        let Some(tls) = tls else {
+            return Ok((Box::new(AgentStream { conn, ahead: None }), None));
+        };
+        let (stream, fp) = live_tls::connect(conn, host, tls, identity, pin, timeout)?;
+        Ok((Box::new(stream), fp))
+    }
+
+    fn browse_mdns(&mut self, service_type: &str, timeout: Duration) -> Vec<MdnsService> {
+        let req = Request::Mdns {
+            plugin: self.plugin.clone(),
+            service_type: service_type.to_string(),
+            timeout_ms: timeout.as_millis() as u64,
+        };
+        self.value(&req, timeout).unwrap_or_default()
+    }
+
+    fn search_ssdp(&mut self, search_target: &str, timeout: Duration) -> Vec<SsdpResponse> {
+        let req = Request::Ssdp {
+            plugin: self.plugin.clone(),
+            search_target: search_target.to_string(),
+            timeout_ms: timeout.as_millis() as u64,
+        };
+        self.value(&req, timeout).unwrap_or_default()
+    }
+
+    fn send_wol(&mut self, mac: [u8; 6]) -> Result<(), LanError> {
+        self.call(&Request::Wol { plugin: self.plugin.clone(), mac }, CALL_SLACK).map(|_| ())
+    }
+
+    fn local_ip(&self) -> Option<IpAddr> {
+        self.value(&Request::LocalIp, CALL_SLACK).ok().flatten()
+    }
+}
+
+/// A plain connection to a device through the agent.
+struct AgentStream {
+    conn: Conn,
+    /// A byte `readable` read ahead.
+    ahead: Option<u8>,
+}
+
+impl Stream for AgentStream {
+    fn write(&mut self, data: &[u8]) -> Result<(), LanError> {
+        self.conn.write_all(data).map_err(unavailable)
+    }
+    fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, LanError> {
+        if let Some(b) = self.ahead.take() {
+            return Ok(vec![b]);
+        }
+        self.conn.read_timeout(Some(timeout.max(Duration::from_millis(1))));
+        read_with_timeout(&mut self.conn, max)
+    }
+    fn readable(&mut self) -> bool {
+        if self.ahead.is_some() {
+            return true;
+        }
+        self.conn.set_nonblocking(true);
+        let mut b = [0u8; 1];
+        let r = self.conn.read(&mut b);
+        self.conn.set_nonblocking(false);
+        match r {
+            Ok(1) => {
+                self.ahead = Some(b[0]);
+                true
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => false,
+            // A close (or an error) is something to read, too.
+            _ => true,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FakeNet;
+
+    fn ceiling(text: &str) -> Ceiling {
+        let mut c = Ceiling::parse(text).unwrap();
+        c.allow_loopback = true;
+        c
+    }
+
+    /// An agent on loopback, and what it logged.
+    fn agent(c: Ceiling) -> (AgentAddr, Arc<Mutex<Vec<String>>>) {
+        let listener = Listener::bind(&AgentAddr::Tcp("127.0.0.1:0".parse().unwrap())).unwrap();
+        let addr = AgentAddr::Tcp(listener.local_addr().unwrap());
+        let logged = Arc::new(Mutex::new(Vec::new()));
+        let l = logged.clone();
+        let agent = Agent::new(c, Arc::new(|| Box::new(FakeNet::new()) as Box<dyn Network>))
+            .with_log(move |m| l.lock().unwrap().push(m.to_string()));
+        std::thread::spawn(move || Arc::new(agent).serve(listener));
+        (addr, logged)
+    }
+
+    /// A device on loopback that answers each line with "echo: <line>", and an HTTP one.
+    fn echo_device() -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut r = std::io::BufReader::new(s.try_clone().unwrap());
+                    let mut w = s;
+                    w.write_all(b"hello\n").ok();
+                    let mut line = String::new();
+                    while std::io::BufRead::read_line(&mut r, &mut line).unwrap_or(0) > 0 {
+                        w.write_all(format!("echo: {line}").as_bytes()).ok();
+                        line.clear();
+                    }
+                });
+            }
+        });
+        port
+    }
+
+    fn http_device() -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut s in l.incoming().flatten() {
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
+                let body = format!("you asked for {path}");
+                write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).ok();
+            }
+        });
+        port
+    }
+
+    fn read_until(s: &mut Box<dyn Stream>, want: &str) -> String {
+        let mut got = Vec::new();
+        let end = Instant::now() + Duration::from_secs(5);
+        while !String::from_utf8_lossy(&got).contains(want) && Instant::now() < end {
+            got.extend(s.read(4096, Duration::from_millis(200)).unwrap());
+        }
+        String::from_utf8_lossy(&got).to_string()
+    }
+
+    const LOOP: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+
+    #[test]
+    fn carries_a_connection_and_a_request() {
+        let (dev, web) = (echo_device(), http_device());
+        let (addr, _) = agent(ceiling(""));
+        let mut net = AgentNet::new(addr, "dev.example.plugin");
+        let (mut s, fp) =
+            net.tcp_connect("dev", LOOP, dev, None, None, &PinCheck::None, Duration::from_secs(2)).unwrap();
+        assert!(fp.is_none());
+        assert!(read_until(&mut s, "hello\n").starts_with("hello"));
+        s.write(b"ping\n").unwrap();
+        assert!(read_until(&mut s, "echo: ping\n").contains("echo: ping"));
+
+        let req =
+            HttpRequest { method: "GET".into(), url: format!("http://dev:{web}/status?x=1"), ..Default::default() };
+        let (resp, _) = net.fetch(&req, None, Some(LOOP), &PinCheck::None).unwrap();
+        assert_eq!((resp.status, String::from_utf8(resp.body).unwrap()), (200, "you asked for /status?x=1".into()));
+    }
+
+    #[test]
+    fn readable_says_when_bytes_wait() {
+        let dev = echo_device();
+        let (addr, _) = agent(ceiling(""));
+        let mut net = AgentNet::new(addr, "p");
+        let (mut s, _) =
+            net.tcp_connect("dev", LOOP, dev, None, None, &PinCheck::None, Duration::from_secs(2)).unwrap();
+        let end = Instant::now() + Duration::from_secs(5);
+        while !s.readable() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(read_until(&mut s, "hello\n"), "hello\n", "the byte read ahead comes first");
+        assert!(!s.readable());
+    }
+
+    #[test]
+    fn keeps_to_its_ceiling() {
+        let dev = echo_device();
+        let connect = |c: Ceiling, ip: IpAddr, port: u16| {
+            let (addr, logged) = agent(c);
+            let r = AgentNet::new(addr, "p").tcp_connect(
+                "x",
+                ip,
+                port,
+                None,
+                None,
+                &PinCheck::None,
+                Duration::from_secs(1),
+            );
+            (r.err(), logged.lock().unwrap().clone())
+        };
+        let (err, logged) = connect(ceiling("allowed_subnets = [\"192.168.20.0/24\"]"), LOOP, dev);
+        assert!(matches!(&err, Some(LanError::Denied(m)) if m.contains("allowed subnets")), "{err:?}");
+        assert!(logged[0].contains("allowed subnets"), "{logged:?}");
+        let (err, _) = connect(ceiling("allowed_ports = [80, 443]"), LOOP, dev);
+        assert!(matches!(&err, Some(LanError::Denied(m)) if m.contains("allowed ports")), "{err:?}");
+        let (err, _) = connect(ceiling("deny = [\"127.0.0.1\"]"), LOOP, dev);
+        assert!(matches!(&err, Some(LanError::Denied(m)) if m.contains("deny list")), "{err:?}");
+        // Without the test switch, loopback is out of bounds like everywhere else.
+        let (err, _) = connect(Ceiling::parse("").unwrap(), LOOP, dev);
+        assert!(matches!(&err, Some(LanError::Denied(m)) if m.contains("loopback")), "{err:?}");
+        let (err, _) = connect(ceiling("rate.connects_per_minute = 0"), LOOP, dev);
+        assert!(matches!(err, Some(LanError::LimitExceeded(_))), "{err:?}");
+    }
+
+    #[test]
+    fn internet_hosts_on_443_only_and_as_the_agent_resolves_them() {
+        let c = Ceiling::parse("internet_hosts = [\"*.example.com\", \"api.other.net\"]").unwrap();
+        let ip: IpAddr = "93.184.216.34".parse().unwrap();
+        let resolves = |h: &str| if h == "api.example.com" { vec!["93.184.216.34".parse().unwrap()] } else { vec![] };
+        assert!(c.check_connect("api.example.com", ip, 443, resolves).is_ok());
+        assert!(c.check_connect("API.Example.com.", ip, 443, |_| vec![ip]).is_ok());
+        let denied = |r: Result<(), LanError>, has: &str| matches!(r, Err(LanError::Denied(m)) if m.contains(has));
+        assert!(denied(c.check_connect("api.example.com", ip, 80, resolves), "port 443"));
+        assert!(denied(c.check_connect("example.com", ip, 443, |_| vec![ip]), "internet hosts"));
+        assert!(denied(c.check_connect("evil.net", ip, 443, |_| vec![ip]), "internet hosts"));
+        assert!(denied(c.check_connect("api.other.net", ip, 443, |_| vec![]), "isn't an address of"));
+        assert!(denied(c.check_connect("x", "169.254.169.254".parse().unwrap(), 80, |_| vec![]), "metadata"));
+    }
+
+    #[test]
+    fn ceiling_file() {
+        let c = Ceiling::parse(
+            "allowed_subnets = [\"192.168.20.0/24\", \"fd00::/8\"]\nallowed_ports = [80]\ndeny = [\"192.168.20.1\"]\nrate.connects_per_minute = 30\n",
+        )
+        .unwrap();
+        assert_eq!(c.rate.connects_per_minute, 30);
+        assert!(c.check_connect("a", "192.168.20.7".parse().unwrap(), 80, |_| vec![]).is_ok());
+        assert!(c.check_connect("a", "192.168.21.7".parse().unwrap(), 80, |_| vec![]).is_err());
+        assert!(c.check_connect("a", "192.168.20.1".parse().unwrap(), 80, |_| vec![]).is_err());
+        assert!(c.check_connect("a", "fd12::5".parse().unwrap(), 80, |_| vec![]).is_ok());
+        assert!(Ceiling::parse("allowed_subnets = [\"192.168.20.0\"]").unwrap_err().contains("subnet such as"));
+        assert!(Ceiling::parse("allowed_subnet = []").is_err(), "a misspelled key is an error, not ignored");
+        assert_eq!(Ceiling::parse("").unwrap().rate.connects_per_minute, 120);
+    }
+
+    #[test]
+    fn addresses() {
+        assert_eq!(
+            AgentAddr::parse("/run/runewatt-agent/agent.sock"),
+            Ok(AgentAddr::Unix("/run/runewatt-agent/agent.sock".into()))
+        );
+        assert_eq!(AgentAddr::parse("tcp://10.0.0.2:9300"), Ok(AgentAddr::Tcp("10.0.0.2:9300".parse().unwrap())));
+        assert!(AgentAddr::parse("tcp://nowhere").is_err());
+        assert!(AgentAddr::parse(" ").is_err());
+    }
+
+    #[test]
+    fn discovery_answers_are_kept_to_the_lan() {
+        let c = ceiling("allowed_subnets = [\"192.168.20.0/24\"]");
+        let svc = |addrs: &[&str]| MdnsService {
+            addresses: addrs.iter().map(ToString::to_string).collect(),
+            ..Default::default()
+        };
+        assert_eq!(c.keep_mdns(svc(&["192.168.20.5", "10.0.0.5"])).unwrap().addresses, ["192.168.20.5"]);
+        assert!(c.keep_mdns(svc(&["8.8.8.8"])).is_none());
+        assert!(c.keep_ssdp(&SsdpResponse { address: "192.168.20.9".into(), ..Default::default() }));
+        assert!(!c.keep_ssdp(&SsdpResponse { address: "192.168.1.9".into(), ..Default::default() }));
+    }
+}
