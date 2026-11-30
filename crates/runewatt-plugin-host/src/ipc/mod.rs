@@ -25,6 +25,7 @@ mod spawn;
 mod worker;
 
 pub(crate) use messages::SyncApi;
+pub use server::WorkerStatus;
 pub(crate) use server::{RemoteInstance, WorkerPlan, WorkerPool};
 pub use worker::worker_main;
 
@@ -47,9 +48,14 @@ pub struct WorkerCommand {
 }
 
 impl WorkerCommand {
-    /// This executable's hidden `plugin-worker` subcommand (the server binary).
+    /// This executable's hidden `plugin-worker` subcommand (the server binary). On Linux it
+    /// starts `/proc/self/exe`, which in the child is still the binary the server is running,
+    /// even after an upgrade replaced or removed the file: a worker never speaks a newer
+    /// protocol than its server.
     pub fn plugin_worker() -> std::io::Result<Self> {
-        Ok(WorkerCommand { program: std::env::current_exe()?, args: vec!["plugin-worker".into()], env: vec![] })
+        let program =
+            if cfg!(target_os = "linux") { PathBuf::from("/proc/self/exe") } else { std::env::current_exe()? };
+        Ok(WorkerCommand { program, args: vec!["plugin-worker".into()], env: vec![] })
     }
 }
 
@@ -81,7 +87,7 @@ mod tests {
     async fn a_worker_serves_a_server_over_a_stream() {
         let (server_end, worker_end) = tokio::io::duplex(1 << 16);
         let worker = tokio::spawn(worker::serve(worker_end));
-        let conn = server::WorkerConn::start(server_end, None).await.expect("handshake");
+        let conn = server::WorkerConn::start(server_end, None, None).await.expect("handshake");
 
         let wasm = b"(component)".to_vec();
         let engine = crate::policy::EngineKind::Pulley;

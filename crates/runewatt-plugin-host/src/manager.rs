@@ -660,6 +660,11 @@ impl PluginManager {
         }
     }
 
+    /// The plugin worker, in worker mode (docs/process-isolation.md); `None` in-process.
+    pub fn worker_status(&self) -> Option<crate::ipc::WorkerStatus> {
+        self.worker.as_ref().map(|pool| pool.status())
+    }
+
     pub fn status(&self, id: &str) -> Option<PluginStatus> {
         self.plugins.lock().unwrap().get(id).map(|r| r.status.lock().unwrap().clone())
     }
@@ -917,6 +922,15 @@ impl Live {
         match self {
             Live::Local(i) => &i.host,
             Live::Worker(w) => &w.host,
+        }
+    }
+
+    /// Resolves when the instance is gone while idle, because the plugin worker went away;
+    /// never for an in-process instance. Cancel safe.
+    async fn lost(&mut self) -> String {
+        match self {
+            Live::Local(_) => std::future::pending().await,
+            Live::Worker(w) => w.lost().await,
         }
     }
 
@@ -1265,6 +1279,9 @@ pub(crate) enum Outcome {
     /// The instance died. If it died serving a call, the caller is answered
     /// only after the bridge and status reflect the crash (no stale "Running").
     Crashed(String, Option<Reply>),
+    /// The plugin worker went away while this plugin was idle: not its failure. It starts
+    /// again (in a new worker, after the worker's backoff) without counting a crash.
+    WorkerLost(String),
     Reload,
     Stop(Option<oneshot::Sender<()>>),
 }
@@ -1364,6 +1381,11 @@ impl Actor {
                     bridge.plugin_stopped(&id, StopReason::Requested).await;
                     failures = 0;
                 }
+                Outcome::WorkerLost(why) => {
+                    tracing::warn!(plugin = %id, "{why}; starting the plugin again (not counted as its crash)");
+                    self.shared.stats.mem_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
+                    bridge.plugin_stopped(&id, StopReason::Failed(why)).await;
+                }
                 Outcome::Crashed(err, reply) => {
                     tracing::warn!(plugin = %id, "plugin failed: {err}");
                     self.shared.stats.crashes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1431,6 +1453,7 @@ impl Actor {
                     Some(m) => m,
                     None => break,
                 },
+                why = inst.lost() => return Outcome::WorkerLost(why),
                 // Flagged while idle (its late answers already timed out): restart now.
                 () = self.shared.abort.notified() => {
                     return Outcome::Crashed("abandoned after repeatedly missing service-call deadlines".into(), None);

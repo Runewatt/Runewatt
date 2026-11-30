@@ -101,15 +101,30 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
    (`PluginManager::with_worker`, switched on by `RUNEWATT_TEST_PLUGIN_WORKER=1`).
 
    Deferred:
-   - To release 5: opening the executable at startup; SIGKILL 2 s after `DropInstance`;
-     respawn backoff (a dead worker is now started again on the next instance start);
-     restarting idle actors without counting a failure (they now crash on their next call);
-     and moving the load-time type check into the worker (the server still compiles each
-     component once to check its imports).
+   - To release 6: moving the load-time type check into the worker (the server still compiles
+     each component once to check its imports), so no wasm is compiled outside the lockdown.
    - Before release 8: replies over the frame cap (HTTP response bodies above 1 MiB) fail
      with `limit exceeded` in worker mode.
-5. Supervision and metrics: worker death, SIGKILL fallback, respawn backoff, memory in replies,
-   worker RSS; a hostile fake worker the server must refuse and kill.
+5. **Done in v0.3.152.** Supervision, in `ipc/server.rs`:
+   - A worker that doesn't confirm `DropInstance` within 2 s is killed (SIGKILL, through
+     `kill_on_drop`). Frames for a dropping instance are discarded meanwhile, so a worker
+     can't keep the server busy with them for longer.
+   - When the worker dies, the plugin that was running a call there crashes and counts it, as
+     before. Idle plugins aren't blamed: they start again in the next worker without a crash
+     on their record (`Outcome::WorkerLost`).
+   - The next worker starts after a backoff: 250 ms after a worker that died quickly, doubling
+     with each quick death in a row, up to 15 s; a worker that lived a minute starts the count
+     over. Plugins wait it out in `Starting`, so a crashing worker can't disable them.
+   - `PluginManager::worker_status()`: running, pid, uptime, restarts, why the last worker
+     ended, and its resident memory (`/proc/<pid>/status`). Each plugin's memory already rides
+     back with every call. The Plugins page shows it in release 8.
+   - The worker is started from `/proc/self/exe`, so after an upgrade replaces the binary on
+     disk a new worker is still the server's own version.
+
+   Tests: fake workers that ignore `DropInstance` (killed, even while flooding frames for it)
+   and that confirm it (kept), the backoff steps, and in `plugins_run_in_a_worker_process` a
+   real worker killed with SIGKILL: an idle plugin comes back in a new worker with no crash
+   counted, and `worker_status` shows the restart and the new pid.
 6. Lockdown before any wasm is read: `no_new_privs`, not dumpable, no core files, cwd `/`, stray
    fds closed, Landlock with no filesystem (and no TCP on ABI 4+), then a seccomp allowlist that
    kills on anything else (no `socket`, `connect`, `bind`, `openat`, `execve`, `ptrace`). seccomp

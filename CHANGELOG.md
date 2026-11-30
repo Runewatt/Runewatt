@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.152 (2026-11-30)
+
+**Out-of-process plugins, release 5: supervision** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- A plugin worker that doesn't let go of a plugin within 2 seconds is killed.
+- When the worker dies, only the plugin that was running in it at the time counts a crash. The
+  others start again in a new worker with a clean record.
+- A worker that keeps dying is started again more slowly each time, from 250 ms up to 15 s, so
+  a crashing worker can't spin or disable every plugin.
+- `PluginManager::worker_status()` reports the worker's pid, uptime, restarts, last exit and
+  memory.
+- The worker always runs the same binary as the server, even after an upgrade replaced it on
+  disk.
+- Worker mode is still experimental and off by default.
+
 ## v0.3.151 (2026-11-30)
 
 **Faster CI builds** ([docs/development.md](docs/development.md#testing))

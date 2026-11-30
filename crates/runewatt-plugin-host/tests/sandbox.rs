@@ -724,6 +724,33 @@ async fn plugins_run_in_a_worker_process() {
     assert_eq!(pong["pong"], true);
     assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
 
+    // The worker dies: idle plugins start again in a new one, without a crash on their record.
+    let before = mgr.worker_status().expect("worker mode");
+    assert!(before.running && before.restarts == 0, "{before:?}");
+    assert!(before.rss_bytes.unwrap_or(0) > 1 << 20, "the worker's memory is reported: {before:?}");
+    let evil_crashes = mgr.stats(EVIL).unwrap().crashes;
+    let pid = before.pid.expect("a process").to_string();
+    assert!(std::process::Command::new("kill").args(["-9", &pid]).status().unwrap().success());
+    let start = Instant::now();
+    loop {
+        let now = mgr.worker_status().unwrap();
+        if now.running && now.pid != before.pid && mgr.status(EVIL) == Some(PluginStatus::Running) {
+            assert_eq!(now.restarts, 1, "{now:?}");
+            assert!(now.last_exit.as_deref().is_some_and(|e| e.contains("exited")), "{now:?}");
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "no new worker: {now:?}, {:?}", mgr.status(EVIL));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(mgr.stats(EVIL).unwrap().crashes, evil_crashes, "an idle plugin isn't blamed");
+    let pong = bridge.call(call("malicious_test", "ping", json!({}), &[], true)).await.unwrap().unwrap();
+    assert_eq!(pong["pong"], true);
+    wait_running(&mgr, THERMO).await;
+    bridge
+        .call(call("climate", "set_temperature", json!({"temperature": 21}), &["climate.den_thermostat"], false))
+        .await
+        .unwrap();
+
     // The previous contract runs there too.
     mgr.load(&package("compat-v0-1"), &[], json!({})).await.unwrap();
     wait_count(&bridge, "sensor.compat_ticks", 2).await;

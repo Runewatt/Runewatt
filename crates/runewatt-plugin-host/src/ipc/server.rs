@@ -29,6 +29,15 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long a retiring worker gets for each step of its exit.
 const RETIRE_WAIT: Duration = Duration::from_secs(2);
+/// How long the worker gets to confirm `DropInstance` before it is killed. A store it can't
+/// let go of is a stuck worker.
+const DROP_WAIT: Duration = Duration::from_secs(2);
+/// A worker that lived this long before dying starts the backoff over.
+const STABLE_AFTER: Duration = Duration::from_secs(60);
+/// The wait before starting a worker again after one died quickly: doubling from the base
+/// with each quick death in a row, up to the cap.
+const RESPAWN_BASE: Duration = Duration::from_millis(250);
+const RESPAWN_MAX: Duration = Duration::from_secs(15);
 
 /// What reaches a [`RemoteInstance`] from its worker.
 enum Inbound {
@@ -52,6 +61,8 @@ struct ConnState {
     loaded: HashSet<(EngineKind, String)>,
     /// Why the connection ended, once it has.
     dead: Option<String>,
+    /// When it ended.
+    died_at: Option<Instant>,
 }
 
 /// One worker process (or, in tests, anything at the other end of a stream).
@@ -62,6 +73,9 @@ pub(crate) struct WorkerConn {
     next_instance: AtomicU64,
     /// Dropped to end the connection: the child process (killed on drop) and the I/O tasks.
     guard: Mutex<Option<Guard>>,
+    /// The worker's process id, when it is a process.
+    pid: Option<u32>,
+    started: Instant,
 }
 
 struct Guard {
@@ -104,8 +118,8 @@ impl Drop for WorkerConn {
 
 impl WorkerConn {
     /// Take over a connection, check the protocol version, and start reading. `child` is
-    /// whatever keeps the worker process alive (dropping it kills the worker).
-    pub(crate) async fn start<S>(io: S, child: Option<Box<dyn Send>>) -> Result<Arc<Self>, String>
+    /// whatever keeps the worker process alive (dropping it kills the worker), `pid` its id.
+    pub(crate) async fn start<S>(io: S, child: Option<Box<dyn Send>>, pid: Option<u32>) -> Result<Arc<Self>, String>
     where
         S: AsyncRead + AsyncWrite + Send + 'static,
     {
@@ -117,6 +131,8 @@ impl WorkerConn {
             next_req: AtomicU64::new(1),
             next_instance: AtomicU64::new(1),
             guard: Mutex::new(None),
+            pid,
+            started: Instant::now(),
         });
         let w = Arc::downgrade(&conn);
         let writer = tokio::spawn(async move {
@@ -158,6 +174,12 @@ impl WorkerConn {
         self.state.lock().unwrap().dead.clone().unwrap_or_else(|| "plugin worker exited".into())
     }
 
+    /// Why and when the connection ended (now, if it hasn't).
+    fn death(&self) -> (String, Instant) {
+        let s = self.state.lock().unwrap();
+        (s.dead.clone().unwrap_or_else(|| "plugin worker exited".into()), s.died_at.unwrap_or_else(Instant::now))
+    }
+
     /// End the connection: kill the worker, and fail everything waiting on it.
     pub(crate) fn die(&self, reason: String) {
         let (pending, routes) = {
@@ -167,6 +189,7 @@ impl WorkerConn {
             }
             tracing::warn!("{reason}");
             s.dead = Some(reason);
+            s.died_at = Some(Instant::now());
             (std::mem::take(&mut s.pending), std::mem::take(&mut s.routes))
         };
         // Dropping the senders wakes every waiter with "plugin worker exited".
@@ -232,8 +255,9 @@ impl WorkerConn {
         Ok((id, rx))
     }
 
-    /// Drop an instance in the worker. Frames for it are discarded until the worker confirms.
-    fn drop_instance(&self, instance: u64) {
+    /// Drop an instance in the worker. Frames for it are discarded until the worker confirms,
+    /// which it must do within [`DROP_WAIT`], or it is killed.
+    fn drop_instance(self: &Arc<Self>, instance: u64) {
         let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
         {
             let mut s = self.state.lock().unwrap();
@@ -245,6 +269,17 @@ impl WorkerConn {
             s.pending.insert(req_id, Waiter::Dropped(instance));
         }
         let _ = self.send(req_id, instance, ToWorker::DropInstance);
+        let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+        let conn = Arc::downgrade(self);
+        rt.spawn(async move {
+            tokio::time::sleep(DROP_WAIT).await;
+            let Some(conn) = conn.upgrade() else { return };
+            let stuck = conn.state.lock().unwrap().pending.contains_key(&req_id);
+            if stuck {
+                let secs = DROP_WAIT.as_secs();
+                conn.die(format!("plugin worker killed: it did not drop instance {instance} within {secs} s"));
+            }
+        });
     }
 
     /// One frame from the worker. An error is a protocol violation.
@@ -333,35 +368,142 @@ async fn read_loop<R: AsyncRead + Unpin>(weak: std::sync::Weak<WorkerConn>, mut 
 }
 
 /// The worker process the manager's actors share, started on first use and again after it
-/// dies. (Respawn backoff comes with supervision, docs/process-isolation.md release 5.)
+/// dies. A worker that keeps dying is started again more and more slowly (from
+/// [`RESPAWN_BASE`], doubling, up to [`RESPAWN_MAX`]); one that lived [`STABLE_AFTER`] starts
+/// the count over. Actors waiting for a worker wait out the backoff in `Starting`, so a worker
+/// crash doesn't count against their plugins.
 pub(crate) struct WorkerPool {
     command: WorkerCommand,
     /// The engine the worker compiles for: the manager's, fixed when it was created.
     pub engine: EngineKind,
-    conn: tokio::sync::Mutex<Option<Arc<WorkerConn>>>,
+    /// Held while a worker starts, so only one does.
+    starting: tokio::sync::Mutex<()>,
+    state: Mutex<PoolState>,
+}
+
+#[derive(Default)]
+struct PoolState {
+    conn: Option<Arc<WorkerConn>>,
+    /// Workers in a row that died soon after starting, or failed to start.
+    quick_deaths: u32,
+    /// When the next worker may start.
+    not_before: Option<Instant>,
+    /// Workers started after the first.
+    restarts: u64,
+    started_once: bool,
+    last_exit: Option<String>,
+}
+
+/// The plugin worker, for the Plugins page and logs.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct WorkerStatus {
+    /// A worker is up.
+    pub running: bool,
+    pub pid: Option<u32>,
+    /// How long the current worker has been up.
+    pub uptime_secs: u64,
+    /// Workers started after the first, because one died.
+    pub restarts: u64,
+    /// Why the last worker ended.
+    pub last_exit: Option<String>,
+    /// The worker process's resident memory, all plugins together (Linux).
+    pub rss_bytes: Option<u64>,
+}
+
+fn respawn_wait(quick_deaths: u32) -> Duration {
+    RESPAWN_BASE.saturating_mul(1u32 << quick_deaths.saturating_sub(1).min(16)).min(RESPAWN_MAX)
 }
 
 impl WorkerPool {
     pub(crate) fn new(command: WorkerCommand, engine: EngineKind) -> Self {
-        WorkerPool { command, engine, conn: tokio::sync::Mutex::new(None) }
+        WorkerPool { command, engine, starting: tokio::sync::Mutex::new(()), state: Mutex::default() }
+    }
+
+    fn live(&self) -> Option<Arc<WorkerConn>> {
+        self.state.lock().unwrap().conn.as_ref().filter(|c| !c.is_dead()).cloned()
     }
 
     pub(crate) async fn get(&self) -> Result<Arc<WorkerConn>, String> {
-        let mut conn = self.conn.lock().await;
-        if let Some(c) = conn.as_ref().filter(|c| !c.is_dead()) {
-            return Ok(c.clone());
+        if let Some(c) = self.live() {
+            return Ok(c);
         }
-        let c = connect(&self.command).await?;
-        *conn = Some(c.clone());
-        Ok(c)
+        let _one = self.starting.lock().await;
+        if let Some(c) = self.live() {
+            return Ok(c);
+        }
+        let not_before = {
+            let mut s = self.state.lock().unwrap();
+            if let Some(old) = s.conn.take() {
+                let (why, died_at) = old.death();
+                let lived = died_at.saturating_duration_since(old.started);
+                s.quick_deaths = if lived >= STABLE_AFTER { 1 } else { s.quick_deaths + 1 };
+                s.not_before = Some(died_at + respawn_wait(s.quick_deaths));
+                s.last_exit = Some(why);
+            }
+            s.not_before
+        };
+        if let Some(t) = not_before.filter(|t| *t > Instant::now()) {
+            tracing::info!("starting the plugin worker again in {} ms", (t - Instant::now()).as_millis());
+            tokio::time::sleep_until(t.into()).await;
+        }
+        let r = connect(&self.command).await;
+        let mut s = self.state.lock().unwrap();
+        match r {
+            Ok(c) => {
+                if s.started_once {
+                    s.restarts += 1;
+                }
+                s.started_once = true;
+                tracing::info!(pid = ?c.pid, "plugin worker started");
+                s.conn = Some(c.clone());
+                Ok(c)
+            }
+            Err(e) => {
+                s.quick_deaths += 1;
+                s.not_before = Some(Instant::now() + respawn_wait(s.quick_deaths));
+                s.last_exit = Some(e.clone());
+                Err(e)
+            }
+        }
     }
+
+    pub(crate) fn status(&self) -> WorkerStatus {
+        let s = self.state.lock().unwrap();
+        let live = s.conn.as_ref().filter(|c| !c.is_dead());
+        let last_exit = match s.conn.as_ref().filter(|c| c.is_dead()) {
+            Some(dead) => Some(dead.exit_reason()),
+            None => s.last_exit.clone(),
+        };
+        WorkerStatus {
+            running: live.is_some(),
+            pid: live.and_then(|c| c.pid),
+            uptime_secs: live.map_or(0, |c| c.started.elapsed().as_secs()),
+            restarts: s.restarts,
+            last_exit,
+            rss_bytes: live.and_then(|c| c.pid).and_then(rss_bytes),
+        }
+    }
+}
+
+/// A process's resident memory, from `/proc/<pid>/status`.
+#[cfg(target_os = "linux")]
+fn rss_bytes(pid: u32) -> Option<u64> {
+    let s = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let kib = s.lines().find_map(|l| l.strip_prefix("VmRSS:"))?.split_whitespace().next()?.parse::<u64>().ok()?;
+    Some(kib * 1024)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn rss_bytes(_pid: u32) -> Option<u64> {
+    None
 }
 
 #[cfg(target_os = "linux")]
 async fn connect(command: &WorkerCommand) -> Result<Arc<WorkerConn>, String> {
     let (child, socket) =
         super::spawn::spawn(command).map_err(|e| format!("could not start the plugin worker: {e}"))?;
-    WorkerConn::start(socket, Some(Box::new(child))).await
+    let pid = child.id();
+    WorkerConn::start(socket, Some(Box::new(child)), pid).await
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -418,6 +560,14 @@ impl RemoteInstance {
             FromWorker::Failed(e) => Err(e),
             other => Err(format!("plugin worker answered Instantiate with {other:?}")),
         }
+    }
+
+    /// Resolves, with the reason, when the worker goes away while this instance is idle. Nothing
+    /// arrives for an idle instance (the flow rules kill a worker that sends something), so
+    /// the route only closes. Cancel safe.
+    pub(crate) async fn lost(&mut self) -> String {
+        while self.rx.recv().await.is_some() {}
+        self.conn.exit_reason()
     }
 
     /// Run one export: send it, then answer the worker's host calls until it is done.
@@ -507,7 +657,7 @@ impl RemoteInstance {
 impl WorkerConn {
     /// Instantiate a loaded component and drop it again.
     pub(super) async fn instantiate_for_test(
-        &self,
+        self: &Arc<Self>,
         digest: &str,
         engine: EngineKind,
         api: SyncApi,
@@ -539,7 +689,7 @@ mod tests {
     /// A connection to a fake worker that has answered `Hello`.
     async fn connected() -> (Arc<WorkerConn>, DuplexStream) {
         let (ours, mut fake) = tokio::io::duplex(1 << 16);
-        let conn = tokio::spawn(WorkerConn::start(ours, None));
+        let conn = tokio::spawn(WorkerConn::start(ours, None, None));
         let (hello, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
         assert_eq!(hello.msg, ToWorker::Hello { version: PROTOCOL_VERSION });
         let reply = Frame { req_id: hello.req_id, instance: 0, msg: FromWorker::Hello { version: PROTOCOL_VERSION } };
@@ -569,7 +719,7 @@ mod tests {
     #[tokio::test]
     async fn a_version_mismatch_is_refused() {
         let (ours, mut fake) = tokio::io::duplex(1 << 16);
-        let conn = tokio::spawn(WorkerConn::start(ours, None));
+        let conn = tokio::spawn(WorkerConn::start(ours, None, None));
         let (hello, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
         let reply = Frame { req_id: hello.req_id, instance: 0, msg: FromWorker::Hello { version: 999 } };
         send(&mut fake, reply).await;
@@ -621,6 +771,43 @@ mod tests {
         fake.write_all(&[3, 0, 0, 0, 1, 0, 99]).await.unwrap();
         let why = wait_dead(&conn, &mut fake).await;
         assert!(why.contains("undecodable"), "{why}");
+    }
+
+    /// A worker that doesn't let go of an instance is killed, however busy it keeps the
+    /// server with frames for it (they're discarded while the drop is pending).
+    #[tokio::test]
+    async fn a_worker_that_ignores_drop_instance_is_killed() {
+        let (conn, mut fake) = connected().await;
+        let (id, _rx) = conn.add_instance().unwrap();
+        conn.call_export(id, ExportKind::Shutdown).unwrap().unwrap();
+        let t0 = Instant::now();
+        conn.drop_instance(id);
+        for req_id in 100..110 {
+            send(&mut fake, Frame { req_id, instance: id, msg: FromWorker::HostCall(HostCall::Config) }).await;
+        }
+        assert!(!conn.is_dead(), "late frames for a dropping instance are discarded");
+        let why = wait_dead(&conn, &mut fake).await;
+        assert!(why.contains("did not drop instance"), "{why}");
+        assert!(t0.elapsed() >= DROP_WAIT - Duration::from_millis(50));
+    }
+
+    #[tokio::test]
+    async fn a_confirmed_drop_keeps_the_worker() {
+        let (conn, mut fake) = connected().await;
+        let (id, _rx) = conn.add_instance().unwrap();
+        conn.drop_instance(id);
+        let (drop, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
+        assert_eq!(drop.msg, ToWorker::DropInstance);
+        send(&mut fake, Frame { req_id: drop.req_id, instance: id, msg: FromWorker::Ok }).await;
+        tokio::time::sleep(DROP_WAIT + Duration::from_millis(200)).await;
+        assert!(!conn.is_dead());
+    }
+
+    #[test]
+    fn respawns_back_off() {
+        let waits: Vec<_> = (1..=8).map(|n| respawn_wait(n).as_millis()).collect();
+        assert_eq!(waits, [250, 500, 1000, 2000, 4000, 8000, 15_000, 15_000]);
+        assert_eq!(respawn_wait(u32::MAX), RESPAWN_MAX);
     }
 
     #[tokio::test]
