@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.69 (2026-11-30)
+
+- The trigger, condition and action menus in the automation editor, and every field label and hint on a block, now show in your language.
+
 ## v0.4.68 (2026-11-30)
 
 - The review sheet for proposed automations and changes is translated into all 21 languages: who proposed it and through what, what it does, the permissions it would run with, the problems to fix first, what changed, and the approve and discard buttons. Trigger, condition and action cards show their problem and warning counts, Kind, Form and their move and remove buttons in your language, and the automation toasts ("Turned off", "Pending version discarded") are translated too.

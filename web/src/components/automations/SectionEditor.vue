@@ -82,7 +82,7 @@ function drop(i: number) {
       <button type="button" class="btn btn-small" :aria-expanded="adding" @click="adding = !adding"><Icon name="plus" :size="16" />{{ t.add }}</button><NewPip v-if="!adding" :ids="newKinds" />
       <ul v-if="adding" class="menu" role="list">
         <li v-for="k in kindsFor(section)" :key="k.kind">
-          <button type="button" class="opt" @click="add(k.kind)"><Icon :name="k.icon" :size="16" />{{ k.label }}</button><NewPip v-if="k.news" :id="k.news" />
+          <button type="button" class="opt" @click="add(k.kind)"><Icon :name="k.icon" :size="16" />{{ tr(k.label) }}</button><NewPip v-if="k.news" :id="k.news" />
         </li>
       </ul>
     </div>

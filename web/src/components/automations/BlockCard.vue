@@ -156,7 +156,7 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
           <span>{{ t('bc.kind') }}</span>
           <select class="input" :value="kind" @change="changeKind(($event.target as HTMLSelectElement).value)">
             <option v-if="!actionSpec" :value="kind">{{ kind || t('bc.unknown') }}</option>
-            <option v-for="k in kindsFor(section)" :key="k.kind" :value="k.kind">{{ k.label }}</option>
+            <option v-for="k in kindsFor(section)" :key="k.kind" :value="k.kind">{{ t(k.label) }}</option>
           </select>
         </label>
         <button v-if="fields.length && typeof block === 'object'" type="button" class="btn btn-small btn-ghost" :aria-pressed="asJson" @click="asJson = !asJson">
@@ -174,10 +174,10 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
         <template v-for="f in fields" :key="f.key">
           <label v-if="f.type === 'bool'" class="check">
             <input type="checkbox" :checked="getPath(block, f.key) !== false && getPath(block, f.key) !== undefined" @change="set(f, ($event.target as HTMLInputElement).checked)" />
-            <span>{{ f.label }}</span>
+            <span>{{ t(f.label) }}</span>
           </label>
           <label v-else class="field" :class="{ wide: f.type === 'template' || f.type === 'json' }">
-            <span>{{ f.label }}</span>
+            <span>{{ t(f.label) }}</span>
             <select v-if="f.type === 'select'" class="input" :value="value(f)" @change="onInput(f, ($event.target as HTMLSelectElement).value)">
               <option v-for="o in f.options" :key="o" :value="o">{{ o || t('bc.any') }}</option>
             </select>
@@ -197,13 +197,13 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
               :type="f.type === 'number' ? 'number' : 'text'"
               step="any"
               :list="f.type === 'entities' ? 'runewatt-entity-ids' : undefined"
-              :placeholder="f.placeholder"
+              :placeholder="f.placeholderKey ? t(f.placeholderKey) : f.placeholder"
               :value="value(f)"
               :aria-invalid="problemsHere(f).some((p) => p.severity === 'error')"
               @change="onInput(f, ($event.target as HTMLInputElement).value)"
             />
             <small v-if="fieldError[f.key]" class="bad-json">{{ fieldError[f.key] }}</small>
-            <small v-else-if="f.help" class="help">{{ f.help }}</small>
+            <small v-else-if="f.help" class="help">{{ t(f.help) }}</small>
             <small v-for="p in problemsHere(f)" :key="p.message" class="problem" :data-severity="p.severity" role="alert"><Icon name="alert" :size="14" />{{ p.message }}</small>
           </label>
         </template>

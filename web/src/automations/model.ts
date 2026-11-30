@@ -13,16 +13,19 @@ export type FieldType = 'entities' | 'text' | 'number' | 'duration' | 'select' |
 export interface FieldSpec {
   /** Dotted path inside the block (`target.entity_id`). */
   key: string
-  label: string
+  label: Key
   type: FieldType
   options?: readonly string[]
+  /** An example value, shown as is. */
   placeholder?: string
-  help?: string
+  /** A placeholder in words, translated. */
+  placeholderKey?: Key
+  help?: Key
 }
 
 export interface KindSpec {
   kind: string
-  label: string
+  label: Key
   icon: IconName
   fields: FieldSpec[]
   /** A new block of this kind. */
@@ -31,125 +34,125 @@ export interface KindSpec {
   news?: string
 }
 
-const DURATION_HELP = 'Seconds, or HH:MM:SS.'
+const DURATION_HELP: Key = 'ak.h.duration'
 const MODES = ['home', 'away', 'night', 'guests', 'vacation'] as const
-const DEVICE_HELP = 'The device, and which of its entities.'
+const DEVICE_HELP: Key = 'ak.h.device'
 export const DEVICE_TRIGGER_TYPES = ['turned_on', 'turned_off', 'changed_states', 'opened', 'closed', 'locked', 'unlocked'] as const
 export const DEVICE_CONDITION_TYPES = ['is_on', 'is_off', 'is_open', 'is_closed', 'is_locked', 'is_unlocked'] as const
 export const DEVICE_ACTION_TYPES = ['turn_on', 'turn_off', 'toggle', 'open', 'close', 'lock', 'unlock'] as const
 
 function deviceFields(types: readonly string[], withFor: boolean): FieldSpec[] {
   const f: FieldSpec[] = [
-    { key: 'device_id', label: 'Device', type: 'text', help: DEVICE_HELP },
-    { key: 'entity_id', label: 'Entity', type: 'entities', placeholder: 'light.porch' },
-    { key: 'type', label: 'What', type: 'select', options: types },
+    { key: 'device_id', label: 'ak.f.device', type: 'text', help: DEVICE_HELP },
+    { key: 'entity_id', label: 'ak.f.entity', type: 'entities', placeholder: 'light.porch' },
+    { key: 'type', label: 'ak.f.what', type: 'select', options: types },
   ]
-  if (withFor) f.push({ key: 'for', label: 'For at least', type: 'duration', help: DURATION_HELP })
+  if (withFor) f.push({ key: 'for', label: 'ak.f.for_at_least', type: 'duration', help: DURATION_HELP })
   return f
 }
 
 export const TRIGGER_KINDS: KindSpec[] = [
   {
-    kind: 'state', label: 'A device changes', icon: 'bolt', blank: () => ({ trigger: 'state', entity_id: '', to: '' }),
+    kind: 'state', label: 'ak.t.state', icon: 'bolt', blank: () => ({ trigger: 'state', entity_id: '', to: '' }),
     fields: [
-      { key: 'entity_id', label: 'Entity', type: 'entities', placeholder: 'binary_sensor.front_door' },
-      { key: 'from', label: 'From', type: 'text', placeholder: 'any' },
-      { key: 'to', label: 'To', type: 'text', placeholder: 'any' },
-      { key: 'attribute', label: 'Attribute', type: 'text', placeholder: 'the state itself' },
-      { key: 'for', label: 'For at least', type: 'duration', help: DURATION_HELP },
+      { key: 'entity_id', label: 'ak.f.entity', type: 'entities', placeholder: 'binary_sensor.front_door' },
+      { key: 'from', label: 'ak.f.from', type: 'text', placeholderKey: 'ak.p.any' },
+      { key: 'to', label: 'ak.f.to', type: 'text', placeholderKey: 'ak.p.any' },
+      { key: 'attribute', label: 'ak.f.attribute', type: 'text', placeholderKey: 'ak.p.state_itself' },
+      { key: 'for', label: 'ak.f.for_at_least', type: 'duration', help: DURATION_HELP },
     ],
   },
   {
-    kind: 'numeric_state', label: 'A number crosses a line', icon: 'gauge', blank: () => ({ trigger: 'numeric_state', entity_id: '', above: 0 }),
+    kind: 'numeric_state', label: 'ak.t.numeric_state', icon: 'gauge', blank: () => ({ trigger: 'numeric_state', entity_id: '', above: 0 }),
     fields: [
-      { key: 'entity_id', label: 'Entity', type: 'entities', placeholder: 'sensor.living_room_temperature' },
-      { key: 'above', label: 'Above', type: 'number' },
-      { key: 'below', label: 'Below', type: 'number' },
-      { key: 'attribute', label: 'Attribute', type: 'text', placeholder: 'the state itself' },
-      { key: 'for', label: 'For at least', type: 'duration', help: DURATION_HELP },
+      { key: 'entity_id', label: 'ak.f.entity', type: 'entities', placeholder: 'sensor.living_room_temperature' },
+      { key: 'above', label: 'ak.f.above', type: 'number' },
+      { key: 'below', label: 'ak.f.below', type: 'number' },
+      { key: 'attribute', label: 'ak.f.attribute', type: 'text', placeholderKey: 'ak.p.state_itself' },
+      { key: 'for', label: 'ak.f.for_at_least', type: 'duration', help: DURATION_HELP },
     ],
   },
   {
-    kind: 'time', label: 'A time of day', icon: 'clock', blank: () => ({ trigger: 'time', at: '07:00:00' }),
-    fields: [{ key: 'at', label: 'At', type: 'list', placeholder: '07:00:00', help: 'One or more times, comma-separated.' }],
+    kind: 'time', label: 'ak.t.time', icon: 'clock', blank: () => ({ trigger: 'time', at: '07:00:00' }),
+    fields: [{ key: 'at', label: 'ak.f.at', type: 'list', placeholder: '07:00:00', help: 'ak.h.times' }],
   },
   {
-    kind: 'time_pattern', label: 'Every so often', icon: 'restart', blank: () => ({ trigger: 'time_pattern', minutes: '/15' }),
+    kind: 'time_pattern', label: 'ak.t.time_pattern', icon: 'restart', blank: () => ({ trigger: 'time_pattern', minutes: '/15' }),
     fields: [
-      { key: 'hours', label: 'Hours', type: 'text', placeholder: '*' },
-      { key: 'minutes', label: 'Minutes', type: 'text', placeholder: '/15' },
-      { key: 'seconds', label: 'Seconds', type: 'text', placeholder: '0' },
+      { key: 'hours', label: 'ak.f.hours', type: 'text', placeholder: '*' },
+      { key: 'minutes', label: 'ak.f.minutes', type: 'text', placeholder: '/15' },
+      { key: 'seconds', label: 'ak.f.seconds', type: 'text', placeholder: '0' },
     ],
   },
   {
-    kind: 'sun', label: 'Sunrise or sunset', icon: 'sun', blank: () => ({ trigger: 'sun', event: 'sunset', offset: '0' }),
+    kind: 'sun', label: 'ak.t.sun', icon: 'sun', blank: () => ({ trigger: 'sun', event: 'sunset', offset: '0' }),
     fields: [
-      { key: 'event', label: 'At', type: 'select', options: ['sunrise', 'sunset'] },
-      { key: 'offset', label: 'Offset', type: 'text', placeholder: '-00:30:00', help: 'Before (-) or after.' },
+      { key: 'event', label: 'ak.f.at', type: 'select', options: ['sunrise', 'sunset'] },
+      { key: 'offset', label: 'ak.f.offset', type: 'text', placeholder: '-00:30:00', help: 'ak.h.offset' },
     ],
   },
   {
-    kind: 'mode', label: 'The home mode changes', icon: 'home', blank: () => ({ trigger: 'mode', to: 'away' }),
+    kind: 'mode', label: 'ak.t.mode', icon: 'home', blank: () => ({ trigger: 'mode', to: 'away' }),
     fields: [
-      { key: 'from', label: 'From', type: 'select', options: ['', ...MODES] },
-      { key: 'to', label: 'To', type: 'select', options: ['', ...MODES] },
+      { key: 'from', label: 'ak.f.from', type: 'select', options: ['', ...MODES] },
+      { key: 'to', label: 'ak.f.to', type: 'select', options: ['', ...MODES] },
     ],
   },
   {
-    kind: 'zone', label: 'Someone arrives or leaves', icon: 'door', blank: () => ({ trigger: 'zone', entity_id: '', zone: 'zone.home', event: 'enter' }),
+    kind: 'zone', label: 'ak.t.zone', icon: 'door', blank: () => ({ trigger: 'zone', entity_id: '', zone: 'zone.home', event: 'enter' }),
     fields: [
-      { key: 'entity_id', label: 'Who', type: 'entities', placeholder: 'person.ann' },
-      { key: 'event', label: 'When they', type: 'select', options: ['enter', 'leave'] },
-      { key: 'zone', label: 'Zone', type: 'text', placeholder: 'zone.home' },
+      { key: 'entity_id', label: 'ak.f.who', type: 'entities', placeholder: 'person.ann' },
+      { key: 'event', label: 'ak.f.when_they', type: 'select', options: ['enter', 'leave'] },
+      { key: 'zone', label: 'ak.f.zone', type: 'text', placeholder: 'zone.home' },
     ],
   },
   {
-    kind: 'calendar', label: 'A calendar event starts or ends', icon: 'clock', blank: () => ({ trigger: 'calendar', entity_id: '', event: 'start', offset: '0' }),
+    kind: 'calendar', label: 'ak.t.calendar', icon: 'clock', blank: () => ({ trigger: 'calendar', entity_id: '', event: 'start', offset: '0' }),
     fields: [
-      { key: 'entity_id', label: 'Calendar', type: 'text', placeholder: 'calendar.family' },
-      { key: 'event', label: 'When an event', type: 'select', options: ['start', 'end'] },
-      { key: 'offset', label: 'Offset', type: 'text', placeholder: '-00:15:00', help: 'Before (-) or after.' },
+      { key: 'entity_id', label: 'ak.f.calendar', type: 'text', placeholder: 'calendar.family' },
+      { key: 'event', label: 'ak.f.when_an_event', type: 'select', options: ['start', 'end'] },
+      { key: 'offset', label: 'ak.f.offset', type: 'text', placeholder: '-00:15:00', help: 'ak.h.offset' },
     ],
   },
   {
-    kind: 'device', label: 'A device does something', icon: 'cpu', blank: () => ({ trigger: 'device', device_id: '', entity_id: '', type: 'turned_on' }),
+    kind: 'device', label: 'ak.t.device', icon: 'cpu', blank: () => ({ trigger: 'device', device_id: '', entity_id: '', type: 'turned_on' }),
     fields: deviceFields(DEVICE_TRIGGER_TYPES, true),
   },
   {
-    kind: 'template', label: 'A template turns true', icon: 'code', blank: () => ({ trigger: 'template', value_template: "{{ is_state('binary_sensor.front_door', 'on') }}" }),
+    kind: 'template', label: 'ak.t.template', icon: 'code', blank: () => ({ trigger: 'template', value_template: "{{ is_state('binary_sensor.front_door', 'on') }}" }),
     fields: [
-      { key: 'value_template', label: 'Template', type: 'template' },
-      { key: 'for', label: 'For at least', type: 'duration', help: DURATION_HELP },
+      { key: 'value_template', label: 'ak.f.template', type: 'template' },
+      { key: 'for', label: 'ak.f.for_at_least', type: 'duration', help: DURATION_HELP },
     ],
   },
   {
-    kind: 'webhook', label: 'A webhook is called', icon: 'external', blank: () => ({ trigger: 'webhook', webhook_id: randomWebhookId(), allowed_methods: ['POST', 'PUT'], local_only: true }),
+    kind: 'webhook', label: 'ak.t.webhook', icon: 'external', blank: () => ({ trigger: 'webhook', webhook_id: randomWebhookId(), allowed_methods: ['POST', 'PUT'], local_only: true }),
     fields: [
-      { key: 'webhook_id', label: 'Webhook id', type: 'text', help: 'Anyone who knows it can call the webhook: keep it long and random.' },
-      { key: 'allowed_methods', label: 'Methods', type: 'list', placeholder: 'POST, PUT' },
-      { key: 'local_only', label: 'Only from the local network', type: 'bool' },
+      { key: 'webhook_id', label: 'ak.f.webhook_id', type: 'text', help: 'ak.h.webhook' },
+      { key: 'allowed_methods', label: 'ak.f.methods', type: 'list', placeholder: 'POST, PUT' },
+      { key: 'local_only', label: 'ak.f.only_from_the_local_network', type: 'bool' },
     ],
   },
   {
-    kind: 'event', label: 'An event fires', icon: 'sparkle', blank: () => ({ trigger: 'event', event_type: '' }),
+    kind: 'event', label: 'ak.t.event', icon: 'sparkle', blank: () => ({ trigger: 'event', event_type: '' }),
     fields: [
-      { key: 'event_type', label: 'Event type', type: 'text', placeholder: 'doorbell_pressed' },
-      { key: 'event_data', label: 'With data', type: 'json' },
+      { key: 'event_type', label: 'ak.f.event_type', type: 'text', placeholder: 'doorbell_pressed' },
+      { key: 'event_data', label: 'ak.f.with_data', type: 'json' },
     ],
   },
   {
-    kind: 'tag', label: 'An NFC tag is scanned', icon: 'qr', blank: () => ({ trigger: 'tag', tag_id: '' }),
+    kind: 'tag', label: 'ak.t.tag', icon: 'qr', blank: () => ({ trigger: 'tag', tag_id: '' }),
     fields: [
-      { key: 'tag_id', label: 'Tag', type: 'list', placeholder: 'kitchen-door', help: 'One or more tag ids, comma-separated.' },
-      { key: 'device_id', label: 'From the device', type: 'list', placeholder: 'any device', help: 'Only scans by these devices.' },
+      { key: 'tag_id', label: 'ak.f.tag', type: 'list', placeholder: 'kitchen-door', help: 'ak.h.tags' },
+      { key: 'device_id', label: 'ak.f.from_the_device', type: 'list', placeholderKey: 'ak.p.any_device', help: 'ak.h.tag_devices' },
     ],
   },
   {
-    kind: 'conversation', label: 'A sentence is said', icon: 'speaker', news: 'conversation-trigger', blank: () => ({ trigger: 'conversation', command: [] }),
+    kind: 'conversation', label: 'ak.t.conversation', icon: 'speaker', news: 'conversation-trigger', blank: () => ({ trigger: 'conversation', command: [] }),
     fields: [
       {
-        key: 'command', label: 'Sentences', type: 'list', placeholder: "good night, [it's] party time [in the {room}]",
-        help: 'Comma-separated. [words] are optional, (this|that) is either, and {name} takes any words, as trigger.slots.name.',
+        key: 'command', label: 'ak.f.sentences', type: 'list', placeholder: "good night, [it's] party time [in the {room}]",
+        help: 'ak.h.sentences',
       },
     ],
   },
@@ -157,100 +160,100 @@ export const TRIGGER_KINDS: KindSpec[] = [
 
 export const CONDITION_KINDS: KindSpec[] = [
   {
-    kind: 'state', label: 'A device is in a state', icon: 'bolt', blank: () => ({ condition: 'state', entity_id: '', state: '' }),
+    kind: 'state', label: 'ak.c.state', icon: 'bolt', blank: () => ({ condition: 'state', entity_id: '', state: '' }),
     fields: [
-      { key: 'entity_id', label: 'Entity', type: 'entities' },
-      { key: 'state', label: 'Is', type: 'list', placeholder: 'on' },
-      { key: 'attribute', label: 'Attribute', type: 'text', placeholder: 'the state itself' },
-      { key: 'for', label: 'For at least', type: 'duration', help: DURATION_HELP },
+      { key: 'entity_id', label: 'ak.f.entity', type: 'entities' },
+      { key: 'state', label: 'ak.f.is', type: 'list', placeholder: 'on' },
+      { key: 'attribute', label: 'ak.f.attribute', type: 'text', placeholderKey: 'ak.p.state_itself' },
+      { key: 'for', label: 'ak.f.for_at_least', type: 'duration', help: DURATION_HELP },
     ],
   },
   {
-    kind: 'numeric_state', label: 'A number is above or below', icon: 'gauge', blank: () => ({ condition: 'numeric_state', entity_id: '', below: 0 }),
+    kind: 'numeric_state', label: 'ak.c.numeric_state', icon: 'gauge', blank: () => ({ condition: 'numeric_state', entity_id: '', below: 0 }),
     fields: [
-      { key: 'entity_id', label: 'Entity', type: 'entities' },
-      { key: 'above', label: 'Above', type: 'number' },
-      { key: 'below', label: 'Below', type: 'number' },
-      { key: 'attribute', label: 'Attribute', type: 'text', placeholder: 'the state itself' },
+      { key: 'entity_id', label: 'ak.f.entity', type: 'entities' },
+      { key: 'above', label: 'ak.f.above', type: 'number' },
+      { key: 'below', label: 'ak.f.below', type: 'number' },
+      { key: 'attribute', label: 'ak.f.attribute', type: 'text', placeholderKey: 'ak.p.state_itself' },
     ],
   },
   {
-    kind: 'time', label: 'It is a certain time', icon: 'clock', blank: () => ({ condition: 'time', after: '22:00:00', before: '06:00:00' }),
+    kind: 'time', label: 'ak.c.time', icon: 'clock', blank: () => ({ condition: 'time', after: '22:00:00', before: '06:00:00' }),
     fields: [
-      { key: 'after', label: 'After', type: 'text', placeholder: '22:00:00' },
-      { key: 'before', label: 'Before', type: 'text', placeholder: '06:00:00' },
-      { key: 'weekday', label: 'On', type: 'list', placeholder: 'mon, tue, wed' },
+      { key: 'after', label: 'ak.f.after', type: 'text', placeholder: '22:00:00' },
+      { key: 'before', label: 'ak.f.before', type: 'text', placeholder: '06:00:00' },
+      { key: 'weekday', label: 'ak.f.on', type: 'list', placeholder: 'mon, tue, wed' },
     ],
   },
   {
-    kind: 'sun', label: 'Before or after sunrise or sunset', icon: 'sun', blank: () => ({ condition: 'sun', after: 'sunset' }),
+    kind: 'sun', label: 'ak.c.sun', icon: 'sun', blank: () => ({ condition: 'sun', after: 'sunset' }),
     fields: [
-      { key: 'after', label: 'After', type: 'select', options: ['', 'sunrise', 'sunset'] },
-      { key: 'before', label: 'Before', type: 'select', options: ['', 'sunrise', 'sunset'] },
+      { key: 'after', label: 'ak.f.after', type: 'select', options: ['', 'sunrise', 'sunset'] },
+      { key: 'before', label: 'ak.f.before', type: 'select', options: ['', 'sunrise', 'sunset'] },
     ],
   },
   {
-    kind: 'mode', label: 'The home is in a mode', icon: 'home', blank: () => ({ condition: 'mode', mode: ['home'] }),
-    fields: [{ key: 'mode', label: 'Mode is', type: 'list', placeholder: 'home, guests' }],
+    kind: 'mode', label: 'ak.c.mode', icon: 'home', blank: () => ({ condition: 'mode', mode: ['home'] }),
+    fields: [{ key: 'mode', label: 'ak.f.mode_is', type: 'list', placeholder: 'home, guests' }],
   },
   {
-    kind: 'zone', label: 'Someone is in a zone', icon: 'door', blank: () => ({ condition: 'zone', entity_id: '', zone: 'zone.home' }),
+    kind: 'zone', label: 'ak.c.zone', icon: 'door', blank: () => ({ condition: 'zone', entity_id: '', zone: 'zone.home' }),
     fields: [
-      { key: 'entity_id', label: 'Who', type: 'entities', placeholder: 'person.ann' },
-      { key: 'zone', label: 'Is in', type: 'list', placeholder: 'zone.home' },
+      { key: 'entity_id', label: 'ak.f.who', type: 'entities', placeholder: 'person.ann' },
+      { key: 'zone', label: 'ak.f.is_in', type: 'list', placeholder: 'zone.home' },
     ],
   },
   {
-    kind: 'device', label: 'A device is in a state', icon: 'cpu', blank: () => ({ condition: 'device', device_id: '', entity_id: '', type: 'is_on' }),
+    kind: 'device', label: 'ak.c.device', icon: 'cpu', blank: () => ({ condition: 'device', device_id: '', entity_id: '', type: 'is_on' }),
     fields: deviceFields(DEVICE_CONDITION_TYPES, true),
   },
   {
-    kind: 'template', label: 'A template is true', icon: 'code', blank: () => ({ condition: 'template', value_template: '{{ true }}' }),
-    fields: [{ key: 'value_template', label: 'Template', type: 'template' }],
+    kind: 'template', label: 'ak.c.template', icon: 'code', blank: () => ({ condition: 'template', value_template: '{{ true }}' }),
+    fields: [{ key: 'value_template', label: 'ak.f.template', type: 'template' }],
   },
-  { kind: 'and', label: 'All of these', icon: 'list', blank: () => ({ condition: 'and', conditions: [] }), fields: [{ key: 'conditions', label: 'Conditions', type: 'json' }] },
-  { kind: 'or', label: 'Any of these', icon: 'list', blank: () => ({ condition: 'or', conditions: [] }), fields: [{ key: 'conditions', label: 'Conditions', type: 'json' }] },
-  { kind: 'not', label: 'None of these', icon: 'list', blank: () => ({ condition: 'not', conditions: [] }), fields: [{ key: 'conditions', label: 'Conditions', type: 'json' }] },
+  { kind: 'and', label: 'ak.c.and', icon: 'list', blank: () => ({ condition: 'and', conditions: [] }), fields: [{ key: 'conditions', label: 'ak.f.conditions', type: 'json' }] },
+  { kind: 'or', label: 'ak.c.or', icon: 'list', blank: () => ({ condition: 'or', conditions: [] }), fields: [{ key: 'conditions', label: 'ak.f.conditions', type: 'json' }] },
+  { kind: 'not', label: 'ak.c.not', icon: 'list', blank: () => ({ condition: 'not', conditions: [] }), fields: [{ key: 'conditions', label: 'ak.f.conditions', type: 'json' }] },
 ]
 
 export const ACTION_KINDS: KindSpec[] = [
   {
-    kind: 'action', label: 'Control a device', icon: 'power', blank: () => ({ action: 'light.turn_on', target: { entity_id: '' }, data: {} }),
+    kind: 'action', label: 'ak.a.action', icon: 'power', blank: () => ({ action: 'light.turn_on', target: { entity_id: '' }, data: {} }),
     fields: [
-      { key: 'action', label: 'Action', type: 'text', placeholder: 'light.turn_on' },
-      { key: 'target.entity_id', label: 'On', type: 'entities' },
-      { key: 'data', label: 'With', type: 'json' },
+      { key: 'action', label: 'ak.f.action', type: 'text', placeholder: 'light.turn_on' },
+      { key: 'target.entity_id', label: 'ak.f.on', type: 'entities' },
+      { key: 'data', label: 'ak.f.with', type: 'json' },
     ],
   },
-  { kind: 'scene', label: 'Turn on a scene', icon: 'palette', blank: () => ({ scene: '' }), fields: [{ key: 'scene', label: 'Scene', type: 'entities', placeholder: 'scene.movie_night' }] },
-  { kind: 'device', label: 'Control a device (device)', icon: 'cpu', blank: () => ({ device_id: '', entity_id: '', type: 'turn_on' }), fields: deviceFields(DEVICE_ACTION_TYPES, false) },
-  { kind: 'set_mode', label: 'Set the home mode', icon: 'home', blank: () => ({ set_mode: 'away' }), fields: [{ key: 'set_mode', label: 'Mode', type: 'select', options: MODES }] },
-  { kind: 'delay', label: 'Wait a while', icon: 'clock', blank: () => ({ delay: '00:01:00' }), fields: [{ key: 'delay', label: 'For', type: 'duration', help: DURATION_HELP }] },
+  { kind: 'scene', label: 'ak.a.scene', icon: 'palette', blank: () => ({ scene: '' }), fields: [{ key: 'scene', label: 'ak.f.scene', type: 'entities', placeholder: 'scene.movie_night' }] },
+  { kind: 'device', label: 'ak.a.device', icon: 'cpu', blank: () => ({ device_id: '', entity_id: '', type: 'turn_on' }), fields: deviceFields(DEVICE_ACTION_TYPES, false) },
+  { kind: 'set_mode', label: 'ak.a.set_mode', icon: 'home', blank: () => ({ set_mode: 'away' }), fields: [{ key: 'set_mode', label: 'ak.f.mode', type: 'select', options: MODES }] },
+  { kind: 'delay', label: 'ak.a.delay', icon: 'clock', blank: () => ({ delay: '00:01:00' }), fields: [{ key: 'delay', label: 'ak.f.for', type: 'duration', help: DURATION_HELP }] },
   {
-    kind: 'wait_template', label: 'Wait until', icon: 'code', blank: () => ({ wait_template: "{{ is_state('binary_sensor.front_door', 'off') }}", timeout: '00:10:00', continue_on_timeout: true }),
+    kind: 'wait_template', label: 'ak.a.wait_template', icon: 'code', blank: () => ({ wait_template: "{{ is_state('binary_sensor.front_door', 'off') }}", timeout: '00:10:00', continue_on_timeout: true }),
     fields: [
-      { key: 'wait_template', label: 'Until', type: 'template' },
-      { key: 'timeout', label: 'Give up after', type: 'duration', help: DURATION_HELP },
-      { key: 'continue_on_timeout', label: 'Carry on after giving up', type: 'bool' },
+      { key: 'wait_template', label: 'ak.f.until', type: 'template' },
+      { key: 'timeout', label: 'ak.f.give_up_after', type: 'duration', help: DURATION_HELP },
+      { key: 'continue_on_timeout', label: 'ak.f.carry_on_after_giving_up', type: 'bool' },
     ],
   },
   {
-    kind: 'event', label: 'Fire an event', icon: 'sparkle', blank: () => ({ event: 'my_event', event_data: {} }),
+    kind: 'event', label: 'ak.a.event', icon: 'sparkle', blank: () => ({ event: 'my_event', event_data: {} }),
     fields: [
-      { key: 'event', label: 'Event type', type: 'text' },
-      { key: 'event_data', label: 'With data', type: 'json' },
+      { key: 'event', label: 'ak.f.event_type', type: 'text' },
+      { key: 'event_data', label: 'ak.f.with_data', type: 'json' },
     ],
   },
-  { kind: 'condition', label: 'Continue only if', icon: 'shield', blank: () => ({ condition: 'template', value_template: '{{ true }}' }), fields: [] },
-  { kind: 'variables', label: 'Set variables', icon: 'type', blank: () => ({ variables: { name: 'value' } }), fields: [{ key: 'variables', label: 'Variables', type: 'json' }] },
-  { kind: 'choose', label: 'Choose', icon: 'more', blank: () => ({ choose: [{ conditions: [], sequence: [] }], default: [] }), fields: [] },
-  { kind: 'if', label: 'If / then', icon: 'more', blank: () => ({ if: [], then: [], else: [] }), fields: [] },
-  { kind: 'repeat', label: 'Repeat', icon: 'restart', blank: () => ({ repeat: { count: 2, sequence: [] } }), fields: [] },
-  { kind: 'parallel', label: 'Do at once', icon: 'grid', blank: () => ({ parallel: [] }), fields: [] },
-  { kind: 'stop', label: 'Stop', icon: 'stop', blank: () => ({ stop: 'Done' }), fields: [{ key: 'stop', label: 'Why', type: 'text' }] },
+  { kind: 'condition', label: 'ak.a.condition', icon: 'shield', blank: () => ({ condition: 'template', value_template: '{{ true }}' }), fields: [] },
+  { kind: 'variables', label: 'ak.a.variables', icon: 'type', blank: () => ({ variables: { name: 'value' } }), fields: [{ key: 'variables', label: 'ak.f.variables', type: 'json' }] },
+  { kind: 'choose', label: 'ak.a.choose', icon: 'more', blank: () => ({ choose: [{ conditions: [], sequence: [] }], default: [] }), fields: [] },
+  { kind: 'if', label: 'ak.a.if', icon: 'more', blank: () => ({ if: [], then: [], else: [] }), fields: [] },
+  { kind: 'repeat', label: 'ak.a.repeat', icon: 'restart', blank: () => ({ repeat: { count: 2, sequence: [] } }), fields: [] },
+  { kind: 'parallel', label: 'ak.a.parallel', icon: 'grid', blank: () => ({ parallel: [] }), fields: [] },
+  { kind: 'stop', label: 'ak.a.stop', icon: 'stop', blank: () => ({ stop: 'Done' }), fields: [{ key: 'stop', label: 'ak.f.why', type: 'text' }] },
   {
-    kind: 'set_conversation_response', label: 'Answer the sentence', icon: 'speaker', news: 'conversation-trigger', blank: () => ({ set_conversation_response: 'Done.' }),
-    fields: [{ key: 'set_conversation_response', label: 'Answer', type: 'template', help: 'What the home says back when a sentence started it. Templates work: {{ trigger.slots.room }}.' }],
+    kind: 'set_conversation_response', label: 'ak.a.set_conversation_response', icon: 'speaker', news: 'conversation-trigger', blank: () => ({ set_conversation_response: 'Done.' }),
+    fields: [{ key: 'set_conversation_response', label: 'ak.f.answer', type: 'template', help: 'ak.h.answer' }],
   },
 ]
 
