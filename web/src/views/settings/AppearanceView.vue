@@ -7,26 +7,26 @@ import ThemePreview from '@/components/settings/ThemePreview.vue'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { useToasts } from '@/stores/toasts'
 import type { Theme } from '@/themes/schema'
-import { LANGUAGES, browserLocale, chooseLanguage, chosen, languageName, t } from '@/i18n'
+import { LANGUAGES, browserLocale, chooseLanguage, chosen, languageName, t, type Key } from '@/i18n'
 
 const theme = useThemeStore()
 const toasts = useToasts()
 
-const MODES: { id: ThemeMode; label: string; icon: IconName }[] = [
-  { id: 'light', label: 'Light', icon: 'sun' },
-  { id: 'system', label: 'Match device', icon: 'monitor' },
-  { id: 'dark', label: 'Dark', icon: 'moon' },
+const MODES: { id: ThemeMode; label: Key; icon: IconName }[] = [
+  { id: 'light', label: 'ap.light', icon: 'sun' },
+  { id: 'system', label: 'ap.match', icon: 'monitor' },
+  { id: 'dark', label: 'ap.dark', icon: 'moon' },
 ]
 const ACCENTS = ['#2747D6', '#8EA2FF', '#0B6E85', '#2E6A3A', '#C43D27', '#FF4FA3', '#A06CFF', '#D9B26F']
 
 const modeHint = computed(() => {
-  if (theme.mode === 'system') return `Your device is in ${theme.systemDark ? 'dark' : 'light'} mode, so ${theme.active.name} is showing. It switches by itself when your device does.`
-  return `${theme.active.name} is showing. Runewatt ignores your device's setting until you switch back to Match device.`
+  if (theme.mode === 'system') return t(theme.systemDark ? 'ap.hint_system_dark' : 'ap.hint_system_light', { theme: theme.active.name })
+  return t('ap.hint_fixed', { theme: theme.active.name })
 })
 
 const slots = computed(() => [
-  { scheme: 'light' as const, title: 'Light theme', sub: 'Used in light mode, and by day when matching your device.', list: theme.lightThemes, selected: theme.lightId },
-  { scheme: 'dark' as const, title: 'Dark theme', sub: 'Used in dark mode, and at night when matching your device.', list: theme.darkThemes, selected: theme.darkId },
+  { scheme: 'light' as const, title: t('ap.light_theme'), sub: t('ap.light_sub'), list: theme.lightThemes, selected: theme.lightId },
+  { scheme: 'dark' as const, title: t('ap.dark_theme'), sub: t('ap.dark_sub'), list: theme.darkThemes, selected: theme.darkId },
 ])
 
 // ---- import / export ----
@@ -42,7 +42,7 @@ function doImport(text: string) {
     importErrors.value = []
     importWarnings.value = r.warnings
     importText.value = ''
-    toasts.push(`Added the ${r.theme.name} theme`, 'success')
+    toasts.push(t('ap.added', { name: r.theme.name }), 'success')
   } else {
     importErrors.value = r.errors
     importWarnings.value = []
@@ -53,18 +53,18 @@ async function onFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0]
   if (!f) return
   if (f.size > 64 * 1024) {
-    importErrors.value = ['That file is larger than 64 KB, which is too big to be a theme.']
+    importErrors.value = [t('ap.too_big')]
     return
   }
   doImport(await f.text())
   ;(e.target as HTMLInputElement).value = ''
 }
 
-function download(t: Theme) {
-  const blob = new Blob([theme.exportTheme(t.id)], { type: 'application/json' })
+function download(th: Theme) {
+  const blob = new Blob([theme.exportTheme(th.id)], { type: 'application/json' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `${t.id}.runewatt-theme.json`
+  a.download = `${th.id}.runewatt-theme.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
@@ -87,8 +87,8 @@ const sample = JSON.stringify(
 <template>
   <div class="appearance">
     <section class="mode-block" aria-labelledby="mode-h">
-      <h2 id="mode-h" class="visually-hidden">Light or dark</h2>
-      <div class="mode" role="radiogroup" aria-label="Light or dark">
+      <h2 id="mode-h" class="visually-hidden">{{ t('ap.light_or_dark') }}</h2>
+      <div class="mode" role="radiogroup" :aria-label="t('ap.light_or_dark')">
         <span class="mode-thumb" :data-pos="theme.mode" aria-hidden="true"></span>
         <button
           v-for="m in MODES"
@@ -100,7 +100,7 @@ const sample = JSON.stringify(
           @click="theme.setMode(m.id)"
         >
           <Icon :name="m.icon" :size="18" />
-          <span>{{ m.label }}</span>
+          <span>{{ t(m.label) }}</span>
         </button>
       </div>
       <p class="hint" aria-live="polite">{{ modeHint }}</p>
@@ -110,24 +110,24 @@ const sample = JSON.stringify(
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
           <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" id="themes-art" /></h2>
-          <span v-if="theme.scheme === s.scheme" class="pill pill-accent">Showing now</span>
+          <span v-if="theme.scheme === s.scheme" class="pill pill-accent">{{ t('ap.showing') }}</span>
         </header>
-        <p class="hint">{{ s.sub }} The ones at the end go further: glass, patterns and old screens.</p>
+        <p class="hint">{{ s.sub }} {{ t('ap.further') }}</p>
         <div class="cards" role="radiogroup" :aria-label="s.title">
           <button
-            v-for="t in s.list"
-            :key="t.id"
+            v-for="th in s.list"
+            :key="th.id"
             type="button"
             role="radio"
             class="tcard"
-            :aria-checked="s.selected === t.id"
-            :aria-label="t.name"
-            @click="theme.choose(t.id)"
+            :aria-checked="s.selected === th.id"
+            :aria-label="th.name"
+            @click="theme.choose(th.id)"
           >
-            <ThemePreview :theme="t" />
+            <ThemePreview :theme="th" />
             <span class="tmeta">
-              <span class="tname">{{ t.name }}<span v-if="!theme.isBuiltin(t.id)" class="tag">imported</span></span>
-              <span class="tdesc">{{ t.description ?? (t.scheme === 'dark' ? 'Dark theme' : 'Light theme') }}</span>
+              <span class="tname">{{ th.name }}<span v-if="!theme.isBuiltin(th.id)" class="tag">{{ t('ap.imported') }}</span></span>
+              <span class="tdesc">{{ th.description ?? t(th.scheme === 'dark' ? 'ap.dark_theme' : 'ap.light_theme') }}</span>
             </span>
             <span class="tick" aria-hidden="true"><Icon name="check" :size="14" /></span>
           </button>
@@ -137,11 +137,11 @@ const sample = JSON.stringify(
 
     <section class="accent" aria-labelledby="accent-h">
       <div>
-        <h2 id="accent-h">Accent color</h2>
-        <p class="hint">Recolors buttons, links and focus rings in every theme. Text on the accent switches between light and dark to stay readable.</p>
+        <h2 id="accent-h">{{ t('ap.accent') }}</h2>
+        <p class="hint">{{ t('ap.accent_hint') }}</p>
       </div>
-      <div class="accents" role="radiogroup" aria-label="Accent color">
-        <button type="button" role="radio" class="acc none" :aria-checked="!theme.accent" @click="theme.accent = null">Theme default</button>
+      <div class="accents" role="radiogroup" :aria-label="t('ap.accent')">
+        <button type="button" role="radio" class="acc none" :aria-checked="!theme.accent" @click="theme.accent = null">{{ t('ap.theme_default') }}</button>
         <button
           v-for="c in ACCENTS"
           :key="c"
@@ -149,12 +149,12 @@ const sample = JSON.stringify(
           role="radio"
           class="acc"
           :aria-checked="theme.accent === c"
-          :aria-label="`Accent ${c}`"
+          :aria-label="t('ap.accent_named', { color: c })"
           :style="{ background: c }"
           @click="theme.accent = c"
         ></button>
-        <label class="acc custom" title="Pick any color">
-          <input type="color" :value="theme.accent ?? '#2747d6'" aria-label="Custom accent color" @input="theme.accent = ($event.target as HTMLInputElement).value" />
+        <label class="acc custom" :title="t('ap.pick_any')">
+          <input type="color" :value="theme.accent ?? '#2747d6'" :aria-label="t('ap.custom_accent')" @input="theme.accent = ($event.target as HTMLInputElement).value" />
         </label>
       </div>
     </section>
@@ -171,16 +171,16 @@ const sample = JSON.stringify(
     <section class="io" aria-labelledby="io-h">
       <div class="io-head">
         <div>
-          <h2 id="io-h">Your own themes</h2>
-          <p class="hint">A theme is a small JSON file of colors, corner sizes and fonts, and optionally a backdrop pattern and glass. Runewatt checks every color and the text contrast before using it, and never runs code from a theme. The format is in docs/ui.md.</p>
+          <h2 id="io-h">{{ t('ap.own') }}</h2>
+          <p class="hint">{{ t('ap.own_hint') }}</p>
         </div>
         <div class="row">
-          <button class="btn" type="button" :aria-expanded="importOpen" @click="importOpen = !importOpen"><Icon name="upload" :size="18" />Import a theme</button>
-          <button class="btn btn-ghost" type="button" @click="download(theme.active)"><Icon name="download" :size="18" />Export {{ theme.active.name }}</button>
+          <button class="btn" type="button" :aria-expanded="importOpen" @click="importOpen = !importOpen"><Icon name="upload" :size="18" />{{ t('ap.import') }}</button>
+          <button class="btn btn-ghost" type="button" @click="download(theme.active)"><Icon name="download" :size="18" />{{ t('ap.export', { name: theme.active.name }) }}</button>
         </div>
       </div>
       <div v-if="importOpen" class="import">
-        <textarea v-model="importText" class="input" :placeholder="sample" spellcheck="false" aria-label="Theme JSON"></textarea>
+        <textarea v-model="importText" class="input" :placeholder="sample" spellcheck="false" :aria-label="t('ap.theme_json')"></textarea>
         <ul v-if="importErrors.length" class="msgs err" role="alert">
           <li v-for="m in importErrors" :key="m">{{ m }}</li>
         </ul>
@@ -188,19 +188,19 @@ const sample = JSON.stringify(
           <li v-for="m in importWarnings" :key="m">{{ m }}</li>
         </ul>
         <div class="row">
-          <button class="btn btn-primary" type="button" :disabled="!importText.trim()" @click="doImport(importText)"><Icon name="upload" :size="18" />Import theme</button>
-          <button class="btn" type="button" @click="fileInput?.click()">Choose file</button>
-          <button class="btn btn-ghost" type="button" @click="importText = sample">Use the sample</button>
+          <button class="btn btn-primary" type="button" :disabled="!importText.trim()" @click="doImport(importText)"><Icon name="upload" :size="18" />{{ t('ap.import_theme') }}</button>
+          <button class="btn" type="button" @click="fileInput?.click()">{{ t('ap.choose_file') }}</button>
+          <button class="btn btn-ghost" type="button" @click="importText = sample">{{ t('ap.use_sample') }}</button>
           <input ref="fileInput" type="file" accept="application/json,.json" hidden @change="onFile" />
         </div>
       </div>
       <ul v-if="theme.custom.length" class="customs">
-        <li v-for="t in theme.custom" :key="t.id">
-          <span class="dotc" :style="{ background: t.tokens.accent }"></span>
-          <span class="cname">{{ t.name }}</span>
-          <span class="cscheme">{{ t.scheme === 'dark' ? 'Dark' : 'Light' }}</span>
-          <button class="btn btn-small btn-ghost" type="button" @click="download(t)"><Icon name="download" :size="16" />Export</button>
-          <button class="btn btn-small btn-ghost" type="button" @click="theme.removeCustom(t.id)"><Icon name="trash" :size="16" />Remove</button>
+        <li v-for="th in theme.custom" :key="th.id">
+          <span class="dotc" :style="{ background: th.tokens.accent }"></span>
+          <span class="cname">{{ th.name }}</span>
+          <span class="cscheme">{{ t(th.scheme === 'dark' ? 'ap.dark' : 'ap.light') }}</span>
+          <button class="btn btn-small btn-ghost" type="button" @click="download(th)"><Icon name="download" :size="16" />{{ t('ap.export_short') }}</button>
+          <button class="btn btn-small btn-ghost" type="button" @click="theme.removeCustom(th.id)"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
         </li>
       </ul>
     </section>

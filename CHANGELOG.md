@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.42 (2026-11-30)
+
+**Settings › Appearance in your language**
+- The Appearance page (light and dark, themes, accent color, importing and exporting themes), where the Language picker is, is now translated into all 21 languages. Theme names and descriptions stay as their authors wrote them.
+
 ## v0.4.41 (2026-11-30)
 
 **States in your language, from the shared dictionary**

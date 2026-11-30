@@ -215,8 +215,8 @@ Language**, kept in this browser, or else the first of the browser's languages i
 same fallback as the server (`pt-AO` reads `pt-PT`, then `pt`; `zh-TW` reads `zh-Hant`). A key a
 language doesn't have shows in English, so pages are translated a piece at a time. It has the
 languages of the common dictionary (a test keeps the two lists the same), and so far translates
-the navigation, the phone menu, the connection status, the names of the Settings pages, and the
-states of things on tiles and lists.
+the navigation, the phone menu, the connection status, the names of the Settings pages, the
+Appearance page, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
