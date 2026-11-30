@@ -127,6 +127,19 @@ export function aroundLink(text: string, slot = 'link'): [string, string] {
   return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + slot.length + 2)]
 }
 
+/** A translated sentence cut at its `{slots}`, in the language's order, so a page can render each slot its own way. */
+export function slotted(text: string): { text: string; slot?: string }[] {
+  const out: { text: string; slot?: string }[] = []
+  let last = 0
+  for (const m of text.matchAll(/\{(\w+)\}/g)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index) })
+    out.push({ text: m[0], slot: m[1] })
+    last = m.index + m[0].length
+  }
+  if (last < text.length) out.push({ text: text.slice(last) })
+  return out
+}
+
 /** A phrase from the plugin common dictionary (`state.locked`) in the current language, or undefined when it has none. */
 export function common(path: string, args?: Record<string, string | number>): string | undefined {
   for (const l of [...languageChain(locale.value), 'en']) {

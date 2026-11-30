@@ -216,7 +216,7 @@ the server (`pt-AO` reads `pt-PT`, then `pt`; `zh-TW` reads `zh-Hant`). A key a 
 have shows in English, so pages are translated a piece at a time. It has the languages of the common
 dictionary (a test keeps the two lists the same), and so far translates the navigation, the phone
 menu, the quick actions palette, What's new and its pips, notifications, the connection status and
-banners, the sign-in page, the NFC tag and share pages, the dashboard page and the greeting on Home, the Entities page and the entity drawer, the
+banners, the sign-in page, the NFC tag and share pages, the dashboard page, its sheets and the greeting on Home, shared links' PIN and unavailable pages, the Entities page and the entity drawer, the
 automation, script and scene lists, the names of the Settings pages, the Appearance page, and the
 states of things on tiles and lists.
 
@@ -238,6 +238,9 @@ A few habits keep the translations whole sentences:
   another key. `aroundLink(t('sc.none'))` splits the sentence into the text before and after,
   so the page renders text, link, text and each language puts the link where its grammar wants
   it. Another element works the same way: `aroundLink(t('ent.keys'), 'key')` for a `<kbd>`.
+  With two or more slots, `slotted(t('ca.calls'))` cuts the sentence at each `{slot}` in the
+  language's order (Japanese names the targets before the service), and the page renders each
+  slot as its own element.
 - **Names the app already has** are passed in, not retranslated: the sign-in page's
   *Settings › Accounts* is `t('nav.settings')` and `t('settings.page.accounts')`, and the
   Entities page's type filters are the dictionary's `entity.light`, `entity.climate` names.

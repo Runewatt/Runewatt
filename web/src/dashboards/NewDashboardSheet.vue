@@ -5,6 +5,7 @@ import Sheet from '@/components/Sheet.vue'
 import Icon from '@/components/Icon.vue'
 import type { TemplateEntry } from './types'
 import { useDashboards } from './store'
+import { t as tr } from '@/i18n'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
@@ -48,37 +49,37 @@ async function onFile(ev: Event) {
   <Sheet :open="open" labelledby="nd-title" width="560px" @close="emit('close')">
     <div class="sheet">
       <header>
-        <h2 id="nd-title">New dashboard</h2>
-        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+        <h2 id="nd-title">{{ tr('nav.new_dashboard') }}</h2>
+        <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </header>
       <form class="blank" @submit.prevent="blank">
         <label class="field">
-          <span>Name</span>
-          <input v-model="title" class="input" maxlength="60" placeholder="e.g. Upstairs, Wall tablet, Garden" data-autofocus />
+          <span>{{ tr('nd.name') }}</span>
+          <input v-model="title" class="input" maxlength="60" :placeholder="tr('nd.placeholder')" data-autofocus />
         </label>
-        <button class="btn btn-primary" type="submit" :disabled="!title.trim() || busy">Create an empty dashboard</button>
+        <button class="btn btn-primary" type="submit" :disabled="!title.trim() || busy">{{ tr('nd.create') }}</button>
       </form>
-      <h3>Start from a template</h3>
+      <h3>{{ tr('nd.from_template') }}</h3>
       <p v-if="!store.templates.length" class="muted">
-        Templates come with theme packs.
-        <RouterLink to="/plugins?browse=theme" @click="emit('close')">Browse theme packs</RouterLink>
+        {{ tr('nd.no_templates') }}
+        <RouterLink to="/plugins?browse=theme" @click="emit('close')">{{ tr('nd.browse_packs') }}</RouterLink>
       </p>
       <ul class="tpls">
         <li v-for="t in store.templates" :key="`${t.pack_id}/${t.template_id}`">
           <button class="tpl" type="button" :disabled="busy" @click="fromTemplate(t)">
             <span class="tn">{{ t.title }}</span>
-            <span class="tp">from {{ t.pack_name }} · {{ t.dashboard.sections.reduce((n, s) => n + s.cards.length, 0) }} cards</span>
+            <span class="tp">{{ tr('nd.from', { pack: t.pack_name }) }} · {{ tr('nd.cards', { count: t.dashboard.sections.reduce((n, s) => n + s.cards.length, 0) }) }}</span>
             <span v-if="t.actions.length" class="ta">
-              Buttons call
-              <span v-for="a in t.actions" :key="a.service" class="svc" :class="{ sensitive: a.sensitive }">{{ a.service }}<template v-if="a.sensitive"> (asks first)</template></span>
+              {{ tr('nd.buttons_call') }}
+              <span v-for="a in t.actions" :key="a.service" class="svc" :class="{ sensitive: a.sensitive }">{{ a.service }}<template v-if="a.sensitive"> {{ tr('nd.asks_first') }}</template></span>
             </span>
           </button>
         </li>
       </ul>
-      <h3>Import</h3>
-      <p class="muted">A dashboard exported from Runewatt (.json). It’s checked before anything is saved.</p>
+      <h3>{{ tr('nd.import') }}</h3>
+      <p class="muted">{{ tr('nd.import_sub') }}</p>
       <input ref="fileInput" class="visually-hidden" type="file" accept="application/json,.json" @change="onFile" />
-      <button class="btn btn-small" type="button" @click="fileInput?.click()"><Icon name="upload" :size="16" /> Choose a file</button>
+      <button class="btn btn-small" type="button" @click="fileInput?.click()"><Icon name="upload" :size="16" /> {{ tr('nd.choose') }}</button>
     </div>
   </Sheet>
 </template>

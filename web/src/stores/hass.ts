@@ -24,6 +24,7 @@ import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow, si
 import { frame, type OpenMic } from '@/voice/listen'
 import { useToasts } from './toasts'
 import { useUi } from './ui'
+import { t as tr } from '@/i18n'
 
 interface Session {
   mode: 'demo' | 'live' | 'share'
@@ -450,7 +451,7 @@ export const useHass = defineStore('hass', () => {
     try {
       url = websocketUrl(baseUrl)
     } catch {
-      shareError.value = 'This link is incomplete. Ask whoever sent it for a new one.'
+      shareError.value = tr('sg.incomplete')
       return false
     }
     mode.value = 'share'
@@ -471,8 +472,8 @@ export const useHass = defineStore('hass', () => {
       const code = (e as Error).message
       if (code === ERR_INVALID_AUTH) {
         saveJSON(SHARE_KEY, null)
-        shareError.value = 'This link has expired or was turned off. Ask whoever sent it for a new one.'
-      } else shareError.value = 'Couldn’t reach this home right now. Check your connection and try again.'
+        shareError.value = tr('sg.expired')
+      } else shareError.value = tr('sg.unreachable')
       return false
     }
   }
@@ -480,14 +481,14 @@ export const useHass = defineStore('hass', () => {
   async function endShare() {
     await disconnect()
     saveJSON(SHARE_KEY, null)
-    shareError.value = 'This link has expired or was turned off. Ask whoever sent it for a new one.'
+    shareError.value = tr('sg.expired')
   }
 
   /** Reopen the share link this browser was last given. */
   async function resumeShare(): Promise<boolean> {
     const s = loadJSON<Session | null>(SHARE_KEY, null)
     if (!s?.url || !s.token) {
-      shareError.value = 'This link is incomplete. Ask whoever sent it for a new one.'
+      shareError.value = tr('sg.incomplete')
       return false
     }
     return connectShare(s.url, s.token)
@@ -789,7 +790,7 @@ export const useHass = defineStore('hass', () => {
         void _drop
         optimistic.value = rest
       }
-      const msg = e instanceof HassCommandError ? e.message : 'The connection dropped before the action finished.'
+      const msg = e instanceof HassCommandError ? e.message : tr('gen.dropped')
       if (!opts?.quiet) toasts.push(msg, 'error')
       throw e
     }
@@ -818,7 +819,7 @@ export const useHass = defineStore('hass', () => {
           error = e.message
           continue
         }
-        toasts.push(e instanceof HassCommandError ? e.message : 'The connection dropped before the action finished.', 'error')
+        toasts.push(e instanceof HassCommandError ? e.message : tr('gen.dropped'), 'error')
         throw e
       }
     }

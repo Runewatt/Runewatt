@@ -5,6 +5,7 @@ import Sheet from '@/components/Sheet.vue'
 import Icon from '@/components/Icon.vue'
 import ThemeSwatch from './ThemeSwatch.vue'
 import { useDashboards } from './store'
+import { t as tr } from '@/i18n'
 
 defineProps<{ open: boolean; current: string | null | undefined }>()
 const emit = defineEmits<{ close: []; pick: [ref: string | null] }>()
@@ -13,7 +14,7 @@ const groups = computed(() => {
   const user = store.themes.filter((t) => t.source === 'user')
   const packs = new Map<string, typeof store.themes>()
   for (const t of store.themes.filter((x) => x.source === 'pack')) {
-    const k = t.pack_name ?? t.pack_id ?? 'Theme pack'
+    const k = t.pack_name ?? t.pack_id ?? tr('tp.pack_fallback')
     packs.set(k, [...(packs.get(k) ?? []), t])
   }
   return { user, packs: [...packs] }
@@ -25,40 +26,40 @@ const imageOf = (t: (typeof store.themes)[number]) => (t.theme.background?.kind 
   <Sheet :open="open" labelledby="tp-title" width="560px" @close="emit('close')">
     <div class="sheet">
       <header>
-        <h2 id="tp-title">Dashboard theme</h2>
-        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+        <h2 id="tp-title">{{ tr('tp.title') }}</h2>
+        <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </header>
-      <p class="lead">A dashboard theme changes how this dashboard looks for everyone who opens it. Themes are data: they can’t run code or load anything from the internet.</p>
+      <p class="lead">{{ tr('tp.lead') }}</p>
       <div class="grid">
         <button class="opt" :class="{ on: !current }" type="button" @click="emit('pick', null)">
           <ThemeSwatch :theme="null" />
-          <span class="name">Follow the app theme</span>
-          <span class="src">Light or dark, as set in Appearance</span>
+          <span class="name">{{ tr('tp.follow') }}</span>
+          <span class="src">{{ tr('tp.follow_sub', { page: tr('settings.page.appearance') }) }}</span>
         </button>
       </div>
       <template v-for="[name, list] in groups.packs" :key="name">
-        <h3>{{ name }} <span>theme pack</span></h3>
+        <h3>{{ name }} <span>{{ tr('tp.pack') }}</span></h3>
         <div class="grid">
           <button v-for="t in list" :key="t.ref" class="opt" :class="{ on: current === t.ref }" type="button" @click="emit('pick', t.ref)">
             <ThemeSwatch :theme="t.theme" :image="imageOf(t)" />
             <span class="name">{{ t.theme.name }}</span>
-            <span class="src">{{ t.theme.description ?? (t.theme.scheme === 'dark' ? 'Dark' : 'Light') }}</span>
+            <span class="src">{{ t.theme.description ?? (t.theme.scheme === 'dark' ? tr('ap.dark') : tr('ap.light')) }}</span>
           </button>
         </div>
       </template>
       <template v-if="groups.user.length">
-        <h3>Your themes</h3>
+        <h3>{{ tr('tp.yours') }}</h3>
         <div class="grid">
           <button v-for="t in groups.user" :key="t.ref" class="opt" :class="{ on: current === t.ref }" type="button" @click="emit('pick', t.ref)">
             <ThemeSwatch :theme="t.theme" :image="imageOf(t)" />
             <span class="name">{{ t.theme.name }}</span>
-            <span class="src">{{ t.theme.scheme === 'dark' ? 'Dark' : 'Light' }}</span>
+            <span class="src">{{ t.theme.scheme === 'dark' ? tr('ap.dark') : tr('ap.light') }}</span>
           </button>
         </div>
       </template>
       <footer>
-        <RouterLink class="btn btn-small" to="/dashboards/themes" @click="emit('close')"><Icon name="brush" :size="16" /> Make or edit a theme</RouterLink>
-        <RouterLink class="btn btn-small btn-ghost" to="/plugins?browse=theme" @click="emit('close')"><Icon name="package" :size="16" /> Get theme packs</RouterLink>
+        <RouterLink class="btn btn-small" to="/dashboards/themes" @click="emit('close')"><Icon name="brush" :size="16" /> {{ tr('tp.make') }}</RouterLink>
+        <RouterLink class="btn btn-small btn-ghost" to="/plugins?browse=theme" @click="emit('close')"><Icon name="package" :size="16" /> {{ tr('tp.get') }}</RouterLink>
       </footer>
     </div>
   </Sheet>

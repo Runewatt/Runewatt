@@ -6,6 +6,7 @@ import type { CardAction } from './types'
 import { useHass } from '@/stores/hass'
 import { entityName } from '@/utils/entity'
 import { isSensitiveService } from './model'
+import { slotted, t } from '@/i18n'
 
 // Confirmation for a dashboard action marked `confirm` (required for unlock, disarm, open...).
 // Rendered through <Sheet>, i.e. teleported out of the dashboard and pinned to the APP theme,
@@ -23,11 +24,15 @@ const sensitive = computed(() => (props.action ? isSensitiveService(props.action
       <span class="badge" :class="{ danger: sensitive }"><Icon :name="sensitive ? 'shield' : 'check'" :size="22" /></span>
       <h2 id="confirm-title">{{ action.label }}?</h2>
       <p>
-        This calls <code>{{ action.service }}</code> on <strong>{{ targets.join(', ') }}</strong>.
-        <template v-if="sensitive"> It affects the security of your home.</template>
+        <template v-for="(p, i) in slotted(t('ca.calls'))" :key="i"
+          ><code v-if="p.slot === 'service'">{{ action.service }}</code
+          ><strong v-else-if="p.slot === 'targets'">{{ targets.join(', ') }}</strong
+          ><template v-else>{{ p.text }}</template></template
+        >
+        <template v-if="sensitive"> {{ t('ca.security') }}</template>
       </p>
       <div class="actions">
-        <button class="btn btn-ghost" type="button" data-autofocus @click="emit('close')">Cancel</button>
+        <button class="btn btn-ghost" type="button" data-autofocus @click="emit('close')">{{ t('gen.cancel') }}</button>
         <button class="btn" :class="sensitive ? 'btn-danger' : 'btn-primary'" type="button" @click="emit('confirm', action)">{{ action.label }}</button>
       </div>
     </div>

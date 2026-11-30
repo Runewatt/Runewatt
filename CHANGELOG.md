@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.57 (2026-11-30)
+
+- The dashboard sheets are translated into all 21 languages: New dashboard (name, templates, import), Dashboard theme, and the question before a card's button runs a sensitive action. So are a shared link's PIN prompt and the page shown when a link has expired, is incomplete, or can't reach the home.
+
 ## v0.4.56 (2026-11-30)
 
 - Home's greeting and its one-line summary of the house ("3 lights are on in the kitchen. It's 21° inside and 9° out. The front door is locked.") are translated into all 21 languages. Each language puts the tappable parts where its sentence needs them.
