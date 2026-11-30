@@ -345,27 +345,30 @@ async fn conversation_triggers_answer_their_sentences() {
     e.set(auto(json!({"id": "party", "alias": "Party",
         "triggers": [{"trigger": "conversation", "command": ["[it's] party time [in [the] {room}]", "let's party"]}],
         "actions": [
-            {"event": "party", "event_data": {"room": "{{ trigger.slots.room | default('house') }}", "said": "{{ trigger.sentence }}", "how": "{{ trigger.platform }}"}},
+            {"event": "party", "event_data": {"room": "{{ trigger.slots.room | default('house') }}", "said": "{{ trigger.sentence }}", "how": "{{ trigger.platform }}", "where": "{{ trigger.satellite_id or 'nowhere' }}", "device": "{{ trigger.device_id or '' }}"}},
             {"set_conversation_response": "Party in the {{ trigger.slots.room | default('house') }}!"}
         ]})), true);
     let mut party = h.bus.subscribe(Some("party"));
-    assert!(e.conversation("turn on the lights", None).is_empty());
-    let runs = e.conversation("It's party time in the living room!", None);
+    assert!(e.conversation("turn on the lights", None, None, None).is_empty());
+    let runs = e.conversation("It's party time in the living room!", None, None, None);
     assert_eq!(runs.len(), 1);
     let t = e.wait(&runs[0].0, &runs[0].1).await.unwrap();
     assert_eq!(t.conversation_response.as_deref(), Some("Party in the living room!"));
     let ev = party.try_recv().unwrap();
     assert_eq!(
         ev.data,
-        json!({"room": "living room", "said": "It's party time in the living room!", "how": "conversation"})
+        json!({"room": "living room", "said": "It's party time in the living room!", "how": "conversation", "where": "nowhere", "device": ""})
     );
-    let runs = e.conversation("let's party", None);
+    // Said on a satellite, the run knows which.
+    let runs = e.conversation("let's party", None, Some("d1"), Some("assist_satellite.kitchen"));
     let t = e.wait(&runs[0].0, &runs[0].1).await.unwrap();
     assert_eq!(t.conversation_response.as_deref(), Some("Party in the house!"));
+    let ev = party.try_recv().unwrap();
+    assert_eq!((&ev.data["where"], &ev.data["device"]), (&json!("assist_satellite.kitchen"), &json!("d1")));
 
     // Turned off, it doesn't hear.
     e.set_enabled("party", false);
-    assert!(e.conversation("party time", None).is_empty());
+    assert!(e.conversation("party time", None, None, None).is_empty());
 
     for (bad, why) in [
         (json!({"trigger": "conversation"}), "command"),

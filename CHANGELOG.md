@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.33 (2026-11-30)
+
+**Voice: the user guide**
+- docs/voice.md is now the voice user guide: setting up speech services, pipelines, what voice can use and satellites; what you can say, timers and "are you sure?"; your own sentences; the limits; and the API for developers.
+- An automation's `conversation` trigger now knows which satellite heard the sentence: `trigger.device_id` is its device and `trigger.satellite_id` its `assist_satellite` entity, as in Home Assistant. Typed sentences leave both null, as before.
+
 ## v0.4.32 (2026-11-30)
 
 **Voice step 8: the independent review, and its fixes**

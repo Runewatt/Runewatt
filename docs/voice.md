@@ -1,15 +1,14 @@
-# Voice (design)
+# Voice
 
-**Status: being built.** The conversation agent works from the API, the web app's quick actions
-and automations, and asks before risky changes (steps 2 and 3, v0.4.16–v0.4.20). Speech services
-and pipelines are set up in Settings › Voice (steps 4 and 5, from v0.4.21); the rest is the plan
-the releases follow. This page turns into the user guide as the steps land.
+Say "turn off the kitchen lights" to a speaker in the kitchen, or type it, and it happens, with
+an answer. Runewatt brings no cloud service and no speech engine of its own. It speaks the
+**Wyoming protocol**, so the speech-to-text, text-to-speech and wake-word servers people already
+run (faster-whisper, Piper, openWakeWord, and the voice satellites built on them) work with it
+unchanged, on your own network.
 
-Voice control for the home: say "turn off the kitchen lights" to a speaker in the kitchen, or type
-it, and it happens, with an answer. Runewatt does it the way it does remote access: it brings no
-cloud service and no speech engine of its own. It speaks the **Wyoming protocol**, so the
-speech-to-text, text-to-speech and wake-word servers people already run (faster-whisper, Piper,
-openWakeWord, and the voice satellites built on them) work with it unchanged.
+Typing needs nothing extra: open quick actions (Ctrl/⌘+K, or the search button), type a sentence
+and choose **Say**. Speaking needs a speech-to-text server; spoken answers need a text-to-speech
+server; a speaker in a room needs a satellite.
 
 ## The pieces
 
@@ -23,213 +22,217 @@ satellite (mic + speaker)            Runewatt                               Wyom
   speaker ◀──────────────audio──────── pipeline ◀──audio── text-to-speech ◀─ (Piper)
 ```
 
-- **The conversation agent** turns a sentence into an action and an answer. It is Runewatt's own
-  and runs without any speech: the web app's text box, the REST API and automations use it too.
-- **Wyoming services** are servers the admin adds by address, or that Runewatt finds on the LAN
-  (`_wyoming._tcp`). Runewatt connects to them as a client.
+- **The conversation agent** turns a sentence into an action and an answer. It's Runewatt's own,
+  matches sentences against templates (no language model), and runs without any speech: quick
+  actions, the API and automations use it too.
+- **Speech services** are Wyoming servers you run, usually as containers, and add by address.
 - **A pipeline** joins a language, a speech-to-text service, the agent and a text-to-speech
-  service. There can be several (one per language, say), and one is the default.
-- **Satellites** are the microphones and speakers: a Raspberry Pi running wyoming-satellite, an
-  ESP32 voice kit, or the installed web app with push-to-talk.
+  service. One is preferred; satellites and push-to-talk use it unless told otherwise.
+- **Satellites** are microphones and speakers in rooms: a Raspberry Pi running wyoming-satellite,
+  or another Wyoming satellite. The web app's microphone button (push-to-talk) works without one.
 
-## The conversation agent
+## Setting it up
 
-Text in, an intent out, then an action and an answer. No language model: sentences are matched
-against templates, so it's fast, local, and does the same thing every time. A language model
-agent could come later through the MCP tools, which already limit what a token can do.
+1. **Run the speech servers.** For English, faster-whisper (speech to text, port 10300) and
+   Piper (text to speech, port 10200) are the usual pair; both publish container images. Run them
+   on the same network as Runewatt.
+2. **Add them in Settings › Voice.** Give a host and port, or press **Look on the network** to
+   find servers that announce themselves. Each shows what it offers: models, languages, voices.
+   **Try it** says a sentence with the text-to-speech service, plays it, and hears it back with
+   the speech-to-text one, so you know both work.
+3. **Set up the pipeline.** Under **Pipelines**, give the preferred pipeline a speech-to-text
+   service, a text-to-speech service and a voice. Add more (one per language, say) and choose
+   which is preferred. "None: typed only" and "None: answers as text" are fine too.
+4. **Choose what voice can use.** Lights, switches, fans, climate, humidifiers, media players,
+   scenes, scripts, input booleans, sensors, binary sensors, and covers that aren't garage doors,
+   gates or doors are voice's from the start. Locks, alarm panels, garage doors, gates and doors
+   aren't until you say so. Each entity's settings (open it, then the settings button) have
+   **Voice can use it**, with a warning on the risky kinds, and **Other names** ("the big lamp").
+   Hidden, disabled, configuration and diagnostic entities are never voice's.
+5. **Add satellites** the same way as services, usually at port 10700. Runewatt keeps each
+   connected, and each becomes a device with an `assist_satellite` entity (idle, listening,
+   processing, responding), an "Assist in progress" sensor, a **Mute** switch (a muted satellite
+   isn't connected to) and an **Assistant** choice (which pipeline). Give it a room with **Room
+   and details**: "turn off the lights" said on it means that room.
 
-- **Intents** for a first release: turn on, turn off and toggle (lights, switches, fans, media
-  players, scripts, scenes, input booleans), set brightness and color, set temperature, open,
-  close and stop covers, ask a state ("is the garage door open?", "what's the temperature in the
-  den?"), and timers, which ring on the satellite they were set on.
-- **Names** come from the registries: entity names, device names, area names and area aliases.
-  Entity aliases are added to the entity registry for this, as HA has them, so "the big lamp" can
-  mean `light.floor_lamp_2`. "In the kitchen" limits a command to an area; said on a satellite
-  that has an area, "turn off the lights" means its own area.
-- **Sentences** are Runewatt's own templates, one file per language
-  (`crates/runewatt-server/src/conversation/en.json`), written for this and not copied from
-  elsewhere: words, `[optional words]`, `(one|another)` and slots (`{name}`, `{area}`,
-  `{domain}`, `{number}`, `{state}`). The file also holds the domain and state words and the
-  answers. When a second language comes, its state and domain words should come from the common
-  dictionary (docs/localization.md), so it needs only its sentence patterns. English first; others
-  as people write them.
-- **Answers** are short and in the pipeline's language: "Turned off 3 lights in the kitchen.",
-  "The garage door is open." When it isn't sure, it says what it heard and does nothing.
-- **Where it can be used:** a `conversation.process` service (HA's name and fields), HA's
-  `POST /api/conversation/process`, a WebSocket command for the web app, and a `conversation`
-  trigger so an automation can answer a sentence of its own ("good night").
+Wyoming has no encryption or sign-in. Keep speech servers and satellites on your own network, or
+reach them over a VPN. Runewatt sends them only audio and text.
+
+## Talking to it
+
+- **Quick actions.** Type a sentence and choose **Say**. With the preferred pipeline's
+  speech-to-text set, a **microphone** button sits beside the search box: press it and speak.
+  Runewatt hears when you've finished; press it again to finish sooner. The microphone needs the
+  app opened over https (or on localhost); the browser asks the first time. The answer shows as a
+  toast with what was heard. Turn on **Speak answers from quick actions on this device** in
+  Settings › Voice to hear it too.
+- **Satellites.** Say the wake word, then the command. The satellite hears its own wake word, so
+  audio leaves the room only after it; Runewatt hears when the command ends and answers through
+  the satellite's speaker.
+- **Automations** can answer sentences of their own: see [Your own sentences](#your-own-sentences).
+
+### What you can say
+
+Names are entity names, their other names, device names and area names. "In the kitchen" limits
+a command to a room; said on a satellite with a room, a command without one means that room. Case
+and punctuation don't matter.
+
+| To | Say |
+| --- | --- |
+| Turn on, off, toggle | "turn on the porch light", "switch the fan off", "toggle the lights in the den" |
+| Brightness | "set the desk lamp to 40 percent", "dim the desk lamp to 20" |
+| Color | "make the lamp blue", "set the lights in the bedroom to warm white" |
+| Temperature | "set the thermostat to 21 degrees" |
+| Covers | "open the kitchen blind", "close the blinds in the den", "stop the kitchen blind" |
+| Locks and alarms | "lock the front door", "unlock the front door", "arm the alarm in night mode", "disarm the alarm" |
+| Ask | "is the garage door open?", "what's the porch light?", "what's the temperature in the den?", "how warm is it in the den?" |
+| Timers (satellites) | "set a 5 minute pizza timer", "how much time is left?", "pause the timer", "add 2 minutes to the pizza timer", "cancel all timers" |
+
+Answers are short: "Turned off 3 lights in the kitchen.", "The garage door is open." When it
+isn't sure what you meant, it says so and does nothing. "Turn off the lights" with no room, said
+where no room is known, asks "Which room do you mean?" unless there's only one.
+
+### Timers
+
+Timers belong to the satellite they were set on, which shows and rings them. Set them by
+duration ("for an hour and a half", "twenty five seconds"), with a name if you like ("called the
+roast"). Ask how much is left, pause, resume, add or take off time, or cancel one or all. A timer
+is found by name, by how long it was set for, or as the only one; when several match, the answer
+asks which. Up to 24 hours, 20 at a time on each satellite. Timers live in memory, as Home
+Assistant's do, so a restart forgets them. Asked for anywhere but a satellite, a timer gets
+"Timers need a voice satellite to ring on."
+
+### "Are you sure?"
+
+Unlocking, disarming, opening a garage door, gate or door, and anything that would change more
+than 20 things at once ask first: "Unlock Front door? Say yes to go ahead." Say (or choose) yes
+within a minute and it happens; "no" or "never mind" cancels; anything else drops the question.
+In quick actions the answer has a **Yes** button; on a satellite, say yes after the next wake
+word. More than 200 things at once is refused outright.
+
+A lock or alarm panel that needs a code isn't changed by voice at all, as a code said out loud
+isn't a secret: the answer says to use the app.
+
+### Who did it
+
+What a satellite is told to do is its doing: a device's history and the logbook say "by voice, on
+Kitchen". A sentence typed or spoken in the app is yours, like any other change you make.
+
+## Your own sentences
+
+An automation with a `conversation` trigger answers its own sentences before the agent's:
+"good night" can lock up, turn off the lights and answer "Sleep well." Sentences take
+`[optional words]`, `(this|that)` and `{slots}` that take any words, and the run can answer with
+`set_conversation_response`. Said on a satellite, the run sees its `trigger.device_id` and
+`trigger.satellite_id`. See [automations](automations.md).
 
 ## What voice may do
 
-Anyone near a microphone can speak, and a satellite has no account to sign in with. So voice gets
-its own limits, separate from any user's:
+Anyone near a microphone can speak, and a satellite has no account to sign in with, so voice has
+its own limits, separate from any person's:
 
-- **Exposed entities.** Voice sees only entities exposed to it. By default that's lights,
-  switches, fans, climate, humidifiers, media players, scenes, scripts, input booleans, sensors,
-  binary sensors, and covers that aren't garage doors, gates or doors. Hidden and disabled
-  entities, and configuration and diagnostic ones, aren't exposed. Locks, alarm panels, garage
-  doors, gates and anything a plugin marks sensitive aren't exposed until the admin exposes them,
-  entity by entity: each entity's settings (in its details) have a "Voice can use it" switch,
-  with a warning on locks, alarm panels, garage doors, gates and doors, and a field for its other
-  names. A list on Settings › Voice of everything voice can see comes with pipelines. Under the hood that's HA's entity option,
-  `conversation.should_expose`, set with `config/entity_registry/update` (`options_domain`
-  `conversation`); it overrides the default either way.
-- **Confirming.** Unlocking a lock, disarming an alarm panel, and opening a garage door, gate or
-  door ask first ("Unlock Front door? Say yes to go ahead.") and never happen from one sentence.
-  The answer carries a `conversation_id` and `continue_conversation: true`; "yes" (or "sure", "go
-  ahead"…) sent with that id within a minute, by the same user, does it; "no" or "never mind"
-  cancels; anything else drops the question and is handled as a sentence of its own. The token's
-  scopes are checked again when the yes comes, and before asking: a token that couldn't do it,
-  or a lock that needs a code, is answered at once, so a question never names what the asker
-  couldn't change. Each person has at most 5 questions waiting; asking more drops their oldest.
-  The quick actions toast has a Yes button, and a satellite takes the yes it hears next.
-- **Codes.** A lock or panel that needs a code (`code_format`; for arming, also
-  `code_arm_required`) isn't changed by voice: a code said out loud isn't a secret. The answer
-  says to use the app.
-- **Who did it.** Each action records the satellite (or user, from the web app) that caused it, so
-  history says "by voice, on Kitchen" (docs/api.md, "Activity log").
-- **Bulk changes.** A sentence that would touch more than 20 entities answers with the count and
-  asks to confirm, as above. More than 200 is refused outright.
-- **Tokens.** From the REST API or the WebSocket, the token's own scopes apply too: if any call a
-  sentence comes to isn't allowed, nothing happens and the answer says so. `conversation.process`
-  as a service has voice's limits alone, so only a token that can read every entity may call it.
-  Share links and code cards can't use voice at all: not the service, `conversation/process`,
-  its REST endpoint or `assist_pipeline/run`.
-- **Whole house.** "Turn off the lights" with no room, said where no area is known, asks "Which
-  room do you mean?" unless there's only one such entity.
+- **Only what's exposed**, as set in each entity's settings (above). Under the hood that's Home
+  Assistant's entity option `conversation.should_expose`, set with
+  `config/entity_registry/update` (`options_domain` `conversation`).
+- **Questions first** for risky and big changes, and **no codes**, as above.
+- **A token's own limits apply too.** From the API, if a sentence comes to a call the token may
+  not make, nothing happens and the answer says so; a token that couldn't do something isn't
+  asked "are you sure?" about it. Each person has at most 5 questions waiting.
+- **Not for share links or code cards.** They can't use voice in any form.
+- **`conversation.process`** as a service acts with voice's limits alone, so only a token that
+  can read every entity may call it.
+
+## For developers
+
+Runewatt takes Home Assistant's voice API, so HA clients work:
+
+- **`conversation/process`** over the WebSocket, **`POST /api/conversation/process`**, and the
+  **`conversation.process`** service: `text`, optional `language` and `conversation_id`. The reply
+  is HA's: `response.speech.plain.speech`, `response.response_type`, and for a question,
+  `conversation_id` with `continue_conversation: true`.
+- **Pipelines:** `assist_pipeline/pipeline/list`, `get`, `create`, `update`, `delete` and
+  `set_preferred` (admins), and `assist_pipeline/language/list`.
+- **`assist_pipeline/run`** starts at `stt`, `intent` or `tts` (wake words are the satellite's)
+  and sends HA's events: `run-start`, `stt-start`, `stt-vad-start`, `stt-vad-end`, `stt-end`,
+  `intent-start`, `intent-end`, `tts-start`, `tts-end`, `run-end`, `error`.
+  - From `intent` or `tts`, `input.text` is the sentence or the words to say.
+  - From `stt`, `run-start` names a `stt_binary_handler_id`. Send the microphone's 16-bit mono
+    audio at `input.sample_rate` (8000 to 48000, a whole number; 16000 if left out) as binary
+    WebSocket frames, each starting with that id byte; a frame of just the id ends it. Runewatt
+    decides when the command has ended, so a client needn't. A connection can have 8 streams
+    open, a frame is at most 16 KiB, and audio after the command is heard is dropped.
+  - `tts-end` gives `tts_output.url`, a WAV at `/api/tts_proxy/<token>.wav` for ten minutes.
+- **`tts.speak`** says a message on media players, which fetch it at the internal address from
+  Settings › General. A token may only speak on players it can read and call
+  `media_player.play_media` on.
+- **Settings › Voice** uses `runewatt/voice/services/*` (admins) for speech services.
+- **The activity log** records a satellite's doing as `via: "voice"`, `token_kind: "satellite"`,
+  its `assist_satellite` entity as `token_id` and its name ([API](api.md), "Activity log").
 
 ## Wyoming
 
-A small client module in the server: newline-terminated JSON headers, then optional JSON data
-(`data_length` bytes) and binary payload (`payload_length` bytes). Events from the protocol's
-README (Wyoming 1.11, MIT): `describe`/`info`; `audio-start`/`audio-chunk`/`audio-stop`;
-`transcribe`/`transcript` (and its streaming form); `synthesize` (and its streaming form);
-`detect`/`detection`/`not-detected`; `voice-started`/`voice-stopped`; the satellite events
-(`run-satellite`, `pause-satellite`, `run-pipeline`, `streaming-started`, `streaming-stopped`,
-`played`) and the timer events. Unknown events are skipped, and every frame size is capped.
-Audio is converted only from and to 8 kHz or more, and one conversion makes at most 64 MiB, so a
-format that claims a tiny rate can't ask for gigabytes. A satellite's microphone is taken as the
-WebSocket's is: 16-bit, 8 to 48 kHz.
+A client module in the server (`crates/runewatt-server/src/wyoming`): newline-terminated JSON
+headers, then optional JSON data (`data_length` bytes) and a binary payload (`payload_length`
+bytes), as the protocol's README describes (Wyoming 1.11, MIT). Runewatt is the side that
+connects, to services and satellites alike.
 
-- **Adding a service:** an address, or one found on the LAN. Runewatt sends `describe` and shows
-  what the `info` reply offers: models, languages, voices, whether it streams.
-- **Speech-to-text:** `transcribe`, then audio as 16 kHz, 16-bit mono chunks, then `audio-stop`;
-  the answer is a `transcript`. Streamed transcripts are shown as they come.
-- **Text-to-speech:** `synthesize` with the text and voice; audio comes back. It's resampled for
-  the satellite or played as a WAV through a media player (a `tts.speak` service, and an audio URL
-  the media player can fetch with a short-lived token).
-- **Satellites:** Runewatt connects to the satellite, as HA does, and sends `run-satellite`. The
-  satellite detects its wake word itself and sends `run-pipeline` and audio; Runewatt answers with
-  the transcript, the answer's audio, and the pipeline events the satellite shows on its LEDs.
-  Each satellite is a device with an area, a mute switch and an "in progress" sensor.
-- **Checked against the protocol's own code (step 4):** Runewatt is the side that connects, to
-  services and satellites alike. The reference library writes `data` as its own block after the
-  header (`data_length`), and reads it either way; Runewatt does the same. A service with several
-  programs takes `select-program` first. Piper describes each voice under `voices` (not `models`,
-  as the README says), with `"speakers": null` when it has none. LAN discovery is
-  `_wyoming._tcp.local.`, with no TXT records. The usual ports: 10300 faster-whisper, 10200 Piper,
-  10400 openWakeWord, 10700 wyoming-satellite.
+- **Services:** `describe`, and the `info` reply's models, languages and voices (Piper lists them
+  under `voices`). A service with several programs takes `select-program` first. LAN discovery is
+  `_wyoming._tcp.local.`. Usual ports: 10300 faster-whisper, 10200 Piper, 10400 openWakeWord,
+  10700 wyoming-satellite.
+- **Speech to text:** `transcribe`, audio as 16 kHz, 16-bit mono chunks, `audio-stop`; the answer
+  is a `transcript`.
+- **Text to speech:** `synthesize` with the text and voice; audio comes back, resampled for the
+  satellite or kept as a WAV for media players.
+- **Satellites:** Runewatt connects and sends `run-satellite`; the satellite sends `run-pipeline`
+  and audio after its wake word; Runewatt answers with `transcribe`, `voice-started`,
+  `voice-stopped`, `transcript`, `synthesize`, the answer's audio in the format it asks for
+  (`snd_format`, else 22050 Hz mono) and any `error`, and tells it `timer-started`,
+  `timer-updated`, `timer-cancelled` and `timer-finished`. It's pinged every 2 s and reconnected
+  10 s after it goes. A satellite that goes mid-command stops its run.
+- **Ending a command:** 0.3 s of speech starts it, 0.7 s of silence ends it once it's a second
+  long, 15 s at most, judged by loudness above the room's noise (the timings of HA's segmenter).
 
-Wyoming has no encryption or authentication. The settings page says so, services on another
-network should be reached over a VPN, and Runewatt sends them nothing but audio and text.
+## Limits
 
-## Steps
+| What | Limit |
+| --- | --- |
+| A sentence | 1000 characters taken, 500 read by the agent |
+| Listening | 16 s, 512 KB of audio |
+| Push-to-talk | 8 streams a connection, 16 KiB frames, 64 waiting; the web app waits 3 minutes for an answer |
+| Wyoming | 64 KiB header, 1 MiB data, 4 MiB payload, 32 MiB of answer audio, 100,000 events, 5 s to connect, 60 s a request |
+| Audio conversion | 8 kHz or more, 64 MiB at most; satellite microphones 16-bit, 8 to 48 kHz |
+| Spoken answers | kept 10 minutes, 64 at most, 64 MiB |
+| Questions | a minute to answer, 5 waiting per person, 100 in all |
+| Changes | more than 20 asks first, more than 200 is refused |
+| Timers | 1 s to 24 hours, 20 per satellite, in memory |
 
-Each step is a release, as code cards were.
+These were checked by an independent review ([v0.4 voice review](reviews/v0.4-review-voice.md)).
 
-1. **This design.**
-2. **The conversation agent**, English: intents, names from the registries, entity aliases,
-   exposed entities and their settings, answers; `conversation.process`, the REST endpoint, the
-   WebSocket command, and a text box in the web app. *v0.4.16: the agent and its API, with turn
-   on and off, brightness, temperature, open and close, and questions about states and
-   temperatures. v0.4.17: Say in quick actions (Ctrl/⌘+K), and the voice switch and aliases in
-   each entity's settings. v0.4.18: toggle, colors (red to pink, warm and cool white) and
-   stopping covers, and device names. Step 2 is done.*
-3. **The `conversation` trigger**, and confirmations ("are you sure?"). *v0.4.19: the trigger and
-   `set_conversation_response` (docs/automations.md), in the automation editor too. v0.4.20:
-   confirmations, with lock, unlock, arm (away, home, night) and disarm. Step 3 is done.*
-4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
-   a test that sends a WAV through speech-to-text and back through text-to-speech. *v0.4.21:
-   the client (`crates/runewatt-server/src/wyoming`): events, `describe`, `transcribe`,
-   `synthesize`, and WAV files, tested against a pretend service. v0.4.22: Settings › Voice adds
-   services by address or from the LAN, shows what each offers, and has a Try that says a
-   sentence with a text-to-speech service, plays it, and hears it back with a speech-to-text one
-   (`runewatt/voice/services/*` over the WebSocket, for admins). v0.4.23: the same round trip
-   in CI against real faster-whisper and Piper containers (`.github/workflows/voice.yml`: when
-   the client changes, weekly, and on demand). Step 4 is done.*
-5. **Pipelines:** language, services, agent; text-to-speech to media players (`tts.speak`).
-   *v0.4.23: pipelines, stored and edited (HA's `assist_pipeline/pipeline/*` and
-   `assist_pipeline/language/list`, in `assist_pipeline.pipelines` as HA keeps them), and the
-   `stt.*`, `tts.*` and `wake_word.*` entities each service gets; Settings › Voice edits them.
-   v0.4.24: running one (`assist_pipeline/run`) from a typed sentence or from text to say, with
-   HA's events; spoken answers are kept ten minutes at `/api/tts_proxy/`, and quick actions can
-   speak their answers (Settings › Voice). v0.4.25: `tts.speak` says a message on media players,
-   which fetch it at the internal address from Settings › General (else the external one, else
-   this computer's own); a token may only speak on players it can read and call
-   `media_player.play_media` on. Step 5 is done; speech input comes with push-to-talk and
-   satellites.*
-6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
-   *v0.4.26: speech in. A pipeline run can start at speech-to-text, from 16 kHz audio: Runewatt
-   decides when the command has ended (0.3 s of speech starts it, 0.7 s of silence ends it once
-   it's a second long, 15 s at most, as HA's segmenter does; by loudness above the room's noise),
-   then the pipeline's speech-to-text service writes it down. Silence isn't sent to be written
-   down. The real-services CI job checks it with Piper's speech and a quiet room.
-   v0.4.27: satellites, added in Settings › Voice like a service (usually port 10700). Runewatt
-   keeps each connected (pinged every 2 s, reconnected 10 s after it goes), and as HA does sends
-   `run-satellite`, then answers each `run-pipeline` from speech with `transcribe`,
-   `voice-started`, `voice-stopped`, `transcript`, `synthesize`, the answer's audio in the
-   format it asks for (`snd_format`, else 22050 Hz mono) and any `error`. Runs that start at a
-   wake word are refused: the satellite hears its own. Each satellite is a device with an
-   `assist_satellite` entity (idle, listening, processing, responding), an "Assist in progress"
-   sensor, a Mute switch (a muted satellite isn't connected to) and an Assistant select (which
-   pipeline); what's said on it applies to its entity's area, else its device's. Checked against
-   a pretend satellite; a CI job with the real wyoming-satellite could come with step 8.
-   v0.4.28: timers. Said on a satellite, "set a 5 minute pizza timer", "set a timer for an hour
-   and a half", "how much time is left (on the pizza timer)", "pause", "resume", "add 2 minutes
-   to the pizza timer", "take 30 seconds off", "cancel the 5 minute timer" and "cancel all
-   timers" work on that satellite's timers, found by name, by how long they were set for, or as
-   the only one ("Which timer?" when several match). Each satellite is told `timer-started`,
-   `timer-updated`, `timer-cancelled` and `timer-finished`, as HA tells it, and rings its own.
-   Durations are said in digits or words ("twenty five seconds"), up to 24 hours, 20 timers a
-   device. Timers live in memory, as HA's do: a restart forgets them. Said anywhere else, a timer
-   gets "Timers need a voice satellite to ring on."
-   v0.4.29: who did it. What a satellite is told to do is its doing in the activity log
-   (`via: "voice"`, the satellite's entity and name), so a device's history says "by voice, on
-   Kitchen"; a sentence typed in the app or sent to `POST /api/conversation/process` is the
-   sender's, where before it was no one's. Step 6 is done.*
-7. **Push-to-talk in the installed web app**, through the default pipeline.
-   *v0.4.30: speech over the WebSocket, as HA takes it. `assist_pipeline/run` can start at
-   `stt`: its `run-start` names a `stt_binary_handler_id`, and the client sends the microphone's
-   16-bit mono audio (at `input.sample_rate`, 8000 to 48000 Hz, heard at 16 kHz) as binary
-   frames, each starting with that id byte; a frame of just the id ends it. Runewatt still ends
-   the command itself when the speaker stops. Frames for a stream that isn't open are dropped.
-   Since v0.4.32 a connection can have 8 streams open at once, a frame is at most 16 KiB (a
-   bigger one ends its stream) and 64 wait at most, so a connection holds at most 8 MiB of audio;
-   once the command is heard, what follows is dropped. A sample split across frames is put back
-   together, and a `sample_rate` that isn't a whole number is refused.*
-   *v0.4.31: the button. Quick actions show a microphone when the preferred pipeline has
-   speech-to-text and the page may use one (https or localhost). The browser's audio goes at its
-   own rate (a microphone faster than 48 kHz is averaged down), the microphone closes when
-   Runewatt hears the end of the command, or after 20 seconds, or when pressed again, and the
-   answer shows as a toast with what was heard, spoken too when Settings › Voice says so. The
-   run isn't sent again after a reconnect, so a spoken command is never done twice. Step 7 is
-   done.*
-8. **An independent review** of the limits above, then the user guide.
-   *v0.4.32: the review (docs/reviews/v0.4-review-voice.md) found seven bugs and four likely
-   ones at the limits; all are fixed. Audio is bounded in bytes, a tiny claimed rate can't
-   exhaust memory, a long audio chunk can both start and end a command, timers can't overflow
-   or be added past 24 hours, satellites answer "are you sure?", a satellite that goes stops its
-   run, questions are asked only of those who may do the thing, and share links and code cards
-   can't use voice. The user guide comes next.*
+## How it was built
 
-Tests run against fake Wyoming servers written in Rust, so CI needs no speech engine. A CI job
-with real faster-whisper and Piper containers could come later.
+Each step was a release; the changelog has the details.
 
-## Not planned
+1. The design.
+2. The conversation agent, its API and Say in quick actions (v0.4.16–v0.4.18).
+3. The `conversation` trigger, and "are you sure?" with locks and alarm panels (v0.4.19–v0.4.20).
+4. Wyoming services: the client, Settings › Voice, Try it, and a CI job against real
+   faster-whisper and Piper containers (v0.4.21–v0.4.23).
+5. Pipelines, running them, spoken answers in quick actions and `tts.speak` (v0.4.23–v0.4.25).
+6. Satellites: speech in, connecting them, timers, and "by voice, on Kitchen" (v0.4.26–v0.4.29).
+7. Push-to-talk: speech over the WebSocket, and the button in quick actions (v0.4.30–v0.4.31).
+8. The independent review and its fixes (v0.4.32), then this guide (v0.4.33).
 
-- A speech engine inside Runewatt. Bringing your own keeps the server small, and the engines
-  people prefer change faster than Runewatt's releases.
-- A cloud voice service or relay.
-- Wake-word detection on the server. Satellites detect their own wake word, so audio leaves a
-  room only after it's heard. A server-side wake word for microphones that can't could come later,
-  through openWakeWord.
+Tests run against pretend Wyoming servers and satellites written in Rust, so CI needs no speech
+engine; `.github/workflows/voice.yml` also runs the real faster-whisper and Piper containers.
+
+## Not yet, and not planned
+
+- **Not yet:** a list in Settings › Voice of everything voice can use (it's set entity by
+  entity); languages other than English, whose state and domain words would come from the common
+  dictionary ([localization](localization.md)), leaving only sentence patterns to write; a CI job
+  with the real wyoming-satellite.
+- **Not planned:** a speech engine inside Runewatt (the engines people prefer change faster than
+  its releases); a cloud voice service or relay; wake words heard on the server (satellites hear
+  their own, so audio leaves a room only after it; openWakeWord could do it for microphones that
+  can't).

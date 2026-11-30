@@ -1021,8 +1021,15 @@ impl Engine {
 
     /// A sentence was said to the conversation agent (docs/voice.md): start every automation
     /// (turned on) with a `conversation` trigger one of whose commands matches it, each once.
-    /// Returns each automation's id and run id; [`Engine::wait`] gives what it answered.
-    pub fn conversation(&self, sentence: &str, parent: Option<Context>) -> Vec<(String, String)> {
+    /// Returns each automation's id and run id; [`Engine::wait`] gives what it answered. Said on a
+    /// voice satellite, the run sees its device and `assist_satellite` entity.
+    pub fn conversation(
+        &self,
+        sentence: &str,
+        parent: Option<Context>,
+        device_id: Option<&str>,
+        satellite_id: Option<&str>,
+    ) -> Vec<(String, String)> {
         let words = crate::sentence::words(sentence);
         let matches: Vec<SentenceMatch> = {
             let inner = self.inner.lock();
@@ -1056,8 +1063,8 @@ impl Engine {
                 slots.iter().map(|(k, v)| (k.clone(), json!({"name": k, "text": v, "value": v}))).collect();
             info.vars.insert("slots".into(), Value::Object(slots));
             info.vars.insert("details".into(), Value::Object(details));
-            info.vars.insert("device_id".into(), Value::Null);
-            info.vars.insert("satellite_id".into(), Value::Null);
+            info.vars.insert("device_id".into(), json!(device_id));
+            info.vars.insert("satellite_id".into(), json!(satellite_id));
             match self.fire(&id, info, false) {
                 Ok(run_id) => out.push((id, run_id)),
                 Err(e) => tracing::info!(automation = %id, "a sentence matched, but it didn't start: {e}"),

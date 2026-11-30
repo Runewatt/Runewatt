@@ -770,7 +770,13 @@ impl Agent {
         if req.scopes.as_ref().is_some_and(|s| !s.can_call("automation", "trigger")) {
             return None;
         }
-        let runs = engine.conversation(&req.text, Some(req.context.clone()));
+        // Said on a satellite: its device, and that device's `assist_satellite` entity.
+        let satellite = req.device_id.as_deref().and_then(|d| {
+            let ents = self.runewatt.registries.entities.entities_for_device(d);
+            ents.into_iter().find(|e| e.entity_id.domain() == "assist_satellite").map(|e| e.entity_id.to_string())
+        });
+        let runs =
+            engine.conversation(&req.text, Some(req.context.clone()), req.device_id.as_deref(), satellite.as_deref());
         if runs.is_empty() {
             return None;
         }

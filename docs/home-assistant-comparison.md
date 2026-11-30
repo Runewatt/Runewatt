@@ -24,7 +24,7 @@ hardware.
 | Energy | 🟡 | An Energy page with grid, solar, battery, gas, water, devices and cost, using HA's energy settings (docs/energy.md). Fixed prices only, no forecasts. |
 | Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
 | Mobile apps, push, location | 🟡 | Home Assistant's phone apps register, report sensors and location, and get notifications; people follow their phones (docs/mobile-app.md, docs/people.md). |
-| Voice (Assist) | ❌ | Being built (docs/voice.md): a local conversation agent answers typed sentences through `conversation.process`, `POST /api/conversation/process` and the WebSocket; Wyoming speech services, pipelines (`assist_pipeline/*`) and `tts.speak` work, as do Wyoming voice satellites and timers on them, and push-to-talk in the web app. Siri through the HomeKit bridge is untested on a real iPhone. |
+| Voice (Assist) | 🟡 | Built (docs/voice.md): a local conversation agent, with HA's `conversation.process`, `POST /api/conversation/process`, WebSocket commands and `conversation` trigger; Wyoming speech services, pipelines (`assist_pipeline/*`), `tts.speak`, Wyoming voice satellites with timers, and push-to-talk in the web app, independently reviewed (docs/reviews/v0.4-review-voice.md). English only; no language-model agent. Siri through the HomeKit bridge is untested on a real iPhone. |
 | Notifications | 🟡 | `notify` to the installed web app and Home Assistant's phone apps (docs/notifications.md). No persistent notifications. |
 | Backups | ✅ | Daily, encrypted, copied off-site to S3-compatible storage or WebDAV, restored from the web app (docs/backups.md). |
 | Remote access | 🟡 | By design, no Runewatt-run relay or subscription: an https address through Tailscale, Cloudflare Tunnel or Pangolin, with the installed web app (docs/remote-access.md). No TLS in the server itself. |
@@ -149,7 +149,7 @@ What was built: see docs/cameras.md.
 | Login, OAuth2, refresh tokens | ✅ | ✅ HA's login flow, passkeys too (docs/accounts.md). |
 | Several people with their own accounts | ✅ | ✅ Admins and members (docs/accounts.md). |
 | Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location, widgets and notifications (docs/mobile-app.md). No encryption, camera or Assist. |
-| Voice (Assist, wake word, local STT/TTS) | ✅ | ❌ |
+| Voice (Assist, wake word, local STT/TTS) | ✅ | 🟡 A local agent, Wyoming speech services and satellites (wake words heard on the satellite), timers, push-to-talk and HA's voice API (docs/voice.md). English only, no language-model agent, no wake word on the server. |
 | Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md); `notify.mobile_app_<phone>` to the phone apps. No persistent notifications. |
 
 ### Running it
