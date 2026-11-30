@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.51 (2026-11-30)
+
+- The entity drawer (its state, who changed it and how, the last 24 hours, attributes and Copy), the offline and reconnecting banners, the page shown while offline, and the demo house strip are translated into all 21 languages.
+- "Changed 5 min ago by Sam, from the app" and the logbook's who-changed-it follow the language you picked, and so do the dates and times in the offline banner.
+
 ## v0.4.50 (2026-11-30)
 
 - The Entities page is translated into all 21 languages, and its type filters use the names from the shared dictionary plugins use (Light, Thermostat, Binary sensor).

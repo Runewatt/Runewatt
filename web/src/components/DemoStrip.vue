@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useHass } from '@/stores/hass'
 import { demoSite } from '@/utils/demoSite'
+import { t } from '@/i18n'
 
 // The demo house is a pretend server in this browser. On the demo site the way on is to get
 // Runewatt; in a development build, back to the sign-in page.
@@ -9,9 +10,9 @@ const hass = useHass()
 
 <template>
   <div v-if="hass.mode === 'demo'" class="strip" role="note" data-testid="demo-strip">
-    <span><strong>Demo house.</strong> Nothing here is real, and nothing you change leaves this browser.</span>
-    <a v-if="demoSite" class="go" href="https://github.com/Runewatt/Runewatt#readme">Get Runewatt</a>
-    <button v-else type="button" class="go" data-testid="leave-demo" @click="hass.logout()">Leave the demo</button>
+    <span><strong>{{ t('ds.lead') }}</strong> {{ t('ds.body') }}</span>
+    <a v-if="demoSite" class="go" href="https://github.com/Runewatt/Runewatt#readme">{{ t('ds.get') }}</a>
+    <button v-else type="button" class="go" data-testid="leave-demo" @click="hass.logout()">{{ t('ds.leave') }}</button>
   </div>
 </template>
 

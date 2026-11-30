@@ -13,6 +13,8 @@ import { useNumericHistory } from '@/composables/useHistory'
 import { useNow } from '@/composables/useNow'
 import { domainOf, entityName, iconFor, relativeTime, stateLabel } from '@/utils/entity'
 import { changedBy, type ActivityEntry } from '@/tokens/activity'
+import { rtf } from '@/utils/time'
+import { t } from '@/i18n'
 
 const hass = useHass()
 const ui = useUi()
@@ -84,9 +86,9 @@ async function copyId() {
   if (!entity.value) return
   try {
     await navigator.clipboard.writeText(entity.value.entity_id)
-    toasts.push('Copied entity ID', 'success')
+    toasts.push(t('dr.copied'), 'success')
   } catch {
-    toasts.push("Couldn't copy. Select the ID and copy it manually.", 'error')
+    toasts.push(t('dr.copy_failed'), 'error')
   }
 }
 </script>
@@ -98,14 +100,14 @@ async function copyId() {
         <span class="ic"><Icon :name="iconFor(entity)" :size="22" /></span>
         <div class="titles">
           <h2 id="drawer-title">{{ entityName(entity, area) }}</h2>
-          <p class="sub">{{ area ?? 'No area' }}</p>
+          <p class="sub">{{ area ?? t('dr.no_area') }}</p>
         </div>
-        <button class="icon-btn" type="button" aria-label="Close" @click="ui.closeEntity()"><Icon name="close" /></button>
+        <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="ui.closeEntity()"><Icon name="close" /></button>
       </header>
 
       <div class="state">
         <span class="big">{{ stateLabel(entity) }}</span>
-        <span class="since">Changed {{ relativeTime(entity.last_changed, now) }}<template v-if="changedByText"> {{ changedByText }}</template></span>
+        <span class="since">{{ t('dr.changed', { when: relativeTime(entity.last_changed, now) }) }}<template v-if="changedByText"> {{ changedByText }}</template></span>
       </div>
 
       <div v-if="isCamera" class="live">
@@ -117,19 +119,19 @@ async function copyId() {
       </div>
 
       <section v-if="numeric" class="block">
-        <h3>Last 24 hours</h3>
+        <h3>{{ t('dr.last_24h') }}</h3>
         <Sparkline :points="points" :height="120" color="var(--accent)" show-axis :unit="String(entity.attributes.unit_of_measurement ?? '')" />
       </section>
       <section v-else-if="segments.length" class="block">
-        <h3>Last 24 hours</h3>
-        <div class="timeline" role="img" :aria-label="`State changes over the last 24 hours: ${timeline.length}`">
+        <h3>{{ t('dr.last_24h') }}</h3>
+        <div class="timeline" role="img" :aria-label="t('dr.timeline', { count: timeline.length })">
           <span v-for="(s, i) in segments" :key="i" class="seg" :class="{ on: activeStates.has(s.v) }" :style="{ left: `${s.left}%`, width: `${s.width}%` }" :title="s.v"></span>
         </div>
-        <div class="tl-labels"><span>24 h ago</span><span>Now</span></div>
+        <div class="tl-labels"><span>{{ rtf('short').format(-24, 'hour') }}</span><span>{{ t('dr.now') }}</span></div>
       </section>
 
       <section class="block">
-        <h3>Attributes</h3>
+        <h3>{{ t('dr.attributes') }}</h3>
         <dl class="attrs">
           <template v-for="[k, v] in attrs" :key="k">
             <dt>{{ k }}</dt>
@@ -141,9 +143,9 @@ async function copyId() {
       <EntitySettings v-if="hass.mode !== 'share'" :entity="entity" />
 
       <footer class="foot">
-        <button class="eid" type="button" @click="copyId" :aria-label="`Copy entity ID ${entity.entity_id}`">
+        <button class="eid" type="button" @click="copyId" :aria-label="t('dr.copy_id', { id: entity.entity_id })">
           <code>{{ entity.entity_id }}</code>
-          <span>Copy</span>
+          <span>{{ t('dr.copy') }}</span>
         </button>
       </footer>
     </div>

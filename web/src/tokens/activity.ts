@@ -1,3 +1,5 @@
+import { t } from '@/i18n'
+
 /** One entry from `runewatt/activity/list` (GET /api/runewatt/activity). */
 export interface ActivityEntry {
   time: string
@@ -59,11 +61,10 @@ export function describeActivity(e: ActivityEntry, nameOf: (entityId: string) =>
 /** "by Sam, from the app", "by the Porch at sunset automation", "by voice, on Kitchen", "by Claude over MCP". */
 export function changedBy(e: ActivityEntry): string {
   const a = e.actor
-  if (a.via === 'voice') return a.token_name ? `by voice, on ${a.token_name}` : 'by voice'
-  if (a.token_kind === 'script') return a.token_name ? `by the ${a.token_name} script` : 'by a script'
-  if (a.via === 'automation') return a.token_name ? `by the ${a.token_name} automation` : 'by an automation'
-  if (a.token_kind === 'share') return 'from a shared dashboard'
-  if (a.via === 'mcp') return `by ${a.token_name ?? 'an agent'} over MCP`
-  const how = a.via === 'websocket' ? 'from the app' : 'through the REST API'
-  return `by ${a.user_name}, ${how}`
+  if (a.via === 'voice') return a.token_name ? t('by.voice_on', { name: a.token_name }) : t('by.voice')
+  if (a.token_kind === 'script') return a.token_name ? t('by.script_named', { name: a.token_name }) : t('by.script')
+  if (a.via === 'automation') return a.token_name ? t('by.automation_named', { name: a.token_name }) : t('by.automation')
+  if (a.token_kind === 'share') return t('by.share')
+  if (a.via === 'mcp') return t('by.mcp', { name: a.token_name ?? t('by.an_agent') })
+  return t(a.via === 'websocket' ? 'by.app' : 'by.rest', { user: a.user_name })
 }
