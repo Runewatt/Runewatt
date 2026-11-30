@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.39 (2026-11-30)
+
+**Finnish, Greek and Ukrainian in the common dictionary**
+- The plugin common dictionary (`@common.*`: states, device classes, settings labels, messages, durations) now has Finnish (`fi`), Greek (`el`) and Ukrainian (`uk`), 21 languages in all. Plugins that point at it are shown in these languages without shipping a word of them.
+- Ukrainian durations and messages use all its plural forms ("1 хвилина", "3 хвилини", "5 хвилин", "21 хвилина"), checked by tests like the other languages.
+
 ## v0.4.38 (2026-11-30)
 
 **Backups to Dropbox**

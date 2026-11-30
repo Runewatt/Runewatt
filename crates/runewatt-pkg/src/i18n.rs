@@ -52,8 +52,8 @@ const PLURAL_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other
 
 /// Languages the common dictionary ships in.
 pub const COMMON_LANGUAGES: &[&str] = &[
-    "en", "cs", "da", "de", "es", "fr", "it", "ja", "ko", "nb", "nl", "pl", "pt", "pt-PT", "sv", "tr", "zh-Hans",
-    "zh-Hant",
+    "en", "cs", "da", "de", "el", "es", "fi", "fr", "it", "ja", "ko", "nb", "nl", "pl", "pt", "pt-PT", "sv", "tr",
+    "uk", "zh-Hans", "zh-Hant",
 ];
 
 fn common_source(lang: &str) -> Option<&'static str> {
@@ -62,7 +62,9 @@ fn common_source(lang: &str) -> Option<&'static str> {
         "cs" => Some(include_str!("../locales/common/cs.json")),
         "da" => Some(include_str!("../locales/common/da.json")),
         "de" => Some(include_str!("../locales/common/de.json")),
+        "el" => Some(include_str!("../locales/common/el.json")),
         "es" => Some(include_str!("../locales/common/es.json")),
+        "fi" => Some(include_str!("../locales/common/fi.json")),
         "fr" => Some(include_str!("../locales/common/fr.json")),
         "it" => Some(include_str!("../locales/common/it.json")),
         "ja" => Some(include_str!("../locales/common/ja.json")),
@@ -74,6 +76,7 @@ fn common_source(lang: &str) -> Option<&'static str> {
         "pt-PT" => Some(include_str!("../locales/common/pt-PT.json")),
         "sv" => Some(include_str!("../locales/common/sv.json")),
         "tr" => Some(include_str!("../locales/common/tr.json")),
+        "uk" => Some(include_str!("../locales/common/uk.json")),
         "zh-Hans" => Some(include_str!("../locales/common/zh-Hans.json")),
         "zh-Hant" => Some(include_str!("../locales/common/zh-Hant.json")),
         _ => None,
@@ -780,7 +783,9 @@ mod tests {
     fn rendering() {
         assert_eq!(render(&json!("@common.state.on"), "fr-CA", &[]), "Allumé");
         // A language the dictionary doesn't have reads English.
-        assert_eq!(render(&json!("@common.state.on"), "fi", &[]), "On");
+        assert_eq!(render(&json!("@common.state.on"), "hu", &[]), "On");
+        assert_eq!(render(&json!("@common.state.on"), "fi", &[]), "Päällä");
+        assert_eq!(render(&json!("@common.state.locked"), "el-CY", &[]), "Κλειδωμένο");
         assert_eq!(render(&json!("@common.state.on"), "sv-FI", &[]), "På");
         assert_eq!(render(&json!("@common.state.on"), "da", &[]), "Tændt");
         // Plain Norwegian and Nynorsk read Bokmål.
@@ -790,6 +795,9 @@ mod tests {
         let minutes = |lang: &str, n: &str| render(&json!("@common.time.minutes"), lang, &[("count", n)]);
         assert_eq!([minutes("pl", "1"), minutes("pl", "3"), minutes("pl", "5")], ["1 minuta", "3 minuty", "5 minut"]);
         assert_eq!([minutes("cs", "1"), minutes("cs", "3"), minutes("cs", "5")], ["1 minuta", "3 minuty", "5 minut"]);
+        let uk = [1, 3, 5, 11, 21, 22].map(|n| minutes("uk", &n.to_string()));
+        assert_eq!(uk, ["1 хвилина", "3 хвилини", "5 хвилин", "11 хвилин", "21 хвилина", "22 хвилини"]);
+        assert_eq!([minutes("fi", "1"), minutes("fi", "2")], ["1 minuutti", "2 minuuttia"]);
         // European Portuguese counts 0 as plural; Angola reads it too.
         assert_eq!(minutes("pt-PT", "0"), "0 minutos");
         assert_eq!(minutes("pt-AO", "0"), "0 minutos");

@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.38**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.39**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -59,10 +59,10 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 | Item | State |
 |---|---|
 | Translation files per language (`translations` in the manifest), checked at pack and install (`runewatt-pkg/src/i18n.rs`) | Implemented; unit tests. `rwp inspect` lists untranslated keys |
-| Common dictionary (`@common.*`, 18 languages since v0.3.144) | Implemented; tests keep every language's keys, placeholders and plural forms in step with English |
+| Common dictionary (`@common.*`, 21 languages since v0.4.39: Finnish, Greek and Ukrainian added) | Implemented; tests keep every language's keys, placeholders and plural forms in step with English |
 | Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships six languages |
 | `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in six languages. The thermostat's range error uses it |
-| More dictionary languages (Finnish, Greek, Ukrainian, …); translating the web app itself | Not started |
+| More dictionary languages (Hungarian, Romanian, Russian, Arabic, …); translating the web app itself | Not started |
 
 **Dashboards: Lovelace parity**
 
@@ -181,7 +181,7 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      before.
    - The LAN agent sidecar with interface pinning (docs/lan-deployment.md, option C): designed,
      not built.
-   - More languages in the common dictionary (18 since v0.3.144), and translating the web app
+   - More languages in the common dictionary (21 since v0.4.39), and translating the web app
      itself.
    - Reading HA backup archives isn't planned: the importer already reads the config folder
      inside one.
