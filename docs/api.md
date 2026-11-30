@@ -74,6 +74,12 @@ runewatt-server token list
 runewatt-server token revoke tok_01J…
 ```
 
+Settings › Access tokens has presets for AI assistants, all `kind: mcp` with `mcp`,
+`states:read:*` and `config:read`: **look only** adds `history:read`; **lights** adds
+`services:call:light`; **writes automations** adds `history:read` and `automations:propose`
+(drafts for you to turn on); **runs the home** adds `history:read` and `services:call:*`, whose
+risky calls ask first ([MCP](#asking-first)).
+
 ## Registries
 
 Areas, devices and entities are edited with Home Assistant's WebSocket commands, with a token
@@ -268,6 +274,36 @@ Reads and changes are separate tools (the Hoard pattern) so an MCP client can al
 without asking and confirm each `run_api`. Path params are percent-encoded; the WebSocket, MCP and
 OpenAPI routes aren't callable. `call_api`, the single tool before the split, still works for
 existing clients (any method) but isn't listed.
+
+### Asking first
+
+Some `run_api` calls don't run at first (since v0.4.35). A call that would change:
+
+- more than 10 entities at once (`entity_id: "all"`, an area, a device; a scene counts its
+  members),
+- any lock, alarm panel or cover, through its own domain's services or another's
+  (`homeassistant.turn_off`),
+- tokens (`create_token`, `revoke_token`), or delete an automation, scene or script, or import
+  a Home Assistant configuration,
+
+answers instead, changing nothing:
+
+```json
+{"confirm_required": true, "done": false,
+ "why": ["it changes a lock"],
+ "preview": {"service": "lock.unlock", "entity_count": 1,
+             "entities": [{"entity_id": "lock.front_door", "name": "Front Door", "state": "locked"}]},
+ "confirm": "9f2c…", "expires_in_seconds": 300,
+ "next": "Nothing was changed. Show the person what this would do …"}
+```
+
+The same call again with `"confirm": "9f2c…"` runs it. The code is good once, for five minutes,
+for this token and exactly these arguments; if what the call would touch has changed since (more
+lights in the room, say), a new preview comes back. Only calls the token may make are
+previewed: one it can't make is refused as before, and a preview names only entities the token
+can read. It's a pause for the person, not a lock: an agent can repeat the call itself, so the
+token's scopes are still what limits it. MCP clients that ask before each `run_api` show the
+second call, preview in view. REST and WebSocket clients aren't asked.
 
 The `initialize` instructions describe the workflow for writing automations: `find_entities`,
 `validate_automation`, `dry_run_automation` (and `replay_automation` over recorded history),

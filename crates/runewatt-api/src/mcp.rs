@@ -14,6 +14,9 @@
 //! is marked read-only, `run_api` runs only the others. An MCP client can then allow reads
 //! without asking and confirm each change. `call_api`, the single tool before the split, still
 //! works for existing clients but is no longer listed.
+//!
+//! A change to many entities, or to any lock, alarm panel or cover, or to tokens, asks first:
+//! [`crate::agent_guard`] answers with a preview and a code the same call must carry to run.
 
 use crate::auth::Principal;
 use crate::routes::RouteSpec;
@@ -68,6 +71,8 @@ struct Session {
 pub struct Sessions {
     inner: Mutex<HashMap<String, Session>>,
     inflight: std::sync::Arc<Mutex<HashMap<String, usize>>>,
+    /// Previews waiting for their confirming call (see [`crate::agent_guard`]).
+    confirms: crate::agent_guard::Confirms,
 }
 
 /// Releases a per-token in-flight slot when the request finishes.
@@ -378,7 +383,7 @@ operation that changes something with run_api. find_entities searches the device
 Everything is limited by your access token's scopes: operations you can't call are marked you_can_call=false. \
 To control a device, run_api the call_service operation with path_params {domain, service} and a body such as \
 {\"entity_id\": \"light.kitchen\"}. Look before you change: read the current state first, and ask the person \
-before changing many devices at once or anything security-related (locks, alarms, covers, tokens). \
+before changing many devices at once or anything security-related (locks, alarms, covers, tokens): run_api answers those with a preview and a confirm code instead of running them; show the person, and only if they agree, repeat the call with the code. \
 To write an automation (Home Assistant syntax), get exact entity ids with find_entities, run validate_automation \
 until it reports no errors, dry_run_automation it with the states that matter, and replay_automation it over the \
 last few days of history (needs history:read) to see how often it would really have fired, then save_automation; with \
@@ -397,6 +402,7 @@ fn operation_input_schema(with_body: bool) -> Value {
     });
     if with_body {
         props["body"] = json!({"description": "JSON request body, if the operation takes one"});
+        props["confirm"] = json!({"type": "string", "description": "The code a preview gave, once the person has agreed to it; with exactly the same other arguments"});
     }
     json!({"type": "object", "required": ["operation_id"], "properties": props})
 }
@@ -430,7 +436,7 @@ fn tool_definitions() -> Value {
         {
             "name": "run_api",
             "title": "Change something through the API",
-            "description": "Run one REST operation that changes something (POST, PUT, PATCH, DELETE) as your token: control devices, edit dashboards, settings, … The server checks the token's scopes on every call. Example: {\"operation_id\": \"call_service\", \"path_params\": {\"domain\": \"light\", \"service\": \"turn_on\"}, \"body\": {\"entity_id\": \"light.kitchen\"}}.",
+            "description": "Run one REST operation that changes something (POST, PUT, PATCH, DELETE) as your token: control devices, edit dashboards, settings, … The server checks the token's scopes on every call. A change to more than 10 entities, to any lock, alarm panel or cover, to tokens, or deleting an automation, scene or script first answers with a preview and a confirm code, changing nothing: show the person, and if they agree, call again with the same arguments plus confirm. Example: {\"operation_id\": \"call_service\", \"path_params\": {\"domain\": \"light\", \"service\": \"turn_on\"}, \"body\": {\"entity_id\": \"light.kitchen\"}}.",
             "inputSchema": operation_input_schema(true),
             "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
         },
@@ -652,6 +658,25 @@ async fn call_api(s: &AppState, c: &Caller, args: &Value, kind: OpKind) -> Resul
     }
     if kind == OpKind::Run && read {
         return Err(format!("{op_id} only reads; use read_api"));
+    }
+    let may_call = can_call(&c.principal, r.need);
+    if !read && let Some(preview) = crate::agent_guard::check(&s.runewatt, &c.principal.scopes, may_call, op_id, args) {
+        use crate::agent_guard::{Confirmed, answer};
+        let token_id = &c.principal.token_id;
+        let again = match args.get("confirm").and_then(Value::as_str) {
+            None => false,
+            Some(code) => match s.mcp.confirms.take(token_id, code, args, &preview) {
+                Confirmed::Yes => false,
+                Confirmed::Changed => true,
+                Confirmed::Unknown => {
+                    return Err("that confirm code is unknown, used, expired, or for other arguments; call run_api without it for a new preview".into());
+                }
+            },
+        };
+        if args.get("confirm").is_none() || again {
+            let code = s.mcp.confirms.ask(token_id, args, preview.clone());
+            return Ok((202, answer(&preview, &code, again)));
+        }
     }
     let path_params = args.get("path_params").and_then(Value::as_object).cloned().unwrap_or_default();
     let mut path = String::new();

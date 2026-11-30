@@ -494,8 +494,10 @@ client-side (`scopeRisk()`) with the contract's rules on top of the catalog: `se
 `lock`, `alarm_control_panel`, `cover`, `valve`, `siren`, `camera` or `*` is high; `states:read:*` is
 review, narrower reads are low; `events:subscribe:*` is high; unknown scopes are high. Creating a
 high-risk token requires an explicit acknowledgment. Presets: Read-only dashboard, Lights &
-switches control, MCP agent (read + call lights), Full admin, plus Custom. Deep links:
-`/settings/tokens?new=1`, `?preset=mcp`.
+switches control, four for AI assistants (look only; lights; writes automations, with
+`automations:propose`; runs the home, with `services:call:*`), Full admin, plus Custom. Deep
+links: `/settings/tokens?new=1`, `?preset=<id>` (`readonly`, `lights`, `mcp-look`, `mcp`,
+`mcp-automations`, `mcp-home`, `admin`).
 
 **Activity** on each token opens its recent activity (`runewatt/activity/list {token_id, limit: 50}`,
 docs/api.md "Activity log"): "Called light.turn_on for Porch", "Porch: off → on", with the transport

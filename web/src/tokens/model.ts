@@ -150,8 +150,10 @@ export function describeScope(scope: string, catalog: ScopeInfo[] = DEFAULT_SCOP
   return `${info.title}: ${arg}`
 }
 
+export const PRESET_IDS = ['readonly', 'lights', 'mcp-look', 'mcp', 'mcp-automations', 'mcp-home', 'admin'] as const
+
 export interface Preset {
-  id: 'readonly' | 'lights' | 'mcp' | 'admin'
+  id: (typeof PRESET_IDS)[number]
   name: string
   blurb: string
   kind: TokenKind
@@ -161,7 +163,10 @@ export interface Preset {
 export const PRESETS: Preset[] = [
   { id: 'readonly', name: 'Read-only dashboard', blurb: 'For a wall tablet that only shows things.', kind: 'user', scopes: ['states:read:*', 'history:read', 'config:read', 'dashboards:read'] },
   { id: 'lights', name: 'Lights & switches control', blurb: 'For a remote or a script that turns lights and plugs on and off.', kind: 'user', scopes: ['states:read:light.*', 'states:read:switch.*', 'services:call:light', 'services:call:switch', 'config:read'] },
-  { id: 'mcp', name: 'MCP agent (read + call lights)', blurb: 'Lets an AI assistant learn the API, see your home and control lights.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'services:call:light'] },
+  { id: 'mcp-look', name: 'AI assistant: look only', blurb: 'Answers questions about your home and its history. Changes nothing.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read'] },
+  { id: 'mcp', name: 'AI assistant: lights', blurb: 'Sees your home and turns lights on and off.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'services:call:light'] },
+  { id: 'mcp-automations', name: 'AI assistant: writes automations', blurb: 'Drafts automations for you to review and turn on. Changes no devices.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read', 'automations:propose'] },
+  { id: 'mcp-home', name: 'AI assistant: runs the home', blurb: 'Controls any device. Locks, alarms, covers and more than 10 things at once ask you first.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read', 'services:call:*'] },
   { id: 'admin', name: 'Full admin', blurb: 'Everything you can do. Keep it somewhere safe.', kind: 'user', scopes: ['admin'] },
 ]
 

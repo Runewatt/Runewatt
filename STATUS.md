@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.34**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.35**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -172,9 +172,11 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
    - Backup destinations from plugins (Google Drive, Dropbox, OneDrive, SFTP). S3-compatible
      storage and WebDAV are built in already (docs/backups.md). Needs a plugin interface for
      sending large files in chunks.
-   - For AI agents: a bulk-change guard (an MCP `run_api` call that would touch many entities, or
-     any lock, alarm, cover or token, returns a preview to confirm) and token presets for common
-     agents. The review sheet for proposed automations and replay against history are built.
+   - For AI agents: done in v0.4.35. An MCP `run_api` call that would touch more than 10
+     entities, or any lock, alarm, cover or token, returns a preview and a one-time code to
+     confirm (docs/api.md, "Asking first"), and Settings › Access tokens has presets for AI
+     assistants. The review sheet for proposed automations and replay against history were built
+     before.
    - The LAN agent sidecar with interface pinning (docs/lan-deployment.md, option C): designed,
      not built.
    - More languages in the common dictionary (18 since v0.3.144), and translating the web app

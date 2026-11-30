@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'agent-presets', date: '2026-11-30', where: '/settings/tokens', crumb: ['Settings', 'Access tokens'],
+    title: 'Tokens for AI assistants',
+    body: 'New token presets for AI assistants: look only, writes automations, and runs the home. Whatever an assistant may do, a change to a lock, alarm or cover, to tokens, or to more than 10 things at once now shows it a preview first, which it must show you and repeat to go ahead.',
+  },
+  {
     id: 'voice-exposure', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
     title: 'What voice can use',
     body: 'Settings › Voice now lists everything voice can use, room by room, with a switch on each. Search to add something it can’t use yet, like a lock: voice still asks “are you sure?” before unlocking it.',

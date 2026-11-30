@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import Sheet from '@/components/Sheet.vue'
+import NewPip from '@/components/NewPip.vue'
 import CopyButton from './CopyButton.vue'
 import ScopeChip from './ScopeChip.vue'
 import { useHass } from '@/stores/hass'
@@ -49,8 +50,8 @@ function applyPreset(id: PresetChoice) {
   if (id === 'custom') return
   const p = PRESETS.find((x) => x.id === id)!
   scopes.value = [...p.scopes]
-  if (!name.value || PRESETS.some((x) => x.name === name.value)) name.value = id === 'mcp' ? 'AI assistant' : ''
-  expiry.value = id === 'mcp' ? '30' : id === 'admin' ? '30' : '90'
+  if (!name.value || name.value === 'AI assistant' || PRESETS.some((x) => x.name === name.value)) name.value = p.kind === 'mcp' ? 'AI assistant' : ''
+  expiry.value = p.kind === 'mcp' || id === 'admin' ? '30' : '90'
 }
 
 // Reset every time the sheet opens.
@@ -188,7 +189,7 @@ const RISK_TEXT: Record<Risk, string> = {
         </label>
 
         <section aria-labelledby="preset-h">
-          <h3 id="preset-h">What is it for?</h3>
+          <h3 id="preset-h">What is it for?<NewPip id="agent-presets" /></h3>
           <div class="presets" role="radiogroup" aria-labelledby="preset-h">
             <button v-for="p in PRESETS" :key="p.id" type="button" role="radio" class="preset" :aria-checked="choice === p.id" @click="applyPreset(p.id)">
               <span class="pname">{{ p.name }}</span>

@@ -49,6 +49,16 @@ describe('presets', () => {
     expect(byId.mcp!.kind).toBe('mcp')
     expect(byId.mcp!.scopes).toEqual(['mcp', 'states:read:*', 'config:read', 'services:call:light'])
   })
+  it('AI assistant presets are MCP tokens, and only the home one controls devices', () => {
+    const agents = PRESETS.filter((p) => p.id.startsWith('mcp'))
+    expect(agents.map((p) => p.id)).toEqual(['mcp-look', 'mcp', 'mcp-automations', 'mcp-home'])
+    for (const p of agents) expect([p.kind, p.scopes[0]]).toEqual(['mcp', 'mcp'])
+    expect(byId['mcp-look']!.scopes.some((s) => s.startsWith('services:call:'))).toBe(false)
+    expect(byId['mcp-automations']!.scopes).toContain('automations:propose')
+    expect(byId['mcp-automations']!.scopes.some((s) => s.startsWith('services:call:'))).toBe(false)
+    expect(byId['mcp-home']!.scopes).toContain('services:call:*')
+    expect(byId['mcp-home']!.scopes).not.toContain('admin')
+  })
   it('full admin is a single admin scope and high risk', () => {
     expect(byId.admin!.scopes).toEqual(['admin'])
     expect(tokenRisk(byId.admin!.scopes)).toBe('high')

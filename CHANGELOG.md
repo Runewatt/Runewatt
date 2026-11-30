@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.35 (2026-11-30)
+
+**AI assistants ask first, and have token presets**
+- An AI assistant's MCP `run_api` call that would change more than 10 entities at once, any lock, alarm panel or cover, or tokens, or delete an automation, scene or script, now answers with a preview of what it would do and a one-time code, changing nothing. The same call with the code runs it. The code is good once, for five minutes, for that token and those exact arguments; if what the call would touch has changed, a new preview comes back. A call the token couldn't make is refused as before, and a preview names only what the token can read.
+- Settings › Access tokens has new presets for AI assistants: look only, lights, writes automations (drafts for you to review), and runs the home.
+
 ## v0.4.34 (2026-11-30)
 
 **Voice: what voice can use, in one list**

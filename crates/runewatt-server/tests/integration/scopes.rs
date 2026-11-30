@@ -537,7 +537,7 @@ impl Mcp {
 async fn mcp_agent_learns_and_calls_the_api_within_its_scopes() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(&dir).await;
-    // The UI's "MCP agent" preset.
+    // The UI's "AI assistant: lights" preset.
     let token = mint(&server, &["mcp", "states:read:*", "config:read", "services:call:light"]).await;
     let mcp = Mcp::init(&server, &token).await;
 
@@ -831,5 +831,52 @@ async fn activity_log_attributes_changes_to_their_token_and_transport() {
     // The agent has no history:read, so it can't read the log (through MCP or otherwise).
     let (is_err, out) = mcp.tool("read_api", json!({"operation_id": "get_activity"})).await;
     assert!(is_err && out["status"] == 401, "{out}");
+    server.shutdown().await.unwrap();
+}
+
+/// The bulk-change guard: an agent's unlock answers with a preview and a code, changing
+/// nothing; the same call with the code runs it, once.
+#[tokio::test]
+async fn an_agent_must_confirm_an_unlock_with_the_code_its_preview_gave() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let rw = server.runewatt.clone();
+    let desc = runewatt_core::ServiceDescription::default();
+    let services = rw.services.clone();
+    services
+        .register_fn("lock", "unlock", desc, move |_call| {
+            let rw = rw.clone();
+            async move {
+                let a = rw.states.get_str(LOCK).unwrap().attributes.clone();
+                rw.states
+                    .set(runewatt_core::EntityId::new(LOCK).unwrap(), "unlocked", a, SetStateOptions::default())
+                    .unwrap();
+                Ok(None)
+            }
+        })
+        .unwrap();
+    let token = mint(&server, &["mcp", "states:read:*", "services:call:lock"]).await;
+    let mcp = Mcp::init(&server, &token).await;
+    let unlock = json!({"operation_id": "call_service", "path_params": {"domain": "lock", "service": "unlock"}, "body": {"entity_id": LOCK}});
+
+    let (is_err, out) = mcp.tool("run_api", unlock.clone()).await;
+    assert!(!is_err && out["confirm_required"] == true && out["done"] == false, "{out}");
+    assert_eq!(out["preview"]["entities"][0]["entity_id"], LOCK, "{out}");
+    assert_eq!(server.runewatt.states.get_str(LOCK).unwrap().state, "locked", "nothing yet");
+    let code = out["confirm"].as_str().unwrap().to_owned();
+
+    // A wrong code, or the code with other arguments, doesn't run it.
+    let mut wrong = unlock.clone();
+    wrong["confirm"] = json!("0".repeat(32));
+    let (is_err, out) = mcp.tool("run_api", wrong).await;
+    assert!(is_err && out["error"].as_str().unwrap().contains("confirm code"), "{out}");
+    let mut with = unlock.clone();
+    with["confirm"] = json!(code);
+    let (is_err, out) = mcp.tool("run_api", with.clone()).await;
+    assert!(!is_err && out["status"] == 200, "{out}");
+    assert_eq!(server.runewatt.states.get_str(LOCK).unwrap().state, "unlocked");
+    // Once only.
+    let (is_err, _) = mcp.tool("run_api", with).await;
+    assert!(is_err);
     server.shutdown().await.unwrap();
 }

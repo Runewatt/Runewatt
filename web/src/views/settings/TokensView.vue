@@ -7,7 +7,7 @@ import TokenActivity from '@/components/settings/TokenActivity.vue'
 import TokenBuilder from '@/components/settings/TokenBuilder.vue'
 import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
-import { TOKEN_PREFIX, descendants, madeBy, tokenRisk, type Preset, type TokenRecord } from '@/tokens/model'
+import { PRESET_IDS, TOKEN_PREFIX, descendants, madeBy, tokenRisk, type Preset, type TokenRecord } from '@/tokens/model'
 import { relative } from '@/utils/time'
 
 const tokens = useTokens()
@@ -29,7 +29,7 @@ watch(
   () => route.query,
   (q) => {
     if (q.new || q.preset) {
-      builderPreset.value = (['readonly', 'lights', 'mcp', 'admin'] as const).find((p) => p === q.preset) ?? null
+      builderPreset.value = PRESET_IDS.find((p) => p === q.preset) ?? null
       builderOpen.value = true
     }
   },

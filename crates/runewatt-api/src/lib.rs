@@ -10,6 +10,7 @@
 //! hardening headers.
 
 pub mod activity;
+pub mod agent_guard;
 pub mod auth;
 pub mod card;
 pub mod event_filter;
