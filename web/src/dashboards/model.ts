@@ -353,7 +353,7 @@ export function describeConditions(list: Condition[]): string {
       return values ? t('vc.is', { entity, values }) : entity
     }
     if ('numeric' in c) return `${c.numeric}${c.above !== undefined ? ` > ${c.above}` : ''}${c.below !== undefined ? ` < ${c.below}` : ''}`
-    if ('screen' in c) return t('vc.screen', { screens: c.screen.join('/') })
+    if ('screen' in c) return t('vc.screen', { screens: c.screen.map((s) => t(`scr.${s}` as Key)).join('/') })
     const { after, before } = c.time
     if (after && before) return t('vc.between', { after, before })
     return after ? t('vc.after', { time: after }) : before ? t('vc.before', { time: before }) : ''

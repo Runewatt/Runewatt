@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.62 (2026-11-30)
+
+- Each card type's options in the card editor are translated into all 21 languages: chart styles, list filters, glance columns, button icons, rooms, forecasts, the note card's formatting hint, logbook and statistic spans, alarm panel arming buttons, and clock faces. So are "When tapped or held" with its actions, and "Show only when…" with its rules and add buttons. Screen sizes (phone, tablet, desktop) are translated in a card's "Shown when" note too.
+
 ## v0.4.61 (2026-11-30)
 
 - The card editor is translated into all 21 languages: picking a card type, the title, devices, width and height, each card type's own settings (slider, gauge, camera, chart span, text and its live-values hint, code card and config, buttons and when they ask first), card colors and their contrast check, and the buttons at the foot. A new Buttons card's first button is labeled from the common dictionary ("Turn off" in your language).
