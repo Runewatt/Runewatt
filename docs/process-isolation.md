@@ -77,8 +77,37 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
    production). The calls, the replies and the links are in `runewatt-plugin-host/src/host_call.rs`,
    with a test that round-trips every call and reply through postcard and JSON; the sandbox tests
    run through `PluginManager::with_wire_loopback`, which pushes every call through postcard.
-4. The worker protocol (`runewatt-plugin-host/src/ipc/`) and the hidden subcommand, behind an
-   undocumented environment variable on Linux, with a CI job.
+4. **Done in v0.3.150.** The worker protocol is in `runewatt-plugin-host/src/ipc/`:
+   - `frame.rs`: length-prefixed postcard frames, each up to 1 MiB plus 64 KiB for the rest of
+     the message, so a full-size storage value fits. `LoadComponent` goes up to the component
+     size cap.
+   - `messages.rs`: the messages.
+   - `flow.rs`: the backpressure rules.
+   - `server.rs`: `WorkerConn`, and a `RemoteInstance` that stands in for the in-process
+     instance and answers each `HostCall` through its `HostSide`.
+   - `worker.rs`: engines, components and stores, plus a `WorkerLink` that sends each
+     `HostCall` over the socket.
+
+   The hidden `runewatt plugin-worker` subcommand serves fd 3, on Linux only. The worker gets a
+   cleared environment, null stdin and stdout, stderr rate-limited into the log, `kill_on_drop`
+   and `PR_SET_PDEATHSIG`. Worker mode is chosen when a `PluginManager` is created: only on
+   Linux, and only with the undocumented `RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL=1`. Experimental
+   async plugins are refused in it.
+
+   Tests: unit tests over in-memory streams (so they run on every platform) cover frames,
+   every message, the backpressure rules and a worker serving a server.
+   `plugins_run_in_a_worker_process` in `tests/sandbox.rs` runs real plugins in a worker
+   process. A CI step reruns the sandbox tests with sync plugins in a worker
+   (`PluginManager::with_worker`, switched on by `RUNEWATT_TEST_PLUGIN_WORKER=1`).
+
+   Deferred:
+   - To release 5: opening the executable at startup; SIGKILL 2 s after `DropInstance`;
+     respawn backoff (a dead worker is now started again on the next instance start);
+     restarting idle actors without counting a failure (they now crash on their next call);
+     and moving the load-time type check into the worker (the server still compiles each
+     component once to check its imports).
+   - Before release 8: replies over the frame cap (HTTP response bodies above 1 MiB) fail
+     with `limit exceeded` in worker mode.
 5. Supervision and metrics: worker death, SIGKILL fallback, respawn backoff, memory in replies,
    worker RSS; a hostile fake worker the server must refuse and kill.
 6. Lockdown before any wasm is read: `no_new_privs`, not dumpable, no core files, cwd `/`, stray

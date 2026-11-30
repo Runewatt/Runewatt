@@ -79,6 +79,12 @@ jobs:
           cargo run -q --manifest-path ../../Cargo.toml -p runewatt-pkg --bin rwp -- pack pkg -o "$RUNNER_TEMP/template.rwp"
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast
+      # The plugin sandbox tests again, with sync plugins in a real plugin worker process
+      # (experimental worker mode, docs/process-isolation.md).
+      - name: Plugin sandbox tests in a worker process
+        run: cargo test --locked -p runewatt-plugin-host --test sandbox
+        env:
+          RUNEWATT_TEST_PLUGIN_WORKER: 1
 
   web:
     name: Web UI type check and tests

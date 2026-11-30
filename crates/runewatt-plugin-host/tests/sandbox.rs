@@ -43,8 +43,40 @@ fn test_policy() -> HostPolicy {
 
 /// A manager whose plugins send every host call and reply through the plugin-worker wire
 /// codec and back, so these tests prove each one survives a process boundary.
+///
+/// With `RUNEWATT_TEST_PLUGIN_WORKER=1` on Linux (a CI step), sync plugins run in a real plugin
+/// worker process instead: this test binary, started again as one (`plugin_worker_child`).
 fn manager(bridge: Arc<MemoryBridge>, policy: HostPolicy) -> PluginManager {
-    PluginManager::new(bridge, policy).unwrap().with_wire_loopback()
+    let experimental_async = policy.experimental_async;
+    let mgr = PluginManager::new(bridge, policy).unwrap().with_wire_loopback();
+    #[cfg(target_os = "linux")]
+    if !experimental_async && std::env::var("RUNEWATT_TEST_PLUGIN_WORKER").as_deref() == Ok("1") {
+        return mgr.with_worker(worker_command());
+    }
+    let _ = experimental_async;
+    mgr
+}
+
+/// Set in the environment of this binary when it runs as a plugin worker.
+const WORKER_CHILD_ENV: &str = "RUNEWATT_TEST_WORKER_CHILD";
+
+/// Start this test binary as a plugin worker: it runs only `plugin_worker_child`.
+#[cfg(target_os = "linux")]
+fn worker_command() -> runewatt_plugin_host::ipc::WorkerCommand {
+    runewatt_plugin_host::ipc::WorkerCommand {
+        program: std::env::current_exe().unwrap(),
+        args: ["plugin_worker_child", "--exact", "--nocapture", "--test-threads=1", "--quiet"].map(Into::into).to_vec(),
+        env: vec![(WORKER_CHILD_ENV.into(), "1".into())],
+    }
+}
+
+/// Not a test: the plugin worker, when `worker_command` starts this binary as one (the
+/// server binary's hidden `plugin-worker` subcommand does the same). A no-op otherwise.
+#[test]
+fn plugin_worker_child() {
+    if std::env::var_os(WORKER_CHILD_ENV).is_some() {
+        std::process::exit(runewatt_plugin_host::ipc::worker_main());
+    }
 }
 
 fn setup() -> (Arc<MemoryBridge>, PluginManager) {
@@ -650,4 +682,59 @@ async fn locale_extension_must_be_declared() {
         matches!(err, BridgeError::Invalid(ref m) if m == "Temperature 99 °C is out of range (7 to 30 °C)."),
         "{err:?}"
     );
+}
+
+/// Plugins in a real worker process (docs/process-isolation.md): host calls cross the socket,
+/// timers fire, errors and crashes come back, memory is reported, both sync contracts run,
+/// and experimental async plugins are refused.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn plugins_run_in_a_worker_process() {
+    let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
+    let bridge = MemoryBridge::new();
+    let mgr = PluginManager::new(bridge.clone(), test_policy()).unwrap().with_worker(worker_command());
+    mgr.load(&package("virtual-thermostat"), &[], json!({"name": "Den", "tick_ms": 100, "ambient": 15})).await.unwrap();
+    assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
+    assert_eq!(bridge.state("climate.den_thermostat").expect("registered from the worker").state, "heat");
+    assert_eq!(bridge.owner("climate.den_thermostat").as_deref(), Some(THERMO));
+
+    bridge
+        .call(call("climate", "set_temperature", json!({"temperature": 25}), &["climate.den_thermostat"], false))
+        .await
+        .unwrap();
+    assert_eq!(bridge.state("climate.den_thermostat").unwrap().attributes["temperature"], 25.0);
+    let err = bridge
+        .call(call("climate", "set_temperature", json!({"temperature": 99}), &["climate.den_thermostat"], false))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, BridgeError::Invalid(ref m) if m.contains("out of range")), "{err:?}");
+
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    let stats = bridge.call(call("virtual_thermostat", "stats", json!({}), &[], true)).await.unwrap().unwrap();
+    assert!(stats["ticks"].as_u64().unwrap() >= 2, "timers fire in the worker: {stats}");
+    assert!(mgr.stats(THERMO).unwrap().mem_bytes > 0, "memory rides back with each call");
+
+    // A crash in the worker takes down only that instance, which restarts.
+    mgr.load(&package("malicious-test"), &[], json!({})).await.unwrap();
+    let err = bridge.call(call("malicious_test", "spin", json!({}), &[], true)).await.unwrap_err();
+    let BridgeError::Unavailable(msg) = &err else { panic!("{err:?}") };
+    assert!(msg.contains("plugin crashed") && msg.contains("out of fuel"), "{msg}");
+    wait_running(&mgr, EVIL).await;
+    let pong = bridge.call(call("malicious_test", "ping", json!({}), &[], true)).await.unwrap().unwrap();
+    assert_eq!(pong["pong"], true);
+    assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
+
+    // The previous contract runs there too.
+    mgr.load(&package("compat-v0-1"), &[], json!({})).await.unwrap();
+    wait_count(&bridge, "sensor.compat_ticks", 2).await;
+    let echo = bridge.call(call("compat_v0_1", "echo", json!({"x": 1}), &[], true)).await.unwrap();
+    assert_eq!(echo, Some(json!({"x": 1})));
+    mgr.unload_all().await;
+
+    let policy = HostPolicy { experimental_async: true, ..test_policy() };
+    let mgr = PluginManager::new(MemoryBridge::new(), policy).unwrap().with_worker(worker_command());
+    match mgr.load(&package("async-hello"), &[], json!({})).await {
+        Err(HostError::Start(m)) => assert!(m.contains("plugin worker"), "{m}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }

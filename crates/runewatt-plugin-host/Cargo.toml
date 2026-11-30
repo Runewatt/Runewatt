@@ -11,7 +11,7 @@ runewatt-pkg = { path = "../runewatt-pkg" }
 runewatt-lan = { path = "../runewatt-lan" }
 wasmtime = { version = "51", features = ["pulley"] }
 wasmtime-wasi = "51"
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "time", "macros", "io-util"] }
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }  # match the server: memcost estimates assume this layout
@@ -24,6 +24,12 @@ semver = "1"
 futures = "0.3"
 # The wire format for host calls a plugin worker sends (docs/process-isolation.md).
 postcard = { version = "1", default-features = false, features = ["use-std"] }
+
+# The plugin worker: its socket, its process, and the calls that set up the child
+# (docs/process-isolation.md). Linux only.
+[target.'cfg(target_os = "linux")'.dependencies]
+tokio = { version = "1", features = ["net", "process"] }
+libc = "0.2"
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

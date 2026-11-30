@@ -1,0 +1,127 @@
+//! The plugin worker protocol (docs/process-isolation.md, release 4): an opt-in mode on Linux
+//! where plugins run in one separate worker process and every `runewatt:*` import crosses a
+//! socket as a [`HostCall`](crate::host_call::HostCall).
+//!
+//! - [`frame`]: length-prefixed postcard frames, capped at 1 MiB (`LoadComponent` at the
+//!   component size cap). An oversize or undecodable frame ends the connection.
+//! - [`messages`]: what crosses, as `{req_id, instance}` frames both ways.
+//! - [`flow`]: the backpressure rules the server holds the worker to.
+//! - [`server`]: the server's end; a `RemoteInstance` stands in for the in-process instance.
+//! - [`worker`]: the worker's end (`runewatt plugin-worker`): engines, components, stores.
+//!
+//! Worker mode is chosen once, when a `PluginManager` is created: only on Linux, and only
+//! with [`WORKER_ENV`] set to `1`. Everywhere else plugins run in-process, as before.
+#![cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "worker mode runs only on Linux; the protocol is built and unit-tested everywhere")
+)]
+
+mod flow;
+mod frame;
+mod messages;
+mod server;
+#[cfg(target_os = "linux")]
+mod spawn;
+mod worker;
+
+pub(crate) use messages::SyncApi;
+pub(crate) use server::{RemoteInstance, WorkerPlan, WorkerPool};
+pub use worker::worker_main;
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+/// The environment variable that turns worker mode on (`1`), on Linux only. Experimental and
+/// deliberately undocumented for users until the lockdown releases land.
+#[doc(hidden)]
+pub const WORKER_ENV: &str = "RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL";
+
+/// How to start the worker process. It gets a cleared environment plus `env`, and its end of
+/// the socket as fd 3.
+#[doc(hidden)]
+#[derive(Debug, Clone)]
+pub struct WorkerCommand {
+    pub program: PathBuf,
+    pub args: Vec<OsString>,
+    pub env: Vec<(OsString, OsString)>,
+}
+
+impl WorkerCommand {
+    /// This executable's hidden `plugin-worker` subcommand (the server binary).
+    pub fn plugin_worker() -> std::io::Result<Self> {
+        Ok(WorkerCommand { program: std::env::current_exe()?, args: vec!["plugin-worker".into()], env: vec![] })
+    }
+}
+
+/// The worker to use, from the environment: `Some` only on Linux with [`WORKER_ENV`] set to `1`.
+pub(crate) fn from_env() -> Option<WorkerCommand> {
+    if !cfg!(target_os = "linux") || std::env::var(WORKER_ENV).ok().as_deref() != Some("1") {
+        return None;
+    }
+    match WorkerCommand::plugin_worker() {
+        Ok(cmd) => {
+            tracing::warn!("{WORKER_ENV}=1: plugins run in a separate worker process (experimental)");
+            Some(cmd)
+        }
+        Err(e) => {
+            tracing::error!("{WORKER_ENV}=1, but this executable can't be found ({e}); plugins run in-process");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::messages::{Frame, FromWorker, ToWorker};
+    use super::*;
+
+    /// The whole protocol in memory: a real worker serving a real server connection over a
+    /// duplex stream. The component is empty, so it compiles but doesn't link as a plugin.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_worker_serves_a_server_over_a_stream() {
+        let (server_end, worker_end) = tokio::io::duplex(1 << 16);
+        let worker = tokio::spawn(worker::serve(worker_end));
+        let conn = server::WorkerConn::start(server_end, None).await.expect("handshake");
+
+        let wasm = b"(component)".to_vec();
+        let engine = crate::policy::EngineKind::Pulley;
+        conn.ensure_loaded("sha256:empty", &wasm, engine).await.expect("compiles");
+        // Loaded once per connection.
+        conn.ensure_loaded("sha256:empty", &wasm, engine).await.unwrap();
+        let err = conn.ensure_loaded("sha256:junk", b"not wasm", engine).await.unwrap_err();
+        assert!(err.contains("failed to compile"), "{err}");
+
+        let err = conn.instantiate_for_test("sha256:empty", engine, SyncApi::V0_2).await.unwrap_err();
+        assert!(err.contains("runewatt:plugin"), "an empty component lacks the plugin exports: {err}");
+        let err = conn.instantiate_for_test("sha256:missing", engine, SyncApi::V0_1).await.unwrap_err();
+        assert!(err.contains("not loaded"), "{err}");
+        assert!(!conn.is_dead());
+
+        // The last user lets go: the worker is asked to exit, and does.
+        drop(conn);
+        assert_eq!(worker.await.unwrap(), Ok(()));
+    }
+
+    /// The worker exits on a frame it can't accept.
+    #[tokio::test]
+    async fn a_worker_exits_on_a_bad_frame() {
+        use tokio::io::AsyncWriteExt;
+        let (mut server_end, worker_end) = tokio::io::duplex(1 << 16);
+        let worker = tokio::spawn(worker::serve(worker_end));
+        let hello = Frame { req_id: 1, instance: 0, msg: ToWorker::Hello { version: messages::PROTOCOL_VERSION } };
+        server_end.write_all(&frame::encode(&hello, frame::MAX_FRAME).unwrap()).await.unwrap();
+        let (reply, _): (Frame<FromWorker>, _) = frame::read_frame(&mut server_end, frame::MAX_FRAME).await.unwrap();
+        assert_eq!(reply.msg, FromWorker::Hello { version: messages::PROTOCOL_VERSION });
+        // A host reply nobody waits for.
+        let stray = Frame { req_id: 5, instance: 1, msg: ToWorker::HostReply(crate::host_call::HostReply::Done) };
+        server_end.write_all(&frame::encode(&stray, frame::MAX_FRAME).unwrap()).await.unwrap();
+        let err = worker.await.unwrap().unwrap_err();
+        assert!(err.contains("not waiting"), "{err}");
+
+        let (mut server_end, worker_end) = tokio::io::duplex(1 << 16);
+        let worker = tokio::spawn(worker::serve(worker_end));
+        server_end.write_all(&[1, 0, 0, 0, 0xff]).await.unwrap();
+        let err = worker.await.unwrap().unwrap_err();
+        assert!(err.contains("undecodable"), "{err}");
+    }
+}

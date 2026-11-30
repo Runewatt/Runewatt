@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.150 (2026-11-30)
+
+**Out-of-process plugins, release 4** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- The worker protocol (`runewatt-plugin-host/src/ipc/`): length-prefixed postcard frames, a
+  version handshake, and backpressure rules the server enforces. A worker that breaks them is
+  killed. The server keeps every capability check; the worker holds only the wasm engine, the
+  plugins' stores, their memory limits and fuel.
+- A hidden `plugin-worker` subcommand runs the worker, on Linux, behind an experimental switch.
+  In-process stays the default everywhere, and asynchronous plugins are refused in worker mode.
+- CI runs the plugin sandbox tests a second time with the plugins in a worker process.
+
 ## v0.3.149 (2026-11-30)
 
 **Out-of-process plugins, release 3** ([docs/process-isolation.md](docs/process-isolation.md))

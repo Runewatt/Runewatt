@@ -18,6 +18,8 @@ pub mod bridge;
 pub mod compat;
 mod draft_v0_3;
 mod host_call;
+#[doc(hidden)]
+pub mod ipc;
 mod lan_draft;
 mod lan_ops;
 mod lan_v0_1;

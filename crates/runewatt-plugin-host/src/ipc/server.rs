@@ -1,0 +1,633 @@
+//! The server's side of a worker connection. The actor, `Shared`, `HostSide`, timers,
+//! subscriptions, supervision and every capability check stay here: a [`RemoteInstance`]
+//! stands in for the in-process `Instance`, sends each export to the worker and answers the
+//! worker's host calls through the instance's [`HostSide`] while it runs.
+//!
+//! The worker is untrusted. Its frames are capped at [`MAX_FRAME`], checked against the
+//! backpressure rules ([`Flow`]), and anything wrong ends the connection: the worker is killed,
+//! and every instance on it crashes with "plugin worker exited".
+
+use super::WorkerCommand;
+use super::flow::{Flow, Verdict, Violation};
+use super::frame::{self, FrameError, MAX_FRAME};
+use super::messages::{ExportKind, ExportResult, Frame, FromWorker, PROTOCOL_VERSION, SyncApi, ToWorker};
+use crate::bridge::{BridgeError, Event, ServiceCall};
+use crate::host_call::{HostCall, HostReply};
+use crate::manager::{CallError, guarded, settle, with_output_tail};
+use crate::policy::EngineKind;
+use crate::runtime::{HostSide, Shared};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
+
+/// How long the worker gets to answer `Hello` or a `LoadComponent`.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const LOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long a retiring worker gets for each step of its exit.
+const RETIRE_WAIT: Duration = Duration::from_secs(2);
+
+/// What reaches a [`RemoteInstance`] from its worker.
+enum Inbound {
+    HostCall(u64, HostCall),
+    Done { result: ExportResult, mem_bytes: u64, output: String },
+}
+
+/// Who waits for a reply to one of the server's requests.
+enum Waiter {
+    Reply(oneshot::Sender<FromWorker>),
+    /// `DropInstance`: the reply lets frames for this instance count as violations again.
+    Dropped(u64),
+}
+
+#[derive(Default)]
+struct ConnState {
+    flow: Flow,
+    pending: HashMap<u64, Waiter>,
+    routes: HashMap<u64, mpsc::UnboundedSender<Inbound>>,
+    /// Components compiled in this worker, by engine and digest.
+    loaded: HashSet<(EngineKind, String)>,
+    /// Why the connection ended, once it has.
+    dead: Option<String>,
+}
+
+/// One worker process (or, in tests, anything at the other end of a stream).
+pub(crate) struct WorkerConn {
+    out: mpsc::UnboundedSender<Vec<u8>>,
+    state: Mutex<ConnState>,
+    next_req: AtomicU64,
+    next_instance: AtomicU64,
+    /// Dropped to end the connection: the child process (killed on drop) and the I/O tasks.
+    guard: Mutex<Option<Guard>>,
+}
+
+struct Guard {
+    child: Option<Box<dyn Send>>,
+    reader: JoinHandle<()>,
+    writer: JoinHandle<()>,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        self.reader.abort();
+        self.writer.abort();
+    }
+}
+
+impl Guard {
+    /// After `Shutdown`: let the writer send it and the worker exit (the reader sees the
+    /// socket close), a few seconds each at most, then drop the child (killing it if it's
+    /// still there).
+    fn retire(mut self) {
+        let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+        rt.spawn(async move {
+            let _ = tokio::time::timeout(RETIRE_WAIT, &mut self.writer).await;
+            let _ = tokio::time::timeout(RETIRE_WAIT, &mut self.reader).await;
+            drop(self.child.take());
+        });
+    }
+}
+
+impl Drop for WorkerConn {
+    /// The last user is gone (the manager was dropped): ask the worker to exit.
+    fn drop(&mut self) {
+        let guard = self.guard.get_mut().unwrap().take();
+        if let Some(guard) = guard {
+            let _ = self.send(0, 0, ToWorker::Shutdown);
+            guard.retire();
+        }
+    }
+}
+
+impl WorkerConn {
+    /// Take over a connection, check the protocol version, and start reading. `child` is
+    /// whatever keeps the worker process alive (dropping it kills the worker).
+    pub(crate) async fn start<S>(io: S, child: Option<Box<dyn Send>>) -> Result<Arc<Self>, String>
+    where
+        S: AsyncRead + AsyncWrite + Send + 'static,
+    {
+        let (reader, writer) = tokio::io::split(io);
+        let (out, frames) = mpsc::unbounded_channel();
+        let conn = Arc::new(WorkerConn {
+            out,
+            state: Mutex::new(ConnState::default()),
+            next_req: AtomicU64::new(1),
+            next_instance: AtomicU64::new(1),
+            guard: Mutex::new(None),
+        });
+        let w = Arc::downgrade(&conn);
+        let writer = tokio::spawn(async move {
+            if let Err(e) = frame::write_all(writer, frames).await
+                && let Some(conn) = w.upgrade()
+            {
+                conn.die(format!("plugin worker exited (write failed: {e})"));
+            }
+        });
+        let reader = tokio::spawn(read_loop(Arc::downgrade(&conn), reader));
+        *conn.guard.lock().unwrap() = Some(Guard { child, reader, writer });
+        let hello =
+            tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.request(0, ToWorker::Hello { version: PROTOCOL_VERSION }));
+        match hello.await {
+            Ok(Ok(FromWorker::Hello { version })) if version == PROTOCOL_VERSION => Ok(conn),
+            Ok(Ok(FromWorker::Hello { version })) => {
+                let v = Violation::Version(version).to_string();
+                conn.die(format!("plugin worker refused: {v}"));
+                Err(v)
+            }
+            Ok(Ok(other)) => {
+                let m = format!("plugin worker answered Hello with {other:?}");
+                conn.die(m.clone());
+                Err(m)
+            }
+            Ok(Err(e)) => Err(e),
+            Err(_) => {
+                conn.die("plugin worker did not answer Hello".into());
+                Err("plugin worker did not answer Hello".into())
+            }
+        }
+    }
+
+    pub(super) fn is_dead(&self) -> bool {
+        self.state.lock().unwrap().dead.is_some()
+    }
+
+    fn exit_reason(&self) -> String {
+        self.state.lock().unwrap().dead.clone().unwrap_or_else(|| "plugin worker exited".into())
+    }
+
+    /// End the connection: kill the worker, and fail everything waiting on it.
+    pub(crate) fn die(&self, reason: String) {
+        let (pending, routes) = {
+            let mut s = self.state.lock().unwrap();
+            if s.dead.is_some() {
+                return;
+            }
+            tracing::warn!("{reason}");
+            s.dead = Some(reason);
+            (std::mem::take(&mut s.pending), std::mem::take(&mut s.routes))
+        };
+        // Dropping the senders wakes every waiter with "plugin worker exited".
+        drop((pending, routes));
+        let guard = self.guard.lock().unwrap().take();
+        drop(guard);
+    }
+
+    /// Encode and queue one frame.
+    fn send(&self, req_id: u64, instance: u64, msg: ToWorker) -> Result<(), String> {
+        let max = msg.max_frame();
+        let bytes = frame::encode(&Frame { req_id, instance, msg }, max).map_err(|e| e.to_string())?;
+        self.out.send(bytes).map_err(|_| self.exit_reason())
+    }
+
+    /// Send a request and wait for its reply.
+    async fn request(&self, instance: u64, msg: ToWorker) -> Result<FromWorker, String> {
+        let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut s = self.state.lock().unwrap();
+            if let Some(why) = &s.dead {
+                return Err(why.clone());
+            }
+            s.pending.insert(req_id, Waiter::Reply(tx));
+        }
+        if let Err(e) = self.send(req_id, instance, msg) {
+            self.state.lock().unwrap().pending.remove(&req_id);
+            return Err(e);
+        }
+        rx.await.map_err(|_| self.exit_reason())
+    }
+
+    /// Compile a component in the worker unless it already has it.
+    pub(super) async fn ensure_loaded(&self, digest: &str, wasm: &[u8], engine: EngineKind) -> Result<(), String> {
+        let key = (engine, digest.to_string());
+        if self.state.lock().unwrap().loaded.contains(&key) {
+            return Ok(());
+        }
+        let msg = ToWorker::LoadComponent { digest: digest.to_string(), wasm: wasm.to_vec(), engine };
+        match tokio::time::timeout(LOAD_TIMEOUT, self.request(0, msg)).await {
+            Ok(Ok(FromWorker::Ok)) => {
+                self.state.lock().unwrap().loaded.insert(key);
+                Ok(())
+            }
+            Ok(Ok(FromWorker::Failed(e))) => Err(format!("failed to compile component: {e}")),
+            Ok(Ok(other)) => Err(format!("plugin worker answered LoadComponent with {other:?}")),
+            Ok(Err(e)) => Err(e),
+            Err(_) => Err("plugin worker took too long to compile the component".into()),
+        }
+    }
+
+    /// A new instance handle with its route.
+    fn add_instance(&self) -> Result<(u64, mpsc::UnboundedReceiver<Inbound>), String> {
+        let id = self.next_instance.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = mpsc::unbounded_channel();
+        let mut s = self.state.lock().unwrap();
+        if let Some(why) = &s.dead {
+            return Err(why.clone());
+        }
+        s.flow.add(id);
+        s.routes.insert(id, tx);
+        Ok((id, rx))
+    }
+
+    /// Drop an instance in the worker. Frames for it are discarded until the worker confirms.
+    fn drop_instance(&self, instance: u64) {
+        let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut s = self.state.lock().unwrap();
+            if s.dead.is_some() {
+                return;
+            }
+            s.routes.remove(&instance);
+            s.flow.dropping(instance);
+            s.pending.insert(req_id, Waiter::Dropped(instance));
+        }
+        let _ = self.send(req_id, instance, ToWorker::DropInstance);
+    }
+
+    /// One frame from the worker. An error is a protocol violation.
+    fn dispatch(&self, frame: Frame<FromWorker>) -> Result<(), Violation> {
+        let Frame { req_id, instance, msg } = frame;
+        let mut s = self.state.lock().unwrap();
+        match msg {
+            FromWorker::HostCall(call) => {
+                if s.flow.host_call(instance, &call)? == Verdict::Accept
+                    && let Some(route) = s.routes.get(&instance)
+                {
+                    let _ = route.send(Inbound::HostCall(req_id, call));
+                }
+            }
+            FromWorker::Done { result, mem_bytes, output } => {
+                if s.flow.done(instance, req_id)? == Verdict::Accept
+                    && let Some(route) = s.routes.get(&instance)
+                {
+                    let _ = route.send(Inbound::Done { result, mem_bytes, output });
+                }
+            }
+            reply @ (FromWorker::Hello { .. } | FromWorker::Ok | FromWorker::Failed(_)) => {
+                match s.pending.remove(&req_id).ok_or(Violation::UnexpectedReply(req_id))? {
+                    Waiter::Reply(tx) => {
+                        let _ = tx.send(reply);
+                    }
+                    Waiter::Dropped(instance) => s.flow.dropped(instance),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Start an export on `instance`: refused while another runs there (`Err`). Arguments too
+    /// large for a frame are an error for the caller, not a crash (`Ok(Err)`).
+    fn call_export(&self, instance: u64, kind: ExportKind) -> Result<Result<(), BridgeError>, String> {
+        let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
+        let msg = ToWorker::CallExport { kind };
+        let bytes = match frame::encode(&Frame { req_id, instance, msg }, MAX_FRAME) {
+            Ok(b) => b,
+            Err(e) => return Ok(Err(BridgeError::LimitExceeded(format!("too large for the plugin worker: {e}")))),
+        };
+        {
+            let mut s = self.state.lock().unwrap();
+            if let Some(why) = &s.dead {
+                return Err(why.clone());
+            }
+            s.flow.start_export(instance, req_id)?;
+        }
+        self.out.send(bytes).map(Ok).map_err(|_| self.exit_reason())
+    }
+
+    /// Answer a host call. A reply too large for a frame becomes an error the plugin sees.
+    fn host_reply(&self, instance: u64, req_id: u64, reply: HostReply) {
+        let bytes = match frame::encode(&Frame { req_id, instance, msg: ToWorker::HostReply(reply) }, MAX_FRAME) {
+            Ok(b) => b,
+            Err(e) => {
+                let e = BridgeError::LimitExceeded(format!("host reply too large for the plugin worker: {e}"));
+                let msg = ToWorker::HostReply(HostReply::Error(e));
+                match frame::encode(&Frame { req_id, instance, msg }, MAX_FRAME) {
+                    Ok(b) => b,
+                    Err(_) => return,
+                }
+            }
+        };
+        // Cleared before sending, so the worker's next call can't arrive first.
+        self.state.lock().unwrap().flow.host_replied(instance);
+        let _ = self.out.send(bytes);
+    }
+}
+
+async fn read_loop<R: AsyncRead + Unpin>(weak: std::sync::Weak<WorkerConn>, mut reader: R) {
+    loop {
+        let r = frame::read_frame::<_, Frame<FromWorker>>(&mut reader, MAX_FRAME).await;
+        let Some(conn) = weak.upgrade() else { return };
+        let err = match r {
+            Ok((frame, _)) => match conn.dispatch(frame) {
+                Ok(()) => continue,
+                Err(v) => format!("plugin worker killed: protocol violation: {v}"),
+            },
+            Err(FrameError::Closed) => "plugin worker exited".into(),
+            Err(e) => format!("plugin worker killed: {e}"),
+        };
+        return conn.die(err);
+    }
+}
+
+/// The worker process the manager's actors share, started on first use and again after it
+/// dies. (Respawn backoff comes with supervision, docs/process-isolation.md release 5.)
+pub(crate) struct WorkerPool {
+    command: WorkerCommand,
+    /// The engine the worker compiles for: the manager's, fixed when it was created.
+    pub engine: EngineKind,
+    conn: tokio::sync::Mutex<Option<Arc<WorkerConn>>>,
+}
+
+impl WorkerPool {
+    pub(crate) fn new(command: WorkerCommand, engine: EngineKind) -> Self {
+        WorkerPool { command, engine, conn: tokio::sync::Mutex::new(None) }
+    }
+
+    pub(crate) async fn get(&self) -> Result<Arc<WorkerConn>, String> {
+        let mut conn = self.conn.lock().await;
+        if let Some(c) = conn.as_ref().filter(|c| !c.is_dead()) {
+            return Ok(c.clone());
+        }
+        let c = connect(&self.command).await?;
+        *conn = Some(c.clone());
+        Ok(c)
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn connect(command: &WorkerCommand) -> Result<Arc<WorkerConn>, String> {
+    let (child, socket) =
+        super::spawn::spawn(command).map_err(|e| format!("could not start the plugin worker: {e}"))?;
+    WorkerConn::start(socket, Some(Box::new(child))).await
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn connect(_command: &WorkerCommand) -> Result<Arc<WorkerConn>, String> {
+    Err("plugin workers run only on Linux".into())
+}
+
+/// What an actor needs to run its plugin in the worker.
+pub(crate) struct WorkerPlan {
+    pub pool: Arc<WorkerPool>,
+    pub digest: String,
+    pub wasm: Arc<[u8]>,
+    pub engine: EngineKind,
+    pub api: SyncApi,
+}
+
+/// A live instance in the worker; the in-process `Instance`'s stand-in. Dropping it drops the
+/// instance in the worker.
+pub(crate) struct RemoteInstance {
+    conn: Arc<WorkerConn>,
+    id: u64,
+    rx: mpsc::UnboundedReceiver<Inbound>,
+    api: SyncApi,
+    /// The server side of the instance's host calls.
+    pub host: Arc<HostSide>,
+}
+
+impl Drop for RemoteInstance {
+    fn drop(&mut self) {
+        self.conn.drop_instance(self.id);
+    }
+}
+
+impl RemoteInstance {
+    pub(crate) async fn new(plan: &WorkerPlan, shared: Arc<Shared>) -> Result<Self, String> {
+        // A fresh instance starts with no memory of its own.
+        shared.stats.mem_bytes.store(0, Ordering::Relaxed);
+        let conn = plan.pool.get().await?;
+        conn.ensure_loaded(&plan.digest, &plan.wasm, plan.engine).await?;
+        let (id, rx) = conn.add_instance()?;
+        let policy = &shared.policy;
+        let msg = ToWorker::Instantiate {
+            digest: plan.digest.clone(),
+            engine: plan.engine,
+            api: plan.api,
+            memory_bytes: shared.grants.memory_bytes as u64,
+            fuel_per_call: policy.fuel_per_call,
+            fuel_yield_interval: policy.fuel_yield_interval,
+        };
+        let host = Arc::new(HostSide::new(shared.clone()));
+        let inst = RemoteInstance { conn: conn.clone(), id, rx, api: plan.api, host };
+        match conn.request(id, msg).await? {
+            FromWorker::Ok => Ok(inst),
+            FromWorker::Failed(e) => Err(e),
+            other => Err(format!("plugin worker answered Instantiate with {other:?}")),
+        }
+    }
+
+    /// Run one export: send it, then answer the worker's host calls until it is done.
+    async fn call(&mut self, kind: ExportKind) -> Result<ExportResult, String> {
+        if let Err(e) = self.conn.call_export(self.id, kind)? {
+            return Ok(ExportResult::Plugin(e));
+        }
+        loop {
+            match self.rx.recv().await {
+                None => return Err(self.conn.exit_reason()),
+                Some(Inbound::HostCall(req_id, call)) => {
+                    let reply = self.host.handle(call).await;
+                    self.conn.host_reply(self.id, req_id, reply);
+                }
+                Some(Inbound::Done { result, mem_bytes, output }) => {
+                    self.host.shared.stats.mem_bytes.store(mem_bytes, Ordering::Relaxed);
+                    return Ok(match result {
+                        ExportResult::Crash(m) => ExportResult::Crash(with_output_tail(m, &output)),
+                        other => other,
+                    });
+                }
+            }
+        }
+    }
+
+    /// An export with the wall-clock cap and the abort flag, settled like an in-process call.
+    async fn export(&mut self, kind: ExportKind, timeout: Duration) -> Result<Option<String>, CallError> {
+        let t0 = Instant::now();
+        let shared = self.host.shared.clone();
+        let r = guarded(self.call(kind), timeout, &shared).await;
+        let r = r.map(|r| match r {
+            Ok(ExportResult::Ok(v)) => Ok(Ok(v)),
+            Ok(ExportResult::Plugin(e)) => Ok(Err(e)),
+            Ok(ExportResult::Crash(m)) | Err(m) => Err(m),
+        });
+        settle(r, &shared, t0)
+    }
+
+    pub(crate) async fn init(&mut self, config: &str, timeout: Duration) -> Result<(), CallError> {
+        self.export(ExportKind::Init { config: config.to_string() }, timeout).await.map(|_| ())
+    }
+
+    pub(crate) async fn shutdown(&mut self, timeout: Duration) {
+        let _ = tokio::time::timeout(timeout, self.call(ExportKind::Shutdown)).await;
+    }
+
+    pub(crate) async fn on_event(&mut self, ev: Event, timeout: Duration) -> Result<(), CallError> {
+        self.export(ExportKind::OnEvent(ev.into()), timeout).await.map(|_| ())
+    }
+
+    pub(crate) async fn on_service_call(
+        &mut self,
+        call: ServiceCall,
+        timeout: Duration,
+    ) -> Result<Option<String>, CallError> {
+        self.export(ExportKind::OnServiceCall(call.into()), timeout).await
+    }
+
+    pub(crate) async fn on_timer(&mut self, id: u64, timeout: Duration) -> Result<(), CallError> {
+        let kind = match self.api {
+            SyncApi::V0_1 => ExportKind::OnTimer { id },
+            // Timers are named in 0.2; one that lost its name was replaced or canceled.
+            SyncApi::V0_2 => match self.host.timer_key(id) {
+                Some(key) => ExportKind::OnTimerKey { key },
+                None => return Ok(()),
+            },
+        };
+        let r = self.export(kind, timeout).await;
+        self.host.timer_done(id);
+        r.map(|_| ())
+    }
+
+    /// Offer a new config. `Ok(true)`: the plugin is running with it. `Ok(false)`: restart.
+    pub(crate) async fn on_config_changed(&mut self, config: &str, timeout: Duration) -> Result<bool, CallError> {
+        if self.api == SyncApi::V0_1 {
+            return Ok(false);
+        }
+        match self.export(ExportKind::OnConfigChanged { config: config.to_string() }, timeout).await {
+            Ok(_) => Ok(true),
+            Err(CallError::Plugin(_)) => Ok(false),
+            Err(crash) => Err(crash),
+        }
+    }
+}
+
+#[cfg(test)]
+impl WorkerConn {
+    /// Instantiate a loaded component and drop it again.
+    pub(super) async fn instantiate_for_test(
+        &self,
+        digest: &str,
+        engine: EngineKind,
+        api: SyncApi,
+    ) -> Result<(), String> {
+        let (id, _rx) = self.add_instance()?;
+        let msg = ToWorker::Instantiate {
+            digest: digest.into(),
+            engine,
+            api,
+            memory_bytes: 16 << 20,
+            fuel_per_call: 1_000_000,
+            fuel_yield_interval: 10_000,
+        };
+        let r = self.request(id, msg).await;
+        self.drop_instance(id);
+        match r? {
+            FromWorker::Ok => Ok(()),
+            FromWorker::Failed(e) => Err(e),
+            other => Err(format!("{other:?}")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncWriteExt, DuplexStream};
+
+    /// A connection to a fake worker that has answered `Hello`.
+    async fn connected() -> (Arc<WorkerConn>, DuplexStream) {
+        let (ours, mut fake) = tokio::io::duplex(1 << 16);
+        let conn = tokio::spawn(WorkerConn::start(ours, None));
+        let (hello, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
+        assert_eq!(hello.msg, ToWorker::Hello { version: PROTOCOL_VERSION });
+        let reply = Frame { req_id: hello.req_id, instance: 0, msg: FromWorker::Hello { version: PROTOCOL_VERSION } };
+        fake.write_all(&frame::encode(&reply, MAX_FRAME).unwrap()).await.unwrap();
+        (conn.await.unwrap().unwrap(), fake)
+    }
+
+    async fn send(fake: &mut DuplexStream, frame: Frame<FromWorker>) {
+        fake.write_all(&frame::encode(&frame, MAX_FRAME).unwrap()).await.unwrap();
+    }
+
+    /// Wait for the connection to end, and check the fake worker was cut off.
+    async fn wait_dead(conn: &WorkerConn, fake: &mut DuplexStream) -> String {
+        let start = Instant::now();
+        while !conn.is_dead() {
+            assert!(start.elapsed() < Duration::from_secs(5), "the connection stayed up");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // The server's end is closed: the fake reads EOF.
+        let mut buf = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(5), tokio::io::AsyncReadExt::read_to_end(fake, &mut buf))
+            .await
+            .expect("the server's end stays open");
+        conn.exit_reason()
+    }
+
+    #[tokio::test]
+    async fn a_version_mismatch_is_refused() {
+        let (ours, mut fake) = tokio::io::duplex(1 << 16);
+        let conn = tokio::spawn(WorkerConn::start(ours, None));
+        let (hello, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
+        let reply = Frame { req_id: hello.req_id, instance: 0, msg: FromWorker::Hello { version: 999 } };
+        send(&mut fake, reply).await;
+        let err = conn.await.unwrap().err().expect("refused");
+        assert!(err.contains("protocol version 999"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn an_unsolicited_host_call_kills_the_worker() {
+        let (conn, mut fake) = connected().await;
+        let (id, _rx) = conn.add_instance().unwrap();
+        send(&mut fake, Frame { req_id: 1, instance: id, msg: FromWorker::HostCall(HostCall::Config) }).await;
+        let why = wait_dead(&conn, &mut fake).await;
+        assert!(why.contains("protocol violation") && why.contains("no export running"), "{why}");
+        // Everything after fails with the reason.
+        assert!(conn.add_instance().is_err());
+    }
+
+    #[tokio::test]
+    async fn call_started_kills_the_worker() {
+        let (conn, mut fake) = connected().await;
+        let (id, _rx) = conn.add_instance().unwrap();
+        conn.call_export(id, ExportKind::Shutdown).unwrap().unwrap();
+        let call = HostCall::CallStarted { context: Default::default() };
+        send(&mut fake, Frame { req_id: 1, instance: id, msg: FromWorker::HostCall(call) }).await;
+        let why = wait_dead(&conn, &mut fake).await;
+        assert!(why.contains("CallStarted"), "{why}");
+    }
+
+    #[tokio::test]
+    async fn a_second_concurrent_export_is_refused() {
+        let (conn, _fake) = connected().await;
+        let (id, _rx) = conn.add_instance().unwrap();
+        conn.call_export(id, ExportKind::Shutdown).unwrap().unwrap();
+        let err = conn.call_export(id, ExportKind::Shutdown).unwrap_err();
+        assert!(err.contains("already running"), "{err}");
+        assert!(!conn.is_dead());
+    }
+
+    #[tokio::test]
+    async fn oversize_and_undecodable_frames_kill_the_worker() {
+        let (conn, mut fake) = connected().await;
+        fake.write_all(&((MAX_FRAME + 1) as u32).to_le_bytes()).await.unwrap();
+        let why = wait_dead(&conn, &mut fake).await;
+        assert!(why.contains("over the"), "{why}");
+
+        let (conn, mut fake) = connected().await;
+        // A FromWorker variant index that doesn't exist.
+        fake.write_all(&[3, 0, 0, 0, 1, 0, 99]).await.unwrap();
+        let why = wait_dead(&conn, &mut fake).await;
+        assert!(why.contains("undecodable"), "{why}");
+    }
+
+    #[tokio::test]
+    async fn a_reply_nobody_asked_for_kills_the_worker() {
+        let (conn, mut fake) = connected().await;
+        send(&mut fake, Frame { req_id: 77, instance: 0, msg: FromWorker::Ok }).await;
+        let why = wait_dead(&conn, &mut fake).await;
+        assert!(why.contains("request 77"), "{why}");
+    }
+}

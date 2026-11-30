@@ -112,7 +112,7 @@ pub struct HostPolicy {
 }
 
 /// How plugin code runs.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum EngineKind {
     /// Cranelift compiles wasm to native code (the default; fastest).
     #[default]

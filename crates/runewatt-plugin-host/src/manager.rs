@@ -177,6 +177,9 @@ pub struct PluginManager {
     local_services: runewatt_lan::LocalServices,
     /// Push every host call through the wire codec (see [`PluginManager::with_wire_loopback`]).
     wire_loopback: bool,
+    /// Run sync plugins in the plugin worker process (docs/process-isolation.md): only on
+    /// Linux with `RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL=1`, or [`PluginManager::with_worker`].
+    worker: Option<Arc<crate::ipc::WorkerPool>>,
 }
 
 /// Builds the network backend for one plugin's `runewatt:lan` session.
@@ -240,22 +243,29 @@ fn base_config(kind: crate::policy::EngineKind) -> anyhow::Result<Config> {
     Ok(cfg)
 }
 
+/// The linker for the sync contracts, in-process and in the plugin worker.
+pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>> {
+    let mut linker: Linker<PluginState> = Linker::new(engine);
+    // WASI p2 is linked so std-based guests work, but the context has no
+    // preopens, env, args or sockets: it's an empty room.
+    wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
+    // Every supported contract version side by side (they use distinct versioned
+    // interface names), plus the extensions, which are version-independent.
+    v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    v0_2::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    Ok(linker)
+}
+
 impl PluginManager {
     pub fn new(bridge: Arc<dyn HostBridge>, policy: HostPolicy) -> anyhow::Result<Self> {
-        let engine = engine_for(policy.engine)?;
-        let mut linker: Linker<PluginState> = Linker::new(&engine);
-        // WASI p2 is linked so std-based guests work, but the context has no
-        // preopens, env, args or sockets: it's an empty room.
-        wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
-        // Every supported contract version side by side (they use distinct versioned
-        // interface names), plus the extensions, which are version-independent.
-        v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-        v0_2::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-        lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-        locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-        udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-        ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-        serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+        let kind = policy.engine;
+        let engine = engine_for(kind)?;
+        let linker = sync_linker(&engine)?;
         let advertise_ip = Arc::new(std::sync::RwLock::new(policy.lan_advertise_ip));
         let live_ip = advertise_ip.clone();
         Ok(PluginManager {
@@ -275,6 +285,7 @@ impl PluginManager {
             advertise_ip,
             local_services: Default::default(),
             wire_loopback: false,
+            worker: crate::ipc::from_env().map(|cmd| Arc::new(crate::ipc::WorkerPool::new(cmd, kind))),
         })
     }
 
@@ -312,6 +323,15 @@ impl PluginManager {
     #[doc(hidden)]
     pub fn with_wire_loopback(mut self) -> Self {
         self.wire_loopback = true;
+        self
+    }
+
+    /// Run sync plugins in a worker process started with `command` (Linux only; elsewhere they
+    /// fail to start). Experimental async plugins are refused. For tests: production chooses
+    /// worker mode from the environment when the manager is created.
+    #[doc(hidden)]
+    pub fn with_worker(mut self, command: crate::ipc::WorkerCommand) -> Self {
+        self.worker = Some(Arc::new(crate::ipc::WorkerPool::new(command, self.policy().engine)));
         self
     }
 
@@ -440,6 +460,11 @@ impl PluginManager {
     pub async fn load(&self, pkg: &Package, approved: &[String], config: Value) -> Result<(), HostError> {
         let m = pkg.manifest();
         let version = ApiVersion::select(&m.api, self.policy().experimental_async)?;
+        if version == ApiVersion::Draft0_3 && self.worker.is_some() {
+            return Err(HostError::Start(
+                "experimental async plugins don't run in the plugin worker yet; turn worker mode off to run it".into(),
+            ));
+        }
         for d in &m.domains {
             if crate::compat::is_reserved_domain(d) {
                 return Err(HostError::Config(format!("domain {d:?} is reserved for Home Assistant core namespaces")));
@@ -521,8 +546,28 @@ impl PluginManager {
         });
         let status = Arc::new(Mutex::new(PluginStatus::Starting));
         let (ready_tx, ready_rx) = oneshot::channel();
-        let actor =
-            Actor { engine, pre, shared: shared.clone(), status: status.clone(), wire_loopback: self.wire_loopback };
+        let worker = self.worker.as_ref().and_then(|pool| {
+            let api = match version {
+                ApiVersion::V0_1 => crate::ipc::SyncApi::V0_1,
+                ApiVersion::V0_2 => crate::ipc::SyncApi::V0_2,
+                ApiVersion::Draft0_3 => return None,
+            };
+            Some(crate::ipc::WorkerPlan {
+                pool: pool.clone(),
+                digest: pkg.digest().to_string(),
+                wasm: Arc::from(pkg.wasm()),
+                engine: pool.engine,
+                api,
+            })
+        });
+        let actor = Actor {
+            engine,
+            pre,
+            shared: shared.clone(),
+            status: status.clone(),
+            wire_loopback: self.wire_loopback,
+            worker,
+        };
         let task = tokio::spawn(actor.run(rx, ready_tx));
         let info = PluginInfo {
             id: m.id.clone(),
@@ -861,6 +906,63 @@ struct Instance {
     host: Arc<HostSide>,
 }
 
+/// A live instance of a sync plugin: in this process, or in the plugin worker.
+enum Live {
+    Local(Instance),
+    Worker(crate::ipc::RemoteInstance),
+}
+
+impl Live {
+    fn host(&self) -> &Arc<HostSide> {
+        match self {
+            Live::Local(i) => &i.host,
+            Live::Worker(w) => &w.host,
+        }
+    }
+
+    async fn init(&mut self, config: &String, timeout: Duration) -> Result<(), CallError> {
+        match self {
+            Live::Local(i) => i.init(config, timeout).await,
+            Live::Worker(w) => w.init(config, timeout).await,
+        }
+    }
+
+    async fn shutdown(&mut self, timeout: Duration) {
+        match self {
+            Live::Local(i) => i.shutdown(timeout).await,
+            Live::Worker(w) => w.shutdown(timeout).await,
+        }
+    }
+
+    async fn on_event(&mut self, ev: Event, timeout: Duration) -> Result<(), CallError> {
+        match self {
+            Live::Local(i) => i.on_event(ev, timeout).await,
+            Live::Worker(w) => w.on_event(ev, timeout).await,
+        }
+    }
+
+    async fn on_service_call(&mut self, call: ServiceCall, timeout: Duration) -> Result<Option<String>, CallError> {
+        match self {
+            Live::Local(i) => i.on_service_call(call, timeout).await,
+            Live::Worker(w) => w.on_service_call(call, timeout).await,
+        }
+    }
+
+    async fn on_timer(&mut self, id: u64, timeout: Duration) -> Result<(), CallError> {
+        match self {
+            Live::Local(i) => i.on_timer(id, timeout).await,
+            Live::Worker(w) => w.on_timer(id, timeout).await,
+        }
+    }
+
+    async fn on_config_changed(&mut self, config: &String, timeout: Duration) -> Result<bool, CallError> {
+        match self {
+            Live::Local(i) => i.on_config_changed(config, timeout).await,
+            Live::Worker(w) => w.on_config_changed(config, timeout).await,
+        }
+    }
+}
+
 /// A store with the plugin's memory limiter and fuel settings, and the server side its link
 /// leads to (direct, or through the wire codec with `wire_loopback`).
 pub(crate) fn new_store(
@@ -880,12 +982,12 @@ pub(crate) fn new_store(
 }
 
 /// 0.1 handlers return plain strings: the caller sees an internal error.
-fn v1<R>(r: wasmtime::Result<Result<R, String>>) -> wasmtime::Result<Result<R, BridgeError>> {
+pub(crate) fn v1<R>(r: wasmtime::Result<Result<R, String>>) -> wasmtime::Result<Result<R, BridgeError>> {
     r.map(|r| r.map_err(BridgeError::Internal))
 }
 
 /// 0.2 handlers return a typed error.
-fn v2<R>(
+pub(crate) fn v2<R>(
     r: wasmtime::Result<Result<R, v0_2::runewatt::plugin::types::Error>>,
 ) -> wasmtime::Result<Result<R, BridgeError>> {
     r.map(|r| r.map_err(v0_2::error_from))
@@ -1078,6 +1180,11 @@ pub(crate) fn describe_error(e: &wasmtime::Error, tail: &str) -> String {
     } else if msg.contains("forcing trap when growing memory") || msg.contains("memory") && msg.contains("limit") {
         msg = format!("memory limit exceeded ({msg})");
     }
+    with_output_tail(msg, tail)
+}
+
+/// A failure message with the last lines of the guest's output under it.
+pub(crate) fn with_output_tail(mut msg: String, tail: &str) -> String {
     if !tail.is_empty() {
         let tail: String =
             tail.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
@@ -1107,6 +1214,16 @@ pub(crate) fn finish<R>(
     shared: &Shared,
     started: Instant,
 ) -> Result<R, CallError> {
+    settle(r.map(|r| r.map_err(|e| describe_trap(&e, store))), shared, started)
+}
+
+/// Count an export call and turn its result into a [`CallError`]. The inner `Err` is a crash,
+/// already described (a trap, or the plugin worker going away).
+pub(crate) fn settle<R>(
+    r: Result<Result<Result<R, BridgeError>, String>, Interrupted>,
+    shared: &Shared,
+    started: Instant,
+) -> Result<R, CallError> {
     {
         use std::sync::atomic::Ordering::Relaxed;
         let stats = &shared.stats;
@@ -1118,7 +1235,7 @@ pub(crate) fn finish<R>(
         Err(Interrupted::Aborted) => {
             Err(CallError::Crash("abandoned after repeatedly missing service-call deadlines".into()))
         }
-        Ok(Err(e)) => Err(CallError::Crash(describe_trap(&e, store))),
+        Ok(Err(m)) => Err(CallError::Crash(m)),
         Ok(Ok(Err(m))) => Err(CallError::Plugin(m)),
         Ok(Ok(Ok(v))) => Ok(v),
     }
@@ -1138,6 +1255,8 @@ pub(crate) struct Actor {
     status: Arc<Mutex<PluginStatus>>,
     /// See [`PluginManager::with_wire_loopback`].
     pub wire_loopback: bool,
+    /// Where to run the plugin in the worker process; `None` runs it in-process.
+    worker: Option<crate::ipc::WorkerPlan>,
 }
 
 pub(crate) type Reply = oneshot::Sender<BridgeResult<Option<Value>>>;
@@ -1161,11 +1280,14 @@ impl Actor {
         *self.status.lock().unwrap() = s;
     }
 
-    async fn start(&self) -> Result<Instance, String> {
+    async fn start(&self) -> Result<Live, String> {
         // Drop a stale abort request aimed at the previous instance.
         let _ = tokio::time::timeout(Duration::ZERO, self.shared.abort.notified()).await;
         self.shared.consecutive_timeouts.store(0, std::sync::atomic::Ordering::Relaxed);
-        let mut inst = Instance::new(&self.engine, &self.pre, self.shared.clone(), self.wire_loopback).await?;
+        let mut inst = match &self.worker {
+            Some(plan) => Live::Worker(crate::ipc::RemoteInstance::new(plan, self.shared.clone()).await?),
+            None => Live::Local(Instance::new(&self.engine, &self.pre, self.shared.clone(), self.wire_loopback).await?),
+        };
         let config = self.shared.config_json.lock().unwrap().clone();
         // The LAN allowlist includes hosts named in config fields, so track reconfigures.
         self.sync_lan_config(&config).await;
@@ -1286,7 +1408,7 @@ impl Actor {
     /// overwrite each other's context (wrong user on state writes, missed cycle detection).
     async fn run_service_call(
         &self,
-        inst: &mut Instance,
+        inst: &mut Live,
         call: ServiceCall,
         t: Duration,
     ) -> Result<Option<String>, CallError> {
@@ -1298,7 +1420,7 @@ impl Actor {
     }
 
     /// Handle messages for a live instance until it stops or crashes.
-    async fn serve(&self, inst: &mut Instance, rx: &mut mpsc::Receiver<Msg>) -> Outcome {
+    async fn serve(&self, inst: &mut Live, rx: &mut mpsc::Receiver<Msg>) -> Outcome {
         let t = self.shared.policy.call_timeout;
         let id = &self.shared.id;
         let mut lan_tick = tokio::time::interval(Duration::from_millis(LAN_READY_POLL_MS));
@@ -1327,7 +1449,7 @@ impl Actor {
                     Err(CallError::Crash(m)) => return Outcome::Crashed(m, None),
                 },
                 Msg::Timer(timer) => {
-                    if !inst.host.timer_fired(timer) {
+                    if !inst.host().timer_fired(timer) {
                         continue;
                     }
                     match inst.on_timer(timer, t).await {
@@ -1394,7 +1516,7 @@ impl Actor {
 
     /// Deliver `runewatt.lan_ready` (up to [`LAN_READY_MAX_PER_TICK`] times) while a listener has
     /// a pending inbound connection or a connection has unread data. Errors are crashes.
-    async fn deliver_lan_ready(&self, inst: &mut Instance, t: Duration) -> Result<(), String> {
+    async fn deliver_lan_ready(&self, inst: &mut Live, t: Duration) -> Result<(), String> {
         let Some(lan) = self.shared.lan.as_ref() else { return Ok(()) };
         for _ in 0..LAN_READY_MAX_PER_TICK {
             let ready = match lan.try_lock() {

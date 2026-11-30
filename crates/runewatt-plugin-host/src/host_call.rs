@@ -5,8 +5,8 @@
 //!
 //! The versioned host impls are the store side ([`crate::runtime::PluginState`]): they only
 //! translate WIT types and reach the server side through their [`Link`]. In-process the link
-//! hands each call straight over ([`DirectLink`]); a plugin worker will send the same values
-//! over a socket. [`LoopbackLink`] pushes every call and reply through postcard and back
+//! hands each call straight over ([`DirectLink`]); in the plugin worker the same values go over
+//! its socket (`ipc::worker::WorkerLink`). [`LoopbackLink`] pushes every call and reply through postcard and back
 //! first, so the tests that run with it prove each one survives the wire.
 
 use crate::bridge::{
@@ -319,6 +319,12 @@ impl Link {
 
     pub(crate) fn loopback(host: Arc<HostSide>) -> Self {
         Link(Arc::new(LoopbackLink(host)))
+    }
+
+    /// Any other link (the plugin worker's, which sends each call over its socket).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code, reason = "the plugin worker runs only on Linux"))]
+    pub(crate) fn custom(link: Arc<dyn HostLink>) -> Self {
+        Link(link)
     }
 
     async fn call(&self, call: HostCall) -> HostReply {
