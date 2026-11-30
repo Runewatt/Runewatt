@@ -38,11 +38,12 @@ function passwordProblem(p: string, again: string): string | null {
 }
 
 // ---- your account ----
-const own = reactive({ username: '', current: '', next: '', again: '', busy: false, error: null as string | null, done: null as string | null })
+const own = reactive({ username: '', current: '', next: '', again: '', busy: false, error: null as string | null, done: null as string | null, changed: false })
 
 async function changeOwn() {
   own.error = passwordProblem(own.next, own.again)
   own.done = null
+  own.changed = false
   if (own.error) return
   own.busy = true
   own.error = await accounts.changeOwnPassword(own.current, own.next)
@@ -50,6 +51,7 @@ async function changeOwn() {
   if (!own.error) {
     own.current = own.next = own.again = ''
     own.done = 'Changed. You’re signed out everywhere else.'
+    own.changed = true
   }
 }
 
@@ -318,6 +320,10 @@ async function removePerson() {
 
       <p v-if="own.error" class="error" role="alert">{{ own.error }}</p>
       <p v-else-if="own.done" class="done" role="status">{{ own.done }}</p>
+      <p v-if="own.changed && !own.error" class="hint" data-testid="tokens-stay">
+        Tokens you made keep working, as a wall tablet’s should. If someone else may have used your account, look through
+        <RouterLink to="/settings/tokens">Access tokens</RouterLink> for any you don’t know.
+      </p>
 
       <div v-if="accounts.passkeysOn" class="form" data-testid="passkeys">
         <h3>Passkeys<NewPip id="passkeys" /></h3>

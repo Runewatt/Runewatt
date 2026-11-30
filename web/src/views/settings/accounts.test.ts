@@ -171,6 +171,8 @@ describe('the accounts page', () => {
     set('demo-house', 'a fine password')
     await until(() => !!q('[aria-label="Your account"] [role="status"]'))
     expect(q('[aria-label="Your account"] [role="status"]')?.textContent).toContain('signed out everywhere else')
+    // Tokens made while signed in stay; it says where to look.
+    expect(q('[data-testid="tokens-stay"] a')?.getAttribute('href')).toBe('/settings/tokens')
     // Back as it was, for the other tests in this demo house.
     set('a fine password', 'demo-house')
     await until(() => q<HTMLInputElement>('[data-testid="change-password"] input')!.value === '')

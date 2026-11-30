@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.186 (2026-11-30)
+
+**Security: after a password change, Settings says your tokens keep working** ([docs/accounts.md](docs/accounts.md#sessions))
+
+- Found by the v0.4 security review. Tokens made while signed in (a wall tablet's, a share link)
+  are meant to outlive the session they were made in, so changing your password doesn't stop
+  them. Someone who had your account for a few minutes could have made one, and nothing said so.
+- After a password change, Settings › Accounts now says that tokens stay, and points to Access
+  tokens to look for any you don't know.
+
 ## v0.3.185 (2026-11-30)
 
 **Security: Runewatt says when it's behind a proxy that isn't listed** ([docs/remote-access.md](docs/remote-access.md))

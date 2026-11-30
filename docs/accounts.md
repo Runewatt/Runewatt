@@ -158,6 +158,9 @@ tokens (`runewatt/tokens/list`) and can be revoked the same way, which signs tha
 - What you make while signed in, such as a token for a wall tablet or a share link, is yours.
   It doesn't stop when you sign out of that browser, and it can be made never to expire if
   you're an admin.
+- So it doesn't stop when your password changes either. If someone else may have used your
+  account, look through Settings › Access tokens for tokens you don't know and revoke them;
+  after a password change, Settings › Accounts points there.
 
 ## What's stored
 
