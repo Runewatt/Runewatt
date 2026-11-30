@@ -1,8 +1,9 @@
-# Runewatt: status (2026-11-29)
+# Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.3.193**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
-has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4 is a
-security milestone, tagged only when an independent review passes (next steps 1 to 3).
+Runewatt is at **v0.4.0**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
+marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
+fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 
 ## What's built
 
@@ -19,9 +20,13 @@ security milestone, tagged only when an independent review passes (next steps 1 
     bridge and importer.
   - Plugins: the LAN, UDP, Bluetooth LE and serial extensions, about 40 integrations, a built-in
     MQTT broker, Zigbee2MQTT run by Runewatt, and plugin localization.
-- **Security reviews:** [docs/reviews/](docs/reviews/) (v0.1, the v0.2 gate and its rerun, v0.3).
-  An independent reviewer that never saw the code being written ran each one, with proofs of
-  concept. Every finding is fixed and has a regression test.
+- **The v0.4 gate:** three reviews of v0.3.158 (plugins, accounts and network edges, data
+  services and radios) found 5 High, 7 Medium and 17 Low issues. Fixed in v0.3.160 to v0.3.193,
+  checked by one more review pass, and two Lows accepted as design.
+- **Security reviews:** [docs/reviews/](docs/reviews/) (v0.1, the v0.2 gate and its rerun, v0.3,
+  the v0.4 gate). An independent reviewer that never saw the code being written ran each one,
+  with proofs of concept. Every finding is fixed, with a regression test, or accepted with the
+  reason written down.
 
 ## State by area: what's been tried for real
 
@@ -125,14 +130,12 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
 
 ## Next steps, in order
 
-1. **Out-of-process plugins**, as an option (above): done through release 8 (v0.3.158). Later:
-   async plugins in the worker, and per-tier workers. The hardened systemd unit is done
-   (v0.3.13, docs/systemd.md).
-2. **v0.4 gate.** A fresh independent reviewer covers everything since v0.3.0. Tag v0.4.0 only on
-   PASS.
-3. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card`
-   tokens), only after the gate.
-4. **From the Home Assistant comparison** (docs/home-assistant-comparison.md), in rough order:
+1. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card`
+   tokens), now that the v0.4 gate has passed.
+2. **Out-of-process plugins, later steps:** async plugins in the worker, and per-tier workers.
+   The option itself is built (v0.3.158), and the hardened systemd unit is done (v0.3.13,
+   docs/systemd.md).
+3. **From the Home Assistant comparison** (docs/home-assistant-comparison.md), in rough order:
    - **The installed app (PWA):** done. Screen wake lock and full screen for wall tablets,
      shortcuts and install screenshots, v0.3.131; buttons on notifications, v0.3.136; a count
      on the app's icon, v0.3.141; the last-known state while the server can't be reached,
@@ -146,7 +149,7 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
    - **Hardware video decoding** isn't needed while the server relays cameras untouched. If
      H.265-to-H.264 transcoding or snapshots from the stream are added, find the GPU in the container
      and say in Settings why it isn't used when it isn't.
-5. **Smaller open items:**
+4. **Smaller open items:**
    - Backup destinations from plugins (Google Drive, Dropbox, OneDrive, SFTP). S3-compatible
      storage and WebDAV are built in already (docs/backups.md). Needs a plugin interface for
      sending large files in chunks.

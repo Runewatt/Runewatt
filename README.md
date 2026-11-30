@@ -231,13 +231,15 @@ Read the full model in [docs/security.md](docs/security.md).
 
 ## Status
 
-Runewatt is young and moving fast. **v0.3** is out, with a patch release for each new thing:
-lately a map card, NFC tags, sharing to your home from other apps, and the option to run plugins
-in a separate locked-down process on Linux (experimental), on top of cameras over WebRTC and
-ONVIF, building and energy standards (KNX, BACnet, Modbus and SunSpec), accounts with passkeys,
-an installable app with notifications, backups you can restore from the web app and a Home
-Assistant importer. Next up: v0.4, a dedicated security pass. See [STATUS.md](STATUS.md) for
-what's done and what's next.
+Runewatt is young and moving fast. **v0.4** is out: three independent security reviews of the
+plugin system, accounts and the network edges, and the data services and radios, with every
+finding fixed or accepted ([the gate](docs/reviews/v0.4-review.md)). Before that, v0.3 brought a
+patch release for each new thing: a map card, NFC tags, sharing to your home from other apps,
+the option to run plugins in a separate locked-down process on Linux (experimental), cameras over
+WebRTC and ONVIF, building and energy standards (KNX, BACnet, Modbus and SunSpec), accounts with
+passkeys, an installable app with notifications, backups you can restore from the web app and a
+Home Assistant importer. Next up: code cards, dashboard cards you write yourself, run in a
+sandbox. See [STATUS.md](STATUS.md) for what's done and what's next.
 
 ## Contributing
 

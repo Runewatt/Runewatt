@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.0 (2026-11-30)
+
+**Runewatt 0.4: the security gate passes** ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md))
+
+- Three independent reviews of v0.3.158 covered the plugin system, accounts and the network
+  edges, and the data services and radios. They found 5 High, 7 Medium and 17 Low issues, each
+  with a proof of concept.
+- All of them are fixed in v0.3.160 to v0.3.193, each with a regression test, except two Lows
+  accepted as design: API tokens outlive a password change (Settings says so, and lists them),
+  and MQTT devices that hold the broker's password can still reach each other's topics.
+- A further pass re-read every fix against its finding and found four that fell short. Those are
+  fixed too.
+- The reports, the reviewers' proofs and the summary of fixes are in
+  [docs/reviews/](docs/reviews/).
+- Next: code cards, dashboard cards you write yourself, run in a sandbox.
+
 ## v0.3.193 (2026-11-30)
 
 **Security: a phone added with a narrow token by an older version signs in again** ([docs/mobile-app.md](docs/mobile-app.md))

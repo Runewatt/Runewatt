@@ -240,14 +240,18 @@ Le modèle complet est dans [docs/security.md](../../docs/security.md) (en angla
 
 ## Où en est-on
 
-Runewatt est jeune et avance vite. La **v0.3** est sortie, avec une version corrective pour
-chaque nouveauté : dernièrement les caméras en WebRTC et ONVIF, les standards du bâtiment et de
-l’énergie (KNX, BACnet, Modbus et SunSpec), Tuya, Shelly et toute une série de téléviseurs et
-d’enceintes, en plus des comptes avec passkeys, d’une application installable avec
-notifications, des sauvegardes à restaurer depuis l’application web, d’un import depuis Home
-Assistant et des applis mobiles de Home Assistant. Ensuite : la v0.4, une passe de sécurité
-dédiée, avec l’option de faire tourner les plugins dans un processus séparé et verrouillé. Voir [STATUS.md](../../STATUS.md)
-pour ce qui est fait et ce qui vient (en anglais).
+Runewatt est jeune et avance vite. La **v0.4** est sortie : trois revues de sécurité
+indépendantes (le système de plugins, les comptes et les accès réseau, les services de données
+et les radios), et chaque problème trouvé est corrigé ou accepté
+([le bilan](../reviews/v0.4-review.md), en anglais). Avant elle, la v0.3 a apporté une version
+corrective pour chaque nouveauté : une carte, les tags NFC, le partage vers la maison depuis
+d’autres applis, l’option de faire tourner les plugins dans un processus séparé et verrouillé
+sous Linux (expérimentale), les caméras en WebRTC et ONVIF, les standards du bâtiment et de
+l’énergie (KNX, BACnet, Modbus et SunSpec), les comptes avec passkeys, une application
+installable avec notifications, des sauvegardes à restaurer depuis l’application web et un import
+depuis Home Assistant. Ensuite : les cartes de code, des cartes de tableau de bord qu’on écrit
+soi-même, exécutées dans un bac à sable. Voir [STATUS.md](../../STATUS.md) pour ce qui est fait
+et ce qui vient (en anglais).
 
 ## Contribuer
 
