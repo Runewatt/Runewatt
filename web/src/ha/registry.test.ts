@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { HassConnection } from './client'
 import { applyEntitiesMessage } from './entities'
 import { mockSocketFactory } from './mock'
-import { canChangeId, entityPatch, formFor, helperEntityId, helperFields, validEntityId, type EntityRegistryEntry, type HelperItem } from './registry'
+import { aliasList, canChangeId, entityPatch, formFor, helperEntityId, helperFields, validEntityId, voiceExposed, type EntityRegistryEntry, type HelperItem } from './registry'
 import type { AreaRegistryEntry, HassEntities } from './types'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -32,6 +32,30 @@ describe('entity settings form', () => {
     expect(entityPatch(e, { ...f, shown: false })).toEqual({ hidden_by: 'user' })
     expect(entityPatch(entry({ hidden_by: 'user' }), { ...formFor(entry({ hidden_by: 'user' })), shown: true })).toEqual({ hidden_by: null })
     expect(entityPatch(e, { ...f, entity_id: 'light.desk' })).toEqual({ new_entity_id: 'light.desk' })
+  })
+
+  it('says what voice sees, and sends aliases and the voice switch only when they change', () => {
+    expect(voiceExposed(entry())).toBe(true)
+    expect(voiceExposed(entry({ entity_id: 'lock.front' }))).toBe(false)
+    expect(voiceExposed(entry({ entity_id: 'cover.garage' }), 'garage')).toBe(false)
+    expect(voiceExposed(entry({ entity_id: 'cover.blind' }), 'blind')).toBe(true)
+    expect(voiceExposed(entry({ entity_category: 'config' }))).toBe(false)
+    expect(voiceExposed(entry({ hidden_by: 'user' }))).toBe(false)
+    expect(voiceExposed(entry({ entity_id: 'lock.front', options: { conversation: { should_expose: true } } }))).toBe(true)
+    expect(voiceExposed(entry({ options: { conversation: { should_expose: false } } }))).toBe(false)
+    expect(aliasList(' big lamp, , reading light,big lamp ')).toEqual(['big lamp', 'reading light'])
+
+    const e = entry({ aliases: ['big lamp'] })
+    const f = formFor(e)
+    expect(f.voice).toBe(true)
+    expect(f.aliases).toBe('big lamp')
+    expect(entityPatch(e, { ...f, aliases: 'big lamp ,' })).toBeNull()
+    expect(entityPatch(e, { ...f, aliases: 'big lamp, desk light' })).toEqual({ aliases: ['big lamp', 'desk light'] })
+    expect(entityPatch(e, { ...f, voice: false })).toEqual({ options_domain: 'conversation', options: { should_expose: false } })
+    const lock = entry({ entity_id: 'lock.front' })
+    expect(entityPatch(lock, { ...formFor(lock), voice: true })).toEqual({ options_domain: 'conversation', options: { should_expose: true } })
+    // Hidden, it's hidden from voice too: the switch isn't sent.
+    expect(entityPatch(e, { ...f, shown: false, voice: false })).toEqual({ hidden_by: 'user' })
   })
 
   it('offers a new id only to helpers and to entities nothing provides', () => {

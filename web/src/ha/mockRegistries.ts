@@ -208,6 +208,12 @@ export class RegistriesMock {
     if (msg.icon !== undefined) e.icon = text(msg.icon) ?? null
     if (area !== undefined) e.area_id = area
     if (hidden !== undefined) e.hidden_by = hidden as string | null
+    if (Array.isArray(msg.aliases)) e.aliases = msg.aliases.map(String).map((a) => a.trim()).filter(Boolean)
+    if (msg.options_domain !== undefined) {
+      const o = msg.options as Record<string, unknown> | undefined
+      if (msg.options_domain !== 'conversation' || typeof o?.should_expose !== 'boolean') fail('options_domain must be "conversation", with should_expose')
+      e.options = { ...e.options, conversation: { should_expose: o!.should_expose } }
+    }
     if (newId) {
       const old = e.entity_id
       const s = this.host.entities.get(old)

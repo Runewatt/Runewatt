@@ -1,7 +1,7 @@
 # Voice (design)
 
-**Status: being built.** The conversation agent works from the API (step 2, v0.4.16); the rest is
-the plan the releases follow. This page turns into the user guide as the steps land.
+**Status: being built.** The conversation agent works from the API and from the web app's quick
+actions (step 2, v0.4.16–v0.4.17); the rest is the plan the releases follow. This page turns into the user guide as the steps land.
 
 Voice control for the home: say "turn off the kitchen lights" to a speaker in the kitchen, or type
 it, and it happens, with an answer. Runewatt does it the way it does remote access: it brings no
@@ -67,7 +67,9 @@ its own limits, separate from any user's:
   binary sensors, and covers that aren't garage doors, gates or doors. Hidden and disabled
   entities, and configuration and diagnostic ones, aren't exposed. Locks, alarm panels, garage
   doors, gates and anything a plugin marks sensitive aren't exposed until the admin exposes them,
-  entity by entity, in Settings › Voice. Under the hood that's HA's entity option,
+  entity by entity: each entity's settings (in its details) have a "Voice can use it" switch,
+  with a warning on locks, alarm panels, garage doors, gates and doors, and a field for its other
+  names. A Settings › Voice page listing everything voice can see comes with pipelines. Under the hood that's HA's entity option,
   `conversation.should_expose`, set with `config/entity_registry/update` (`options_domain`
   `conversation`); it overrides the default either way.
 - **Confirming.** An exposed lock or alarm panel asks "Are you sure?" and waits for "yes" before
@@ -119,8 +121,8 @@ Each step is a release, as code cards were.
    exposed entities and their settings, answers; `conversation.process`, the REST endpoint, the
    WebSocket command, and a text box in the web app. *v0.4.16: the agent and its API, with turn
    on and off, brightness, temperature, open and close, and questions about states and
-   temperatures. Next: the text box, and exposure and aliases in Settings › Voice; then toggle,
-   color and stopping covers.*
+   temperatures. v0.4.17: Say in quick actions (Ctrl/⌘+K), and the voice switch and aliases in
+   each entity's settings. Next: toggle, color and stopping covers.*
 3. **The `conversation` trigger**, and confirmations ("are you sure?").
 4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
    a test that sends a WAV through speech-to-text and back through text-to-speech.

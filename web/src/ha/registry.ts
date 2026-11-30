@@ -16,6 +16,33 @@ export interface EntityRegistryEntry {
   entity_category?: string | null
   original_name?: string | null
   original_icon?: string | null
+  original_device_class?: string | null
+  /** Other names voice knows it by. */
+  aliases?: string[]
+  /** Options by domain: `conversation.should_expose` says whether voice sees it. */
+  options?: Record<string, Record<string, unknown> | null>
+}
+
+/**
+ * Whether voice sees an entity: its `conversation.should_expose` option, else by its domain and
+ * device class. The same rule as the server's (`conversation::exposed` in runewatt-server).
+ */
+export function voiceExposed(e: EntityRegistryEntry, deviceClass?: string | null): boolean {
+  if (e.disabled_by || e.hidden_by) return false
+  const option = e.options?.conversation?.should_expose
+  if (typeof option === 'boolean') return option
+  if (e.entity_category) return false
+  const domain = e.entity_id.split('.')[0]
+  if (domain === 'cover') return !['garage', 'gate', 'door'].includes(deviceClass ?? e.original_device_class ?? '')
+  return VOICE_DOMAINS.has(domain ?? '')
+}
+/** Domains voice never sees unless asked: what opens the house or turns off its alarm. */
+export const VOICE_SENSITIVE = new Set(['lock', 'alarm_control_panel'])
+const VOICE_DOMAINS = new Set(['light', 'switch', 'fan', 'climate', 'media_player', 'scene', 'script', 'input_boolean', 'humidifier', 'sensor', 'binary_sensor'])
+
+/** Aliases as the form takes them: comma-separated. */
+export function aliasList(text: string): string[] {
+  return [...new Set(text.split(',').map((a) => a.trim()).filter(Boolean))]
 }
 
 /** The kinds of helper, in the order the Helpers page shows them. */
@@ -152,20 +179,38 @@ export interface EntityForm {
   area_id: string
   shown: boolean
   entity_id: string
+  /** Comma-separated. */
+  aliases: string
+  voice: boolean
 }
 
-export function formFor(e: EntityRegistryEntry): EntityForm {
-  return { name: e.name ?? '', icon: e.icon ?? '', area_id: e.area_id ?? '', shown: !e.hidden_by, entity_id: e.entity_id }
+export function formFor(e: EntityRegistryEntry, deviceClass?: string | null): EntityForm {
+  return {
+    name: e.name ?? '',
+    icon: e.icon ?? '',
+    area_id: e.area_id ?? '',
+    shown: !e.hidden_by,
+    entity_id: e.entity_id,
+    aliases: (e.aliases ?? []).join(', '),
+    voice: voiceExposed(e, deviceClass),
+  }
 }
 
 /** The fields of `config/entity_registry/update` for what changed, or null if nothing did. */
-export function entityPatch(e: EntityRegistryEntry, f: EntityForm): Record<string, unknown> | null {
+export function entityPatch(e: EntityRegistryEntry, f: EntityForm, deviceClass?: string | null): Record<string, unknown> | null {
   const out: Record<string, unknown> = {}
   const text = (v: string) => (v.trim() === '' ? null : v.trim())
   if (text(f.name) !== (e.name ?? null)) out.name = text(f.name)
   if (text(f.icon) !== (e.icon ?? null)) out.icon = text(f.icon)
   if ((f.area_id || null) !== (e.area_id ?? null)) out.area_id = f.area_id || null
   if (f.shown !== !e.hidden_by) out.hidden_by = f.shown ? null : 'user'
+  const aliases = aliasList(f.aliases)
+  if (JSON.stringify(aliases) !== JSON.stringify(e.aliases ?? [])) out.aliases = aliases
+  // Hiding an entity hides it from voice too; only a visible one's switch is its own.
+  if (f.shown && !e.hidden_by && f.voice !== voiceExposed(e, deviceClass)) {
+    out.options_domain = 'conversation'
+    out.options = { should_expose: f.voice }
+  }
   const id = f.entity_id.trim()
   if (id && id !== e.entity_id) out.new_entity_id = id
   return Object.keys(out).length ? out : null

@@ -9,6 +9,7 @@ import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { domainOf, entityName, iconFor, TOGGLEABLE } from '@/utils/entity'
 import { fuzzyScore } from '@/utils/fuzzy'
+import { markSeen } from '@/news'
 
 interface Command {
   id: string
@@ -67,15 +68,27 @@ const commands = computed<Command[]>(() => {
   return out
 })
 
+/** The sentence as typed, said to the home (docs/voice.md): first once it reads like one. */
+async function say(text: string) {
+  markSeen('voice-agent')
+  const r = await hass.converse(text)
+  toasts.push(r.speech, r.ok ? 'success' : 'error')
+}
+
 const results = computed(() => {
   const q = query.value
   if (!q.trim()) return commands.value.filter((c) => c.weight && c.weight >= 5 && c.group !== 'Devices').slice(0, 12)
-  return commands.value
+  const found = commands.value
     .map((c) => ({ c, s: fuzzyScore(q, `${c.title} ${c.hint ?? ''} ${c.keywords ?? ''}`) }))
     .filter((r) => r.s >= 0)
     .sort((a, b) => b.s + (b.c.weight ?? 0) - (a.s + (a.c.weight ?? 0)))
     .slice(0, 30)
     .map((r) => r.c)
+  const words = q.trim().split(/\s+/).length
+  if (words < 2 || hass.mode === 'share') return found
+  const text = q.trim()
+  const sayIt: Command = { id: 'say', title: `Say “${text}”`, hint: 'to the home', icon: 'speaker', group: 'Voice', run: () => say(text) }
+  return words >= 3 ? [sayIt, ...found] : [...found, sayIt]
 })
 
 watch(results, () => (activeIdx.value = 0))

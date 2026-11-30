@@ -29,6 +29,31 @@ describe('demo server speaks the real protocol', () => {
     c.close()
   })
 
+  it("answers a sentence the way the server's conversation agent does, by name or alias", async () => {
+    const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
+    await c.connect()
+    let ents: HassEntities = {}
+    await c.subscribeEntities((m) => (ents = applyEntitiesMessage(ents, m)))
+    await wait(50)
+    type Said = { response: { response_type: string; speech: { plain: { speech: string } } } }
+    const say = (text: string) => c.sendMessagePromise<Said>({ type: 'conversation/process', text })
+    const r = await say('Turn on the pendants')
+    expect(r.response.response_type).toBe('action_done')
+    expect(r.response.speech.plain.speech).toBe('Turned on Pendants.')
+    await wait(50)
+    expect(ents['light.kitchen_pendants']?.state).toBe('on')
+
+    await c.sendMessagePromise({ type: 'config/entity_registry/update', entity_id: 'light.kitchen_pendants', aliases: ['island lights'] })
+    expect((await say('switch the island lights off')).response.response_type).toBe('action_done')
+    await wait(50)
+    expect(ents['light.kitchen_pendants']?.state).toBe('off')
+
+    await c.sendMessagePromise({ type: 'config/entity_registry/update', entity_id: 'light.kitchen_pendants', options_domain: 'conversation', options: { should_expose: false } })
+    expect((await say('turn on the island lights')).response.response_type).toBe('error')
+    expect((await say('make me a sandwich')).response.response_type).toBe('error')
+    c.close()
+  })
+
   it('makes and deletes backups, and shows the key once', async () => {
     const c = new HassConnection({ url: 'demo://', token: 'demo', socketFactory: mockSocketFactory, pingInterval: 0 })
     await c.connect()

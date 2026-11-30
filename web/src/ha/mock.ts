@@ -608,6 +608,38 @@ class MockServer {
     return ctx
   }
 
+  /**
+   * The demo's stand-in for the conversation agent: "turn on/off" and an entity's name or alias,
+   * nothing more. The server's agent knows areas, brightness, temperatures and questions.
+   */
+  converse(text: string) {
+    const said = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
+    const answer = (speech: string, type = 'error', success: { id: string; name: string }[] = []) => ({
+      response: { speech: { plain: { speech, extra_data: null } }, card: {}, language: 'en', response_type: type, data: { targets: [], success, failed: [] } },
+      conversation_id: null,
+      continue_conversation: false,
+    })
+    const on = /^ (turn|switch) on /.test(said) || / on $/.test(said)
+    const off = /^ (turn|switch) off /.test(said) || / off $/.test(said)
+    if (on === off) return answer('In the demo, voice only turns things on and off. Try “turn on the reading lamp”.')
+    const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
+    let best: { id: string; name: string; len: number } | null = null
+    for (const e of this.entities.values()) {
+      const domain = e.entity_id.split('.')[0]!
+      if (!['light', 'switch', 'fan', 'input_boolean'].includes(domain)) continue
+      const entry = this.registries.entries.get(e.entity_id)
+      if (entry?.options?.conversation?.should_expose === false || entry?.hidden_by) continue
+      const name = String(e.attributes.friendly_name ?? e.entity_id)
+      for (const n of [name, ...(entry?.aliases ?? [])]) {
+        const w = words(n)
+        if (w.trim() && said.includes(w) && (!best || w.length > best.len)) best = { id: e.entity_id, name, len: w.length }
+      }
+    }
+    if (!best) return answer('Sorry, I couldn’t find that.', 'error')
+    this.callService(best.id.split('.')[0]!, on ? 'turn_on' : 'turn_off', { entity_id: best.id }, undefined)
+    return answer(`Turned ${on ? 'on' : 'off'} ${best.name}.`, 'action_done', [{ id: best.id, name: best.name }])
+  }
+
   // ---------- protocol ----------
   handle(sock: MockSocket, msg: Cmd) {
     const ok = (result: unknown = null) => sock.push({ id: msg.id, type: 'result', success: true, result })
@@ -620,6 +652,7 @@ class MockServer {
         case 'get_services': return ok({ ...DEMO_SERVICES, script: this.scripts.services(), scene: this.scenes.services() })
         case 'get_states': return ok([...this.entities.values()].map((e) => this.shown(e)))
         case 'config/device_registry/list': return ok([])
+        case 'conversation/process': return ok(this.converse(String(msg.text ?? '')))
         case 'call_service': {
           const ctx = this.callService(String(msg.domain), String(msg.service), (msg.service_data as Record<string, unknown>) ?? {}, msg.target as Record<string, unknown> | undefined)
           return ok({ context: ctx })

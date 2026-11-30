@@ -124,7 +124,8 @@ Accessibility: every control is a real button/input/slider with an accessible na
 `role=slider` with arrow/Page/Home/End keys; sheets trap focus, close on Escape and restore focus;
 palette is a combobox/listbox with `aria-activedescendant`; toasts are `aria-live`; visible focus
 rings everywhere; `prefers-reduced-motion` disables animation; built-in themes pass WCAG AA text
-contrast (validated in tests). Keyboard: `Ctrl/⌘+K` command palette, `/` search on Entities,
+contrast (validated in tests). Keyboard: `Ctrl/⌘+K` command palette (a sentence of three words or
+more is offered first as Say, to the conversation agent; docs/voice.md), `/` search on Entities,
 arrows + Enter in lists.
 
 Navigation: wider than 760 px, the side rail (`NavRail.vue`). On phones, a top app bar

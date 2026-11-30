@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
+import NewPip from './NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
-import { canChangeId, entityPatch, formFor, validEntityId, type EntityForm } from '@/ha/registry'
+import { canChangeId, entityPatch, formFor, validEntityId, VOICE_SENSITIVE, type EntityForm } from '@/ha/registry'
 import type { HassEntity } from '@/ha/types'
 
-/** An entity's own settings: its name, icon, area, whether dashboards show it, and (where it can) its id. */
+/** An entity's own settings: its name, icon, area, whether dashboards and voice see it, its aliases, and (where it can) its id. */
 const props = defineProps<{ entity: HassEntity }>()
 const hass = useHass()
 const ui = useUi()
@@ -17,14 +18,19 @@ const entry = computed(() => hass.registry.find((e) => e.entity_id === props.ent
 const restored = computed(() => props.entity.attributes.restored === true)
 const idEditable = computed(() => !!entry.value && canChangeId(entry.value, restored.value))
 const domain = computed(() => props.entity.entity_id.split('.')[0]!)
+const deviceClass = computed(() => {
+  const c = props.entity.attributes.device_class
+  return typeof c === 'string' ? c : null
+})
+const sensitive = computed(() => VOICE_SENSITIVE.has(domain.value) || (domain.value === 'cover' && ['garage', 'gate', 'door'].includes(deviceClass.value ?? '')))
 
 const form = ref<EntityForm | null>(null)
 watch(
   () => (entry.value ? JSON.stringify(entry.value) : ''),
-  () => (form.value = entry.value ? formFor(entry.value) : null),
+  () => (form.value = entry.value ? formFor(entry.value, deviceClass.value) : null),
   { immediate: true },
 )
-const patch = computed(() => (entry.value && form.value ? entityPatch(entry.value, form.value) : null))
+const patch = computed(() => (entry.value && form.value ? entityPatch(entry.value, form.value, deviceClass.value) : null))
 const idError = computed(() =>
   form.value && idEditable.value && !validEntityId(form.value.entity_id, domain.value)
     ? `Use ${domain.value}. followed by lowercase letters, digits and underscores.`
@@ -48,7 +54,7 @@ async function save() {
 }
 
 function reset() {
-  if (entry.value) form.value = formFor(entry.value)
+  if (entry.value) form.value = formFor(entry.value, deviceClass.value)
 }
 
 async function disable() {
@@ -106,6 +112,18 @@ async function remove() {
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         <span>Show on dashboards that list everything</span>
       </label>
+      <label class="switch">
+        <input v-model="form.voice" type="checkbox" role="switch" :disabled="!form.shown" data-testid="entity-voice" />
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        <span>Voice can use it<NewPip id="voice-agent" /></span>
+      </label>
+      <p v-if="sensitive && form.voice && form.shown" class="hint warn" data-testid="entity-voice-warn">
+        Anyone who can talk to the home can use this, including through a door or a window.
+      </p>
+      <label class="field">
+        <span>Other names, for voice</span>
+        <input v-model="form.aliases" class="input" maxlength="2000" placeholder="big lamp, reading light" data-testid="entity-aliases" />
+      </label>
       <p class="hint">Leave the name or icon empty to use the entity's own. Clearing them brings it back.</p>
       <div class="row">
         <button type="submit" class="btn btn-primary btn-small" :disabled="!patch || !!idError || saving" data-testid="entity-save">
@@ -138,7 +156,8 @@ async function remove() {
   color: var(--ink-muted);
   font-size: var(--t-xs);
 }
-.err {
+.err,
+.warn {
   color: var(--danger);
   font-weight: 700;
 }
@@ -183,6 +202,10 @@ async function remove() {
   border-radius: 50%;
   background: var(--ink);
   transition: transform 180ms var(--ease-spring);
+}
+.switch:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
 }
 .switch input:checked + .track {
   background: var(--accent);

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.17 (2026-11-30)
+
+**Voice, step 2: Say in quick actions, and voice in entity settings**
+
+- Type a sentence in quick actions (Ctrl/⌘+K, or the search button), like "turn off the kitchen lights" or "is the back door open?", and choose Say: the conversation agent does it and answers in a toast. A sentence of three words or more is offered first.
+- Each entity's settings have a "Voice can use it" switch, with a warning on locks, alarm panels, garage doors, gates and doors, and a field for other names voice knows it by.
+- The demo answers simple "turn on" and "turn off" sentences by name or alias.
+
 ## v0.4.16 (2026-11-30)
 
 **Voice, step 2: the conversation agent**

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-agent', date: '2026-11-30', where: '/', crumb: ['Quick actions'],
+    title: 'Tell the home what to do',
+    body: 'Type a sentence in quick actions (Ctrl+K, or the search button), like “turn off the kitchen lights” or “is the back door open?”, and choose Say. An entity’s settings choose whether voice can use it and give it other names. Speech comes in later releases.',
+  },
+  {
     id: 'plugin-workers', date: '2026-11-30', where: '/plugins', crumb: ['Plugins'],
     title: 'A plugin process per trust tier',
     body: 'With Separate plugin process on, verified and signed plugins, community plugins and sideloaded plugins each run in a process of their own, so a plugin that breaks out of its sandbox can’t reach more trusted ones. Experimental async plugins run there too now.',
