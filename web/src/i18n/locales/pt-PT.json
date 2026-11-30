@@ -256,5 +256,22 @@
   "nt.new": "Novo",
   "nt.got_it": "Percebi",
   "toast.region": "Notificações",
-  "toast.dismiss": "Ignorar"
+  "toast.dismiss": "Ignorar",
+  "gen.try_again": "Tentar novamente",
+  "tag.label": "Etiqueta",
+  "tag.ask": "Executar as automatizações que começam quando esta etiqueta é lida?",
+  "tag.telling": "A avisar a sua casa…",
+  "tag.run": "Executar",
+  "tag.sent": "Lida. As automatizações com esta etiqueta como acionador estão a correr.",
+  "sh.title": "Partilhado com a sua casa",
+  "sh.sub": "As automatizações que escutam {event} recebem o que partilha com o Runewatt a partir de outras apps, tal como nas apps móveis do Home Assistant.",
+  "sh.nothing": "A partilha veio vazia. Partilhe uma página ou um texto com o Runewatt a partir do menu de partilha de outra app.",
+  "sh.f_title": "Título",
+  "sh.f_link": "Ligação",
+  "sh.f_text": "Texto",
+  "sh.sending": "A enviar…",
+  "sh.send": "Partilhar com a sua casa",
+  "sh.sent": "Enviado. As automatizações que o aguardam já o receberam.",
+  "sh.no_server": "Este servidor não aceita partilhas. A partilha precisa do servidor do próprio Runewatt.",
+  "sh.docs": "Automatizar com partilhas"
 }

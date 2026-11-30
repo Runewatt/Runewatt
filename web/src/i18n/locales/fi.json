@@ -255,5 +255,22 @@
   "nt.new": "Uusi",
   "nt.got_it": "Selvä",
   "toast.region": "Ilmoitukset",
-  "toast.dismiss": "Sulje"
+  "toast.dismiss": "Sulje",
+  "gen.try_again": "Yritä uudelleen",
+  "tag.label": "Tunniste",
+  "tag.ask": "Suoritetaanko automaatiot, jotka käynnistyvät, kun tämä tunniste luetaan?",
+  "tag.telling": "Kerrotaan kodillesi…",
+  "tag.run": "Suorita",
+  "tag.sent": "Luettu. Automaatiot, joiden laukaisin on tämä tunniste, ovat käynnissä.",
+  "sh.title": "Jaettu kotisi kanssa",
+  "sh.sub": "Automaatiot, jotka kuuntelevat tapahtumaa {event}, saavat sen, mitä jaat Runewattiin muista sovelluksista, kuten Home Assistantin puhelinsovelluksista.",
+  "sh.nothing": "Jaon mukana ei tullut mitään. Jaa sivu tai tekstiä Runewattiin toisen sovelluksen jakovalikosta.",
+  "sh.f_title": "Otsikko",
+  "sh.f_link": "Linkki",
+  "sh.f_text": "Teksti",
+  "sh.sending": "Lähetetään…",
+  "sh.send": "Jaa kotisi kanssa",
+  "sh.sent": "Lähetetty. Sitä kuuntelevat automaatiot ovat saaneet sen.",
+  "sh.no_server": "Tämä palvelin ei ota vastaan jakoja. Jakaminen vaatii Runewattin oman palvelimen.",
+  "sh.docs": "Automaatiot ja jaot"
 }

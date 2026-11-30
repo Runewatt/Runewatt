@@ -255,5 +255,22 @@
   "nt.new": "Neu",
   "nt.got_it": "Verstanden",
   "toast.region": "Benachrichtigungen",
-  "toast.dismiss": "Schließen"
+  "toast.dismiss": "Schließen",
+  "gen.try_again": "Erneut versuchen",
+  "tag.label": "Tag",
+  "tag.ask": "Die Automationen ausführen, die beim Scannen dieses Tags starten?",
+  "tag.telling": "Sage deinem Zuhause Bescheid…",
+  "tag.run": "Ausführen",
+  "tag.sent": "Gescannt. Automationen mit diesem Tag als Auslöser laufen.",
+  "sh.title": "Mit deinem Zuhause geteilt",
+  "sh.sub": "Automationen, die auf {event} hören, bekommen, was du aus anderen Apps mit Runewatt teilst, wie aus den Handy-Apps von Home Assistant.",
+  "sh.nothing": "Mit dem Teilen kam nichts mit. Teile eine Seite oder etwas Text über das Teilen-Menü einer anderen App mit Runewatt.",
+  "sh.f_title": "Titel",
+  "sh.f_link": "Link",
+  "sh.f_text": "Text",
+  "sh.sending": "Wird gesendet…",
+  "sh.send": "Mit deinem Zuhause teilen",
+  "sh.sent": "Gesendet. Automationen, die darauf hören, haben es jetzt.",
+  "sh.no_server": "Dieser Server nimmt keine geteilten Inhalte an. Teilen braucht Runewatts eigenen Server.",
+  "sh.docs": "Mit geteilten Inhalten automatisieren"
 }

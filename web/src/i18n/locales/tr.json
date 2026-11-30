@@ -254,5 +254,22 @@
   "nt.new": "Yeni",
   "nt.got_it": "Anladım",
   "toast.region": "Bildirimler",
-  "toast.dismiss": "Kapat"
+  "toast.dismiss": "Kapat",
+  "gen.try_again": "Yeniden dene",
+  "tag.label": "Etiket",
+  "tag.ask": "Bu etiket okutulduğunda başlayan otomasyonlar çalıştırılsın mı?",
+  "tag.telling": "Evinize bildiriliyor…",
+  "tag.run": "Çalıştır",
+  "tag.sent": "Okutuldu. Tetikleyicisi bu etiket olan otomasyonlar çalışıyor.",
+  "sh.title": "Evinizle paylaşıldı",
+  "sh.sub": "{event} olayını dinleyen otomasyonlar, diğer uygulamalardan Runewatt ile paylaştıklarınızı Home Assistant’ın telefon uygulamalarındaki gibi alır.",
+  "sh.nothing": "Paylaşımla hiçbir şey gelmedi. Başka bir uygulamanın paylaşım menüsünden Runewatt ile bir sayfa veya metin paylaşın.",
+  "sh.f_title": "Başlık",
+  "sh.f_link": "Bağlantı",
+  "sh.f_text": "Metin",
+  "sh.sending": "Gönderiliyor…",
+  "sh.send": "Evinizle paylaşın",
+  "sh.sent": "Gönderildi. Onu bekleyen otomasyonlar artık aldı.",
+  "sh.no_server": "Bu sunucu paylaşımları kabul etmiyor. Paylaşım için Runewatt’ın kendi sunucusu gerekir.",
+  "sh.docs": "Paylaşımlarla otomasyon"
 }

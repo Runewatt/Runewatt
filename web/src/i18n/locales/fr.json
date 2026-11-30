@@ -256,5 +256,22 @@
   "nt.new": "Nouveau",
   "nt.got_it": "Compris",
   "toast.region": "Notifications",
-  "toast.dismiss": "Fermer"
+  "toast.dismiss": "Fermer",
+  "gen.try_again": "Réessayer",
+  "tag.label": "Tag",
+  "tag.ask": "Lancer les automatisations qui démarrent quand ce tag est scanné ?",
+  "tag.telling": "Envoi à votre maison…",
+  "tag.run": "Lancer",
+  "tag.sent": "Scanné. Les automatisations déclenchées par ce tag sont en cours.",
+  "sh.title": "Partagé avec votre maison",
+  "sh.sub": "Les automatisations qui écoutent {event} reçoivent ce que vous partagez avec Runewatt depuis d’autres apps, comme depuis les apps mobiles de Home Assistant.",
+  "sh.nothing": "Le partage ne contenait rien. Partagez une page ou du texte avec Runewatt depuis le menu de partage d’une autre app.",
+  "sh.f_title": "Titre",
+  "sh.f_link": "Lien",
+  "sh.f_text": "Texte",
+  "sh.sending": "Envoi…",
+  "sh.send": "Partager avec votre maison",
+  "sh.sent": "Envoyé. Les automatisations qui l’attendent l’ont reçu.",
+  "sh.no_server": "Ce serveur n’accepte pas les partages. Le partage nécessite le serveur de Runewatt.",
+  "sh.docs": "Automatiser avec les partages"
 }

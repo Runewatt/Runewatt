@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { useNotifications } from '@/stores/notifications'
 import { sentence } from '@/stores/accounts'
 import { SHARE_DOCS } from '@/utils/docs'
+import { aroundLink, t } from '@/i18n'
 
 // Something shared to the installed app from another app's share sheet (the manifest's
 // share_target sends it here as ?subject=&text=&url=). The server fires Home Assistant's
@@ -38,39 +39,40 @@ async function send() {
   } catch (e) {
     state.value = 'failed'
     why.value = /unknown.command/i.test(String((e as Error)?.message ?? e))
-      ? 'This server doesn’t take shares. Sharing needs Runewatt’s own server.'
+      ? t('sh.no_server')
       : sentence(e)
   }
 }
+const sub = computed(() => aroundLink(t('sh.sub'), 'event'))
 </script>
 
 <template>
   <div class="page" data-testid="share-target">
     <header class="head">
-      <h1>Shared with your home</h1>
-      <p class="sub">Automations that listen for <code>mobile_app.share</code> get what you share to Runewatt from other apps, as from Home Assistant's phone apps.</p>
+      <h1>{{ t('sh.title') }}</h1>
+      <p class="sub">{{ sub[0] }}<code>mobile_app.share</code>{{ sub[1] }}</p>
     </header>
 
     <section class="card">
-      <p v-if="nothing" class="hint" data-testid="share-nothing">Nothing came with the share. Share a page or some text to Runewatt from another app's share menu.</p>
+      <p v-if="nothing" class="hint" data-testid="share-nothing">{{ t('sh.nothing') }}</p>
       <template v-else>
         <dl class="what">
-          <template v-if="shared.subject"><dt>Title</dt><dd>{{ shared.subject }}</dd></template>
-          <template v-if="shared.url"><dt>Link</dt><dd class="wrap">{{ shared.url }}</dd></template>
-          <template v-if="shared.text"><dt>Text</dt><dd class="wrap">{{ shared.text }}</dd></template>
+          <template v-if="shared.subject"><dt>{{ t('sh.f_title') }}</dt><dd>{{ shared.subject }}</dd></template>
+          <template v-if="shared.url"><dt>{{ t('sh.f_link') }}</dt><dd class="wrap">{{ shared.url }}</dd></template>
+          <template v-if="shared.text"><dt>{{ t('sh.f_text') }}</dt><dd class="wrap">{{ shared.text }}</dd></template>
         </dl>
         <button v-if="state === 'ready' || state === 'sending'" class="btn btn-primary send" type="button" data-testid="share-send" :disabled="!up || state === 'sending'" @click="send">
-          <Icon name="share" :size="18" />{{ state === 'sending' ? 'Sending…' : up ? 'Share with your home' : 'Connecting…' }}
+          <Icon name="share" :size="18" />{{ state === 'sending' ? t('sh.sending') : up ? t('sh.send') : t('lg.connecting') }}
         </button>
-        <p v-else-if="state === 'sent'" class="done" data-testid="share-sent"><Icon name="check" :size="18" />Sent. Automations listening for it have it now.</p>
+        <p v-else-if="state === 'sent'" class="done" data-testid="share-sent"><Icon name="check" :size="18" />{{ t('sh.sent') }}</p>
         <template v-else>
           <p class="error" role="alert" data-testid="share-failed">{{ why }}</p>
-          <button class="btn btn-primary" type="button" data-testid="share-retry" @click="send"><Icon name="restart" :size="18" />Try again</button>
+          <button class="btn btn-primary" type="button" data-testid="share-retry" @click="send"><Icon name="restart" :size="18" />{{ t('gen.try_again') }}</button>
         </template>
       </template>
       <div class="acts">
-        <RouterLink to="/" class="btn btn-ghost">Go to Home</RouterLink>
-        <a :href="SHARE_DOCS" target="_blank" rel="noopener" class="btn btn-ghost">Automating with shares</a>
+        <RouterLink to="/" class="btn btn-ghost">{{ t('op.home') }}</RouterLink>
+        <a :href="SHARE_DOCS" target="_blank" rel="noopener" class="btn btn-ghost">{{ t('sh.docs') }}</a>
       </div>
     </section>
   </div>

@@ -252,5 +252,22 @@
   "nt.new": "새 항목",
   "nt.got_it": "확인",
   "toast.region": "알림",
-  "toast.dismiss": "닫기"
+  "toast.dismiss": "닫기",
+  "gen.try_again": "다시 시도",
+  "tag.label": "태그",
+  "tag.ask": "이 태그를 스캔하면 시작되는 자동화를 실행할까요?",
+  "tag.telling": "집에 알리는 중…",
+  "tag.run": "실행",
+  "tag.sent": "스캔했습니다. 이 태그를 트리거로 쓰는 자동화가 실행 중입니다.",
+  "sh.title": "집과 공유됨",
+  "sh.sub": "{event}을(를) 기다리는 자동화는 다른 앱에서 Runewatt로 공유한 내용을 Home Assistant 휴대폰 앱에서처럼 받습니다.",
+  "sh.nothing": "공유된 내용이 없습니다. 다른 앱의 공유 메뉴에서 페이지나 텍스트를 Runewatt로 공유하세요.",
+  "sh.f_title": "제목",
+  "sh.f_link": "링크",
+  "sh.f_text": "텍스트",
+  "sh.sending": "보내는 중…",
+  "sh.send": "집과 공유",
+  "sh.sent": "보냈습니다. 기다리던 자동화가 받았습니다.",
+  "sh.no_server": "이 서버는 공유를 받지 않습니다. 공유하려면 Runewatt 자체 서버가 필요합니다.",
+  "sh.docs": "공유로 자동화하기"
 }

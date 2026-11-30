@@ -255,5 +255,22 @@
   "nt.new": "Ny",
   "nt.got_it": "Uppfattat",
   "toast.region": "Aviseringar",
-  "toast.dismiss": "Stäng"
+  "toast.dismiss": "Stäng",
+  "gen.try_again": "Försök igen",
+  "tag.label": "Tagg",
+  "tag.ask": "Köra automatiseringarna som startar när den här taggen skannas?",
+  "tag.telling": "Meddelar ditt hem…",
+  "tag.run": "Kör",
+  "tag.sent": "Skannad. Automatiseringar med den här taggen som utlösare körs.",
+  "sh.title": "Delat med ditt hem",
+  "sh.sub": "Automatiseringar som lyssnar efter {event} får det du delar till Runewatt från andra appar, precis som från Home Assistants mobilappar.",
+  "sh.nothing": "Inget följde med delningen. Dela en sida eller lite text till Runewatt från en annan apps delningsmeny.",
+  "sh.f_title": "Titel",
+  "sh.f_link": "Länk",
+  "sh.f_text": "Text",
+  "sh.sending": "Skickar…",
+  "sh.send": "Dela med ditt hem",
+  "sh.sent": "Skickat. Automatiseringar som lyssnar efter det har det nu.",
+  "sh.no_server": "Den här servern tar inte emot delningar. Delning kräver Runewatts egen server.",
+  "sh.docs": "Automatisera med delningar"
 }

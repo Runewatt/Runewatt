@@ -261,5 +261,22 @@
   "nt.new": "Nové",
   "nt.got_it": "Rozumím",
   "toast.region": "Oznámení",
-  "toast.dismiss": "Zavřít"
+  "toast.dismiss": "Zavřít",
+  "gen.try_again": "Zkusit znovu",
+  "tag.label": "Tag",
+  "tag.ask": "Spustit automatizace, které začínají po naskenování tohoto tagu?",
+  "tag.telling": "Dávám vědět domovu…",
+  "tag.run": "Spustit",
+  "tag.sent": "Naskenováno. Automatizace spouštěné tímto tagem běží.",
+  "sh.title": "Sdíleno s vaším domovem",
+  "sh.sub": "Automatizace, které naslouchají {event}, dostanou to, co sdílíte do Runewattu z jiných aplikací, stejně jako z mobilních aplikací Home Assistant.",
+  "sh.nothing": "Se sdílením nic nepřišlo. Sdílejte stránku nebo text do Runewattu z nabídky sdílení jiné aplikace.",
+  "sh.f_title": "Název",
+  "sh.f_link": "Odkaz",
+  "sh.f_text": "Text",
+  "sh.sending": "Odesílám…",
+  "sh.send": "Sdílet s domovem",
+  "sh.sent": "Odesláno. Automatizace, které na to čekají, to už mají.",
+  "sh.no_server": "Tento server sdílení nepřijímá. Sdílení potřebuje vlastní server Runewattu.",
+  "sh.docs": "Automatizace se sdílením"
 }

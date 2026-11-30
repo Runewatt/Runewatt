@@ -256,5 +256,22 @@
   "nt.new": "Nuovo",
   "nt.got_it": "Ho capito",
   "toast.region": "Notifiche",
-  "toast.dismiss": "Chiudi"
+  "toast.dismiss": "Chiudi",
+  "gen.try_again": "Riprova",
+  "tag.label": "Tag",
+  "tag.ask": "Eseguire le automazioni che partono quando questo tag viene scansionato?",
+  "tag.telling": "Lo sto dicendo alla tua casa…",
+  "tag.run": "Esegui",
+  "tag.sent": "Scansionato. Le automazioni attivate da questo tag sono in esecuzione.",
+  "sh.title": "Condiviso con la tua casa",
+  "sh.sub": "Le automazioni in ascolto di {event} ricevono ciò che condividi con Runewatt da altre app, come dalle app mobili di Home Assistant.",
+  "sh.nothing": "La condivisione non conteneva nulla. Condividi una pagina o del testo con Runewatt dal menu di condivisione di un’altra app.",
+  "sh.f_title": "Titolo",
+  "sh.f_link": "Link",
+  "sh.f_text": "Testo",
+  "sh.sending": "Invio…",
+  "sh.send": "Condividi con la tua casa",
+  "sh.sent": "Inviato. Le automazioni in ascolto ora lo hanno.",
+  "sh.no_server": "Questo server non accetta condivisioni. La condivisione richiede il server di Runewatt.",
+  "sh.docs": "Automatizzare con le condivisioni"
 }

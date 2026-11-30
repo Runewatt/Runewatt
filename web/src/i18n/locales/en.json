@@ -255,5 +255,22 @@
   "nt.new": "New",
   "nt.got_it": "Got it",
   "toast.region": "Notifications",
-  "toast.dismiss": "Dismiss"
+  "toast.dismiss": "Dismiss",
+  "gen.try_again": "Try again",
+  "tag.label": "Tag",
+  "tag.ask": "Run the automations that start when this tag is scanned?",
+  "tag.telling": "Telling your home…",
+  "tag.run": "Run",
+  "tag.sent": "Scanned. Automations with this tag as their trigger are running.",
+  "sh.title": "Shared with your home",
+  "sh.sub": "Automations that listen for {event} get what you share to Runewatt from other apps, as from Home Assistant’s phone apps.",
+  "sh.nothing": "Nothing came with the share. Share a page or some text to Runewatt from another app’s share menu.",
+  "sh.f_title": "Title",
+  "sh.f_link": "Link",
+  "sh.f_text": "Text",
+  "sh.sending": "Sending…",
+  "sh.send": "Share with your home",
+  "sh.sent": "Sent. Automations listening for it have it now.",
+  "sh.no_server": "This server doesn’t take shares. Sharing needs Runewatt’s own server.",
+  "sh.docs": "Automating with shares"
 }

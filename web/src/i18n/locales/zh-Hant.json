@@ -252,5 +252,22 @@
   "nt.new": "新",
   "nt.got_it": "知道了",
   "toast.region": "通知",
-  "toast.dismiss": "關閉"
+  "toast.dismiss": "關閉",
+  "gen.try_again": "重試",
+  "tag.label": "標籤",
+  "tag.ask": "執行掃描此標籤時開始的自動化嗎？",
+  "tag.telling": "正在通知你的家…",
+  "tag.run": "執行",
+  "tag.sent": "已掃描。以此標籤為觸發條件的自動化正在執行。",
+  "sh.title": "已分享給你的家",
+  "sh.sub": "監聽 {event} 的自動化會收到你從其他 App 分享到 Runewatt 的內容，就像來自 Home Assistant 手機 App 一樣。",
+  "sh.nothing": "分享中沒有內容。請從其他 App 的分享選單把網頁或文字分享到 Runewatt。",
+  "sh.f_title": "標題",
+  "sh.f_link": "連結",
+  "sh.f_text": "文字",
+  "sh.sending": "正在傳送…",
+  "sh.send": "分享給你的家",
+  "sh.sent": "已傳送。監聽它的自動化已經收到。",
+  "sh.no_server": "此伺服器不接受分享。分享需要 Runewatt 自己的伺服器。",
+  "sh.docs": "用分享來自動化"
 }

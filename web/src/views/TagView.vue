@@ -5,6 +5,7 @@ import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
 import { sentence } from '@/stores/accounts'
 import { reportScan } from '@/nfc'
+import { t } from '@/i18n'
 
 // An NFC tag's page: a tag written in Settings › This device holds this address, so holding a
 // phone to it opens it. A tap on Run tells the server, which fires tag_scanned for tag triggers.
@@ -38,23 +39,23 @@ async function send() {
 <template>
   <div class="page" data-testid="tag">
     <section class="card">
-      <h1><Icon name="qr" :size="22" />Tag <span class="id">{{ id }}</span></h1>
+      <h1><Icon name="qr" :size="22" />{{ t('tag.label') }} <span class="id">{{ id }}</span></h1>
       <template v-if="state === 'ready' || state === 'sending'">
-        <p class="hint">Run the automations that start when this tag is scanned?</p>
+        <p class="hint">{{ t('tag.ask') }}</p>
         <button class="btn btn-primary run" type="button" data-testid="tag-run" :disabled="!id || !up || state === 'sending'" @click="send">
-          <Icon name="play" :size="18" />{{ state === 'sending' ? 'Telling your home…' : up ? 'Run' : 'Connecting…' }}
+          <Icon name="play" :size="18" />{{ state === 'sending' ? t('tag.telling') : up ? t('tag.run') : t('lg.connecting') }}
         </button>
       </template>
       <p v-else-if="state === 'sent'" class="done" data-testid="tag-sent">
-        <Icon name="check" :size="18" />Scanned. Automations with this tag as their trigger are running.
+        <Icon name="check" :size="18" />{{ t('tag.sent') }}
       </p>
       <template v-else>
         <p class="error" role="alert" data-testid="tag-failed">{{ why }}</p>
-        <button class="btn btn-primary" type="button" data-testid="tag-retry" @click="send"><Icon name="restart" :size="18" />Try again</button>
+        <button class="btn btn-primary" type="button" data-testid="tag-retry" @click="send"><Icon name="restart" :size="18" />{{ t('gen.try_again') }}</button>
       </template>
       <div class="acts">
-        <RouterLink to="/" class="btn btn-ghost">Go to Home</RouterLink>
-        <RouterLink to="/automations/new" class="btn btn-ghost">New automation</RouterLink>
+        <RouterLink to="/" class="btn btn-ghost">{{ t('op.home') }}</RouterLink>
+        <RouterLink to="/automations/new" class="btn btn-ghost">{{ t('au.new') }}</RouterLink>
       </div>
     </section>
   </div>

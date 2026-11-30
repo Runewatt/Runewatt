@@ -261,5 +261,22 @@
   "nt.new": "Nowe",
   "nt.got_it": "Rozumiem",
   "toast.region": "Powiadomienia",
-  "toast.dismiss": "Zamknij"
+  "toast.dismiss": "Zamknij",
+  "gen.try_again": "Spróbuj ponownie",
+  "tag.label": "Tag",
+  "tag.ask": "Uruchomić automatyzacje, które startują po zeskanowaniu tego tagu?",
+  "tag.telling": "Przekazuję do domu…",
+  "tag.run": "Uruchom",
+  "tag.sent": "Zeskanowano. Automatyzacje wyzwalane tym tagiem działają.",
+  "sh.title": "Udostępnione w domu",
+  "sh.sub": "Automatyzacje nasłuchujące {event} dostają to, co udostępniasz Runewatt z innych aplikacji, tak jak z aplikacji mobilnych Home Assistant.",
+  "sh.nothing": "Udostępnienie było puste. Udostępnij stronę lub tekst Runewatt z menu udostępniania innej aplikacji.",
+  "sh.f_title": "Tytuł",
+  "sh.f_link": "Link",
+  "sh.f_text": "Tekst",
+  "sh.sending": "Wysyłanie…",
+  "sh.send": "Udostępnij w domu",
+  "sh.sent": "Wysłano. Automatyzacje, które na to czekają, już to mają.",
+  "sh.no_server": "Ten serwer nie przyjmuje udostępnień. Udostępnianie wymaga własnego serwera Runewatt.",
+  "sh.docs": "Automatyzacje z udostępnieniami"
 }

@@ -255,5 +255,22 @@
   "nt.new": "Nieuw",
   "nt.got_it": "Begrepen",
   "toast.region": "Meldingen",
-  "toast.dismiss": "Sluiten"
+  "toast.dismiss": "Sluiten",
+  "gen.try_again": "Opnieuw proberen",
+  "tag.label": "Tag",
+  "tag.ask": "De automatiseringen uitvoeren die starten als deze tag wordt gescand?",
+  "tag.telling": "Je huis laten weten…",
+  "tag.run": "Uitvoeren",
+  "tag.sent": "Gescand. Automatiseringen met deze tag als trigger lopen.",
+  "sh.title": "Gedeeld met je huis",
+  "sh.sub": "Automatiseringen die luisteren naar {event} krijgen wat je vanuit andere apps met Runewatt deelt, net als vanuit de telefoonapps van Home Assistant.",
+  "sh.nothing": "Er kwam niets mee met het delen. Deel een pagina of wat tekst met Runewatt via het deelmenu van een andere app.",
+  "sh.f_title": "Titel",
+  "sh.f_link": "Link",
+  "sh.f_text": "Tekst",
+  "sh.sending": "Versturen…",
+  "sh.send": "Delen met je huis",
+  "sh.sent": "Verstuurd. Automatiseringen die erop luisteren hebben het nu.",
+  "sh.no_server": "Deze server neemt geen gedeelde dingen aan. Delen werkt alleen met de eigen server van Runewatt.",
+  "sh.docs": "Automatiseren met gedeelde dingen"
 }
