@@ -215,8 +215,9 @@ Language**, kept in this browser, or else the first of the browser's languages i
 same fallback as the server (`pt-AO` reads `pt-PT`, then `pt`; `zh-TW` reads `zh-Hant`). A key a
 language doesn't have shows in English, so pages are translated a piece at a time. It has the
 languages of the common dictionary (a test keeps the two lists the same), and so far translates
-the navigation, the phone menu, the connection status, the names of the Settings pages, the
-Appearance page, and the states of things on tiles and lists.
+the navigation, the phone menu, the quick actions palette, the connection status and banners, the sign-in page, the
+Entities page and the entity drawer, the automation, script and scene lists, the names of the
+Settings pages, the Appearance page, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
@@ -226,7 +227,27 @@ Words the common dictionary already has come from it, not from the app's files:
 To translate more of a page, add its English to `en.json`, use `t()` for it, and add the other
 languages' text to their files (a key may be left out of a language). Keys are typed, so a key
 that isn't in `en.json` fails the type check. Placeholders are `{name}`; a value may be a plural
-object chosen by `count`, as in plugin files.
+object chosen by `count`, as in plugin files (`{"one": "{count} entity", "other": "{count}
+entities"}`; Polish, Czech and Ukrainian add `few` and `many`). A test checks every language has
+the same placeholders as English and an `other` form for each plural.
+
+A few habits keep the translations whole sentences:
+
+- **A link inside a sentence** is a `{link}` placeholder in one key, and the link's text is
+  another key. `aroundLink(t('sc.none'))` splits the sentence into the text before and after,
+  so the page renders text, link, text and each language puts the link where its grammar wants
+  it. Another element works the same way: `aroundLink(t('ent.keys'), 'key')` for a `<kbd>`.
+- **Names the app already has** are passed in, not retranslated: the sign-in page's
+  *Settings › Accounts* is `t('nav.settings')` and `t('settings.page.accounts')`, and the
+  Entities page's type filters are the dictionary's `entity.light`, `entity.climate` names.
+- **Times and dates** come from the browser's `Intl` in the app's language: `rtf()` in
+  `web/src/utils/time.ts` for "5 minutes ago" and "yesterday", `toLocaleTimeString(locale.value)`
+  for clock times. Only the words around them ("Ran {when}", "at {time}") are keys.
+- **Fragments that end up in a sentence** ("by Sam, from the app" after "Changed 5 min ago")
+  are written to read in that spot; Japanese, Korean and Chinese put them in parentheses, since
+  their word order differs.
+- **Words that change form with grammatical gender** (*Make your first one*: a scene, a script)
+  get a key for each place they're used, even when the English is the same.
 
 ## Not yet
 

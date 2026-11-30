@@ -13,13 +13,27 @@ import { markSeen } from '@/news'
 import { playAnswer, speakAnswers } from '@/voice/speak'
 import { canListen, openMic } from '@/voice/listen'
 import NewPip from './NewPip.vue'
+import { t, type Key } from '@/i18n'
+
+/** A command's group: a stable id the logic tests, shown through GROUP_LABEL. */
+type Group = 'go' | 'actions' | 'scenes' | 'devices' | 'details' | 'themes' | 'account' | 'voice'
+const GROUP_LABEL: Record<Group, Key> = {
+  go: 'pal.g_go',
+  actions: 'pal.g_actions',
+  scenes: 'nav.scenes',
+  devices: 'pal.g_devices',
+  details: 'pal.g_details',
+  themes: 'pal.g_themes',
+  account: 'pal.g_account',
+  voice: 'pal.g_voice',
+}
 
 interface Command {
   id: string
   title: string
   hint?: string
   icon: IconName
-  group: string
+  group: Group
   run: () => void
   weight?: number
   keywords?: string
@@ -40,13 +54,13 @@ const svc = (d: string, s: string, id: string) => () => hass.callService(d, s, u
 
 const commands = computed<Command[]>(() => {
   const out: Command[] = [
-    { id: 'go-home', title: 'Go to Home', icon: 'home', group: 'Go to', run: () => router.push('/'), weight: 5 },
-    { id: 'go-entities', title: 'Go to Entities', icon: 'list', group: 'Go to', run: () => router.push('/entities'), weight: 5 },
-    { id: 'go-plugins', title: 'Go to Plugins', icon: 'package', group: 'Go to', run: () => router.push('/plugins'), weight: 5 },
-    { id: 'go-settings', title: 'Go to Settings', icon: 'sliders', group: 'Go to', run: () => router.push('/settings'), weight: 5 },
+    { id: 'go-home', title: t('pal.go', { page: t('nav.home') }), icon: 'home', group: 'go', run: () => router.push('/'), weight: 5 },
+    { id: 'go-entities', title: t('pal.go', { page: t('nav.entities') }), icon: 'list', group: 'go', run: () => router.push('/entities'), weight: 5 },
+    { id: 'go-plugins', title: t('pal.go', { page: t('nav.plugins') }), icon: 'package', group: 'go', run: () => router.push('/plugins'), weight: 5 },
+    { id: 'go-settings', title: t('pal.go', { page: t('nav.settings') }), icon: 'sliders', group: 'go', run: () => router.push('/settings'), weight: 5 },
   ]
   const lit = hass.entityList.filter((e) => domainOf(e.entity_id) === 'light' && e.state === 'on')
-  if (lit.length) out.push({ id: 'all-off', title: 'Turn off all lights', hint: `${lit.length} on`, icon: 'bulb', group: 'Actions', run: () => hass.callService('light', 'turn_off', undefined, { entity_id: lit.map((l) => l.entity_id) }).catch(() => {}), weight: 20 })
+  if (lit.length) out.push({ id: 'all-off', title: t('pal.all_off'), hint: t('pal.n_on', { count: lit.length }), icon: 'bulb', group: 'actions', run: () => hass.callService('light', 'turn_off', undefined, { entity_id: lit.map((l) => l.entity_id) }).catch(() => {}), weight: 20 })
 
   for (const e of hass.entityList) {
     const d = domainOf(e.entity_id)
@@ -54,20 +68,20 @@ const commands = computed<Command[]>(() => {
     const name = entityName(e, area)
     const hint = area
     const keywords = `${e.entity_id} ${d.replace(/_/g, ' ')}`
-    if (d === 'scene') out.push({ id: `scene-${e.entity_id}`, title: `Activate ${name}`, icon: 'sparkle', group: 'Scenes', run: () => hass.callService('scene', 'turn_on', undefined, { entity_id: e.entity_id }).then(() => toasts.push(`${name} is on`, 'success')).catch(() => {}), weight: 15 })
-    else if (TOGGLEABLE.has(d)) out.push({ id: `t-${e.entity_id}`, title: `Turn ${e.state === 'on' ? 'off' : 'on'} ${name}`, hint, icon: iconFor(e), group: 'Devices', keywords, run: svc(d, e.state === 'on' ? 'turn_off' : 'turn_on', e.entity_id), weight: 10 })
-    else if (d === 'cover') out.push({ id: `c-${e.entity_id}`, title: `${e.state === 'closed' ? 'Open' : 'Close'} ${name}`, hint, icon: iconFor(e), group: 'Devices', keywords, run: svc('cover', e.state === 'closed' ? 'open_cover' : 'close_cover', e.entity_id), weight: 10 })
-    else if (d === 'lock' && e.state === 'unlocked') out.push({ id: `l-${e.entity_id}`, title: `Lock ${name}`, hint, icon: 'lock', group: 'Devices', keywords, run: svc('lock', 'lock', e.entity_id), weight: 10 })
-    else if (d === 'media_player') out.push({ id: `m-${e.entity_id}`, title: `${e.state === 'playing' ? 'Pause' : 'Play'} ${name}`, hint, icon: 'speaker', group: 'Devices', keywords, run: svc('media_player', 'media_play_pause', e.entity_id), weight: 10 })
-    out.push({ id: `show-${e.entity_id}`, title: `Show ${name}`, hint: hint ?? e.entity_id, icon: iconFor(e), group: 'Details', keywords, run: () => ui.openEntity(e.entity_id), weight: 0 })
+    if (d === 'scene') out.push({ id: `scene-${e.entity_id}`, title: t('sc.activate_named', { name }), icon: 'sparkle', group: 'scenes', run: () => hass.callService('scene', 'turn_on', undefined, { entity_id: e.entity_id }).then(() => toasts.push(t('pal.scene_on', { name }), 'success')).catch(() => {}), weight: 15 })
+    else if (TOGGLEABLE.has(d)) out.push({ id: `t-${e.entity_id}`, title: t(e.state === 'on' ? 'pal.turn_off' : 'pal.turn_on', { name }), hint, icon: iconFor(e), group: 'devices', keywords, run: svc(d, e.state === 'on' ? 'turn_off' : 'turn_on', e.entity_id), weight: 10 })
+    else if (d === 'cover') out.push({ id: `c-${e.entity_id}`, title: t(e.state === 'closed' ? 'pal.open' : 'pal.close', { name }), hint, icon: iconFor(e), group: 'devices', keywords, run: svc('cover', e.state === 'closed' ? 'open_cover' : 'close_cover', e.entity_id), weight: 10 })
+    else if (d === 'lock' && e.state === 'unlocked') out.push({ id: `l-${e.entity_id}`, title: t('pal.lock', { name }), hint, icon: 'lock', group: 'devices', keywords, run: svc('lock', 'lock', e.entity_id), weight: 10 })
+    else if (d === 'media_player') out.push({ id: `m-${e.entity_id}`, title: t(e.state === 'playing' ? 'pal.pause' : 'pal.play', { name }), hint, icon: 'speaker', group: 'devices', keywords, run: svc('media_player', 'media_play_pause', e.entity_id), weight: 10 })
+    out.push({ id: `show-${e.entity_id}`, title: t('pal.show', { name }), hint: hint ?? e.entity_id, icon: iconFor(e), group: 'details', keywords, run: () => ui.openEntity(e.entity_id), weight: 0 })
   }
-  for (const t of theme.themes) out.push({ id: `theme-${t.id}`, title: `Use the ${t.name} theme`, icon: 'palette', group: 'Themes', run: () => theme.choose(t.id), weight: 2 })
-  out.push({ id: 'theme-system', title: 'Match system light and dark', icon: 'palette', group: 'Themes', run: () => theme.setMode('system'), weight: 2 })
-  out.push({ id: 'theme-light', title: 'Switch to light mode', icon: 'sun', group: 'Themes', run: () => theme.setMode('light'), weight: 2 })
-  out.push({ id: 'theme-dark', title: 'Switch to dark mode', icon: 'moon', group: 'Themes', run: () => theme.setMode('dark'), weight: 2 })
-  out.push({ id: 'nav-tokens', title: 'Create an access token', icon: 'key', group: 'Go to', run: () => router.push('/settings/tokens?new=1'), weight: 2 })
-  out.push({ id: 'nav-dev', title: 'Open the API and MCP reference', icon: 'code', group: 'Go to', run: () => router.push('/settings/developer'), weight: 2 })
-  out.push({ id: 'logout', title: 'Sign out', icon: 'logout', group: 'Account', run: () => hass.logout(), weight: 0 })
+  for (const th of theme.themes) out.push({ id: `theme-${th.id}`, title: t('pal.use_theme', { name: th.name }), icon: 'palette', group: 'themes', run: () => theme.choose(th.id), weight: 2 })
+  out.push({ id: 'theme-system', title: t('pal.match_system'), icon: 'palette', group: 'themes', run: () => theme.setMode('system'), weight: 2 })
+  out.push({ id: 'theme-light', title: t('pal.light_mode'), icon: 'sun', group: 'themes', run: () => theme.setMode('light'), weight: 2 })
+  out.push({ id: 'theme-dark', title: t('pal.dark_mode'), icon: 'moon', group: 'themes', run: () => theme.setMode('dark'), weight: 2 })
+  out.push({ id: 'nav-tokens', title: t('pal.new_token'), icon: 'key', group: 'go', run: () => router.push('/settings/tokens?new=1'), weight: 2 })
+  out.push({ id: 'nav-dev', title: t('pal.api_ref'), icon: 'code', group: 'go', run: () => router.push('/settings/developer'), weight: 2 })
+  out.push({ id: 'logout', title: t('op.sign_out'), icon: 'logout', group: 'account', run: () => hass.logout(), weight: 0 })
   return out
 })
 
@@ -83,7 +97,7 @@ async function say(text: string, conversationId?: string) {
 
 function tell(text: string, r: { ok: boolean; conversationId?: string }) {
   const asked = r.conversationId
-  if (asked) toasts.push(text, 'info', { label: 'Yes', run: () => void say('yes', asked) }, 30_000)
+  if (asked) toasts.push(text, 'info', { label: t('pal.yes'), run: () => void say('yes', asked) }, 30_000)
   else toasts.push(text, r.ok ? 'success' : 'error')
 }
 
@@ -105,10 +119,10 @@ async function checkTalk() {
 
 function micTrouble(e: unknown): string {
   const name = e instanceof DOMException ? e.name : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'The microphone is blocked for this page. Allow it in the browser’s site settings.'
-  if (name === 'NotFoundError') return 'No microphone was found.'
-  if (name === 'NotReadableError') return 'The microphone is in use by something else.'
-  return e instanceof Error && e.message ? e.message : 'The microphone couldn’t open.'
+  if (name === 'NotAllowedError' || name === 'SecurityError') return t('pal.mic_blocked')
+  if (name === 'NotFoundError') return t('pal.mic_none')
+  if (name === 'NotReadableError') return t('pal.mic_busy')
+  return e instanceof Error && e.message ? e.message : t('pal.mic_failed')
 }
 
 async function talk() {
@@ -118,13 +132,13 @@ async function talk() {
   query.value = ''
   talking.value = 'opening'
   try {
-    const t = await hass.talk(openMic, {
+    const call = await hass.talk(openMic, {
       speak: speakAnswers.value,
       heard: (text) => (query.value = text),
       listening: (on) => (talking.value = on ? 'listening' : 'thinking'),
     })
-    stopTalking = t.stop
-    const a = await t.answer
+    stopTalking = call.stop
+    const a = await call.answer
     if (a.audio) playAnswer(a.audio)
     close()
     tell(a.heard ? `“${a.heard}” · ${a.speech}` : a.speech, a)
@@ -137,12 +151,12 @@ async function talk() {
 }
 
 const placeholder = computed(() =>
-  talking.value === 'listening' ? 'Listening… say a command' : talking.value === 'thinking' ? 'Thinking…' : talking.value === 'opening' ? 'Opening the microphone…' : 'Turn off the porch light, open settings, switch theme…',
+  talking.value === 'listening' ? t('pal.listening') : talking.value === 'thinking' ? t('pal.thinking') : talking.value === 'opening' ? t('pal.opening_mic') : t('pal.placeholder'),
 )
 
 const results = computed(() => {
   const q = query.value
-  if (!q.trim()) return commands.value.filter((c) => c.weight && c.weight >= 5 && c.group !== 'Devices').slice(0, 12)
+  if (!q.trim()) return commands.value.filter((c) => c.weight && c.weight >= 5 && c.group !== 'devices').slice(0, 12)
   const found = commands.value
     .map((c) => ({ c, s: fuzzyScore(q, `${c.title} ${c.hint ?? ''} ${c.keywords ?? ''}`) }))
     .filter((r) => r.s >= 0)
@@ -152,7 +166,7 @@ const results = computed(() => {
   const words = q.trim().split(/\s+/).length
   if (words < 2 || hass.mode === 'share') return found
   const text = q.trim()
-  const sayIt: Command = { id: 'say', title: `Say “${text}”`, hint: 'to the home', icon: 'speaker', group: 'Voice', run: () => say(text) }
+  const sayIt: Command = { id: 'say', title: t('pal.say', { text }), hint: t('pal.to_home'), icon: 'speaker', group: 'voice', run: () => say(text) }
   return words >= 3 ? [sayIt, ...found] : [...found, sayIt]
 })
 
@@ -197,7 +211,7 @@ function onKey(e: KeyboardEvent) {
     <Transition name="pal">
       <div v-if="ui.paletteOpen" class="root" @keydown="onKey">
         <div class="scrim" @click="close"></div>
-        <div class="box" role="dialog" aria-modal="true" aria-label="Quick actions">
+        <div class="box" role="dialog" aria-modal="true" :aria-label="t('pal.dialog')">
           <div class="search">
             <Icon name="search" :size="20" />
             <input
@@ -221,7 +235,7 @@ function onKey(e: KeyboardEvent) {
               class="mic"
               :class="talking"
               data-testid="push-to-talk"
-              :aria-label="talking === 'listening' ? 'Done speaking' : 'Say a command'"
+              :aria-label="talking === 'listening' ? t('pal.done_speaking') : t('pal.say_command')"
               :aria-pressed="talking !== 'off'"
               :disabled="talking === 'opening' || talking === 'thinking'"
               @click="talk"
@@ -231,7 +245,7 @@ function onKey(e: KeyboardEvent) {
             <NewPip v-if="canTalk" id="voice-push-to-talk" />
             <kbd>Esc</kbd>
           </div>
-          <ul id="pal-list" ref="list" class="list" role="listbox" aria-label="Actions">
+          <ul id="pal-list" ref="list" class="list" role="listbox" :aria-label="t('pal.g_actions')">
             <li
               v-for="(c, i) in results"
               :id="`pal-${c.id}`"
@@ -245,9 +259,9 @@ function onKey(e: KeyboardEvent) {
               <span class="ic"><Icon :name="c.icon" :size="18" /></span>
               <span class="title">{{ c.title }}</span>
               <span v-if="c.hint" class="hint">{{ c.hint }}</span>
-              <span class="group">{{ c.group }}</span>
+              <span class="group">{{ t(GROUP_LABEL[c.group]) }}</span>
             </li>
-            <li v-if="!results.length" class="none" role="presentation">Nothing matches “{{ query }}”. Try a room or device name.</li>
+            <li v-if="!results.length" class="none" role="presentation">{{ t('pal.none', { q: query }) }}</li>
           </ul>
         </div>
       </div>

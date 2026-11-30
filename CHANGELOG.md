@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.52 (2026-11-30)
+
+- The quick actions palette (Ctrl+K) is translated into all 21 languages: its commands ("Turn off Porch light", "Use the Dusk theme"), groups, voice prompts, microphone messages and the Yes on a voice question.
+
 ## v0.4.51 (2026-11-30)
 
 - The entity drawer (its state, who changed it and how, the last 24 hours, attributes and Copy), the offline and reconnecting banners, the page shown while offline, and the demo house strip are translated into all 21 languages.
