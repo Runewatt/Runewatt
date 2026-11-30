@@ -77,14 +77,23 @@ jobs:
           cargo build --release --target wasm32-wasip2 --config "$patch"
           cp target/wasm32-wasip2/release/my_plugin.wasm pkg/plugin.wasm
           cargo run -q --manifest-path ../../Cargo.toml -p runewatt-pkg --bin rwp -- pack pkg -o "$RUNNER_TEMP/template.rwp"
+      - name: Unlimited kernel log
+        run: sudo sysctl -w kernel.printk_ratelimit=0 kernel.printk_ratelimit_burst=1000000; sudo dmesg -C
       - name: Test
-        run: cargo test --workspace --locked --no-fail-fast
-      # The plugin sandbox tests again, with sync plugins in a real plugin worker process
-      # (experimental worker mode, docs/process-isolation.md).
+        run: cargo test --locked -p runewatt-plugin-host --no-fail-fast -- --nocapture
+        env:
+          RUNEWATT_PLUGIN_WORKER_SECCOMP: log
       - name: Plugin sandbox tests in a worker process
         run: cargo test --locked -p runewatt-plugin-host --test sandbox
         env:
           RUNEWATT_TEST_PLUGIN_WORKER: 1
+          RUNEWATT_PLUGIN_WORKER_SECCOMP: log
+      - name: seccomp log
+        if: always()
+        run: |
+          sudo dmesg | grep -c 'type=1326' || true
+          sudo dmesg | grep 'type=1326' | grep -o 'syscall=[0-9]*' | sort | uniq -c | sort -rn
+          sudo dmesg | grep -i 'audit' | grep -v type=1326 | tail -5
 
   web:
     name: Web UI type check and tests

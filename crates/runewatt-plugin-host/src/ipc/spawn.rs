@@ -20,6 +20,8 @@ pub(crate) fn spawn(command: &WorkerCommand) -> std::io::Result<(tokio::process:
     cmd.args(&command.args)
         .env_clear()
         .envs(command.env.iter().map(|(k, v)| (k, v)))
+        // The filter's log-only switch, for finding what a new platform needs.
+        .envs(std::env::var_os(super::seccomp::SECCOMP_ENV).map(|v| (super::seccomp::SECCOMP_ENV, v)))
         .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -10,7 +10,7 @@ use crate::policy::EngineKind;
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any change to these types; the handshake refuses a mismatch.
-pub(crate) const PROTOCOL_VERSION: u32 = 2;
+pub(crate) const PROTOCOL_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Frame<M> {
@@ -98,6 +98,10 @@ pub struct Lockdown {
     pub landlock_scoped: bool,
     /// Why there's no Landlock, when there isn't.
     pub landlock_error: Option<String>,
+    /// The seccomp allowlist is installed (the worker doesn't run without it).
+    pub seccomp: bool,
+    /// It logs instead of killing (`RUNEWATT_PLUGIN_WORKER_SECCOMP=log`).
+    pub seccomp_log_only: bool,
 }
 
 /// The sync contract an instance is bound to. Async plugins don't run in a worker.

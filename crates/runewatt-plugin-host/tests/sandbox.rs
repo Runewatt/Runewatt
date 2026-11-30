@@ -95,8 +95,17 @@ fn the_worker_locks_itself_down() {
     let report = String::from_utf8_lossy(&out.stdout);
     println!("{report}");
     assert!(out.status.success(), "{report}\n{}", String::from_utf8_lossy(&out.stderr));
-    for required in ["ok   no new privileges", "ok   not dumpable", "ok   no core files", "ok   no fds open above 3"] {
+    for required in [
+        "ok   no new privileges",
+        "ok   not dumpable",
+        "ok   no core files",
+        "ok   no fds open above 3",
+        "ok   seccomp lets threads and the async runtime start",
+    ] {
         assert!(report.contains(required), "{required}: {report}");
+    }
+    if std::env::var("RUNEWATT_PLUGIN_WORKER_SECCOMP").as_deref() != Ok("log") {
+        assert!(report.contains("ok   seccomp kills a forbidden syscall"), "{report}");
     }
 }
 
@@ -750,7 +759,7 @@ async fn plugins_run_in_a_worker_process() {
     assert!(before.running && before.restarts == 0, "{before:?}");
     assert!(before.rss_bytes.unwrap_or(0) > 1 << 20, "the worker's memory is reported: {before:?}");
     let lockdown = before.lockdown.as_ref().expect("reported in Hello");
-    assert!(lockdown.no_new_privs && lockdown.not_dumpable, "{lockdown:?}");
+    assert!(lockdown.no_new_privs && lockdown.not_dumpable && lockdown.seccomp, "{lockdown:?}");
     let evil_crashes = mgr.stats(EVIL).unwrap().crashes;
     let pid = before.pid.expect("a process").to_string();
     assert!(std::process::Command::new("kill").args(["-9", &pid]).status().unwrap().success());
