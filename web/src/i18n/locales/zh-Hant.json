@@ -1635,5 +1635,32 @@
   "cf.one_per": "每行一個。",
   "cf.saved_list": "已儲存且不顯示：要變更請全部重新輸入，留空則保留。",
   "cf.saved": "已儲存；留空則保留。",
-  "cf.save": "儲存並重新啟動外掛"
+  "cf.save": "儲存並重新啟動外掛",
+  "cn.server": "伺服器",
+  "cn.demo": "此瀏覽器中的示範房屋",
+  "cn.live": "真實伺服器",
+  "cn.version": "版本",
+  "cn.status": "狀態",
+  "cn.idle": "閒置",
+  "cn.authenticating": "正在登入",
+  "cn.auth_invalid": "登入遭拒",
+  "cn.closed": "已中斷連線",
+  "srv.admin_only": "這些設定位於伺服器上，只有管理員可以變更。請用管理員權杖登入查看。",
+  "srv.loading": "正在載入設定…",
+  "srv.no_page": "沒有名為「{page}」的設定頁面。",
+  "srv.restart_to": "重新啟動 Runewatt 以套用 {list}。",
+  "srv.startup_h": "在 Runewatt 啟動時設定",
+  "srv.startup_p": "這些只能在命令列中指定，因為 Runewatt 在讀取設定之前就需要它們。",
+  "ar.add_h": "新增區域",
+  "ar.kitchen": "廚房",
+  "ar.none": "還沒有區域。區域依房間將事物分組，這樣儀表板和自動化就能說「廚房」。",
+  "ar.name_of": "{name} 的名稱",
+  "ar.icon_of": "{name} 的圖示",
+  "ar.delete_name": "刪除 {name}",
+  "ar.where": "要把某樣東西放進區域，請開啟它並在設定中選擇區域。",
+  "ar.added": "已新增 {name}",
+  "ar.delete_q": "刪除 {name}？",
+  "ar.orphans": {
+    "other": "其中 {count} 個實體將沒有區域。"
+  }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.75 (2026-11-30)
+
+- The Connection and Areas settings pages, and the notes around the server settings (admin only, restart needed, set at startup), speak every language.
+
 ## v0.4.74 (2026-11-30)
 
 - A plugin's trust notes (who built it, and how sure Runewatt is) and its settings form, with its error messages, speak every language.

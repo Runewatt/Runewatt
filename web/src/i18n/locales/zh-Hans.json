@@ -1635,5 +1635,32 @@
   "cf.one_per": "每行一个。",
   "cf.saved_list": "已保存且不显示：要更改请全部重新输入，留空则保留。",
   "cf.saved": "已保存；留空则保留。",
-  "cf.save": "保存并重启插件"
+  "cf.save": "保存并重启插件",
+  "cn.server": "服务器",
+  "cn.demo": "此浏览器中的演示房屋",
+  "cn.live": "真实服务器",
+  "cn.version": "版本",
+  "cn.status": "状态",
+  "cn.idle": "空闲",
+  "cn.authenticating": "正在登录",
+  "cn.auth_invalid": "登录被拒绝",
+  "cn.closed": "已断开",
+  "srv.admin_only": "这些设置位于服务器上，只有管理员可以更改。请用管理员令牌登录查看。",
+  "srv.loading": "正在加载设置…",
+  "srv.no_page": "没有名为“{page}”的设置页面。",
+  "srv.restart_to": "重启 Runewatt 以应用 {list}。",
+  "srv.startup_h": "在 Runewatt 启动时设置",
+  "srv.startup_p": "这些只能在命令行中指定，因为 Runewatt 在读取设置之前就需要它们。",
+  "ar.add_h": "添加区域",
+  "ar.kitchen": "厨房",
+  "ar.none": "还没有区域。区域按房间对事物分组，这样仪表板和自动化就能说“厨房”。",
+  "ar.name_of": "{name} 的名称",
+  "ar.icon_of": "{name} 的图标",
+  "ar.delete_name": "删除 {name}",
+  "ar.where": "要把某样东西放进区域，请打开它并在设置中选择区域。",
+  "ar.added": "已添加 {name}",
+  "ar.delete_q": "删除 {name}？",
+  "ar.orphans": {
+    "other": "其中 {count} 个实体将没有区域。"
+  }
 }

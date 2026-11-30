@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import type { AreaRegistryEntry } from '@/ha/types'
@@ -23,7 +24,7 @@ async function add() {
   adding.value = true
   try {
     await hass.edit({ type: 'config/area_registry/create', name: name.value.trim(), ...(icon.value.trim() ? { icon: icon.value.trim() } : {}) })
-    toasts.push(`Added ${name.value.trim()}`, 'success')
+    toasts.push(t('ar.added', { name: name.value.trim() }), 'success')
     name.value = ''
     icon.value = ''
   } catch {
@@ -56,47 +57,47 @@ async function setIcon(a: AreaRegistryEntry, ev: Event) {
 
 async function remove(a: AreaRegistryEntry) {
   const n = counts.value[a.area_id] ?? 0
-  const what = n ? ` Its ${n} ${n === 1 ? 'entity is' : 'entities are'} left without an area.` : ''
-  if (!confirm(`Delete ${a.name}?${what}`)) return
+  const ask = t('ar.delete_q', { name: a.name })
+  if (!confirm(n ? `${ask} ${t('ar.orphans', { count: n })}` : ask)) return
   await hass.edit({ type: 'config/area_registry/delete', area_id: a.area_id }).catch(() => {})
 }
 </script>
 
 <template>
   <div class="areas">
-    <section class="card" aria-label="Add an area">
-      <h2>Add an area</h2>
+    <section class="card" :aria-label="t('ar.add_h')">
+      <h2>{{ t('ar.add_h') }}</h2>
       <form class="add" @submit.prevent="add">
         <label class="field grow">
-          <span>Name</span>
-          <input v-model="name" class="input" maxlength="255" placeholder="Kitchen" data-testid="area-name" />
+          <span>{{ t('nd.name') }}</span>
+          <input v-model="name" class="input" maxlength="255" :placeholder="t('ar.kitchen')" data-testid="area-name" />
         </label>
         <label class="field">
-          <span>Icon</span>
+          <span>{{ t('ce.icon') }}</span>
           <input v-model="icon" class="input" maxlength="255" placeholder="mdi:stove" spellcheck="false" />
         </label>
-        <button type="submit" class="btn btn-primary" :disabled="!name.trim() || adding" data-testid="area-add"><Icon name="plus" :size="18" />Add</button>
+        <button type="submit" class="btn btn-primary" :disabled="!name.trim() || adding" data-testid="area-add"><Icon name="plus" :size="18" />{{ t('ed.add') }}</button>
       </form>
     </section>
 
-    <section class="card" aria-label="Areas">
-      <h2>Areas</h2>
-      <p v-if="!sorted.length" class="hint">No areas yet. Areas group things by room, so dashboards and automations can say “the kitchen”.</p>
+    <section class="card" :aria-label="t('settings.page.areas')">
+      <h2>{{ t('settings.page.areas') }}</h2>
+      <p v-if="!sorted.length" class="hint">{{ t('ar.none') }}</p>
       <ul v-else class="list">
         <li v-for="a in sorted" :key="a.area_id" :data-area="a.area_id">
           <label class="field grow">
-            <span class="visually-hidden">Name of {{ a.name }}</span>
+            <span class="visually-hidden">{{ t('ar.name_of', { name: a.name }) }}</span>
             <input class="input" :value="a.name" maxlength="255" @change="rename(a, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
           </label>
           <label class="field icon">
-            <span class="visually-hidden">Icon of {{ a.name }}</span>
-            <input class="input" :value="a.icon ?? ''" maxlength="255" placeholder="Icon" spellcheck="false" @change="setIcon(a, $event)" />
+            <span class="visually-hidden">{{ t('ar.icon_of', { name: a.name }) }}</span>
+            <input class="input" :value="a.icon ?? ''" maxlength="255" :placeholder="t('ce.icon')" spellcheck="false" @change="setIcon(a, $event)" />
           </label>
-          <span class="count">{{ counts[a.area_id] ?? 0 }} {{ (counts[a.area_id] ?? 0) === 1 ? 'entity' : 'entities' }}</span>
-          <button type="button" class="icon-btn" :aria-label="`Delete ${a.name}`" @click="remove(a)"><Icon name="trash" :size="18" /></button>
+          <span class="count">{{ t('sc.entities', { count: counts[a.area_id] ?? 0 }) }}</span>
+          <button type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: a.name })" @click="remove(a)"><Icon name="trash" :size="18" /></button>
         </li>
       </ul>
-      <p class="hint">To put something in an area, open it and pick the area under Settings.</p>
+      <p class="hint">{{ t('ar.where') }}</p>
     </section>
   </div>
 </template>

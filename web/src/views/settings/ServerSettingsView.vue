@@ -7,6 +7,7 @@ import HaImportPanel from '@/components/settings/HaImportPanel.vue'
 import LocationPanel from '@/components/settings/LocationPanel.vue'
 import RadiosPanel from '@/components/settings/RadiosPanel.vue'
 import SettingField from '@/components/settings/SettingField.vue'
+import { t } from '@/i18n'
 import { sections } from '@/settings/model'
 import { useServerSettings } from '@/stores/settings'
 
@@ -25,16 +26,14 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
 
 <template>
   <div class="server-settings">
-    <p v-if="store.supported === false" class="note">
-      These settings are on the server, and only an administrator can change them. Sign in with an admin token to see them.
-    </p>
-    <p v-else-if="!store.view" class="note">Loading settings…</p>
-    <p v-else-if="!known" class="note">There's no settings page called “{{ page }}”.</p>
+    <p v-if="store.supported === false" class="note">{{ t('srv.admin_only') }}</p>
+    <p v-else-if="!store.view" class="note">{{ t('srv.loading') }}</p>
+    <p v-else-if="!known" class="note">{{ t('srv.no_page', { page }) }}</p>
     <template v-else>
       <HaBridgeStatus v-if="page === 'homeassistant'" />
       <div v-if="pendingHere.length" class="banner" role="status">
         <Icon name="restart" :size="18" />
-        <span>Restart Runewatt to apply {{ pendingHere.map((s) => s.label).join(', ') }}.</span>
+        <span>{{ t('srv.restart_to', { list: pendingHere.map((s) => s.label).join(', ') }) }}</span>
       </div>
       <BackupsPanel v-if="page === 'backups'" />
       <LocationPanel v-if="page === 'home'" />
@@ -44,9 +43,9 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
         <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
       </section>
       <HaImportPanel v-if="page === 'homeassistant'" />
-      <section v-if="page === 'server'" class="card" aria-label="Set when Runewatt starts">
-        <h2>Set when Runewatt starts</h2>
-        <p class="hint">These can only be given on the command line, because Runewatt needs them before it can read its settings.</p>
+      <section v-if="page === 'server'" class="card" :aria-label="t('srv.startup_h')">
+        <h2>{{ t('srv.startup_h') }}</h2>
+        <p class="hint">{{ t('srv.startup_p') }}</p>
         <dl class="kv">
           <template v-for="s in store.view.startup" :key="s.flag">
             <dt>{{ s.label }}</dt>

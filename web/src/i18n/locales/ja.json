@@ -1635,5 +1635,32 @@
   "cf.one_per": "1 行に 1 つ。",
   "cf.saved_list": "保存済みで表示されません。変更するにはすべて入力し直し、そのままにするには空欄のままにしてください。",
   "cf.saved": "保存済み。そのままにするには空欄のままにしてください。",
-  "cf.save": "保存してプラグインを再起動"
+  "cf.save": "保存してプラグインを再起動",
+  "cn.server": "サーバー",
+  "cn.demo": "このブラウザー内のデモハウス",
+  "cn.live": "実際のサーバー",
+  "cn.version": "バージョン",
+  "cn.status": "状態",
+  "cn.idle": "待機中",
+  "cn.authenticating": "サインイン中",
+  "cn.auth_invalid": "サインインが拒否されました",
+  "cn.closed": "切断",
+  "srv.admin_only": "これらの設定はサーバー上にあり、管理者だけが変更できます。見るには管理者トークンでサインインしてください。",
+  "srv.loading": "設定を読み込み中…",
+  "srv.no_page": "「{page}」という設定ページはありません。",
+  "srv.restart_to": "{list} を反映するには Runewatt を再起動してください。",
+  "srv.startup_h": "Runewatt の起動時に設定",
+  "srv.startup_p": "Runewatt が設定を読む前に必要なため、これらはコマンドラインでしか指定できません。",
+  "ar.add_h": "エリアを追加",
+  "ar.kitchen": "キッチン",
+  "ar.none": "まだエリアはありません。エリアは部屋ごとにものをまとめるので、ダッシュボードやオートメーションで「キッチン」と言えるようになります。",
+  "ar.name_of": "{name} の名前",
+  "ar.icon_of": "{name} のアイコン",
+  "ar.delete_name": "{name} を削除",
+  "ar.where": "エリアに入れるには、対象を開いて設定でエリアを選んでください。",
+  "ar.added": "{name} を追加しました",
+  "ar.delete_q": "{name} を削除しますか?",
+  "ar.orphans": {
+    "other": "そのエンティティ {count} 件はエリアなしになります。"
+  }
 }

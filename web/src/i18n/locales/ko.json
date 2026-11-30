@@ -1635,5 +1635,32 @@
   "cf.one_per": "한 줄에 하나씩.",
   "cf.saved_list": "저장되었고 표시되지 않습니다. 바꾸려면 모두 다시 입력하고, 유지하려면 비워 두세요.",
   "cf.saved": "저장됨. 유지하려면 비워 두세요.",
-  "cf.save": "저장하고 플러그인 다시 시작"
+  "cf.save": "저장하고 플러그인 다시 시작",
+  "cn.server": "서버",
+  "cn.demo": "이 브라우저의 데모 하우스",
+  "cn.live": "실제 서버",
+  "cn.version": "버전",
+  "cn.status": "상태",
+  "cn.idle": "대기",
+  "cn.authenticating": "로그인 중",
+  "cn.auth_invalid": "로그인 거부됨",
+  "cn.closed": "연결 끊김",
+  "srv.admin_only": "이 설정은 서버에 있으며 관리자만 바꿀 수 있습니다. 보려면 관리자 토큰으로 로그인하세요.",
+  "srv.loading": "설정 불러오는 중…",
+  "srv.no_page": "“{page}”라는 설정 페이지가 없습니다.",
+  "srv.restart_to": "{list}을(를) 적용하려면 Runewatt를 다시 시작하세요.",
+  "srv.startup_h": "Runewatt 시작 시 설정",
+  "srv.startup_p": "Runewatt가 설정을 읽기 전에 필요하므로 명령줄에서만 지정할 수 있습니다.",
+  "ar.add_h": "영역 추가",
+  "ar.kitchen": "주방",
+  "ar.none": "아직 영역이 없습니다. 영역은 방별로 묶어 주므로 대시보드와 자동화에서 “주방”이라고 말할 수 있습니다.",
+  "ar.name_of": "{name} 이름",
+  "ar.icon_of": "{name} 아이콘",
+  "ar.delete_name": "{name} 삭제",
+  "ar.where": "영역에 넣으려면 항목을 열고 설정에서 영역을 고르세요.",
+  "ar.added": "{name} 추가됨",
+  "ar.delete_q": "{name}을(를) 삭제할까요?",
+  "ar.orphans": {
+    "other": "엔터티 {count}개가 영역 없이 남습니다."
+  }
 }
