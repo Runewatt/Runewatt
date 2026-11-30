@@ -1,8 +1,8 @@
 # Code cards (design)
 
-**Status: being built.** Cards can be stored (step 2, v0.4.2) and get tokens of their own (step 3,
-v0.4.3), but nothing runs them yet. This
-page is the plan the next releases follow. Each step below lands as its own patch release, and
+**Status: being built.** Cards can be stored (step 2, v0.4.2), get tokens of their own (step 3,
+v0.4.3) and run in their frame (step 4, v0.4.4), but no dashboard shows them yet. This page is the
+plan the next releases follow. Each step below lands as its own patch release, and
 the page turns into the user guide as the steps land.
 
 A code card is a dashboard card you write yourself in JavaScript: a chart Runewatt doesn't have,
@@ -20,15 +20,16 @@ one card can be used on many dashboards:
 {
   "id": "floor-plan",
   "name": "Floor plan",
-  "source": "export default function card(rw) { … }",
+  "source": "function card(rw) { … }",
   "reads": ["light.*", "binary_sensor.door_*"],
   "calls": ["light.turn_on", "light.turn_off", "light.toggle"],
   "height": 3
 }
 ```
 
-- `source` is up to 64 KiB of JavaScript, one ES module. No imports: everything it uses is in
-  the source.
+- `source` is up to 64 KiB of JavaScript: a plain script that defines `function card(rw)`. It
+  isn't a module, because a sandboxed frame can't start a module worker from its own code. It has
+  no imports either: everything it uses is in the source.
 - `reads` is a list of entity globs (the token grammar: `light.*`, `sensor.kitchen_*`). The card
   sees those entities and no others.
 - `calls` lists the services it may call, each by `domain.service`. Its targets must also be
@@ -86,43 +87,106 @@ Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 e
 
 ```
 the app (Runewatt's origin)
- └─ iframe /code-card/frame          sandbox="allow-scripts", so an opaque origin of its own
+ └─ iframe /api/code_cards/frame     sandbox="allow-scripts", so an opaque origin of its own
      ├─ Runewatt's shim (ours)       draws, holds the card's token, talks to the server
      └─ Worker (the card's code)     no DOM, no network, no WebRTC; talks to the shim only
 ```
 
-1. **The frame.** The app embeds `/code-card/frame` in a sandboxed iframe without
-   `allow-same-origin`. The frame has an opaque origin, so it can't read the app's storage,
+1. **The frame.** The app embeds `/api/code_cards/frame` in a sandboxed iframe without
+   `allow-same-origin`. It's under `/api/`, so the app's offline service worker never answers
+   for it. The frame has an opaque origin, so it can't read the app's storage,
    cookies or session, and the app's own requests can't be made from it. This is the setup the
    radio programs' pages have used since v0.3.167. Its CSP is `default-src 'none'; script-src
-   'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'`.
-   A worker made from a `blob:` URL inherits it. There are no popups, no top navigation and no
-   forms.
+   'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self';
+   base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts`. The
+   `sandbox` there keeps it in an origin of its own even when the page is opened by itself. A
+   worker made from a `blob:` URL inherits the CSP. There are no popups, no top navigation and no
+   forms, and only the app may show the frame.
 2. **The worker.** The shim starts the card's source in a dedicated Worker made from a `blob:`
    URL. A worker has no DOM, so it can't draw a fake sign-in form or open links. In today's
    browsers it also has no `RTCPeerConnection`, the one browser API that sends data past
    `connect-src`. If browsers add WebRTC to workers, the shim removes it like the rest. The shim also
-   removes `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts` and nested
-   workers from the worker's scope before the card's code runs. If one slipped through, the CSP
+   removes `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `WebTransport`, `importScripts`,
+   storage and nested workers from the worker's scope and its prototypes before the card's code
+   runs. If one slipped through, the CSP
    still holds it to Runewatt's own server, where the card's token is all it has.
 3. **Drawing.** The card describes what to show, and the shim draws it: a small tree of allowed
    elements (`div`, `span`, `button`, `svg` and its shapes, `canvas`, `input type=range` and
-   `checkbox`, and a few more). There are no `a`, `form`, `iframe`, `img src`, `link`, `style`
-   or text inputs, and no inline handlers. Styles go through the same typed values as dashboard
-   themes, and the card's colors come from the dashboard theme. A `canvas` is drawn with commands
-   the worker sends, or with an `OffscreenCanvas` the shim hands it.
+   `checkbox`, and a few more; see [Writing a card](#writing-a-card)). There are no `a`, `form`,
+   `iframe`, `img`, `link`, `style`, `use` or text inputs, and no inline handlers. Styles are set
+   one property at a time, and a value that could load something (`url(…)`, `image-set`, an
+   escape) is dropped. The card's colors come from the dashboard theme. A `canvas` is drawn with
+   commands the worker sends.
 4. **The card's token.** When the app shows a code card, it asks the server for a card token
    (`runewatt/code_cards/token`). The server mints a short-lived token (an hour, renewed while the
    card is on screen). Its scopes are the card's `reads` and `calls` **intersected with the
    viewer's own**, and that rule is enforced by the server, not by the page. The app passes the
    token to the frame and never uses it itself. A card token can't make tokens, read the
    registries or history, or reach plugins, config or the admin commands.
-5. **The API.** The card's module exports a function that gets `rw`:
+5. **The API.** The card's `card(rw)` function runs once its states have arrived:
    - `rw.states`, the readable entities. `rw.on(change)` runs when they change.
    - `rw.call(service, target, data)` calls an allowed service.
-   - `rw.render(tree)` redraws the card.
+   - `rw.render(tree)` redraws the card, and `rw.h(tag, props, ...children)` makes the tree.
    - `rw.config` is the dashboard's options, and `rw.theme` holds the theme's colors.
    - `rw.size` is the space the card has. It changes when the card is resized.
+
+## Writing a card
+
+A card is a script that defines `card(rw)`. It draws with `rw.render`, and redraws whenever
+`rw.on` says something changed:
+
+```js
+function card(rw) {
+  const lamp = 'light.kitchen'
+  const draw = () => {
+    const s = rw.states[lamp]
+    rw.render(
+      rw.h('div', { style: { display: 'grid', gap: '8px' } },
+        rw.h('strong', {}, s ? `Kitchen: ${s.state}` : 'Kitchen light is missing'),
+        rw.h('button', { onClick: () => rw.call('light.toggle', lamp) }, 'Toggle'),
+        rw.h('input', {
+          type: 'range', min: 0, max: 255, value: s?.attributes.brightness ?? 0,
+          onChange: (e) => rw.call('light.turn_on', lamp, { brightness: e.value }),
+        }),
+      ),
+    )
+  }
+  rw.on(draw)
+  draw()
+}
+```
+
+- **`rw.states`** maps each entity the card may read to `{entity_id, state, attributes,
+  last_changed, last_updated}`. The times are milliseconds since 1970.
+- **`rw.on(fn)`** calls `fn(what)` after `'states'`, `'size'`, `'theme'` or `'config'` change.
+- **`rw.call(service, target, data)`** takes `'domain.service'`, one entity id or a list (or
+  `{entity_id}`), and an object of data. It resolves when the server answers and rejects with its
+  reason. A card makes at most 20 calls in 10 seconds.
+- **`rw.h(tag, props, ...children)`** makes an element. Children are elements, strings or
+  numbers; `null` and `false` are left out. In `props`:
+  - `onClick`, `onInput`, `onChange`, `onPointerdown`, `onPointermove` and `onPointerup` take a
+    function. It gets `{value, checked}` for an input, and `{x, y, width, height}` (where the
+    pointer is in the element) for a click or pointer event.
+  - `style` is an object (`{fontSize: '20px'}` or `{'font-size': '20px'}`, and `--custom`
+    properties).
+  - `class` (or `className`), `title`, `role`, `tabindex` and `aria-*` go on any element, and
+    the element's own attributes on it: `value`, `min`, `max`, `step`, `checked` and `disabled`
+    on an input, `width` and `height` on a canvas, SVG's geometry and paint on its shapes.
+    Anything else is left out.
+- **Elements:** `div`, `span`, `p`, `strong`, `em`, `b`, `i`, `small`, `h1`–`h4`, `ul`, `ol`,
+  `li`, `table` and its parts, `br`, `hr`, `button`, `label`, `progress`, `meter`, `input`
+  (`range` or `checkbox`), `canvas`, and `svg` with `g`, `path`, `circle`, `ellipse`, `rect`,
+  `line`, `polyline`, `polygon`, `text`, `tspan`, `title`, `defs`, gradients, `stop`,
+  `clipPath` and `mask`. A gradient is used by reference (`fill: 'url(#glow)'`).
+- **A canvas** takes `draw`, a list of commands such as `['fillStyle', 'teal']` or
+  `['fillRect', 0, 0, 10, 10]`. These are the 2D context's methods and settings for shapes,
+  paths, text and transforms, but not images.
+- **Theme:** the dashboard's colors are in `rw.theme` and in CSS as `var(--rw-<name>)`, for
+  example `var(--rw-accent)`. Buttons and controls already use them.
+- **Limits:** 2000 elements and 32 levels in one drawing, 10,000 characters in a text, and
+  10,000 commands for a canvas. A drawing that breaks a rule stops the card with the reason
+  shown on it. So do an error the card doesn't catch and a card that stops answering for five
+  seconds.
 
 ## What it guards against
 
@@ -153,8 +217,8 @@ Known gaps, written down rather than hidden:
 3. **Card tokens** (done, v0.4.3): `runewatt/code_cards/token`, scoped to the intersection,
    short-lived, with sensitive services refused. Tests that a card token can't reach anything
    else.
-4. **The frame and the shim:** `/code-card/frame` with its CSP, the worker bootstrap, the
-   drawing tree and the API.
+4. **The frame and the shim** (done, v0.4.4): `/api/code_cards/frame` with its CSP, the worker
+   bootstrap, the drawing tree and the API.
 5. **The `code` card type** in dashboards, in both validators, and the app's host component.
 6. **The editor:** writing a card in Settings, with a live preview and the consent sheet for
    `reads` and `calls`.

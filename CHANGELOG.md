@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.4.4 (2026-11-30)
+
+**Code cards, step 4: the frame a card runs in** ([docs/code-cards.md](docs/code-cards.md#writing-a-card))
+
+- `/api/code_cards/frame` is the page a code card runs in. It's shown in a sandboxed frame in an
+  origin of its own, and its CSP lets it reach nothing but this server.
+- The frame's script starts the card's code in a worker. Before the card runs, it removes
+  `fetch`, `WebSocket`, `XMLHttpRequest`, `importScripts`, storage and nested workers, from the
+  worker and from its prototypes. The script holds the card's token and talks to the server for
+  it.
+- A card draws by describing a small tree of allowed elements: text, buttons, sliders,
+  checkboxes, SVG shapes and a canvas. Nothing the card sends becomes markup. Links, images,
+  forms, text inputs and styles that load anything are left out or refused.
+- The API: `rw.states`, `rw.on`, `rw.call`, `rw.render`, `rw.h`, `rw.config`, `rw.theme` and
+  `rw.size`. A card makes at most 20 calls in 10 seconds. One that stops answering for five
+  seconds is stopped, with the reason shown on the card.
+- A card is now a plain script that defines `function card(rw)`, not a module, because a
+  sandboxed frame can't start module workers.
+
 ## v0.4.3 (2026-11-30)
 
 **Code cards, step 3: each card gets a token of its own** ([docs/code-cards.md](docs/code-cards.md#card-tokens))

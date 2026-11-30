@@ -375,6 +375,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     }));
     extra_routes.extend(backups::routes(backups.clone()));
     extra_routes.extend(radio_ui::routes(zigbee.clone(), zwave.clone()));
+    extra_routes.extend(code_cards::frame_routes());
     state = state.with_extension(Arc::new(settings::SettingsExt {
         settings,
         runewatt: runewatt.clone(),

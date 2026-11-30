@@ -7,9 +7,15 @@
 //!
 //! A card runs with a token of its own (`runewatt/code_cards/token`): what it declares and the
 //! viewer may do, both, for an hour at most. runewatt-api's `card` module fences it.
+//!
+//! It runs in [`frame_routes`]: a page in a sandboxed frame, in an origin of its own, whose shim
+//! (`code_card_shim.js`) starts the card's code in a worker without the network.
 
+use axum::http::{HeaderValue, header};
+use axum::response::IntoResponse;
 use parking_lot::Mutex;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
+use runewatt_api::routes::RouteSpec;
 use runewatt_api::scope::Need;
 use runewatt_core::storage::Store;
 use runewatt_pkg::code_card::validate_code_card;
@@ -201,12 +207,77 @@ impl WsExtension for CodeCardsExt {
     }
 }
 
+/// Where a card's frame is served. Under `/api/` so the app's service worker leaves it alone.
+pub const FRAME: &str = "/api/code_cards/frame";
+
+/// The frame's own: its shim and styles from this address and nothing else, workers made from
+/// the shim's `blob:`, the WebSocket and nothing past this server. `sandbox` puts it in an origin of
+/// its own even when it's opened by itself; only the app may show it.
+pub const FRAME_CSP: &str = "default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts";
+
+const FRAME_PAGE: &str = "<!doctype html>
+<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Code card</title><link rel=\"stylesheet\" href=\"frame/frame.css\"><script defer src=\"frame/shim.js\"></script></head><body><main id=\"card\" aria-live=\"polite\"></main></body></html>
+";
+const FRAME_SHIM: &str = include_str!("code_card_shim.js");
+const FRAME_CSS: &str = include_str!("code_card_frame.css");
+
+fn frame_file(body: &'static str, kind: &'static str) -> axum::response::Response {
+    let mut r = body.into_response();
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(FRAME_CSP));
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    // Nothing for the frame's camera, microphone or whereabouts.
+    h.insert(
+        axum::http::HeaderName::from_static("permissions-policy"),
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=(), display-capture=()"),
+    );
+    r
+}
+
+/// The page a code card runs in, its shim and its styles (docs/code-cards.md). Public: they're
+/// the same for everyone and hold nothing; the card and its token come from the app.
+pub fn frame_routes() -> Vec<RouteSpec> {
+    let file = |path: &str, id: &str, summary: &str, body: &'static str, kind: &'static str| {
+        RouteSpec::get(path, id, "dashboards", Need::Public, summary, move || {
+            axum::routing::get(move || async move { frame_file(body, kind) })
+        })
+        .hidden()
+        .not_for_agents()
+    };
+    vec![
+        file(
+            FRAME,
+            "code_card_frame",
+            "The sandboxed page a code card runs in",
+            FRAME_PAGE,
+            "text/html; charset=utf-8",
+        ),
+        file(
+            &format!("{FRAME}/shim.js"),
+            "code_card_shim",
+            "The code card frame's script",
+            FRAME_SHIM,
+            "text/javascript; charset=utf-8",
+        ),
+        file(
+            &format!("{FRAME}/frame.css"),
+            "code_card_css",
+            "The code card frame's styles",
+            FRAME_CSS,
+            "text/css; charset=utf-8",
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn card(id: &str) -> Value {
-        json!({"id": id, "name": "Floor plan", "source": "export default () => {}", "reads": ["light.*"], "calls": ["light.toggle"]})
+        json!({"id": id, "name": "Floor plan", "source": "function card(rw) {}", "reads": ["light.*"], "calls": ["light.toggle"]})
     }
 
     #[test]
@@ -236,6 +307,35 @@ mod tests {
         let c = CodeCards::load(Some(tmp.path()));
         assert_eq!(c.list().len(), 1);
         assert!(c.get("plan").is_some());
+    }
+
+    /// The frame runs sandboxed in an origin of its own, reaches only this server, and is shown
+    /// only by the app.
+    #[test]
+    fn a_cards_frame_is_sandboxed_and_reaches_only_this_server() {
+        for part in [
+            "default-src 'none'",
+            "script-src 'self';",
+            "worker-src blob:;",
+            "connect-src 'self';",
+            "form-action 'none'",
+            "frame-ancestors 'self'",
+            "; sandbox allow-scripts",
+        ] {
+            assert!(FRAME_CSP.contains(part), "{part}");
+        }
+        for never in
+            ["allow-same-origin", "unsafe-inline", "unsafe-eval", "allow-popups", "allow-forms", "allow-top-navigation"]
+        {
+            assert!(!FRAME_CSP.contains(never), "{never}");
+        }
+        let r = frame_file(FRAME_PAGE, "text/html; charset=utf-8");
+        assert_eq!(r.headers()[header::CONTENT_SECURITY_POLICY], FRAME_CSP);
+        assert_eq!(r.headers()[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+        assert_eq!(r.headers()[header::REFERRER_POLICY], "no-referrer");
+        // The page has no inline script or style for the CSP to refuse.
+        assert!(!FRAME_PAGE.contains("<script>") && !FRAME_PAGE.contains("<style") && !FRAME_PAGE.contains("style="));
+        assert!(FRAME_SHIM.contains("'fetch'") && FRAME_SHIM.contains("'importScripts'"));
     }
 
     /// runewatt-api fences card tokens with its own copy of the lists dashboards use.

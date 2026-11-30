@@ -1,0 +1,54 @@
+/* A code card's frame (docs/code-cards.md). The dashboard theme's colors arrive as --rw-* */
+:root {
+  color-scheme: light dark;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--rw-text, CanvasText);
+  font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+#card {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 12px;
+  overflow: auto;
+}
+*,
+*::before,
+*::after {
+  box-sizing: inherit;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--rw-surface, ButtonFace);
+  border: 1px solid var(--rw-border, ButtonBorder);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--rw-accent, Highlight);
+  outline-offset: 2px;
+}
+input[type='range'] {
+  accent-color: var(--rw-accent, auto);
+  width: 100%;
+}
+input[type='checkbox'] {
+  accent-color: var(--rw-accent, auto);
+}
+svg,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+.rw-message {
+  margin: 0;
+  color: var(--rw-muted, GrayText);
+}

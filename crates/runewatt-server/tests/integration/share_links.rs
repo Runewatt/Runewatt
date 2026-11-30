@@ -549,7 +549,7 @@ async fn only_an_admin_writes_code_cards_and_a_link_cant_read_them() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(&dir).await;
     let mut admin = connect(&server, server.initial_token.as_deref().unwrap()).await;
-    let card = json!({"id": "plan", "name": "Floor plan", "source": "export default () => {}", "reads": ["light.*"], "calls": ["light.toggle"]});
+    let card = json!({"id": "plan", "name": "Floor plan", "source": "function card(rw) {}", "reads": ["light.*"], "calls": ["light.toggle"]});
     let r = call(&mut admin, 1, json!({"type": "runewatt/code_cards/save", "card": card})).await;
     assert_eq!(r["success"], true, "{r}");
     assert_eq!(r["result"]["height"], 2);
@@ -597,7 +597,7 @@ async fn a_code_cards_token_does_what_the_card_and_the_viewer_both_may() {
     let server = start(&dir).await;
     let mut admin = connect(&server, server.initial_token.as_deref().unwrap()).await;
     let card = json!({
-        "id": "plan", "name": "Floor plan", "source": "export default () => {}",
+        "id": "plan", "name": "Floor plan", "source": "function card(rw) {}",
         "reads": ["light.*", "switch.*", "lock.*"],
         "calls": ["light.turn_on", "light.turn_off", "switch.turn_on", "lock.lock"],
     });
@@ -668,5 +668,29 @@ async fn a_code_cards_token_does_what_the_card_and_the_viewer_both_may() {
     assert!(server.auth.verify(&card_token).is_some());
     assert!(server.auth.revoke(&viewer_id).unwrap());
     assert!(server.auth.verify(&card_token).is_none());
+    server.shutdown().await.unwrap();
+}
+
+/// The page a code card runs in: served to anyone (it holds nothing), sandboxed, and with its
+/// shim and styles beside it (docs/code-cards.md).
+#[tokio::test]
+async fn a_code_cards_frame_is_served_sandboxed() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let c = reqwest::Client::new();
+    let base = format!("http://{}/api/code_cards/frame", server.local_addr);
+    let r = c.get(&base).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let csp = r.headers()["content-security-policy"].to_str().unwrap().to_owned();
+    assert!(csp.contains("sandbox allow-scripts") && !csp.contains("allow-same-origin"), "{csp}");
+    assert_eq!(r.headers()["x-frame-options"], "SAMEORIGIN");
+    let page = r.text().await.unwrap();
+    assert!(page.contains("frame/shim.js") && page.contains("frame/frame.css"), "{page}");
+    for (path, kind) in [("shim.js", "text/javascript"), ("frame.css", "text/css")] {
+        let r = c.get(format!("{base}/{path}")).send().await.unwrap();
+        assert_eq!(r.status(), 200, "{path}");
+        assert!(r.headers()["content-type"].to_str().unwrap().starts_with(kind), "{path}");
+        assert!(!r.headers().contains_key("access-control-allow-origin"), "{path}");
+    }
     server.shutdown().await.unwrap();
 }

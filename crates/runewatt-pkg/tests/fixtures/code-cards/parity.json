@@ -5,12 +5,12 @@
    "card": {
     "id": "hello",
     "name": "Hello",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    },
    "normalized": {
     "id": "hello",
     "name": "Hello",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [],
     "calls": [],
     "height": 2
@@ -21,7 +21,7 @@
    "card": {
     "id": "floor-plan",
     "name": "  Floor plan ",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      "light.*",
      "binary_sensor.door_*",
@@ -38,7 +38,7 @@
    "normalized": {
     "id": "floor-plan",
     "name": "Floor plan",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      "light.*",
      "binary_sensor.door_*",
@@ -58,7 +58,7 @@
    "card": {
     "id": "all",
     "name": "All",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      "*"
     ]
@@ -69,7 +69,7 @@
    "card": {
     "id": "h",
     "name": "H",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "height": 3.0
    }
   }
@@ -85,7 +85,7 @@
    "why": "no id",
    "card": {
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
@@ -93,7 +93,7 @@
    "card": {
     "id": "Floor",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
@@ -101,7 +101,7 @@
    "card": {
     "id": "-x",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
@@ -109,14 +109,14 @@
    "card": {
     "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
    "why": "no name",
    "card": {
     "id": "c",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
@@ -124,7 +124,7 @@
    "card": {
     "id": "c",
     "name": "   ",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
@@ -132,7 +132,7 @@
    "card": {
     "id": "c",
     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
@@ -140,7 +140,7 @@
    "card": {
     "id": "c",
     "name": "a\nb",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }"
    }
   },
   {
@@ -173,7 +173,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "url": "https://example.com"
    }
   },
@@ -182,7 +182,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": "light.*"
    }
   },
@@ -191,7 +191,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      "Light.*"
     ]
@@ -202,7 +202,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      "light.*_x"
     ]
@@ -213,7 +213,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      1
     ]
@@ -224,7 +224,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      "light.*",
      "light.*"
@@ -236,7 +236,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "reads": [
      "sensor.s0",
      "sensor.s1",
@@ -279,7 +279,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "turn_on"
     ]
@@ -290,7 +290,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "light.*"
     ]
@@ -301,7 +301,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "lock.unlock"
     ]
@@ -312,7 +312,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "cover.open_cover"
     ]
@@ -323,7 +323,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "cover.set_cover_position"
     ]
@@ -334,7 +334,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "alarm_control_panel.alarm_disarm"
     ]
@@ -345,7 +345,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "button.press"
     ]
@@ -356,7 +356,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "homeassistant.turn_on"
     ]
@@ -367,7 +367,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "camera.snapshot"
     ]
@@ -378,7 +378,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "calls": [
      "light.s0",
      "light.s1",
@@ -421,7 +421,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "height": 0
    }
   },
@@ -430,7 +430,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "height": 7
    }
   },
@@ -439,7 +439,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "height": 2.5
    }
   },
@@ -448,7 +448,7 @@
    "card": {
     "id": "c",
     "name": "C",
-    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "height": "2"
    }
   }
