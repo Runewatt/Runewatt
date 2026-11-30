@@ -1,7 +1,9 @@
 # Voice (design)
 
-**Status: being built.** The conversation agent works from the API and from the web app's quick
-actions (step 2, v0.4.16–v0.4.18); the rest is the plan the releases follow. This page turns into the user guide as the steps land.
+**Status: being built.** The conversation agent works from the API, the web app's quick actions
+and automations, and asks before risky changes (steps 2 and 3, v0.4.16–v0.4.20). Speech services
+and pipelines are set up in Settings › Voice (steps 4 and 5, from v0.4.21); the rest is the plan
+the releases follow. This page turns into the user guide as the steps land.
 
 Voice control for the home: say "turn off the kitchen lights" to a speaker in the kitchen, or type
 it, and it happens, with an answer. Runewatt does it the way it does remote access: it brings no
@@ -144,9 +146,14 @@ Each step is a release, as code cards were.
    `synthesize`, and WAV files, tested against a pretend service. v0.4.22: Settings › Voice adds
    services by address or from the LAN, shows what each offers, and has a Try that says a
    sentence with a text-to-speech service, plays it, and hears it back with a speech-to-text one
-   (`runewatt/voice/services/*` over the WebSocket, for admins). Next: the same round trip in CI
-   against real faster-whisper and Piper containers.*
+   (`runewatt/voice/services/*` over the WebSocket, for admins). v0.4.23: the same round trip
+   in CI against real faster-whisper and Piper containers (`.github/workflows/voice.yml`: when
+   the client changes, weekly, and on demand). Step 4 is done.*
 5. **Pipelines:** language, services, agent; text-to-speech to media players (`tts.speak`).
+   *v0.4.23: pipelines, stored and edited (HA's `assist_pipeline/pipeline/*` and
+   `assist_pipeline/language/list`, in `assist_pipeline.pipelines` as HA keeps them), and the
+   `stt.*`, `tts.*` and `wake_word.*` entities each service gets; Settings › Voice edits them.
+   Running one (`assist_pipeline/run`) next.*
 6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
 7. **Push-to-talk in the installed web app**, through the default pipeline.
 8. **An independent review** of the limits above, then the user guide.

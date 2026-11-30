@@ -23,6 +23,7 @@ pub mod mqtt_broker;
 pub mod notify;
 pub mod offsite;
 pub mod person;
+pub mod pipelines;
 pub mod plugins;
 pub mod radio_ui;
 pub mod radios;
@@ -312,7 +313,8 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(mobile_app::MobileAppsExt(phones.clone())));
     state = state.with_extension(Arc::new(person::PeopleExt(people.clone())));
     let voice_services = wyoming::services::Services::load(Some(&opts.config_dir));
-    state = state.with_extension(Arc::new(wyoming::services::ServicesExt(voice_services)));
+    voice_services.with_entities(&runewatt);
+    state = state.with_extension(Arc::new(wyoming::services::ServicesExt(voice_services.clone())));
     extra_routes.extend(mobile_app::routes(phones.clone()));
     extra_routes.extend(webhooks::routes(automations.clone(), Some(phones)));
     // Scripts run as the actor the activity log knows them by, as automations do.
@@ -330,6 +332,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     conversation.with_automations(automations.engine().clone());
     conversation.register_service();
     state = state.with_extension(Arc::new(conversation::ConversationExt(conversation.clone())));
+    let pipelines =
+        pipelines::Pipelines::load(Some(&opts.config_dir), voice_services.clone(), conversation.languages());
+    state = state.with_extension(Arc::new(pipelines::PipelinesExt(pipelines)));
     extra_routes.extend(conversation::routes(conversation));
     // Notifications on phones and computers: notify.runewatt, and turning them on from the web app.
     let notifier = notify::Notifier::new(runewatt.clone(), auth.clone(), Some(&opts.config_dir))

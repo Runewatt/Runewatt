@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.23 (2026-11-30)
+
+**Voice: real speech services in CI, and pipelines**
+- A new CI workflow runs real Piper and faster-whisper containers: Piper says "Turn on the kitchen lights.", faster-whisper hears it, directly and through Settings › Voice's Try. It runs when the Wyoming client changes, weekly, and on demand. Step 4 is done.
+- Voice pipelines (step 5): a language, a speech-to-text service, Runewatt's agent, and a text-to-speech service and voice. There's always one, it's preferred, and Settings › Voice edits them.
+- HA's `assist_pipeline/pipeline/list`, `get`, `create`, `update`, `delete`, `set_preferred` and `assist_pipeline/language/list`, stored as HA keeps them, so HA's apps read them.
+- Each speech service gets `stt.*`, `tts.*` and `wake_word.*` entities for what it does, as in HA; pipelines name them.
+
 ## v0.4.22 (2026-11-30)
 
 **Settings › Voice: speech services**

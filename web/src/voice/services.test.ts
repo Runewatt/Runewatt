@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listens, offers, portOf, speaks, type Info, type VoiceService } from './services'
+import { listens, offers, pipelineLine, portOf, speaks, voicesFor, type Info, type Pipeline, type VoiceService } from './services'
 
 const empty: Info = { asr: [], tts: [], wake: [], handle: [], intent: [], mic: [], snd: [] }
 
@@ -34,5 +34,21 @@ describe('speech services', () => {
     expect(portOf('65536')).toBeNull()
     expect(portOf('10.5')).toBeNull()
     expect(portOf('')).toBeNull()
+  })
+
+  it('reads a pipeline, and the voices it can use', () => {
+    const piper: VoiceService = {
+      id: 'p', name: 'Piper', host: 'h', port: 10200, checked_at: null, problem: null, entities: { tts: 'tts.piper' },
+      info: { ...empty, tts: [{ name: 'piper', voices: [{ name: 'en_US-lessac-medium' }, { name: 'en_GB-alan-low' }] }] },
+    }
+    expect(voicesFor([piper], 'tts.piper')).toEqual(['en_US-lessac-medium', 'en_GB-alan-low'])
+    expect(voicesFor([piper], null)).toEqual([])
+    const p: Pipeline = {
+      id: '1', name: 'Kitchen', language: 'en', conversation_engine: 'conversation.home_assistant', conversation_language: 'en',
+      stt_engine: 'stt.whisper', stt_language: null, tts_engine: 'tts.piper', tts_language: null, tts_voice: 'en_GB-alan-low',
+      wake_word_entity: null, wake_word_id: null, prefer_local_intents: false,
+    }
+    expect(pipelineLine(p, [piper])).toBe('stt.whisper → the agent → Piper (en_GB-alan-low)')
+    expect(pipelineLine({ ...p, stt_engine: null, tts_engine: null }, [piper])).toBe('typed → the agent → text')
   })
 })

@@ -698,6 +698,11 @@ impl Agent {
         }
     }
 
+    /// The languages it understands.
+    pub fn languages(&self) -> Vec<String> {
+        self.langs.iter().map(|l| l.code.clone()).collect()
+    }
+
     fn lang(&self, code: Option<&str>) -> Option<&Language> {
         let code = code.unwrap_or("en").to_ascii_lowercase();
         let base = code.split(['-', '_']).next().unwrap_or_default();

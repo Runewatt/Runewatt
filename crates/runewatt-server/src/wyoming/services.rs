@@ -1,6 +1,10 @@
 //! The Wyoming services Runewatt knows (docs/voice.md): speech-to-text, text-to-speech and
 //! wake-word servers, added by address or found on the LAN, with what each said it offers.
 //!
+//! Each gets an entity for each thing it does, as in HA: `stt.<name>` for speech-to-text,
+//! `tts.<name>` for text-to-speech and `wake_word.<name>` for wake words (platform `wyoming`).
+//! Pipelines name them.
+//!
 //! Kept in `<config>/.storage/runewatt.voice_services`. WebSocket, for admins:
 //! `runewatt/voice/services/list`, `runewatt/voice/services/add`, `runewatt/voice/services/check`, `runewatt/voice/services/remove`,
 //! `runewatt/voice/services/discover` (the LAN's `_wyoming._tcp` services), and `runewatt/voice/services/try`,
@@ -90,7 +94,14 @@ pub struct Found {
 pub struct Services {
     store: Option<Store>,
     data: Mutex<Data>,
+    runewatt: std::sync::OnceLock<runewatt_core::Runewatt>,
 }
+
+/// The entity domains a service's programs get, and whether it has each.
+type Has = fn(&Info) -> bool;
+const ENTITIES: [(&str, Has); 3] =
+    [("stt", |i| !i.asr.is_empty()), ("tts", |i| !i.tts.is_empty()), ("wake_word", |i| !i.wake.is_empty())];
+const PLATFORM: &str = "wyoming";
 
 fn new_id() -> String {
     hex::encode(rand::random::<[u8; 8]>())
@@ -111,7 +122,87 @@ impl Services {
             }
             None => Data::default(),
         };
-        Arc::new(Services { store, data: Mutex::new(data) })
+        Arc::new(Services { store, data: Mutex::new(data), runewatt: Default::default() })
+    }
+
+    /// Add a service as it is, without asking it anything: for tests elsewhere.
+    #[cfg(test)]
+    pub(crate) fn insert(&self, s: Service) {
+        self.data.lock().items.push(s);
+        self.sync_entities();
+    }
+
+    /// Give each service its entities, now and as services come and go.
+    pub fn with_entities(&self, runewatt: &runewatt_core::Runewatt) {
+        let _ = self.runewatt.set(runewatt.clone());
+        self.sync_entities();
+    }
+
+    /// The service, and which of its programs, an entity (`stt.*`, `tts.*`) stands for.
+    pub fn for_entity(&self, entity_id: &str) -> Option<Service> {
+        let rw = self.runewatt.get()?;
+        let entry = rw.registries.entities.get(&runewatt_core::EntityId::new(entity_id).ok()?)?;
+        if entry.platform != PLATFORM {
+            return None;
+        }
+        let id = entry.unique_id.rsplit_once('-')?.0;
+        self.items().into_iter().find(|s| s.id == id)
+    }
+
+    /// A service as the WebSocket shows it: with its entities (`entities.stt`, …).
+    fn shown(&self, s: &Service) -> Value {
+        let mut v = json!(s);
+        let entities: serde_json::Map<String, Value> =
+            ENTITIES.iter().filter_map(|(d, _)| Some((d.to_string(), json!(self.entity_of(s, d)?)))).collect();
+        v["entities"] = Value::Object(entities);
+        v
+    }
+
+    /// The entity a service has for `domain` (`stt`, `tts`, `wake_word`).
+    pub fn entity_of(&self, s: &Service, domain: &str) -> Option<String> {
+        let rw = self.runewatt.get()?;
+        rw.registries.entities.get_entity_id(domain, PLATFORM, &format!("{}-{domain}", s.id)).map(|e| e.to_string())
+    }
+
+    fn sync_entities(&self) {
+        let Some(rw) = self.runewatt.get() else { return };
+        let items = self.items();
+        let mut wanted = std::collections::HashSet::new();
+        for s in &items {
+            for (domain, has) in ENTITIES {
+                if !has(&s.info) {
+                    continue;
+                }
+                let unique_id = format!("{}-{domain}", s.id);
+                let reg = runewatt_core::registry::EntityRegistration {
+                    domain: domain.into(),
+                    platform: PLATFORM.into(),
+                    unique_id: unique_id.clone(),
+                    suggested_object_id: Some(runewatt_core::entity_id::slugify(&s.name)),
+                    original_name: Some(s.name.clone()),
+                    ..Default::default()
+                };
+                wanted.insert(unique_id);
+                let entry = match rw.registries.entities.get_or_create(reg) {
+                    Ok(e) => e,
+                    Err(e) => {
+                        tracing::warn!("couldn't give {} its {domain} entity: {e}", s.name);
+                        continue;
+                    }
+                };
+                let mut attrs = serde_json::Map::new();
+                attrs.insert("friendly_name".into(), json!(s.name));
+                let state =
+                    rw.states.get(&entry.entity_id).map(|st| st.state.clone()).unwrap_or_else(|| "unknown".into());
+                let _ = rw.states.set(entry.entity_id.clone(), &state, attrs, Default::default());
+            }
+        }
+        for e in rw.registries.entities.list() {
+            if e.platform == PLATFORM && !wanted.contains(&e.unique_id) {
+                let _ = rw.registries.entities.remove(&e.entity_id);
+                rw.states.remove(&e.entity_id, None);
+            }
+        }
     }
 
     pub fn items(&self) -> Vec<Service> {
@@ -161,6 +252,8 @@ impl Services {
         }
         d.items.push(s.clone());
         self.save(&d);
+        drop(d);
+        self.sync_entities();
         Ok(s)
     }
 
@@ -184,6 +277,8 @@ impl Services {
         }
         let out = s.clone();
         self.save(&d);
+        drop(d);
+        self.sync_entities();
         Ok(out)
     }
 
@@ -195,6 +290,8 @@ impl Services {
             return Err(WsError::not_found("no such service"));
         }
         self.save(&d);
+        drop(d);
+        self.sync_entities();
         Ok(())
     }
 
@@ -350,14 +447,18 @@ impl WsExtension for ServicesExt {
             req.str("service_id").map(str::to_owned).ok_or_else(|| WsError::invalid("service_id is required"))
         };
         match ty {
-            "runewatt/voice/services/list" => Some(Box::pin(async move { Ok(json!(me.items())) })),
+            "runewatt/voice/services/list" => {
+                Some(Box::pin(async move { Ok(json!(me.items().iter().map(|s| me.shown(s)).collect::<Vec<_>>())) }))
+            }
             "runewatt/voice/services/add" => Some(Box::pin(async move {
                 let host = req.str("host").ok_or_else(|| WsError::invalid("host is required"))?;
                 let port = req.msg.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok());
                 let port = port.ok_or_else(|| WsError::invalid("port is a number from 1 to 65535"))?;
-                Ok(json!(me.add(host, port, req.str("name")).await?))
+                Ok(me.shown(&me.add(host, port, req.str("name")).await?))
             })),
-            "runewatt/voice/services/check" => Some(Box::pin(async move { Ok(json!(me.check(&id(&req)?).await?)) })),
+            "runewatt/voice/services/check" => {
+                Some(Box::pin(async move { Ok(me.shown(&me.check(&id(&req)?).await?)) }))
+            }
             "runewatt/voice/services/remove" => Some(Box::pin(async move {
                 me.remove(&id(&req)?)?;
                 Ok(Value::Null)

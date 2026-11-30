@@ -187,9 +187,17 @@ async fn services_are_added_checked_tried_and_removed() {
     let (host, port) = addr.rsplit_once(':').unwrap();
     let port: u16 = port.parse().unwrap();
     let all = Services::load(None);
+    let rw = runewatt_core::Runewatt::new_in_memory();
+    all.with_entities(&rw);
 
     let s = all.add(host, port, None).await.unwrap();
     assert_eq!(s.name, "faster-whisper + piper");
+    // An entity for each thing it does, which pipelines name.
+    assert_eq!(rw.states.get_str("stt.faster_whisper_piper").unwrap().state, "unknown");
+    assert!(rw.states.get_str("tts.faster_whisper_piper").is_some());
+    assert!(rw.states.get_str("wake_word.faster_whisper_piper").is_none());
+    assert_eq!(all.for_entity("tts.faster_whisper_piper").unwrap().id, s.id);
+    assert_eq!(all.entity_of(&s, "stt").as_deref(), Some("stt.faster_whisper_piper"));
     assert_eq!(s.info.tts[0].about.name, "piper");
     assert!(all.add(host, port, Some("again")).await.is_err(), "once only");
     assert!(all.add("not a host!", port, None).await.is_err());
@@ -211,6 +219,8 @@ async fn services_are_added_checked_tried_and_removed() {
 
     all.remove(&s.id).unwrap();
     assert!(all.items().is_empty());
+    assert!(rw.states.get_str("stt.faster_whisper_piper").is_none(), "and its entities go");
+    assert!(rw.registries.entities.list().iter().all(|e| e.platform != "wyoming"));
     assert!(all.try_speech("hello", None, None).await.is_err(), "nothing to say it with");
 }
 
@@ -223,4 +233,55 @@ fn audio_is_made_what_speech_to_text_takes() {
     assert_eq!((m.rate, m.width, m.channels, m.samples.len()), (16000, 2, 1, 64));
     assert!(m.samples.chunks(2).all(|s| i16::from_le_bytes([s[0], s[1]]) == 200));
     assert!(services::to_16k_mono(&Audio { width: 1, ..a }).is_none());
+}
+
+/// Real faster-whisper and Piper, as `.github/workflows/voice.yml` runs them: Piper says a
+/// sentence, faster-whisper hears it, directly and through Settings › Voice's Try.
+#[tokio::test]
+#[ignore = "needs real speech services: .github/workflows/voice.yml"]
+async fn real_services_hear_what_they_say() {
+    let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k} to host:port"));
+    let (tts, asr) = (var("RUNEWATT_WYOMING_TTS"), var("RUNEWATT_WYOMING_ASR"));
+    // They fetch their models as they start.
+    let until = std::time::Instant::now() + Duration::from_secs(600);
+    for addr in [&tts, &asr] {
+        let info = loop {
+            match describe(addr).await {
+                Ok(info) => break info,
+                Err(e) if std::time::Instant::now() < until => {
+                    println!("VOICE waiting for {addr}: {e}");
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                }
+                Err(e) => panic!("{addr}: {e}"),
+            }
+        };
+        println!("VOICE {addr} offers {}", serde_json::to_string(&info).unwrap());
+    }
+
+    let sentence = "Turn on the kitchen lights.";
+    let said = synthesize(&tts, None, sentence, &Voice::default()).await.unwrap();
+    println!(
+        "VOICE said {:.2} s at {} Hz, {}-bit, {} channel(s)",
+        said.duration().as_secs_f64(),
+        said.rate,
+        said.width * 8,
+        said.channels
+    );
+    assert!(said.duration() > Duration::from_millis(500));
+    if let Ok(out) = std::env::var("RUNEWATT_VOICE_OUT") {
+        std::fs::write(out, wav::encode(&said)).unwrap();
+    }
+    let heard = transcribe(&asr, None, Some("en"), &services::to_16k_mono(&said).unwrap()).await.unwrap();
+    println!("VOICE heard {heard:?}");
+    let words = heard.to_lowercase();
+    assert!(words.contains("kitchen") && words.contains("light"), "heard {heard:?}");
+
+    let all = services::Services::load(None);
+    for addr in [&tts, &asr] {
+        let (host, port) = addr.rsplit_once(':').unwrap();
+        all.add(host, port.parse().unwrap(), None).await.unwrap();
+    }
+    let tried = all.try_speech("Is the garage door open?", None, None).await.unwrap();
+    println!("VOICE tried {}", tried["heard"]);
+    assert!(tried["heard"].as_str().unwrap().to_lowercase().contains("garage"), "{tried}");
 }

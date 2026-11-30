@@ -1,0 +1,72 @@
+# Voice: Runewatt's Wyoming client against real speech services (docs/voice.md, step 4). Piper
+# says a sentence, faster-whisper hears it, directly and through Settings › Voice's Try
+# (crates/runewatt-server/src/wyoming/tests.rs, real_services_hear_what_they_say). Runs when the
+# client changes, weekly, and on demand; what was said and heard goes to the job summary, and the
+# audio is kept as an artifact.
+name: Voice
+
+on:
+  push:
+    # voice-ci: a scratch branch for trying a change before it's released.
+    branches: [main, voice-ci]
+    paths:
+      - "crates/runewatt-server/src/wyoming/**"
+      - ".github/workflows/voice.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 3"
+
+concurrency:
+  group: voice
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  voice:
+    name: Speech services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start Piper and faster-whisper
+        run: |
+          docker run -d --name piper -p 127.0.0.1:10200:10200 rhasspy/wyoming-piper --voice en_US-lessac-medium
+          docker run -d --name whisper -p 127.0.0.1:10300:10300 rhasspy/wyoming-whisper --model tiny-int8 --language en
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo test --locked -p runewatt-server --lib --no-run
+      - name: Say it, hear it
+        env:
+          RUNEWATT_WYOMING_TTS: 127.0.0.1:10200
+          RUNEWATT_WYOMING_ASR: 127.0.0.1:10300
+          RUNEWATT_VOICE_OUT: ${{ github.workspace }}/said.wav
+        run: |
+          set -o pipefail
+          cargo test --locked -p runewatt-server --lib wyoming::tests::real_services_hear_what_they_say \
+            -- --ignored --nocapture 2>&1 | tee voice.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Voice round trip"
+            echo '```'
+            grep -E 'VOICE (said|heard|tried)|panicked|test result' voice.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          docker logs piper 2>&1 | tail -20
+          docker logs whisper 2>&1 | tail -20
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: voice
+          path: |
+            said.wav
+            voice.txt
+          if-no-files-found: ignore

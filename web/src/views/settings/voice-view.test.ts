@@ -83,4 +83,29 @@ describe('the voice page', () => {
     await mount()
     expect(q('[data-testid="voice-demo"]')).not.toBeNull()
   })
+
+  it('chooses the services a pipeline uses', async () => {
+    const pipe = {
+      id: 'p1', name: 'Runewatt', language: 'en', conversation_engine: 'conversation.home_assistant', conversation_language: 'en',
+      stt_engine: null, stt_language: null, tts_engine: null, tts_language: null, tts_voice: null, wake_word_entity: null, wake_word_id: null,
+      prefer_local_intents: false,
+    }
+    send.mockImplementation(async (m: { type: string; tts_engine?: string }) => {
+      if (m.type === 'runewatt/voice/services/list') return [{ ...piper, entities: { tts: 'tts.piper' } }]
+      if (m.type === 'assist_pipeline/pipeline/list') return { pipelines: [pipe], preferred_pipeline: 'p1' }
+      if (m.type === 'assist_pipeline/language/list') return { languages: ['en'] }
+      if (m.type === 'assist_pipeline/pipeline/update') return { ...pipe, tts_engine: m.tts_engine }
+      throw new Error(m.type)
+    })
+    const el = await mount()
+    expect(q('[data-testid="pipeline-preferred"]')).not.toBeNull()
+    expect(el.textContent).toContain('typed → the agent → text')
+    const tts = q('[data-testid="pipeline-tts"]') as HTMLSelectElement
+    tts.value = 'tts.piper'
+    tts.dispatchEvent(new Event('change'))
+    await settle()
+    expect(send).toHaveBeenCalledWith({ type: 'assist_pipeline/pipeline/update', pipeline_id: 'p1', tts_engine: 'tts.piper', tts_voice: null })
+    expect(el.textContent).toContain('typed → the agent → piper')
+    expect(el.textContent).toContain('en_US-lessac-medium')
+  })
 })

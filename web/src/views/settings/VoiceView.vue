@@ -4,7 +4,7 @@ import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { markSeen } from '@/news'
-import { listens, offers, portOf, speaks, USUAL_PORTS, type FoundService, type Tried, type VoiceService } from '@/voice/services'
+import { listens, offers, pipelineLine, portOf, speaks, USUAL_PORTS, voicesFor, type FoundService, type Pipeline, type Tried, type VoiceService } from '@/voice/services'
 
 // Settings › Voice (docs/voice.md, step 4): the Wyoming speech services Runewatt uses, added by
 // address or found on the network, what each offers, and a try that says a sentence with one and
@@ -40,7 +40,10 @@ async function load() {
     loaded.value = true
   }
 }
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadPipelines()
+})
 
 async function add(h = host.value.trim(), p: number | null = portOf(port.value)) {
   if (!h || !p || adding.value) return
@@ -122,6 +125,65 @@ async function tryIt() {
     trying.value = false
   }
 }
+// ---- pipelines: which services a sentence goes through ----
+const pipelines = ref<Pipeline[]>([])
+const preferred = ref<string | null>(null)
+const languages = ref<string[]>([])
+const pipelineError = ref('')
+const sttChoices = computed(() => services.value.filter((s) => s.entities?.stt).map((s) => ({ id: s.entities!.stt!, name: s.name })))
+const ttsChoices = computed(() => services.value.filter((s) => s.entities?.tts).map((s) => ({ id: s.entities!.tts!, name: s.name })))
+
+async function loadPipelines() {
+  if (!live.value) return
+  try {
+    const r = await send<{ pipelines: Pipeline[]; preferred_pipeline: string | null }>({ type: 'assist_pipeline/pipeline/list' })
+    pipelines.value = r.pipelines
+    preferred.value = r.preferred_pipeline
+    languages.value = (await send<{ languages: string[] }>({ type: 'assist_pipeline/language/list' })).languages
+    pipelineError.value = ''
+  } catch (e) {
+    pipelineError.value = why(e)
+  }
+}
+async function change(p: Pipeline, field: keyof Pipeline, ev: Event) {
+  const raw = (ev.target as HTMLInputElement | HTMLSelectElement).value.trim()
+  if (field === 'name' && !raw) return void ((ev.target as HTMLInputElement).value = p.name)
+  const value = raw === '' ? null : raw
+  if ((p[field] ?? null) === value) return
+  try {
+    const next = await send<Pipeline>({ type: 'assist_pipeline/pipeline/update', pipeline_id: p.id, [field]: value, ...(field === 'tts_engine' ? { tts_voice: null } : {}) })
+    pipelines.value = pipelines.value.map((x) => (x.id === p.id ? next : x))
+  } catch (e) {
+    toasts.push(why(e), 'error')
+    pipelines.value = [...pipelines.value]
+  }
+}
+async function addPipeline() {
+  try {
+    const p = await send<Pipeline>({ type: 'assist_pipeline/pipeline/create', name: 'New pipeline', language: languages.value[0] ?? 'en' })
+    pipelines.value = [...pipelines.value, p]
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  }
+}
+async function prefer(p: Pipeline) {
+  try {
+    await send({ type: 'assist_pipeline/pipeline/set_preferred', pipeline_id: p.id })
+    preferred.value = p.id
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  }
+}
+async function removePipeline(p: Pipeline) {
+  if (!confirm(`Delete the ${p.name} pipeline?`)) return
+  try {
+    await send({ type: 'assist_pipeline/pipeline/delete', pipeline_id: p.id })
+    pipelines.value = pipelines.value.filter((x) => x.id !== p.id)
+  } catch (e) {
+    toasts.push(why(e), 'error')
+  }
+}
+
 function play() {
   if (!tried.value) return
   player?.pause()
@@ -222,6 +284,62 @@ function play() {
       <section v-else-if="loaded && services.length" class="card" aria-label="Try speech">
         <p class="hint">Add a text-to-speech and a speech-to-text service to try them together.</p>
       </section>
+
+      <section class="card" aria-label="Pipelines">
+        <div class="head">
+          <h2>Pipelines</h2>
+          <button type="button" class="btn btn-small" data-testid="pipeline-add" @click="addPipeline"><Icon name="plus" :size="16" />Add a pipeline</button>
+        </div>
+        <p class="hint">
+          A pipeline is the way a sentence goes: speech to text, then Runewatt’s own agent, then text to speech. Satellites and push-to-talk use the preferred
+          one unless they name another; one per language, say.
+        </p>
+        <p v-if="pipelineError" class="err" role="alert">{{ pipelineError }}</p>
+        <ul class="list">
+          <li v-for="p in pipelines" :key="p.id" class="pipeline" :data-pipeline="p.id">
+            <div class="fields">
+              <label class="field">
+                <span>Name</span>
+                <input class="input" :value="p.name" maxlength="64" @change="change(p, 'name', $event)" />
+              </label>
+              <label class="field">
+                <span>Language</span>
+                <select class="input" :value="p.language" @change="change(p, 'language', $event)">
+                  <option v-for="l in languages" :key="l" :value="l">{{ l }}</option>
+                  <option v-if="!languages.includes(p.language)" :value="p.language">{{ p.language }}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Speech to text</span>
+                <select class="input" :value="p.stt_engine ?? ''" data-testid="pipeline-stt" @change="change(p, 'stt_engine', $event)">
+                  <option value="">None: typed only</option>
+                  <option v-for="c in sttChoices" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Text to speech</span>
+                <select class="input" :value="p.tts_engine ?? ''" data-testid="pipeline-tts" @change="change(p, 'tts_engine', $event)">
+                  <option value="">None: answers as text</option>
+                  <option v-for="c in ttsChoices" :key="c.id" :value="c.id">{{ c.name }}</option>
+                </select>
+              </label>
+              <label v-if="p.tts_engine" class="field">
+                <span>Voice</span>
+                <select class="input" :value="p.tts_voice ?? ''" @change="change(p, 'tts_voice', $event)">
+                  <option value="">The service’s own choice</option>
+                  <option v-for="v in voicesFor(services, p.tts_engine)" :key="v" :value="v">{{ v }}</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <span class="hint">{{ pipelineLine(p, services) }}</span>
+              <span v-if="preferred === p.id" class="badge" data-testid="pipeline-preferred">Preferred</span>
+              <button v-else type="button" class="btn btn-small" @click="prefer(p)">Prefer</button>
+              <button v-if="preferred !== p.id" type="button" class="icon-btn" :aria-label="`Delete ${p.name}`" @click="removePipeline(p)"><Icon name="trash" :size="18" /></button>
+            </div>
+          </li>
+        </ul>
+      </section>
     </template>
   </div>
 </template>
@@ -303,6 +421,40 @@ function play() {
   font-variant-numeric: tabular-nums;
 }
 .offer {
+  font-size: var(--t-s);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.list li.pipeline {
+  display: grid;
+  gap: 8px;
+}
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fields .field {
+  min-width: 160px;
+  flex: 1;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.row .hint {
+  flex: 1;
+}
+.badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
   font-size: var(--t-s);
 }
 .tried {

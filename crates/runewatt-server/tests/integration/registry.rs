@@ -133,6 +133,14 @@ async fn areas_devices_and_entities_can_be_edited() {
     let bad =
         json!({"type": "config/entity_registry/update", "entity_id": LAMP, "options_domain": "cloud", "options": {}});
     assert_eq!(ws.err(bad).await, "invalid_format");
+    // One pipeline to start with, preferred, and HA's commands edit it.
+    let list = ws.ok(json!({"type": "assist_pipeline/pipeline/list"})).await;
+    let id = list["pipelines"][0]["id"].clone();
+    assert_eq!(list["preferred_pipeline"], id);
+    let renamed = ws.ok(json!({"type": "assist_pipeline/pipeline/update", "pipeline_id": id, "name": "Home"})).await;
+    assert_eq!(renamed["name"], "Home");
+    let wrong = json!({"type": "assist_pipeline/pipeline/update", "pipeline_id": id, "stt_engine": "stt.nothing"});
+    assert_eq!(ws.err(wrong).await, "invalid_format");
     assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
     let missing = ws.cmd(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "area_id": "attic"})).await;
     assert_eq!(missing["success"], false);

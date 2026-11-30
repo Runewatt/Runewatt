@@ -36,6 +36,25 @@ export interface VoiceService {
   info: Info
   checked_at: string | null
   problem: string | null
+  /** The entities it has, which pipelines name: `stt.whisper`, `tts.piper`. */
+  entities?: { stt?: string; tts?: string; wake_word?: string }
+}
+
+/** A voice pipeline, as HA's assist_pipeline has it. */
+export interface Pipeline {
+  id: string
+  name: string
+  language: string
+  conversation_engine: string
+  conversation_language: string
+  stt_engine: string | null
+  stt_language: string | null
+  tts_engine: string | null
+  tts_language: string | null
+  tts_voice: string | null
+  wake_word_entity: string | null
+  wake_word_id: string | null
+  prefer_local_intents: boolean
 }
 
 export interface FoundService {
@@ -100,4 +119,17 @@ export const listens = (s: VoiceService) => (s.info?.asr?.length ?? 0) > 0
 export function portOf(text: string | number): number | null {
   const n = typeof text === 'number' ? text : Number(String(text).trim())
   return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null
+}
+
+/** The voices of the service behind a `tts.*` entity. */
+export function voicesFor(services: VoiceService[], ttsEntity: string | null): string[] {
+  const s = services.find((x) => x.entities?.tts && x.entities.tts === ttsEntity)
+  return (s?.info.tts ?? []).flatMap((p) => (p.voices ?? []).map((v) => v.name))
+}
+
+/** A pipeline in a line: "faster-whisper → agent → piper (en_US-lessac-medium)". */
+export function pipelineLine(p: Pipeline, services: VoiceService[]): string {
+  const name = (entity: string | null, kind: 'stt' | 'tts') => services.find((s) => s.entities?.[kind] === entity)?.name ?? entity
+  const parts = [p.stt_engine ? name(p.stt_engine, 'stt') : 'typed', 'the agent', p.tts_engine ? `${name(p.tts_engine, 'tts')}${p.tts_voice ? ` (${p.tts_voice})` : ''}` : 'text']
+  return parts.join(' → ')
 }
