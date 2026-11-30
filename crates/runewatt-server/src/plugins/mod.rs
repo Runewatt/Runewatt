@@ -1810,14 +1810,9 @@ fn prune_downloads(dir: &Path) {
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    }
-    std::fs::rename(tmp, path)
+    // Created 0600, under a name of its own: it isn't readable by others for a moment before a
+    // chmod, and two saves don't share a temp file (v0.4 review).
+    runewatt_core::storage::write_atomic(path, bytes)
 }
 
 /// `LocalFetcher` lives in runewatt-pkg; give it a name that doesn't need the trait in scope.

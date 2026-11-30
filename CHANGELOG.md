@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.174 (2026-11-30)
+
+**Security: plugin settings and the GitHub sign-in are never readable by others, even for a moment**
+
+- Found by the v0.4 security review. Plugin settings (passwords included), the GitHub sign-in
+  and its records were written to a temporary file with the usual permissions, which other users
+  on the machine could read, and only then made private.
+- They're now created private (0600), under a temporary name of their own, as Runewatt's other
+  files are.
+
 ## v0.3.173 (2026-11-30)
 
 **Security: the plugin worker can't choose what a call looks caused by** ([docs/process-isolation.md](docs/process-isolation.md))
