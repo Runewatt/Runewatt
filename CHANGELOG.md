@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.55 (2026-11-30)
+
+- The dashboard page is translated into all 21 languages: Edit, Theme, Share, Duplicate, Export, the editing bar (Undo, Redo, section layout, Save), the shared-link pill, the empty and offline pages, and the delete and reset questions.
+- A browser that reports no language list no longer stops the app from picking one.
+
 ## v0.4.54 (2026-11-30)
 
 - The NFC tag page (Run the automations a tag starts) and the page for something shared to the installed app are translated into all 21 languages.

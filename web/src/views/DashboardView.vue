@@ -17,6 +17,7 @@ import { useDashboards } from '@/dashboards/store'
 import { useUi } from '@/stores/ui'
 import { usePhone } from '@/composables/usePhone'
 import type { Card } from '@/dashboards/types'
+import { t } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -200,7 +201,7 @@ function rename(ev: Event) {
   <div class="view">
     <DashboardCanvas v-if="dash" :dashboard="dash" :theme="theme" :editing="store.editing" :resolve-asset="store.resolveAsset" @edit-card="(section, card) => (cardSheet = { section, card })">
       <template #before>
-        <nav class="bar" aria-label="Dashboards">
+        <nav class="bar" :aria-label="t('nav.dashboards')">
           <div v-if="tabs.length" class="tabs" role="tablist">
             <RouterLink
               v-for="d in tabs"
@@ -214,23 +215,23 @@ function rename(ev: Event) {
               <Icon :name="iconOf(d.icon)" :size="16" />
               {{ d.title }}
             </RouterLink>
-            <button v-if="canEdit && !store.editing" class="tab add" type="button" aria-label="New dashboard" @click="newSheet = true"><Icon name="plus" :size="16" /></button>
+            <button v-if="canEdit && !store.editing" class="tab add" type="button" :aria-label="t('nav.new_dashboard')" @click="newSheet = true"><Icon name="plus" :size="16" /></button>
           </div>
           <Teleport to="#appbar-actions" defer :disabled="!phone || !!shared">
             <div v-if="canEdit && !store.editing" class="acts">
-              <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> Theme</button>
-              <button v-if="phone" class="icon-btn" type="button" aria-label="Edit dashboard" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
-              <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> Edit</button>
+              <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
+              <button v-if="phone" class="icon-btn" type="button" :aria-label="t('db.edit_dash')" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
+              <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> {{ t('db.edit') }}</button>
               <div ref="menuWrap" class="menu-wrap">
-                <button class="icon-btn" type="button" aria-label="More dashboard actions" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
+                <button class="icon-btn" type="button" :aria-label="t('db.more')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
                 <template v-if="menuOpen">
                   <div class="menu" role="menu" @keydown.esc="menuOpen = false">
-                    <button v-if="phone" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> Theme</button>
-                    <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> Share…</button>
-                    <button role="menuitem" type="button" @click="duplicate"><Icon name="copy" :size="16" /> Duplicate</button>
-                    <button role="menuitem" type="button" :disabled="dash.generated" @click="exportIt"><Icon name="download" :size="16" /> Export</button>
+                    <button v-if="phone" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
+                    <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> {{ t('db.share') }}</button>
+                    <button role="menuitem" type="button" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>
+                    <button role="menuitem" type="button" :disabled="dash.generated" @click="exportIt"><Icon name="download" :size="16" /> {{ t('db.export') }}</button>
                     <button v-if="!dash.generated" role="menuitem" type="button" class="danger" @click="(menuOpen = false), (confirmDelete = true)">
-                      <Icon :name="isHome ? 'restart' : 'trash'" :size="16" /> {{ isHome ? 'Reset to automatic' : 'Delete' }}
+                      <Icon :name="isHome ? 'restart' : 'trash'" :size="16" /> {{ isHome ? t('db.reset_auto') : t('gen.delete') }}
                     </button>
                   </div>
                 </template>
@@ -240,67 +241,64 @@ function rename(ev: Event) {
         </nav>
         <p v-if="shared" class="shared-pill">
           <Icon :name="sharedControl ? 'power' : 'eye'" :size="14" />
-          {{ sharedControl ? 'Shared · controls work' : 'Shared · view only' }}
-          <template v-if="shared.expires_at"> · ends {{ relative(shared.expires_at, '') }}</template>
+          {{ sharedControl ? t('db.shared_control') : t('db.shared_view') }}
+          <template v-if="shared.expires_at"> · {{ t('db.ends', { when: relative(shared.expires_at, '') }) }}</template>
         </p>
         <HomeHero v-if="isHome && !store.editing && !shared" />
         <div v-else class="title-row">
-          <input v-if="store.editing" class="title-input" :value="dash.title" aria-label="Dashboard name" maxlength="60" @change="rename" />
+          <input v-if="store.editing" class="title-input" :value="dash.title" :aria-label="t('db.name')" maxlength="60" @change="rename" />
           <h1 v-else class="dtitle">{{ dash.title }}</h1>
         </div>
         <p v-if="store.editing && dash.id === 'home' && store.stored?.generated" class="note">
-          This dashboard was laid out automatically from your rooms. Saving keeps your changes; “Reset to automatic” brings it back.
+          {{ t('db.auto_note', { reset: t('db.reset_auto') }) }}
         </p>
       </template>
 
       <div v-if="!dash.sections.some((s) => s.cards.length) && !store.editing" class="empty">
         <Icon :name="isHome ? 'package' : 'dashboard'" :size="32" />
         <template v-if="shared">
-          <h2>Nothing to show yet</h2>
-          <p>This dashboard is empty, or its cards aren’t shared with this link.</p>
+          <h2>{{ t('db.empty_shared_title') }}</h2>
+          <p>{{ t('db.empty_shared') }}</p>
         </template>
         <template v-else-if="isHome">
-          <h2>No devices yet</h2>
-          <p>Install a plugin to bring your lights, sensors and switches into Runewatt.</p>
-          <RouterLink to="/plugins" class="btn btn-primary">Browse plugins</RouterLink>
+          <h2>{{ t('db.no_devices_title') }}</h2>
+          <p>{{ t('db.no_devices') }}</p>
+          <RouterLink to="/plugins" class="btn btn-primary">{{ t('db.browse') }}</RouterLink>
         </template>
         <template v-else>
-          <h2>This dashboard is empty</h2>
-          <p>Add cards for the devices you want on it.</p>
-          <button class="btn btn-primary" type="button" @click="store.beginEdit()">Add cards</button>
+          <h2>{{ t('db.empty_title') }}</h2>
+          <p>{{ t('db.empty') }}</p>
+          <button class="btn btn-primary" type="button" @click="store.beginEdit()">{{ t('db.add_cards') }}</button>
         </template>
       </div>
-      <button v-if="store.editing" class="add-section" type="button" @click="store.addSection()"><Icon name="plus" :size="18" /> Add a section</button>
+      <button v-if="store.editing" class="add-section" type="button" @click="store.addSection()"><Icon name="plus" :size="18" /> {{ t('db.add_section') }}</button>
     </DashboardCanvas>
     <div v-else-if="hass.offline" class="empty" data-testid="dashboard-not-kept">
       <Icon name="cloud" :size="32" />
-      <h2>{{ hass.stale ? 'Nothing saved for this one' : 'Nothing saved yet' }}</h2>
-      <p>
-        {{ hass.stale ? 'This dashboard hasn’t been opened on this device yet' : 'Nothing from your home was saved on this device yet' }}, so there’s
-        nothing to show until {{ hass.config?.location_name ?? 'your server' }} is back.
-      </p>
+      <h2>{{ hass.stale ? t('db.unsaved_one_title') : t('db.unsaved_title') }}</h2>
+      <p>{{ t(hass.stale ? 'db.unsaved_one' : 'db.unsaved', { home: hass.config?.location_name ?? t('cb.your_server') }) }}</p>
     </div>
-    <div v-else-if="!hass.ready || store.loading" class="loading" aria-busy="true">{{ shared ? 'Loading…' : 'Loading your home…' }}</div>
+    <div v-else-if="!hass.ready || store.loading" class="loading" aria-busy="true">{{ shared ? t('gen.loading') : t('db.loading_home') }}</div>
     <div v-else-if="missing" class="empty">
       <Icon name="dashboard" :size="32" />
-      <h2>This dashboard was removed</h2>
-      <p>Ask whoever shared it for a new link.</p>
+      <h2>{{ t('db.removed_title') }}</h2>
+      <p>{{ t('db.removed') }}</p>
     </div>
 
     <Transition name="dock">
       <div v-if="store.editing" class="dock" role="toolbar" aria-label="Editing dashboard">
-        <span class="editing-label"><span class="dot" aria-hidden="true"></span> Editing</span>
-        <button class="icon-btn" type="button" :disabled="!store.canUndo" aria-label="Undo" title="Undo (Ctrl+Z)" @click="store.undo()"><Icon name="undo" /></button>
-        <button class="icon-btn" type="button" :disabled="!store.canRedo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" @click="store.redo()"><Icon name="redo" /></button>
+        <span class="editing-label"><span class="dot" aria-hidden="true"></span> {{ t('db.editing') }}</span>
+        <button class="icon-btn" type="button" :disabled="!store.canUndo" :aria-label="t('nt.undo')" :title="t('db.undo_tip')" @click="store.undo()"><Icon name="undo" /></button>
+        <button class="icon-btn" type="button" :disabled="!store.canRedo" :aria-label="t('gen.redo')" :title="t('db.redo_tip')" @click="store.redo()"><Icon name="redo" /></button>
         <span v-if="!phone" class="sep" aria-hidden="true"></span>
-        <select v-if="!phone" class="dock-select" :value="dash?.columns ?? 1" aria-label="Section layout" title="Sections side by side on wide screens" @change="(e) => setColumns(Number((e.target as HTMLSelectElement).value))">
-          <option v-for="n in 4" :key="n" :value="n">{{ n === 1 ? 'Stacked' : `${n} across` }}</option>
+        <select v-if="!phone" class="dock-select" :value="dash?.columns ?? 1" :aria-label="t('db.layout')" :title="t('db.layout_tip')" @change="(e) => setColumns(Number((e.target as HTMLSelectElement).value))">
+          <option v-for="n in 4" :key="n" :value="n">{{ n === 1 ? t('db.stacked') : t('db.across', { count: n }) }}</option>
         </select>
-        <button v-if="phone" class="icon-btn" type="button" aria-label="Theme" @click="openTheme"><Icon name="brush" /></button>
-        <button v-else class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> Theme</button>
+        <button v-if="phone" class="icon-btn" type="button" :aria-label="t('db.theme')" @click="openTheme"><Icon name="brush" /></button>
+        <button v-else class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
         <span v-if="phone" class="grow" aria-hidden="true"></span>
-        <button class="btn btn-small btn-ghost" type="button" @click="store.cancelEdit()">Cancel</button>
-        <button class="btn btn-small btn-primary" type="button" :disabled="store.saving" @click="store.saveDraft()">{{ store.dirty ? 'Save' : 'Done' }}</button>
+        <button class="btn btn-small btn-ghost" type="button" @click="store.cancelEdit()">{{ t('gen.cancel') }}</button>
+        <button class="btn btn-small btn-primary" type="button" :disabled="store.saving" @click="store.saveDraft()">{{ store.dirty ? t('gen.save') : t('gen.done') }}</button>
       </div>
     </Transition>
 
@@ -310,11 +308,11 @@ function rename(ev: Event) {
     <ShareSheet v-if="dash" :open="shareSheet" :dashboard-id="dash.id" :title="dash.title" :generated="!!dash.generated" @close="shareSheet = false" />
     <Sheet :open="confirmDelete" labelledby="del-title" width="420px" @close="confirmDelete = false">
       <div class="confirm">
-        <h2 id="del-title">{{ isHome ? 'Reset Home to automatic?' : `Delete “${dash?.title}”?` }}</h2>
-        <p>{{ isHome ? 'Your layout is replaced by one generated from your rooms.' : 'The dashboard is removed for everyone. Its devices aren’t affected.' }}</p>
+        <h2 id="del-title">{{ isHome ? t('db.reset_q', { name: dash?.title ?? t('nav.home') }) : t('db.delete_q', { name: dash?.title ?? '' }) }}</h2>
+        <p>{{ isHome ? t('db.reset_body') : t('db.delete_body') }}</p>
         <div class="row">
-          <button class="btn btn-ghost" type="button" data-autofocus @click="confirmDelete = false">Cancel</button>
-          <button class="btn btn-danger" type="button" @click="removeIt">{{ isHome ? 'Reset' : 'Delete' }}</button>
+          <button class="btn btn-ghost" type="button" data-autofocus @click="confirmDelete = false">{{ t('gen.cancel') }}</button>
+          <button class="btn btn-danger" type="button" @click="removeIt">{{ isHome ? t('gen.reset') : t('gen.delete') }}</button>
         </div>
       </div>
     </Sheet>
