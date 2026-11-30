@@ -67,6 +67,9 @@ pub struct PluginOptions {
     pub serial_reserved: runewatt_lan::ReservedSerialPorts,
     /// GitHub's API, for installs from a repository's releases (a test server in tests).
     pub github_api: String,
+    /// Run plugins in a separate, locked-down worker process (Linux only;
+    /// docs/process-isolation.md). Applies when Runewatt starts.
+    pub isolation: bool,
 }
 
 /// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
@@ -94,6 +97,7 @@ impl Default for PluginOptions {
             local_services: Default::default(),
             serial_reserved: Default::default(),
             github_api: github::API.into(),
+            isolation: false,
         }
     }
 }
@@ -468,6 +472,21 @@ impl PluginSystem {
         // Ends by itself once the bridge is gone.
         drop(bridge.watch_units());
         let mut manager = PluginManager::new(bridge.clone(), opts.policy.clone())?;
+        if opts.isolation {
+            if !cfg!(target_os = "linux") {
+                tracing::warn!("a separate plugin process works only on Linux; plugins run inside Runewatt");
+            } else {
+                match runewatt_plugin_host::ipc::WorkerCommand::plugin_worker() {
+                    Ok(cmd) => {
+                        tracing::info!("plugins run in a separate, locked-down process");
+                        manager = manager.with_worker(cmd);
+                    }
+                    Err(e) => tracing::error!(
+                        "can't find this executable for the plugin process ({e}); plugins run inside Runewatt"
+                    ),
+                }
+            }
+        }
         for s in &opts.local_services.0 {
             manager = manager.with_local_service(s.clone());
         }
@@ -796,6 +815,16 @@ impl PluginSystem {
             self.load_errors.lock().insert(id.clone(), format!("revoked by the catalog: {reason}"));
         }
         Ok(self.catalog_status())
+    }
+
+    /// The separate plugin process, for the Plugins page: whether it's turned on, and how the
+    /// running one is doing (`null` when plugins run inside Runewatt).
+    pub fn worker_status(&self) -> Value {
+        json!({
+            "enabled": self.opts.isolation,
+            "supported": cfg!(target_os = "linux"),
+            "worker": self.manager.worker_status(),
+        })
     }
 
     pub fn catalog_status(&self) -> Value {
@@ -1852,6 +1881,7 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/inspect", Need::PluginsRead, "Manifest, trust tier and provenance of a package").params(obj(pref.clone(), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/plan", Need::PluginsRead, "What installing a package would change (consent diff)").params(obj(pref.clone(), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/catalog_status", Need::PluginsRead, "Network catalog freshness"),
+            WsCommandSpec::new("runewatt/plugins/worker", Need::PluginsRead, "The separate plugin process: whether it's on, its lockdown, memory and restarts"),
             WsCommandSpec::new("runewatt/plugins/refresh_catalog", Need::PluginsManage, "Refresh the network catalog now"),
             WsCommandSpec::new("runewatt/plugins/install", Need::PluginsManage, "Install or upgrade a plugin with the approved grants (non-admins may approve only capabilities their own scopes cover)")
                 .params(obj(json!({
@@ -1902,6 +1932,7 @@ impl WsExtension for PluginsExt {
                 | "set_grants"
                 | "set_config"
                 | "catalog_status"
+                | "worker"
                 | "refresh_catalog"
         ) {
             return None;
@@ -1931,6 +1962,7 @@ impl WsExtension for PluginsExt {
                     }
                     "github_sign_out" => sys.github_sign_out(),
                     "catalog_status" => Ok(sys.catalog_status()),
+                    "worker" => Ok(sys.worker_status()),
                     "refresh_catalog" => sys.refresh_catalog().await,
                     "install" => {
                         let r = req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?.to_owned();

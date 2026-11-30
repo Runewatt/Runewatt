@@ -28,10 +28,15 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
-export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
+export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'plugin-process', date: '2026-11-30', where: '/settings/plugins', crumb: ['Settings', 'Plugins'],
+    title: 'A separate plugin process',
+    body: 'On Linux, turn on Separate plugin process to run plugins in a process of their own. It can’t open files, reach the network or start programs, and has a memory cap where Runewatt’s cgroup is delegated to it. The Plugins page shows how it’s doing. Experimental for now.',
+  },
   {
     id: 'map-card', date: '2026-11-30', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
     title: 'A map card',

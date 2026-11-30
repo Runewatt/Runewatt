@@ -1,6 +1,7 @@
 # The locked-down systemd unit (packaging/runewatt.service) on real machines: install it, load
 # a plugin (so wasmtime compiles native code under the lockdown), use the API, stop cleanly.
-# On amd64 and arm64, since the system calls differ.
+# Then again with the separate plugin process and its drop-in (docs/systemd.md). On amd64 and
+# arm64, since the system calls differ.
 name: systemd
 
 on:
@@ -100,6 +101,34 @@ jobs:
           [ "$result" = success ]
           sudo test -s /var/lib/runewatt/history.db
           sudo ls -la /var/lib/runewatt
+      - name: Separate plugin process
+        run: |
+          set -euo pipefail
+          sudo install -d /etc/systemd/system/runewatt.service.d
+          printf '[Service]\nEnvironment=RUNEWATT_PLUGIN_ISOLATION=1\nDelegate=memory\nProtectControlGroups=no\n' \
+            | sudo tee /etc/systemd/system/runewatt.service.d/plugin-process.conf
+          sudo systemctl daemon-reload
+          sudo systemctl start runewatt
+          for _ in $(seq 1 60); do
+            pid=$(pgrep -u runewatt -f plugin-worker | head -n 1 || true)
+            [ -n "$pid" ] && break
+            sleep 1
+          done
+          [ -n "$pid" ] || { echo "no plugin process"; exit 1; }
+          token=$(sudo cat /var/lib/runewatt/initial_token)
+          # The plugin's sensor, from the plugin process (not the state saved last run).
+          sleep 5
+          [ "$(pgrep -u runewatt -f plugin-worker | head -n 1)" = "$pid" ] || { echo "the plugin process didn't stay up"; exit 1; }
+          curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:9288/api/states | grep -q '"state":"hello"'
+          sudo grep -E '^(NoNewPrivs|Seccomp):' /proc/"$pid"/status
+          sudo grep -q '^Seccomp:[[:space:]]*2' /proc/"$pid"/status
+          cg=$(sudo sed -n 's/^0:://p' /proc/"$pid"/cgroup)
+          echo "plugin process $pid in $cg"
+          case "$cg" in */runewatt-plugin-worker) ;; *) echo "not in its memory-capped cgroup"; exit 1 ;; esac
+          [ "$(cat /sys/fs/cgroup"$cg"/memory.max)" = 1073741824 ]
+          ! sudo journalctl -u runewatt --no-pager | grep -E 'refusing to run plugins|no memory cap'
+          sudo systemctl stop runewatt
+          [ "$(systemctl show -p Result --value runewatt)" = success ]
       - name: Exposure
         if: always()
         run: |

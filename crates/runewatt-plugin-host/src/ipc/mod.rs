@@ -40,8 +40,8 @@ pub use worker::worker_self_test;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-/// The environment variable that turns worker mode on (`1`), on Linux only. Experimental and
-/// deliberately undocumented for users until the lockdown releases land.
+/// The environment variable that turns worker mode on (`1`), on Linux only. The server's
+/// `plugin_isolation` setting (`RUNEWATT_PLUGIN_ISOLATION`) is the documented way.
 #[doc(hidden)]
 pub const WORKER_ENV: &str = "RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL";
 

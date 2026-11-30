@@ -206,8 +206,14 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
 
      CI checks only `Delegate=yes`, not the drop-in under the packaged unit's other
      settings. The user docs will get the drop-in with release 8's setting.
-8. The setting (`plugin_isolation`, Settings › Plugins › Runtime, applies on restart), the flag
-   `--plugin-isolation` and `RUNEWATT_PLUGIN_ISOLATION`, docs, and the status on the Plugins page.
+8. **Done in v0.3.158**: the setting (`plugin_isolation`, Settings › Plugins › Runtime, applies
+   on restart), the flag `--plugin-isolation` and `RUNEWATT_PLUGIN_ISOLATION`, and the status
+   on the Plugins page (`runewatt/plugins/worker`): uptime, restarts, memory against the cap,
+   the lockdown, and why the last process ended. docs/systemd.md has the user's side and the
+   drop-in. `systemd.yml` runs the packaged unit with the drop-in on amd64 and arm64. It
+   checks the plugin process stays up with its seccomp filter and in its capped cgroup.
+   `RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL=1` still works. The large-reply frame cap came first,
+   in v0.3.157.
 9. Later: async plugins in the worker; per-tier workers.
 
 ## Open risks

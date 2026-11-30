@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.158 (2026-11-30)
+
+**A separate plugin process, as a setting** ([docs/systemd.md](docs/systemd.md#separate-plugin-process))
+
+- Settings › Plugins › Runtime › Separate plugin process runs plugins in a process of their own
+  on Linux, from the next start. `--plugin-isolation` and `RUNEWATT_PLUGIN_ISOLATION=1` turn it
+  on too.
+  - The process can't open files, open network connections, start programs or gain
+    privileges.
+  - Where Runewatt's cgroup is delegated to it, the process has a memory cap.
+- The Plugins page shows how it's doing: how long it has run, how often it started again, its
+  memory against the cap, its lockdown, and why it last ended.
+- docs/systemd.md has a drop-in for the packaged unit that adds the memory cap. CI runs the unit
+  with it on amd64 and arm64.
+- Experimental, and off by default.
+
 ## v0.3.157 (2026-11-30)
 
 **Out-of-process plugins: large HTTP responses reach plugins in the worker** ([docs/process-isolation.md](docs/process-isolation.md))

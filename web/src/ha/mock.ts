@@ -758,6 +758,8 @@ class MockServer {
           p.config = (msg.config ?? {}) as Record<string, unknown>
           return ok(p)
         }
+        case 'runewatt/plugins/worker':
+          return ok(mockPluginProcess())
         case 'runewatt/plugins/catalog_status':
           return ok({ configured: true, name: 'demo', fresh: true, stale: false, signer: 'Demo catalog key', plugins: MOCK_REGISTRY.length, problem: null })
         case 'runewatt/plugins/subscribe':
@@ -984,3 +986,34 @@ export class MockSocket implements SocketLike {
 }
 
 export const mockSocketFactory = (url: string) => new MockSocket(url)
+
+/** The demo house runs its plugins in the separate plugin process, locked down and capped. */
+function mockPluginProcess() {
+  return {
+    enabled: true,
+    supported: true,
+    worker: {
+      running: true,
+      pid: 4242,
+      uptime_secs: 3 * 3600 + 25 * 60,
+      restarts: 0,
+      last_exit: null,
+      rss_bytes: 96 << 20,
+      lockdown: {
+        no_new_privs: true,
+        not_dumpable: true,
+        landlock_abi: 6,
+        landlock_fs: true,
+        landlock_net: true,
+        landlock_scoped: true,
+        landlock_error: null,
+        seccomp: true,
+        seccomp_log_only: false,
+      },
+      memory_cap_bytes: 1 << 30,
+      memory_used_bytes: 118 << 20,
+      memory_cap_error: null,
+      oom_kills: 0,
+    },
+  }
+}

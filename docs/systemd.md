@@ -93,3 +93,32 @@ WebAssembly sandbox, which allows only what you approved at install (docs/securi
 `.github/workflows/systemd.yml` tests the unit on amd64 and arm64 cloud runners. It installs
 the unit, loads a plugin (so plugin code is compiled and runs under the lockdown), uses the API,
 and checks that the server stops cleanly.
+
+## Separate plugin process
+
+On Linux, Settings › Plugins › Runtime › Separate plugin process (or `--plugin-isolation`, or
+`RUNEWATT_PLUGIN_ISOLATION=1`) runs plugins in a process of their own, from the next start.
+It's experimental. The process locks itself down before it reads any plugin:
+
+- It can't open files.
+- It can't open network connections or start programs. Only the system calls it needs get
+  through.
+- It can't gain privileges or be inspected.
+
+A plugin that breaks out of its WebAssembly sandbox is still stuck in that process. The Plugins
+page shows how the process is doing (docs/process-isolation.md has the details).
+
+It also gets a memory cap, 1 GiB for all plugins together, if systemd hands Runewatt its cgroup.
+This drop-in (`sudo systemctl edit runewatt`) does that:
+
+```ini
+[Service]
+Environment=RUNEWATT_PLUGIN_ISOLATION=1
+Delegate=memory
+# systemd 257 and later: ProtectControlGroups=private instead, which keeps the rest read-only.
+ProtectControlGroups=no
+```
+
+`RUNEWATT_PLUGIN_WORKER_MEMORY_MB` changes the cap. Without the drop-in, the plugin process
+still runs, but without a cap, and the Plugins page says why. `.github/workflows/systemd.yml`
+tests the drop-in on amd64 and arm64.

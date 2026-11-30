@@ -22,6 +22,7 @@
 //   runewatt/plugins/github_updates               -> Record<id, GithubUpdate>  (admin; plugins whose
 //     repository has a newer release, asked of GitHub at most hourly)
 //   runewatt/plugins/catalog_status / refresh_catalog -> CatalogStatus
+//   runewatt/plugins/worker                    -> PluginProcess  (the separate plugin process)
 //   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
 
 export type Risk = 'low' | 'medium' | 'high'
@@ -88,6 +89,51 @@ export interface GithubAccount {
   login?: string
   /** `token`: a token an admin pasted. */
   kind?: string
+}
+
+/** How the plugin process locked itself down when it started. */
+export interface WorkerLockdown {
+  no_new_privs: boolean
+  not_dumpable: boolean
+  /** The kernel's Landlock version, 0 without Landlock. */
+  landlock_abi: number
+  /** No file can be opened. */
+  landlock_fs: boolean
+  /** No TCP port can be bound or connected to. */
+  landlock_net: boolean
+  landlock_scoped: boolean
+  landlock_error: string | null
+  /** The system call allowlist is installed. */
+  seccomp: boolean
+  /** It logs instead of stopping the process (a troubleshooting switch). */
+  seccomp_log_only: boolean
+}
+
+export interface WorkerStatus {
+  running: boolean
+  pid: number | null
+  uptime_secs: number
+  /** Processes started after the first, because one ended. */
+  restarts: number
+  last_exit: string | null
+  rss_bytes: number | null
+  lockdown: WorkerLockdown | null
+  memory_cap_bytes: number | null
+  memory_used_bytes: number | null
+  /** Why there's no memory cap, when there isn't. */
+  memory_cap_error: string | null
+  /** Processes the kernel stopped for going over the cap. */
+  oom_kills: number
+}
+
+/** The separate plugin process (Settings › Plugins › Runtime). */
+export interface PluginProcess {
+  /** The setting is on (as Runewatt started). */
+  enabled: boolean
+  /** Linux: the only place it works. */
+  supported: boolean
+  /** null while plugins run inside Runewatt. */
+  worker: WorkerStatus | null
 }
 
 export interface CatalogStatus {

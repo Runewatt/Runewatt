@@ -24,6 +24,27 @@ afterEach(() => {
 })
 
 describe('plugins page', () => {
+  it('shows how the separate plugin process is doing', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' })
+    app.use(createPinia())
+    app.use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    await router.isReady()
+
+    await until(() => !!el.querySelector('[data-testid="plugin-process"]'))
+    const card = el.querySelector('[data-testid="plugin-process"]')!.textContent ?? ''
+    expect(card).toContain('Running for 3 h')
+    expect(card).toContain('Using 118 MiB of its 1,024 MiB memory cap')
+    expect(card).toContain('Can’t open files')
+    expect(card).toContain('Can’t open network connections or start programs')
+    expect(card).not.toContain('off (')
+  })
+
   it('installs a plugin from a GitHub repository', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')

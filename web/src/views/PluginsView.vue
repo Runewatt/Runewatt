@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
@@ -87,6 +87,31 @@ onMounted(async () => {
   await plugins.search('')
   account.value = await plugins.githubAccount()
 })
+
+// The plugin process: its memory and uptime change, and it may have started again.
+const proc = computed(() => plugins.process)
+const worker = computed(() => proc.value?.worker ?? null)
+const processTimer = setInterval(() => {
+  if (proc.value?.enabled && tab.value === 'installed') void plugins.refreshProcess()
+}, 10_000)
+onBeforeUnmount(() => clearInterval(processTimer))
+const mib = (bytes: number) => `${Math.round(bytes / (1 << 20)).toLocaleString()} MiB`
+function uptime(secs: number) {
+  if (secs < 120) return `${secs} s`
+  if (secs < 7200) return `${Math.round(secs / 60)} min`
+  if (secs < 172_800) return `${Math.round(secs / 3600)} h`
+  return `${Math.round(secs / 86_400)} days`
+}
+/** What the process can't do, as it reported when it started. */
+const lockdown = computed(() => {
+  const l = worker.value?.lockdown
+  if (!l) return []
+  return [
+    { ok: l.landlock_fs, label: 'Can’t open files', why: l.landlock_error ? `Landlock: ${l.landlock_error}` : 'needs Landlock (Linux 5.13)' },
+    { ok: l.seccomp, label: l.seccomp_log_only ? 'System calls only logged, not stopped' : 'Can’t open network connections or start programs', why: 'no system call filter' },
+    { ok: l.no_new_privs && l.not_dumpable, label: 'Can’t gain privileges or be inspected', why: 'not set' },
+  ]
+})
 watch(
   () => hass.conn,
   async () => {
@@ -161,6 +186,31 @@ async function saveConfig(config: Record<string, unknown>) {
       </div>
 
       <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
+        <div v-if="proc?.enabled" class="process" data-testid="plugin-process">
+          <Icon name="shield" :size="20" />
+          <div class="process-body">
+            <h2>Separate plugin process <NewPip id="plugin-process" /></h2>
+            <p v-if="!proc.supported" class="meta">Turned on, but it works only on Linux. Plugins run inside Runewatt.</p>
+            <p v-else-if="!worker" class="meta">Turned on, but Runewatt couldn’t start it. Plugins run inside Runewatt; the log says why.</p>
+            <template v-else>
+              <p class="meta">
+                <template v-if="worker.running">Running for {{ uptime(worker.uptime_secs) }}</template>
+                <template v-else>Starting again</template><template v-if="worker.restarts">, started again {{ worker.restarts }} {{ worker.restarts === 1 ? 'time' : 'times' }}</template>.
+                <template v-if="worker.memory_cap_bytes">Using {{ mib(worker.memory_used_bytes ?? worker.rss_bytes ?? 0) }} of its {{ mib(worker.memory_cap_bytes) }} memory cap.</template>
+                <template v-else-if="worker.rss_bytes">Using {{ mib(worker.rss_bytes) }}.</template>
+              </p>
+              <ul class="checks">
+                <li v-for="c in lockdown" :key="c.label" :class="{ off: !c.ok }">
+                  <Icon :name="c.ok ? 'check' : 'alert'" :size="14" />{{ c.ok ? c.label : `${c.label}: off (${c.why})` }}
+                </li>
+                <li v-if="worker.memory_cap_bytes"><Icon name="check" :size="14" />Stopped if it uses more than {{ mib(worker.memory_cap_bytes) }}</li>
+                <li v-else-if="worker.memory_cap_error" class="off"><Icon name="alert" :size="14" />No memory cap: {{ worker.memory_cap_error }}</li>
+              </ul>
+              <p v-if="worker.oom_kills" class="meta">Stopped {{ worker.oom_kills }} {{ worker.oom_kills === 1 ? 'time' : 'times' }} for going over its memory cap.</p>
+              <p v-if="worker.last_exit" class="meta">Last time it ended: {{ worker.last_exit }}</p>
+            </template>
+          </div>
+        </div>
         <ul class="installed">
           <li v-for="p in plugins.installed" :key="p.plugin_id" class="inst" :data-status="p.status">
             <div class="inst-main">
@@ -320,6 +370,48 @@ async function saveConfig(config: Record<string, unknown>) {
 }
 .page {
   max-width: 1100px;
+}
+.process {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.process-body {
+  flex: 1;
+  min-width: 0;
+}
+.process h2 {
+  font-size: var(--t-l);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.checks {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: var(--t-s);
+}
+.checks li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.checks li :deep(svg) {
+  color: var(--on);
+}
+.checks li.off {
+  color: var(--ink-muted);
+}
+.checks li.off :deep(svg) {
+  color: var(--warn);
 }
 .head h1 {
   font-size: var(--t-3xl);

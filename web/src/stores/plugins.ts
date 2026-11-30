@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
-import type { CatalogStatus, ConsentDiff, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
+import type { CatalogStatus, ConsentDiff, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginProcess, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 
@@ -13,6 +13,8 @@ export const usePlugins = defineStore('plugins', () => {
   const supported = ref<boolean | null>(null)
   const loading = ref(false)
   const catalog = ref<CatalogStatus | null>(null)
+  /** The separate plugin process; null on servers without one. */
+  const process = ref<PluginProcess | null>(null)
   /** Newer releases of plugins installed from GitHub, by plugin id (admins only). */
   const githubUpdates = ref<Record<string, GithubUpdate>>({})
   let unsub: (() => Promise<void>) | null = null
@@ -25,6 +27,7 @@ export const usePlugins = defineStore('plugins', () => {
       installed.value = await c.sendMessagePromise<InstalledPlugin[]>({ type: 'runewatt/plugins/list' })
       supported.value = true
       catalog.value = await c.sendMessagePromise<CatalogStatus>({ type: 'runewatt/plugins/catalog_status' }).catch(() => null)
+      await refreshProcess()
       // Not waited for: it may ask GitHub, and it's only for admins (and newer servers).
       void c
         .sendMessagePromise<Record<string, GithubUpdate>>({ type: 'runewatt/plugins/github_updates' })
@@ -45,6 +48,13 @@ export const usePlugins = defineStore('plugins', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  /** The plugin process's status again (its memory and uptime change). */
+  async function refreshProcess() {
+    const c = hass.conn
+    if (!c) return
+    process.value = await c.sendMessagePromise<PluginProcess>({ type: 'runewatt/plugins/worker' }).catch(() => null)
   }
 
   async function search(query = '') {
@@ -202,5 +212,5 @@ export const usePlugins = defineStore('plugins', () => {
     },
   )
 
-  return { installed, results, supported, loading, catalog, githubUpdates, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })

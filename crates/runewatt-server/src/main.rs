@@ -62,6 +62,12 @@ struct Cli {
     #[arg(long = "plugin-engine", default_value = "cranelift")]
     plugin_engine: runewatt_plugin_host::EngineKind,
 
+    /// Run plugins in a separate, locked-down process (Linux only, experimental): no files, no
+    /// network of its own, a short list of system calls, and a memory cap where Runewatt's
+    /// cgroup is delegated. See docs/process-isolation.md.
+    #[arg(long = "plugin-isolation", env = "RUNEWATT_PLUGIN_ISOLATION")]
+    plugin_isolation: bool,
+
     /// Extra host names or IP addresses to treat as part of the LAN for `runewatt:lan`
     /// plugins (containers, tunnels, a device on another routed subnet). Hard blocks
     /// (loopback, cloud metadata, this host) still apply. Repeat or comma-separate.
@@ -524,6 +530,7 @@ async fn serve(cli: Cli) -> Result<()> {
         demo: !cli.no_demo,
         plugins: runewatt_server::plugins::PluginOptions {
             enabled: !cli.no_plugins,
+            isolation: cli.plugin_isolation,
             indexes: cli.plugin_indexes,
             allow_unsigned: cli.allow_unsigned,
             remote_index: cli
