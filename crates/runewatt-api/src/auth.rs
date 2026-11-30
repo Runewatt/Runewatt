@@ -215,6 +215,13 @@ impl Principal {
     pub fn is_admin(&self) -> bool {
         self.user.is_admin && self.scopes.is_admin()
     }
+
+    /// The person themselves: signed in with their password or a passkey, or holding a full
+    /// admin token. Adding a phone or a browser that later acts for the account needs this, so
+    /// a narrow token (a wall display's, an agent's) can't add one that does more than it may.
+    pub fn is_the_person(&self) -> bool {
+        self.kind == TokenKind::Session || self.is_admin()
+    }
 }
 
 /// Requested lifetime of a new token.

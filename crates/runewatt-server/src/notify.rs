@@ -610,6 +610,12 @@ impl WsExtension for NotifyExt {
                 Box::pin(async move { Ok(json!({ "public_key": auth.push_public_key().map_err(err)? })) })
             }
             "runewatt/push/subscribe" => Box::pin(async move {
+                if !req.principal.is_the_person() {
+                    return Err(WsError::new(
+                        "unauthorized",
+                        "Sign in with your password or a passkey to turn on notifications here",
+                    ));
+                }
                 let sub = req.msg.get("subscription").ok_or_else(|| WsError::invalid("subscription is required"))?;
                 auth.push_subscribe(&req.user_id, sub, need_str(&req, "name")?).map_err(err)
             }),

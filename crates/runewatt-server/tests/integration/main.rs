@@ -22,6 +22,7 @@ mod ha_import;
 mod helpers;
 mod logbook;
 mod mobile_app;
+mod phone_scope;
 mod registry;
 mod resilience;
 mod review_regressions;

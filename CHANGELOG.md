@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.162 (2026-11-30)
+
+**Security: a narrow token can't add a phone or a browser** ([docs/mobile-app.md](docs/mobile-app.md))
+
+- Found by the v0.4 security review. Any token, even one that could only read the lights, could
+  add a phone or turn on notifications for a browser. Through that phone it could scan tags,
+  read where the home is and its zones, and decide whether its account's person was home. Through
+  the browser it would get the account's notifications.
+- Now only someone signed in with their password or a passkey, or a full admin token, can do
+  either.
+
 ## v0.3.161 (2026-11-30)
 
 **Security: the separate plugin process can't stop or slow the server** ([docs/process-isolation.md](docs/process-isolation.md))

@@ -86,7 +86,10 @@ network or anywhere else.
 
 ## What the phone can do
 
-A phone acts as the session it signed in with, so it can do what that account can:
+A phone acts as the session it signed in with, so it can do what that account can. Only someone
+signed in (or a full admin token) can add a phone: an API token with narrower scopes, like a wall
+display's, can't add one that would do more than the token may.
+
 
 | The app asks to | Runewatt |
 |---|---|
@@ -121,7 +124,8 @@ entities and its registration.
 
 ## For developers
 
-`POST /api/mobile_app/registrations` (any signed-in account; not share links) takes Home
+`POST /api/mobile_app/registrations` (someone signed in, or a full admin token; `403` for
+other tokens) takes Home
 Assistant's registration body and answers `201` with `webhook_id`. Everything else is
 `POST /api/webhook/{webhook_id}` with `{type, data}`:
 

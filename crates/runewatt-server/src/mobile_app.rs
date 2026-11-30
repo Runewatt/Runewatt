@@ -428,6 +428,13 @@ impl MobileApps {
         if p.scopes.is_share() || p.user.system_generated {
             return error("unauthorized", "Only an account can register a phone", StatusCode::UNAUTHORIZED);
         }
+        if !p.is_the_person() {
+            return error(
+                "forbidden",
+                "Add a phone by signing in to Runewatt in Home Assistant's app, not with a token",
+                StatusCode::FORBIDDEN,
+            );
+        }
         let Some(m) = body.as_object() else { return invalid("the body must be a JSON object") };
         let field = |k: &str| need_text(m, k);
         let r = (|| -> Result<Registration, Answer> {
