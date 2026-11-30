@@ -1768,5 +1768,40 @@
   "sf.off": "Aus",
   "sf.remove_saved": "Gespeicherten Wert für {name} entfernen",
   "sf.back_to": "Zurück zu {value}",
-  "sf.default": "Standard: {value}"
+  "sf.default": "Standard: {value}",
+  "hi.too_old": "Dieser Server ist zu alt, um aus der Web-App zu importieren. Aktualisiere zuerst Runewatt.",
+  "hi.answered": "Der Server antwortete mit {status}.",
+  "hi.nothing": "Home Assistant lieferte nichts zum Importieren. Ist dieser Server älter als v0.3.63, aktualisiere zuerst Runewatt.",
+  "hi.energy": "Energieeinstellungen",
+  "hi.intro": "Kopiert deine Bereiche, Geräte, Entitäten, Helfer, Automationen, Skripte und Szenen aus Home Assistant, damit du sie nicht neu einrichten musst. Wähle den Konfigurationsordner von Home Assistant (den mit {config}); nur die wenigen Dateien, die der Import liest, gehen an Runewatt, nie die Datenbank, Logs oder {secrets}. Oder lies sie aus dem laufenden Home Assistant. Du siehst, was käme, bevor sich etwas ändert.",
+  "hi.auto_off": "Automationen kommen ausgeschaltet an, damit nichts doppelt passiert, solange Home Assistant noch läuft. Schalte jede unter {link} ein, sobald du sie geprüft hast.",
+  "hi.too_big": "Weggelassen, zu groß: {list}",
+  "hi.not_ha": "„{folder}“ sieht nicht wie der Konfigurationsordner von Home Assistant aus: Er hat keinen .storage-Ordner und keine automations.yaml. Wähle den Ordner, in dem configuration.yaml liegt.",
+  "hi.need_token": "Gib die Adresse von Home Assistant und ein langlebiges Zugriffstoken an (dein Profil › Sicherheit in Home Assistant).",
+  "hi.done_toast": "Home-Assistant-Einrichtung übernommen",
+  "hi.title": "Eine Home-Assistant-Einrichtung übernehmen",
+  "hi.demo": "Importieren braucht einen Runewatt-Server; es gehört nicht zur Demo.",
+  "hi.reading": "Wird gelesen…",
+  "hi.choose": "Ordner wählen",
+  "hi.running_h": "Oder aus einem laufenden Home Assistant",
+  "hi.running_p": "Runewatt fragt es über seine eigene Verbindung nach allem, YAML-Pakete inklusive. Braucht ein langlebiges Zugriffstoken eines Admins, erstellt in Home Assistant unter deinem Profil › Sicherheit. Das Token wird einmal benutzt und nicht aufbewahrt.",
+  "hi.address": "Adresse",
+  "hi.asking": "Frage Home Assistant…",
+  "hi.read": "Einlesen",
+  "hi.use_bridge": "Die der Bridge verwenden ({url})",
+  "hi.brought": "Aus „{folder}“ übernommen.",
+  "hi.all_here": "Alles aus „{folder}“ ist schon da.",
+  "hi.would": "Aus „{folder}“ käme das hier. Noch hat sich nichts geändert.",
+  "hi.of": " von {n}",
+  "hi.drafts": {
+    "one": "{count} braucht zuerst Änderungen und kommt als Entwurf.",
+    "other": "{count} brauchen zuerst Änderungen und kommen als Entwürfe."
+  },
+  "hi.unavailable": "Entitäten erscheinen als nicht verfügbar, bis ein Plugin oder die Home-Assistant-Bridge sie bereitstellt.",
+  "hi.left_out": {
+    "one": "{count} weggelassen",
+    "other": "{count} weggelassen"
+  },
+  "hi.applying": "Wird übernommen…",
+  "hi.apply": "Übernehmen"
 }

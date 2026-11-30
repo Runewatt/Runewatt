@@ -1768,5 +1768,40 @@
   "sf.off": "Av",
   "sf.remove_saved": "Ta bort sparad {name}",
   "sf.back_to": "Tillbaka till {value}",
-  "sf.default": "Standard: {value}"
+  "sf.default": "Standard: {value}",
+  "hi.too_old": "Den här servern är för gammal för att importera från webbappen. Uppdatera Runewatt först.",
+  "hi.answered": "Servern svarade {status}.",
+  "hi.nothing": "Home Assistant gav inget att importera. Om servern är äldre än v0.3.63, uppdatera Runewatt först.",
+  "hi.energy": "Energiinställningar",
+  "hi.intro": "Kopierar dina områden, enheter, entiteter, hjälpare, automatiseringar, skript och scener från Home Assistant, så att du slipper ställa in dem igen. Välj Home Assistants konfigurationsmapp (den med {config}); bara de få filer som importen läser skickas till Runewatt, aldrig databasen, loggar eller {secrets}. Eller läs dem från Home Assistant medan det körs. Du ser vad som skulle komma innan något ändras.",
+  "hi.auto_off": "Automatiseringar kommer avstängda, så att inget händer två gånger medan Home Assistant fortfarande körs. Slå på var och en i {link} när du har gått igenom den.",
+  "hi.too_big": "Utelämnad, för stor: {list}",
+  "hi.not_ha": "”{folder}” ser inte ut som Home Assistants konfigurationsmapp: den har ingen .storage-mapp eller automations.yaml. Välj mappen med configuration.yaml.",
+  "hi.need_token": "Ange Home Assistants adress och en långlivad åtkomsttoken (din profil › Säkerhet i Home Assistant).",
+  "hi.done_toast": "Home Assistant-uppsättningen har flyttats över",
+  "hi.title": "Flytta över en Home Assistant-uppsättning",
+  "hi.demo": "Import kräver en Runewatt-server; det ingår inte i demon.",
+  "hi.reading": "Läser…",
+  "hi.choose": "Välj mappen",
+  "hi.running_h": "Eller från ett Home Assistant som körs",
+  "hi.running_p": "Runewatt ber det om allt över sin egen anslutning, YAML-paket inräknade. Kräver en långlivad åtkomsttoken från en administratör, skapad i Home Assistant under din profil › Säkerhet. Token används en gång och sparas inte.",
+  "hi.address": "Adress",
+  "hi.asking": "Frågar Home Assistant…",
+  "hi.read": "Läs in",
+  "hi.use_bridge": "Använd bryggans ({url})",
+  "hi.brought": "Flyttat över från ”{folder}”.",
+  "hi.all_here": "Allt i ”{folder}” finns redan här.",
+  "hi.would": "Från ”{folder}” skulle det här komma över. Inget har ändrats än.",
+  "hi.of": " av {n}",
+  "hi.drafts": {
+    "one": "{count} behöver ändras först och kommer som utkast.",
+    "other": "{count} behöver ändras först och kommer som utkast."
+  },
+  "hi.unavailable": "Entiteter visas som otillgängliga tills ett tillägg eller Home Assistant-bryggan tillhandahåller dem.",
+  "hi.left_out": {
+    "one": "{count} utelämnad",
+    "other": "{count} utelämnade"
+  },
+  "hi.applying": "Flyttar över…",
+  "hi.apply": "Flytta över"
 }

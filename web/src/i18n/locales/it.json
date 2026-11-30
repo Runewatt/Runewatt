@@ -1825,5 +1825,42 @@
   "sf.off": "Spento",
   "sf.remove_saved": "Rimuovi {name} salvato",
   "sf.back_to": "Torna a {value}",
-  "sf.default": "Predefinito: {value}"
+  "sf.default": "Predefinito: {value}",
+  "hi.too_old": "Questo server è troppo vecchio per importare dall’app web. Aggiorna prima Runewatt.",
+  "hi.answered": "Il server ha risposto {status}.",
+  "hi.nothing": "Home Assistant non ha fornito nulla da importare. Se questo server è precedente a v0.3.63, aggiorna prima Runewatt.",
+  "hi.energy": "Impostazioni energia",
+  "hi.intro": "Copia aree, dispositivi, entità, aiutanti, automazioni, script e scene da Home Assistant, così non devi configurarli di nuovo. Scegli la cartella di configurazione di Home Assistant (quella con {config}); a Runewatt arrivano solo i pochi file letti dall’importazione, mai il database, i log o {secrets}. Oppure leggili da Home Assistant mentre è in funzione. Vedi cosa arriverebbe prima che cambi qualcosa.",
+  "hi.auto_off": "Le automazioni arrivano spente, così niente succede due volte finché Home Assistant è ancora attivo. Attivale una per una in {link} dopo averle controllate.",
+  "hi.too_big": "Escluso, troppo grande: {list}",
+  "hi.not_ha": "«{folder}» non sembra la cartella di configurazione di Home Assistant: non ha una cartella .storage né automations.yaml. Scegli la cartella che contiene configuration.yaml.",
+  "hi.need_token": "Indica l’indirizzo di Home Assistant e un token di accesso a lunga durata (il tuo profilo › Sicurezza in Home Assistant).",
+  "hi.done_toast": "Configurazione di Home Assistant importata",
+  "hi.title": "Importa una configurazione di Home Assistant",
+  "hi.demo": "L’importazione richiede un server Runewatt; non fa parte della demo.",
+  "hi.reading": "Lettura…",
+  "hi.choose": "Scegli la cartella",
+  "hi.running_h": "Oppure da un Home Assistant in funzione",
+  "hi.running_p": "Runewatt gli chiede tutto tramite la propria connessione, pacchetti YAML compresi. Serve un token di accesso a lunga durata di un amministratore, creato in Home Assistant nel tuo profilo › Sicurezza. Il token viene usato una volta e non conservato.",
+  "hi.address": "Indirizzo",
+  "hi.asking": "Chiedo a Home Assistant…",
+  "hi.read": "Leggi",
+  "hi.use_bridge": "Usa quello del bridge ({url})",
+  "hi.brought": "Importato da «{folder}».",
+  "hi.all_here": "Tutto ciò che è in «{folder}» è già qui.",
+  "hi.would": "Da «{folder}» arriverebbe questo. Non è ancora cambiato nulla.",
+  "hi.of": " su {n}",
+  "hi.drafts": {
+    "one": "{count} va prima modificata e arriva come bozza.",
+    "many": "{count} vanno prima modificate e arrivano come bozze.",
+    "other": "{count} vanno prima modificate e arrivano come bozze."
+  },
+  "hi.unavailable": "Le entità risultano non disponibili finché un plugin o il bridge di Home Assistant non le fornisce.",
+  "hi.left_out": {
+    "one": "{count} escluso",
+    "many": "{count} esclusi",
+    "other": "{count} esclusi"
+  },
+  "hi.applying": "Importazione…",
+  "hi.apply": "Importa"
 }

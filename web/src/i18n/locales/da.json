@@ -1768,5 +1768,40 @@
   "sf.off": "Fra",
   "sf.remove_saved": "Fjern gemt {name}",
   "sf.back_to": "Tilbage til {value}",
-  "sf.default": "Standard: {value}"
+  "sf.default": "Standard: {value}",
+  "hi.too_old": "Denne server er for gammel til at importere fra webappen. Opdater Runewatt først.",
+  "hi.answered": "Serveren svarede {status}.",
+  "hi.nothing": "Home Assistant gav intet at importere. Hvis serveren er ældre end v0.3.63, så opdater Runewatt først.",
+  "hi.energy": "Energiindstillinger",
+  "hi.intro": "Kopierer dine områder, enheder, entiteter, hjælpere, automatiseringer, scripts og scener fra Home Assistant, så du ikke skal sætte dem op igen. Vælg Home Assistants konfigurationsmappe (den med {config}); kun de få filer, importen læser, sendes til Runewatt, aldrig databasen, logfiler eller {secrets}. Eller læs dem fra Home Assistant, mens det kører. Du ser, hvad der ville komme, før noget ændres.",
+  "hi.auto_off": "Automatiseringer kommer slået fra, så intet sker to gange, mens Home Assistant stadig kører. Slå hver enkelt til i {link}, når du har set den igennem.",
+  "hi.too_big": "Udeladt, for stor: {list}",
+  "hi.not_ha": "“{folder}” ligner ikke Home Assistants konfigurationsmappe: den har ingen .storage-mappe eller automations.yaml. Vælg mappen med configuration.yaml.",
+  "hi.need_token": "Angiv Home Assistants adresse og et langtidsgyldigt adgangstoken (din profil › Sikkerhed i Home Assistant).",
+  "hi.done_toast": "Home Assistant-opsætning hentet over",
+  "hi.title": "Hent en Home Assistant-opsætning over",
+  "hi.demo": "Import kræver en Runewatt-server; det er ikke en del af demoen.",
+  "hi.reading": "Læser…",
+  "hi.choose": "Vælg mappen",
+  "hi.running_h": "Eller fra en kørende Home Assistant",
+  "hi.running_p": "Runewatt beder den om alt over sin egen forbindelse, YAML-pakker inklusive. Kræver et langtidsgyldigt adgangstoken fra en administrator, lavet i Home Assistant under din profil › Sikkerhed. Tokenet bruges én gang og gemmes ikke.",
+  "hi.address": "Adresse",
+  "hi.asking": "Spørger Home Assistant…",
+  "hi.read": "Læs den",
+  "hi.use_bridge": "Brug broens ({url})",
+  "hi.brought": "Hentet over fra “{folder}”.",
+  "hi.all_here": "Alt i “{folder}” er her allerede.",
+  "hi.would": "Fra “{folder}” ville dette komme over. Intet er ændret endnu.",
+  "hi.of": " af {n}",
+  "hi.drafts": {
+    "one": "{count} skal ændres først og kommer som kladde.",
+    "other": "{count} skal ændres først og kommer som kladder."
+  },
+  "hi.unavailable": "Entiteter vises som utilgængelige, indtil et plugin eller Home Assistant-broen leverer dem.",
+  "hi.left_out": {
+    "one": "{count} udeladt",
+    "other": "{count} udeladt"
+  },
+  "hi.applying": "Henter over…",
+  "hi.apply": "Hent det over"
 }

@@ -1768,5 +1768,40 @@
   "sf.off": "Pois",
   "sf.remove_saved": "Poista tallennettu: {name}",
   "sf.back_to": "Takaisin arvoon {value}",
-  "sf.default": "Oletus: {value}"
+  "sf.default": "Oletus: {value}",
+  "hi.too_old": "Tämä palvelin on liian vanha tuomaan verkkosovelluksesta. Päivitä ensin Runewatt.",
+  "hi.answered": "Palvelin vastasi {status}.",
+  "hi.nothing": "Home Assistant ei antanut mitään tuotavaa. Jos palvelin on vanhempi kuin v0.3.63, päivitä ensin Runewatt.",
+  "hi.energy": "Energia-asetukset",
+  "hi.intro": "Kopioi alueesi, laitteesi, entiteettisi, apurit, automaatiot, skriptit ja tilanteet Home Assistantista, jottei niitä tarvitse määrittää uudelleen. Valitse Home Assistantin asetuskansio (se, jossa on {config}); Runewattiin lähetetään vain ne muutamat tiedostot, jotka tuonti lukee, ei koskaan tietokantaa, lokeja eikä {secrets}. Tai lue ne käynnissä olevasta Home Assistantista. Näet, mitä tulisi, ennen kuin mikään muuttuu.",
+  "hi.auto_off": "Automaatiot tulevat pois päältä, jottei mitään tapahdu kahdesti Home Assistantin vielä toimiessa. Kytke kukin päälle kohdassa {link}, kun olet käynyt sen läpi.",
+  "hi.too_big": "Jätetty pois, liian suuri: {list}",
+  "hi.not_ha": "”{folder}” ei näytä Home Assistantin asetuskansiolta: siinä ei ole .storage-kansiota eikä automations.yaml-tiedostoa. Valitse kansio, jossa on configuration.yaml.",
+  "hi.need_token": "Anna Home Assistantin osoite ja pitkäikäinen käyttötunniste (profiilisi › Tietoturva Home Assistantissa).",
+  "hi.done_toast": "Home Assistantin määritykset tuotu",
+  "hi.title": "Tuo Home Assistantin määritykset",
+  "hi.demo": "Tuonti vaatii Runewatt-palvelimen; se ei kuulu demoon.",
+  "hi.reading": "Luetaan…",
+  "hi.choose": "Valitse kansio",
+  "hi.running_h": "Tai käynnissä olevasta Home Assistantista",
+  "hi.running_p": "Runewatt pyytää siltä kaiken omaa yhteyttään pitkin, YAML-paketit mukaan lukien. Tarvitaan ylläpitäjän pitkäikäinen käyttötunniste, joka luodaan Home Assistantissa kohdassa profiilisi › Tietoturva. Tunnistetta käytetään kerran eikä sitä säilytetä.",
+  "hi.address": "Osoite",
+  "hi.asking": "Kysytään Home Assistantilta…",
+  "hi.read": "Lue",
+  "hi.use_bridge": "Käytä sillan osoitetta ({url})",
+  "hi.brought": "Tuotu kansiosta ”{folder}”.",
+  "hi.all_here": "Kaikki kansiosta ”{folder}” on jo täällä.",
+  "hi.would": "Kansiosta ”{folder}” tulisi tämä. Mikään ei ole vielä muuttunut.",
+  "hi.of": " / {n}",
+  "hi.drafts": {
+    "one": "{count} vaatii ensin muutoksia ja tulee luonnoksena.",
+    "other": "{count} vaativat ensin muutoksia ja tulevat luonnoksina."
+  },
+  "hi.unavailable": "Entiteetit näkyvät poissa käytöstä, kunnes laajennus tai Home Assistant -silta tarjoaa ne.",
+  "hi.left_out": {
+    "one": "{count} jätetty pois",
+    "other": "{count} jätetty pois"
+  },
+  "hi.applying": "Tuodaan…",
+  "hi.apply": "Tuo"
 }

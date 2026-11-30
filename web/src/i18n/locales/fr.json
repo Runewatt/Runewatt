@@ -1825,5 +1825,42 @@
   "sf.off": "Désactivé",
   "sf.remove_saved": "Supprimer {name} enregistré",
   "sf.back_to": "Revenir à {value}",
-  "sf.default": "Par défaut : {value}"
+  "sf.default": "Par défaut : {value}",
+  "hi.too_old": "Ce serveur est trop ancien pour importer depuis l’appli web. Mettez d’abord Runewatt à jour.",
+  "hi.answered": "Le serveur a répondu {status}.",
+  "hi.nothing": "Home Assistant n’a rien fourni à importer. Si ce serveur est antérieur à v0.3.63, mettez d’abord Runewatt à jour.",
+  "hi.energy": "Réglages d’énergie",
+  "hi.intro": "Copie vos zones, appareils, entités, entrées, automatisations, scripts et scènes depuis Home Assistant, pour ne pas tout reconfigurer. Choisissez le dossier de configuration de Home Assistant (celui qui contient {config}) ; seuls les quelques fichiers lus par l’import sont envoyés à Runewatt, jamais sa base de données, ses journaux ni {secrets}. Ou lisez-les depuis Home Assistant en marche. Vous voyez ce qui arriverait avant que rien ne change.",
+  "hi.auto_off": "Les automatisations arrivent désactivées, pour que rien ne se produise deux fois tant que Home Assistant tourne. Activez chacune dans {link} une fois examinée.",
+  "hi.too_big": "Laissé de côté, trop gros : {list}",
+  "hi.not_ha": "« {folder} » ne ressemble pas au dossier de configuration de Home Assistant : il n’a ni dossier .storage ni automations.yaml. Choisissez le dossier qui contient configuration.yaml.",
+  "hi.need_token": "Indiquez l’adresse de Home Assistant et un jeton d’accès longue durée (votre profil › Sécurité dans Home Assistant).",
+  "hi.done_toast": "Configuration Home Assistant importée",
+  "hi.title": "Importer une configuration Home Assistant",
+  "hi.demo": "L’import nécessite un serveur Runewatt ; il ne fait pas partie de la démo.",
+  "hi.reading": "Lecture…",
+  "hi.choose": "Choisir le dossier",
+  "hi.running_h": "Ou depuis un Home Assistant en marche",
+  "hi.running_p": "Runewatt lui demande tout par sa propre connexion, paquets YAML compris. Il faut un jeton d’accès longue durée d’administrateur, créé dans Home Assistant sous votre profil › Sécurité. Le jeton sert une fois et n’est pas conservé.",
+  "hi.address": "Adresse",
+  "hi.asking": "Interrogation de Home Assistant…",
+  "hi.read": "Lire",
+  "hi.use_bridge": "Utiliser celle du pont ({url})",
+  "hi.brought": "Importé depuis « {folder} ».",
+  "hi.all_here": "Tout ce qui est dans « {folder} » est déjà là.",
+  "hi.would": "Depuis « {folder} », voici ce qui arriverait. Rien n’a encore changé.",
+  "hi.of": " sur {n}",
+  "hi.drafts": {
+    "one": "{count} doit d’abord être modifiée et arrive en brouillon.",
+    "many": "{count} doivent d’abord être modifiées et arrivent en brouillons.",
+    "other": "{count} doivent d’abord être modifiées et arrivent en brouillons."
+  },
+  "hi.unavailable": "Les entités apparaissent indisponibles jusqu’à ce qu’un plugin ou le pont Home Assistant les fournisse.",
+  "hi.left_out": {
+    "one": "{count} laissé de côté",
+    "many": "{count} laissés de côté",
+    "other": "{count} laissés de côté"
+  },
+  "hi.applying": "Import en cours…",
+  "hi.apply": "Importer"
 }

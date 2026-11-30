@@ -1825,5 +1825,42 @@
   "sf.off": "Desligado",
   "sf.remove_saved": "Remover {name} guardado",
   "sf.back_to": "Voltar a {value}",
-  "sf.default": "Predefinição: {value}"
+  "sf.default": "Predefinição: {value}",
+  "hi.too_old": "Este servidor é demasiado antigo para importar a partir da app web. Atualize primeiro o Runewatt.",
+  "hi.answered": "O servidor respondeu {status}.",
+  "hi.nothing": "O Home Assistant não deu nada para importar. Se este servidor for anterior à v0.3.63, atualize primeiro o Runewatt.",
+  "hi.energy": "Definições de energia",
+  "hi.intro": "Copia as suas áreas, dispositivos, entidades, auxiliares, automatizações, scripts e cenas do Home Assistant, para não ter de os configurar de novo. Escolha a pasta de configuração do Home Assistant (a que tem {config}); só os poucos ficheiros que a importação lê são enviados ao Runewatt, nunca a base de dados, os registos ou o {secrets}. Ou leia-os do Home Assistant enquanto corre. Vê o que viria antes de algo mudar.",
+  "hi.auto_off": "As automatizações chegam desligadas, para que nada aconteça duas vezes enquanto o Home Assistant ainda corre. Ligue cada uma em {link} depois de a rever.",
+  "hi.too_big": "Deixado de fora, demasiado grande: {list}",
+  "hi.not_ha": "«{folder}» não parece a pasta de configuração do Home Assistant: não tem pasta .storage nem automations.yaml. Escolha a pasta com configuration.yaml.",
+  "hi.need_token": "Indique o endereço do Home Assistant e um token de acesso de longa duração (o seu perfil › Segurança no Home Assistant).",
+  "hi.done_toast": "Configuração do Home Assistant importada",
+  "hi.title": "Importar uma configuração do Home Assistant",
+  "hi.demo": "A importação precisa de um servidor Runewatt; não faz parte da demonstração.",
+  "hi.reading": "A ler…",
+  "hi.choose": "Escolher a pasta",
+  "hi.running_h": "Ou de um Home Assistant em funcionamento",
+  "hi.running_p": "O Runewatt pede-lhe tudo pela sua própria ligação, pacotes YAML incluídos. Precisa de um token de acesso de longa duração de um administrador, criado no Home Assistant no seu perfil › Segurança. O token é usado uma vez e não é guardado.",
+  "hi.address": "Endereço",
+  "hi.asking": "A perguntar ao Home Assistant…",
+  "hi.read": "Ler",
+  "hi.use_bridge": "Usar o da ponte ({url})",
+  "hi.brought": "Importado de «{folder}».",
+  "hi.all_here": "Tudo em «{folder}» já está aqui.",
+  "hi.would": "De «{folder}» viria isto. Ainda nada mudou.",
+  "hi.of": " de {n}",
+  "hi.drafts": {
+    "one": "{count} precisa de alterações primeiro e chega como rascunho.",
+    "many": "{count} precisam de alterações primeiro e chegam como rascunhos.",
+    "other": "{count} precisam de alterações primeiro e chegam como rascunhos."
+  },
+  "hi.unavailable": "As entidades aparecem como indisponíveis até um plugin ou a ponte do Home Assistant as fornecer.",
+  "hi.left_out": {
+    "one": "{count} deixado de fora",
+    "many": "{count} deixados de fora",
+    "other": "{count} deixados de fora"
+  },
+  "hi.applying": "A importar…",
+  "hi.apply": "Importar"
 }

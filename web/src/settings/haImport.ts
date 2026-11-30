@@ -3,6 +3,7 @@
  * few files an import reads are sent to the server (never HA's database, secrets or logs).
  * The server keeps the same list (`ha_import::wanted_files`) and ignores anything else.
  */
+import { t } from '@/i18n'
 
 const HELPERS = ['input_boolean', 'input_button', 'input_number', 'input_select', 'input_text', 'input_datetime', 'counter', 'timer', 'schedule']
 
@@ -121,12 +122,12 @@ async function post(session: { baseUrl: string; token: string }, req: object, ru
     body: JSON.stringify(req),
   })
   const body = (await res.json().catch(() => null)) as { report?: ImportReport; message?: string } | null
-  if (res.status === 404) throw new Error('This server is too old to import from the web app. Update Runewatt first.')
+  if (res.status === 404) throw new Error(t('hi.too_old'))
   if (!res.ok || !body?.report) {
     // Servers before v0.3.63 read no `from`, and find nothing to import.
-    throw new Error(body?.message ?? `The server answered ${res.status}.`)
+    throw new Error(body?.message ?? t('hi.answered', { status: res.status }))
   }
   if (running && body.report.found.areas + body.report.found.devices + body.report.found.entities === 0 && !body.report.found_automations)
-    throw new Error('Home Assistant gave nothing to import. If this server is older than v0.3.63, update Runewatt first.')
+    throw new Error(t('hi.nothing'))
   return body.report
 }

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import { aroundLink, slotted, t, type Key } from '@/i18n'
 import { markSeen } from '@/news'
 import { choose, nothingNew, sendImport, sendImportFrom, summary, type ImportReport, type Picked, type RunningHa } from '@/settings/haImport'
 import { useHass } from '@/stores/hass'
@@ -36,6 +37,20 @@ onMounted(async () => {
 
 const report = computed(() => done.value ?? preview.value)
 const lines = computed(() => (report.value ? summary(report.value) : []))
+/** `summary` labels are English ids (tests and `data-count` use them); what to show for each. */
+const LABEL: Record<string, Key> = {
+  Areas: 'settings.page.areas',
+  Devices: 'pal.g_devices',
+  Entities: 'nav.entities',
+  Helpers: 'settings.page.helpers',
+  Automations: 'nav.automations',
+  Scripts: 'nav.scripts',
+  Scenes: 'nav.scenes',
+  'Energy settings': 'hi.energy',
+}
+const label = (id: string) => (LABEL[id] ? t(LABEL[id]) : id)
+const intro = computed(() => slotted(t('hi.intro')))
+const autoOff = computed(() => aroundLink(t('hi.auto_off')))
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 function pick() {
@@ -55,10 +70,10 @@ async function picked(e: Event) {
   source.value = null
   folder.value = list[0]!.webkitRelativePath.split('/')[0] ?? ''
   const { send, tooBig } = choose(list.map((f) => ({ path: f.webkitRelativePath || f.name, size: f.size, text: () => f.text() })))
-  if (tooBig.length) toasts.push(`Left out, too big: ${tooBig.join(', ')}`, 'error')
+  if (tooBig.length) toasts.push(t('hi.too_big', { list: tooBig.join(', ') }), 'error')
   if (!send.size) {
     files.value = null
-    problem.value = `“${folder.value}” doesn't look like Home Assistant's config folder: it has no .storage folder or automations.yaml. Choose the folder with configuration.yaml in it.`
+    problem.value = t('hi.not_ha', { folder: folder.value })
     return
   }
   files.value = send
@@ -80,7 +95,7 @@ async function readRunning(from: RunningHa) {
 function fromForm() {
   problem.value = null
   if (!haUrl.value.trim() || !haToken.value.trim()) {
-    problem.value = 'Give Home Assistant’s address and a long-lived access token (your profile › Security in Home Assistant).'
+    problem.value = t('hi.need_token')
     return
   }
   void readRunning({ url: haUrl.value.trim(), token: haToken.value.trim() })
@@ -96,7 +111,7 @@ async function run(apply: boolean) {
     if (apply) {
       done.value = r
       preview.value = null
-      toasts.push('Home Assistant setup brought over', 'success')
+      toasts.push(t('hi.done_toast'), 'success')
     } else {
       preview.value = r
     }
@@ -119,15 +134,15 @@ function startOver() {
 </script>
 
 <template>
-  <section class="card" aria-label="Bring over a Home Assistant setup" data-testid="ha-import">
-    <h2>Bring over a Home Assistant setup <NewPip id="ha-import" /></h2>
+  <section class="card" :aria-label="t('hi.title')" data-testid="ha-import">
+    <h2>{{ t('hi.title') }} <NewPip id="ha-import" /></h2>
     <p class="hint">
-      Copies your areas, devices, entities, helpers, automations, scripts and scenes from Home Assistant, so you don't set them up
-      again. Choose Home Assistant's config folder (the one with <code>configuration.yaml</code>); only the few files the import reads
-      are sent to Runewatt, never its database, logs or <code>secrets.yaml</code>. Or read them from Home Assistant while it runs.
-      You see what would come before anything changes.
+      <template v-for="(part, i) in intro" :key="i"
+        ><code v-if="part.slot === 'config'">configuration.yaml</code><code v-else-if="part.slot === 'secrets'">secrets.yaml</code
+        ><template v-else>{{ part.text }}</template></template
+      >
     </p>
-    <p v-if="!hass.httpSession()" class="note">Importing needs a Runewatt server; it isn't part of the demo.</p>
+    <p v-if="!hass.httpSession()" class="note">{{ t('hi.demo') }}</p>
     <template v-else>
       <input
         ref="picker"
@@ -142,28 +157,25 @@ function startOver() {
       />
       <div v-if="!report" class="actions">
         <button type="button" class="btn btn-primary" :disabled="busy !== null" @click="pick">
-          <Icon name="upload" :size="18" />{{ busy === 'reading' && !source ? 'Reading…' : 'Choose the folder' }}
+          <Icon name="upload" :size="18" />{{ busy === 'reading' && !source ? t('hi.reading') : t('hi.choose') }}
         </button>
       </div>
-      <form v-if="!report" class="running" aria-label="From a running Home Assistant" data-testid="ha-import-running" @submit.prevent="fromForm">
-        <h3>Or from a running Home Assistant <NewPip id="ha-import-running" /></h3>
-        <p class="hint">
-          Runewatt asks it for everything over its own connection, YAML packages included. Needs an administrator's long-lived access
-          token, made in Home Assistant under your profile › Security. The token is used once and not kept.
-        </p>
+      <form v-if="!report" class="running" :aria-label="t('hi.running_h')" data-testid="ha-import-running" @submit.prevent="fromForm">
+        <h3>{{ t('hi.running_h') }} <NewPip id="ha-import-running" /></h3>
+        <p class="hint">{{ t('hi.running_p') }}</p>
         <div class="fields">
           <label class="field">
-            <span>Address</span>
+            <span>{{ t('hi.address') }}</span>
             <input v-model="haUrl" class="input" type="url" inputmode="url" placeholder="http://homeassistant.local:8123" autocomplete="off" data-testid="ha-import-url" />
           </label>
           <label class="field">
-            <span>Access token</span>
+            <span>{{ t('lg.token') }}</span>
             <input v-model="haToken" class="input" type="password" autocomplete="off" spellcheck="false" data-testid="ha-import-token" />
           </label>
         </div>
         <div class="actions">
           <button type="submit" class="btn" :disabled="busy !== null" data-testid="ha-import-read">
-            <Icon name="link" :size="18" />{{ busy === 'reading' && source && source !== 'bridge' ? 'Asking Home Assistant…' : 'Read it' }}
+            <Icon name="link" :size="18" />{{ busy === 'reading' && source && source !== 'bridge' ? t('hi.asking') : t('hi.read') }}
           </button>
           <button
             v-if="bridgeUrl"
@@ -173,7 +185,7 @@ function startOver() {
             data-testid="ha-import-bridge"
             @click="readRunning('bridge')"
           >
-            {{ busy === 'reading' && source === 'bridge' ? 'Asking Home Assistant…' : `Use the bridge's (${bridgeUrl})` }}
+            {{ busy === 'reading' && source === 'bridge' ? t('hi.asking') : t('hi.use_bridge', { url: bridgeUrl }) }}
           </button>
         </div>
       </form>
@@ -182,31 +194,26 @@ function startOver() {
       <template v-if="report">
         <p class="status" role="status" data-testid="ha-import-status">
           <Icon :name="done ? 'check' : 'eye'" :size="18" />
-          <span v-if="done">Brought over from “{{ folder }}”.</span>
-          <span v-else-if="nothingNew(report)">Everything in “{{ folder }}” is here already.</span>
-          <span v-else>From “{{ folder }}”, this would come over. Nothing has changed yet.</span>
+          <span v-if="done">{{ t('hi.brought', { folder }) }}</span>
+          <span v-else-if="nothingNew(report)">{{ t('hi.all_here', { folder }) }}</span>
+          <span v-else>{{ t('hi.would', { folder }) }}</span>
         </p>
         <dl class="counts">
           <template v-for="l in lines" :key="l.label">
-            <dt>{{ l.label }}</dt>
+            <dt>{{ label(l.label) }}</dt>
             <dd :data-count="l.label">
-              {{ l.n }}<span v-if="l.of !== l.n" class="of"> of {{ l.of }}</span>
+              {{ l.n }}<span v-if="l.of !== l.n" class="of">{{ t('hi.of', { n: l.of }) }}</span>
             </dd>
           </template>
         </dl>
         <p v-if="report.automations.length" class="hint">
-          Automations come over turned off, so nothing happens twice while Home Assistant still runs. Turn each on in
-          <RouterLink to="/automations">Automations</RouterLink> once you've looked it over.
-          <template v-if="report.automation_drafts.length">
-            {{ report.automation_drafts.length }} need changes first, and come over as drafts.
-          </template>
+          {{ autoOff[0] }}<RouterLink to="/automations">{{ t('nav.automations') }}</RouterLink>{{ autoOff[1] }}
+          <template v-if="report.automation_drafts.length">{{ t('hi.drafts', { count: report.automation_drafts.length }) }}</template>
         </p>
-        <p v-if="report.entities.length" class="hint">
-          Entities show as unavailable until a plugin or the Home Assistant bridge provides them.
-        </p>
+        <p v-if="report.entities.length" class="hint">{{ t('hi.unavailable') }}</p>
         <div v-if="report.skipped.length" class="skipped">
           <button type="button" class="btn btn-small" :aria-expanded="showSkipped" @click="showSkipped = !showSkipped">
-            <Icon :name="showSkipped ? 'up' : 'down'" :size="16" />{{ report.skipped.length }} left out
+            <Icon :name="showSkipped ? 'up' : 'down'" :size="16" />{{ t('hi.left_out', { count: report.skipped.length }) }}
           </button>
           <ul v-if="showSkipped" data-testid="ha-import-skipped">
             <li v-for="(s, i) in report.skipped" :key="i">
@@ -223,10 +230,10 @@ function startOver() {
             data-testid="ha-import-apply"
             @click="run(true)"
           >
-            <Icon name="download" :size="18" />{{ busy === 'applying' ? 'Bringing it over…' : 'Bring it over' }}
+            <Icon name="download" :size="18" />{{ busy === 'applying' ? t('hi.applying') : t('hi.apply') }}
           </button>
           <button type="button" class="btn" :disabled="busy !== null" @click="startOver">
-            {{ done ? 'Done' : 'Cancel' }}
+            {{ done ? t('gen.done') : t('gen.cancel') }}
           </button>
         </div>
       </template>

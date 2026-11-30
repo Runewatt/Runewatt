@@ -1767,5 +1767,40 @@
   "sf.off": "Kapalı",
   "sf.remove_saved": "Kayıtlı {name} değerini kaldır",
   "sf.back_to": "{value} değerine dön",
-  "sf.default": "Varsayılan: {value}"
+  "sf.default": "Varsayılan: {value}",
+  "hi.too_old": "Bu sunucu web uygulamasından içe aktarmak için çok eski. Önce Runewatt'ı güncelle.",
+  "hi.answered": "Sunucu {status} yanıtını verdi.",
+  "hi.nothing": "Home Assistant içe aktarılacak bir şey vermedi. Bu sunucu v0.3.63'ten eskiyse önce Runewatt'ı güncelle.",
+  "hi.energy": "Enerji ayarları",
+  "hi.intro": "Alanlarını, cihazlarını, varlıklarını, yardımcılarını, otomasyonlarını, betiklerini ve sahnelerini Home Assistant'tan kopyalar; böylece onları yeniden kurmazsın. Home Assistant'ın yapılandırma klasörünü seç ({config} dosyasının olduğu); Runewatt'a yalnızca içe aktarmanın okuduğu birkaç dosya gönderilir, asla veritabanı, günlükler ya da {secrets} gönderilmez. Ya da Home Assistant çalışırken onlardan oku. Bir şey değişmeden önce neyin geleceğini görürsün.",
+  "hi.auto_off": "Otomasyonlar kapalı gelir; böylece Home Assistant hâlâ çalışırken hiçbir şey iki kez olmaz. Her birini inceledikten sonra {link} bölümünden aç.",
+  "hi.too_big": "Dışarıda bırakıldı, çok büyük: {list}",
+  "hi.not_ha": "“{folder}”, Home Assistant'ın yapılandırma klasörüne benzemiyor: .storage klasörü ya da automations.yaml yok. İçinde configuration.yaml olan klasörü seç.",
+  "hi.need_token": "Home Assistant'ın adresini ve uzun ömürlü bir erişim jetonunu ver (Home Assistant'ta profilin › Güvenlik).",
+  "hi.done_toast": "Home Assistant kurulumu aktarıldı",
+  "hi.title": "Bir Home Assistant kurulumunu aktar",
+  "hi.demo": "İçe aktarma bir Runewatt sunucusu gerektirir; demonun parçası değildir.",
+  "hi.reading": "Okunuyor…",
+  "hi.choose": "Klasörü seç",
+  "hi.running_h": "Ya da çalışan bir Home Assistant'tan",
+  "hi.running_p": "Runewatt her şeyi kendi bağlantısı üzerinden ister, YAML paketleri dahil. Home Assistant'ta profilin › Güvenlik altında oluşturulmuş, bir yöneticiye ait uzun ömürlü erişim jetonu gerekir. Jeton bir kez kullanılır ve saklanmaz.",
+  "hi.address": "Adres",
+  "hi.asking": "Home Assistant'a soruluyor…",
+  "hi.read": "Oku",
+  "hi.use_bridge": "Köprününkini kullan ({url})",
+  "hi.brought": "“{folder}” konumundan aktarıldı.",
+  "hi.all_here": "“{folder}” içindeki her şey zaten burada.",
+  "hi.would": "“{folder}” konumundan bunlar gelecek. Henüz hiçbir şey değişmedi.",
+  "hi.of": " / {n}",
+  "hi.drafts": {
+    "one": "{count} tanesinin önce değişmesi gerekiyor, taslak olarak gelir.",
+    "other": "{count} tanesinin önce değişmesi gerekiyor, taslak olarak gelir."
+  },
+  "hi.unavailable": "Varlıklar, bir eklenti ya da Home Assistant köprüsü sağlayana dek kullanılamaz görünür.",
+  "hi.left_out": {
+    "one": "{count} dışarıda bırakıldı",
+    "other": "{count} dışarıda bırakıldı"
+  },
+  "hi.applying": "Aktarılıyor…",
+  "hi.apply": "Aktar"
 }

@@ -1768,5 +1768,40 @@
   "sf.off": "Av",
   "sf.remove_saved": "Fjern lagret {name}",
   "sf.back_to": "Tilbake til {value}",
-  "sf.default": "Standard: {value}"
+  "sf.default": "Standard: {value}",
+  "hi.too_old": "Denne serveren er for gammel til å importere fra nettappen. Oppdater Runewatt først.",
+  "hi.answered": "Serveren svarte {status}.",
+  "hi.nothing": "Home Assistant ga ingenting å importere. Hvis serveren er eldre enn v0.3.63, oppdater Runewatt først.",
+  "hi.energy": "Energiinnstillinger",
+  "hi.intro": "Kopierer områdene, enhetene, entitetene, hjelperne, automatiseringene, skriptene og scenene dine fra Home Assistant, så du slipper å sette dem opp på nytt. Velg konfigurasjonsmappen til Home Assistant (den med {config}); bare de få filene importen leser, sendes til Runewatt, aldri databasen, loggene eller {secrets}. Eller les dem fra Home Assistant mens det kjører. Du ser hva som ville komme før noe endres.",
+  "hi.auto_off": "Automatiseringer kommer avslått, så ingenting skjer to ganger mens Home Assistant fortsatt kjører. Slå på hver enkelt i {link} når du har sett over den.",
+  "hi.too_big": "Utelatt, for stor: {list}",
+  "hi.not_ha": "«{folder}» ser ikke ut som konfigurasjonsmappen til Home Assistant: den har ingen .storage-mappe eller automations.yaml. Velg mappen med configuration.yaml.",
+  "hi.need_token": "Oppgi adressen til Home Assistant og et langvarig tilgangstoken (profilen din › Sikkerhet i Home Assistant).",
+  "hi.done_toast": "Home Assistant-oppsett hentet over",
+  "hi.title": "Hent over et Home Assistant-oppsett",
+  "hi.demo": "Import krever en Runewatt-server; det er ikke en del av demoen.",
+  "hi.reading": "Leser…",
+  "hi.choose": "Velg mappen",
+  "hi.running_h": "Eller fra en Home Assistant som kjører",
+  "hi.running_p": "Runewatt ber den om alt over sin egen tilkobling, YAML-pakker inkludert. Krever et langvarig tilgangstoken fra en administrator, laget i Home Assistant under profilen din › Sikkerhet. Tokenet brukes én gang og lagres ikke.",
+  "hi.address": "Adresse",
+  "hi.asking": "Spør Home Assistant…",
+  "hi.read": "Les det",
+  "hi.use_bridge": "Bruk broens ({url})",
+  "hi.brought": "Hentet over fra «{folder}».",
+  "hi.all_here": "Alt i «{folder}» er her allerede.",
+  "hi.would": "Fra «{folder}» ville dette komme over. Ingenting er endret ennå.",
+  "hi.of": " av {n}",
+  "hi.drafts": {
+    "one": "{count} må endres først og kommer som utkast.",
+    "other": "{count} må endres først og kommer som utkast."
+  },
+  "hi.unavailable": "Entiteter vises som utilgjengelige til et programtillegg eller Home Assistant-broen leverer dem.",
+  "hi.left_out": {
+    "one": "{count} utelatt",
+    "other": "{count} utelatt"
+  },
+  "hi.applying": "Henter over…",
+  "hi.apply": "Hent det over"
 }

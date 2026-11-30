@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.77 (2026-11-30)
+
+- Bringing over a Home Assistant setup speaks every language: the folder picker, the running-Home-Assistant form, the preview counts and its errors.
+
 ## v0.4.76 (2026-11-30)
 
 - On the server settings pages, Where your home is, the Home Assistant bridge status, and each setting's buttons, tags and hints speak every language.

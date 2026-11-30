@@ -1768,5 +1768,40 @@
   "sf.off": "Off",
   "sf.remove_saved": "Remove the saved {name}",
   "sf.back_to": "Back to {value}",
-  "sf.default": "Default: {value}"
+  "sf.default": "Default: {value}",
+  "hi.too_old": "This server is too old to import from the web app. Update Runewatt first.",
+  "hi.answered": "The server answered {status}.",
+  "hi.nothing": "Home Assistant gave nothing to import. If this server is older than v0.3.63, update Runewatt first.",
+  "hi.energy": "Energy settings",
+  "hi.intro": "Copies your areas, devices, entities, helpers, automations, scripts and scenes from Home Assistant, so you don't set them up again. Choose Home Assistant's config folder (the one with {config}); only the few files the import reads are sent to Runewatt, never its database, logs or {secrets}. Or read them from Home Assistant while it runs. You see what would come before anything changes.",
+  "hi.auto_off": "Automations come over turned off, so nothing happens twice while Home Assistant still runs. Turn each on in {link} once you've looked it over.",
+  "hi.too_big": "Left out, too big: {list}",
+  "hi.not_ha": "“{folder}” doesn't look like Home Assistant's config folder: it has no .storage folder or automations.yaml. Choose the folder with configuration.yaml in it.",
+  "hi.need_token": "Give Home Assistant’s address and a long-lived access token (your profile › Security in Home Assistant).",
+  "hi.done_toast": "Home Assistant setup brought over",
+  "hi.title": "Bring over a Home Assistant setup",
+  "hi.demo": "Importing needs a Runewatt server; it isn't part of the demo.",
+  "hi.reading": "Reading…",
+  "hi.choose": "Choose the folder",
+  "hi.running_h": "Or from a running Home Assistant",
+  "hi.running_p": "Runewatt asks it for everything over its own connection, YAML packages included. Needs an administrator's long-lived access token, made in Home Assistant under your profile › Security. The token is used once and not kept.",
+  "hi.address": "Address",
+  "hi.asking": "Asking Home Assistant…",
+  "hi.read": "Read it",
+  "hi.use_bridge": "Use the bridge's ({url})",
+  "hi.brought": "Brought over from “{folder}”.",
+  "hi.all_here": "Everything in “{folder}” is here already.",
+  "hi.would": "From “{folder}”, this would come over. Nothing has changed yet.",
+  "hi.of": " of {n}",
+  "hi.drafts": {
+    "one": "{count} needs changes first, and comes over as a draft.",
+    "other": "{count} need changes first, and come over as drafts."
+  },
+  "hi.unavailable": "Entities show as unavailable until a plugin or the Home Assistant bridge provides them.",
+  "hi.left_out": {
+    "one": "{count} left out",
+    "other": "{count} left out"
+  },
+  "hi.applying": "Bringing it over…",
+  "hi.apply": "Bring it over"
 }

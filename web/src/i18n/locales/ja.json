@@ -1709,5 +1709,38 @@
   "sf.off": "オフ",
   "sf.remove_saved": "保存された{name}を削除",
   "sf.back_to": "{value} に戻す",
-  "sf.default": "既定: {value}"
+  "sf.default": "既定: {value}",
+  "hi.too_old": "このサーバーは古すぎて Web アプリからインポートできません。先に Runewatt を更新してください。",
+  "hi.answered": "サーバーの応答: {status}。",
+  "hi.nothing": "Home Assistant からインポートするものがありませんでした。このサーバーが v0.3.63 より古い場合は、先に Runewatt を更新してください。",
+  "hi.energy": "エネルギー設定",
+  "hi.intro": "Home Assistant からエリア、デバイス、エンティティ、ヘルパー、オートメーション、スクリプト、シーンをコピーするので、設定し直す必要はありません。Home Assistant の設定フォルダー ({config} があるフォルダー) を選んでください。Runewatt に送られるのはインポートが読む少数のファイルだけで、データベース、ログ、{secrets} は決して送られません。または、動作中の Home Assistant から読み込むこともできます。何かが変わる前に、取り込まれる内容を確認できます。",
+  "hi.auto_off": "Home Assistant が動いている間に二重に動かないよう、オートメーションはオフの状態で取り込まれます。確認したものから {link} でオンにしてください。",
+  "hi.too_big": "大きすぎるため除外: {list}",
+  "hi.not_ha": "「{folder}」は Home Assistant の設定フォルダーではないようです。.storage フォルダーも automations.yaml もありません。configuration.yaml があるフォルダーを選んでください。",
+  "hi.need_token": "Home Assistant のアドレスと長期アクセストークンを入力してください (Home Assistant のプロフィール › セキュリティ)。",
+  "hi.done_toast": "Home Assistant の設定を取り込みました",
+  "hi.title": "Home Assistant の設定を取り込む",
+  "hi.demo": "インポートには Runewatt サーバーが必要です。デモには含まれません。",
+  "hi.reading": "読み込み中…",
+  "hi.choose": "フォルダーを選ぶ",
+  "hi.running_h": "または動作中の Home Assistant から",
+  "hi.running_p": "Runewatt は自身の接続を通じて、YAML パッケージも含めすべてを問い合わせます。Home Assistant のプロフィール › セキュリティで作成した、管理者の長期アクセストークンが必要です。トークンは一度だけ使われ、保存されません。",
+  "hi.address": "アドレス",
+  "hi.asking": "Home Assistant に問い合わせ中…",
+  "hi.read": "読み込む",
+  "hi.use_bridge": "ブリッジのものを使う ({url})",
+  "hi.brought": "「{folder}」から取り込みました。",
+  "hi.all_here": "「{folder}」の内容はすべて取り込み済みです。",
+  "hi.would": "「{folder}」からは次のものが取り込まれます。まだ何も変わっていません。",
+  "hi.of": " / {n}",
+  "hi.drafts": {
+    "other": "{count} 件は先に修正が必要なため、下書きとして取り込まれます。"
+  },
+  "hi.unavailable": "エンティティは、プラグインか Home Assistant ブリッジが提供するまで利用不可と表示されます。",
+  "hi.left_out": {
+    "other": "{count} 件を除外"
+  },
+  "hi.applying": "取り込み中…",
+  "hi.apply": "取り込む"
 }

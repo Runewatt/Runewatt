@@ -1709,5 +1709,38 @@
   "sf.off": "关",
   "sf.remove_saved": "移除已保存的{name}",
   "sf.back_to": "恢复为 {value}",
-  "sf.default": "默认：{value}"
+  "sf.default": "默认：{value}",
+  "hi.too_old": "此服务器太旧，无法从网页应用导入。请先更新 Runewatt。",
+  "hi.answered": "服务器返回了 {status}。",
+  "hi.nothing": "Home Assistant 没有可导入的内容。如果此服务器早于 v0.3.63，请先更新 Runewatt。",
+  "hi.energy": "能源设置",
+  "hi.intro": "从 Home Assistant 复制你的区域、设备、实体、辅助元素、自动化、脚本和场景，免得重新设置。选择 Home Assistant 的配置文件夹（包含 {config} 的那个）；只有导入会读取的少数文件会发送给 Runewatt，绝不会发送其数据库、日志或 {secrets}。也可以在 Home Assistant 运行时直接读取。任何更改之前，你都能先看到将导入什么。",
+  "hi.auto_off": "自动化导入后处于关闭状态，这样在 Home Assistant 仍在运行时不会重复执行。检查后在{link}中逐个打开。",
+  "hi.too_big": "因过大而略过：{list}",
+  "hi.not_ha": "“{folder}”看起来不像 Home Assistant 的配置文件夹：没有 .storage 文件夹或 automations.yaml。请选择包含 configuration.yaml 的文件夹。",
+  "hi.need_token": "请填写 Home Assistant 的地址和长期访问令牌（Home Assistant 中的个人资料 › 安全）。",
+  "hi.done_toast": "已导入 Home Assistant 设置",
+  "hi.title": "导入 Home Assistant 设置",
+  "hi.demo": "导入需要 Runewatt 服务器；演示中没有此功能。",
+  "hi.reading": "正在读取…",
+  "hi.choose": "选择文件夹",
+  "hi.running_h": "或从正在运行的 Home Assistant 导入",
+  "hi.running_p": "Runewatt 通过自己的连接向它请求所有内容，包括 YAML 包。需要管理员的长期访问令牌，在 Home Assistant 的个人资料 › 安全中创建。令牌只用一次，不会保存。",
+  "hi.address": "地址",
+  "hi.asking": "正在询问 Home Assistant…",
+  "hi.read": "读取",
+  "hi.use_bridge": "使用桥接的地址（{url}）",
+  "hi.brought": "已从“{folder}”导入。",
+  "hi.all_here": "“{folder}”中的所有内容都已在这里。",
+  "hi.would": "将从“{folder}”导入以下内容。目前还没有任何更改。",
+  "hi.of": "／{n}",
+  "hi.drafts": {
+    "other": "{count} 个需要先修改，将作为草稿导入。"
+  },
+  "hi.unavailable": "在插件或 Home Assistant 桥接提供之前，实体显示为不可用。",
+  "hi.left_out": {
+    "other": "略过 {count} 项"
+  },
+  "hi.applying": "正在导入…",
+  "hi.apply": "导入"
 }

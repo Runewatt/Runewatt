@@ -1768,5 +1768,40 @@
   "sf.off": "Uit",
   "sf.remove_saved": "Opgeslagen {name} verwijderen",
   "sf.back_to": "Terug naar {value}",
-  "sf.default": "Standaard: {value}"
+  "sf.default": "Standaard: {value}",
+  "hi.too_old": "Deze server is te oud om vanuit de web-app te importeren. Werk Runewatt eerst bij.",
+  "hi.answered": "De server antwoordde {status}.",
+  "hi.nothing": "Home Assistant gaf niets om te importeren. Is deze server ouder dan v0.3.63, werk Runewatt dan eerst bij.",
+  "hi.energy": "Energie-instellingen",
+  "hi.intro": "Kopieert je ruimtes, apparaten, entiteiten, helpers, automatiseringen, scripts en scènes uit Home Assistant, zodat je ze niet opnieuw hoeft in te stellen. Kies de configuratiemap van Home Assistant (die met {config}); alleen de paar bestanden die de import leest gaan naar Runewatt, nooit de database, logs of {secrets}. Of lees ze uit Home Assistant terwijl het draait. Je ziet wat er zou komen voordat er iets verandert.",
+  "hi.auto_off": "Automatiseringen komen uitgeschakeld binnen, zodat niets dubbel gebeurt zolang Home Assistant nog draait. Zet ze een voor een aan in {link} als je ze hebt bekeken.",
+  "hi.too_big": "Weggelaten, te groot: {list}",
+  "hi.not_ha": "‘{folder}’ lijkt niet op de configuratiemap van Home Assistant: er is geen .storage-map of automations.yaml. Kies de map waarin configuration.yaml staat.",
+  "hi.need_token": "Geef het adres van Home Assistant en een langlevend toegangstoken op (je profiel › Beveiliging in Home Assistant).",
+  "hi.done_toast": "Home Assistant-installatie overgenomen",
+  "hi.title": "Een Home Assistant-installatie overnemen",
+  "hi.demo": "Importeren heeft een Runewatt-server nodig; het hoort niet bij de demo.",
+  "hi.reading": "Lezen…",
+  "hi.choose": "Map kiezen",
+  "hi.running_h": "Of uit een draaiende Home Assistant",
+  "hi.running_p": "Runewatt vraagt alles op via zijn eigen verbinding, YAML-pakketten inbegrepen. Er is een langlevend toegangstoken van een beheerder nodig, gemaakt in Home Assistant onder je profiel › Beveiliging. Het token wordt één keer gebruikt en niet bewaard.",
+  "hi.address": "Adres",
+  "hi.asking": "Home Assistant vragen…",
+  "hi.read": "Inlezen",
+  "hi.use_bridge": "Die van de brug gebruiken ({url})",
+  "hi.brought": "Overgenomen uit ‘{folder}’.",
+  "hi.all_here": "Alles uit ‘{folder}’ is er al.",
+  "hi.would": "Uit ‘{folder}’ zou dit komen. Er is nog niets veranderd.",
+  "hi.of": " van {n}",
+  "hi.drafts": {
+    "one": "{count} moet eerst worden aangepast en komt binnen als concept.",
+    "other": "{count} moeten eerst worden aangepast en komen binnen als concepten."
+  },
+  "hi.unavailable": "Entiteiten tonen als niet beschikbaar tot een plugin of de Home Assistant-brug ze levert.",
+  "hi.left_out": {
+    "one": "{count} weggelaten",
+    "other": "{count} weggelaten"
+  },
+  "hi.applying": "Overnemen…",
+  "hi.apply": "Overnemen"
 }
