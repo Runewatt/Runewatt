@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.34 (2026-11-30)
+
+**Voice: what voice can use, in one list**
+- Settings › Voice has a new card, **What voice can use**: everything voice can use, room by room, with a switch on each. Search it to add something voice can't use yet; a lock, alarm panel, garage door or gate shows that voice asks "are you sure?" first.
+- The server answers Home Assistant's `homeassistant/expose_entity/list` and `homeassistant/expose_entity` (admins), so HA clients can read and change it too. An entity needs a unique id to keep the choice.
+
 ## v0.4.33 (2026-11-30)
 
 **Voice: the user guide**

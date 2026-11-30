@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'voice-exposure', date: '2026-11-30', where: '/settings/voice', crumb: ['Settings', 'Voice'],
+    title: 'What voice can use',
+    body: 'Settings › Voice now lists everything voice can use, room by room, with a switch on each. Search to add something it can’t use yet, like a lock: voice still asks “are you sure?” before unlocking it.',
+  },
+  {
     id: 'voice-push-to-talk', date: '2026-11-30', where: '/', crumb: ['Quick actions'],
     title: 'Push-to-talk',
     body: 'Open quick actions (Ctrl+K, or the search button) and press the microphone to say a command instead of typing it. It goes through the preferred pipeline in Settings › Voice, so that needs speech-to-text, and works where the app is opened over https.',

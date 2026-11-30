@@ -926,6 +926,65 @@ impl Agent {
         }
     }
 
+    /// Whether voice can use each entity in the house and the registry, as HA's
+    /// `homeassistant/expose_entity/list` answers: `{"light.porch": {"conversation": true}}`.
+    pub fn exposure(&self) -> Map<String, Value> {
+        let reg = &self.runewatt.registries.entities;
+        let entries: HashMap<String, EntityEntry> =
+            reg.list().into_iter().map(|e| (e.entity_id.to_string(), e)).collect();
+        let mut out = Map::new();
+        for s in self.runewatt.states.all() {
+            let id = s.entity_id.to_string();
+            let on = exposed(entries.get(&id), s.entity_id.domain(), &s.attributes);
+            out.insert(id, json!({"conversation": on}));
+        }
+        for (id, e) in &entries {
+            if !out.contains_key(id) {
+                let on = exposed(Some(e), e.entity_id.domain(), &Map::new());
+                out.insert(id.clone(), json!({"conversation": on}));
+            }
+        }
+        out
+    }
+
+    /// HA's `homeassistant/expose_entity`: let voice use these entities, or stop it. Only
+    /// `conversation` is an assistant here; an entity needs a registry entry to keep the choice.
+    fn expose(&self, msg: &Value) -> Result<(), WsError> {
+        let assistants = msg.get("assistants").and_then(Value::as_array).cloned().unwrap_or_default();
+        if !assistants.iter().all(|a| a == "conversation") {
+            return Err(WsError::invalid("the only assistant is conversation"));
+        }
+        let ids: Vec<&str> =
+            msg.get("entity_ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let Some(on) = msg.get("should_expose").and_then(Value::as_bool) else {
+            return Err(WsError::invalid("should_expose is required"));
+        };
+        if ids.len() > 1000 {
+            return Err(WsError::invalid("at most 1000 entities at once"));
+        }
+        let reg = &self.runewatt.registries.entities;
+        let parsed: Vec<runewatt_core::EntityId> = ids
+            .iter()
+            .map(|id| {
+                runewatt_core::EntityId::new(id).ok().filter(|e| reg.get(e).is_some()).ok_or_else(|| {
+                    WsError::invalid(format!("{id} has no unique id, so voice's choice for it can't be kept"))
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        if assistants.is_empty() {
+            return Ok(());
+        }
+        for e in parsed {
+            let opts = Map::from_iter([("should_expose".to_string(), json!(on))]);
+            let upd = runewatt_core::registry::EntityUpdate {
+                options: Some(("conversation".into(), opts)),
+                ..Default::default()
+            };
+            reg.update(&e, upd).map_err(|err| WsError::invalid(err.to_string()))?;
+        }
+        Ok(())
+    }
+
     /// The languages it understands.
     pub fn languages(&self) -> Vec<String> {
         self.langs.iter().map(|l| l.code.clone()).collect()
@@ -1489,12 +1548,36 @@ impl WsExtension for ConversationExt {
                 "Do what a sentence says and answer it, with voice's limits and this token's (docs/voice.md)",
             )
             .params(json!({"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}, "language": {"type": "string"}, "conversation_id": {"type": "string"}, "agent_id": {"type": "string"}}})),
+            WsCommandSpec::new(
+                "homeassistant/expose_entity/list",
+                Need::Admin,
+                "Whether voice can use each entity (HA's command; Runewatt's only assistant is conversation)",
+            ),
+            WsCommandSpec::new(
+                "homeassistant/expose_entity",
+                Need::Admin,
+                "Let voice use entities, or stop it (HA's command; only entities with a unique id)",
+            )
+            .params(json!({"type": "object", "required": ["assistants", "entity_ids", "should_expose"], "properties": {
+                "assistants": {"type": "array", "items": {"type": "string"}},
+                "entity_ids": {"type": "array", "items": {"type": "string"}},
+                "should_expose": {"type": "boolean"},
+            }})),
         ]
     }
 
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
-        if ty != "conversation/process" {
-            return None;
+        match ty {
+            "homeassistant/expose_entity/list" => {
+                let agent = self.0.clone();
+                return Some(Box::pin(async move { Ok(json!({"exposed_entities": agent.exposure()})) }));
+            }
+            "homeassistant/expose_entity" => {
+                let agent = self.0.clone();
+                return Some(Box::pin(async move { agent.expose(&req.msg).map(|()| Value::Null) }));
+            }
+            "conversation/process" => {}
+            _ => return None,
         }
         let agent = self.0.clone();
         Some(Box::pin(async move {

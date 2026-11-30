@@ -46,9 +46,11 @@ satellite (mic + speaker)            Runewatt                               Wyom
 4. **Choose what voice can use.** Lights, switches, fans, climate, humidifiers, media players,
    scenes, scripts, input booleans, sensors, binary sensors, and covers that aren't garage doors,
    gates or doors are voice's from the start. Locks, alarm panels, garage doors, gates and doors
-   aren't until you say so. Each entity's settings (open it, then the settings button) have
-   **Voice can use it**, with a warning on the risky kinds, and **Other names** ("the big lamp").
-   Hidden, disabled, configuration and diagnostic entities are never voice's.
+   aren't until you say so. **What voice can use**, at the bottom of Settings › Voice, lists
+   everything voice can use, room by room, with a switch on each; search it to add something
+   else. Each entity's settings (open it, then the settings button) have the same switch,
+   **Voice can use it**, and **Other names** ("the big lamp"). Hidden and disabled entities are
+   never voice's; configuration and diagnostic ones aren't unless you add them.
 5. **Add satellites** the same way as services, usually at port 10700. Runewatt keeps each
    connected, and each becomes a device with an `assist_satellite` entity (idle, listening,
    processing, responding), an "Assist in progress" sensor, a **Mute** switch (a muted satellite
@@ -131,7 +133,8 @@ An automation with a `conversation` trigger answers its own sentences before the
 Anyone near a microphone can speak, and a satellite has no account to sign in with, so voice has
 its own limits, separate from any person's:
 
-- **Only what's exposed**, as set in each entity's settings (above). Under the hood that's Home
+- **Only what's exposed**, as set in Settings › Voice or each entity's settings (above). Under
+  the hood that's Home
   Assistant's entity option `conversation.should_expose`, set with
   `config/entity_registry/update` (`options_domain` `conversation`).
 - **Questions first** for risky and big changes, and **no codes**, as above.
@@ -165,6 +168,11 @@ Runewatt takes Home Assistant's voice API, so HA clients work:
 - **`tts.speak`** says a message on media players, which fetch it at the internal address from
   Settings › General. A token may only speak on players it can read and call
   `media_player.play_media` on.
+- **What voice can use:** HA's `homeassistant/expose_entity/list` gives
+  `exposed_entities`, `{"light.porch": {"conversation": true}}` for every entity, and
+  `homeassistant/expose_entity` (`assistants: ["conversation"]`, `entity_ids`, `should_expose`)
+  changes it, up to 1000 at once (admins). `conversation` is the only assistant, and an entity
+  needs a unique id to keep the choice.
 - **Settings › Voice** uses `runewatt/voice/services/*` (admins) for speech services.
 - **The activity log** records a satellite's doing as `via: "voice"`, `token_kind: "satellite"`,
   its `assist_satellite` entity as `token_id` and its name ([API](api.md), "Activity log").
@@ -221,15 +229,15 @@ Each step was a release; the changelog has the details.
 5. Pipelines, running them, spoken answers in quick actions and `tts.speak` (v0.4.23–v0.4.25).
 6. Satellites: speech in, connecting them, timers, and "by voice, on Kitchen" (v0.4.26–v0.4.29).
 7. Push-to-talk: speech over the WebSocket, and the button in quick actions (v0.4.30–v0.4.31).
-8. The independent review and its fixes (v0.4.32), then this guide (v0.4.33).
+8. The independent review and its fixes (v0.4.32), then this guide (v0.4.33), then the list of
+   what voice can use in Settings › Voice (v0.4.34).
 
 Tests run against pretend Wyoming servers and satellites written in Rust, so CI needs no speech
 engine; `.github/workflows/voice.yml` also runs the real faster-whisper and Piper containers.
 
 ## Not yet, and not planned
 
-- **Not yet:** a list in Settings › Voice of everything voice can use (it's set entity by
-  entity); languages other than English, whose state and domain words would come from the common
+- **Not yet:** languages other than English, whose state and domain words would come from the common
   dictionary ([localization](localization.md)), leaving only sentence patterns to write; a CI job
   with the real wyoming-satellite.
 - **Not planned:** a speech engine inside Runewatt (the engines people prefer change faster than

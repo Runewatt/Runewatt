@@ -678,3 +678,29 @@ async fn timers_are_set_asked_about_changed_and_cancelled_on_their_device() {
     // Everything else is as before.
     assert_eq!(say_on(&agent, "stop the kitchen blind", "sat1").await.speech, "Stopped Kitchen blind.");
 }
+
+/// HA's `homeassistant/expose_entity/list` and `homeassistant/expose_entity`, for Settings › Voice.
+#[tokio::test]
+async fn what_voice_can_use_is_listed_and_changed() {
+    let rw = house();
+    services(&rw);
+    let agent = Agent::new(&rw);
+    let list = agent.exposure();
+    assert_eq!(list["light.porch"], json!({"conversation": true}));
+    assert_eq!(list["lock.front"], json!({"conversation": false}), "locks wait to be asked for");
+
+    let msg =
+        json!({"assistants": ["conversation"], "entity_ids": ["lock.front", "light.porch"], "should_expose": true});
+    agent.expose(&msg).unwrap();
+    assert_eq!(agent.exposure()["lock.front"], json!({"conversation": true}));
+    let off = json!({"assistants": ["conversation"], "entity_ids": ["light.porch"], "should_expose": false});
+    agent.expose(&off).unwrap();
+    assert_eq!(agent.exposure()["light.porch"], json!({"conversation": false}));
+    assert_eq!(say(&agent, "turn on the porch light").await.outcome, Outcome::Error("no_intent_match"));
+
+    // Other assistants aren't Runewatt's, and an entity needs a registry entry to keep the choice.
+    let alexa = json!({"assistants": ["cloud.alexa"], "entity_ids": ["light.porch"], "should_expose": true});
+    assert!(agent.expose(&alexa).is_err());
+    let nowhere = json!({"assistants": ["conversation"], "entity_ids": ["light.nowhere"], "should_expose": true});
+    assert!(agent.expose(&nowhere).is_err());
+}

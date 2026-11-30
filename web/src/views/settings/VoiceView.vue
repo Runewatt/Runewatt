@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import VoiceExposure from '@/components/VoiceExposure.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { useUi } from '@/stores/ui'
@@ -395,6 +396,8 @@ function play() {
           </li>
         </ul>
       </section>
+
+      <VoiceExposure />
     </template>
   </div>
 </template>
