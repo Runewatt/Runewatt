@@ -3,12 +3,16 @@ use runewatt_harness::*;
 
 const NAME: &str = "runewatt-20261130-030000.rwbackup";
 
-fn harness(d: &Dropbox, cfg: Value) -> Harness {
+fn try_harness(d: &Dropbox, cfg: Value) -> Result<Harness, String> {
     Harness::new("dropbox")
         .config(cfg)
         .net(FakeNet::new().http("api.dropboxapi.com", d.clone()).http("content.dropboxapi.com", d.clone()))
         .build()
-        .unwrap()
+        .map_err(|e| format!("{e:#}"))
+}
+
+fn harness(d: &Dropbox, cfg: Value) -> Harness {
+    try_harness(d, cfg).unwrap()
 }
 
 fn signed_in(d: &Dropbox, folder: &str) -> Harness {
@@ -52,9 +56,10 @@ fn an_expired_access_token_is_renewed() {
     let d = Dropbox::new();
     let mut h = signed_in(&d, "");
     h.backup_put(NAME, b"x").unwrap();
+    let before = d.state().renewals;
     d.expire_access_token();
     assert_eq!(h.backup_list().unwrap(), [NAME]);
-    assert_eq!(d.state().renewals, 1);
+    assert_eq!(d.state().renewals, before + 1, "renewed once, then used");
     assert!(d.state().files.contains_key(&format!("/{NAME}")), "in the app folder itself");
 }
 
@@ -80,6 +85,7 @@ fn says_where_to_sign_in() {
     let err = h.init().unwrap_err();
     assert!(err.contains("didn't take that code"), "{err}");
 
-    let mut h = harness(&d, json!({ "app_key": APP_KEY }));
-    assert!(h.init().unwrap_err().contains("App secret"));
+    // The config schema asks for the secret before the plugin even starts.
+    let err = try_harness(&d, json!({ "app_key": APP_KEY })).err().unwrap();
+    assert!(err.contains("app_secret"), "{err}");
 }
