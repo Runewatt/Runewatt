@@ -9,6 +9,7 @@ import { entitiesOf } from '@/scenes/model'
 import type { SceneSummary } from '@/scenes/types'
 import { useScenes } from '@/stores/scenes'
 import { useHass } from '@/stores/hass'
+import { aroundLink, t } from '@/i18n'
 
 const store = useScenes()
 const hass = useHass()
@@ -28,49 +29,50 @@ const shown = computed(() => {
 function summary(s: SceneSummary): string {
   const ids = entitiesOf(s.config).map(([e]) => name(e))
   const head = ids.slice(0, 3).join(', ')
-  return ids.length > 3 ? `${head} and ${ids.length - 3} more` : head
+  return ids.length > 3 ? t('sc.and_more', { names: head, count: ids.length - 3 }) : head
 }
+const none = computed(() => aroundLink(t('sc.none')))
 </script>
 
 <template>
   <div class="page">
     <header class="head">
       <div>
-        <h1>Scenes<NewPip id="scenes" /></h1>
-        <p class="sub">How a set of lights and devices should be, set all at once: “movie night”, “good night”. Set a room up, capture it, and it’s a scene.</p>
+        <h1>{{ t('nav.scenes') }}<NewPip id="scenes" /></h1>
+        <p class="sub">{{ t('sc.sub') }}</p>
       </div>
-      <RouterLink v-if="store.supported !== false" to="/scenes/new" class="btn btn-primary"><Icon name="plus" :size="18" />New scene</RouterLink>
+      <RouterLink v-if="store.supported !== false" to="/scenes/new" class="btn btn-primary"><Icon name="plus" :size="18" />{{ t('sc.new') }}</RouterLink>
     </header>
 
     <div v-if="store.supported === false" class="unsupported">
       <Icon name="list" :size="28" />
       <div>
-        <h2>This server doesn't keep Runewatt scenes</h2>
-        <p>You're connected to a server that speaks the Home Assistant API but not Runewatt's scenes API. Manage scenes from that server's own interface.</p>
+        <h2>{{ t('sc.unsupported_title') }}</h2>
+        <p>{{ t('sc.unsupported') }}</p>
       </div>
     </div>
 
     <template v-else>
       <label v-if="store.list.length > 6" class="searchbox">
         <Icon name="search" :size="18" />
-        <span class="visually-hidden">Search scenes</span>
-        <input v-model="q" type="search" class="sinput" placeholder="Search scenes" />
+        <span class="visually-hidden">{{ t('sc.search') }}</span>
+        <input v-model="q" type="search" class="sinput" :placeholder="t('sc.search')" />
       </label>
 
       <ul class="list">
         <li v-for="s in shown" :key="s.id" class="item" :data-scene="s.id">
-          <button type="button" class="btn btn-small" :aria-label="`Activate ${s.config.name || s.id}`" @click="store.activate({ entity_id: s.entity_id, name: s.config.name })">
-            <Icon name="sparkle" :size="14" />Activate
+          <button type="button" class="btn btn-small" :aria-label="t('sc.activate_named', { name: s.config.name || s.id })" @click="store.activate({ entity_id: s.entity_id, name: s.config.name })">
+            <Icon name="sparkle" :size="14" />{{ t('sc.activate') }}
           </button>
           <button type="button" class="main" @click="router.push(`/scenes/${s.id}`)">
             <span class="alias">{{ s.config.name || s.id }}</span>
             <span class="desc">{{ summary(s) }}</span>
           </button>
-          <span class="pill">{{ entitiesOf(s.config).length }} {{ entitiesOf(s.config).length === 1 ? 'entity' : 'entities' }}</span>
-          <span class="when" :title="store.lastActivated(s) ? new Date(store.lastActivated(s)!).toLocaleString() : ''">{{ store.lastActivated(s) ? `Activated ${ago(store.lastActivated(s))}` : 'Not activated yet' }}</span>
+          <span class="pill">{{ t('sc.entities', { count: entitiesOf(s.config).length }) }}</span>
+          <span class="when" :title="store.lastActivated(s) ? new Date(store.lastActivated(s)!).toLocaleString() : ''">{{ store.lastActivated(s) ? t('sc.activated', { when: ago(store.lastActivated(s)) }) : t('sc.not_activated') }}</span>
         </li>
         <li v-if="!store.list.length && !store.loading" class="none">
-          No scenes yet. <RouterLink to="/scenes/new" class="link">Make your first one</RouterLink>: set a room the way you like it, then capture it.
+          {{ none[0] }}<RouterLink to="/scenes/new" class="link">{{ t('sc.make_first') }}</RouterLink>{{ none[1] }}
         </li>
       </ul>
     </template>

@@ -9,7 +9,7 @@ import { SignInError } from '@/ha/signin'
 import { autofillAvailable, offerInAutofill } from '@/ha/autofill'
 import { offerPasskey } from '@/stores/passkeyOffer'
 import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
-import { t } from '@/i18n'
+import { aroundLink, t } from '@/i18n'
 
 const hass = useHass()
 // Login is security-critical UI: always the app theme (see themes/appVars.ts).
@@ -74,13 +74,8 @@ watch(url, () => {
   urlEdited = setTimeout(startAutofill, 800)
 })
 
-/** A translated sentence split around its {link}, for text, link, text. */
-function around(text: string): [string, string] {
-  const at = text.indexOf('{link}')
-  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + '{link}'.length)]
-}
-const demoFine = computed(() => around(t('lg.demo_fine')))
-const worksWith = computed(() => around(t('lg.works_with')))
+const demoFine = computed(() => aroundLink(t('lg.demo_fine')))
+const worksWith = computed(() => aroundLink(t('lg.works_with')))
 
 // 6×4 windows of a house façade; some light up as the page loads.
 const windows = Array.from({ length: 24 }, (_, i) => ({

@@ -11,6 +11,7 @@ import { fieldList } from '@/scripts/model'
 import type { ScriptSummary } from '@/scripts/types'
 import { useScripts } from '@/stores/scripts'
 import { useHass } from '@/stores/hass'
+import { aroundLink, t } from '@/i18n'
 
 const store = useScripts()
 const hass = useHass()
@@ -33,6 +34,8 @@ function start(s: ScriptSummary) {
   else void store.run(s.id)
 }
 
+const none = computed(() => aroundLink(t('sp.none')))
+
 async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
   if (await store.run(s.id, data)) asking.value = null
 }
@@ -42,25 +45,25 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
   <div class="page">
     <header class="head">
       <div>
-        <h1>Scripts<NewPip id="scripts" /></h1>
-        <p class="sub">Named lists of steps to run by hand, from a dashboard, or from an automation. Like automations, each runs with only the permissions it needs.</p>
+        <h1>{{ t('nav.scripts') }}<NewPip id="scripts" /></h1>
+        <p class="sub">{{ t('sp.sub') }}</p>
       </div>
-      <RouterLink v-if="store.supported !== false" to="/scripts/new" class="btn btn-primary"><Icon name="plus" :size="18" />New script</RouterLink>
+      <RouterLink v-if="store.supported !== false" to="/scripts/new" class="btn btn-primary"><Icon name="plus" :size="18" />{{ t('sp.new') }}</RouterLink>
     </header>
 
     <div v-if="store.supported === false" class="unsupported">
       <Icon name="list" :size="28" />
       <div>
-        <h2>This server doesn't run Runewatt scripts</h2>
-        <p>You're connected to a server that speaks the Home Assistant API but not Runewatt's scripts API. Manage scripts from that server's own interface.</p>
+        <h2>{{ t('sp.unsupported_title') }}</h2>
+        <p>{{ t('sp.unsupported') }}</p>
       </div>
     </div>
 
     <template v-else>
       <label v-if="store.list.length > 6" class="searchbox">
         <Icon name="search" :size="18" />
-        <span class="visually-hidden">Search scripts</span>
-        <input v-model="q" type="search" class="sinput" placeholder="Search scripts" />
+        <span class="visually-hidden">{{ t('sp.search') }}</span>
+        <input v-model="q" type="search" class="sinput" :placeholder="t('sp.search')" />
       </label>
 
       <ul class="list">
@@ -70,33 +73,33 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
               v-if="store.running(s)"
               type="button"
               class="btn btn-small"
-              :aria-label="`Stop ${s.config.alias || s.id}`"
+              :aria-label="t('sp.stop_named', { name: s.config.alias || s.id })"
               @click="store.stop(s.id)"
             >
-              <Icon name="stop" :size="14" filled />Stop
+              <Icon name="stop" :size="14" filled />{{ t('sp.stop') }}
             </button>
             <button
               v-else
               type="button"
               class="btn btn-small"
               :aria-expanded="fieldList(s.config).length ? asking === s.id : undefined"
-              :aria-label="`Run ${s.config.alias || s.id}`"
+              :aria-label="t('sp.run_named', { name: s.config.alias || s.id })"
               @click="start(s)"
             >
-              <Icon name="play" :size="14" filled />Run
+              <Icon name="play" :size="14" filled />{{ t('sp.run') }}
             </button>
             <button type="button" class="main" @click="router.push(`/scripts/${s.id}`)">
               <span class="alias">{{ s.config.alias || s.id }}</span>
               <span v-if="s.config.description" class="desc">{{ s.config.description }}</span>
             </button>
-            <span v-if="store.running(s)" class="pill pill-accent">Running</span>
+            <span v-if="store.running(s)" class="pill pill-accent">{{ t('ls.running') }}</span>
             <span v-else class="pill">{{ s.entity_id }}</span>
-            <span class="when" :title="s.last_triggered ? new Date(s.last_triggered).toLocaleString() : ''">{{ s.last_triggered ? `Ran ${ago(s.last_triggered)}` : 'Not run yet' }}</span>
+            <span class="when" :title="s.last_triggered ? new Date(s.last_triggered).toLocaleString() : ''">{{ s.last_triggered ? t('ls.ran', { when: ago(s.last_triggered) }) : t('ls.not_run') }}</span>
           </div>
           <RunForm v-if="asking === s.id" :doc="s.config" class="ask" @run="runWith(s, $event)" @cancel="asking = null" />
         </li>
         <li v-if="!store.list.length && !store.loading" class="none">
-          No scripts yet. <RouterLink to="/scripts/new" class="link">Make your first one</RouterLink>: “goodnight”, “movie time”, or anything you do in the same few steps.
+          {{ none[0] }}<RouterLink to="/scripts/new" class="link">{{ t('sp.make_first') }}</RouterLink>{{ none[1] }}
         </li>
       </ul>
     </template>

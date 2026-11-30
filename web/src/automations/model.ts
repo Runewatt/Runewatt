@@ -3,6 +3,8 @@
 
 import type { IconName } from '@/components/icons'
 import type { AutomationDoc, Block, Missing, Problem } from './types'
+import { t } from '@/i18n'
+import { rtf } from '@/utils/time'
 
 export type Section = 'triggers' | 'conditions' | 'actions'
 
@@ -707,15 +709,13 @@ export function missingText(m: Missing | null | undefined): string {
 // ------------------------------------------------------------------ time
 
 export function ago(iso: string | null | undefined, now = Date.now()): string {
-  if (!iso) return 'never'
+  if (!iso) return t('time.never')
   const s = Math.round((now - Date.parse(iso)) / 1000)
-  if (!Number.isFinite(s)) return 'never'
-  if (s < 0) return 'just now'
-  if (s < 45) return 'just now'
-  if (s < 3600) return `${Math.round(s / 60)} min ago`
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`
-  const d = Math.round(s / 86400)
-  return d === 1 ? 'yesterday' : `${d} days ago`
+  if (!Number.isFinite(s)) return t('time.never')
+  if (s < 45) return t('time.just_now')
+  if (s < 3600) return rtf().format(-Math.round(s / 60), 'minute')
+  if (s < 86400) return rtf().format(-Math.round(s / 3600), 'hour')
+  return rtf().format(-Math.round(s / 86400), 'day')
 }
 
 export const OUTCOME_WORDS: Record<string, string> = {

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.49 (2026-11-30)
+
+- The Automations, Scripts and Scenes lists are translated into all 21 languages: headings, buttons, search, the review queue, states, and the empty and unsupported-server messages.
+- "Ran 5 minutes ago" and other relative times now follow the language you picked in Settings › Appearance (they used the browser's, or were English only).
+
 ## v0.4.48 (2026-11-30)
 
 - The sign-in page is translated into all 21 languages: the pitch, the demo house panel, the password, passkey and access-token forms, and their errors.

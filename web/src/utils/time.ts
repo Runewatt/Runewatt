@@ -1,4 +1,13 @@
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+import { locale } from '@/i18n'
+
+const formats = new Map<string, Intl.RelativeTimeFormat>()
+/** "yesterday", "in 6 days", "2 hours ago", in the app's language. */
+export function rtf(): Intl.RelativeTimeFormat {
+  const lang = locale.value
+  let f = formats.get(lang)
+  if (!f) formats.set(lang, (f = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' })))
+  return f
+}
 
 /** "in 6 days", "2 hours ago"; `empty` when there's no time. */
 export function relative(iso: string | null, empty: string): string {
@@ -15,7 +24,7 @@ export function relative(iso: string | null, empty: string): string {
   ]
   const div: Record<string, number> = { second: 1000, minute: 60_000, hour: 3_600_000, day: 86_400_000, month: 86_400_000 * 30, year: 86_400_000 * 365 }
   const unit = steps.find(([limit]) => abs < limit)![1]
-  return rtf.format(Math.round(diff / div[unit]!), unit)
+  return rtf().format(Math.round(diff / div[unit]!), unit)
 }
 
 /** When something was, for a sentence: "at 9:42 PM" today, "on Nov 28 at 9:42 PM" before. */

@@ -5,9 +5,11 @@ import { LANGUAGES, chooseLanguage, chosen, common, languageChain, languageName,
 import { stateLabel } from '@/utils/entity'
 import type { HassEntity } from '@/ha/types'
 
-const files = import.meta.glob<Record<string, string>>('./locales/*.json', { eager: true, import: 'default' })
+const files = import.meta.glob<Record<string, string | Record<string, string>>>('./locales/*.json', { eager: true, import: 'default' })
 const dictionaryFiles = import.meta.glob('../../../crates/runewatt-pkg/locales/common/*.json')
-const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+/** The placeholders of a message, across all its plural forms. */
+const placeholders = (msg: string | Record<string, string>) =>
+  [...new Set(Object.values(typeof msg === 'string' ? { other: msg } : msg).flatMap((s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1])))].sort()
 
 function fakeStorage(): Storage {
   const m = new Map<string, string>()
@@ -39,7 +41,8 @@ describe('web app languages', () => {
     for (const [path, msgs] of Object.entries(files)) {
       for (const [key, text] of Object.entries(msgs)) {
         expect(key in en, `${path}: ${key} isn't in en.json`).toBe(true)
-        expect(text.trim(), `${path}: ${key}`).not.toBe('')
+        for (const form of typeof text === 'string' ? [text] : Object.values(text)) expect(form.trim(), `${path}: ${key}`).not.toBe('')
+        if (typeof text !== 'string') expect(text.other, `${path}: ${key} needs an "other" form`).toBeTruthy()
         expect(placeholders(text), `${path}: ${key}`).toEqual(placeholders(en[key as keyof typeof en]))
       }
     }

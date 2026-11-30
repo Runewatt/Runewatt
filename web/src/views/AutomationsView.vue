@@ -10,6 +10,7 @@ import { ago, missingItems, missingText } from '@/automations/model'
 import type { AutomationSummary } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
+import { aroundLink, common, t } from '@/i18n'
 
 const store = useAutomations()
 const hass = useHass()
@@ -29,12 +30,14 @@ const shown = computed(() => {
 })
 
 function state(a: AutomationSummary): { text: string; pill: string } {
-  if (!a.live) return { text: 'Not live yet', pill: 'pill-danger' }
-  if (missingItems(a.missing).length) return { text: 'Needs attention', pill: 'pill-warn' }
-  if (a.pending) return { text: 'Unsaved problems', pill: 'pill-warn' }
-  if (a.running) return { text: 'Running', pill: 'pill-accent' }
-  return { text: a.enabled ? 'On' : 'Off', pill: a.enabled ? 'pill-on' : '' }
+  if (!a.live) return { text: t('au.not_live'), pill: 'pill-danger' }
+  if (missingItems(a.missing).length) return { text: t('au.needs_attention'), pill: 'pill-warn' }
+  if (a.pending) return { text: t('au.unsaved'), pill: 'pill-warn' }
+  if (a.running) return { text: t('ls.running'), pill: 'pill-accent' }
+  return { text: onOff(a.enabled), pill: a.enabled ? 'pill-on' : '' }
 }
+const onOff = (on: boolean) => common(on ? 'state.on' : 'state.off') ?? (on ? 'On' : 'Off')
+const none = computed(() => aroundLink(t('au.none')))
 
 async function done() {
   reviewing.value = null
@@ -46,10 +49,10 @@ async function done() {
   <div class="page">
     <header class="head">
       <div>
-        <h1>Automations<NewPip id="tag-trigger" /></h1>
-        <p class="sub">When something happens, check a few things, then do something. Each automation runs with only the permissions it needs.</p>
+        <h1>{{ t('nav.automations') }}<NewPip id="tag-trigger" /></h1>
+        <p class="sub">{{ t('au.sub') }}</p>
       </div>
-      <RouterLink v-if="store.supported !== false" to="/automations/new" class="btn btn-primary"><Icon name="plus" :size="18" />New automation</RouterLink>
+      <RouterLink v-if="store.supported !== false" to="/automations/new" class="btn btn-primary"><Icon name="plus" :size="18" />{{ t('au.new') }}</RouterLink>
     </header>
 
     <ModeSwitcher class="mode-row" />
@@ -57,32 +60,32 @@ async function done() {
     <div v-if="store.supported === false" class="unsupported">
       <Icon name="bolt" :size="28" />
       <div>
-        <h2>This server doesn't run Runewatt automations</h2>
-        <p>You're connected to a server that speaks the Home Assistant API but not Runewatt's automation API. Manage automations from that server's own interface.</p>
+        <h2>{{ t('au.unsupported_title') }}</h2>
+        <p>{{ t('au.unsupported') }}</p>
       </div>
     </div>
 
     <template v-else>
       <section v-if="toReview.length" class="queue" aria-labelledby="queue-h">
-        <h2 id="queue-h"><Icon name="shield" :size="20" />Waiting for your review <span class="count">{{ toReview.length }}</span></h2>
+        <h2 id="queue-h"><Icon name="shield" :size="20" />{{ t('au.review_title') }} <span class="count">{{ toReview.length }}</span></h2>
         <ul>
           <li v-for="a in toReview" :key="a.id" class="proposal">
             <div>
               <p class="alias">{{ a.alias || a.id }}</p>
               <p class="meta">
-                {{ a.proposed ? 'New automation' : 'Change to a live automation' }} from {{ a.edited.user_name }} using “{{ a.edited.token_name }}”, {{ ago(a.edited.at) }}.
-                {{ a.proposed ? 'It stays off until you approve it.' : 'The live version keeps running meanwhile.' }}
+                {{ t(a.proposed ? 'au.proposed_new' : 'au.proposed_change', { user: a.edited.user_name, token: a.edited.token_name, when: ago(a.edited.at) }) }}
+                {{ t(a.proposed ? 'au.stays_off' : 'au.keeps_running') }}
               </p>
             </div>
-            <button type="button" class="btn btn-small btn-primary" @click="reviewing = a.id">Review</button>
+            <button type="button" class="btn btn-small btn-primary" @click="reviewing = a.id">{{ t('au.review') }}</button>
           </li>
         </ul>
       </section>
 
       <label v-if="store.list.length > 6" class="searchbox">
         <Icon name="search" :size="18" />
-        <span class="visually-hidden">Search automations</span>
-        <input v-model="q" type="search" class="sinput" placeholder="Search automations" />
+        <span class="visually-hidden">{{ t('au.search') }}</span>
+        <input v-model="q" type="search" class="sinput" :placeholder="t('au.search')" />
       </label>
 
       <ul class="list">
@@ -93,8 +96,8 @@ async function done() {
             role="switch"
             :aria-checked="a.enabled"
             :disabled="!a.live"
-            :aria-label="`${a.alias}: ${a.enabled ? 'on' : 'off'}`"
-            :title="a.live ? '' : 'Fix its problems first'"
+            :aria-label="`${a.alias}: ${onOff(a.enabled)}`"
+            :title="a.live ? '' : t('au.fix_first')"
             @click="store.setEnabled(a.id, !a.enabled)"
           >
             <span class="knob"></span>
@@ -104,10 +107,10 @@ async function done() {
             <span v-if="a.description" class="desc">{{ a.description }}</span>
           </button>
           <span class="pill" :class="state(a).pill" :title="missingText(a.missing)">{{ state(a).text }}</span>
-          <span class="when" :title="a.last_triggered ? new Date(a.last_triggered).toLocaleString() : ''">{{ a.last_triggered ? `Ran ${ago(a.last_triggered)}` : 'Not run yet' }}</span>
+          <span class="when" :title="a.last_triggered ? new Date(a.last_triggered).toLocaleString() : ''">{{ a.last_triggered ? t('ls.ran', { when: ago(a.last_triggered) }) : t('ls.not_run') }}</span>
         </li>
         <li v-if="!store.list.length && !store.loading" class="none">
-          No automations yet. <RouterLink to="/automations/new" class="link">Make your first one</RouterLink>, or ask an AI agent connected over MCP to propose one: it shows up here for you to review.
+          {{ none[0] }}<RouterLink to="/automations/new" class="link">{{ t('au.make_first') }}</RouterLink>{{ none[1] }}
         </li>
       </ul>
       <WhyPanel v-if="store.list.length" />
