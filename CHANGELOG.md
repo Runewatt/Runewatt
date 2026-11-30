@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.21 (2026-11-30)
+
+**Voice step 4 begins: a Wyoming client**
+- Runewatt can talk to Wyoming speech services (faster-whisper, Piper and the like): ask what one offers (`describe`), send it audio to turn into text, and send it text to say.
+- Every size a service sends is capped, a service that doesn't answer in a minute is dropped, and services with several programs are told which to use.
+- WAV files in and out, for the speech-to-text and text-to-speech test that comes with adding services.
+
 ## v0.4.20 (2026-11-30)
 
 **Voice step 3: confirmations**

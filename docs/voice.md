@@ -112,9 +112,13 @@ README (Wyoming 1.11, MIT): `describe`/`info`; `audio-start`/`audio-chunk`/`audi
   satellite detects its wake word itself and sends `run-pipeline` and audio; Runewatt answers with
   the transcript, the answer's audio, and the pipeline events the satellite shows on its LEDs.
   Each satellite is a device with an area, a mute switch and an "in progress" sensor.
-- **To check against the satellite and servers' own code before step 4:** that Runewatt is the side
-  that connects, the usual ports (10300 faster-whisper, 10200 Piper, 10400 openWakeWord, 10700
-  wyoming-satellite), and the formats each expects and returns.
+- **Checked against the protocol's own code (step 4):** Runewatt is the side that connects, to
+  services and satellites alike. The reference library writes `data` as its own block after the
+  header (`data_length`), and reads it either way; Runewatt does the same. A service with several
+  programs takes `select-program` first. Piper describes each voice under `voices` (not `models`,
+  as the README says), with `"speakers": null` when it has none. LAN discovery is
+  `_wyoming._tcp.local.`, with no TXT records. The usual ports: 10300 faster-whisper, 10200 Piper,
+  10400 openWakeWord, 10700 wyoming-satellite.
 
 Wyoming has no encryption or authentication. The settings page says so, services on another
 network should be reached over a VPN, and Runewatt sends them nothing but audio and text.
@@ -135,7 +139,9 @@ Each step is a release, as code cards were.
    `set_conversation_response` (docs/automations.md), in the automation editor too. v0.4.20:
    confirmations, with lock, unlock, arm (away, home, night) and disarm. Step 3 is done.*
 4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
-   a test that sends a WAV through speech-to-text and back through text-to-speech.
+   a test that sends a WAV through speech-to-text and back through text-to-speech. *v0.4.21:
+   the client (`crates/runewatt-server/src/wyoming`): events, `describe`, `transcribe`,
+   `synthesize`, and WAV files, tested against a pretend service. Adding services next.*
 5. **Pipelines:** language, services, agent; text-to-speech to media players (`tts.speak`).
 6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
 7. **Push-to-talk in the installed web app**, through the default pipeline.

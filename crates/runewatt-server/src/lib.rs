@@ -40,6 +40,7 @@ pub mod sun;
 pub mod templates;
 pub mod user_data;
 pub mod webhooks;
+pub mod wyoming;
 pub mod zigbee;
 pub mod zone;
 pub mod zwave;

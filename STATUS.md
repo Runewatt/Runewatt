@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.20**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.21**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -153,7 +153,7 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      toggle, colors and stopping covers, v0.4.18. Step 3: the `conversation` trigger and
      `set_conversation_response`, v0.4.19; confirmations ("are you sure?" before unlocking,
      disarming, opening a garage door or changing over 20 things), with lock, unlock, arm and
-     disarm, v0.4.20. Next: step 4, Wyoming services.
+     disarm, v0.4.20. Step 4, Wyoming services: the client, v0.4.21.
    - **Remote access stays bring-your-own** (Tailscale, Cloudflare Tunnel, Pangolin;
      docs/remote-access.md): no relay or subscription is planned.
    - **Hardware video decoding** isn't needed while the server relays cameras untouched. If

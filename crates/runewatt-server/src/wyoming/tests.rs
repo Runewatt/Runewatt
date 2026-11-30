@@ -1,0 +1,181 @@
+use super::*;
+use tokio::net::TcpListener;
+
+async fn round_trip(e: &Event) -> Event {
+    let (mut a, b) = tokio::io::duplex(1 << 20);
+    write_event(&mut a, e).await.unwrap();
+    drop(a);
+    let mut r = BufReader::new(b);
+    let back = read_event(&mut r).await.unwrap().unwrap();
+    assert!(read_event(&mut r).await.unwrap().is_none(), "then the end");
+    back
+}
+
+async fn read_bytes(bytes: &[u8]) -> Result<Option<Event>, Error> {
+    read_event(&mut BufReader::new(bytes)).await
+}
+
+#[tokio::test]
+async fn events_go_and_come_back_whole() {
+    let mut e = Event::new("audio-chunk", json!({"rate": 16000, "width": 2, "channels": 1, "note": "é"}));
+    e.payload = vec![1, 2, 3, 4];
+    assert_eq!(round_trip(&e).await, e);
+    let bare = Event::new("describe", json!({}));
+    assert_eq!(round_trip(&bare).await, bare);
+}
+
+#[tokio::test]
+async fn data_in_the_header_and_after_it_merge() {
+    let more = br#"{"b":2,"a":3}"#;
+    let mut bytes = format!("{{\"type\":\"x\",\"data\":{{\"a\":1}},\"data_length\":{}}}\n", more.len()).into_bytes();
+    bytes.extend_from_slice(more);
+    let e = read_bytes(&bytes).await.unwrap().unwrap();
+    assert_eq!(Value::Object(e.data), json!({"a": 3, "b": 2}));
+}
+
+#[tokio::test]
+async fn too_much_or_too_little_is_refused() {
+    let huge = format!("{{\"type\":\"x\",\"payload_length\":{}}}\n", MAX_PAYLOAD + 1);
+    assert!(matches!(read_bytes(huge.as_bytes()).await, Err(Error::Protocol(_))));
+    let long = format!("{{\"type\":\"{}\"}}\n", "x".repeat(MAX_HEADER as usize));
+    assert!(matches!(read_bytes(long.as_bytes()).await, Err(Error::Protocol(_))));
+    assert!(matches!(read_bytes(b"{\"type\":\"x\"}").await, Err(Error::Protocol(_))), "no newline");
+    assert!(matches!(read_bytes(b"{\"data\":{}}\n").await, Err(Error::Protocol(_))), "no type");
+    assert!(matches!(read_bytes(b"{\"type\":\"x\",\"payload_length\":10}\nabc").await, Err(Error::Io(_))));
+    assert!(matches!(read_bytes(b"{\"type\":\"x\",\"data_length\":-1}\n").await, Err(Error::Protocol(_))));
+}
+
+#[test]
+fn wav_files_round_trip() {
+    let a = Audio { rate: 22050, width: 2, channels: 1, samples: (0..200u8).collect() };
+    let wav = wav::encode(&a);
+    assert_eq!(wav.len(), 44 + 200);
+    assert_eq!(wav::decode(&wav), Some(a.clone()));
+    assert!((a.duration().as_secs_f64() - 100.0 / 22050.0).abs() < 1e-9);
+    assert_eq!(wav::decode(b"RIFF\0\0\0\0WAVE"), None);
+    assert_eq!(wav::decode(b"not a wav at all"), None);
+}
+
+/// The info a speech service gives, as faster-whisper and Piper shape it.
+fn info() -> Value {
+    json!({
+        "asr": [{
+            "name": "faster-whisper",
+            "attribution": {"name": "Guillaume Klein", "url": "https://github.com/guillaumekln/faster-whisper/"},
+            "installed": true, "description": "Faster Whisper transcription", "version": "2.4.0",
+            "models": [{"name": "tiny-int8", "attribution": {"name": "Systran", "url": "https://huggingface.co"},
+                        "installed": true, "description": null, "version": null, "languages": ["en", "de"]}],
+            "supports_transcript_streaming": false
+        }],
+        "tts": [{
+            "name": "piper", "attribution": {"name": "Michael Hansen", "url": "https://github.com/rhasspy/piper"},
+            "installed": true, "description": "A fast, local, neural text to speech engine", "version": "1.6.0",
+            "voices": [{"name": "en_US-lessac-medium", "attribution": {"name": "rhasspy", "url": ""}, "installed": true,
+                        "description": null, "version": null, "languages": ["en_US"], "speakers": null}]
+        }],
+        "handle": [], "intent": [], "wake": [], "mic": [], "snd": [],
+        "unknown_future_key": 1
+    })
+}
+
+/// A pretend service: answers `describe`, `transcribe` (with the audio's length) and `synthesize`
+/// (with a beep), and remembers what it was sent.
+async fn service() -> (String, tokio::sync::mpsc::UnboundedReceiver<Event>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let Ok((sock, _)) = listener.accept().await else { return };
+            let tx = tx.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = sock.into_split();
+                let mut r = BufReader::new(r);
+                let mut heard = 0;
+                while let Ok(Some(e)) = read_event(&mut r).await {
+                    let _ = tx.send(e.clone());
+                    let reply = match e.kind.as_str() {
+                        "describe" => vec![Event::new("info", info())],
+                        "audio-chunk" => {
+                            heard += e.payload.len();
+                            vec![]
+                        }
+                        "audio-stop" => vec![
+                            Event::new("transcript-start", json!({})),
+                            Event::new("transcript", json!({"text": format!(" heard {heard} bytes ")})),
+                        ],
+                        "synthesize" if e.str("text") == Some("fail") => {
+                            vec![Event::new("error", json!({"text": "no voice", "code": "x"}))]
+                        }
+                        "synthesize" => {
+                            let mut chunk =
+                                Event::new("audio-chunk", json!({"rate": 22050, "width": 2, "channels": 1}));
+                            chunk.payload = vec![7; 100];
+                            vec![
+                                Event::new("audio-start", json!({"rate": 22050, "width": 2, "channels": 1})),
+                                chunk.clone(),
+                                chunk,
+                                Event::new("audio-stop", json!({})),
+                            ]
+                        }
+                        _ => vec![],
+                    };
+                    for e in reply {
+                        write_event(&mut w, &e).await.unwrap();
+                    }
+                }
+            });
+        }
+    });
+    (addr, rx)
+}
+
+#[tokio::test]
+async fn a_service_says_what_it_offers() {
+    let (addr, _) = service().await;
+    let info = describe(&addr).await.unwrap();
+    assert_eq!(info.asr[0].about.name, "faster-whisper");
+    assert_eq!(info.asr[0].models[0].languages, ["en", "de"]);
+    assert_eq!(info.tts[0].voices[0].name, "en_US-lessac-medium");
+    assert_eq!(info.languages(), ["de", "en", "en_US"]);
+    assert!(info.satellite.is_none());
+}
+
+#[tokio::test]
+async fn speech_goes_to_text_and_text_to_speech() {
+    let (addr, mut sent) = service().await;
+    let audio = Audio { rate: 16000, width: 2, channels: 1, samples: vec![0; 5000] };
+    let text = transcribe(&addr, Some("faster-whisper"), Some("en"), &audio).await.unwrap();
+    assert_eq!(text, "heard 5000 bytes");
+    let kinds: Vec<String> = std::iter::from_fn(|| sent.try_recv().ok()).map(|e| e.kind).collect();
+    assert_eq!(kinds[..3], ["select-program", "transcribe", "audio-start"]);
+    assert_eq!(kinds.iter().filter(|k| *k == "audio-chunk").count(), 3, "2048-byte chunks");
+    assert_eq!(kinds.last().unwrap(), "audio-stop");
+
+    let voice = Voice { name: Some("en_US-lessac-medium".into()), ..Default::default() };
+    let said = synthesize(&addr, None, "hello", &voice).await.unwrap();
+    assert_eq!((said.rate, said.width, said.channels, said.samples.len()), (22050, 2, 1, 200));
+    let ask = std::iter::from_fn(|| sent.try_recv().ok()).find(|e| e.kind == "synthesize").unwrap();
+    assert_eq!(Value::Object(ask.data), json!({"text": "hello", "voice": {"name": "en_US-lessac-medium"}}));
+
+    let err = synthesize(&addr, None, "fail", &Voice::default()).await.unwrap_err();
+    assert_eq!(err.to_string(), "the service said: no voice");
+}
+
+#[tokio::test]
+async fn nobody_there_is_an_error_not_a_hang() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    drop(listener);
+    assert!(describe(&addr).await.is_err());
+
+    // One that accepts and hangs up.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = listener.accept().await {
+            drop(s);
+        }
+    });
+    assert!(matches!(describe(&addr).await, Err(Error::Protocol(_) | Error::Io(_))));
+}
