@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.26 (2026-11-30)
+
+**Voice step 6: speech in**
+- A pipeline run can now start from speech: 16 kHz audio goes in, Runewatt decides when the command has ended, and the pipeline's speech-to-text service writes it down, then the agent answers and the answer is spoken, with HA's `stt-start`, `stt-vad-start`, `stt-vad-end` and `stt-end` events.
+- The end of a command is found as HA finds it: 0.3 s of speech starts it, 0.7 s of silence ends it once it's a second long, and 15 s is the most. Speech is told from the room's own noise by loudness.
+- Silence isn't sent to be written down, as speech-to-text makes up words for it.
+- The real speech services CI job now also sends Piper's speech and a quiet room through a pipeline, which must end the command by itself and hear it right.
+- Satellites, which send this audio, come next.
+
 ## v0.4.25 (2026-11-30)
 
 **Voice step 5: `tts.speak` to media players**

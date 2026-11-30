@@ -371,8 +371,17 @@ impl Services {
 
 /// Audio as speech-to-text expects it: 16 kHz, 16-bit, mono. Only 16-bit audio is read.
 pub fn to_16k_mono(a: &Audio) -> Option<Audio> {
-    if a.width != 2 || a.channels == 0 || a.rate == 0 {
+    convert(a, 16_000, 1)
+}
+
+/// 16-bit audio at another rate and channel count: channels are mixed to one, resampled
+/// linearly, then copied to each channel asked for. Only 16-bit audio is read.
+pub fn convert(a: &Audio, rate: u32, channels: u16) -> Option<Audio> {
+    if a.width != 2 || a.channels == 0 || a.rate == 0 || rate == 0 || channels == 0 {
         return None;
+    }
+    if a.rate == rate && a.channels == channels {
+        return Some(a.clone());
     }
     let ch = a.channels as usize;
     let mono: Vec<f32> = a
@@ -380,19 +389,20 @@ pub fn to_16k_mono(a: &Audio) -> Option<Audio> {
         .chunks_exact(2 * ch)
         .map(|frame| frame.as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s) as f32).sum::<f32>() / ch as f32)
         .collect();
-    const RATE: u32 = 16_000;
-    let n = (mono.len() as u64 * RATE as u64 / a.rate as u64) as usize;
-    let step = a.rate as f64 / RATE as f64;
-    let mut samples = Vec::with_capacity(n * 2);
+    let n = (mono.len() as u64 * rate as u64 / a.rate as u64) as usize;
+    let step = a.rate as f64 / rate as f64;
+    let mut samples = Vec::with_capacity(n * 2 * channels as usize);
     for i in 0..n {
         let at = i as f64 * step;
         let j = at as usize;
         let frac = (at - j as f64) as f32;
         let (x, y) = (mono[j], *mono.get(j + 1).unwrap_or(&mono[j]));
         let v = (x + (y - x) * frac).round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-        samples.extend_from_slice(&v.to_le_bytes());
+        for _ in 0..channels {
+            samples.extend_from_slice(&v.to_le_bytes());
+        }
     }
-    Some(Audio { rate: RATE, width: 2, channels: 1, samples })
+    Some(Audio { rate, width: 2, channels, samples })
 }
 
 /// The `runewatt/voice/services/*` WebSocket commands.

@@ -1,8 +1,10 @@
 # Voice: Runewatt's Wyoming client against real speech services (docs/voice.md, step 4). Piper
 # says a sentence, faster-whisper hears it, directly and through Settings › Voice's Try
-# (crates/runewatt-server/src/wyoming/tests.rs, real_services_hear_what_they_say). Runs when the
-# client changes, weekly, and on demand; what was said and heard goes to the job summary, and the
-# audio is kept as an artifact.
+# (crates/runewatt-server/src/wyoming/tests.rs, real_services_hear_what_they_say). Then the
+# speech, and a quiet room after it, goes through a pipeline's speech-to-text stage, which must
+# end the command by itself (pipelines/tests.rs, real_speech_is_heard_through_a_pipeline). Runs
+# when the client or pipelines change, weekly, and on demand; what was said and heard goes to the
+# job summary, and the audio is kept as an artifact.
 name: Voice
 
 on:
@@ -11,6 +13,8 @@ on:
     branches: [main, voice-ci]
     paths:
       - "crates/runewatt-server/src/wyoming/**"
+      - "crates/runewatt-server/src/pipelines/**"
+      - "crates/runewatt-server/src/pipelines.rs"
       - ".github/workflows/voice.yml"
   workflow_dispatch:
   schedule:
@@ -49,15 +53,16 @@ jobs:
           RUNEWATT_VOICE_OUT: ${{ github.workspace }}/said.wav
         run: |
           set -o pipefail
-          cargo test --locked -p runewatt-server --lib wyoming::tests::real_services_hear_what_they_say \
-            -- --ignored --nocapture 2>&1 | tee voice.txt
+          cargo test --locked -p runewatt-server --lib -- --ignored --nocapture \
+            wyoming::tests::real_services_hear_what_they_say \
+            pipelines::tests::real_speech_is_heard_through_a_pipeline 2>&1 | tee voice.txt
       - name: Summary
         if: always()
         run: |
           {
             echo "### Voice round trip"
             echo '```'
-            grep -E 'VOICE (said|heard|tried)|panicked|test result' voice.txt || true
+            grep -E 'VOICE (said|heard|tried|piped)|panicked|test result' voice.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           docker logs piper 2>&1 | tail -20

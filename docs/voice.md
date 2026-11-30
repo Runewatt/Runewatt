@@ -161,6 +161,12 @@ Each step is a release, as code cards were.
    `media_player.play_media` on. Step 5 is done; speech input comes with push-to-talk and
    satellites.*
 6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
+   *v0.4.26: speech in. A pipeline run can start at speech-to-text, from 16 kHz audio: Runewatt
+   decides when the command has ended (0.3 s of speech starts it, 0.7 s of silence ends it once
+   it's a second long, 15 s at most, as HA's segmenter does; by loudness above the room's noise),
+   then the pipeline's speech-to-text service writes it down. Silence isn't sent to be written
+   down. The real-services CI job checks it with Piper's speech and a quiet room. Connecting
+   satellites next.*
 7. **Push-to-talk in the installed web app**, through the default pipeline.
 8. **An independent review** of the limits above, then the user guide.
 

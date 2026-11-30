@@ -13,6 +13,7 @@
 
 pub mod run;
 pub mod speak;
+pub mod vad;
 
 use crate::wyoming::services::Services;
 use parking_lot::Mutex;

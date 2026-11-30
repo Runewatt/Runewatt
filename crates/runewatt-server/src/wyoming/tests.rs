@@ -232,7 +232,14 @@ fn audio_is_made_what_speech_to_text_takes() {
     let m = services::to_16k_mono(&a).unwrap();
     assert_eq!((m.rate, m.width, m.channels, m.samples.len()), (16000, 2, 1, 64));
     assert!(m.samples.chunks(2).all(|s| i16::from_le_bytes([s[0], s[1]]) == 200));
-    assert!(services::to_16k_mono(&Audio { width: 1, ..a }).is_none());
+    assert!(services::to_16k_mono(&Audio { width: 1, ..a.clone() }).is_none());
+    // And what a speaker plays: 22050 Hz mono to 44100 Hz stereo, each channel the same.
+    let piper = Audio { rate: 22050, width: 2, channels: 1, samples: 500i16.to_le_bytes().repeat(100) };
+    let s = services::convert(&piper, 44100, 2).unwrap();
+    assert_eq!((s.rate, s.channels, s.samples.len()), (44100, 2, 800));
+    assert!(s.samples.chunks(2).all(|x| i16::from_le_bytes([x[0], x[1]]) == 500));
+    assert_eq!(services::convert(&piper, 22050, 1).unwrap(), piper);
+    assert!(services::convert(&piper, 0, 1).is_none());
 }
 
 /// Real faster-whisper and Piper, as `.github/workflows/voice.yml` runs them: Piper says a
