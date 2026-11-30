@@ -7,7 +7,7 @@ import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
 import { usePlugins } from '@/stores/plugins'
 import { useHass } from '@/stores/hass'
-import type { ConsentDiff, GithubAccount, InstalledPlugin, RegistryPlugin } from '@/plugins/types'
+import type { ConsentDiff, GithubAccount, InstalledPlugin, RegistryPlugin, WorkerTier } from '@/plugins/types'
 import { capabilityInfo, riskOf } from '@/plugins/types'
 import { cap } from '@/utils/entity'
 
@@ -90,7 +90,12 @@ onMounted(async () => {
 
 // The plugin process: its memory and uptime change, and it may have started again.
 const proc = computed(() => plugins.process)
-const worker = computed(() => proc.value?.worker ?? null)
+const workers = computed(() => proc.value?.workers ?? null)
+/** The lockdown and the memory cap are the same for every tier's process: shown once, from a running one. */
+const lead = computed(() => workers.value?.find((w) => w.running) ?? workers.value?.[0] ?? null)
+const memoryUsed = computed(() => (workers.value ?? []).reduce((n, w) => n + (w.running ? (w.memory_used_bytes ?? w.rss_bytes ?? 0) : 0), 0))
+const TIER_LABEL: Record<WorkerTier, string> = { trusted: 'Verified and signed plugins', community: 'Community plugins', sideloaded: 'Sideloaded plugins' }
+const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`
 const processTimer = setInterval(() => {
   if (proc.value?.enabled && tab.value === 'installed') void plugins.refreshProcess()
 }, 10_000)
@@ -104,7 +109,7 @@ function uptime(secs: number) {
 }
 /** What the process can't do, as it reported when it started. */
 const lockdown = computed(() => {
-  const l = worker.value?.lockdown
+  const l = lead.value?.lockdown
   if (!l) return []
   return [
     { ok: l.landlock_fs, label: 'Can’t open files', why: l.landlock_error ? `Landlock: ${l.landlock_error}` : 'needs Landlock (Linux 5.13)' },
@@ -191,23 +196,32 @@ async function saveConfig(config: Record<string, unknown>) {
           <div class="process-body">
             <h2>Separate plugin process <NewPip id="plugin-process" /></h2>
             <p v-if="!proc.supported" class="meta">Turned on, but it works only on Linux. Plugins run inside Runewatt.</p>
-            <p v-else-if="!worker" class="meta">Turned on, but Runewatt couldn’t start it. Plugins run inside Runewatt; the log says why.</p>
+            <p v-else-if="!workers" class="meta">Turned on, but Runewatt couldn’t start it. Plugins run inside Runewatt; the log says why.</p>
+            <p v-else-if="!lead" class="meta">Turned on. Plugins start in it as they load.</p>
             <template v-else>
               <p class="meta">
-                <template v-if="worker.running">Running for {{ uptime(worker.uptime_secs) }}</template>
-                <template v-else>Starting again</template><template v-if="worker.restarts">, started again {{ worker.restarts }} {{ worker.restarts === 1 ? 'time' : 'times' }}</template>.
-                <template v-if="worker.memory_cap_bytes">Using {{ mib(worker.memory_used_bytes ?? worker.rss_bytes ?? 0) }} of its {{ mib(worker.memory_cap_bytes) }} memory cap.</template>
-                <template v-else-if="worker.rss_bytes">Using {{ mib(worker.rss_bytes) }}.</template>
+                Plugins share a process only with plugins trusted as much, so one that breaks out of its sandbox can’t reach the others.
+                <template v-if="lead.memory_cap_bytes">Using {{ mib(memoryUsed) }} of their {{ mib(lead.memory_cap_bytes) }} memory cap together.</template>
               </p>
+              <NewPip id="plugin-workers" />
+              <ul class="tiers" data-testid="plugin-workers">
+                <li v-for="w in workers" :key="w.tier" :data-tier="w.tier">
+                  <span class="tier-name">{{ TIER_LABEL[w.tier] }}:</span>{{ ' ' }}
+                  <span class="meta">
+                    <template v-if="w.running">{{ w.plugins }} {{ w.plugins === 1 ? 'plugin' : 'plugins' }}, running for {{ uptime(w.uptime_secs) }}</template>
+                    <template v-else>Starting again</template><template v-if="w.restarts">, started again {{ times(w.restarts) }}</template><template v-if="w.running && (w.memory_used_bytes ?? w.rss_bytes)">, using {{ mib(w.memory_used_bytes ?? w.rss_bytes ?? 0) }}</template>.
+                    <template v-if="w.oom_kills">Stopped {{ times(w.oom_kills) }} for going over the memory cap.</template>
+                    <template v-if="w.last_exit">Last time it ended: {{ w.last_exit }}</template>
+                  </span>
+                </li>
+              </ul>
               <ul class="checks">
                 <li v-for="c in lockdown" :key="c.label" :class="{ off: !c.ok }">
                   <Icon :name="c.ok ? 'check' : 'alert'" :size="14" />{{ c.ok ? c.label : `${c.label}: off (${c.why})` }}
                 </li>
-                <li v-if="worker.memory_cap_bytes"><Icon name="check" :size="14" />Stopped if it uses more than {{ mib(worker.memory_cap_bytes) }}</li>
-                <li v-else-if="worker.memory_cap_error" class="off"><Icon name="alert" :size="14" />No memory cap: {{ worker.memory_cap_error }}</li>
+                <li v-if="lead.memory_cap_bytes"><Icon name="check" :size="14" />Stopped if they use more than {{ mib(lead.memory_cap_bytes) }} together</li>
+                <li v-else-if="lead.memory_cap_error" class="off"><Icon name="alert" :size="14" />No memory cap: {{ lead.memory_cap_error }}</li>
               </ul>
-              <p v-if="worker.oom_kills" class="meta">Stopped {{ worker.oom_kills }} {{ worker.oom_kills === 1 ? 'time' : 'times' }} for going over its memory cap.</p>
-              <p v-if="worker.last_exit" class="meta">Last time it ended: {{ worker.last_exit }}</p>
             </template>
           </div>
         </div>
@@ -389,6 +403,21 @@ async function saveConfig(config: Record<string, unknown>) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.tiers {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.tiers li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.tier-name {
+  font-weight: 600;
 }
 .checks {
   list-style: none;

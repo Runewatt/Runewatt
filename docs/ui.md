@@ -541,7 +541,7 @@ an unsupported server via `unknown_command` and shows an explanation instead of 
 | `runewatt/plugins/set_config` | `plugin_id`, `config` | `InstalledPlugin` (validated against `config_schema`) |
 | `runewatt/plugins/plan` | `ref` | `InstallPlan` (a fresh request, or an upgrade's diff) |
 | `runewatt/plugins/catalog_status`, `refresh_catalog` | – | `CatalogStatus` |
-| `runewatt/plugins/worker` | – | `PluginProcess`: the separate plugin process, its lockdown, memory and restarts (process-isolation.md) |
+| `runewatt/plugins/worker` | – | `PluginProcess`: the separate plugin processes, one per trust tier, with their lockdown, memory and restarts (process-isolation.md) |
 | `runewatt/plugins/from_github`, `github_*` | see plugins.md | installing from a GitHub repository |
 | `runewatt/plugins/subscribe` | – | events `{plugin_id, status, resources:{cpu_pct, mem_bytes, mem_limit_bytes, restarts}}` every ~2 s |
 
@@ -598,8 +598,9 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
 - **Stale catalog banner:** shown when `runewatt/plugins/catalog_status` reports `stale` (the
   fetched catalog didn't verify, so the last good copy is in use, or there is none), with a
   Retry button (`refresh_catalog`).
-- **Separate plugin process:** when the setting is on, a card shows the process from
-  `runewatt/plugins/worker`: how long it has run, how often it started again, its memory against
-  the cap, its lockdown, and why it last ended (process-isolation.md).
+- **Separate plugin process:** when the setting is on, a card shows the processes from
+  `runewatt/plugins/worker`, one per trust tier that has started: its plugins, how long it has
+  run, how often it started again, its memory, and why it last ended. Their memory together
+  against the shared cap, and the lockdown, are shown once (process-isolation.md).
 - Demo mode's catalog uses the same tiers, so `?demo` screenshots no longer overstate what
   ships.

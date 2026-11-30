@@ -497,12 +497,62 @@ pub(crate) struct WorkerPool {
     in_memory: bool,
     /// The engine the worker compiles for: the manager's, fixed when it was created.
     pub engine: EngineKind,
+    /// The plugins this worker runs.
+    tier: super::WorkerTier,
     /// Held while a worker starts, so only one does.
     starting: tokio::sync::Mutex<()>,
     state: Mutex<PoolState>,
-    /// The workers' memory-capped cgroup, set up before the first one starts; the reason
-    /// there's none otherwise.
-    cap: std::sync::OnceLock<Result<super::cgroup::MemoryCap, String>>,
+    /// Every tier's memory-capped cgroup, set up before the first worker starts; the reason
+    /// there's none otherwise. Shared by the tiers' pools.
+    caps: Arc<std::sync::OnceLock<Result<super::cgroup::MemoryCaps, String>>>,
+}
+
+/// A worker pool per [`WorkerTier`](super::WorkerTier). A tier's worker starts when its first
+/// plugin loads.
+pub(crate) struct WorkerPools {
+    pools: [Arc<WorkerPool>; super::WorkerTier::ALL.len()],
+}
+
+impl WorkerPools {
+    pub(crate) fn new(command: WorkerCommand, engine: EngineKind) -> Self {
+        Self::build(command, engine, false)
+    }
+
+    /// See [`connect_in_memory`].
+    pub(crate) fn in_memory(engine: EngineKind) -> Self {
+        let command = WorkerCommand { program: "in-memory".into(), args: vec![], env: vec![] };
+        Self::build(command, engine, true)
+    }
+
+    fn build(command: WorkerCommand, engine: EngineKind, in_memory: bool) -> Self {
+        let caps = Arc::default();
+        let pool = |tier| {
+            Arc::new(WorkerPool {
+                command: command.clone(),
+                in_memory,
+                engine,
+                tier,
+                starting: tokio::sync::Mutex::new(()),
+                state: Mutex::default(),
+                caps: Arc::clone(&caps),
+            })
+        };
+        let [a, b, c] = super::WorkerTier::ALL;
+        WorkerPools { pools: [pool(a), pool(b), pool(c)] }
+    }
+
+    pub(crate) fn get(&self, tier: super::WorkerTier) -> &Arc<WorkerPool> {
+        &self.pools[tier.index()]
+    }
+
+    pub(crate) fn engine(&self) -> EngineKind {
+        self.pools[0].engine
+    }
+
+    /// The tiers whose worker has started at least once (or failed to).
+    pub(crate) fn status(&self) -> Vec<WorkerStatus> {
+        self.pools.iter().filter(|p| p.used()).map(|p| p.status()).collect()
+    }
 }
 
 #[derive(Default)]
@@ -522,11 +572,15 @@ struct PoolState {
     oom_kills_at_start: u64,
 }
 
-/// The plugin worker, for the Plugins page and logs.
+/// A tier's plugin worker, for the Plugins page and logs.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct WorkerStatus {
+    /// The plugins it runs.
+    pub tier: super::WorkerTier,
     /// A worker is up.
     pub running: bool,
+    /// Plugin instances in it now.
+    pub plugins: usize,
     pub pid: Option<u32>,
     /// How long the current worker has been up.
     pub uptime_secs: u64,
@@ -534,17 +588,18 @@ pub struct WorkerStatus {
     pub restarts: u64,
     /// Why the last worker ended.
     pub last_exit: Option<String>,
-    /// The worker process's resident memory, all plugins together (Linux).
+    /// The worker process's resident memory, its plugins together (Linux).
     pub rss_bytes: Option<u64>,
     /// How the running worker locked itself down.
     pub lockdown: Option<Lockdown>,
-    /// The kernel memory cap the running worker is under (a cgroup v2 `memory.max`).
+    /// The kernel memory cap the running worker is under (a cgroup v2 `memory.max`), shared by
+    /// every tier's worker.
     pub memory_cap_bytes: Option<u64>,
     /// Why there's no cap, when there isn't.
     pub memory_cap_error: Option<String>,
     /// The memory charged to the running worker's cgroup, page cache included.
     pub memory_used_bytes: Option<u64>,
-    /// Workers the kernel killed for going over the cap.
+    /// This tier's workers the kernel killed when the workers went over the cap.
     pub oom_kills: u64,
 }
 
@@ -553,32 +608,30 @@ fn respawn_wait(quick_deaths: u32) -> Duration {
 }
 
 impl WorkerPool {
-    pub(crate) fn new(command: WorkerCommand, engine: EngineKind) -> Self {
-        WorkerPool {
-            command,
-            in_memory: false,
-            engine,
-            starting: tokio::sync::Mutex::new(()),
-            state: Mutex::default(),
-            cap: std::sync::OnceLock::new(),
-        }
-    }
-
-    /// The memory-capped cgroup, set up on first use.
+    /// This tier's memory-capped cgroup; every tier's is set up on first use.
     fn cap(&self) -> Result<&super::cgroup::MemoryCap, &str> {
-        self.cap
+        self.caps
             .get_or_init(|| {
                 let r = set_up_cap();
                 match &r {
-                    Ok(cap) => {
-                        tracing::info!("plugin worker memory cap: {} MiB ({})", cap.bytes >> 20, cap.dir.display());
-                    }
-                    Err(e) => tracing::warn!("no memory cap for the plugin worker: {e}"),
+                    Ok([cap, ..]) => tracing::info!(
+                        "plugin worker memory cap: {} MiB, every worker together ({})",
+                        cap.bytes >> 20,
+                        cap.dir.parent().unwrap_or(&cap.dir).display()
+                    ),
+                    Err(e) => tracing::warn!("no memory cap for the plugin workers: {e}"),
                 }
                 r
             })
             .as_ref()
+            .map(|caps| &caps[self.tier.index()])
             .map_err(String::as_str)
+    }
+
+    /// Started at least once, or tried to.
+    fn used(&self) -> bool {
+        let s = self.state.lock().unwrap();
+        s.started_once || s.last_exit.is_some()
     }
 
     /// Why a worker ended, and whether the kernel killed it for going over its cap.
@@ -615,7 +668,11 @@ impl WorkerPool {
             s.not_before
         };
         if let Some(t) = not_before.filter(|t| *t > Instant::now()) {
-            tracing::info!("starting the plugin worker again in {} ms", (t - Instant::now()).as_millis());
+            tracing::info!(
+                tier = self.tier.name(),
+                "starting the plugin worker again in {} ms",
+                (t - Instant::now()).as_millis()
+            );
             tokio::time::sleep_until(t.into()).await;
         }
         let cap = if self.in_memory { None } else { self.cap().ok() };
@@ -631,9 +688,12 @@ impl WorkerPool {
                 s.capped = cap.zip(c.pid).is_some_and(|(cap, pid)| cap.holds(pid));
                 s.oom_kills_at_start = oom_kills_at_start;
                 if cap.is_some() && !s.capped {
-                    tracing::warn!("the plugin worker didn't get into its memory-capped cgroup");
+                    tracing::warn!(
+                        tier = self.tier.name(),
+                        "the plugin worker didn't get into its memory-capped cgroup"
+                    );
                 }
-                tracing::info!(pid = ?c.pid, "plugin worker started");
+                tracing::info!(tier = self.tier.name(), pid = ?c.pid, "plugin worker started");
                 s.conn = Some(c.clone());
                 Ok(c)
             }
@@ -653,14 +713,16 @@ impl WorkerPool {
             Some(dead) => Some(self.explain_exit(dead.exit_reason(), &s)),
             None => s.last_exit.clone(),
         };
-        let cap = self.cap.get().map(|r| r.as_ref());
+        let cap = self.caps.get().map(|r| r.as_ref().map(|caps| &caps[self.tier.index()]));
         let memory_cap_error = match (cap, live.is_some() && s.capped) {
             (Some(Err(e)), _) => Some(e.clone()),
             (Some(Ok(_)), false) if live.is_some() => Some("the worker isn't in its memory-capped cgroup".into()),
             _ => None,
         };
         WorkerStatus {
+            tier: self.tier,
             running: live.is_some(),
+            plugins: live.map_or(0, |c| c.state.lock().unwrap().routes.len()),
             pid: live.and_then(|c| c.pid),
             uptime_secs: live.map_or(0, |c| c.started.elapsed().as_secs()),
             restarts: s.restarts,
@@ -679,7 +741,7 @@ impl WorkerPool {
 }
 
 /// The cap asked for, set up.
-fn set_up_cap() -> Result<super::cgroup::MemoryCap, String> {
+fn set_up_cap() -> Result<super::cgroup::MemoryCaps, String> {
     match super::cgroup::wanted_bytes()? {
         None => Err(format!("turned off ({}=0)", super::cgroup::MEMORY_ENV)),
         Some(_) if !cfg!(target_os = "linux") => Err("cgroups are Linux only".into()),
@@ -726,14 +788,6 @@ async fn connect_in_memory() -> Result<Arc<WorkerConn>, String> {
     let (ours, theirs) = tokio::io::duplex(1 << 20);
     let worker = tokio::spawn(super::worker::serve(theirs, Lockdown::default()));
     WorkerConn::start(ours, Some(Box::new(AbortOnDrop(worker))), None).await
-}
-
-impl WorkerPool {
-    /// See [`connect_in_memory`].
-    pub(crate) fn in_memory(engine: EngineKind) -> Self {
-        let command = WorkerCommand { program: "in-memory".into(), args: vec![], env: vec![] };
-        WorkerPool { in_memory: true, ..WorkerPool::new(command, engine) }
-    }
 }
 
 /// Why the worker didn't load a component.

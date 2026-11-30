@@ -491,6 +491,30 @@ async fn experimental_async_plugin_reads_an_event_stream() {
     mgr.unload(ASYNC).await.unwrap();
 }
 
+/// In worker mode, plugins of different trust tiers run in different workers, each started
+/// when its first plugin loads.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn trust_tiers_get_workers_of_their_own() {
+    use runewatt_plugin_host::WorkerTier;
+    let bridge = MemoryBridge::new();
+    let mgr = PluginManager::new(bridge.clone(), test_policy()).unwrap().with_in_memory_worker();
+    assert_eq!(mgr.worker_status(), Some(vec![]), "no worker before a plugin needs one");
+    let thermo = json!({"name": "Den", "tick_ms": 100000, "ambient": 15});
+    mgr.load_in(&package("virtual-thermostat"), &[], thermo, WorkerTier::Trusted).await.unwrap();
+    mgr.load_in(&package("hello"), &[], json!({}), WorkerTier::Sideloaded).await.unwrap();
+    let workers = mgr.worker_status().unwrap();
+    let tiers: Vec<_> = workers.iter().map(|w| (w.tier, w.running, w.plugins)).collect();
+    assert_eq!(tiers, vec![(WorkerTier::Trusted, true, 1), (WorkerTier::Sideloaded, true, 1)]);
+    bridge
+        .call(call("climate", "set_temperature", json!({"temperature": 22}), &["climate.den_thermostat"], false))
+        .await
+        .unwrap();
+    mgr.unload(THERMO).await.unwrap();
+    let workers = mgr.worker_status().unwrap();
+    assert_eq!(workers[0].plugins, 0, "{workers:?}");
+    mgr.unload_all().await;
+}
+
 /// A notify service that answers every call (stands in for another integration).
 struct Notify;
 
@@ -793,7 +817,8 @@ async fn plugins_run_in_a_worker_process() {
     assert_eq!(mgr.status(THERMO), Some(PluginStatus::Running));
 
     // The worker dies: idle plugins start again in a new one, without a crash on their record.
-    let before = mgr.worker_status().expect("worker mode");
+    let worker = |mgr: &PluginManager| mgr.worker_status().expect("worker mode").into_iter().next().unwrap();
+    let before = worker(&mgr);
     assert!(before.running && before.restarts == 0, "{before:?}");
     assert!(before.rss_bytes.unwrap_or(0) > 1 << 20, "the worker's memory is reported: {before:?}");
     let lockdown = before.lockdown.as_ref().expect("reported in Hello");
@@ -807,8 +832,8 @@ async fn plugins_run_in_a_worker_process() {
         let pid = before.pid.unwrap();
         let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap();
         let dir = cgroup.lines().find_map(|l| l.strip_prefix("0::")).expect("cgroup v2").trim();
-        assert!(dir.ends_with("/runewatt-plugin-worker"), "{cgroup}");
-        let max = std::fs::read_to_string(format!("/sys/fs/cgroup{dir}/memory.max")).unwrap();
+        assert!(dir.ends_with("/runewatt-plugin-workers/sideloaded"), "{cgroup}");
+        let max = std::fs::read_to_string(format!("/sys/fs/cgroup{dir}/../memory.max")).unwrap();
         assert_eq!(max.trim(), runewatt_plugin_host::ipc::DEFAULT_MEMORY_BYTES.to_string());
         let ours = std::fs::read_to_string("/proc/self/cgroup").unwrap();
         assert!(ours.trim_end().ends_with("/runewatt-server"), "the server moved aside: {ours}");
@@ -818,7 +843,7 @@ async fn plugins_run_in_a_worker_process() {
     assert!(std::process::Command::new("kill").args(["-9", &pid]).status().unwrap().success());
     let start = Instant::now();
     loop {
-        let now = mgr.worker_status().unwrap();
+        let now = worker(&mgr);
         if now.running && now.pid != before.pid && mgr.status(EVIL) == Some(PluginStatus::Running) {
             assert_eq!(now.restarts, 1, "{now:?}");
             assert!(now.last_exit.as_deref().is_some_and(|e| e.contains("exited")), "{now:?}");
@@ -851,6 +876,6 @@ async fn plugins_run_in_a_worker_process() {
     wait_count(&bridge, "sensor.async_ticks", 2).await;
     let echo = bridge.call(call("async_hello", "echo", json!({"x": 1}), &[], true)).await.unwrap();
     assert_eq!(echo, Some(json!({"x": 1})));
-    assert!(mgr.worker_status().unwrap().running);
+    assert!(worker(&mgr).running);
     mgr.unload_all().await;
 }

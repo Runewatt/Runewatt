@@ -187,10 +187,10 @@ pub struct PluginManager {
     local_services: runewatt_lan::LocalServices,
     /// Push every host call through the wire codec (see [`PluginManager::with_wire_loopback`]).
     wire_loopback: bool,
-    /// Run sync plugins in the plugin worker process (docs/process-isolation.md): only on
-    /// Linux, through [`PluginManager::with_worker`] (the server's `plugin_isolation` setting)
-    /// or with `RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL=1`.
-    worker: Option<Arc<crate::ipc::WorkerPool>>,
+    /// Run plugins in plugin worker processes, one per trust tier (docs/process-isolation.md):
+    /// only on Linux, through [`PluginManager::with_worker`] (the server's `plugin_isolation`
+    /// setting) or with `RUNEWATT_PLUGIN_WORKER_EXPERIMENTAL=1`.
+    worker: Option<Arc<crate::ipc::WorkerPools>>,
 }
 
 /// Builds the network backend for one plugin's `runewatt:lan` session.
@@ -310,7 +310,7 @@ impl PluginManager {
             advertise_ip,
             local_services: Default::default(),
             wire_loopback: false,
-            worker: crate::ipc::from_env().map(|cmd| Arc::new(crate::ipc::WorkerPool::new(cmd, kind))),
+            worker: crate::ipc::from_env().map(|cmd| Arc::new(crate::ipc::WorkerPools::new(cmd, kind))),
         })
     }
 
@@ -351,12 +351,12 @@ impl PluginManager {
         self
     }
 
-    /// Run sync plugins in a worker process started with `command` (Linux only; elsewhere they
-    /// fail to start). Experimental async plugins are refused. For tests: production chooses
-    /// worker mode from the environment when the manager is created.
+    /// Run plugins in worker processes started with `command`, one per trust tier (Linux only;
+    /// elsewhere they fail to start). For tests: production chooses worker mode from the
+    /// environment when the manager is created.
     #[doc(hidden)]
     pub fn with_worker(mut self, command: crate::ipc::WorkerCommand) -> Self {
-        self.worker = Some(Arc::new(crate::ipc::WorkerPool::new(command, self.policy().engine)));
+        self.worker = Some(Arc::new(crate::ipc::WorkerPools::new(command, self.policy().engine)));
         self
     }
 
@@ -364,7 +364,7 @@ impl PluginManager {
     /// process (on any platform, and without its lockdown).
     #[doc(hidden)]
     pub fn with_in_memory_worker(mut self) -> Self {
-        self.worker = Some(Arc::new(crate::ipc::WorkerPool::in_memory(self.policy().engine)));
+        self.worker = Some(Arc::new(crate::ipc::WorkerPools::in_memory(self.policy().engine)));
         self
     }
 
@@ -488,6 +488,18 @@ impl PluginManager {
     /// If `init` fails or traps, the error is returned and the plugin stays
     /// registered in `Restarting`/`Disabled` state (visible in the UI).
     pub async fn load(&self, pkg: &Package, approved: &[String], config: Value) -> Result<(), HostError> {
+        self.load_in(pkg, approved, config, crate::ipc::WorkerTier::Sideloaded).await
+    }
+
+    /// [`PluginManager::load`], naming the worker the plugin runs in, in worker mode: the one
+    /// for its trust tier (docs/process-isolation.md). `load` alone uses the least trusted.
+    pub async fn load_in(
+        &self,
+        pkg: &Package,
+        approved: &[String],
+        config: Value,
+        tier: crate::ipc::WorkerTier,
+    ) -> Result<(), HostError> {
         let m = pkg.manifest();
         let version = ApiVersion::select(&m.api, self.policy().experimental_async)?;
         for d in &m.domains {
@@ -507,11 +519,11 @@ impl PluginManager {
             _ => (self.engine.clone(), self.linker.clone(), pkg.digest().to_string()),
         };
         let undeclared = undeclared_extensions(m);
-        let worker = self.worker.as_ref().map(|pool| crate::ipc::WorkerPlan {
-            pool: pool.clone(),
+        let worker = self.worker.as_ref().map(|pools| crate::ipc::WorkerPlan {
+            pool: pools.get(tier).clone(),
             digest: pkg.digest().to_string(),
             wasm: Arc::from(pkg.wasm()),
-            engine: pool.engine,
+            engine: pools.engine(),
             api: match version {
                 ApiVersion::V0_1 => crate::ipc::Api::V0_1,
                 ApiVersion::V0_2 => crate::ipc::Api::V0_2,
@@ -674,8 +686,8 @@ impl PluginManager {
     }
 
     /// The plugin worker, in worker mode (docs/process-isolation.md); `None` in-process.
-    pub fn worker_status(&self) -> Option<crate::ipc::WorkerStatus> {
-        self.worker.as_ref().map(|pool| pool.status())
+    pub fn worker_status(&self) -> Option<Vec<crate::ipc::WorkerStatus>> {
+        self.worker.as_ref().map(|pools| pools.status())
     }
 
     pub fn status(&self, id: &str) -> Option<PluginStatus> {

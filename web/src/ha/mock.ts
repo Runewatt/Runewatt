@@ -987,33 +987,50 @@ export class MockSocket implements SocketLike {
 
 export const mockSocketFactory = (url: string) => new MockSocket(url)
 
-/** The demo house runs its plugins in the separate plugin process, locked down and capped. */
+/** The demo house runs its plugins in separate plugin processes, locked down and capped. */
 function mockPluginProcess() {
+  const lockdown = {
+    no_new_privs: true,
+    not_dumpable: true,
+    landlock_abi: 6,
+    landlock_fs: true,
+    landlock_net: true,
+    landlock_scoped: true,
+    landlock_error: null,
+    seccomp: true,
+    seccomp_log_only: false,
+  }
   return {
     enabled: true,
     supported: true,
-    worker: {
+    workers: [{
+      tier: 'trusted',
       running: true,
+      plugins: 7,
       pid: 4242,
       uptime_secs: 3 * 3600 + 25 * 60,
       restarts: 0,
       last_exit: null,
       rss_bytes: 96 << 20,
-      lockdown: {
-        no_new_privs: true,
-        not_dumpable: true,
-        landlock_abi: 6,
-        landlock_fs: true,
-        landlock_net: true,
-        landlock_scoped: true,
-        landlock_error: null,
-        seccomp: true,
-        seccomp_log_only: false,
-      },
+      lockdown,
       memory_cap_bytes: 1 << 30,
       memory_used_bytes: 118 << 20,
       memory_cap_error: null,
       oom_kills: 0,
-    },
+    }, {
+      tier: 'community',
+      running: true,
+      plugins: 1,
+      pid: 4251,
+      uptime_secs: 3 * 3600 + 24 * 60,
+      restarts: 0,
+      last_exit: null,
+      rss_bytes: 31 << 20,
+      lockdown,
+      memory_cap_bytes: 1 << 30,
+      memory_used_bytes: 38 << 20,
+      memory_cap_error: null,
+      oom_kills: 0,
+    }],
   }
 }

@@ -1,7 +1,7 @@
-//! The plugin worker's memory cap (docs/process-isolation.md): a cgroup v2 child of
-//! the server's own cgroup with `memory.max` set, where that cgroup is delegated to Runewatt
-//! (systemd `Delegate=`, or a container given its cgroup writable). Elsewhere there's no cap,
-//! and the reason is reported.
+//! The plugin workers' memory cap (docs/process-isolation.md): a cgroup v2 child of the
+//! server's own cgroup with `memory.max` set, where that cgroup is delegated to Runewatt
+//! (systemd `Delegate=`, or a container given its cgroup writable), and a leaf under it for each
+//! trust tier's worker. Elsewhere there's no cap, and the reason is reported.
 //!
 //! cgroup v2 lets a cgroup hand controllers to its children only while it has no processes of
 //! its own, so the server moves itself into a sibling leaf first:
@@ -9,44 +9,56 @@
 //! ```text
 //! <the server's cgroup>/          cgroup.subtree_control: +memory (+pids)
 //!     runewatt-server/            the server
-//!     runewatt-plugin-worker/     the worker; memory.max, memory.swap.max 0, memory.oom.group 1,
-//!                                 and pids.max where the pids controller is delegated too
+//!     runewatt-plugin-workers/    memory.max (every plugin together), memory.swap.max 0;
+//!                                 cgroup.subtree_control: +memory (+pids)
+//!         trusted/                a worker: memory.oom.group 1, and pids.max where the pids
+//!         community/              controller is delegated too
+//!         sideloaded/
 //! ```
 //!
 //! `pids.max` ([`WORKER_TASKS`]) keeps a worker from starting threads until the server's user, or
 //! the machine, can't start any more (v0.4 review). A thread costs almost no memory, so the memory
 //! cap doesn't stop that.
 //!
-//! The worker moves itself in between fork and exec (writing `0` to `cgroup.procs`), before it
-//! allocates anything, so all its memory is charged there. The kernel kills it when it goes
-//! over; the server then starts a new one, as after any other worker death.
+//! A worker moves itself in between fork and exec (writing `0` to `cgroup.procs`), before it
+//! allocates anything, so all its memory is charged there. When the workers together go over,
+//! the kernel kills one of them, whole; the server then starts a new one, as after any other
+//! worker death.
 //!
 //! Plain file operations, so the setup is unit-tested everywhere on a directory standing in for
 //! the cgroup tree.
 
 use std::path::{Path, PathBuf};
 
+use super::WorkerTier;
+
 /// The cap in MiB, overriding [`DEFAULT_MEMORY_BYTES`]. `0` turns the cap off.
 pub const MEMORY_ENV: &str = "RUNEWATT_PLUGIN_WORKER_MEMORY_MB";
 
-/// The cap for every plugin together: four plugins at the largest memory a plugin may be given
-/// (256 MiB).
+/// The cap for every plugin together, in all the workers: four plugins at the largest memory a
+/// plugin may be given (256 MiB).
 pub const DEFAULT_MEMORY_BYTES: u64 = 1 << 30;
 
-/// Threads and processes the worker may have at once: far more than its runtime's threads.
+/// Threads and processes a worker may have at once: far more than its runtime's threads.
 pub const WORKER_TASKS: u32 = 512;
 
 const MOUNT: &str = "/sys/fs/cgroup";
 const SERVER_LEAF: &str = "runewatt-server";
-const WORKER_LEAF: &str = "runewatt-plugin-worker";
+const WORKERS: &str = "runewatt-plugin-workers";
+/// Where versions before per-tier workers put their one worker. Removed when found empty.
+const OLD_WORKER_LEAF: &str = "runewatt-plugin-worker";
 
-/// A cgroup set up for the worker.
+/// A cgroup set up for one worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MemoryCap {
     /// The worker's cgroup directory.
     pub dir: PathBuf,
+    /// The cap, shared by every worker.
     pub bytes: u64,
 }
+
+/// Every tier's cgroup, indexed by [`WorkerTier::index`].
+pub(crate) type MemoryCaps = [MemoryCap; WorkerTier::ALL.len()];
 
 impl MemoryCap {
     /// The file the worker writes `0` to, to move itself in.
@@ -54,7 +66,8 @@ impl MemoryCap {
         self.dir.join("cgroup.procs")
     }
 
-    /// The `oom_kill` count from `memory.events`: workers the kernel killed for going over.
+    /// The `oom_kill` count from `memory.events`: this tier's workers the kernel killed when the
+    /// workers went over.
     pub fn oom_kills(&self) -> Option<u64> {
         let events = std::fs::read_to_string(self.dir.join("memory.events")).ok()?;
         events.lines().find_map(|l| l.strip_prefix("oom_kill "))?.trim().parse().ok()
@@ -86,8 +99,8 @@ pub(crate) fn wanted_bytes() -> Result<Option<u64>, String> {
     }
 }
 
-/// Set up the worker's cgroup under this process's own, capped at `bytes`.
-pub(crate) fn set_up(bytes: u64) -> Result<MemoryCap, String> {
+/// Set up the workers' cgroups under this process's own, capped at `bytes` together.
+pub(crate) fn set_up(bytes: u64) -> Result<MemoryCaps, String> {
     let own = std::fs::read_to_string("/proc/self/cgroup").map_err(|e| format!("can't read /proc/self/cgroup: {e}"))?;
     root_may_use(&own)?;
     set_up_in(Path::new(MOUNT), &own, std::process::id(), bytes)
@@ -145,7 +158,7 @@ fn make_dir(dir: &Path) -> Result<(), std::io::Error> {
     }
 }
 
-fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<MemoryCap, String> {
+fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<MemoryCaps, String> {
     let own = own_cgroup(proc_cgroup).ok_or("no cgroup v2 (the system uses cgroup v1)")?;
     // Already in our own leaf: a server that restarted in place, or a second manager.
     let own = own.strip_suffix(&format!("/{SERVER_LEAF}")).unwrap_or(own);
@@ -164,8 +177,10 @@ fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<Me
         Err(e) => return Err(format!("no cgroup v2 at {} ({e})", parent.display())),
     }
     let pids = has_word(&parent.join("cgroup.controllers"), "pids").unwrap_or(false);
-    let worker = parent.join(WORKER_LEAF);
-    make_dir(&worker).map_err(|e| not_delegated("create a cgroup", e))?;
+    let workers = parent.join(WORKERS);
+    make_dir(&workers).map_err(|e| not_delegated("create a cgroup", e))?;
+    // An earlier version's worker cgroup, unused now. A worker still in it keeps it.
+    let _ = std::fs::remove_dir(parent.join(OLD_WORKER_LEAF));
     if !has_word(&parent.join("cgroup.subtree_control"), "memory").unwrap_or(false) {
         let server = parent.join(SERVER_LEAF);
         make_dir(&server).map_err(|e| not_delegated("create a cgroup", e))?;
@@ -180,21 +195,29 @@ fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<Me
             )
         })?;
     }
-    std::fs::write(worker.join("memory.max"), bytes.to_string()).map_err(|e| not_delegated("set memory.max", e))?;
+    std::fs::write(workers.join("memory.max"), bytes.to_string()).map_err(|e| not_delegated("set memory.max", e))?;
     // Without swap the cap is the cap. Not every kernel has swap accounting.
-    let _ = std::fs::write(worker.join("memory.swap.max"), "0");
-    // An OOM kill takes the whole worker, not one of its threads.
-    let _ = std::fs::write(worker.join("memory.oom.group"), "1");
-    if pids {
-        // Set up by an earlier version, with memory alone.
-        if !has_word(&parent.join("cgroup.subtree_control"), "pids").unwrap_or(false) {
-            let _ = std::fs::write(parent.join("cgroup.subtree_control"), "+pids");
-        }
-        if let Err(e) = std::fs::write(worker.join("pids.max"), WORKER_TASKS.to_string()) {
-            tracing::warn!("plugin worker: can't set pids.max in {} ({e})", worker.display());
-        }
+    let _ = std::fs::write(workers.join("memory.swap.max"), "0");
+    // Set up by an earlier version, with memory alone.
+    if pids && !has_word(&parent.join("cgroup.subtree_control"), "pids").unwrap_or(false) {
+        let _ = std::fs::write(parent.join("cgroup.subtree_control"), "+pids");
     }
-    Ok(MemoryCap { dir: worker, bytes })
+    // The workers' cgroup holds no process itself, so it may hand its controllers down.
+    let on = if pids { "+memory +pids" } else { "+memory" };
+    std::fs::write(workers.join("cgroup.subtree_control"), on)
+        .map_err(|e| not_delegated("enable the memory controller", e))?;
+    let leaf = |tier: WorkerTier| -> Result<MemoryCap, String> {
+        let dir = workers.join(tier.name());
+        make_dir(&dir).map_err(|e| not_delegated("create a cgroup", e))?;
+        // An OOM kill takes the whole worker, not one of its threads.
+        let _ = std::fs::write(dir.join("memory.oom.group"), "1");
+        if pids && let Err(e) = std::fs::write(dir.join("pids.max"), WORKER_TASKS.to_string()) {
+            tracing::warn!("plugin worker: can't set pids.max in {} ({e})", dir.display());
+        }
+        Ok(MemoryCap { dir, bytes })
+    };
+    let [a, b, c] = WorkerTier::ALL;
+    Ok([leaf(a)?, leaf(b)?, leaf(c)?])
 }
 
 #[cfg(test)]
@@ -222,15 +245,24 @@ mod tests {
     #[test]
     fn a_delegated_cgroup_gets_a_capped_child_and_the_server_moves_aside() {
         let (mount, parent) = tree("cpu io memory pids", "");
-        let cap = set_up_in(mount.path(), PROC, 4242, 512 << 20).unwrap();
-        assert_eq!(cap.dir, parent.join(WORKER_LEAF));
-        assert_eq!(std::fs::read_to_string(cap.dir.join("memory.max")).unwrap(), "536870912");
-        assert_eq!(std::fs::read_to_string(cap.dir.join("memory.swap.max")).unwrap(), "0");
-        assert_eq!(std::fs::read_to_string(cap.dir.join("memory.oom.group")).unwrap(), "1");
-        assert_eq!(std::fs::read_to_string(cap.dir.join("pids.max")).unwrap(), "512");
+        // An earlier version's worker cgroup, now empty.
+        std::fs::create_dir(parent.join(OLD_WORKER_LEAF)).unwrap();
+        let caps = set_up_in(mount.path(), PROC, 4242, 512 << 20).unwrap();
+        let workers = parent.join(WORKERS);
+        assert_eq!(std::fs::read_to_string(workers.join("memory.max")).unwrap(), "536870912");
+        assert_eq!(std::fs::read_to_string(workers.join("memory.swap.max")).unwrap(), "0");
+        assert_eq!(std::fs::read_to_string(workers.join("cgroup.subtree_control")).unwrap(), "+memory +pids");
         assert_eq!(std::fs::read_to_string(parent.join("runewatt-server/cgroup.procs")).unwrap(), "4242");
         assert_eq!(std::fs::read_to_string(parent.join("cgroup.subtree_control")).unwrap(), "+memory +pids");
-        assert_eq!(cap.procs(), parent.join("runewatt-plugin-worker/cgroup.procs"));
+        assert!(!parent.join(OLD_WORKER_LEAF).exists());
+        for (cap, tier) in caps.iter().zip(WorkerTier::ALL) {
+            assert_eq!(cap.dir, workers.join(tier.name()));
+            assert_eq!(cap.bytes, 512 << 20);
+            assert_eq!(std::fs::read_to_string(cap.dir.join("memory.oom.group")).unwrap(), "1");
+            assert_eq!(std::fs::read_to_string(cap.dir.join("pids.max")).unwrap(), "512");
+        }
+        let cap = &caps[WorkerTier::Sideloaded.index()];
+        assert_eq!(cap.procs(), parent.join("runewatt-plugin-workers/sideloaded/cgroup.procs"));
 
         std::fs::write(cap.dir.join("memory.events"), "low 0\nhigh 0\nmax 3\noom 1\noom_kill 1\n").unwrap();
         assert_eq!(cap.oom_kills(), Some(1));
@@ -242,12 +274,14 @@ mod tests {
     fn a_server_already_in_its_leaf_sets_up_the_same_cgroup() {
         let (mount, parent) = tree("memory", "memory");
         let proc = "0::/system.slice/runewatt.service/runewatt-server\n";
-        let cap = set_up_in(mount.path(), proc, 1, 64 << 20).unwrap();
-        assert_eq!(cap.dir, parent.join(WORKER_LEAF));
+        let caps = set_up_in(mount.path(), proc, 1, 64 << 20).unwrap();
+        assert_eq!(caps[0].dir, parent.join("runewatt-plugin-workers/trusted"));
         // The controller was already on: the server wasn't moved again.
         assert!(!parent.join("runewatt-server/cgroup.procs").exists());
         // Without the pids controller, no pids.max.
-        assert!(!cap.dir.join("pids.max").exists());
+        assert!(!caps[0].dir.join("pids.max").exists());
+        let workers = parent.join(WORKERS);
+        assert_eq!(std::fs::read_to_string(workers.join("cgroup.subtree_control")).unwrap(), "+memory");
     }
 
     #[test]

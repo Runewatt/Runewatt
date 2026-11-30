@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-workers', date: '2026-11-30', where: '/plugins', crumb: ['Plugins'],
+    title: 'A plugin process per trust tier',
+    body: 'With Separate plugin process on, verified and signed plugins, community plugins and sideloaded plugins each run in a process of their own, so a plugin that breaks out of its sandbox can’t reach more trusted ones. Experimental async plugins run there too now.',
+  },
+  {
     id: 'code-cards', date: '2026-11-30', where: '/settings/code-cards', crumb: ['Settings', 'Code cards'],
     title: 'Code cards, a preview',
     body: 'Write a dashboard card in JavaScript and try it as you go. It runs sandboxed and sees only the entities and services it lists, which you approve. Turn them on in Settings › Server › Code cards.',

@@ -139,9 +139,11 @@ something.
 - wasmtime had critical sandbox-escape CVEs in 2026, so Runewatt tracks current wasmtime (51) and
   should be run as an unprivileged user (the systemd unit and the Docker image do).
 - **Separate plugin process** (Linux, experimental, off by default): Settings › Plugins ›
-  Runtime › Separate plugin process runs every plugin in one locked-down process with no
-  files, no network, a seccomp allowlist and a memory cap, so a plugin that escapes wasmtime
-  still holds no tokens or secrets ([process-isolation.md](process-isolation.md)).
+  Runtime › Separate plugin process runs plugins in locked-down processes with no files, no
+  network, a seccomp allowlist and a memory cap, so a plugin that escapes wasmtime still holds
+  no tokens or secrets. Verified and signed, community and sideloaded plugins each get a process
+  of their own, so it reaches no more trusted plugin either
+  ([process-isolation.md](process-isolation.md)).
 
 ## Plugin code: module caps and engines
 

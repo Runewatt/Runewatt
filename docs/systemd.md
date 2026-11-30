@@ -97,19 +97,22 @@ and checks that the server stops cleanly.
 ## Separate plugin process
 
 On Linux, Settings › Plugins › Runtime › Separate plugin process (or `--plugin-isolation`, or
-`RUNEWATT_PLUGIN_ISOLATION=1`) runs plugins in a process of their own, from the next start.
-It's experimental. The process locks itself down before it reads any plugin:
+`RUNEWATT_PLUGIN_ISOLATION=1`) runs plugins in processes of their own, from the next start:
+one for verified and signed plugins, one for community plugins and one for sideloaded ones,
+each started when its first plugin loads. It's experimental. Each process locks itself down
+before it reads any plugin:
 
 - It can't open files.
 - It can't open network connections or start programs. Only the system calls it needs get
   through.
 - It can't gain privileges or be inspected.
 
-A plugin that breaks out of its WebAssembly sandbox is still stuck in that process. The Plugins
-page shows how the process is doing (docs/process-isolation.md has the details).
+A plugin that breaks out of its WebAssembly sandbox is still stuck in that process, with only
+plugins trusted as much. The Plugins page shows how each process is doing
+(docs/process-isolation.md has the details).
 
-It also gets a memory cap, 1 GiB for all plugins together, and a cap of 512 threads, if systemd
-hands Runewatt its cgroup.
+They also get a memory cap, 1 GiB for all plugins together, and a cap of 512 threads each, if
+systemd hands Runewatt its cgroup.
 This drop-in (`sudo systemctl edit runewatt`) does that:
 
 ```ini

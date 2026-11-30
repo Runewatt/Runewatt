@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.13**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.14**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -111,7 +111,7 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 **Out-of-process plugins** (decided 2026-11-29, built through v0.3.158): a setting to turn on for
 more security. In-process stays the default.
 
-- **The worker:** one locked-down plugin process on Linux, not one process per plugin: seccomp,
+- **The workers:** a locked-down plugin process per trust tier on Linux, not one per plugin: seccomp,
   Landlock, a cgroup memory cap where the cgroup is delegated, no config directory, no network.
 - **In-process mode** stays the default, and the only mode on other platforms.
 - **Why:** a wasmtime sandbox escape (there were several in 2026, two at CVSS 9.9) would otherwise land
@@ -123,7 +123,8 @@ more security. In-process stays the default.
   default. CI runs the sandbox tests in a worker and the packaged systemd unit with it on amd64
   and arm64.
 - **Async plugins** run in the worker too (v0.4.13).
-- **Later:** separate workers per trust tier (Verified / Community / Sideloaded).
+- **A worker per trust tier** (v0.4.14): verified and signed, community, and sideloaded plugins
+  never share a process.
 
 How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's side:
 [docs/systemd.md](docs/systemd.md#separate-plugin-process).
@@ -135,9 +136,9 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
    [docs/code-cards.md](docs/code-cards.md). All seven steps are done (v0.4.1–v0.4.7), and the
    independent review's fixes are in (v0.4.8–v0.4.12). Code cards stay an opt-in preview
    until it's decided to turn them on by default.
-2. **Out-of-process plugins, later steps:** per-tier workers. The option itself is built
-   (v0.3.158), the hardened systemd unit is done (v0.3.13, docs/systemd.md), and async plugins
-   run in the worker (v0.4.13).
+2. **Out-of-process plugins:** done as an experimental option: the option itself (v0.3.158),
+   the hardened systemd unit (v0.3.13, docs/systemd.md), async plugins in the worker (v0.4.13)
+   and a worker per trust tier (v0.4.14). Turning it on by default is a later decision.
 3. **From the Home Assistant comparison** (docs/home-assistant-comparison.md), in rough order:
    - **The installed app (PWA):** done. Screen wake lock and full screen for wall tablets,
      shortcuts and install screenshots, v0.3.131; buttons on notifications, v0.3.136; a count

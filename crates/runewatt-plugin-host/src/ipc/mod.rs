@@ -1,6 +1,6 @@
 //! The plugin worker protocol (docs/process-isolation.md): an opt-in mode on Linux
-//! where plugins run in one separate worker process and every `runewatt:*` import crosses a
-//! socket as a [`HostCall`](crate::host_call::HostCall).
+//! where plugins run in separate worker processes, one per [`WorkerTier`], and every
+//! `runewatt:*` import crosses a socket as a [`HostCall`](crate::host_call::HostCall).
 //!
 //! - [`frame`]: length-prefixed postcard frames, capped at 1 MiB (`LoadComponent` at the
 //!   component size cap, `HostReply` at the largest HTTP response). An oversize or undecodable
@@ -38,7 +38,49 @@ pub use messages::Lockdown;
 pub(crate) use messages::{Api, UndeclaredExtension};
 pub(crate) use remote_async::run_instance as run_async;
 pub use server::WorkerStatus;
-pub(crate) use server::{LoadError, RemoteInstance, WorkerPlan, WorkerPool};
+
+/// Which worker a plugin runs in. Plugins share a worker only with plugins trusted as much, so
+/// a plugin that escapes its sandbox reaches no more trusted plugin's grants or secrets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkerTier {
+    /// Verified builds, and packages signed by a key in the trust store.
+    Trusted,
+    /// Listed in a signed catalog without a verified build, or built by a repository the admin
+    /// named.
+    Community,
+    /// Everything else: a file or link the admin supplied.
+    Sideloaded,
+}
+
+impl WorkerTier {
+    pub const ALL: [WorkerTier; 3] = [WorkerTier::Trusted, WorkerTier::Community, WorkerTier::Sideloaded];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            WorkerTier::Trusted => "trusted",
+            WorkerTier::Community => "community",
+            WorkerTier::Sideloaded => "sideloaded",
+        }
+    }
+
+    pub(crate) fn index(self) -> usize {
+        self as usize
+    }
+
+    /// The worker for a package's trust tier. `github_build`: its build was checked against
+    /// the repository the admin installed it from.
+    pub fn of(tier: runewatt_pkg::provenance::TrustTier, github_build: bool) -> Self {
+        use runewatt_pkg::provenance::TrustTier as T;
+        match tier {
+            T::Verified | T::Signed => WorkerTier::Trusted,
+            T::Community => WorkerTier::Community,
+            T::Sideloaded if github_build => WorkerTier::Community,
+            T::Sideloaded => WorkerTier::Sideloaded,
+        }
+    }
+}
+pub(crate) use server::{LoadError, RemoteInstance, WorkerPlan, WorkerPools};
 pub use worker::worker_main;
 pub use worker::worker_self_test;
 

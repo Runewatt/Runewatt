@@ -109,8 +109,15 @@ export interface WorkerLockdown {
   seccomp_log_only: boolean
 }
 
+/** Which plugins share a process: only those trusted as much. */
+export type WorkerTier = 'trusted' | 'community' | 'sideloaded'
+
+/** One trust tier's plugin process. */
 export interface WorkerStatus {
+  tier: WorkerTier
   running: boolean
+  /** Plugins running in it now. */
+  plugins: number
   pid: number | null
   uptime_secs: number
   /** Processes started after the first, because one ended. */
@@ -118,6 +125,7 @@ export interface WorkerStatus {
   last_exit: string | null
   rss_bytes: number | null
   lockdown: WorkerLockdown | null
+  /** Shared by every tier's process. */
   memory_cap_bytes: number | null
   memory_used_bytes: number | null
   /** Why there's no memory cap, when there isn't. */
@@ -132,8 +140,8 @@ export interface PluginProcess {
   enabled: boolean
   /** Linux: the only place it works. */
   supported: boolean
-  /** null while plugins run inside Runewatt. */
-  worker: WorkerStatus | null
+  /** One per trust tier that has started; null while plugins run inside Runewatt. */
+  workers: WorkerStatus[] | null
 }
 
 export interface CatalogStatus {

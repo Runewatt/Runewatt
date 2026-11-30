@@ -124,8 +124,8 @@ jobs:
           sudo grep -q '^Seccomp:[[:space:]]*2' /proc/"$pid"/status
           cg=$(sudo sed -n 's/^0:://p' /proc/"$pid"/cgroup)
           echo "plugin process $pid in $cg"
-          case "$cg" in */runewatt-plugin-worker) ;; *) echo "not in its memory-capped cgroup"; exit 1 ;; esac
-          [ "$(sudo cat /sys/fs/cgroup"$cg"/memory.max)" = 1073741824 ]
+          case "$cg" in */runewatt-plugin-workers/*) ;; *) echo "not in its memory-capped cgroup"; exit 1 ;; esac
+          [ "$(sudo cat /sys/fs/cgroup"$(dirname "$cg")"/memory.max)" = 1073741824 ]
           [ "$(sudo cat /sys/fs/cgroup"$cg"/pids.max)" = 512 ]
           ! sudo journalctl -u runewatt --no-pager | grep -E 'refusing to run plugins|no memory cap|without Landlock'
           sudo systemctl stop runewatt

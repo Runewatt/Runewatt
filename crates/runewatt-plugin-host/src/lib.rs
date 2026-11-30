@@ -35,6 +35,7 @@ mod v0_1;
 mod v0_2;
 
 pub use bridge::{BridgeError, BridgeResult, HostBridge, PluginHandler, StopReason};
+pub use ipc::WorkerTier;
 pub use manager::{
     ApiVersion, BleRadioFactory, EXPERIMENTAL_API, HostError, LAN_READY_EVENT, LanNetworkFactory, PluginInfo,
     PluginManager, PluginStatus, SUPPORTED_API, SerialFactory, StatsSnapshot, supported_api,

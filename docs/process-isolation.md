@@ -1,8 +1,8 @@
 # Out-of-process plugins
 
-An option, off by default, that runs plugins in one locked-down worker process on Linux instead of
-inside the server. In-process stays the default, and the only mode on Windows and macOS. It's
-experimental.
+An option, off by default, that runs plugins in locked-down worker processes on Linux instead of
+inside the server, one per trust tier. In-process stays the default, and the only mode on Windows
+and macOS. It's experimental.
 
 Turn it on with **Settings › Plugins › Runtime › Separate plugin process** (`plugin_isolation`),
 `--plugin-isolation` or `RUNEWATT_PLUGIN_ISOLATION=1`. It applies from the next start. On another
@@ -12,6 +12,24 @@ side, with the drop-in that adds the memory cap.
 **Why:** a wasmtime sandbox escape (there were several in 2026, two at CVSS 9.9) would otherwise
 land inside the process that holds every token and plugin secret. The worker holds none of them,
 and the kernel enforces its memory limit.
+
+## A worker per trust tier
+
+Plugins share a worker only with plugins trusted as much (`WorkerTier`), so an escape from one
+reaches only the grants of plugins at its own tier:
+
+| Worker | Plugins |
+|---|---|
+| `trusted` | Verified builds, and packages signed by a key in the trust store |
+| `community` | Listed in a signed catalog without a verified build, or installed from a GitHub repository whose build was checked against it |
+| `sideloaded` | Everything else: a file or link the admin supplied |
+
+The tier is the one the Plugins page shows, worked out again at each load against the current
+trust store and catalog (`worker_tier` in `runewatt-server/src/plugins/mod.rs`). A plugin whose
+tier changes moves at its next load. A tier's worker starts when its first plugin loads, and each
+is supervised on its own: one dying, or being killed over the memory cap, leaves the others
+running. `PluginManager::load` without a tier uses `sideloaded`; the server always names one
+(`load_in`).
 
 ## Where the process boundary goes
 
@@ -85,9 +103,9 @@ messages), `flow.rs` (backpressure), `server.rs` (`WorkerConn`, `RemoteInstance`
   as in-process, and drops them once 8 MiB of event frames are queued for a worker that isn't
   reading. The worker drops events when the stream's buffer (the mailbox size) is full, and
   sends `StreamClosed` when the guest drops the stream.
-- The server assigns instance handles. With one worker, an escaped plugin can forge any handle:
-  its worst case is the union of loaded plugins' grants, never tokens, private keys, files or raw
-  network.
+- The server assigns instance handles, per worker. An escaped plugin can forge any handle in its
+  own worker: its worst case is the union of its tier's plugins' grants, never another tier's,
+  and never tokens, private keys, files or raw network.
 - A request body over 1 MiB (the Request size setting's default) fails in worker mode, since
   the worker's own frames stay at 1 MiB.
 
@@ -147,16 +165,23 @@ Otherwise there's no cap, and the worker status says why.
   - The server moves itself into a `runewatt-server` leaf, because a cgroup can hand the memory
     controller to its children only while it holds no processes itself.
   - It turns on `+memory` for the children.
-  - It creates `runewatt-plugin-worker` with `memory.max`, `memory.swap.max` 0 and
-    `memory.oom.group` 1.
-  - Where the pids controller is delegated too, it turns on `+pids` and sets `pids.max` to 512,
-    so a worker can't start threads until the server, or the machine, can't start any more.
-- The cap is 1 GiB for all plugins together: four plugins at the 256 MiB a plugin may be given.
-  `RUNEWATT_PLUGIN_WORKER_MEMORY_MB` changes it (at least 32), and `0` turns it off.
-- The worker moves itself in between fork and exec, by writing `0` to `cgroup.procs`, so all its
-  memory is charged there. The server then checks `/proc/<pid>/cgroup`.
-- The kernel kills a worker that goes over, and a new one starts as after any worker death. The
-  exit reason says it went over the cap (`oom_kill` in `memory.events`).
+  - It creates `runewatt-plugin-workers` with `memory.max` and `memory.swap.max` 0, turns on
+    `+memory` for its children, and creates a leaf in it for each tier (`trusted`, `community`,
+    `sideloaded`) with `memory.oom.group` 1.
+  - Where the pids controller is delegated too, it turns on `+pids` the same way and sets each
+    leaf's `pids.max` to 512, so a worker can't start threads until the server, or the machine,
+    can't start any more.
+  - It removes `runewatt-plugin-worker`, where versions before v0.4.14 put their one worker,
+    when that is empty.
+- The cap is 1 GiB for all plugins together, in every worker: four plugins at the 256 MiB a
+  plugin may be given. `RUNEWATT_PLUGIN_WORKER_MEMORY_MB` changes it (at least 32), and `0`
+  turns it off.
+- A worker moves itself into its tier's leaf between fork and exec, by writing `0` to
+  `cgroup.procs`, so all its memory is charged there. The server then checks the leaf's
+  `cgroup.procs`.
+- When the workers together go over, the kernel kills one of them, whole, and a new one starts
+  as after any worker death. The exit reason says it went over the cap (`oom_kill` in the leaf's
+  `memory.events`).
 - Running as root, the server uses only a cgroup systemd delegated (marked `trusted.delegate`)
   or a container's own cgroup namespace. Root can write any cgroup, but systemd owns the ones it
   didn't delegate.
@@ -203,8 +228,9 @@ plugin's own memory rides back with every call.
 
 ## Open risks
 
-- One worker: an escape gets every loaded plugin's grants, keystore signing included. Separate
-  workers per trust tier (Verified / Community / Sideloaded) would narrow it; they aren't built.
+- An escape gets the grants of every plugin in its tier's worker, keystore signing included
+  where one of them was granted it. Signed and verified plugins share a worker, so a trusted
+  publisher's compromised plugin reaches the others.
 - The syscall set wasmtime needs differs by architecture, kernel and C library (signal traps,
   `mprotect`, `membarrier` on aarch64, `clone3`). CI covers x86-64 and arm64 on Ubuntu 24.04;
   elsewhere, try `RUNEWATT_PLUGIN_WORKER_SECCOMP=log` first.

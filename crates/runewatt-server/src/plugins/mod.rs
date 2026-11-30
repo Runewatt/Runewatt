@@ -695,10 +695,11 @@ impl PluginSystem {
     /// Verify (again — the store could have been tampered with) and start an installed plugin.
     async fn load(&self, id: &str) -> Result<()> {
         let r = async {
-            let (entry, pkg) = self.with_installer(|i| -> runewatt_pkg::Result<_> {
+            let (entry, pkg, ver) = self.with_installer(|i| -> runewatt_pkg::Result<_> {
                 let (entry, pkg) = i.load(id)?;
                 self.reverify(i, id, &pkg)?;
-                Ok((entry, pkg))
+                let ver = i.verifier.verify(&pkg).unwrap_or_default();
+                Ok((entry, pkg, ver))
             })?;
             let m = pkg.manifest();
             if m.is_theme_pack() {
@@ -710,7 +711,8 @@ impl PluginSystem {
             }
             self.bridge.set_policy(&m.id, bridge_policy(m, &entry.approved_capabilities, &self.manager.policy()));
             self.bridge.set_catalog(m, runewatt_pkg::i18n::Catalog::from_package(&pkg));
-            self.manager.load(&pkg, &entry.approved_capabilities, self.config_for(m)).await?;
+            let tier = self.worker_tier(&entry, &ver);
+            self.manager.load_in(&pkg, &entry.approved_capabilities, self.config_for(m), tier).await?;
             anyhow::Ok(())
         }
         .await;
@@ -817,13 +819,13 @@ impl PluginSystem {
         Ok(self.catalog_status())
     }
 
-    /// The separate plugin process, for the Plugins page: whether it's turned on, and how the
-    /// running one is doing (`null` when plugins run inside Runewatt).
+    /// The separate plugin process, for the Plugins page: whether it's turned on, and how each
+    /// trust tier's worker is doing (`null` when plugins run inside Runewatt).
     pub fn worker_status(&self) -> Value {
         json!({
             "enabled": self.opts.isolation,
             "supported": cfg!(target_os = "linux"),
-            "worker": self.manager.worker_status(),
+            "workers": self.manager.worker_status(),
         })
     }
 
@@ -1451,6 +1453,14 @@ impl PluginSystem {
             tracing::warn!(plugin = %entry.id, "installed but failed to start: {e:#}");
         }
         self.installed_json(&entry)
+    }
+
+    /// The plugin worker an installed plugin runs in, in worker mode: the one for its trust
+    /// tier as the Plugins page shows it, against the current trust store and catalog.
+    fn worker_tier(&self, entry: &LockEntry, ver: &Verification) -> runewatt_plugin_host::WorkerTier {
+        let (prov, listed) = self.stored_provenance(entry);
+        let github_build = prov.is_some() && github::load(&self.dir).contains_key(&entry.id);
+        runewatt_plugin_host::WorkerTier::of(TrustTier::assess(ver, prov.as_ref(), listed), github_build)
     }
 
     /// Remember what was verified at install time, bound to the exact package digest.

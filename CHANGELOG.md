@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.14 (2026-11-30)
+
+**A plugin process per trust tier**
+
+- With Settings › Plugins › Runtime › Separate plugin process on, plugins share a process only
+  with plugins trusted as much. Verified and signed plugins, community plugins, and sideloaded
+  plugins each get their own. A plugin that breaks out of its sandbox can reach only its own
+  tier's grants.
+- The tier is the one the Plugins page shows, worked out again at each load. Each tier's process
+  starts when its first plugin loads, and is restarted on its own.
+- The memory cap still covers every plugin together. The cgroups are now
+  `runewatt-plugin-workers/{trusted,community,sideloaded}`, with the cap on
+  `runewatt-plugin-workers`. The old `runewatt-plugin-worker` cgroup is removed once it's empty.
+- The Plugins page lists each tier's process: its plugins, uptime, restarts, memory and why it
+  last ended. Their memory together is shown against the shared cap.
+- `runewatt/plugins/worker` now returns `workers`, one per tier that has started, in place of
+  `worker`.
+
 ## v0.4.13 (2026-11-30)
 
 **Async plugins run in the separate plugin process**
