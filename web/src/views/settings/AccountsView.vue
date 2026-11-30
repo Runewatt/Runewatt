@@ -12,16 +12,19 @@ import { useHass } from '@/stores/hass'
 import { usePeople, type Person } from '@/stores/people'
 import { isAdmin, MIN_PASSWORD, useAccounts, type Account, type Passkey } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
+import { useTokens } from '@/stores/tokens'
 
 const accounts = useAccounts()
 const toasts = useToasts()
 const failed = ref<string | null>(null)
 const persons = usePeople()
 const hass = useHass()
+const tokens = useTokens()
 onMounted(() => {
   accounts.refresh().catch((e: unknown) => (failed.value = e instanceof Error ? e.message : String(e)))
   void accounts.refreshPasskeys()
   void persons.refresh()
+  void tokens.refresh()
 })
 
 const mine = computed(() => accounts.list.find((a) => a.id === accounts.me?.id) ?? null)
@@ -65,6 +68,21 @@ async function giveMyself() {
     own.next = own.again = ''
     own.done = `Done. Sign in as ${own.username.trim().toLowerCase()} from now on.`
   }
+}
+
+// ---- the first-run token ----
+/** The server names it so when it makes the owner (`AuthStore::ensure_owner`). */
+const FIRST_RUN_TOKEN = 'initial owner token'
+/** The token printed on first start never expires: once the owner can sign in another way, offer to revoke it. */
+const firstRun = computed(() => {
+  const me = accounts.me
+  if (!me?.is_owner || !(me.hasPassword || accounts.passkeys.length)) return null
+  return tokens.list.find((t) => t.name === FIRST_RUN_TOKEN && t.created_by === me.id && !t.parent_id) ?? null
+})
+const firstRunConfirm = ref(false)
+async function revokeFirstRun() {
+  const t = firstRun.value
+  if (t && (await tokens.revoke(t.id))) firstRunConfirm.value = false
 }
 
 // ---- your passkeys ----
@@ -282,6 +300,21 @@ async function removePerson() {
         <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? 'Saving…' : 'Save' }}</button></div>
       </form>
       <p v-else class="hint">You signed in with an access token. An admin can give you a username and password here.</p>
+
+      <div v-if="firstRun" class="form" data-testid="first-run-token">
+        <h3>The first-run token<NewPip id="first-run-token" /></h3>
+        <p class="hint">
+          The access token printed on first start still works, and never expires. Now that you sign in without it, revoke
+          it: Runewatt deletes its <code>initial_token</code> file too. Anything still using it, like a script, stops working.
+        </p>
+        <div v-if="!firstRunConfirm" class="row">
+          <button class="btn btn-ghost danger" type="button" data-testid="revoke-first-run" @click="firstRunConfirm = true">Revoke the first-run token</button>
+        </div>
+        <div v-else class="row">
+          <button class="btn btn-ghost" type="button" @click="firstRunConfirm = false">Keep it</button>
+          <button class="btn btn-danger" type="button" data-testid="revoke-first-run-confirm" @click="revokeFirstRun">Revoke</button>
+        </div>
+      </div>
 
       <p v-if="own.error" class="error" role="alert">{{ own.error }}</p>
       <p v-else-if="own.done" class="done" role="status">{{ own.done }}</p>

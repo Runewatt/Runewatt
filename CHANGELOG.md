@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.184 (2026-11-30)
+
+**Security: put away the first-run token** ([docs/accounts.md](docs/accounts.md))
+
+- Found by the v0.4 security review. The token printed on first start never expires, and stayed
+  in the config folder's `initial_token` file after the owner had a password.
+- Once the owner signs in with a password or passkey, Settings › Accounts offers to revoke it.
+- Revoking it, there or anywhere else, deletes `initial_token` at once (or at the next start, when
+  it was revoked from the command line).
+
 ## v0.3.183 (2026-11-30)
 
 **Security: a plugin installed from GitHub keeps to its repository** ([docs/plugins.md](docs/plugins.md#install-from-github))

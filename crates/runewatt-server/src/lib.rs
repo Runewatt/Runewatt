@@ -151,6 +151,29 @@ pub struct Server {
 /// Name of the file (inside the config dir) holding the first-run owner token.
 pub const INITIAL_TOKEN_FILE: &str = "initial_token";
 
+/// Delete the first-run token's file, its token revoked.
+fn forget_first_run_token(path: &std::path::Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => tracing::info!(path = %path.display(), "the first-run token was revoked: deleted its file"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => tracing::warn!(path = %path.display(), "the first-run token was revoked, but its file stays: {e}"),
+    }
+}
+
+/// [`forget_first_run_token`] once token `id` is revoked. (A missed revocation is caught at the
+/// next start.)
+async fn forget_when_revoked(mut revoked: tokio::sync::broadcast::Receiver<String>, id: String, path: PathBuf) {
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        match revoked.recv().await {
+            Ok(r) if r == id => break,
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
+    forget_first_run_token(&path);
+}
+
 /// Load state, onboard if needed, bind, and start serving in the background.
 pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Settings saved from the web sit on top of the flags.
@@ -191,6 +214,14 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         runewatt.add_component(c);
     }
     let mut background = Vec::new();
+    // The first-run token's file goes with the token: revoked (Settings › Accounts offers it once
+    // the owner has a password), it isn't left in the config folder (v0.4 review).
+    let first_run = opts.config_dir.join(INITIAL_TOKEN_FILE);
+    match std::fs::read_to_string(&first_run).map(|t| auth.token_id_of(&t)) {
+        Ok(Some(id)) => background.push(tokio::spawn(forget_when_revoked(auth.subscribe_revocations(), id, first_run))),
+        Ok(None) => forget_first_run_token(&first_run),
+        Err(_) => {}
+    }
     // Entities come back as `unavailable` placeholders until their integration re-asserts them.
     restore::restore(&runewatt, &opts.config_dir);
     background.push(restore::spawn_saver(runewatt.clone(), opts.config_dir.clone()));

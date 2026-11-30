@@ -24,14 +24,14 @@ afterEach(() => {
 })
 
 /** The page in the demo house, where you're Sam, its owner. `before` runs once connected, before the page asks. */
-async function mount(before?: () => void) {
+async function mount(before?: () => void | Promise<void>) {
   const el = document.createElement('div')
   document.body.appendChild(el)
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/settings/accounts', component: AccountsView }] })
   await router.push('/settings/accounts')
   app = createApp(AccountsView).use(createPinia()).use(router)
   await useHass().connectDemo()
-  before?.()
+  await before?.()
   app.mount(el)
   await until(() => !!el.querySelector('[aria-label="Your account"]'))
   return el
@@ -188,6 +188,33 @@ describe('the accounts page', () => {
     await nextTick()
     expect(el.querySelector('[aria-label="People"]')).toBeNull()
     expect(el.textContent).toContain('An admin can give you a username and password')
+  })
+
+  it('offers the owner with a password to revoke the first-run token', async () => {
+    const revoked: unknown[] = []
+    const firstRun = { id: 'tok_first', name: 'initial owner token', hint: 'abcd', scopes: ['admin'], created_at: new Date().toISOString(), created_by: 'u1', expires_at: null, last_used_at: null, kind: 'user' }
+    // Someone else's token with the same name isn't it.
+    const lookalike = { ...firstRun, id: 'tok_other', created_by: 'u2' }
+    let list = [lookalike, firstRun]
+    const el = await mount(() => {
+      const conn = useHass().conn!
+      const real = conn.sendMessagePromise.bind(conn)
+      vi.spyOn(conn, 'sendMessagePromise').mockImplementation(((msg: Record<string, unknown> & { type: string }) => {
+        if (msg.type === 'runewatt/tokens/list') return Promise.resolve(list)
+        if (msg.type === 'runewatt/tokens/revoke') {
+          revoked.push(msg.token_id)
+          list = list.filter((t) => t.id !== msg.token_id)
+          return Promise.resolve({})
+        }
+        return real(msg)
+      }) as typeof conn.sendMessagePromise)
+    })
+    await until(() => !!el.querySelector('[data-testid="first-run-token"]'))
+    q<HTMLButtonElement>('[data-testid="revoke-first-run"]')!.click()
+    await until(() => !!q('[data-testid="revoke-first-run-confirm"]'))
+    q<HTMLButtonElement>('[data-testid="revoke-first-run-confirm"]')!.click()
+    await until(() => !el.querySelector('[data-testid="first-run-token"]'))
+    expect(revoked).toEqual(['tok_first'])
   })
 
   // The owner starts with only the token printed on first start.

@@ -607,3 +607,30 @@ async fn notifications_are_turned_on_per_device_and_only_reach_browser_push_serv
     .await;
     assert_eq!(ok(&mut ws, 28, json!({"type": "runewatt/push/list"})).await, json!([]));
 }
+
+/// The first-run token's file goes with the token: when it's revoked, and at a start after it
+/// was revoked from the command line.
+#[tokio::test]
+async fn the_first_run_tokens_file_goes_when_it_is_revoked() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(runewatt_server::INITIAL_TOKEN_FILE);
+    let s = start(&dir).await;
+    let token = s.initial_token.clone().unwrap();
+    assert!(file.exists());
+    let id = s.auth.token_id_of(&token).unwrap();
+    assert!(s.auth.revoke(&id).unwrap());
+    for _ in 0..100 {
+        if !file.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!file.exists(), "deleted when revoked");
+    s.shutdown().await.unwrap();
+
+    // Revoked while the server was stopped: deleted at the next start.
+    std::fs::write(&file, format!("{token}\n")).unwrap();
+    let s = start(&dir).await;
+    assert!(!file.exists(), "deleted at start");
+    s.shutdown().await.unwrap();
+}

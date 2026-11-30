@@ -45,6 +45,9 @@ Rules:
 - The owner starts with the first-run token, not a password. To sign in with a password, the
   owner gives their own account a username and password like anyone else's (Settings › Accounts,
   **Give yourself a password**).
+- The first-run token never expires. Once the owner has a password or a passkey, Settings ›
+  Accounts offers to revoke it. Revoking it (there, under Tokens, or with `runewatt-server token revoke`)
+  also deletes its `initial_token` file from the config folder, at once or at the next start.
 - The web app adds an account and its password as one step. If the password is refused (a taken
   username, say), it removes the account again, so no account is left that nobody can sign in to.
 

@@ -472,6 +472,13 @@ impl AuthStore {
         self.revoked.subscribe()
     }
 
+    /// The id of the stored token `token` is, if it's still there (not marked as used).
+    pub fn token_id_of(&self, token: &str) -> Option<String> {
+        self.reload_if_changed();
+        let h = hash_token(token.trim());
+        self.data.read().tokens.iter().find(|t| t.token_hash == h).map(|t| t.id.clone())
+    }
+
     /// Whether a token id is still valid (not revoked or expired, user still active).
     pub fn token_active(&self, token_id: &str) -> bool {
         self.reload_if_changed();

@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'first-run-token', date: '2026-11-30', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
+    title: 'Put away the first-run token',
+    body: 'The access token printed on first start never expires. Once you sign in with a password or passkey, Settings › Accounts offers to revoke it, and its initial_token file goes with it.',
+  },
+  {
     id: 'plugin-process', date: '2026-11-30', where: '/settings/plugins', crumb: ['Settings', 'Plugins'],
     title: 'A separate plugin process',
     body: 'On Linux, turn on Separate plugin process to run plugins in a process of their own. It can’t open files, reach the network or start programs, and has a memory cap where Runewatt’s cgroup is delegated to it. The Plugins page shows how it’s doing. Experimental for now.',
