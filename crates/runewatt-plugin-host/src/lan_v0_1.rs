@@ -78,34 +78,34 @@ impl l::keystore::Host for PluginState {
             l::keystore::KeyAlgorithm::Rsa2048 => runewatt_lan::KeyAlgorithm::Rsa2048,
             l::keystore::KeyAlgorithm::Ed25519 => runewatt_lan::KeyAlgorithm::Ed25519,
         };
-        Ok(self.lan_op(LanOp::KeyGenerate { name, algorithm: alg }).await?.into_text()?)
+        Ok(self.link.lan_op(LanOp::KeyGenerate { name, algorithm: alg }).await?.into_text()?)
     }
     async fn import_shared(&mut self, name: String, cert_pem: String, key_pem: String) -> Result<(), l::types::Error> {
-        Ok(self.lan_op(LanOp::KeyImportShared { name, cert_pem, key_pem }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::KeyImportShared { name, cert_pem, key_pem }).await?.into_unit()?)
     }
     async fn public_key(&mut self, name: String) -> Result<Vec<u8>, l::types::Error> {
-        Ok(self.lan_op(LanOp::KeyPublicKey { name }).await?.into_bytes()?)
+        Ok(self.link.lan_op(LanOp::KeyPublicKey { name }).await?.into_bytes()?)
     }
     async fn sign(&mut self, name: String, message: Vec<u8>) -> Result<Vec<u8>, l::types::Error> {
-        Ok(self.lan_op(LanOp::KeySign { name, message }).await?.into_bytes()?)
+        Ok(self.link.lan_op(LanOp::KeySign { name, message }).await?.into_bytes()?)
     }
     async fn certificate_request(&mut self, name: String, common_name: String) -> Result<String, l::types::Error> {
-        Ok(self.lan_op(LanOp::KeyCertificateRequest { name, common_name }).await?.into_text()?)
+        Ok(self.link.lan_op(LanOp::KeyCertificateRequest { name, common_name }).await?.into_text()?)
     }
     async fn set_certificate(&mut self, name: String, cert_pem: String) -> Result<(), l::types::Error> {
-        Ok(self.lan_op(LanOp::KeySetCertificate { name, cert_pem }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::KeySetCertificate { name, cert_pem }).await?.into_unit()?)
     }
     async fn certificate(&mut self, name: String) -> Result<Option<String>, l::types::Error> {
-        Ok(self.lan_op(LanOp::KeyCertificate { name }).await?.into_maybe_text()?)
+        Ok(self.link.lan_op(LanOp::KeyCertificate { name }).await?.into_maybe_text()?)
     }
     async fn delete(&mut self, name: String) -> Result<(), l::types::Error> {
-        Ok(self.lan_op(LanOp::KeyDelete { name }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::KeyDelete { name }).await?.into_unit()?)
     }
 }
 
 impl l::wake::Host for PluginState {
     async fn send_magic_packet(&mut self, mac: String) -> Result<(), l::types::Error> {
-        Ok(self.lan_op(LanOp::SendMagicPacket { mac }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::SendMagicPacket { mac }).await?.into_unit()?)
     }
 }
 
@@ -115,7 +115,7 @@ impl l::http_local::Host for PluginState {
         r: l::types::HttpRequest,
         options: l::http_local::FetchOptions,
     ) -> Result<l::types::HttpResponse, l::types::Error> {
-        let resp = self.lan_op(http_fetch_op(r, options)).await?.into_http()?;
+        let resp = self.link.lan_op(http_fetch_op(r, options)).await?.into_http()?;
         Ok(http_response(resp))
     }
 }
@@ -129,16 +129,16 @@ impl l::tcp::HostConnection for PluginState {
         port: u16,
         options: l::tcp::ConnectOptions,
     ) -> Result<Resource<LanConn>, l::types::Error> {
-        let h = self.lan_op(tcp_connect_op(host, port, options)).await?.into_handle()?;
+        let h = self.link.lan_op(tcp_connect_op(host, port, options)).await?.into_handle()?;
         self.table.push(LanConn(h)).map_err(table_err)
     }
     async fn write(&mut self, c: Resource<LanConn>, data: Vec<u8>) -> Result<(), l::types::Error> {
         let h = self.table.get(&c).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::TcpWrite { conn: h, data }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::TcpWrite { conn: h, data }).await?.into_unit()?)
     }
     async fn read(&mut self, c: Resource<LanConn>, max: u32, timeout_ms: u32) -> Result<Vec<u8>, l::types::Error> {
         let h = self.table.get(&c).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::TcpRead { conn: h, max, timeout_ms }).await?.into_bytes()?)
+        Ok(self.link.lan_op(LanOp::TcpRead { conn: h, max, timeout_ms }).await?.into_bytes()?)
     }
     async fn read_until(
         &mut self,
@@ -148,11 +148,11 @@ impl l::tcp::HostConnection for PluginState {
         timeout_ms: u32,
     ) -> Result<Vec<u8>, l::types::Error> {
         let h = self.table.get(&c).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::TcpReadUntil { conn: h, delimiter, max, timeout_ms }).await?.into_bytes()?)
+        Ok(self.link.lan_op(LanOp::TcpReadUntil { conn: h, delimiter, max, timeout_ms }).await?.into_bytes()?)
     }
     async fn drop(&mut self, c: Resource<LanConn>) -> wasmtime::Result<()> {
         let h = self.table.delete(c)?.0;
-        let _ = self.lan_op(LanOp::TcpClose { conn: h }).await;
+        let _ = self.link.lan_op(LanOp::TcpClose { conn: h }).await;
         Ok(())
     }
 }
@@ -161,12 +161,12 @@ impl l::listener::Host for PluginState {}
 
 impl l::listener::HostServer for PluginState {
     async fn open(&mut self, name: String) -> Result<Resource<LanServer>, l::types::Error> {
-        let h = self.lan_op(LanOp::ListenOpen { name }).await?.into_handle()?;
+        let h = self.link.lan_op(LanOp::ListenOpen { name }).await?.into_handle()?;
         self.table.push(LanServer(h)).map_err(table_err)
     }
     async fn port(&mut self, l: Resource<LanServer>) -> u16 {
         let Ok(h) = self.table.get(&l).map(|l| l.0) else { return 0 };
-        self.lan_op(LanOp::ListenPort { server: h }).await.and_then(LanReply::into_port).unwrap_or(0)
+        self.link.lan_op(LanOp::ListenPort { server: h }).await.and_then(LanReply::into_port).unwrap_or(0)
     }
     async fn accept(
         &mut self,
@@ -174,7 +174,7 @@ impl l::listener::HostServer for PluginState {
         timeout_ms: u32,
     ) -> Result<Option<l::listener::Inbound>, l::types::Error> {
         let h = self.table.get(&l).map_err(table_err)?.0;
-        let Some(got) = self.lan_op(LanOp::ListenAccept { server: h, timeout_ms }).await?.into_inbound()? else {
+        let Some(got) = self.link.lan_op(LanOp::ListenAccept { server: h, timeout_ms }).await?.into_inbound()? else {
             return Ok(None);
         };
         let connection = self.table.push(LanConn(got.conn)).map_err(table_err)?;
@@ -182,7 +182,7 @@ impl l::listener::HostServer for PluginState {
     }
     async fn drop(&mut self, l: Resource<LanServer>) -> wasmtime::Result<()> {
         let h = self.table.delete(l)?.0;
-        let _ = self.lan_op(LanOp::ListenClose { server: h }).await;
+        let _ = self.link.lan_op(LanOp::ListenClose { server: h }).await;
         Ok(())
     }
 }
@@ -195,10 +195,10 @@ impl l::advertise::Host for PluginState {
         port: u16,
         txt: Vec<(String, String)>,
     ) -> Result<(), l::types::Error> {
-        Ok(self.lan_op(LanOp::PublishMdns { service_type, instance_name, port, txt }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::PublishMdns { service_type, instance_name, port, txt }).await?.into_unit()?)
     }
     async fn withdraw_mdns(&mut self, service_type: String, instance_name: String) -> Result<(), l::types::Error> {
-        Ok(self.lan_op(LanOp::WithdrawMdns { service_type, instance_name }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::WithdrawMdns { service_type, instance_name }).await?.into_unit()?)
     }
 }
 
@@ -208,7 +208,7 @@ impl l::discovery::Host for PluginState {
         service_type: String,
         timeout_ms: u32,
     ) -> Result<Vec<l::discovery::MdnsService>, l::types::Error> {
-        let found = self.lan_op(LanOp::BrowseMdns { service_type, timeout_ms }).await?.into_mdns()?;
+        let found = self.link.lan_op(LanOp::BrowseMdns { service_type, timeout_ms }).await?.into_mdns()?;
         Ok(found.into_iter().map(mdns_service).collect())
     }
     async fn search_ssdp(
@@ -216,7 +216,7 @@ impl l::discovery::Host for PluginState {
         search_target: String,
         timeout_ms: u32,
     ) -> Result<Vec<l::discovery::SsdpResponse>, l::types::Error> {
-        let found = self.lan_op(LanOp::SearchSsdp { search_target, timeout_ms }).await?.into_ssdp()?;
+        let found = self.link.lan_op(LanOp::SearchSsdp { search_target, timeout_ms }).await?.into_ssdp()?;
         Ok(found.into_iter().map(ssdp_response).collect())
     }
 }

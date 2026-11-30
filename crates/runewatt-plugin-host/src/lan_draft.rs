@@ -2,8 +2,8 @@
 //! LAN extension for `runewatt:plugin@0.3.0-draft` plugins. Linked only on the async engine.
 //!
 //! The interfaces that never wait (`keystore`, `wake`, `advertise`) and every type are
-//! 0.1's, reused through `with:`. The async calls send a [`LanOp`] through
-//! [`Shared::lan_op`], so no `&mut PluginState` is held across an await.
+//! 0.1's, reused through `with:`. The async calls send a [`LanOp`] through a clone of the
+//! store's [`Link`], so no `&mut PluginState` is held across an await.
 //!
 //! Waiting: the LAN session is one mutex per plugin, and its reads block. A read or accept
 //! here is a loop of short bounded steps ([`STEP_MS`]) with the session released between
@@ -12,12 +12,12 @@
 //! policy checks and the I/O in one call).
 
 use crate::bridge::BridgeResult;
+use crate::host_call::Link;
 use crate::lan_ops::{LanOp, LanReply};
 use crate::lan_v0_1::{
     LanConn, LanServer, http_fetch_op, http_response, mdns_service, runewatt::lan as l1, ssdp_response, tcp_connect_op,
 };
-use crate::runtime::{PluginState, Shared};
-use std::sync::Arc;
+use crate::runtime::PluginState;
 use std::time::{Duration, Instant};
 use wasmtime::component::{Accessor, HasSelf, Linker, Resource};
 
@@ -56,8 +56,8 @@ pub(crate) fn add_to_linker(linker: &mut Linker<PluginState>) -> wasmtime::Resul
     Ok(())
 }
 
-fn shared(acc: &Accessor<PluginState, D>) -> Arc<Shared> {
-    acc.with(|mut a| a.get().shared.clone())
+fn link(acc: &Accessor<PluginState, D>) -> Link {
+    acc.with(|mut a| a.get().link.clone())
 }
 
 fn table_err(e: wasmtime::component::ResourceTableError) -> Error {
@@ -71,7 +71,7 @@ fn conn_id(acc: &Accessor<PluginState, D>, c: &Resource<LanConn>) -> Result<u32,
 /// Repeat one bounded wait on the session (`step(slice_ms)`, its reply read by `done`) until
 /// it yields, an error, or `timeout_ms`.
 async fn wait_steps<R>(
-    shared: &Shared,
+    link: &Link,
     timeout_ms: u32,
     step: impl Fn(u32) -> LanOp + Send + Sync,
     done: impl Fn(LanReply) -> BridgeResult<Option<R>> + Send + Sync,
@@ -80,7 +80,7 @@ async fn wait_steps<R>(
     loop {
         let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u32;
         let slice = left.min(STEP_MS);
-        if let Some(r) = done(shared.lan_op(step(slice)).await?)? {
+        if let Some(r) = done(link.lan_op(step(slice)).await?)? {
             return Ok(Some(r));
         }
         if Instant::now() >= deadline {
@@ -102,7 +102,7 @@ impl d::http_local::HostWithStore<PluginState> for D {
         r: l1::types::HttpRequest,
         options: l1::http_local::FetchOptions,
     ) -> Result<l1::types::HttpResponse, Error> {
-        let resp = shared(acc).lan_op(http_fetch_op(r, options)).await?.into_http()?;
+        let resp = link(acc).lan_op(http_fetch_op(r, options)).await?.into_http()?;
         Ok(http_response(resp))
     }
 }
@@ -114,7 +114,7 @@ impl d::tcp::Host for PluginState {}
 impl d::tcp::HostConnection for PluginState {
     async fn drop(&mut self, c: Resource<LanConn>) -> wasmtime::Result<()> {
         let h = self.table.delete(c)?.0;
-        let _ = self.lan_op(LanOp::TcpClose { conn: h }).await;
+        let _ = self.link.lan_op(LanOp::TcpClose { conn: h }).await;
         Ok(())
     }
 }
@@ -126,13 +126,13 @@ impl d::tcp::HostConnectionWithStore<PluginState> for D {
         port: u16,
         options: l1::tcp::ConnectOptions,
     ) -> Result<Resource<LanConn>, Error> {
-        let h = shared(acc).lan_op(tcp_connect_op(host, port, options)).await?.into_handle()?;
+        let h = link(acc).lan_op(tcp_connect_op(host, port, options)).await?.into_handle()?;
         acc.with(|mut a| a.get().table.push(LanConn(h)).map_err(table_err))
     }
 
     async fn write(acc: &Accessor<PluginState, Self>, c: Resource<LanConn>, data: Vec<u8>) -> Result<(), Error> {
         let h = conn_id(acc, &c)?;
-        Ok(shared(acc).lan_op(LanOp::TcpWrite { conn: h, data }).await?.into_unit()?)
+        Ok(link(acc).lan_op(LanOp::TcpWrite { conn: h, data }).await?.into_unit()?)
     }
 
     async fn read(
@@ -143,7 +143,7 @@ impl d::tcp::HostConnectionWithStore<PluginState> for D {
     ) -> Result<Vec<u8>, Error> {
         let h = conn_id(acc, &c)?;
         let got = wait_steps(
-            &shared(acc),
+            &link(acc),
             timeout_ms,
             |slice| LanOp::TcpRead { conn: h, max, timeout_ms: slice },
             |r| r.into_bytes().map(|out| (!out.is_empty()).then_some(out)),
@@ -161,7 +161,7 @@ impl d::tcp::HostConnectionWithStore<PluginState> for D {
     ) -> Result<Vec<u8>, Error> {
         let h = conn_id(acc, &c)?;
         wait_steps(
-            &shared(acc),
+            &link(acc),
             timeout_ms,
             |slice| LanOp::TcpReadUntilStep { conn: h, delimiter: delimiter.clone(), max, slice_ms: slice },
             LanReply::into_maybe_bytes,
@@ -177,18 +177,18 @@ impl d::listener::Host for PluginState {}
 
 impl d::listener::HostServer for PluginState {
     async fn open(&mut self, name: String) -> Result<Resource<LanServer>, Error> {
-        let h = self.lan_op(LanOp::ListenOpen { name }).await?.into_handle()?;
+        let h = self.link.lan_op(LanOp::ListenOpen { name }).await?.into_handle()?;
         self.table.push(LanServer(h)).map_err(table_err)
     }
 
     async fn port(&mut self, l: Resource<LanServer>) -> u16 {
         let Ok(h) = self.table.get(&l).map(|l| l.0) else { return 0 };
-        self.lan_op(LanOp::ListenPort { server: h }).await.and_then(LanReply::into_port).unwrap_or(0)
+        self.link.lan_op(LanOp::ListenPort { server: h }).await.and_then(LanReply::into_port).unwrap_or(0)
     }
 
     async fn drop(&mut self, l: Resource<LanServer>) -> wasmtime::Result<()> {
         let h = self.table.delete(l)?.0;
-        let _ = self.lan_op(LanOp::ListenClose { server: h }).await;
+        let _ = self.link.lan_op(LanOp::ListenClose { server: h }).await;
         Ok(())
     }
 }
@@ -201,7 +201,7 @@ impl d::listener::HostServerWithStore<PluginState> for D {
     ) -> Result<Option<d::listener::Inbound>, Error> {
         let h = acc.with(|mut a| a.get().table.get(&l).map(|l| l.0).map_err(table_err))?;
         let Some(got) = wait_steps(
-            &shared(acc),
+            &link(acc),
             timeout_ms,
             |slice| LanOp::ListenAccept { server: h, timeout_ms: slice },
             LanReply::into_inbound,
@@ -225,7 +225,7 @@ impl d::discovery::HostWithStore<PluginState> for D {
         service_type: String,
         timeout_ms: u32,
     ) -> Result<Vec<l1::discovery::MdnsService>, Error> {
-        let found = shared(acc).lan_op(LanOp::BrowseMdns { service_type, timeout_ms }).await?.into_mdns()?;
+        let found = link(acc).lan_op(LanOp::BrowseMdns { service_type, timeout_ms }).await?.into_mdns()?;
         Ok(found.into_iter().map(mdns_service).collect())
     }
 
@@ -234,7 +234,7 @@ impl d::discovery::HostWithStore<PluginState> for D {
         search_target: String,
         timeout_ms: u32,
     ) -> Result<Vec<l1::discovery::SsdpResponse>, Error> {
-        let found = shared(acc).lan_op(LanOp::SearchSsdp { search_target, timeout_ms }).await?.into_ssdp()?;
+        let found = link(acc).lan_op(LanOp::SearchSsdp { search_target, timeout_ms }).await?.into_ssdp()?;
         Ok(found.into_iter().map(ssdp_response).collect())
     }
 }

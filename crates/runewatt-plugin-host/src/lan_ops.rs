@@ -3,8 +3,9 @@
 //! result shape. Both are plain owned values with serde derives (no wasmtime types, references
 //! or closures), so a call can cross a process boundary (docs/process-isolation.md, release 2).
 //!
-//! The host impls build an op, send it through [`crate::runtime::Shared::lan_op`] (which runs
-//! [`apply`] on the plugin's session) and unpack the reply with the `into_*` accessors.
+//! The host impls build an op, send it through the store's link (a `HostCall::Lan`) to
+//! [`crate::runtime::Shared::lan_op`] (which runs [`apply`] on the plugin's session) and unpack
+//! the reply with the `into_*` accessors.
 //! Session handles (connections, listeners, sockets, peripherals, ports) travel as the
 //! session's `u32` ids; the guest's resource table stays with the store.
 

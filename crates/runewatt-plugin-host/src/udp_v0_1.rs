@@ -49,12 +49,12 @@ fn table_err(e: wasmtime::component::ResourceTableError) -> u::types::Error {
 
 impl u::udp::Host for PluginState {
     async fn open(&mut self) -> Result<Resource<UdpSocket>, u::types::Error> {
-        let h = self.lan_op(LanOp::UdpOpen).await?.into_handle()?;
+        let h = self.link.lan_op(LanOp::UdpOpen).await?.into_handle()?;
         self.table.push(UdpSocket(h)).map_err(table_err)
     }
 
     async fn open_on(&mut self, port: u16) -> Result<Resource<UdpSocket>, u::types::Error> {
-        let h = self.lan_op(LanOp::UdpOpenOn { port }).await?.into_handle()?;
+        let h = self.link.lan_op(LanOp::UdpOpenOn { port }).await?.into_handle()?;
         self.table.push(UdpSocket(h)).map_err(table_err)
     }
 }
@@ -62,7 +62,7 @@ impl u::udp::Host for PluginState {
 impl u::udp::HostSocket for PluginState {
     async fn local_port(&mut self, sock: Resource<UdpSocket>) -> u16 {
         let Ok(h) = self.table.get(&sock).map(|s| s.0) else { return 0 };
-        self.lan_op(LanOp::UdpLocalPort { socket: h }).await.and_then(LanReply::into_port).unwrap_or(0)
+        self.link.lan_op(LanOp::UdpLocalPort { socket: h }).await.and_then(LanReply::into_port).unwrap_or(0)
     }
 
     async fn send_to(
@@ -73,12 +73,12 @@ impl u::udp::HostSocket for PluginState {
         data: Vec<u8>,
     ) -> Result<(), u::types::Error> {
         let h = self.table.get(&sock).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::UdpSendTo { socket: h, host, port, data }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::UdpSendTo { socket: h, host, port, data }).await?.into_unit()?)
     }
 
     async fn broadcast(&mut self, sock: Resource<UdpSocket>, port: u16, data: Vec<u8>) -> Result<(), u::types::Error> {
         let h = self.table.get(&sock).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::UdpBroadcast { socket: h, port, data }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::UdpBroadcast { socket: h, port, data }).await?.into_unit()?)
     }
 
     async fn multicast(
@@ -89,7 +89,7 @@ impl u::udp::HostSocket for PluginState {
         data: Vec<u8>,
     ) -> Result<(), u::types::Error> {
         let h = self.table.get(&sock).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::UdpMulticast { socket: h, group, port, data }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::UdpMulticast { socket: h, group, port, data }).await?.into_unit()?)
     }
 
     async fn receive(
@@ -99,13 +99,13 @@ impl u::udp::HostSocket for PluginState {
         timeout_ms: u32,
     ) -> Result<Option<u::udp::Datagram>, u::types::Error> {
         let h = self.table.get(&sock).map_err(table_err)?.0;
-        let got = self.lan_op(LanOp::UdpReceive { socket: h, max, timeout_ms }).await?.into_datagram()?;
+        let got = self.link.lan_op(LanOp::UdpReceive { socket: h, max, timeout_ms }).await?.into_datagram()?;
         Ok(got.map(|d| u::udp::Datagram { address: d.address, port: d.port, data: d.data }))
     }
 
     async fn drop(&mut self, sock: Resource<UdpSocket>) -> wasmtime::Result<()> {
         let h = self.table.delete(sock)?.0;
-        let _ = self.lan_op(LanOp::UdpClose { socket: h }).await;
+        let _ = self.link.lan_op(LanOp::UdpClose { socket: h }).await;
         Ok(())
     }
 }

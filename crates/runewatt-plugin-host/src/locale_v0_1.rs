@@ -3,7 +3,7 @@
 //! Self-contained like `runewatt:lan`, so linked once for every core contract version. A
 //! component may import it only if its manifest declares the extension (checked at load);
 //! the calls need no capability. The bridge supplies the settings; translation uses the
-//! catalog the host parsed from the package at load.
+//! catalog the host parsed from the package at load, on the server side.
 
 use crate::runtime::PluginState;
 
@@ -18,7 +18,7 @@ use self::runewatt::locale::locale as l;
 
 impl l::Host for PluginState {
     async fn get(&mut self) -> l::LocaleInfo {
-        let i = self.shared.bridge.locale();
+        let i = self.link.locale().await;
         let languages = runewatt_pkg::i18n::language_chain(&i.language);
         l::LocaleInfo {
             language: i.language,
@@ -31,13 +31,10 @@ impl l::Host for PluginState {
     }
 
     async fn translate(&mut self, key: String, args: Vec<(String, String)>) -> String {
-        let lang = self.shared.bridge.locale().language;
-        runewatt_pkg::i18n::translate(&self.shared.catalog, &lang, &key, &args)
+        self.link.translate(None, key, args).await
     }
 
     async fn translate_in(&mut self, language: String, key: String, args: Vec<(String, String)>) -> String {
-        let lang =
-            runewatt_pkg::i18n::normalize_language(&language).unwrap_or_else(|| self.shared.bridge.locale().language);
-        runewatt_pkg::i18n::translate(&self.shared.catalog, &lang, &key, &args)
+        self.link.translate(Some(language), key, args).await
     }
 }

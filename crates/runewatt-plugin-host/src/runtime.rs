@@ -1,9 +1,11 @@
 //! Per-plugin store state and the version-independent host logic.
 //!
-//! The WIT-versioned modules (`v0_1`, later `v0_2`, ...) only convert types and
-//! delegate here, so every API version enforces the same capability checks.
+//! The WIT-versioned modules (`v0_1`, later `v0_2`, ...) only convert types and send a
+//! [`HostCall`] through the store's [`Link`] to [`HostSide`], so every API version enforces the
+//! same capability checks, all on the server side of a future process boundary.
 
 use crate::bridge::*;
+use crate::host_call::{CallScope, EntityStateText, HostCall, HostReply, Link};
 use crate::lan_ops::{self, LanOp, LanReply};
 use crate::policy::{Grants, HostPolicy, is_ident};
 use serde_json::Value;
@@ -305,24 +307,23 @@ pub(crate) async fn flush_lan(
     }
 }
 
-/// The `T` in `Store<T>`: one per instance.
+/// The `T` in `Store<T>`: one per instance. This is the store side of the plugin's host calls:
+/// it reaches the plugin's grants, the bridge and the LAN session only through `link`, as a
+/// plugin worker will (docs/process-isolation.md).
+///
+/// What stays here, and why: the WASI context (coarse clocks, random, the output tail) and the
+/// resource table are the guest's own and grant nothing; the memory limiter counts this store's
+/// memories (a worker reports the total back); `inflight` and `current_call` belong to the
+/// async world, which worker mode refuses.
 pub(crate) struct PluginState {
     pub wasi: WasiCtx,
     pub table: ResourceTable,
     pub limits: TrackedLimits,
-    pub shared: Arc<Shared>,
     pub output: OutputTail,
     /// The contract version `host.info` reports (the sync and async worlds share it).
     pub api_version: &'static str,
-    timers: HashMap<u64, JoinHandle<()>>,
-    /// Plugin-chosen timer names (0.2+) and the timer each one currently runs as.
-    timer_keys: HashMap<String, u64>,
-    /// Event type -> (entity filter, forwarding task).
-    subscriptions: HashMap<String, (Vec<String>, JoinHandle<()>)>,
-    /// Forwarding tasks behind `stream<event>` subscriptions (async world).
-    streams: Vec<JoinHandle<()>>,
-    /// Warnings already logged for this instance (see [`PluginState::note_once`]).
-    noted: HashSet<String>,
+    /// The way to the server side ([`HostSide`]).
+    pub link: Link,
     /// Async world: incoming service calls in flight, by context id. `call-scope.enter` only
     /// accepts these, so a plugin can't borrow a context it was never given.
     pub inflight: HashMap<String, Context>,
@@ -336,15 +337,101 @@ impl WasiView for PluginState {
     }
 }
 
-impl Drop for PluginState {
+impl PluginState {
+    /// `memory_bytes` is the plugin's memory cap (all memories together); `stats` gets the
+    /// limiter's count.
+    pub fn new(link: Link, memory_bytes: usize, stats: Arc<PluginStats>) -> Self {
+        let output = OutputTail::default();
+        let wasi = WasiCtx::builder()
+            // Coarse clocks (1 ms) blunt timing side channels; sleeping still works but is
+            // bounded by the call deadlines (review L7).
+            .wall_clock(CoarseWall)
+            .monotonic_clock(CoarseMono(std::time::Instant::now()))
+            // No preopened directories, no env vars, no args, no sockets.
+            .allow_tcp(false)
+            .allow_udp(false)
+            .allow_ip_name_lookup(false)
+            .stdout(wasmtime_wasi::cli::AsyncStdoutStream::new(4096, output.clone()))
+            .stderr(wasmtime_wasi::cli::AsyncStdoutStream::new(4096, output.clone()))
+            .build();
+        let limits = wasmtime::StoreLimitsBuilder::new()
+            .memory_size(memory_bytes)
+            .memories(4)
+            .instances(64)
+            .tables(16)
+            .table_elements(100_000)
+            .trap_on_grow_failure(true)
+            .build();
+        let limits = TrackedLimits { inner: limits, stats, total: 0, cap: memory_bytes };
+        PluginState {
+            wasi,
+            table: ResourceTable::new(),
+            limits,
+            output,
+            api_version: crate::v0_2::API_VERSION,
+            link,
+            inflight: HashMap::new(),
+            current_call: None,
+        }
+    }
+}
+
+/// The server side of one instance's host calls: every check, and the server resources the
+/// instance holds (its timers and subscriptions, beside the plugin's [`Shared`]). The store side
+/// reaches it only through a [`Link`], as [`HostCall`]s ([`HostSide::handle`]); the actor uses
+/// it directly to deliver timers. Dropping it, with the instance, stops those tasks.
+pub(crate) struct HostSide {
+    pub shared: Arc<Shared>,
+    tasks: Mutex<Tasks>,
+}
+
+/// An instance's background tasks and warnings. Locked briefly, never across an `await`.
+#[derive(Default)]
+struct Tasks {
+    timers: HashMap<u64, JoinHandle<()>>,
+    /// Plugin-chosen timer names (0.2+) and the timer each one currently runs as.
+    timer_keys: HashMap<String, u64>,
+    /// Event type -> (entity filter, forwarding task).
+    subscriptions: HashMap<String, (Vec<String>, JoinHandle<()>)>,
+    /// Forwarding tasks behind `stream<event>` subscriptions (async world).
+    streams: Vec<JoinHandle<()>>,
+    /// Warnings already logged for this instance (see [`HostSide::note_once`]).
+    noted: HashSet<String>,
+}
+
+impl Tasks {
+    /// Room for one more subscription of any kind?
+    fn subscription_slot(&mut self, max: usize) -> BridgeResult<()> {
+        self.streams.retain(|t| !t.is_finished());
+        if self.subscriptions.len() + self.streams.len() >= max {
+            return Err(BridgeError::LimitExceeded("too many subscriptions".into()));
+        }
+        Ok(())
+    }
+
+    fn cancel_timer(&mut self, id: u64) {
+        if let Some(h) = self.timers.remove(&id) {
+            h.abort();
+        }
+    }
+
+    fn cancel_timer_key(&mut self, key: &str) {
+        if let Some(id) = self.timer_keys.remove(key) {
+            self.cancel_timer(id);
+        }
+    }
+}
+
+impl Drop for HostSide {
     fn drop(&mut self) {
-        for (_, t) in self.timers.drain() {
+        let tasks = self.tasks.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (_, t) in tasks.timers.drain() {
             t.abort();
         }
-        for (_, (_, s)) in self.subscriptions.drain() {
+        for (_, (_, s)) in tasks.subscriptions.drain() {
             s.abort();
         }
-        for s in self.streams.drain(..) {
+        for s in tasks.streams.drain(..) {
             s.abort();
         }
     }
@@ -425,48 +512,103 @@ async fn forward_events(
     }
 }
 
-impl PluginState {
+/// Largest `entity-description.extra` object accepted (0.2+).
+const MAX_EXTRA_BYTES: usize = 4096;
+
+impl HostSide {
     pub fn new(shared: Arc<Shared>) -> Self {
-        let output = OutputTail::default();
-        let wasi = WasiCtx::builder()
-            // Coarse clocks (1 ms) blunt timing side channels; sleeping still works but is
-            // bounded by the call deadlines (review L7).
-            .wall_clock(CoarseWall)
-            .monotonic_clock(CoarseMono(std::time::Instant::now()))
-            // No preopened directories, no env vars, no args, no sockets.
-            .allow_tcp(false)
-            .allow_udp(false)
-            .allow_ip_name_lookup(false)
-            .stdout(wasmtime_wasi::cli::AsyncStdoutStream::new(4096, output.clone()))
-            .stderr(wasmtime_wasi::cli::AsyncStdoutStream::new(4096, output.clone()))
-            .build();
-        let limits = wasmtime::StoreLimitsBuilder::new()
-            .memory_size(shared.grants.memory_bytes)
-            .memories(4)
-            .instances(64)
-            .tables(16)
-            .table_elements(100_000)
-            .trap_on_grow_failure(true)
-            .build();
-        // A fresh instance starts with no memory of its own.
-        shared.stats.mem_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
-        let limits =
-            TrackedLimits { inner: limits, stats: shared.stats.clone(), total: 0, cap: shared.grants.memory_bytes };
-        PluginState {
-            wasi,
-            table: ResourceTable::new(),
-            limits,
-            shared,
-            output,
-            api_version: crate::v0_2::API_VERSION,
-            timers: HashMap::new(),
-            timer_keys: HashMap::new(),
-            subscriptions: HashMap::new(),
-            streams: Vec::new(),
-            noted: HashSet::new(),
-            inflight: HashMap::new(),
-            current_call: None,
-        }
+        HostSide { shared, tasks: Mutex::default() }
+    }
+
+    /// Run one host call from the store side.
+    pub async fn handle(&self, call: HostCall) -> HostReply {
+        use HostCall as C;
+        use HostReply as R;
+        let r = match call {
+            C::EntityRegister { desc, extra, state, attributes } => {
+                self.entity_register(*desc, extra, state, attributes).await.map(R::Text)
+            }
+            C::EntityUpdate { entity_id, state, attributes } => {
+                self.entity_update(entity_id, state, attributes).await.map(|()| R::Done)
+            }
+            C::EntityRemove { entity_id } => self.entity_remove(entity_id).await.map(|()| R::Done),
+            C::EntityGet { entity_id } => {
+                self.entity_get(entity_id).await.map(|s| R::Entity(s.map(EntityStateText::from)))
+            }
+            C::EventFire { event_type, data } => self.event_fire(event_type, data).await.map(|()| R::Done),
+            C::EventSubscribe { event_type, entity_ids } => {
+                self.event_subscribe(event_type, entity_ids).await.map(|()| R::Done)
+            }
+            C::EventUnsubscribe { event_type } => {
+                self.event_unsubscribe(&event_type);
+                Ok(R::Done)
+            }
+            C::ServiceRegister { domain, service, name, description, fields_schema, response } => {
+                match fields_schema.map(|s| serde_json::from_str(&s)).transpose() {
+                    Ok(fields_schema) => {
+                        let desc = ServiceDescription { domain, service, name, description, fields_schema, response };
+                        self.service_register(desc).await.map(|()| R::Done)
+                    }
+                    Err(e) => Err(invalid(format!("fields-schema: {e}"))),
+                }
+            }
+            C::ServiceCall { domain, service, target_entity_ids, return_response, data, scope } => {
+                let call = ServiceCall {
+                    domain,
+                    service,
+                    data: Value::Null,
+                    target_entity_ids,
+                    return_response,
+                    context: None,
+                };
+                let r = match scope {
+                    CallScope::Ambient => self.shared.service_call(call, data).await,
+                    // Async world: keep the scope the guest made the call in, across its awaits.
+                    CallScope::Pinned(ctx) => {
+                        in_call_context(&self.shared.id, ctx, self.shared.service_call(call, data)).await
+                    }
+                };
+                r.map(|v| R::MaybeText(v.map(|v| v.to_string())))
+            }
+            C::StorageGet { key } => self.storage_get(key).await.map(R::MaybeBytes),
+            C::StorageSet { key, value } => self.storage_set(key, value).await.map(|()| R::Done),
+            C::StorageDelete { key } => self.storage_delete(key).await.map(|()| R::Done),
+            C::StorageList { prefix } => self.storage_list(prefix).await.map(R::Strings),
+            C::Log { level, message } => {
+                self.log(level, message);
+                Ok(R::Done)
+            }
+            C::Config => Ok(R::Text(self.config())),
+            C::Capabilities => Ok(R::Strings(self.granted_capabilities())),
+            C::TimerTimeout { delay_ms } => self.timer_timeout(delay_ms).map(R::TimerId),
+            C::TimerInterval { period_ms } => self.timer_interval(period_ms).map(R::TimerId),
+            C::TimerCancel { id } => {
+                self.timer_cancel(id);
+                Ok(R::Done)
+            }
+            C::TimerSchedule { key, delay_ms, repeat_ms } => {
+                self.timer_schedule(key, delay_ms, repeat_ms).map(|()| R::Done)
+            }
+            C::TimerCancelKey { key } => {
+                self.timer_cancel_key(&key);
+                Ok(R::Done)
+            }
+            C::HttpFetch { method, url, headers, body, timeout_ms } => {
+                self.shared.http_fetch(method, url, headers, body, timeout_ms).await.map(R::Http)
+            }
+            C::Locale => Ok(R::Locale(self.bridge().locale())),
+            C::Translate { language, key, args } => Ok(R::Text(self.translate(language, &key, &args))),
+            C::Lan(op) => self.shared.lan_op(op).await.map(R::Lan),
+            C::CallStarted { context } => {
+                self.bridge().call_started(self.id(), Some(context));
+                Ok(R::Done)
+            }
+            C::CallFinished => {
+                self.bridge().call_finished(self.id());
+                Ok(R::Done)
+            }
+        };
+        r.unwrap_or_else(R::Error)
     }
 
     fn id(&self) -> &str {
@@ -584,14 +726,36 @@ impl PluginState {
         self.shared.stats.state_bytes.store(total as u64, Relaxed);
     }
 
+    /// `entity-description.extra`: a small JSON object, reduced to the keys the host applies.
+    fn entity_extra(&self, extra: Option<String>) -> BridgeResult<serde_json::Map<String, Value>> {
+        let Some(text) = extra else { return Ok(Default::default()) };
+        if text.len() > MAX_EXTRA_BYTES {
+            return Err(invalid(format!("extra is larger than {MAX_EXTRA_BYTES} bytes")));
+        }
+        let Value::Object(mut map) = serde_json::from_str(&text).map_err(|e| invalid(format!("extra: {e}")))? else {
+            return Err(invalid("extra must be a JSON object"));
+        };
+        let unknown: Vec<String> = map.keys().filter(|k| !ENTITY_EXTRA_KEYS.contains(&k.as_str())).cloned().collect();
+        if !unknown.is_empty() {
+            self.note_once(format!("entity extra: this host ignores {}", unknown.join(", ")));
+            map.retain(|k, _| ENTITY_EXTRA_KEYS.contains(&k.as_str()));
+        }
+        Ok(map)
+    }
+
     // ------------------------------------------------------------ entities
 
+    /// `extra` is the guest's `entity-description.extra` text (0.2+); `desc.extra` is replaced
+    /// by what of it the host applies.
     pub async fn entity_register(
-        &mut self,
+        &self,
         desc: EntityDescription,
+        extra: Option<String>,
         state: String,
         attrs: String,
     ) -> BridgeResult<String> {
+        let mut desc = desc;
+        desc.extra = self.entity_extra(extra)?;
         if !is_ident(&desc.domain) {
             return Err(invalid(format!("bad entity domain {:?}", desc.domain)));
         }
@@ -639,7 +803,6 @@ impl PluginState {
         // resolved, and a missing name taken from the translation of `translation_key`.
         // Done here, not in the bridge, so every bridge sees the same names.
         let lang = self.bridge().locale().language;
-        let mut desc = desc;
         let key = desc.extra.get("translation_key").and_then(Value::as_str);
         desc.name = match (desc.name.as_deref(), key) {
             (Some(n), _) => Some(runewatt_pkg::i18n::text(n, &lang)),
@@ -666,7 +829,7 @@ impl PluginState {
         Ok(entity_id)
     }
 
-    pub async fn entity_update(&mut self, entity_id: String, state: String, attrs: String) -> BridgeResult<()> {
+    pub async fn entity_update(&self, entity_id: String, state: String, attrs: String) -> BridgeResult<()> {
         if !self.owns(&entity_id) {
             return Err(denied(format!(
                 "{entity_id} is not owned by this plugin (call a service to control other entities)"
@@ -681,7 +844,7 @@ impl PluginState {
         Ok(())
     }
 
-    pub async fn entity_remove(&mut self, entity_id: String) -> BridgeResult<()> {
+    pub async fn entity_remove(&self, entity_id: String) -> BridgeResult<()> {
         if !self.owns(&entity_id) {
             return Err(denied(format!("{entity_id} is not owned by this plugin")));
         }
@@ -691,7 +854,7 @@ impl PluginState {
         Ok(())
     }
 
-    pub async fn entity_get(&mut self, entity_id: String) -> BridgeResult<Option<EntityState>> {
+    pub async fn entity_get(&self, entity_id: String) -> BridgeResult<Option<EntityState>> {
         if !self.owns(&entity_id) && !self.grants().can_read(&entity_id) {
             return Err(denied(format!("reading {entity_id} requires entities:read:<pattern>")));
         }
@@ -700,7 +863,7 @@ impl PluginState {
 
     // ------------------------------------------------------------ events
 
-    pub async fn event_fire(&mut self, event_type: String, data: String) -> BridgeResult<()> {
+    pub async fn event_fire(&self, event_type: String, data: String) -> BridgeResult<()> {
         if !is_ident(&event_type) {
             return Err(invalid(format!("bad event type {event_type:?}")));
         }
@@ -727,14 +890,15 @@ impl PluginState {
 
     /// Subscribe, or change the entity filter of an existing subscription. Events arrive
     /// through the mailbox as `on-event` calls. 0.1 passes no filter.
-    pub async fn event_subscribe(&mut self, event_type: String, entity_ids: Vec<String>) -> BridgeResult<()> {
+    pub async fn event_subscribe(&self, event_type: String, entity_ids: Vec<String>) -> BridgeResult<()> {
         check_subscription(self.grants(), &event_type, &entity_ids)?;
-        if let Some((filter, _)) = self.subscriptions.get(&event_type) {
-            if *filter == entity_ids {
-                return Ok(());
+        {
+            let mut tasks = self.tasks.lock().unwrap();
+            match tasks.subscriptions.get(&event_type) {
+                Some((filter, _)) if *filter == entity_ids => return Ok(()),
+                Some(_) => {}
+                None => tasks.subscription_slot(self.policy().max_subscriptions)?,
             }
-        } else if self.subscriptions.len() + self.live_streams() >= self.policy().max_subscriptions {
-            return Err(BridgeError::LimitExceeded("too many subscriptions".into()));
         }
         let rx = self.bridge().subscribe_events(self.id(), &event_type).await?;
         let mailbox = self.shared.mailbox.clone();
@@ -751,40 +915,47 @@ impl PluginState {
             }
         }));
         // Changing a filter: the new task is live before the old one stops.
-        if let Some((_, old)) = self.subscriptions.insert(event_type, (entity_ids, task)) {
+        if let Some((_, old)) = self.tasks.lock().unwrap().subscriptions.insert(event_type, (entity_ids, task)) {
             old.abort();
         }
         Ok(())
     }
 
-    pub async fn event_unsubscribe(&mut self, event_type: String) -> BridgeResult<()> {
-        if let Some((_, t)) = self.subscriptions.remove(&event_type) {
+    pub fn event_unsubscribe(&self, event_type: &str) {
+        if let Some((_, t)) = self.tasks.lock().unwrap().subscriptions.remove(event_type) {
             t.abort();
         }
-        Ok(())
     }
 
-    fn live_streams(&mut self) -> usize {
-        self.streams.retain(|t| !t.is_finished());
-        self.streams.len()
-    }
-
-    /// Room for one more subscription of any kind?
-    pub fn stream_slot(&mut self) -> BridgeResult<()> {
-        if self.subscriptions.len() + self.live_streams() >= self.policy().max_subscriptions {
-            return Err(BridgeError::LimitExceeded("too many subscriptions".into()));
-        }
-        Ok(())
-    }
-
-    /// Keep a stream's forwarding task so it counts against the limit and dies with the store.
-    pub fn track_stream(&mut self, task: JoinHandle<()>) {
-        self.streams.push(task);
+    /// A subscription delivered as a channel instead of `on-event` calls (the async world's
+    /// `stream<event>`): same limit, checks and filtering. Its forwarding task counts against
+    /// the limit, ends when the receiver is dropped and dies with the instance. A full channel
+    /// drops the event rather than stalling the bus.
+    pub async fn event_stream(
+        &self,
+        event_type: String,
+        entity_ids: Vec<String>,
+    ) -> BridgeResult<mpsc::Receiver<Event>> {
+        self.tasks.lock().unwrap().subscription_slot(self.policy().max_subscriptions)?;
+        check_subscription(self.grants(), &event_type, &entity_ids)?;
+        let rx = self.bridge().subscribe_events(self.id(), &event_type).await?;
+        let (tx, out) = mpsc::channel(self.policy().mailbox.max(1));
+        let id = self.id().to_string();
+        let task = tokio::spawn(forward_events(rx, self.shared.clone(), entity_ids, move |ev| match tx.try_send(ev) {
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                tracing::warn!(plugin = %id, "event stream full, dropping event");
+                true
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => false,
+            Ok(()) => true,
+        }));
+        self.tasks.lock().unwrap().streams.push(task);
+        Ok(out)
     }
 
     // ------------------------------------------------------------ services
 
-    pub async fn service_register(&mut self, desc: ServiceDescription) -> BridgeResult<()> {
+    pub async fn service_register(&self, desc: ServiceDescription) -> BridgeResult<()> {
         if !self.grants().owns_domain(&desc.domain) {
             return Err(denied(format!(
                 "services can only be registered under the plugin's own domains {:?}",
@@ -817,12 +988,6 @@ impl PluginState {
         self.bridge().register_service(self.id(), desc).await
     }
 
-    /// See [`Shared::service_call`].
-    pub async fn service_call(&mut self, call: ServiceCall, data: String) -> BridgeResult<Option<Value>> {
-        let shared = self.shared.clone();
-        shared.service_call(call, data).await
-    }
-
     // ------------------------------------------------------------ storage
 
     fn check_key(key: &str) -> BridgeResult<()> {
@@ -837,12 +1002,12 @@ impl PluginState {
         Ok(())
     }
 
-    pub async fn storage_get(&mut self, key: String) -> BridgeResult<Option<Vec<u8>>> {
+    pub async fn storage_get(&self, key: String) -> BridgeResult<Option<Vec<u8>>> {
         Self::check_key(&key)?;
         self.bridge().storage_get(self.id(), &key).await
     }
 
-    pub async fn storage_set(&mut self, key: String, value: Vec<u8>) -> BridgeResult<()> {
+    pub async fn storage_set(&self, key: String, value: Vec<u8>) -> BridgeResult<()> {
         Self::check_key(&key)?;
         if value.len() > self.policy().max_storage_value {
             return Err(BridgeError::LimitExceeded("value too large".into()));
@@ -864,12 +1029,12 @@ impl PluginState {
         self.bridge().storage_set(self.id(), &key, value).await
     }
 
-    pub async fn storage_delete(&mut self, key: String) -> BridgeResult<()> {
+    pub async fn storage_delete(&self, key: String) -> BridgeResult<()> {
         Self::check_key(&key)?;
         self.bridge().storage_delete(self.id(), &key).await
     }
 
-    pub async fn storage_list(&mut self, prefix: String) -> BridgeResult<Vec<String>> {
+    pub async fn storage_list(&self, prefix: String) -> BridgeResult<Vec<String>> {
         let mut keys = self.bridge().storage_list(self.id(), &prefix).await?;
         keys.retain(|k| !k.starts_with(RESERVED_STORAGE_PREFIX));
         Ok(keys)
@@ -877,7 +1042,7 @@ impl PluginState {
 
     // ------------------------------------------------------------ log / config
 
-    pub fn log(&mut self, level: LogLevel, message: String) {
+    pub fn log(&self, level: LogLevel, message: String) {
         use std::sync::atomic::Ordering::Relaxed;
         // Gate L-9: rate-limit per plugin, and escape control characters so a plugin can't
         // forge whole log lines (`\n2026-… INFO runewatt_api: …`) or terminal escapes.
@@ -893,24 +1058,27 @@ impl PluginState {
         self.bridge().log(self.id(), level, &msg);
     }
 
-    /// Run one LAN-family call (`runewatt:lan`, `udp`, `ble`, `serial`) on a blocking thread
-    /// (sockets block), then forward the session's audit log lines and persist pins/keys if
-    /// they changed. See [`Shared::lan_op`].
-    pub async fn lan_op(&mut self, op: LanOp) -> BridgeResult<LanReply> {
-        self.shared.lan_op(op).await
-    }
-
     pub fn config(&self) -> String {
         self.shared.config_json.lock().unwrap().clone()
     }
 
+    /// `runewatt:locale` `translate` and `translate-in`: from the plugin's own catalog, in
+    /// `language` if it names one, else in the server language.
+    fn translate(&self, language: Option<String>, key: &str, args: &[(String, String)]) -> String {
+        let lang = language
+            .as_deref()
+            .and_then(runewatt_pkg::i18n::normalize_language)
+            .unwrap_or_else(|| self.bridge().locale().language);
+        runewatt_pkg::i18n::translate(&self.shared.catalog, &lang, key, args)
+    }
+
     // ------------------------------------------------------------ timers
 
-    fn add_timer(&mut self, delay: Duration, period: Option<Duration>) -> BridgeResult<u64> {
-        self.timers.retain(|_, h| !h.is_finished());
-        let timers = &self.timers;
-        self.timer_keys.retain(|_, id| timers.contains_key(id));
-        if self.timers.len() >= self.policy().max_timers {
+    fn add_timer(&self, tasks: &mut Tasks, delay: Duration, period: Option<Duration>) -> BridgeResult<u64> {
+        tasks.timers.retain(|_, h| !h.is_finished());
+        let timers = &tasks.timers;
+        tasks.timer_keys.retain(|_, id| timers.contains_key(id));
+        if tasks.timers.len() >= self.policy().max_timers {
             return Err(BridgeError::LimitExceeded(format!("max {} active timers", self.policy().max_timers)));
         }
         let id = self.shared.next_timer.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -934,7 +1102,7 @@ impl PluginState {
                 }
             }
         });
-        self.timers.insert(id, handle);
+        tasks.timers.insert(id, handle);
         Ok(id)
     }
 
@@ -947,53 +1115,51 @@ impl PluginState {
     }
 
     /// 0.1: a one-shot timer with a host-chosen id.
-    pub fn timer_timeout(&mut self, delay_ms: u64) -> BridgeResult<u64> {
-        self.add_timer(Duration::from_millis(delay_ms.max(1)), None)
+    pub fn timer_timeout(&self, delay_ms: u64) -> BridgeResult<u64> {
+        self.add_timer(&mut self.tasks.lock().unwrap(), Duration::from_millis(delay_ms.max(1)), None)
     }
 
     /// 0.1: a repeating timer with a host-chosen id.
-    pub fn timer_interval(&mut self, period_ms: u64) -> BridgeResult<u64> {
+    pub fn timer_interval(&self, period_ms: u64) -> BridgeResult<u64> {
         let p = self.check_period(period_ms)?;
-        self.add_timer(p, Some(p))
+        self.add_timer(&mut self.tasks.lock().unwrap(), p, Some(p))
     }
 
     /// 0.1: cancel by id.
-    pub fn timer_cancel(&mut self, id: u64) {
-        if let Some(h) = self.timers.remove(&id) {
-            h.abort();
-        }
+    pub fn timer_cancel(&self, id: u64) {
+        self.tasks.lock().unwrap().cancel_timer(id);
     }
 
     /// 0.2+: (re)schedule the timer named `key`. An existing timer with that name is replaced.
-    pub fn timer_schedule(&mut self, key: String, delay_ms: u64, repeat_ms: Option<u64>) -> BridgeResult<()> {
+    pub fn timer_schedule(&self, key: String, delay_ms: u64, repeat_ms: Option<u64>) -> BridgeResult<()> {
         if key.is_empty() || key.len() > MAX_TIMER_KEY || key.chars().any(char::is_control) {
             return Err(invalid(format!("timer key must be 1-{MAX_TIMER_KEY} printable characters")));
         }
         let period = repeat_ms.map(|ms| self.check_period(ms)).transpose()?;
-        self.timer_cancel_key(&key);
-        let id = self.add_timer(Duration::from_millis(delay_ms.max(1)), period)?;
-        self.timer_keys.insert(key, id);
+        let mut tasks = self.tasks.lock().unwrap();
+        tasks.cancel_timer_key(&key);
+        let id = self.add_timer(&mut tasks, Duration::from_millis(delay_ms.max(1)), period)?;
+        tasks.timer_keys.insert(key, id);
         Ok(())
     }
 
     /// 0.2+: cancel by name. Unknown names are ignored.
-    pub fn timer_cancel_key(&mut self, key: &str) {
-        if let Some(id) = self.timer_keys.remove(key) {
-            self.timer_cancel(id);
-        }
+    pub fn timer_cancel_key(&self, key: &str) {
+        self.tasks.lock().unwrap().cancel_timer_key(key);
     }
 
     /// The name a timer was scheduled under (0.2+), if it still has one.
     pub fn timer_key(&self, id: u64) -> Option<String> {
-        self.timer_keys.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
+        self.tasks.lock().unwrap().timer_keys.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
     }
 
     /// Called by the actor when a timer message arrives. False if the timer was canceled
     /// or replaced meanwhile (don't deliver it).
-    pub fn timer_fired(&mut self, id: u64) -> bool {
-        match self.timers.get(&id) {
+    pub fn timer_fired(&self, id: u64) -> bool {
+        let mut tasks = self.tasks.lock().unwrap();
+        match tasks.timers.get(&id) {
             Some(h) if h.is_finished() => {
-                self.timers.remove(&id);
+                tasks.timers.remove(&id);
                 true
             }
             Some(_) => true,
@@ -1002,16 +1168,21 @@ impl PluginState {
     }
 
     /// Forget a finished one-shot timer's name once its callback was delivered.
-    pub fn timer_done(&mut self, id: u64) {
-        if !self.timers.contains_key(&id) {
-            self.timer_keys.retain(|_, v| *v != id);
+    pub fn timer_done(&self, id: u64) {
+        let mut tasks = self.tasks.lock().unwrap();
+        if !tasks.timers.contains_key(&id) {
+            tasks.timer_keys.retain(|_, v| *v != id);
         }
     }
 
     /// Log a warning on the plugin's behalf, once per instance.
-    pub fn note_once(&mut self, message: String) {
-        if self.noted.len() < 32 && self.noted.insert(message.clone()) {
-            PluginState::log(self, LogLevel::Warn, message);
+    pub fn note_once(&self, message: String) {
+        let first = {
+            let mut tasks = self.tasks.lock().unwrap();
+            tasks.noted.len() < 32 && tasks.noted.insert(message.clone())
+        };
+        if first {
+            self.log(LogLevel::Warn, message);
         }
     }
 
@@ -1021,26 +1192,10 @@ impl PluginState {
     pub fn granted_capabilities(&self) -> Vec<String> {
         self.grants().capabilities.iter().map(ToString::to_string).collect()
     }
-
-    // ------------------------------------------------------------ http
-
-    /// See [`Shared::http_fetch`].
-    pub async fn http_fetch(
-        &mut self,
-        method: String,
-        url: String,
-        headers: Vec<(String, String)>,
-        body: Option<Vec<u8>>,
-        timeout_ms: Option<u32>,
-    ) -> BridgeResult<HttpResponse> {
-        let shared = self.shared.clone();
-        shared.http_fetch(method, url, headers, body, timeout_ms).await
-    }
 }
 
-/// Host calls that need only the plugin's shared state, not its store, so both the sync
-/// contracts (through [`PluginState`]) and the async world (which can't hold the store across
-/// an `await`) use the same checks.
+/// Host calls that need only the plugin's shared state, not the instance's tasks.
+/// [`HostSide::handle`] runs them.
 impl Shared {
     fn id(&self) -> &str {
         &self.id
@@ -1059,30 +1214,6 @@ impl Shared {
     }
     fn parse_object(&self, what: &str, json: &str) -> BridgeResult<Value> {
         parse_object_max(what, json, self.policy().max_json_bytes)
-    }
-
-    /// A subscription delivered as a channel instead of `on-event` calls (the async world's
-    /// `stream<event>`): same checks and filtering. The task ends when the receiver is
-    /// dropped. A full channel drops the event rather than stalling the bus. Call
-    /// [`PluginState::stream_slot`] first and [`PluginState::track_stream`] after.
-    pub async fn open_event_stream(
-        self: &Arc<Self>,
-        event_type: String,
-        entity_ids: Vec<String>,
-    ) -> BridgeResult<(mpsc::Receiver<Event>, JoinHandle<()>)> {
-        check_subscription(self.grants(), &event_type, &entity_ids)?;
-        let rx = self.bridge().subscribe_events(self.id(), &event_type).await?;
-        let (tx, out) = mpsc::channel(self.policy().mailbox.max(1));
-        let id = self.id().to_string();
-        let task = tokio::spawn(forward_events(rx, self.clone(), entity_ids, move |ev| match tx.try_send(ev) {
-            Err(mpsc::error::TrySendError::Full(_)) => {
-                tracing::warn!(plugin = %id, "event stream full, dropping event");
-                true
-            }
-            Err(mpsc::error::TrySendError::Closed(_)) => false,
-            Ok(()) => true,
-        }));
-        Ok((out, task))
     }
 
     /// Run `op` on this plugin's LAN session ([`lan_ops::apply`]) on a blocking thread (the

@@ -9,8 +9,9 @@
 //! backoff. After `max_consecutive_failures` it is `Disabled` until reloaded.
 
 use crate::bridge::*;
+use crate::host_call::Link;
 use crate::policy::{Grants, HostPolicy};
-use crate::runtime::{Msg, PluginState, PluginStats, Shared};
+use crate::runtime::{HostSide, Msg, PluginState, PluginStats, Shared};
 use crate::{ble_v0_1, draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, serial_v0_1, udp_v0_1, v0_1, v0_2};
 use async_trait::async_trait;
 use runewatt_pkg::Package;
@@ -174,6 +175,8 @@ pub struct PluginManager {
     advertise_ip: Arc<std::sync::RwLock<Option<std::net::IpAddr>>>,
     /// Runewatt's own services that LAN plugins reach by name (the built-in MQTT broker).
     local_services: runewatt_lan::LocalServices,
+    /// Push every host call through the wire codec (see [`PluginManager::with_wire_loopback`]).
+    wire_loopback: bool,
 }
 
 /// Builds the network backend for one plugin's `runewatt:lan` session.
@@ -271,6 +274,7 @@ impl PluginManager {
             lan_host: Default::default(),
             advertise_ip,
             local_services: Default::default(),
+            wire_loopback: false,
         })
     }
 
@@ -298,6 +302,16 @@ impl PluginManager {
     /// The factory gets the plugin id.
     pub fn with_serial(mut self, factory: SerialFactory) -> Self {
         self.serial = factory;
+        self
+    }
+
+    /// Encode every host call and reply with the plugin-worker wire codec (postcard) and decode
+    /// it again on the way, so tests prove each one survives a process boundary
+    /// (docs/process-isolation.md). Costs an encode and a decode per call; panics on a value
+    /// that doesn't survive. For tests only.
+    #[doc(hidden)]
+    pub fn with_wire_loopback(mut self) -> Self {
+        self.wire_loopback = true;
         self
     }
 
@@ -507,7 +521,8 @@ impl PluginManager {
         });
         let status = Arc::new(Mutex::new(PluginStatus::Starting));
         let (ready_tx, ready_rx) = oneshot::channel();
-        let actor = Actor { engine, pre, shared: shared.clone(), status: status.clone() };
+        let actor =
+            Actor { engine, pre, shared: shared.clone(), status: status.clone(), wire_loopback: self.wire_loopback };
         let task = tokio::spawn(actor.run(rx, ready_tx));
         let info = PluginInfo {
             id: m.id.clone(),
@@ -842,15 +857,26 @@ enum Bound {
 struct Instance {
     store: Store<PluginState>,
     world: Bound,
+    /// The server side of the store's host calls, for timer delivery.
+    host: Arc<HostSide>,
 }
 
-/// A store with the plugin's memory limiter and fuel settings.
-pub(crate) fn new_store(engine: &Engine, shared: &Arc<Shared>) -> Result<Store<PluginState>, String> {
-    let mut store = Store::new(engine, PluginState::new(shared.clone()));
+/// A store with the plugin's memory limiter and fuel settings, and the server side its link
+/// leads to (direct, or through the wire codec with `wire_loopback`).
+pub(crate) fn new_store(
+    engine: &Engine,
+    shared: &Arc<Shared>,
+    wire_loopback: bool,
+) -> Result<(Store<PluginState>, Arc<HostSide>), String> {
+    // A fresh instance starts with no memory of its own.
+    shared.stats.mem_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
+    let host = Arc::new(HostSide::new(shared.clone()));
+    let link = if wire_loopback { Link::loopback(host.clone()) } else { Link::direct(host.clone()) };
+    let mut store = Store::new(engine, PluginState::new(link, shared.grants.memory_bytes, shared.stats.clone()));
     store.limiter(|s| &mut s.limits);
     store.set_fuel(shared.policy.fuel_per_call).map_err(|e| e.to_string())?;
     store.fuel_async_yield_interval(Some(shared.policy.fuel_yield_interval)).map_err(|e| e.to_string())?;
-    Ok(store)
+    Ok((store, host))
 }
 
 /// 0.1 handlers return plain strings: the caller sees an internal error.
@@ -866,27 +892,27 @@ fn v2<R>(
 }
 
 impl Instance {
-    async fn new(engine: &Engine, pre: &BoundPre, shared: Arc<Shared>) -> Result<Self, String> {
-        let mut store = new_store(engine, &shared)?;
+    async fn new(engine: &Engine, pre: &BoundPre, shared: Arc<Shared>, wire_loopback: bool) -> Result<Self, String> {
+        let (mut store, host) = new_store(engine, &shared, wire_loopback)?;
         let world = match pre {
             BoundPre::V0_1(p) => p.instantiate_async(&mut store).await.map(Bound::V0_1),
             BoundPre::V0_2(p) => p.instantiate_async(&mut store).await.map(Bound::V0_2),
             BoundPre::Draft(_) => unreachable!("async plugins run in draft_v0_3"),
         }
         .map_err(|e| describe_trap(&e, &store))?;
-        Ok(Instance { store, world })
+        Ok(Instance { store, world, host })
     }
 
     fn refuel(&mut self) {
-        let fuel = self.store.data().shared.policy.fuel_per_call;
+        let fuel = self.host.shared.policy.fuel_per_call;
         let _ = self.store.set_fuel(fuel);
     }
 
     async fn init(&mut self, config: &String, timeout: Duration) -> Result<(), CallError> {
         self.refuel();
         let t0 = Instant::now();
-        let Instance { store, world } = self;
-        let abort = store.data().shared.clone();
+        let Instance { store, world, host } = self;
+        let abort = host.shared.clone();
         let r = match world {
             Bound::V0_1(w) => {
                 guarded(
@@ -905,12 +931,12 @@ impl Instance {
                 .await
             }
         };
-        finish(r, store, t0)
+        finish(r, store, &abort, t0)
     }
 
     async fn shutdown(&mut self, timeout: Duration) {
         self.refuel();
-        let Instance { store, world } = self;
+        let Instance { store, world, .. } = self;
         let _ = match world {
             Bound::V0_1(w) => {
                 tokio::time::timeout(timeout, w.runewatt_plugin_lifecycle().call_shutdown(&mut *store)).await
@@ -924,8 +950,8 @@ impl Instance {
     async fn on_event(&mut self, ev: Event, timeout: Duration) -> Result<(), CallError> {
         self.refuel();
         let t0 = Instant::now();
-        let Instance { store, world } = self;
-        let abort = store.data().shared.clone();
+        let Instance { store, world, host } = self;
+        let abort = host.shared.clone();
         let r = match world {
             Bound::V0_1(w) => {
                 let ev = v0_1::event_to(ev);
@@ -946,14 +972,14 @@ impl Instance {
                 .await
             }
         };
-        finish(r, store, t0)
+        finish(r, store, &abort, t0)
     }
 
     async fn on_service_call(&mut self, call: ServiceCall, timeout: Duration) -> Result<Option<String>, CallError> {
         self.refuel();
         let t0 = Instant::now();
-        let Instance { store, world } = self;
-        let abort = store.data().shared.clone();
+        let Instance { store, world, host } = self;
+        let abort = host.shared.clone();
         let r = match world {
             Bound::V0_1(w) => {
                 let call = v0_1::call_to(call);
@@ -974,14 +1000,14 @@ impl Instance {
                 .await
             }
         };
-        finish(r, store, t0)
+        finish(r, store, &abort, t0)
     }
 
     async fn on_timer(&mut self, id: u64, timeout: Duration) -> Result<(), CallError> {
         self.refuel();
         let t0 = Instant::now();
-        let Instance { store, world } = self;
-        let abort = store.data().shared.clone();
+        let Instance { store, world, host } = self;
+        let abort = host.shared.clone();
         let r = match world {
             Bound::V0_1(w) => {
                 guarded(
@@ -993,7 +1019,7 @@ impl Instance {
             }
             Bound::V0_2(w) => {
                 // Timers are named in 0.2; one that lost its name was replaced or canceled.
-                let Some(key) = store.data().timer_key(id) else { return Ok(()) };
+                let Some(key) = host.timer_key(id) else { return Ok(()) };
                 guarded(
                     async { v2(w.runewatt_plugin_handlers().call_on_timer(&mut *store, &key).await) },
                     timeout,
@@ -1002,16 +1028,16 @@ impl Instance {
                 .await
             }
         };
-        store.data_mut().timer_done(id);
-        finish(r, store, t0)
+        host.timer_done(id);
+        finish(r, store, &abort, t0)
     }
 
     /// Offer a new config. `Ok(true)`: the plugin is running with it. `Ok(false)`: restart.
     async fn on_config_changed(&mut self, config: &String, timeout: Duration) -> Result<bool, CallError> {
         self.refuel();
         let t0 = Instant::now();
-        let Instance { store, world } = self;
-        let abort = store.data().shared.clone();
+        let Instance { store, world, host } = self;
+        let abort = host.shared.clone();
         let r = match world {
             Bound::V0_1(_) => return Ok(false),
             Bound::V0_2(w) => {
@@ -1023,7 +1049,7 @@ impl Instance {
                 .await
             }
         };
-        match finish(r, store, t0) {
+        match finish(r, store, &abort, t0) {
             Ok(()) => Ok(true),
             Err(CallError::Plugin(_)) => Ok(false),
             Err(crash) => Err(crash),
@@ -1078,11 +1104,12 @@ pub(crate) async fn guarded<F: Future>(fut: F, timeout: Duration, shared: &Share
 pub(crate) fn finish<R>(
     r: Result<wasmtime::Result<Result<R, BridgeError>>, Interrupted>,
     store: &Store<PluginState>,
+    shared: &Shared,
     started: Instant,
 ) -> Result<R, CallError> {
     {
         use std::sync::atomic::Ordering::Relaxed;
-        let stats = &store.data().shared.stats;
+        let stats = &shared.stats;
         stats.busy_ns.fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
         stats.calls.fetch_add(1, Relaxed);
     }
@@ -1109,6 +1136,8 @@ pub(crate) struct Actor {
     pub pre: BoundPre,
     pub shared: Arc<Shared>,
     status: Arc<Mutex<PluginStatus>>,
+    /// See [`PluginManager::with_wire_loopback`].
+    pub wire_loopback: bool,
 }
 
 pub(crate) type Reply = oneshot::Sender<BridgeResult<Option<Value>>>;
@@ -1136,7 +1165,7 @@ impl Actor {
         // Drop a stale abort request aimed at the previous instance.
         let _ = tokio::time::timeout(Duration::ZERO, self.shared.abort.notified()).await;
         self.shared.consecutive_timeouts.store(0, std::sync::atomic::Ordering::Relaxed);
-        let mut inst = Instance::new(&self.engine, &self.pre, self.shared.clone()).await?;
+        let mut inst = Instance::new(&self.engine, &self.pre, self.shared.clone(), self.wire_loopback).await?;
         let config = self.shared.config_json.lock().unwrap().clone();
         // The LAN allowlist includes hosts named in config fields, so track reconfigures.
         self.sync_lan_config(&config).await;
@@ -1298,7 +1327,7 @@ impl Actor {
                     Err(CallError::Crash(m)) => return Outcome::Crashed(m, None),
                 },
                 Msg::Timer(timer) => {
-                    if !inst.store.data_mut().timer_fired(timer) {
+                    if !inst.host.timer_fired(timer) {
                         continue;
                     }
                     match inst.on_timer(timer, t).await {

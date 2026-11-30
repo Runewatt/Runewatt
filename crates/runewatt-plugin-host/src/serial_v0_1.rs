@@ -71,45 +71,45 @@ fn port_info(p: rs::PortInfo) -> w::serial::PortInfo {
 
 impl w::serial::Host for PluginState {
     async fn list_ports(&mut self) -> Result<Vec<w::serial::PortInfo>, w::types::Error> {
-        let got = self.lan_op(LanOp::SerialListPorts).await?.into_ports()?;
+        let got = self.link.lan_op(LanOp::SerialListPorts).await?.into_ports()?;
         Ok(got.into_iter().map(port_info).collect())
     }
 }
 
 impl w::serial::HostPort for PluginState {
     async fn open(&mut self, device: String, s: w::serial::Settings) -> Result<Resource<Port>, w::types::Error> {
-        let h = self.lan_op(LanOp::SerialOpen { device, settings: settings(s) }).await?.into_handle()?;
+        let h = self.link.lan_op(LanOp::SerialOpen { device, settings: settings(s) }).await?.into_handle()?;
         self.table.push(Port(h)).map_err(table_err)
     }
 
     async fn path(&mut self, p: Resource<Port>) -> String {
         let Ok(h) = self.table.get(&p).map(|x| x.0) else { return String::new() };
-        self.lan_op(LanOp::SerialPath { port: h }).await.and_then(LanReply::into_text).unwrap_or_default()
+        self.link.lan_op(LanOp::SerialPath { port: h }).await.and_then(LanReply::into_text).unwrap_or_default()
     }
 
     async fn write(&mut self, p: Resource<Port>, data: Vec<u8>) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::SerialWrite { port: h, data }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::SerialWrite { port: h, data }).await?.into_unit()?)
     }
 
     async fn read(&mut self, p: Resource<Port>, max: u32, timeout_ms: u32) -> Result<Vec<u8>, w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::SerialRead { port: h, max, timeout_ms }).await?.into_bytes()?)
+        Ok(self.link.lan_op(LanOp::SerialRead { port: h, max, timeout_ms }).await?.into_bytes()?)
     }
 
     async fn set_signals(&mut self, p: Resource<Port>, dtr: bool, rts: bool) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::SerialSetSignals { port: h, dtr, rts }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::SerialSetSignals { port: h, dtr, rts }).await?.into_unit()?)
     }
 
     async fn clear_input(&mut self, p: Resource<Port>) -> Result<(), w::types::Error> {
         let h = self.table.get(&p).map_err(table_err)?.0;
-        Ok(self.lan_op(LanOp::SerialClearInput { port: h }).await?.into_unit()?)
+        Ok(self.link.lan_op(LanOp::SerialClearInput { port: h }).await?.into_unit()?)
     }
 
     async fn drop(&mut self, p: Resource<Port>) -> wasmtime::Result<()> {
         let h = self.table.delete(p)?.0;
-        let _ = self.lan_op(LanOp::SerialClose { port: h }).await;
+        let _ = self.link.lan_op(LanOp::SerialClose { port: h }).await;
         Ok(())
     }
 }

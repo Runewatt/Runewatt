@@ -71,9 +71,12 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
    closures in the lan, udp, ble, serial and draft host impls. The ops, the replies and the
    executor are in `runewatt-plugin-host/src/lan_ops.rs`, with a test that round-trips every op
    through postcard and JSON.
-3. `PluginState` split into a store side and a host side behind a `HostLink` trait, with a
-   version-independent `HostCall` enum; the sandbox tests run through a loopback link that pushes
-   every call through the wire codec.
+3. **Done in v0.3.149.** `PluginState` is now only the store side; the checks, timers and
+   subscriptions moved to `HostSide` in `runewatt-plugin-host/src/runtime.rs`, which the
+   versioned impls reach only as `HostCall` → `HostReply` through a `HostLink` (direct in
+   production). The calls, the replies and the links are in `runewatt-plugin-host/src/host_call.rs`,
+   with a test that round-trips every call and reply through postcard and JSON; the sandbox tests
+   run through `PluginManager::with_wire_loopback`, which pushes every call through postcard.
 4. The worker protocol (`runewatt-plugin-host/src/ipc/`) and the hidden subcommand, behind an
    undocumented environment variable on Linux, with a CI job.
 5. Supervision and metrics: worker death, SIGKILL fallback, respawn backoff, memory in replies,

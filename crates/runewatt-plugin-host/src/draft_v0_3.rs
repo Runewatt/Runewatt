@@ -6,9 +6,8 @@
 //!
 //! The interfaces that never wait are 0.2's, reused through `with:` so the types and the
 //! host code are literally the same. The four async imports (`services.call`, `events.subscribe`,
-//! `timers.sleep`, `http.fetch`) go through [`Shared`], which holds everything those calls
-//! check, so no `&mut PluginState` is held across an `await` and other tasks in the same
-//! instance keep running.
+//! `timers.sleep`, `http.fetch`) go through a clone of the store's [`Link`], so no
+//! `&mut PluginState` is held across an `await` and other tasks in the same instance keep running.
 //!
 //! The instance runs differently from the sync worlds: instead of the actor calling one
 //! export at a time, the whole life of the instance is one `run_concurrent` scope in which
@@ -16,6 +15,7 @@
 //! in flight at once.
 
 use crate::bridge::{self as b, BridgeError};
+use crate::host_call::{CallScope, Link};
 use crate::manager::{Actor, CallError, Outcome, describe_error, new_store};
 use crate::runtime::{Msg, PluginState, Shared};
 use crate::v0_2::{call_to, error_from, event_to, http_resp_to, now_ms, outgoing_from, service_desc_from};
@@ -23,7 +23,6 @@ use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use serde_json::Value;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -64,21 +63,21 @@ pub(crate) fn add_to_linker(linker: &mut Linker<PluginState>) -> wasmtime::Resul
     Plugin::add_to_linker::<PluginState, D>(linker, |s| s)
 }
 
-fn shared(acc: &Accessor<PluginState, D>) -> Arc<Shared> {
-    acc.with(|mut a| a.get().shared.clone())
+fn link(acc: &Accessor<PluginState, D>) -> Link {
+    acc.with(|mut a| a.get().link.clone())
 }
 
 // ------------------------------------------------------------------ sync imports
 
 impl draft::services::Host for PluginState {
     async fn register(&mut self, d: t::ServiceDescription) -> Result<(), t::Error> {
-        Ok(self.service_register(service_desc_from(d)?).await?)
+        Ok(self.link.service_register(service_desc_from(d)?).await?)
     }
 }
 
 impl draft::events::Host for PluginState {
     async fn fire(&mut self, event_type: String, data: String) -> Result<(), t::Error> {
-        Ok(self.event_fire(event_type, data).await?)
+        Ok(self.link.event_fire(event_type, data).await?)
     }
 }
 
@@ -95,29 +94,33 @@ impl draft::call_scope::Host for PluginState {
         let Some(ctx) = self.inflight.get(&id).cloned() else {
             return Err(t::Error::Invalid(format!("no incoming call with context {id} is in flight")));
         };
-        self.shared.bridge.call_started(&self.shared.id, Some(ctx.clone()));
+        self.link.call_started(ctx.clone()).await;
         self.current_call = Some(ctx);
         Ok(())
     }
 
     async fn leave(&mut self) {
         if self.current_call.take().is_some() {
-            self.shared.bridge.call_finished(&self.shared.id);
+            self.link.call_finished().await;
         }
     }
 }
 
 /// The call a settled incoming call leaves behind: no longer enterable, and no longer the
 /// ambient context if the guest never left its scope (a trap, or an SDK without call-scope).
-fn forget_call(acc: &Accessor<PluginState>, id: &str) {
-    acc.with(|mut a| {
+fn forget_call(acc: &Accessor<PluginState>, shared: &Shared, id: &str) {
+    let was_current = acc.with(|mut a| {
         let st = a.get();
         st.inflight.remove(id);
-        if st.current_call.as_ref().is_some_and(|c| c.id == id) {
+        let current = st.current_call.as_ref().is_some_and(|c| c.id == id);
+        if current {
             st.current_call = None;
-            st.shared.bridge.call_finished(&st.shared.id);
         }
+        current
     });
+    if was_current {
+        shared.bridge.call_finished(&shared.id);
+    }
 }
 
 /// A context id for a routed call that arrived without one (the server always sends one).
@@ -133,18 +136,17 @@ impl draft::services::HostWithStore<PluginState> for D {
         let (call, data) = outgoing_from(c);
         // Captured now, while the guest is still inside the scope it made the call from: by
         // the time the call is routed the guest may be running another call.
-        let (shared, parent) = acc.with(|mut a| {
+        let (link, parent) = acc.with(|mut a| {
             let st = a.get();
-            (st.shared.clone(), st.current_call.clone())
+            (st.link.clone(), st.current_call.clone())
         });
-        let r = b::in_call_context(&shared.id, parent, shared.service_call(call, data)).await?;
-        Ok(r.map(|v| v.to_string()))
+        Ok(link.service_call_in(call, data, CallScope::Pinned(parent)).await?)
     }
 }
 
 impl draft::http::HostWithStore<PluginState> for D {
     async fn fetch(acc: &Accessor<PluginState, Self>, r: t::HttpRequest) -> Result<t::HttpResponse, t::Error> {
-        let resp = shared(acc).http_fetch(r.method, r.url, r.headers, r.body, r.timeout_ms).await?;
+        let resp = link(acc).http_fetch(r.method, r.url, r.headers, r.body, r.timeout_ms).await?;
         Ok(http_resp_to(resp))
     }
 }
@@ -161,13 +163,9 @@ impl draft::events::HostWithStore<PluginState> for D {
         acc: &Accessor<PluginState, Self>,
         s: t::Subscription,
     ) -> Result<StreamReader<t::Event>, t::Error> {
-        acc.with(|mut a| a.get().stream_slot())?;
-        let (rx, task) = shared(acc).open_event_stream(s.event_type, s.entity_ids).await?;
-        acc.with(|mut a| {
-            a.get().track_stream(task);
-            StreamReader::new(&mut a, EventStream { rx })
-        })
-        .map_err(|e| t::Error::Internal(format!("opening the stream: {e}")))
+        let rx = link(acc).event_stream(s.event_type, s.entity_ids).await?;
+        acc.with(|mut a| StreamReader::new(&mut a, EventStream { rx }))
+            .map_err(|e| t::Error::Internal(format!("opening the stream: {e}")))
     }
 }
 
@@ -260,8 +258,9 @@ pub(crate) async fn run_instance(
     };
 
     let per_tick = (sh.policy.async_fuel_per_sec / (1000 / REFUEL_TICK.as_millis() as u64)).max(1);
-    let mut store = match new_store(&actor.engine, &sh) {
-        Ok(s) => s,
+    // No actor-side timers in this world: the store's link keeps the server side alive.
+    let mut store = match new_store(&actor.engine, &sh, actor.wire_loopback) {
+        Ok((s, _host)) => s,
         Err(e) => return fail(ready, e),
     };
     store.data_mut().api_version = API_VERSION;
@@ -320,7 +319,7 @@ pub(crate) async fn run_instance(
                 Some((reply, started, id, r)) = calls.next(), if !calls.is_empty() => {
                     let reply: crate::manager::Reply = reply;
                     let id: String = id;
-                    forget_call(acc, &id);
+                    forget_call(acc, &sh, &id);
                     match settle(acc, &sh, started, r) {
                         Ok(resp) => { let _ = reply.send(parse_response(resp)); }
                         Err(CallError::Plugin(e)) => { let _ = reply.send(Err(e)); }

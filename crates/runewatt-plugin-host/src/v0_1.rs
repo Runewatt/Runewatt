@@ -1,8 +1,8 @@
 //! Bindings for `runewatt:plugin@0.1.0` (frozen WIT in `wit/v0.1.0`), kept so plugins built
 //! for the previous contract keep running (N-1).
 //!
-//! This module only converts between generated types and bridge types and delegates to
-//! [`PluginState`], so every contract version enforces the same rules. 0.1 has no
+//! This module only converts between generated types and bridge types and sends each call
+//! through the store's link, so every contract version enforces the same rules. 0.1 has no
 //! `on-config-changed`: a new config always restarts the instance.
 
 use crate::bridge as b;
@@ -91,19 +91,19 @@ impl t::Host for PluginState {}
 
 impl runewatt::plugin::entities::Host for PluginState {
     async fn register(&mut self, d: t::EntityDescription, initial: t::StateUpdate) -> Result<String, t::HostError> {
-        Ok(self.entity_register(desc_from(d), initial.state, initial.attributes).await?)
+        Ok(self.link.entity_register(desc_from(d), None, initial.state, initial.attributes).await?)
     }
     async fn update(&mut self, entity_id: String, u: t::StateUpdate) -> Result<(), t::HostError> {
-        Ok(self.entity_update(entity_id, u.state, u.attributes).await?)
+        Ok(self.link.entity_update(entity_id, u.state, u.attributes).await?)
     }
     async fn remove(&mut self, entity_id: String) -> Result<(), t::HostError> {
-        Ok(self.entity_remove(entity_id).await?)
+        Ok(self.link.entity_remove(entity_id).await?)
     }
     async fn get_state(&mut self, entity_id: String) -> Result<Option<t::EntityState>, t::HostError> {
-        Ok(self.entity_get(entity_id).await?.map(|s| t::EntityState {
+        Ok(self.link.entity_get(entity_id).await?.map(|s| t::EntityState {
             entity_id: s.entity_id,
             state: s.state,
-            attributes: s.attributes.to_string(),
+            attributes: s.attributes,
             last_changed: s.last_changed,
             last_updated: s.last_updated,
             context: ctx_to(s.context),
@@ -113,13 +113,13 @@ impl runewatt::plugin::entities::Host for PluginState {
 
 impl runewatt::plugin::events::Host for PluginState {
     async fn fire(&mut self, event_type: String, data: String) -> Result<(), t::HostError> {
-        Ok(self.event_fire(event_type, data).await?)
+        Ok(self.link.event_fire(event_type, data).await?)
     }
     async fn subscribe(&mut self, event_type: String) -> Result<(), t::HostError> {
-        Ok(self.event_subscribe(event_type, Vec::new()).await?)
+        Ok(self.link.event_subscribe(event_type, Vec::new()).await?)
     }
     async fn unsubscribe(&mut self, event_type: String) -> Result<(), t::HostError> {
-        Ok(self.event_unsubscribe(event_type).await?)
+        Ok(self.link.event_unsubscribe(event_type).await?)
     }
 }
 
@@ -137,6 +137,7 @@ impl runewatt::plugin::services::Host for PluginState {
             t::ResponseMode::Only => b::ResponseMode::Only,
         };
         Ok(self
+            .link
             .service_register(b::ServiceDescription {
                 domain: d.domain,
                 service: d.service,
@@ -156,22 +157,22 @@ impl runewatt::plugin::services::Host for PluginState {
             return_response: c.return_response,
             context: None,
         };
-        Ok(self.service_call(call, c.data).await?.map(|v| v.to_string()))
+        Ok(self.link.service_call(call, c.data).await?)
     }
 }
 
 impl runewatt::plugin::storage::Host for PluginState {
     async fn get(&mut self, key: String) -> Result<Option<Vec<u8>>, t::HostError> {
-        Ok(self.storage_get(key).await?)
+        Ok(self.link.storage_get(key).await?)
     }
     async fn set(&mut self, key: String, value: Vec<u8>) -> Result<(), t::HostError> {
-        Ok(self.storage_set(key, value).await?)
+        Ok(self.link.storage_set(key, value).await?)
     }
     async fn delete(&mut self, key: String) -> Result<(), t::HostError> {
-        Ok(self.storage_delete(key).await?)
+        Ok(self.link.storage_delete(key).await?)
     }
     async fn list_keys(&mut self, prefix: String) -> Result<Vec<String>, t::HostError> {
-        Ok(self.storage_list(prefix).await?)
+        Ok(self.link.storage_list(prefix).await?)
     }
 }
 
@@ -184,7 +185,7 @@ impl runewatt::plugin::log::Host for PluginState {
             t::LogLevel::Warn => b::LogLevel::Warn,
             t::LogLevel::Error => b::LogLevel::Error,
         };
-        PluginState::log(self, level, message);
+        self.link.log(level, message).await;
     }
 }
 
@@ -193,25 +194,25 @@ impl runewatt::plugin::timers::Host for PluginState {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
     }
     async fn set_timeout(&mut self, delay_ms: u64) -> Result<u64, t::HostError> {
-        Ok(self.timer_timeout(delay_ms)?)
+        Ok(self.link.timer_timeout(delay_ms).await?)
     }
     async fn set_interval(&mut self, period_ms: u64) -> Result<u64, t::HostError> {
-        Ok(self.timer_interval(period_ms)?)
+        Ok(self.link.timer_interval(period_ms).await?)
     }
     async fn cancel(&mut self, timer_id: u64) {
-        self.timer_cancel(timer_id);
+        self.link.timer_cancel(timer_id).await;
     }
 }
 
 impl runewatt::plugin::http::Host for PluginState {
     async fn fetch(&mut self, r: t::HttpRequest) -> Result<t::HttpResponse, t::HostError> {
-        let resp = self.http_fetch(r.method, r.url, r.headers, r.body, r.timeout_ms).await?;
+        let resp = self.link.http_fetch(r.method, r.url, r.headers, r.body, r.timeout_ms).await?;
         Ok(t::HttpResponse { status: resp.status, headers: resp.headers, body: resp.body })
     }
 }
 
 impl runewatt::plugin::config::Host for PluginState {
     async fn get(&mut self) -> String {
-        self.config()
+        self.link.config().await
     }
 }

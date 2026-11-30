@@ -1,7 +1,7 @@
 //! Bindings for `runewatt:plugin@0.2.0` (WIT in `wit/v0.2.0`), the current contract.
 //!
-//! Like every version module, this only converts between generated and bridge types and
-//! delegates to [`PluginState`], so all versions enforce the same rules. The experimental
+//! Like every version module, this only converts between generated and bridge types and sends
+//! each call through the store's link, so all versions enforce the same rules. The experimental
 //! async world (`draft_v0_3`) imports the sync interfaces from here unchanged.
 
 use crate::bridge as b;
@@ -33,9 +33,6 @@ pub const FEATURES: &[&str] = &[
     // the login, checked against the plugin's `lan:*` grants) and the host streams the video.
     "camera-stream",
 ];
-
-/// Largest `entity-description.extra` object accepted.
-const MAX_EXTRA_BYTES: usize = 4096;
 
 impl From<b::BridgeError> for t::Error {
     fn from(e: b::BridgeError) -> Self {
@@ -95,27 +92,9 @@ pub(crate) fn call_to(c: b::ServiceCall) -> t::ServiceCall {
     }
 }
 
-/// `entity-description.extra`: a small JSON object, reduced to the keys the host applies.
-fn extra_from(state: &mut PluginState, extra: Option<String>) -> Result<serde_json::Map<String, Value>, t::Error> {
-    let Some(text) = extra else { return Ok(Default::default()) };
-    if text.len() > MAX_EXTRA_BYTES {
-        return Err(t::Error::Invalid(format!("extra is larger than {MAX_EXTRA_BYTES} bytes")));
-    }
-    let Value::Object(mut map) = serde_json::from_str(&text).map_err(|e| t::Error::Invalid(format!("extra: {e}")))?
-    else {
-        return Err(t::Error::Invalid("extra must be a JSON object".into()));
-    };
-    let unknown: Vec<String> = map.keys().filter(|k| !b::ENTITY_EXTRA_KEYS.contains(&k.as_str())).cloned().collect();
-    if !unknown.is_empty() {
-        state.note_once(format!("entity extra: this host ignores {}", unknown.join(", ")));
-        map.retain(|k, _| b::ENTITY_EXTRA_KEYS.contains(&k.as_str()));
-    }
-    Ok(map)
-}
-
-fn desc_from(state: &mut PluginState, d: t::EntityDescription) -> Result<b::EntityDescription, t::Error> {
-    let extra = extra_from(state, d.extra)?;
-    Ok(b::EntityDescription {
+/// The description without `extra`: its text goes to the server side as is, which checks it.
+fn desc_from(d: t::EntityDescription) -> b::EntityDescription {
+    b::EntityDescription {
         domain: d.domain,
         unique_id: d.unique_id,
         name: d.name,
@@ -139,8 +118,8 @@ fn desc_from(state: &mut PluginState, d: t::EntityDescription) -> Result<b::Enti
             via_device: v.via_device,
         }),
         enabled_by_default: d.enabled_by_default,
-        extra,
-    })
+        extra: Default::default(),
+    }
 }
 
 pub(crate) fn service_desc_from(d: t::ServiceDescription) -> Result<b::ServiceDescription, t::Error> {
@@ -194,17 +173,17 @@ impl runewatt::plugin::host::Host for PluginState {
         }
     }
     async fn capabilities(&mut self) -> Vec<String> {
-        self.granted_capabilities()
+        self.link.capabilities().await
     }
 }
 
 impl runewatt::plugin::entities::Host for PluginState {
-    async fn register(&mut self, d: t::EntityDescription, initial: t::StateUpdate) -> Result<String, t::Error> {
-        let desc = desc_from(self, d)?;
-        Ok(self.entity_register(desc, initial.state, initial.attributes).await?)
+    async fn register(&mut self, mut d: t::EntityDescription, initial: t::StateUpdate) -> Result<String, t::Error> {
+        let extra = d.extra.take();
+        Ok(self.link.entity_register(desc_from(d), extra, initial.state, initial.attributes).await?)
     }
     async fn update(&mut self, entity_id: String, u: t::StateUpdate) -> Result<(), t::Error> {
-        Ok(self.entity_update(entity_id, u.state, u.attributes).await?)
+        Ok(self.link.entity_update(entity_id, u.state, u.attributes).await?)
     }
     async fn update_many(&mut self, updates: Vec<t::EntityUpdate>) -> Vec<Result<(), t::Error>> {
         let mut out = Vec::with_capacity(updates.len());
@@ -216,18 +195,20 @@ impl runewatt::plugin::entities::Host for PluginState {
                 ))));
                 continue;
             }
-            out.push(self.entity_update(u.entity_id, u.update.state, u.update.attributes).await.map_err(Into::into));
+            out.push(
+                self.link.entity_update(u.entity_id, u.update.state, u.update.attributes).await.map_err(Into::into),
+            );
         }
         out
     }
     async fn remove(&mut self, entity_id: String) -> Result<(), t::Error> {
-        Ok(self.entity_remove(entity_id).await?)
+        Ok(self.link.entity_remove(entity_id).await?)
     }
     async fn get_state(&mut self, entity_id: String) -> Result<Option<t::EntityState>, t::Error> {
-        Ok(self.entity_get(entity_id).await?.map(|s| t::EntityState {
+        Ok(self.link.entity_get(entity_id).await?.map(|s| t::EntityState {
             entity_id: s.entity_id,
             state: s.state,
-            attributes: s.attributes.to_string(),
+            attributes: s.attributes,
             last_changed: s.last_changed,
             last_updated: s.last_updated,
             context: ctx_to(s.context),
@@ -237,38 +218,38 @@ impl runewatt::plugin::entities::Host for PluginState {
 
 impl runewatt::plugin::events::Host for PluginState {
     async fn fire(&mut self, event_type: String, data: String) -> Result<(), t::Error> {
-        Ok(self.event_fire(event_type, data).await?)
+        Ok(self.link.event_fire(event_type, data).await?)
     }
     async fn subscribe(&mut self, s: t::Subscription) -> Result<(), t::Error> {
-        Ok(self.event_subscribe(s.event_type, s.entity_ids).await?)
+        Ok(self.link.event_subscribe(s.event_type, s.entity_ids).await?)
     }
     async fn unsubscribe(&mut self, event_type: String) -> Result<(), t::Error> {
-        Ok(self.event_unsubscribe(event_type).await?)
+        Ok(self.link.event_unsubscribe(event_type).await?)
     }
 }
 
 impl runewatt::plugin::services::Host for PluginState {
     async fn register(&mut self, d: t::ServiceDescription) -> Result<(), t::Error> {
-        Ok(self.service_register(service_desc_from(d)?).await?)
+        Ok(self.link.service_register(service_desc_from(d)?).await?)
     }
     async fn call(&mut self, c: t::OutgoingCall) -> Result<Option<String>, t::Error> {
         let (call, data) = outgoing_from(c);
-        Ok(self.service_call(call, data).await?.map(|v| v.to_string()))
+        Ok(self.link.service_call(call, data).await?)
     }
 }
 
 impl runewatt::plugin::storage::Host for PluginState {
     async fn get(&mut self, key: String) -> Result<Option<Vec<u8>>, t::Error> {
-        Ok(self.storage_get(key).await?)
+        Ok(self.link.storage_get(key).await?)
     }
     async fn set(&mut self, key: String, value: Vec<u8>) -> Result<(), t::Error> {
-        Ok(self.storage_set(key, value).await?)
+        Ok(self.link.storage_set(key, value).await?)
     }
     async fn delete(&mut self, key: String) -> Result<(), t::Error> {
-        Ok(self.storage_delete(key).await?)
+        Ok(self.link.storage_delete(key).await?)
     }
     async fn list_keys(&mut self, prefix: String) -> Result<Vec<String>, t::Error> {
-        Ok(self.storage_list(prefix).await?)
+        Ok(self.link.storage_list(prefix).await?)
     }
 }
 
@@ -281,7 +262,7 @@ impl runewatt::plugin::log::Host for PluginState {
             t::LogLevel::Warn => b::LogLevel::Warn,
             t::LogLevel::Error => b::LogLevel::Error,
         };
-        PluginState::log(self, level, message);
+        self.link.log(level, message).await;
     }
 }
 
@@ -290,22 +271,22 @@ impl runewatt::plugin::timers::Host for PluginState {
         now_ms()
     }
     async fn schedule(&mut self, key: String, delay_ms: u64, repeat_ms: Option<u64>) -> Result<(), t::Error> {
-        Ok(self.timer_schedule(key, delay_ms, repeat_ms)?)
+        Ok(self.link.timer_schedule(key, delay_ms, repeat_ms).await?)
     }
     async fn cancel(&mut self, key: String) {
-        self.timer_cancel_key(&key);
+        self.link.timer_cancel_key(key).await;
     }
 }
 
 impl runewatt::plugin::http::Host for PluginState {
     async fn fetch(&mut self, r: t::HttpRequest) -> Result<t::HttpResponse, t::Error> {
-        let resp = self.http_fetch(r.method, r.url, r.headers, r.body, r.timeout_ms).await?;
+        let resp = self.link.http_fetch(r.method, r.url, r.headers, r.body, r.timeout_ms).await?;
         Ok(http_resp_to(resp))
     }
 }
 
 impl runewatt::plugin::config::Host for PluginState {
     async fn get(&mut self) -> String {
-        self.config()
+        self.link.config().await
     }
 }

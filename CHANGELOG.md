@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.149 (2026-11-30)
+
+**Out-of-process plugins, release 3** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- A plugin's sandbox (its WASI context, memory limiter and output) is split from the server side
+  that does every capability check. The sandbox reaches the server only through a link, with
+  each host call a serializable `HostCall` and each answer a `HostReply`
+  (`runewatt-plugin-host/src/host_call.rs`). Plugins run on the direct link as before, with no
+  change in behavior.
+- The sandbox tests run through a loopback link that pushes every call and reply through the
+  wire format, and a test round-trips every call and reply through postcard and JSON.
+
 ## v0.3.148 (2026-11-30)
 
 **A map card** ([docs/dashboards.md](docs/dashboards.md#map))

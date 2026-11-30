@@ -41,10 +41,16 @@ fn test_policy() -> HostPolicy {
     }
 }
 
+/// A manager whose plugins send every host call and reply through the plugin-worker wire
+/// codec and back, so these tests prove each one survives a process boundary.
+fn manager(bridge: Arc<MemoryBridge>, policy: HostPolicy) -> PluginManager {
+    PluginManager::new(bridge, policy).unwrap().with_wire_loopback()
+}
+
 fn setup() -> (Arc<MemoryBridge>, PluginManager) {
     let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
     let bridge = MemoryBridge::new();
-    let mgr = PluginManager::new(bridge.clone(), test_policy()).unwrap();
+    let mgr = manager(bridge.clone(), test_policy());
     (bridge, mgr)
 }
 
@@ -354,7 +360,7 @@ async fn experimental_async_plugin_runs_tasks_concurrently() {
     let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
     let bridge = MemoryBridge::new();
     let policy = HostPolicy { experimental_async: true, max_inflight_calls: 4, ..test_policy() };
-    let mgr = PluginManager::new(bridge.clone(), policy).unwrap();
+    let mgr = manager(bridge.clone(), policy);
     mgr.load(&package("async-hello"), &[], json!({})).await.unwrap();
     assert_eq!(mgr.status(ASYNC), Some(PluginStatus::Running));
     assert_eq!(bridge.owner("sensor.async_ticks").as_deref(), Some(ASYNC));
@@ -416,7 +422,7 @@ async fn experimental_async_calls_keep_their_context() {
     };
     bridge.register_service("notify_stub", desc).await.unwrap();
     let policy = HostPolicy { experimental_async: true, max_inflight_calls: 4, ..test_policy() };
-    let mgr = PluginManager::new(bridge.clone(), policy).unwrap();
+    let mgr = manager(bridge.clone(), policy);
     mgr.load(&package("async-hello"), &["services:call:notify".into()], json!({})).await.unwrap();
 
     // The slower call starts first and finishes last, so each outgoing call is made while
@@ -487,7 +493,7 @@ async fn experimental_async_lan_waits_without_blocking() {
         lan_gateways: Some(vec![]),
         ..test_policy()
     };
-    let mgr = PluginManager::new(bridge.clone(), policy).unwrap().with_lan_network(Arc::new(move |_| {
+    let mgr = manager(bridge.clone(), policy).with_lan_network(Arc::new(move |_| {
         Box::new(net.lock().unwrap().take().expect("one LAN session")) as Box<dyn runewatt_lan::Network>
     }));
     let caps = ["lan:listen:control".to_string(), "lan:tcp:{config.host}:4998".to_string()];
