@@ -14,7 +14,7 @@ fn services() -> Arc<Services> {
     services_at(&runewatt_core::Runewatt::new_in_memory(), 10200)
 }
 
-/// The same, with Piper at `port` on this machine.
+/// The same, with Piper and Whisper at `port` on this machine.
 fn services_at(rw: &runewatt_core::Runewatt, piper_port: u16) -> Arc<Services> {
     let all = Services::load(None);
     all.with_entities(rw);
@@ -29,7 +29,7 @@ fn services_at(rw: &runewatt_core::Runewatt, piper_port: u16) -> Arc<Services> {
     };
     let whisper =
         Info { asr: vec![Program { about: program("faster-whisper"), ..Default::default() }], ..Default::default() };
-    for (id, name, port, info) in [("p1", "Piper", piper_port, piper), ("w1", "Whisper", 10300, whisper)] {
+    for (id, name, port, info) in [("p1", "Piper", piper_port, piper), ("w1", "Whisper", piper_port, whisper)] {
         all.insert(Service {
             id: id.into(),
             name: name.into(),
@@ -102,6 +102,7 @@ async fn run(p: &Pipelines, pipeline: Pipeline, start: run::Stage, end: run::Sta
         start,
         end,
         text: text.into(),
+        audio: None,
         conversation_id: None,
         scopes: None,
         context: runewatt_core::Context::default(),
@@ -221,4 +222,139 @@ async fn tts_speak_plays_on_media_players_from_the_settings_address() {
     ] {
         assert!(speak(bad.clone()).await.is_err(), "{bad}");
     }
+}
+
+/// A run from speech: `audio` sent in chunks, then closed when `stop`.
+async fn hear(p: &Pipelines, pipeline: Pipeline, end: run::Stage, audio: Vec<u8>, stop: bool) -> Vec<Value> {
+    let (tx, rx) = tokio::sync::mpsc::channel(1024);
+    for c in audio.chunks(2048) {
+        tx.send(c.to_vec()).await.unwrap();
+    }
+    let keep = (!stop).then_some(tx);
+    let events = Mutex::new(Vec::new());
+    let r = run::Run {
+        pipeline,
+        start: run::Stage::Stt,
+        end,
+        text: String::new(),
+        audio: Some(rx),
+        conversation_id: None,
+        scopes: None,
+        context: runewatt_core::Context::default(),
+    };
+    p.run(r, &|v| {
+        events.lock().push(v);
+        true
+    })
+    .await;
+    drop(keep);
+    events.into_inner()
+}
+
+/// `ms` of speech-loud tone, or of near silence, as 16 kHz 16-bit mono.
+fn sound(ms: usize, loud: bool) -> Vec<u8> {
+    (0..ms * 16)
+        .flat_map(|i| (if loud { ((i as f32 * 0.07).sin() * 6000.0) as i16 } else { (i % 7) as i16 }).to_le_bytes())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_spoken_command_is_heard_until_it_ends_then_answered() {
+    let (addr, _) = crate::wyoming::tests::service().await;
+    let port: u16 = addr.rsplit_once(':').unwrap().1.parse().unwrap();
+    let rw = runewatt_core::Runewatt::new_in_memory();
+    let p = Pipelines::load(None, services_at(&rw, port), vec!["en".into()]);
+    p.with_agent(crate::conversation::Agent::new(&rw));
+    let id = p.list().0[0].id.clone();
+    let full = p.update(&id, &msg(json!({"stt_engine": "stt.whisper", "tts_engine": "tts.piper"}))).unwrap();
+    let speech = [sound(300, false), sound(1200, true), sound(900, false), sound(2000, true)].concat();
+
+    let events = hear(&p, full.clone(), run::Stage::Tts, speech.clone(), false).await;
+    assert_eq!(
+        kinds(&events),
+        [
+            "run-start",
+            "stt-start",
+            "stt-vad-start",
+            "stt-vad-end",
+            "stt-end",
+            "intent-start",
+            "intent-end",
+            "tts-start",
+            "tts-end",
+            "run-end"
+        ]
+    );
+    assert_eq!(events[1]["data"]["metadata"]["sample_rate"], 16000);
+    // Heard up to the end of the command: 0.3 s quiet, 1.2 s speech, 0.7 s silence, in whole chunks.
+    let text = events[5]["data"]["intent_input"].as_str().unwrap().to_owned();
+    let bytes: usize = text.trim_start_matches("heard ").trim_end_matches(" bytes").parse().unwrap();
+    assert!((2200 * 32..2200 * 32 + 2048).contains(&bytes), "{text}");
+    assert_eq!(events[3]["data"]["timestamp"], 2200);
+
+    // Only as far as the words.
+    let events = hear(&p, full.clone(), run::Stage::Stt, speech.clone(), false).await;
+    assert_eq!(kinds(&events), ["run-start", "stt-start", "stt-vad-start", "stt-vad-end", "stt-end", "run-end"]);
+    assert_eq!(events[4]["data"]["stt_output"]["text"], json!(text));
+
+    // Silence isn't written down; audio its sender stopped is.
+    let events = hear(&p, full.clone(), run::Stage::Stt, sound(20_000, false), false).await;
+    assert_eq!(kinds(&events), ["run-start", "stt-start", "error", "run-end"]);
+    assert_eq!(events[2]["data"]["code"], "stt-no-text-recognized");
+    let events = hear(&p, full.clone(), run::Stage::Stt, sound(500, false), true).await;
+    assert_eq!(kinds(&events), ["run-start", "stt-start", "stt-end", "run-end"]);
+
+    // No speech-to-text, or a wake word asked for.
+    let deaf = p.update(&id, &msg(json!({"stt_engine": null}))).unwrap();
+    let events = hear(&p, deaf.clone(), run::Stage::Tts, speech.clone(), false).await;
+    assert_eq!(events[1]["data"]["code"], "stt-provider-missing");
+    let events = run(&p, deaf, run::Stage::WakeWord, run::Stage::Tts, "hi").await;
+    assert_eq!(events[1]["data"]["code"], "wake-word-not-supported");
+}
+
+/// Real Piper speech, then a quiet room, through a pipeline's `stt` stage with real
+/// faster-whisper (`.github/workflows/voice.yml`): the command must end by itself, at the right
+/// place, and come back as its words.
+#[tokio::test]
+#[ignore = "needs real Wyoming services: RUNEWATT_WYOMING_TTS and RUNEWATT_WYOMING_ASR"]
+async fn real_speech_is_heard_through_a_pipeline() {
+    use crate::wyoming::{Voice, describe, services, synthesize};
+    let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k} to host:port"));
+    let (tts, asr) = (var("RUNEWATT_WYOMING_TTS"), var("RUNEWATT_WYOMING_ASR"));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(600);
+    for addr in [&tts, &asr] {
+        while let Err(e) = describe(addr).await {
+            assert!(std::time::Instant::now() < until, "{addr}: {e}");
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+    }
+    let rw = runewatt_core::Runewatt::new_in_memory();
+    let all = Services::load(None);
+    all.with_entities(&rw);
+    for addr in [&tts, &asr] {
+        let (host, port) = addr.rsplit_once(':').unwrap();
+        all.add(host, port.parse().unwrap(), None).await.unwrap();
+    }
+    let entity = |domain: &str| rw.states.all_in_domain(domain)[0].entity_id.to_string();
+    let p = Pipelines::load(None, all, vec!["en".into()]);
+    let id = p.list().0[0].id.clone();
+    let pipeline = p.update(&id, &msg(json!({"stt_engine": entity("stt")}))).unwrap();
+
+    let said = synthesize(&tts, None, "Turn off the porch light.", &Voice::default()).await.unwrap();
+    let speech = services::to_16k_mono(&said).unwrap().samples;
+    let audio = [sound(500, false), speech.clone(), sound(3000, false)].concat();
+    let events = hear(&p, pipeline, run::Stage::Stt, audio, false).await;
+    for e in &events {
+        println!("VOICE event {e}");
+    }
+    assert_eq!(kinds(&events), ["run-start", "stt-start", "stt-vad-start", "stt-vad-end", "stt-end", "run-end"]);
+    let ended = events[3]["data"]["timestamp"].as_u64().unwrap();
+    let spoken_until = 500 + (speech.len() / 32) as u64;
+    assert!(
+        ended > spoken_until && ended < spoken_until + 1500,
+        "ended at {ended} ms; speech ended at {spoken_until} ms"
+    );
+    let heard = events[4]["data"]["stt_output"]["text"].as_str().unwrap().to_lowercase();
+    println!("VOICE piped {heard:?}");
+    assert!(heard.contains("porch"), "heard {heard:?}");
 }

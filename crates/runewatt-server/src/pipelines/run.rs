@@ -2,11 +2,17 @@
 //! or from text to say (`tts`). Its events are HA's: `run-start`, `intent-start`, `intent-end`,
 //! `tts-start`, `tts-end`, `error` and `run-end`. Spoken answers are kept a while at
 //! `/api/tts_proxy/<token>.wav`, where a player can fetch them without signing in: the token is
-//! the key. Speech in (`stt`, `wake_word`) comes with push-to-talk and satellites.
+//! the key.
+//!
+//! Speech in (`stt`) takes 16 kHz, 16-bit mono audio from a channel: a satellite's microphone.
+//! It listens until the command ends ([`super::vad`]), the audio stops, or 16 seconds pass, then
+//! the pipeline's speech-to-text service writes it down. Over the WebSocket that comes with
+//! push-to-talk. Wake words are the satellite's own.
 
+use super::vad::{Heard, Segmenter};
 use super::{AGENT, Pipeline, Pipelines};
 use crate::conversation::{Agent, Request};
-use crate::wyoming::{Voice, synthesize, wav};
+use crate::wyoming::{Audio, Voice, synthesize, transcribe, wav};
 use parking_lot::Mutex;
 use runewatt_api::ext::{EventSink, SubscriptionStarter, WsError, WsRequest};
 use runewatt_api::routes::RouteSpec;
@@ -24,6 +30,12 @@ const KEEP_MAX: usize = 64;
 const KEEP_BYTES: usize = 64 * 1024 * 1024;
 /// The longest text one run says.
 pub(super) const MAX_SAY: usize = 1000;
+/// The longest a command is listened for, and the most audio kept of it.
+const LISTEN_FOR: Duration = Duration::from_secs(16);
+const MAX_HEARD: usize = 16 * 32_000;
+
+/// A failed stage: HA's error code, and what went wrong.
+type Failed = (&'static str, String);
 
 /// A spoken answer: its token, its WAV, and until when it's kept.
 type Kept = (String, Arc<Vec<u8>>, Instant);
@@ -80,6 +92,9 @@ pub struct Run {
     pub start: Stage,
     pub end: Stage,
     pub text: String,
+    /// Speech in, for a run that starts at `stt`: 16 kHz, 16-bit mono chunks. Closing it is
+    /// `audio-stop`.
+    pub audio: Option<tokio::sync::mpsc::Receiver<Vec<u8>>>,
     pub conversation_id: Option<String>,
     pub scopes: Option<Arc<runewatt_api::scope::ScopeSet>>,
     pub context: Context,
@@ -102,7 +117,9 @@ impl Pipelines {
             return Err(WsError::invalid("end_stage comes before start_stage"));
         }
         if start < Stage::Intent {
-            return Err(WsError::invalid("speech in comes with push-to-talk and satellites; start at intent or tts"));
+            return Err(WsError::invalid(
+                "speech in over the WebSocket comes with push-to-talk; start at intent or tts",
+            ));
         }
         let text = req.msg.pointer("/input/text").and_then(Value::as_str).unwrap_or("").trim().to_owned();
         if text.is_empty() || text.chars().count() > MAX_SAY {
@@ -114,6 +131,7 @@ impl Pipelines {
             start,
             end,
             text,
+            audio: None,
             conversation_id: req.str("conversation_id").map(str::to_owned),
             scopes: Some(req.scopes.clone()),
             context: req.context(),
@@ -121,7 +139,7 @@ impl Pipelines {
     }
 
     /// Run it, telling `emit` each event as HA does.
-    pub async fn run(&self, r: Run, emit: &(dyn Fn(Value) -> bool + Send + Sync)) {
+    pub async fn run(&self, mut r: Run, emit: &(dyn Fn(Value) -> bool + Send + Sync)) {
         let send = |kind: &str, data: Value| {
             let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
             emit(json!({"type": kind, "data": data, "timestamp": at}))
@@ -139,8 +157,17 @@ impl Pipelines {
         ) {
             return;
         }
+        if r.start == Stage::WakeWord {
+            return fail("wake-word-not-supported", "wake words are heard by the satellite".into());
+        }
+        if r.start == Stage::Stt {
+            match self.listen(p, r.audio.as_mut(), &send).await {
+                Ok(text) => r.text = text,
+                Err((code, message)) => return fail(code, message),
+            }
+        }
         let mut say = r.text.clone();
-        if r.start == Stage::Intent {
+        if r.start <= Stage::Intent && r.end >= Stage::Intent {
             let Some(agent) = self.agent.get() else {
                 return fail("intent-not-supported", "the agent isn't running".into());
             };
@@ -189,6 +216,69 @@ impl Pipelines {
             }
         }
         send("run-end", Value::Null);
+    }
+
+    /// The `stt` stage: audio until the command ends, then its words.
+    async fn listen(
+        &self,
+        p: &Pipeline,
+        audio: Option<&mut tokio::sync::mpsc::Receiver<Vec<u8>>>,
+        send: &impl Fn(&str, Value) -> bool,
+    ) -> Result<String, Failed> {
+        let Some(engine) = &p.stt_engine else {
+            return Err(("stt-provider-missing", format!("the {} pipeline has no speech-to-text", p.name)));
+        };
+        let Some(service) = self.services.for_entity(engine) else {
+            return Err(("stt-provider-missing", format!("{engine} isn't a speech-to-text service any more")));
+        };
+        let Some(audio) = audio else {
+            return Err(("stt-stream-failed", "no audio came".into()));
+        };
+        let language = p.stt_language.clone().unwrap_or_else(|| p.language.clone());
+        let metadata = json!({"language": language, "format": "wav", "codec": "pcm", "bit_rate": 16, "sample_rate": 16000, "channel": 1});
+        send("stt-start", json!({"engine": engine, "metadata": metadata}));
+        let (mut seg, mut heard, mut stopped) = (Segmenter::default(), Vec::new(), false);
+        let until = tokio::time::Instant::now() + LISTEN_FOR;
+        loop {
+            let chunk = match tokio::time::timeout_at(until, audio.recv()).await {
+                Ok(Some(c)) => c,
+                Ok(None) => {
+                    stopped = true;
+                    break;
+                }
+                Err(_) => break,
+            };
+            heard.extend_from_slice(&chunk[..chunk.len().min(MAX_HEARD.saturating_sub(heard.len()))]);
+            match seg.feed(&chunk) {
+                Heard::Started(ms) => {
+                    send("stt-vad-start", json!({"timestamp": ms}));
+                }
+                Heard::Ended(ms) => {
+                    send("stt-vad-end", json!({"timestamp": ms}));
+                    break;
+                }
+                Heard::TimedOut(_) => break,
+                Heard::Nothing => {}
+            }
+            if heard.len() >= MAX_HEARD {
+                break;
+            }
+        }
+        // Silence isn't sent to be written down: speech-to-text makes up words for it. Audio
+        // its sender stopped is, as the sender knows when someone spoke.
+        if heard.is_empty() || (!seg.started() && !stopped) {
+            return Err(("stt-no-text-recognized", "no speech was heard".into()));
+        }
+        let said = Audio { rate: 16_000, width: 2, channels: 1, samples: heard };
+        let text = transcribe(&service.address(), None, Some(&language), &said)
+            .await
+            .map_err(|e| ("stt-stream-failed", format!("{}: {e}", service.name)))?;
+        let text = text.trim().to_owned();
+        if text.is_empty() {
+            return Err(("stt-no-text-recognized", "no words were heard".into()));
+        }
+        send("stt-end", json!({"stt_output": {"text": text}}));
+        Ok(text)
     }
 
     /// `assist_pipeline/run`, checked now, then run as a subscription.
