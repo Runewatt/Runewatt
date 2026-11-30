@@ -23,7 +23,7 @@ const KEEP_FOR: Duration = Duration::from_secs(600);
 const KEEP_MAX: usize = 64;
 const KEEP_BYTES: usize = 64 * 1024 * 1024;
 /// The longest text one run says.
-const MAX_SAY: usize = 1000;
+pub(super) const MAX_SAY: usize = 1000;
 
 /// A spoken answer: its token, its WAV, and until when it's kept.
 type Kept = (String, Arc<Vec<u8>>, Instant);

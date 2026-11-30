@@ -155,8 +155,11 @@ Each step is a release, as code cards were.
    `stt.*`, `tts.*` and `wake_word.*` entities each service gets; Settings › Voice edits them.
    v0.4.24: running one (`assist_pipeline/run`) from a typed sentence or from text to say, with
    HA's events; spoken answers are kept ten minutes at `/api/tts_proxy/`, and quick actions can
-   speak their answers (Settings › Voice). Next: `tts.speak` to media players; speech input waits
-   for push-to-talk and satellites.*
+   speak their answers (Settings › Voice). v0.4.25: `tts.speak` says a message on media players,
+   which fetch it at the internal address from Settings › General (else the external one, else
+   this computer's own); a token may only speak on players it can read and call
+   `media_player.play_media` on. Step 5 is done; speech input comes with push-to-talk and
+   satellites.*
 6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
 7. **Push-to-talk in the installed web app**, through the default pipeline.
 8. **An independent review** of the limits above, then the user guide.

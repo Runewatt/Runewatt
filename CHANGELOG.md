@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.25 (2026-11-30)
+
+**Voice step 5: `tts.speak` to media players**
+- HA's `tts.speak`: a message, said by a text-to-speech service (`tts.*`), played on media players. Automations and scripts can use it as in HA.
+- Players fetch the speech from the internal address in Settings › General, else the external one, else this computer's own address on the network.
+- A token may only speak on media players it can read and call `media_player.play_media` on.
+- Step 5 (pipelines) is done; speech input comes with satellites and push-to-talk.
+
 ## v0.4.24 (2026-11-30)
 
 **Voice step 5: running pipelines, spoken answers**

@@ -12,6 +12,7 @@
 //! `assist_pipeline/language/list`; and `assist_pipeline/run` (run.rs).
 
 pub mod run;
+pub mod speak;
 
 use crate::wyoming::services::Services;
 use parking_lot::Mutex;
@@ -77,6 +78,8 @@ pub struct Pipelines {
     languages: Vec<String>,
     agent: std::sync::OnceLock<Arc<crate::conversation::Agent>>,
     spoken: run::Spoken,
+    /// Where the server listens (`tts.speak`'s address when Settings gives none).
+    serving_at: std::sync::OnceLock<std::net::SocketAddr>,
 }
 
 fn new_id() -> String {
@@ -126,6 +129,7 @@ impl Pipelines {
             languages,
             agent: Default::default(),
             spoken: Default::default(),
+            serving_at: Default::default(),
         })
     }
 

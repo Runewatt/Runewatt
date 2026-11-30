@@ -335,8 +335,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     let pipelines =
         pipelines::Pipelines::load(Some(&opts.config_dir), voice_services.clone(), conversation.languages());
     pipelines.with_agent(conversation.clone());
+    pipelines.register_speak(runewatt.clone());
     extra_routes.extend(pipelines::run::routes(pipelines.clone()));
-    state = state.with_extension(Arc::new(pipelines::PipelinesExt(pipelines)));
+    state = state.with_extension(Arc::new(pipelines::PipelinesExt(pipelines.clone())));
     extra_routes.extend(conversation::routes(conversation));
     // Notifications on phones and computers: notify.runewatt, and turning them on from the web app.
     let notifier = notify::Notifier::new(runewatt.clone(), auth.clone(), Some(&opts.config_dir))
@@ -429,6 +430,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
 
     let listener = tokio::net::TcpListener::bind(opts.bind).await.with_context(|| format!("binding {}", opts.bind))?;
     let local_addr = listener.local_addr()?;
+    pipelines.serving_at(local_addr);
     // Devices reach the broker at the same address as the web app. A port in use (a broker of
     // your own) leaves it to plugins.
     let mut mqtt_addr = None;

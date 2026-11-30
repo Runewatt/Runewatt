@@ -166,3 +166,59 @@ fn spoken_answers_are_kept_a_while_and_not_too_many() {
     }
     assert!(s.get(&first).is_none(), "the oldest goes");
 }
+
+#[tokio::test]
+async fn tts_speak_plays_on_media_players_from_the_settings_address() {
+    let (addr, _) = crate::wyoming::tests::service().await;
+    let port: u16 = addr.rsplit_once(':').unwrap().1.parse().unwrap();
+    let rw = runewatt_core::Runewatt::new_in_memory();
+    let p = Pipelines::load(None, services_at(&rw, port), vec!["en".into()]);
+    p.register_speak(rw.clone());
+    let played = Arc::new(Mutex::new(Vec::new()));
+    let seen = played.clone();
+    rw.services
+        .register_fn(
+            "media_player",
+            "play_media",
+            Default::default(),
+            move |call: runewatt_core::service::ServiceCall| {
+                let seen = seen.clone();
+                async move {
+                    seen.lock().push((call.targets().iter().map(ToString::to_string).collect::<Vec<_>>(), call.data));
+                    Ok(None)
+                }
+            },
+        )
+        .unwrap();
+    let speak = |data: Value| {
+        let rw = rw.clone();
+        async move { rw.services.call("tts", "speak", msg(data), None, runewatt_core::Context::new(), false).await }
+    };
+    let ok = json!({"entity_id": "tts.piper", "media_player_entity_id": ["media_player.kitchen"], "message": "Dinner is ready"});
+
+    // Nowhere to fetch it from yet.
+    assert!(speak(ok.clone()).await.is_err());
+    p.serving_at("127.0.0.1:9288".parse().unwrap());
+    speak(ok.clone()).await.unwrap();
+    rw.config.write().internal_url = Some("http://runewatt.lan:9288/".into());
+    speak(ok.clone()).await.unwrap();
+
+    let played = played.lock().clone();
+    assert_eq!(played.len(), 2);
+    assert_eq!(played[0].0, ["media_player.kitchen"]);
+    let url = |i: usize| played[i].1["media_content_id"].as_str().unwrap().to_owned();
+    assert!(url(0).starts_with("http://127.0.0.1:9288/api/tts_proxy/"), "{}", url(0));
+    assert!(url(1).starts_with("http://runewatt.lan:9288/api/tts_proxy/"), "{}", url(1));
+    let file = url(1).rsplit_once('/').unwrap().1.to_owned();
+    assert!(p.spoken(&file).is_some(), "kept for the player");
+
+    for bad in [
+        json!({"entity_id": "tts.piper", "media_player_entity_id": [], "message": "hi"}),
+        json!({"entity_id": "tts.piper", "media_player_entity_id": "light.porch", "message": "hi"}),
+        json!({"entity_id": "tts.piper", "media_player_entity_id": "media_player.kitchen", "message": " "}),
+        json!({"entity_id": "stt.whisper", "media_player_entity_id": "media_player.kitchen", "message": "hi"}),
+        json!({"media_player_entity_id": "media_player.kitchen", "message": "hi"}),
+    ] {
+        assert!(speak(bad.clone()).await.is_err(), "{bad}");
+    }
+}

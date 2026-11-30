@@ -399,6 +399,10 @@ pub fn check_service_call_pin(
     target: Option<&Map<String, Value>>,
     pin_ok: bool,
 ) -> Result<(), ServiceError> {
+    // `tts.speak` plays on the media players it names, which aren't its target.
+    if domain.eq_ignore_ascii_case("tts") && service.eq_ignore_ascii_case("speak") && !scopes.is_admin() {
+        speak_players_allowed(scopes, data)?;
+    }
     // Share links: exactly the (service, entity) pairs their dashboard offers.
     if let Some(v) = share_verdict(runewatt, scopes, domain, service, data, target) {
         use crate::scope::ShareVerdict;
@@ -479,6 +483,25 @@ pub fn check_service_call_pin(
 /// token must be able to read each and to make every call setting it takes (for a snapshot, the
 /// calls that would put it back as it is now, since anyone allowed the scene can apply it).
 /// Entries that can't be applied are left for the call itself to report.
+/// `tts.speak`'s players: each one readable, and `media_player.play_media` callable.
+fn speak_players_allowed(scopes: &ScopeSet, data: &Map<String, Value>) -> Result<(), ServiceError> {
+    let players: Vec<&str> = match data.get("media_player_entity_id") {
+        Some(Value::String(s)) => s.split(',').map(str::trim).collect(),
+        Some(Value::Array(a)) => a.iter().map(|v| v.as_str().unwrap_or("").trim()).collect(),
+        _ => Vec::new(),
+    };
+    let allowed = |p: &&str| {
+        !matches!(p.to_ascii_lowercase().as_str(), "all" | "none" | "")
+            && scopes.can_read_entity(p)
+            && scopes.can_call("media_player", "play_media")
+    };
+    if let Some(bad) = players.iter().find(|p| !allowed(p)) {
+        tracing::info!(player = %bad, "tts.speak refused: this token can't play on it");
+        return Err(ServiceError::Unauthorized);
+    }
+    Ok(())
+}
+
 fn scene_entities_allowed(
     runewatt: &runewatt_core::Runewatt,
     scopes: &ScopeSet,
@@ -621,4 +644,31 @@ async fn fire_event(
     };
     s.runewatt.bus.fire(event_type.clone(), Value::Object(data), s.activity.context(&p));
     message(StatusCode::OK, format!("Event {event_type} fired."))
+}
+
+#[cfg(test)]
+mod speak_tests {
+    use super::*;
+
+    fn data(players: Value) -> Map<String, Value> {
+        json!({"message": "hi", "media_player_entity_id": players}).as_object().cloned().unwrap()
+    }
+
+    #[test]
+    fn speaking_needs_the_players_too() {
+        let some =
+            ScopeSet::parse_all(&["services:call:tts.speak", "states:read:media_player.kitchen", "states:read:tts.*"])
+                .unwrap();
+        // Readable, but play_media isn't granted.
+        assert!(speak_players_allowed(&some, &data(json!("media_player.kitchen"))).is_err());
+        let more = ScopeSet::parse_all(&[
+            "services:call:tts.speak",
+            "services:call:media_player.play_media",
+            "states:read:media_player.kitchen",
+        ])
+        .unwrap();
+        assert!(speak_players_allowed(&more, &data(json!("media_player.kitchen"))).is_ok());
+        assert!(speak_players_allowed(&more, &data(json!(["media_player.kitchen", "media_player.den"]))).is_err());
+        assert!(speak_players_allowed(&more, &data(json!("media_player.kitchen, all"))).is_err());
+    }
 }
