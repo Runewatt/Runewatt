@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::LazyLock;
 
 const STORE_KEY: &str = "runewatt.code_cards";
 /// Most code cards a home keeps.
@@ -215,22 +216,33 @@ impl WsExtension for CodeCardsExt {
 /// Where a card's frame is served. Under `/api/` so the app's service worker leaves it alone.
 pub const FRAME: &str = "/api/code_cards/frame";
 
-/// The frame's own: its shim and styles from this address and nothing else, workers made from
-/// the shim's `blob:`, the WebSocket and nothing past this server. `sandbox` puts it in an origin of
-/// its own even when it's opened by itself; only the app may show it.
-pub const FRAME_CSP: &str = "default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts";
-
-const FRAME_PAGE: &str = "<!doctype html>
-<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Code card</title><link rel=\"stylesheet\" href=\"frame/frame.css\"><script defer src=\"frame/shim.js\"></script></head><body><main id=\"card\" aria-live=\"polite\"></main></body></html>
-";
 const FRAME_SHIM: &str = include_str!("code_card_shim.js");
 const FRAME_CSS: &str = include_str!("code_card_frame.css");
+
+/// The frame's own: the shim, inline and allowed by its hash alone, so no address can be loaded
+/// as script (a card's `import()` included); workers made from the shim's `blob:`; its styles,
+/// the WebSocket and nothing past this server. `sandbox` puts it in an origin of its own even
+/// when it's opened by itself; only the app may show it.
+static FRAME_CSP: LazyLock<String> = LazyLock::new(|| {
+    use base64::Engine as _;
+    use sha2::Digest as _;
+    let hash = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(FRAME_SHIM.as_bytes()));
+    format!(
+        "default-src 'none'; script-src 'sha256-{hash}'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+    )
+});
+
+static FRAME_PAGE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Code card</title><link rel=\"stylesheet\" href=\"frame/frame.css\"></head><body><main id=\"card\" aria-live=\"polite\"></main><script>{FRAME_SHIM}</script></body></html>\n"
+    )
+});
 
 fn frame_file(body: &'static str, kind: &'static str) -> axum::response::Response {
     let mut r = body.into_response();
     let h = r.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(FRAME_CSP));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_str(&FRAME_CSP).expect("ASCII"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
@@ -242,8 +254,8 @@ fn frame_file(body: &'static str, kind: &'static str) -> axum::response::Respons
     r
 }
 
-/// The page a code card runs in, its shim and its styles (docs/code-cards.md). Public: they're
-/// the same for everyone and hold nothing; the card and its token come from the app.
+/// The page a code card runs in, with its shim, and its styles (docs/code-cards.md). Public:
+/// they're the same for everyone and hold nothing; the card and its token come from the app.
 pub fn frame_routes() -> Vec<RouteSpec> {
     let file = |path: &str, id: &str, summary: &str, body: &'static str, kind: &'static str| {
         RouteSpec::get(path, id, "dashboards", Need::Public, summary, move || {
@@ -257,15 +269,8 @@ pub fn frame_routes() -> Vec<RouteSpec> {
             FRAME,
             "code_card_frame",
             "The sandboxed page a code card runs in",
-            FRAME_PAGE,
+            &FRAME_PAGE,
             "text/html; charset=utf-8",
-        ),
-        file(
-            &format!("{FRAME}/shim.js"),
-            "code_card_shim",
-            "The code card frame's script",
-            FRAME_SHIM,
-            "text/javascript; charset=utf-8",
         ),
         file(
             &format!("{FRAME}/frame.css"),
@@ -320,7 +325,7 @@ mod tests {
     fn a_cards_frame_is_sandboxed_and_reaches_only_this_server() {
         for part in [
             "default-src 'none'",
-            "script-src 'self';",
+            "script-src 'sha256-",
             "worker-src blob:;",
             "connect-src 'self';",
             "form-action 'none'",
@@ -329,17 +334,27 @@ mod tests {
         ] {
             assert!(FRAME_CSP.contains(part), "{part}");
         }
+        // No address can be loaded as script: only the inline shim, by its hash.
+        let script_src = FRAME_CSP.split(';').find(|d| d.trim().starts_with("script-src")).unwrap();
+        for never in ["'self'", "http", "blob:", "data:", "*", "strict-dynamic"] {
+            assert!(!script_src.contains(never), "{never}");
+        }
         for never in
             ["allow-same-origin", "unsafe-inline", "unsafe-eval", "allow-popups", "allow-forms", "allow-top-navigation"]
         {
             assert!(!FRAME_CSP.contains(never), "{never}");
         }
-        let r = frame_file(FRAME_PAGE, "text/html; charset=utf-8");
-        assert_eq!(r.headers()[header::CONTENT_SECURITY_POLICY], FRAME_CSP);
+        let r = frame_file(&FRAME_PAGE, "text/html; charset=utf-8");
+        assert_eq!(r.headers()[header::CONTENT_SECURITY_POLICY], FRAME_CSP.as_str());
         assert_eq!(r.headers()[header::X_FRAME_OPTIONS], "SAMEORIGIN");
         assert_eq!(r.headers()[header::REFERRER_POLICY], "no-referrer");
-        // The page has no inline script or style for the CSP to refuse.
-        assert!(!FRAME_PAGE.contains("<script>") && !FRAME_PAGE.contains("<style") && !FRAME_PAGE.contains("style="));
+        // One inline script, the shim, whole: nothing in it can close the element early. No inline
+        // style for the CSP to refuse.
+        assert_eq!(FRAME_PAGE.matches("<script").count(), 1);
+        assert!(FRAME_PAGE.contains(&format!("<script>{FRAME_SHIM}</script>")));
+        let lower = FRAME_SHIM.to_ascii_lowercase();
+        assert!(!lower.contains("</script") && !lower.contains("<!--") && !lower.contains("<script"));
+        assert!(!FRAME_PAGE.contains("<style") && !FRAME_PAGE.contains("style="));
         assert!(FRAME_SHIM.contains("'fetch'") && FRAME_SHIM.contains("'importScripts'"));
     }
 

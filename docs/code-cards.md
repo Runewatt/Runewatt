@@ -108,10 +108,13 @@ the app (Runewatt's origin)
    for it. The frame has an opaque origin, so it can't read the app's storage,
    cookies or session, and the app's own requests can't be made from it. This is the setup the
    radio programs' pages have used since v0.3.167. Its CSP is `default-src 'none'; script-src
-   'self'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self';
-   base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts`. The
-   `sandbox` there keeps it in an origin of its own even when the page is opened by itself. A
-   worker made from a `blob:` URL inherits the CSP. There are no popups, no top navigation and no
+   'sha256-…'; worker-src blob:; style-src 'self'; img-src 'self' data: blob:; connect-src
+   'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts`.
+   The shim is inline in the page and `script-src` allows it by its hash and nothing else, so no
+   address can be loaded as script. That matters because `import()` is syntax, not a global the
+   shim could remove: without the hash, a card could make GET requests to the server with
+   `import()`. The `sandbox` there keeps it in an origin of its own even when the page is opened
+   by itself. A worker made from a `blob:` URL inherits the CSP. There are no popups, no top navigation and no
    forms, and only the app may show the frame.
 2. **The worker.** The shim starts the card's source in a dedicated Worker made from a `blob:`
    URL. A worker has no DOM, so it can't draw a fake sign-in form or open links. In today's

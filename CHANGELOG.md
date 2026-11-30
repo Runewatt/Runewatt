@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.9 (2026-11-30)
+
+**Code cards: no script from any address** (from the independent review)
+
+- The code card frame's shim is now inline in its page, and the frame's CSP allows that one
+  script by its hash and nothing else. Before, `script-src 'self'` let a card's `import()`
+  (syntax, so the shim couldn't remove it) make GET requests to Runewatt's own address, a
+  webhook included, if the card knew it. `/api/code_cards/frame/shim.js` is gone.
+
 ## v0.4.8 (2026-11-30)
 
 **Code cards: no services that act beyond their target** (from the independent review)

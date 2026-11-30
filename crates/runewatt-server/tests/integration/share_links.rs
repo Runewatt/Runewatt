@@ -691,8 +691,11 @@ async fn a_code_cards_frame_is_served_sandboxed() {
     assert!(csp.contains("sandbox allow-scripts") && !csp.contains("allow-same-origin"), "{csp}");
     assert_eq!(r.headers()["x-frame-options"], "SAMEORIGIN");
     let page = r.text().await.unwrap();
-    assert!(page.contains("frame/shim.js") && page.contains("frame/frame.css"), "{page}");
-    for (path, kind) in [("shim.js", "text/javascript"), ("frame.css", "text/css")] {
+    assert!(page.contains("frame/frame.css") && page.contains("<script>"), "{page}");
+    // The shim is inline, allowed by its hash: no address is a script source.
+    assert!(csp.contains("script-src 'sha256-") && !csp.contains("script-src 'self'"), "{csp}");
+    assert_ne!(c.get(format!("{base}/shim.js")).send().await.unwrap().status(), 200);
+    for (path, kind) in [("frame.css", "text/css")] {
         let r = c.get(format!("{base}/{path}")).send().await.unwrap();
         assert_eq!(r.status(), 200, "{path}");
         assert!(r.headers()["content-type"].to_str().unwrap().starts_with(kind), "{path}");
