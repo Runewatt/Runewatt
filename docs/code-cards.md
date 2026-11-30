@@ -36,7 +36,10 @@ one card can be used on many dashboards:
 - `calls` lists the services it may call, each by `domain.service`. Its targets must also be
   in `reads`. **Sensitive services are refused**: the same list that needs `confirm: true` on a
   button (unlock, open, alarm arm and disarm, sirens and the rest). A card that should unlock the
-  door is a button with a confirmation, not code.
+  door is a button with a confirmation, not code. **So are services that act beyond their
+  target**: automations, scripts, scenes, `input_button`, notifications, text to speech, spoken
+  commands, MQTT, REST and shell commands, downloads, `media_player.play_media` (a speaker fetches
+  the URL) and `remote.send_command` (a remote sends any code).
 - A dashboard places one with `{"type": "code", "options": {"card": "floor-plan", "config":
   {…}}}`. `config` is an object of up to 4 KiB as JSON, handed to the card as `rw.config`, so
   one card can serve many rooms. It's 2×2 unless `w` and `h` say otherwise.
@@ -86,7 +89,9 @@ Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 e
     call's own domain;
   - nothing that guards the home: no lock, alarm, cover, valve, siren, camera or button service
     other than lock, close and stop, no target with a door, garage, gate, lock, opening or window
-    device class, and nothing on the same device as a lock, alarm, cover, valve, siren or camera.
+    device class, and nothing on the same device as a lock, alarm, cover, valve, siren or camera;
+  - no service that acts beyond its target (the list under `calls` above), even on a card saved
+    before that list grew.
 - `runewatt/tokens/create` doesn't make `card` tokens: only this command does.
 
 ## How a card runs
@@ -222,6 +227,8 @@ real frame and to call only what it lists (`web/src/codecards/examples.ts`).
 | A card sending the house's data away | No network from the worker, and the frame's CSP allows only Runewatt's server. No WebRTC in a worker, no links, popups, forms or remote images. |
 | A card taking the session | An opaque origin: no cookies, storage or session of the app's. The card token can't make tokens or reach anything admin. |
 | A card unlocking the door | Sensitive services can't be in `calls`, and the server refuses them for card tokens. |
+| A card doing it the long way round | No scripts, automations, scenes, button helpers or spoken commands: they run other things, so they can't be in `calls`, and the server refuses them for card tokens. |
+| A card sending data out through a device | No notifications, MQTT, REST or shell commands, downloads, `media_player.play_media` or `remote.send_command`. |
 | A card phishing for a password | It draws through the shim: no text inputs, no forms, no links out. It is drawn inside its card's box, never over the app. |
 | A card that hangs | It runs in a worker. The shim stops one that hasn't answered within a few seconds and says so on the card. |
 | A narrow token placing a card that does more | A card's token is the intersection with the viewer's scopes. Placing a card on a dashboard changes nothing about what it may do. |

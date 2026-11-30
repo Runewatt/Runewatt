@@ -349,6 +349,8 @@ mod tests {
         use runewatt_pkg::dashboard::{SAFE_SERVICES, SENSITIVE_DOMAINS};
         assert_eq!(runewatt_api::card::GUARD_DOMAINS, SENSITIVE_DOMAINS);
         assert_eq!(runewatt_api::card::SAFE_SERVICES, SAFE_SERVICES);
+        assert_eq!(runewatt_api::card::INDIRECT_DOMAINS, runewatt_pkg::code_card::INDIRECT_DOMAINS);
+        assert_eq!(runewatt_api::card::INDIRECT_SERVICES, runewatt_pkg::code_card::INDIRECT_SERVICES);
     }
 
     #[test]

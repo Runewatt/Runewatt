@@ -451,6 +451,72 @@
     "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
     "height": "2"
    }
+  },
+  {
+   "why": "script.turn_on acts beyond its target",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
+    "calls": [
+     "script.turn_on"
+    ]
+   }
+  },
+  {
+   "why": "automation.trigger acts beyond its target",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
+    "calls": [
+     "automation.trigger"
+    ]
+   }
+  },
+  {
+   "why": "scene.turn_on acts beyond its target",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
+    "calls": [
+     "scene.turn_on"
+    ]
+   }
+  },
+  {
+   "why": "notify.send_message acts beyond its target",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
+    "calls": [
+     "notify.send_message"
+    ]
+   }
+  },
+  {
+   "why": "media_player.play_media acts beyond its target",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
+    "calls": [
+     "media_player.play_media"
+    ]
+   }
+  },
+  {
+   "why": "remote.send_command acts beyond its target",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "function card(rw) { rw.render(rw.h('div', {}, 'hi')) }",
+    "calls": [
+     "remote.send_command"
+    ]
+   }
   }
  ]
 }

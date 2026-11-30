@@ -24,6 +24,12 @@ export interface CodeCard {
 
 const KEYS = ['id', 'name', 'source', 'reads', 'calls', 'height']
 
+/** Domains whose services act beyond the entity they name (runewatt-pkg's `INDIRECT_DOMAINS`). */
+export const INDIRECT_DOMAINS = ['automation', 'script', 'scene', 'input_button', 'notify', 'tts', 'conversation', 'assist_satellite', 'mqtt', 'rest_command', 'shell_command', 'downloader', 'python_script', 'pyscript', 'webhook']
+/** Single services that do the same. */
+export const INDIRECT_SERVICES = ['media_player.play_media', 'remote.send_command', 'remote.learn_command']
+export const actsBeyondTarget = (s: string) => INDIRECT_SERVICES.includes(s) || INDIRECT_DOMAINS.includes(s.split('.')[0]!)
+
 export const validId = (s: string) => /^[a-z0-9][a-z0-9_-]{0,39}$/.test(s)
 const validGlob = (s: string) => s.length >= 1 && s.length <= 255 && /^[a-z0-9_.]*\*?$/.test(s)
 const validService = (s: string) => s.length <= 255 && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(s)
@@ -70,7 +76,9 @@ export function validateCodeCard(input: unknown): Checked<CodeCard> {
         ? `${JSON.stringify(s)} isn't a service like light.turn_on`
         : isSensitiveService(s)
           ? `${s} can't be called from code: use a button that asks to confirm`
-          : null,
+          : actsBeyondTarget(s)
+            ? `${s} can't be called from code: it runs other things or reaches outside the home`
+            : null,
     errors,
   )
   const height = o.height === undefined ? DEFAULT_HEIGHT : o.height

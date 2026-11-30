@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.8 (2026-11-30)
+
+**Code cards: no services that act beyond their target** (from the independent review)
+
+- A code card can't call services that run other things or reach outside the home:
+  automations, scripts, scenes, `input_button`, notifications, text to speech, spoken commands,
+  MQTT, REST and shell commands, downloads, `media_player.play_media` (a speaker would fetch the
+  URL) and `remote.send_command`. Saving one in `calls` is refused with the reason, in the app
+  and on the server, and the server refuses such calls from card tokens even for a card saved
+  before.
+
 ## v0.4.7 (2026-11-30)
 
 **Code cards: examples** ([docs/code-cards.md](docs/code-cards.md#examples))

@@ -18,6 +18,34 @@ pub const DEFAULT_HEIGHT: u64 = 2;
 
 const KEYS: &[&str] = &["id", "name", "source", "reads", "calls", "height"];
 
+/// Domains whose services act beyond the entity they name: they run other things (automations,
+/// scripts, scenes, a button's automations, a spoken command) or send something out of the home
+/// (notifications, MQTT, HTTP, downloads). A code card can't call them, whatever it targets.
+pub const INDIRECT_DOMAINS: &[&str] = &[
+    "automation",
+    "script",
+    "scene",
+    "input_button",
+    "notify",
+    "tts",
+    "conversation",
+    "assist_satellite",
+    "mqtt",
+    "rest_command",
+    "shell_command",
+    "downloader",
+    "python_script",
+    "pyscript",
+    "webhook",
+];
+/// Single services that do the same: a speaker fetching a URL, a remote sending any code.
+pub const INDIRECT_SERVICES: &[&str] = &["media_player.play_media", "remote.send_command", "remote.learn_command"];
+
+/// Whether `service` (`domain.service`) acts beyond its target, so no code card may call it.
+pub fn acts_beyond_target(service: &str) -> bool {
+    INDIRECT_SERVICES.contains(&service) || service.split_once('.').is_some_and(|(d, _)| INDIRECT_DOMAINS.contains(&d))
+}
+
 /// A card's id: 1–40 lowercase letters, digits, `-` or `_`, starting with a letter or digit.
 /// Most bytes of the `config` a dashboard hands a code card, as JSON.
 pub const MAX_CONFIG: usize = 4096;
@@ -122,6 +150,8 @@ pub fn validate_code_card(input: &Value) -> Result<Value, Vec<String>> {
                 Err(format!("{s:?} isn't a service like light.turn_on"))
             } else if is_sensitive_service(s) {
                 Err(format!("{s} can't be called from code: use a button that asks to confirm"))
+            } else if acts_beyond_target(s) {
+                Err(format!("{s} can't be called from code: it runs other things or reaches outside the home"))
             } else {
                 Ok(())
             }
@@ -171,6 +201,26 @@ mod tests {
         assert!(validate_code_card(&card("x".repeat(MAX_SOURCE + 1))).is_err());
         // Three bytes each in UTF-8.
         assert!(validate_code_card(&card("€".repeat(MAX_SOURCE / 3 + 1))).is_err());
+    }
+
+    #[test]
+    fn services_that_act_beyond_their_target_are_refused() {
+        for s in [
+            "script.turn_on",
+            "automation.trigger",
+            "scene.turn_on",
+            "input_button.press",
+            "notify.send_message",
+            "media_player.play_media",
+            "remote.send_command",
+        ] {
+            let card = json!({"id": "c", "name": "C", "source": "x", "calls": [s]});
+            assert!(validate_code_card(&card).is_err(), "{s}");
+        }
+        for s in ["media_player.volume_set", "remote.turn_on", "light.turn_on"] {
+            let card = json!({"id": "c", "name": "C", "source": "x", "calls": [s]});
+            assert!(validate_code_card(&card).is_ok(), "{s}");
+        }
     }
 
     #[test]

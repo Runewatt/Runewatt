@@ -7,7 +7,9 @@
 //! * `ScopeSet::satisfies` refuses every need but reading states and calling services;
 //! * a call names its targets, each in the call's own domain, and none that guards the home
 //!   ([`call_allowed`]): a lock, an alarm, a door or garage, or anything on the same device as
-//!   one.
+//!   one;
+//! * no service that acts beyond its target ([`INDIRECT_DOMAINS`], [`INDIRECT_SERVICES`]):
+//!   automations, scripts, scenes, notifications, a speaker fetching a URL and the like.
 
 use crate::scope::{Glob, Scope, ScopeSet};
 
@@ -29,6 +31,27 @@ pub const GUARD_DOMAINS: &[&str] =
 /// Services in those domains that only make things safer (`runewatt_pkg::dashboard::SAFE_SERVICES`).
 pub const SAFE_SERVICES: &[&str] =
     &["lock.lock", "cover.close_cover", "cover.stop_cover", "valve.close_valve", "siren.turn_off"];
+/// Domains whose services act beyond the entity they name. The same list as
+/// `runewatt_pkg::code_card::INDIRECT_DOMAINS`, and a test in runewatt-server keeps them equal.
+pub const INDIRECT_DOMAINS: &[&str] = &[
+    "automation",
+    "script",
+    "scene",
+    "input_button",
+    "notify",
+    "tts",
+    "conversation",
+    "assist_satellite",
+    "mqtt",
+    "rest_command",
+    "shell_command",
+    "downloader",
+    "python_script",
+    "pyscript",
+    "webhook",
+];
+/// Single services that do the same (`runewatt_pkg::code_card::INDIRECT_SERVICES`).
+pub const INDIRECT_SERVICES: &[&str] = &["media_player.play_media", "remote.send_command", "remote.learn_command"];
 /// Device classes of things that open the home (as dashboards' `run_action` checks).
 pub const GUARD_DEVICE_CLASSES: &[&str] = &["garage", "garage_door", "door", "gate", "lock", "opening", "window"];
 
@@ -81,6 +104,9 @@ pub fn call_allowed(runewatt: &runewatt_core::Runewatt, domain: &str, service: &
     if targets.is_empty() || (GUARD_DOMAINS.contains(&domain) && !safe) {
         return false;
     }
+    if INDIRECT_DOMAINS.contains(&domain) || INDIRECT_SERVICES.contains(&full.as_str()) {
+        return false;
+    }
     targets.iter().all(|t| {
         let Ok(id) = runewatt_core::EntityId::new(t) else { return false };
         if id.domain() != domain {
@@ -117,6 +143,22 @@ mod tests {
     }
     fn strs(s: &[&str]) -> Vec<String> {
         s.iter().map(|x| (*x).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_card_never_calls_a_service_that_acts_beyond_its_target() {
+        let r = runewatt_core::Runewatt::new_in_memory();
+        assert!(call_allowed(&r, "light", "turn_on", &strs(&["light.kitchen"])));
+        for (domain, service, target) in [
+            ("script", "turn_on", "script.open_up"),
+            ("automation", "trigger", "automation.disarm"),
+            ("scene", "turn_on", "scene.leaving"),
+            ("input_button", "press", "input_button.go"),
+            ("media_player", "play_media", "media_player.den"),
+            ("remote", "send_command", "remote.tv"),
+        ] {
+            assert!(!call_allowed(&r, domain, service, &strs(&[target])), "{domain}.{service}");
+        }
     }
 
     #[test]
