@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.71 (2026-11-30)
+
+- The Energy page speaks every language: its meters, figures, chart, table, setup help and warnings about sensors that can't be used.
+
 ## v0.4.70 (2026-11-30)
 
 - The sentences that sum up each trigger, condition and action ("When Hallway motion changes to “on” for 2 min"), durations, weekdays, and the step names in problem messages now read in your language.

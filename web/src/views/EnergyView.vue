@@ -7,6 +7,7 @@ import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { locale, slotted, t as tr, type Key } from '@/i18n'
 import {
   amount,
   applyChoice,
@@ -48,7 +49,7 @@ const hover = ref<number | null>(null)
 
 async function send<T>(msg: Record<string, unknown>): Promise<T> {
   const c = hass.conn
-  if (!c) throw new Error('Not connected')
+  if (!c) throw new Error(tr('aus.not_connected'))
   return c.sendMessagePromise<T>(msg as { type: string })
 }
 
@@ -60,7 +61,7 @@ async function loadPrefs() {
     const code = (e as { code?: string }).code
     if (code === 'unknown_command') unsupported.value = true
     prefs.value = null
-    if (code && code !== 'not_found' && code !== 'unknown_command') toasts.push(`Couldn't load the energy settings: ${why(e)}`, 'error')
+    if (code && code !== 'not_found' && code !== 'unknown_command') toasts.push(tr('eg.prefs_failed', { error: why(e) }), 'error')
   }
   if (prefs.value) {
     void loadStats()
@@ -95,7 +96,7 @@ async function loadStats() {
     meta.value = Object.fromEntries(m.map((x) => [x.statistic_id, x]))
     stats.value = s
   } catch (e) {
-    if (n === asked) toasts.push(`Couldn't load the figures: ${why(e)}`, 'error')
+    if (n === asked) toasts.push(tr('eg.load_failed', { error: why(e) }), 'error')
   } finally {
     if (n === asked) loading.value = false
   }
@@ -124,16 +125,18 @@ const title = computed(() => periodTitle(kind.value, start.value))
 const name = (id: string) => (hass.entities[id]?.attributes.friendly_name as string | undefined) ?? id
 const sum = computed(() => (prefs.value ? summarize(prefs.value, meta.value, stats.value, kind.value, start.value) : null))
 
-const ISSUE_TEXT: Record<string, string> = {
-  entity_not_defined: "isn't there",
-  entity_unavailable: 'is unavailable',
-  entity_state_non_numeric: "doesn't show a number",
-  entity_unexpected_unit_energy: "isn't measured in kWh or another energy unit",
-  entity_unexpected_unit_gas: "isn't measured in an energy or volume unit",
-  entity_unexpected_unit_water: "isn't measured in a volume unit",
-  entity_unexpected_state_class: 'needs a state_class of total or total_increasing',
-  statistics_not_defined: 'has no statistics yet; they come every five minutes',
+const ISSUE_TEXT: Record<string, Key> = {
+  entity_not_defined: 'eg.i_not_defined',
+  entity_unavailable: 'eg.i_unavailable',
+  entity_state_non_numeric: 'eg.i_non_numeric',
+  entity_unexpected_unit_energy: 'eg.i_unit_energy',
+  entity_unexpected_unit_gas: 'eg.i_unit_gas',
+  entity_unexpected_unit_water: 'eg.i_unit_water',
+  entity_unexpected_state_class: 'eg.i_state_class',
+  statistics_not_defined: 'eg.i_no_statistics',
 }
+const issueText = (i: { id: string; type: string }) => (ISSUE_TEXT[i.type] ? tr(ISSUE_TEXT[i.type]!, { name: name(i.id) }) : `${name(i.id)} ${i.type}.`)
+const KINDS: Record<PeriodKind, Key> = { day: 'eg.k_day', week: 'eg.k_week', month: 'eg.k_month', year: 'eg.k_year' }
 
 // ---- tiles ----
 const tiles = computed(() => {
@@ -141,15 +144,15 @@ const tiles = computed(() => {
   if (!s) return []
   const t = s.total
   const out: { key: string; label: string; value: string; unit: string; hint?: string }[] = []
-  if (s.has.grid || s.has.solar || s.has.battery) out.push({ key: 'home', label: 'Home used', value: amount(t.home), unit: 'kWh' })
-  if (s.has.grid) out.push({ key: 'grid-in', label: 'From the grid', value: amount(t.gridIn), unit: 'kWh' })
-  if (s.has.gridOut) out.push({ key: 'grid-out', label: 'To the grid', value: amount(t.gridOut), unit: 'kWh' })
-  if (s.has.solar) out.push({ key: 'solar', label: 'Solar made', value: amount(t.solar), unit: 'kWh', hint: t.solar > 0 ? `${Math.round((100 * t.solarUsed) / t.solar)}% used here` : undefined })
-  if (s.has.battery) out.push({ key: 'battery', label: 'Battery in / out', value: `${amount(t.batteryIn)} / ${amount(t.batteryOut)}`, unit: 'kWh' })
-  if (s.selfSufficiency != null && (s.has.solar || s.has.battery)) out.push({ key: 'self', label: 'Self-sufficient', value: String(Math.round(s.selfSufficiency * 100)), unit: '%' })
-  if (s.has.gas) out.push({ key: 'gas', label: 'Gas', value: amount(t.gas), unit: s.gasUnit ?? '' })
-  if (s.has.water) out.push({ key: 'water', label: 'Water', value: amount(t.water), unit: s.waterUnit ?? '' })
-  if (s.cost != null) out.push({ key: 'cost', label: 'Cost', value: s.cost.toLocaleString([], { style: 'currency', currency: hass.config?.currency || 'EUR' }), unit: '' })
+  if (s.has.grid || s.has.solar || s.has.battery) out.push({ key: 'home', label: tr('eg.home_used'), value: amount(t.home), unit: 'kWh' })
+  if (s.has.grid) out.push({ key: 'grid-in', label: tr('eg.from_grid'), value: amount(t.gridIn), unit: 'kWh' })
+  if (s.has.gridOut) out.push({ key: 'grid-out', label: tr('eg.to_grid'), value: amount(t.gridOut), unit: 'kWh' })
+  if (s.has.solar) out.push({ key: 'solar', label: tr('eg.solar_made'), value: amount(t.solar), unit: 'kWh', hint: t.solar > 0 ? tr('eg.used_here', { pct: Math.round((100 * t.solarUsed) / t.solar) }) : undefined })
+  if (s.has.battery) out.push({ key: 'battery', label: tr('eg.battery_io'), value: `${amount(t.batteryIn)} / ${amount(t.batteryOut)}`, unit: 'kWh' })
+  if (s.selfSufficiency != null && (s.has.solar || s.has.battery)) out.push({ key: 'self', label: tr('eg.self'), value: String(Math.round(s.selfSufficiency * 100)), unit: '%' })
+  if (s.has.gas) out.push({ key: 'gas', label: tr('eg.gas'), value: amount(t.gas), unit: s.gasUnit ?? '' })
+  if (s.has.water) out.push({ key: 'water', label: tr('eg.water'), value: amount(t.water), unit: s.waterUnit ?? '' })
+  if (s.cost != null) out.push({ key: 'cost', label: tr('eg.cost'), value: s.cost.toLocaleString(locale.value, { style: 'currency', currency: hass.config?.currency || 'EUR' }), unit: '' })
   return out
 })
 
@@ -179,9 +182,9 @@ const series = computed(() => {
   const s = sum.value
   if (!s) return []
   const out: { key: string; label: string; of: (b: Bar) => number }[] = []
-  if (s.has.solar) out.push({ key: 'solar', label: 'Solar used here', of: (b) => b.solarUsed })
-  if (s.has.battery) out.push({ key: 'battery', label: 'From the battery', of: (b) => b.batteryOut })
-  if (s.has.grid) out.push({ key: 'grid', label: 'From the grid', of: (b) => b.gridIn })
+  if (s.has.solar) out.push({ key: 'solar', label: tr('eg.solar_used_here'), of: (b) => b.solarUsed })
+  if (s.has.battery) out.push({ key: 'battery', label: tr('eg.from_battery'), of: (b) => b.batteryOut })
+  if (s.has.grid) out.push({ key: 'grid', label: tr('eg.from_grid'), of: (b) => b.gridIn })
   return out
 })
 const chart = computed(() => {
@@ -245,7 +248,7 @@ async function edit() {
   try {
     candidates.value = await send<StatMeta[]>({ type: 'recorder/list_statistic_ids', statistic_type: 'sum' })
   } catch (e) {
-    toasts.push(`Couldn't list the meters: ${why(e)}`, 'error')
+    toasts.push(tr('eg.list_failed', { error: why(e) }), 'error')
   }
 }
 const unitOf = (m: StatMeta) => m.statistics_unit_of_measurement ?? ''
@@ -265,24 +268,24 @@ async function save() {
     const next = applyChoice(prefs.value ?? null, { ...choice, devices: choice.devices.filter((d) => !sourceIds.value.has(d)) })
     prefs.value = await send<EnergyPrefs>({ type: 'energy/save_prefs', ...next })
     editing.value = false
-    toasts.push('Saved', 'success')
+    toasts.push(tr('ed.saved'), 'success')
     void loadStats()
     void loadIssues()
   } catch (e) {
-    toasts.push(`Couldn't save: ${why(e)}`, 'error')
+    toasts.push(tr('eg.save_failed', { error: why(e) }), 'error')
   } finally {
     saving.value = false
   }
 }
 
 const meterFields = computed(() => [
-  { key: 'gridIn' as const, label: 'Energy from the grid', options: electric.value },
-  { key: 'gridOut' as const, label: 'Energy sent back to the grid', options: electric.value },
-  { key: 'solar' as const, label: 'Solar production', options: electric.value },
-  { key: 'batteryIn' as const, label: 'Into a battery', options: electric.value },
-  { key: 'batteryOut' as const, label: 'Out of a battery', options: electric.value },
-  { key: 'gas' as const, label: 'Gas', options: gasMeters.value },
-  { key: 'water' as const, label: 'Water', options: waterMeters.value },
+  { key: 'gridIn' as const, label: tr('eg.m_grid_in'), options: electric.value },
+  { key: 'gridOut' as const, label: tr('eg.m_grid_out'), options: electric.value },
+  { key: 'solar' as const, label: tr('eg.m_solar'), options: electric.value },
+  { key: 'batteryIn' as const, label: tr('eg.m_battery_in'), options: electric.value },
+  { key: 'batteryOut' as const, label: tr('eg.m_battery_out'), options: electric.value },
+  { key: 'gas' as const, label: tr('eg.gas'), options: gasMeters.value },
+  { key: 'water' as const, label: tr('eg.water'), options: waterMeters.value },
 ])
 </script>
 
@@ -290,79 +293,77 @@ const meterFields = computed(() => [
   <div class="page energy">
     <header class="head">
       <div>
-        <h1>Energy<NewPip id="energy" /></h1>
-        <p class="sub">What came from the grid and the sun, what went back, and what the home and each device used.</p>
+        <h1>{{ tr('nav.energy') }}<NewPip id="energy" /></h1>
+        <p class="sub">{{ tr('eg.sub') }}</p>
       </div>
-      <button v-if="prefs && !editing" type="button" class="btn" data-testid="energy-edit" @click="edit"><Icon name="sliders" :size="18" />Choose meters</button>
+      <button v-if="prefs && !editing" type="button" class="btn" data-testid="energy-edit" @click="edit"><Icon name="sliders" :size="18" />{{ tr('eg.choose') }}</button>
     </header>
 
     <div v-if="unsupported" class="card unsupported">
       <Icon name="leaf" :size="28" />
       <div>
-        <h2>This server doesn't keep energy figures</h2>
-        <p>It speaks the Home Assistant API but not its energy commands. Runewatt servers have them from v0.3.70.</p>
+        <h2>{{ tr('eg.unsupported_h') }}</h2>
+        <p>{{ tr('eg.unsupported') }}</p>
       </div>
     </div>
 
-    <section v-else-if="editing || prefs === null" class="card setup" data-testid="energy-setup" aria-label="Choose meters">
+    <section v-else-if="editing || prefs === null" class="card setup" data-testid="energy-setup" :aria-label="tr('eg.choose')">
       <template v-if="!editing">
-        <h2>Choose your meters</h2>
+        <h2>{{ tr('eg.choose_h') }}</h2>
         <p class="hint">
-          Pick the sensors that count energy from the grid, solar panels, a battery, gas and water, and the devices to show. Any sensor with a <code>state_class</code> of
-          <code>total_increasing</code> works. Its figures start once it's chosen, and history before that comes from the hourly statistics Runewatt keeps.
+          <template v-for="(p, i) in slotted(tr('eg.choose_p'))" :key="i"><code v-if="p.slot">{{ p.slot }}</code><template v-else>{{ p.text }}</template></template>
         </p>
-        <div><button type="button" class="btn btn-primary" data-testid="energy-start" @click="edit">Choose meters</button></div>
+        <div><button type="button" class="btn btn-primary" data-testid="energy-start" @click="edit">{{ tr('eg.choose') }}</button></div>
       </template>
       <template v-else>
-        <h2>Meters</h2>
+        <h2>{{ tr('eg.meters') }}</h2>
         <p v-if="!candidates.length" class="hint">
-          No meters yet. Sensors with a <code>state_class</code> of <code>total</code> or <code>total_increasing</code> show up here once their first statistics are kept, within five
-          minutes of Runewatt seeing them.
+          <template v-for="(p, i) in slotted(tr('eg.no_meters'))" :key="i"><code v-if="p.slot">{{ p.slot }}</code><template v-else>{{ p.text }}</template></template>
         </p>
         <div class="fields">
           <label v-for="f in meterFields" :key="f.key" class="field">
             <span>{{ f.label }}</span>
             <select v-model="choice[f.key]" class="input" :data-testid="`energy-meter-${f.key}`">
-              <option value="">None</option>
+              <option value="">{{ tr('ce.none') }}</option>
               <option v-for="m in f.options" :key="m.statistic_id" :value="m.statistic_id">{{ name(m.statistic_id) }} ({{ unitOf(m) }})</option>
             </select>
           </label>
           <label class="field">
-            <span>Price per kWh from the grid</span>
-            <input v-model="choice.price" class="input" type="number" min="0" step="0.001" inputmode="decimal" placeholder="Optional" data-testid="energy-price" />
+            <span>{{ tr('eg.price') }}</span>
+            <input v-model="choice.price" class="input" type="number" min="0" step="0.001" inputmode="decimal" :placeholder="tr('cs.optional')" data-testid="energy-price" />
           </label>
         </div>
         <fieldset v-if="deviceCandidates.length" class="devices-pick">
-          <legend>Devices to show</legend>
+          <legend>{{ tr('eg.devices_pick') }}</legend>
           <label v-for="m in deviceCandidates" :key="m.statistic_id" class="check">
             <input type="checkbox" :checked="choice.devices.includes(m.statistic_id)" :data-testid="`energy-device-${m.statistic_id}`" @change="toggleDevice(m.statistic_id, ($event.target as HTMLInputElement).checked)" />
             {{ name(m.statistic_id) }}
           </label>
         </fieldset>
         <div class="actions">
-          <button type="button" class="btn btn-primary" :disabled="saving" data-testid="energy-save" @click="save">{{ saving ? 'Saving…' : 'Save' }}</button>
-          <button v-if="prefs" type="button" class="btn" @click="editing = false">Cancel</button>
+          <button type="button" class="btn btn-primary" :disabled="saving" data-testid="energy-save" @click="save">{{ saving ? tr('eg.saving') : tr('gen.save') }}</button>
+          <button v-if="prefs" type="button" class="btn" @click="editing = false">{{ tr('gen.cancel') }}</button>
         </div>
       </template>
     </section>
 
     <template v-else-if="prefs && sum">
-      <div class="bar" role="group" aria-label="Period">
+      <div class="bar" role="group" :aria-label="tr('eg.period')">
         <div class="kinds">
           <button v-for="k in PERIOD_KINDS" :key="k" type="button" class="kind" :aria-pressed="kind === k" :data-testid="`energy-kind-${k}`" @click="pick(k)">
-            {{ { day: 'Day', week: 'Week', month: 'Month', year: 'Year' }[k] }}
+            {{ tr(KINDS[k]) }}
           </button>
         </div>
         <div class="nav">
-          <button type="button" class="icon-btn" aria-label="Earlier" data-testid="energy-prev" @click="start = shift(kind, start, -1)"><Icon name="prev" :size="18" /></button>
+          <button type="button" class="icon-btn" :aria-label="tr('eg.earlier')" data-testid="energy-prev" @click="start = shift(kind, start, -1)"><Icon name="prev" :size="18" /></button>
           <span class="title" data-testid="energy-title">{{ title }}</span>
-          <button type="button" class="icon-btn" aria-label="Later" :disabled="atNow" data-testid="energy-next" @click="start = shift(kind, start, 1)"><Icon name="next" :size="18" /></button>
-          <button v-if="!atNow" type="button" class="btn btn-small" @click="pick(kind)">Now</button>
+          <button type="button" class="icon-btn" :aria-label="tr('eg.later')" :disabled="atNow" data-testid="energy-next" @click="start = shift(kind, start, 1)"><Icon name="next" :size="18" /></button>
+          <button v-if="!atNow" type="button" class="btn btn-small" @click="pick(kind)">{{ tr('dr.now') }}</button>
         </div>
       </div>
 
       <ul v-if="issues.length" class="issues" data-testid="energy-issues">
-        <li v-for="i in issues" :key="i.id + i.type"><Icon name="alert" :size="16" />{{ name(i.id) }} {{ ISSUE_TEXT[i.type] ?? i.type }}.</li>
+        <li v-for="i in issues" :key="i.id + i.type"><Icon name="alert" :size="16" />{{ issueText(i) }}</li>
       </ul>
 
       <ul class="tiles" :aria-busy="loading">
@@ -373,18 +374,18 @@ const meterFields = computed(() => [
         </li>
       </ul>
 
-      <section v-if="series.length && chart" class="card chart" data-testid="energy-chart" aria-label="Electricity">
+      <section v-if="series.length && chart" class="card chart" data-testid="energy-chart" :aria-label="tr('eg.electricity')">
         <div class="chead">
-          <h2>Electricity</h2>
-          <button type="button" class="btn btn-small" :aria-pressed="asTable" data-testid="energy-table-toggle" @click="asTable = !asTable">{{ asTable ? 'Show the chart' : 'Show as a table' }}</button>
+          <h2>{{ tr('eg.electricity') }}</h2>
+          <button type="button" class="btn btn-small" :aria-pressed="asTable" data-testid="energy-table-toggle" @click="asTable = !asTable">{{ asTable ? tr('eg.show_chart') : tr('eg.show_table') }}</button>
         </div>
         <ul class="legend">
           <li v-for="s in series" :key="s.key"><span class="swatch" :class="`c-${s.key}`"></span>{{ s.label }}</li>
-          <li v-if="sum.has.gridOut"><span class="swatch c-out"></span>To the grid</li>
+          <li v-if="sum.has.gridOut"><span class="swatch c-out"></span>{{ tr('eg.to_grid') }}</li>
           <li class="unit">kWh</li>
         </ul>
         <div v-if="!asTable" ref="plotEl" class="plot" @mouseleave="hover = null">
-          <svg :viewBox="`0 0 ${chart.W} ${H}`" role="img" :aria-label="`Electricity by ${kind === 'day' ? 'hour' : kind === 'year' ? 'month' : 'day'}, ${title}`">
+          <svg :viewBox="`0 0 ${chart.W} ${H}`" role="img" :aria-label="tr(kind === 'day' ? 'eg.by_hour' : kind === 'year' ? 'eg.by_month' : 'eg.by_day', { title })">
             <g class="grid">
               <g v-for="t in chart.ticks" :key="t.y">
                 <line :x1="LEFT" :x2="chart.W" :y1="t.y" :y2="t.y" />
@@ -400,25 +401,25 @@ const meterFields = computed(() => [
           </svg>
           <div v-if="hovered" class="tip" :style="{ left: `${tipLeft}%` }" role="status" data-testid="energy-tip">
             <strong>{{ hovered.label }}</strong>
-            <span>Home used {{ amount(hovered.home) }} kWh</span>
-            <span v-if="sum.has.grid"><i class="swatch c-grid"></i>From the grid {{ amount(hovered.gridIn) }}</span>
-            <span v-if="sum.has.solar"><i class="swatch c-solar"></i>Solar used {{ amount(hovered.solarUsed) }} of {{ amount(hovered.solar) }}</span>
-            <span v-if="sum.has.battery"><i class="swatch c-battery"></i>From the battery {{ amount(hovered.batteryOut) }}</span>
-            <span v-if="sum.has.gridOut"><i class="swatch c-out"></i>To the grid {{ amount(hovered.gridOut) }}</span>
+            <span>{{ tr('eg.tip_home', { v: amount(hovered.home) }) }}</span>
+            <span v-if="sum.has.grid"><i class="swatch c-grid"></i>{{ tr('eg.tip_grid', { v: amount(hovered.gridIn) }) }}</span>
+            <span v-if="sum.has.solar"><i class="swatch c-solar"></i>{{ tr('eg.tip_solar', { v: amount(hovered.solarUsed), of: amount(hovered.solar) }) }}</span>
+            <span v-if="sum.has.battery"><i class="swatch c-battery"></i>{{ tr('eg.tip_battery', { v: amount(hovered.batteryOut) }) }}</span>
+            <span v-if="sum.has.gridOut"><i class="swatch c-out"></i>{{ tr('eg.tip_out', { v: amount(hovered.gridOut) }) }}</span>
           </div>
         </div>
         <div v-else class="table-wrap">
           <table data-testid="energy-table">
             <thead>
               <tr>
-                <th scope="col">{{ kind === 'day' ? 'Hour' : kind === 'year' ? 'Month' : 'Day' }}</th>
-                <th scope="col">Home used</th>
-                <th v-if="sum.has.grid" scope="col">From the grid</th>
-                <th v-if="sum.has.gridOut" scope="col">To the grid</th>
-                <th v-if="sum.has.solar" scope="col">Solar</th>
-                <th v-if="sum.has.battery" scope="col">Battery in / out</th>
-                <th v-if="sum.has.gas" scope="col">Gas ({{ sum.gasUnit }})</th>
-                <th v-if="sum.has.water" scope="col">Water ({{ sum.waterUnit }})</th>
+                <th scope="col">{{ kind === 'day' ? tr('eg.hour') : kind === 'year' ? tr('eg.k_month') : tr('eg.k_day') }}</th>
+                <th scope="col">{{ tr('eg.home_used') }}</th>
+                <th v-if="sum.has.grid" scope="col">{{ tr('eg.from_grid') }}</th>
+                <th v-if="sum.has.gridOut" scope="col">{{ tr('eg.to_grid') }}</th>
+                <th v-if="sum.has.solar" scope="col">{{ tr('eg.solar') }}</th>
+                <th v-if="sum.has.battery" scope="col">{{ tr('eg.battery_io') }}</th>
+                <th v-if="sum.has.gas" scope="col">{{ tr('eg.gas_unit', { unit: sum.gasUnit ?? '' }) }}</th>
+                <th v-if="sum.has.water" scope="col">{{ tr('eg.water_unit', { unit: sum.waterUnit ?? '' }) }}</th>
               </tr>
             </thead>
             <tbody>
@@ -437,8 +438,8 @@ const meterFields = computed(() => [
         </div>
       </section>
 
-      <section v-if="sum.devices.length" class="card devices" data-testid="energy-devices" aria-label="Devices">
-        <h2>Devices</h2>
+      <section v-if="sum.devices.length" class="card devices" data-testid="energy-devices" :aria-label="tr('pal.g_devices')">
+        <h2>{{ tr('pal.g_devices') }}</h2>
         <ul>
           <li v-for="d in sum.devices" :key="d.id">
             <span class="dname">{{ d.name || name(d.id) }}</span>
@@ -446,14 +447,14 @@ const meterFields = computed(() => [
             <span class="dval">{{ amount(d.kwh) }} kWh</span>
           </li>
           <li v-if="sum.untracked > 0" class="untracked">
-            <span class="dname">Everything else</span>
+            <span class="dname">{{ tr('eg.everything_else') }}</span>
             <span class="dbar"><span :style="{ width: `${(100 * sum.untracked) / deviceMax}%` }"></span></span>
             <span class="dval">{{ amount(sum.untracked) }} kWh</span>
           </li>
         </ul>
       </section>
 
-      <p v-if="!loading && !Object.keys(stats).length" class="hint none" data-testid="energy-empty">Nothing measured in this period. Figures start once a meter has been chosen and Runewatt has seen it count.</p>
+      <p v-if="!loading && !Object.keys(stats).length" class="hint none" data-testid="energy-empty">{{ tr('eg.empty') }}</p>
     </template>
   </div>
 </template>

@@ -3,6 +3,8 @@
 // turned into what came from the grid, the sun and a battery, what went back, and what the home
 // and each device used, for one day, week, month or year in this browser's time zone.
 
+import { locale } from '@/i18n'
+
 export type PeriodKind = 'day' | 'week' | 'month' | 'year'
 export const PERIOD_KINDS: PeriodKind[] = ['day', 'week', 'month', 'year']
 
@@ -114,12 +116,12 @@ export function slots(kind: PeriodKind, start: Date): Slot[] {
     else next.setDate(next.getDate() + 1)
     const label =
       kind === 'day'
-        ? t.toLocaleTimeString([], { hour: 'numeric' })
+        ? t.toLocaleTimeString(locale.value, { hour: 'numeric' })
         : kind === 'week'
-          ? t.toLocaleDateString([], { weekday: 'short' })
+          ? t.toLocaleDateString(locale.value, { weekday: 'short' })
           : kind === 'month'
             ? String(t.getDate())
-            : t.toLocaleDateString([], { month: 'short' })
+            : t.toLocaleDateString(locale.value, { month: 'short' })
     out.push({ start: t.getTime(), end: Math.min(next.getTime(), end), label })
     t = next
   }
@@ -128,13 +130,13 @@ export function slots(kind: PeriodKind, start: Date): Slot[] {
 
 /** The period's name: "Saturday, November 28", "Nov 23 – Nov 29", "November 2026", "2026". */
 export function periodTitle(kind: PeriodKind, start: Date): string {
-  if (kind === 'day') return start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
+  if (kind === 'day') return start.toLocaleDateString(locale.value, { weekday: 'long', month: 'long', day: 'numeric' })
   if (kind === 'week') {
     const last = shift('day', shift('week', start, 1), -1)
-    const f = (d: Date) => d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+    const f = (d: Date) => d.toLocaleDateString(locale.value, { month: 'short', day: 'numeric' })
     return `${f(start)} – ${f(last)}`
   }
-  if (kind === 'month') return start.toLocaleDateString([], { month: 'long', year: 'numeric' })
+  if (kind === 'month') return start.toLocaleDateString(locale.value, { month: 'long', year: 'numeric' })
   return String(start.getFullYear())
 }
 
@@ -279,7 +281,7 @@ export function summarize(
 /** An amount for people: 0.42, 4.2, 42, 420. */
 export function amount(v: number): string {
   const a = Math.abs(v)
-  return v.toLocaleString([], { maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 })
+  return v.toLocaleString(locale.value, { maximumFractionDigits: a >= 100 ? 0 : a >= 10 ? 1 : 2 })
 }
 
 /** The settings a simple form edits: one meter each, a price, and devices. */
