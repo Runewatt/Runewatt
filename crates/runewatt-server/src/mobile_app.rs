@@ -67,6 +67,8 @@ const WINDOW: Duration = Duration::from_secs(10);
 const MAX_PER_WINDOW: u32 = 300;
 /// Removed phones answer 410 Gone, so the app knows to register again; this many are remembered.
 const MAX_REMOVED: usize = 200;
+/// Notify action names remembered after their phones are gone ([`Data::given`]).
+const MAX_GIVEN: usize = 2000;
 /// The only push relay notifications are sent through: Home Assistant's, which the apps register
 /// with.
 const RELAY_HOST: &str = "mobile-apps.home-assistant.io";
@@ -154,6 +156,17 @@ struct Data {
     registrations: Vec<Registration>,
     #[serde(default)]
     removed: Vec<String>,
+    /// Each notify action name ever given, and the account it went to. Removing a phone frees
+    /// its name for that account's phones only: given to another account's, an automation
+    /// written for `notify.mobile_app_sams_pixel` would send to a stranger (v0.4 review).
+    #[serde(default)]
+    given: BTreeMap<String, String>,
+}
+
+impl Data {
+    fn snapshot(&self) -> Data {
+        Data { registrations: self.registrations.clone(), removed: self.removed.clone(), given: self.given.clone() }
+    }
 }
 
 /// An answer to the app: a status and a JSON body.
@@ -606,7 +619,7 @@ impl MobileApps {
             }
             if r.sensors.get(&uid) != Some(&s) {
                 r.sensors.insert(uid.clone(), s.clone());
-                let snapshot = Data { registrations: d.registrations.clone(), removed: d.removed.clone() };
+                let snapshot = d.snapshot();
                 drop(d);
                 self.save(&snapshot);
             }
@@ -769,7 +782,7 @@ impl MobileApps {
             r.os_version = Some(v);
         }
         let updated = r.clone();
-        let snapshot = Data { registrations: d.registrations.clone(), removed: d.removed.clone() };
+        let snapshot = d.snapshot();
         drop(d);
         self.save(&snapshot);
         self.device(&updated);
@@ -894,7 +907,7 @@ impl MobileApps {
         };
         let r = d.registrations.remove(i);
         remember_removed(&mut d, r.webhook_id.clone());
-        let snapshot = Data { registrations: d.registrations.clone(), removed: d.removed.clone() };
+        let snapshot = d.snapshot();
         drop(d);
         self.save(&snapshot);
         let info = DeviceInfo { identifiers: vec![(DOMAIN.into(), r.key().to_owned())], ..Default::default() };
@@ -931,7 +944,8 @@ impl MobileApps {
     /// Give each phone its `notify.mobile_app_<phone>` action, and take away removed phones'.
     fn sync_services(&self) {
         let mut d = self.data.lock();
-        if name_services(&mut d.registrations) {
+        let data = &mut *d;
+        if name_services(&mut data.registrations, &mut data.given) {
             self.save(&d);
         }
         let want: HashMap<String, String> =
@@ -1274,24 +1288,50 @@ impl WsExtension for MobileAppsExt {
 }
 
 /// Name the notify action of each registration that has none yet, after its phone, with `_2`,
-/// `_3`, ... when another phone has that name. Names already given are never changed. Answers
-/// whether it named any.
-fn name_services(regs: &mut [Registration]) -> bool {
+/// `_3`, ... when another phone has that name, or another account's phone ever had it
+/// (`given`). Names already given are never changed. Answers whether it named any (or
+/// remembered one it hadn't).
+fn name_services(regs: &mut [Registration], given: &mut BTreeMap<String, String>) -> bool {
+    let mut changed = false;
+    // Names given before they were remembered.
+    for r in regs.iter() {
+        if let Some(s) = &r.service
+            && !given.contains_key(s)
+        {
+            given.insert(s.clone(), r.user_id.clone());
+            changed = true;
+        }
+    }
     let mut taken: HashSet<String> = regs.iter().filter_map(|r| r.service.clone()).collect();
-    let mut named = false;
     for r in regs.iter_mut().filter(|r| r.service.is_none()) {
         let base = format!("mobile_app_{}", slugify(&r.device_name));
         let mut service = base.clone();
         let mut n = 2;
-        while taken.contains(&service) {
+        while taken.contains(&service) || given.get(&service).is_some_and(|u| *u != r.user_id) {
             service = format!("{base}_{n}");
             n += 1;
         }
         taken.insert(service.clone());
+        given.insert(service.clone(), r.user_id.clone());
         r.service = Some(service);
-        named = true;
+        changed = true;
     }
-    named
+    // Too many remembered: forget names no phone has, from whichever account has the most, so
+    // one account renaming and registering again and again pushes out only its own.
+    while given.len() > MAX_GIVEN {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for (s, u) in given.iter() {
+            if !taken.contains(s) {
+                *counts.entry(u.as_str()).or_default() += 1;
+            }
+        }
+        let Some(busiest) = counts.into_iter().max_by_key(|&(_, n)| n).map(|(u, _)| u.to_owned()) else { break };
+        let Some(s) = given.iter().find(|(s, u)| **u == busiest && !taken.contains(*s)).map(|(s, _)| s.clone()) else {
+            break;
+        };
+        given.remove(&s);
+    }
+    changed
 }
 
 #[cfg(test)]
@@ -1315,28 +1355,51 @@ mod tests {
     /// rename, or the owner registering the phone again doesn't hand it on (v0.4 review).
     #[test]
     fn a_phones_notify_action_is_named_once() {
+        let mut given = BTreeMap::new();
         let mut regs = vec![phone("sam", "u-sam", "Sam's Pixel")];
-        assert!(name_services(&mut regs));
+        assert!(name_services(&mut regs, &mut given));
         // Another account's phone, renamed to match.
         regs.push(phone("mallory", "u-mal", "Sam's Pixel"));
-        assert!(name_services(&mut regs));
-        assert!(!name_services(&mut regs), "nothing new to name");
+        assert!(name_services(&mut regs, &mut given));
+        assert!(!name_services(&mut regs, &mut given), "nothing new to name");
         regs[1].device_name = "Sam's Pixel".into();
         // Sam registers again: the new registration goes last and keeps Sam's name.
         let old = regs.remove(0);
         let mut again = phone("sam2", "u-sam", "Sam's Pixel");
         again.service = old.service;
         regs.push(again);
-        name_services(&mut regs);
+        name_services(&mut regs, &mut given);
         assert_eq!(names(&regs), [("mallory", "mobile_app_sam_s_pixel_2"), ("sam2", "mobile_app_sam_s_pixel")]);
         // Renaming a phone keeps its action.
         regs[0].device_name = "Kitchen tablet".into();
-        assert!(!name_services(&mut regs));
+        assert!(!name_services(&mut regs, &mut given));
         assert_eq!(regs[0].service.as_deref(), Some("mobile_app_sam_s_pixel_2"));
         // Registrations saved before names were kept get theirs in order, as before.
         let mut old = vec![phone("a", "u", "Phone"), phone("b", "u", "Phone")];
-        name_services(&mut old);
+        name_services(&mut old, &mut BTreeMap::new());
         assert_eq!(names(&old), [("a", "mobile_app_phone"), ("b", "mobile_app_phone_2")]);
+        // Sam removes the phone: its name stays Sam's. Another account's new phone of that
+        // name doesn't get it, and Sam's next one does.
+        regs.retain(|r| r.webhook_id != "sam2");
+        regs.push(phone("eve", "u-eve", "Sam's Pixel"));
+        regs.push(phone("sam3", "u-sam", "Sam's Pixel"));
+        name_services(&mut regs, &mut given);
+        assert_eq!(names(&regs)[1..], [("eve", "mobile_app_sam_s_pixel_3"), ("sam3", "mobile_app_sam_s_pixel")]);
+    }
+
+    /// Remembered names are capped, and one account filling the list forgets its own.
+    #[test]
+    fn remembered_notify_names_are_capped_by_account() {
+        let mut given = BTreeMap::new();
+        let mut regs = vec![phone("sam", "u-sam", "Sam's Pixel")];
+        name_services(&mut regs, &mut given);
+        regs.clear();
+        for i in 0..MAX_GIVEN + 50 {
+            let mut one = vec![phone("m", "u-mal", &format!("burner {i}"))];
+            name_services(&mut one, &mut given);
+        }
+        assert_eq!(given.len(), MAX_GIVEN);
+        assert_eq!(given.get("mobile_app_sam_s_pixel").map(String::as_str), Some("u-sam"));
     }
 
     #[test]

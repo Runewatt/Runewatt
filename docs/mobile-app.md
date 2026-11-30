@@ -50,7 +50,9 @@ when asked (`getExternalAuth`, `revokeExternalAuth`; `web/src/ha/externalAuth.ts
 Each phone gets a notify action named after it, `notify.mobile_app_pixel_8` say (a second phone
 with the same name gets `_2`). The name is given once, when the phone is added, and stays until
 it's removed: renaming the phone, or adding it again after a reinstall, keeps it, and another
-phone can't take it over. Use it from an automation or a script with Home Assistant's notify
+phone can't take it over. After it's removed the name stays with its account: only that
+account's next phone can have it, so an automation written for it never sends to someone
+else's phone. Use it from an automation or a script with Home Assistant's notify
 fields:
 
 ```yaml

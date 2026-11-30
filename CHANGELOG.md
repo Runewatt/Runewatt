@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.192 (2026-11-30)
+
+**Security: a removed phone's notify action never passes to another account** ([docs/mobile-app.md](docs/mobile-app.md))
+
+- Found by checking the v0.4 review's fixes. A phone's `notify.mobile_app_…` action stays its
+  own while it's registered, but removing the phone freed the name, and another account's phone
+  of the same name took it next. An automation still written for the old name then sent its
+  notifications, door codes and camera snapshots included, to that phone.
+- Runewatt now remembers which account each name went to. A freed name only goes to that
+  account's next phone; anyone else's gets `_2`, `_3` and so on. The list keeps 2000 names, and
+  past that it forgets the account with the most first.
+
 ## v0.3.191 (2026-11-30)
 
 **Security: running a regex in a template counts against its budget, and live templates render off the server's async threads** ([docs/automations.md](docs/automations.md))
