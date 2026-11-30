@@ -10,11 +10,14 @@ import { ago, describeTrigger, OUTCOME_PILL, outcomeWord } from '@/automations/m
 import type { Block, RunSearch, Trace } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
+import { locale, t, type Key } from '@/i18n'
 
 const store = useAutomations()
 const hass = useHass()
 
-const SPANS = { '1h': ['the last hour', 3_600_000], '1d': ['the last day', 86_400_000], '7d': ['the last 7 days', 7 * 86_400_000] } as const
+const SPANS = { '1h': ['atc.span_1h', 3_600_000], '1d': ['atc.span_1d', 86_400_000], '7d': ['atc.span_7d', 7 * 86_400_000] } as const satisfies Record<string, readonly [Key, number]>
+const NONE: Record<keyof typeof SPANS, Key> = { '1h': 'atc.none_1h', '1d': 'atc.none_1d', '7d': 'atc.none_7d' }
+const either = (xs: string[]) => new Intl.ListFormat(locale.value, { type: 'disjunction' }).format(xs)
 type Span = keyof typeof SPANS
 
 const entity = ref('')
@@ -64,67 +67,66 @@ const runsOf = (id: string) => result.value?.runs.filter((r) => r.automation_id 
 
 /** Why an automation that uses it didn't run, as far as the answer can tell. */
 function quiet(a: Involved): string {
-  if (!a.enabled) return 'It was turned off.'
+  if (!a.enabled) return t('atc.was_off')
   const changes = Object.entries(a.trigger_changes ?? {})
-  const starts = a.triggers.map((t) => describeTrigger(t as Block, name)).join('; or ')
+  const starts = either(a.triggers.map((b) => describeTrigger(b as Block, name)))
   if (changes.length && changes.every(([, n]) => n === 0)) {
-    const what = changes.map(([e]) => name(e)).join(' or ')
-    return `It didn't run: it starts when ${what} changes, and ${changes.length === 1 ? 'it' : 'none of them'} did.`
+    return t('atc.no_change', { what: either(changes.map(([e]) => name(e))), count: changes.length })
   }
   if (changes.length) {
-    const what = changes.filter(([, n]) => n > 0).map(([e, n]) => `${name(e)} changed ${n} ${n === 1 ? 'time' : 'times'}`).join(', ')
-    return `It didn't run, though ${what}: none of those changes matched its trigger (${starts}).`
+    const what = changes.filter(([, n]) => n > 0).map(([e, n]) => t('atc.changed_n', { name: name(e), count: n })).join(', ')
+    return t('atc.unmatched', { what, starts })
   }
-  return `It didn't run. It starts ${starts ? `on: ${starts}` : 'only by hand'}.`
+  return starts ? t('atc.starts_on', { starts }) : t('atc.hand_only')
 }
 </script>
 
 <template>
   <section class="why" aria-labelledby="why-h">
-    <h2 id="why-h"><Icon name="search" :size="20" />Why didn't it happen?</h2>
-    <p class="sub">Pick a device or entity to see every automation that uses it, what each run did, and why the others didn't run.</p>
+    <h2 id="why-h"><Icon name="search" :size="20" />{{ t('atc.why') }}</h2>
+    <p class="sub">{{ t('atc.why_sub') }}</p>
     <form class="ask" @submit.prevent="look">
       <label class="ask-field">
-        <span class="visually-hidden">Entity</span>
+        <span class="visually-hidden">{{ t('aue.entity') }}</span>
         <input v-model="entity" class="input" list="why-entities" placeholder="light.porch" autocomplete="off" spellcheck="false" />
         <datalist id="why-entities">
           <option v-for="id in entityIds" :key="id" :value="id">{{ name(id) }}</option>
         </datalist>
       </label>
       <label class="ask-field">
-        <span class="visually-hidden">When</span>
+        <span class="visually-hidden">{{ t('atc.span') }}</span>
         <select v-model="span" class="input">
-          <option v-for="(s, k) in SPANS" :key="k" :value="k">{{ s[0] }}</option>
+          <option v-for="(s, k) in SPANS" :key="k" :value="k">{{ t(s[0]) }}</option>
         </select>
       </label>
-      <button type="submit" class="btn btn-primary" :disabled="busy || !entity.trim()">{{ busy ? 'Looking…' : 'Look' }}</button>
+      <button type="submit" class="btn btn-primary" :disabled="busy || !entity.trim()">{{ busy ? t('atc.looking') : t('atc.look') }}</button>
     </form>
-    <p v-if="entity.trim() && !known && !result" class="help">No entity is called that right now. Runs that mention it can still be found.</p>
+    <p v-if="entity.trim() && !known && !result" class="help">{{ t('atc.unknown') }}</p>
     <p v-if="error" class="err" role="alert">{{ error }}</p>
 
     <div v-if="result?.automations" class="answer" aria-live="polite">
       <p v-if="!result.automations.length" class="help">
-        No automation uses {{ name(result.entity_id!) }}, and no run in {{ SPANS[span][0] }} touched it.
+        {{ t(NONE[span], { name: name(result.entity_id!) }) }}
       </p>
       <article v-for="a in result.automations" :key="a.id" class="auto">
         <header>
           <RouterLink :to="`/automations/${a.id}`" class="alias">{{ a.alias || a.id }}</RouterLink>
-          <span class="count">{{ a.runs ? `${a.runs} ${a.runs === 1 ? 'run' : 'runs'}` : 'No runs' }}</span>
+          <span class="count">{{ a.runs ? t('atc.runs', { count: a.runs }) : t('atc.no_runs') }}</span>
         </header>
-        <p v-if="!a.uses" class="help">Doesn't name it, but a run reached it (through an area, a device or a template).</p>
+        <p v-if="!a.uses" class="help">{{ t('atc.indirect') }}</p>
         <p v-if="!a.runs" class="quiet">{{ quiet(a) }}</p>
         <ol v-else class="runs">
           <li v-for="r in runsOf(a.id)" :key="r.run_id">
             <button type="button" class="run" :aria-expanded="open?.run_id === r.run_id" @click="toggle(a.id, r.run_id)">
               <span class="pill" :class="OUTCOME_PILL[r.outcome]">{{ outcomeWord(r.outcome) }}</span>
-              <time class="when" :datetime="r.started" :title="new Date(r.started).toLocaleString()">{{ ago(r.started) }}</time>
+              <time class="when" :datetime="r.started" :title="new Date(r.started).toLocaleString(locale)">{{ ago(r.started) }}</time>
               <span class="rdesc">{{ r.message || r.trigger.description }}</span>
             </button>
             <TraceView v-if="open?.run_id === r.run_id" :trace="open" compact class="nested" />
           </li>
         </ol>
       </article>
-      <p v-if="result.truncated" class="help">Showing the newest {{ result.runs.length }} runs.</p>
+      <p v-if="result.truncated" class="help">{{ t('atc.newest', { count: result.runs.length }) }}</p>
     </div>
   </section>
 </template>

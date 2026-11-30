@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.67 (2026-11-30)
+
+- More of the automation pages are translated into all 21 languages: the When / And if / Then sections and their add buttons, the run trace (dry-run badge, true and false, timed out, passes, details), "Why didn't it happen?" with its explanations of why an automation stayed quiet, and the home mode switch above the automation list. Lists of triggers and entities in those explanations are joined the way your language joins them.
+
 ## v0.4.66 (2026-11-30)
 
 - The automation editor is translated into all 21 languages: the header and save buttons, the proposed, needs-attention and pending-version banners, the name, id and run-mode fields, the Check panel's problem count and permissions, the dry run and history replay, the Runs list and the earlier versions. The status line under the name ("On · ran 5 minutes ago") and what an automation is missing ("light.porch and action hue.scene are gone") read in your language too.

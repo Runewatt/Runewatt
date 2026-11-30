@@ -972,5 +972,65 @@
   "aue.st_not_live": "Nicht live: Sie läuft erst, wenn sie ohne Probleme gespeichert ist",
   "aue.st_proposed": "Vorgeschlagen: aus, bis jemand sie freigibt",
   "aue.st_on_ran": "An · lief {when}",
-  "aue.st_on_never": "An · noch nicht gelaufen"
+  "aue.st_on_never": "An · noch nicht gelaufen",
+  "atc.home_mode": "Hausmodus",
+  "atc.mode": "Modus",
+  "atc.guests": "Gäste",
+  "atc.when": "Wenn",
+  "atc.when_empty": "Noch startet sie nichts. Füge einen Auslöser hinzu oder starte sie von Hand.",
+  "atc.add_trigger": "Auslöser hinzufügen",
+  "atc.and_if": "Und falls",
+  "atc.if_empty": "Keine Bedingungen: Sie läuft jedes Mal, wenn sie ausgelöst wird.",
+  "atc.add_condition": "Bedingung hinzufügen",
+  "atc.then": "Dann",
+  "atc.then_empty": "Sie tut noch nichts. Füge hinzu, was sie tun soll.",
+  "atc.add_action": "Aktion hinzufügen",
+  "atc.details": "Details",
+  "atc.truncated": "Nur die ersten Schritte wurden behalten.",
+  "atc.not_fired": "{event} (nicht ausgelöst)",
+  "atc.timed_out": "Zeit abgelaufen",
+  "atc.done": "erledigt",
+  "atc.chose": "wählte {which}",
+  "atc.w_then": "dann",
+  "atc.w_else": "sonst",
+  "atc.passes": {
+    "one": "{count} Durchlauf",
+    "other": "{count} Durchläufe"
+  },
+  "atc.true": "wahr",
+  "atc.false": "falsch",
+  "atc.why": "Warum ist es nicht passiert?",
+  "atc.why_sub": "Wähle ein Gerät oder eine Entität, um jede Automation zu sehen, die sie nutzt, was jeder Lauf tat und warum die anderen nicht liefen.",
+  "atc.span": "Wann",
+  "atc.span_1h": "Letzte Stunde",
+  "atc.span_1d": "Letzter Tag",
+  "atc.span_7d": "Letzte 7 Tage",
+  "atc.looking": "Wird gesucht…",
+  "atc.look": "Suchen",
+  "atc.unknown": "Gerade heißt keine Entität so. Läufe, die sie erwähnen, lassen sich trotzdem finden.",
+  "atc.none_1h": "Keine Automation nutzt {name}, und kein Lauf in der letzten Stunde hat sie berührt.",
+  "atc.none_1d": "Keine Automation nutzt {name}, und kein Lauf am letzten Tag hat sie berührt.",
+  "atc.none_7d": "Keine Automation nutzt {name}, und kein Lauf in den letzten 7 Tagen hat sie berührt.",
+  "atc.runs": {
+    "one": "{count} Lauf",
+    "other": "{count} Läufe"
+  },
+  "atc.no_runs": "Keine Läufe",
+  "atc.indirect": "Nennt sie nicht, aber ein Lauf hat sie erreicht (über einen Bereich, ein Gerät oder eine Vorlage).",
+  "atc.newest": {
+    "one": "Der neueste Lauf wird gezeigt.",
+    "other": "Die neuesten {count} Läufe werden gezeigt."
+  },
+  "atc.was_off": "Sie war ausgeschaltet.",
+  "atc.no_change": {
+    "one": "Sie lief nicht: Sie startet, wenn sich {what} ändert, und das ist nicht passiert.",
+    "other": "Sie lief nicht: Sie startet, wenn sich {what} ändert, und keines davon hat sich geändert."
+  },
+  "atc.changed_n": {
+    "one": "{name} hat sich {count}-mal geändert",
+    "other": "{name} hat sich {count}-mal geändert"
+  },
+  "atc.unmatched": "Sie lief nicht, obwohl {what}: Keine dieser Änderungen passte zu ihrem Auslöser ({starts}).",
+  "atc.starts_on": "Sie lief nicht. Sie startet bei: {starts}.",
+  "atc.hand_only": "Sie lief nicht. Sie startet nur von Hand."
 }

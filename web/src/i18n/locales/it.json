@@ -996,5 +996,70 @@
   "aue.st_not_live": "Non attiva: non verrà eseguita finché non sarà salvata senza problemi",
   "aue.st_proposed": "Proposta: spenta finché qualcuno non la approva",
   "aue.st_on_ran": "Attiva · eseguita {when}",
-  "aue.st_on_never": "Attiva · mai eseguita"
+  "aue.st_on_never": "Attiva · mai eseguita",
+  "atc.home_mode": "Modalità casa",
+  "atc.mode": "Modalità",
+  "atc.guests": "Ospiti",
+  "atc.when": "Quando",
+  "atc.when_empty": "Ancora nulla la avvia. Aggiungi un attivatore, o eseguila a mano.",
+  "atc.add_trigger": "Aggiungi un attivatore",
+  "atc.and_if": "E se",
+  "atc.if_empty": "Nessuna condizione: viene eseguita ogni volta che scatta.",
+  "atc.add_condition": "Aggiungi una condizione",
+  "atc.then": "Allora",
+  "atc.then_empty": "Non fa ancora nulla. Aggiungi cosa deve fare.",
+  "atc.add_action": "Aggiungi un’azione",
+  "atc.details": "Dettagli",
+  "atc.truncated": "Sono stati tenuti solo i primi passaggi.",
+  "atc.not_fired": "{event} (non emesso)",
+  "atc.timed_out": "tempo scaduto",
+  "atc.done": "fatto",
+  "atc.chose": "ha scelto {which}",
+  "atc.w_then": "allora",
+  "atc.w_else": "altrimenti",
+  "atc.passes": {
+    "one": "{count} passaggio",
+    "many": "{count} passaggi",
+    "other": "{count} passaggi"
+  },
+  "atc.true": "vero",
+  "atc.false": "falso",
+  "atc.why": "Perché non è successo?",
+  "atc.why_sub": "Scegli un dispositivo o un’entità per vedere ogni automazione che la usa, cosa ha fatto ogni esecuzione e perché le altre non sono partite.",
+  "atc.span": "Quando",
+  "atc.span_1h": "Ultima ora",
+  "atc.span_1d": "Ultimo giorno",
+  "atc.span_7d": "Ultimi 7 giorni",
+  "atc.looking": "Ricerca…",
+  "atc.look": "Cerca",
+  "atc.unknown": "Al momento nessuna entità si chiama così. Le esecuzioni che la citano si possono comunque trovare.",
+  "atc.none_1h": "Nessuna automazione usa {name} e nessuna esecuzione nell’ultima ora l’ha toccata.",
+  "atc.none_1d": "Nessuna automazione usa {name} e nessuna esecuzione nell’ultimo giorno l’ha toccata.",
+  "atc.none_7d": "Nessuna automazione usa {name} e nessuna esecuzione negli ultimi 7 giorni l’ha toccata.",
+  "atc.runs": {
+    "one": "{count} esecuzione",
+    "many": "{count} esecuzioni",
+    "other": "{count} esecuzioni"
+  },
+  "atc.no_runs": "Nessuna esecuzione",
+  "atc.indirect": "Non la nomina, ma un’esecuzione l’ha raggiunta (tramite un’area, un dispositivo o un modello).",
+  "atc.newest": {
+    "one": "È mostrata l’esecuzione più recente.",
+    "many": "Sono mostrate le {count} esecuzioni più recenti.",
+    "other": "Sono mostrate le {count} esecuzioni più recenti."
+  },
+  "atc.was_off": "Era disattivata.",
+  "atc.no_change": {
+    "one": "Non è partita: parte quando {what} cambia, e non è cambiato.",
+    "many": "Non è partita: parte quando {what} cambia, e nessuno è cambiato.",
+    "other": "Non è partita: parte quando {what} cambia, e nessuno è cambiato."
+  },
+  "atc.changed_n": {
+    "one": "{name} è cambiato {count} volta",
+    "many": "{name} è cambiato {count} volte",
+    "other": "{name} è cambiato {count} volte"
+  },
+  "atc.unmatched": "Non è partita, anche se {what}: nessuno di quei cambiamenti corrispondeva al suo attivatore ({starts}).",
+  "atc.starts_on": "Non è partita. Parte con: {starts}.",
+  "atc.hand_only": "Non è partita. Parte solo a mano."
 }

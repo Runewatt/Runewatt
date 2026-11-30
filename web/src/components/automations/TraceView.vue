@@ -4,10 +4,11 @@ import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { Step, Trace } from '@/automations/types'
 import { OUTCOME_PILL, outcomeWord, pathLabel } from '@/automations/model'
+import { locale, t as tr } from '@/i18n'
 
 const props = defineProps<{ trace: Trace; compact?: boolean }>()
 
-const when = computed(() => new Date(props.trace.started).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }))
+const when = computed(() => new Date(props.trace.started).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }))
 
 /** The most telling part of a step's detail, in a line. */
 function gist(s: Step): string {
@@ -18,11 +19,11 @@ function gist(s: Step): string {
     return `${d.action ?? ''}${list ? ` → ${list}` : ''}`
   }
   if (s.kind === 'delay' && d.seconds !== undefined) return `${d.seconds} s`
-  if (s.kind === 'event') return `${d.event_type ?? ''}${d.dry_run ? ' (not fired)' : ''}`
-  if (s.kind === 'wait') return d.timed_out ? 'timed out' : d.completed ? 'done' : d.dry_run ? String(d.dry_run) : ''
-  if (s.kind === 'choose') return `chose ${JSON.stringify(d.chose)}`
-  if (s.kind === 'if') return d.result ? 'then' : 'else'
-  if (s.kind === 'repeat') return d.passes !== undefined ? `${d.passes} passes` : d.dry_run ? String(d.dry_run) : ''
+  if (s.kind === 'event') return d.dry_run ? tr('atc.not_fired', { event: String(d.event_type ?? '') }) : String(d.event_type ?? '')
+  if (s.kind === 'wait') return d.timed_out ? tr('atc.timed_out') : d.completed ? tr('atc.done') : d.dry_run ? String(d.dry_run) : ''
+  if (s.kind === 'choose') return tr('atc.chose', { which: JSON.stringify(d.chose) })
+  if (s.kind === 'if') return d.result ? tr('atc.w_then') : tr('atc.w_else')
+  if (s.kind === 'repeat') return d.passes !== undefined ? tr('atc.passes', { count: Number(d.passes) }) : d.dry_run ? String(d.dry_run) : ''
   if (s.kind === 'condition' && d.condition) return String(d.condition)
   if (d.message) return String(d.message)
   if (d.reason) return String(d.reason)
@@ -39,10 +40,10 @@ function details(s: Step): string {
   <div class="trace" :class="{ compact }">
     <div class="top">
       <span class="pill" :class="OUTCOME_PILL[trace.outcome]">{{ outcomeWord(trace.outcome) }}</span>
-      <span v-if="trace.dry_run" class="pill">Dry run</span>
+      <span v-if="trace.dry_run" class="pill">{{ tr('aue.dry') }}</span>
       <time class="when" :datetime="trace.started">{{ when }}</time>
     </div>
-    <p class="trigger"><Icon name="bolt" :size="15" />{{ trace.trigger?.description || 'Started by hand' }}</p>
+    <p class="trigger"><Icon name="bolt" :size="15" />{{ trace.trigger?.description || tr('aue.by_hand') }}</p>
     <p v-if="trace.message" class="msg" :data-outcome="trace.outcome">{{ trace.message }}</p>
 
     <ol v-if="trace.conditions.length || trace.steps.length" class="steps">
@@ -50,9 +51,9 @@ function details(s: Step): string {
         <span class="mark" aria-hidden="true"><Icon :name="s.result ? 'check' : 'close'" :size="14" /></span>
         <div class="what">
           <span class="label">{{ pathLabel(s.path) }}</span>
-          <span class="gist">{{ s.result ? 'true' : 'false' }}{{ gist(s) ? ` · ${gist(s)}` : '' }}</span>
+          <span class="gist">{{ s.result ? tr('atc.true') : tr('atc.false') }}{{ gist(s) ? ` · ${gist(s)}` : '' }}</span>
           <small v-if="s.error" class="err">{{ s.error }}</small>
-          <details v-if="!compact && details(s)"><summary>Details</summary><pre>{{ details(s) }}</pre></details>
+          <details v-if="!compact && details(s)"><summary>{{ tr('atc.details') }}</summary><pre>{{ details(s) }}</pre></details>
         </div>
       </li>
       <li v-for="(s, i) in trace.steps" :key="'s' + i" class="step" :data-ok="s.error ? false : s.result ?? true" :data-kind="s.kind">
@@ -61,11 +62,11 @@ function details(s: Step): string {
           <span class="label">{{ pathLabel(s.path) }} <span class="kind">{{ s.kind }}</span></span>
           <span v-if="gist(s)" class="gist">{{ gist(s) }}</span>
           <small v-if="s.error" class="err">{{ s.error }}</small>
-          <details v-if="!compact && details(s)"><summary>Details</summary><pre>{{ details(s) }}</pre></details>
+          <details v-if="!compact && details(s)"><summary>{{ tr('atc.details') }}</summary><pre>{{ details(s) }}</pre></details>
         </div>
       </li>
     </ol>
-    <p v-if="trace.truncated" class="note">Only the first steps were kept.</p>
+    <p v-if="trace.truncated" class="note">{{ tr('atc.truncated') }}</p>
   </div>
 </template>
 

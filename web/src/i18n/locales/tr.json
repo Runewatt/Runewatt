@@ -971,5 +971,65 @@
   "aue.st_not_live": "Canlı değil: sorunsuz kaydedilene kadar çalışmaz",
   "aue.st_proposed": "Önerildi: biri onaylayana kadar kapalı",
   "aue.st_on_ran": "Açık · {when} çalıştı",
-  "aue.st_on_never": "Açık · henüz çalışmadı"
+  "aue.st_on_never": "Açık · henüz çalışmadı",
+  "atc.home_mode": "Ev modu",
+  "atc.mode": "Mod",
+  "atc.guests": "Misafirler",
+  "atc.when": "Ne zaman",
+  "atc.when_empty": "Henüz hiçbir şey onu başlatmıyor. Bir tetikleyici ekle ya da elle çalıştır.",
+  "atc.add_trigger": "Tetikleyici ekle",
+  "atc.and_if": "Ve eğer",
+  "atc.if_empty": "Koşul yok: her tetiklendiğinde çalışır.",
+  "atc.add_condition": "Koşul ekle",
+  "atc.then": "O zaman",
+  "atc.then_empty": "Henüz hiçbir şey yapmıyor. Ne yapması gerektiğini ekle.",
+  "atc.add_action": "Eylem ekle",
+  "atc.details": "Ayrıntılar",
+  "atc.truncated": "Yalnızca ilk adımlar saklandı.",
+  "atc.not_fired": "{event} (gönderilmedi)",
+  "atc.timed_out": "zaman aşımı",
+  "atc.done": "tamam",
+  "atc.chose": "{which} seçildi",
+  "atc.w_then": "o zaman",
+  "atc.w_else": "değilse",
+  "atc.passes": {
+    "one": "{count} tur",
+    "other": "{count} tur"
+  },
+  "atc.true": "doğru",
+  "atc.false": "yanlış",
+  "atc.why": "Neden olmadı?",
+  "atc.why_sub": "Onu kullanan her otomasyonu, her çalışmanın ne yaptığını ve diğerlerinin neden çalışmadığını görmek için bir cihaz ya da varlık seç.",
+  "atc.span": "Ne zaman",
+  "atc.span_1h": "Son bir saat",
+  "atc.span_1d": "Son bir gün",
+  "atc.span_7d": "Son 7 gün",
+  "atc.looking": "Aranıyor…",
+  "atc.look": "Ara",
+  "atc.unknown": "Şu anda bu adda bir varlık yok. Onu anan çalışmalar yine de bulunabilir.",
+  "atc.none_1h": "Hiçbir otomasyon {name} kullanmıyor ve son bir saatte hiçbir çalışma ona dokunmadı.",
+  "atc.none_1d": "Hiçbir otomasyon {name} kullanmıyor ve son bir günde hiçbir çalışma ona dokunmadı.",
+  "atc.none_7d": "Hiçbir otomasyon {name} kullanmıyor ve son 7 günde hiçbir çalışma ona dokunmadı.",
+  "atc.runs": {
+    "one": "{count} çalışma",
+    "other": "{count} çalışma"
+  },
+  "atc.no_runs": "Çalışma yok",
+  "atc.indirect": "Onu anmıyor ama bir çalışma ona ulaştı (bir alan, cihaz ya da şablon üzerinden).",
+  "atc.newest": {
+    "one": "En yeni çalışma gösteriliyor.",
+    "other": "En yeni {count} çalışma gösteriliyor."
+  },
+  "atc.was_off": "Kapalıydı.",
+  "atc.no_change": {
+    "one": "Çalışmadı: {what} değiştiğinde başlar ve değişmedi.",
+    "other": "Çalışmadı: {what} değiştiğinde başlar ve hiçbiri değişmedi."
+  },
+  "atc.changed_n": {
+    "one": "{name} {count} kez değişti",
+    "other": "{name} {count} kez değişti"
+  },
+  "atc.unmatched": "{what} olsa da çalışmadı: bu değişikliklerin hiçbiri tetikleyicisiyle eşleşmedi ({starts}).",
+  "atc.starts_on": "Çalışmadı. Şununla başlar: {starts}.",
+  "atc.hand_only": "Çalışmadı. Yalnızca elle başlar."
 }

@@ -972,5 +972,65 @@
   "aue.st_not_live": "Inte live: den körs inte förrän den sparas utan problem",
   "aue.st_proposed": "Föreslagen: avstängd tills någon godkänner den",
   "aue.st_on_ran": "På · kördes {when}",
-  "aue.st_on_never": "På · inte körd än"
+  "aue.st_on_never": "På · inte körd än",
+  "atc.home_mode": "Husläge",
+  "atc.mode": "Läge",
+  "atc.guests": "Gäster",
+  "atc.when": "När",
+  "atc.when_empty": "Inget startar den än. Lägg till en utlösare, eller kör den för hand.",
+  "atc.add_trigger": "Lägg till en utlösare",
+  "atc.and_if": "Och om",
+  "atc.if_empty": "Inga villkor: den körs varje gång den utlöses.",
+  "atc.add_condition": "Lägg till ett villkor",
+  "atc.then": "Då",
+  "atc.then_empty": "Den gör inget än. Lägg till vad den ska göra.",
+  "atc.add_action": "Lägg till en åtgärd",
+  "atc.details": "Detaljer",
+  "atc.truncated": "Bara de första stegen sparades.",
+  "atc.not_fired": "{event} (inte skickad)",
+  "atc.timed_out": "tidsgränsen nåddes",
+  "atc.done": "klar",
+  "atc.chose": "valde {which}",
+  "atc.w_then": "då",
+  "atc.w_else": "annars",
+  "atc.passes": {
+    "one": "{count} varv",
+    "other": "{count} varv"
+  },
+  "atc.true": "sant",
+  "atc.false": "falskt",
+  "atc.why": "Varför hände det inte?",
+  "atc.why_sub": "Välj en enhet eller entitet för att se varje automatisering som använder den, vad varje körning gjorde och varför de andra inte kördes.",
+  "atc.span": "När",
+  "atc.span_1h": "Senaste timmen",
+  "atc.span_1d": "Senaste dygnet",
+  "atc.span_7d": "Senaste 7 dagarna",
+  "atc.looking": "Söker…",
+  "atc.look": "Sök",
+  "atc.unknown": "Ingen entitet heter så just nu. Körningar som nämner den kan fortfarande hittas.",
+  "atc.none_1h": "Ingen automatisering använder {name}, och ingen körning under den senaste timmen rörde den.",
+  "atc.none_1d": "Ingen automatisering använder {name}, och ingen körning under det senaste dygnet rörde den.",
+  "atc.none_7d": "Ingen automatisering använder {name}, och ingen körning under de senaste 7 dagarna rörde den.",
+  "atc.runs": {
+    "one": "{count} körning",
+    "other": "{count} körningar"
+  },
+  "atc.no_runs": "Inga körningar",
+  "atc.indirect": "Nämner den inte, men en körning nådde den (via ett område, en enhet eller en mall).",
+  "atc.newest": {
+    "one": "Visar den senaste körningen.",
+    "other": "Visar de {count} senaste körningarna."
+  },
+  "atc.was_off": "Den var avstängd.",
+  "atc.no_change": {
+    "one": "Den kördes inte: den startar när {what} ändras, och det gjorde den inte.",
+    "other": "Den kördes inte: den startar när {what} ändras, och ingen av dem gjorde det."
+  },
+  "atc.changed_n": {
+    "one": "{name} ändrades {count} gång",
+    "other": "{name} ändrades {count} gånger"
+  },
+  "atc.unmatched": "Den kördes inte, fast {what}: ingen av de ändringarna matchade dess utlösare ({starts}).",
+  "atc.starts_on": "Den kördes inte. Den startar vid: {starts}.",
+  "atc.hand_only": "Den kördes inte. Den startar bara för hand."
 }

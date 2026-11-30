@@ -996,5 +996,70 @@
   "aue.st_not_live": "No activa: no se ejecutará hasta que se guarde sin problemas",
   "aue.st_proposed": "Propuesta: desactivada hasta que alguien la apruebe",
   "aue.st_on_ran": "Activada · se ejecutó {when}",
-  "aue.st_on_never": "Activada · aún no se ha ejecutado"
+  "aue.st_on_never": "Activada · aún no se ha ejecutado",
+  "atc.home_mode": "Modo de la casa",
+  "atc.mode": "Modo",
+  "atc.guests": "Invitados",
+  "atc.when": "Cuando",
+  "atc.when_empty": "Aún no la inicia nada. Añade un disparador o ejecútala a mano.",
+  "atc.add_trigger": "Añadir un disparador",
+  "atc.and_if": "Y si",
+  "atc.if_empty": "Sin condiciones: se ejecuta cada vez que se dispara.",
+  "atc.add_condition": "Añadir una condición",
+  "atc.then": "Entonces",
+  "atc.then_empty": "Aún no hace nada. Añade lo que debe hacer.",
+  "atc.add_action": "Añadir una acción",
+  "atc.details": "Detalles",
+  "atc.truncated": "Solo se guardaron los primeros pasos.",
+  "atc.not_fired": "{event} (no emitido)",
+  "atc.timed_out": "se agotó el tiempo",
+  "atc.done": "hecho",
+  "atc.chose": "eligió {which}",
+  "atc.w_then": "entonces",
+  "atc.w_else": "si no",
+  "atc.passes": {
+    "one": "{count} pasada",
+    "many": "{count} pasadas",
+    "other": "{count} pasadas"
+  },
+  "atc.true": "verdadero",
+  "atc.false": "falso",
+  "atc.why": "¿Por qué no pasó?",
+  "atc.why_sub": "Elige un dispositivo o entidad para ver todas las automatizaciones que lo usan, qué hizo cada ejecución y por qué las demás no se ejecutaron.",
+  "atc.span": "Cuándo",
+  "atc.span_1h": "Última hora",
+  "atc.span_1d": "Último día",
+  "atc.span_7d": "Últimos 7 días",
+  "atc.looking": "Buscando…",
+  "atc.look": "Buscar",
+  "atc.unknown": "Ahora mismo ninguna entidad se llama así. Aun así se pueden encontrar ejecuciones que la mencionen.",
+  "atc.none_1h": "Ninguna automatización usa {name}, y ninguna ejecución en la última hora la tocó.",
+  "atc.none_1d": "Ninguna automatización usa {name}, y ninguna ejecución en el último día la tocó.",
+  "atc.none_7d": "Ninguna automatización usa {name}, y ninguna ejecución en los últimos 7 días la tocó.",
+  "atc.runs": {
+    "one": "{count} ejecución",
+    "many": "{count} ejecuciones",
+    "other": "{count} ejecuciones"
+  },
+  "atc.no_runs": "Sin ejecuciones",
+  "atc.indirect": "No la nombra, pero una ejecución llegó a ella (a través de un área, un dispositivo o una plantilla).",
+  "atc.newest": {
+    "one": "Se muestra la ejecución más reciente.",
+    "many": "Se muestran las {count} ejecuciones más recientes.",
+    "other": "Se muestran las {count} ejecuciones más recientes."
+  },
+  "atc.was_off": "Estaba desactivada.",
+  "atc.no_change": {
+    "one": "No se ejecutó: se inicia cuando {what} cambia, y no cambió.",
+    "many": "No se ejecutó: se inicia cuando {what} cambia, y ninguno cambió.",
+    "other": "No se ejecutó: se inicia cuando {what} cambia, y ninguno cambió."
+  },
+  "atc.changed_n": {
+    "one": "{name} cambió {count} vez",
+    "many": "{name} cambió {count} veces",
+    "other": "{name} cambió {count} veces"
+  },
+  "atc.unmatched": "No se ejecutó, aunque {what}: ninguno de esos cambios coincidió con su disparador ({starts}).",
+  "atc.starts_on": "No se ejecutó. Se inicia con: {starts}.",
+  "atc.hand_only": "No se ejecutó. Solo se inicia a mano."
 }

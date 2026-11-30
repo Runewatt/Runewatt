@@ -972,5 +972,65 @@
   "aue.st_not_live": "Niet live: ze draait pas als ze zonder problemen is opgeslagen",
   "aue.st_proposed": "Voorgesteld: uit tot iemand haar goedkeurt",
   "aue.st_on_ran": "Aan · draaide {when}",
-  "aue.st_on_never": "Aan · nog niet gedraaid"
+  "aue.st_on_never": "Aan · nog niet gedraaid",
+  "atc.home_mode": "Huismodus",
+  "atc.mode": "Modus",
+  "atc.guests": "Gasten",
+  "atc.when": "Wanneer",
+  "atc.when_empty": "Nog niets start haar. Voeg een trigger toe, of voer haar met de hand uit.",
+  "atc.add_trigger": "Trigger toevoegen",
+  "atc.and_if": "En als",
+  "atc.if_empty": "Geen voorwaarden: ze draait elke keer dat ze getriggerd wordt.",
+  "atc.add_condition": "Voorwaarde toevoegen",
+  "atc.then": "Dan",
+  "atc.then_empty": "Ze doet nog niets. Voeg toe wat ze moet doen.",
+  "atc.add_action": "Actie toevoegen",
+  "atc.details": "Details",
+  "atc.truncated": "Alleen de eerste stappen zijn bewaard.",
+  "atc.not_fired": "{event} (niet afgevuurd)",
+  "atc.timed_out": "time-out",
+  "atc.done": "klaar",
+  "atc.chose": "koos {which}",
+  "atc.w_then": "dan",
+  "atc.w_else": "anders",
+  "atc.passes": {
+    "one": "{count} doorgang",
+    "other": "{count} doorgangen"
+  },
+  "atc.true": "waar",
+  "atc.false": "onwaar",
+  "atc.why": "Waarom gebeurde het niet?",
+  "atc.why_sub": "Kies een apparaat of entiteit om elke automatisering te zien die het gebruikt, wat elke uitvoering deed en waarom de andere niet draaiden.",
+  "atc.span": "Wanneer",
+  "atc.span_1h": "Afgelopen uur",
+  "atc.span_1d": "Afgelopen dag",
+  "atc.span_7d": "Afgelopen 7 dagen",
+  "atc.looking": "Zoeken…",
+  "atc.look": "Zoeken",
+  "atc.unknown": "Er heet nu geen entiteit zo. Uitvoeringen die haar noemen, zijn nog steeds te vinden.",
+  "atc.none_1h": "Geen automatisering gebruikt {name}, en geen uitvoering in het afgelopen uur raakte het.",
+  "atc.none_1d": "Geen automatisering gebruikt {name}, en geen uitvoering in de afgelopen dag raakte het.",
+  "atc.none_7d": "Geen automatisering gebruikt {name}, en geen uitvoering in de afgelopen 7 dagen raakte het.",
+  "atc.runs": {
+    "one": "{count} uitvoering",
+    "other": "{count} uitvoeringen"
+  },
+  "atc.no_runs": "Geen uitvoeringen",
+  "atc.indirect": "Noemt het niet, maar een uitvoering bereikte het (via een ruimte, een apparaat of een sjabloon).",
+  "atc.newest": {
+    "one": "De nieuwste uitvoering wordt getoond.",
+    "other": "De nieuwste {count} uitvoeringen worden getoond."
+  },
+  "atc.was_off": "Ze stond uit.",
+  "atc.no_change": {
+    "one": "Ze draaide niet: ze start als {what} verandert, en dat gebeurde niet.",
+    "other": "Ze draaide niet: ze start als {what} verandert, en geen van hen veranderde."
+  },
+  "atc.changed_n": {
+    "one": "{name} veranderde {count} keer",
+    "other": "{name} veranderde {count} keer"
+  },
+  "atc.unmatched": "Ze draaide niet, hoewel {what}: geen van die wijzigingen paste bij haar trigger ({starts}).",
+  "atc.starts_on": "Ze draaide niet. Ze start bij: {starts}.",
+  "atc.hand_only": "Ze draaide niet. Ze start alleen met de hand."
 }

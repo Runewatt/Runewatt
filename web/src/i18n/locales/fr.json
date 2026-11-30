@@ -996,5 +996,70 @@
   "aue.st_not_live": "Pas active : elle ne s’exécutera pas avant d’être enregistrée sans problème",
   "aue.st_proposed": "Proposée : désactivée jusqu’à approbation",
   "aue.st_on_ran": "Activée · exécutée {when}",
-  "aue.st_on_never": "Activée · jamais exécutée"
+  "aue.st_on_never": "Activée · jamais exécutée",
+  "atc.home_mode": "Mode de la maison",
+  "atc.mode": "Mode",
+  "atc.guests": "Invités",
+  "atc.when": "Quand",
+  "atc.when_empty": "Rien ne la déclenche encore. Ajoutez un déclencheur, ou lancez-la à la main.",
+  "atc.add_trigger": "Ajouter un déclencheur",
+  "atc.and_if": "Et si",
+  "atc.if_empty": "Aucune condition : elle s’exécute à chaque déclenchement.",
+  "atc.add_condition": "Ajouter une condition",
+  "atc.then": "Alors",
+  "atc.then_empty": "Elle ne fait encore rien. Ajoutez ce qu’elle doit faire.",
+  "atc.add_action": "Ajouter une action",
+  "atc.details": "Détails",
+  "atc.truncated": "Seules les premières étapes ont été gardées.",
+  "atc.not_fired": "{event} (non émis)",
+  "atc.timed_out": "délai dépassé",
+  "atc.done": "fait",
+  "atc.chose": "a choisi {which}",
+  "atc.w_then": "alors",
+  "atc.w_else": "sinon",
+  "atc.passes": {
+    "one": "{count} passage",
+    "many": "{count} passages",
+    "other": "{count} passages"
+  },
+  "atc.true": "vrai",
+  "atc.false": "faux",
+  "atc.why": "Pourquoi rien ne s’est passé ?",
+  "atc.why_sub": "Choisissez un appareil ou une entité pour voir chaque automatisation qui l’utilise, ce qu’a fait chaque exécution, et pourquoi les autres ne se sont pas exécutées.",
+  "atc.span": "Quand",
+  "atc.span_1h": "Dernière heure",
+  "atc.span_1d": "Dernier jour",
+  "atc.span_7d": "7 derniers jours",
+  "atc.looking": "Recherche…",
+  "atc.look": "Chercher",
+  "atc.unknown": "Aucune entité ne porte ce nom en ce moment. Les exécutions qui la mentionnent peuvent quand même être trouvées.",
+  "atc.none_1h": "Aucune automatisation n’utilise {name}, et aucune exécution dans la dernière heure ne l’a touchée.",
+  "atc.none_1d": "Aucune automatisation n’utilise {name}, et aucune exécution dans le dernier jour ne l’a touchée.",
+  "atc.none_7d": "Aucune automatisation n’utilise {name}, et aucune exécution dans les 7 derniers jours ne l’a touchée.",
+  "atc.runs": {
+    "one": "{count} exécution",
+    "many": "{count} exécutions",
+    "other": "{count} exécutions"
+  },
+  "atc.no_runs": "Aucune exécution",
+  "atc.indirect": "Ne la nomme pas, mais une exécution l’a atteinte (via une pièce, un appareil ou un modèle).",
+  "atc.newest": {
+    "one": "Affichage de la dernière exécution.",
+    "many": "Affichage des {count} dernières exécutions.",
+    "other": "Affichage des {count} dernières exécutions."
+  },
+  "atc.was_off": "Elle était désactivée.",
+  "atc.no_change": {
+    "one": "Elle ne s’est pas exécutée : elle démarre quand {what} change, et ça n’a pas changé.",
+    "many": "Elle ne s’est pas exécutée : elle démarre quand {what} change, et aucun n’a changé.",
+    "other": "Elle ne s’est pas exécutée : elle démarre quand {what} change, et aucun n’a changé."
+  },
+  "atc.changed_n": {
+    "one": "{name} a changé {count} fois",
+    "many": "{name} a changé {count} fois",
+    "other": "{name} a changé {count} fois"
+  },
+  "atc.unmatched": "Elle ne s’est pas exécutée, bien que {what} : aucun de ces changements ne correspondait à son déclencheur ({starts}).",
+  "atc.starts_on": "Elle ne s’est pas exécutée. Elle démarre sur : {starts}.",
+  "atc.hand_only": "Elle ne s’est pas exécutée. Elle ne démarre qu’à la main."
 }

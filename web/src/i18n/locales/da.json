@@ -972,5 +972,65 @@
   "aue.st_not_live": "Ikke live: den kører ikke, før den er gemt uden problemer",
   "aue.st_proposed": "Foreslået: slået fra, indtil nogen godkender den",
   "aue.st_on_ran": "Til · kørte {when}",
-  "aue.st_on_never": "Til · ikke kørt endnu"
+  "aue.st_on_never": "Til · ikke kørt endnu",
+  "atc.home_mode": "Husets tilstand",
+  "atc.mode": "Tilstand",
+  "atc.guests": "Gæster",
+  "atc.when": "Når",
+  "atc.when_empty": "Intet starter den endnu. Tilføj en udløser, eller kør den manuelt.",
+  "atc.add_trigger": "Tilføj en udløser",
+  "atc.and_if": "Og hvis",
+  "atc.if_empty": "Ingen betingelser: den kører hver gang, den udløses.",
+  "atc.add_condition": "Tilføj en betingelse",
+  "atc.then": "Så",
+  "atc.then_empty": "Den gør intet endnu. Tilføj, hvad den skal gøre.",
+  "atc.add_action": "Tilføj en handling",
+  "atc.details": "Detaljer",
+  "atc.truncated": "Kun de første trin blev gemt.",
+  "atc.not_fired": "{event} (ikke udsendt)",
+  "atc.timed_out": "tiden løb ud",
+  "atc.done": "færdig",
+  "atc.chose": "valgte {which}",
+  "atc.w_then": "så",
+  "atc.w_else": "ellers",
+  "atc.passes": {
+    "one": "{count} gennemløb",
+    "other": "{count} gennemløb"
+  },
+  "atc.true": "sand",
+  "atc.false": "falsk",
+  "atc.why": "Hvorfor skete det ikke?",
+  "atc.why_sub": "Vælg en enhed for at se alle automatiseringer, der bruger den, hvad hver kørsel gjorde, og hvorfor de andre ikke kørte.",
+  "atc.span": "Hvornår",
+  "atc.span_1h": "Seneste time",
+  "atc.span_1d": "Seneste døgn",
+  "atc.span_7d": "Seneste 7 dage",
+  "atc.looking": "Søger…",
+  "atc.look": "Søg",
+  "atc.unknown": "Ingen enhed hedder det lige nu. Kørsler, der nævner den, kan stadig findes.",
+  "atc.none_1h": "Ingen automatisering bruger {name}, og ingen kørsel i den seneste time rørte den.",
+  "atc.none_1d": "Ingen automatisering bruger {name}, og ingen kørsel i det seneste døgn rørte den.",
+  "atc.none_7d": "Ingen automatisering bruger {name}, og ingen kørsel i de seneste 7 dage rørte den.",
+  "atc.runs": {
+    "one": "{count} kørsel",
+    "other": "{count} kørsler"
+  },
+  "atc.no_runs": "Ingen kørsler",
+  "atc.indirect": "Nævner den ikke, men en kørsel nåede den (via et område, en enhed eller en skabelon).",
+  "atc.newest": {
+    "one": "Viser den nyeste kørsel.",
+    "other": "Viser de {count} nyeste kørsler."
+  },
+  "atc.was_off": "Den var slået fra.",
+  "atc.no_change": {
+    "one": "Den kørte ikke: den starter, når {what} ændrer sig, og det gjorde den ikke.",
+    "other": "Den kørte ikke: den starter, når {what} ændrer sig, og ingen af dem gjorde."
+  },
+  "atc.changed_n": {
+    "one": "{name} ændrede sig {count} gang",
+    "other": "{name} ændrede sig {count} gange"
+  },
+  "atc.unmatched": "Den kørte ikke, selvom {what}: ingen af de ændringer passede til dens udløser ({starts}).",
+  "atc.starts_on": "Den kørte ikke. Den starter ved: {starts}.",
+  "atc.hand_only": "Den kørte ikke. Den starter kun manuelt."
 }

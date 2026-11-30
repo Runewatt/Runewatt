@@ -5,15 +5,16 @@ import Icon from '@/components/Icon.vue'
 import type { IconName } from '@/components/icons'
 import { HOME_MODES, type HomeMode } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
+import { t, type Key } from '@/i18n'
 
 const store = useAutomations()
 const ICONS: Record<HomeMode, IconName> = { home: 'home', away: 'external', night: 'moon', guests: 'sparkle', vacation: 'sun' }
-const LABELS: Record<HomeMode, string> = { home: 'Home', away: 'Away', night: 'Night', guests: 'Guests', vacation: 'Vacation' }
+const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_away', night: 'ce.mode_night', guests: 'atc.guests', vacation: 'ce.mode_vacation' }
 </script>
 
 <template>
-  <div v-if="store.mode" class="modes" role="radiogroup" aria-label="Home mode">
-    <span class="label">Mode</span>
+  <div v-if="store.mode" class="modes" role="radiogroup" :aria-label="t('atc.home_mode')">
+    <span class="label">{{ t('atc.mode') }}</span>
     <button
       v-for="m in HOME_MODES"
       :key="m"
@@ -23,7 +24,7 @@ const LABELS: Record<HomeMode, string> = { home: 'Home', away: 'Away', night: 'N
       :aria-checked="store.mode === m"
       @click="store.mode !== m && store.setMode(m)"
     >
-      <Icon :name="ICONS[m]" :size="16" />{{ LABELS[m] }}
+      <Icon :name="ICONS[m]" :size="16" />{{ t(LABELS[m]) }}
     </button>
   </div>
 </template>

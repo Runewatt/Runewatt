@@ -972,5 +972,65 @@
   "aue.st_not_live": "Ei käytössä: se ei käynnisty ennen kuin se tallennetaan ilman ongelmia",
   "aue.st_proposed": "Ehdotettu: pois päältä, kunnes joku hyväksyy sen",
   "aue.st_on_ran": "Päällä · suoritettu {when}",
-  "aue.st_on_never": "Päällä · ei vielä suoritettu"
+  "aue.st_on_never": "Päällä · ei vielä suoritettu",
+  "atc.home_mode": "Talon tila",
+  "atc.mode": "Tila",
+  "atc.guests": "Vieraat",
+  "atc.when": "Kun",
+  "atc.when_empty": "Mikään ei vielä käynnistä sitä. Lisää laukaisin tai suorita se käsin.",
+  "atc.add_trigger": "Lisää laukaisin",
+  "atc.and_if": "Ja jos",
+  "atc.if_empty": "Ei ehtoja: se suoritetaan aina, kun se laukeaa.",
+  "atc.add_condition": "Lisää ehto",
+  "atc.then": "Niin",
+  "atc.then_empty": "Se ei tee vielä mitään. Lisää, mitä sen pitää tehdä.",
+  "atc.add_action": "Lisää toiminto",
+  "atc.details": "Tiedot",
+  "atc.truncated": "Vain ensimmäiset vaiheet säilytettiin.",
+  "atc.not_fired": "{event} (ei laukaistu)",
+  "atc.timed_out": "aikakatkaisu",
+  "atc.done": "valmis",
+  "atc.chose": "valitsi {which}",
+  "atc.w_then": "niin",
+  "atc.w_else": "muuten",
+  "atc.passes": {
+    "one": "{count} kierros",
+    "other": "{count} kierrosta"
+  },
+  "atc.true": "tosi",
+  "atc.false": "epätosi",
+  "atc.why": "Miksi sitä ei tapahtunut?",
+  "atc.why_sub": "Valitse laite tai entiteetti nähdäksesi jokaisen sitä käyttävän automaation, mitä kukin suoritus teki ja miksi muut eivät käynnistyneet.",
+  "atc.span": "Milloin",
+  "atc.span_1h": "Viimeinen tunti",
+  "atc.span_1d": "Viimeinen päivä",
+  "atc.span_7d": "Viimeiset 7 päivää",
+  "atc.looking": "Haetaan…",
+  "atc.look": "Hae",
+  "atc.unknown": "Minkään entiteetin nimi ei nyt ole tuo. Sen mainitsevia suorituksia voi silti löytyä.",
+  "atc.none_1h": "Mikään automaatio ei käytä kohdetta {name}, eikä mikään suoritus viimeisen tunnin aikana koskenut siihen.",
+  "atc.none_1d": "Mikään automaatio ei käytä kohdetta {name}, eikä mikään suoritus viimeisen päivän aikana koskenut siihen.",
+  "atc.none_7d": "Mikään automaatio ei käytä kohdetta {name}, eikä mikään suoritus viimeisten 7 päivän aikana koskenut siihen.",
+  "atc.runs": {
+    "one": "{count} suoritus",
+    "other": "{count} suoritusta"
+  },
+  "atc.no_runs": "Ei suorituksia",
+  "atc.indirect": "Ei mainitse sitä, mutta suoritus ulottui siihen (alueen, laitteen tai mallin kautta).",
+  "atc.newest": {
+    "one": "Näytetään uusin suoritus.",
+    "other": "Näytetään {count} uusinta suoritusta."
+  },
+  "atc.was_off": "Se oli pois päältä.",
+  "atc.no_change": {
+    "one": "Se ei käynnistynyt: se käynnistyy, kun {what} muuttuu, eikä se muuttunut.",
+    "other": "Se ei käynnistynyt: se käynnistyy, kun {what} muuttuu, eikä mikään niistä muuttunut."
+  },
+  "atc.changed_n": {
+    "one": "{name} muuttui {count} kerran",
+    "other": "{name} muuttui {count} kertaa"
+  },
+  "atc.unmatched": "Se ei käynnistynyt, vaikka {what}: mikään muutoksista ei vastannut sen laukaisinta ({starts}).",
+  "atc.starts_on": "Se ei käynnistynyt. Se käynnistyy: {starts}.",
+  "atc.hand_only": "Se ei käynnistynyt. Se käynnistyy vain käsin."
 }

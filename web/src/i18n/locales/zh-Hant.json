@@ -946,5 +946,60 @@
   "aue.st_not_live": "未生效：在無問題儲存之前不會執行",
   "aue.st_proposed": "已提議：在有人核准之前保持關閉",
   "aue.st_on_ran": "開啟 · {when}執行過",
-  "aue.st_on_never": "開啟 · 尚未執行"
+  "aue.st_on_never": "開啟 · 尚未執行",
+  "atc.home_mode": "家庭模式",
+  "atc.mode": "模式",
+  "atc.guests": "訪客",
+  "atc.when": "當",
+  "atc.when_empty": "還沒有東西會啟動它。新增一個觸發，或手動執行。",
+  "atc.add_trigger": "新增觸發",
+  "atc.and_if": "而且如果",
+  "atc.if_empty": "沒有條件：每次觸發都會執行。",
+  "atc.add_condition": "新增條件",
+  "atc.then": "那麼",
+  "atc.then_empty": "它還什麼都不做。新增它該做的事。",
+  "atc.add_action": "新增動作",
+  "atc.details": "詳細資訊",
+  "atc.truncated": "只保留了前面的步驟。",
+  "atc.not_fired": "{event}（未觸發）",
+  "atc.timed_out": "已逾時",
+  "atc.done": "完成",
+  "atc.chose": "選擇了 {which}",
+  "atc.w_then": "then",
+  "atc.w_else": "else",
+  "atc.passes": {
+    "other": "{count} 輪"
+  },
+  "atc.true": "真",
+  "atc.false": "假",
+  "atc.why": "為什麼沒有發生？",
+  "atc.why_sub": "選擇一個裝置或實體，查看用到它的每個自動化、每次執行做了什麼，以及其他自動化為何沒有執行。",
+  "atc.span": "時間",
+  "atc.span_1h": "過去一小時",
+  "atc.span_1d": "過去一天",
+  "atc.span_7d": "過去 7 天",
+  "atc.looking": "正在查找…",
+  "atc.look": "查找",
+  "atc.unknown": "目前沒有叫這個名字的實體。仍可找到提到它的執行。",
+  "atc.none_1h": "沒有自動化用到 {name}，過去一小時內也沒有執行觸及它。",
+  "atc.none_1d": "沒有自動化用到 {name}，過去一天內也沒有執行觸及它。",
+  "atc.none_7d": "沒有自動化用到 {name}，過去 7 天內也沒有執行觸及它。",
+  "atc.runs": {
+    "other": "{count} 次執行"
+  },
+  "atc.no_runs": "沒有執行",
+  "atc.indirect": "沒有直接提到它，但有一次執行觸及了它（透過區域、裝置或範本）。",
+  "atc.newest": {
+    "other": "顯示最近的 {count} 次執行。"
+  },
+  "atc.was_off": "它已關閉。",
+  "atc.no_change": {
+    "other": "它沒有執行：它在 {what} 變化時啟動，但沒有變化。"
+  },
+  "atc.changed_n": {
+    "other": "{name} 變化了 {count} 次"
+  },
+  "atc.unmatched": "儘管{what}，它沒有執行：這些變化都不符合它的觸發（{starts}）。",
+  "atc.starts_on": "它沒有執行。它的啟動條件：{starts}。",
+  "atc.hand_only": "它沒有執行。它只能手動啟動。"
 }

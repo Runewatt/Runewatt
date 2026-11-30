@@ -946,5 +946,60 @@
   "aue.st_not_live": "未稼働: 問題なく保存されるまで実行されません",
   "aue.st_proposed": "提案中: 承認されるまでオフ",
   "aue.st_on_ran": "オン · {when}に実行",
-  "aue.st_on_never": "オン · まだ実行されていません"
+  "aue.st_on_never": "オン · まだ実行されていません",
+  "atc.home_mode": "家のモード",
+  "atc.mode": "モード",
+  "atc.guests": "来客",
+  "atc.when": "いつ",
+  "atc.when_empty": "まだ何もこれを開始しません。トリガーを追加するか、手動で実行してください。",
+  "atc.add_trigger": "トリガーを追加",
+  "atc.and_if": "さらに条件",
+  "atc.if_empty": "条件なし: トリガーされるたびに実行されます。",
+  "atc.add_condition": "条件を追加",
+  "atc.then": "実行",
+  "atc.then_empty": "まだ何もしません。することを追加してください。",
+  "atc.add_action": "アクションを追加",
+  "atc.details": "詳細",
+  "atc.truncated": "最初のステップだけが記録されました。",
+  "atc.not_fired": "{event} (未発行)",
+  "atc.timed_out": "タイムアウト",
+  "atc.done": "完了",
+  "atc.chose": "{which} を選択",
+  "atc.w_then": "then",
+  "atc.w_else": "else",
+  "atc.passes": {
+    "other": "{count} 回"
+  },
+  "atc.true": "真",
+  "atc.false": "偽",
+  "atc.why": "なぜ起きなかったのか？",
+  "atc.why_sub": "デバイスかエンティティを選ぶと、それを使うすべてのオートメーション、各実行の内容、ほかが実行されなかった理由がわかります。",
+  "atc.span": "期間",
+  "atc.span_1h": "過去 1 時間",
+  "atc.span_1d": "過去 1 日",
+  "atc.span_7d": "過去 7 日間",
+  "atc.looking": "調べています…",
+  "atc.look": "調べる",
+  "atc.unknown": "今その名前のエンティティはありません。それに触れた実行は見つかることがあります。",
+  "atc.none_1h": "{name} を使うオートメーションはなく、過去 1 時間にそれに触れた実行もありません。",
+  "atc.none_1d": "{name} を使うオートメーションはなく、過去 1 日にそれに触れた実行もありません。",
+  "atc.none_7d": "{name} を使うオートメーションはなく、過去 7 日間にそれに触れた実行もありません。",
+  "atc.runs": {
+    "other": "{count} 回の実行"
+  },
+  "atc.no_runs": "実行なし",
+  "atc.indirect": "名前は出てきませんが、実行がそれに及びました (エリア、デバイス、テンプレート経由)。",
+  "atc.newest": {
+    "other": "最新の {count} 件の実行を表示しています。"
+  },
+  "atc.was_off": "オフになっていました。",
+  "atc.no_change": {
+    "other": "実行されませんでした: {what} が変わったときに開始しますが、変化はありませんでした。"
+  },
+  "atc.changed_n": {
+    "other": "{name} が {count} 回変化"
+  },
+  "atc.unmatched": "{what}が、実行されませんでした: どの変化もトリガー ({starts}) に一致しませんでした。",
+  "atc.starts_on": "実行されませんでした。開始条件: {starts}。",
+  "atc.hand_only": "実行されませんでした。手動でのみ開始します。"
 }

@@ -972,5 +972,65 @@
   "aue.st_not_live": "Not live: it won’t run until it’s saved without problems",
   "aue.st_proposed": "Proposed: off until someone approves it",
   "aue.st_on_ran": "On · ran {when}",
-  "aue.st_on_never": "On · not run yet"
+  "aue.st_on_never": "On · not run yet",
+  "atc.home_mode": "Home mode",
+  "atc.mode": "Mode",
+  "atc.guests": "Guests",
+  "atc.when": "When",
+  "atc.when_empty": "Nothing starts it yet. Add a trigger, or run it by hand.",
+  "atc.add_trigger": "Add a trigger",
+  "atc.and_if": "And if",
+  "atc.if_empty": "No conditions: it runs every time it is triggered.",
+  "atc.add_condition": "Add a condition",
+  "atc.then": "Then",
+  "atc.then_empty": "It does nothing yet. Add what it should do.",
+  "atc.add_action": "Add an action",
+  "atc.details": "Details",
+  "atc.truncated": "Only the first steps were kept.",
+  "atc.not_fired": "{event} (not fired)",
+  "atc.timed_out": "timed out",
+  "atc.done": "done",
+  "atc.chose": "chose {which}",
+  "atc.w_then": "then",
+  "atc.w_else": "else",
+  "atc.passes": {
+    "one": "{count} pass",
+    "other": "{count} passes"
+  },
+  "atc.true": "true",
+  "atc.false": "false",
+  "atc.why": "Why didn’t it happen?",
+  "atc.why_sub": "Pick a device or entity to see every automation that uses it, what each run did, and why the others didn’t run.",
+  "atc.span": "When",
+  "atc.span_1h": "Last hour",
+  "atc.span_1d": "Last day",
+  "atc.span_7d": "Last 7 days",
+  "atc.looking": "Looking…",
+  "atc.look": "Look",
+  "atc.unknown": "No entity is called that right now. Runs that mention it can still be found.",
+  "atc.none_1h": "No automation uses {name}, and no run in the last hour touched it.",
+  "atc.none_1d": "No automation uses {name}, and no run in the last day touched it.",
+  "atc.none_7d": "No automation uses {name}, and no run in the last 7 days touched it.",
+  "atc.runs": {
+    "one": "{count} run",
+    "other": "{count} runs"
+  },
+  "atc.no_runs": "No runs",
+  "atc.indirect": "Doesn’t name it, but a run reached it (through an area, a device or a template).",
+  "atc.newest": {
+    "one": "Showing the newest run.",
+    "other": "Showing the newest {count} runs."
+  },
+  "atc.was_off": "It was turned off.",
+  "atc.no_change": {
+    "one": "It didn’t run: it starts when {what} changes, and it didn’t.",
+    "other": "It didn’t run: it starts when {what} changes, and none of them did."
+  },
+  "atc.changed_n": {
+    "one": "{name} changed {count} time",
+    "other": "{name} changed {count} times"
+  },
+  "atc.unmatched": "It didn’t run, though {what}: none of those changes matched its trigger ({starts}).",
+  "atc.starts_on": "It didn’t run. It starts on: {starts}.",
+  "atc.hand_only": "It didn’t run. It starts only by hand."
 }

@@ -946,5 +946,60 @@
   "aue.st_not_live": "未生效：在无问题保存之前不会运行",
   "aue.st_proposed": "已提议：在有人批准之前保持关闭",
   "aue.st_on_ran": "开启 · {when}运行过",
-  "aue.st_on_never": "开启 · 尚未运行"
+  "aue.st_on_never": "开启 · 尚未运行",
+  "atc.home_mode": "家庭模式",
+  "atc.mode": "模式",
+  "atc.guests": "访客",
+  "atc.when": "当",
+  "atc.when_empty": "还没有东西会启动它。添加一个触发，或手动运行。",
+  "atc.add_trigger": "添加触发",
+  "atc.and_if": "并且如果",
+  "atc.if_empty": "没有条件：每次触发都会运行。",
+  "atc.add_condition": "添加条件",
+  "atc.then": "那么",
+  "atc.then_empty": "它还什么都不做。添加它该做的事。",
+  "atc.add_action": "添加操作",
+  "atc.details": "详情",
+  "atc.truncated": "只保留了前面的步骤。",
+  "atc.not_fired": "{event}（未触发）",
+  "atc.timed_out": "已超时",
+  "atc.done": "完成",
+  "atc.chose": "选择了 {which}",
+  "atc.w_then": "then",
+  "atc.w_else": "else",
+  "atc.passes": {
+    "other": "{count} 轮"
+  },
+  "atc.true": "真",
+  "atc.false": "假",
+  "atc.why": "为什么没有发生？",
+  "atc.why_sub": "选择一个设备或实体，查看用到它的每个自动化、每次运行做了什么，以及其他自动化为何没有运行。",
+  "atc.span": "时间",
+  "atc.span_1h": "过去一小时",
+  "atc.span_1d": "过去一天",
+  "atc.span_7d": "过去 7 天",
+  "atc.looking": "正在查找…",
+  "atc.look": "查找",
+  "atc.unknown": "目前没有叫这个名字的实体。仍可找到提到它的运行。",
+  "atc.none_1h": "没有自动化用到 {name}，过去一小时内也没有运行触及它。",
+  "atc.none_1d": "没有自动化用到 {name}，过去一天内也没有运行触及它。",
+  "atc.none_7d": "没有自动化用到 {name}，过去 7 天内也没有运行触及它。",
+  "atc.runs": {
+    "other": "{count} 次运行"
+  },
+  "atc.no_runs": "没有运行",
+  "atc.indirect": "没有直接提到它，但有一次运行触及了它（通过区域、设备或模板）。",
+  "atc.newest": {
+    "other": "显示最近的 {count} 次运行。"
+  },
+  "atc.was_off": "它已关闭。",
+  "atc.no_change": {
+    "other": "它没有运行：它在 {what} 变化时启动，但没有变化。"
+  },
+  "atc.changed_n": {
+    "other": "{name} 变化了 {count} 次"
+  },
+  "atc.unmatched": "尽管{what}，它没有运行：这些变化都不符合它的触发（{starts}）。",
+  "atc.starts_on": "它没有运行。它的启动条件：{starts}。",
+  "atc.hand_only": "它没有运行。它只能手动启动。"
 }
