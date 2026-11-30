@@ -148,5 +148,18 @@
   "au.unsaved": "Problemi non salvati",
   "au.fix_first": "Prima risolvi i suoi problemi",
   "au.make_first": "Crea la prima",
-  "au.none": "Ancora nessuna automazione. {link} o chiedi a un agente IA connesso via MCP di proporne una: comparirà qui per la tua revisione."
+  "au.none": "Ancora nessuna automazione. {link} o chiedi a un agente IA connesso via MCP di proporne una: comparirà qui per la tua revisione.",
+  "ent.sub": {
+    "one": "{count} cosa che Runewatt conosce.",
+    "other": "{count} cose che Runewatt conosce."
+  },
+  "ent.keys": "Premi {key} per cercare, le frecce per spostarti, Invio per aprire.",
+  "ent.search": "Cerca entità",
+  "ent.search_placeholder": "Cerca per nome, stanza, ID o stato",
+  "ent.filter": "Filtra per tipo",
+  "ent.all": "Tutte",
+  "ent.none": "Nessuna entità corrisponde a “{q}”. Cancella la ricerca o scegli un altro tipo.",
+  "ent.disabled": "Disattivate",
+  "ent.disabled_sub": "Non hanno uno stato e non compaiono da nessuna parte finché non vengono riattivate.",
+  "ent.turn_on": "Attiva"
 }

@@ -147,5 +147,17 @@
   "au.unsaved": "未儲存的問題",
   "au.fix_first": "請先解決它的問題",
   "au.make_first": "建立第一個",
-  "au.none": "還沒有自動化。{link}，或請透過 MCP 連線的 AI 代理提議一個：它會顯示在這裡供你審核。"
+  "au.none": "還沒有自動化。{link}，或請透過 MCP 連線的 AI 代理提議一個：它會顯示在這裡供你審核。",
+  "ent.sub": {
+    "other": "Runewatt 知道的 {count} 樣東西。"
+  },
+  "ent.keys": "按 {key} 搜尋，用方向鍵移動，按 Enter 開啟。",
+  "ent.search": "搜尋實體",
+  "ent.search_placeholder": "依名稱、房間、ID 或狀態搜尋",
+  "ent.filter": "依類型篩選",
+  "ent.all": "全部",
+  "ent.none": "沒有符合「{q}」的實體。請清除搜尋或選擇其他類型。",
+  "ent.disabled": "已停用",
+  "ent.disabled_sub": "這些沒有狀態，在重新啟用之前不會出現在任何地方。",
+  "ent.turn_on": "啟用"
 }

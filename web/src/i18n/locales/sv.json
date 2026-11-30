@@ -148,5 +148,18 @@
   "au.unsaved": "Osparade problem",
   "au.fix_first": "Åtgärda dess problem först",
   "au.make_first": "Skapa din första",
-  "au.none": "Inga automationer än. {link}, eller be en AI-agent som är ansluten via MCP att föreslå en: den dyker upp här så att du kan granska den."
+  "au.none": "Inga automationer än. {link}, eller be en AI-agent som är ansluten via MCP att föreslå en: den dyker upp här så att du kan granska den.",
+  "ent.sub": {
+    "one": "{count} sak som Runewatt känner till.",
+    "other": "{count} saker som Runewatt känner till."
+  },
+  "ent.keys": "Tryck på {key} för att söka, piltangenterna för att flytta och Enter för att öppna.",
+  "ent.search": "Sök entiteter",
+  "ent.search_placeholder": "Sök på namn, rum, ID eller läge",
+  "ent.filter": "Filtrera efter typ",
+  "ent.all": "Alla",
+  "ent.none": "Inga entiteter matchar ”{q}”. Rensa sökningen eller välj en annan typ.",
+  "ent.disabled": "Inaktiverade",
+  "ent.disabled_sub": "De har inget läge och visas ingenstans förrän de slås på igen.",
+  "ent.turn_on": "Slå på"
 }

@@ -1,11 +1,11 @@
 import { locale } from '@/i18n'
 
 const formats = new Map<string, Intl.RelativeTimeFormat>()
-/** "yesterday", "in 6 days", "2 hours ago", in the app's language. */
-export function rtf(): Intl.RelativeTimeFormat {
-  const lang = locale.value
-  let f = formats.get(lang)
-  if (!f) formats.set(lang, (f = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' })))
+/** "yesterday", "in 6 days", "2 hours ago" ("2 hr. ago" short), in the app's language. */
+export function rtf(style: Intl.RelativeTimeFormatStyle = 'long'): Intl.RelativeTimeFormat {
+  const key = `${locale.value} ${style}`
+  let f = formats.get(key)
+  if (!f) formats.set(key, (f = new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto', style })))
   return f
 }
 

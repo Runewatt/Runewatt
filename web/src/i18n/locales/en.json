@@ -148,5 +148,18 @@
   "au.unsaved": "Unsaved problems",
   "au.fix_first": "Fix its problems first",
   "au.make_first": "Make your first one",
-  "au.none": "No automations yet. {link}, or ask an AI agent connected over MCP to propose one: it shows up here for you to review."
+  "au.none": "No automations yet. {link}, or ask an AI agent connected over MCP to propose one: it shows up here for you to review.",
+  "ent.sub": {
+    "one": "{count} thing Runewatt knows about.",
+    "other": "{count} things Runewatt knows about."
+  },
+  "ent.keys": "Press {key} to search, arrow keys to move, Enter to open.",
+  "ent.search": "Search entities",
+  "ent.search_placeholder": "Search by name, room, ID or state",
+  "ent.filter": "Filter by type",
+  "ent.all": "All",
+  "ent.none": "No entities match “{q}”. Clear the search or pick another type.",
+  "ent.disabled": "Disabled",
+  "ent.disabled_sub": "These have no state and don't show anywhere until they're turned back on.",
+  "ent.turn_on": "Turn on"
 }

@@ -147,5 +147,17 @@
   "au.unsaved": "未保存的问题",
   "au.fix_first": "请先解决它的问题",
   "au.make_first": "创建第一个",
-  "au.none": "还没有自动化。{link}，或者让通过 MCP 连接的 AI 代理提议一个：它会显示在这里供你审核。"
+  "au.none": "还没有自动化。{link}，或者让通过 MCP 连接的 AI 代理提议一个：它会显示在这里供你审核。",
+  "ent.sub": {
+    "other": "Runewatt 知道的 {count} 样东西。"
+  },
+  "ent.keys": "按 {key} 搜索，用方向键移动，按 Enter 打开。",
+  "ent.search": "搜索实体",
+  "ent.search_placeholder": "按名称、房间、ID 或状态搜索",
+  "ent.filter": "按类型筛选",
+  "ent.all": "全部",
+  "ent.none": "没有与“{q}”匹配的实体。请清除搜索或选择其他类型。",
+  "ent.disabled": "已停用",
+  "ent.disabled_sub": "这些没有状态，在重新启用之前不会出现在任何地方。",
+  "ent.turn_on": "启用"
 }

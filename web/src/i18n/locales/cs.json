@@ -150,5 +150,20 @@
   "au.unsaved": "Neuložené problémy",
   "au.fix_first": "Nejdřív opravte její problémy",
   "au.make_first": "Vytvořte první",
-  "au.none": "Zatím žádné automatizace. {link}, nebo požádejte agenta AI připojeného přes MCP, ať nějakou navrhne: objeví se tu ke kontrole."
+  "au.none": "Zatím žádné automatizace. {link}, nebo požádejte agenta AI připojeného přes MCP, ať nějakou navrhne: objeví se tu ke kontrole.",
+  "ent.sub": {
+    "one": "{count} věc, kterou Runewatt zná.",
+    "few": "{count} věci, které Runewatt zná.",
+    "many": "{count} věci, které Runewatt zná.",
+    "other": "{count} věcí, které Runewatt zná."
+  },
+  "ent.keys": "Stiskněte {key} pro hledání, šipky pro pohyb a Enter pro otevření.",
+  "ent.search": "Hledat entity",
+  "ent.search_placeholder": "Hledat podle názvu, místnosti, ID nebo stavu",
+  "ent.filter": "Filtrovat podle typu",
+  "ent.all": "Vše",
+  "ent.none": "Hledání „{q}“ neodpovídá žádná entita. Vymažte hledání nebo vyberte jiný typ.",
+  "ent.disabled": "Vypnuté",
+  "ent.disabled_sub": "Nemají stav a nikde se nezobrazují, dokud je znovu nezapnete.",
+  "ent.turn_on": "Zapnout"
 }

@@ -148,5 +148,18 @@
   "au.unsaved": "Problemas sin guardar",
   "au.fix_first": "Primero corrige sus problemas",
   "au.make_first": "Crea la primera",
-  "au.none": "Todavía no hay automatizaciones. {link} o pide a un agente de IA conectado por MCP que proponga una: aparecerá aquí para que la revises."
+  "au.none": "Todavía no hay automatizaciones. {link} o pide a un agente de IA conectado por MCP que proponga una: aparecerá aquí para que la revises.",
+  "ent.sub": {
+    "one": "{count} cosa que Runewatt conoce.",
+    "other": "{count} cosas que Runewatt conoce."
+  },
+  "ent.keys": "Pulsa {key} para buscar, las flechas para moverte e Intro para abrir.",
+  "ent.search": "Buscar entidades",
+  "ent.search_placeholder": "Buscar por nombre, habitación, ID o estado",
+  "ent.filter": "Filtrar por tipo",
+  "ent.all": "Todas",
+  "ent.none": "Ninguna entidad coincide con «{q}». Borra la búsqueda o elige otro tipo.",
+  "ent.disabled": "Desactivadas",
+  "ent.disabled_sub": "No tienen estado y no aparecen en ningún sitio hasta que se vuelvan a activar.",
+  "ent.turn_on": "Activar"
 }

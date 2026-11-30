@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.50 (2026-11-30)
+
+- The Entities page is translated into all 21 languages, and its type filters use the names from the shared dictionary plugins use (Light, Thermostat, Binary sensor).
+- The "5 min ago" times on cards, in the entity drawer, the logbook and token activity now follow the language you picked.
+
 ## v0.4.49 (2026-11-30)
 
 - The Automations, Scripts and Scenes lists are translated into all 21 languages: headings, buttons, search, the review queue, states, and the empty and unsupported-server messages.

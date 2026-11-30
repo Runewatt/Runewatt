@@ -6,6 +6,7 @@ import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
 import { cap, domainOf, entityName, iconFor, isActive, relativeTime, stateLabel } from '@/utils/entity'
 import { fuzzyScore } from '@/utils/fuzzy'
+import { aroundLink, common, t } from '@/i18n'
 
 const hass = useHass()
 const ui = useUi()
@@ -37,6 +38,9 @@ const rows = computed(() => {
 })
 
 watch([q, domain], () => (active.value = 0))
+const keys = computed(() => aroundLink(t('ent.keys'), 'key'))
+/** A type's name: the plugin common dictionary's, or the domain itself. */
+const typeName = (d: string) => common(`entity.${d}`) ?? cap(d.replace(/_/g, ' '))
 
 /** Entities turned off from their settings: they have no state, so they're listed apart. */
 const disabled = computed(() => hass.registry.filter((e) => e.disabled_by).sort((a, b) => a.entity_id.localeCompare(b.entity_id)))
@@ -88,25 +92,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
 <template>
   <div class="page">
     <header class="head">
-      <h1>Entities</h1>
-      <p class="sub">{{ hass.entityList.length }} things Runewatt knows about.<span class="keys"> Press <kbd>/</kbd> to search, arrow keys to move, Enter to open.</span></p>
+      <h1>{{ t('nav.entities') }}</h1>
+      <p class="sub">{{ t('ent.sub', { count: hass.entityList.length }) }}<span class="keys"> {{ keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
     </header>
 
     <div class="tools">
       <label class="searchbox">
         <Icon name="search" :size="18" />
-        <span class="visually-hidden">Search entities</span>
-        <input ref="search" v-model="q" class="sinput" type="search" placeholder="Search by name, room, ID or state" @keydown="onSearchKey" />
+        <span class="visually-hidden">{{ t('ent.search') }}</span>
+        <input ref="search" v-model="q" class="sinput" type="search" :placeholder="t('ent.search_placeholder')" @keydown="onSearchKey" />
       </label>
-      <div class="chips" role="radiogroup" aria-label="Filter by type">
-        <button type="button" role="radio" class="chip" :aria-checked="domain === null" @click="domain = null">All <span>{{ hass.entityList.length }}</span></button>
+      <div class="chips" role="radiogroup" :aria-label="t('ent.filter')">
+        <button type="button" role="radio" class="chip" :aria-checked="domain === null" @click="domain = null">{{ t('ent.all') }} <span>{{ hass.entityList.length }}</span></button>
         <button v-for="[d, n] in domains" :key="d" type="button" role="radio" class="chip" :aria-checked="domain === d" @click="domain = domain === d ? null : d">
-          {{ cap(d.replace(/_/g, ' ')) }} <span>{{ n }}</span>
+          {{ typeName(d) }} <span>{{ n }}</span>
         </button>
       </div>
     </div>
 
-    <ul ref="listEl" class="list" role="listbox" aria-label="Entities" @keydown="onListKey">
+    <ul ref="listEl" class="list" role="listbox" :aria-label="t('nav.entities')" @keydown="onListKey">
       <li
         v-for="(r, i) in rows"
         :key="r.e.entity_id"
@@ -128,19 +132,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
         <span class="state num">{{ stateLabel(r.e) }}</span>
         <span class="when">{{ relativeTime(r.e.last_changed, now) }}</span>
       </li>
-      <li v-if="!rows.length" class="none" role="presentation">No entities match “{{ q }}”. Clear the search or pick another type.</li>
+      <li v-if="!rows.length" class="none" role="presentation">{{ t('ent.none', { q }) }}</li>
     </ul>
 
     <details v-if="disabled.length" class="disabled" data-testid="disabled-entities">
-      <summary>Disabled <span>{{ disabled.length }}</span></summary>
-      <p class="sub">These have no state and don't show anywhere until they're turned back on.</p>
+      <summary>{{ t('ent.disabled') }} <span>{{ disabled.length }}</span></summary>
+      <p class="sub">{{ t('ent.disabled_sub') }}</p>
       <ul class="dlist">
         <li v-for="e in disabled" :key="e.entity_id">
           <span class="who">
             <span class="name">{{ e.name ?? e.original_name ?? e.entity_id }}</span>
             <span class="eid">{{ e.entity_id }}</span>
           </span>
-          <button type="button" class="btn btn-small" @click="enable(e.entity_id)">Turn on</button>
+          <button type="button" class="btn btn-small" @click="enable(e.entity_id)">{{ t('ent.turn_on') }}</button>
         </li>
       </ul>
     </details>

@@ -148,5 +148,18 @@
   "au.unsaved": "Ikke-gemte problemer",
   "au.fix_first": "Ret dens problemer først",
   "au.make_first": "Lav din første",
-  "au.none": "Ingen automatiseringer endnu. {link}, eller bed en AI-agent forbundet via MCP om at foreslå en: Den dukker op her, så du kan gennemgå den."
+  "au.none": "Ingen automatiseringer endnu. {link}, eller bed en AI-agent forbundet via MCP om at foreslå en: Den dukker op her, så du kan gennemgå den.",
+  "ent.sub": {
+    "one": "{count} ting, som Runewatt kender.",
+    "other": "{count} ting, som Runewatt kender."
+  },
+  "ent.keys": "Tryk på {key} for at søge, piletasterne for at flytte og Enter for at åbne.",
+  "ent.search": "Søg i enheder",
+  "ent.search_placeholder": "Søg efter navn, rum, ID eller tilstand",
+  "ent.filter": "Filtrér efter type",
+  "ent.all": "Alle",
+  "ent.none": "Ingen enheder matcher »{q}«. Ryd søgningen, eller vælg en anden type.",
+  "ent.disabled": "Deaktiverede",
+  "ent.disabled_sub": "De har ingen tilstand og vises ingen steder, før de bliver slået til igen.",
+  "ent.turn_on": "Slå til"
 }

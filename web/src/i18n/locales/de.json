@@ -148,5 +148,18 @@
   "au.unsaved": "Ungespeicherte Probleme",
   "au.fix_first": "Behebe zuerst ihre Probleme",
   "au.make_first": "Erstelle deine erste",
-  "au.none": "Noch keine Automationen. {link} oder bitte einen über MCP verbundenen KI-Agenten, eine vorzuschlagen: Sie erscheint dann hier zur Prüfung."
+  "au.none": "Noch keine Automationen. {link} oder bitte einen über MCP verbundenen KI-Agenten, eine vorzuschlagen: Sie erscheint dann hier zur Prüfung.",
+  "ent.sub": {
+    "one": "{count} Ding, das Runewatt kennt.",
+    "other": "{count} Dinge, die Runewatt kennt."
+  },
+  "ent.keys": "Drücke {key} zum Suchen, die Pfeiltasten zum Bewegen und Enter zum Öffnen.",
+  "ent.search": "Entitäten durchsuchen",
+  "ent.search_placeholder": "Nach Name, Raum, ID oder Zustand suchen",
+  "ent.filter": "Nach Typ filtern",
+  "ent.all": "Alle",
+  "ent.none": "Keine Entitäten passen zu „{q}“. Leere die Suche oder wähle einen anderen Typ.",
+  "ent.disabled": "Deaktiviert",
+  "ent.disabled_sub": "Sie haben keinen Zustand und erscheinen nirgends, bis sie wieder eingeschaltet werden.",
+  "ent.turn_on": "Einschalten"
 }

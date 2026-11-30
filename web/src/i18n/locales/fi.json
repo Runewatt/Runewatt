@@ -148,5 +148,18 @@
   "au.unsaved": "Tallentamattomia ongelmia",
   "au.fix_first": "Korjaa ensin sen ongelmat",
   "au.make_first": "Tee ensimmäinen",
-  "au.none": "Ei vielä automaatioita. {link} tai pyydä MCP:n kautta yhdistettyä tekoälyagenttia ehdottamaan sellaista: se ilmestyy tänne tarkistettavaksi."
+  "au.none": "Ei vielä automaatioita. {link} tai pyydä MCP:n kautta yhdistettyä tekoälyagenttia ehdottamaan sellaista: se ilmestyy tänne tarkistettavaksi.",
+  "ent.sub": {
+    "one": "{count} asia, jonka Runewatt tuntee.",
+    "other": "{count} asiaa, jotka Runewatt tuntee."
+  },
+  "ent.keys": "Paina {key} hakeaksesi, nuolinäppäimiä liikkuaksesi ja Enteriä avataksesi.",
+  "ent.search": "Hae kohteita",
+  "ent.search_placeholder": "Hae nimellä, huoneella, tunnuksella tai tilalla",
+  "ent.filter": "Suodata tyypin mukaan",
+  "ent.all": "Kaikki",
+  "ent.none": "Mikään kohde ei vastaa hakua ”{q}”. Tyhjennä haku tai valitse toinen tyyppi.",
+  "ent.disabled": "Poistettu käytöstä",
+  "ent.disabled_sub": "Niillä ei ole tilaa, eivätkä ne näy missään ennen kuin ne otetaan taas käyttöön.",
+  "ent.turn_on": "Ota käyttöön"
 }

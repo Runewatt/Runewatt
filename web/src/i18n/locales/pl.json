@@ -150,5 +150,20 @@
   "au.unsaved": "Niezapisane problemy",
   "au.fix_first": "Najpierw napraw jej problemy",
   "au.make_first": "Utwórz pierwszą",
-  "au.none": "Nie masz jeszcze automatyzacji. {link} albo poproś agenta AI połączonego przez MCP, żeby ją zaproponował: pojawi się tutaj do oceny."
+  "au.none": "Nie masz jeszcze automatyzacji. {link} albo poproś agenta AI połączonego przez MCP, żeby ją zaproponował: pojawi się tutaj do oceny.",
+  "ent.sub": {
+    "one": "{count} rzecz, którą zna Runewatt.",
+    "few": "{count} rzeczy, które zna Runewatt.",
+    "many": "{count} rzeczy, które zna Runewatt.",
+    "other": "{count} rzeczy, które zna Runewatt."
+  },
+  "ent.keys": "Naciśnij {key}, aby szukać, strzałki, aby się przesuwać, i Enter, aby otworzyć.",
+  "ent.search": "Szukaj encji",
+  "ent.search_placeholder": "Szukaj po nazwie, pokoju, ID lub stanie",
+  "ent.filter": "Filtruj według typu",
+  "ent.all": "Wszystkie",
+  "ent.none": "Brak encji pasujących do „{q}”. Wyczyść wyszukiwanie lub wybierz inny typ.",
+  "ent.disabled": "Wyłączone",
+  "ent.disabled_sub": "Nie mają stanu i nigdzie się nie pokazują, dopóki nie zostaną ponownie włączone.",
+  "ent.turn_on": "Włącz"
 }

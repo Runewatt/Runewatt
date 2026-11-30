@@ -148,5 +148,17 @@
   "au.unsaved": "Kaydedilmemiş sorunlar",
   "au.fix_first": "Önce sorunlarını giderin",
   "au.make_first": "İlkini oluşturun",
-  "au.none": "Henüz otomasyon yok. {link} ya da MCP üzerinden bağlı bir yapay zekâ ajanından bir tane önermesini isteyin: incelemeniz için burada görünür."
+  "au.none": "Henüz otomasyon yok. {link} ya da MCP üzerinden bağlı bir yapay zekâ ajanından bir tane önermesini isteyin: incelemeniz için burada görünür.",
+  "ent.sub": {
+    "other": "Runewatt’ın bildiği {count} şey."
+  },
+  "ent.keys": "Aramak için {key}, gezinmek için ok tuşlarına, açmak için Enter’a basın.",
+  "ent.search": "Varlıklarda ara",
+  "ent.search_placeholder": "Ada, odaya, kimliğe veya duruma göre ara",
+  "ent.filter": "Türe göre filtrele",
+  "ent.all": "Tümü",
+  "ent.none": "“{q}” ile eşleşen varlık yok. Aramayı temizleyin veya başka bir tür seçin.",
+  "ent.disabled": "Devre dışı",
+  "ent.disabled_sub": "Bunların durumu yoktur ve yeniden açılana kadar hiçbir yerde görünmez.",
+  "ent.turn_on": "Aç"
 }

@@ -148,5 +148,18 @@
   "au.unsaved": "Problèmes non enregistrés",
   "au.fix_first": "Corrigez d’abord ses problèmes",
   "au.make_first": "Créez la première",
-  "au.none": "Aucune automatisation pour l’instant. {link}, ou demandez à un agent IA connecté via MCP d’en proposer une : elle apparaîtra ici pour que vous l’examiniez."
+  "au.none": "Aucune automatisation pour l’instant. {link}, ou demandez à un agent IA connecté via MCP d’en proposer une : elle apparaîtra ici pour que vous l’examiniez.",
+  "ent.sub": {
+    "one": "{count} chose que Runewatt connaît.",
+    "other": "{count} choses que Runewatt connaît."
+  },
+  "ent.keys": "Appuyez sur {key} pour chercher, sur les flèches pour vous déplacer, sur Entrée pour ouvrir.",
+  "ent.search": "Rechercher des entités",
+  "ent.search_placeholder": "Rechercher par nom, pièce, ID ou état",
+  "ent.filter": "Filtrer par type",
+  "ent.all": "Tout",
+  "ent.none": "Aucune entité ne correspond à « {q} ». Effacez la recherche ou choisissez un autre type.",
+  "ent.disabled": "Désactivées",
+  "ent.disabled_sub": "Elles n’ont pas d’état et n’apparaissent nulle part tant qu’elles ne sont pas réactivées.",
+  "ent.turn_on": "Activer"
 }

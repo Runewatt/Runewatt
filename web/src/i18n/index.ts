@@ -119,10 +119,10 @@ export function t(key: Key, args?: Record<string, string | number>): string {
   return key
 }
 
-/** A translated sentence split around its `{link}`, so a page can render text, link, text. */
-export function aroundLink(text: string): [string, string] {
-  const at = text.indexOf('{link}')
-  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + '{link}'.length)]
+/** A translated sentence split around its `{link}` (or another slot), so a page can render text, link, text. */
+export function aroundLink(text: string, slot = 'link'): [string, string] {
+  const at = text.indexOf(`{${slot}}`)
+  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + slot.length + 2)]
 }
 
 /** A phrase from the plugin common dictionary (`state.locked`) in the current language, or undefined when it has none. */

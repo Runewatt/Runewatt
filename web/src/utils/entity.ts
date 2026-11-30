@@ -1,6 +1,7 @@
 import type { HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
 import { common, t } from '@/i18n'
+import { rtf } from '@/utils/time'
 
 export const domainOf = (entityId: string) => entityId.slice(0, entityId.indexOf('.'))
 
@@ -151,11 +152,10 @@ export function brightnessPct(e: HassEntity): number {
 
 export function relativeTime(iso: string, now = Date.now()): string {
   const s = Math.round((now - Date.parse(iso)) / 1000)
-  if (s < 45) return 'just now'
+  if (s < 45) return t('time.just_now')
   const m = Math.round(s / 60)
-  if (m < 60) return `${m} min ago`
+  if (m < 60) return rtf('short').format(-m, 'minute')
   const h = Math.round(m / 60)
-  if (h < 24) return `${h} h ago`
-  const d = Math.round(h / 24)
-  return `${d} d ago`
+  if (h < 24) return rtf('short').format(-h, 'hour')
+  return rtf('short').format(-Math.round(h / 24), 'day')
 }

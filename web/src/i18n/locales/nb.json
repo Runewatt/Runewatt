@@ -148,5 +148,18 @@
   "au.unsaved": "Ulagrede problemer",
   "au.fix_first": "Rett problemene først",
   "au.make_first": "Lag din første",
-  "au.none": "Ingen automatiseringer ennå. {link}, eller be en KI-agent koblet til over MCP om å foreslå en: Den dukker opp her så du kan gå gjennom den."
+  "au.none": "Ingen automatiseringer ennå. {link}, eller be en KI-agent koblet til over MCP om å foreslå en: Den dukker opp her så du kan gå gjennom den.",
+  "ent.sub": {
+    "one": "{count} ting som Runewatt kjenner til.",
+    "other": "{count} ting som Runewatt kjenner til."
+  },
+  "ent.keys": "Trykk {key} for å søke, piltastene for å flytte og Enter for å åpne.",
+  "ent.search": "Søk i enheter",
+  "ent.search_placeholder": "Søk etter navn, rom, ID eller tilstand",
+  "ent.filter": "Filtrer etter type",
+  "ent.all": "Alle",
+  "ent.none": "Ingen enheter samsvarer med «{q}». Tøm søket eller velg en annen type.",
+  "ent.disabled": "Deaktiverte",
+  "ent.disabled_sub": "Disse har ingen tilstand og vises ingen steder før de slås på igjen.",
+  "ent.turn_on": "Slå på"
 }

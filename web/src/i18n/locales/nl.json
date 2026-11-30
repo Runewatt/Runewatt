@@ -148,5 +148,18 @@
   "au.unsaved": "Niet-opgeslagen problemen",
   "au.fix_first": "Los eerst de problemen op",
   "au.make_first": "Maak je eerste",
-  "au.none": "Nog geen automatiseringen. {link}, of vraag een AI-agent die via MCP verbonden is er een voor te stellen: die verschijnt dan hier zodat je hem kunt beoordelen."
+  "au.none": "Nog geen automatiseringen. {link}, of vraag een AI-agent die via MCP verbonden is er een voor te stellen: die verschijnt dan hier zodat je hem kunt beoordelen.",
+  "ent.sub": {
+    "one": "{count} ding dat Runewatt kent.",
+    "other": "{count} dingen die Runewatt kent."
+  },
+  "ent.keys": "Druk op {key} om te zoeken, de pijltjestoetsen om te bewegen en Enter om te openen.",
+  "ent.search": "Entiteiten zoeken",
+  "ent.search_placeholder": "Zoek op naam, kamer, ID of status",
+  "ent.filter": "Filteren op type",
+  "ent.all": "Alle",
+  "ent.none": "Geen entiteiten gevonden voor ‘{q}’. Wis de zoekopdracht of kies een ander type.",
+  "ent.disabled": "Uitgeschakeld",
+  "ent.disabled_sub": "Deze hebben geen status en verschijnen nergens tot ze weer worden ingeschakeld.",
+  "ent.turn_on": "Inschakelen"
 }
