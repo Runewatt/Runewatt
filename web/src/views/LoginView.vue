@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useHass } from '@/stores/hass'
 import { useAppThemeVars } from '@/themes/appVars'
 import { demoSite } from '@/utils/demoSite'
@@ -9,6 +9,7 @@ import { SignInError } from '@/ha/signin'
 import { autofillAvailable, offerInAutofill } from '@/ha/autofill'
 import { offerPasskey } from '@/stores/passkeyOffer'
 import { REMOTE_ACCESS_DOCS } from '@/utils/docs'
+import { t } from '@/i18n'
 
 const hass = useHass()
 // Login is security-critical UI: always the app theme (see themes/appVars.ts).
@@ -73,6 +74,14 @@ watch(url, () => {
   urlEdited = setTimeout(startAutofill, 800)
 })
 
+/** A translated sentence split around its {link}, for text, link, text. */
+function around(text: string): [string, string] {
+  const at = text.indexOf('{link}')
+  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + '{link}'.length)]
+}
+const demoFine = computed(() => around(t('lg.demo_fine')))
+const worksWith = computed(() => around(t('lg.works_with')))
+
 // 6×4 windows of a house façade; some light up as the page loads.
 const windows = Array.from({ length: 24 }, (_, i) => ({
   lit: [1, 4, 6, 9, 10, 15, 17, 20, 22].includes(i),
@@ -94,7 +103,7 @@ async function demo() {
 
 async function signIn() {
   if (!username.value.trim() || !password.value) {
-    error.value = 'Enter your username and password.'
+    error.value = t('lg.need_both')
     return
   }
   busy.value = 'live'
@@ -134,7 +143,7 @@ function switchTo(next: 'password' | 'token') {
 
 async function connect() {
   if (!token.value.trim()) {
-    error.value = 'Paste a long-lived access token to connect.'
+    error.value = t('lg.need_token')
     return
   }
   busy.value = 'live'
@@ -162,60 +171,58 @@ async function connect() {
         ></span>
       </div>
       <h1 class="word">Runewatt</h1>
-      <p class="pitch">Run your home from one calm place. Every integration runs in its own sandbox, and nothing touches your devices until you say so.</p>
+      <p class="pitch">{{ t('lg.pitch') }}</p>
     </section>
 
     <section v-if="demoSite" class="panel" aria-labelledby="connect-title">
-      <h2 id="connect-title">The demo house</h2>
+      <h2 id="connect-title">{{ t('lg.demo_title') }}</h2>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button class="btn btn-primary" type="button" :disabled="busy !== null" @click="demo">{{ busy === 'demo' ? 'Opening…' : 'Explore the demo house' }}</button>
-      <p class="fine">It runs entirely in your browser. To run your own home, <a href="https://github.com/Runewatt/Runewatt#readme">install Runewatt</a> on your own hardware.</p>
+      <button class="btn btn-primary" type="button" :disabled="busy !== null" @click="demo">{{ busy === 'demo' ? t('lg.opening') : t('lg.explore') }}</button>
+      <p class="fine">{{ demoFine[0] }}<a href="https://github.com/Runewatt/Runewatt#readme">{{ t('lg.install') }}</a>{{ demoFine[1] }}</p>
     </section>
     <section v-else class="panel" aria-labelledby="connect-title">
-      <h2 id="connect-title">Sign in to your home</h2>
+      <h2 id="connect-title">{{ t('lg.title') }}</h2>
       <form v-if="how === 'password'" class="form" data-testid="sign-in" @submit.prevent="signIn">
         <label class="field">
-          <span>Server address</span>
+          <span>{{ t('lg.server') }}</span>
           <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required />
         </label>
         <label class="field">
-          <span>Username</span>
+          <span>{{ t('lg.username') }}</span>
           <input v-model="username" class="input" type="text" name="username" autocomplete="username webauthn" autocapitalize="none" spellcheck="false" />
         </label>
         <label class="field">
-          <span>Password</span>
+          <span>{{ t('lg.password') }}</span>
           <input v-model="password" class="input" type="password" name="password" autocomplete="current-password" />
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? 'Signing in…' : 'Sign in' }}</button>
+        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.signing_in') : t('lg.sign_in') }}</button>
         <button v-if="passkeys" class="btn passkey" type="button" data-testid="passkey-sign-in" :disabled="busy !== null" @click="withPasskey">
-          <Icon name="key" :size="16" />{{ busy === 'passkey' ? 'Waiting for your passkey…' : 'Sign in with a passkey' }}
+          <Icon name="key" :size="16" />{{ busy === 'passkey' ? t('lg.passkey_waiting') : t('lg.passkey') }}
         </button>
         <p v-if="passkeysWhyNot" class="fine" data-testid="passkey-why-not">
-          {{ passkeysWhyNot }} <a :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">Getting an https address</a>
+          {{ passkeysWhyNot }} <a :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">{{ t('lg.https_link') }}</a>
         </p>
-        <button class="link" type="button" data-testid="use-token" @click="switchTo('token')">Use an access token instead</button>
+        <button class="link" type="button" data-testid="use-token" @click="switchTo('token')">{{ t('lg.use_token') }}</button>
         <p class="fine" data-testid="first-time">
-          First time? Use the access token Runewatt printed when it first started, then give yourself a username and
-          password in Settings › Accounts.
+          {{ t('lg.first_time', { where: `${t('nav.settings')} › ${t('settings.page.accounts')}` }) }}
         </p>
       </form>
       <form v-else class="form" data-testid="token-sign-in" @submit.prevent="connect">
         <label class="field">
-          <span>Server address</span>
+          <span>{{ t('lg.server') }}</span>
           <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required />
         </label>
         <label class="field">
-          <span>Access token</span>
-          <input v-model="token" class="input" type="password" autocomplete="off" placeholder="Paste a long-lived access token" />
+          <span>{{ t('lg.token') }}</span>
+          <input v-model="token" class="input" type="password" autocomplete="off" :placeholder="t('lg.token_placeholder')" />
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? 'Connecting…' : 'Connect' }}</button>
-        <button class="link" type="button" data-testid="use-password" @click="switchTo('password')">Sign in with a username and password</button>
+        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.connecting') : t('lg.connect') }}</button>
+        <button class="link" type="button" data-testid="use-password" @click="switchTo('password')">{{ t('lg.use_password') }}</button>
       </form>
       <p class="fine">
-        Works with Runewatt and Home Assistant servers. To look around first,
-        <a href="https://runewatt.github.io/Runewatt/">explore the demo house</a>.
+        {{ worksWith[0] }}<a href="https://runewatt.github.io/Runewatt/">{{ t('lg.explore_link') }}</a>{{ worksWith[1] }}
       </p>
     </section>
   </div>

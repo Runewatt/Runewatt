@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.48 (2026-11-30)
+
+- The sign-in page is translated into all 21 languages: the pitch, the demo house panel, the password, passkey and access-token forms, and their errors.
+
 ## v0.4.47 (2026-11-30)
 
 **LAN agent: UDP**
