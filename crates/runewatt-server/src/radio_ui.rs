@@ -490,7 +490,7 @@ mod tests {
         });
         let d = tempfile::tempdir().unwrap();
         let mqtt = crate::mqtt_broker::MqttOptions::default();
-        let r = routes(Zigbee::new(d.path(), broker.clone(), mqtt.clone()), Zwave::new(d.path(), broker, mqtt));
+        let r = routes(Zigbee::new(d.path(), broker.clone()), Zwave::new(d.path(), broker, mqtt));
         assert_eq!(r.len(), 11);
         assert!(r.iter().all(|s| s.need == Need::Public && s.hidden));
         let ops: std::collections::HashSet<_> = r.iter().map(|s| s.operation_id.clone()).collect();

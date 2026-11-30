@@ -10,7 +10,7 @@
 //! Backups keep `radios/zigbee` (the network key and the paired devices) and leave the pack out:
 //! it's downloaded again.
 
-use crate::mqtt_broker::{Broker, MqttOptions};
+use crate::mqtt_broker::Broker;
 use anyhow::{Context, Result, bail};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -39,6 +39,12 @@ const DATA_DIR: &str = "zigbee";
 const SAVED_FILE: &str = "zigbee.json";
 /// Zigbee2MQTT's topics.
 const BASE_TOPIC: &str = "zigbee2mqtt";
+/// Zigbee2MQTT's own user name on the broker, not the one devices share.
+const MQTT_USER: &str = "runewatt-zigbee";
+/// Its control topics, which only it and Runewatt hear: requests can save code as an
+/// extension or ask for a backup, and the answers and `bridge/info` can carry the network key.
+const RESERVED: [&str; 3] =
+    ["zigbee2mqtt/bridge/request/#", "zigbee2mqtt/bridge/response/#", "zigbee2mqtt/bridge/info"];
 /// Lines of Zigbee2MQTT's output kept for the Radios page.
 const LOG_LINES: usize = 400;
 /// Waits before starting it again after it stops, longer each time it fails in a row.
@@ -136,7 +142,6 @@ pub struct Zigbee {
     dir: PathBuf,
     pack: Option<Pack>,
     broker: Arc<Broker>,
-    mqtt: MqttOptions,
     /// Where the broker listens for devices, once it does.
     addr: Mutex<Option<SocketAddr>>,
     inner: Mutex<Inner>,
@@ -150,11 +155,12 @@ pub struct Zigbee {
 
 impl Zigbee {
     /// Zigbee for the config directory `config_dir`, with this machine's pack.
-    pub fn new(config_dir: &Path, broker: Arc<Broker>, mqtt: MqttOptions) -> Arc<Self> {
-        Self::with_pack(config_dir, broker, mqtt, this_machine())
+    /// Zigbee2MQTT signs in to `broker` with a user name and password of its own.
+    pub fn new(config_dir: &Path, broker: Arc<Broker>) -> Arc<Self> {
+        Self::with_pack(config_dir, broker, this_machine())
     }
 
-    pub fn with_pack(config_dir: &Path, broker: Arc<Broker>, mqtt: MqttOptions, pack: Option<Pack>) -> Arc<Self> {
+    pub fn with_pack(config_dir: &Path, broker: Arc<Broker>, pack: Option<Pack>) -> Arc<Self> {
         let dir = config_dir.join(DIR);
         let saved = std::fs::read(dir.join(SAVED_FILE))
             .ok()
@@ -165,7 +171,6 @@ impl Zigbee {
             dir,
             pack,
             broker,
-            mqtt,
             addr: Mutex::new(None),
             inner: Mutex::new(Inner {
                 saved,
@@ -387,8 +392,8 @@ impl Zigbee {
             .env("NO_COLOR", "1")
             .env("FORCE_COLOR", "0")
             .env("ZIGBEE2MQTT_CONFIG_MQTT_SERVER", format!("mqtt://{}", reach(addr)))
-            .env("ZIGBEE2MQTT_CONFIG_MQTT_USER", &self.mqtt.username)
-            .env("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD", &self.mqtt.password)
+            .env("ZIGBEE2MQTT_CONFIG_MQTT_USER", MQTT_USER)
+            .env("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD", self.broker.reserve(MQTT_USER, &RESERVED))
             .env("ZIGBEE2MQTT_CONFIG_SERIAL_PORT", &saved.stick)
             .env("ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED", "true")
             .env("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST", "127.0.0.1")
@@ -665,7 +670,7 @@ mod tests {
     use super::*;
 
     fn broker() -> Arc<Broker> {
-        Broker::new(MqttOptions { password: "a-long-password".into(), ..MqttOptions::default() })
+        Broker::new(crate::mqtt_broker::MqttOptions { password: "a-long-password".into(), ..Default::default() })
     }
 
     #[test]
@@ -682,7 +687,7 @@ mod tests {
 
     #[test]
     fn keeps_the_error_that_says_most() {
-        let z = Zigbee::with_pack(Path::new("unused"), broker(), MqttOptions::default(), None);
+        let z = Zigbee::with_pack(Path::new("unused"), broker(), None);
         let mut last = None;
         for l in [
             "[2026-11-29 05:04:03] \x1b[31merror\x1b[39m: \tz2m: Error while starting zigbee-herdsman",
@@ -706,9 +711,9 @@ mod tests {
     fn writes_settings_once_and_remembers_the_stick() {
         let dir = tempfile::tempdir().unwrap();
         let pack = Pack { url: String::new(), sha256: String::new(), bytes: 0, name: "zigbee2mqtt-test".into() };
-        let z = Zigbee::with_pack(dir.path(), broker(), MqttOptions::default(), Some(pack.clone()));
+        let z = Zigbee::with_pack(dir.path(), broker(), Some(pack.clone()));
         z.start("/dev/serial/by-id/usb-stick".into(), Some("ember".into())).unwrap();
-        let again = Zigbee::with_pack(dir.path(), broker(), MqttOptions::default(), Some(pack));
+        let again = Zigbee::with_pack(dir.path(), broker(), Some(pack));
         assert_eq!(again.status()["stick"], "/dev/serial/by-id/usb-stick");
         assert_eq!(again.status()["enabled"], true);
         again.stop().unwrap();
@@ -726,7 +731,7 @@ mod tests {
 
     #[test]
     fn says_why_a_machine_cant_run_it() {
-        let z = Zigbee::with_pack(Path::new("unused"), broker(), MqttOptions::default(), None);
+        let z = Zigbee::with_pack(Path::new("unused"), broker(), None);
         assert!(z.start("/dev/x".into(), None).is_err());
         let s = z.status();
         assert_eq!(s["supported"], false);
@@ -798,8 +803,7 @@ mod tests {
         };
         let stick = dir.path().join("stick");
         std::fs::write(&stick, b"").unwrap();
-        let mqtt = MqttOptions { password: "a-long-password".into(), ..MqttOptions::default() };
-        let z = Zigbee::with_pack(dir.path(), broker(), mqtt, Some(pack));
+        let z = Zigbee::with_pack(dir.path(), broker(), Some(pack));
         z.start(stick.to_string_lossy().into_owned(), Some("ember".into())).unwrap();
         let task = z.spawn(Some("0.0.0.0:1883".parse().unwrap()));
         let node = dir.path().join("radios/packs/zigbee2mqtt-test-linux/node/bin/node");
@@ -812,7 +816,10 @@ mod tests {
         assert!(std::fs::metadata(&node).unwrap().permissions().mode() & 0o100 != 0);
         let env = std::fs::read_to_string(&env_file).unwrap();
         assert!(env.contains("ZIGBEE2MQTT_CONFIG_MQTT_SERVER=mqtt://127.0.0.1:1883"), "{env}");
-        assert!(env.contains("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD=a-long-password"));
+        // Its own user name and password, not the one devices share.
+        assert!(env.contains("ZIGBEE2MQTT_CONFIG_MQTT_USER=runewatt-zigbee"), "{env}");
+        assert!(env.contains("ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD="), "{env}");
+        assert!(!env.contains("a-long-password"), "{env}");
         assert!(env.contains("ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER=ember"));
         assert!(env.contains("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST=127.0.0.1"), "{env}");
         assert!(env.contains(&format!("ZIGBEE2MQTT_CONFIG_SERIAL_PORT={}", stick.display())));

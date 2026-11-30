@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.163 (2026-11-30)
+
+**Security: only Runewatt drives the radio programs over MQTT** ([docs/mqtt-broker.md](docs/mqtt-broker.md#what-it-does-and-doesnt))
+
+- Found by the v0.4 security review. Any plugin allowed on the built-in broker, and any device
+  with its password, could send Z-Wave JS UI and Zigbee2MQTT the commands Runewatt uses to drive
+  them. Some of those run code on the machine or hand out the Zigbee network key.
+- Zigbee2MQTT and Z-Wave JS UI now sign in with their own user name and password, made up each
+  time Runewatt starts them. Their control topics answer only to them and to Runewatt.
+- Devices' own topics are unchanged, so the MQTT plugin still turns them into entities. Its
+  Zigbee2MQTT bridge controls (permit join, restart) no longer work. Use Settings › Radios.
+
 ## v0.3.162 (2026-11-30)
 
 **Security: a narrow token can't add a phone or a browser** ([docs/mobile-app.md](docs/mobile-app.md))

@@ -6,6 +6,12 @@
 //! inside the process ([`Internal`]), so they need no password and nothing about it is on the
 //! network.
 //!
+//! The built-in radio programs each get their own user name and a password made up for them
+//! ([`Broker::reserve`]), and their control topics are theirs alone: Z-Wave JS UI's API (whose
+//! `driverFunction` runs code) and Zigbee2MQTT's bridge requests (extensions, backups with the
+//! network key). Only that program's session, and Runewatt itself, publishes or hears them.
+//! Plugins, devices and anonymous clients don't, whatever they subscribe to.
+//!
 //! What it does: retained messages, wills, `+` and `#` wildcards, keepalive. Messages go out
 //! at QoS 0 (subscriptions are granted QoS 0; QoS 1 and 2 publishes are acknowledged as the
 //! protocol asks). A session ends with its connection. A client that falls more than
@@ -103,6 +109,17 @@ struct Client {
     will: Option<Will>,
     /// Messages it missed because it was behind; warned about once.
     dropped: u64,
+    /// The [`Reserved`] topics it owns (a radio program's session), by index.
+    owns: Option<usize>,
+    /// Whether it was told off for publishing to topics it doesn't own (logged once).
+    refused: bool,
+}
+
+/// Topics only one client may publish to or hear: a built-in radio program's control topics.
+struct Reserved {
+    username: String,
+    password: String,
+    filters: Vec<String>,
 }
 
 #[derive(Default)]
@@ -115,6 +132,7 @@ struct State {
     next: u64,
     /// Runewatt's own listeners, by topic filter.
     taps: Vec<(String, Tap)>,
+    reserved: Vec<Reserved>,
 }
 
 /// Called with each message routed to a topic its filter matches, while the broker is busy: it
@@ -191,6 +209,16 @@ fn ack(kind: u8, id: u16) -> Vec<u8> {
 }
 
 impl State {
+    /// The [`Reserved`] entry `topic` belongs to, if any.
+    fn reserved_by(&self, topic: &str) -> Option<usize> {
+        self.reserved.iter().position(|r| r.filters.iter().any(|f| topic_matches(f, topic)))
+    }
+
+    /// Whether a client owning `owns` may publish to or hear `topic`.
+    fn may(&self, owns: Option<usize>, topic: &str) -> bool {
+        self.reserved_by(topic).is_none_or(|i| owns == Some(i))
+    }
+
     fn route(&mut self, topic: &str, payload: &[u8], retain: bool) {
         if retain {
             if let Some(old) = self.retained.remove(topic) {
@@ -217,7 +245,11 @@ impl State {
         }
         // Subscribers get it without the retain flag: it's news, not a stored value.
         let packet = publish_packet(topic, payload, false);
+        let reserved = self.reserved_by(topic);
         for c in self.clients.values_mut() {
+            if reserved.is_some_and(|i| c.owns != Some(i)) {
+                continue;
+            }
             if c.subs.iter().any(|f| topic_matches(f, topic)) && !c.sink.send(packet.clone()) {
                 c.dropped += 1;
                 if c.dropped == 1 {
@@ -360,15 +392,26 @@ impl Session {
                 } else {
                     0
                 };
+                // Another program's control topics: acknowledged as usual, delivered nowhere.
+                let key = self.key.expect("connected");
+                let owns = st.clients.get(&key).and_then(|c| c.owns);
+                let ok = st.may(owns, &topic);
+                if !ok && let Some(c) = st.clients.get_mut(&key).filter(|c| !c.refused) {
+                    c.refused = true;
+                    tracing::warn!(who = %self.who, client = %c.id, topic, "MQTT broker: refused a publish to a radio program's control topic");
+                }
                 match qos {
-                    0 => st.route(&topic, b.0, retain),
+                    0 if ok => st.route(&topic, b.0, retain),
+                    0 => {}
                     1 => {
-                        st.route(&topic, b.0, retain);
+                        if ok {
+                            st.route(&topic, b.0, retain);
+                        }
                         self.reply(&st, ack(0x40, id));
                     }
                     2 => {
                         // Delivered once, however often the client sends it before PUBREL.
-                        if self.qos2.insert(id) {
+                        if self.qos2.insert(id) && ok {
                             st.route(&topic, b.0, retain);
                         }
                         self.reply(&st, ack(0x50, id));
@@ -410,9 +453,10 @@ impl Session {
                 out.extend(granted);
                 self.reply(&st, out);
                 // What's retained under the new filters, flagged as stored values.
+                let owns = st.clients.get(&self.key.expect("connected")).and_then(|c| c.owns);
                 let mut sent = HashSet::new();
                 for f in &added {
-                    for (t, p) in st.retained.iter().filter(|(t, _)| topic_matches(f, t)) {
+                    for (t, p) in st.retained.iter().filter(|(t, _)| topic_matches(f, t) && st.may(owns, t)) {
                         if sent.insert(t.clone()) {
                             self.reply(&st, publish_packet(t, p, true));
                         }
@@ -487,7 +531,14 @@ impl Session {
             None
         };
         let opts = &self.broker.opts;
-        if !self.internal {
+        // A radio program, with the user name and password Runewatt made up for it.
+        let owns = match (&user, self.internal) {
+            (Some(u), false) => self.broker.state.lock().reserved.iter().position(|r| {
+                eq(u.as_bytes(), r.username.as_bytes()) & eq(pass.as_deref().unwrap_or_default(), r.password.as_bytes())
+            }),
+            _ => None,
+        };
+        if !self.internal && owns.is_none() {
             let ok = match &user {
                 // No password set (only before `start` makes one): nobody signs in.
                 Some(u) => {
@@ -525,7 +576,9 @@ impl Session {
         sink.send(vec![0x20, 2, 0, 0]);
         tracing::debug!(who = %self.who, client = %id, "MQTT broker: connected");
         st.by_id.insert(id.clone(), key);
-        st.clients.insert(key, Client { id, sink, subs: vec![], will, dropped: 0 });
+        // A will is a publish like any other.
+        let will = will.filter(|w| st.may(owns, &w.topic));
+        st.clients.insert(key, Client { id, sink, subs: vec![], will, dropped: 0, owns, refused: false });
         self.key = Some(key);
         self.keepalive = keepalive;
         Flow::Continue
@@ -582,6 +635,21 @@ impl Broker {
     /// events, for one). See [`Tap`].
     pub fn tap(&self, filter: &str, tap: Tap) {
         self.state.lock().taps.push((filter.to_string(), tap));
+    }
+
+    /// Give a built-in radio program its own user name, with a password made up for it (the
+    /// same one while Runewatt runs), and make the topics `filters` match its alone: only its
+    /// session, and Runewatt itself, publishes or hears them. Returns the password.
+    pub fn reserve(&self, username: &str, filters: &[&str]) -> String {
+        let mut st = self.state.lock();
+        let filters = filters.iter().map(ToString::to_string).collect();
+        if let Some(r) = st.reserved.iter_mut().find(|r| r.username == username) {
+            r.filters = filters;
+            return r.password.clone();
+        }
+        let password = hex::encode(rand::random::<[u8; 24]>());
+        st.reserved.push(Reserved { username: username.to_string(), password: password.clone(), filters });
+        password
     }
 
     /// What's retained under `topic` (Zigbee2MQTT's `bridge/state`, for one).
@@ -950,5 +1018,61 @@ mod tests {
         assert!(!on.serves("runewatt", 8883) && !on.serves("192.168.1.2", 1883));
         let off = Internal(Broker::new(MqttOptions { enabled: false, ..Default::default() }));
         assert!(off.connect("p").is_err());
+    }
+
+    /// The radio programs' control topics (Z-Wave JS UI's `driverFunction`, Zigbee2MQTT's
+    /// extensions and backups) reach only the program and Runewatt: not plugins, not devices,
+    /// not wills, not retained messages, whatever they subscribe to (v0.4 review).
+    #[test]
+    fn radio_control_topics_are_the_programs_alone() {
+        let b = broker(false);
+        let pass = b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]);
+        assert_eq!(b.reserve("runewatt-zwave", &["zwave/_CLIENTS/+/api/#"]), pass, "the same while Runewatt runs");
+        let api = "zwave/_CLIENTS/ZWAVE_GATEWAY-runewatt/api/driverFunction/set";
+        // Z-Wave JS UI, with its own password, listening for API calls.
+        let (mut zui, zrx) = device(&b);
+        zui.feed(&connect("zui", Some(("runewatt-zwave", &pass)), None));
+        zui.feed(&subscribe(1, &["zwave/_CLIENTS/ZWAVE_GATEWAY-runewatt/api/+/set", "zwave/#"]));
+        drain(&zrx);
+        // A plugin and a device with the shared password, hearing everything.
+        let mut p = plugin(&b);
+        p.write(&connect("plugin", None, None)).unwrap();
+        p.write(&subscribe(2, &["#"])).unwrap();
+        read_all(&mut p);
+        let (mut d, drx) = device(&b);
+        d.feed(&connect("tasmota", Some(("runewatt", "secret")), Some((api, "{}"))));
+        d.feed(&subscribe(3, &["zwave/#"]));
+        drain(&drx);
+        // Their API calls go nowhere (QoS 1 is still acknowledged).
+        p.write(&publish(api, r#"{"args":["require('child_process')"]}"#, false)).unwrap();
+        let mut body = string(api);
+        body.extend(5u16.to_be_bytes());
+        body.extend(b"{}");
+        d.feed(&packet(0x32, body));
+        assert_eq!(drain(&drx), vec![ack(0x40, 5)]);
+        assert!(drain(&zrx).is_empty(), "the program heard a call it shouldn't have");
+        // Nor does a will on that topic, or the shared password under the program's name.
+        d.close();
+        assert!(drain(&zrx).is_empty());
+        let (mut bad, brx) = device(&b);
+        bad.feed(&connect("x", Some(("runewatt-zwave", "secret")), None));
+        assert_eq!(drain(&brx), vec![vec![0x20, 2, 0, 4]]);
+        // Runewatt's own call reaches the program, and its answer reaches only Runewatt.
+        b.publish(api, b"{\"args\":[]}", false);
+        assert_eq!(drain(&zrx), vec![publish(api, "{\"args\":[]}", false)]);
+        let heard = Arc::new(Mutex::new(vec![]));
+        let h = heard.clone();
+        b.tap("zwave/_CLIENTS/+/api/#", Arc::new(move |t, _| h.lock().push(t.to_string())));
+        zui.feed(&publish("zwave/_CLIENTS/ZWAVE_GATEWAY-runewatt/api/driverFunction", "secret", true));
+        assert_eq!(heard.lock().len(), 1);
+        assert!(read_all(&mut p).is_empty(), "a plugin heard the program's answer");
+        // A retained answer isn't handed to a new subscriber either.
+        let mut p2 = plugin(&b);
+        p2.write(&connect("plugin2", None, None)).unwrap();
+        p2.write(&subscribe(4, &["zwave/#"])).unwrap();
+        assert_eq!(read_all(&mut p2), vec![0x20, 2, 0, 0, 0x90, 3, 0, 4, 0], "CONNACK and SUBACK, nothing retained");
+        // Device topics stay open to everyone.
+        zui.feed(&publish("zwave/kitchen/switch_binary/endpoint_0/currentValue", "true", false));
+        assert_eq!(read_all(&mut p), publish("zwave/kitchen/switch_binary/endpoint_0/currentValue", "true", false));
     }
 }

@@ -40,6 +40,9 @@ pub const NOT_BACKED_UP: &[&str] = &["zwave/.config-db", "zwave/logs"];
 const SAVED_FILE: &str = "zwave.json";
 /// Z-Wave JS UI's topics, and its name on them.
 const PREFIX: &str = "zwave";
+/// Z-Wave JS UI's own user name on the broker. Its API topics (`_CLIENTS/<gateway>/api/...`,
+/// where `driverFunction` runs code) are its and Runewatt's alone.
+const MQTT_USER: &str = "runewatt-zwave";
 const NAME: &str = "runewatt";
 /// Lines of its output kept for the Radios page.
 const LOG_LINES: usize = 400;
@@ -516,7 +519,13 @@ impl Zwave {
             bail!("the Z-Wave stick isn't plugged in ({})", saved.stick);
         }
         let data = self.dir.join(DATA_DIR);
-        write_settings(&data, &saved.stick, reach(addr), &self.mqtt)?;
+        // Its own user name and password, not the one devices share.
+        let own = MqttOptions {
+            username: MQTT_USER.into(),
+            password: self.broker.reserve(MQTT_USER, &[&format!("{PREFIX}/_CLIENTS/+/api/#")]),
+            ..self.mqtt.clone()
+        };
+        write_settings(&data, &saved.stick, reach(addr), &own)?;
         // Its web page, on this machine only (for Runewatt to show later); any free port.
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .and_then(|l| l.local_addr())

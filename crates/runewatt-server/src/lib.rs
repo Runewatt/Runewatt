@@ -232,7 +232,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // Plugins reach the broker as `runewatt`; devices over TCP once the listener is up.
     let mqtt = mqtt_broker::Broker::new(opts.mqtt.clone());
     // Zigbee2MQTT, run by Runewatt on the broker for a USB stick (Settings › Radios).
-    let zigbee = zigbee::Zigbee::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
+    let zigbee = zigbee::Zigbee::new(&opts.config_dir, mqtt.clone());
     let zwave = zwave::Zwave::new(&opts.config_dir, mqtt.clone(), opts.mqtt.clone());
     let plugins = if opts.plugins.enabled {
         let mut popts = opts.plugins.clone();
