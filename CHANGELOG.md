@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.15 (2026-11-30)
+
+**The voice design**
+
+- docs/voice.md plans voice control in eight releases: a local conversation agent (sentence
+  templates, no language model), Wyoming speech-to-text, text-to-speech and satellites, pipelines,
+  and push-to-talk in the installed web app. Runewatt brings no speech engine or cloud service of
+  its own; the Wyoming servers people already run work with it.
+- Voice gets limits of its own: it sees only exposed entities, locks and alarm panels aren't
+  exposed by default and always ask to confirm, and large changes ask first.
+
 ## v0.4.14 (2026-11-30)
 
 **A plugin process per trust tier**

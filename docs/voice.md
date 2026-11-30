@@ -1,0 +1,128 @@
+# Voice (design)
+
+**Status: the plan.** Nothing here is built yet. This page is the plan the releases follow, and it
+turns into the user guide as the steps land.
+
+Voice control for the home: say "turn off the kitchen lights" to a speaker in the kitchen, or type
+it, and it happens, with an answer. Runewatt does it the way it does remote access: it brings no
+cloud service and no speech engine of its own. It speaks the **Wyoming protocol**, so the
+speech-to-text, text-to-speech and wake-word servers people already run (faster-whisper, Piper,
+openWakeWord, and the voice satellites built on them) work with it unchanged.
+
+## The pieces
+
+```text
+satellite (mic + speaker)            Runewatt                               Wyoming servers
+  wake word on the device ──audio──▶ pipeline ──audio──▶ speech-to-text ──▶ (faster-whisper)
+                                        │ text
+                                        ▼
+                                     conversation agent ──▶ services, states
+                                        │ answer text
+  speaker ◀──────────────audio──────── pipeline ◀──audio── text-to-speech ◀─ (Piper)
+```
+
+- **The conversation agent** turns a sentence into an action and an answer. It is Runewatt's own
+  and runs without any speech: the web app's text box, the REST API and automations use it too.
+- **Wyoming services** are servers the admin adds by address, or that Runewatt finds on the LAN
+  (`_wyoming._tcp`). Runewatt connects to them as a client.
+- **A pipeline** joins a language, a speech-to-text service, the agent and a text-to-speech
+  service. There can be several (one per language, say), and one is the default.
+- **Satellites** are the microphones and speakers: a Raspberry Pi running wyoming-satellite, an
+  ESP32 voice kit, or the installed web app with push-to-talk.
+
+## The conversation agent
+
+Text in, an intent out, then an action and an answer. No language model: sentences are matched
+against templates, so it's fast, local, and does the same thing every time. A language model
+agent could come later through the MCP tools, which already limit what a token can do.
+
+- **Intents** for a first release: turn on, turn off and toggle (lights, switches, fans, media
+  players, scripts, scenes, input booleans), set brightness and color, set temperature, open,
+  close and stop covers, ask a state ("is the garage door open?", "what's the temperature in the
+  den?"), and timers once satellites can ring them.
+- **Names** come from the registries: entity names, device names, area names and area aliases.
+  Entity aliases are added to the entity registry for this, as HA has them, so "the big lamp" can
+  mean `light.floor_lamp_2`. "In the kitchen" limits a command to an area; said on a satellite
+  that has an area, "turn off the lights" means its own area.
+- **Sentences** are Runewatt's own templates, one file per language under
+  `crates/runewatt-server/locales/voice/`, written for this and not copied from elsewhere. State,
+  domain and action words come from the common dictionary (docs/localization.md), so a language
+  the dictionary has needs only its sentence patterns. English first; others as people write
+  them.
+- **Answers** are short and in the pipeline's language: "Turned off 3 lights in the kitchen.",
+  "The garage door is open." When it isn't sure, it says what it heard and does nothing.
+- **Where it can be used:** a `conversation.process` service (HA's name and fields), HA's
+  `POST /api/conversation/process`, a WebSocket command for the web app, and a `conversation`
+  trigger so an automation can answer a sentence of its own ("good night").
+
+## What voice may do
+
+Anyone near a microphone can speak, and a satellite has no account to sign in with. So voice gets
+its own limits, separate from any user's:
+
+- **Exposed entities.** Voice sees only entities exposed to it. By default that's lights,
+  switches, fans, climate, media players, scenes, scripts and covers that aren't garage doors or
+  gates. Locks, alarm panels, garage doors, gates and anything a plugin marks sensitive aren't
+  exposed until the admin exposes them, entity by entity, in Settings › Voice.
+- **Confirming.** An exposed lock or alarm panel asks "Are you sure?" and waits for "yes" before
+  it unlocks or disarms; it never does that from one sentence.
+- **Who did it.** Each action records the satellite (or user, from the web app) that caused it, so
+  the logbook says "turned off by the kitchen satellite".
+- **Bulk changes.** A sentence that would touch more than 20 entities answers with the count and
+  asks to confirm.
+
+## Wyoming
+
+A small client module in the server: newline-terminated JSON headers, then optional JSON data
+(`data_length` bytes) and binary payload (`payload_length` bytes). Events from the protocol's
+README (Wyoming 1.11, MIT): `describe`/`info`; `audio-start`/`audio-chunk`/`audio-stop`;
+`transcribe`/`transcript` (and its streaming form); `synthesize` (and its streaming form);
+`detect`/`detection`/`not-detected`; `voice-started`/`voice-stopped`; the satellite events
+(`run-satellite`, `pause-satellite`, `run-pipeline`, `streaming-started`, `streaming-stopped`,
+`played`) and the timer events. Unknown events are skipped, and every frame size is capped.
+
+- **Adding a service:** an address, or one found on the LAN. Runewatt sends `describe` and shows
+  what the `info` reply offers: models, languages, voices, whether it streams.
+- **Speech-to-text:** `transcribe`, then audio as 16 kHz, 16-bit mono chunks, then `audio-stop`;
+  the answer is a `transcript`. Streamed transcripts are shown as they come.
+- **Text-to-speech:** `synthesize` with the text and voice; audio comes back. It's resampled for
+  the satellite or played as a WAV through a media player (a `tts.speak` service, and an audio URL
+  the media player can fetch with a short-lived token).
+- **Satellites:** Runewatt connects to the satellite, as HA does, and sends `run-satellite`. The
+  satellite detects its wake word itself and sends `run-pipeline` and audio; Runewatt answers with
+  the transcript, the answer's audio, and the pipeline events the satellite shows on its LEDs.
+  Each satellite is a device with an area, a mute switch and an "in progress" sensor.
+- **To check against the satellite and servers' own code before step 4:** that Runewatt is the side
+  that connects, the usual ports (10300 faster-whisper, 10200 Piper, 10400 openWakeWord, 10700
+  wyoming-satellite), and the formats each expects and returns.
+
+Wyoming has no encryption or authentication. The settings page says so, services on another
+network should be reached over a VPN, and Runewatt sends them nothing but audio and text.
+
+## Steps
+
+Each step is a release, as code cards were.
+
+1. **This design.**
+2. **The conversation agent**, English: intents, names from the registries, entity aliases,
+   exposed entities and their settings, answers; `conversation.process`, the REST endpoint, the
+   WebSocket command, and a text box in the web app.
+3. **The `conversation` trigger**, and confirmations ("are you sure?").
+4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
+   a test that sends a WAV through speech-to-text and back through text-to-speech.
+5. **Pipelines:** language, services, agent; text-to-speech to media players (`tts.speak`).
+6. **Satellites:** connecting, `run-satellite`, the satellite device and its entities, timers.
+7. **Push-to-talk in the installed web app**, through the default pipeline.
+8. **An independent review** of the limits above, then the user guide.
+
+Tests run against fake Wyoming servers written in Rust, so CI needs no speech engine. A CI job
+with real faster-whisper and Piper containers could come later.
+
+## Not planned
+
+- A speech engine inside Runewatt. Bringing your own keeps the server small, and the engines
+  people prefer change faster than Runewatt's releases.
+- A cloud voice service or relay.
+- Wake-word detection on the server. Satellites detect their own wake word, so audio leaves a
+  room only after it's heard. A server-side wake word for microphones that can't could come later,
+  through openWakeWord.
