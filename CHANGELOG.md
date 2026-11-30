@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.58 (2026-11-30)
+
+- The share sheet is translated into all 21 languages: who a link is for, which dashboards it opens, view only or controls, the optional PIN, when it stops working, and the list of links with when each was last used. The Copy button used across Settings is translated too.
+
 ## v0.4.57 (2026-11-30)
 
 - The dashboard sheets are translated into all 21 languages: New dashboard (name, templates, import), Dashboard theme, and the question before a card's button runs a sensitive action. So are a shared link's PIN prompt and the page shown when a link has expired, is incomplete, or can't reach the home.

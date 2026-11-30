@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import { t } from '@/i18n'
 
-const props = withDefaults(defineProps<{ text: string; label?: string; small?: boolean; primary?: boolean }>(), { label: 'Copy' })
+const props = withDefaults(defineProps<{ text: string; label?: string; small?: boolean; primary?: boolean }>(), { label: undefined })
 const copied = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -33,7 +34,7 @@ async function copy() {
 <template>
   <button type="button" class="btn copy" :class="{ 'btn-small': small, 'btn-primary': primary, done: copied }" @click="copy">
     <Icon :name="copied ? 'check' : 'copy'" :size="small ? 16 : 18" />
-    <span aria-live="polite">{{ copied ? 'Copied' : label }}</span>
+    <span aria-live="polite">{{ copied ? t('gen.copied') : (label ?? t('dr.copy')) }}</span>
   </button>
 </template>
 

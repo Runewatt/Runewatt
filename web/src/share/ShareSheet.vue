@@ -8,6 +8,7 @@ import { useTokens } from '@/stores/tokens'
 import { useDashboards } from '@/dashboards/store'
 import { ICONS, type IconName } from '@/components/icons'
 import { relative } from '@/utils/time'
+import { t as tr, type Key } from '@/i18n'
 import { buildShareUrl, MAX_SHARED_DASHBOARDS, sharedDashboards, shareScope } from './link'
 
 // Share dashboards by link: no sign-in, only the dashboards picked, revocable.
@@ -17,15 +18,15 @@ const hass = useHass()
 const tokens = useTokens()
 const dashboards = useDashboards()
 
-const EXPIRY: { days: number | 'never'; label: string }[] = [
-  { days: 1, label: 'Tomorrow' },
-  { days: 7, label: 'In a week' },
-  { days: 30, label: 'In 30 days' },
-  { days: 365, label: 'In a year' },
-  { days: 'never', label: 'Never, until I turn it off' },
+const EXPIRY: { days: number | 'never'; label: Key }[] = [
+  { days: 1, label: 'ss.tomorrow' },
+  { days: 7, label: 'ss.week' },
+  { days: 30, label: 'ss.days30' },
+  { days: 365, label: 'ss.year' },
+  { days: 'never', label: 'ss.never' },
 ]
 
-const name = ref('Guests')
+const name = ref(tr('ss.default_name'))
 const control = ref(false)
 const pin = ref('')
 const days = ref<number | 'never'>(7)
@@ -68,7 +69,7 @@ watch(
     if (!o) return
     created.value = null
     confirming.value = null
-    name.value = 'Guests'
+    name.value = tr('ss.default_name')
     control.value = false
     pin.value = ''
     days.value = 7
@@ -100,7 +101,7 @@ async function create() {
 
 async function nativeShare() {
   if (!created.value) return
-  await navigator.share({ title: props.title, text: `${props.title} on Runewatt`, url: created.value.url }).catch(() => {})
+  await navigator.share({ title: props.title, text: tr('ss.native_text', { title: props.title }), url: created.value.url }).catch(() => {})
 }
 
 async function turnOff(id: string) {
@@ -109,9 +110,9 @@ async function turnOff(id: string) {
 
 function describe(t: { scopes: string[]; pin?: boolean }): string {
   const ds = sharedDashboards(t.scopes)
-  const what = ds.some((d) => d.control) ? (t.pin ? 'Controls work · PIN for locks and doors' : 'Controls work') : 'View only'
+  const what = ds.some((d) => d.control) ? tr(t.pin ? 'ss.control_pin' : 'ss.control') : tr('ss.view')
   const others = ds.filter((d) => d.dashboardId !== props.dashboardId).map((d) => titleOf(d.dashboardId))
-  return others.length ? `${what} · also ${others.join(', ')}` : what
+  return others.length ? tr('ss.also', { what, others: others.join(', ') }) : what
 }
 </script>
 
@@ -119,39 +120,36 @@ function describe(t: { scopes: string[]; pin?: boolean }): string {
   <Sheet :open="open" labelledby="share-title" width="520px" @close="emit('close')">
     <div class="sheet">
       <header>
-        <h2 id="share-title">Share “{{ title }}”</h2>
-        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+        <h2 id="share-title">{{ tr('ss.title', { title }) }}</h2>
+        <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </header>
 
       <p v-if="generated" class="note">
         <Icon name="alert" :size="18" />
-        <span>The automatic Home has no saved cards to share yet. Edit it and save (or make a new dashboard), then share that.</span>
+        <span>{{ tr('ss.generated') }}</span>
       </p>
 
       <template v-else-if="created">
         <div class="done">
-          <p class="ok"><Icon name="check" :size="18" /> Link for {{ created.name }} is ready</p>
-          <input class="input url" :value="created.url" readonly aria-label="Share link" @focus="($event.target as HTMLInputElement).select()" />
+          <p class="ok"><Icon name="check" :size="18" /> {{ tr('ss.ready', { name: created.name }) }}</p>
+          <input class="input url" :value="created.url" readonly :aria-label="tr('ss.link')" @focus="($event.target as HTMLInputElement).select()" />
           <div class="row">
-            <CopyButton :text="created.url" label="Copy link" primary />
-            <button v-if="canNativeShare" class="btn" type="button" @click="nativeShare"><Icon name="share" :size="18" /> Share…</button>
+            <CopyButton :text="created.url" :label="tr('ss.copy_link')" primary />
+            <button v-if="canNativeShare" class="btn" type="button" @click="nativeShare"><Icon name="share" :size="18" /> {{ tr('db.share') }}</button>
           </div>
-          <p class="muted">Copy it now: Runewatt only shows a link once. You can turn it off below at any time.</p>
-          <button class="btn btn-ghost btn-small another" type="button" @click="created = null">Make another link</button>
+          <p class="muted">{{ tr('ss.once') }}</p>
+          <button class="btn btn-ghost btn-small another" type="button" @click="created = null">{{ tr('ss.another') }}</button>
         </div>
       </template>
 
       <form v-else class="make" @submit.prevent="create">
-        <p class="muted">
-          Anyone with the link can open {{ ordered.length > 1 ? `these ${ordered.length} dashboards` : 'this dashboard' }} without signing in. They see only
-          {{ ordered.length > 1 ? 'their' : 'its' }} cards, and it updates when you edit {{ ordered.length > 1 ? 'them' : 'it' }}.
-        </p>
+        <p class="muted">{{ ordered.length > 1 ? tr('ss.anyone_many', { count: ordered.length }) : tr('ss.anyone_one') }}</p>
         <label class="field">
-          <span>Who it’s for</span>
-          <input v-model="name" class="input" maxlength="64" placeholder="e.g. Babysitter, Guests, Dog walker" data-autofocus />
+          <span>{{ tr('ss.who') }}</span>
+          <input v-model="name" class="input" maxlength="64" :placeholder="tr('ss.who_ph')" data-autofocus />
         </label>
         <fieldset v-if="pickable.length > 1" class="field dashes">
-          <legend>Dashboards</legend>
+          <legend>{{ tr('nav.dashboards') }}</legend>
           <div class="chips">
             <button
               v-for="d in pickable"
@@ -165,51 +163,51 @@ function describe(t: { scopes: string[]; pin?: boolean }): string {
               {{ d.title }}
             </button>
           </div>
-          <small class="muted">{{ ordered.length > 1 ? `They get a menu to switch between them. “${titleOf(ordered[0]!)}” opens first.` : 'Pick more to share several. They get a menu to switch between them.' }}</small>
+          <small class="muted">{{ ordered.length > 1 ? tr('ss.menu_first', { title: titleOf(ordered[0]!) }) : tr('ss.pick_more') }}</small>
         </fieldset>
-        <fieldset class="seg" aria-label="What they can do">
+        <fieldset class="seg" :aria-label="tr('ss.can_do')">
           <label :class="{ on: !control }">
             <input v-model="control" type="radio" :value="false" />
             <Icon name="eye" :size="18" />
-            <span><b>View only</b><small>See what’s on, nothing else</small></span>
+            <span><b>{{ tr('ss.view') }}</b><small>{{ tr('ss.view_sub') }}</small></span>
           </label>
           <label :class="{ on: control }">
             <input v-model="control" type="radio" :value="true" />
             <Icon name="power" :size="18" />
-            <span><b>Controls work</b><small>Use the switches on {{ ordered.length > 1 ? 'these dashboards' : 'this dashboard' }}</small></span>
+            <span><b>{{ tr('ss.control') }}</b><small>{{ tr(ordered.length > 1 ? 'ss.control_sub_many' : 'ss.control_sub_one') }}</small></span>
           </label>
         </fieldset>
         <label v-if="control" class="field">
-          <span>PIN for locks, alarms and doors (optional)</span>
-          <input class="input" :value="pin" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4 to 8 digits" :aria-invalid="!pinOk" aria-describedby="pin-hint" @input="onPin" />
+          <span>{{ tr('ss.pin') }}</span>
+          <input class="input" :value="pin" inputmode="numeric" autocomplete="off" maxlength="8" :placeholder="tr('ss.pin_ph')" :aria-invalid="!pinOk" aria-describedby="pin-hint" @input="onPin" />
           <small id="pin-hint" :class="pinOk ? 'muted' : 'bad'">
-            {{ pinOk ? 'Asked for before unlocking, disarming or opening a garage. Without a PIN those stay view-only.' : 'Use 4 to 8 digits.' }}
+            {{ pinOk ? tr('ss.pin_hint') : tr('ss.pin_bad') }}
           </small>
         </label>
         <label class="field">
-          <span>Link stops working</span>
+          <span>{{ tr('ss.stops') }}</span>
           <select v-model="days" class="input">
-            <option v-for="e in EXPIRY" :key="e.days" :value="e.days">{{ e.label }}</option>
+            <option v-for="e in EXPIRY" :key="e.days" :value="e.days">{{ tr(e.label) }}</option>
           </select>
         </label>
-        <button class="btn btn-primary" type="submit" :disabled="!canCreate"><Icon name="link" :size="18" /> Create link</button>
+        <button class="btn btn-primary" type="submit" :disabled="!canCreate"><Icon name="link" :size="18" /> {{ tr('ss.create') }}</button>
       </form>
 
       <section v-if="!generated" class="links" aria-labelledby="links-title">
-        <h3 id="links-title">Links that open this dashboard</h3>
-        <p v-if="!links.length" class="muted">No links yet.</p>
+        <h3 id="links-title">{{ tr('ss.links') }}</h3>
+        <p v-if="!links.length" class="muted">{{ tr('ss.no_links') }}</p>
         <ul v-else>
           <li v-for="t in links" :key="t.id">
             <div class="info">
               <b>{{ t.name }}</b>
               <small>{{ describe(t) }}</small>
-              <small>{{ t.expires_at ? `Stops ${relative(t.expires_at, '')}` : 'Never stops' }} ·{{ t.last_used_at ? `Used ${relative(t.last_used_at, '')}` : 'Not used yet' }}</small>
+              <small>{{ t.expires_at ? tr('ss.stops_when', { when: relative(t.expires_at, '') }) : tr('ss.never_stops') }} ·{{ t.last_used_at ? tr('ss.used', { when: relative(t.last_used_at, '') }) : tr('ss.not_used') }}</small>
             </div>
             <template v-if="confirming === t.id">
-              <button class="btn btn-small btn-ghost" type="button" @click="confirming = null">Keep</button>
-              <button class="btn btn-small btn-danger" type="button" @click="turnOff(t.id)">Turn off</button>
+              <button class="btn btn-small btn-ghost" type="button" @click="confirming = null">{{ tr('ss.keep') }}</button>
+              <button class="btn btn-small btn-danger" type="button" @click="turnOff(t.id)">{{ tr('ss.turn_off') }}</button>
             </template>
-            <button v-else class="btn btn-small" type="button" :aria-label="`Turn off the link for ${t.name}`" @click="confirming = t.id">Turn off</button>
+            <button v-else class="btn btn-small" type="button" :aria-label="tr('ss.turn_off_for', { name: t.name })" @click="confirming = t.id">{{ tr('ss.turn_off') }}</button>
           </li>
         </ul>
       </section>

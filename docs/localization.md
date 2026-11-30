@@ -216,9 +216,10 @@ the server (`pt-AO` reads `pt-PT`, then `pt`; `zh-TW` reads `zh-Hant`). A key a 
 have shows in English, so pages are translated a piece at a time. It has the languages of the common
 dictionary (a test keeps the two lists the same), and so far translates the navigation, the phone
 menu, the quick actions palette, What's new and its pips, notifications, the connection status and
-banners, the sign-in page, the NFC tag and share pages, the dashboard page, its sheets and the greeting on Home, shared links' PIN and unavailable pages, the Entities page and the entity drawer, the
-automation, script and scene lists, the names of the Settings pages, the Appearance page, and the
-states of things on tiles and lists.
+banners, the sign-in page, the NFC tag and share pages, the dashboard page, its sheets (sharing by
+link among them) and the greeting on Home, shared links' PIN and unavailable pages, the Entities
+page and the entity drawer, the automation, script and scene lists, the names of the Settings pages,
+the Appearance page, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
