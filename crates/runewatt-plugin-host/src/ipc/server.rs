@@ -386,7 +386,9 @@ async fn read_loop<R: AsyncRead + Unpin>(weak: std::sync::Weak<WorkerConn>, mut 
                 Ok(()) => continue,
                 Err(v) => format!("plugin worker killed: protocol violation: {v}"),
             },
+            // A worker that dies with our bytes unread resets the socket instead of closing it.
             Err(FrameError::Closed) => "plugin worker exited".into(),
+            Err(FrameError::Io(e)) if e.kind() == std::io::ErrorKind::ConnectionReset => "plugin worker exited".into(),
             Err(e) => format!("plugin worker killed: {e}"),
         };
         return conn.die(err);

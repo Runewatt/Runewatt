@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.164 (2026-11-30)
+
+**Fix: a plugin worker killed mid-write counts as having exited**
+
+- The server read a worker that died with bytes still unread as "killed: connection reset"
+  rather than "exited". The worker-restart test failed now and then because of it.
+
 ## v0.3.163 (2026-11-30)
 
 **Security: only Runewatt drives the radio programs over MQTT** ([docs/mqtt-broker.md](docs/mqtt-broker.md#what-it-does-and-doesnt))
