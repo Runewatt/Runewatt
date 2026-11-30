@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
@@ -10,6 +10,7 @@ import { SHARE_DOCS } from '@/utils/docs'
 // Something shared to the installed app from another app's share sheet (the manifest's
 // share_target sends it here as ?subject=&text=&url=). The server fires Home Assistant's
 // mobile_app.share with it, so automations written for the phone apps act on it as they are.
+// Only on a tap: a link to this page can carry anything, from anyone (v0.4 review).
 const hass = useHass()
 const notes = useNotifications()
 const route = useRoute()
@@ -19,8 +20,10 @@ const one = (v: unknown) => String((Array.isArray(v) ? v[0] : v) ?? '').trim()
 const shared = { subject: one(route.query.subject), text: one(route.query.text), url: one(route.query.url) }
 const nothing = !shared.text && !shared.url
 
-const state = ref<'waiting' | 'sending' | 'sent' | 'failed'>('waiting')
+const state = ref<'ready' | 'sending' | 'sent' | 'failed'>('ready')
 const why = ref('')
+// Opened from the share sheet, the app may still be connecting.
+const up = computed(() => hass.ready && !!hass.conn)
 
 async function send() {
   state.value = 'sending'
@@ -39,18 +42,6 @@ async function send() {
       : sentence(e)
   }
 }
-
-onMounted(() => {
-  if (nothing) return
-  // Opened from the share sheet, the app may still be connecting.
-  watch(
-    () => hass.ready && !!hass.conn,
-    (up) => {
-      if (up && state.value === 'waiting') void send()
-    },
-    { immediate: true },
-  )
-})
 </script>
 
 <template>
@@ -68,7 +59,9 @@ onMounted(() => {
           <template v-if="shared.url"><dt>Link</dt><dd class="wrap">{{ shared.url }}</dd></template>
           <template v-if="shared.text"><dt>Text</dt><dd class="wrap">{{ shared.text }}</dd></template>
         </dl>
-        <p v-if="state === 'waiting' || state === 'sending'" class="hint" data-testid="share-sending">Sending…</p>
+        <button v-if="state === 'ready' || state === 'sending'" class="btn btn-primary send" type="button" data-testid="share-send" :disabled="!up || state === 'sending'" @click="send">
+          <Icon name="share" :size="18" />{{ state === 'sending' ? 'Sending…' : up ? 'Share with your home' : 'Connecting…' }}
+        </button>
         <p v-else-if="state === 'sent'" class="done" data-testid="share-sent"><Icon name="check" :size="18" />Sent. Automations listening for it have it now.</p>
         <template v-else>
           <p class="error" role="alert" data-testid="share-failed">{{ why }}</p>
@@ -142,6 +135,10 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   margin: 0;
+}
+.run,
+.send {
+  justify-self: start;
 }
 .acts {
   display: flex;

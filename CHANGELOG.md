@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.165 (2026-11-30)
+
+**Security: a tag's page and the share page wait for a tap** ([docs/ui.md](docs/ui.md#nfc-tags))
+
+- Found by the v0.4 security review. A tag's address is also a link. Anyone who had read the tag
+  by your door could send it to you, and opening it ran the tag's automations as you, from your
+  phone. A link to the share page could send anything to automations listening for
+  `mobile_app.share`.
+- The tag page now asks before it runs anything (**Run**), and the share page asks before it
+  sends (**Share with your home**). **Scan a tag** in Settings › This device still runs a tag at
+  once.
+
 ## v0.3.164 (2026-11-30)
 
 **Fix: a plugin worker killed mid-write counts as having exited**

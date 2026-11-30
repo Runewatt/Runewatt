@@ -356,8 +356,8 @@ that guide (`src/utils/docs.ts`).
 Installed, Runewatt is a share target: it's in other apps' share menus on Android, and in Chrome
 and Edge on Windows, macOS and ChromeOS (Safari on an iPhone or iPad doesn't let web apps be one).
 Share a page or some text to it, and it opens `/share-target`
-(`src/views/ShareTargetView.vue`), shows what came, and sends it to the server
-(`runewatt/share`), which fires Home Assistant's `mobile_app.share` event as you. Automations
+(`src/views/ShareTargetView.vue`) and shows what came. **Share with your home** sends it to the
+server (`runewatt/share`), which fires Home Assistant's `mobile_app.share` event as you. Automations
 written for Home Assistant's phone apps work as they are:
 
 ```yaml
@@ -380,14 +380,15 @@ The event's data has `subject` (the page's title), `text` and `url`, whichever t
 sent; text that is only a link comes as `url`. `device_id` and `device_name` say which of your
 devices it came from when that device gets notifications. The person is the event's
 `context.user_id`. A token that can't call actions (a wall tablet's read-only one) can't
-share. `web/public/manifest.webmanifest` declares it (`share_target`, a GET with `subject`,
+share. Nothing is sent without that tap: a link can open the page with anything in it, from
+anyone. `web/public/manifest.webmanifest` declares it (`share_target`, a GET with `subject`,
 `text` and `url`); files aren't taken.
 
 ### NFC tags
 
 A tag holds the address of Runewatt's page for it, `<your address>/tag/<id>`. Holding a phone
-to it opens that page (`src/views/TagView.vue`), which tells the server (`runewatt/tag/scanned`),
-and the server fires Home Assistant's `tag_scanned` event as you, with the `tag_id` and, when
+to it opens that page (`src/views/TagView.vue`). **Run** tells the server
+(`runewatt/tag/scanned`), and the server fires Home Assistant's `tag_scanned` event as you, with the `tag_id` and, when
 the phone gets notifications, its `device_id` and `device_name`. Automations start on it with
 the `tag` trigger (docs/automations.md#triggers), **An NFC tag is scanned** in the editor.
 
@@ -403,6 +404,10 @@ the `tag` trigger (docs/automations.md#triggers), **An NFC tag is scanned** in t
 - Tags hold the address the app was opened at, so write them from the address your phones use
   away from home too (an https one, docs/remote-access.md).
 - A token that can't call actions can't report a scan, as with sharing.
+- **The page waits for Run.** A tag's address is also a link, and anyone who has held a phone
+  to the tag can send it to you. Opened from a link, the page would otherwise run the tag's
+  automations as you. **Scan a tag** in Settings › This device runs them at once, since a link
+  can't fake a tag held to the phone.
 
 ### When the server can't be reached
 

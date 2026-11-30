@@ -66,10 +66,16 @@ const shown = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="$
 const scans = (conn: ReturnType<typeof fakeConn>) =>
   conn.sendMessagePromise.mock.calls.map(([m]) => m).filter((m) => m.type === 'runewatt/tag/scanned')
 
+const run = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[data-testid="tag-run"]')!
+
 describe('A tag’s page', () => {
-  it('tells the server the tag was scanned, once', async () => {
+  it('tells the server the tag was scanned on a tap, once', async () => {
     const conn = fakeConn()
     const { el, router } = await mount(TagView, '/tag/front-door', conn)
+    // A link opens this page too, so nothing runs without a tap.
+    await new Promise((r) => setTimeout(r, 30))
+    expect(scans(conn)).toHaveLength(0)
+    run(el).click()
     await until(() => shown(el, 'tag-sent'))
     expect(scans(conn)).toEqual([{ type: 'runewatt/tag/scanned', tag_id: 'front-door' }])
     await until(() => router.currentRoute.value.query.scanned !== undefined)
@@ -85,10 +91,13 @@ describe('A tag’s page', () => {
 
   it('waits for the connection when the tag opened the app', async () => {
     const { el, hass } = await mount(TagView, '/tag/kitchen', null)
-    expect(shown(el, 'tag-sending')).toBe(true)
+    expect(run(el).disabled).toBe(true)
     const conn = fakeConn()
     hass.conn = conn as never
     hass.ready = true
+    await until(() => !run(el).disabled)
+    expect(scans(conn)).toHaveLength(0)
+    run(el).click()
     await until(() => shown(el, 'tag-sent'))
     expect(scans(conn)).toHaveLength(1)
   })
@@ -100,6 +109,7 @@ describe('A tag’s page', () => {
       return { context: {} }
     })
     const { el } = await mount(TagView, '/tag/kitchen', conn)
+    run(el).click()
     await until(() => shown(el, 'tag-failed'))
     expect(el.textContent).toMatch(/doesn’t take NFC tags/)
     fail = false

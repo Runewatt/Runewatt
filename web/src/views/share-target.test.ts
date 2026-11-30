@@ -54,10 +54,16 @@ async function mount(url: string, conn: ReturnType<typeof fakeConn> | null) {
 const shown = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`) !== null
 const shares = (conn: ReturnType<typeof fakeConn>) => conn.sendMessagePromise.mock.calls.map(([m]) => m).filter((m) => m.type === 'runewatt/share')
 
+const send = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('[data-testid="share-send"]')!
+
 describe('Sharing to the app', () => {
-  it('sends what was shared to the server, once', async () => {
+  it('sends what was shared to the server on a tap, once', async () => {
     const conn = fakeConn()
     const { el, router } = await mount('/share-target?subject=Soup&text=Try%20this&url=https%3A%2F%2Fexample.com%2Fsoup', conn)
+    // A link opens this page too, so nothing goes without a tap.
+    await new Promise((r) => setTimeout(r, 30))
+    expect(shares(conn)).toHaveLength(0)
+    send(el).click()
     await until(() => shown(el, 'share-sent'))
     expect(shares(conn)).toEqual([{ type: 'runewatt/share', subject: 'Soup', text: 'Try this', url: 'https://example.com/soup' }])
     expect(el.textContent).toContain('https://example.com/soup')
@@ -67,10 +73,12 @@ describe('Sharing to the app', () => {
 
   it('waits for the connection when opened from the share sheet', async () => {
     const { el, hass } = await mount('/share-target?text=hello', null)
-    expect(shown(el, 'share-sending')).toBe(true)
+    expect(send(el).disabled).toBe(true)
     const conn = fakeConn()
     hass.conn = conn as never
     hass.ready = true
+    await until(() => !send(el).disabled)
+    send(el).click()
     await until(() => shown(el, 'share-sent'))
     expect(shares(conn)).toHaveLength(1)
   })
@@ -90,6 +98,7 @@ describe('Sharing to the app', () => {
       return { context: {} }
     })
     const { el } = await mount('/share-target?text=hello', conn)
+    send(el).click()
     await until(() => shown(el, 'share-failed'))
     expect(el.textContent).toMatch(/doesn’t take shares/)
     fail = false
