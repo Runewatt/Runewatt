@@ -8,6 +8,7 @@
 //! - [`messages`]: what crosses, as `{req_id, instance}` frames both ways.
 //! - [`flow`]: the backpressure rules the server holds the worker to.
 //! - [`server`]: the server's end; a `RemoteInstance` stands in for the in-process instance.
+//! - [`remote_async`]: the server's end of an async plugin's instance.
 //! - [`worker`]: the worker's end (`runewatt plugin-worker`): engines, components, stores.
 //!
 //! Worker mode is chosen once, when a `PluginManager` is created: only on Linux, through
@@ -24,6 +25,7 @@ mod frame;
 #[cfg(target_os = "linux")]
 mod lockdown;
 mod messages;
+mod remote_async;
 #[cfg(target_os = "linux")]
 mod seccomp;
 mod server;
@@ -33,7 +35,8 @@ mod worker;
 
 pub use cgroup::{DEFAULT_MEMORY_BYTES, MEMORY_ENV};
 pub use messages::Lockdown;
-pub(crate) use messages::{SyncApi, UndeclaredExtension};
+pub(crate) use messages::{Api, UndeclaredExtension};
+pub(crate) use remote_async::run_instance as run_async;
 pub use server::WorkerStatus;
 pub(crate) use server::{LoadError, RemoteInstance, WorkerPlan, WorkerPool};
 pub use worker::worker_main;
@@ -101,17 +104,17 @@ mod tests {
 
         let wasm = b"(component)".to_vec();
         let engine = crate::policy::EngineKind::Pulley;
-        let err = conn.ensure_loaded("sha256:empty", &wasm, engine, SyncApi::V0_2, &[]).await.unwrap_err();
+        let err = conn.ensure_loaded("sha256:empty", &wasm, engine, Api::V0_2, &[]).await.unwrap_err();
         assert!(
             matches!(&err, LoadError::Link(e) if e.contains("runewatt:plugin")),
             "an empty component lacks the plugin exports: {err}"
         );
-        let err = conn.ensure_loaded("sha256:junk", b"not wasm", engine, SyncApi::V0_1, &[]).await.unwrap_err();
+        let err = conn.ensure_loaded("sha256:junk", b"not wasm", engine, Api::V0_1, &[]).await.unwrap_err();
         assert!(matches!(err, LoadError::Compile(_)), "{err}");
         assert!(err.to_string().contains("failed to compile"), "{err}");
 
         // A component that failed its type check isn't kept.
-        let err = conn.instantiate_for_test("sha256:empty", engine, SyncApi::V0_2).await.unwrap_err();
+        let err = conn.instantiate_for_test("sha256:empty", engine, Api::V0_2).await.unwrap_err();
         assert!(err.contains("not loaded"), "{err}");
         assert!(!conn.is_dead());
 

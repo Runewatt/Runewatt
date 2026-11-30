@@ -10,7 +10,7 @@ use crate::policy::EngineKind;
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any change to these types; the handshake refuses a mismatch.
-pub(crate) const PROTOCOL_VERSION: u32 = 4;
+pub(crate) const PROTOCOL_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Frame<M> {
@@ -33,20 +33,25 @@ pub(crate) enum ToWorker {
         digest: String,
         wasm: Vec<u8>,
         engine: EngineKind,
-        api: SyncApi,
+        api: Api,
         /// Extensions the manifest doesn't declare: importing one fails the type check.
         undeclared: Vec<UndeclaredExtension>,
     },
-    /// Make a store and instance of a loaded component as the frame's `instance`.
+    /// Make a store and instance of a loaded component as the frame's `instance`. An async
+    /// instance ([`Api::Draft0_3`]) starts `run` itself once `init` has returned ok, and its
+    /// `fuel_per_call` is topped up every 100 ms instead of at each call.
     Instantiate {
         digest: String,
         engine: EngineKind,
-        api: SyncApi,
+        api: Api,
         memory_bytes: u64,
         fuel_per_call: u64,
         fuel_yield_interval: u64,
+        /// Events an async instance's `stream<event>` holds before more are dropped.
+        stream_buffer: u32,
     },
-    /// Run one export on the frame's `instance`. Answered with [`FromWorker::Done`].
+    /// Run one export on the frame's `instance`. Answered with [`FromWorker::Done`]. An async
+    /// instance runs several at once.
     CallExport {
         kind: ExportKind,
     },
@@ -54,6 +59,11 @@ pub(crate) enum ToWorker {
     DropInstance,
     /// The answer to the worker's host call with the same `req_id`.
     HostReply(HostReply),
+    /// An event for the async instance's stream numbered `req_id` (the worker numbers its
+    /// streams in [`HostCall::EventStream`]).
+    StreamEvent(EventText),
+    /// The stream numbered `req_id` has ended: its subscription is gone.
+    StreamEnded,
     Shutdown,
 }
 
@@ -85,8 +95,13 @@ pub(crate) enum FromWorker {
     /// together. `output` is the tail of the guest's stdout and stderr, sent with a crash
     /// (the only time anyone sees it), else empty.
     Done { result: ExportResult, mem_bytes: u64, output: String },
-    /// A host call from the export running on the frame's `instance`.
+    /// A host call from the frame's `instance`: from the export it runs, or, async, from any
+    /// of its tasks.
     HostCall(HostCall),
+    /// An async instance died outside an export: `run` failed or trapped.
+    Crashed { message: String, mem_bytes: u64, output: String },
+    /// The async instance dropped its stream numbered `req_id`.
+    StreamClosed,
 }
 
 /// How the worker locked itself down (`ipc/lockdown.rs`), as it reports in `Hello`. Shown on
@@ -120,11 +135,21 @@ pub(crate) struct UndeclaredExtension {
     pub package: String,
 }
 
-/// The sync contract an instance is bound to. Async plugins don't run in a worker.
+/// The contract an instance is bound to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum SyncApi {
+pub(crate) enum Api {
     V0_1,
     V0_2,
+    /// The experimental async contract (WASI 0.3 draft), on the async engine. Its exports
+    /// overlap and its tasks make host calls between them.
+    Draft0_3,
+}
+
+impl Api {
+    /// Exports and host calls overlap.
+    pub(crate) fn concurrent(self) -> bool {
+        self == Api::Draft0_3
+    }
 }
 
 /// One export call, with its arguments. JSON travels as text.
@@ -293,7 +318,7 @@ mod tests {
                 digest: "sha256:ab".into(),
                 wasm: vec![0, 0x61, 0x73, 0x6d],
                 engine: EngineKind::Pulley,
-                api: SyncApi::V0_2,
+                api: Api::V0_2,
                 undeclared: vec![UndeclaredExtension {
                     extension: "runewatt:lan".into(),
                     package: "runewatt:lan/".into(),
@@ -302,17 +327,20 @@ mod tests {
             ToWorker::Instantiate {
                 digest: "sha256:ab".into(),
                 engine: EngineKind::Cranelift,
-                api: SyncApi::V0_1,
+                api: Api::V0_1,
                 memory_bytes: 64 << 20,
                 fuel_per_call: 4_000_000_000,
                 fuel_yield_interval: 10_000_000,
+                stream_buffer: 64,
             },
             ToWorker::DropInstance,
             ToWorker::HostReply(HostReply::Text("sensor.den".into())),
+            ToWorker::StreamEvent(event()),
+            ToWorker::StreamEnded,
             ToWorker::Shutdown,
         ];
         v.extend(kinds.into_iter().map(|kind| ToWorker::CallExport { kind }));
-        let mut seen = [false; 7];
+        let mut seen = [false; 9];
         for m in &v {
             seen[match m {
                 ToWorker::Hello { .. } => 0,
@@ -322,6 +350,8 @@ mod tests {
                 ToWorker::DropInstance => 4,
                 ToWorker::HostReply(_) => 5,
                 ToWorker::Shutdown => 6,
+                ToWorker::StreamEvent(_) => 7,
+                ToWorker::StreamEnded => 8,
             }] = true;
         }
         assert!(seen.iter().all(|s| *s), "every ToWorker needs a sample");
@@ -345,13 +375,15 @@ mod tests {
             FromWorker::LinkFailed("component does not match".into()),
             FromWorker::HostCall(HostCall::StorageSet { key: "k".into(), value: vec![1, 2] }),
             FromWorker::HostCall(HostCall::Config),
+            FromWorker::Crashed { message: "run failed: gone".into(), mem_bytes: 1 << 20, output: "tail".into() },
+            FromWorker::StreamClosed,
         ];
         v.extend(results.into_iter().map(|result| FromWorker::Done {
             result,
             mem_bytes: 1 << 20,
             output: "thread 'main' panicked".into(),
         }));
-        let mut seen = [false; 6];
+        let mut seen = [false; 8];
         for m in &v {
             seen[match m {
                 FromWorker::Hello { .. } => 0,
@@ -360,6 +392,8 @@ mod tests {
                 FromWorker::Done { .. } => 3,
                 FromWorker::HostCall(_) => 4,
                 FromWorker::LinkFailed(_) => 5,
+                FromWorker::Crashed { .. } => 6,
+                FromWorker::StreamClosed => 7,
             }] = true;
         }
         assert!(seen.iter().all(|s| *s), "every FromWorker needs a sample");

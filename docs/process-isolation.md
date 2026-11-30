@@ -51,28 +51,43 @@ Everything is brokered as bytes.
 
 The code is in `runewatt-plugin-host/src/ipc/`: `frame.rs` (frames), `messages.rs` (the
 messages), `flow.rs` (backpressure), `server.rs` (`WorkerConn`, `RemoteInstance`, supervision),
-`worker.rs` (the worker's end and its `WorkerLink`).
+`remote_async.rs` (the server's end of an async plugin), `worker.rs` (the worker's end and its
+`WorkerLink`).
 
 - `socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC)`, the child's end as fd 3. The worker is
   `runewatt-server plugin-worker` (a hidden subcommand), started from `/proc/self/exe`, so after
   an upgrade replaces the binary on disk a new worker is still the server's own version. It gets
   a cleared environment, null stdin and stdout, stderr rate-limited into the log, `kill_on_drop`
   and `PR_SET_PDEATHSIG`.
-- A handshake (`Hello`) checks the protocol version and carries the worker's lockdown.
+- A handshake (`Hello`) checks the protocol version (5) and carries the worker's lockdown.
 - Frames: a u32 length, then postcard, with JSON carried as strings (postcard can't do
   `serde_json::Value`). A frame is at most 1 MiB plus 64 KiB, so a full-size storage value fits.
   `LoadComponent` goes up to the component size cap. `HostReply`, which only the server sends,
   goes up to the largest HTTP response the settings allow (256 MiB) plus 1 MiB. An oversize
   frame or a decode error kills the worker.
 - Multiplexed `{req_id, instance}` frames both ways. Server → worker: `Hello`, `LoadComponent`,
-  `Instantiate`, `CallExport`, `DropInstance`, `Shutdown`. Worker → server: `HostCall` while an
-  export runs.
-- Backpressure: one export in flight per instance; a host call only while the server has an
-  export in flight for that instance, one at a time. Anything else kills the worker.
+  `Instantiate`, `CallExport`, `DropInstance`, `Shutdown`, and for async plugins `StreamEvent`
+  and `StreamEnded`. Worker → server: `HostCall` while an export runs, and for async plugins
+  `Crashed` and `StreamClosed`.
+- Backpressure for sync plugins: one export in flight per instance; a host call only while the
+  server has an export in flight for that instance, one at a time. Anything else kills the
+  worker.
+- Experimental async plugins (WASI 0.3 draft) run in the worker too. The worker runs the whole
+  instance: `init`, then `run` and every export together, refueled every 100 ms (in worker mode
+  the fuel setting is per tick). The server sends exports without waiting for earlier ones, and
+  answers host calls concurrently, each in the scope the guest was in when it made it. An
+  instance may have at most 256 host calls in flight; the worker enforces this first, so a guest
+  sees `LimitExceeded`. A call scope the guest enters must be one of its exports in flight,
+  unchanged, or the worker is killed. The wall-clock deadline stays per call, on the server.
+- An async plugin's event subscription is a stream. The worker numbers it and registers it
+  before asking (`HostCall::EventStream`), so no event arrives for a stream it doesn't know. The
+  server forwards events as `StreamEvent` frames, after the same capability checks and filters
+  as in-process, and drops them once 8 MiB of event frames are queued for a worker that isn't
+  reading. The worker drops events when the stream's buffer (the mailbox size) is full, and
+  sends `StreamClosed` when the guest drops the stream.
 - The server assigns instance handles. With one worker, an escaped plugin can forge any handle:
   its worst case is the union of loaded plugins' grants, never tokens, private keys, files or raw
   network.
-- Experimental async plugins (WASI 0.3 draft) are refused in worker mode.
 - A request body over 1 MiB (the Request size setting's default) fails in worker mode, since
   the worker's own frames stay at 1 MiB.
 
@@ -82,7 +97,8 @@ messages), `flow.rs` (backpressure), `server.rs` (`WorkerConn`, `RemoteInstance`
   instance are discarded meanwhile, so a worker can't keep the server busy with them.
 - When the worker dies, the plugin that was running a call there crashes and counts it. Idle
   plugins aren't blamed: they start again in the next worker with a clean record
-  (`Outcome::WorkerLost`).
+  (`Outcome::WorkerLost`). An async plugin is idle when no service call is in flight; its `run`
+  loop doesn't count.
 - The next worker starts after a backoff: 250 ms after a worker that died quickly, doubling with
   each quick death in a row, up to 15 s. A worker that lived a minute starts the count over.
   Plugins wait it out in `Starting`, so a crashing worker can't disable them.
@@ -174,8 +190,9 @@ plugin's own memory rides back with every call.
   postcard and JSON. A unit test runs the seccomp BPF program the way the kernel does, call by
   call, and another runs the cgroup setup on a directory standing in for the cgroup tree.
 - The sandbox tests run through `PluginManager::with_wire_loopback`, which pushes every call
-  through postcard. CI runs them a second time with sync plugins in a real worker
-  (`RUNEWATT_TEST_PLUGIN_WORKER=1`).
+  through postcard. CI runs them a second time with plugins in a real worker
+  (`RUNEWATT_TEST_PLUGIN_WORKER=1`). `RUNEWATT_TEST_PLUGIN_WORKER=memory` runs them through the
+  whole protocol on any platform, with the worker serving in the test process (no lockdown).
 - `plugins_run_in_a_worker_process` in `crates/runewatt-plugin-host/tests/sandbox.rs` runs real
   plugins in a worker, kills it with SIGKILL, and checks an idle plugin comes back with no crash
   counted. CI runs it again as a `systemd-run -p Delegate=yes` service and checks the worker is
@@ -188,7 +205,6 @@ plugin's own memory rides back with every call.
 
 - One worker: an escape gets every loaded plugin's grants, keystore signing included. Separate
   workers per trust tier (Verified / Community / Sideloaded) would narrow it; they aren't built.
-- Async plugins don't run in the worker yet.
 - The syscall set wasmtime needs differs by architecture, kernel and C library (signal traps,
   `mprotect`, `membarrier` on aarch64, `clone3`). CI covers x86-64 and arm64 on Ubuntu 24.04;
   elsewhere, try `RUNEWATT_PLUGIN_WORKER_SECCOMP=log` first.

@@ -529,7 +529,7 @@ fn build_specs() -> Vec<Spec> {
             .at("plugins", "Runtime").help("Install and run plugins built for the draft runewatt:plugin@0.3.0-draft API (WASI 0.3 async). The draft changes without notice, so these plugins can stop loading after a Runewatt update."),
         Spec::server("plugin_isolation", "Separate plugin process", Kind::Bool,
             |o| json!(o.plugins.isolation), |o, v| o.plugins.isolation = v.as_bool().unwrap_or(false))
-            .at("plugins", "Runtime").help("Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. Experimental async plugins don't run in it yet. The Plugins page shows how it's doing."),
+            .at("plugins", "Runtime").help("Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing."),
         Spec::server("catalog_url", "Catalog address", Kind::Text { min_len: 0, max_len: 512, format: Some("url") },
             |o| json!(o.plugins.remote_index.as_ref().map(|r| r.url.clone()).unwrap_or_default()),
             |o, v| o.plugins.remote_index.get_or_insert_with(|| RemoteIndex { name: String::new(), url: String::new() }).url = text(v))

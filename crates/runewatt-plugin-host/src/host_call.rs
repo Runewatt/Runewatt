@@ -141,12 +141,21 @@ pub(crate) enum HostCall {
     },
     // lan, udp, ble, serial
     Lan(LanOp),
-    // Async world only: the guest's `call-scope`, checked store-side against `inflight`. Worker
-    // mode refuses async plugins, so a worker must never be able to send these.
+    // Async world only: the guest's `call-scope`, checked store-side against `inflight`. From a
+    // plugin worker, the server checks the context is one of the instance's calls in flight
+    // (`ipc/flow.rs`).
     CallStarted {
         context: Context,
     },
     CallFinished,
+    /// Async world in a plugin worker: open a subscription as a stream the worker numbers
+    /// `stream`. Its events come as `StreamEvent` frames. In-process, [`HostLink::event_stream`]
+    /// hands over the channel itself instead.
+    EventStream {
+        stream: u64,
+        event_type: String,
+        entity_ids: Vec<String>,
+    },
 }
 
 /// [`EntityState`] with its attributes as JSON text.
@@ -260,9 +269,9 @@ pub(crate) type StreamFuture = Pin<Box<dyn Future<Output = BridgeResult<mpsc::Re
 pub(crate) trait HostLink: Send + Sync {
     fn call(&self, call: HostCall) -> ReplyFuture;
 
-    /// Async world only: a subscription delivered as a channel (`stream<event>`). Its reply is
-    /// a live channel, not data, so it has no [`HostCall`]; worker mode refuses async plugins
-    /// (docs/process-isolation.md), so it never has to cross a process.
+    /// Async world only: a subscription delivered as a channel (`stream<event>`). In-process the
+    /// channel itself is handed over; a plugin worker's link sends [`HostCall::EventStream`] and
+    /// is fed from the socket.
     fn event_stream(&self, event_type: String, entity_ids: Vec<String>) -> StreamFuture;
 }
 
@@ -564,6 +573,7 @@ mod tests {
             C::Lan(LanOp::TcpWrite { conn: 3, data: vec![1, 2, 3] }),
             C::CallStarted { context: ctx() },
             C::CallFinished,
+            C::EventStream { stream: 3, event_type: "state_changed".into(), entity_ids: vec!["light.den".into()] },
         ]
     }
 
@@ -597,9 +607,10 @@ mod tests {
             C::Lan(_) => 24,
             C::CallStarted { .. } => 25,
             C::CallFinished => 26,
+            C::EventStream { .. } => 27,
         }
     }
-    const CALLS: usize = 27;
+    const CALLS: usize = 28;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {

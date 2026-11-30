@@ -1,7 +1,8 @@
 //! The server's side of a worker connection. The actor, `Shared`, `HostSide`, timers,
 //! subscriptions, supervision and every capability check stay here: a [`RemoteInstance`]
 //! stands in for the in-process `Instance`, sends each export to the worker and answers the
-//! worker's host calls through the instance's [`HostSide`] while it runs.
+//! worker's host calls through the instance's [`HostSide`] while it runs. An async instance
+//! is driven by `remote_async.rs` instead, on the same connection.
 //!
 //! The worker is untrusted. Its frames are capped at [`MAX_FRAME`], checked against the
 //! backpressure rules ([`Flow`]), and anything wrong ends the connection: the worker is killed,
@@ -11,15 +12,15 @@ use super::WorkerCommand;
 use super::flow::{Flow, Verdict, Violation};
 use super::frame::{self, FrameError, MAX_FRAME, MAX_REPLY_FRAME};
 use super::messages::{
-    ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker, UndeclaredExtension,
+    Api, ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, ToWorker, UndeclaredExtension,
 };
-use crate::bridge::{BridgeError, Event, ServiceCall};
+use crate::bridge::{BridgeError, Context, Event, ServiceCall};
 use crate::host_call::{HostCall, HostReply};
 use crate::manager::{CallError, guarded, settle, with_output_tail};
 use crate::policy::EngineKind;
 use crate::runtime::{HostSide, Shared};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -40,11 +41,59 @@ const STABLE_AFTER: Duration = Duration::from_secs(60);
 /// with each quick death in a row, up to the cap.
 const RESPAWN_BASE: Duration = Duration::from_millis(250);
 const RESPAWN_MAX: Duration = Duration::from_secs(15);
+/// Bytes of stream events queued for the worker and not yet written, all instances together.
+/// Past this, new events are dropped, as an in-process stream drops them when full: a worker
+/// that stops reading can't make the server hold every event for it.
+const MAX_QUEUED_EVENT_BYTES: usize = 8 << 20;
 
 /// What reaches a [`RemoteInstance`] from its worker.
-enum Inbound {
+pub(super) enum Inbound {
     HostCall(u64, HostCall),
-    Done { result: ExportResult, mem_bytes: u64, output: String },
+    Done {
+        req_id: u64,
+        result: ExportResult,
+        mem_bytes: u64,
+        output: String,
+    },
+    /// An async instance died outside an export.
+    Crashed {
+        message: String,
+        mem_bytes: u64,
+        output: String,
+    },
+    /// An async instance dropped the stream with this number.
+    StreamClosed(u64),
+}
+
+/// A frame on its way to the worker. A stream event's carries a [`Ticket`], so the bytes of
+/// events not yet written are known.
+struct Outgoing {
+    bytes: Vec<u8>,
+    _ticket: Option<Ticket>,
+}
+
+impl AsRef<[u8]> for Outgoing {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+impl From<Vec<u8>> for Outgoing {
+    fn from(bytes: Vec<u8>) -> Self {
+        Outgoing { bytes, _ticket: None }
+    }
+}
+
+/// Counts its bytes as queued until it's dropped, which the writer does once they're written.
+struct Ticket {
+    queued: Arc<AtomicUsize>,
+    n: usize,
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        self.queued.fetch_sub(self.n, Ordering::Relaxed);
+    }
 }
 
 /// Who waits for a reply to one of the server's requests.
@@ -69,7 +118,9 @@ struct ConnState {
 
 /// One worker process (or, in tests, anything at the other end of a stream).
 pub(crate) struct WorkerConn {
-    out: mpsc::UnboundedSender<Vec<u8>>,
+    out: mpsc::UnboundedSender<Outgoing>,
+    /// Stream events' bytes queued and not yet written.
+    queued_events: Arc<AtomicUsize>,
     state: Mutex<ConnState>,
     next_req: AtomicU64,
     next_instance: AtomicU64,
@@ -131,6 +182,7 @@ impl WorkerConn {
         let (out, frames) = mpsc::unbounded_channel();
         let conn = Arc::new(WorkerConn {
             out,
+            queued_events: Arc::default(),
             state: Mutex::new(ConnState::default()),
             next_req: AtomicU64::new(1),
             next_instance: AtomicU64::new(1),
@@ -181,7 +233,7 @@ impl WorkerConn {
         self.state.lock().unwrap().dead.is_some()
     }
 
-    fn exit_reason(&self) -> String {
+    pub(super) fn exit_reason(&self) -> String {
         self.state.lock().unwrap().dead.clone().unwrap_or_else(|| "plugin worker exited".into())
     }
 
@@ -213,7 +265,27 @@ impl WorkerConn {
     fn send(&self, req_id: u64, instance: u64, msg: ToWorker) -> Result<(), String> {
         let max = msg.max_frame();
         let bytes = frame::encode(&Frame { req_id, instance, msg }, max).map_err(|e| e.to_string())?;
-        self.out.send(bytes).map_err(|_| self.exit_reason())
+        self.out.send(bytes.into()).map_err(|_| self.exit_reason())
+    }
+
+    /// Send an event to an async instance's stream, unless the events already queued for the
+    /// worker are over [`MAX_QUEUED_EVENT_BYTES`] or it's too large for a frame: then it's
+    /// dropped (`false`).
+    pub(super) fn stream_event(&self, instance: u64, stream: u64, event: Event) -> bool {
+        let msg = ToWorker::StreamEvent(event.into());
+        let Ok(bytes) = frame::encode(&Frame { req_id: stream, instance, msg }, MAX_FRAME) else { return false };
+        let n = bytes.len();
+        if self.queued_events.fetch_add(n, Ordering::Relaxed) + n > MAX_QUEUED_EVENT_BYTES {
+            self.queued_events.fetch_sub(n, Ordering::Relaxed);
+            return false;
+        }
+        let ticket = Ticket { queued: self.queued_events.clone(), n };
+        self.out.send(Outgoing { bytes, _ticket: Some(ticket) }).is_ok()
+    }
+
+    /// Tell an async instance its stream has ended.
+    pub(super) fn stream_ended(&self, instance: u64, stream: u64) {
+        let _ = self.send(stream, instance, ToWorker::StreamEnded);
     }
 
     /// Send a request and wait for its reply.
@@ -240,7 +312,7 @@ impl WorkerConn {
         digest: &str,
         wasm: &[u8],
         engine: EngineKind,
-        api: SyncApi,
+        api: Api,
         undeclared: &[UndeclaredExtension],
     ) -> Result<(), LoadError> {
         let key = (engine, digest.to_string());
@@ -267,15 +339,15 @@ impl WorkerConn {
         }
     }
 
-    /// A new instance handle with its route.
-    fn add_instance(&self) -> Result<(u64, mpsc::UnboundedReceiver<Inbound>), String> {
+    /// A new instance handle with its route. `concurrent`: an async instance.
+    fn add_instance(&self, concurrent: bool) -> Result<(u64, mpsc::UnboundedReceiver<Inbound>), String> {
         let id = self.next_instance.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::unbounded_channel();
         let mut s = self.state.lock().unwrap();
         if let Some(why) = &s.dead {
             return Err(why.clone());
         }
-        s.flow.add(id);
+        s.flow.add(id, concurrent);
         s.routes.insert(id, tx);
         Ok((id, rx))
     }
@@ -323,7 +395,21 @@ impl WorkerConn {
                 if s.flow.done(instance, req_id)? == Verdict::Accept
                     && let Some(route) = s.routes.get(&instance)
                 {
-                    let _ = route.send(Inbound::Done { result, mem_bytes, output });
+                    let _ = route.send(Inbound::Done { req_id, result, mem_bytes, output });
+                }
+            }
+            FromWorker::Crashed { message, mem_bytes, output } => {
+                if s.flow.async_only(instance, "Crashed")? == Verdict::Accept
+                    && let Some(route) = s.routes.get(&instance)
+                {
+                    let _ = route.send(Inbound::Crashed { message, mem_bytes, output });
+                }
+            }
+            FromWorker::StreamClosed => {
+                if s.flow.async_only(instance, "StreamClosed")? == Verdict::Accept
+                    && let Some(route) = s.routes.get(&instance)
+                {
+                    let _ = route.send(Inbound::StreamClosed(req_id));
                 }
             }
             reply @ (FromWorker::Hello { .. } | FromWorker::Ok | FromWorker::Failed(_) | FromWorker::LinkFailed(_)) => {
@@ -338,10 +424,15 @@ impl WorkerConn {
         Ok(())
     }
 
-    /// Start an export on `instance`: refused while another runs there (`Err`). Arguments too
-    /// large for a frame are an error for the caller, not a crash (`Ok(Err)`).
-    fn call_export(&self, instance: u64, kind: ExportKind) -> Result<Result<(), BridgeError>, String> {
+    /// Start an export on `instance`, answering its `req_id`: refused while another runs on a
+    /// sync instance (`Err`). Arguments too large for a frame are an error for the caller, not
+    /// a crash (`Ok(Err)`). A service call's context is the scope an async instance may enter.
+    pub(super) fn call_export(&self, instance: u64, kind: ExportKind) -> Result<Result<u64, BridgeError>, String> {
         let req_id = self.next_req.fetch_add(1, Ordering::Relaxed);
+        let context: Option<Context> = match &kind {
+            ExportKind::OnServiceCall(c) => c.context.clone(),
+            _ => None,
+        };
         let msg = ToWorker::CallExport { kind };
         let bytes = match frame::encode(&Frame { req_id, instance, msg }, MAX_FRAME) {
             Ok(b) => b,
@@ -352,13 +443,13 @@ impl WorkerConn {
             if let Some(why) = &s.dead {
                 return Err(why.clone());
             }
-            s.flow.start_export(instance, req_id)?;
+            s.flow.start_export(instance, req_id, context)?;
         }
-        self.out.send(bytes).map(Ok).map_err(|_| self.exit_reason())
+        self.out.send(bytes.into()).map(|()| Ok(req_id)).map_err(|_| self.exit_reason())
     }
 
     /// Answer a host call. A reply too large for a frame becomes an error the plugin sees.
-    fn host_reply(&self, instance: u64, req_id: u64, reply: HostReply) {
+    pub(super) fn host_reply(&self, instance: u64, req_id: u64, reply: HostReply) {
         let frame = Frame { req_id, instance, msg: ToWorker::HostReply(reply) };
         let bytes = match frame::encode(&frame, MAX_REPLY_FRAME) {
             Ok(b) => b,
@@ -373,7 +464,7 @@ impl WorkerConn {
         };
         // Cleared before sending, so the worker's next call can't arrive first.
         self.state.lock().unwrap().flow.host_replied(instance);
-        let _ = self.out.send(bytes);
+        let _ = self.out.send(bytes.into());
     }
 }
 
@@ -402,6 +493,8 @@ async fn read_loop<R: AsyncRead + Unpin>(weak: std::sync::Weak<WorkerConn>, mut 
 /// crash doesn't count against their plugins.
 pub(crate) struct WorkerPool {
     command: WorkerCommand,
+    /// Tests: the worker serves in this process, over an in-memory stream, unlocked.
+    in_memory: bool,
     /// The engine the worker compiles for: the manager's, fixed when it was created.
     pub engine: EngineKind,
     /// Held while a worker starts, so only one does.
@@ -463,6 +556,7 @@ impl WorkerPool {
     pub(crate) fn new(command: WorkerCommand, engine: EngineKind) -> Self {
         WorkerPool {
             command,
+            in_memory: false,
             engine,
             starting: tokio::sync::Mutex::new(()),
             state: Mutex::default(),
@@ -524,9 +618,9 @@ impl WorkerPool {
             tracing::info!("starting the plugin worker again in {} ms", (t - Instant::now()).as_millis());
             tokio::time::sleep_until(t.into()).await;
         }
-        let cap = self.cap().ok();
+        let cap = if self.in_memory { None } else { self.cap().ok() };
         let oom_kills_at_start = cap.and_then(super::cgroup::MemoryCap::oom_kills).unwrap_or(0);
-        let r = connect(&self.command, cap).await;
+        let r = if self.in_memory { connect_in_memory().await } else { connect(&self.command, cap).await };
         let mut s = self.state.lock().unwrap();
         match r {
             Ok(c) => {
@@ -620,6 +714,28 @@ async fn connect(_command: &WorkerCommand, _cap: Option<&super::cgroup::MemoryCa
     Err("plugin workers run only on Linux".into())
 }
 
+/// A worker serving in this process over an in-memory stream, for tests on any platform: the
+/// whole protocol, without the lockdown. Dropping the connection's guard ends it.
+async fn connect_in_memory() -> Result<Arc<WorkerConn>, String> {
+    struct AbortOnDrop(JoinHandle<Result<(), String>>);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let (ours, theirs) = tokio::io::duplex(1 << 20);
+    let worker = tokio::spawn(super::worker::serve(theirs, Lockdown::default()));
+    WorkerConn::start(ours, Some(Box::new(AbortOnDrop(worker))), None).await
+}
+
+impl WorkerPool {
+    /// See [`connect_in_memory`].
+    pub(crate) fn in_memory(engine: EngineKind) -> Self {
+        let command = WorkerCommand { program: "in-memory".into(), args: vec![], env: vec![] };
+        WorkerPool { in_memory: true, ..WorkerPool::new(command, engine) }
+    }
+}
+
 /// Why the worker didn't load a component.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum LoadError {
@@ -638,7 +754,7 @@ pub(crate) struct WorkerPlan {
     pub digest: String,
     pub wasm: Arc<[u8]>,
     pub engine: EngineKind,
-    pub api: SyncApi,
+    pub api: Api,
     pub undeclared: Vec<UndeclaredExtension>,
 }
 
@@ -654,10 +770,10 @@ impl WorkerPlan {
 /// A live instance in the worker; the in-process `Instance`'s stand-in. Dropping it drops the
 /// instance in the worker.
 pub(crate) struct RemoteInstance {
-    conn: Arc<WorkerConn>,
-    id: u64,
-    rx: mpsc::UnboundedReceiver<Inbound>,
-    api: SyncApi,
+    pub(super) conn: Arc<WorkerConn>,
+    pub(super) id: u64,
+    pub(super) rx: mpsc::UnboundedReceiver<Inbound>,
+    api: Api,
     /// The server side of the instance's host calls.
     pub host: Arc<HostSide>,
 }
@@ -673,15 +789,22 @@ impl RemoteInstance {
         // A fresh instance starts with no memory of its own.
         shared.stats.mem_bytes.store(0, Ordering::Relaxed);
         let conn = plan.load().await.map_err(|e| e.to_string())?;
-        let (id, rx) = conn.add_instance()?;
+        let (id, rx) = conn.add_instance(plan.api.concurrent())?;
         let policy = &shared.policy;
+        // An async instance runs all the time: its fuel is a rate, topped up each tick.
+        let ticks_per_sec = 1000 / crate::draft_v0_3::REFUEL_TICK.as_millis() as u64;
+        let fuel = match plan.api {
+            Api::Draft0_3 => (policy.async_fuel_per_sec / ticks_per_sec).max(1),
+            Api::V0_1 | Api::V0_2 => policy.fuel_per_call,
+        };
         let msg = ToWorker::Instantiate {
             digest: plan.digest.clone(),
             engine: plan.engine,
             api: plan.api,
             memory_bytes: shared.grants.memory_bytes as u64,
-            fuel_per_call: policy.fuel_per_call,
+            fuel_per_call: fuel,
             fuel_yield_interval: policy.fuel_yield_interval,
+            stream_buffer: policy.mailbox.max(1) as u32,
         };
         let host = Arc::new(HostSide::new(shared.clone()));
         let inst = RemoteInstance { conn: conn.clone(), id, rx, api: plan.api, host };
@@ -712,13 +835,15 @@ impl RemoteInstance {
                     let reply = self.host.handle(call).await;
                     self.conn.host_reply(self.id, req_id, reply);
                 }
-                Some(Inbound::Done { result, mem_bytes, output }) => {
+                Some(Inbound::Done { result, mem_bytes, output, .. }) => {
                     self.host.shared.stats.mem_bytes.store(mem_bytes, Ordering::Relaxed);
                     return Ok(match result {
                         ExportResult::Crash(m) => ExportResult::Crash(with_output_tail(m, &output)),
                         other => other,
                     });
                 }
+                // The flow rules let only async instances send these.
+                Some(Inbound::Crashed { .. } | Inbound::StreamClosed(_)) => {}
             }
         }
     }
@@ -758,12 +883,14 @@ impl RemoteInstance {
 
     pub(crate) async fn on_timer(&mut self, id: u64, timeout: Duration) -> Result<(), CallError> {
         let kind = match self.api {
-            SyncApi::V0_1 => ExportKind::OnTimer { id },
+            Api::V0_1 => ExportKind::OnTimer { id },
             // Timers are named in 0.2; one that lost its name was replaced or canceled.
-            SyncApi::V0_2 => match self.host.timer_key(id) {
+            Api::V0_2 => match self.host.timer_key(id) {
                 Some(key) => ExportKind::OnTimerKey { key },
                 None => return Ok(()),
             },
+            // Async instances get no timer calls: they sleep in their own tasks.
+            Api::Draft0_3 => return Ok(()),
         };
         let r = self.export(kind, timeout).await;
         self.host.timer_done(id);
@@ -772,7 +899,7 @@ impl RemoteInstance {
 
     /// Offer a new config. `Ok(true)`: the plugin is running with it. `Ok(false)`: restart.
     pub(crate) async fn on_config_changed(&mut self, config: &str, timeout: Duration) -> Result<bool, CallError> {
-        if self.api == SyncApi::V0_1 {
+        if self.api == Api::V0_1 {
             return Ok(false);
         }
         match self.export(ExportKind::OnConfigChanged { config: config.to_string() }, timeout).await {
@@ -790,9 +917,9 @@ impl WorkerConn {
         self: &Arc<Self>,
         digest: &str,
         engine: EngineKind,
-        api: SyncApi,
+        api: Api,
     ) -> Result<(), String> {
-        let (id, _rx) = self.add_instance()?;
+        let (id, _rx) = self.add_instance(api.concurrent())?;
         let msg = ToWorker::Instantiate {
             digest: digest.into(),
             engine,
@@ -800,6 +927,7 @@ impl WorkerConn {
             memory_bytes: 16 << 20,
             fuel_per_call: 1_000_000,
             fuel_yield_interval: 10_000,
+            stream_buffer: 8,
         };
         let r = self.request(id, msg).await;
         self.drop_instance(id);
@@ -865,18 +993,18 @@ mod tests {
     #[tokio::test]
     async fn an_unsolicited_host_call_kills_the_worker() {
         let (conn, mut fake) = connected().await;
-        let (id, _rx) = conn.add_instance().unwrap();
+        let (id, _rx) = conn.add_instance(false).unwrap();
         send(&mut fake, Frame { req_id: 1, instance: id, msg: FromWorker::HostCall(HostCall::Config) }).await;
         let why = wait_dead(&conn, &mut fake).await;
         assert!(why.contains("protocol violation") && why.contains("no export running"), "{why}");
         // Everything after fails with the reason.
-        assert!(conn.add_instance().is_err());
+        assert!(conn.add_instance(false).is_err());
     }
 
     #[tokio::test]
     async fn call_started_kills_the_worker() {
         let (conn, mut fake) = connected().await;
-        let (id, _rx) = conn.add_instance().unwrap();
+        let (id, _rx) = conn.add_instance(false).unwrap();
         conn.call_export(id, ExportKind::Shutdown).unwrap().unwrap();
         let call = HostCall::CallStarted { context: Default::default() };
         send(&mut fake, Frame { req_id: 1, instance: id, msg: FromWorker::HostCall(call) }).await;
@@ -887,7 +1015,7 @@ mod tests {
     #[tokio::test]
     async fn a_second_concurrent_export_is_refused() {
         let (conn, _fake) = connected().await;
-        let (id, _rx) = conn.add_instance().unwrap();
+        let (id, _rx) = conn.add_instance(false).unwrap();
         conn.call_export(id, ExportKind::Shutdown).unwrap().unwrap();
         let err = conn.call_export(id, ExportKind::Shutdown).unwrap_err();
         assert!(err.contains("already running"), "{err}");
@@ -913,7 +1041,7 @@ mod tests {
     #[tokio::test]
     async fn a_worker_that_ignores_drop_instance_is_killed() {
         let (conn, mut fake) = connected().await;
-        let (id, _rx) = conn.add_instance().unwrap();
+        let (id, _rx) = conn.add_instance(false).unwrap();
         conn.call_export(id, ExportKind::Shutdown).unwrap().unwrap();
         let t0 = Instant::now();
         conn.drop_instance(id);
@@ -929,12 +1057,59 @@ mod tests {
     #[tokio::test]
     async fn a_confirmed_drop_keeps_the_worker() {
         let (conn, mut fake) = connected().await;
-        let (id, _rx) = conn.add_instance().unwrap();
+        let (id, _rx) = conn.add_instance(false).unwrap();
         conn.drop_instance(id);
         let (drop, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
         assert_eq!(drop.msg, ToWorker::DropInstance);
         send(&mut fake, Frame { req_id: drop.req_id, instance: id, msg: FromWorker::Ok }).await;
         tokio::time::sleep(DROP_WAIT + Duration::from_millis(200)).await;
+        assert!(!conn.is_dead());
+    }
+
+    /// An async instance may enter only a scope the server gave it: a worker that names
+    /// another is killed.
+    #[tokio::test]
+    async fn an_async_instance_naming_a_context_it_wasnt_given_kills_the_worker() {
+        let (conn, mut fake) = connected().await;
+        let (id, _rx) = conn.add_instance(true).unwrap();
+        let ctx = Context { id: "call-a".into(), parent_id: None, user_id: Some("u1".into()) };
+        let call = ServiceCall {
+            domain: "x".into(),
+            service: "y".into(),
+            data: serde_json::json!({}),
+            target_entity_ids: vec![],
+            return_response: false,
+            context: Some(ctx.clone()),
+        };
+        conn.call_export(id, ExportKind::OnServiceCall(call.clone().into())).unwrap().unwrap();
+        // Several at once, and host calls with no export of its own: fine.
+        conn.call_export(id, ExportKind::OnServiceCall(call.into())).unwrap().unwrap();
+        let ok = HostCall::CallStarted { context: ctx };
+        send(&mut fake, Frame { req_id: 1, instance: id, msg: FromWorker::HostCall(ok) }).await;
+        send(&mut fake, Frame { req_id: 2, instance: id, msg: FromWorker::HostCall(HostCall::Config) }).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!conn.is_dead());
+        let forged = HostCall::CallStarted { context: Context { id: "call-b".into(), ..Context::default() } };
+        send(&mut fake, Frame { req_id: 3, instance: id, msg: FromWorker::HostCall(forged) }).await;
+        let why = wait_dead(&conn, &mut fake).await;
+        assert!(why.contains("call context it wasn't given"), "{why}");
+    }
+
+    /// Events for a worker that isn't reading are dropped past the cap, not held.
+    #[tokio::test]
+    async fn stream_events_for_a_worker_that_doesnt_read_are_dropped() {
+        let (conn, _fake) = connected().await;
+        let (id, _rx) = conn.add_instance(true).unwrap();
+        let event = Event {
+            event_type: "big".into(),
+            data: serde_json::json!({ "pad": "x".repeat(512 << 10) }),
+            origin: "LOCAL".into(),
+            time_fired: String::new(),
+            context: Context::default(),
+        };
+        let sent = (0..64).filter(|_| conn.stream_event(id, 1, event.clone())).count();
+        assert!((8..64).contains(&sent), "{sent} sent");
+        assert!(conn.queued_events.load(Ordering::Relaxed) <= MAX_QUEUED_EVENT_BYTES);
         assert!(!conn.is_dead());
     }
 

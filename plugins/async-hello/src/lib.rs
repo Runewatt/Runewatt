@@ -7,6 +7,8 @@
 //! - `async_hello.relay` waits, then calls `notify.<service>` and fires
 //!   `async_hello_relayed`. Both show the relay call as their cause in the logbook, even
 //!   when several relays overlap (the SDK keeps each call's scope across awaits).
+//! - `async_hello.watch` subscribes to `state_changed` for `entity_id` and answers with the
+//!   next `count` states it sees (an event stream, read with `next().await`).
 use runewatt_plugin_sdk_experimental::prelude::*;
 
 struct AsyncHello {
@@ -22,6 +24,7 @@ impl AsyncPlugin for AsyncHello {
         services::register("async_hello", "slow")?;
         services::register("async_hello", "echo")?;
         services::register("async_hello", "relay")?;
+        services::register("async_hello", "watch")?;
         info!("async hello started as {sensor}");
         Ok(AsyncHello { sensor, ticks: Cell::new(0), in_flight: Cell::new(0) })
     }
@@ -57,6 +60,21 @@ impl AsyncPlugin for AsyncHello {
                 let reply = services::call("notify", service, &[], &json!({ "message": message })).await?;
                 events::fire("async_hello_relayed", &json!({ "service": service, "message": message }))?;
                 Ok(Some(json!({ "relayed_to": format!("notify.{service}"), "reply": reply })))
+            }
+            "watch" => {
+                let entity = call
+                    .data
+                    .get("entity_id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| Error::invalid("watch needs an entity_id"))?;
+                let count = call.data.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 100);
+                let mut events = events::subscribe("state_changed", &[entity]).await?;
+                let mut seen = Vec::new();
+                while (seen.len() as u64) < count {
+                    let Some(ev) = events.next().await else { break };
+                    seen.push(ev.data.pointer("/new_state/state").cloned().unwrap_or(Value::Null));
+                }
+                Ok(Some(json!({ "states": seen })))
             }
             _ => Err(call.unsupported()),
         }

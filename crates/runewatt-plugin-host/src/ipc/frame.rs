@@ -88,14 +88,16 @@ pub(crate) async fn read_frame<R: AsyncRead + Unpin, T: DeserializeOwned>(
     Ok((decode(&payload)?, payload.len()))
 }
 
-/// Write already encoded frames as they come until the channel closes or a write fails.
-pub(crate) async fn write_all<W: AsyncWrite + Unpin>(
+/// Write already encoded frames as they come until the channel closes or a write fails. Each
+/// frame is dropped once written, which is how the server counts what's still queued.
+pub(crate) async fn write_all<W: AsyncWrite + Unpin, F: AsRef<[u8]>>(
     mut w: W,
-    mut frames: tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+    mut frames: tokio::sync::mpsc::UnboundedReceiver<F>,
 ) -> std::io::Result<()> {
     while let Some(frame) = frames.recv().await {
-        w.write_all(&frame).await?;
+        w.write_all(frame.as_ref()).await?;
         w.flush().await?;
+        drop(frame);
     }
     w.shutdown().await
 }

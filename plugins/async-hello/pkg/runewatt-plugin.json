@@ -20,6 +20,10 @@
     {
       "capability": "services:call:notify",
       "reason": "async_hello.relay forwards a message to a notify service."
+    },
+    {
+      "capability": "events:subscribe:state_changed",
+      "reason": "async_hello.watch reports an entity's next states."
     }
   ],
   "config_schema": {

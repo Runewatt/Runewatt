@@ -55,7 +55,7 @@ pub const API_VERSION: &str = "0.3.0-draft";
 
 /// How often the CPU budget is topped up. Async instances run continuously, so fuel is a
 /// rate (`async_fuel_per_sec`), not a per-call allowance.
-const REFUEL_TICK: Duration = Duration::from_millis(100);
+pub(crate) const REFUEL_TICK: Duration = Duration::from_millis(100);
 
 type D = HasSelf<PluginState>;
 
@@ -124,7 +124,7 @@ fn forget_call(acc: &Accessor<PluginState>, shared: &Shared, id: &str) {
 }
 
 /// A context id for a routed call that arrived without one (the server always sends one).
-fn mint_context() -> b::Context {
+pub(crate) fn mint_context() -> b::Context {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     b::Context { id: format!("plugin-call-{}", NEXT.fetch_add(1, Relaxed)), parent_id: None, user_id: None }
 }
@@ -222,7 +222,7 @@ fn settle<R>(
     }
 }
 
-fn parse_response(resp: Option<String>) -> b::BridgeResult<Option<Value>> {
+pub(crate) fn parse_response(resp: Option<String>) -> b::BridgeResult<Option<Value>> {
     match resp {
         None => Ok(None),
         Some(s) => serde_json::from_str(&s)

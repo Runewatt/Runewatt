@@ -496,7 +496,7 @@
       "page": "plugins",
       "section": "Runtime",
       "label": "Separate plugin process",
-      "help": "Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. Experimental async plugins don't run in it yet. The Plugins page shows how it's doing.",
+      "help": "Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing.",
       "unit": null,
       "kind": {
         "type": "bool"

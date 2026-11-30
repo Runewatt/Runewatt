@@ -44,17 +44,18 @@ fn test_policy() -> HostPolicy {
 /// A manager whose plugins send every host call and reply through the plugin-worker wire
 /// codec and back, so these tests prove each one survives a process boundary.
 ///
-/// With `RUNEWATT_TEST_PLUGIN_WORKER=1` on Linux (a CI step), sync plugins run in a real plugin
+/// With `RUNEWATT_TEST_PLUGIN_WORKER=1` on Linux (a CI step), plugins run in a real plugin
 /// worker process instead: this test binary, started again as one (`plugin_worker_child`).
+/// With `RUNEWATT_TEST_PLUGIN_WORKER=memory`, on any platform, they go through the same
+/// protocol to a worker serving in this process.
 fn manager(bridge: Arc<MemoryBridge>, policy: HostPolicy) -> PluginManager {
-    let experimental_async = policy.experimental_async;
     let mgr = PluginManager::new(bridge, policy).unwrap().with_wire_loopback();
-    #[cfg(target_os = "linux")]
-    if !experimental_async && std::env::var("RUNEWATT_TEST_PLUGIN_WORKER").as_deref() == Ok("1") {
-        return mgr.with_worker(worker_command());
+    match std::env::var("RUNEWATT_TEST_PLUGIN_WORKER").as_deref() {
+        Ok("memory") => mgr.with_in_memory_worker(),
+        #[cfg(target_os = "linux")]
+        Ok("1") => mgr.with_worker(worker_command()),
+        _ => mgr,
     }
-    let _ = experimental_async;
-    mgr
 }
 
 /// Set in the environment of this binary when it runs as a plugin worker.
@@ -453,6 +454,43 @@ async fn experimental_async_plugin_runs_tasks_concurrently() {
     assert_eq!(bridge.state("sensor.async_ticks").unwrap().state, "unavailable");
 }
 
+/// An async plugin's event subscription is a stream: events flow into it while a service call
+/// waits on it, filtered to the entity it asked for and to what it may read. In worker mode the
+/// server relays them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn experimental_async_plugin_reads_an_event_stream() {
+    let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
+    let bridge = MemoryBridge::new();
+    let policy = HostPolicy { experimental_async: true, max_inflight_calls: 4, ..test_policy() };
+    let mgr = manager(bridge.clone(), policy);
+    mgr.load(&package("async-hello"), &["events:subscribe:state_changed".into()], json!({})).await.unwrap();
+
+    // Its own tick sensor: the next three ticks, in order. Another entity's changes (one it
+    // can't read) never reach it.
+    let watch =
+        bridge.call(call("async_hello", "watch", json!({"entity_id": "sensor.async_ticks", "count": 3}), &[], true));
+    let noise = async {
+        for i in 0..5 {
+            bridge.set_external_state("sensor.outside", &i.to_string(), json!({}));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let (reply, ()) = tokio::join!(watch, noise);
+    let reply = reply.unwrap().unwrap();
+    let ticks: Vec<u64> =
+        reply["states"].as_array().unwrap().iter().map(|s| s.as_str().unwrap().parse().unwrap()).collect();
+    assert_eq!(ticks.len(), 3, "{reply}");
+    assert!(ticks.windows(2).all(|w| w[1] == w[0] + 1), "{reply}");
+
+    // Without the grant, subscribing fails and the call says so.
+    mgr.unload(ASYNC).await.unwrap();
+    mgr.load(&package("async-hello"), &[], json!({})).await.unwrap();
+    let denied = bridge.call(call("async_hello", "watch", json!({"entity_id": "sensor.async_ticks"}), &[], true)).await;
+    assert!(denied.is_err(), "{denied:?}");
+    assert_eq!(mgr.status(ASYNC), Some(PluginStatus::Running));
+    mgr.unload(ASYNC).await.unwrap();
+}
+
 /// A notify service that answers every call (stands in for another integration).
 struct Notify;
 
@@ -716,7 +754,7 @@ async fn locale_extension_must_be_declared() {
 
 /// Plugins in a real worker process (docs/process-isolation.md): host calls cross the socket,
 /// timers fire, errors and crashes come back, memory is reported, both sync contracts run,
-/// and experimental async plugins are refused.
+/// and experimental async plugins run there too.
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn plugins_run_in_a_worker_process() {
@@ -805,10 +843,14 @@ async fn plugins_run_in_a_worker_process() {
     assert_eq!(echo, Some(json!({"x": 1})));
     mgr.unload_all().await;
 
+    // And the experimental async contract.
+    let bridge = MemoryBridge::new();
     let policy = HostPolicy { experimental_async: true, ..test_policy() };
-    let mgr = PluginManager::new(MemoryBridge::new(), policy).unwrap().with_worker(worker_command());
-    match mgr.load(&package("async-hello"), &[], json!({})).await {
-        Err(HostError::Start(m)) => assert!(m.contains("plugin worker"), "{m}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+    let mgr = PluginManager::new(bridge.clone(), policy).unwrap().with_worker(worker_command());
+    mgr.load(&package("async-hello"), &[], json!({})).await.unwrap();
+    wait_count(&bridge, "sensor.async_ticks", 2).await;
+    let echo = bridge.call(call("async_hello", "echo", json!({"x": 1}), &[], true)).await.unwrap();
+    assert_eq!(echo, Some(json!({"x": 1})));
+    assert!(mgr.worker_status().unwrap().running);
+    mgr.unload_all().await;
 }

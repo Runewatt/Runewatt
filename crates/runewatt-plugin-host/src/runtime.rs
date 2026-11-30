@@ -607,6 +607,9 @@ impl HostSide {
                 self.bridge().call_finished(self.id());
                 Ok(R::Done)
             }
+            // The worker connection opens these itself (`ipc/remote_async.rs`): a stream is a
+            // channel kept open, not one reply.
+            C::EventStream { .. } => Err(BridgeError::Internal("an event stream can't be opened here".into())),
         };
         r.unwrap_or_else(R::Error)
     }

@@ -254,6 +254,20 @@ fn base_config(kind: crate::policy::EngineKind) -> anyhow::Result<Config> {
     Ok(cfg)
 }
 
+/// The linker for the experimental async contract, in-process and in the plugin worker.
+pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>> {
+    let mut linker: Linker<PluginState> = Linker::new(engine);
+    wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
+    draft_v0_3::add_to_linker(&mut linker)?;
+    lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    lan_draft::add_to_linker(&mut linker)?;
+    Ok(linker)
+}
+
 /// The linker for the sync contracts, in-process and in the plugin worker.
 pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>> {
     let mut linker: Linker<PluginState> = Linker::new(engine);
@@ -346,6 +360,14 @@ impl PluginManager {
         self
     }
 
+    /// Tests: run plugins through the whole worker protocol, with the worker serving in this
+    /// process (on any platform, and without its lockdown).
+    #[doc(hidden)]
+    pub fn with_in_memory_worker(mut self) -> Self {
+        self.worker = Some(Arc::new(crate::ipc::WorkerPool::in_memory(self.policy().engine)));
+        self
+    }
+
     /// Keep the ports `reserved` names from every `runewatt:serial` plugin (the sticks Runewatt
     /// runs its own radios on).
     pub fn with_reserved_serial_ports(mut self, reserved: Arc<dyn runewatt_lan::ReservedPorts>) -> Self {
@@ -428,15 +450,7 @@ impl PluginManager {
             .get_or_init(|| {
                 let build = || -> anyhow::Result<(Engine, Arc<Linker<PluginState>>)> {
                     let engine = async_engine_for(kind)?;
-                    let mut linker: Linker<PluginState> = Linker::new(&engine);
-                    wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
-                    draft_v0_3::add_to_linker(&mut linker)?;
-                    lan_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-                    locale_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-                    udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-                    ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-                    serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
-                    lan_draft::add_to_linker(&mut linker)?;
+                    let linker = async_linker(&engine)?;
                     Ok((engine, Arc::new(linker)))
                 };
                 build().map_err(|e| format!("{e:#}"))
@@ -476,11 +490,6 @@ impl PluginManager {
     pub async fn load(&self, pkg: &Package, approved: &[String], config: Value) -> Result<(), HostError> {
         let m = pkg.manifest();
         let version = ApiVersion::select(&m.api, self.policy().experimental_async)?;
-        if version == ApiVersion::Draft0_3 && self.worker.is_some() {
-            return Err(HostError::Start(
-                "experimental async plugins don't run in the plugin worker yet; turn worker mode off to run it".into(),
-            ));
-        }
         for d in &m.domains {
             if crate::compat::is_reserved_domain(d) {
                 return Err(HostError::Config(format!("domain {d:?} is reserved for Home Assistant core namespaces")));
@@ -498,17 +507,18 @@ impl PluginManager {
             _ => (self.engine.clone(), self.linker.clone(), pkg.digest().to_string()),
         };
         let undeclared = undeclared_extensions(m);
-        let worker = match (&self.worker, version) {
-            (Some(pool), ApiVersion::V0_1 | ApiVersion::V0_2) => Some(crate::ipc::WorkerPlan {
-                pool: pool.clone(),
-                digest: pkg.digest().to_string(),
-                wasm: Arc::from(pkg.wasm()),
-                engine: pool.engine,
-                api: if version == ApiVersion::V0_1 { crate::ipc::SyncApi::V0_1 } else { crate::ipc::SyncApi::V0_2 },
-                undeclared: undeclared.clone(),
-            }),
-            _ => None,
-        };
+        let worker = self.worker.as_ref().map(|pool| crate::ipc::WorkerPlan {
+            pool: pool.clone(),
+            digest: pkg.digest().to_string(),
+            wasm: Arc::from(pkg.wasm()),
+            engine: pool.engine,
+            api: match version {
+                ApiVersion::V0_1 => crate::ipc::Api::V0_1,
+                ApiVersion::V0_2 => crate::ipc::Api::V0_2,
+                ApiVersion::Draft0_3 => crate::ipc::Api::Draft0_3,
+            },
+            undeclared: undeclared.clone(),
+        });
         // Type-check imports/exports now so mismatches fail at load, not at start.
         let pre = if let Some(plan) = &worker {
             // In the worker, which compiles it: the server compiles no plugin wasm itself.
@@ -1393,6 +1403,8 @@ impl Actor {
             let started = Instant::now();
             let outcome = if let BoundPre::Draft(pre) = &self.pre {
                 draft_v0_3::run_instance(&self, pre, &mut rx, &mut ready).await
+            } else if let Some(plan) = self.worker.as_ref().filter(|p| p.api.concurrent()) {
+                crate::ipc::run_async(&self, plan, &mut rx, &mut ready).await
             } else {
                 match self.start().await {
                     Err(e) => {

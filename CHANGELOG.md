@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.13 (2026-11-30)
+
+**Async plugins run in the separate plugin process**
+
+- With Settings › Plugins › Runtime › Separate plugin process on, experimental async plugins
+  (the WASI 0.3 draft) now run in the plugin worker instead of being refused at load.
+- The worker runs the whole instance: `init`, then `run` and every service call together. The
+  server still makes every capability check. It answers host calls concurrently, each in the
+  call scope the plugin was in when it made it, so logbook causes stay right.
+- At most 256 host calls can be in flight per plugin. A plugin may enter only the call scopes of
+  its own calls in flight, or the worker is stopped. Timeouts are still per call.
+- Event subscriptions are streams relayed from the server. Events are dropped, not queued
+  without end, once 8 MiB are waiting for a worker that isn't reading.
+- The worker protocol is now version 5.
+- The async-hello example gained `async_hello.watch`, which reads an event stream. The sandbox
+  tests can run through the whole worker protocol on any platform with
+  `RUNEWATT_TEST_PLUGIN_WORKER=memory`.
+
 ## v0.4.12 (2026-11-30)
 
 **Code cards: the review's second pass**

@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.12**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.13**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -122,8 +122,8 @@ more security. In-process stays the default.
   `RUNEWATT_PLUGIN_ISOLATION=1`, with its status on the Plugins page. Experimental and off by
   default. CI runs the sandbox tests in a worker and the packaged systemd unit with it on amd64
   and arm64.
-- **Later:** async plugins in the worker, and separate workers per trust tier (Verified /
-  Community / Sideloaded).
+- **Async plugins** run in the worker too (v0.4.13).
+- **Later:** separate workers per trust tier (Verified / Community / Sideloaded).
 
 How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's side:
 [docs/systemd.md](docs/systemd.md#separate-plugin-process).
@@ -132,10 +132,12 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
 
 1. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card`
    tokens), now that the v0.4 gate has passed. The design and its seven steps:
-   [docs/code-cards.md](docs/code-cards.md). Step 1, the design, is done (v0.4.1), step 2, storing cards (v0.4.2), step 3, card tokens (v0.4.3), step 4, the frame cards run in (v0.4.4), step 5, the `code` card type on dashboards behind Settings › Server › Code cards (v0.4.5), step 6, the editor in Settings › Code cards (v0.4.6), and the examples (v0.4.7). The independent review, the rest of step 7, is next.
-2. **Out-of-process plugins, later steps:** async plugins in the worker, and per-tier workers.
-   The option itself is built (v0.3.158), and the hardened systemd unit is done (v0.3.13,
-   docs/systemd.md).
+   [docs/code-cards.md](docs/code-cards.md). All seven steps are done (v0.4.1–v0.4.7), and the
+   independent review's fixes are in (v0.4.8–v0.4.12). Code cards stay an opt-in preview
+   until it's decided to turn them on by default.
+2. **Out-of-process plugins, later steps:** per-tier workers. The option itself is built
+   (v0.3.158), the hardened systemd unit is done (v0.3.13, docs/systemd.md), and async plugins
+   run in the worker (v0.4.13).
 3. **From the Home Assistant comparison** (docs/home-assistant-comparison.md), in rough order:
    - **The installed app (PWA):** done. Screen wake lock and full screen for wall tablets,
      shortcuts and install screenshots, v0.3.131; buttons on notifications, v0.3.136; a count
