@@ -12,7 +12,7 @@ Contract: [`docs/contracts/v0.3-api.md`](contracts/v0.3-api.md).
 | Field | Meaning |
 |---|---|
 | `id` | `tok_<ULID>` |
-| `name`, `kind` | label; `user` · `mcp` · `card` · `share` ([share links](sharing.md)) · `session` (a sign-in with a password, [accounts](accounts.md#sessions)) |
+| `name`, `kind` | label; `user` · `mcp` · `card` (a code card's, made only by the server: [code cards](code-cards.md#card-tokens)) · `share` ([share links](sharing.md)) · `session` (a sign-in with a password, [accounts](accounts.md#sessions)) |
 | `hint` | last 4 characters of the secret (`""` for pre-v0.3 tokens) |
 | `scopes` | see below |
 | `expires_at` | default 90 days, max 365; `"never"` admin-only |

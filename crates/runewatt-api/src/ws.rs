@@ -496,7 +496,8 @@ impl Connection {
             self.out.send(error(Some(id), "unknown_command", "Unknown command."));
             return;
         };
-        if !self.scopes().satisfies(spec.need) || (spec.need == Need::Admin && !self.is_admin()) {
+        let card_refused = self.scopes().is_card() && !crate::card::CARD_COMMANDS.contains(&ty.as_str());
+        if card_refused || !self.scopes().satisfies(spec.need) || (spec.need == Need::Admin && !self.is_admin()) {
             self.out.send(error(
                 Some(id),
                 "unauthorized",

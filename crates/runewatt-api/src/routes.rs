@@ -224,6 +224,13 @@ async fn enforce(State(state): State<AppState>, mut req: Request, next: Next) ->
         Ok(p) => p,
         Err(r) => return r.into_response(),
     };
+    // A code card's token is for its card's WebSocket only (crate::card).
+    if principal.scopes.is_card() {
+        return crate::rest::message(
+            StatusCode::UNAUTHORIZED,
+            "Unauthorized: a code card's token works only on the WebSocket",
+        );
+    }
     if !principal.scopes.satisfies(need) || (need == Need::Admin && !principal.is_admin()) {
         return crate::rest::message(
             StatusCode::UNAUTHORIZED,

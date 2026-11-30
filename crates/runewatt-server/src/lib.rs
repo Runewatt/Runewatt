@@ -388,8 +388,10 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     auth.set_share_resolver(dash.clone());
     state = state.with_extension(Arc::new(dashboards::DashboardsExt(dash)));
     // Code cards (`runewatt/code_cards/*`, docs/code-cards.md).
-    state =
-        state.with_extension(Arc::new(code_cards::CodeCardsExt(code_cards::CodeCards::load(Some(&opts.config_dir)))));
+    state = state.with_extension(Arc::new(code_cards::CodeCardsExt {
+        cards: code_cards::CodeCards::load(Some(&opts.config_dir)),
+        auth: auth.clone(),
+    }));
     let api_opts = ApiOptions {
         cors_origins: opts.cors_origins.clone(),
         web_dir: opts.web_dir.clone(),

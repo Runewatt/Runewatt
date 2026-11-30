@@ -1,6 +1,7 @@
 # Code cards (design)
 
-**Status: being built.** Cards can be stored (step 2, v0.4.2), but nothing runs them yet. This
+**Status: being built.** Cards can be stored (step 2, v0.4.2) and get tokens of their own (step 3,
+v0.4.3), but nothing runs them yet. This
 page is the plan the next releases follow. Each step below lands as its own patch release, and
 the page turns into the user guide as the steps land.
 
@@ -58,6 +59,28 @@ Share links can't list or get them. The rules are in `runewatt-pkg::code_card` a
 `web/src/codecards/model.ts`, and both run `crates/runewatt-pkg/tests/fixtures/code-cards/parity.json`.
 Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 each, and `height` is
 1–6 rows (2 if left out).
+
+### Card tokens
+
+`runewatt/code_cards/token` `{card_id}` (`dashboards:read`, not from a share link) answers
+`{token, expires_at, scopes}`: a token of kind `card` for that card and the caller.
+
+- **Scopes:** the card's `reads` and `calls` that the caller also has. A read the caller has only
+  part of becomes the caller's narrower patterns. A viewer who can read one light gets one light,
+  whatever the card declares.
+- **Life:** an hour, never past the caller's own token, and revoked with it (signing out ends
+  them). A card keeps at most 32 live tokens for one caller's token, so asking again and again
+  revokes the oldest. Expired ones are forgotten.
+- **What it can do**, checked by the server whatever the page holding it does:
+  - the WebSocket commands `ping`, `supported_features`, `get_states`, `subscribe_entities`,
+    `subscribe_events`, `unsubscribe_events` and `call_service`, and nothing else: no account
+    settings, no tokens, no configuration, no REST;
+  - service calls name their targets (`entity_id`, never an area, device or `all`), each in the
+    call's own domain;
+  - nothing that guards the home: no lock, alarm, cover, valve, siren, camera or button service
+    other than lock, close and stop, no target with a door, garage, gate, lock, opening or window
+    device class, and nothing on the same device as a lock, alarm, cover, valve, siren or camera.
+- `runewatt/tokens/create` doesn't make `card` tokens: only this command does.
 
 ## How a card runs
 
@@ -127,8 +150,9 @@ Known gaps, written down rather than hidden:
 2. **Storing cards** (done, v0.4.2): the `runewatt.code_cards` store, the validator in Rust and
    TypeScript with shared vectors, and `runewatt/code_cards/list`, `get`, `save` and `delete`
    (`admin` to change).
-3. **Card tokens:** `runewatt/code_cards/token`, scoped to the intersection, short-lived, with
-   sensitive services refused. Tests that a card token can't reach anything else.
+3. **Card tokens** (done, v0.4.3): `runewatt/code_cards/token`, scoped to the intersection,
+   short-lived, with sensitive services refused. Tests that a card token can't reach anything
+   else.
 4. **The frame and the shim:** `/code-card/frame` with its CSP, the worker bootstrap, the
    drawing tree and the API.
 5. **The `code` card type** in dashboards, in both validators, and the app's host component.

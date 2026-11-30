@@ -11,6 +11,7 @@
 
 pub mod activity;
 pub mod auth;
+pub mod card;
 pub mod event_filter;
 pub mod ext;
 pub mod login;

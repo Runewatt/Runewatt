@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.4.3 (2026-11-30)
+
+**Code cards, step 3: each card gets a token of its own** ([docs/code-cards.md](docs/code-cards.md#card-tokens))
+
+- `runewatt/code_cards/token` makes a token for one code card and the person looking at it. It
+  holds what the card declares and that person may do, both: someone who can see one light gets
+  one light, whatever the card asks for. It lasts an hour, never longer than their own token, and
+  is revoked with it.
+- The server fences these tokens, whatever the page holding them does. They work only on the
+  WebSocket, for reading states and calling services. They can't reach account settings, tokens,
+  the configuration or REST.
+- A card's call names its targets, each in the call's own domain. It never touches a lock,
+  alarm, garage or door, except to lock or close it, and nothing on the same device as one.
+- `runewatt/tokens/create` no longer makes `card` tokens. Only the server does.
+
 ## v0.4.2 (2026-11-30)
 
 **Code cards, step 2: storing them** ([docs/code-cards.md](docs/code-cards.md#storage-and-commands))

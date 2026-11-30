@@ -587,3 +587,86 @@ async fn only_an_admin_writes_code_cards_and_a_link_cant_read_them() {
     }
     server.shutdown().await.unwrap();
 }
+
+/// A code card's token: what the card declares and the viewer may do, both; the card's
+/// WebSocket commands only; calls named, in their own domain, and never at a lock but to lock
+/// it; and revoked with the viewer's token (docs/code-cards.md).
+#[tokio::test]
+async fn a_code_cards_token_does_what_the_card_and_the_viewer_both_may() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut admin = connect(&server, server.initial_token.as_deref().unwrap()).await;
+    let card = json!({
+        "id": "plan", "name": "Floor plan", "source": "export default () => {}",
+        "reads": ["light.*", "switch.*", "lock.*"],
+        "calls": ["light.turn_on", "light.turn_off", "switch.turn_on", "lock.lock"],
+    });
+    let r = call(&mut admin, 1, json!({"type": "runewatt/code_cards/save", "card": card})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let r = call(
+        &mut admin,
+        2,
+        json!({"type": "runewatt/tokens/create", "name": "wall", "scopes": [
+            "dashboards:read", "states:read:light.*", "states:read:lock.*", "services:call:light", "services:call:lock"
+        ]}),
+    )
+    .await;
+    let viewer_token = r["result"]["token"].as_str().unwrap().to_owned();
+    let viewer_id = r["result"]["record"]["id"].as_str().unwrap().to_owned();
+    let mut viewer = connect(&server, &viewer_token).await;
+    let r = call(&mut viewer, 1, json!({"type": "runewatt/code_cards/token", "card_id": "plan"})).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert_eq!(
+        r["result"]["scopes"],
+        json!([
+            "states:read:light.*",
+            "states:read:lock.*",
+            "services:call:light.turn_on",
+            "services:call:light.turn_off",
+            "services:call:lock.lock"
+        ]),
+        "no switches: the viewer can't read them"
+    );
+    let card_token = r["result"]["token"].as_str().unwrap().to_owned();
+    let r = call(&mut viewer, 2, json!({"type": "runewatt/code_cards/token", "card_id": "nope"})).await;
+    assert_eq!(r["success"], false, "{r}");
+
+    let mut c = connect(&server, &card_token).await;
+    let r = call(&mut c, 1, json!({"type": "get_states"})).await;
+    let seen = ids(&r["result"]);
+    assert!(!seen.is_empty() && seen.iter().all(|e| e.starts_with("light.") || e.starts_with("lock.")), "{seen:?}");
+    // Nothing but its card's commands.
+    for (id, msg) in [
+        (2, json!({"type": "frontend/get_user_data"})),
+        (3, json!({"type": "runewatt/tokens/create", "name": "x", "scopes": ["states:read:light.*"]})),
+        (4, json!({"type": "get_config"})),
+        (5, json!({"type": "runewatt/code_cards/token", "card_id": "plan"})),
+        (6, json!({"type": "auth/current_user"})),
+    ] {
+        let r = call(&mut c, id, msg.clone()).await;
+        assert_eq!(r["success"], false, "{msg}: {r}");
+    }
+    assert_eq!(rest(&server, &card_token, "GET", "/api/states", None).await.0, 401, "no REST");
+    // Calls: named targets in their own domain; a lock only to lock it.
+    let r = call(&mut c, 10, service("light", "turn_on", Some(LAMP))).await;
+    assert_eq!(r["success"], true, "{r}");
+    let r = call(&mut c, 11, service("lock", "lock", Some(LOCK))).await;
+    assert_eq!(r["success"], true, "{r}");
+    for (id, msg) in [
+        (12, service("light", "turn_on", Some(LOCK))),
+        (13, service("light", "turn_on", None)),
+        (
+            14,
+            json!({"type": "call_service", "domain": "light", "service": "turn_on", "target": {"area_id": "living_room"}}),
+        ),
+        (15, service("lock", "unlock", Some(LOCK))),
+    ] {
+        let r = call(&mut c, id, msg.clone()).await;
+        assert_eq!(r["success"], false, "{msg}: {r}");
+    }
+    // Revoking the viewer's token revokes the card's.
+    assert!(server.auth.verify(&card_token).is_some());
+    assert!(server.auth.revoke(&viewer_id).unwrap());
+    assert!(server.auth.verify(&card_token).is_none());
+    server.shutdown().await.unwrap();
+}

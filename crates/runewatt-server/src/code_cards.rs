@@ -4,6 +4,9 @@
 //! Each card declares what it reads and calls, and `runewatt-pkg::code_card` checks it. Only an
 //! admin writes cards: a card's code runs on everyone's dashboards that show it, within what
 //! each viewer may do. Reading them takes `dashboards:read`, like the dashboards they're on.
+//!
+//! A card runs with a token of its own (`runewatt/code_cards/token`): what it declares and the
+//! viewer may do, both, for an hour at most. runewatt-api's `card` module fences it.
 
 use parking_lot::Mutex;
 use runewatt_api::ext::{WsCommandSpec, WsError, WsExtension, WsFuture, WsRequest};
@@ -95,7 +98,35 @@ impl CodeCards {
     }
 }
 
-pub struct CodeCardsExt(pub Arc<CodeCards>);
+pub struct CodeCardsExt {
+    pub cards: Arc<CodeCards>,
+    pub auth: Arc<runewatt_api::auth::AuthStore>,
+}
+
+impl CodeCardsExt {
+    /// A token for `card_id`, shown to the caller (docs/code-cards.md).
+    fn token(&self, req: &WsRequest) -> Result<Value, WsError> {
+        not_a_link(req)?;
+        let id = card_id(req)?;
+        let card = self.cards.get(&id).ok_or_else(|| WsError::not_found("No such code card"))?;
+        let strings = |k: &str| -> Vec<String> {
+            card[k]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .unwrap_or_default()
+        };
+        let scopes = runewatt_api::card::card_scopes(&req.scopes, &strings("reads"), &strings("calls"));
+        let (rec, token) = self.auth.mint_card(&req.principal, &id, scopes).map_err(|e| match e {
+            runewatt_api::auth::TokenError::NotAllowed(m) => WsError::new("unauthorized", m),
+            e => WsError::new("unknown_error", e.to_string()),
+        })?;
+        Ok(json!({
+            "token": token,
+            "expires_at": rec.expires_at.map(|t| runewatt_core::time::isoformat(&t)),
+            "scopes": rec.scopes,
+        }))
+    }
+}
 
 /// Code cards don't run on share links (docs/code-cards.md), so a link doesn't read them.
 fn not_a_link(req: &WsRequest) -> Result<(), WsError> {
@@ -123,13 +154,27 @@ impl WsExtension for CodeCardsExt {
                 "Create or replace a code card (checked; sensitive services refused)",
             )
             .params(json!({"type": "object", "properties": {"card": {"type": "object"}}, "required": ["card"]})),
-            WsCommandSpec::new("runewatt/code_cards/delete", Need::Admin, "Delete a code card").params(id),
+            WsCommandSpec::new("runewatt/code_cards/delete", Need::Admin, "Delete a code card").params(id.clone()),
+            WsCommandSpec::new(
+                "runewatt/code_cards/token",
+                Need::DashboardsRead,
+                "A token for one code card: what it declares and the caller may do, both, for an hour at most",
+            )
+            .params(id),
         ]
     }
 
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
-        let cards = self.0.clone();
+        let cards = self.cards.clone();
         match ty {
+            "runewatt/code_cards/token" => {
+                let me = Self { cards, auth: self.auth.clone() };
+                Some(Box::pin(async move {
+                    tokio::task::spawn_blocking(move || me.token(&req))
+                        .await
+                        .map_err(|e| WsError::new("unknown_error", e.to_string()))?
+                }))
+            }
             "runewatt/code_cards/list" => Some(Box::pin(async move {
                 not_a_link(&req)?;
                 Ok(Value::Array(cards.list()))
@@ -191,6 +236,14 @@ mod tests {
         let c = CodeCards::load(Some(tmp.path()));
         assert_eq!(c.list().len(), 1);
         assert!(c.get("plan").is_some());
+    }
+
+    /// runewatt-api fences card tokens with its own copy of the lists dashboards use.
+    #[test]
+    fn card_guards_match_the_dashboard_rules() {
+        use runewatt_pkg::dashboard::{SAFE_SERVICES, SENSITIVE_DOMAINS};
+        assert_eq!(runewatt_api::card::GUARD_DOMAINS, SENSITIVE_DOMAINS);
+        assert_eq!(runewatt_api::card::SAFE_SERVICES, SAFE_SERVICES);
     }
 
     #[test]

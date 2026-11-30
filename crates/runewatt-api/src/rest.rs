@@ -427,7 +427,7 @@ pub fn check_service_call_pin(
     // Tokens that can't read every entity must name their targets. Area / device / floor /
     // label / `all` targets are refused outright, whatever they contain, so the answer can't be
     // used as an oracle for which rooms hold entities the token can't see.
-    if !scopes.reads_all_entities() {
+    if !scopes.reads_all_entities() || scopes.is_card() {
         let indirect = ["area_id", "device_id", "floor_id", "label_id"]
             .iter()
             .any(|k| merged.get(*k).is_some_and(|v| !v.is_null()));
@@ -449,6 +449,17 @@ pub fn check_service_call_pin(
     }
     if domain == "scene" && service == "create" {
         replaced_scene_allowed(runewatt, scopes, &merged)?;
+    }
+    // A code card names its targets, in the call's own domain, and none that guards the home.
+    if scopes.is_card() {
+        let ids: Vec<String> = match runewatt.services.resolve_targets(&domain, &merged) {
+            Ok(Some(ids)) => ids.iter().map(ToString::to_string).collect(),
+            _ => Vec::new(),
+        };
+        if !crate::card::call_allowed(runewatt, &domain, &service, &ids) {
+            tracing::info!(%domain, %service, "service call refused: not a call a code card may make");
+            return Err(ServiceError::Unauthorized);
+        }
     }
     match runewatt.services.resolve_targets(&domain, &merged) {
         Ok(Some(ids)) => {

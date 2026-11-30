@@ -398,11 +398,14 @@ pub struct ScopeSet {
     scopes: Vec<Scope>,
     /// Set for share links, after expansion (see [`Scope::Dashboard`]).
     share: Option<std::sync::Arc<ShareGrant>>,
+    /// A code card's token (docs/code-cards.md): it reads states and calls services, and
+    /// nothing else, whatever its scopes say ([`crate::card`]).
+    card: bool,
 }
 
 impl ScopeSet {
     pub fn new(scopes: Vec<Scope>) -> Self {
-        let mut s = Self { scopes: Vec::new(), share: None };
+        let mut s = Self { scopes: Vec::new(), share: None, card: false };
         for sc in scopes {
             if !s.scopes.contains(&sc) {
                 s.scopes.push(sc);
@@ -421,6 +424,17 @@ impl ScopeSet {
 
     pub fn scopes(&self) -> &[Scope] {
         &self.scopes
+    }
+
+    /// Mark these as a code card's: see [`ScopeSet::satisfies`] and [`crate::card`].
+    pub fn into_card(mut self) -> Self {
+        self.card = true;
+        self
+    }
+
+    /// A code card's token.
+    pub fn is_card(&self) -> bool {
+        self.card
     }
 
     /// Attach a share link's derived grant.
@@ -467,7 +481,7 @@ impl ScopeSet {
         self.has(&Scope::RegistryRead)
     }
 
-    fn has(&self, s: &Scope) -> bool {
+    pub(crate) fn has(&self, s: &Scope) -> bool {
         self.scopes.iter().any(|h| h.covers(s))
     }
 
@@ -534,6 +548,11 @@ impl ScopeSet {
 
     pub fn satisfies(&self, need: Need) -> bool {
         use Need::*;
+        // A code card reads states and calls services: nothing about the home, its accounts or
+        // its settings, even with a scope that would say otherwise.
+        if self.card && !matches!(need, Public | Authenticated | StatesRead | ServicesCall | EventsSubscribe) {
+            return false;
+        }
         if self.is_admin() {
             return true;
         }

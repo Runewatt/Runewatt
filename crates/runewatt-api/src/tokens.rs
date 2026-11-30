@@ -111,7 +111,7 @@ fn create_params() -> Value {
             "name": {"type": "string"},
             "scopes": {"type": "array", "items": {"type": "string"}, "example": ["states:read:light.*", "services:call:light"]},
             "expires_in_days": {"oneOf": [{"type": "number"}, {"const": "never"}], "description": "default 90, max 365; \"never\" is admin-only, except for share links"},
-            "kind": {"type": "string", "enum": ["user", "mcp", "card", "share"]}, "pin": {"type": "string", "description": "share links only: 4-8 digits for locks, alarms and doors"}
+            "kind": {"type": "string", "enum": ["user", "mcp", "share"], "description": "a code card's token (card) is made by runewatt/code_cards/token"}, "pin": {"type": "string", "description": "share links only: 4-8 digits for locks, alarms and doors"}
         }
     })
 }

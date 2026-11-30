@@ -588,12 +588,83 @@ impl AuthStore {
         Ok((rec, token))
     }
 
+    /// A code card's token for `viewer` (docs/code-cards.md, [`crate::card`]): `scopes`, which
+    /// the caller has intersected with the viewer's ([`crate::card::card_scopes`]), for an hour
+    /// but never past the viewer's own token, and revoked with it. Expired card tokens are
+    /// forgotten here, and a card keeps at most [`crate::card::MAX_PER_VIEWER`] live ones per
+    /// viewer's token: making another revokes the oldest.
+    pub fn mint_card(
+        &self,
+        viewer: &Principal,
+        card_id: &str,
+        scopes: Vec<String>,
+    ) -> Result<(TokenRecord, String), TokenError> {
+        if viewer.scopes.is_share() || viewer.scopes.is_card() {
+            return Err(TokenError::NotAllowed("code cards don't run here".into()));
+        }
+        let parsed = ScopeSet::parse_all(&scopes).map_err(|e| TokenError::Invalid(e.0))?;
+        if let Err(missing) = viewer.scopes.covers_all(&parsed) {
+            return Err(TokenError::NotAllowed(format!("can't grant {missing}: the viewer doesn't hold it")));
+        }
+        let now = time::now();
+        let hour = now + chrono::Duration::hours(1);
+        let expires_at = Some(viewer.expires_at.map_or(hour, |e| e.min(hour)));
+        let name: String = format!("code card {card_id}").chars().take(64).collect();
+        let token = new_token();
+        let rec = TokenRecord {
+            id: new_token_id(),
+            user_id: viewer.user.id.clone(),
+            name: name.clone(),
+            token_hash: hash_token(&token),
+            created_at: now,
+            scopes,
+            kind: TokenKind::Card,
+            hint: token[token.len() - 4..].to_owned(),
+            expires_at,
+            last_used_at: None,
+            parent_id: Some(viewer.token_id.clone()),
+            pin_hash: None,
+            client_id: None,
+            signing_key: None,
+        };
+        let gone: Vec<String> = {
+            let mut d = self.data.write();
+            let mut gone: Vec<String> =
+                d.tokens.iter().filter(|t| t.kind == TokenKind::Card && t.expired(now)).map(|t| t.id.clone()).collect();
+            let mut mine: Vec<(DateTime<Utc>, String)> = d
+                .tokens
+                .iter()
+                .filter(|t| {
+                    t.kind == TokenKind::Card
+                        && !t.expired(now)
+                        && t.name == name
+                        && t.parent_id.as_deref() == Some(viewer.token_id.as_str())
+                })
+                .map(|t| (t.created_at, t.id.clone()))
+                .collect();
+            mine.sort();
+            let extra = (mine.len() + 1).saturating_sub(crate::card::MAX_PER_VIEWER);
+            gone.extend(mine.into_iter().take(extra).map(|(_, id)| id));
+            d.tokens.retain(|t| !gone.contains(&t.id));
+            d.tokens.push(rec.clone());
+            self.save(&d)?;
+            gone
+        };
+        for id in gone {
+            let _ = self.revoked.send(id);
+        }
+        Ok((rec, token))
+    }
+
     /// Mint a token on behalf of `creator`, enforcing the contract's rules: it acts as the same
     /// user, it never holds a scope the creator lacks, it never outlives the creator's own token,
     /// and "never expires" is for admins only.
     pub fn mint(&self, creator: &Principal, req: MintRequest) -> Result<(TokenRecord, String), TokenError> {
         if req.kind == TokenKind::Session {
             return Err(TokenError::Invalid("sessions are made by signing in".into()));
+        }
+        if req.kind == TokenKind::Card {
+            return Err(TokenError::Invalid("a code card's token is made when the card is shown".into()));
         }
         let name = req.name.trim();
         if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
@@ -780,6 +851,9 @@ impl AuthStore {
         if !user.is_admin && scopes.is_admin() {
             // Defense in depth: a non-admin user's token never acts as admin.
             scopes = ScopeSet::new(scopes.scopes().iter().filter(|s| **s != Scope::Admin).cloned().collect());
+        }
+        if rec.kind == TokenKind::Card {
+            scopes = scopes.into_card();
         }
         Some(Principal {
             user: user.clone(),
@@ -1081,6 +1155,53 @@ mod tests {
         let reloaded = AuthStore::load(Some(dir.path())).unwrap();
         assert!(reloaded.verify(&grand_t).is_none());
         assert!(reloaded.verify(&sibling_t).is_some());
+    }
+
+    /// A code card's token: only its scopes, a card's fence, an hour at most and never past the
+    /// viewer's token, revoked with it, a few per card and viewer, and never from `mint`.
+    #[test]
+    fn a_code_cards_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AuthStore::load(Some(dir.path())).unwrap();
+        let owner = store.ensure_owner().unwrap().unwrap();
+        let admin = store.verify(&owner).unwrap();
+        let soon = time::now() + chrono::Duration::minutes(10);
+        let (viewer_rec, viewer_t) = store
+            .insert_token(
+                &admin.user.id,
+                "wall",
+                vec!["states:read:light.*".into()],
+                TokenKind::User,
+                Some(soon),
+                None,
+                None,
+            )
+            .unwrap();
+        let viewer = store.verify(&viewer_t).unwrap();
+        assert!(store.mint_card(&viewer, "plan", vec!["states:read:*".into()]).is_err(), "more than the viewer");
+        let (rec, t) = store.mint_card(&viewer, "plan", vec!["states:read:light.kitchen".into()]).unwrap();
+        assert_eq!(rec.expires_at, Some(soon), "not past the viewer's own token");
+        let p = store.verify(&t).unwrap();
+        assert!(
+            p.scopes.is_card() && p.scopes.can_read_entity("light.kitchen") && !p.scopes.can_read_entity("light.hall")
+        );
+        assert!(store.mint_card(&p, "plan", vec![]).is_err(), "a card's token can't make another");
+        let req = MintRequest {
+            name: "x".into(),
+            scopes: vec!["states:read:light.kitchen".into()],
+            expiry: Expiry::Default,
+            kind: TokenKind::Card,
+            pin: None,
+        };
+        assert!(store.mint(&admin, req).is_err(), "only the server makes them");
+        // The oldest goes once there are too many for one card and viewer.
+        let more: Vec<String> =
+            (0..crate::card::MAX_PER_VIEWER).map(|_| store.mint_card(&viewer, "plan", vec![]).unwrap().1).collect();
+        assert!(store.verify(&t).is_none(), "the oldest was revoked");
+        assert!(more.iter().all(|t| store.verify(t).is_some()));
+        // Revoking the viewer's token revokes its cards' tokens.
+        assert!(store.revoke(&viewer_rec.id).unwrap());
+        assert!(more.iter().all(|t| store.verify(t).is_none()));
     }
 
     /// Checking for changes made by another process (`runewatt-server token ...`) must never
