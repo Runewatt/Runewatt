@@ -39,5 +39,7 @@
   "settings.page.connection": "Połączenie",
   "language.title": "Język",
   "language.browser": "Jak w przeglądarce",
-  "language.note": "Menu są przetłumaczone; większość stron jest jeszcze po angielsku."
+  "language.note": "Menu są przetłumaczone; większość stron jest jeszcze po angielsku.",
+  "state.percent_open": "Otwarte w {pct}%",
+  "state.mode_to": "{mode} do {temp}"
 }

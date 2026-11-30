@@ -39,5 +39,7 @@
   "settings.page.connection": "Verbinding",
   "language.title": "Taal",
   "language.browser": "Zoals deze browser",
-  "language.note": "De menu’s zijn vertaald; de meeste pagina’s zijn nog in het Engels."
+  "language.note": "De menu’s zijn vertaald; de meeste pagina’s zijn nog in het Engels.",
+  "state.percent_open": "{pct}% open",
+  "state.mode_to": "{mode} naar {temp}"
 }

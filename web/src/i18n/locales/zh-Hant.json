@@ -39,5 +39,7 @@
   "settings.page.connection": "連線",
   "language.title": "語言",
   "language.browser": "與瀏覽器相同",
-  "language.note": "選單已翻譯，大多數頁面仍為英文。"
+  "language.note": "選單已翻譯，大多數頁面仍為英文。",
+  "state.percent_open": "開啟 {pct}%",
+  "state.mode_to": "{mode}至 {temp}"
 }

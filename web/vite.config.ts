@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import type { Plugin } from 'vite'
+import { searchForWorkspaceRoot, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
@@ -28,6 +28,8 @@ export default defineConfig({
   plugins: [vue(), serviceWorker()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
+    // The plugin common dictionary is outside web/; the app reads its state words from it.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../crates/runewatt-pkg/locales/common'] },
     proxy: {
       '/api/websocket': { target: backend, ws: true, changeOrigin: true },
       '/api': { target: backend, changeOrigin: true },

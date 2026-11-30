@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import en from './locales/en.json'
-import { LANGUAGES, chooseLanguage, chosen, languageChain, languageName, loadLanguage, locale, pickLanguage, t } from '.'
+import { LANGUAGES, chooseLanguage, chosen, common, languageChain, languageName, loadLanguage, locale, pickLanguage, t } from '.'
+import { stateLabel } from '@/utils/entity'
+import type { HassEntity } from '@/ha/types'
 
 const files = import.meta.glob<Record<string, string>>('./locales/*.json', { eager: true, import: 'default' })
-const common = import.meta.glob('../../../crates/runewatt-pkg/locales/common/*.json')
+const dictionaryFiles = import.meta.glob('../../../crates/runewatt-pkg/locales/common/*.json')
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
 
 function fakeStorage(): Storage {
@@ -29,7 +31,7 @@ describe('web app languages', () => {
   })
 
   it('has the languages of the plugin common dictionary', () => {
-    const dictionary = Object.keys(common).map((p) => p.split('/').pop()!.replace('.json', ''))
+    const dictionary = Object.keys(dictionaryFiles).map((p) => p.split('/').pop()!.replace('.json', ''))
     expect([...LANGUAGES].sort()).toEqual(dictionary.sort())
   })
 
@@ -74,6 +76,27 @@ describe('web app languages', () => {
     chooseLanguage('')
     expect(localStorage.getItem('runewatt.language')).toBeNull()
     expect(t('nav.settings')).toBe('Settings')
+  })
+
+  it('reads state words from the plugin common dictionary', async () => {
+    const e = (entity_id: string, state: string, attributes: Record<string, unknown> = {}) =>
+      ({ entity_id, state, attributes, last_changed: '', last_updated: '', context: { id: '' } }) as unknown as HassEntity
+    const shown = () => [
+      stateLabel(e('lock.front', 'locked')),
+      stateLabel(e('binary_sensor.door', 'on', { device_class: 'door' })),
+      stateLabel(e('cover.blind', 'open', { current_position: 30 })),
+      stateLabel(e('climate.hall', 'heat', { temperature: 21 })),
+      stateLabel(e('person.sam', 'not_home')),
+      stateLabel(e('scene.movie', 'scening')),
+      stateLabel(e('vacuum.robot', 'some_new_state')),
+    ]
+    expect(shown()).toEqual(['Locked', 'Open', '30% open', 'Heat to 21°', 'Away', 'Scene', 'Some new state'])
+    expect(common('time.minutes', { count: 2 })).toBe('2 minutes')
+    expect(common('state')).toBeUndefined()
+    expect(common('state.nothing_like_it')).toBeUndefined()
+    chooseLanguage('de')
+    await loadLanguage('de')
+    expect(shown()).toEqual(['Verriegelt', 'Offen', '30 % offen', 'Heizen auf 21°', 'Abwesend', 'Szene', 'Some new state'])
   })
 
   it('names each language in itself', () => {

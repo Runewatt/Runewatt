@@ -35,7 +35,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'web-language', date: '2026-11-30', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Pick a language',
-    body: 'Runewatt now follows your browser’s language, or the one you pick in Settings › Appearance › Language: 21 languages so far. The menus are translated first; most pages are still in English.',
+    body: 'Runewatt now follows your browser’s language, or the one you pick in Settings › Appearance › Language: 21 languages so far. The menus and the states of things (On, Locked, Away) come first; most pages are still in English.',
   },
   {
     id: 'plugin-backups', date: '2026-11-30', where: '/settings/backups', crumb: ['Settings', 'Backups'],

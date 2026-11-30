@@ -6,16 +6,26 @@
 // is a string with `{name}` placeholders, or a plural object (`{"one": …, "other": …}`, CLDR
 // categories) chosen by the `count` argument. Adding a language is adding its file
 // (docs/localization.md, "The web app").
+//
+// Words the plugin common dictionary already has (states like Locked or Away) come from it,
+// through `common('state.locked')`, so they're translated once for plugins and the app alike.
 import { computed, reactive, ref, watchEffect } from 'vue'
 import en from './locales/en.json'
+import commonEn from '../../../crates/runewatt-pkg/locales/common/en.json'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
 export type Plural = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }
 export type Messages = Record<string, string | Plural>
 export type Key = keyof typeof en
+type Tree = { [key: string]: string | Plural | Tree }
 
 const loaders = import.meta.glob<Messages>(['./locales/*.json', '!./locales/en.json'], { import: 'default' })
 const pathOf = (lang: string) => `./locales/${lang}.json`
+const commonLoaders = import.meta.glob<Tree>(
+  ['../../../crates/runewatt-pkg/locales/common/*.json', '!../../../crates/runewatt-pkg/locales/common/en.json'],
+  { import: 'default' },
+)
+const commonPathOf = (lang: string) => `../../../crates/runewatt-pkg/locales/common/${lang}.json`
 
 /** Languages the web app has text in: English, then the rest by code. */
 export const LANGUAGES: string[] = ['en', ...Object.keys(loaders).map((p) => p.slice('./locales/'.length, -'.json'.length)).sort()]
@@ -24,6 +34,7 @@ const STORE_KEY = 'runewatt.language'
 /** The language picked in Appearance, or '' to follow the browser. */
 export const chosen = ref<string>(loadJSON(STORE_KEY, ''))
 const loaded = reactive<Record<string, Messages>>({ en })
+const commonLoaded = reactive<Record<string, Tree>>({ en: commonEn as unknown as Tree })
 
 export function chooseLanguage(lang: string) {
   chosen.value = lang
@@ -69,11 +80,15 @@ export const browserLocale = computed(() => pickLanguage(browserLanguages()))
 
 /** Loads a language's text (and the languages it falls back to). */
 export async function loadLanguage(lang: string): Promise<void> {
-  await Promise.all(
-    [lang, ...languageChain(lang)].filter((l) => !loaded[l] && loaders[pathOf(l)]).map(async (l) => {
+  const chain = [lang, ...languageChain(lang)]
+  await Promise.all([
+    ...chain.filter((l) => !loaded[l] && loaders[pathOf(l)]).map(async (l) => {
       loaded[l] = await loaders[pathOf(l)]!()
     }),
-  )
+    ...chain.filter((l) => !commonLoaded[l] && commonLoaders[commonPathOf(l)]).map(async (l) => {
+      commonLoaded[l] = await commonLoaders[commonPathOf(l)]!()
+    }),
+  ])
 }
 
 /** Keeps the current language loaded and `<html lang>` in step with it. */
@@ -89,17 +104,29 @@ function format(text: string, args?: Record<string, string | number>): string {
   return args ? text.replace(/\{(\w+)\}/g, (m, name: string) => (name in args ? String(args[name]) : m)) : text
 }
 
+function render(lang: string, msg: string | Plural, args?: Record<string, string | number>): string {
+  if (typeof msg === 'string') return format(msg, args)
+  const rule = new Intl.PluralRules(lang).select(Number(args?.count ?? 0))
+  return format(msg[rule] ?? msg.other, args)
+}
+
 /** The text for `key` in the current language. */
 export function t(key: Key, args?: Record<string, string | number>): string {
-  const lang = locale.value
-  for (const l of [...languageChain(lang), 'en']) {
+  for (const l of [...languageChain(locale.value), 'en']) {
     const msg = loaded[l]?.[key]
-    if (msg === undefined) continue
-    if (typeof msg === 'string') return format(msg, args)
-    const rule = new Intl.PluralRules(l).select(Number(args?.count ?? 0))
-    return format(msg[rule] ?? msg.other, args)
+    if (msg !== undefined) return render(l, msg, args)
   }
   return key
+}
+
+/** A phrase from the plugin common dictionary (`state.locked`) in the current language, or undefined when it has none. */
+export function common(path: string, args?: Record<string, string | number>): string | undefined {
+  for (const l of [...languageChain(locale.value), 'en']) {
+    let v: string | Plural | Tree | undefined = commonLoaded[l]
+    for (const part of path.split('.')) v = v && typeof v === 'object' ? (v as Tree)[part] : undefined
+    if (typeof v === 'string' || (v && typeof v.other === 'string')) return render(l, v as string | Plural, args)
+  }
+  return undefined
 }
 
 /** A language's name in that language ("Deutsch", "Français"), for the picker. */

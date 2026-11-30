@@ -39,5 +39,7 @@
   "settings.page.connection": "Підключення",
   "language.title": "Мова",
   "language.browser": "Як у браузері",
-  "language.note": "Меню перекладено; більшість сторінок поки англійською."
+  "language.note": "Меню перекладено; більшість сторінок поки англійською.",
+  "state.percent_open": "Відчинено на {pct}%",
+  "state.mode_to": "{mode} до {temp}"
 }

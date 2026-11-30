@@ -26,6 +26,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# The plugin common dictionary, which the web app reads its state words from (docs/localization.md).
+COPY crates/runewatt-pkg/locales/common /src/crates/runewatt-pkg/locales/common
 # Only the bundle. Type checking and tests need fixtures from the rest of the repository and
 # belong in CI, not in the image build.
 RUN npx vite build

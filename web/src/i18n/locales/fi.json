@@ -39,5 +39,7 @@
   "settings.page.connection": "Yhteys",
   "language.title": "Kieli",
   "language.browser": "Sama kuin selaimessa",
-  "language.note": "Valikot on käännetty; useimmat sivut ovat vielä englanniksi."
+  "language.note": "Valikot on käännetty; useimmat sivut ovat vielä englanniksi.",
+  "state.percent_open": "{pct} % auki",
+  "state.mode_to": "{mode}: {temp}"
 }

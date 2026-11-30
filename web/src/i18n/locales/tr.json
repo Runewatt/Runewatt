@@ -39,5 +39,7 @@
   "settings.page.connection": "Bağlantı",
   "language.title": "Dil",
   "language.browser": "Tarayıcıyla aynı",
-  "language.note": "Menüler çevrildi; sayfaların çoğu henüz İngilizce."
+  "language.note": "Menüler çevrildi; sayfaların çoğu henüz İngilizce.",
+  "state.percent_open": "%{pct} açık",
+  "state.mode_to": "{mode}: {temp}"
 }

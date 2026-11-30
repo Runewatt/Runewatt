@@ -1,5 +1,6 @@
 import type { HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
+import { common, t } from '@/i18n'
 
 export const domainOf = (entityId: string) => entityId.slice(0, entityId.indexOf('.'))
 
@@ -45,19 +46,26 @@ export function isActive(e: HassEntity): boolean {
 
 export const TOGGLEABLE = new Set(['light', 'switch', 'fan', 'input_boolean'])
 
+// What a binary sensor's off and on read as, by device class: phrases of the plugin common
+// dictionary, so they're translated (docs/localization.md).
 const BINARY_LABELS: Record<string, [string, string]> = {
-  door: ['Closed', 'Open'],
-  window: ['Closed', 'Open'],
-  garage_door: ['Closed', 'Open'],
-  opening: ['Closed', 'Open'],
-  motion: ['Clear', 'Motion'],
-  occupancy: ['Clear', 'Occupied'],
-  presence: ['Away', 'Home'],
-  moisture: ['Dry', 'Wet'],
-  smoke: ['Clear', 'Smoke'],
-  lock: ['Locked', 'Unlocked'],
-  connectivity: ['Offline', 'Online'],
-  battery: ['Normal', 'Low'],
+  door: ['state.closed', 'state.open'],
+  window: ['state.closed', 'state.open'],
+  garage_door: ['state.closed', 'state.open'],
+  opening: ['state.closed', 'state.open'],
+  motion: ['state.clear', 'device_class.motion'],
+  occupancy: ['state.clear', 'state.detected'],
+  presence: ['state.not_home', 'state.home'],
+  moisture: ['state.dry_state', 'state.wet'],
+  smoke: ['state.clear', 'device_class.smoke'],
+  lock: ['state.locked', 'state.unlocked'],
+  connectivity: ['word.offline', 'word.online'],
+  battery: ['state.normal', 'state.low'],
+}
+
+/** A state as the common dictionary words it (`locked` → "Locked", in the app's language), or else as it is, capitalized. */
+export function stateWord(state: string): string {
+  return common(`state.${state}`) ?? cap(state.replace(/_/g, ' '))
 }
 
 export function formatNumber(value: number, unit?: string): string {
@@ -67,8 +75,7 @@ export function formatNumber(value: number, unit?: string): string {
 }
 
 export function stateLabel(e: HassEntity): string {
-  if (e.state === 'unavailable') return 'Unavailable'
-  if (e.state === 'unknown') return 'Unknown'
+  if (e.state === 'unavailable' || e.state === 'unknown') return stateWord(e.state)
   const d = domainOf(e.entity_id)
   const unit = e.attributes.unit_of_measurement as string | undefined
   if (d === 'sensor') {
@@ -77,24 +84,23 @@ export function stateLabel(e: HassEntity): string {
     return e.state
   }
   if (d === 'binary_sensor') {
-    const labels = BINARY_LABELS[String(e.attributes.device_class)] ?? ['Off', 'On']
-    return e.state === 'on' ? labels[1] : labels[0]
+    const labels = BINARY_LABELS[String(e.attributes.device_class)] ?? ['state.off', 'state.on']
+    return common(e.state === 'on' ? labels[1] : labels[0])!
   }
   if (d === 'light' && e.state === 'on' && typeof e.attributes.brightness === 'number') {
     return `${Math.round((e.attributes.brightness / 255) * 100)}%`
   }
   if (d === 'cover' && typeof e.attributes.current_position === 'number' && e.state === 'open' && e.attributes.current_position < 100) {
-    return `${e.attributes.current_position}% open`
+    return t('state.percent_open', { pct: e.attributes.current_position })
   }
   if (d === 'climate') {
-    const t = e.attributes.temperature
-    return e.state === 'off' ? 'Off' : `${cap(e.state)} to ${typeof t === 'number' ? `${t}°` : ''}`.trim()
+    const to = e.attributes.temperature
+    if (e.state === 'off' || typeof to !== 'number') return stateWord(e.state)
+    return t('state.mode_to', { mode: stateWord(e.state), temp: `${to}°` })
   }
-  if ((d === 'person' || d === 'device_tracker') && e.state === 'not_home') return 'Away'
-  if (d === 'scene') return 'Scene'
-  if (d === 'alarm_control_panel') return cap(e.state.replace('armed_', 'armed ').replace(/_/g, ' '))
+  if (d === 'scene') return common('entity.scene')!
   if (d === 'weather') return cap(e.state.replace('partlycloudy', 'partly cloudy').replace(/-/g, ' '))
-  return cap(e.state.replace(/_/g, ' '))
+  return stateWord(e.state)
 }
 
 export const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)

@@ -39,5 +39,7 @@
   "settings.page.connection": "Připojení",
   "language.title": "Jazyk",
   "language.browser": "Podle prohlížeče",
-  "language.note": "Nabídky jsou přeložené; většina stránek je zatím v angličtině."
+  "language.note": "Nabídky jsou přeložené; většina stránek je zatím v angličtině.",
+  "state.percent_open": "Otevřeno na {pct} %",
+  "state.mode_to": "{mode} na {temp}"
 }

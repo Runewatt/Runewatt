@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.41 (2026-11-30)
+
+**States in your language, from the shared dictionary**
+- The states of things on tiles, lists and the entity drawer (On, Off, Locked, Open, Away, Heat to 21°, Armed home, Unavailable, …) now show in the language the web app is in. They come from the plugin common dictionary, so plugins and the app share one set of translations, and a state the dictionary gains is translated in both.
+- Changed: an occupancy sensor that's on reads "Detected" (it read "Occupied"), a vacuum heading back reads "Returning to dock", and a thermostat with no target temperature reads just its mode ("Heat", not "Heat to").
+- For contributors: `common('state.locked')` in `web/src/i18n` reads a dictionary phrase in the app's language; the web build bundles `crates/runewatt-pkg/locales/common/`, and the Docker image's web stage copies it in.
+
 ## v0.4.40 (2026-11-30)
 
 **The web app speaks your language: the start**

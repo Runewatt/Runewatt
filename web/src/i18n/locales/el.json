@@ -39,5 +39,7 @@
   "settings.page.connection": "Σύνδεση",
   "language.title": "Γλώσσα",
   "language.browser": "Όπως το πρόγραμμα περιήγησης",
-  "language.note": "Τα μενού έχουν μεταφραστεί· οι περισσότερες σελίδες είναι ακόμη στα αγγλικά."
+  "language.note": "Τα μενού έχουν μεταφραστεί· οι περισσότερες σελίδες είναι ακόμη στα αγγλικά.",
+  "state.percent_open": "Ανοιχτό {pct}%",
+  "state.mode_to": "{mode} στους {temp}"
 }

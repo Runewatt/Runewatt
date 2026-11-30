@@ -39,5 +39,7 @@
   "settings.page.connection": "接続",
   "language.title": "言語",
   "language.browser": "ブラウザと同じ",
-  "language.note": "メニューは翻訳済みです。ほとんどのページはまだ英語です。"
+  "language.note": "メニューは翻訳済みです。ほとんどのページはまだ英語です。",
+  "state.percent_open": "{pct}% 開",
+  "state.mode_to": "{mode}（{temp}）"
 }

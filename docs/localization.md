@@ -215,7 +215,13 @@ Language**, kept in this browser, or else the first of the browser's languages i
 same fallback as the server (`pt-AO` reads `pt-PT`, then `pt`; `zh-TW` reads `zh-Hant`). A key a
 language doesn't have shows in English, so pages are translated a piece at a time. It has the
 languages of the common dictionary (a test keeps the two lists the same), and so far translates
-the navigation, the phone menu, the connection status and the names of the Settings pages.
+the navigation, the phone menu, the connection status, the names of the Settings pages, and the
+states of things on tiles and lists.
+
+Words the common dictionary already has come from it, not from the app's files:
+`common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
+*Away* is translated once for plugins and the app alike. The app bundles the dictionary from
+`crates/runewatt-pkg/locales/common/` (the Docker build copies it in for that).
 
 To translate more of a page, add its English to `en.json`, use `t()` for it, and add the other
 languages' text to their files (a key may be left out of a language). Keys are typed, so a key

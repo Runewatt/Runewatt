@@ -39,5 +39,7 @@
   "settings.page.connection": "Tilkobling",
   "language.title": "Språk",
   "language.browser": "Som nettleseren",
-  "language.note": "Menyene er oversatt; de fleste sidene er fortsatt på engelsk."
+  "language.note": "Menyene er oversatt; de fleste sidene er fortsatt på engelsk.",
+  "state.percent_open": "{pct} % åpen",
+  "state.mode_to": "{mode} til {temp}"
 }
