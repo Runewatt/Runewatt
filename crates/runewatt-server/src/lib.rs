@@ -392,7 +392,11 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     dash.set_auth(auth.clone());
     auth.set_share_resolver(dash.clone());
     state = state.with_extension(Arc::new(dashboards::DashboardsExt(dash)));
-    // Code cards (`runewatt/code_cards/*`, docs/code-cards.md).
+    // Code cards (`runewatt/code_cards/*`, docs/code-cards.md). Off at startup, whatever turned
+    // them off, no card token from before still works.
+    if !settings.effective().code_cards {
+        code_cards::revoke(&auth, None);
+    }
     state = state.with_extension(Arc::new(code_cards::CodeCardsExt {
         cards: code_cards::CodeCards::load(Some(&opts.config_dir)),
         auth: auth.clone(),

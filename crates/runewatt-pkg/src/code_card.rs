@@ -38,8 +38,18 @@ pub const INDIRECT_DOMAINS: &[&str] = &[
     "pyscript",
     "webhook",
 ];
-/// Single services that do the same: a speaker fetching a URL, a remote sending any code.
-pub const INDIRECT_SERVICES: &[&str] = &["media_player.play_media", "remote.send_command", "remote.learn_command"];
+/// Single services that do the same: a speaker fetching a URL or taking over others, a remote
+/// sending any code, an event or to-do item written to an account elsewhere, firmware installed.
+pub const INDIRECT_SERVICES: &[&str] = &[
+    "media_player.play_media",
+    "media_player.join",
+    "remote.send_command",
+    "remote.learn_command",
+    "calendar.create_event",
+    "todo.add_item",
+    "todo.update_item",
+    "update.install",
+];
 
 /// Whether `service` (`domain.service`) acts beyond its target, so no code card may call it.
 pub fn acts_beyond_target(service: &str) -> bool {

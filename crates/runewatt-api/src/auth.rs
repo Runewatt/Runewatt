@@ -645,6 +645,17 @@ impl AuthStore {
             mine.sort();
             let extra = (mine.len() + 1).saturating_sub(crate::card::MAX_PER_VIEWER);
             gone.extend(mine.into_iter().take(extra).map(|(_, id)| id));
+            let mut users: Vec<(DateTime<Utc>, String)> = d
+                .tokens
+                .iter()
+                .filter(|t| {
+                    t.kind == TokenKind::Card && t.user_id == viewer.user.id && !t.expired(now) && !gone.contains(&t.id)
+                })
+                .map(|t| (t.created_at, t.id.clone()))
+                .collect();
+            users.sort();
+            let extra = (users.len() + 1).saturating_sub(crate::card::MAX_PER_USER);
+            gone.extend(users.into_iter().take(extra).map(|(_, id)| id));
             d.tokens.retain(|t| !gone.contains(&t.id));
             d.tokens.push(rec.clone());
             self.save(&d)?;
@@ -1227,6 +1238,14 @@ mod tests {
             (0..crate::card::MAX_PER_VIEWER).map(|_| store.mint_card(&viewer, "plan", vec![]).unwrap().1).collect();
         assert!(store.verify(&t).is_none(), "the oldest was revoked");
         assert!(more.iter().all(|t| store.verify(t).is_some()));
+        // One account keeps at most MAX_PER_USER card tokens, whatever the cards.
+        let many: Vec<String> = (0..crate::card::MAX_PER_USER)
+            .map(|i| store.mint_card(&viewer, &format!("c{}", i % 20), vec![]).unwrap().1)
+            .collect();
+        assert!(more.iter().all(|t| store.verify(t).is_none()), "the oldest went first");
+        assert!(many.iter().all(|t| store.verify(t).is_some()));
+        store.revoke_cards(None).unwrap();
+        let more: Vec<String> = more.iter().map(|_| store.mint_card(&viewer, "plan", vec![]).unwrap().1).collect();
         // Another card's tokens stay when one card's are revoked; all go when code cards do.
         let (_, other) = store.mint_card(&viewer, "clock", vec![]).unwrap();
         assert_eq!(store.revoke_cards(Some("plan")).unwrap(), more.len());

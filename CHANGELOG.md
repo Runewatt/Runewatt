@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.4.12 (2026-11-30)
+
+**Code cards: the review's second pass**
+
+- A card's call must target an entity that exists. A made-up `foo.x` could otherwise stand in
+  for any service of a domain `foo` whose real effect is in its data, including services added
+  by plugins.
+- Also refused for cards: `media_player.join`, `calendar.create_event`, `todo.add_item`,
+  `todo.update_item` (they can write to an account elsewhere) and `update.install`.
+- A card token minted at the moment its card changed or code cards were turned off is revoked
+  at once, and starting with code cards off revokes any left from before.
+- One account keeps at most 256 live card tokens; making another revokes its oldest.
+- docs/code-cards.md lists what remains: automations a card's calls set off, and how large
+  messages are handled.
+
 ## v0.4.11 (2026-11-30)
 
 **Code cards: harder to swamp the page** (from the independent review)

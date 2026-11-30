@@ -132,6 +132,12 @@ impl CodeCardsExt {
             runewatt_api::auth::TokenError::NotAllowed(m) => WsError::new("unauthorized", m),
             e => WsError::new("unknown_error", e.to_string()),
         })?;
+        // Saving, deleting or turning code cards off revokes tokens; one minted from what was
+        // read just before that mustn't survive it.
+        if self.cards.get(&id).as_ref() != Some(&card) || !self.settings.effective().code_cards {
+            let _ = self.auth.revoke(&rec.id);
+            return Err(WsError::new("not_allowed", "This code card just changed: try again"));
+        }
         Ok(json!({
             "token": token,
             "expires_at": rec.expires_at.map(|t| runewatt_core::time::isoformat(&t)),

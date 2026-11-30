@@ -51,13 +51,25 @@ pub const INDIRECT_DOMAINS: &[&str] = &[
     "webhook",
 ];
 /// Single services that do the same (`runewatt_pkg::code_card::INDIRECT_SERVICES`).
-pub const INDIRECT_SERVICES: &[&str] = &["media_player.play_media", "remote.send_command", "remote.learn_command"];
+pub const INDIRECT_SERVICES: &[&str] = &[
+    "media_player.play_media",
+    "media_player.join",
+    "remote.send_command",
+    "remote.learn_command",
+    "calendar.create_event",
+    "todo.add_item",
+    "todo.update_item",
+    "update.install",
+];
 /// Device classes of things that open the home (as dashboards' `run_action` checks).
 pub const GUARD_DEVICE_CLASSES: &[&str] = &["garage", "garage_door", "door", "gate", "lock", "opening", "window"];
 
 /// Most live tokens one card shown to one viewer's token may have at once; making another
 /// revokes the oldest.
 pub const MAX_PER_VIEWER: usize = 32;
+/// Most live card tokens one account may have, all cards and tokens together; making another
+/// revokes its oldest.
+pub const MAX_PER_USER: usize = 256;
 
 /// The scopes for a card that declares `reads` (entity globs) and `calls` (`domain.service`),
 /// shown to a viewer holding `viewer`: what both allow. A read the viewer has only part of
@@ -109,7 +121,9 @@ pub fn call_allowed(runewatt: &runewatt_core::Runewatt, domain: &str, service: &
     }
     targets.iter().all(|t| {
         let Ok(id) = runewatt_core::EntityId::new(t) else { return false };
-        if id.domain() != domain {
+        // A target that doesn't exist would let a card call any service of a domain it names
+        // (`foo.x` for `foo.anything`), its real effect in the data.
+        if id.domain() != domain || runewatt.states.get(&id).is_none() {
             return false;
         }
         if safe {
@@ -148,6 +162,13 @@ mod tests {
     #[test]
     fn a_card_never_calls_a_service_that_acts_beyond_its_target() {
         let r = runewatt_core::Runewatt::new_in_memory();
+        let on = |id: &str| {
+            let id = runewatt_core::EntityId::new(id).unwrap();
+            r.states.set(id, "on", Default::default(), Default::default()).unwrap();
+        };
+        assert!(!call_allowed(&r, "light", "turn_on", &strs(&["light.kitchen"])), "no such light");
+        assert!(!call_allowed(&r, "foo", "anything", &strs(&["foo.x"])), "no such entity");
+        on("light.kitchen");
         assert!(call_allowed(&r, "light", "turn_on", &strs(&["light.kitchen"])));
         for (domain, service, target) in [
             ("script", "turn_on", "script.open_up"),
@@ -156,7 +177,11 @@ mod tests {
             ("input_button", "press", "input_button.go"),
             ("media_player", "play_media", "media_player.den"),
             ("remote", "send_command", "remote.tv"),
+            ("media_player", "join", "media_player.den"),
+            ("todo", "add_item", "todo.shopping"),
+            ("update", "install", "update.router"),
         ] {
+            on(target);
             assert!(!call_allowed(&r, domain, service, &strs(&[target])), "{domain}.{service}");
         }
     }

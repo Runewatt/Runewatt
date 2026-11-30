@@ -39,7 +39,9 @@ one card can be used on many dashboards:
   door is a button with a confirmation, not code. **So are services that act beyond their
   target**: automations, scripts, scenes, `input_button`, notifications, text to speech, spoken
   commands, MQTT, REST and shell commands, downloads, `media_player.play_media` (a speaker fetches
-  the URL) and `remote.send_command` (a remote sends any code).
+  the URL), `media_player.join`, `remote.send_command` (a remote sends any code),
+  `calendar.create_event` and `todo.add_item`/`update_item` (which can write to an account
+  elsewhere) and `update.install`.
 - A dashboard places one with `{"type": "code", "options": {"card": "floor-plan", "config":
   {…}}}`. `config` is an object of up to 4 KiB as JSON, handed to the card as `rw.config`, so
   one card can serve many rooms. It's 2×2 unless `w` and `h` say otherwise.
@@ -84,7 +86,8 @@ Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 e
   card is deleted or saved with different code, `reads` or `calls`, and every card's when
   Settings › Server › Code cards is turned off. That closes their connections at once, and the
   app fetches the card again: a changed card starts afresh, a deleted one says so. Card tokens
-  don't count toward an account's 500 tokens.
+  don't count toward an account's 500 tokens. An account has at most 256 live card tokens;
+  making another revokes its oldest. Starting with code cards off revokes any left from before.
 - **What it can do**, checked by the server whatever the page holding it does:
   - the WebSocket commands `ping`, `supported_features`, `get_states`, `subscribe_entities`,
     `subscribe_events`, `unsubscribe_events` and `call_service`, and nothing else: no account
@@ -96,7 +99,9 @@ Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 e
     other than lock, close and stop, no target with a door, garage, gate, lock, opening or window
     device class, and nothing on the same device as a lock, alarm, cover, valve, siren or camera;
   - no service that acts beyond its target (the list under `calls` above), even on a card saved
-    before that list grew.
+    before that list grew;
+  - every target is an entity that exists, so a made-up `foo.x` can't stand in for a domain's
+    services that act through their data.
 - `runewatt/tokens/create` doesn't make `card` tokens: only this command does.
 
 ## How a card runs
@@ -244,6 +249,18 @@ real frame and to call only what it lists (`web/src/codecards/examples.ts`).
 | A shared dashboard (share links) | Code cards don't run on share links at first. A shared view shows them as "not shared". |
 
 Known gaps, written down rather than hidden:
+
+- **Automations that a card's calls set off.** A card may change what it calls, and an
+  automation may be triggered by that change (a helper turned on, a light switched off). That
+  can't be refused without refusing the change itself. Read a card's `calls` with your
+  automations in mind, especially helpers (`input_boolean`, `input_select`, `counter`, `timer`)
+  that automations listen to.
+- **Large messages.** A card's messages are capped by number (200 a second) and its drawings by
+  size, but each message is read before it's checked, so a card sending huge ones can still slow
+  the page down until it's stopped.
+- **A card token minted at the same moment.** Tokens are revoked when a card changes or code
+  cards are turned off, and a token minted from what was read just before is revoked right after
+  it's made.
 
 - **Timing and size side channels.** A card can show what it reads, and anyone looking at the
   screen sees it. That's the point of a card.
