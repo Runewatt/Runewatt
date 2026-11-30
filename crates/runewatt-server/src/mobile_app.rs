@@ -442,6 +442,11 @@ impl MobileApps {
     // ---------- registering ----------
 
     /// `POST /api/mobile_app/registrations`.
+    /// Whether `p` may add a phone, and so whether a phone acting as `p` may keep working.
+    fn may_register(p: &Principal) -> bool {
+        !p.scopes.is_share() && !p.user.system_generated && p.is_the_person()
+    }
+
     fn register(&self, p: &Principal, body: &Value) -> Answer {
         if p.scopes.is_share() || p.user.system_generated {
             return error("unauthorized", "Only an account can register a phone", StatusCode::UNAUTHORIZED);
@@ -555,6 +560,12 @@ impl MobileApps {
             tracing::info!(phone = %reg.device_name, "a phone whose session has ended called its webhook");
             return gone;
         };
+        // Added with a token, before only signing in could add a phone (v0.4 review): it signs
+        // in and registers again, like any other phone.
+        if !Self::may_register(&p) {
+            tracing::info!(phone = %reg.device_name, "a phone added with a token has to sign in again");
+            return gone;
+        }
         let Ok(msg) = serde_json::from_slice::<Value>(body) else { return invalid("the body must be JSON") };
         let ty = msg.get("type").and_then(Value::as_str).unwrap_or("");
         if msg.get("encrypted").and_then(Value::as_bool) == Some(true) {

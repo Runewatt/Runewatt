@@ -175,3 +175,38 @@ async fn a_narrow_token_gets_nothing_more_through_a_phone() {
         }
     }
 }
+
+/// A phone added with a narrow token before only signing in could add one stops working: its
+/// webhook answers 410, so the app signs in and registers again (v0.4 review, accounts H1).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_added_with_a_narrow_token_before_has_to_sign_in_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let owner_token = server.initial_token.clone().unwrap();
+    let mut owner = connect(&server, &owner_token).await;
+    let r = call(
+        &mut owner,
+        1,
+        json!({"type": "runewatt/tokens/create", "name": "wall", "scopes": ["states:read:light.*"]}),
+    )
+    .await;
+    assert_eq!(r["success"], true, "{r}");
+    let narrow_id = server.auth.token_id_of(r["result"]["token"].as_str().unwrap()).unwrap();
+    let (status, reg) =
+        post(&server, "/api/mobile_app/registrations", Some(&owner_token), registration("Wall Phone", "wall-1")).await;
+    assert_eq!(status, 201, "{reg}");
+    let webhook = reg["webhook_id"].as_str().unwrap().to_owned();
+    assert_eq!(hook(&server, &webhook, "get_config", json!({})).await.0, 200);
+    drop(owner);
+    server.shutdown().await.unwrap();
+
+    // As an older version saved it: registered with the narrow token.
+    let file = dir.path().join(".storage").join("runewatt.mobile_app");
+    let mut saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    saved["data"]["registrations"][0]["token_id"] = json!(narrow_id);
+    std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
+
+    let server = start(&dir).await;
+    assert_eq!(hook(&server, &webhook, "get_config", json!({})).await.0, 410);
+    server.shutdown().await.unwrap();
+}

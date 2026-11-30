@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.193 (2026-11-30)
+
+**Security: a phone added with a narrow token by an older version signs in again** ([docs/mobile-app.md](docs/mobile-app.md))
+
+- Found by checking the v0.4 review's fixes. Since v0.3.162 only someone signed in, or a full
+  admin token, can add a phone, because a phone does more than a narrow token, like a wall
+  display's, may. Phones added with one before then kept working.
+- A phone's calls now pass the same check. One added with a narrow token gets `410 Gone`, and
+  Home Assistant's app then asks to sign in and adds the phone again, as itself.
+
 ## v0.3.192 (2026-11-30)
 
 **Security: a removed phone's notify action never passes to another account** ([docs/mobile-app.md](docs/mobile-app.md))

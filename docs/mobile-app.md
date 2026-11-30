@@ -92,7 +92,9 @@ network or anywhere else.
 
 A phone acts as the session it signed in with, so it can do what that account can. Only someone
 signed in (or a full admin token) can add a phone: an API token with narrower scopes, like a wall
-display's, can't add one that would do more than the token may.
+display's, can't add one that would do more than the token may. A phone added with such a token
+by a version before 0.3.162 stops working at 0.3.193: the app is told to sign in and add it
+again.
 
 
 | The app asks to | Runewatt |
