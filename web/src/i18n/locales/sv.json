@@ -874,5 +874,103 @@
   "te.pv_text": "Det är {value}° här inne just nu.",
   "te.pv_lights": "Lampor",
   "te.pv_all_on": "Alla på",
-  "te.pv_all_off": "Alla av"
+  "te.pv_all_off": "Alla av",
+  "aue.cant_open": "Det går inte att öppna den här automatiseringen",
+  "aue.name_ph": "Ge den här automatiseringen ett namn",
+  "aue.turned_on": "Påslagen",
+  "aue.run_now": "Kör nu",
+  "aue.save_pending": "Spara som väntande",
+  "aue.proposed": "{b} med ”{token}”. Den förblir avstängd tills någon med behörighet att köra den godkänner den.",
+  "aue.proposed_b": "Föreslagen av {user}",
+  "aue.attention_label": "Behöver åtgärdas:",
+  "aue.attention_rest": {
+    "one": "Den körs fortfarande, men steg som använder det gör ingenting eller misslyckas. Redigera den så att den använder det huset har nu.",
+    "other": "Den körs fortfarande, men steg som använder dem gör ingenting eller misslyckas. Redigera den så att den använder det huset har nu."
+  },
+  "aue.gone": {
+    "one": "{items} är borta",
+    "other": "{items} är borta"
+  },
+  "aue.m_device": "enhet {id}",
+  "aue.m_area": "område {id}",
+  "aue.m_action": "åtgärd {id}",
+  "aue.m_more": "{count} till",
+  "aue.editing_pending_b": "Du redigerar den väntande versionen",
+  "aue.editing_pending": "{b}, sparad av {user} {when}. Liveversionen körs oförändrad tills den här sparas utan problem.",
+  "aue.not_live_b": "Inte live än.",
+  "aue.not_live_rest": "Sparad {when} med problem; den körs inte förrän de är åtgärdade och den har sparats igen.",
+  "aue.edit_live": "Redigera liveversionen",
+  "aue.discard": "Släng",
+  "aue.pending_other": "Det finns en väntande version sparad av {user} {when}. Att spara här ersätter den.",
+  "aue.edit_instead": "Redigera den i stället",
+  "aue.more": "Namn, ID och hur den körs",
+  "aue.id_hint": "Skapas från namnet; små bokstäver, siffror och _. Det kan inte ändras senare.",
+  "aue.single": "Ignorera den nya utlösaren (single)",
+  "aue.variables_hint": "Värden (mallar tillåtna) som alla villkor och åtgärder kan använda, beräknade vid start.",
+  "aue.bad_json": "Inte giltig JSON än.",
+  "aue.not_object": "en automatisering är ett JSON-objekt",
+  "aue.json": "Automatiserings-JSON",
+  "aue.test": "Test",
+  "aue.versions": "Versioner",
+  "aue.ok": "Inga problem. Att spara gör den live.",
+  "aue.problems": {
+    "one": "{count} problem. Du kan spara ändå: den behålls som väntande version.",
+    "other": "{count} problem. Du kan spara ändå: den behålls som väntande version."
+  },
+  "aue.problems_live": {
+    "one": "{count} problem. Du kan spara ändå: den behålls som väntande version och liveversionen fortsätter köras.",
+    "other": "{count} problem. Du kan spara ändå: den behålls som väntande version och liveversionen fortsätter köras."
+  },
+  "aue.on_block": "Problem som hör till en utlösare, ett villkor eller en åtgärd visas också där.",
+  "aue.runs_with_hint": "Det minsta den behöver, härlett från vad den läser och gör. Den som sparar den måste ha allt.",
+  "aue.lacks": "Din åtkomst saknar {scopes}: att spara håller den väntande för någon som har det.",
+  "aue.dry": "Provkörning",
+  "aue.dry_hint": "Kör den nu som om en utlösare hade utlösts, mot huset som det är. Ingenting slås på, utlöses eller inväntas.",
+  "aue.pretend": "Låtsas att detta hände",
+  "aue.by_hand": "Startad för hand",
+  "aue.entity": "Entitet",
+  "aue.as_trigger": "som i utlösaren",
+  "aue.changed_to": "Ändrades till",
+  "aue.skip": "Hoppa över villkoren",
+  "aue.running": "Kör…",
+  "aue.replay_title": "Spela upp historiken",
+  "aue.replay_hint": "Vad den skulle ha gjort: går igenom den inspelade historiken för det den läser och provkör varje gång en utlösare skulle ha utlösts.",
+  "aue.how_far": "Hur långt tillbaka",
+  "aue.last_24h": "Senaste 24 timmarna",
+  "aue.last_days": {
+    "one": "Senaste {count} dagen",
+    "other": "Senaste {count} dagarna"
+  },
+  "aue.replaying": "Spelar upp…",
+  "aue.replay": "Spela upp",
+  "aue.fired": {
+    "one": "Skulle ha utlösts {n} gång och körts {ran}.",
+    "other": "Skulle ha utlösts {n} gånger och körts {ran}."
+  },
+  "aue.replayed": {
+    "one": "{changes} ändringar av {count} entitet uppspelade.",
+    "other": "{changes} ändringar av {count} entiteter uppspelade."
+  },
+  "aue.simulated": {
+    "one": "Den skulle också själv ha gjort {count} ändring.",
+    "other": "Den skulle också själv ha gjort {count} ändringar."
+  },
+  "aue.truncated": {
+    "one": "Bara den första körningen visas.",
+    "other": "Bara de första {count} körningarna visas."
+  },
+  "aue.load_more": "Läs in fler",
+  "aue.no_runs": "Inga körningar än. Körningar sparas så länge som Inställningar → Server → Automatiseringskörningar anger.",
+  "aue.earlier": "Tidigare versioner",
+  "aue.via": "{user} via {via}, {when}",
+  "aue.compare": "Jämför",
+  "aue.restore": "Återställ",
+  "aue.no_versions": "Inga tidigare versioner. Varje gång en ändrad version går live sparas den föregående här (de senaste 20).",
+  "aue.exists": "Det finns redan en automatisering som heter {id}. Välj ett annat ID.",
+  "aue.discard_confirm": "Släng den väntande versionen? Liveversionen förblir som den är.",
+  "aue.restored": "Återställd i redigeraren. Spara för att göra den till liveversionen.",
+  "aue.st_not_live": "Inte live: den körs inte förrän den sparas utan problem",
+  "aue.st_proposed": "Föreslagen: avstängd tills någon godkänner den",
+  "aue.st_on_ran": "På · kördes {when}",
+  "aue.st_on_never": "På · inte körd än"
 }

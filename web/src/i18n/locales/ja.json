@@ -857,5 +857,94 @@
   "te.pv_text": "いまここは {value}° です。",
   "te.pv_lights": "照明",
   "te.pv_all_on": "すべてオン",
-  "te.pv_all_off": "すべてオフ"
+  "te.pv_all_off": "すべてオフ",
+  "aue.cant_open": "このオートメーションを開けません",
+  "aue.name_ph": "このオートメーションの名前",
+  "aue.turned_on": "オン",
+  "aue.run_now": "今すぐ実行",
+  "aue.save_pending": "保留中として保存",
+  "aue.proposed": "{b} (「{token}」を使用)。実行する権限のある人が承認するまでオフのままです。",
+  "aue.proposed_b": "{user} からの提案",
+  "aue.attention_label": "要確認:",
+  "aue.attention_rest": {
+    "other": "動作は続きますが、それを使うステップは何もしないか失敗します。今の家にあるものを使うように編集してください。"
+  },
+  "aue.gone": {
+    "other": "{items} がなくなりました"
+  },
+  "aue.m_device": "デバイス {id}",
+  "aue.m_area": "エリア {id}",
+  "aue.m_action": "アクション {id}",
+  "aue.m_more": "ほか {count} 件",
+  "aue.editing_pending_b": "保留中のバージョンを編集しています",
+  "aue.editing_pending": "{b} ({user} が{when}に保存)。これが問題なく保存されるまで、稼働中のバージョンはそのまま動き続けます。",
+  "aue.not_live_b": "まだ稼働していません。",
+  "aue.not_live_rest": "{when}に問題があるまま保存されました。問題を直して保存し直すまで実行されません。",
+  "aue.edit_live": "稼働中のバージョンを編集",
+  "aue.discard": "破棄",
+  "aue.pending_other": "{user} が{when}に保存した保留中のバージョンがあります。ここで保存すると置き換わります。",
+  "aue.edit_instead": "そちらを編集",
+  "aue.more": "名前、ID、実行のしかた",
+  "aue.id_hint": "名前から作られます。小文字、数字、_ です。あとから変更はできません。",
+  "aue.single": "新しいトリガーを無視 (single)",
+  "aue.variables_hint": "すべての条件とアクションで使える値 (テンプレート可)。開始時に計算されます。",
+  "aue.bad_json": "まだ有効な JSON ではありません。",
+  "aue.not_object": "オートメーションは JSON オブジェクトです",
+  "aue.json": "オートメーションの JSON",
+  "aue.test": "テスト",
+  "aue.versions": "バージョン",
+  "aue.ok": "問題はありません。保存すると稼働します。",
+  "aue.problems": {
+    "other": "問題が {count} 件あります。それでも保存できます。保留中のバージョンとして残ります。"
+  },
+  "aue.problems_live": {
+    "other": "問題が {count} 件あります。それでも保存できます。保留中のバージョンとして残り、稼働中のものは動き続けます。"
+  },
+  "aue.on_block": "トリガー、条件、アクションに関する問題は、それぞれにも表示されます。",
+  "aue.runs_with_hint": "読み取る内容と実行する内容から割り出した、必要最小限の権限です。保存する人はこれらすべてが必要です。",
+  "aue.lacks": "あなたのアクセス権には {scopes} がありません。保存すると、それを持つ人のために保留されます。",
+  "aue.dry": "ドライラン",
+  "aue.dry_hint": "トリガーが発生したとみなして、今の家の状態で実行します。何も切り替えず、発火させず、待ちもしません。",
+  "aue.pretend": "これが起きたことにする",
+  "aue.by_hand": "手動で開始",
+  "aue.entity": "エンティティ",
+  "aue.as_trigger": "トリガーと同じ",
+  "aue.changed_to": "変化後",
+  "aue.skip": "条件をスキップ",
+  "aue.running": "実行中…",
+  "aue.replay_title": "履歴を再生",
+  "aue.replay_hint": "何をしていたか: 読み取る対象の記録された履歴をたどり、トリガーが発生したはずのたびにドライランします。",
+  "aue.how_far": "さかのぼる期間",
+  "aue.last_24h": "過去 24 時間",
+  "aue.last_days": {
+    "other": "過去 {count} 日間"
+  },
+  "aue.replaying": "再生中…",
+  "aue.replay": "再生",
+  "aue.fired": {
+    "other": "{n} 回発生し、{ran} 回実行されたはずです。"
+  },
+  "aue.replayed": {
+    "other": "{count} 個のエンティティの {changes} 件の変化を再生しました。"
+  },
+  "aue.simulated": {
+    "other": "さらに自分で {count} 件の変化を起こしたはずです。"
+  },
+  "aue.truncated": {
+    "other": "最初の {count} 件の実行だけを表示しています。"
+  },
+  "aue.load_more": "さらに読み込む",
+  "aue.no_runs": "まだ実行されていません。実行履歴は 設定 → サーバー → オートメーションの実行 で決めた期間だけ保持されます。",
+  "aue.earlier": "以前のバージョン",
+  "aue.via": "{user} ({via} 経由)、{when}",
+  "aue.compare": "比較",
+  "aue.restore": "復元",
+  "aue.no_versions": "以前のバージョンはありません。変更されたバージョンが稼働するたびに、その前のものがここに残ります (直近 20 件)。",
+  "aue.exists": "{id} という名前のオートメーションはすでにあります。別の ID を選んでください。",
+  "aue.discard_confirm": "保留中のバージョンを破棄しますか？稼働中のバージョンはそのままです。",
+  "aue.restored": "エディターに復元しました。稼働中のバージョンにするには保存してください。",
+  "aue.st_not_live": "未稼働: 問題なく保存されるまで実行されません",
+  "aue.st_proposed": "提案中: 承認されるまでオフ",
+  "aue.st_on_ran": "オン · {when}に実行",
+  "aue.st_on_never": "オン · まだ実行されていません"
 }

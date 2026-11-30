@@ -874,5 +874,103 @@
   "te.pv_text": "Het is hier nu {value}°.",
   "te.pv_lights": "Lampen",
   "te.pv_all_on": "Alles aan",
-  "te.pv_all_off": "Alles uit"
+  "te.pv_all_off": "Alles uit",
+  "aue.cant_open": "Kan deze automatisering niet openen",
+  "aue.name_ph": "Geef deze automatisering een naam",
+  "aue.turned_on": "Ingeschakeld",
+  "aue.run_now": "Nu uitvoeren",
+  "aue.save_pending": "Opslaan als in behandeling",
+  "aue.proposed": "{b} met ‘{token}’. Ze blijft uit tot iemand die haar mag uitvoeren haar goedkeurt.",
+  "aue.proposed_b": "Voorgesteld door {user}",
+  "aue.attention_label": "Vraagt aandacht:",
+  "aue.attention_rest": {
+    "one": "Ze draait nog, maar stappen die het gebruiken doen niets of mislukken. Bewerk haar zodat ze gebruikt wat het huis nu heeft.",
+    "other": "Ze draait nog, maar stappen die ze gebruiken doen niets of mislukken. Bewerk haar zodat ze gebruikt wat het huis nu heeft."
+  },
+  "aue.gone": {
+    "one": "{items} is weg",
+    "other": "{items} zijn weg"
+  },
+  "aue.m_device": "apparaat {id}",
+  "aue.m_area": "ruimte {id}",
+  "aue.m_action": "actie {id}",
+  "aue.m_more": "nog {count}",
+  "aue.editing_pending_b": "Je bewerkt de versie in behandeling",
+  "aue.editing_pending": "{b}, opgeslagen door {user} {when}. De live versie blijft ongewijzigd draaien tot deze zonder problemen is opgeslagen.",
+  "aue.not_live_b": "Nog niet live.",
+  "aue.not_live_rest": "{when} met problemen opgeslagen; ze draait pas als die zijn opgelost en ze opnieuw is opgeslagen.",
+  "aue.edit_live": "Live versie bewerken",
+  "aue.discard": "Weggooien",
+  "aue.pending_other": "Er is een versie in behandeling, opgeslagen door {user} {when}. Hier opslaan vervangt die.",
+  "aue.edit_instead": "Die bewerken",
+  "aue.more": "Naam, ID en hoe het draait",
+  "aue.id_hint": "Gemaakt van de naam; kleine letters, cijfers en _. Die kan later niet veranderen.",
+  "aue.single": "Nieuwe trigger negeren (single)",
+  "aue.variables_hint": "Waarden (sjablonen toegestaan) die elke voorwaarde en actie kan gebruiken, berekend bij het starten.",
+  "aue.bad_json": "Nog geen geldige JSON.",
+  "aue.not_object": "een automatisering is een JSON-object",
+  "aue.json": "Automatiserings-JSON",
+  "aue.test": "Test",
+  "aue.versions": "Versies",
+  "aue.ok": "Geen problemen. Opslaan maakt haar live.",
+  "aue.problems": {
+    "one": "{count} probleem. Je kunt toch opslaan: ze wordt bewaard als versie in behandeling.",
+    "other": "{count} problemen. Je kunt toch opslaan: ze wordt bewaard als versie in behandeling."
+  },
+  "aue.problems_live": {
+    "one": "{count} probleem. Je kunt toch opslaan: ze wordt bewaard als versie in behandeling en de live versie blijft draaien.",
+    "other": "{count} problemen. Je kunt toch opslaan: ze wordt bewaard als versie in behandeling en de live versie blijft draaien."
+  },
+  "aue.on_block": "Problemen bij een trigger, voorwaarde of actie staan ook daarbij.",
+  "aue.runs_with_hint": "Het minste dat ze nodig heeft, afgeleid uit wat ze leest en doet. Wie haar opslaat, moet dit allemaal hebben.",
+  "aue.lacks": "Je toegang mist {scopes}: opslaan houdt haar in behandeling voor iemand die het wel heeft.",
+  "aue.dry": "Proefrun",
+  "aue.dry_hint": "Voert haar nu uit alsof een trigger afging, met het huis zoals het is. Er wordt niets geschakeld, afgevuurd of afgewacht.",
+  "aue.pretend": "Doen alsof dit gebeurde",
+  "aue.by_hand": "Met de hand gestart",
+  "aue.entity": "Entiteit",
+  "aue.as_trigger": "zoals in de trigger",
+  "aue.changed_to": "Veranderd naar",
+  "aue.skip": "Voorwaarden overslaan",
+  "aue.running": "Bezig…",
+  "aue.replay_title": "Geschiedenis naspelen",
+  "aue.replay_hint": "Wat ze gedaan zou hebben: loopt de vastgelegde geschiedenis door van wat ze leest en doet een proefrun telkens als een trigger zou zijn afgegaan.",
+  "aue.how_far": "Hoe ver terug",
+  "aue.last_24h": "Afgelopen 24 uur",
+  "aue.last_days": {
+    "one": "Afgelopen {count} dag",
+    "other": "Afgelopen {count} dagen"
+  },
+  "aue.replaying": "Naspelen…",
+  "aue.replay": "Naspelen",
+  "aue.fired": {
+    "one": "Zou {n} keer zijn afgegaan en {ran} keer hebben gedraaid.",
+    "other": "Zou {n} keer zijn afgegaan en {ran} keer hebben gedraaid."
+  },
+  "aue.replayed": {
+    "one": "{changes} wijzigingen van {count} entiteit nagespeeld.",
+    "other": "{changes} wijzigingen van {count} entiteiten nagespeeld."
+  },
+  "aue.simulated": {
+    "one": "Ze zou zelf ook {count} wijziging hebben gemaakt.",
+    "other": "Ze zou zelf ook {count} wijzigingen hebben gemaakt."
+  },
+  "aue.truncated": {
+    "one": "Alleen de eerste uitvoering staat hier.",
+    "other": "Alleen de eerste {count} uitvoeringen staan hier."
+  },
+  "aue.load_more": "Meer laden",
+  "aue.no_runs": "Nog geen uitvoeringen. Uitvoeringen worden bewaard zolang Instellingen → Server → Automatiseringsuitvoeringen zegt.",
+  "aue.earlier": "Eerdere versies",
+  "aue.via": "{user} via {via}, {when}",
+  "aue.compare": "Vergelijken",
+  "aue.restore": "Herstellen",
+  "aue.no_versions": "Geen eerdere versies. Telkens als een gewijzigde versie live gaat, wordt de vorige hier bewaard (de laatste 20).",
+  "aue.exists": "Er is al een automatisering met de naam {id}. Kies een andere ID.",
+  "aue.discard_confirm": "De versie in behandeling weggooien? De live versie blijft zoals ze is.",
+  "aue.restored": "Hersteld in de editor. Sla op om er de live versie van te maken.",
+  "aue.st_not_live": "Niet live: ze draait pas als ze zonder problemen is opgeslagen",
+  "aue.st_proposed": "Voorgesteld: uit tot iemand haar goedkeurt",
+  "aue.st_on_ran": "Aan · draaide {when}",
+  "aue.st_on_never": "Aan · nog niet gedraaid"
 }

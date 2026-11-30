@@ -33,6 +33,8 @@ import {
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
+import { aroundLink, common, locale, slotted, t as tr } from '@/i18n'
+import { stateWord } from '@/utils/entity'
 
 const route = useRoute()
 const router = useRouter()
@@ -169,7 +171,7 @@ function onText(v: string) {
   text.value = v
   try {
     const parsed = JSON.parse(v)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('an automation is a JSON object')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(tr('aue.not_object'))
     textError.value = ''
     doc.value = strip(parsed)
   } catch (e) {
@@ -196,7 +198,7 @@ function onVariables(v: string) {
     variablesError.value = ''
     set('variables', JSON.parse(v))
   } catch {
-    variablesError.value = 'Not valid JSON yet.'
+    variablesError.value = tr('aue.bad_json')
   }
 }
 
@@ -205,11 +207,11 @@ function onVariables(v: string) {
 async function save() {
   const sid = effectiveId.value
   if (!VALID_ID.test(sid)) {
-    toasts.push('The id is lowercase letters, digits and _ (up to 64 characters).', 'error')
+    toasts.push(tr('ed.id_rule'), 'error')
     return
   }
   if (isNew.value && store.list.some((a) => a.id === sid)) {
-    toasts.push(`There is already an automation called ${sid}. Pick another id.`, 'error')
+    toasts.push(tr('aue.exists', { id: sid }), 'error')
     return
   }
   saving.value = true
@@ -232,7 +234,7 @@ async function save() {
 }
 
 async function discardPending() {
-  if (!detail.value || !confirm('Throw away the pending version? The live version stays as it is.')) return
+  if (!detail.value || !confirm(tr('aue.discard_confirm'))) return
   const r = await store.discardPending(detail.value.id)
   if (!r) return
   if (r.deleted) {
@@ -244,7 +246,7 @@ async function discardPending() {
 }
 
 async function remove() {
-  if (!detail.value || !confirm(`Delete “${doc.value.alias || detail.value.id}”? This can't be undone.`)) return
+  if (!detail.value || !confirm(tr('ed.delete_confirm', { name: doc.value.alias || detail.value.id }))) return
   if (await store.remove(detail.value.id)) {
     base.value = pretty(doc.value)
     router.push('/automations')
@@ -264,7 +266,7 @@ async function runNow() {
   if (r) setTimeout(() => panel.value === 'runs' && loadTraces(), 600)
 }
 
-onBeforeRouteLeave(() => (dirty.value ? confirm('Leave without saving your changes?') : true))
+onBeforeRouteLeave(() => (dirty.value ? confirm(tr('ed.leave')) : true))
 
 // ------------------------------------------------------------------ testing
 
@@ -326,7 +328,7 @@ async function loadVersions() {
 function restore(v: Version) {
   doc.value = strip(v.config)
   view.value = 'visual'
-  toasts.push('Restored into the editor. Save to make it the live version.')
+  toasts.push(tr('aue.restored'))
 }
 const versionDiff = computed(() => (comparing.value === null || !versionList.value[comparing.value] ? [] : lineDiff(pretty(strip(versionList.value[comparing.value]!.config)), pretty(doc.value))))
 
@@ -337,10 +339,11 @@ watch(panel, (p) => {
 
 const statusLine = computed(() => {
   const d = detail.value
-  if (!d) return 'Not saved yet'
-  if (!d.live) return 'Not live: it won’t run until it’s saved without problems'
-  if (d.proposed) return 'Proposed: off until someone approves it'
-  return d.enabled ? `On · ${d.status?.last_triggered ? `ran ${ago(d.status.last_triggered)}` : 'not run yet'}` : 'Off'
+  if (!d) return tr('ed.not_saved')
+  if (!d.live) return tr('aue.st_not_live')
+  if (d.proposed) return tr('aue.st_proposed')
+  if (!d.enabled) return stateWord('off')
+  return d.status?.last_triggered ? tr('aue.st_on_ran', { when: ago(d.status.last_triggered) }) : tr('aue.st_on_never')
 })
 
 // Last, so everything load() resets already exists.
@@ -353,12 +356,12 @@ watch(() => route.params.id, load, { immediate: true })
       <option v-for="e in hass.entityList" :key="e.entity_id" :value="e.entity_id">{{ e.attributes.friendly_name }}</option>
     </datalist>
 
-    <RouterLink to="/automations" class="back"><Icon name="chevron" :size="16" class="flip" />Automations</RouterLink>
+    <RouterLink to="/automations" class="back"><Icon name="chevron" :size="16" class="flip" />{{ tr('nav.automations') }}</RouterLink>
 
     <div v-if="loadError" class="unsupported" role="alert">
       <Icon name="alert" :size="26" />
       <div>
-        <h2>Can't open this automation</h2>
+        <h2>{{ tr('aue.cant_open') }}</h2>
         <p>{{ loadError }}</p>
       </div>
     </div>
@@ -366,22 +369,22 @@ watch(() => route.params.id, load, { immediate: true })
     <template v-else>
       <header class="head">
         <div class="title">
-          <label class="visually-hidden" for="alias">Name</label>
-          <input id="alias" class="alias" :value="doc.alias ?? ''" placeholder="Name this automation" @input="set('alias', ($event.target as HTMLInputElement).value)" />
+          <label class="visually-hidden" for="alias">{{ tr('nd.name') }}</label>
+          <input id="alias" class="alias" :value="doc.alias ?? ''" :placeholder="tr('aue.name_ph')" @input="set('alias', ($event.target as HTMLInputElement).value)" />
           <p class="status">
             <span class="pill" :class="detail?.live ? (detail.enabled ? 'pill-on' : '') : 'pill-danger'">{{ statusLine }}</span>
-            <span v-if="dirty" class="pill pill-accent">Unsaved changes</span>
-            <span v-if="checking" class="checking">Checking…</span>
+            <span v-if="dirty" class="pill pill-accent">{{ tr('ed.unsaved') }}</span>
+            <span v-if="checking" class="checking">{{ tr('ed.checking') }}</span>
           </p>
         </div>
         <div class="actions">
-          <button v-if="detail?.live && !detail.proposed" type="button" class="switch" role="switch" :aria-checked="detail.enabled" aria-label="Turned on" @click="toggle">
+          <button v-if="detail?.live && !detail.proposed" type="button" class="switch" role="switch" :aria-checked="detail.enabled" :aria-label="tr('aue.turned_on')" @click="toggle">
             <span class="knob"></span>
           </button>
-          <button v-if="detail?.live && !detail.proposed" type="button" class="btn btn-small" @click="runNow"><Icon name="play" :size="14" filled />Run now</button>
-          <button v-if="detail" type="button" class="btn btn-small btn-ghost" aria-label="Delete" @click="remove"><Icon name="trash" :size="16" /></button>
+          <button v-if="detail?.live && !detail.proposed" type="button" class="btn btn-small" @click="runNow"><Icon name="play" :size="14" filled />{{ tr('aue.run_now') }}</button>
+          <button v-if="detail" type="button" class="btn btn-small btn-ghost" :aria-label="tr('gen.delete')" @click="remove"><Icon name="trash" :size="16" /></button>
           <button type="button" class="btn btn-primary" :disabled="saving || (!dirty && !isNew && !editingPending)" @click="save">
-            <Icon name="check" :size="16" />{{ errors.length ? 'Save as pending' : 'Save' }}
+            <Icon name="check" :size="16" />{{ errors.length ? tr('aue.save_pending') : tr('gen.save') }}
           </button>
         </div>
       </header>
@@ -389,35 +392,42 @@ watch(() => route.params.id, load, { immediate: true })
       <!-- Banners: what saving will do, and work waiting elsewhere. -->
       <div v-if="detail?.proposed" class="banner info">
         <Icon name="shield" :size="20" />
-        <p><strong>Proposed by {{ detail.edited.user_name }}</strong> using “{{ detail.edited.token_name }}”. It stays off until someone with permission to run it approves it.</p>
-        <button type="button" class="btn btn-small btn-primary" @click="reviewing = detail.id">Review</button>
+        <p>
+          {{ aroundLink(tr('aue.proposed', { token: detail.edited.token_name }), 'b')[0] }}<strong>{{ tr('aue.proposed_b', { user: detail.edited.user_name }) }}</strong>{{ aroundLink(tr('aue.proposed', { token: detail.edited.token_name }), 'b')[1] }}
+        </p>
+        <button type="button" class="btn btn-small btn-primary" @click="reviewing = detail.id">{{ tr('au.review') }}</button>
       </div>
       <div v-if="detail?.live && missingItems(detail.missing).length" class="banner warn" role="status">
         <Icon name="alert" :size="20" />
-        <p><strong>Needs attention:</strong> {{ missingText(detail.missing) }}. It still runs, but steps that use {{ missingItems(detail.missing).length === 1 ? 'it' : 'them' }} do nothing or fail. Edit it to use what the house has now.</p>
+        <p>
+          <strong>{{ tr('aue.attention_label') }}</strong> {{ missingText(detail.missing) }}. {{ tr('aue.attention_rest', { count: missingItems(detail.missing).length }) }}
+        </p>
       </div>
       <div v-if="editingPending && detail?.pending" class="banner warn" role="status">
         <Icon name="alert" :size="20" />
         <p v-if="detail.live">
-          <strong>You're editing the pending version</strong> saved by {{ detail.pending.edited.user_name }} {{ ago(detail.pending.edited.at) }}.
-          The live version keeps running unchanged until this one is saved without problems.
+          {{ aroundLink(tr('aue.editing_pending', { user: detail.pending.edited.user_name, when: ago(detail.pending.edited.at) }), 'b')[0]
+          }}<strong>{{ tr('aue.editing_pending_b') }}</strong
+          >{{ aroundLink(tr('aue.editing_pending', { user: detail.pending.edited.user_name, when: ago(detail.pending.edited.at) }), 'b')[1] }}
         </p>
-        <p v-else><strong>Not live yet.</strong> Saved {{ ago(detail.pending.edited.at) }} with problems; it won't run until they're fixed and it's saved again.</p>
-        <button v-if="detail.live" type="button" class="btn btn-small" @click="editLive">Edit the live version</button>
-        <button type="button" class="btn btn-small btn-ghost" @click="discardPending">Discard</button>
+        <p v-else>
+          <strong>{{ tr('aue.not_live_b') }}</strong> {{ tr('aue.not_live_rest', { when: ago(detail.pending.edited.at) }) }}
+        </p>
+        <button v-if="detail.live" type="button" class="btn btn-small" @click="editLive">{{ tr('aue.edit_live') }}</button>
+        <button type="button" class="btn btn-small btn-ghost" @click="discardPending">{{ tr('aue.discard') }}</button>
       </div>
       <div v-else-if="detail?.pending" class="banner" role="status">
         <Icon name="edit" :size="20" />
-        <p>There's a pending version saved by {{ detail.pending.edited.user_name }} {{ ago(detail.pending.edited.at) }}. Saving here replaces it.</p>
-        <button v-if="detail.pending.visible" type="button" class="btn btn-small" @click="editPending">Edit it instead</button>
-        <button v-if="detail.pending.visible && detail.pending.edited.via !== 'websocket'" type="button" class="btn btn-small btn-primary" @click="reviewing = detail.id">Review</button>
+        <p>{{ tr('aue.pending_other', { user: detail.pending.edited.user_name, when: ago(detail.pending.edited.at) }) }}</p>
+        <button v-if="detail.pending.visible" type="button" class="btn btn-small" @click="editPending">{{ tr('aue.edit_instead') }}</button>
+        <button v-if="detail.pending.visible && detail.pending.edited.via !== 'websocket'" type="button" class="btn btn-small btn-primary" @click="reviewing = detail.id">{{ tr('au.review') }}</button>
       </div>
 
       <div class="layout">
         <main class="main">
           <div class="viewbar">
-            <div class="tabs" role="tablist" aria-label="Editor view">
-              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />Visual</button>
+            <div class="tabs" role="tablist" :aria-label="tr('ed.view')">
+              <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
               <button role="tab" type="button" class="tab" :aria-selected="view === 'text'" @click="view = 'text'"><Icon name="code" :size="16" />JSON</button>
             </div>
           </div>
@@ -426,48 +436,48 @@ watch(() => route.params.id, load, { immediate: true })
             <SectionEditor v-for="s in sections" :key="s" :section="s" :blocks="blocks(doc, s)" :problems="problems" :name="name" @update="setBlocks(s, $event)" />
 
             <details class="more" :open="isNew">
-              <summary>Name, id and how it runs</summary>
+              <summary>{{ tr('aue.more') }}</summary>
               <div class="more-grid">
                 <label class="field">
-                  <span>Id</span>
+                  <span>{{ tr('ed.id') }}</span>
                   <input
                     class="input mono"
                     :value="isNew ? effectiveId : id"
                     :disabled="!isNew"
                     @input="(id = ($event.target as HTMLInputElement).value), (idTouched = true)"
                   />
-                  <small class="help">{{ isNew ? 'Made from the name; lowercase letters, digits and _. It can’t change later.' : 'Ids can’t change.' }}</small>
+                  <small class="help">{{ isNew ? tr('aue.id_hint') : tr('ed.id_fixed') }}</small>
                 </label>
                 <label class="field">
-                  <span>When it's already running</span>
+                  <span>{{ tr('spe.mode') }}</span>
                   <select class="input" :value="doc.mode ?? 'single'" @change="set('mode', ($event.target as HTMLSelectElement).value)">
-                    <option value="single">Ignore the new trigger (single)</option>
-                    <option value="restart">Start over (restart)</option>
-                    <option value="queued">Run again afterwards (queued)</option>
-                    <option value="parallel">Run alongside (parallel)</option>
+                    <option value="single">{{ tr('aue.single') }}</option>
+                    <option value="restart">{{ tr('spe.restart') }}</option>
+                    <option value="queued">{{ tr('spe.queued') }}</option>
+                    <option value="parallel">{{ tr('spe.parallel') }}</option>
                   </select>
                 </label>
                 <label v-if="doc.mode === 'queued' || doc.mode === 'parallel'" class="field">
-                  <span>At most</span>
+                  <span>{{ tr('ce.at_most') }}</span>
                   <input class="input" type="number" min="1" max="100" :value="doc.max ?? 10" @change="set('max', Number(($event.target as HTMLInputElement).value))" />
                 </label>
                 <label class="field wide">
-                  <span>Description</span>
+                  <span>{{ tr('spe.description') }}</span>
                   <textarea class="input" rows="2" :value="doc.description ?? ''" @input="set('description', ($event.target as HTMLTextAreaElement).value)"></textarea>
                 </label>
                 <label class="field wide">
-                  <span>Variables</span>
+                  <span>{{ tr('spe.variables') }}</span>
                   <textarea class="input mono" rows="3" placeholder='{"room": "living_room"}' :value="variablesText" @input="onVariables(($event.target as HTMLTextAreaElement).value)"></textarea>
                   <small v-if="variablesError" class="bad">{{ variablesError }}</small>
-                  <small v-else class="help">Values (templates allowed) every condition and action can use, worked out when it starts.</small>
+                  <small v-else class="help">{{ tr('aue.variables_hint') }}</small>
                 </label>
               </div>
             </details>
           </template>
 
           <div v-else class="textview">
-            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" aria-label="Automation JSON" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
-            <p v-if="textError" class="bad">Not valid JSON yet: {{ textError }}</p>
+            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" :aria-label="tr('aue.json')" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
+            <p v-if="textError" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
             <ul v-if="problems.length" class="plist">
               <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
             </ul>
@@ -475,76 +485,79 @@ watch(() => route.params.id, load, { immediate: true })
         </main>
 
         <aside class="side">
-          <div class="tabs small" role="tablist" aria-label="Panels">
+          <div class="tabs small" role="tablist" :aria-label="tr('spe.panels')">
             <button role="tab" type="button" class="tab" :aria-selected="panel === 'check'" @click="panel = 'check'">
-              Check<span v-if="errors.length" class="badge">{{ errors.length }}</span>
+              {{ tr('ed.check') }}<span v-if="errors.length" class="badge">{{ errors.length }}</span>
             </button>
-            <button role="tab" type="button" class="tab" :aria-selected="panel === 'test'" @click="panel = 'test'">Test</button>
-            <button role="tab" type="button" class="tab" :aria-selected="panel === 'runs'" :disabled="!detail" @click="panel = 'runs'">Runs</button>
-            <button role="tab" type="button" class="tab" :aria-selected="panel === 'versions'" :disabled="!detail" @click="panel = 'versions'">Versions</button>
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'test'" @click="panel = 'test'">{{ tr('aue.test') }}</button>
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'runs'" :disabled="!detail" @click="panel = 'runs'">{{ tr('spe.runs') }}</button>
+            <button role="tab" type="button" class="tab" :aria-selected="panel === 'versions'" :disabled="!detail" @click="panel = 'versions'">{{ tr('aue.versions') }}</button>
           </div>
 
           <!-- Check: problems and permissions -->
           <section v-if="panel === 'check'" class="card">
-            <p v-if="!errors.length" class="ok"><Icon name="check" :size="18" />{{ warnings.length ? 'No problems; see the warnings below.' : 'No problems. Saving makes it live.' }}</p>
-            <p v-else class="bad-line"><Icon name="alert" :size="18" />{{ errors.length }} {{ errors.length === 1 ? 'problem' : 'problems' }}. You can still save: it's kept as a pending version{{ detail?.live ? ' and the live one keeps running' : '' }}.</p>
+            <p v-if="!errors.length" class="ok"><Icon name="check" :size="18" />{{ warnings.length ? tr('ed.ok_warnings') : tr('aue.ok') }}</p>
+            <p v-else class="bad-line"><Icon name="alert" :size="18" />{{ tr(detail?.live ? 'aue.problems_live' : 'aue.problems', { count: errors.length }) }}</p>
             <ul v-if="problems.length" class="plist">
               <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity">
                 <strong>{{ pathLabel(p.path) }}</strong>
                 <span>{{ p.message }}</span>
               </li>
             </ul>
-            <p v-if="generalProblems(problems).length && view === 'visual'" class="help">Problems that belong to a trigger, condition or action are also shown on it.</p>
-            <h3><Icon name="shield" :size="16" />It will run with</h3>
-            <p class="help">The least it needs, worked out from what it reads and does. Whoever saves it must have all of these.</p>
+            <p v-if="generalProblems(problems).length && view === 'visual'" class="help">{{ tr('aue.on_block') }}</p>
+            <h3><Icon name="shield" :size="16" />{{ tr('spe.runs_with') }}</h3>
+            <p class="help">{{ tr('aue.runs_with_hint') }}</p>
             <div class="chips">
               <ScopeChip v-for="s in scopes" :key="s" :scope="s" :data-missing="missing.includes(s) || undefined" />
-              <span v-if="!scopes.length" class="help">Shown once it has no problems.</span>
+              <span v-if="!scopes.length" class="help">{{ tr('ed.scopes_later') }}</span>
             </div>
-            <p v-if="missing.length" class="bad-line"><Icon name="alert" :size="16" />Your access lacks {{ missing.join(', ') }}: saving keeps it pending for someone who has it.</p>
+            <p v-if="missing.length" class="bad-line"><Icon name="alert" :size="16" />{{ tr('aue.lacks', { scopes: missing.join(', ') }) }}</p>
           </section>
 
           <!-- Test: dry run and replay -->
           <section v-else-if="panel === 'test'" class="card">
-            <h3><Icon name="play" :size="16" />Dry run</h3>
-            <p class="help">Runs it now as if a trigger fired, against the house as it is. Nothing is switched, fired or waited for.</p>
+            <h3><Icon name="play" :size="16" />{{ tr('aue.dry') }}</h3>
+            <p class="help">{{ tr('aue.dry_hint') }}</p>
             <div class="form">
               <label class="field">
-                <span>Pretend this happened</span>
+                <span>{{ tr('aue.pretend') }}</span>
                 <select v-model.number="dry.index" class="input">
                   <option v-for="(t, i) in blocks(doc, 'triggers')" :key="i" :value="i">{{ describeTrigger(t, name) }}</option>
-                  <option :value="-1">Started by hand</option>
+                  <option :value="-1">{{ tr('aue.by_hand') }}</option>
                 </select>
               </label>
               <div v-if="dry.index >= 0" class="row2">
-                <label class="field"><span>Entity</span><input v-model="dry.entity_id" class="input" list="runewatt-entity-ids" placeholder="as in the trigger" /></label>
-                <label class="field"><span>Changed to</span><input v-model="dry.to" class="input" placeholder="as in the trigger" /></label>
+                <label class="field"><span>{{ tr('aue.entity') }}</span><input v-model="dry.entity_id" class="input" list="runewatt-entity-ids" :placeholder="tr('aue.as_trigger')" /></label>
+                <label class="field"><span>{{ tr('aue.changed_to') }}</span><input v-model="dry.to" class="input" :placeholder="tr('aue.as_trigger')" /></label>
               </div>
-              <label class="check"><input v-model="dry.skip" type="checkbox" />Skip the conditions</label>
-              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="dryRun">{{ testing === 'dry' ? 'Running…' : 'Dry run' }}</button>
+              <label class="check"><input v-model="dry.skip" type="checkbox" />{{ tr('aue.skip') }}</label>
+              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="dryRun">{{ testing === 'dry' ? tr('aue.running') : tr('aue.dry') }}</button>
             </div>
             <p v-if="typeof results.dry === 'string'" class="bad-line" role="alert">{{ results.dry }}</p>
             <TraceView v-else-if="results.dry" :trace="results.dry.trace" class="result" />
 
-            <h3 class="gap"><Icon name="restart" :size="16" />Replay history</h3>
-            <p class="help">What it would have done: walks the recorded history of what it reads and dry-runs every time a trigger would have fired.</p>
+            <h3 class="gap"><Icon name="restart" :size="16" />{{ tr('aue.replay_title') }}</h3>
+            <p class="help">{{ tr('aue.replay_hint') }}</p>
             <div class="form inline">
-              <select v-model.number="replayDays" class="input" aria-label="How far back">
-                <option :value="1">Last 24 hours</option>
-                <option :value="3">Last 3 days</option>
-                <option :value="7">Last 7 days</option>
+              <select v-model.number="replayDays" class="input" :aria-label="tr('aue.how_far')">
+                <option :value="1">{{ tr('aue.last_24h') }}</option>
+                <option :value="3">{{ tr('aue.last_days', { count: 3 }) }}</option>
+                <option :value="7">{{ tr('aue.last_days', { count: 7 }) }}</option>
               </select>
-              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="replay">{{ testing === 'replay' ? 'Replaying…' : 'Replay' }}</button>
+              <button type="button" class="btn btn-small btn-primary" :disabled="testing !== ''" @click="replay">{{ testing === 'replay' ? tr('aue.replaying') : tr('aue.replay') }}</button>
             </div>
             <p v-if="typeof results.replay === 'string'" class="bad-line" role="alert">{{ results.replay }}</p>
             <div v-else-if="results.replay" class="replay result">
               <p class="big">
-                Would have fired <strong class="num">{{ results.replay.report.fired }}</strong> {{ results.replay.report.fired === 1 ? 'time' : 'times' }}
-                and run <strong class="num">{{ results.replay.report.would_run }}</strong>.
+                <template v-for="(p, i) in slotted(tr('aue.fired', { count: results.replay.report.fired }))" :key="i">
+                  <strong v-if="p.slot === 'n'" class="num">{{ results.replay.report.fired }}</strong>
+                  <strong v-else-if="p.slot === 'ran'" class="num">{{ results.replay.report.would_run }}</strong>
+                  <template v-else>{{ p.text }}</template>
+                </template>
               </p>
               <p class="help">
-                {{ results.replay.report.changes.toLocaleString() }} changes to {{ results.replay.entities.length }} {{ results.replay.entities.length === 1 ? 'entity' : 'entities' }} replayed<template v-if="results.replay.report.simulated">,
-                plus {{ results.replay.report.simulated.toLocaleString() }} {{ results.replay.report.simulated === 1 ? 'change' : 'changes' }} it would have made itself</template>.
+                {{ tr('aue.replayed', { changes: results.replay.report.changes.toLocaleString(locale), count: results.replay.entities.length }) }}
+                <template v-if="results.replay.report.simulated">{{ tr('aue.simulated', { count: results.replay.report.simulated }) }}</template>
               </p>
               <ul v-if="results.replay.report.notes.length" class="notes">
                 <li v-for="n in results.replay.report.notes" :key="n">{{ n }}</li>
@@ -559,15 +572,15 @@ watch(() => route.params.id, load, { immediate: true })
                   <TraceView v-if="openRun === i" :trace="t" compact class="nested" />
                 </li>
               </ol>
-              <p v-if="results.replay.report.truncated" class="help">Only the first {{ results.replay.report.runs.length }} runs are shown.</p>
+              <p v-if="results.replay.report.truncated" class="help">{{ tr('aue.truncated', { count: results.replay.report.runs.length }) }}</p>
             </div>
           </section>
 
           <!-- Runs -->
           <section v-else-if="panel === 'runs'" class="card">
             <div class="row-head">
-              <h3>Last runs</h3>
-              <button type="button" class="btn btn-small btn-ghost" @click="loadTraces"><Icon name="restart" :size="14" />Refresh</button>
+              <h3>{{ tr('spe.last_runs') }}</h3>
+              <button type="button" class="btn btn-small btn-ghost" @click="loadTraces"><Icon name="restart" :size="14" />{{ common('action.refresh') }}</button>
             </div>
             <ol v-if="traceList.length" class="runs">
               <li v-for="t in traceList" :key="t.run_id">
@@ -579,26 +592,26 @@ watch(() => route.params.id, load, { immediate: true })
                 <TraceView v-if="openTrace?.run_id === t.run_id" :trace="openTrace" class="nested" />
               </li>
             </ol>
-            <button v-if="traceList.length && moreTraces" type="button" class="btn btn-small btn-ghost more" @click="loadOlderTraces">Load more</button>
-            <p v-if="!traceList.length" class="help">No runs yet. Runs are kept as long as Settings → Server → Automation runs says.</p>
+            <button v-if="traceList.length && moreTraces" type="button" class="btn btn-small btn-ghost more" @click="loadOlderTraces">{{ tr('aue.load_more') }}</button>
+            <p v-if="!traceList.length" class="help">{{ tr('aue.no_runs') }}</p>
           </section>
 
           <!-- Versions -->
           <section v-else class="card">
-            <h3>Earlier versions</h3>
+            <h3>{{ tr('aue.earlier') }}</h3>
             <ol v-if="versionList.length" class="versions">
               <li v-for="(v, i) in versionList" :key="i">
                 <div>
                   <p class="vtitle">{{ v.config.alias }}</p>
-                  <p class="help">{{ v.edited.user_name }} via {{ v.edited.via }}, {{ ago(v.edited.at) }}</p>
+                  <p class="help">{{ tr('aue.via', { user: v.edited.user_name, via: v.edited.via, when: ago(v.edited.at) }) }}</p>
                 </div>
-                <button type="button" class="btn btn-small btn-ghost" :aria-pressed="comparing === i" @click="comparing = comparing === i ? null : i">Compare</button>
-                <button type="button" class="btn btn-small" @click="restore(v)">Restore</button>
+                <button type="button" class="btn btn-small btn-ghost" :aria-pressed="comparing === i" @click="comparing = comparing === i ? null : i">{{ tr('aue.compare') }}</button>
+                <button type="button" class="btn btn-small" @click="restore(v)">{{ tr('aue.restore') }}</button>
                 <pre v-if="comparing === i" class="lines"><span v-for="(l, j) in versionDiff" :key="j" :data-op="l.op">{{ l.op }} {{ l.text }}
 </span></pre>
               </li>
             </ol>
-            <p v-else class="help">No earlier versions. Each time a changed version goes live, the one before it is kept here (the last 20).</p>
+            <p v-else class="help">{{ tr('aue.no_versions') }}</p>
           </section>
         </aside>
       </div>

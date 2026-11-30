@@ -857,5 +857,94 @@
   "te.pv_text": "这里现在是 {value}°。",
   "te.pv_lights": "灯光",
   "te.pv_all_on": "全部开",
-  "te.pv_all_off": "全部关"
+  "te.pv_all_off": "全部关",
+  "aue.cant_open": "无法打开此自动化",
+  "aue.name_ph": "为此自动化命名",
+  "aue.turned_on": "已开启",
+  "aue.run_now": "立即运行",
+  "aue.save_pending": "保存为待定",
+  "aue.proposed": "{b}（使用“{token}”）。在有权运行它的人批准之前，它保持关闭。",
+  "aue.proposed_b": "由 {user} 提议",
+  "aue.attention_label": "需要注意：",
+  "aue.attention_rest": {
+    "other": "它仍在运行，但用到它们的步骤什么都不做或会失败。请编辑它，改用家中现有的东西。"
+  },
+  "aue.gone": {
+    "other": "{items} 已不存在"
+  },
+  "aue.m_device": "设备 {id}",
+  "aue.m_area": "区域 {id}",
+  "aue.m_action": "操作 {id}",
+  "aue.m_more": "另外 {count} 个",
+  "aue.editing_pending_b": "你正在编辑待定版本",
+  "aue.editing_pending": "{b}，由 {user} 于{when}保存。在此版本无问题保存之前，正式版本会照常运行。",
+  "aue.not_live_b": "尚未生效。",
+  "aue.not_live_rest": "{when}带着问题保存；在问题修复并重新保存之前不会运行。",
+  "aue.edit_live": "编辑正式版本",
+  "aue.discard": "放弃",
+  "aue.pending_other": "有一个由 {user} 于{when}保存的待定版本。在这里保存会替换它。",
+  "aue.edit_instead": "改为编辑它",
+  "aue.more": "名称、ID 和运行方式",
+  "aue.id_hint": "由名称生成；小写字母、数字和 _。之后无法更改。",
+  "aue.single": "忽略新的触发 (single)",
+  "aue.variables_hint": "每个条件和操作都能使用的值（允许模板），在启动时计算。",
+  "aue.bad_json": "还不是有效的 JSON。",
+  "aue.not_object": "自动化必须是 JSON 对象",
+  "aue.json": "自动化 JSON",
+  "aue.test": "测试",
+  "aue.versions": "版本",
+  "aue.ok": "没有问题。保存后即生效。",
+  "aue.problems": {
+    "other": "{count} 个问题。仍可保存：会保留为待定版本。"
+  },
+  "aue.problems_live": {
+    "other": "{count} 个问题。仍可保存：会保留为待定版本，正式版本继续运行。"
+  },
+  "aue.on_block": "属于某个触发、条件或操作的问题也会显示在它上面。",
+  "aue.runs_with_hint": "根据它读取和执行的内容算出的最低需求。保存者必须拥有全部这些权限。",
+  "aue.lacks": "你的权限缺少 {scopes}：保存后它会保持待定，等待拥有该权限的人。",
+  "aue.dry": "试运行",
+  "aue.dry_hint": "现在按触发已发生的情况，以家中当前状态运行它。不会切换、触发或等待任何东西。",
+  "aue.pretend": "假设发生了这件事",
+  "aue.by_hand": "手动启动",
+  "aue.entity": "实体",
+  "aue.as_trigger": "同触发中的设置",
+  "aue.changed_to": "变为",
+  "aue.skip": "跳过条件",
+  "aue.running": "正在运行…",
+  "aue.replay_title": "回放历史",
+  "aue.replay_hint": "它本会做什么：遍历它所读取内容的历史记录，每当触发本会发生时就试运行一次。",
+  "aue.how_far": "回溯多久",
+  "aue.last_24h": "过去 24 小时",
+  "aue.last_days": {
+    "other": "过去 {count} 天"
+  },
+  "aue.replaying": "正在回放…",
+  "aue.replay": "回放",
+  "aue.fired": {
+    "other": "本会触发 {n} 次并运行 {ran} 次。"
+  },
+  "aue.replayed": {
+    "other": "已回放 {count} 个实体的 {changes} 次变化。"
+  },
+  "aue.simulated": {
+    "other": "它本身还会做出 {count} 次变化。"
+  },
+  "aue.truncated": {
+    "other": "仅显示前 {count} 次运行。"
+  },
+  "aue.load_more": "加载更多",
+  "aue.no_runs": "还没有运行记录。运行记录的保留时长由 设置 → 服务器 → 自动化运行 决定。",
+  "aue.earlier": "早期版本",
+  "aue.via": "{user} 通过 {via}，{when}",
+  "aue.compare": "比较",
+  "aue.restore": "恢复",
+  "aue.no_versions": "没有早期版本。每次有改动的版本生效时，之前的版本会保留在这里（最近 20 个）。",
+  "aue.exists": "已有名为 {id} 的自动化。请换一个 ID。",
+  "aue.discard_confirm": "放弃待定版本吗？正式版本保持不变。",
+  "aue.restored": "已恢复到编辑器。保存后成为正式版本。",
+  "aue.st_not_live": "未生效：在无问题保存之前不会运行",
+  "aue.st_proposed": "已提议：在有人批准之前保持关闭",
+  "aue.st_on_ran": "开启 · {when}运行过",
+  "aue.st_on_never": "开启 · 尚未运行"
 }

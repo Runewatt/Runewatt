@@ -889,5 +889,112 @@
   "te.pv_text": "Ahora mismo hace {value}° aquí dentro.",
   "te.pv_lights": "Luces",
   "te.pv_all_on": "Todo encendido",
-  "te.pv_all_off": "Todo apagado"
+  "te.pv_all_off": "Todo apagado",
+  "aue.cant_open": "No se puede abrir esta automatización",
+  "aue.name_ph": "Ponle nombre a esta automatización",
+  "aue.turned_on": "Activada",
+  "aue.run_now": "Ejecutar ahora",
+  "aue.save_pending": "Guardar como pendiente",
+  "aue.proposed": "{b} con «{token}». Sigue desactivada hasta que alguien con permiso para ejecutarla la apruebe.",
+  "aue.proposed_b": "Propuesta por {user}",
+  "aue.attention_label": "Requiere atención:",
+  "aue.attention_rest": {
+    "one": "Sigue funcionando, pero los pasos que lo usan no hacen nada o fallan. Edítala para que use lo que la casa tiene ahora.",
+    "many": "Sigue funcionando, pero los pasos que los usan no hacen nada o fallan. Edítala para que use lo que la casa tiene ahora.",
+    "other": "Sigue funcionando, pero los pasos que los usan no hacen nada o fallan. Edítala para que use lo que la casa tiene ahora."
+  },
+  "aue.gone": {
+    "one": "{items} ya no existe",
+    "many": "{items} ya no existen",
+    "other": "{items} ya no existen"
+  },
+  "aue.m_device": "dispositivo {id}",
+  "aue.m_area": "área {id}",
+  "aue.m_action": "acción {id}",
+  "aue.m_more": "{count} más",
+  "aue.editing_pending_b": "Estás editando la versión pendiente",
+  "aue.editing_pending": "{b} guardada por {user} {when}. La versión activa sigue funcionando sin cambios hasta que esta se guarde sin problemas.",
+  "aue.not_live_b": "Aún no está activa.",
+  "aue.not_live_rest": "Guardada {when} con problemas; no se ejecutará hasta que se corrijan y se vuelva a guardar.",
+  "aue.edit_live": "Editar la versión activa",
+  "aue.discard": "Descartar",
+  "aue.pending_other": "Hay una versión pendiente guardada por {user} {when}. Guardar aquí la reemplaza.",
+  "aue.edit_instead": "Editarla en su lugar",
+  "aue.more": "Nombre, ID y cómo se ejecuta",
+  "aue.id_hint": "Se crea a partir del nombre; minúsculas, dígitos y _. No podrá cambiar después.",
+  "aue.single": "Ignorar el nuevo disparador (single)",
+  "aue.variables_hint": "Valores (se admiten plantillas) que pueden usar todas las condiciones y acciones, calculados al iniciarse.",
+  "aue.bad_json": "Aún no es JSON válido.",
+  "aue.not_object": "una automatización es un objeto JSON",
+  "aue.json": "JSON de la automatización",
+  "aue.test": "Prueba",
+  "aue.versions": "Versiones",
+  "aue.ok": "Sin problemas. Al guardarla, se activa.",
+  "aue.problems": {
+    "one": "{count} problema. Aun así puedes guardar: se conserva como versión pendiente.",
+    "many": "{count} problemas. Aun así puedes guardar: se conserva como versión pendiente.",
+    "other": "{count} problemas. Aun así puedes guardar: se conserva como versión pendiente."
+  },
+  "aue.problems_live": {
+    "one": "{count} problema. Aun así puedes guardar: se conserva como versión pendiente y la activa sigue funcionando.",
+    "many": "{count} problemas. Aun así puedes guardar: se conserva como versión pendiente y la activa sigue funcionando.",
+    "other": "{count} problemas. Aun así puedes guardar: se conserva como versión pendiente y la activa sigue funcionando."
+  },
+  "aue.on_block": "Los problemas de un disparador, condición o acción también se muestran en él.",
+  "aue.runs_with_hint": "Lo mínimo que necesita, deducido de lo que lee y hace. Quien la guarde debe tenerlo todo.",
+  "aue.lacks": "A tu acceso le falta {scopes}: al guardar queda pendiente para alguien que lo tenga.",
+  "aue.dry": "Ejecución de prueba",
+  "aue.dry_hint": "La ejecuta ahora como si se hubiera activado un disparador, con la casa tal como está. No se enciende, dispara ni espera nada.",
+  "aue.pretend": "Simular que pasó esto",
+  "aue.by_hand": "Iniciada a mano",
+  "aue.entity": "Entidad",
+  "aue.as_trigger": "como en el disparador",
+  "aue.changed_to": "Cambió a",
+  "aue.skip": "Saltar las condiciones",
+  "aue.running": "Ejecutando…",
+  "aue.replay_title": "Reproducir el historial",
+  "aue.replay_hint": "Lo que habría hecho: recorre el historial guardado de lo que lee y hace una prueba cada vez que se habría activado un disparador.",
+  "aue.how_far": "Hasta cuándo",
+  "aue.last_24h": "Últimas 24 horas",
+  "aue.last_days": {
+    "one": "Último {count} día",
+    "many": "Últimos {count} días",
+    "other": "Últimos {count} días"
+  },
+  "aue.replaying": "Reproduciendo…",
+  "aue.replay": "Reproducir",
+  "aue.fired": {
+    "one": "Se habría activado {n} vez y ejecutado {ran}.",
+    "many": "Se habría activado {n} veces y ejecutado {ran}.",
+    "other": "Se habría activado {n} veces y ejecutado {ran}."
+  },
+  "aue.replayed": {
+    "one": "{changes} cambios de {count} entidad reproducidos.",
+    "many": "{changes} cambios de {count} entidades reproducidos.",
+    "other": "{changes} cambios de {count} entidades reproducidos."
+  },
+  "aue.simulated": {
+    "one": "Además, habría hecho {count} cambio por sí misma.",
+    "many": "Además, habría hecho {count} cambios por sí misma.",
+    "other": "Además, habría hecho {count} cambios por sí misma."
+  },
+  "aue.truncated": {
+    "one": "Solo se muestra la primera ejecución.",
+    "many": "Solo se muestran las primeras {count} ejecuciones.",
+    "other": "Solo se muestran las primeras {count} ejecuciones."
+  },
+  "aue.load_more": "Cargar más",
+  "aue.no_runs": "Aún no hay ejecuciones. Se guardan el tiempo que indique Ajustes → Servidor → Ejecuciones de automatizaciones.",
+  "aue.earlier": "Versiones anteriores",
+  "aue.via": "{user} vía {via}, {when}",
+  "aue.compare": "Comparar",
+  "aue.restore": "Restaurar",
+  "aue.no_versions": "No hay versiones anteriores. Cada vez que una versión cambiada se activa, la anterior se guarda aquí (las últimas 20).",
+  "aue.exists": "Ya hay una automatización llamada {id}. Elige otro ID.",
+  "aue.discard_confirm": "¿Descartar la versión pendiente? La versión activa se queda como está.",
+  "aue.restored": "Restaurada en el editor. Guarda para que sea la versión activa.",
+  "aue.st_not_live": "No activa: no se ejecutará hasta que se guarde sin problemas",
+  "aue.st_proposed": "Propuesta: desactivada hasta que alguien la apruebe",
+  "aue.st_on_ran": "Activada · se ejecutó {when}",
+  "aue.st_on_never": "Activada · aún no se ha ejecutado"
 }

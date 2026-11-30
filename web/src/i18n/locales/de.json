@@ -874,5 +874,103 @@
   "te.pv_text": "Hier drin hat es gerade {value}°.",
   "te.pv_lights": "Lichter",
   "te.pv_all_on": "Alle an",
-  "te.pv_all_off": "Alle aus"
+  "te.pv_all_off": "Alle aus",
+  "aue.cant_open": "Diese Automation lässt sich nicht öffnen",
+  "aue.name_ph": "Gib dieser Automation einen Namen",
+  "aue.turned_on": "Eingeschaltet",
+  "aue.run_now": "Jetzt ausführen",
+  "aue.save_pending": "Als ausstehend speichern",
+  "aue.proposed": "{b} mit „{token}“. Sie bleibt aus, bis jemand mit der Berechtigung, sie auszuführen, sie freigibt.",
+  "aue.proposed_b": "Vorgeschlagen von {user}",
+  "aue.attention_label": "Braucht Aufmerksamkeit:",
+  "aue.attention_rest": {
+    "one": "Sie läuft weiter, aber Schritte, die es nutzen, tun nichts oder schlagen fehl. Bearbeite sie, damit sie nutzt, was das Haus jetzt hat.",
+    "other": "Sie läuft weiter, aber Schritte, die sie nutzen, tun nichts oder schlagen fehl. Bearbeite sie, damit sie nutzt, was das Haus jetzt hat."
+  },
+  "aue.gone": {
+    "one": "{items} ist weg",
+    "other": "{items} sind weg"
+  },
+  "aue.m_device": "Gerät {id}",
+  "aue.m_area": "Bereich {id}",
+  "aue.m_action": "Aktion {id}",
+  "aue.m_more": "{count} weitere",
+  "aue.editing_pending_b": "Du bearbeitest die ausstehende Version",
+  "aue.editing_pending": "{b}, gespeichert von {user} {when}. Die Live-Version läuft unverändert weiter, bis diese ohne Probleme gespeichert ist.",
+  "aue.not_live_b": "Noch nicht live.",
+  "aue.not_live_rest": "{when} mit Problemen gespeichert; sie läuft erst, wenn diese behoben sind und sie erneut gespeichert wird.",
+  "aue.edit_live": "Live-Version bearbeiten",
+  "aue.discard": "Verwerfen",
+  "aue.pending_other": "Es gibt eine ausstehende Version, gespeichert von {user} {when}. Speichern hier ersetzt sie.",
+  "aue.edit_instead": "Stattdessen diese bearbeiten",
+  "aue.more": "Name, ID und Ausführung",
+  "aue.id_hint": "Aus dem Namen gebildet; Kleinbuchstaben, Ziffern und _. Sie lässt sich später nicht ändern.",
+  "aue.single": "Neuen Auslöser ignorieren (single)",
+  "aue.variables_hint": "Werte (Vorlagen erlaubt), die jede Bedingung und Aktion nutzen kann, berechnet beim Start.",
+  "aue.bad_json": "Noch kein gültiges JSON.",
+  "aue.not_object": "eine Automation ist ein JSON-Objekt",
+  "aue.json": "Automations-JSON",
+  "aue.test": "Test",
+  "aue.versions": "Versionen",
+  "aue.ok": "Keine Probleme. Speichern macht sie live.",
+  "aue.problems": {
+    "one": "{count} Problem. Du kannst trotzdem speichern: Sie wird als ausstehende Version behalten.",
+    "other": "{count} Probleme. Du kannst trotzdem speichern: Sie wird als ausstehende Version behalten."
+  },
+  "aue.problems_live": {
+    "one": "{count} Problem. Du kannst trotzdem speichern: Sie wird als ausstehende Version behalten, und die Live-Version läuft weiter.",
+    "other": "{count} Probleme. Du kannst trotzdem speichern: Sie wird als ausstehende Version behalten, und die Live-Version läuft weiter."
+  },
+  "aue.on_block": "Probleme, die zu einem Auslöser, einer Bedingung oder einer Aktion gehören, werden auch dort angezeigt.",
+  "aue.runs_with_hint": "Das Mindeste, was sie braucht, ermittelt aus dem, was sie liest und tut. Wer sie speichert, braucht alles davon.",
+  "aue.lacks": "Deinem Zugang fehlt {scopes}: Speichern hält sie ausstehend für jemanden, der es hat.",
+  "aue.dry": "Probelauf",
+  "aue.dry_hint": "Führt sie jetzt aus, als hätte ein Auslöser gefeuert, mit dem Haus, wie es ist. Nichts wird geschaltet, ausgelöst oder abgewartet.",
+  "aue.pretend": "So tun, als wäre das passiert",
+  "aue.by_hand": "Von Hand gestartet",
+  "aue.entity": "Entität",
+  "aue.as_trigger": "wie im Auslöser",
+  "aue.changed_to": "Geändert zu",
+  "aue.skip": "Bedingungen überspringen",
+  "aue.running": "Läuft…",
+  "aue.replay_title": "Verlauf nachspielen",
+  "aue.replay_hint": "Was sie getan hätte: geht den aufgezeichneten Verlauf dessen durch, was sie liest, und macht jedes Mal einen Probelauf, wenn ein Auslöser gefeuert hätte.",
+  "aue.how_far": "Wie weit zurück",
+  "aue.last_24h": "Letzte 24 Stunden",
+  "aue.last_days": {
+    "one": "Letzter {count} Tag",
+    "other": "Letzte {count} Tage"
+  },
+  "aue.replaying": "Wird nachgespielt…",
+  "aue.replay": "Nachspielen",
+  "aue.fired": {
+    "one": "Hätte {n}-mal ausgelöst und wäre {ran}-mal gelaufen.",
+    "other": "Hätte {n}-mal ausgelöst und wäre {ran}-mal gelaufen."
+  },
+  "aue.replayed": {
+    "one": "{changes} Änderungen an {count} Entität nachgespielt.",
+    "other": "{changes} Änderungen an {count} Entitäten nachgespielt."
+  },
+  "aue.simulated": {
+    "one": "Sie hätte außerdem selbst {count} Änderung gemacht.",
+    "other": "Sie hätte außerdem selbst {count} Änderungen gemacht."
+  },
+  "aue.truncated": {
+    "one": "Nur der erste {count} Lauf wird gezeigt.",
+    "other": "Nur die ersten {count} Läufe werden gezeigt."
+  },
+  "aue.load_more": "Mehr laden",
+  "aue.no_runs": "Noch keine Läufe. Läufe werden so lange aufbewahrt, wie es unter Einstellungen → Server → Automationsläufe steht.",
+  "aue.earlier": "Frühere Versionen",
+  "aue.via": "{user} über {via}, {when}",
+  "aue.compare": "Vergleichen",
+  "aue.restore": "Wiederherstellen",
+  "aue.no_versions": "Keine früheren Versionen. Jedes Mal, wenn eine geänderte Version live geht, wird die vorherige hier aufbewahrt (die letzten 20).",
+  "aue.exists": "Es gibt schon eine Automation namens {id}. Wähle eine andere ID.",
+  "aue.discard_confirm": "Die ausstehende Version verwerfen? Die Live-Version bleibt, wie sie ist.",
+  "aue.restored": "In den Editor wiederhergestellt. Speichere, um sie zur Live-Version zu machen.",
+  "aue.st_not_live": "Nicht live: Sie läuft erst, wenn sie ohne Probleme gespeichert ist",
+  "aue.st_proposed": "Vorgeschlagen: aus, bis jemand sie freigibt",
+  "aue.st_on_ran": "An · lief {when}",
+  "aue.st_on_never": "An · noch nicht gelaufen"
 }

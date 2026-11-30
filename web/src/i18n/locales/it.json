@@ -889,5 +889,112 @@
   "te.pv_text": "Qui dentro ci sono {value}° in questo momento.",
   "te.pv_lights": "Luci",
   "te.pv_all_on": "Tutte accese",
-  "te.pv_all_off": "Tutte spente"
+  "te.pv_all_off": "Tutte spente",
+  "aue.cant_open": "Impossibile aprire questa automazione",
+  "aue.name_ph": "Dai un nome a questa automazione",
+  "aue.turned_on": "Attiva",
+  "aue.run_now": "Esegui ora",
+  "aue.save_pending": "Salva in sospeso",
+  "aue.proposed": "{b} con “{token}”. Resta spenta finché qualcuno con il permesso di eseguirla non la approva.",
+  "aue.proposed_b": "Proposta da {user}",
+  "aue.attention_label": "Richiede attenzione:",
+  "aue.attention_rest": {
+    "one": "Funziona ancora, ma i passaggi che lo usano non fanno nulla o non riescono. Modificala perché usi ciò che la casa ha ora.",
+    "many": "Funziona ancora, ma i passaggi che li usano non fanno nulla o non riescono. Modificala perché usi ciò che la casa ha ora.",
+    "other": "Funziona ancora, ma i passaggi che li usano non fanno nulla o non riescono. Modificala perché usi ciò che la casa ha ora."
+  },
+  "aue.gone": {
+    "one": "{items} non c’è più",
+    "many": "{items} non ci sono più",
+    "other": "{items} non ci sono più"
+  },
+  "aue.m_device": "dispositivo {id}",
+  "aue.m_area": "area {id}",
+  "aue.m_action": "azione {id}",
+  "aue.m_more": "altri {count}",
+  "aue.editing_pending_b": "Stai modificando la versione in sospeso",
+  "aue.editing_pending": "{b} salvata da {user} {when}. La versione attiva continua a funzionare invariata finché questa non viene salvata senza problemi.",
+  "aue.not_live_b": "Non ancora attiva.",
+  "aue.not_live_rest": "Salvata {when} con problemi; non verrà eseguita finché non saranno risolti e non verrà salvata di nuovo.",
+  "aue.edit_live": "Modifica la versione attiva",
+  "aue.discard": "Scarta",
+  "aue.pending_other": "C’è una versione in sospeso salvata da {user} {when}. Salvare qui la sostituisce.",
+  "aue.edit_instead": "Modifica quella",
+  "aue.more": "Nome, ID e modalità di esecuzione",
+  "aue.id_hint": "Ricavato dal nome; lettere minuscole, cifre e _. Non potrà cambiare in seguito.",
+  "aue.single": "Ignora il nuovo attivatore (single)",
+  "aue.variables_hint": "Valori (modelli ammessi) che ogni condizione e azione può usare, calcolati all’avvio.",
+  "aue.bad_json": "JSON non ancora valido.",
+  "aue.not_object": "un’automazione è un oggetto JSON",
+  "aue.json": "JSON dell’automazione",
+  "aue.test": "Prova",
+  "aue.versions": "Versioni",
+  "aue.ok": "Nessun problema. Salvandola diventa attiva.",
+  "aue.problems": {
+    "one": "{count} problema. Puoi salvare comunque: viene tenuta come versione in sospeso.",
+    "many": "{count} problemi. Puoi salvare comunque: viene tenuta come versione in sospeso.",
+    "other": "{count} problemi. Puoi salvare comunque: viene tenuta come versione in sospeso."
+  },
+  "aue.problems_live": {
+    "one": "{count} problema. Puoi salvare comunque: viene tenuta come versione in sospeso e quella attiva continua a funzionare.",
+    "many": "{count} problemi. Puoi salvare comunque: viene tenuta come versione in sospeso e quella attiva continua a funzionare.",
+    "other": "{count} problemi. Puoi salvare comunque: viene tenuta come versione in sospeso e quella attiva continua a funzionare."
+  },
+  "aue.on_block": "I problemi di un attivatore, una condizione o un’azione sono mostrati anche su di essi.",
+  "aue.runs_with_hint": "Il minimo indispensabile, ricavato da ciò che legge e fa. Chi la salva deve avere tutto.",
+  "aue.lacks": "Al tuo accesso manca {scopes}: salvando resta in sospeso per qualcuno che ce l’ha.",
+  "aue.dry": "Prova a secco",
+  "aue.dry_hint": "La esegue ora come se fosse scattato un attivatore, con la casa così com’è. Niente viene acceso, attivato o atteso.",
+  "aue.pretend": "Fai finta che sia successo questo",
+  "aue.by_hand": "Avviata a mano",
+  "aue.entity": "Entità",
+  "aue.as_trigger": "come nell’attivatore",
+  "aue.changed_to": "Cambiato in",
+  "aue.skip": "Salta le condizioni",
+  "aue.running": "In esecuzione…",
+  "aue.replay_title": "Riproduci la cronologia",
+  "aue.replay_hint": "Cosa avrebbe fatto: ripercorre la cronologia registrata di ciò che legge e fa una prova a secco ogni volta che sarebbe scattato un attivatore.",
+  "aue.how_far": "Quanto indietro",
+  "aue.last_24h": "Ultime 24 ore",
+  "aue.last_days": {
+    "one": "Ultimo {count} giorno",
+    "many": "Ultimi {count} giorni",
+    "other": "Ultimi {count} giorni"
+  },
+  "aue.replaying": "Riproduzione…",
+  "aue.replay": "Riproduci",
+  "aue.fired": {
+    "one": "Sarebbe scattata {n} volta e avrebbe funzionato {ran} volte.",
+    "many": "Sarebbe scattata {n} volte e avrebbe funzionato {ran} volte.",
+    "other": "Sarebbe scattata {n} volte e avrebbe funzionato {ran} volte."
+  },
+  "aue.replayed": {
+    "one": "{changes} modifiche a {count} entità riprodotte.",
+    "many": "{changes} modifiche a {count} entità riprodotte.",
+    "other": "{changes} modifiche a {count} entità riprodotte."
+  },
+  "aue.simulated": {
+    "one": "Avrebbe anche fatto da sé {count} modifica.",
+    "many": "Avrebbe anche fatto da sé {count} modifiche.",
+    "other": "Avrebbe anche fatto da sé {count} modifiche."
+  },
+  "aue.truncated": {
+    "one": "È mostrata solo la prima esecuzione.",
+    "many": "Sono mostrate solo le prime {count} esecuzioni.",
+    "other": "Sono mostrate solo le prime {count} esecuzioni."
+  },
+  "aue.load_more": "Carica altro",
+  "aue.no_runs": "Ancora nessuna esecuzione. Le esecuzioni restano finché lo dice Impostazioni → Server → Esecuzioni delle automazioni.",
+  "aue.earlier": "Versioni precedenti",
+  "aue.via": "{user} tramite {via}, {when}",
+  "aue.compare": "Confronta",
+  "aue.restore": "Ripristina",
+  "aue.no_versions": "Nessuna versione precedente. Ogni volta che una versione modificata diventa attiva, quella prima viene tenuta qui (le ultime 20).",
+  "aue.exists": "Esiste già un’automazione chiamata {id}. Scegli un altro ID.",
+  "aue.discard_confirm": "Scartare la versione in sospeso? Quella attiva resta com’è.",
+  "aue.restored": "Ripristinata nell’editor. Salva per renderla la versione attiva.",
+  "aue.st_not_live": "Non attiva: non verrà eseguita finché non sarà salvata senza problemi",
+  "aue.st_proposed": "Proposta: spenta finché qualcuno non la approva",
+  "aue.st_on_ran": "Attiva · eseguita {when}",
+  "aue.st_on_never": "Attiva · mai eseguita"
 }

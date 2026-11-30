@@ -874,5 +874,103 @@
   "te.pv_text": "Täällä on nyt {value}°.",
   "te.pv_lights": "Valot",
   "te.pv_all_on": "Kaikki päälle",
-  "te.pv_all_off": "Kaikki pois"
+  "te.pv_all_off": "Kaikki pois",
+  "aue.cant_open": "Tätä automaatiota ei voi avata",
+  "aue.name_ph": "Nimeä tämä automaatio",
+  "aue.turned_on": "Päällä",
+  "aue.run_now": "Suorita nyt",
+  "aue.save_pending": "Tallenna odottavaksi",
+  "aue.proposed": "{b} tunnuksella ”{token}”. Se pysyy pois päältä, kunnes joku, jolla on oikeus suorittaa se, hyväksyy sen.",
+  "aue.proposed_b": "Ehdottaja {user}",
+  "aue.attention_label": "Vaatii huomiota:",
+  "aue.attention_rest": {
+    "one": "Se toimii yhä, mutta sitä käyttävät vaiheet eivät tee mitään tai epäonnistuvat. Muokkaa sitä käyttämään sitä, mitä talossa nyt on.",
+    "other": "Se toimii yhä, mutta niitä käyttävät vaiheet eivät tee mitään tai epäonnistuvat. Muokkaa sitä käyttämään sitä, mitä talossa nyt on."
+  },
+  "aue.gone": {
+    "one": "{items} on poistunut",
+    "other": "{items} ovat poistuneet"
+  },
+  "aue.m_device": "laite {id}",
+  "aue.m_area": "alue {id}",
+  "aue.m_action": "toiminto {id}",
+  "aue.m_more": "{count} muuta",
+  "aue.editing_pending_b": "Muokkaat odottavaa versiota",
+  "aue.editing_pending": "{b}, jonka {user} tallensi {when}. Käytössä oleva versio toimii muuttumattomana, kunnes tämä tallennetaan ilman ongelmia.",
+  "aue.not_live_b": "Ei vielä käytössä.",
+  "aue.not_live_rest": "Tallennettu {when} ongelmineen; se ei käynnisty ennen kuin ne on korjattu ja se on tallennettu uudelleen.",
+  "aue.edit_live": "Muokkaa käytössä olevaa versiota",
+  "aue.discard": "Hylkää",
+  "aue.pending_other": "Odottava versio, jonka {user} tallensi {when}. Tallentaminen tässä korvaa sen.",
+  "aue.edit_instead": "Muokkaa sitä",
+  "aue.more": "Nimi, tunniste ja suoritustapa",
+  "aue.id_hint": "Muodostetaan nimestä; pienet kirjaimet, numerot ja _. Sitä ei voi muuttaa myöhemmin.",
+  "aue.single": "Ohita uusi laukaisin (single)",
+  "aue.variables_hint": "Arvot (mallit sallittu), joita jokainen ehto ja toiminto voi käyttää, laskettuna käynnistyessä.",
+  "aue.bad_json": "Ei vielä kelvollista JSONia.",
+  "aue.not_object": "automaatio on JSON-objekti",
+  "aue.json": "Automaation JSON",
+  "aue.test": "Testi",
+  "aue.versions": "Versiot",
+  "aue.ok": "Ei ongelmia. Tallentaminen ottaa sen käyttöön.",
+  "aue.problems": {
+    "one": "{count} ongelma. Voit silti tallentaa: se säilytetään odottavana versiona.",
+    "other": "{count} ongelmaa. Voit silti tallentaa: se säilytetään odottavana versiona."
+  },
+  "aue.problems_live": {
+    "one": "{count} ongelma. Voit silti tallentaa: se säilytetään odottavana versiona, ja käytössä oleva toimii edelleen.",
+    "other": "{count} ongelmaa. Voit silti tallentaa: se säilytetään odottavana versiona, ja käytössä oleva toimii edelleen."
+  },
+  "aue.on_block": "Laukaisimen, ehdon tai toiminnon ongelmat näkyvät myös siinä.",
+  "aue.runs_with_hint": "Vähin, mitä se tarvitsee, päätelty siitä, mitä se lukee ja tekee. Tallentajalla on oltava ne kaikki.",
+  "aue.lacks": "Käyttöoikeudestasi puuttuu {scopes}: tallentaminen jättää sen odottamaan jotakuta, jolla se on.",
+  "aue.dry": "Kuivaharjoitus",
+  "aue.dry_hint": "Suorittaa sen nyt kuin laukaisin olisi lauennut, talon nykyistä tilaa vasten. Mitään ei kytketä, laukaista eikä odoteta.",
+  "aue.pretend": "Kuvittele, että tämä tapahtui",
+  "aue.by_hand": "Käynnistetty käsin",
+  "aue.entity": "Entiteetti",
+  "aue.as_trigger": "kuten laukaisimessa",
+  "aue.changed_to": "Muuttui tilaan",
+  "aue.skip": "Ohita ehdot",
+  "aue.running": "Suoritetaan…",
+  "aue.replay_title": "Toista historia",
+  "aue.replay_hint": "Mitä se olisi tehnyt: käy läpi tallennetun historian siitä, mitä se lukee, ja tekee kuivaharjoituksen aina, kun laukaisin olisi lauennut.",
+  "aue.how_far": "Kuinka kauas taaksepäin",
+  "aue.last_24h": "Viimeiset 24 tuntia",
+  "aue.last_days": {
+    "one": "Viimeinen {count} päivä",
+    "other": "Viimeiset {count} päivää"
+  },
+  "aue.replaying": "Toistetaan…",
+  "aue.replay": "Toista",
+  "aue.fired": {
+    "one": "Olisi lauennut {n} kerran ja suoritettu {ran} kertaa.",
+    "other": "Olisi lauennut {n} kertaa ja suoritettu {ran} kertaa."
+  },
+  "aue.replayed": {
+    "one": "{changes} muutosta {count} entiteettiin toistettu.",
+    "other": "{changes} muutosta {count} entiteettiin toistettu."
+  },
+  "aue.simulated": {
+    "one": "Se olisi myös itse tehnyt {count} muutoksen.",
+    "other": "Se olisi myös itse tehnyt {count} muutosta."
+  },
+  "aue.truncated": {
+    "one": "Vain ensimmäinen suoritus näytetään.",
+    "other": "Vain {count} ensimmäistä suoritusta näytetään."
+  },
+  "aue.load_more": "Lataa lisää",
+  "aue.no_runs": "Ei vielä suorituksia. Suoritukset säilytetään niin kauan kuin Asetukset → Palvelin → Automaatioiden suoritukset määrää.",
+  "aue.earlier": "Aiemmat versiot",
+  "aue.via": "{user} kautta {via}, {when}",
+  "aue.compare": "Vertaa",
+  "aue.restore": "Palauta",
+  "aue.no_versions": "Ei aiempia versioita. Aina kun muutettu versio otetaan käyttöön, edellinen säilytetään tässä (viimeiset 20).",
+  "aue.exists": "Automaatio nimeltä {id} on jo olemassa. Valitse toinen tunniste.",
+  "aue.discard_confirm": "Hylätäänkö odottava versio? Käytössä oleva versio pysyy ennallaan.",
+  "aue.restored": "Palautettu editoriin. Tallenna, niin siitä tulee käytössä oleva versio.",
+  "aue.st_not_live": "Ei käytössä: se ei käynnisty ennen kuin se tallennetaan ilman ongelmia",
+  "aue.st_proposed": "Ehdotettu: pois päältä, kunnes joku hyväksyy sen",
+  "aue.st_on_ran": "Päällä · suoritettu {when}",
+  "aue.st_on_never": "Päällä · ei vielä suoritettu"
 }

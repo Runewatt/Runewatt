@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.66 (2026-11-30)
+
+- The automation editor is translated into all 21 languages: the header and save buttons, the proposed, needs-attention and pending-version banners, the name, id and run-mode fields, the Check panel's problem count and permissions, the dry run and history replay, the Runs list and the earlier versions. The status line under the name ("On · ran 5 minutes ago") and what an automation is missing ("light.porch and action hue.scene are gone") read in your language too.
+
 ## v0.4.65 (2026-11-30)
 
 - The dashboard theme editor is translated into all 21 languages: the theme shelf, every color and device-state name, the contrast checks, type, layout, card styles ("Tile cards"), backgrounds, icons and motion, the save and apply bar, and the live preview's sample cards. A duplicated or new theme is named in your language ("Ocean (copy)"). "Capitalise headings" is now spelled "Capitalize headings".

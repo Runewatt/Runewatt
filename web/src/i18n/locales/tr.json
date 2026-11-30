@@ -873,5 +873,103 @@
   "te.pv_text": "Şu anda burası {value}°.",
   "te.pv_lights": "Işıklar",
   "te.pv_all_on": "Hepsi açık",
-  "te.pv_all_off": "Hepsi kapalı"
+  "te.pv_all_off": "Hepsi kapalı",
+  "aue.cant_open": "Bu otomasyon açılamıyor",
+  "aue.name_ph": "Bu otomasyona bir ad ver",
+  "aue.turned_on": "Açık",
+  "aue.run_now": "Şimdi çalıştır",
+  "aue.save_pending": "Bekleyen olarak kaydet",
+  "aue.proposed": "{b}, “{token}” ile. Onu çalıştırma izni olan biri onaylayana kadar kapalı kalır.",
+  "aue.proposed_b": "{user} tarafından önerildi",
+  "aue.attention_label": "İlgi gerekiyor:",
+  "aue.attention_rest": {
+    "one": "Hâlâ çalışıyor ama onu kullanan adımlar hiçbir şey yapmıyor ya da başarısız oluyor. Evin şimdi sahip olduklarını kullanması için düzenle.",
+    "other": "Hâlâ çalışıyor ama onları kullanan adımlar hiçbir şey yapmıyor ya da başarısız oluyor. Evin şimdi sahip olduklarını kullanması için düzenle."
+  },
+  "aue.gone": {
+    "one": "{items} artık yok",
+    "other": "{items} artık yok"
+  },
+  "aue.m_device": "cihaz {id}",
+  "aue.m_area": "alan {id}",
+  "aue.m_action": "eylem {id}",
+  "aue.m_more": "{count} tane daha",
+  "aue.editing_pending_b": "Bekleyen sürümü düzenliyorsun",
+  "aue.editing_pending": "{b}; {user} tarafından {when} kaydedildi. Bu sürüm sorunsuz kaydedilene kadar canlı sürüm değişmeden çalışmaya devam eder.",
+  "aue.not_live_b": "Henüz canlı değil.",
+  "aue.not_live_rest": "{when} sorunlarla kaydedildi; sorunlar düzeltilip yeniden kaydedilene kadar çalışmaz.",
+  "aue.edit_live": "Canlı sürümü düzenle",
+  "aue.discard": "At",
+  "aue.pending_other": "{user} tarafından {when} kaydedilmiş bekleyen bir sürüm var. Burada kaydetmek onun yerini alır.",
+  "aue.edit_instead": "Onun yerine onu düzenle",
+  "aue.more": "Ad, kimlik ve nasıl çalıştığı",
+  "aue.id_hint": "Addan oluşturulur; küçük harf, rakam ve _. Daha sonra değiştirilemez.",
+  "aue.single": "Yeni tetikleyiciyi yok say (single)",
+  "aue.variables_hint": "Her koşulun ve eylemin kullanabileceği değerler (şablonlara izin verilir), başlarken hesaplanır.",
+  "aue.bad_json": "Henüz geçerli JSON değil.",
+  "aue.not_object": "otomasyon bir JSON nesnesidir",
+  "aue.json": "Otomasyon JSON’u",
+  "aue.test": "Test",
+  "aue.versions": "Sürümler",
+  "aue.ok": "Sorun yok. Kaydetmek onu canlıya alır.",
+  "aue.problems": {
+    "one": "{count} sorun. Yine de kaydedebilirsin: bekleyen sürüm olarak saklanır.",
+    "other": "{count} sorun. Yine de kaydedebilirsin: bekleyen sürüm olarak saklanır."
+  },
+  "aue.problems_live": {
+    "one": "{count} sorun. Yine de kaydedebilirsin: bekleyen sürüm olarak saklanır ve canlı olan çalışmaya devam eder.",
+    "other": "{count} sorun. Yine de kaydedebilirsin: bekleyen sürüm olarak saklanır ve canlı olan çalışmaya devam eder."
+  },
+  "aue.on_block": "Bir tetikleyiciye, koşula ya da eyleme ait sorunlar onun üzerinde de gösterilir.",
+  "aue.runs_with_hint": "Okuduklarından ve yaptıklarından çıkarılan en az ihtiyaç. Kaydeden kişinin hepsine sahip olması gerekir.",
+  "aue.lacks": "Erişiminde {scopes} eksik: kaydetmek onu buna sahip biri için bekletir.",
+  "aue.dry": "Deneme çalıştırması",
+  "aue.dry_hint": "Bir tetikleyici çalışmış gibi, evin şu anki haliyle onu şimdi çalıştırır. Hiçbir şey açılmaz, tetiklenmez ya da beklenmez.",
+  "aue.pretend": "Bu olmuş gibi davran",
+  "aue.by_hand": "Elle başlatıldı",
+  "aue.entity": "Varlık",
+  "aue.as_trigger": "tetikleyicideki gibi",
+  "aue.changed_to": "Şuna değişti",
+  "aue.skip": "Koşulları atla",
+  "aue.running": "Çalışıyor…",
+  "aue.replay_title": "Geçmişi yeniden oynat",
+  "aue.replay_hint": "Ne yapacağını gösterir: okuduklarının kayıtlı geçmişini dolaşır ve bir tetikleyicinin çalışacağı her seferinde deneme çalıştırması yapar.",
+  "aue.how_far": "Ne kadar geriye",
+  "aue.last_24h": "Son 24 saat",
+  "aue.last_days": {
+    "one": "Son {count} gün",
+    "other": "Son {count} gün"
+  },
+  "aue.replaying": "Yeniden oynatılıyor…",
+  "aue.replay": "Yeniden oynat",
+  "aue.fired": {
+    "one": "{n} kez tetiklenir ve {ran} kez çalışırdı.",
+    "other": "{n} kez tetiklenir ve {ran} kez çalışırdı."
+  },
+  "aue.replayed": {
+    "one": "{count} varlıkta {changes} değişiklik yeniden oynatıldı.",
+    "other": "{count} varlıkta {changes} değişiklik yeniden oynatıldı."
+  },
+  "aue.simulated": {
+    "one": "Ayrıca kendisi {count} değişiklik yapardı.",
+    "other": "Ayrıca kendisi {count} değişiklik yapardı."
+  },
+  "aue.truncated": {
+    "one": "Yalnızca ilk çalışma gösteriliyor.",
+    "other": "Yalnızca ilk {count} çalışma gösteriliyor."
+  },
+  "aue.load_more": "Daha fazla yükle",
+  "aue.no_runs": "Henüz çalışma yok. Çalışmalar Ayarlar → Sunucu → Otomasyon çalışmaları’nda belirtilen süre boyunca saklanır.",
+  "aue.earlier": "Önceki sürümler",
+  "aue.via": "{user}, {via} üzerinden, {when}",
+  "aue.compare": "Karşılaştır",
+  "aue.restore": "Geri yükle",
+  "aue.no_versions": "Önceki sürüm yok. Değiştirilmiş bir sürüm her canlıya alındığında öncekisi burada saklanır (son 20).",
+  "aue.exists": "{id} adlı bir otomasyon zaten var. Başka bir kimlik seç.",
+  "aue.discard_confirm": "Bekleyen sürüm atılsın mı? Canlı sürüm olduğu gibi kalır.",
+  "aue.restored": "Düzenleyiciye geri yüklendi. Canlı sürüm yapmak için kaydet.",
+  "aue.st_not_live": "Canlı değil: sorunsuz kaydedilene kadar çalışmaz",
+  "aue.st_proposed": "Önerildi: biri onaylayana kadar kapalı",
+  "aue.st_on_ran": "Açık · {when} çalıştı",
+  "aue.st_on_never": "Açık · henüz çalışmadı"
 }

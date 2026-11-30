@@ -889,5 +889,112 @@
   "te.pv_text": "Il fait {value}° ici en ce moment.",
   "te.pv_lights": "Lumières",
   "te.pv_all_on": "Tout allumer",
-  "te.pv_all_off": "Tout éteindre"
+  "te.pv_all_off": "Tout éteindre",
+  "aue.cant_open": "Impossible d’ouvrir cette automatisation",
+  "aue.name_ph": "Nommez cette automatisation",
+  "aue.turned_on": "Activée",
+  "aue.run_now": "Exécuter maintenant",
+  "aue.save_pending": "Enregistrer en attente",
+  "aue.proposed": "{b} avec « {token} ». Elle reste désactivée jusqu’à ce que quelqu’un autorisé à l’exécuter l’approuve.",
+  "aue.proposed_b": "Proposée par {user}",
+  "aue.attention_label": "À vérifier :",
+  "aue.attention_rest": {
+    "one": "Elle tourne toujours, mais les étapes qui s’en servent ne font rien ou échouent. Modifiez-la pour utiliser ce que la maison a maintenant.",
+    "many": "Elle tourne toujours, mais les étapes qui s’en servent ne font rien ou échouent. Modifiez-la pour utiliser ce que la maison a maintenant.",
+    "other": "Elle tourne toujours, mais les étapes qui s’en servent ne font rien ou échouent. Modifiez-la pour utiliser ce que la maison a maintenant."
+  },
+  "aue.gone": {
+    "one": "{items} a disparu",
+    "many": "{items} ont disparu",
+    "other": "{items} ont disparu"
+  },
+  "aue.m_device": "appareil {id}",
+  "aue.m_area": "pièce {id}",
+  "aue.m_action": "action {id}",
+  "aue.m_more": "{count} autres",
+  "aue.editing_pending_b": "Vous modifiez la version en attente",
+  "aue.editing_pending": "{b} enregistrée par {user} {when}. La version active continue de tourner telle quelle jusqu’à ce que celle-ci soit enregistrée sans problème.",
+  "aue.not_live_b": "Pas encore active.",
+  "aue.not_live_rest": "Enregistrée {when} avec des problèmes ; elle ne s’exécutera pas avant qu’ils soient corrigés et qu’elle soit de nouveau enregistrée.",
+  "aue.edit_live": "Modifier la version active",
+  "aue.discard": "Abandonner",
+  "aue.pending_other": "Une version en attente a été enregistrée par {user} {when}. Enregistrer ici la remplace.",
+  "aue.edit_instead": "La modifier plutôt",
+  "aue.more": "Nom, identifiant et exécution",
+  "aue.id_hint": "Tiré du nom ; minuscules, chiffres et _. Il ne pourra plus changer.",
+  "aue.single": "Ignorer le nouveau déclencheur (single)",
+  "aue.variables_hint": "Des valeurs (modèles permis) que chaque condition et action peut utiliser, calculées au démarrage.",
+  "aue.bad_json": "Pas encore du JSON valide.",
+  "aue.not_object": "une automatisation est un objet JSON",
+  "aue.json": "JSON de l’automatisation",
+  "aue.test": "Test",
+  "aue.versions": "Versions",
+  "aue.ok": "Aucun problème. L’enregistrer la rend active.",
+  "aue.problems": {
+    "one": "{count} problème. Vous pouvez quand même enregistrer : elle est gardée comme version en attente.",
+    "many": "{count} problèmes. Vous pouvez quand même enregistrer : elle est gardée comme version en attente.",
+    "other": "{count} problèmes. Vous pouvez quand même enregistrer : elle est gardée comme version en attente."
+  },
+  "aue.problems_live": {
+    "one": "{count} problème. Vous pouvez quand même enregistrer : elle est gardée comme version en attente et la version active continue de tourner.",
+    "many": "{count} problèmes. Vous pouvez quand même enregistrer : elle est gardée comme version en attente et la version active continue de tourner.",
+    "other": "{count} problèmes. Vous pouvez quand même enregistrer : elle est gardée comme version en attente et la version active continue de tourner."
+  },
+  "aue.on_block": "Les problèmes liés à un déclencheur, une condition ou une action s’affichent aussi dessus.",
+  "aue.runs_with_hint": "Le strict nécessaire, déduit de ce qu’elle lit et fait. Qui l’enregistre doit tout avoir.",
+  "aue.lacks": "Votre accès n’a pas {scopes} : l’enregistrer la garde en attente pour quelqu’un qui l’a.",
+  "aue.dry": "Essai à blanc",
+  "aue.dry_hint": "L’exécute maintenant comme si un déclencheur s’était produit, avec la maison telle qu’elle est. Rien n’est allumé, déclenché ni attendu.",
+  "aue.pretend": "Faire comme si ceci s’était produit",
+  "aue.by_hand": "Lancée à la main",
+  "aue.entity": "Entité",
+  "aue.as_trigger": "comme dans le déclencheur",
+  "aue.changed_to": "Passé à",
+  "aue.skip": "Ignorer les conditions",
+  "aue.running": "Exécution…",
+  "aue.replay_title": "Rejouer l’historique",
+  "aue.replay_hint": "Ce qu’elle aurait fait : parcourt l’historique enregistré de ce qu’elle lit et fait un essai à blanc chaque fois qu’un déclencheur se serait produit.",
+  "aue.how_far": "Jusqu’où remonter",
+  "aue.last_24h": "Dernières 24 heures",
+  "aue.last_days": {
+    "one": "Dernier {count} jour",
+    "many": "{count} derniers jours",
+    "other": "{count} derniers jours"
+  },
+  "aue.replaying": "Relecture…",
+  "aue.replay": "Rejouer",
+  "aue.fired": {
+    "one": "Se serait déclenchée {n} fois et exécutée {ran} fois.",
+    "many": "Se serait déclenchée {n} fois et exécutée {ran} fois.",
+    "other": "Se serait déclenchée {n} fois et exécutée {ran} fois."
+  },
+  "aue.replayed": {
+    "one": "{changes} changements de {count} entité rejoués.",
+    "many": "{changes} changements de {count} entités rejoués.",
+    "other": "{changes} changements de {count} entités rejoués."
+  },
+  "aue.simulated": {
+    "one": "Elle aurait aussi fait elle-même {count} changement.",
+    "many": "Elle aurait aussi fait elle-même {count} changements.",
+    "other": "Elle aurait aussi fait elle-même {count} changements."
+  },
+  "aue.truncated": {
+    "one": "Seule la première exécution ({count}) est affichée.",
+    "many": "Seules les {count} premières exécutions sont affichées.",
+    "other": "Seules les {count} premières exécutions sont affichées."
+  },
+  "aue.load_more": "Charger plus",
+  "aue.no_runs": "Aucune exécution pour l’instant. Les exécutions sont gardées aussi longtemps que l’indique Réglages → Serveur → Exécutions des automatisations.",
+  "aue.earlier": "Versions précédentes",
+  "aue.via": "{user} via {via}, {when}",
+  "aue.compare": "Comparer",
+  "aue.restore": "Restaurer",
+  "aue.no_versions": "Aucune version précédente. Chaque fois qu’une version modifiée devient active, la précédente est gardée ici (les 20 dernières).",
+  "aue.exists": "Il existe déjà une automatisation nommée {id}. Choisissez un autre identifiant.",
+  "aue.discard_confirm": "Abandonner la version en attente ? La version active reste telle quelle.",
+  "aue.restored": "Restaurée dans l’éditeur. Enregistrez pour en faire la version active.",
+  "aue.st_not_live": "Pas active : elle ne s’exécutera pas avant d’être enregistrée sans problème",
+  "aue.st_proposed": "Proposée : désactivée jusqu’à approbation",
+  "aue.st_on_ran": "Activée · exécutée {when}",
+  "aue.st_on_never": "Activée · jamais exécutée"
 }

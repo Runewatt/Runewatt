@@ -874,5 +874,103 @@
   "te.pv_text": "Der er {value}° herinde lige nu.",
   "te.pv_lights": "Lys",
   "te.pv_all_on": "Alle tændt",
-  "te.pv_all_off": "Alle slukket"
+  "te.pv_all_off": "Alle slukket",
+  "aue.cant_open": "Kan ikke åbne denne automatisering",
+  "aue.name_ph": "Giv denne automatisering et navn",
+  "aue.turned_on": "Slået til",
+  "aue.run_now": "Kør nu",
+  "aue.save_pending": "Gem som afventende",
+  "aue.proposed": "{b} med “{token}”. Den forbliver slået fra, indtil nogen med tilladelse til at køre den godkender den.",
+  "aue.proposed_b": "Foreslået af {user}",
+  "aue.attention_label": "Kræver opmærksomhed:",
+  "aue.attention_rest": {
+    "one": "Den kører stadig, men trin, der bruger det, gør intet eller fejler. Redigér den, så den bruger det, huset har nu.",
+    "other": "Den kører stadig, men trin, der bruger dem, gør intet eller fejler. Redigér den, så den bruger det, huset har nu."
+  },
+  "aue.gone": {
+    "one": "{items} er væk",
+    "other": "{items} er væk"
+  },
+  "aue.m_device": "enhed {id}",
+  "aue.m_area": "område {id}",
+  "aue.m_action": "handling {id}",
+  "aue.m_more": "{count} mere",
+  "aue.editing_pending_b": "Du redigerer den afventende version",
+  "aue.editing_pending": "{b}, gemt af {user} {when}. Liveversionen kører uændret videre, indtil denne er gemt uden problemer.",
+  "aue.not_live_b": "Ikke live endnu.",
+  "aue.not_live_rest": "Gemt {when} med problemer; den kører ikke, før de er rettet, og den er gemt igen.",
+  "aue.edit_live": "Redigér liveversionen",
+  "aue.discard": "Kassér",
+  "aue.pending_other": "Der er en afventende version gemt af {user} {when}. At gemme her erstatter den.",
+  "aue.edit_instead": "Redigér den i stedet",
+  "aue.more": "Navn, ID og hvordan den kører",
+  "aue.id_hint": "Lavet ud fra navnet; små bogstaver, cifre og _. Det kan ikke ændres senere.",
+  "aue.single": "Ignorér den nye udløser (single)",
+  "aue.variables_hint": "Værdier (skabeloner tilladt), som alle betingelser og handlinger kan bruge, beregnet ved start.",
+  "aue.bad_json": "Ikke gyldig JSON endnu.",
+  "aue.not_object": "en automatisering er et JSON-objekt",
+  "aue.json": "Automatiserings-JSON",
+  "aue.test": "Test",
+  "aue.versions": "Versioner",
+  "aue.ok": "Ingen problemer. Når du gemmer, bliver den live.",
+  "aue.problems": {
+    "one": "{count} problem. Du kan stadig gemme: den beholdes som afventende version.",
+    "other": "{count} problemer. Du kan stadig gemme: den beholdes som afventende version."
+  },
+  "aue.problems_live": {
+    "one": "{count} problem. Du kan stadig gemme: den beholdes som afventende version, og liveversionen kører videre.",
+    "other": "{count} problemer. Du kan stadig gemme: den beholdes som afventende version, og liveversionen kører videre."
+  },
+  "aue.on_block": "Problemer, der hører til en udløser, betingelse eller handling, vises også på den.",
+  "aue.runs_with_hint": "Det mindste, den behøver, udledt af hvad den læser og gør. Den, der gemmer den, skal have det hele.",
+  "aue.lacks": "Din adgang mangler {scopes}: at gemme holder den afventende til en, der har det.",
+  "aue.dry": "Prøvekørsel",
+  "aue.dry_hint": "Kører den nu, som om en udløser var udløst, mod huset, som det er. Intet bliver tændt, udløst eller ventet på.",
+  "aue.pretend": "Lad som om dette skete",
+  "aue.by_hand": "Startet manuelt",
+  "aue.entity": "Enhed",
+  "aue.as_trigger": "som i udløseren",
+  "aue.changed_to": "Ændret til",
+  "aue.skip": "Spring betingelserne over",
+  "aue.running": "Kører…",
+  "aue.replay_title": "Afspil historikken",
+  "aue.replay_hint": "Hvad den ville have gjort: gennemgår den registrerede historik for det, den læser, og prøvekører hver gang en udløser ville være udløst.",
+  "aue.how_far": "Hvor langt tilbage",
+  "aue.last_24h": "Seneste 24 timer",
+  "aue.last_days": {
+    "one": "Seneste {count} dag",
+    "other": "Seneste {count} dage"
+  },
+  "aue.replaying": "Afspiller…",
+  "aue.replay": "Afspil",
+  "aue.fired": {
+    "one": "Ville være udløst {n} gang og kørt {ran}.",
+    "other": "Ville være udløst {n} gange og kørt {ran}."
+  },
+  "aue.replayed": {
+    "one": "{changes} ændringer af {count} enhed afspillet.",
+    "other": "{changes} ændringer af {count} enheder afspillet."
+  },
+  "aue.simulated": {
+    "one": "Den ville også selv have lavet {count} ændring.",
+    "other": "Den ville også selv have lavet {count} ændringer."
+  },
+  "aue.truncated": {
+    "one": "Kun den første kørsel vises.",
+    "other": "Kun de første {count} kørsler vises."
+  },
+  "aue.load_more": "Indlæs flere",
+  "aue.no_runs": "Ingen kørsler endnu. Kørsler gemmes så længe, som Indstillinger → Server → Automatiseringskørsler siger.",
+  "aue.earlier": "Tidligere versioner",
+  "aue.via": "{user} via {via}, {when}",
+  "aue.compare": "Sammenlign",
+  "aue.restore": "Gendan",
+  "aue.no_versions": "Ingen tidligere versioner. Hver gang en ændret version går live, gemmes den forrige her (de seneste 20).",
+  "aue.exists": "Der findes allerede en automatisering ved navn {id}. Vælg et andet ID.",
+  "aue.discard_confirm": "Kassér den afventende version? Liveversionen forbliver, som den er.",
+  "aue.restored": "Gendannet i editoren. Gem for at gøre den til liveversionen.",
+  "aue.st_not_live": "Ikke live: den kører ikke, før den er gemt uden problemer",
+  "aue.st_proposed": "Foreslået: slået fra, indtil nogen godkender den",
+  "aue.st_on_ran": "Til · kørte {when}",
+  "aue.st_on_never": "Til · ikke kørt endnu"
 }

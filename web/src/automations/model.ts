@@ -3,7 +3,7 @@
 
 import type { IconName } from '@/components/icons'
 import type { AutomationDoc, Block, Missing, Problem } from './types'
-import { t, type Key } from '@/i18n'
+import { locale, t, type Key } from '@/i18n'
 import { rtf } from '@/utils/time'
 
 export type Section = 'triggers' | 'conditions' | 'actions'
@@ -695,15 +695,21 @@ export function lineDiff(before: string, after: string): DiffLine[] {
 /** Everything in `missing`, or [] when nothing is. */
 export function missingItems(m: Missing | null | undefined): string[] {
   if (!m) return []
-  return [...(m.entities ?? []), ...(m.devices ?? []).map((d) => `device ${d}`), ...(m.areas ?? []).map((a) => `area ${a}`), ...(m.services ?? []).map((s) => `action ${s}`)]
+  return [
+    ...(m.entities ?? []),
+    ...(m.devices ?? []).map((id) => t('aue.m_device', { id })),
+    ...(m.areas ?? []).map((id) => t('aue.m_area', { id })),
+    ...(m.services ?? []).map((id) => t('aue.m_action', { id })),
+  ]
 }
 
 /** "light.old_porch and action hue.scene are gone" (more than three are counted). */
 export function missingText(m: Missing | null | undefined): string {
   const items = missingItems(m)
   if (!items.length) return ''
-  const shown = items.length > 3 ? [...items.slice(0, 3), `${items.length - 3} more`] : items
-  return `${orList(shown, 'and')} ${items.length === 1 ? 'is' : 'are'} gone`
+  const shown = items.length > 3 ? [...items.slice(0, 3), t('aue.m_more', { count: items.length - 3 })] : items
+  const list = new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(shown)
+  return t('aue.gone', { items: list, count: items.length })
 }
 
 // ------------------------------------------------------------------ time

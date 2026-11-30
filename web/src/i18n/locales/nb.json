@@ -874,5 +874,103 @@
   "te.pv_text": "Det er {value}° her inne nå.",
   "te.pv_lights": "Lys",
   "te.pv_all_on": "Alle på",
-  "te.pv_all_off": "Alle av"
+  "te.pv_all_off": "Alle av",
+  "aue.cant_open": "Kan ikke åpne denne automatiseringen",
+  "aue.name_ph": "Gi denne automatiseringen et navn",
+  "aue.turned_on": "Slått på",
+  "aue.run_now": "Kjør nå",
+  "aue.save_pending": "Lagre som ventende",
+  "aue.proposed": "{b} med «{token}». Den forblir av til noen med tillatelse til å kjøre den godkjenner den.",
+  "aue.proposed_b": "Foreslått av {user}",
+  "aue.attention_label": "Trenger oppmerksomhet:",
+  "aue.attention_rest": {
+    "one": "Den kjører fortsatt, men trinn som bruker det, gjør ingenting eller feiler. Rediger den så den bruker det huset har nå.",
+    "other": "Den kjører fortsatt, men trinn som bruker dem, gjør ingenting eller feiler. Rediger den så den bruker det huset har nå."
+  },
+  "aue.gone": {
+    "one": "{items} er borte",
+    "other": "{items} er borte"
+  },
+  "aue.m_device": "enhet {id}",
+  "aue.m_area": "område {id}",
+  "aue.m_action": "handling {id}",
+  "aue.m_more": "{count} til",
+  "aue.editing_pending_b": "Du redigerer den ventende versjonen",
+  "aue.editing_pending": "{b}, lagret av {user} {when}. Liveversjonen kjører uendret til denne er lagret uten problemer.",
+  "aue.not_live_b": "Ikke live ennå.",
+  "aue.not_live_rest": "Lagret {when} med problemer; den kjører ikke før de er rettet og den er lagret på nytt.",
+  "aue.edit_live": "Rediger liveversjonen",
+  "aue.discard": "Forkast",
+  "aue.pending_other": "Det finnes en ventende versjon lagret av {user} {when}. Å lagre her erstatter den.",
+  "aue.edit_instead": "Rediger den i stedet",
+  "aue.more": "Navn, ID og hvordan den kjører",
+  "aue.id_hint": "Laget av navnet; små bokstaver, sifre og _. Den kan ikke endres senere.",
+  "aue.single": "Ignorer den nye utløseren (single)",
+  "aue.variables_hint": "Verdier (maler tillatt) som alle betingelser og handlinger kan bruke, regnet ut ved start.",
+  "aue.bad_json": "Ikke gyldig JSON ennå.",
+  "aue.not_object": "en automatisering er et JSON-objekt",
+  "aue.json": "Automatiserings-JSON",
+  "aue.test": "Test",
+  "aue.versions": "Versjoner",
+  "aue.ok": "Ingen problemer. Lagring gjør den live.",
+  "aue.problems": {
+    "one": "{count} problem. Du kan lagre likevel: den beholdes som ventende versjon.",
+    "other": "{count} problemer. Du kan lagre likevel: den beholdes som ventende versjon."
+  },
+  "aue.problems_live": {
+    "one": "{count} problem. Du kan lagre likevel: den beholdes som ventende versjon, og liveversjonen fortsetter å kjøre.",
+    "other": "{count} problemer. Du kan lagre likevel: den beholdes som ventende versjon, og liveversjonen fortsetter å kjøre."
+  },
+  "aue.on_block": "Problemer som hører til en utløser, betingelse eller handling, vises også der.",
+  "aue.runs_with_hint": "Det minste den trenger, utledet av hva den leser og gjør. Den som lagrer den, må ha alt.",
+  "aue.lacks": "Tilgangen din mangler {scopes}: lagring holder den ventende for noen som har det.",
+  "aue.dry": "Prøvekjøring",
+  "aue.dry_hint": "Kjører den nå som om en utløser slo til, mot huset slik det er. Ingenting slås på, utløses eller ventes på.",
+  "aue.pretend": "Lat som dette skjedde",
+  "aue.by_hand": "Startet manuelt",
+  "aue.entity": "Enhet",
+  "aue.as_trigger": "som i utløseren",
+  "aue.changed_to": "Endret til",
+  "aue.skip": "Hopp over betingelsene",
+  "aue.running": "Kjører…",
+  "aue.replay_title": "Spill av historikken",
+  "aue.replay_hint": "Hva den ville gjort: går gjennom den lagrede historikken for det den leser, og prøvekjører hver gang en utløser ville slått til.",
+  "aue.how_far": "Hvor langt tilbake",
+  "aue.last_24h": "Siste 24 timer",
+  "aue.last_days": {
+    "one": "Siste {count} dag",
+    "other": "Siste {count} dager"
+  },
+  "aue.replaying": "Spiller av…",
+  "aue.replay": "Spill av",
+  "aue.fired": {
+    "one": "Ville slått til {n} gang og kjørt {ran}.",
+    "other": "Ville slått til {n} ganger og kjørt {ran}."
+  },
+  "aue.replayed": {
+    "one": "{changes} endringer på {count} enhet spilt av.",
+    "other": "{changes} endringer på {count} enheter spilt av."
+  },
+  "aue.simulated": {
+    "one": "Den ville også selv gjort {count} endring.",
+    "other": "Den ville også selv gjort {count} endringer."
+  },
+  "aue.truncated": {
+    "one": "Bare den første kjøringen vises.",
+    "other": "Bare de første {count} kjøringene vises."
+  },
+  "aue.load_more": "Last inn flere",
+  "aue.no_runs": "Ingen kjøringer ennå. Kjøringer beholdes så lenge Innstillinger → Server → Automatiseringskjøringer sier.",
+  "aue.earlier": "Tidligere versjoner",
+  "aue.via": "{user} via {via}, {when}",
+  "aue.compare": "Sammenlign",
+  "aue.restore": "Gjenopprett",
+  "aue.no_versions": "Ingen tidligere versjoner. Hver gang en endret versjon går live, beholdes den forrige her (de siste 20).",
+  "aue.exists": "Det finnes allerede en automatisering som heter {id}. Velg en annen ID.",
+  "aue.discard_confirm": "Forkaste den ventende versjonen? Liveversjonen forblir som den er.",
+  "aue.restored": "Gjenopprettet i redigeringsprogrammet. Lagre for å gjøre den til liveversjonen.",
+  "aue.st_not_live": "Ikke live: den kjører ikke før den er lagret uten problemer",
+  "aue.st_proposed": "Foreslått: av til noen godkjenner den",
+  "aue.st_on_ran": "På · kjørte {when}",
+  "aue.st_on_never": "På · ikke kjørt ennå"
 }

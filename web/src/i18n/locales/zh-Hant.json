@@ -857,5 +857,94 @@
   "te.pv_text": "這裡現在是 {value}°。",
   "te.pv_lights": "燈光",
   "te.pv_all_on": "全部開",
-  "te.pv_all_off": "全部關"
+  "te.pv_all_off": "全部關",
+  "aue.cant_open": "無法開啟此自動化",
+  "aue.name_ph": "為此自動化命名",
+  "aue.turned_on": "已開啟",
+  "aue.run_now": "立即執行",
+  "aue.save_pending": "儲存為待定",
+  "aue.proposed": "{b}（使用「{token}」）。在有權執行它的人核准之前，它保持關閉。",
+  "aue.proposed_b": "由 {user} 提議",
+  "aue.attention_label": "需要注意：",
+  "aue.attention_rest": {
+    "other": "它仍在執行，但用到它們的步驟什麼都不做或會失敗。請編輯它，改用家中現有的東西。"
+  },
+  "aue.gone": {
+    "other": "{items} 已不存在"
+  },
+  "aue.m_device": "裝置 {id}",
+  "aue.m_area": "區域 {id}",
+  "aue.m_action": "動作 {id}",
+  "aue.m_more": "另外 {count} 個",
+  "aue.editing_pending_b": "你正在編輯待定版本",
+  "aue.editing_pending": "{b}，由 {user} 於{when}儲存。在此版本無問題儲存之前，正式版本會照常執行。",
+  "aue.not_live_b": "尚未生效。",
+  "aue.not_live_rest": "{when}帶著問題儲存；在問題修正並重新儲存之前不會執行。",
+  "aue.edit_live": "編輯正式版本",
+  "aue.discard": "捨棄",
+  "aue.pending_other": "有一個由 {user} 於{when}儲存的待定版本。在這裡儲存會取代它。",
+  "aue.edit_instead": "改為編輯它",
+  "aue.more": "名稱、ID 和執行方式",
+  "aue.id_hint": "由名稱產生；小寫字母、數字和 _。之後無法變更。",
+  "aue.single": "忽略新的觸發 (single)",
+  "aue.variables_hint": "每個條件和動作都能使用的值（允許範本），在啟動時計算。",
+  "aue.bad_json": "還不是有效的 JSON。",
+  "aue.not_object": "自動化必須是 JSON 物件",
+  "aue.json": "自動化 JSON",
+  "aue.test": "測試",
+  "aue.versions": "版本",
+  "aue.ok": "沒有問題。儲存後即生效。",
+  "aue.problems": {
+    "other": "{count} 個問題。仍可儲存：會保留為待定版本。"
+  },
+  "aue.problems_live": {
+    "other": "{count} 個問題。仍可儲存：會保留為待定版本，正式版本繼續執行。"
+  },
+  "aue.on_block": "屬於某個觸發、條件或動作的問題也會顯示在它上面。",
+  "aue.runs_with_hint": "根據它讀取和執行的內容算出的最低需求。儲存者必須擁有全部這些權限。",
+  "aue.lacks": "你的權限缺少 {scopes}：儲存後它會保持待定，等待擁有該權限的人。",
+  "aue.dry": "試執行",
+  "aue.dry_hint": "現在依觸發已發生的情況，以家中目前狀態執行它。不會切換、觸發或等待任何東西。",
+  "aue.pretend": "假設發生了這件事",
+  "aue.by_hand": "手動啟動",
+  "aue.entity": "實體",
+  "aue.as_trigger": "同觸發中的設定",
+  "aue.changed_to": "變為",
+  "aue.skip": "略過條件",
+  "aue.running": "正在執行…",
+  "aue.replay_title": "重播歷史",
+  "aue.replay_hint": "它本會做什麼：走過它所讀取內容的歷史紀錄，每當觸發本會發生時就試執行一次。",
+  "aue.how_far": "回溯多久",
+  "aue.last_24h": "過去 24 小時",
+  "aue.last_days": {
+    "other": "過去 {count} 天"
+  },
+  "aue.replaying": "正在重播…",
+  "aue.replay": "重播",
+  "aue.fired": {
+    "other": "本會觸發 {n} 次並執行 {ran} 次。"
+  },
+  "aue.replayed": {
+    "other": "已重播 {count} 個實體的 {changes} 次變化。"
+  },
+  "aue.simulated": {
+    "other": "它本身還會做出 {count} 次變化。"
+  },
+  "aue.truncated": {
+    "other": "僅顯示前 {count} 次執行。"
+  },
+  "aue.load_more": "載入更多",
+  "aue.no_runs": "還沒有執行紀錄。執行紀錄的保留時間由 設定 → 伺服器 → 自動化執行 決定。",
+  "aue.earlier": "早期版本",
+  "aue.via": "{user} 透過 {via}，{when}",
+  "aue.compare": "比較",
+  "aue.restore": "還原",
+  "aue.no_versions": "沒有早期版本。每次有變更的版本生效時，之前的版本會保留在這裡（最近 20 個）。",
+  "aue.exists": "已有名為 {id} 的自動化。請換一個 ID。",
+  "aue.discard_confirm": "捨棄待定版本嗎？正式版本保持不變。",
+  "aue.restored": "已還原到編輯器。儲存後成為正式版本。",
+  "aue.st_not_live": "未生效：在無問題儲存之前不會執行",
+  "aue.st_proposed": "已提議：在有人核准之前保持關閉",
+  "aue.st_on_ran": "開啟 · {when}執行過",
+  "aue.st_on_never": "開啟 · 尚未執行"
 }
