@@ -225,7 +225,8 @@ sheet for proposed automations, the trigger, condition and action menus and fiel
 that sum up each block, “Why didn’t it happen?”, the home mode switch, the Energy page, the Plugins
 page with its permission sheet, trust notes and plugin settings, the dry-run and replay panels, how
 runs ended, the names of the Settings pages, the Appearance, Connection and Areas pages, the notes
-around the server settings, and the states of things on tiles and lists.
+and buttons around the server settings, where your home is, the Home Assistant bridge status, and
+the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

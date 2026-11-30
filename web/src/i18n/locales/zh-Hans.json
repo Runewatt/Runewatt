@@ -1662,5 +1662,52 @@
   "ar.delete_q": "删除 {name}？",
   "ar.orphans": {
     "other": "其中 {count} 个实体将没有区域。"
-  }
+  },
+  "lp.no_geo": "此浏览器无法确定自己的位置。请在下方输入纬度和经度。",
+  "lp.denied": "浏览器未获准共享位置。请允许，或在下方输入纬度和经度。",
+  "lp.not_found": "浏览器找不到自己的位置。请重试，或在下方输入纬度和经度。",
+  "lp.saved_here": "已保存你家的位置。",
+  "lp.saved_tz": "已将时区保存为 {tz}。",
+  "lp.sun": "下次日出 {rise}，下次日落 {set}{tz}。",
+  "lp.tz": "（{tz}）",
+  "lp.map": "{link}，确认那是你家。",
+  "lp.title": "你家在哪里",
+  "lp.unset": "在你设置家的位置之前，日出、日落和家庭区域都按阿姆斯特丹计算。",
+  "lp.map_link": "在地图上查看",
+  "lp.finding": "正在查找…",
+  "lp.use_here": "使用此设备的位置",
+  "lp.use_tz": "使用此设备的时区（{tz}）",
+  "lp.hint": "浏览器在共享你的位置前会先询问。Runewatt 把它保存在你的服务器上，并在那里计算日出和日落，不询问任何外部服务。",
+  "hb.off": "桥接已关闭",
+  "hb.connecting": "正在连接 Home Assistant…",
+  "hb.connected": "已连接到 Home Assistant",
+  "hb.not_connected": "未连接",
+  "hb.not_set": "尚未设置",
+  "hb.off_d": "在下方打开它，然后填写 Home Assistant 的地址和访问令牌。",
+  "hb.version": "版本 {v}",
+  "hb.mirrored": {
+    "other": "已镜像 {n} 个实体"
+  },
+  "hb.offered": {
+    "other": "提供 {n} 个操作"
+  },
+  "hb.wrong": "出了点问题。",
+  "hb.retry_at": "将在 {time} 重试。",
+  "hb.status_label": "连接状态",
+  "hb.try_now": "立即重试",
+  "sf.none": "无",
+  "sf.ph_ips": "每行一个地址",
+  "sf.ph_hosts": "每行一个主机名或地址",
+  "sf.ph_lines": "每行一个",
+  "sf.ph_coords": "从地图粘贴：{example}",
+  "sf.ph_saved": "已保存（隐藏）",
+  "sf.ph_paste": "粘贴到这里",
+  "sf.plugins_t": "正在运行的插件会以新值重启",
+  "sf.plugins": "会重启插件",
+  "sf.restart": "重启 Runewatt 以应用",
+  "sf.after_restart": "重启后生效",
+  "sf.off": "关",
+  "sf.remove_saved": "移除已保存的{name}",
+  "sf.back_to": "恢复为 {value}",
+  "sf.default": "默认：{value}"
 }

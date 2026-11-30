@@ -1662,5 +1662,52 @@
   "ar.delete_q": "{name} を削除しますか?",
   "ar.orphans": {
     "other": "そのエンティティ {count} 件はエリアなしになります。"
-  }
+  },
+  "lp.no_geo": "このブラウザーは現在地を特定できません。下に緯度と経度を入力してください。",
+  "lp.denied": "ブラウザーに現在地の共有が許可されていません。許可するか、下に緯度と経度を入力してください。",
+  "lp.not_found": "ブラウザーが現在地を見つけられませんでした。もう一度試すか、下に緯度と経度を入力してください。",
+  "lp.saved_here": "家の場所を保存しました。",
+  "lp.saved_tz": "タイムゾーンを {tz} として保存しました。",
+  "lp.sun": "次の日の出 {rise}、次の日の入り {set}{tz}。",
+  "lp.tz": "({tz})",
+  "lp.map": "{link}して、家の場所か確認してください。",
+  "lp.title": "家の場所",
+  "lp.unset": "家の場所を設定するまで、日の出・日の入りとホームゾーンはアムステルダムで計算されます。",
+  "lp.map_link": "地図で確認",
+  "lp.finding": "検索中…",
+  "lp.use_here": "このデバイスの場所を使う",
+  "lp.use_tz": "このデバイスのタイムゾーンを使う ({tz})",
+  "lp.hint": "ブラウザーは現在地を共有する前に確認します。Runewatt はそれをあなたのサーバーに保存し、外部サービスに問い合わせずにそこで日の出と日の入りを計算します。",
+  "hb.off": "ブリッジはオフです",
+  "hb.connecting": "Home Assistant に接続中…",
+  "hb.connected": "Home Assistant に接続済み",
+  "hb.not_connected": "未接続",
+  "hb.not_set": "まだ設定されていません",
+  "hb.off_d": "下でオンにしてから、Home Assistant のアドレスとアクセストークンを入力してください。",
+  "hb.version": "バージョン {v}",
+  "hb.mirrored": {
+    "other": "{n} 個のエンティティをミラー中"
+  },
+  "hb.offered": {
+    "other": "{n} 個のアクションを提供中"
+  },
+  "hb.wrong": "問題が発生しました。",
+  "hb.retry_at": "{time} に再試行します。",
+  "hb.status_label": "接続状態",
+  "hb.try_now": "今すぐ試す",
+  "sf.none": "なし",
+  "sf.ph_ips": "1 行に 1 アドレス",
+  "sf.ph_hosts": "1 行に 1 つのホスト名またはアドレス",
+  "sf.ph_lines": "1 行に 1 つ",
+  "sf.ph_coords": "地図から貼り付け: {example}",
+  "sf.ph_saved": "保存済み(非表示)",
+  "sf.ph_paste": "ここに貼り付け",
+  "sf.plugins_t": "実行中のプラグインは新しい値で再起動します",
+  "sf.plugins": "プラグインを再起動",
+  "sf.restart": "反映するには Runewatt を再起動",
+  "sf.after_restart": "再起動後に反映",
+  "sf.off": "オフ",
+  "sf.remove_saved": "保存された{name}を削除",
+  "sf.back_to": "{value} に戻す",
+  "sf.default": "既定: {value}"
 }

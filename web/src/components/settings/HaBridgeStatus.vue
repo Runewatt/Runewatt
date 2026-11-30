@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import { locale, t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
 
@@ -52,22 +53,22 @@ async function reconnect() {
   setTimeout(() => (busy.value = false), 1500)
 }
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+const counted = (key: 'hb.mirrored' | 'hb.offered', count: number) => t(key, { count, n: count.toLocaleString(locale.value) })
+const time = (iso: string) => new Date(iso).toLocaleTimeString(locale.value, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 
 const headline = computed(() => {
   const s = status.value
   if (!s) return ''
   switch (s.state) {
     case 'off':
-      return 'Bridge is off'
+      return t('hb.off')
     case 'connecting':
-      return 'Connecting to Home Assistant…'
+      return t('hb.connecting')
     case 'connected':
-      return 'Connected to Home Assistant'
+      return t('hb.connected')
     case 'error':
       // No retry planned means something is missing, not that a connection failed.
-      return s.retry_at ? 'Not connected' : 'Not set up yet'
+      return s.retry_at ? t('hb.not_connected') : t('hb.not_set')
   }
   return ''
 })
@@ -77,22 +78,22 @@ const detail = computed(() => {
   if (!s) return ''
   switch (s.state) {
     case 'off':
-      return 'Turn it on below, then give Home Assistant’s address and an access token.'
+      return t('hb.off_d')
     case 'connecting':
       return s.url
     case 'connected':
       return [
         s.location_name && `“${s.location_name}”`,
-        s.ha_version && `version ${s.ha_version}`,
-        plural(s.entities, 'entity mirrored', 'entities mirrored'),
-        s.actions > 0 && plural(s.actions, 'action offered', 'actions offered'),
+        s.ha_version && t('hb.version', { v: s.ha_version }),
+        counted('hb.mirrored', s.entities),
+        s.actions > 0 && counted('hb.offered', s.actions),
       ]
         .filter(Boolean)
         .join(' · ')
     case 'error': {
-      const why = s.error ? s.error.charAt(0).toUpperCase() + s.error.slice(1) : 'Something went wrong.'
+      const why = s.error ? s.error.charAt(0).toUpperCase() + s.error.slice(1) : t('hb.wrong')
       const end = /[.!?]$/.test(why) ? '' : '.'
-      return `${why}${end}${s.retry_at ? ` Trying again at ${time(s.retry_at)}.` : ''}`
+      return `${why}${end}${s.retry_at ? ` ${t('hb.retry_at', { time: time(s.retry_at) })}` : ''}`
     }
   }
   return ''
@@ -100,7 +101,7 @@ const detail = computed(() => {
 </script>
 
 <template>
-  <section v-if="status" class="bridge" :class="status.state" aria-label="Connection status" data-testid="ha-bridge-status">
+  <section v-if="status" class="bridge" :class="status.state" :aria-label="t('hb.status_label')" data-testid="ha-bridge-status">
     <span class="mark" aria-hidden="true">
       <Icon :name="status.state === 'connected' ? 'check' : status.state === 'error' ? 'alert' : status.state === 'connecting' ? 'restart' : 'link'" :size="20" />
     </span>
@@ -109,7 +110,7 @@ const detail = computed(() => {
       <p class="detail">{{ detail }}</p>
     </div>
     <button v-if="status.state === 'error' && status.retry_at" type="button" class="btn btn-small" :disabled="busy" @click="reconnect">
-      <Icon name="restart" :size="16" />Try now
+      <Icon name="restart" :size="16" />{{ t('hb.try_now') }}
     </button>
   </section>
 </template>

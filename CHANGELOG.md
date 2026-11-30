@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.76 (2026-11-30)
+
+- On the server settings pages, Where your home is, the Home Assistant bridge status, and each setting's buttons, tags and hints speak every language.
+
 ## v0.4.75 (2026-11-30)
 
 - The Connection and Areas settings pages, and the notes around the server settings (admin only, restart needed, set at startup), speak every language.

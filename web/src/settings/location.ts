@@ -1,6 +1,8 @@
 // Where the home is: sunrise and sunset, `sun` triggers, the home zone and the clock all use it.
 // A new Runewatt starts where Home Assistant does, in Amsterdam on UTC, until someone sets it.
 
+import { t } from '@/i18n'
+
 /** The default home, as a new server has it. */
 export const DEFAULT_HOME = { latitude: 52.3731339, longitude: 4.8903147 } as const
 
@@ -31,7 +33,7 @@ const round = (x: number) => Math.round(x * 1e4) / 1e4
 /** Ask the browser where this device is. The browser asks the person first. */
 export function currentPosition(geo: Geolocation | undefined = globalThis.navigator?.geolocation): Promise<Position> {
   return new Promise((resolve, reject) => {
-    if (!geo) return reject(new Error("This browser can't tell where it is. Enter the latitude and longitude below."))
+    if (!geo) return reject(new Error(t('lp.no_geo')))
     geo.getCurrentPosition(
       (p) =>
         resolve({
@@ -42,9 +44,7 @@ export function currentPosition(geo: Geolocation | undefined = globalThis.naviga
       (e) =>
         reject(
           new Error(
-            e.code === 1
-              ? 'The browser was not allowed to share where it is. Allow it, or enter the latitude and longitude below.'
-              : "The browser couldn't find where it is. Try again, or enter the latitude and longitude below.",
+            t(e.code === 1 ? 'lp.denied' : 'lp.not_found'),
           ),
         ),
       { enableHighAccuracy: false, timeout: 20_000, maximumAge: 600_000 },

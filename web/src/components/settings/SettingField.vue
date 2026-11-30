@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import { t } from '@/i18n'
 import { markSeen, NEW_SETTINGS } from '@/news'
 import { display, parse, sameValue, type Setting, type SettingValue } from '@/settings/model'
 import { useServerSettings } from '@/stores/settings'
@@ -77,25 +78,25 @@ const busy = computed(() => store.saving.has(props.setting.key))
 const showDefault = computed(() => !isSecret.value && !sameValue(props.setting.value, props.setting.default))
 const defaultText = computed(() => {
   const d = props.setting.default
-  if ((Array.isArray(d) && d.length === 0) || d === '') return 'none'
-  const t = display(d, k.value).replace(/\n/g, ', ')
-  return props.setting.unit && typeof d === 'number' ? `${t} ${props.setting.unit}` : t
+  if ((Array.isArray(d) && d.length === 0) || d === '') return t('sf.none')
+  const text = display(d, k.value).replace(/\n/g, ', ')
+  return props.setting.unit && typeof d === 'number' ? `${text} ${props.setting.unit}` : text
 })
 const placeholder = computed(() => {
   switch (k.value.type) {
     case 'ip':
-      return 'None'
+      return t('ce.none')
     case 'ip_list':
-      return 'One address per line'
+      return t('sf.ph_ips')
     case 'host_list':
-      return 'One host name or address per line'
+      return t('sf.ph_hosts')
     case 'lines':
-      return 'One per line'
+      return t('sf.ph_lines')
     case 'coordinates':
-      return 'Paste from a map: 52.37313, 4.89031'
+      return t('sf.ph_coords', { example: '52.37313, 4.89031' })
     case 'secret':
       // Short enough for a phone; the help says how to replace or remove it.
-      return props.setting.saved ? 'Saved (hidden)' : 'Paste it here'
+      return props.setting.saved ? t('sf.ph_saved') : t('sf.ph_paste')
     default:
       return ''
   }
@@ -109,12 +110,12 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
     <div class="top">
       <label :for="id" class="label">{{ setting.label }}</label>
       <NewPip v-if="NEW_SETTINGS[setting.key]" :id="NEW_SETTINGS[setting.key]" />
-      <span v-if="setting.applies === 'plugins'" class="pill" title="Running plugins restart under the new value">Restarts plugins</span>
-      <span v-else-if="pending" class="pill pill-warn">Restart Runewatt to apply</span>
-      <span v-else-if="setting.applies === 'restart'" class="pill">Applies after restart</span>
+      <span v-if="setting.applies === 'plugins'" class="pill" :title="t('sf.plugins_t')">{{ t('sf.plugins') }}</span>
+      <span v-else-if="pending" class="pill pill-warn">{{ t('sf.restart') }}</span>
+      <span v-else-if="setting.applies === 'restart'" class="pill">{{ t('sf.after_restart') }}</span>
       <span class="status" aria-live="polite">
-        <span v-if="busy">Saving…</span>
-        <span v-else-if="justSaved" class="ok"><Icon name="check" :size="14" />Saved</span>
+        <span v-if="busy">{{ t('eg.saving') }}</span>
+        <span v-else-if="justSaved" class="ok"><Icon name="check" :size="14" />{{ t('ed.saved') }}</span>
       </span>
     </div>
 
@@ -122,7 +123,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
       <label v-if="k.type === 'bool'" class="switch">
         <input :id="id" type="checkbox" role="switch" :checked="Boolean(setting.value)" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLInputElement).checked)" />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span class="state">{{ setting.value ? 'On' : 'Off' }}</span>
+        <span class="state">{{ setting.value ? t('ce.on') : t('sf.off') }}</span>
       </label>
 
       <select v-else-if="k.type === 'choice'" :id="id" class="input" :value="setting.value" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLSelectElement).value)">
@@ -165,18 +166,18 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
         <span v-if="setting.unit" class="unit">{{ setting.unit }}</span>
       </div>
 
-      <button v-if="setting.saved && isSecret" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="`Remove the saved ${setting.label.toLowerCase()}`" @click="send(null)">
-        <Icon name="trash" :size="16" />Remove
+      <button v-if="setting.saved && isSecret" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="t('sf.remove_saved', { name: setting.label.toLowerCase() })" @click="send(null)">
+        <Icon name="trash" :size="16" />{{ t('ap.remove') }}
       </button>
-      <button v-else-if="setting.saved" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="`Back to ${defaultText}`" @click="send(null)">
-        <Icon name="undo" :size="16" />Reset
+      <button v-else-if="setting.saved" type="button" class="btn btn-ghost btn-small reset" :disabled="busy" :title="t('sf.back_to', { value: defaultText })" @click="send(null)">
+        <Icon name="undo" :size="16" />{{ t('gen.reset') }}
       </button>
     </div>
 
     <p v-if="error" :id="`${id}-err`" class="err" role="alert">{{ error }}</p>
     <p v-if="setting.notice" class="notice" role="status" data-testid="setting-notice"><Icon name="alert" :size="16" />{{ setting.notice }}</p>
     <p v-if="setting.help" :id="`${id}-help`" class="help">{{ setting.help }}</p>
-    <p v-if="showDefault" class="default">Default: {{ defaultText }}</p>
+    <p v-if="showDefault" class="default">{{ t('sf.default', { value: defaultText }) }}</p>
   </div>
 </template>
 
