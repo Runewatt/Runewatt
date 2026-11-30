@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'share-target', date: '2026-11-30', where: '/settings/device', crumb: ['Settings', 'This device'],
+    title: 'Share to your home',
+    body: 'Installed, Runewatt is in other apps’ share menus. Share a page or some text to it, and automations listening for mobile_app.share get it, as from Home Assistant’s phone apps.',
+  },
+  {
     id: 'last-state', date: '2026-11-29', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'Opens away from home',
     body: 'When Runewatt can’t reach your server, it opens on what your home last showed, says when that was, and catches up by itself once the server is back. Dashboards you opened before show too.',

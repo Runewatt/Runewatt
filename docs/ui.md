@@ -346,8 +346,41 @@ that guide (`src/utils/docs.ts`).
 - The manifest gives the installed app **shortcuts** (long-press or right-click its icon) to
   Energy, Automations and Entities, and **screenshots** (`web/public/screenshots/`, wide and
   narrow) that Android and desktop browsers show in their install sheet.
+- The manifest makes the installed app a **share target** (below).
 - The same page turns on **notifications** for this device (`src/stores/notifications.ts`), and
   the service worker shows them and opens their page when tapped. See docs/notifications.md.
+
+### Sharing to Runewatt
+
+Installed, Runewatt is a share target: it's in other apps' share menus on Android, and in Chrome
+and Edge on Windows, macOS and ChromeOS (Safari on an iPhone or iPad doesn't let web apps be one).
+Share a page or some text to it, and it opens `/share-target`
+(`src/views/ShareTargetView.vue`), shows what came, and sends it to the server
+(`runewatt/share`), which fires Home Assistant's `mobile_app.share` event as you. Automations
+written for Home Assistant's phone apps work as they are:
+
+```yaml
+# Pass on a page you share to Runewatt to Sam's phone.
+triggers:
+  - trigger: event
+    event_type: mobile_app.share
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.url is defined }}"
+actions:
+  - action: notify.runewatt
+    data:
+      target: sam
+      title: "{{ trigger.event.data.subject | default('A link for you') }}"
+      message: "{{ trigger.event.data.url }}"
+```
+
+The event's data has `subject` (the page's title), `text` and `url`, whichever the sharing app
+sent; text that is only a link comes as `url`. `device_id` and `device_name` say which of your
+devices it came from when that device gets notifications. The person is the event's
+`context.user_id`. A token that can't call actions (a wall tablet's read-only one) can't
+share. `web/public/manifest.webmanifest` declares it (`share_target`, a GET with `subject`,
+`text` and `url`); files aren't taken.
 
 ### When the server can't be reached
 

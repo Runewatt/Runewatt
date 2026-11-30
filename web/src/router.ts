@@ -16,6 +16,8 @@ export const router = createRouter({
     { path: '/scripts/:id', name: 'script', component: () => import('./views/ScriptEditorView.vue'), meta: { title: 'Script' } },
     { path: '/scenes', name: 'scenes', component: () => import('./views/ScenesView.vue'), meta: { title: 'Scenes' } },
     { path: '/scenes/:id', name: 'scene', component: () => import('./views/SceneEditorView.vue'), meta: { title: 'Scene' } },
+    // What another app's share sheet sends the installed app (the manifest's share_target).
+    { path: '/share-target', name: 'share-target', component: () => import('./views/ShareTargetView.vue'), meta: { title: 'Shared' } },
     { path: '/plugins', name: 'plugins', component: () => import('./views/PluginsView.vue'), meta: { title: 'Plugins' } },
     {
       path: '/settings',

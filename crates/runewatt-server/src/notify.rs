@@ -9,6 +9,8 @@
 //! * `POST /api/runewatt/push/action`: a notification's button was tapped. The service worker
 //!   sends the notification's signed answer with it, and Home Assistant's
 //!   `mobile_app_notification_action` event goes out for automations to act on.
+//! * `runewatt/share`: something shared to the installed app from another app's share sheet
+//!   (the manifest's `share_target`). Fires Home Assistant's `mobile_app.share`, as the person.
 
 use axum::body::Bytes;
 use axum::http::StatusCode;
@@ -48,6 +50,13 @@ pub const MAX_ACTION_ID: usize = 64;
 /// The event a button fires, the one Home Assistant's phone apps fire, so automations written
 /// for those work as they are.
 pub const ACTION_EVENT: &str = "mobile_app_notification_action";
+/// What sharing to the installed app fires, the event Home Assistant's phone apps fire, with
+/// the same `subject`, `text` and `url`.
+pub const SHARE_EVENT: &str = "mobile_app.share";
+/// The longest shared subject, text and link, in characters.
+pub const MAX_SHARE_SUBJECT: usize = 300;
+pub const MAX_SHARE_TEXT: usize = 4000;
+pub const MAX_SHARE_URL: usize = 2000;
 /// How long a notification's buttons keep working after it's sent.
 pub const ANSWER_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
 /// The key answers are signed with, kept in the config directory so buttons still work after a
@@ -452,6 +461,37 @@ pub fn routes(n: Arc<Notifier>) -> Vec<RouteSpec> {
     ]
 }
 
+/// The event data for something shared: `subject`, `text` and `url` as the share sheet gave
+/// them (trimmed, empty ones left out). Text that is only a link is the link: Android's share
+/// sheet often sends a page that way.
+pub fn share_data(msg: &Value) -> Result<Map<String, Value>, String> {
+    let mut out = Map::new();
+    for (key, max) in [("subject", MAX_SHARE_SUBJECT), ("text", MAX_SHARE_TEXT), ("url", MAX_SHARE_URL)] {
+        let Some(v) = msg.get(key).filter(|v| !v.is_null()) else { continue };
+        let Some(s) = v.as_str() else { return Err(format!("{key} must be text")) };
+        let s = s.trim();
+        if s.chars().count() > max {
+            return Err(format!("{key} is longer than {max} characters"));
+        }
+        if !s.is_empty() {
+            out.insert(key.to_string(), json!(s));
+        }
+    }
+    let only_link =
+        |s: &str| (s.starts_with("https://") || s.starts_with("http://")) && !s.contains(char::is_whitespace);
+    if !out.contains_key("url")
+        && let Some(text) = out.get("text").and_then(Value::as_str).filter(|t| only_link(t) && t.len() <= MAX_SHARE_URL)
+    {
+        let url = text.to_string();
+        out.remove("text");
+        out.insert("url".into(), json!(url));
+    }
+    if !out.contains_key("text") && !out.contains_key("url") {
+        return Err("Nothing to share: give text or url".into());
+    }
+    Ok(out)
+}
+
 pub struct NotifyExt(pub Arc<Notifier>);
 
 fn err(e: TokenError) -> WsError {
@@ -496,11 +536,24 @@ impl WsExtension for NotifyExt {
                 "Send a test notification to one of your devices",
             )
             .params(id("device_id")),
+            // A token that can't act on the home (a wall tablet's, read only) can't share to it.
+            WsCommandSpec::new(
+                "runewatt/share",
+                Need::ServicesCall,
+                "Something shared to the app from another app: fires mobile_app.share for automations",
+            )
+            .params(json!({"type": "object", "properties": {
+                "subject": {"type": "string", "description": "The shared page's title"},
+                "text": {"type": "string"},
+                "url": {"type": "string"},
+                "device_id": {"type": "string", "description": "This device, if it gets notifications (runewatt/push/list)"},
+            }}))
+            .result(json!({"type": "object", "properties": {"context": {"type": "object"}}})),
         ]
     }
 
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
-        if !ty.starts_with("runewatt/push/") {
+        if !ty.starts_with("runewatt/push/") && ty != "runewatt/share" {
             return None;
         }
         let me = self.0.clone();
@@ -518,6 +571,24 @@ impl WsExtension for NotifyExt {
                 auth.push_subscribe(&req.user_id, sub, need_str(&req, "name")?).map_err(err)
             }),
             "runewatt/push/list" => Box::pin(async move { Ok(Value::Array(auth.push_devices_of(&req.user_id))) }),
+            "runewatt/share" => Box::pin(async move {
+                let mut data = share_data(&req.msg).map_err(WsError::invalid)?;
+                // Which of your devices it came from, as the phone apps say; someone else's is ignored.
+                if let Some(device) = req.str("device_id").filter(|d| auth.owns_push_device(&req.user_id, d)) {
+                    let name = auth
+                        .push_devices_of(&req.user_id)
+                        .into_iter()
+                        .find(|d| d["id"] == device)
+                        .and_then(|d| d["name"].as_str().map(str::to_string));
+                    data.insert("device_id".into(), json!(device));
+                    if let Some(n) = name {
+                        data.insert("device_name".into(), json!(n));
+                    }
+                }
+                let context = req.context();
+                me.runewatt.bus.fire(SHARE_EVENT, Value::Object(data), context.clone());
+                Ok(json!({ "context": context }))
+            }),
             "runewatt/push/rename" => Box::pin(async move {
                 auth.rename_push_device(&req.user_id, need_str(&req, "device_id")?, need_str(&req, "name")?)
                     .map_err(err)
@@ -684,6 +755,35 @@ mod tests {
         assert_eq!(a.redeem(&old, "GO"), Err("this notification is too old to answer"));
         for junk in ["", ".", "abc", "abc.def"] {
             assert!(a.redeem(junk, "GO").is_err(), "{junk}");
+        }
+    }
+
+    /// Shared text, links and titles become `mobile_app.share`'s data, as the phone apps send it.
+    #[test]
+    fn shares_become_the_phone_apps_event_data() {
+        let ok = |v: Value| Value::Object(share_data(&v).unwrap());
+        assert_eq!(
+            ok(json!({"subject": " Soup ", "text": "Try this", "url": "https://example.com/soup"})),
+            json!({"subject": "Soup", "text": "Try this", "url": "https://example.com/soup"})
+        );
+        // A link sent as text is the link.
+        assert_eq!(ok(json!({"text": " https://example.com/a "})), json!({"url": "https://example.com/a"}));
+        assert_eq!(ok(json!({"text": "see https://example.com/a"})), json!({"text": "see https://example.com/a"}));
+        assert_eq!(
+            ok(json!({"text": "https://example.com/a", "url": "https://example.com/b"})),
+            json!({"text": "https://example.com/a", "url": "https://example.com/b"})
+        );
+        assert_eq!(ok(json!({"subject": "", "text": "hi", "url": null})), json!({"text": "hi"}));
+        for bad in [
+            json!({}),
+            json!({"subject": "only a title"}),
+            json!({"text": "  "}),
+            json!({"text": 3}),
+            json!({"text": "x".repeat(MAX_SHARE_TEXT + 1)}),
+            json!({"url": "x".repeat(MAX_SHARE_URL + 1)}),
+            json!({"text": "x", "subject": "s".repeat(MAX_SHARE_SUBJECT + 1)}),
+        ] {
+            assert!(share_data(&bad).is_err(), "{bad}");
         }
     }
 

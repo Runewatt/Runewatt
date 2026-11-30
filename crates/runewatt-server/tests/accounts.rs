@@ -515,6 +515,37 @@ async fn notifications_are_turned_on_per_device_and_only_reach_browser_push_serv
     let r = call(&mut ws, 6, json!({"type": "runewatt/push/test", "device_id": "push_nope"})).await;
     assert_eq!(r["error"]["code"], "not_found", "{r}");
 
+    // Sharing to the app fires the phone apps' mobile_app.share, saying which device it came from.
+    let mut listener = connect(&server, server.initial_token.as_deref().unwrap()).await;
+    ok(&mut listener, 1, json!({"type": "subscribe_events", "event_type": "mobile_app.share"})).await;
+    ok(
+        &mut ws,
+        20,
+        json!({"type": "runewatt/share", "subject": "Soup", "text": "https://example.com/soup", "device_id": id}),
+    )
+    .await;
+    let event = loop {
+        let m = recv(&mut listener).await;
+        if m["type"] == "event" {
+            break m["event"].clone();
+        }
+    };
+    assert_eq!(event["event_type"], "mobile_app.share");
+    assert_eq!(
+        event["data"],
+        json!({"subject": "Soup", "url": "https://example.com/soup", "device_id": id, "device_name": "Desk"})
+    );
+    assert!(event["context"]["user_id"].is_string(), "{event}");
+    let r = call(&mut ws, 21, json!({"type": "runewatt/share", "subject": "Only a title"})).await;
+    assert_eq!(r["error"]["code"], "invalid_format", "{r}");
+    // A read-only token (a wall tablet's) can't.
+    let made =
+        ok(&mut ws, 22, json!({"type": "runewatt/tokens/create", "name": "Wall tablet", "scopes": ["states:read:*"]}))
+            .await;
+    let mut tablet = connect(&server, made["token"].as_str().unwrap()).await;
+    let r = call(&mut tablet, 1, json!({"type": "runewatt/share", "text": "hi"})).await;
+    assert_eq!(r["success"], false, "{r}");
+
     // The action checks what it's given, and says so when nobody named can get it.
     let r = call(
         &mut ws,

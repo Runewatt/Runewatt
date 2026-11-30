@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.145 (2026-11-30)
+
+**Share to your home** ([docs/ui.md](docs/ui.md#sharing-to-runewatt))
+
+- Installed on Android, or from Chrome or Edge on a computer, Runewatt is in other apps' share
+  menus. Share a page or some text to it, and it fires Home Assistant's `mobile_app.share`
+  event with `subject`, `text` and `url`, as you, so automations written for the phone apps
+  work as they are, such as one that passes a page on to someone's phone.
+- It says which of your devices it came from (`device_id`, `device_name`) when that device gets
+  notifications. A read-only token can't share.
+
 ## v0.3.144 (2026-11-29)
 
 **Seven more languages in the common dictionary** ([docs/localization.md](docs/localization.md#the-common-dictionary))
