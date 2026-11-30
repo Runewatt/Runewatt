@@ -28,10 +28,15 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
-export const NEW_SETTINGS: Record<string, string> = { backup_offsite: 'plugin-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
+export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'plugin-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'lan-agent', date: '2026-11-30', where: '/settings/network', crumb: ['Settings', 'Local network'],
+    title: 'A LAN agent',
+    body: 'Runewatt can now run with no network of its own, while a small LAN agent reaches your devices for it within limits you set in its lan-agent.toml. Point Settings › Local network › LAN agent at it. The deployment guide has the setup; the HomeKit bridge doesn’t work through it yet.',
+  },
   {
     id: 'web-language', date: '2026-11-30', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Pick a language',

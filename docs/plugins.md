@@ -442,8 +442,8 @@ attacks each one with the `sandbox-probe` fixture.
 | Keystore: ≤ 16 keys per plugin, kept under the host-reserved storage prefix (the plugin's `storage` calls can't read it); `set-certificate` refuses a certificate for a different key | key exfiltration, confused pairings |
 
 Server settings: `--lan-advertise-ip` (the address put in announcements when Runewatt can't
-see its own, e.g. on a Docker bridge) and `--lan-extra-host` (extra names/IPs to treat as
-LAN). Running Runewatt without host networking, on a macvlan/IoT VLAN, or with a separate LAN
+see its own, e.g. on a Docker bridge), `--lan-extra-host` (extra names/IPs to treat as
+LAN) and `--lan-agent` (reach the LAN through a separate LAN agent). Running Runewatt without host networking, on a macvlan/IoT VLAN, or with a separate LAN
 agent is covered in [lan-deployment.md](lan-deployment.md).
 
 ### Gaps and open questions

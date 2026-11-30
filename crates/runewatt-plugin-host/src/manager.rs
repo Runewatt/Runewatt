@@ -183,6 +183,8 @@ pub struct PluginManager {
     lan_host: Mutex<Option<(Vec<std::net::IpAddr>, Vec<std::net::IpAddr>)>>,
     /// The address announced in plugin mDNS records, read by the default network backend.
     advertise_ip: Arc<std::sync::RwLock<Option<std::net::IpAddr>>>,
+    /// Where the LAN agent is, when plugins reach the LAN through it.
+    lan_agent: Arc<std::sync::RwLock<Option<runewatt_lan::AgentAddr>>>,
     /// Runewatt's own services that LAN plugins reach by name (the built-in MQTT broker).
     local_services: runewatt_lan::LocalServices,
     /// Push every host call through the wire codec (see [`PluginManager::with_wire_loopback`]).
@@ -288,6 +290,14 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     Ok(linker)
 }
 
+/// The LAN agent's address from the policy. One that doesn't parse (the settings check it) still
+/// keeps plugins off this machine's network: they get an agent nobody answers at.
+fn agent_addr(policy: &HostPolicy) -> Option<runewatt_lan::AgentAddr> {
+    let text = policy.lan_agent.as_deref()?.trim();
+    (!text.is_empty())
+        .then(|| runewatt_lan::AgentAddr::parse(text).unwrap_or(runewatt_lan::AgentAddr::Unix(text.into())))
+}
+
 impl PluginManager {
     pub fn new(bridge: Arc<dyn HostBridge>, policy: HostPolicy) -> anyhow::Result<Self> {
         let kind = policy.engine;
@@ -295,6 +305,8 @@ impl PluginManager {
         let linker = sync_linker(&engine)?;
         let advertise_ip = Arc::new(std::sync::RwLock::new(policy.lan_advertise_ip));
         let live_ip = advertise_ip.clone();
+        let lan_agent = Arc::new(std::sync::RwLock::new(agent_addr(&policy)));
+        let agent = lan_agent.clone();
         Ok(PluginManager {
             engine,
             linker: Arc::new(linker),
@@ -304,12 +316,16 @@ impl PluginManager {
             plugins: Mutex::new(HashMap::new()),
             components: Mutex::new(HashMap::new()),
             global_state_bytes: Default::default(),
-            lan_network: Arc::new(move |_| Box::new(runewatt_lan::LiveNet { advertise_ip: *live_ip.read().unwrap() })),
+            lan_network: Arc::new(move |plugin| match agent.read().unwrap().clone() {
+                Some(addr) => Box::new(runewatt_lan::AgentNet::new(addr, plugin)),
+                None => Box::new(runewatt_lan::LiveNet { advertise_ip: *live_ip.read().unwrap() }),
+            }),
             ble_radio: Arc::new(default_ble_radio),
             serial: Arc::new(default_serial),
             serial_host: Default::default(),
             lan_host: Default::default(),
             advertise_ip,
+            lan_agent,
             local_services: Default::default(),
             wire_loopback: false,
             worker: crate::ipc::from_env().map(|cmd| Arc::new(crate::ipc::WorkerPools::new(cmd, kind))),
@@ -441,6 +457,7 @@ impl PluginManager {
     /// unloaded and loaded again; the engine (Cranelift or Pulley) can't change while running.
     pub fn set_policy(&self, policy: HostPolicy) {
         *self.advertise_ip.write().unwrap() = policy.lan_advertise_ip;
+        *self.lan_agent.write().unwrap() = agent_addr(&policy);
         *self.lan_host.lock().unwrap() = None;
         *self.policy.write().unwrap() = Arc::new(policy);
     }
@@ -1715,6 +1732,19 @@ mod tests {
 
     fn v(s: &str) -> semver::Version {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn the_lan_agent_address_comes_from_the_policy() {
+        let with = |a: Option<&str>| agent_addr(&HostPolicy { lan_agent: a.map(str::to_string), ..Default::default() });
+        assert_eq!(with(None), None);
+        assert_eq!(with(Some(" ")), None);
+        assert_eq!(
+            with(Some("tcp://10.0.0.2:9300")),
+            Some(runewatt_lan::AgentAddr::Tcp("10.0.0.2:9300".parse().unwrap()))
+        );
+        // An address that doesn't parse still keeps plugins off this machine's network.
+        assert_eq!(with(Some("tcp://x")), Some(runewatt_lan::AgentAddr::Unix("tcp://x".into())));
     }
 
     #[test]

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.44 (2026-11-30)
+
+**LAN agent setting**
+- Settings › Local network › LAN agent (or `--lan-agent`) points Runewatt at a LAN agent, by socket path or `tcp://ip:port`. Plugins then reach your network only through the agent, and if the agent doesn't answer, plugin network calls fail instead of quietly using this machine's network. The HomeKit bridge, mDNS announcements and UDP don't go through the agent yet.
+
 ## v0.4.43 (2026-11-30)
 
 **LAN agent: the first piece**

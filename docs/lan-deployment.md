@@ -25,6 +25,7 @@ restarts the running plugins. The flags give their starting values:
 |---|---|---|
 | Announce address | `--lan-advertise-ip` | the address plugin mDNS announcements (HomeKit bridge) carry when Runewatt can't see its own LAN address, e.g. on a Docker bridge |
 | Extra LAN hosts | `--lan-extra-host` | host names or IPs to treat as LAN although they aren't private addresses (a device behind a tunnel, a routed subnet). Loopback, metadata and Runewatt's own addresses stay blocked |
+| LAN agent | `--lan-agent` | option C only: where the LAN agent listens (a socket path, or `tcp://ip:port`). Plugins then reach the LAN only through it |
 
 ## A. Host networking (like Home Assistant)
 
@@ -276,7 +277,7 @@ door is the agent and it only knows the request types above.
 
 ### Status
 
-Built so far (v0.4.43):
+Built so far (v0.4.43 and v0.4.44):
 
 - **The agent:** `runewatt-lan-agent --config lan-agent.toml --socket <path | tcp://ip:port>`
   (`crates/runewatt-lan/src/bin/`). It enforces the ceiling above: subnets, ports,
@@ -291,11 +292,12 @@ Built so far (v0.4.43):
   `resolve`, `mdns`, `ssdp`, `wol`, `local_ip`), one JSON line back (`{"ok": …}` or
   `{"err": …}`). After an accepted `connect`, the connection carries the device's bytes
   both ways. TLS runs in the core over it, so keys and plaintext never reach the agent.
+- **The setting:** Settings › Local network › LAN agent (`--lan-agent`). Once it's set,
+  every plugin's network goes through the agent; an address the agent doesn't answer at
+  fails plugin network calls rather than falling back to this machine's network.
 
 Not yet:
 
 - `lan:listen` (the HomeKit bridge), mDNS announcements and UDP through the agent.
-- The server setting that switches the core to the agent (Settings › Local network ›
-  LAN agent).
 - The agent's container image.
 

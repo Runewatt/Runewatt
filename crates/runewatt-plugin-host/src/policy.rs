@@ -109,6 +109,9 @@ pub struct HostPolicy {
     pub lan_listen_port_base: u16,
     /// Address announced in plugin mDNS records when the host can't tell its own.
     pub lan_advertise_ip: Option<IpAddr>,
+    /// Reach the LAN through the LAN agent at this address (a Unix socket path or
+    /// `tcp://ip:port`) instead of this machine's own network (docs/lan-deployment.md, option C).
+    pub lan_agent: Option<String>,
 }
 
 /// How plugin code runs.
@@ -187,6 +190,7 @@ impl Default for HostPolicy {
             lan_extra_hosts: vec![],
             lan_listen_port_base: runewatt_lan::policy::LISTEN_PORT_BASE,
             lan_advertise_ip: None,
+            lan_agent: None,
         }
     }
 }

@@ -491,6 +491,11 @@ fn build_specs() -> Vec<Spec> {
             |o, v| o.plugins.policy.lan_advertise_ip = text(v).parse().ok())
             .at("network", "Announcements").applies(Plugins)
             .help("The address plugins announce over mDNS (the HomeKit bridge, for example). Set it when Runewatt runs in a container on a bridge network and can't see its own LAN address. Empty: Runewatt's own address."),
+        Spec::server("lan_agent", "LAN agent", Kind::Text { min_len: 0, max_len: 256, format: None },
+            |o| json!(o.plugins.policy.lan_agent.clone().unwrap_or_default()),
+            |o, v| o.plugins.policy.lan_agent = opt_text(v))
+            .at("network", "LAN agent").applies(Plugins)
+            .help("Where the LAN agent listens, when Runewatt runs without a network of its own and a separate agent reaches your devices for it: a socket path such as /run/runewatt-agent/agent.sock, or tcp://10.0.0.2:9300. Plugins then reach the LAN only through the agent, within the limits in its lan-agent.toml. Listening (the HomeKit bridge), announcing and UDP don't go through the agent yet. Empty: this machine's own network."),
         Spec::server("lan_extra_hosts", "Extra LAN hosts", Kind::HostList,
             |o| json!(o.plugins.policy.lan_extra_hosts), |o, v| o.plugins.policy.lan_extra_hosts = strings(v))
             .at("network", "What counts as local").applies(Plugins)
@@ -1029,6 +1034,9 @@ fn validate(o: &ServerOptions) -> Result<(), String> {
     if o.mqtt.username.trim().is_empty() {
         return Err("The MQTT broker needs a user name".into());
     }
+    if let Some(a) = &p.lan_agent {
+        runewatt_lan::AgentAddr::parse(a).map_err(|e| format!("LAN agent: {e}"))?;
+    }
     if let Some(r) = &o.plugins.remote_index {
         if r.url.is_empty() {
             return Err("Give the catalog an address, or clear its name".into());
@@ -1235,6 +1243,22 @@ mod tests {
     }
 
     #[test]
+    fn the_lan_agent_setting() {
+        let dir = tmp();
+        let (s, _) = Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
+        let mut core = CoreConfig::default();
+        for (given, kept) in [
+            ("/run/runewatt-agent/agent.sock", Some("/run/runewatt-agent/agent.sock")),
+            (" tcp://10.0.0.2:9300 ", Some("tcp://10.0.0.2:9300")),
+            ("", None),
+        ] {
+            let c = s.update(json!({ "lan_agent": given }).as_object().unwrap(), &mut core).unwrap();
+            assert!(c.plugins, "{given}");
+            assert_eq!(s.effective().plugins.policy.lan_agent.as_deref(), kept);
+        }
+    }
+
+    #[test]
     fn bad_values_change_nothing() {
         let dir = tmp();
         let (s, _) = Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
@@ -1243,6 +1267,7 @@ mod tests {
             json!({"max_entities": 0}),
             json!({"max_entities": "many"}),
             json!({"lan_advertise_ip": "not-an-ip"}),
+            json!({"lan_agent": "tcp://nowhere"}),
             json!({"lan_extra_hosts": ["ok.lan", "bad host"]}),
             json!({"restart_base_s": 60, "restart_max_s": 5}),
             json!({"catalog_url": "http://insecure.example/index.json", "catalog_name": "x"}),

@@ -83,6 +83,12 @@ struct Cli {
     #[arg(long = "lan-advertise-ip")]
     lan_advertise_ip: Option<std::net::IpAddr>,
 
+    /// Reach the LAN through the LAN agent at this address: a Unix socket path, or
+    /// tcp://ip:port (docs/lan-deployment.md, option C). Plugins then use no network of
+    /// this machine's own.
+    #[arg(long = "lan-agent")]
+    lan_agent: Option<String>,
+
     /// DEV ONLY: run unsigned/untrusted plugins (invalid signatures are still refused).
     #[arg(long, global = true)]
     allow_unsigned: bool,
@@ -550,6 +556,7 @@ async fn serve(cli: Cli) -> Result<()> {
                 engine: cli.plugin_engine,
                 lan_extra_hosts: cli.lan_extra_hosts,
                 lan_advertise_ip: cli.lan_advertise_ip,
+                lan_agent: cli.lan_agent,
                 ..Default::default()
             },
             ..Default::default()
