@@ -7,10 +7,15 @@
 //! its own, so the server moves itself into a sibling leaf first:
 //!
 //! ```text
-//! <the server's cgroup>/          cgroup.subtree_control: +memory
+//! <the server's cgroup>/          cgroup.subtree_control: +memory (+pids)
 //!     runewatt-server/            the server
-//!     runewatt-plugin-worker/     the worker; memory.max, memory.swap.max 0, memory.oom.group 1
+//!     runewatt-plugin-worker/     the worker; memory.max, memory.swap.max 0, memory.oom.group 1,
+//!                                 and pids.max where the pids controller is delegated too
 //! ```
+//!
+//! `pids.max` ([`WORKER_TASKS`]) keeps a worker from starting threads until the server's user, or
+//! the machine, can't start any more (v0.4 review). A thread costs almost no memory, so the memory
+//! cap doesn't stop that.
 //!
 //! The worker moves itself in between fork and exec (writing `0` to `cgroup.procs`), before it
 //! allocates anything, so all its memory is charged there. The kernel kills it when it goes
@@ -27,6 +32,9 @@ pub const MEMORY_ENV: &str = "RUNEWATT_PLUGIN_WORKER_MEMORY_MB";
 /// The cap for every plugin together: four plugins at the largest memory a plugin may be given
 /// (256 MiB).
 pub const DEFAULT_MEMORY_BYTES: u64 = 1 << 30;
+
+/// Threads and processes the worker may have at once: far more than its runtime's threads.
+pub const WORKER_TASKS: u32 = 512;
 
 const MOUNT: &str = "/sys/fs/cgroup";
 const SERVER_LEAF: &str = "runewatt-server";
@@ -126,7 +134,8 @@ fn lists_pid(procs: &str, pid: u32) -> bool {
 }
 
 fn has_word(path: &Path, word: &str) -> Result<bool, std::io::Error> {
-    Ok(std::fs::read_to_string(path)?.split_whitespace().any(|w| w == word))
+    // The kernel lists controllers bare; the tests' stand-in keeps what was written ("+memory").
+    Ok(std::fs::read_to_string(path)?.split_whitespace().any(|w| w.trim_start_matches('+') == word))
 }
 
 fn make_dir(dir: &Path) -> Result<(), std::io::Error> {
@@ -154,6 +163,7 @@ fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<Me
         }
         Err(e) => return Err(format!("no cgroup v2 at {} ({e})", parent.display())),
     }
+    let pids = has_word(&parent.join("cgroup.controllers"), "pids").unwrap_or(false);
     let worker = parent.join(WORKER_LEAF);
     make_dir(&worker).map_err(|e| not_delegated("create a cgroup", e))?;
     if !has_word(&parent.join("cgroup.subtree_control"), "memory").unwrap_or(false) {
@@ -161,7 +171,8 @@ fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<Me
         make_dir(&server).map_err(|e| not_delegated("create a cgroup", e))?;
         std::fs::write(server.join("cgroup.procs"), pid.to_string())
             .map_err(|e| not_delegated("move the server into its own cgroup", e))?;
-        std::fs::write(parent.join("cgroup.subtree_control"), "+memory").map_err(|e| {
+        let on = if pids { "+memory +pids" } else { "+memory" };
+        std::fs::write(parent.join("cgroup.subtree_control"), on).map_err(|e| {
             // EBUSY: other processes share the server's cgroup.
             format!(
                 "can't enable the memory controller in {} ({e}); is another process in that cgroup?",
@@ -174,6 +185,15 @@ fn set_up_in(mount: &Path, proc_cgroup: &str, pid: u32, bytes: u64) -> Result<Me
     let _ = std::fs::write(worker.join("memory.swap.max"), "0");
     // An OOM kill takes the whole worker, not one of its threads.
     let _ = std::fs::write(worker.join("memory.oom.group"), "1");
+    if pids {
+        // Set up by an earlier version, with memory alone.
+        if !has_word(&parent.join("cgroup.subtree_control"), "pids").unwrap_or(false) {
+            let _ = std::fs::write(parent.join("cgroup.subtree_control"), "+pids");
+        }
+        if let Err(e) = std::fs::write(worker.join("pids.max"), WORKER_TASKS.to_string()) {
+            tracing::warn!("plugin worker: can't set pids.max in {} ({e})", worker.display());
+        }
+    }
     Ok(MemoryCap { dir: worker, bytes })
 }
 
@@ -207,8 +227,9 @@ mod tests {
         assert_eq!(std::fs::read_to_string(cap.dir.join("memory.max")).unwrap(), "536870912");
         assert_eq!(std::fs::read_to_string(cap.dir.join("memory.swap.max")).unwrap(), "0");
         assert_eq!(std::fs::read_to_string(cap.dir.join("memory.oom.group")).unwrap(), "1");
+        assert_eq!(std::fs::read_to_string(cap.dir.join("pids.max")).unwrap(), "512");
         assert_eq!(std::fs::read_to_string(parent.join("runewatt-server/cgroup.procs")).unwrap(), "4242");
-        assert_eq!(std::fs::read_to_string(parent.join("cgroup.subtree_control")).unwrap(), "+memory");
+        assert_eq!(std::fs::read_to_string(parent.join("cgroup.subtree_control")).unwrap(), "+memory +pids");
         assert_eq!(cap.procs(), parent.join("runewatt-plugin-worker/cgroup.procs"));
 
         std::fs::write(cap.dir.join("memory.events"), "low 0\nhigh 0\nmax 3\noom 1\noom_kill 1\n").unwrap();
@@ -225,6 +246,8 @@ mod tests {
         assert_eq!(cap.dir, parent.join(WORKER_LEAF));
         // The controller was already on: the server wasn't moved again.
         assert!(!parent.join("runewatt-server/cgroup.procs").exists());
+        // Without the pids controller, no pids.max.
+        assert!(!cap.dir.join("pids.max").exists());
     }
 
     #[test]

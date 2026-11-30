@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.175 (2026-11-30)
+
+**Security: the plugin worker can't start threads without end** ([docs/systemd.md](docs/systemd.md))
+
+- Found by the v0.4 security review. The plugin worker's cgroup capped its memory but not its
+  threads. A thread costs almost no memory, so a compromised worker could start threads until
+  Runewatt's user, or the machine, couldn't start any more.
+- Where the pids controller is delegated too, the worker's cgroup now sets `pids.max` to 512.
+  The systemd drop-in says `Delegate=memory pids`. If you set it up before, change
+  `Delegate=memory` to `Delegate=memory pids` (`sudo systemctl edit runewatt`). CI checks the limit
+  on amd64 and arm64.
+
 ## v0.3.174 (2026-11-30)
 
 **Security: plugin settings and the GitHub sign-in are never readable by others, even for a moment**

@@ -108,13 +108,14 @@ It's experimental. The process locks itself down before it reads any plugin:
 A plugin that breaks out of its WebAssembly sandbox is still stuck in that process. The Plugins
 page shows how the process is doing (docs/process-isolation.md has the details).
 
-It also gets a memory cap, 1 GiB for all plugins together, if systemd hands Runewatt its cgroup.
+It also gets a memory cap, 1 GiB for all plugins together, and a cap of 512 threads, if systemd
+hands Runewatt its cgroup.
 This drop-in (`sudo systemctl edit runewatt`) does that:
 
 ```ini
 [Service]
 Environment=RUNEWATT_PLUGIN_ISOLATION=1
-Delegate=memory
+Delegate=memory pids
 # systemd 257 and later: ProtectControlGroups=private instead, which keeps the rest read-only.
 ProtectControlGroups=no
 ```

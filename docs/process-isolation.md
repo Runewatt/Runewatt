@@ -133,6 +133,8 @@ Otherwise there's no cap, and the worker status says why.
   - It turns on `+memory` for the children.
   - It creates `runewatt-plugin-worker` with `memory.max`, `memory.swap.max` 0 and
     `memory.oom.group` 1.
+  - Where the pids controller is delegated too, it turns on `+pids` and sets `pids.max` to 512,
+    so a worker can't start threads until the server, or the machine, can't start any more.
 - The cap is 1 GiB for all plugins together: four plugins at the 256 MiB a plugin may be given.
   `RUNEWATT_PLUGIN_WORKER_MEMORY_MB` changes it (at least 32), and `0` turns it off.
 - The worker moves itself in between fork and exec, by writing `0` to `cgroup.procs`, so all its
@@ -143,7 +145,7 @@ Otherwise there's no cap, and the worker status says why.
   or a container's own cgroup namespace. Root can write any cgroup, but systemd owns the ones it
   didn't delegate.
 - The packaged unit's `ProtectControlGroups=yes` makes every cgroup read-only, the delegated one
-  included. The drop-in in docs/systemd.md sets `Delegate=memory` and
+  included. The drop-in in docs/systemd.md sets `Delegate=memory pids` and
   `ProtectControlGroups=no` (or `private` on systemd 257 and later).
 
 ## Status

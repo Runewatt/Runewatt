@@ -105,7 +105,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo install -d /etc/systemd/system/runewatt.service.d
-          printf '[Service]\nEnvironment=RUNEWATT_PLUGIN_ISOLATION=1\nDelegate=memory\nProtectControlGroups=no\n' \
+          printf '[Service]\nEnvironment=RUNEWATT_PLUGIN_ISOLATION=1\nDelegate=memory pids\nProtectControlGroups=no\n' \
             | sudo tee /etc/systemd/system/runewatt.service.d/plugin-process.conf
           sudo systemctl daemon-reload
           sudo systemctl start runewatt
@@ -126,6 +126,7 @@ jobs:
           echo "plugin process $pid in $cg"
           case "$cg" in */runewatt-plugin-worker) ;; *) echo "not in its memory-capped cgroup"; exit 1 ;; esac
           [ "$(sudo cat /sys/fs/cgroup"$cg"/memory.max)" = 1073741824 ]
+          [ "$(sudo cat /sys/fs/cgroup"$cg"/pids.max)" = 512 ]
           ! sudo journalctl -u runewatt --no-pager | grep -E 'refusing to run plugins|no memory cap|without Landlock'
           sudo systemctl stop runewatt
           [ "$(systemctl show -p Result --value runewatt)" = success ]
