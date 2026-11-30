@@ -14,6 +14,19 @@ pub(crate) fn max_load_frame() -> usize {
     runewatt_pkg::ShapeLimits::default().max_component_bytes + (64 << 10)
 }
 
+/// The largest HTTP response a plugin may be given (the Response size setting's top, 256 MiB).
+pub(crate) const MAX_HTTP_RESPONSE: usize = 256 << 20;
+
+/// The largest `HostReply` frame: the largest HTTP response plus room for its headers. Only
+/// the server sends these, so the worker can take them this large; the worker's own frames
+/// stay at [`MAX_FRAME`].
+pub(crate) const MAX_REPLY_FRAME: usize = MAX_HTTP_RESPONSE + (1 << 20);
+
+/// The largest frame the worker reads from the server.
+pub(crate) fn max_to_worker_frame() -> usize {
+    max_load_frame().max(MAX_REPLY_FRAME)
+}
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum FrameError {
     #[error("connection closed")]

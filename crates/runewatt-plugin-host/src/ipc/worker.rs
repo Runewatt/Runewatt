@@ -5,7 +5,7 @@
 //! frame reader (which routes host replies and drops instances mid-call).
 
 use super::LoadError;
-use super::frame::{self, FrameError, MAX_FRAME, max_load_frame};
+use super::frame::{self, FrameError, MAX_FRAME, max_to_worker_frame};
 use super::messages::{
     ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker, UndeclaredExtension,
 };
@@ -313,7 +313,7 @@ where
             other => return Err(format!("expected Hello, got {other:?}")),
         }
         loop {
-            let payload = match frame::read_payload(&mut reader, max_load_frame()).await {
+            let payload = match frame::read_payload(&mut reader, max_to_worker_frame()).await {
                 Ok(p) => p,
                 Err(FrameError::Closed) => return Err("the server closed the connection".into()),
                 Err(e) => return Err(e.to_string()),

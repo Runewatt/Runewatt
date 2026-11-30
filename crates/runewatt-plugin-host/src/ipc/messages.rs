@@ -3,7 +3,7 @@
 //! the same `req_id`; the worker numbers its host calls and the server answers those the same
 //! way. Instance handles are the server's.
 
-use super::frame::{MAX_FRAME, max_load_frame};
+use super::frame::{MAX_FRAME, MAX_REPLY_FRAME, max_load_frame};
 use crate::bridge::{BridgeError, Context, Event, ServiceCall};
 use crate::host_call::{HostCall, HostReply};
 use crate::policy::EngineKind;
@@ -62,6 +62,7 @@ impl ToWorker {
     pub(crate) fn max_frame(&self) -> usize {
         match self {
             ToWorker::LoadComponent { .. } => max_load_frame(),
+            ToWorker::HostReply(_) => MAX_REPLY_FRAME,
             _ => MAX_FRAME,
         }
     }
@@ -383,11 +384,34 @@ mod tests {
     }
 
     #[test]
-    fn only_load_component_gets_the_large_frame_cap() {
+    fn only_components_and_host_replies_get_a_larger_frame_cap() {
         for m in every_to_worker() {
-            let want = if matches!(m, ToWorker::LoadComponent { .. }) { max_load_frame() } else { MAX_FRAME };
+            let want = match m {
+                ToWorker::LoadComponent { .. } => max_load_frame(),
+                ToWorker::HostReply(_) => MAX_REPLY_FRAME,
+                _ => MAX_FRAME,
+            };
             assert_eq!(m.max_frame(), want, "{m:?}");
         }
+    }
+
+    /// An HTTP response well over 1 MiB reaches a plugin in the worker.
+    #[test]
+    fn a_large_http_response_fits_a_host_reply_frame() {
+        let body = vec![7u8; 8 << 20];
+        let reply = HostReply::Http(crate::bridge::HttpResponse {
+            status: 200,
+            headers: vec![("content-type".into(), "application/octet-stream".into())],
+            body,
+        });
+        let msg = ToWorker::HostReply(reply);
+        let bytes = super::super::frame::encode(&Frame { req_id: 1, instance: 1, msg: msg.clone() }, msg.max_frame())
+            .expect("fits");
+        assert!(bytes.len() - 4 > MAX_FRAME);
+        assert!(bytes.len() - 4 <= super::super::frame::max_to_worker_frame(), "the worker reads it");
+        // The largest response the settings allow, with room for its headers.
+        let headroom = MAX_REPLY_FRAME - super::super::frame::MAX_HTTP_RESPONSE;
+        assert!(headroom >= 1 << 20, "{headroom}");
     }
 
     #[test]

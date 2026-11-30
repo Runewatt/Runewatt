@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.157 (2026-11-30)
+
+**Out-of-process plugins: large HTTP responses reach plugins in the worker** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- In worker mode, an HTTP response over 1 MiB failed with "limit exceeded". It now reaches the
+  plugin, up to the Response size setting (at most 256 MiB).
+- Request bodies over 1 MiB still fail in worker mode. 1 MiB is the Request size setting's
+  default.
+- Worker mode is still experimental and off by default.
+
 ## v0.3.156 (2026-11-30)
 
 **Out-of-process plugins, release 7: a memory cap for the plugin worker** ([docs/process-isolation.md](docs/process-isolation.md))

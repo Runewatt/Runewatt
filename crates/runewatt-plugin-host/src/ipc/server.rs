@@ -9,7 +9,7 @@
 
 use super::WorkerCommand;
 use super::flow::{Flow, Verdict, Violation};
-use super::frame::{self, FrameError, MAX_FRAME};
+use super::frame::{self, FrameError, MAX_FRAME, MAX_REPLY_FRAME};
 use super::messages::{
     ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker, UndeclaredExtension,
 };
@@ -359,7 +359,8 @@ impl WorkerConn {
 
     /// Answer a host call. A reply too large for a frame becomes an error the plugin sees.
     fn host_reply(&self, instance: u64, req_id: u64, reply: HostReply) {
-        let bytes = match frame::encode(&Frame { req_id, instance, msg: ToWorker::HostReply(reply) }, MAX_FRAME) {
+        let frame = Frame { req_id, instance, msg: ToWorker::HostReply(reply) };
+        let bytes = match frame::encode(&frame, MAX_REPLY_FRAME) {
             Ok(b) => b,
             Err(e) => {
                 let e = BridgeError::LimitExceeded(format!("host reply too large for the plugin worker: {e}"));

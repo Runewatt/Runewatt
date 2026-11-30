@@ -43,8 +43,9 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
   `runewatt plugin-worker` (a hidden subcommand), spawned with a cleared environment, null stdin and
   stdout, stderr rate-limited into the log, `kill_on_drop` and `PR_SET_PDEATHSIG`. The executable
   is opened at startup so an upgrade can't swap it. A handshake checks the protocol version.
-- Frames: a u32 length, at most 1 MiB (`LoadComponent` up to the component size cap). An oversize
-  frame or a decode error kills the worker.
+- Frames: a u32 length, at most 1 MiB (`LoadComponent` up to the component size cap, and
+  `HostReply` up to the largest HTTP response plus 1 MiB). An oversize frame or a decode
+  error kills the worker.
 - postcard, with JSON carried as strings (postcard can't do `serde_json::Value`).
 - Multiplexed `{req_id, instance}` frames both ways. Server → worker: `Hello`, `LoadComponent`,
   `Instantiate`, `CallExport`, `DropInstance`, `Shutdown`. Worker → server: `HostCall` while an
@@ -102,8 +103,11 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
 
    Deferred:
    - Done in v0.3.155: moving the load-time type check into the worker (release 6, below).
-   - Before release 8: replies over the frame cap (HTTP response bodies above 1 MiB) fail
-     with `limit exceeded` in worker mode.
+   - Done in v0.3.157: replies over the frame cap (HTTP response bodies above 1 MiB) failed
+     with `limit exceeded` in worker mode. `HostReply` frames, which only the server sends,
+     may now be as large as the largest HTTP response the settings allow (256 MiB) plus
+     1 MiB. The worker's own frames stay at 1 MiB, so a request body over 1 MiB (the
+     setting's default) still fails in worker mode.
 5. **Done in v0.3.152.** Supervision, in `ipc/server.rs`:
    - A worker that doesn't confirm `DropInstance` within 2 s is killed (SIGKILL, through
      `kill_on_drop`). Frames for a dropping instance are discarded meanwhile, so a worker
