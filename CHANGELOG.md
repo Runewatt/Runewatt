@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.63 (2026-11-30)
+
+- The scene editor is translated into all 21 languages: its header and status, the entity rows and their controls, adding entities or a whole room, the id and icon, the JSON view, and the Check and It needs panel. The state choices and each row's summary ("On, brightness 20%") use your language's words too. Its shared pieces (Unsaved changes, the problem count, id rules, leaving without saving) are ready for the script and automation editors.
+
 ## v0.4.62 (2026-11-30)
 
 - Each card type's options in the card editor are translated into all 21 languages: chart styles, list filters, glance columns, button icons, rooms, forecasts, the note card's formatting hint, logbook and statistic spans, alarm panel arming buttons, and clock faces. So are "When tapped or held" with its actions, and "Show only when…" with its rules and add buttons. Screen sizes (phone, tablet, desktop) are translated in a card's "Shown when" note too.

@@ -3,6 +3,8 @@
 // now as a scene does, and words for the editor.
 
 import type { SceneDoc, SceneTarget } from './types'
+import { t as tr } from '@/i18n'
+import { stateWord } from '@/utils/entity'
 
 /** The kinds of entity a scene can set. */
 export const SCENE_DOMAINS = [
@@ -284,15 +286,15 @@ export function describe(entityId: string, v: SceneTarget): string {
   const a = t.attributes
   const parts: string[] = []
   const s = t.state ?? (['light', 'fan', 'humidifier'].includes(domain) ? 'on' : null)
-  if (s !== null) parts.push(s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()))
+  if (s !== null) parts.push(stateWord(s))
   if (s !== 'off') {
-    if (typeof a.brightness === 'number') parts.push(`brightness ${Math.round((a.brightness / 255) * 100)}%`)
+    if (typeof a.brightness === 'number') parts.push(tr('se.d_brightness', { pct: Math.round((a.brightness / 255) * 100) }))
     if (typeof a.color_temp_kelvin === 'number' && (a.color_mode === undefined || a.color_mode === 'color_temp')) parts.push(`${a.color_temp_kelvin} K`)
-    else if (a.color_mode && a.color_mode !== 'color_temp' && a.color_mode !== 'brightness' && a.color_mode !== 'onoff') parts.push('color')
-    if (typeof a.current_position === 'number') parts.push(`${a.current_position}% open`)
+    else if (a.color_mode && a.color_mode !== 'color_temp' && a.color_mode !== 'brightness' && a.color_mode !== 'onoff') parts.push(tr('se.d_color'))
+    if (typeof a.current_position === 'number') parts.push(tr('se.d_open', { pct: a.current_position }))
     if (typeof a.temperature === 'number') parts.push(`${a.temperature}°`)
     if (typeof a.percentage === 'number') parts.push(`${a.percentage}%`)
-    if (typeof a.volume_level === 'number') parts.push(`volume ${Math.round(a.volume_level * 100)}%`)
+    if (typeof a.volume_level === 'number') parts.push(tr('se.d_volume', { pct: Math.round(a.volume_level * 100) }))
     for (const k of ['preset_mode', 'fan_mode', 'source', 'effect', 'mode']) if (typeof a[k] === 'string') parts.push(String(a[k]))
   }
   return parts.join(', ')
@@ -302,9 +304,9 @@ export function describe(entityId: string, v: SceneTarget): string {
 export function scenePathLabel(path: string, name: (eid: string) => string = (e) => e): string {
   const m = /^\/entities\/(.+)$/.exec(path)
   if (m) return name(m[1]!.replace(/~1/g, '/').replace(/~0/g, '~'))
-  if (path === '/name') return 'Name'
-  if (path === '/icon') return 'Icon'
-  if (!path) return 'The scene'
+  if (path === '/name') return tr('nd.name')
+  if (path === '/icon') return tr('ce.icon')
+  if (!path) return tr('se.the_scene')
   return path
 }
 
