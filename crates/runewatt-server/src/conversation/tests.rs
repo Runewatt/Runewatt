@@ -47,6 +47,11 @@ fn services(rw: &Runewatt) -> Calls {
         ("cover", "stop_cover", "keep"),
         ("light", "toggle", "toggle"),
         ("climate", "set_temperature", "heat"),
+        ("lock", "lock", "locked"),
+        ("lock", "unlock", "unlocked"),
+        ("alarm_control_panel", "alarm_arm_away", "armed_away"),
+        ("alarm_control_panel", "alarm_arm_night", "armed_night"),
+        ("alarm_control_panel", "alarm_disarm", "disarmed"),
     ] {
         let (rw2, calls) = (rw.clone(), calls.clone());
         rw.services
@@ -114,7 +119,16 @@ async fn say(agent: &Agent, text: &str) -> Reply {
 
 async fn say_as(agent: &Agent, text: &str, scopes: Option<&[&str]>) -> Reply {
     let scopes = scopes.map(|s| Arc::new(ScopeSet::parse_all(s).unwrap()));
-    agent.process(Request { text: text.into(), language: None, area: None, scopes, context: Context::default() }).await
+    agent
+        .process(Request {
+            text: text.into(),
+            language: None,
+            area: None,
+            scopes,
+            context: Context::default(),
+            conversation_id: None,
+        })
+        .await
 }
 
 fn state(rw: &Runewatt, e: &str) -> String {
@@ -168,6 +182,7 @@ async fn named_entities_and_areas_are_turned_on_and_off() {
         area: Some("kitchen".into()),
         scopes: None,
         context: Context::default(),
+        conversation_id: None,
     };
     assert_eq!(agent.process(req).await.speech, "Turned off the lights in the Kitchen.");
     assert_eq!(state(&rw, "light.porch"), "on");
@@ -268,8 +283,8 @@ async fn voice_sees_only_what_is_exposed() {
     let opts = Map::from_iter([("should_expose".to_string(), json!(true))]);
     let upd = EntityUpdate { options: Some(("conversation".into(), opts)), ..Default::default() };
     rw.registries.entities.update(&id("cover.garage_door"), upd).unwrap();
-    assert_eq!(say(&agent, "open the garage door").await.speech, "Opened Garage door.");
-    assert_eq!(state(&rw, "cover.garage_door"), "open");
+    let r = say(&agent, "open the garage door").await;
+    assert_eq!(r.speech, "Open Garage door? Say yes to go ahead.", "it asks first");
 
     // And hidden on purpose, a light isn't.
     let opts = Map::from_iter([("should_expose".to_string(), json!(false))]);
@@ -315,15 +330,15 @@ async fn a_token_limits_what_it_can_change_all_or_nothing() {
 }
 
 #[tokio::test]
-async fn too_many_changes_and_other_languages_are_refused() {
+async fn huge_changes_and_other_languages_are_refused() {
     let rw = house();
     let calls = services(&rw);
-    for n in 0..MAX_TARGETS {
+    for n in 0..MAX_EVER {
         entity(&rw, &format!("light.kitchen_{n}"), Some("kitchen"), "on", json!({}));
     }
     let agent = Agent::new(&rw);
     let r = say(&agent, "turn off the kitchen lights").await;
-    assert_eq!(r.speech, format!("That would change {} devices. Name fewer, please.", MAX_TARGETS + 2));
+    assert_eq!(r.speech, format!("That would change {} devices. Name fewer, please.", MAX_EVER + 2));
     assert!(calls.lock().is_empty());
 
     let req = Request {
@@ -332,6 +347,7 @@ async fn too_many_changes_and_other_languages_are_refused() {
         area: None,
         scopes: None,
         context: Context::default(),
+        conversation_id: None,
     };
     assert_eq!(agent.process(req).await.speech, "Sorry, I only understand English so far.");
 }
@@ -393,6 +409,7 @@ async fn automations_answer_their_own_sentences_first() {
         area: None,
         scopes: None,
         context: Context::default(),
+        conversation_id: None,
     };
     assert_eq!(agent.process(req).await.speech, "Sleep well.");
     // A token that may not trigger automations gets the agent's own answer.
@@ -400,4 +417,128 @@ async fn automations_answer_their_own_sentences_first() {
     assert_eq!(r.outcome, Outcome::Error("no_intent_match"));
     let r = say_as(&agent, "good night", Some(&["services:call:automation.trigger"])).await;
     assert_eq!(r.speech, "Sleep well.");
+}
+
+/// Say something as someone, in a conversation.
+async fn say_in(agent: &Agent, text: &str, user: &str, conversation: Option<&str>) -> Reply {
+    let context = Context::with_user(user);
+    let conversation_id = conversation.map(str::to_owned);
+    agent
+        .process(Request { text: text.into(), language: None, area: None, scopes: None, context, conversation_id })
+        .await
+}
+
+fn expose(rw: &Runewatt, e: &str) {
+    let opts = Map::from_iter([("should_expose".to_string(), json!(true))]);
+    let upd = EntityUpdate { options: Some(("conversation".into(), opts)), ..Default::default() };
+    rw.registries.entities.update(&id(e), upd).unwrap();
+}
+
+#[tokio::test]
+async fn risky_changes_ask_first_and_only_a_yes_from_the_asker_goes_ahead() {
+    let rw = house();
+    let calls = services(&rw);
+    expose(&rw, "cover.garage_door");
+    expose(&rw, "lock.front");
+    let agent = Agent::new(&rw);
+
+    // Asked, it waits; "yes" in the same conversation goes ahead.
+    let q = say_in(&agent, "open the garage door", "ann", None).await;
+    assert_eq!(q.speech, "Open Garage door? Say yes to go ahead.");
+    let json = q.to_json();
+    assert_eq!(json["continue_conversation"], json!(true));
+    let conv = q.conversation_id.clone().unwrap();
+    assert_eq!(json["conversation_id"], json!(conv));
+    assert_eq!(state(&rw, "cover.garage_door"), "closed");
+    assert_eq!(say_in(&agent, "Yes!", "ann", Some(&conv)).await.speech, "Opened Garage door.");
+    assert_eq!(state(&rw, "cover.garage_door"), "open");
+    // Once only.
+    let again = say_in(&agent, "yes", "ann", Some(&conv)).await;
+    assert_eq!(again.outcome, Outcome::Error("no_intent_match"));
+
+    // "No" doesn't, and closing never asks.
+    assert_eq!(say(&agent, "close the garage door").await.speech, "Closed Garage door.");
+    let q = say_in(&agent, "open the garage door", "ann", None).await;
+    let conv = q.conversation_id.unwrap();
+    assert_eq!(say_in(&agent, "never mind", "ann", Some(&conv)).await.speech, "Okay, I won't.");
+    assert_eq!(state(&rw, "cover.garage_door"), "closed");
+
+    // Someone else's yes is just a word, and the question is gone.
+    let q = say_in(&agent, "unlock the front lock", "ann", None).await;
+    assert_eq!(q.speech, "Unlock Front lock? Say yes to go ahead.");
+    let conv = q.conversation_id.unwrap();
+    assert_eq!(say_in(&agent, "yes", "bob", Some(&conv)).await.outcome, Outcome::Error("no_intent_match"));
+    assert_eq!(say_in(&agent, "yes", "ann", Some(&conv)).await.outcome, Outcome::Error("no_intent_match"));
+    assert_eq!(state(&rw, "lock.front"), "locked");
+
+    // Saying something else instead drops the question and does that.
+    let q = say_in(&agent, "unlock the front lock", "ann", None).await;
+    let conv = q.conversation_id.unwrap();
+    let r = say_in(&agent, "turn on the porch light", "ann", Some(&conv)).await;
+    assert_eq!(r.speech, "Turned on Porch light.");
+    assert_eq!(say_in(&agent, "yes", "ann", Some(&conv)).await.outcome, Outcome::Error("no_intent_match"));
+    assert_eq!(state(&rw, "lock.front"), "locked");
+
+    // Locking doesn't ask; unlocking, answered, does it.
+    let q = say_in(&agent, "unlock the front lock", "ann", None).await;
+    say_in(&agent, "go ahead", "ann", q.conversation_id.as_deref()).await;
+    assert_eq!(state(&rw, "lock.front"), "unlocked");
+    assert_eq!(say(&agent, "lock the front lock").await.speech, "Locked Front lock.");
+    assert_eq!(state(&rw, "lock.front"), "locked");
+    assert!(calls.lock().iter().any(|(s, _)| s == "lock.unlock"));
+}
+
+#[tokio::test]
+async fn many_changes_ask_first() {
+    let rw = house();
+    services(&rw);
+    for n in 0..MAX_TARGETS {
+        entity(&rw, &format!("light.kitchen_{n}"), Some("kitchen"), "on", json!({}));
+    }
+    let agent = Agent::new(&rw);
+    let q = say_in(&agent, "turn off the kitchen lights", "ann", None).await;
+    assert_eq!(q.speech, format!("That would change {} devices. Say yes to go ahead.", MAX_TARGETS + 2));
+    assert_eq!(state(&rw, "light.kitchen_0"), "on");
+    let r = say_in(&agent, "yes", "ann", q.conversation_id.as_deref()).await;
+    assert_eq!(r.speech, "Turned off the lights in the Kitchen.");
+    assert_eq!(state(&rw, "light.kitchen_0"), "off");
+}
+
+#[tokio::test]
+async fn alarm_panels_arm_and_disarm_but_codes_stay_in_the_app() {
+    let rw = house();
+    let calls = services(&rw);
+    entity(&rw, "alarm_control_panel.house", None, "disarmed", json!({"friendly_name": "House alarm"}));
+    entity(
+        &rw,
+        "alarm_control_panel.shed",
+        None,
+        "disarmed",
+        json!({"friendly_name": "Shed alarm", "code_format": "number", "code_arm_required": false}),
+    );
+    entity(&rw, "lock.side", None, "locked", json!({"friendly_name": "Side lock", "code_format": "^\\d{4}$"}));
+    for e in ["alarm_control_panel.house", "alarm_control_panel.shed", "lock.side"] {
+        expose(&rw, e);
+    }
+    let agent = Agent::new(&rw);
+
+    assert_eq!(say(&agent, "arm the house alarm in night mode").await.speech, "Armed House alarm.");
+    assert_eq!(state(&rw, "alarm_control_panel.house"), "armed_night");
+    let q = say_in(&agent, "disarm the house alarm", "ann", None).await;
+    assert_eq!(q.speech, "Disarm House alarm? Say yes to go ahead.");
+    say_in(&agent, "yes", "ann", q.conversation_id.as_deref()).await;
+    assert_eq!(state(&rw, "alarm_control_panel.house"), "disarmed");
+
+    // Arming the shed takes no code; disarming it does, and that's not for saying out loud.
+    assert_eq!(say(&agent, "arm the shed alarm").await.speech, "Armed Shed alarm.");
+    assert_eq!(state(&rw, "alarm_control_panel.shed"), "armed_away");
+    let q = say_in(&agent, "disarm the shed alarm", "ann", None).await;
+    let r = say_in(&agent, "yes", "ann", q.conversation_id.as_deref()).await;
+    assert_eq!(r.speech, "Shed alarm needs its code. Use the app for that.");
+    assert_eq!(state(&rw, "alarm_control_panel.shed"), "armed_away");
+    assert_eq!(say(&agent, "lock the side lock").await.speech, "Side lock needs its code. Use the app for that.");
+    let disarmed_shed = |(s, d): &(String, Map<String, Value>)| {
+        s == "alarm_control_panel.alarm_disarm" && d["entity_id"] == "alarm_control_panel.shed"
+    };
+    assert!(!calls.lock().iter().any(disarmed_shed));
 }

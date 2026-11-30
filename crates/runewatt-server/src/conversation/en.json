@@ -17,7 +17,9 @@
         "shutter",
         "shutters"
       ],
-      "media_player": ["tv", "tvs", "television", "speaker", "speakers"]
+      "media_player": ["tv", "tvs", "television", "speaker", "speakers"],
+      "lock": ["lock", "locks", "door", "doors"],
+      "alarm_control_panel": ["alarm", "alarms", "alarm system", "security system"]
     },
     "state": {
       "on": ["on"],
@@ -45,7 +47,14 @@
       "white": ["white"],
       "warm_white": ["warm white", "warm"],
       "cool_white": ["cool white", "cool", "daylight"]
-    }
+    },
+    "arm_mode": {
+      "away": ["away"],
+      "home": ["home", "stay"],
+      "night": ["night"]
+    },
+    "yes": ["yes", "yeah", "yep", "sure", "yes please", "confirm", "do it", "go ahead", "ok", "okay"],
+    "no": ["no", "nope", "cancel", "no thanks", "don't", "never mind", "stop"]
   },
   "intents": {
     "turn_on": [
@@ -114,6 +123,24 @@
       "stop [(the|all [the])] {area} {domain}",
       "stop [(the|all [the])] {domain}"
     ],
+    "lock": [
+      "lock [the] {name}",
+      "lock [(the|all [the])] {domain} in [the] {area}",
+      "lock [(the|all [the])] {area} {domain}",
+      "lock [(the|all [the])] {domain}"
+    ],
+    "unlock": [
+      "unlock [the] {name}",
+      "unlock [(the|all [the])] {domain} in [the] {area}",
+      "unlock [(the|all [the])] {area} {domain}",
+      "unlock [(the|all [the])] {domain}"
+    ],
+    "arm": [
+      "arm [the] {name} [(in|to) {arm_mode} [mode]]",
+      "arm [the] {domain} [(in|to) {arm_mode} [mode]]",
+      "set [the] {domain} to {arm_mode} [mode]"
+    ],
+    "disarm": ["disarm [the] {name}", "disarm [the] {domain}"],
     "get_state": [
       "(is|are) [the] {name} {state}",
       "(what is|what's|how is|how's) [the] {name}",
@@ -135,6 +162,10 @@
     "open": "Opened {what}.",
     "close": "Closed {what}.",
     "stop": "Stopped {what}.",
+    "lock": "Locked {what}.",
+    "unlock": "Unlocked {what}.",
+    "arm": "Armed {what}.",
+    "disarm": "Disarmed {what}.",
     "state_yes": "Yes, {name} is {state}.",
     "state_no": "No, {name} is {state}.",
     "state_is": "{name} is {state}.",
@@ -148,6 +179,12 @@
     "need_area": "Which room do you mean?",
     "not_allowed": "Sorry, I'm not allowed to change {what}.",
     "too_many": "That would change {count} devices. Name fewer, please.",
+    "confirm_many": "That would change {count} devices. Say yes to go ahead.",
+    "confirm_unlock": "Unlock {what}? Say yes to go ahead.",
+    "confirm_disarm": "Disarm {what}? Say yes to go ahead.",
+    "confirm_open": "Open {what}? Say yes to go ahead.",
+    "cancelled": "Okay, I won't.",
+    "needs_code": "{what} needs its code. Use the app for that.",
     "failed": "Sorry, I couldn't change {what}.",
     "done": "Done.",
     "unknown_state": "I don't know.",

@@ -68,11 +68,15 @@ const commands = computed<Command[]>(() => {
   return out
 })
 
-/** The sentence as typed, said to the home (docs/voice.md): first once it reads like one. */
-async function say(text: string) {
+/** The sentence as typed, said to the home (docs/voice.md): first once it reads like one. When
+ *  it asks first ("Unlock Front door?"), the answer's toast has a Yes that says yes. */
+async function say(text: string, conversationId?: string) {
   markSeen('voice-agent')
-  const r = await hass.converse(text)
-  toasts.push(r.speech, r.ok ? 'success' : 'error')
+  markSeen('voice-confirm')
+  const r = await hass.converse(text, conversationId)
+  const asked = r.conversationId
+  if (asked) toasts.push(r.speech, 'info', { label: 'Yes', run: () => void say('yes', asked) }, 30_000)
+  else toasts.push(r.speech, r.ok ? 'success' : 'error')
 }
 
 const results = computed(() => {

@@ -115,10 +115,10 @@ async function remove() {
       <label class="switch">
         <input v-model="form.voice" type="checkbox" role="switch" :disabled="!form.shown" data-testid="entity-voice" />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span>Voice can use it<NewPip id="voice-agent" /></span>
+        <span>Voice can use it<NewPip :ids="['voice-agent', 'voice-confirm']" /></span>
       </label>
       <p v-if="sensitive && form.voice && form.shown" class="hint warn" data-testid="entity-voice-warn">
-        Anyone who can talk to the home can use this, including through a door or a window.
+        Anyone who can talk to the home can use this, including through a door or a window. Voice asks “are you sure?” before unlocking, disarming or opening it, and leaves anything that needs a code to the app.
       </p>
       <label class="field">
         <span>Other names, for voice</span>

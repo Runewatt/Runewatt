@@ -816,16 +816,24 @@ export const useHass = defineStore('hass', () => {
    * Say a sentence to the home (docs/voice.md), as the signed-in account: what it answered, and
    * whether it did what was asked.
    */
-  async function converse(text: string): Promise<{ speech: string; ok: boolean }> {
+  /** Say a sentence to the home. `conversationId` answers a question it asked ("are you sure?"):
+   *  a reply that asks one comes back with the id to answer it with. */
+  async function converse(text: string, conversationId?: string): Promise<{ speech: string; ok: boolean; conversationId?: string }> {
     const c = conn.value
     if (!c || stale.value !== null) return { speech: 'Runewatt can’t be reached right now.', ok: false }
     try {
-      const r = await c.sendMessagePromise<{ response?: { response_type?: string; speech?: { plain?: { speech?: string } } } }>({
+      const r = await c.sendMessagePromise<{
+        response?: { response_type?: string; speech?: { plain?: { speech?: string } } }
+        conversation_id?: string | null
+        continue_conversation?: boolean
+      }>({
         type: 'conversation/process',
         text,
+        ...(conversationId ? { conversation_id: conversationId } : {}),
       })
       const speech = r.response?.speech?.plain?.speech ?? ''
-      return { speech: speech || 'No answer.', ok: r.response?.response_type !== 'error' }
+      const asks = r.continue_conversation && r.conversation_id ? r.conversation_id : undefined
+      return { speech: speech || 'No answer.', ok: r.response?.response_type !== 'error', conversationId: asks }
     } catch (e) {
       return { speech: e instanceof HassCommandError ? e.message : 'The connection dropped before it answered.', ok: false }
     }

@@ -72,12 +72,19 @@ its own limits, separate from any user's:
   names. A Settings › Voice page listing everything voice can see comes with pipelines. Under the hood that's HA's entity option,
   `conversation.should_expose`, set with `config/entity_registry/update` (`options_domain`
   `conversation`); it overrides the default either way.
-- **Confirming.** An exposed lock or alarm panel asks "Are you sure?" and waits for "yes" before
-  it unlocks or disarms; it never does that from one sentence.
+- **Confirming.** Unlocking a lock, disarming an alarm panel, and opening a garage door, gate or
+  door ask first ("Unlock Front door? Say yes to go ahead.") and never happen from one sentence.
+  The answer carries a `conversation_id` and `continue_conversation: true`; "yes" (or "sure", "go
+  ahead"…) sent with that id within a minute, by the same user, does it; "no" or "never mind"
+  cancels; anything else drops the question and is handled as a sentence of its own. The token's
+  scopes are checked again when the yes comes. The quick actions toast has a Yes button.
+- **Codes.** A lock or panel that needs a code (`code_format`; for arming, also
+  `code_arm_required`) isn't changed by voice: a code said out loud isn't a secret. The answer
+  says to use the app.
 - **Who did it.** Each action records the satellite (or user, from the web app) that caused it, so
   the logbook says "turned off by the kitchen satellite".
 - **Bulk changes.** A sentence that would touch more than 20 entities answers with the count and
-  asks to confirm. Until confirmations come (step 3), it refuses and asks for fewer.
+  asks to confirm, as above. More than 200 is refused outright.
 - **Tokens.** From the REST API or the WebSocket, the token's own scopes apply too: if any call a
   sentence comes to isn't allowed, nothing happens and the answer says so. `conversation.process`
   as a service has voice's limits alone, so the service is only for those who may call services.
@@ -125,8 +132,8 @@ Each step is a release, as code cards were.
    each entity's settings. v0.4.18: toggle, colors (red to pink, warm and cool white) and
    stopping covers, and device names. Step 2 is done.*
 3. **The `conversation` trigger**, and confirmations ("are you sure?"). *v0.4.19: the trigger and
-   `set_conversation_response` (docs/automations.md), in the automation editor too.
-   Confirmations next.*
+   `set_conversation_response` (docs/automations.md), in the automation editor too. v0.4.20:
+   confirmations, with lock, unlock, arm (away, home, night) and disarm. Step 3 is done.*
 4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
    a test that sends a WAV through speech-to-text and back through text-to-speech.
 5. **Pipelines:** language, services, agent; text-to-speech to media players (`tts.speak`).

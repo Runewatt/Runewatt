@@ -5,8 +5,10 @@
 //! Voice has limits of its own. It sees only entities exposed to it ([`exposed`]): by default
 //! lights, switches, fans, climate, media players, scenes, scripts, input booleans, sensors and
 //! covers that aren't garage doors, gates or doors; an entity's `conversation.should_expose`
-//! option (HA's) overrides that. Locks and alarm panels have no intents yet. A sentence that would
-//! change more than [`MAX_TARGETS`] entities is refused. When the request comes with a token
+//! option (HA's) overrides that. Unlocking, disarming, opening a garage door or gate, and changing
+//! more than [`MAX_TARGETS`] entities at once ask first ("are you sure?"), and only a "yes" from
+//! the same person, in the same conversation, within [`CONFIRM_FOR`], goes ahead. Locks and alarm
+//! panels that need a code are left to the app. When the request comes with a token
 //! (REST, WebSocket), every call is also checked against it, and nothing happens unless all are
 //! allowed.
 //!
@@ -32,8 +34,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use template::{Lexicon, Node};
 
-/// The most entities one sentence may change.
+/// The most entities one sentence changes without asking first.
 pub const MAX_TARGETS: usize = 20;
+/// The most entities one sentence may change at all.
+const MAX_EVER: usize = 200;
+/// How long a question ("are you sure?") waits for its answer.
+pub const CONFIRM_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+/// The most questions waiting at once; the oldest goes first.
+const MAX_PENDING: usize = 100;
 /// The longest sentence looked at, in characters.
 const MAX_TEXT: usize = 500;
 
@@ -51,6 +59,11 @@ struct Words {
     state: BTreeMap<String, Vec<String>>,
     /// Keys of [`COLORS`].
     color: BTreeMap<String, Vec<String>>,
+    /// `away`, `home`, `night`: how an alarm panel arms.
+    arm_mode: BTreeMap<String, Vec<String>>,
+    /// The answers to "are you sure?".
+    yes: Vec<String>,
+    no: Vec<String>,
 }
 
 /// A color voice can set, as a light takes it.
@@ -86,6 +99,10 @@ enum Intent {
     Open,
     Close,
     Stop,
+    Lock,
+    Unlock,
+    Arm,
+    Disarm,
     GetState,
     GetTemperature,
 }
@@ -102,6 +119,10 @@ impl Intent {
             "open" => Intent::Open,
             "close" => Intent::Close,
             "stop" => Intent::Stop,
+            "lock" => Intent::Lock,
+            "unlock" => Intent::Unlock,
+            "arm" => Intent::Arm,
+            "disarm" => Intent::Disarm,
             "get_state" => Intent::GetState,
             "get_temperature" => Intent::GetTemperature,
             _ => return None,
@@ -109,7 +130,7 @@ impl Intent {
     }
 
     /// Tried in this order: the more specific first.
-    const ORDER: [Intent; 11] = [
+    const ORDER: [Intent; 15] = [
         Intent::SetBrightness,
         Intent::SetColor,
         Intent::SetTemperature,
@@ -119,6 +140,10 @@ impl Intent {
         Intent::Open,
         Intent::Close,
         Intent::Stop,
+        Intent::Lock,
+        Intent::Unlock,
+        Intent::Arm,
+        Intent::Disarm,
         Intent::GetTemperature,
         Intent::GetState,
     ];
@@ -134,6 +159,10 @@ impl Intent {
             Intent::Open => "open",
             Intent::Close => "close",
             Intent::Stop => "stop",
+            Intent::Lock => "lock",
+            Intent::Unlock => "unlock",
+            Intent::Arm => "arm",
+            Intent::Disarm => "disarm",
             Intent::GetState => "get_state",
             Intent::GetTemperature => "get_temperature",
         }
@@ -163,6 +192,8 @@ impl Intent {
             Intent::SetBrightness | Intent::SetColor => domain == "light",
             Intent::SetTemperature => domain == "climate",
             Intent::Open | Intent::Close | Intent::Stop => domain == "cover",
+            Intent::Lock | Intent::Unlock => domain == "lock",
+            Intent::Arm | Intent::Disarm => domain == "alarm_control_panel",
             Intent::GetState => true,
             Intent::GetTemperature => false,
         }
@@ -176,6 +207,9 @@ struct Language {
     domains: Vec<(Vec<String>, String)>,
     states: Vec<(Vec<String>, String)>,
     colors: Vec<(Vec<String>, String)>,
+    arm_modes: Vec<(Vec<String>, String)>,
+    yes: Vec<Vec<String>>,
+    no: Vec<Vec<String>>,
     answers: BTreeMap<String, String>,
 }
 
@@ -194,6 +228,9 @@ impl Language {
         if let Some(unknown) = f.words.color.keys().find(|k| !COLORS.iter().any(|(c, _)| c == k)) {
             return Err(format!("no color {unknown:?}"));
         }
+        if let Some(unknown) = f.words.arm_mode.keys().find(|k| !matches!(k.as_str(), "away" | "home" | "night")) {
+            return Err(format!("no arm mode {unknown:?}"));
+        }
         let words = |m: &BTreeMap<String, Vec<String>>| {
             m.iter().flat_map(|(k, ws)| ws.iter().map(move |w| (template::words(w), k.clone()))).collect()
         };
@@ -203,6 +240,9 @@ impl Language {
             domains: words(&f.words.domain),
             states: words(&f.words.state),
             colors: words(&f.words.color),
+            arm_modes: words(&f.words.arm_mode),
+            yes: f.words.yes.iter().map(|w| template::words(w)).collect(),
+            no: f.words.no.iter().map(|w| template::words(w)).collect(),
             answers: f.answers,
         })
     }
@@ -272,6 +312,7 @@ enum Fill {
     State(String),
     /// A key of [`COLORS`].
     Color(String),
+    ArmMode(String),
 }
 
 struct Lex<'a> {
@@ -327,6 +368,13 @@ impl Lexicon for Lex<'_> {
                 .iter()
                 .filter(|(p, _)| starts_with(words, at, p))
                 .map(|(p, c)| (p.len(), Fill::Color(c.clone())))
+                .collect(),
+            "arm_mode" => self
+                .lang
+                .arm_modes
+                .iter()
+                .filter(|(p, _)| starts_with(words, at, p))
+                .map(|(p, m)| (p.len(), Fill::ArmMode(m.clone())))
                 .collect(),
             "number" => words
                 .get(at)
@@ -389,6 +437,8 @@ pub struct Request {
     /// The token's scopes, when one asks: every call must be allowed by it.
     pub scopes: Option<Arc<ScopeSet>>,
     pub context: Context,
+    /// The conversation it continues: the answer to a question it was asked.
+    pub conversation_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -407,11 +457,20 @@ pub struct Reply {
     pub language: String,
     pub success: Vec<(String, String)>,
     pub failed: Vec<(String, String)>,
+    /// Set when it asked a question: send the answer with this id.
+    pub conversation_id: Option<String>,
 }
 
 impl Reply {
     fn error(lang: &Language, code: &'static str, speech: String) -> Self {
-        Reply { speech, outcome: Outcome::Error(code), language: lang.code.clone(), success: vec![], failed: vec![] }
+        Reply {
+            speech,
+            outcome: Outcome::Error(code),
+            language: lang.code.clone(),
+            success: vec![],
+            failed: vec![],
+            conversation_id: None,
+        }
     }
 
     /// HA's `conversation.process` response.
@@ -437,8 +496,8 @@ impl Reply {
                 "response_type": kind,
                 "data": data,
             },
-            "conversation_id": null,
-            "continue_conversation": false,
+            "conversation_id": self.conversation_id,
+            "continue_conversation": self.conversation_id.is_some(),
         })
     }
 }
@@ -452,13 +511,25 @@ struct Plan {
     number: Option<f64>,
     state: Option<String>,
     color: Option<String>,
+    arm_mode: Option<String>,
     area: Option<(String, String)>,
+}
+
+/// A question waiting for its answer.
+struct Pending {
+    user: Option<String>,
+    lang: String,
+    plan: Plan,
+    names: Arc<Names>,
+    until: std::time::Instant,
 }
 
 pub struct Agent {
     runewatt: Runewatt,
     langs: Vec<Language>,
     automations: std::sync::OnceLock<Arc<runewatt_automation::engine::Engine>>,
+    /// Questions waiting for their answers, by conversation id.
+    pending: parking_lot::Mutex<HashMap<String, Pending>>,
 }
 
 /// How long an answer waits for the automations a sentence started; past it, each answers with
@@ -468,7 +539,12 @@ const AUTOMATION_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 impl Agent {
     pub fn new(runewatt: &Runewatt) -> Arc<Self> {
         let en = Language::parse(include_str!("en.json")).expect("en.json is checked by a test");
-        Arc::new(Agent { runewatt: runewatt.clone(), langs: vec![en], automations: Default::default() })
+        Arc::new(Agent {
+            runewatt: runewatt.clone(),
+            langs: vec![en],
+            automations: Default::default(),
+            pending: Default::default(),
+        })
     }
 
     /// Let sentences start automations with `conversation` triggers.
@@ -502,7 +578,80 @@ impl Agent {
             language,
             success: vec![],
             failed: vec![],
+            conversation_id: None,
         })
+    }
+
+    /// The answer to a question this conversation was asked: "yes" goes ahead, "no" doesn't.
+    /// Anything else drops the question, and the sentence is handled afresh (`None`).
+    async fn answer(&self, req: &Request) -> Option<Reply> {
+        let id = req.conversation_id.as_ref()?;
+        let p = {
+            let mut pending = self.pending.lock();
+            let now = std::time::Instant::now();
+            pending.retain(|_, p| p.until > now);
+            pending.remove(id)?
+        };
+        // Only whoever was asked answers.
+        if p.user != req.context.user_id {
+            return None;
+        }
+        let lang = self.lang(Some(&p.lang))?;
+        let words = template::words(&req.text);
+        if lang.yes.contains(&words) {
+            return Some(self.run(lang, p.plan, req, &p.names).await);
+        }
+        if lang.no.contains(&words) {
+            let mut r = Reply::error(lang, "failed_to_handle", lang.say("cancelled", &[]));
+            r.outcome = Outcome::ActionDone;
+            return Some(r);
+        }
+        None
+    }
+
+    /// What to ask before doing a plan, if anything: unlocking, disarming, opening a garage door
+    /// or gate, or changing many things at once.
+    fn question(&self, lang: &Language, plan: &Plan, names: &Names) -> Option<String> {
+        let what = [("what", plan.what.as_str())];
+        if plan.targets.len() > MAX_TARGETS {
+            let count = plan.targets.len().to_string();
+            return Some(lang.say("confirm_many", &[("count", &count)]));
+        }
+        match plan.intent {
+            Intent::Unlock => Some(lang.say("confirm_unlock", &what)),
+            Intent::Disarm => Some(lang.say("confirm_disarm", &what)),
+            Intent::Open => {
+                let gated = plan.targets.iter().any(|&i| {
+                    let s = self.runewatt.states.get_str(&names.ents[i].id);
+                    let class = s.as_ref().and_then(|s| s.attributes.get("device_class")?.as_str().map(str::to_owned));
+                    matches!(class.as_deref(), Some("garage" | "gate" | "door"))
+                });
+                gated.then(|| lang.say("confirm_open", &what))
+            }
+            _ => None,
+        }
+    }
+
+    /// Ask, and keep the plan until the answer comes.
+    fn ask(&self, lang: &Language, speech: String, plan: Plan, names: Arc<Names>, req: &Request) -> Reply {
+        let id = hex::encode(rand::random::<[u8; 16]>());
+        let mut pending = self.pending.lock();
+        let now = std::time::Instant::now();
+        pending.retain(|_, p| p.until > now);
+        while pending.len() >= MAX_PENDING {
+            let Some(oldest) = pending.iter().min_by_key(|(_, p)| p.until).map(|(k, _)| k.clone()) else { break };
+            pending.remove(&oldest);
+        }
+        let user = req.context.user_id.clone();
+        pending.insert(id.clone(), Pending { user, lang: lang.code.clone(), plan, names, until: now + CONFIRM_FOR });
+        Reply {
+            speech,
+            outcome: Outcome::QueryAnswer,
+            language: lang.code.clone(),
+            success: vec![],
+            failed: vec![],
+            conversation_id: Some(id),
+        }
     }
 
     /// Register `conversation.process`. It acts with voice's limits alone: whoever may call it
@@ -539,6 +688,7 @@ impl Agent {
                     area: None,
                     scopes: None,
                     context: call.context.clone(),
+                    conversation_id: call.data.get("conversation_id").and_then(Value::as_str).map(str::to_owned),
                 };
                 Ok(Some(me.process(req).await.to_json()))
             }
@@ -605,6 +755,9 @@ impl Agent {
 
     /// Do what a sentence says, and answer it.
     pub async fn process(&self, req: Request) -> Reply {
+        if let Some(r) = self.answer(&req).await {
+            return r;
+        }
         if req.text.chars().count() <= MAX_TEXT
             && let Some(r) = self.automation_answer(&req).await
         {
@@ -618,14 +771,19 @@ impl Agent {
             return Reply::error(lang, "no_intent_match", lang.say("no_match", &[]));
         }
         let words = template::words(&req.text);
-        let names = self.names();
+        let names = Arc::new(self.names());
         let lex = Lex { lang, names: &names };
         let mut first_problem = None;
         for (intent, templates) in &lang.intents {
             for t in templates {
                 for fills in template::matches(t, &words, &lex) {
                     match self.plan(lang, *intent, &fills, &req, &names) {
-                        Ok(plan) => return self.run(lang, plan, &req, &names).await,
+                        Ok(plan) => {
+                            if let Some(q) = self.question(lang, &plan, &names) {
+                                return self.ask(lang, q, plan, names.clone(), &req);
+                            }
+                            return self.run(lang, plan, &req, &names).await;
+                        }
                         Err(r) => {
                             first_problem.get_or_insert(r);
                         }
@@ -633,7 +791,7 @@ impl Agent {
                 }
             }
         }
-        first_problem.unwrap_or_else(|| Reply::error(lang, "no_intent_match", lang.say("no_match", &[])))
+        first_problem.map(|r| *r).unwrap_or_else(|| Reply::error(lang, "no_intent_match", lang.say("no_match", &[])))
     }
 
     fn plan(
@@ -643,9 +801,17 @@ impl Agent {
         fills: &[(String, Fill)],
         req: &Request,
         names: &Names,
-    ) -> Result<Plan, Reply> {
-        let mut plan =
-            Plan { intent, targets: vec![], what: String::new(), number: None, state: None, color: None, area: None };
+    ) -> Result<Plan, Box<Reply>> {
+        let mut plan = Plan {
+            intent,
+            targets: vec![],
+            what: String::new(),
+            number: None,
+            state: None,
+            color: None,
+            arm_mode: None,
+            area: None,
+        };
         let (mut named, mut domain) = (None, None);
         for (_, f) in fills {
             match f {
@@ -655,6 +821,7 @@ impl Agent {
                 Fill::Number(n) => plan.number = Some(*n),
                 Fill::State(s) => plan.state = Some(s.clone()),
                 Fill::Color(c) => plan.color = Some(c.clone()),
+                Fill::ArmMode(m) => plan.arm_mode = Some(m.clone()),
             }
         }
         let no_targets = |what: &str| Reply::error(lang, "no_valid_targets", lang.say("no_targets", &[("what", what)]));
@@ -676,7 +843,7 @@ impl Agent {
             plan.what = lang.fill("what_one", &[("name", &what)]);
         } else if let Some((d, word)) = domain {
             if !intent.acts_on(&d) {
-                return Err(Reply::error(lang, "no_intent_match", lang.say("no_match", &[])));
+                return Err(Box::new(Reply::error(lang, "no_intent_match", lang.say("no_match", &[]))));
             }
             let area = plan.area.clone().or_else(|| {
                 req.area
@@ -693,7 +860,7 @@ impl Agent {
             // "Turn off the lights", said where no area is known: a whole-house change only
             // when there's just one such entity.
             if area.is_none() && plan.targets.len() > 1 && intent != Intent::GetState {
-                return Err(Reply::error(lang, "no_valid_targets", lang.say("need_area", &[])));
+                return Err(Box::new(Reply::error(lang, "no_valid_targets", lang.say("need_area", &[]))));
             }
             plan.area = area;
         } else if intent == Intent::SetTemperature {
@@ -710,16 +877,16 @@ impl Agent {
                 })
                 .collect();
             if plan.targets.len() > 1 {
-                return Err(Reply::error(lang, "no_valid_targets", lang.say("need_area", &[])));
+                return Err(Box::new(Reply::error(lang, "no_valid_targets", lang.say("need_area", &[]))));
             }
             plan.what = plan.targets.first().map(|&i| names.ents[i].name.clone()).unwrap_or_default();
         }
         if plan.targets.is_empty() {
-            return Err(no_targets(&plan.what));
+            return Err(Box::new(no_targets(&plan.what)));
         }
-        if plan.targets.len() > MAX_TARGETS {
+        if plan.targets.len() > MAX_EVER {
             let count = plan.targets.len().to_string();
-            return Err(Reply::error(lang, "failed_to_handle", lang.say("too_many", &[("count", &count)])));
+            return Err(Box::new(Reply::error(lang, "failed_to_handle", lang.say("too_many", &[("count", &count)]))));
         }
         Ok(plan)
     }
@@ -731,6 +898,7 @@ impl Agent {
             language: lang.code.clone(),
             success,
             failed,
+            conversation_id: None,
         };
         let readable = |id: &str| req.scopes.as_ref().is_none_or(|s| s.can_read_entity(id));
         match plan.intent {
@@ -799,6 +967,14 @@ impl Agent {
                             Intent::Open => "open_cover",
                             Intent::Close => "close_cover",
                             Intent::Stop => "stop_cover",
+                            Intent::Lock => "lock",
+                            Intent::Unlock => "unlock",
+                            Intent::Arm => match plan.arm_mode.as_deref() {
+                                Some("home") => "alarm_arm_home",
+                                Some("night") => "alarm_arm_night",
+                                _ => "alarm_arm_away",
+                            },
+                            Intent::Disarm => "alarm_disarm",
                             Intent::GetState | Intent::GetTemperature => unreachable!("answered above"),
                         };
                         if service == "turn_off" {
@@ -807,6 +983,22 @@ impl Agent {
                         (i, e.domain.as_str(), service, data)
                     })
                     .collect();
+                // A code isn't said out loud: locks and panels that need one are left to the app.
+                let needs_code = calls.iter().find(|(i, d, svc, _)| {
+                    let Some(s) = self.runewatt.states.get_str(&names.ents[*i].id) else { return false };
+                    let has_format = s.attributes.get("code_format").is_some_and(|f| !f.is_null());
+                    match (*d, *svc) {
+                        ("lock", _) | ("alarm_control_panel", "alarm_disarm") => has_format,
+                        ("alarm_control_panel", _) => {
+                            has_format && s.attributes.get("code_arm_required").and_then(Value::as_bool).unwrap_or(true)
+                        }
+                        _ => false,
+                    }
+                });
+                if let Some((i, ..)) = needs_code {
+                    let name = names.ents[*i].name.clone();
+                    return Reply::error(lang, "failed_to_handle", lang.say("needs_code", &[("what", &name)]));
+                }
                 if let Some(scopes) = &req.scopes {
                     let refused = calls.iter().any(|(_, d, s, data)| {
                         runewatt_api::rest::check_service_call(&self.runewatt, scopes, d, s, data, None).is_err()
@@ -902,6 +1094,7 @@ pub fn routes(agent: Arc<Agent>) -> Vec<RouteSpec> {
                             area: None,
                             scopes: Some(p.scopes.clone()),
                             context: Context::with_user(p.user.id.clone()),
+                            conversation_id: body.get("conversation_id").and_then(Value::as_str).map(str::to_owned),
                         };
                         (axum::http::StatusCode::OK, axum::Json(a.process(req).await.to_json()))
                     }
@@ -942,6 +1135,7 @@ impl WsExtension for ConversationExt {
                 area: None,
                 scopes: Some(req.scopes.clone()),
                 context: Context::with_user(req.user_id.clone()),
+                conversation_id: req.msg.get("conversation_id").and_then(Value::as_str).map(str::to_owned),
             };
             Ok(agent.process(r).await.to_json())
         }))

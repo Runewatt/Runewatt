@@ -38,6 +38,11 @@ export const NEWS: NewThing[] = [
     body: 'A new trigger, A sentence is said, starts an automation when you say “good night” (or type it in quick actions), and Answer the sentence says what the home answers.',
   },
   {
+    id: 'voice-confirm', date: '2026-11-30', where: '/', crumb: ['Quick actions'],
+    title: 'Voice asks before the risky things',
+    body: 'Unlocking a door, disarming an alarm, opening a garage door or gate, or changing more than 20 things at once now asks “are you sure?” first; choose Yes on the answer to go ahead. Voice can also lock, unlock, arm and disarm, though not anything that needs a code.',
+  },
+  {
     id: 'voice-agent', date: '2026-11-30', where: '/', crumb: ['Quick actions'],
     title: 'Tell the home what to do',
     body: 'Type a sentence in quick actions (Ctrl+K, or the search button), like “turn off the kitchen lights” or “is the back door open?”, and choose Say. An entity’s settings choose whether voice can use it and give it other names. Speech comes in later releases.',

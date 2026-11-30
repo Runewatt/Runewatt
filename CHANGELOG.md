@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.20 (2026-11-30)
+
+**Voice step 3: confirmations**
+- Unlocking, disarming, opening a garage door, gate or door, and changing more than 20 things at once now ask "are you sure?" first. Only a "yes" from the same person, in the same conversation, within a minute, goes ahead; "no" cancels, and anything else is handled as a new sentence.
+- Replies that ask carry `conversation_id` and `continue_conversation: true`, as in HA; `conversation.process`, the REST endpoint and the WebSocket command take `conversation_id`.
+- New voice commands: lock, unlock, arm (away, home or night) and disarm. Locks and alarm panels that need a code are left to the app.
+- Quick actions: an answer that asks has a Yes button.
+- More than 200 changes in one sentence are still refused.
+
 ## v0.4.19 (2026-11-30)
 
 **Voice, step 3: the `conversation` trigger**
