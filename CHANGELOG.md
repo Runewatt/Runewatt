@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.168 (2026-11-30)
+
+**Security: templates can't keep the server busy** ([docs/automations.md](docs/automations.md))
+
+- Found by the v0.4 security review. A template could loop over `regex_match` (with the same
+  pattern or many) and keep a CPU busy for many seconds within its budget. A connection could
+  also hold any number of `render_template` subscriptions, each rendered again on every change.
+- Compiling a regex now comes out of the render's budget, by how long it takes, and a pattern
+  used again isn't compiled again. A WebSocket connection holds at most 1024 subscriptions at
+  once. Previews from `POST /api/template` render off the server's async workers.
+
 ## v0.3.167 (2026-11-30)
 
 **Security: the radio programs' own pages run sandboxed** ([docs/radios.md](docs/radios.md#the-radio-programs-own-pages))

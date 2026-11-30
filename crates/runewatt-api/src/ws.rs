@@ -32,6 +32,9 @@ const MAX_PENDING: usize = 4096;
 /// one plugin pin ~250 MiB per slow subscriber). A client this far behind is disconnected.
 pub const MAX_PENDING_BYTES: usize = 16 << 20;
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
+/// Subscriptions one connection may hold at once. Each can cost work on every state change (a
+/// template rendered again), so a connection can't open them without end (v0.4 review).
+pub const MAX_SUBSCRIPTIONS: usize = 1024;
 
 #[derive(Debug, Clone, Copy)]
 pub struct WsOptions {
@@ -449,6 +452,22 @@ impl Connection {
         self.principal.is_admin()
     }
 
+    /// Whether there's room for another subscription; says so to the client when there isn't.
+    fn room_for_one_more(&mut self, id: u64) -> bool {
+        self.subs.retain(|_, h| !h.is_finished());
+        let room = self.subs.len() < MAX_SUBSCRIPTIONS;
+        if !room {
+            self.out.send(error(
+                Some(id),
+                "too_many_subscriptions",
+                format!(
+                    "A connection can hold at most {MAX_SUBSCRIPTIONS} subscriptions. Unsubscribe from some first."
+                ),
+            ));
+        }
+        room
+    }
+
     fn scopes(&self) -> &Arc<ScopeSet> {
         &self.principal.scopes
     }
@@ -486,6 +505,9 @@ impl Connection {
             return;
         }
         if let Handler::Extension(i) = *handler {
+            if spec.subscription && !self.room_for_one_more(id) {
+                return;
+            }
             self.extension(id, i, &ty, msg);
             return;
         }
@@ -832,6 +854,9 @@ impl Connection {
     }
 
     fn subscribe_events(&mut self, id: u64, msg: &Value) {
+        if !self.room_for_one_more(id) {
+            return;
+        }
         let event_type = msg
             .get("event_type")
             .and_then(Value::as_str)
@@ -864,6 +889,9 @@ impl Connection {
     }
 
     fn subscribe_entities(&mut self, id: u64, msg: &Value) {
+        if !self.room_for_one_more(id) {
+            return;
+        }
         let filter: Option<HashSet<String>> = msg
             .get("entity_ids")
             .and_then(Value::as_array)

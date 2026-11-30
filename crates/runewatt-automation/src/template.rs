@@ -36,6 +36,8 @@ pub const MAX_OUTPUT: usize = 16 * 1024;
 const RECURSION: usize = 32;
 /// Largest compiled regex a template may build.
 const MAX_REGEX: usize = 1 << 18;
+/// Regexes kept compiled, by pattern; past this many, the cache starts again.
+const REGEX_CACHE: usize = 256;
 
 /// Does this string contain a template?
 pub fn is_template(s: &str) -> bool {
@@ -388,12 +390,27 @@ fn parse_dt(r: &Reader, v: &MV) -> Option<DateTime<Tz>> {
         .and_then(|d| r.tz.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest())
 }
 
-fn regex(pattern: &str, ignorecase: bool) -> Result<regex::Regex, Error> {
-    regex::RegexBuilder::new(pattern)
-        .case_insensitive(ignorecase)
-        .size_limit(MAX_REGEX)
-        .build()
-        .map_err(|e| Error::new(ErrorKind::InvalidOperation, format!("bad regex: {e}")))
+/// `pattern`, compiled. Compiled ones are kept, and compiling a new one costs the render a unit of
+/// fuel per microsecond it took (at least 100): one render's fuel buys about a tenth of a second
+/// of compiling. Otherwise a loop over a pattern, or over many, ran for many seconds within its
+/// fuel (v0.4 review).
+fn regex(state: &minijinja::State<'_, '_>, pattern: &str, ignorecase: bool) -> Result<regex::Regex, Error> {
+    static CACHE: LazyLock<Mutex<HashMap<(String, bool), regex::Regex>>> = LazyLock::new(Default::default);
+    let key = (pattern.to_owned(), ignorecase);
+    if let Some(re) = CACHE.lock().get(&key) {
+        return Ok(re.clone());
+    }
+    let started = std::time::Instant::now();
+    let built = regex::RegexBuilder::new(pattern).case_insensitive(ignorecase).size_limit(MAX_REGEX).build();
+    let took = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+    state.consume_fuel(took.max(100))?;
+    let re = built.map_err(|e| Error::new(ErrorKind::InvalidOperation, format!("bad regex: {e}")))?;
+    let mut cache = CACHE.lock();
+    if cache.len() >= REGEX_CACHE {
+        cache.clear();
+    }
+    cache.insert(key, re.clone());
+    Ok(re)
 }
 
 fn json_to_mv(v: &Value) -> MV {
@@ -542,16 +559,27 @@ fn build_env(r: &Arc<Reader>) -> Environment<'static> {
             .map(|v| json_to_mv(&v))
             .map_err(|e| Error::new(ErrorKind::InvalidOperation, format!("from_json: {e}")))
     });
-    env.add_filter("regex_match", |s: String, p: String, ignorecase: Option<bool>| -> Result<bool, Error> {
-        Ok(regex(&format!("^(?:{p})"), ignorecase.unwrap_or(false))?.is_match(&s))
-    });
-    env.add_filter("regex_search", |s: String, p: String, ignorecase: Option<bool>| -> Result<bool, Error> {
-        Ok(regex(&p, ignorecase.unwrap_or(false))?.is_match(&s))
-    });
+    env.add_filter(
+        "regex_match",
+        |st: &minijinja::State<'_, '_>, s: String, p: String, ignorecase: Option<bool>| -> Result<bool, Error> {
+            Ok(regex(st, &format!("^(?:{p})"), ignorecase.unwrap_or(false))?.is_match(&s))
+        },
+    );
+    env.add_filter(
+        "regex_search",
+        |st: &minijinja::State<'_, '_>, s: String, p: String, ignorecase: Option<bool>| -> Result<bool, Error> {
+            Ok(regex(st, &p, ignorecase.unwrap_or(false))?.is_match(&s))
+        },
+    );
     env.add_filter(
         "regex_replace",
-        |s: String, find: Option<String>, replace: Option<String>, ignorecase: Option<bool>| -> Result<String, Error> {
-            Ok(regex(&find.unwrap_or_default(), ignorecase.unwrap_or(false))?
+        |st: &minijinja::State<'_, '_>,
+         s: String,
+         find: Option<String>,
+         replace: Option<String>,
+         ignorecase: Option<bool>|
+         -> Result<String, Error> {
+            Ok(regex(st, &find.unwrap_or_default(), ignorecase.unwrap_or(false))?
                 .replace_all(&s, replace.unwrap_or_default().as_str())
                 .into_owned())
         },
@@ -785,6 +813,25 @@ mod tests {
         let now = Utc.with_ymd_and_hms(2026, 11, 27, 21, 30, 0).unwrap();
         let vars = json!({"trigger": {"entity_id": "light.porch", "to_state": {"state": "on"}}, "n": 3});
         Renderer::new(Reader::new(Some(house()), HashMap::new(), can, now, tz), vars.as_object().unwrap())
+    }
+
+    /// Regexes are compiled once and their compiling is charged: a loop over a slow pattern, or
+    /// over a new pattern each time, runs out of fuel in a fraction of a second, not after tens
+    /// of seconds (v0.4 review).
+    #[test]
+    fn regexes_cost_fuel_to_compile() {
+        let r = renderer(allow_all());
+        for src in [
+            r"{% for i in range(100000) %}{% if 'x' | regex_match('\w{3}') %}{% endif %}{% endfor %}",
+            r"{% for i in range(100000) %}{% if 'x' | regex_search('[a-z]{3000}' ~ i) %}{% endif %}{% endfor %}",
+        ] {
+            let t = std::time::Instant::now();
+            let out = r.render_str(src);
+            assert!(out.is_err(), "{out:?}");
+            assert!(t.elapsed() < std::time::Duration::from_secs(3), "{src}: {:?}", t.elapsed());
+        }
+        // A pattern used again is cheap.
+        assert_eq!(r.render_str("{{ 'ab' | regex_match('a') }} {{ 'ab' | regex_match('a') }}").unwrap(), "True True");
     }
 
     #[test]

@@ -209,7 +209,12 @@ pub fn routes(runewatt: Runewatt) -> Vec<RouteSpec> {
                 let r = runewatt.clone();
                 axum::routing::post(move |Authed(p): Authed, body: Bytes| {
                     let r = r.clone();
-                    async move { render_once(&r, p.scopes.clone(), &body) }
+                    // Off the async workers: a render can take a while within its fuel.
+                    async move {
+                        tokio::task::spawn_blocking(move || render_once(&r, p.scopes.clone(), &body))
+                            .await
+                            .unwrap_or_else(|_| message(StatusCode::INTERNAL_SERVER_ERROR, "The render failed".into()))
+                    }
                 })
             },
         )
