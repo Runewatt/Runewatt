@@ -13,7 +13,10 @@ only when the next review passes (STATUS.md).
 See also [resilience](resilience.md): what happens when the disk, a database or a bug breaks
 something.
 
-- **Server:** binds to loopback by default. Everything under `/api` needs a bearer token.
+- **Server:** binds to loopback by default, but both shipped setups (Docker and systemd) open
+  it to the network: the web app and API on 9288, and the MQTT broker on 1883. The broker asks
+  for its password at CONNECT, and before then gives a connection little (a small packet, ten
+  seconds, a few such connections at once). Everything under `/api` needs a bearer token.
   Tokens are 256-bit and stored as SHA-256 only.
 - **Accounts** ([accounts.md](accounts.md)): people sign in with a username and password through
   Home Assistant's login flow. Passwords are hashed with Argon2id, and wrong ones count towards

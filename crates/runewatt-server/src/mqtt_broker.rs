@@ -15,14 +15,22 @@
 //! What it does: retained messages, wills, `+` and `#` wildcards, keepalive. Messages go out
 //! at QoS 0 (subscriptions are granted QoS 0; QoS 1 and 2 publishes are acknowledged as the
 //! protocol asks). A session ends with its connection. A client that falls more than
-//! [`MAX_QUEUE`] messages behind misses the newest ones rather than holding memory.
+//! [`MAX_QUEUE`] messages (or [`MAX_QUEUED_BYTES`]) behind misses the newest ones rather than
+//! holding memory.
+//!
+//! Before a device has said who it is (CONNECT, with the password), it gets little: a packet of
+//! at most [`MAX_PREAUTH_PACKET`], [`CONNECT_WITHIN`] from when it connected whatever it sends,
+//! and only [`MAX_PENDING`] such connections at once ([`MAX_PENDING_PER_IP`] from one address).
+//! Otherwise anyone on the network could make the broker hold memory without the password
+//! (v0.4 review).
 
 use parking_lot::Mutex;
 use runewatt_lan::{LanError, LocalService, Stream};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -40,12 +48,21 @@ pub const MAX_PACKET: usize = 16 << 20;
 pub const MAX_CLIENTS: usize = 256;
 /// Messages waiting for one client before newer ones are dropped.
 pub const MAX_QUEUE: usize = 10_000;
+/// Bytes waiting for one device before newer messages are dropped (one larger message still
+/// goes when nothing else is waiting).
+pub const MAX_QUEUED_BYTES: usize = 16 << 20;
+/// Largest packet accepted before CONNECT.
+pub const MAX_PREAUTH_PACKET: usize = 64 << 10;
+/// Connections that haven't sent CONNECT yet, all together.
+pub const MAX_PENDING: usize = 128;
+/// Connections that haven't sent CONNECT yet, from one address.
+pub const MAX_PENDING_PER_IP: usize = 16;
 /// Subscriptions per client.
 pub const MAX_SUBSCRIPTIONS: usize = 1_000;
 /// Retained messages, all topics together.
 pub const MAX_RETAINED_BYTES: usize = 64 << 20;
 /// A client must say who it is this soon after connecting.
-const CONNECT_WITHIN: Duration = Duration::from_secs(10);
+pub const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MqttOptions {
@@ -82,7 +99,8 @@ pub fn password(config_dir: &Path) -> anyhow::Result<String> {
 
 /// Where messages for one client go.
 enum Sink {
-    Tcp(tokio::sync::mpsc::Sender<Vec<u8>>),
+    /// A device; the count is the bytes queued and not yet written.
+    Tcp(tokio::sync::mpsc::Sender<Vec<u8>>, Arc<AtomicUsize>),
     Pipe(std::sync::mpsc::SyncSender<Vec<u8>>),
 }
 
@@ -90,9 +108,62 @@ impl Sink {
     /// False when the client is too far behind (or gone).
     fn send(&self, b: Vec<u8>) -> bool {
         match self {
-            Sink::Tcp(t) => t.try_send(b).is_ok(),
+            Sink::Tcp(t, queued) => {
+                let n = b.len();
+                let before = queued.fetch_add(n, Ordering::Relaxed);
+                if (before > 0 && before + n > MAX_QUEUED_BYTES) || t.try_send(b).is_err() {
+                    queued.fetch_sub(n, Ordering::Relaxed);
+                    return false;
+                }
+                true
+            }
             Sink::Pipe(p) => p.try_send(b).is_ok(),
         }
+    }
+}
+
+/// Connections that haven't sent CONNECT yet.
+#[derive(Default)]
+struct Pending {
+    total: usize,
+    by_ip: HashMap<IpAddr, usize>,
+}
+
+/// One connection counted in [`Pending`] until CONNECT, or until it's dropped.
+struct PendingSlot {
+    broker: Arc<Broker>,
+    ip: Option<IpAddr>,
+}
+
+impl PendingSlot {
+    /// A slot for a connection from `ip`, if there's room.
+    fn take(broker: &Arc<Broker>, ip: IpAddr) -> Option<PendingSlot> {
+        let mut p = broker.pending.lock();
+        let from_ip = p.by_ip.get(&ip).copied().unwrap_or(0);
+        if p.total >= MAX_PENDING || from_ip >= MAX_PENDING_PER_IP {
+            return None;
+        }
+        p.total += 1;
+        p.by_ip.insert(ip, from_ip + 1);
+        Some(PendingSlot { broker: broker.clone(), ip: Some(ip) })
+    }
+
+    fn release(&mut self) {
+        let Some(ip) = self.ip.take() else { return };
+        let mut p = self.broker.pending.lock();
+        p.total -= 1;
+        if let Some(n) = p.by_ip.get_mut(&ip) {
+            *n -= 1;
+            if *n == 0 {
+                p.by_ip.remove(&ip);
+            }
+        }
+    }
+}
+
+impl Drop for PendingSlot {
+    fn drop(&mut self) {
+        self.release();
     }
 }
 
@@ -142,6 +213,7 @@ pub type Tap = Arc<dyn Fn(&str, &[u8]) + Send + Sync>;
 pub struct Broker {
     opts: MqttOptions,
     state: Mutex<State>,
+    pending: Mutex<Pending>,
 }
 
 /// Whether topic filter `filter` matches topic name `topic`. Wildcards at the start of a
@@ -351,7 +423,7 @@ impl Session {
                     return Flow::Close;
                 }
             }
-            if len > MAX_PACKET {
+            if len > MAX_PACKET || (self.key.is_none() && len > MAX_PREAUTH_PACKET) {
                 tracing::debug!(who = %self.who, len, "MQTT broker: packet too large");
                 return Flow::Close;
             }
@@ -613,7 +685,7 @@ fn eq(a: &[u8], b: &[u8]) -> bool {
 
 impl Broker {
     pub fn new(opts: MqttOptions) -> Arc<Self> {
-        Arc::new(Broker { opts, state: Mutex::new(State::default()) })
+        Arc::new(Broker { opts, state: Mutex::new(State::default()), pending: Mutex::default() })
     }
 
     pub fn enabled(&self) -> bool {
@@ -662,8 +734,12 @@ impl Broker {
         loop {
             match listener.accept().await {
                 Ok((sock, peer)) => {
+                    let Some(slot) = PendingSlot::take(&self, peer.ip()) else {
+                        tracing::debug!(%peer, "MQTT broker: too many connections waiting to log in; closing this one");
+                        continue;
+                    };
                     let _ = sock.set_nodelay(true);
-                    tokio::spawn(self.clone().drive(sock, peer));
+                    tokio::spawn(self.clone().drive(sock, peer, slot));
                 }
                 Err(e) => {
                     tracing::warn!("MQTT broker: accepting a connection: {e}");
@@ -673,14 +749,19 @@ impl Broker {
         }
     }
 
-    async fn drive(self: Arc<Self>, sock: TcpStream, peer: SocketAddr) {
+    async fn drive(self: Arc<Self>, sock: TcpStream, peer: SocketAddr, mut slot: PendingSlot) {
         let (tx, mut rx) = tokio::sync::mpsc::channel(MAX_QUEUE);
-        let mut s = Session::new(self, Sink::Tcp(tx), false, peer.to_string());
+        let queued = Arc::new(AtomicUsize::new(0));
+        let mut s = Session::new(self, Sink::Tcp(tx, queued.clone()), false, peer.to_string());
         let (mut rd, mut wr) = sock.into_split();
         let mut buf = vec![0u8; 16 * 1024];
-        let mut heard = Instant::now();
+        let accepted = Instant::now();
+        let mut heard = accepted;
         loop {
-            let deadline = s.quiet_limit().map(|d| heard + d);
+            // Before CONNECT, the time runs from when it connected: sending a byte now and
+            // then doesn't keep a connection that never logs in.
+            let deadline =
+                if s.key.is_none() { Some(accepted + CONNECT_WITHIN) } else { s.quiet_limit().map(|d| heard + d) };
             let quiet = async {
                 match deadline {
                     Some(d) => tokio::time::sleep_until(d).await,
@@ -695,10 +776,19 @@ impl Broker {
                         if s.feed(&buf[..n]) == Flow::Close {
                             break;
                         }
+                        if s.key.is_some() {
+                            slot.release();
+                        }
                     }
                 },
                 m = rx.recv() => match m {
-                    Some(b) => if wr.write_all(&b).await.is_err() { break },
+                    Some(b) => {
+                        let written = wr.write_all(&b).await;
+                        queued.fetch_sub(b.len(), Ordering::Relaxed);
+                        if written.is_err() {
+                            break;
+                        }
+                    }
                     None => break,
                 },
                 () = quiet => {
@@ -871,6 +961,51 @@ mod tests {
     }
     fn read_all(s: &mut Box<dyn Stream>) -> Vec<u8> {
         s.read(1 << 20, Duration::from_millis(10)).unwrap()
+    }
+
+    #[test]
+    fn before_connect_a_packet_is_small() {
+        let b = Broker::new(MqttOptions::default());
+        let (mut s, _rx) = device(&b);
+        // A CONNECT header claiming 1 MiB: refused before it's read, without the password.
+        assert!(s.feed(&[0x10, 0x80, 0x80, 0x40]) == Flow::Close);
+        let (mut s, _rx) = device(&b);
+        assert!(s.feed(&[0x10, 0xff, 0xff, 0x03]) == Flow::Continue, "64 KiB - 1 waits for the rest");
+    }
+
+    #[test]
+    fn waiting_connections_are_counted() {
+        let b = Broker::new(MqttOptions::default());
+        let ip: IpAddr = "192.0.2.7".parse().unwrap();
+        let mut slots: Vec<_> = (0..MAX_PENDING_PER_IP).map(|_| PendingSlot::take(&b, ip).unwrap()).collect();
+        assert!(PendingSlot::take(&b, ip).is_none(), "one address has its share");
+        let other: IpAddr = "192.0.2.8".parse().unwrap();
+        assert!(PendingSlot::take(&b, other).is_some(), "another has room (dropped again at once)");
+        slots[0].release();
+        slots[0].release();
+        assert_eq!(b.pending.lock().by_ip[&ip], MAX_PENDING_PER_IP - 1, "released once");
+        slots.clear();
+        assert_eq!(b.pending.lock().total, 0);
+        let all: Vec<_> = (0..MAX_PENDING)
+            .map(|i| PendingSlot::take(&b, IpAddr::from([10, 0, (i / 200) as u8, (i % 200) as u8])).unwrap())
+            .collect();
+        assert!(PendingSlot::take(&b, IpAddr::from([10, 9, 9, 9])).is_none());
+        drop(all);
+        assert!(b.pending.lock().by_ip.is_empty());
+    }
+
+    #[test]
+    fn a_device_queue_is_capped_by_bytes() {
+        let (tx, _rx) = tokio::sync::mpsc::channel(MAX_QUEUE);
+        let queued = Arc::new(AtomicUsize::new(0));
+        let sink = Sink::Tcp(tx, queued.clone());
+        assert!(sink.send(vec![0; MAX_QUEUED_BYTES + 1]), "one big message goes when nothing waits");
+        assert!(!sink.send(vec![0; 1]), "then nothing more until it's written");
+        assert_eq!(queued.load(Ordering::Relaxed), MAX_QUEUED_BYTES + 1);
+        queued.store(0, Ordering::Relaxed);
+        assert!(sink.send(vec![0; MAX_QUEUED_BYTES / 2]));
+        assert!(sink.send(vec![0; MAX_QUEUED_BYTES / 2]));
+        assert!(!sink.send(vec![0; 1]));
     }
 
     #[test]

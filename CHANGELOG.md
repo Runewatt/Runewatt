@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.170 (2026-11-30)
+
+**Security: the MQTT broker gives little before the password** ([docs/security.md](docs/security.md))
+
+- Found by the v0.4 security review. Anyone on your network could open connections to port 1883
+  and make the broker hold memory without the password: a huge first packet, or a byte every
+  few seconds to keep a connection open. A logged-in subscriber that never read could hold up to
+  10,000 messages of any size.
+- Before a device logs in, its first packet can be at most 64 KiB, it has 10 seconds from when it
+  connected whatever it sends, and only 128 such connections wait at once (16 from one address).
+  Each device's queue of unsent messages is capped at 16 MiB.
+- `docs/security.md` said the server listens on this machine only. Both setups we ship, Docker
+  and systemd, open 9288 and 1883 to your network, and it now says so.
+
 ## v0.3.169 (2026-11-30)
 
 **Security: restoring another house's backup takes a code from the log** ([docs/backups.md](docs/backups.md))
