@@ -535,6 +535,9 @@
 
     const setTheme = (t) => {
       theme = {}
+      // The app's light or dark, so the frame stays see-through over the card.
+      const scheme = t && t.scheme
+      doc.documentElement.style.colorScheme = scheme === 'light' || scheme === 'dark' ? scheme : ''
       for (const [k, v] of Object.entries(t || {})) {
         const value = cleanValue(v, 200)
         if (/^[a-z][a-z0-9-]{0,30}$/.test(k) && value) {

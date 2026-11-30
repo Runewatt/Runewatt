@@ -10,6 +10,9 @@ import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
 import { MAP_DOMAINS } from './map'
 
+// Code cards are placed once there's a way to write one (docs/code-cards.md, step 6).
+const PICKABLE = CARD_TYPES.filter((t) => t !== 'code')
+
 const props = defineProps<{ open: boolean; card: Card | null; takenIds: string[] }>()
 const emit = defineEmits<{ close: []; save: [card: Card] }>()
 const hass = useHass()
@@ -172,7 +175,7 @@ function save() {
       </header>
 
       <div v-if="step === 'type'" class="types">
-        <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
+        <button v-for="t in PICKABLE" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
           <span class="tn">{{ CARD_INFO[t].title }}</span>
           <span class="tb">{{ CARD_INFO[t].blurb }}</span>

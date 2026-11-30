@@ -1,6 +1,7 @@
 // Dashboard model helpers: validation (mirrors crates/runewatt-pkg/src/dashboard.rs), the safe
 // `value-text` template subset, card defaults and the generated Home dashboard.
 
+import { MAX_CONFIG as MAX_CODE_CONFIG, validId as validCodeCardId } from '@/codecards/model'
 import type { HassEntities, HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
@@ -57,6 +58,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   'alarm-panel': ['modes'],
   clock: ['style', 'seconds', 'date', 'time_zone'],
   map: [],
+  code: ['card', 'config'],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -79,6 +81,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   'alarm-panel': { title: 'Alarm panel', blurb: 'Arm and disarm, with a keypad when a code is set.', icon: 'shield', needs: 'entity' },
   clock: { title: 'Clock', blurb: 'The time and date here or in another time zone.', icon: 'clock', needs: 'none' },
   map: { title: 'Map', blurb: 'Where people and phones are, around your zones. No map service sees it.', icon: 'map', needs: 'entities' },
+  code: { title: 'Code card', blurb: 'A card written in JavaScript, sandboxed, that sees only what it declares.', icon: 'code', needs: 'none' },
 }
 
 /** Domains whose every service is sensitive (doors, alarms, cameras, openings, sirens, buttons). */
@@ -523,6 +526,11 @@ function checkOptions(v: V, path: string, o: Card) {
       break
     case 'markdown':
       break
+    case 'code':
+      if (op.card !== undefined && !(typeof op.card === 'string' && validCodeCardId(op.card))) v.err(`${path}.card`, "must be a code card's id")
+      if (op.config !== undefined && !(isObj(op.config) && new TextEncoder().encode(JSON.stringify(op.config)).length <= MAX_CODE_CONFIG))
+        v.err(`${path}.config`, `must be an object of at most ${MAX_CODE_CONFIG} bytes as JSON`)
+      break
     case 'logbook':
       int('hours', 1, 168)
       int('limit', 3, 50)
@@ -590,6 +598,7 @@ function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   if (maxEnts !== undefined && ents.length > maxEnts) v.err(`${path}.entities`, `a ${o.type} card shows at most ${maxEnts} entities`)
   checkOptions(v, `${path}.options`, o)
   if (o.type === 'area' && o.options?.area === undefined) v.err(`${path}.options.area`, 'is required')
+  if (o.type === 'code' && o.options?.card === undefined) v.err(`${path}.options.card`, 'is required')
   if (o.type === 'markdown') {
     if (typeof o.options?.text !== 'string') v.err(`${path}.options.text`, 'is required')
     else {
@@ -770,7 +779,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'list') return { w: 1, h: 2 }
   if (type === 'logbook') return { w: 2, h: 2 }
   if (type === 'alarm-panel') return { w: 2, h: 3 }
-  if (type === 'map') return { w: 2, h: 2 }
+  if (type === 'map' || type === 'code') return { w: 2, h: 2 }
   return { w: 1, h: 1 }
 }
 

@@ -49,7 +49,8 @@ describe('showcase', () => {
   it('uses every card type', async () => {
     const { CARD_TYPES } = await import('./types')
     const used = new Set((showcase.dashboards as unknown as Dashboard[]).flatMap((d) => d.sections.flatMap((s) => s.cards.map((c) => c.type))))
-    expect(CARD_TYPES.filter((t) => !used.has(t))).toEqual([])
+    // Code cards run on a server with a card stored, so the demo house has none.
+    expect(CARD_TYPES.filter((t) => !used.has(t) && t !== 'code')).toEqual([])
   })
 })
 

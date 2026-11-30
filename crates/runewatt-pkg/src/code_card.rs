@@ -19,6 +19,9 @@ pub const DEFAULT_HEIGHT: u64 = 2;
 const KEYS: &[&str] = &["id", "name", "source", "reads", "calls", "height"];
 
 /// A card's id: 1–40 lowercase letters, digits, `-` or `_`, starting with a letter or digit.
+/// Most bytes of the `config` a dashboard hands a code card, as JSON.
+pub const MAX_CONFIG: usize = 4096;
+
 pub fn valid_id(s: &str) -> bool {
     let b = s.as_bytes();
     (1..=40).contains(&b.len())

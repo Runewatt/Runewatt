@@ -7,6 +7,8 @@ import type { Checked } from '@/dashboards/theme'
 export const MAX_SOURCE = 64 * 1024
 export const MAX_GRANTS = 32
 export const DEFAULT_HEIGHT = 2
+/** Most bytes of the `config` a dashboard hands a code card, as JSON. */
+export const MAX_CONFIG = 4096
 
 export interface CodeCard {
   id: string

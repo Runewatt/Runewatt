@@ -671,6 +671,10 @@ fn build_specs() -> Vec<Spec> {
         Spec::server("trace_max_mb", "Automation runs size limit", int_k(4, 65_536),
             |o| json!(o.trace_max_mb), |o, v| o.trace_max_mb = uint(v) as u32)
             .at("server", "Automation runs").unit("MiB").help("When traces.db grows past this, the oldest runs are removed first."),
+        Spec::server("code_cards", "Code cards", Kind::Bool,
+            |o| json!(o.code_cards), |o, v| o.code_cards = v.as_bool().unwrap_or(false))
+            .at("server", "Code cards").applies(Now)
+            .help("A preview: dashboard cards written in JavaScript. Each one runs sandboxed, sees only what it declares and the person looking may see, and can't reach anything outside Runewatt. Off until its independent review is done."),
         Spec::server("camera_webrtc", "WebRTC video", Kind::Bool,
             |o| json!(o.cameras.webrtc), |o, v| o.cameras.webrtc = v.as_bool().unwrap_or(true))
             .at("server", "Cameras")

@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.4.5 (2026-11-30)
+
+**Code cards, step 5: on dashboards, behind a setting** ([docs/code-cards.md](docs/code-cards.md))
+
+- Dashboards take a `code` card: `{"type": "code", "options": {"card": "<id>", "config": {…}}}`.
+  `config` is an object of up to 4 KiB, handed to the card. Both validators check it, with
+  shared test vectors.
+- The app shows a code card in a sandboxed frame and hands it the card's source, its token, the
+  dashboard's colors (light or dark included, so the frame stays see-through) and the card's
+  size. It renews the token before it runs out, and listens only to that frame.
+- **Settings › Server › Code cards** turns them on. It's off, and stays off until the
+  independent review. While it's off, `runewatt/code_cards/token` refuses and the card says so.
+- Code cards don't run in the demo, on share links, or in a web app on another address. The card
+  says which.
+
 ## v0.4.4 (2026-11-30)
 
 **Code cards, step 4: the frame a card runs in** ([docs/code-cards.md](docs/code-cards.md#writing-a-card))

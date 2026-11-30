@@ -107,12 +107,17 @@ impl CodeCards {
 pub struct CodeCardsExt {
     pub cards: Arc<CodeCards>,
     pub auth: Arc<runewatt_api::auth::AuthStore>,
+    /// Settings › Server › Code cards: no card runs while it's off.
+    pub settings: Arc<crate::settings::Settings>,
 }
 
 impl CodeCardsExt {
     /// A token for `card_id`, shown to the caller (docs/code-cards.md).
     fn token(&self, req: &WsRequest) -> Result<Value, WsError> {
         not_a_link(req)?;
+        if !self.settings.effective().code_cards {
+            return Err(WsError::new("not_allowed", "Code cards are off: Settings › Server › Code cards"));
+        }
         let id = card_id(req)?;
         let card = self.cards.get(&id).ok_or_else(|| WsError::not_found("No such code card"))?;
         let strings = |k: &str| -> Vec<String> {
@@ -174,7 +179,7 @@ impl WsExtension for CodeCardsExt {
         let cards = self.cards.clone();
         match ty {
             "runewatt/code_cards/token" => {
-                let me = Self { cards, auth: self.auth.clone() };
+                let me = Self { cards, auth: self.auth.clone(), settings: self.settings.clone() };
                 Some(Box::pin(async move {
                     tokio::task::spawn_blocking(move || me.token(&req))
                         .await

@@ -79,6 +79,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "statistic" => &["stat", "hours", "unit", "graph"],
         "alarm-panel" => &["modes"],
         "clock" => &["style", "seconds", "date", "time_zone"],
+        "code" => &["card", "config"],
         _ => &[],
     }
 }
@@ -866,6 +867,25 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
                     om.insert("modes".into(), m.clone());
                 } else {
                     v.err(&format!("{op}.modes"), "must list home, away, night and/or vacation");
+                }
+            }
+        }
+        "code" => {
+            // A code card placed by id (docs/code-cards.md); what it may do comes from the card
+            // and the viewer, never from the dashboard.
+            match opts.get("card") {
+                Some(Value::String(id)) if crate::code_card::valid_id(id) => {
+                    om.insert("card".into(), id.clone().into());
+                }
+                Some(_) => v.err(&format!("{op}.card"), "must be a code card's id"),
+                None => v.err(&format!("{op}.card"), "is required"),
+            }
+            if let Some(c) = opts.get("config") {
+                let max = crate::code_card::MAX_CONFIG;
+                if c.is_object() && serde_json::to_string(c).is_ok_and(|s| s.len() <= max) {
+                    om.insert("config".into(), c.clone());
+                } else {
+                    v.err(&format!("{op}.config"), format!("must be an object of at most {max} bytes as JSON"));
                 }
             }
         }

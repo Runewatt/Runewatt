@@ -17,7 +17,7 @@
 
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
-  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map',
+  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'code',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 
@@ -156,6 +156,9 @@ export interface CardOptions {
   seconds?: boolean
   date?: boolean
   time_zone?: string
+  /** code: the code card's id, and what it's handed (docs/code-cards.md) */
+  card?: string
+  config?: Record<string, unknown>
 }
 
 export interface Card {

@@ -1253,6 +1253,21 @@
       "saved": false
     },
     {
+      "key": "code_cards",
+      "page": "server",
+      "section": "Code cards",
+      "label": "Code cards",
+      "help": "A preview: dashboard cards written in JavaScript. Each one runs sandboxed, sees only what it declares and the person looking may see, and can't reach anything outside Runewatt. Off until its independent review is done.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "now",
+      "value": false,
+      "default": false,
+      "saved": false
+    },
+    {
       "key": "camera_webrtc",
       "page": "server",
       "section": "Cameras",

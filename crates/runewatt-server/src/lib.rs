@@ -87,6 +87,8 @@ pub struct ServerOptions {
     pub backup_first_check: std::time::Duration,
     /// The built-in MQTT broker (`mqtt_broker.rs`).
     pub mqtt: mqtt_broker::MqttOptions,
+    /// Code cards run on dashboards (docs/code-cards.md). Off until their independent review.
+    pub code_cards: bool,
 }
 
 impl Default for ServerOptions {
@@ -108,6 +110,7 @@ impl Default for ServerOptions {
             backups: backups::BackupOptions::default(),
             backup_first_check: backups::FIRST_CHECK,
             mqtt: mqtt_broker::MqttOptions::default(),
+            code_cards: false,
         }
     }
 }
@@ -377,7 +380,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(radio_ui::routes(zigbee.clone(), zwave.clone()));
     extra_routes.extend(code_cards::frame_routes());
     state = state.with_extension(Arc::new(settings::SettingsExt {
-        settings,
+        settings: settings.clone(),
         runewatt: runewatt.clone(),
         plugins: plugins.clone(),
         bridge: Some(bridge.clone()),
@@ -392,6 +395,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(code_cards::CodeCardsExt {
         cards: code_cards::CodeCards::load(Some(&opts.config_dir)),
         auth: auth.clone(),
+        settings,
     }));
     let api_opts = ApiOptions {
         cors_origins: opts.cors_origins.clone(),

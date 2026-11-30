@@ -614,7 +614,13 @@ async fn a_code_cards_token_does_what_the_card_and_the_viewer_both_may() {
     let viewer_token = r["result"]["token"].as_str().unwrap().to_owned();
     let viewer_id = r["result"]["record"]["id"].as_str().unwrap().to_owned();
     let mut viewer = connect(&server, &viewer_token).await;
+    // Off until it's turned on in Settings.
     let r = call(&mut viewer, 1, json!({"type": "runewatt/code_cards/token", "card_id": "plan"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    assert!(r["error"]["message"].as_str().unwrap().contains("Code cards are off"), "{r}");
+    let r = call(&mut admin, 3, json!({"type": "runewatt/settings/update", "changes": {"code_cards": true}})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let r = call(&mut viewer, 2, json!({"type": "runewatt/code_cards/token", "card_id": "plan"})).await;
     assert_eq!(r["success"], true, "{r}");
     assert_eq!(
         r["result"]["scopes"],
@@ -628,7 +634,7 @@ async fn a_code_cards_token_does_what_the_card_and_the_viewer_both_may() {
         "no switches: the viewer can't read them"
     );
     let card_token = r["result"]["token"].as_str().unwrap().to_owned();
-    let r = call(&mut viewer, 2, json!({"type": "runewatt/code_cards/token", "card_id": "nope"})).await;
+    let r = call(&mut viewer, 3, json!({"type": "runewatt/code_cards/token", "card_id": "nope"})).await;
     assert_eq!(r["success"], false, "{r}");
 
     let mut c = connect(&server, &card_token).await;

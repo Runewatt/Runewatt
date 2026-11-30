@@ -1,8 +1,9 @@
 # Code cards (design)
 
-**Status: being built.** Cards can be stored (step 2, v0.4.2), get tokens of their own (step 3,
-v0.4.3) and run in their frame (step 4, v0.4.4), but no dashboard shows them yet. This page is the
-plan the next releases follow. Each step below lands as its own patch release, and
+**Status: a preview, being built.** Cards can be stored (step 2, v0.4.2), get tokens of their own
+(step 3, v0.4.3), run in their frame (step 4, v0.4.4) and be placed on dashboards (step 5,
+v0.4.5). They run only when **Settings › Server › Code cards** is on, which it isn't until the
+independent review (step 7). Writing one in the app comes in step 6. This page is the plan the next releases follow. Each step below lands as its own patch release, and
 the page turns into the user guide as the steps land.
 
 A code card is a dashboard card you write yourself in JavaScript: a chart Runewatt doesn't have,
@@ -37,7 +38,12 @@ one card can be used on many dashboards:
   button (unlock, open, alarm arm and disarm, sirens and the rest). A card that should unlock the
   door is a button with a confirmation, not code.
 - A dashboard places one with `{"type": "code", "options": {"card": "floor-plan", "config":
-  {…}}}`. `config` is up to 4 KiB of JSON handed to the card, so one card can serve many rooms.
+  {…}}}`. `config` is an object of up to 4 KiB as JSON, handed to the card as `rw.config`, so
+  one card can serve many rooms. It's 2×2 unless `w` and `h` say otherwise.
+- The app shows it in a frame and passes it the card, a token, the dashboard's colors and the
+  card's size, and nothing else. It renews the token five minutes before it runs out. Code cards
+  show only in the app Runewatt serves (not in a web app on another address), not in the demo,
+  and not on share links.
 
 Only admins create, change or delete code cards (the `admin` scope). Saving one shows its
 `reads` and `calls` for consent, as installing a plugin does, and consent is asked again whenever
@@ -219,7 +225,8 @@ Known gaps, written down rather than hidden:
    else.
 4. **The frame and the shim** (done, v0.4.4): `/api/code_cards/frame` with its CSP, the worker
    bootstrap, the drawing tree and the API.
-5. **The `code` card type** in dashboards, in both validators, and the app's host component.
+5. **The `code` card type** (done, v0.4.5) in dashboards, in both validators, the app's host
+   component, and Settings › Server › Code cards (off) to turn them on.
 6. **The editor:** writing a card in Settings, with a live preview and the consent sheet for
    `reads` and `calls`.
 7. **Examples and an independent review** of the whole path before it's on by default. Until

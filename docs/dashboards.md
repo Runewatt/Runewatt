@@ -44,6 +44,8 @@ A dashboard is a JSON document (`format: 1`):
     docs/cameras.md)
   - `glance`, `button`, `area`, `weather`, `markdown`, `logbook`, `statistic`, `alarm-panel`,
     `clock`, `map`: see [Cards, taps and visibility](#cards-taps-and-visibility)
+  - `code`: a card written in JavaScript ([code cards](code-cards.md), a preview behind a
+    setting)
 - **Layout:** a dashboard's `columns` (1–4) puts sections side by side on wide screens, and a
   section's `span` (1–4) lets it take more than one of them. The view drops to 3, 2 and then 1
   column as the window narrows (1560, 1180 and 820 px), so phones always get one column.
@@ -95,6 +97,7 @@ Every option below is checked by both validators, and `parity.json` keeps them i
 | `alarm-panel` | arm and disarm, with a keypad when the panel has a code | an `alarm_control_panel.*` | `modes`: home, away, night, vacation |
 | `clock` | digital or analog clock, here or in another zone | nothing | `style`, `seconds`, `date`, `time_zone` (IANA name) |
 | `map` | where people and phones are, around zones ([Map](#map)) | `entities`: `person.*`, `device_tracker.*`, `zone.*` | |
+| `code` | a card written in JavaScript, sandboxed ([code cards](code-cards.md)) | `options.card`: a code card's id | `config`: an object (≤4 KiB as JSON) handed to the card |
 
 The older cards got options too:
 
