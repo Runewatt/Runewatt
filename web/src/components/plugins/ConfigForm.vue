@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { locale, t } from '@/i18n'
 import type { JsonSchema } from '@/plugins/types'
 
 // A form generated from a plugin's config JSON Schema (flat: docs/plugins.md): text, numbers,
@@ -70,18 +71,18 @@ const fields = computed(() =>
 
 function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): string | null {
   const v = draft.value[key]
-  if (v === '' || v === undefined || v === null) return required && !(isSecret(key, p) && props.secrets?.[key]) ? 'Required' : null
+  if (v === '' || v === undefined || v === null) return required && !(isSecret(key, p) && props.secrets?.[key]) ? t('cf.required') : null
   if (kind === 'number') {
     const n = Number(v)
-    if (Number.isNaN(n)) return 'Must be a number'
-    if (p.type === 'integer' && !Number.isInteger(n)) return 'Must be a whole number'
-    if (p.minimum !== undefined && n < p.minimum) return `At least ${p.minimum}`
-    if (p.maximum !== undefined && n > p.maximum) return `At most ${p.maximum}`
+    if (Number.isNaN(n)) return t('cf.nan')
+    if (p.type === 'integer' && !Number.isInteger(n)) return t('cf.whole')
+    if (p.minimum !== undefined && n < p.minimum) return t('cf.min', { n: p.minimum.toLocaleString(locale.value) })
+    if (p.maximum !== undefined && n > p.maximum) return t('cf.max', { n: p.maximum.toLocaleString(locale.value) })
   }
   if (kind === 'lines' && numeric(p)) {
     const whole = p.items?.type === 'integer'
     const bad = lines(v).findIndex((l) => Number.isNaN(Number(l)) || (whole && !Number.isInteger(Number(l))))
-    if (bad >= 0) return `Line ${bad + 1} isn't ${whole ? 'a whole number' : 'a number'}`
+    if (bad >= 0) return t(whole ? 'cf.line_whole' : 'cf.line_num', { line: bad + 1 })
   }
   return null
 }
@@ -92,10 +93,10 @@ function help(key: string, p: JsonSchema, kind: Kind): string {
   const d = p.description ?? ''
   const saved = isSecret(key, p) && props.secrets?.[key]
   if (kind === 'lines') {
-    const each = d ? `${d} One per line.` : 'One per line.'
-    return saved ? `${each} Saved, and not shown: type them all again to change them, or leave empty to keep them.` : each
+    const each = d ? `${d} ${t('cf.one_per')}` : t('cf.one_per')
+    return saved ? `${each} ${t('cf.saved_list')}` : each
   }
-  if (saved) return d ? `${d} Saved; leave empty to keep it.` : 'Saved; leave empty to keep it.'
+  if (saved) return d ? `${d} ${t('cf.saved')}` : t('cf.saved')
   return d
 }
 
@@ -152,7 +153,7 @@ function save() {
       />
       <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
     </label>
-    <button class="btn btn-primary" type="submit" :disabled="!valid">Save and restart plugin</button>
+    <button class="btn btn-primary" type="submit" :disabled="!valid">{{ t('cf.save') }}</button>
   </form>
 </template>
 

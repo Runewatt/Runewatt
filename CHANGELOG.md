@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.74 (2026-11-30)
+
+- A plugin's trust notes (who built it, and how sure Runewatt is) and its settings form, with its error messages, speak every language.
+
 ## v0.4.73 (2026-11-30)
 
 - The permission sheet for installing plugins and theme packs speaks every language, down to each permission's title and description.

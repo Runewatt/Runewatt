@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Icon from '../Icon.vue'
-import { trustTier, type Provenance } from '@/plugins/types'
+import { locale, slotted, t, type Key } from '@/i18n'
+import { trustTier, type Provenance, type TrustTier } from '@/plugins/types'
 
 // Trust is shown by *tier* (runewatt-pkg TrustTier). The publisher shown is the key that signed
 // the package; what the manifest says about its author and repository is labeled "claimed",
@@ -11,12 +12,21 @@ const short = (d: string) => d.replace('sha256:', '').slice(0, 12)
 const tier = computed(() => trustTier(props.provenance))
 const logIndex = computed(() => props.provenance.transparency_log_index ?? props.provenance.log_index)
 const ok = computed(() => tier.value === 'verified' || tier.value === 'repo' || tier.value === 'signed')
-const badge = computed(() => ({ verified: 'Verified build', repo: 'Built on GitHub', signed: 'Signed', community: 'Community', sideloaded: 'Unverified' })[tier.value])
+const BADGE: Record<TrustTier, Key> = { verified: 'pb.b_verified', repo: 'pb.b_repo', signed: 'pb.b_signed', community: 'pb.b_community', sideloaded: 'pb.b_sideloaded' }
+const badge = computed(() => t(BADGE[tier.value]))
 const claimed = computed(() => {
   const p = props.provenance
   if (!p.claimed_author && !p.claimed_repo) return ''
   return [p.claimed_author, p.claimed_repo].filter(Boolean).join(', ')
 })
+/** How it was built, cut at `{workflow}` so the workflow can render as code: commit and log entry filled in. */
+const built = computed(() => {
+  const p = props.provenance
+  const commit = p.commit ? t('pb.at_commit', { sha: p.commit.slice(0, 7) }) : ''
+  const log = logIndex.value != null ? t('pb.in_log', { n: logIndex.value.toLocaleString(locale.value) }) : ''
+  return slotted(t(tier.value === 'verified' ? 'pb.v_d' : 'pb.r_d', { commit, log }))
+})
+const workflow = computed(() => props.provenance.workflow ?? t(tier.value === 'verified' ? 'pb.its_workflow' : 'pb.a_workflow'))
 </script>
 
 <template>
@@ -27,37 +37,33 @@ const claimed = computed(() => {
   <div v-else class="prov" :class="ok ? 'ok' : 'bad'">
     <Icon :name="ok ? 'shieldCheck' : 'shieldAlert'" :size="22" class="pi" />
     <div class="pb">
-      <template v-if="tier === 'verified'">
-        <p class="pt">Verified build from {{ provenance.source_repo }}</p>
+      <template v-if="tier === 'verified' || tier === 'repo'">
+        <p class="pt">{{ tier === 'verified' ? t('pb.verified_t', { repo: provenance.source_repo ?? '' }) : t('pb.repo_t', { repo: provenance.github_repo ?? provenance.source_repo ?? '' }) }}</p>
         <p class="pd">
-          Built by <code>{{ provenance.workflow ?? 'its release workflow' }}</code><template v-if="provenance.commit"> at commit {{ provenance.commit.slice(0, 7) }}</template><template v-if="logIndex != null">, recorded in the public transparency log (entry {{ logIndex.toLocaleString() }})</template>.
-          The package must match digest {{ short(provenance.digest) }}.
-        </p>
-      </template>
-      <template v-else-if="tier === 'repo'">
-        <p class="pt">Built by {{ provenance.github_repo ?? provenance.source_repo }}</p>
-        <p class="pd">
-          GitHub built it with <code>{{ provenance.workflow ?? 'a release workflow' }}</code> from a release tag<template v-if="provenance.commit"> at commit {{ provenance.commit.slice(0, 7) }}</template><template v-if="logIndex != null">, recorded in the public transparency log (entry {{ logIndex.toLocaleString() }})</template>.
-          Later releases must come from the same workflow. Only install it if you trust whoever can publish releases there.
+          <template v-for="(part, i) in built" :key="i"
+            ><code v-if="part.slot === 'workflow'">{{ workflow }}</code
+            ><template v-else>{{ part.text }}</template></template
+          >
+          {{ tier === 'verified' ? t('pb.v_digest', { digest: short(provenance.digest) }) : t('pb.r_more') }}
         </p>
       </template>
       <template v-else-if="tier === 'signed'">
-        <p class="pt">Signed by {{ provenance.signer }}</p>
-        <p class="pd">A publisher key you trust signed this exact package (digest {{ short(provenance.digest) }}). There is no verified link to its source code.</p>
+        <p class="pt">{{ t('pb.signed_t', { signer: provenance.signer ?? '' }) }}</p>
+        <p class="pd">{{ t('pb.signed_d', { digest: short(provenance.digest) }) }}</p>
       </template>
       <template v-else-if="tier === 'community'">
-        <p class="pt">Community listing, not verified</p>
-        <p class="pd">Listed in a catalog you trust, but neither signed by a key you trust nor built by a verified workflow. The sandbox still applies.</p>
+        <p class="pt">{{ t('pb.comm_t') }}</p>
+        <p class="pd">{{ t('pb.comm_d') }}</p>
       </template>
       <template v-else-if="provenance.github_repo">
-        <p class="pt">From {{ provenance.github_repo }}, not verified</p>
-        <p class="pd">The release has no build attestation, so Runewatt can't tell what code it was built from. The sandbox still applies; install it if it's yours or you trust that repository. Plugins made from the Runewatt plugin template come with one.</p>
+        <p class="pt">{{ t('pb.gh_t', { repo: provenance.github_repo }) }}</p>
+        <p class="pd">{{ t('pb.gh_d') }}</p>
       </template>
       <template v-else>
-        <p class="pt">Runewatt can't tell who built this</p>
-        <p class="pd">It isn't signed by a key you trust, so there's no link back to its publisher or source code. The sandbox still applies, but only install it if you trust where it came from.</p>
+        <p class="pt">{{ t('pb.unk_t') }}</p>
+        <p class="pd">{{ t('pb.unk_d') }}</p>
       </template>
-      <p v-if="claimed && tier !== 'verified'" class="claimed"><span class="ck">Claims to be from:</span> {{ claimed }} <span class="cn">(not verified)</span></p>
+      <p v-if="claimed && tier !== 'verified'" class="claimed"><span class="ck">{{ t('pb.claims') }}</span> {{ claimed }} <span class="cn">{{ t('pb.not_verified') }}</span></p>
     </div>
   </div>
 </template>
