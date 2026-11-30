@@ -3,6 +3,7 @@
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import NfcTagsCard from '@/components/settings/NfcTagsCard.vue'
 import { app, install, installHow, useNewRelease } from '@/pwa'
 import { awake, canFullScreen, setAwake, toggleFullScreen } from '@/wakeLock'
 import { deviceName } from '@/ha/passkeys'
@@ -121,6 +122,8 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), `${d.name} won’t 
     </p>
     <button v-if="fullScreen" class="btn" type="button" data-testid="full-screen" @click="toggleFullScreen"><Icon name="resize" :size="18" />Full screen</button>
   </section>
+
+  <NfcTagsCard />
 
   <section class="card" aria-label="Notifications" data-testid="notifications">
     <h2><Icon name="alert" :size="18" />Notifications<NewPip id="notifications" /><NewPip id="notification-buttons" /><NewPip id="app-badge" /></h2>

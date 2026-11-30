@@ -346,7 +346,8 @@ that guide (`src/utils/docs.ts`).
 - The manifest gives the installed app **shortcuts** (long-press or right-click its icon) to
   Energy, Automations and Entities, and **screenshots** (`web/public/screenshots/`, wide and
   narrow) that Android and desktop browsers show in their install sheet.
-- The manifest makes the installed app a **share target** (below).
+- The manifest makes the installed app a **share target**, and the same page writes **NFC
+  tags** (both below).
 - The same page turns on **notifications** for this device (`src/stores/notifications.ts`), and
   the service worker shows them and opens their page when tapped. See docs/notifications.md.
 
@@ -381,6 +382,27 @@ devices it came from when that device gets notifications. The person is the even
 `context.user_id`. A token that can't call actions (a wall tablet's read-only one) can't
 share. `web/public/manifest.webmanifest` declares it (`share_target`, a GET with `subject`,
 `text` and `url`); files aren't taken.
+
+### NFC tags
+
+A tag holds the address of Runewatt's page for it, `<your address>/tag/<id>`. Holding a phone
+to it opens that page (`src/views/TagView.vue`), which tells the server (`runewatt/tag/scanned`),
+and the server fires Home Assistant's `tag_scanned` event as you, with the `tag_id` and, when
+the phone gets notifications, its `device_id` and `device_name`. Automations start on it with
+the `tag` trigger (docs/automations.md#triggers), **An NFC tag is scanned** in the editor.
+
+- **Android:** with Runewatt installed, the tag opens the app even when it's closed. Without it,
+  the page opens in Chrome.
+- **iPhone:** the phone offers to open the address in Safari, which works where you're signed
+  in to Runewatt in Safari. The installed app can't be opened by a tag.
+- **Writing tags:** **Settings › This device › NFC tags** writes one with Chrome on Android
+  (Web NFC, `src/nfc.ts`), with a random id or one you type, and **Scan a tag** reads one while
+  the page is open, Runewatt's or one Home Assistant's phone apps wrote
+  (`https://www.home-assistant.io/tag/<id>`). Elsewhere it shows the address to write with any
+  NFC app.
+- Tags hold the address the app was opened at, so write them from the address your phones use
+  away from home too (an https one, docs/remote-access.md).
+- A token that can't call actions can't report a scan, as with sharing.
 
 ### When the server can't be reached
 

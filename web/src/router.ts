@@ -18,6 +18,8 @@ export const router = createRouter({
     { path: '/scenes/:id', name: 'scene', component: () => import('./views/SceneEditorView.vue'), meta: { title: 'Scene' } },
     // What another app's share sheet sends the installed app (the manifest's share_target).
     { path: '/share-target', name: 'share-target', component: () => import('./views/ShareTargetView.vue'), meta: { title: 'Shared' } },
+    // An NFC tag's page: the address a tag written in Settings › This device holds.
+    { path: '/tag/:id', name: 'tag', component: () => import('./views/TagView.vue'), meta: { title: 'Tag' } },
     { path: '/plugins', name: 'plugins', component: () => import('./views/PluginsView.vue'), meta: { title: 'Plugins' } },
     {
       path: '/settings',

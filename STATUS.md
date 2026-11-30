@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-29)
 
-Runewatt is at **v0.3.146**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.3.147**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4 is a
 security milestone, tagged only when an independent review passes (next steps 1 to 3).
 
@@ -128,10 +128,10 @@ host's checks) shipped in v0.3.134, release 2 (LAN calls as messages) in v0.3.13
 3. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card`
    tokens), only after the gate.
 4. **From the Home Assistant comparison** (docs/home-assistant-comparison.md), in rough order:
-   - **The installed app (PWA):** NFC tags (Android) that fire a tag event. (Done: screen wake
-     lock and full screen for wall tablets, shortcuts and install screenshots, v0.3.131; buttons
-     on notifications, v0.3.136; a count on the app's icon, v0.3.141; the last-known state
-     while the server can't be reached, v0.3.142; a share target, v0.3.145.)
+   - **The installed app (PWA):** done. Screen wake lock and full screen for wall tablets,
+     shortcuts and install screenshots, v0.3.131; buttons on notifications, v0.3.136; a count
+     on the app's icon, v0.3.141; the last-known state while the server can't be reached,
+     v0.3.142; a share target, v0.3.145; NFC tags and the `tag` trigger, v0.3.146–147.
    - **A map card** for people, phones and zones.
    - **Voice (Assist)** over the Wyoming protocol, so existing speech-to-text, text-to-speech,
      wake-word servers and voice satellites work. Several releases.

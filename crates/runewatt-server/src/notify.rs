@@ -11,6 +11,8 @@
 //!   `mobile_app_notification_action` event goes out for automations to act on.
 //! * `runewatt/share`: something shared to the installed app from another app's share sheet
 //!   (the manifest's `share_target`). Fires Home Assistant's `mobile_app.share`, as the person.
+//! * `runewatt/tag/scanned`: an NFC tag scanned with the app. Fires Home Assistant's
+//!   `tag_scanned`, as the person, for `tag` triggers.
 
 use axum::body::Bytes;
 use axum::http::StatusCode;
@@ -57,6 +59,10 @@ pub const SHARE_EVENT: &str = "mobile_app.share";
 pub const MAX_SHARE_SUBJECT: usize = 300;
 pub const MAX_SHARE_TEXT: usize = 4000;
 pub const MAX_SHARE_URL: usize = 2000;
+/// What scanning an NFC tag with the app fires, as Home Assistant's phone apps do.
+pub const TAG_EVENT: &str = "tag_scanned";
+/// The longest tag id, in characters.
+pub const MAX_TAG_ID: usize = 128;
 /// How long a notification's buttons keep working after it's sent.
 pub const ANSWER_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
 /// The key answers are signed with, kept in the config directory so buttons still work after a
@@ -492,6 +498,33 @@ pub fn share_data(msg: &Value) -> Result<Map<String, Value>, String> {
     Ok(out)
 }
 
+/// A scanned tag's id: as written on the tag, trimmed, without control characters.
+pub fn tag_id(msg: &Value) -> Result<String, String> {
+    let id = msg.get("tag_id").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+    if id.is_empty() {
+        return Err("tag_id is required".into());
+    }
+    if id.chars().count() > MAX_TAG_ID || id.chars().any(char::is_control) {
+        return Err(format!("tag_id must be at most {MAX_TAG_ID} characters, on one line"));
+    }
+    Ok(id.to_string())
+}
+
+/// `device_id` and `device_name` for event data, when `device` is one of `user`'s devices
+/// (the phone apps say which device an event came from); someone else's is ignored.
+fn from_device(auth: &AuthStore, user: &str, device: Option<&str>, data: &mut Map<String, Value>) {
+    let Some(device) = device.filter(|d| auth.owns_push_device(user, d)) else { return };
+    let name = auth
+        .push_devices_of(user)
+        .into_iter()
+        .find(|d| d["id"] == device)
+        .and_then(|d| d["name"].as_str().map(str::to_string));
+    data.insert("device_id".into(), json!(device));
+    if let Some(n) = name {
+        data.insert("device_name".into(), json!(n));
+    }
+}
+
 pub struct NotifyExt(pub Arc<Notifier>);
 
 fn err(e: TokenError) -> WsError {
@@ -549,11 +582,21 @@ impl WsExtension for NotifyExt {
                 "device_id": {"type": "string", "description": "This device, if it gets notifications (runewatt/push/list)"},
             }}))
             .result(json!({"type": "object", "properties": {"context": {"type": "object"}}})),
+            WsCommandSpec::new(
+                "runewatt/tag/scanned",
+                Need::ServicesCall,
+                "An NFC tag scanned with the app: fires tag_scanned for tag triggers",
+            )
+            .params(json!({"type": "object", "required": ["tag_id"], "properties": {
+                "tag_id": {"type": "string"},
+                "device_id": {"type": "string", "description": "This device, if it gets notifications (runewatt/push/list)"},
+            }}))
+            .result(json!({"type": "object", "properties": {"context": {"type": "object"}}})),
         ]
     }
 
     fn command(&self, ty: &str, req: WsRequest) -> Option<WsFuture> {
-        if !ty.starts_with("runewatt/push/") && ty != "runewatt/share" {
+        if !ty.starts_with("runewatt/push/") && ty != "runewatt/share" && ty != "runewatt/tag/scanned" {
             return None;
         }
         let me = self.0.clone();
@@ -573,20 +616,17 @@ impl WsExtension for NotifyExt {
             "runewatt/push/list" => Box::pin(async move { Ok(Value::Array(auth.push_devices_of(&req.user_id))) }),
             "runewatt/share" => Box::pin(async move {
                 let mut data = share_data(&req.msg).map_err(WsError::invalid)?;
-                // Which of your devices it came from, as the phone apps say; someone else's is ignored.
-                if let Some(device) = req.str("device_id").filter(|d| auth.owns_push_device(&req.user_id, d)) {
-                    let name = auth
-                        .push_devices_of(&req.user_id)
-                        .into_iter()
-                        .find(|d| d["id"] == device)
-                        .and_then(|d| d["name"].as_str().map(str::to_string));
-                    data.insert("device_id".into(), json!(device));
-                    if let Some(n) = name {
-                        data.insert("device_name".into(), json!(n));
-                    }
-                }
+                from_device(&auth, &req.user_id, req.str("device_id"), &mut data);
                 let context = req.context();
                 me.runewatt.bus.fire(SHARE_EVENT, Value::Object(data), context.clone());
+                Ok(json!({ "context": context }))
+            }),
+            "runewatt/tag/scanned" => Box::pin(async move {
+                let mut data = Map::new();
+                data.insert("tag_id".into(), json!(tag_id(&req.msg).map_err(WsError::invalid)?));
+                from_device(&auth, &req.user_id, req.str("device_id"), &mut data);
+                let context = req.context();
+                me.runewatt.bus.fire(TAG_EVENT, Value::Object(data), context.clone());
                 Ok(json!({ "context": context }))
             }),
             "runewatt/push/rename" => Box::pin(async move {
@@ -784,6 +824,21 @@ mod tests {
             json!({"text": "x", "subject": "s".repeat(MAX_SHARE_SUBJECT + 1)}),
         ] {
             assert!(share_data(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn tag_ids_are_one_line_and_not_too_long() {
+        assert_eq!(tag_id(&json!({"tag_id": " kitchen-door "})).unwrap(), "kitchen-door");
+        assert_eq!(tag_id(&json!({"tag_id": "8c2e6f7a-1b3d-4e5f-9a0b-1c2d3e4f5a6b"})).unwrap().len(), 36);
+        for bad in [
+            json!({}),
+            json!({"tag_id": " "}),
+            json!({"tag_id": 7}),
+            json!({"tag_id": "a\nb"}),
+            json!({"tag_id": "x".repeat(MAX_TAG_ID + 1)}),
+        ] {
+            assert!(tag_id(&bad).is_err(), "{bad}");
         }
     }
 

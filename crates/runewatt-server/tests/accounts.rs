@@ -536,27 +536,41 @@ async fn notifications_are_turned_on_per_device_and_only_reach_browser_push_serv
         json!({"subject": "Soup", "url": "https://example.com/soup", "device_id": id, "device_name": "Desk"})
     );
     assert!(event["context"]["user_id"].is_string(), "{event}");
-    let r = call(&mut ws, 21, json!({"type": "runewatt/share", "subject": "Only a title"})).await;
+    // Scanning a tag fires tag_scanned, for tag triggers.
+    ok(&mut listener, 2, json!({"type": "subscribe_events", "event_type": "tag_scanned"})).await;
+    ok(&mut ws, 21, json!({"type": "runewatt/tag/scanned", "tag_id": "kitchen", "device_id": id})).await;
+    let event = loop {
+        let m = recv(&mut listener).await;
+        if m["type"] == "event" && m["event"]["event_type"] == "tag_scanned" {
+            break m["event"].clone();
+        }
+    };
+    assert_eq!(event["data"], json!({"tag_id": "kitchen", "device_id": id, "device_name": "Desk"}));
+    let r = call(&mut ws, 22, json!({"type": "runewatt/tag/scanned", "tag_id": ""})).await;
+    assert_eq!(r["error"]["code"], "invalid_format", "{r}");
+    let r = call(&mut ws, 23, json!({"type": "runewatt/share", "subject": "Only a title"})).await;
     assert_eq!(r["error"]["code"], "invalid_format", "{r}");
     // A read-only token (a wall tablet's) can't.
     let made =
-        ok(&mut ws, 22, json!({"type": "runewatt/tokens/create", "name": "Wall tablet", "scopes": ["states:read:*"]}))
+        ok(&mut ws, 24, json!({"type": "runewatt/tokens/create", "name": "Wall tablet", "scopes": ["states:read:*"]}))
             .await;
     let mut tablet = connect(&server, made["token"].as_str().unwrap()).await;
     let r = call(&mut tablet, 1, json!({"type": "runewatt/share", "text": "hi"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    let r = call(&mut tablet, 2, json!({"type": "runewatt/tag/scanned", "tag_id": "kitchen"})).await;
     assert_eq!(r["success"], false, "{r}");
 
     // The action checks what it's given, and says so when nobody named can get it.
     let r = call(
         &mut ws,
-        7,
+        25,
         json!({"type": "call_service", "domain": "notify", "service": "runewatt", "service_data": {}}),
     )
     .await;
     assert_eq!(r["success"], false, "{r}");
     let r = call(
         &mut ws,
-        8,
+        26,
         json!({"type": "call_service", "domain": "notify", "service": "runewatt", "service_data": {"message": "Hi", "target": "nobody"}}),
     )
     .await;
@@ -564,9 +578,9 @@ async fn notifications_are_turned_on_per_device_and_only_reach_browser_push_serv
 
     ok(
         &mut ws,
-        9,
+        27,
         json!({"type": "runewatt/push/delete", "device_id": "https://updates.push.services.mozilla.com/wpush/v2/x"}),
     )
     .await;
-    assert_eq!(ok(&mut ws, 10, json!({"type": "runewatt/push/list"})).await, json!([]));
+    assert_eq!(ok(&mut ws, 28, json!({"type": "runewatt/push/list"})).await, json!([]));
 }

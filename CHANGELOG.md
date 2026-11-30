@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.147 (2026-11-30)
+
+**NFC tags** ([docs/ui.md](docs/ui.md#nfc-tags))
+
+- **Settings › This device › NFC tags** writes a tag with Chrome on Android. The tag holds the
+  address of Runewatt's page for it, so holding a phone to it opens the app, even closed, and
+  fires `tag_scanned` for automations with the `tag` trigger. On an iPhone it opens in Safari.
+- **Scan a tag** reads one while the page is open, including tags Home Assistant's phone apps
+  wrote. Elsewhere the page gives the address to write with any NFC app.
+
 ## v0.3.146 (2026-11-30)
 
 **A trigger for NFC tags** ([docs/automations.md](docs/automations.md#triggers))

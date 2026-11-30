@@ -10,3 +10,6 @@ export const MOBILE_APP_DOCS = `${DOCS}/mobile-app.md`
 
 /** Sharing to the installed app, and the automations that act on it. */
 export const SHARE_DOCS = `${DOCS}/ui.md#sharing-to-runewatt`
+
+/** NFC tags: writing them, and the tag trigger. */
+export const NFC_DOCS = `${DOCS}/ui.md#nfc-tags`
