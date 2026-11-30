@@ -73,6 +73,10 @@ After each backup, Runewatt can copy it to storage away from this machine:
 - **A WebDAV folder:** Nextcloud, ownCloud, or a NAS that serves WebDAV (Synology, QNAP). The
   address is the folder's: `https://cloud.example.com/remote.php/dav/files/me/Runewatt`. The
   folder is made if it isn't there. Use an app password where the service has them.
+- **A plugin:** a plugin you've installed and allowed to **Keep copies of your backups** is
+  listed too, as "Dropbox (a plugin)", say. It needs none of the address, user name or password
+  settings here (it has its own), only how many to keep. Writing one:
+  [plugins.md](plugins.md#backup-storage-runewattbackup).
 
 The address starts with `https://`. Plain `http://` sends the password in the clear, so it's
 taken only for storage on your own network: an address like `192.168.1.10`, or a name like
@@ -185,8 +189,8 @@ All need an admin token. Downloads and uploads aren't offered to agents over MCP
 
 ## Not yet
 
-- Off-site storage provided by a plugin. Plugins can be written for it
-  ([`runewatt:backup`](plugins.md#backup-storage-runewattbackup)), but the server doesn't offer
-  them as a place for copies yet, and there are none for SFTP, Google Drive or Dropbox yet.
+- Plugins for SFTP, Google Drive or Dropbox. Off-site copies can go to a plugin
+  ([`runewatt:backup`](plugins.md#backup-storage-runewattbackup)), but none has been written
+  yet besides the test fixture.
 - S3 backups over 5 GiB (multipart uploads).
 - Off-site copies from the command line.

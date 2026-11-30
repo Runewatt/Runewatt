@@ -174,6 +174,8 @@ pub struct CoreBridge {
     natives: Mutex<HashMap<EntityId, NativeState>>,
     storage: PluginStorage,
     http: HttpClient,
+    /// The transfers of backups that plugins keep (`runewatt:backup`).
+    pub backup_transfers: Arc<super::backup_store::Transfers>,
 }
 
 fn bad(e: impl std::fmt::Display) -> BridgeError {
@@ -307,6 +309,7 @@ impl CoreBridge {
             natives: Mutex::new(HashMap::new()),
             storage: PluginStorage::new(data_dir),
             http,
+            backup_transfers: Arc::default(),
         }))
     }
 
@@ -675,6 +678,14 @@ impl CoreBridge {
 
 #[async_trait]
 impl HostBridge for CoreBridge {
+    async fn backup_read(&self, plugin_id: &str, transfer: &str, offset: u64, len: u32) -> BridgeResult<Vec<u8>> {
+        self.backup_transfers.read(plugin_id, transfer, offset, len).await
+    }
+
+    async fn backup_write(&self, plugin_id: &str, transfer: &str, offset: u64, data: Vec<u8>) -> BridgeResult<()> {
+        self.backup_transfers.write(plugin_id, transfer, offset, data).await
+    }
+
     fn locale(&self) -> LocaleInfo {
         let c = self.runewatt.config.read();
         LocaleInfo {

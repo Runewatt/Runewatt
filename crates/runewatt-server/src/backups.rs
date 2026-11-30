@@ -171,6 +171,8 @@ pub struct Backups {
     copying: tokio::sync::Mutex<()>,
     /// The code in the log for restoring a backup made with another key.
     confirm: Mutex<Option<Confirm>>,
+    /// The plugin system, for plugins that keep off-site copies (set once it's up).
+    plugins: std::sync::OnceLock<Arc<crate::plugins::PluginSystem>>,
 }
 
 /// How long shutdown waits for a backup being made to finish.
@@ -250,7 +252,18 @@ impl Backups {
             copied: Mutex::new(None),
             copying: tokio::sync::Mutex::new(()),
             confirm: Mutex::new(None),
+            plugins: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Let off-site copies go to plugins that keep backups (`runewatt:backup`).
+    pub fn set_plugins(&self, plugins: Arc<crate::plugins::PluginSystem>) {
+        let _ = self.plugins.set(plugins);
+    }
+
+    /// Where off-site copies go, as the settings say now.
+    fn offsite(&self, o: &OffsiteOptions) -> Result<Option<Offsite>> {
+        Offsite::from_options(o, self.plugins.get())
     }
 
     /// Resolves when a restore is waiting and the server should restart to put it in place.
@@ -630,7 +643,7 @@ impl Backups {
         let _one = self.copying.lock().await;
         let o = self.options().offsite;
         let result = async {
-            let Some(off) = Offsite::from_options(&o)? else { return Ok(None) };
+            let Some(off) = self.offsite(&o)? else { return Ok(None) };
             let newest = self
                 .list()
                 .into_iter()
@@ -665,7 +678,7 @@ impl Backups {
 
     /// The backups off-site, newest first, and where they are.
     pub async fn offsite_list(&self) -> Result<(String, Vec<String>)> {
-        let off = Offsite::from_options(&self.options().offsite)?.ok_or_else(|| anyhow!("off-site copies are off"))?;
+        let off = self.offsite(&self.options().offsite)?.ok_or_else(|| anyhow!("off-site copies are off"))?;
         Ok((off.place(), off.list().await?))
     }
 
@@ -674,7 +687,7 @@ impl Backups {
         if !is_backup_name(name) {
             bail!("{name:?} isn't a backup's name");
         }
-        let off = Offsite::from_options(&self.options().offsite)?.ok_or_else(|| anyhow!("off-site copies are off"))?;
+        let off = self.offsite(&self.options().offsite)?.ok_or_else(|| anyhow!("off-site copies are off"))?;
         let folder = self.folder();
         std::fs::create_dir_all(&folder).with_context(|| format!("making {}", folder.display()))?;
         // Starts with .tmp, so `sweep` clears one left by a download that was cut off.
@@ -689,7 +702,7 @@ impl Backups {
     /// The off-site part of the Settings page: where copies go and how the last one went.
     fn offsite_view(&self) -> Value {
         let o = self.options().offsite;
-        let (place, problem) = match Offsite::from_options(&o) {
+        let (place, problem) = match self.offsite(&o) {
             Ok(Some(off)) => (Some(off.place()), None),
             Ok(None) => (None, None),
             Err(e) => (None, Some(format!("{e:#}"))),

@@ -115,6 +115,9 @@ pub struct Spec {
     pub unit: Option<&'static str>,
     pub kind: Kind,
     pub applies: Applies,
+    /// A choice that can also be `plugin:<id>`, a plugin granted this capability (the view lists
+    /// them).
+    pub plugin_choices: Option<&'static str>,
     target: Target,
 }
 
@@ -129,6 +132,7 @@ impl Spec {
             unit: None,
             kind,
             applies: Applies::Restart,
+            plugin_choices: None,
             target: Target::Server(get, set),
         }
     }
@@ -142,6 +146,7 @@ impl Spec {
             unit: None,
             kind,
             applies: Applies::Now,
+            plugin_choices: None,
             target: Target::Core(get, set),
         }
     }
@@ -162,6 +167,10 @@ impl Spec {
         self.applies = applies;
         self
     }
+    fn plugin_choices(mut self, capability: &'static str) -> Self {
+        self.plugin_choices = Some(capability);
+        self
+    }
 
     fn kind_json(&self) -> Value {
         match &self.kind {
@@ -174,6 +183,7 @@ impl Spec {
             Kind::Choice(c) => {
                 json!({"type": "choice", "choices": c.iter().map(|(v, l)| json!({"value": v, "label": l})).collect::<Vec<_>>()})
             }
+            // `plugin_choices` are added by the view (SettingsExt), which knows the plugins.
             Kind::Ip => json!({"type": "ip"}),
             Kind::IpList => json!({"type": "ip_list"}),
             Kind::HostList => json!({"type": "host_list"}),
@@ -221,6 +231,10 @@ impl Spec {
             }
             Kind::Choice(c) => match v.as_str() {
                 Some(s) if c.iter().any(|(k, _)| *k == s) => Ok(json!(s)),
+                // Checked when it's used: plugins aren't loaded when the settings are.
+                Some(s) if self.plugin_choices.is_some() && s.strip_prefix("plugin:").is_some_and(plugin_id_like) => {
+                    Ok(json!(s))
+                }
                 _ => Err(bad(&format!("one of {}", c.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")))),
             },
             Kind::Ip => match v.as_str().map(str::trim) {
@@ -742,8 +756,8 @@ fn build_specs() -> Vec<Spec> {
             .help("Where backups go: a disk or network share mounted on this machine is safest. Empty: backups in the config folder. A relative path is inside the config folder."),
         Spec::server("backup_offsite", "Copy each backup to", Kind::Choice(&[("off", "Nowhere else"), ("s3", "S3-compatible storage"), ("webdav", "A WebDAV folder")]),
             |o| json!(o.backups.offsite.kind), |o, v| o.backups.offsite.kind = text(v))
-            .at("backups", "Off-site copies").applies(Now)
-            .help("A copy away from this machine survives a fire, a theft or a dead disk. S3-compatible storage: Backblaze B2, Cloudflare R2, Wasabi, MinIO or Amazon S3. WebDAV: Nextcloud, ownCloud, or a NAS (Synology, QNAP). Backups are encrypted before they leave, and the backup key never goes with them."),
+            .at("backups", "Off-site copies").applies(Now).plugin_choices(runewatt_pkg::capability::BACKUPS_STORE)
+            .help("A copy away from this machine survives a fire, a theft or a dead disk. S3-compatible storage: Backblaze B2, Cloudflare R2, Wasabi, MinIO or Amazon S3. WebDAV: Nextcloud, ownCloud, or a NAS (Synology, QNAP). Plugins allowed to keep copies of your backups are listed too; they need none of the settings below but how many to keep. Backups are encrypted before they leave, and the backup key never goes with them."),
         Spec::server("backup_offsite_url", "Address", Kind::Text { min_len: 0, max_len: 1024, format: Some("url") },
             |o| json!(o.backups.offsite.url), |o, v| o.backups.offsite.url = text(v))
             .at("backups", "Off-site copies").applies(Now)
@@ -765,6 +779,41 @@ fn build_specs() -> Vec<Spec> {
             .at("backups", "Off-site copies").unit("backups").applies(Now)
             .help("Older copies there are deleted after a new one is copied."),
     ]
+}
+
+/// Whether `s` could be a plugin's id (`acme.dropbox`), before the plugins are loaded.
+fn plugin_id_like(s: &str) -> bool {
+    s.len() <= 128
+        && s.contains('.')
+        && s.split('.').all(|seg| {
+            seg.starts_with(|c: char| c.is_ascii_lowercase())
+                && seg.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        })
+}
+
+/// `view` with each setting's `plugin_choices` listed: the plugins granted that capability,
+/// and the one chosen even if it's gone.
+pub fn view_with_plugins(settings: &Settings, core: &CoreConfig, plugins: Option<&PluginSystem>) -> Value {
+    let mut view = settings.view(core);
+    let Some(list) = view.get_mut("settings").and_then(Value::as_array_mut) else { return view };
+    for v in list {
+        let Some(cap) = v["key"].as_str().and_then(spec).and_then(|s| s.plugin_choices) else { continue };
+        let mut extra: Vec<(String, String)> = plugins
+            .map(|p| crate::plugins::backup_store::granted(p, cap))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, name)| (format!("plugin:{id}"), format!("{name} (a plugin)")))
+            .collect();
+        if let Some(chosen) = v["value"].as_str().filter(|s| s.starts_with("plugin:"))
+            && !extra.iter().any(|(k, _)| k == chosen)
+        {
+            extra.push((chosen.to_owned(), format!("{} (a plugin that isn't running)", &chosen["plugin:".len()..])));
+        }
+        if let Some(choices) = v["kind"]["choices"].as_array_mut() {
+            choices.extend(extra.into_iter().map(|(value, label)| json!({"value": value, "label": label})));
+        }
+    }
+    view
 }
 
 /// What `update` changed, for the caller to apply.
@@ -1048,7 +1097,9 @@ impl WsExtension for SettingsExt {
         let bridge = self.bridge.clone();
         let auth = self.auth.clone();
         match ty {
-            "runewatt/settings/get" => Some(async move { Ok(settings.view(&runewatt.config.read())) }.boxed()),
+            "runewatt/settings/get" => Some(
+                async move { Ok(view_with_plugins(&settings, &runewatt.config.read(), plugins.as_deref())) }.boxed(),
+            ),
             "runewatt/settings/update" => Some(
                 async move {
                     let changes = req
@@ -1090,7 +1141,7 @@ impl WsExtension for SettingsExt {
                         crate::code_cards::revoke(&auth, None);
                     }
                     tracing::info!(user = %req.user_id, keys = ?changes.keys().collect::<Vec<_>>(), "settings changed");
-                    Ok(settings.view(&runewatt.config.read()))
+                    Ok(view_with_plugins(&settings, &runewatt.config.read(), plugins.as_deref()))
                 }
                 .boxed(),
             ),
@@ -1105,6 +1156,28 @@ mod tests {
 
     fn tmp() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
+    }
+
+    #[test]
+    fn offsite_copies_can_go_to_a_plugin() {
+        let s = spec("backup_offsite").unwrap();
+        assert_eq!(s.check(&json!("plugin:acme.dropbox")).unwrap(), json!("plugin:acme.dropbox"));
+        assert_eq!(s.check(&json!("s3")).unwrap(), json!("s3"));
+        for bad in ["plugin:", "plugin:Acme.Dropbox", "plugin:nodot", "plugin:a..b", "ftp"] {
+            assert!(s.check(&json!(bad)).is_err(), "{bad}");
+        }
+        // Only where a setting says so.
+        assert!(spec("backup_every").unwrap().check(&json!("plugin:acme.dropbox")).is_err());
+        let dir = tmp();
+        let (settings, _) = Settings::load(dir.path(), ServerOptions::default());
+        let mut core = CoreConfig::default();
+        let changes = json!({"backup_offsite": "plugin:acme.gone"});
+        settings.update(changes.as_object().unwrap(), &mut core).unwrap();
+        let view = view_with_plugins(&settings, &core, None);
+        let field = view["settings"].as_array().unwrap().iter().find(|v| v["key"] == "backup_offsite").unwrap();
+        let labels: Vec<&str> =
+            field["kind"]["choices"].as_array().unwrap().iter().filter_map(|c| c["label"].as_str()).collect();
+        assert!(labels.contains(&"acme.gone (a plugin that isn't running)"), "{labels:?}");
     }
 
     #[test]

@@ -176,12 +176,12 @@ mod tests {
     fn steps_are_read_from_the_servers_calls() {
         let put = call(
             "put_part",
-            json!({"name": "b.rwbk", "size": 10, "transfer": "t", "offset": 4, "len": 9_000_000, "upload": {"url": "u"}}),
+            json!({"name": "runewatt-20261130-030000.rwbackup", "size": 10, "transfer": "t", "offset": 4, "len": 9_000_000, "upload": {"url": "u"}}),
         );
         assert_eq!(
             Step::from_call(&put).unwrap().unwrap(),
             Step::PutPart {
-                name: "b.rwbk".into(),
+                name: "runewatt-20261130-030000.rwbackup".into(),
                 size: 10,
                 transfer: Transfer("t".into()),
                 offset: 4,

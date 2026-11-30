@@ -15,6 +15,7 @@
 //! downloads/<sha256>.rwp   GitHub releases waiting to be installed (not backed up)
 //! ```
 
+pub mod backup_store;
 pub mod bridge;
 pub mod github;
 pub mod http;

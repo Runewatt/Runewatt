@@ -25,7 +25,7 @@
 // steps (an upload session's URL, say), at most 4 KiB of JSON, handed back on the next step.
 // During `put-part` the plugin reads the part with `read` and sends it; during `get-part` it
 // fetches the part and hands it over with `write`. Names are Runewatt's backup file names
-// (`runewatt-backup-<time>.rwbk`); `list` may return other files, which are ignored.
+// (`runewatt-<yyyymmdd-hhmmss>.rwbackup`); `list` may return other files, which are ignored.
 //
 // Backups are encrypted before they reach the plugin, and the key never does, so the plugin
 // and the storage behind it hold files they can't open.

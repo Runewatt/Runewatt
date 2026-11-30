@@ -161,6 +161,27 @@ describe('off-site copies', () => {
     await until(() => useToasts().items.some((t) => t.message.includes('Bringing it back failed')))
   })
 
+  it('names the plugin that keeps them', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp(BackupsPanel).use(createPinia())
+    const hass = useHass()
+    await hass.connectDemo()
+    const conn = hass.conn!
+    const real = conn.sendMessagePromise.bind(conn)
+    vi.spyOn(conn, 'sendMessagePromise').mockImplementation((async (msg: Record<string, unknown> & { type: string }) => {
+      if (msg.type === 'runewatt/backups/list') {
+        const v = (await real(msg)) as Record<string, unknown>
+        return { ...v, offsite: { kind: 'plugin:acme.dropbox', place: 'Dropbox', problem: null, keep: 7, last: null } }
+      }
+      return real(msg)
+    }) as typeof conn.sendMessagePromise)
+    app.mount(el)
+    await until(() => !!q('[data-testid="offsite-plugin"]'))
+    expect(q('[data-testid="offsite-plugin"]')!.textContent).toContain('Kept by the plugin Dropbox')
+    expect(q('[data-testid="offsite"] code')).toBeNull()
+  })
+
   it('points to the settings when copies are off', async () => {
     const { el } = await mount(async () => ({}))
     expect(el.querySelector('[data-testid="offsite"]')).toBeNull()

@@ -428,7 +428,10 @@ const status = computed(() => {
         </li>
       </ul>
       <p v-else-if="offsiteList" class="hint">Nothing there yet.</p>
-      <p v-if="view.offsite.place" class="hint folder">
+      <p v-if="view.offsite.place && view.offsite.kind.startsWith('plugin:')" class="hint" data-testid="offsite-plugin">
+        Kept by the plugin {{ view.offsite.place }}. Bring one back to restore it here, such as on a new machine.
+      </p>
+      <p v-else-if="view.offsite.place" class="hint folder">
         In <code>{{ view.offsite.place }}</code
         >. Bring one back to restore it here, such as on a new machine.
       </p>

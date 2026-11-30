@@ -484,3 +484,91 @@ async fn backups_are_copied_off_site_and_brought_back() {
         s.shutdown().await.unwrap();
     }
 }
+
+/// Off-site copies go to a plugin that keeps backups (`runewatt:backup`, the
+/// `plugins/backup-fixture`, packaged here: run `plugins/build.sh` first), a part at a time, and
+/// come back the same.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn backups_are_copied_to_a_plugin_and_brought_back() {
+    use runewatt_pkg::{Manifest, Package, SecretKeyFile};
+    use runewatt_server::offsite::{Offsite, OffsiteOptions};
+    use runewatt_server::plugins::{self, Grants};
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    let plugins_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let wasm_path = plugins_dir.join("target/wasm32-wasip2/release/backup_fixture.wasm");
+    let wasm = std::fs::read(&wasm_path)
+        .unwrap_or_else(|_| panic!("{} missing: run plugins/build.sh first", wasm_path.display()));
+    let id = "dev.runewatt.examples.backup_fixture";
+    let m: Manifest = serde_json::from_value(serde_json::json!({
+        "manifest_version": 1, "id": id, "name": "Backup fixture", "version": "0.1.0", "api": "0.2.0",
+        "entry": "plugin.wasm", "domains": ["backup_fixture"], "extensions": ["runewatt:backup@0.1.0"],
+        "capabilities": [{"capability": "backups:store", "reason": "Keeps backups for the test."}],
+    }))
+    .unwrap();
+    let key: SecretKeyFile =
+        serde_json::from_slice(&std::fs::read(plugins_dir.join("dev-keys/dev.key.json")).unwrap()).unwrap();
+    let mut pkg = Package::build(m, BTreeMap::from([("plugin.wasm".to_string(), wasm)])).unwrap();
+    pkg.add_signature(key.sign(&pkg).unwrap());
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("backup-fixture.rwp");
+    pkg.write_file(&file).unwrap();
+    plugins::cli_trust_add(tmp.path(), &plugins_dir.join("dev-keys/dev.pub.json")).unwrap();
+    plugins::cli_install(tmp.path(), &file, Grants::All, false, None).unwrap();
+
+    let offsite = OffsiteOptions { kind: format!("plugin:{id}"), keep: 2, ..Default::default() };
+    let s = runewatt_server::start(ServerOptions {
+        config_dir: tmp.path().to_path_buf(),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        backups: BackupOptions { every: "off".into(), offsite: offsite.clone(), ..Default::default() },
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let sys = s.plugins.clone().expect("plugins are on");
+    for _ in 0..200 {
+        if matches!(sys.manager.status(id), Some(runewatt_plugin_host::PluginStatus::Running)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(matches!(sys.manager.status(id), Some(runewatt_plugin_host::PluginStatus::Running)));
+
+    // Many parts, the last one short, and back again byte for byte.
+    let off = Offsite::from_options(&offsite, Some(&sys)).unwrap().unwrap();
+    assert_eq!(off.place(), "Backup fixture");
+    let big: Vec<u8> = (0..(300u32 << 10) + 123).map(|i| (i % 251) as u8).collect();
+    let name = "runewatt-20261130-030000.rwbackup";
+    let src = tmp.path().join("big");
+    std::fs::write(&src, &big).unwrap();
+    off.put(name, &src).await.unwrap();
+    assert_eq!(off.list().await.unwrap(), [name], "names that aren't backups are left out");
+    let back = tmp.path().join("back");
+    off.get(name, tokio::fs::File::create(&back).await.unwrap()).await.unwrap();
+    assert_eq!(std::fs::read(&back).unwrap(), big);
+    off.delete(name).await.unwrap();
+    assert!(off.list().await.unwrap().is_empty());
+    assert!(off.get(name, tokio::fs::File::create(&back).await.unwrap()).await.is_err());
+
+    // The server's own copies: the newest two kept there, and one brought back to restore.
+    let b = s.backups.clone();
+    for _ in 0..3 {
+        b.create(false, false).await.unwrap();
+        b.copy_offsite().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(1100)).await; // backups are named by the second
+    }
+    let local: Vec<String> = b.list().into_iter().map(|e| e.name).collect();
+    let (place, there) = b.offsite_list().await.unwrap();
+    assert_eq!((place.as_str(), there.as_slice()), ("Backup fixture", &local[..2]));
+    let newest = local[0].clone();
+    b.delete(&newest).unwrap();
+    let (got, _) = b.fetch_offsite(&newest).await.unwrap();
+    assert_eq!(got, newest);
+    assert!(b.list().iter().any(|e| e.name == newest && e.error.is_none()));
+
+    // A plugin that isn't allowed to keep backups can't be chosen.
+    let wrong = OffsiteOptions { kind: "plugin:dev.runewatt.examples.nothing".into(), ..Default::default() };
+    assert!(format!("{:#}", Offsite::from_options(&wrong, Some(&sys)).err().unwrap()).contains("isn't installed"));
+    s.shutdown().await.unwrap();
+}

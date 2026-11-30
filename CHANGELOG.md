@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.37 (2026-11-30)
+
+**Off-site copies can go to a plugin**
+- Settings › Backups › **Copy each backup to** now lists plugins allowed to keep copies of your backups, alongside S3-compatible storage and WebDAV. Choose one and each new backup goes to it a part at a time, the oldest copies there beyond the number kept are deleted, and **See what's there** and **Bring back** work as for the others. The Backups page names the plugin that keeps them.
+- A plugin's answers are checked at every step: the part size, the state it keeps between steps, and that a part brought back is exactly the part asked for. A transfer id works only for its plugin, and only during the step that names it.
+- Fixed: the `runewatt:backup@0.1.0` WIT comment, docs and SDK test gave backup file names as `runewatt-backup-<time>.rwbk`; they are `runewatt-<yyyymmdd-hhmmss>.rwbackup`. Only the comment changed, not the interface.
+
 ## v0.4.36 (2026-11-30)
 
 **Plugins can keep backups: the extension**

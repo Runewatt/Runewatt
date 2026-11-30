@@ -1,6 +1,7 @@
 //! Off-site copies of backups (docs/backups.md, Off-site copies): after each backup, a copy goes
-//! to an S3-compatible bucket (Backblaze B2, Cloudflare R2, Wasabi, MinIO, Amazon S3) or a WebDAV
-//! folder (Nextcloud, most NASes), and the oldest there beyond `keep` are deleted. Backups are
+//! to an S3-compatible bucket (Backblaze B2, Cloudflare R2, Wasabi, MinIO, Amazon S3), a WebDAV
+//! folder (Nextcloud, most NASes) or a plugin that keeps backups (`runewatt:backup`,
+//! plugins/backup_store.rs), and the oldest there beyond `keep` are deleted. Backups are
 //! encrypted before they leave (backup.rs), and the key never goes with them, so the storage
 //! only ever holds files it can't open.
 //!
@@ -10,18 +11,21 @@
 //! the address says.
 
 use crate::backups::is_backup_name;
+use crate::plugins::PluginSystem;
+use crate::plugins::backup_store::PluginStore;
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Where off-site copies go (the `backup_offsite*` settings).
 #[derive(Clone, PartialEq, Eq)]
 pub struct OffsiteOptions {
-    /// `off`, `s3` or `webdav`.
+    /// `off`, `s3`, `webdav`, or `plugin:<id>` for a plugin that keeps backups.
     pub kind: String,
     /// S3: the endpoint, bucket and an optional folder (`https://s3.example.com/bucket/folder`).
     /// WebDAV: the folder's address.
@@ -81,6 +85,7 @@ enum Remote {
         user: String,
         pass: String,
     },
+    Plugin(PluginStore),
 }
 
 /// A place off-site copies go.
@@ -112,11 +117,17 @@ pub fn region_for(host: &str) -> String {
 }
 
 impl Offsite {
-    /// The configured place, or `None` when copies are off.
-    pub fn from_options(o: &OffsiteOptions) -> Result<Option<Self>> {
+    /// The configured place, or `None` when copies are off. `plugins` is the plugin system, if
+    /// it's on, for a plugin that keeps them.
+    pub fn from_options(o: &OffsiteOptions, plugins: Option<&Arc<PluginSystem>>) -> Result<Option<Self>> {
         let kind = o.kind.trim();
         if kind.is_empty() || kind == "off" {
             return Ok(None);
+        }
+        if let Some(id) = kind.strip_prefix("plugin:") {
+            let sys = plugins.ok_or_else(|| anyhow!("plugins are turned off on this server"))?;
+            let store = PluginStore::new(sys.clone(), id)?;
+            return Ok(Some(Self { remote: Remote::Plugin(store), client: client()?, keep: o.keep.max(1) as usize }));
         }
         let url = url::Url::parse(o.url.trim()).context("the off-site address isn't a web address")?;
         if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
@@ -170,16 +181,7 @@ impl Offsite {
             }
             k => bail!("off-site copies go to s3 or webdav, not {k:?}"),
         };
-        // The server installs it as it starts; this is for the command line and tests.
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(30))
-            .read_timeout(PATIENCE)
-            .user_agent(concat!("Runewatt/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .context("making an HTTP client")?;
-        Ok(Some(Self { remote, client, keep: o.keep.max(1) as usize }))
+        Ok(Some(Self { remote, client: client()?, keep: o.keep.max(1) as usize }))
     }
 
     /// Where copies go, for people: the address without credentials.
@@ -187,6 +189,7 @@ impl Offsite {
         match &self.remote {
             Remote::S3 { origin, bucket, prefix, .. } => format!("{origin}/{bucket}/{prefix}"),
             Remote::WebDav { base, .. } => base.to_string(),
+            Remote::Plugin(p) => p.place(),
         }
     }
 
@@ -238,6 +241,7 @@ impl Offsite {
                     .filter_map(|h| h.trim_end_matches('/').rsplit('/').next().map(decode))
                     .collect()
             }
+            Remote::Plugin(p) => p.list().await?,
         };
         names.retain(|n| is_backup_name(n));
         names.sort();
@@ -295,6 +299,7 @@ impl Offsite {
                 }
                 checked(resp).await?;
             }
+            Remote::Plugin(p) => p.put(name, path).await?,
         }
         Ok(())
     }
@@ -304,6 +309,7 @@ impl Offsite {
         use futures::StreamExt;
         use tokio::io::AsyncWriteExt;
         let resp = match &self.remote {
+            Remote::Plugin(p) => return p.get(name, out).await,
             Remote::S3 { .. } => self.s3("GET", Some(name), &[], None).await?,
             Remote::WebDav { base, .. } => {
                 let from = base.join(&encode(name, false))?;
@@ -348,6 +354,7 @@ impl Offsite {
                     checked(resp).await?;
                 }
             }
+            Remote::Plugin(p) => p.delete(name).await?,
         }
         Ok(())
     }
@@ -401,6 +408,20 @@ impl Offsite {
         }
         checked(resp).await
     }
+}
+
+/// The HTTP client requests to storage go through: no redirects, so credentials only go to
+/// the address given.
+fn client() -> Result<reqwest::Client> {
+    // The server installs it as it starts; this is for the command line and tests.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(30))
+        .read_timeout(PATIENCE)
+        .user_agent(concat!("Runewatt/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .context("making an HTTP client")
 }
 
 /// A file as a request body, read as it's sent.
@@ -639,17 +660,18 @@ mod tests {
             secret: "s3cret".into(),
             ..Default::default()
         };
-        assert!(Offsite::from_options(&OffsiteOptions::default()).unwrap().is_none());
-        let s = Offsite::from_options(&o("s3", "https://s3.example.com/bucket/house/backups")).unwrap().unwrap();
+        assert!(Offsite::from_options(&OffsiteOptions::default(), None).unwrap().is_none());
+        let s = Offsite::from_options(&o("s3", "https://s3.example.com/bucket/house/backups"), None).unwrap().unwrap();
         assert_eq!(s.place(), "https://s3.example.com/bucket/house/backups/");
         let Remote::S3 { bucket, prefix, region, .. } = &s.remote else { panic!() };
         assert_eq!((bucket.as_str(), prefix.as_str(), region.as_str()), ("bucket", "house/backups/", "us-east-1"));
-        let d = Offsite::from_options(&o("webdav", "https://cloud.example.com/dav/Backups")).unwrap().unwrap();
+        let d = Offsite::from_options(&o("webdav", "https://cloud.example.com/dav/Backups"), None).unwrap().unwrap();
         assert_eq!(d.place(), "https://cloud.example.com/dav/Backups/");
-        let err = |kind: &str, url: &str| Offsite::from_options(&o(kind, url)).err().unwrap().to_string();
+        let err = |kind: &str, url: &str| Offsite::from_options(&o(kind, url), None).err().unwrap().to_string();
         assert!(err("s3", "https://s3.example.com").contains("bucket"));
         assert!(err("s3", "ftp://x/y").contains("https"));
         assert!(err("webdav", "https://me:pw@x/y").contains("own settings"));
+        assert!(err("plugin:acme.dropbox", "").contains("plugins are turned off"));
         // Plain http only on this machine or the local network.
         assert!(err("webdav", "http://cloud.example.com/dav").contains("in the clear"));
         assert!(err("s3", "http://8.8.8.8:9000/bucket").contains("in the clear"));
@@ -660,7 +682,7 @@ mod tests {
             "http://nas/dav",
             "http://[fd00::1]/b",
         ] {
-            assert!(Offsite::from_options(&o("webdav", local)).is_ok(), "{local}");
+            assert!(Offsite::from_options(&o("webdav", local), None).is_ok(), "{local}");
         }
         assert!(!format!("{:?}", o("s3", "https://x/b")).contains("s3cret"));
     }

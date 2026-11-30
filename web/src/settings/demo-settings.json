@@ -1552,7 +1552,7 @@
       "page": "backups",
       "section": "Off-site copies",
       "label": "Copy each backup to",
-      "help": "A copy away from this machine survives a fire, a theft or a dead disk. S3-compatible storage: Backblaze B2, Cloudflare R2, Wasabi, MinIO or Amazon S3. WebDAV: Nextcloud, ownCloud, or a NAS (Synology, QNAP). Backups are encrypted before they leave, and the backup key never goes with them.",
+      "help": "A copy away from this machine survives a fire, a theft or a dead disk. S3-compatible storage: Backblaze B2, Cloudflare R2, Wasabi, MinIO or Amazon S3. WebDAV: Nextcloud, ownCloud, or a NAS (Synology, QNAP). Plugins allowed to keep copies of your backups are listed too; they need none of the settings below but how many to keep. Backups are encrypted before they leave, and the backup key never goes with them.",
       "unit": null,
       "kind": {
         "type": "choice",

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build, pack and sign the example and integration plugins into plugins/dist/.
 #   ./build.sh            (uses/creates a local dev signing key in plugins/dev-keys/)
-# gate-fixture and sandbox-probe are test fixtures: the tests that use them package them themselves.
+# gate-fixture, backup-fixture and sandbox-probe are test fixtures: the tests that use them package them themselves.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"

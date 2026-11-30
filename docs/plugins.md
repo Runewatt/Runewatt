@@ -498,11 +498,17 @@ address, at most 4 KiB of JSON, handed back on the next step. During `put_part` 
 the part with `transfer.read(transfer, offset, len)` and sends it; during `get_part` it fetches
 the part and hands all of it over with `transfer.write(transfer, offset, data)`, in order.
 A transfer id is good only during the step that names it. Names are Runewatt's backup file
-names (`runewatt-backup-<time>.rwbk`); `list` may return other files, which are ignored. Each
+names (`runewatt-<yyyymmdd-hhmmss>.rwbackup`); `list` may return other files, which are ignored. Each
 step has the whole call budget (30 seconds), not a service call's deadline.
 
 Backups are encrypted before they reach the plugin, and the backup key never does, so the
 plugin and the storage behind it hold files they can't open.
+
+A plugin with the grant is offered under **Settings › Backups › Copy each backup to** (the
+setting's value is `plugin:<id>`). The server drives it from `offsite.rs` through
+`plugins/backup_store.rs`, which opens a fresh transfer id for each part and checks every answer
+(the part size, the state, that a `get_part` handed over exactly the part asked for) and that
+`list` names only backups. `plugins/backup-fixture` keeps backups in memory, for the tests.
 
 In Rust, `runewatt_plugin_sdk::backup` reads a step with `Step::from_call(&call)` (`None` when
 the call isn't one), moves a part with `Transfer::read` and `Transfer::write`, and builds the

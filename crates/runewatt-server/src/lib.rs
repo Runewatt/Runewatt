@@ -387,6 +387,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(camera::routes(cameras.clone()));
     // Backups on a schedule and from the web app (`runewatt/backups/*`).
     let backups = backups::Backups::new(&opts.config_dir, settings.clone(), runewatt.clone());
+    if let Some(p) = &plugins {
+        backups.set_plugins(p.clone());
+    }
     backups.sweep();
     backups.adopt_made();
     background.push(backups.spawn(opts.backup_first_check));
