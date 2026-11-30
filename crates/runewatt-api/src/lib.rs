@@ -212,6 +212,41 @@ pub fn router_with(mut state: AppState, opts: &ApiOptions, extra: Vec<RouteSpec>
             .allow_methods([Method::GET, Method::POST, Method::DELETE])
             .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
     )
+    .layer(axum::middleware::from_fn(sandboxed_cors))
+}
+
+/// Pages that run sandboxed, in an origin of their own: the radio programs' pages
+/// (`/api/radios/<radio>/ui/<ticket>/...`, runewatt-server's radio_ui), where the ticket in the
+/// path is the key.
+fn sandboxed(path: &str) -> bool {
+    path.strip_prefix("/api/radios/").and_then(|p| p.split_once('/')).is_some_and(|(_, rest)| rest.starts_with("ui/"))
+}
+
+/// A sandboxed page's requests come from `Origin: null`. Under its own path they're answered for
+/// it, preflights included, so it can load its scripts and call its program. Anywhere else
+/// `null` is refused as before, and the page has no credentials to send. Public for
+/// runewatt-server's radio_ui tests.
+pub async fn sandboxed_cors(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let null = req.headers().get(header::ORIGIN).is_some_and(|o| o == "null");
+    if !null || !sandboxed(req.uri().path()) {
+        return next.run(req).await;
+    }
+    let preflight =
+        req.method() == Method::OPTIONS && req.headers().contains_key(header::ACCESS_CONTROL_REQUEST_METHOD);
+    let asked = req.headers().get(header::ACCESS_CONTROL_REQUEST_HEADERS).cloned();
+    let mut resp = if preflight { StatusCode::NO_CONTENT.into_response() } else { next.run(req).await };
+    let h = resp.headers_mut();
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("null"));
+    h.insert(header::ACCESS_CONTROL_ALLOW_CREDENTIALS, HeaderValue::from_static("true"));
+    h.append(header::VARY, HeaderValue::from_static("origin"));
+    if preflight {
+        h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, PUT, PATCH, DELETE"));
+        if let Some(asked) = asked {
+            h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, asked);
+        }
+        h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+    }
+    resp
 }
 
 fn catch_panics() -> tower_http::catch_panic::CatchPanicLayer<fn(Box<dyn std::any::Any + Send>) -> Response> {
@@ -349,5 +384,48 @@ mod panic_tests {
         assert_eq!(call(post("/ok")).await, None, "successes keep the connection");
         let get = axum::http::Request::get("/missing").body(axum::body::Body::empty()).unwrap();
         assert_eq!(call(get).await, None, "errors without a body keep it too");
+    }
+
+    /// A radio program's sandboxed page (`Origin: null`) can load and call under its own path,
+    /// and nowhere else (v0.4 review).
+    #[tokio::test]
+    async fn sandboxed_pages_are_answered_under_their_own_path_only() {
+        let app: Router = Router::new()
+            .route("/api/radios/zwave/ui/{t}/{*rest}", axum::routing::any(|| async { "page" }))
+            .route("/api/states", axum::routing::get(|| async { "states" }))
+            .layer(CorsLayer::new().allow_origin(AllowOrigin::predicate(|_, _| false)))
+            .layer(axum::middleware::from_fn(sandboxed_cors));
+        let call = |method: Method, path: &str, origin: Option<&str>| {
+            let mut r = axum::http::Request::builder().method(method.clone()).uri(path);
+            if let Some(o) = origin {
+                r = r.header(header::ORIGIN, o);
+            }
+            if method == Method::OPTIONS {
+                r = r
+                    .header(header::ACCESS_CONTROL_REQUEST_METHOD, "PUT")
+                    .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "content-type, x-thing");
+            }
+            let app = app.clone();
+            let req = r.body(axum::body::Body::empty()).unwrap();
+            async move { app.oneshot(req).await.unwrap() }
+        };
+        let page = "/api/radios/zwave/ui/abc/assets/app.js";
+        let r = call(Method::GET, page, Some("null")).await;
+        assert_eq!(r.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "null");
+        let r = call(Method::OPTIONS, page, Some("null")).await;
+        assert_eq!(r.status(), StatusCode::NO_CONTENT);
+        assert_eq!(r.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS], "content-type, x-thing");
+        assert!(r.headers()[header::ACCESS_CONTROL_ALLOW_METHODS].to_str().unwrap().contains("PUT"));
+        // Runewatt's own API, and other origins, get nothing new.
+        for (path, origin) in [("/api/states", Some("null")), (page, Some("https://evil.example")), (page, None)] {
+            let r = call(Method::GET, path, origin).await;
+            assert!(!r.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN), "{path} {origin:?}");
+        }
+        for p in ["/api/radios/zwave/ui/t/", "/api/radios/zigbee/ui/t/x"] {
+            assert!(sandboxed(p), "{p}");
+        }
+        for p in ["/api/radios/zwave/uix/t/", "/api/radios/ui/t", "/api/states", "/api/radios/zwave"] {
+            assert!(!sandboxed(p), "{p}");
+        }
     }
 }

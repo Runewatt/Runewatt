@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.167 (2026-11-30)
+
+**Security: the radio programs' own pages run sandboxed** ([docs/radios.md](docs/radios.md#the-radio-programs-own-pages))
+
+- Found by the v0.4 security review. Zigbee2MQTT's and Z-Wave JS UI's pages ran at Runewatt's
+  address, as Runewatt. A device name or MQTT message that got script into one of those pages
+  could read your sign-in from the browser and act as you.
+- They now run sandboxed, in an origin of their own. They can't read Runewatt's storage or
+  reach its other tabs, and cookies aren't passed through to or from them. Both pages are
+  checked in Chromium and Firefox in CI.
+- A link to one now works for an hour after it was last used, not for 8 hours from when it was
+  made. A page you keep using doesn't stop.
+
 ## v0.3.166 (2026-11-30)
 
 **Security: a phone keeps its notify action** ([docs/mobile-app.md](docs/mobile-app.md#notifications))

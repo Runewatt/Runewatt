@@ -176,9 +176,12 @@ Z-Wave JS UI** ask Runewatt (`runewatt/radios/zigbee/ui`, `runewatt/radios/zwave
 for a link, `/api/radios/<radio>/ui/<ticket>/`, and Runewatt passes everything under it to that
 program, websockets included. Their pages use relative addresses only (as they do behind Home
 Assistant's ingress), so they work there unchanged. The ticket is the key, since a browser
-opening a page sends no token: it's 48 random hex digits, works for 8 hours, and stops working
-when that program stops or restarts, or Runewatt does. Don't share the link. Runewatt's own
-token and cookies aren't passed on.
+opening a page sends no token: it's 48 random hex digits, works until an hour after it was last
+used, and stops working when that program stops or restarts, or Runewatt does. Don't share the
+link. Runewatt's own token and cookies aren't passed on.
 
-A page is that program's code running at Runewatt's address. That gives it nothing it hasn't
-got already: it's a program Runewatt runs on this machine, with Runewatt's files.
+A page is that program's code, showing what devices and MQTT clients tell it. So it runs
+sandboxed, in an origin of its own: if a device name got script into it, that script couldn't
+read your Runewatt sign-in or reach Runewatt's other tabs. The page's own storage is a stand-in
+that lasts until the tab closes, so its settings (a theme, a table's columns) don't stay between
+visits.

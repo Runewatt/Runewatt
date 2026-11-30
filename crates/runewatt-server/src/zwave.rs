@@ -241,7 +241,7 @@ impl Zwave {
     }
 
     /// A link to Z-Wave JS UI's own page, for an admin: `/api/radios/zwave/ui/<ticket>/`, working
-    /// for a few hours while Z-Wave runs (radio_ui).
+    /// until an hour after it was last used, while Z-Wave runs (radio_ui).
     pub fn ui_link(&self) -> Result<String> {
         if self.inner.lock().phase != Phase::Running {
             bail!("Z-Wave JS UI isn't running");

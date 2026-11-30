@@ -1,0 +1,92 @@
+# The radio programs' own pages (Zigbee2MQTT's, Z-Wave JS UI's), through Runewatt's proxy, in
+# Chromium and Firefox. Runewatt runs them sandboxed, in an origin of their own
+# (crates/runewatt-server/src/radio_ui.rs); this checks they still work there. Run it when the
+# proxy changes, or when a radio pack moves to a new version.
+name: Radio pages
+
+on:
+  workflow_dispatch:
+  # Batches on their way to a release, when they touch the proxy or the programs' versions.
+  push:
+    branches: [batch-ci]
+    paths:
+      - crates/runewatt-server/src/radio_ui*
+      - crates/runewatt-api/src/lib.rs
+      - scripts/radio-pages.py
+      - .github/workflows/radio-pages.yml
+      - .github/workflows/radio-packs.yml
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    name: Radio pages in a browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: The programs (the versions the radio packs carry)
+        run: |
+          set -euo pipefail
+          z2m=$(sed -n 's/^ *\*) rev=\(2\.[0-9.]*\) ;;$/\1/p' .github/workflows/radio-packs.yml | head -1)
+          zui=$(sed -n 's/^ *\*) rev=\(1[0-9]\.[0-9.]*\) ;;$/\1/p' .github/workflows/radio-packs.yml | head -1)
+          front=$(npm view "zigbee2mqtt@$z2m" dependencies.zigbee2mqtt-windfront)
+          echo "Zigbee2MQTT $z2m (page: zigbee2mqtt-windfront $front), Z-Wave JS UI $zui"
+          mkdir -p "$RUNNER_TEMP/progs" && cd "$RUNNER_TEMP/progs"
+          echo '{"private":true}' > package.json
+          npm install --omit=dev --no-audit --no-fund --no-package-lock "zigbee2mqtt-windfront@$front" "zwave-js-ui@$zui"
+          # Where Zigbee2MQTT serves it from.
+          node -e "import('zigbee2mqtt-windfront').then((m) => console.log((m.getPath ?? m.default.getPath)()))" > "$RUNNER_TEMP/windfront-dir"
+          test -f "$(cat "$RUNNER_TEMP/windfront-dir")/index.html"
+          cat "$RUNNER_TEMP/windfront-dir"
+
+      - name: Start them
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/progs"
+          store=$(mktemp -d)
+          printf '{"zwave":{"enabled":true,"port":"/dev/null-stick","enableStatistics":false,"serverEnabled":false},"gateway":{"authEnabled":false,"disableChangelog":true,"notifyNewVersions":false}}' > "$store/settings.json"
+          STORE_DIR="$store" PORT=18091 HOST=127.0.0.1 NO_LOG_COLORS=1 ZWAVEJS_EXTERNAL_CONFIG="$store/.config-db" \
+            nohup node node_modules/zwave-js-ui/server/bin/www.js > "$RUNNER_TEMP/zui.log" 2>&1 &
+          nohup python3 -m http.server 18092 --bind 127.0.0.1 --directory "$(cat "$RUNNER_TEMP/windfront-dir")" > "$RUNNER_TEMP/z2m.log" 2>&1 &
+          for _ in $(seq 1 90); do curl -fsS http://127.0.0.1:18091/ -o /dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:18092/ | head -c 300; echo
+
+      - name: Runewatt's proxy in front of them
+        run: |
+          set -euo pipefail
+          cargo test -q -p runewatt-server --lib --no-run
+          RADIO_PAGES_ZIGBEE=18092 RADIO_PAGES_ZWAVE=18091 RADIO_PAGES_LINKS="$RUNNER_TEMP/links" \
+            nohup cargo test -q -p runewatt-server --lib radio_ui::tests::serve_for_the_browser_check -- --ignored --exact --nocapture > "$RUNNER_TEMP/proxy.log" 2>&1 &
+          for _ in $(seq 1 120); do test -s "$RUNNER_TEMP/links" && break; sleep 1; done
+          cat "$RUNNER_TEMP/links"
+          curl -sS -o /dev/null -D - "http://127.0.0.1:18080$(sed -n 's/^zwave //p' "$RUNNER_TEMP/links")"
+
+      - name: Playwright
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium firefox
+
+      - name: Check the pages
+        run: |
+          mkdir -p radio-pages
+          python3 scripts/radio-pages.py "$RUNNER_TEMP/links"
+
+      - name: Logs
+        if: always()
+        run: |
+          tail -50 "$RUNNER_TEMP/zui.log" || true
+          tail -50 "$RUNNER_TEMP/proxy.log" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: radio-pages
+          path: radio-pages/

@@ -188,7 +188,7 @@ impl Zigbee {
     }
 
     /// A link to Zigbee2MQTT's own page, for an admin: `/api/radios/zigbee/ui/<ticket>/`, working
-    /// for a few hours while it runs (radio_ui).
+    /// until an hour after it was last used, while it runs (radio_ui).
     pub fn ui_link(&self) -> Result<String> {
         if self.inner.lock().phase != Phase::Running {
             bail!("Zigbee2MQTT isn't running");

@@ -5,10 +5,14 @@
 //! websockets included, is passed to that program as it is. Their pages use relative paths only
 //! (as they do behind Home Assistant's ingress), so they work under that prefix unchanged. The
 //! ticket is the key (a browser opening a page sends no bearer token), it's long and random, and
-//! it stops working after a few hours or when the program stops.
+//! it stops working an hour after it was last used, or when the program stops.
 //!
-//! A page is that program's own code running at Runewatt's address. That gives it nothing it
-//! hasn't got already: it's a program Runewatt runs, on this machine, with its own files.
+//! A page is that program's code, showing what radios and MQTT clients say, at Runewatt's
+//! address. So it runs sandboxed (the `sandbox` in [`CSP`]), in an origin of its own: it can't
+//! read Runewatt's storage, where the sign-in is kept, or reach Runewatt's other tabs. It gets a
+//! stand-in for the storage it can't have ([`SHIM`]), and its own requests are answered for that
+//! origin (`Origin: null`, runewatt-api's `sandboxed_cors`). Cookies it's sent are dropped (v0.4
+//! review).
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -31,15 +35,21 @@ use crate::zwave::Zwave;
 
 /// Where the links start: `/api/radios/<radio>/ui/<ticket>/`.
 const BASE: &str = "/api/radios/{radio}/ui";
-/// How long a link works.
-const TICKET_LIFE: Duration = Duration::from_secs(8 * 3600);
+/// How long a link works after it was last used.
+const TICKET_LIFE: Duration = Duration::from_secs(3600);
 /// Links handed out and still working, at most, per program.
 const MAX_TICKETS: usize = 32;
 
-/// Their pages need inline scripts and styles of their own; nothing outside this address.
+/// Their pages need inline scripts and styles of their own; nothing outside this address. And
+/// they run sandboxed, in an origin of their own: no `allow-same-origin`.
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; \
-form-action 'self'";
+form-action 'self'; sandbox allow-scripts allow-forms allow-popups allow-downloads allow-modals";
+
+/// Put first in each page: storage that lasts while the page is open, where the sandbox has none.
+const SHIM: &str = include_str!("radio_ui_shim.js");
+/// The most of a page that's read to put [`SHIM`] in; bigger ones pass as they are.
+const MAX_PAGE: usize = 8 * 1024 * 1024;
 
 /// Links to one program's page: where it listens while it runs, and the tickets handed out.
 #[derive(Default)]
@@ -81,15 +91,20 @@ impl Pages {
         Some(format!("/api/radios/{radio}/ui/{ticket}/"))
     }
 
-    /// The page's port, if `ticket` is a working link to it.
+    /// The page's port, if `ticket` is a working link to it. Using it keeps it working for
+    /// another [`TICKET_LIFE`].
     pub fn port_for(&self, ticket: &str) -> Option<u16> {
         let port = (*self.port.lock())?;
         let now = Instant::now();
-        let t = self.tickets.lock();
+        let mut t = self.tickets.lock();
         // Compared in full each time, so how long it takes says nothing about the ticket.
         let mut found = false;
-        for (k, until) in t.iter() {
-            found |= same(k.as_bytes(), ticket.as_bytes()) && *until > now;
+        for (k, until) in t.iter_mut() {
+            let this = same(k.as_bytes(), ticket.as_bytes()) && *until > now;
+            if this {
+                *until = now + TICKET_LIFE;
+            }
+            found |= this;
         }
         found.then_some(port)
     }
@@ -111,8 +126,8 @@ fn gone() -> Response {
     (
         StatusCode::NOT_FOUND,
         [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-        "This link doesn't work any more: it lasts a few hours, and only while the radio's program runs. Open it \
-         again from Settings › Radios.",
+        "This link doesn't work any more: it stops an hour after it was last used, and when the radio's program \
+         stops. Open it again from Settings › Radios.",
     )
         .into_response()
 }
@@ -134,10 +149,36 @@ fn hop(h: &HeaderName) -> bool {
 }
 
 /// What's passed on from the browser: not where it was going, nor Runewatt's own credentials.
+/// Nor `accept-encoding`: pages come back as they are, for [`SHIM`] to go in.
 fn passed_on(h: &HeaderName) -> bool {
     !hop(h)
-        && !matches!(h.as_str(), "host" | "authorization" | "cookie" | "origin" | "referer" | "forwarded")
+        && !matches!(
+            h.as_str(),
+            "host" | "authorization" | "cookie" | "origin" | "referer" | "forwarded" | "accept-encoding"
+        )
         && !h.as_str().starts_with("x-forwarded-")
+}
+
+/// What's passed back from the program: not cookies (a sandboxed page has none to keep), nor its
+/// own word on who may read the answer (runewatt-api's `sandboxed_cors` says).
+fn passed_back(h: &HeaderName) -> bool {
+    !hop(h) && h != header::SET_COOKIE && !h.as_str().starts_with("access-control-")
+}
+
+/// `page` with [`SHIM`] put first in its `<head>` (or first, where it has none).
+fn with_shim(page: &[u8]) -> Vec<u8> {
+    let tag = format!("<script>{SHIM}</script>");
+    let lower = page.to_ascii_lowercase();
+    let at = lower
+        .windows(5)
+        .position(|w| w == b"<head")
+        .and_then(|i| lower[i..].iter().position(|&c| c == b'>').map(|j| i + j + 1))
+        .unwrap_or(0);
+    let mut out = Vec::with_capacity(page.len() + tag.len());
+    out.extend_from_slice(&page[..at]);
+    out.extend_from_slice(tag.as_bytes());
+    out.extend_from_slice(&page[at..]);
+    out
 }
 
 fn client() -> &'static reqwest::Client {
@@ -209,7 +250,7 @@ async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> R
     };
     let mut headers = HeaderMap::new();
     for (k, v) in answer.headers() {
-        if hop(k) {
+        if !passed_back(k) {
             continue;
         }
         if k == header::LOCATION
@@ -225,7 +266,28 @@ async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> R
     // Links out of the page don't carry the ticket with them.
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     let status = answer.status();
-    let mut r = Response::new(Body::from_stream(answer.bytes_stream()));
+    let page = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|t| t.trim_start().to_ascii_lowercase().starts_with("text/html"))
+        && !headers.contains_key(header::CONTENT_ENCODING)
+        && answer.content_length().is_none_or(|n| n <= MAX_PAGE as u64);
+    let body = if page {
+        match answer.bytes().await {
+            Ok(b) if b.len() <= MAX_PAGE => {
+                headers.remove(header::CONTENT_LENGTH);
+                Body::from(with_shim(&b))
+            }
+            Ok(b) => Body::from(b),
+            Err(e) => {
+                tracing::debug!("{radio}'s page broke off: {e}");
+                return (StatusCode::BAD_GATEWAY, "It broke off. Try again in a moment.").into_response();
+            }
+        }
+    } else {
+        Body::from_stream(answer.bytes_stream())
+    };
+    let mut r = Response::new(body);
     *r.status_mut() = status;
     *r.headers_mut() = headers;
     r
@@ -367,12 +429,50 @@ mod tests {
     }
 
     #[test]
+    fn a_link_in_use_keeps_working() {
+        let pages = Pages::default();
+        pages.open(4567);
+        let link = pages.link("zwave").unwrap();
+        let ticket = link.trim_start_matches("/api/radios/zwave/ui/").trim_end_matches('/');
+        // Nearly run out, then used: good for another hour.
+        let soon = Instant::now() + Duration::from_secs(5);
+        *pages.tickets.lock().get_mut(ticket).unwrap() = soon;
+        assert_eq!(pages.port_for(ticket), Some(4567));
+        assert!(pages.tickets.lock()[ticket] > soon + Duration::from_secs(3000));
+        // Run out, it stays out.
+        *pages.tickets.lock().get_mut(ticket).unwrap() = Instant::now();
+        assert_eq!(pages.port_for(ticket), None);
+    }
+
+    #[test]
+    fn the_shim_goes_first_in_the_head() {
+        let tag = format!("<script>{SHIM}</script>");
+        let page = with_shim(b"<!doctype html><HTML><Head lang=\"x\"><script src=app.js></script></head></html>");
+        assert_eq!(
+            String::from_utf8(page).unwrap(),
+            format!("<!doctype html><HTML><Head lang=\"x\">{tag}<script src=app.js></script></head></html>")
+        );
+        assert_eq!(String::from_utf8(with_shim(b"<p>hi</p>")).unwrap(), format!("{tag}<p>hi</p>"));
+        assert!(CSP.contains("; sandbox allow-scripts") && !CSP.contains("allow-same-origin"));
+        assert!(!SHIM.contains("</script"));
+    }
+
+    #[test]
     fn passes_on_only_what_it_should() {
-        for h in ["accept", "content-type", "content-length", "accept-encoding", "sec-websocket-key"] {
+        for h in ["accept", "content-type", "content-length", "sec-websocket-key"] {
             assert!(passed_on(&HeaderName::from_static(h)), "{h}");
         }
-        for h in ["host", "authorization", "cookie", "connection", "x-forwarded-for", "origin", "upgrade"] {
+        for h in
+            ["host", "authorization", "cookie", "connection", "x-forwarded-for", "origin", "upgrade", "accept-encoding"]
+        {
             assert!(!passed_on(&HeaderName::from_static(h)), "{h}");
+        }
+        for h in ["content-type", "etag", "cache-control", "location"] {
+            assert!(passed_back(&HeaderName::from_static(h)), "{h}");
+        }
+        for h in ["set-cookie", "access-control-allow-origin", "access-control-allow-credentials", "transfer-encoding"]
+        {
+            assert!(!passed_back(&HeaderName::from_static(h)), "{h}");
         }
         assert_eq!(upstream_path("", None), "/");
         assert_eq!(upstream_path("socket.io/", Some("EIO=4&transport=polling")), "/socket.io/?EIO=4&transport=polling");
@@ -402,6 +502,20 @@ mod tests {
             )
             .route("/move", axum::routing::get(|| async { (StatusCode::FOUND, [(header::LOCATION, "/hello")]) }))
             .route(
+                "/",
+                axum::routing::get(|h: HeaderMap| async move {
+                    let packed = h.contains_key(header::ACCEPT_ENCODING);
+                    (
+                        [
+                            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                            (header::SET_COOKIE, "session=x; Path=/"),
+                            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+                        ],
+                        format!("<html><head><title>{}</title></head></html>", if packed { "packed" } else { "plain" }),
+                    )
+                }),
+            )
+            .route(
                 "/echo",
                 axum::routing::post(|b: Body| async move {
                     let mut n = 0;
@@ -430,10 +544,16 @@ mod tests {
             let pages = pages.clone();
             Arc::new(move |radio, ticket| if radio == "zwave" { pages.port_for(ticket) } else { None })
         };
-        let front = axum::Router::new().route(
-            &format!("{BASE}/{{ticket}}/{{*rest}}"),
-            axum::routing::any(move |Path(p): Path<HashMap<String, String>>, req: Request| proxy(find.clone(), p, req)),
-        );
+        let mut front = axum::Router::new();
+        for path in [format!("{BASE}/{{ticket}}/"), format!("{BASE}/{{ticket}}/{{*rest}}")] {
+            let find = find.clone();
+            front = front.route(
+                &path,
+                axum::routing::any(move |Path(p): Path<HashMap<String, String>>, req: Request| {
+                    proxy(find.clone(), p, req)
+                }),
+            );
+        }
         let port = serve(front).await;
         let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).no_proxy().build().unwrap();
         let at = |t: &str, rest: &str| format!("http://127.0.0.1:{port}/api/radios/zwave/ui/{t}/{rest}");
@@ -461,6 +581,17 @@ mod tests {
         assert!(r.headers().contains_key(header::CONTENT_SECURITY_POLICY));
         assert_eq!(r.text().await.unwrap(), "hi a=1 clean");
 
+        // The page itself: sandboxed, with the shim first, and without the program's cookie.
+        let r = c.get(at(&t, "")).header(header::ACCEPT_ENCODING, "gzip").send().await.unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers()[header::CONTENT_SECURITY_POLICY], CSP);
+        assert!(!r.headers().contains_key(header::SET_COOKIE));
+        assert!(!r.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+        assert_eq!(
+            r.text().await.unwrap(),
+            format!("<html><head><script>{SHIM}</script><title>plain</title></head></html>")
+        );
+
         let r = c.get(at(&t, "move")).send().await.unwrap();
         assert_eq!(r.status(), StatusCode::FOUND);
         assert_eq!(r.headers()[header::LOCATION], format!("/api/radios/zwave/ui/{t}/hello"));
@@ -480,6 +611,39 @@ mod tests {
         pages.close();
         let r = c.get(at(&t, "hello")).send().await.unwrap();
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    }
+
+    /// For CI's radio-pages workflow: Zigbee2MQTT's and Z-Wave JS UI's real pages, through this
+    /// proxy, at `127.0.0.1:18080`, until it's stopped. `RADIO_PAGES_ZIGBEE` and
+    /// `RADIO_PAGES_ZWAVE` are their ports; the links go to the file `RADIO_PAGES_LINKS`.
+    #[tokio::test]
+    #[ignore = "run by .github/workflows/radio-pages.yml"]
+    async fn serve_for_the_browser_check() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let port = |k: &str| std::env::var(k).expect(k).parse::<u16>().expect(k);
+        let (zigbee, zwave) = (Arc::new(Pages::default()), Arc::new(Pages::default()));
+        zigbee.open(port("RADIO_PAGES_ZIGBEE"));
+        zwave.open(port("RADIO_PAGES_ZWAVE"));
+        let links = format!("zigbee {}\nzwave {}\n", zigbee.link("zigbee").unwrap(), zwave.link("zwave").unwrap());
+        let find: Finder = Arc::new(move |radio, ticket| match radio {
+            "zigbee" => zigbee.port_for(ticket),
+            "zwave" => zwave.port_for(ticket),
+            _ => None,
+        });
+        let mut app = axum::Router::new();
+        for path in [format!("{BASE}/{{ticket}}/"), format!("{BASE}/{{ticket}}/{{*rest}}")] {
+            let find = find.clone();
+            app = app.route(
+                &path,
+                axum::routing::any(move |Path(p): Path<HashMap<String, String>>, req: Request| {
+                    proxy(find.clone(), p, req)
+                }),
+            );
+        }
+        let app = app.layer(axum::middleware::from_fn(runewatt_api::sandboxed_cors));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:18080").await.unwrap();
+        std::fs::write(std::env::var("RADIO_PAGES_LINKS").unwrap(), links).unwrap();
+        axum::serve(l, app).await.unwrap();
     }
 
     #[test]
