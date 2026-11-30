@@ -1734,13 +1734,20 @@ pub fn secret_fields(m: &Manifest) -> Vec<String> {
         .iter()
         .filter(|(k, p)| {
             let k = k.to_ascii_lowercase();
-            p.get("format").and_then(Value::as_str) == Some("password")
-                || ["password", "passwd", "secret", "token", "api_key", "apikey", "credential"]
-                    .iter()
-                    .any(|n| k.contains(n))
+            // `key` too: lists of keys (ESPHome's per-device keys, BTHome's bindkeys) are
+            // secrets as much as one key is (v0.4 review).
+            holds_password(p)
+                || ["password", "passwd", "secret", "token", "key", "credential"].iter().any(|n| k.contains(n))
         })
         .map(|(k, _)| k.clone())
         .collect()
+}
+
+/// Whether a config property is a password, or holds one: a list of them, or an object with one.
+fn holds_password(p: &Value) -> bool {
+    p.get("format").and_then(Value::as_str) == Some("password")
+        || p.get("items").is_some_and(holds_password)
+        || p.get("properties").and_then(Value::as_object).is_some_and(|o| o.values().any(holds_password))
 }
 
 /// Replace secret values with nothing; report which secrets are set.
@@ -2145,4 +2152,39 @@ pub fn cli_trust_add_index(config_dir: &Path, key_file: &Path) -> Result<runewat
 
 pub fn cli_trust_list(config_dir: &Path) -> Result<Vec<runewatt_pkg::TrustedKey>> {
     Ok(TrustStore::load_dir(trust_dir(&plugins_dir(config_dir)))?.keys)
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::*;
+
+    fn manifest(dir: &str) -> Manifest {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins").join(dir).join("pkg/runewatt-plugin.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+
+    /// Lists of keys are write-only like one key: ESPHome's per-device keys and the bindkeys
+    /// (v0.4 review).
+    #[test]
+    fn keys_in_lists_are_never_shown() {
+        let secrets = secret_fields(&manifest("esphome"));
+        for k in ["encryption_keys", "encryption_key", "bindkeys", "password"] {
+            assert!(secrets.contains(&k.to_owned()), "{k}: {secrets:?}");
+        }
+        assert!(!secrets.contains(&"hosts".to_owned()));
+        let config = json!({
+            "hosts": ["192.168.1.40"],
+            "encryption_keys": ["ratgdov25i-1a2b3c=px7tsbK3C7bpXHr2OevEV2ZMg/FrNBw2+O2pNPbedtA="],
+            "encryption_key": "fallback-key",
+        });
+        let (shown, set) = redact_config(config, &secrets);
+        assert_eq!(shown, json!({ "hosts": ["192.168.1.40"] }));
+        assert_eq!((&set["encryption_keys"], &set["bindkeys"]), (&json!(true), &json!(false)));
+        for dir in ["bthome", "ble-sensors"] {
+            assert!(secret_fields(&manifest(dir)).contains(&"keys".to_owned()), "{dir}");
+        }
+        let nested = json!({ "type": "array", "items": { "type": "object", "properties": { "pin": { "type": "string", "format": "password" } } } });
+        assert!(holds_password(&nested));
+    }
 }

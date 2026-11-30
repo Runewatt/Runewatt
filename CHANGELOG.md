@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.172 (2026-11-30)
+
+**Security: lists of keys in plugin settings are never shown** ([docs/plugins.md](docs/plugins.md))
+
+- Found by the v0.4 security review. A plugin setting was write-only only when it was a password
+  itself. ESPHome's per-device encryption keys, and the Bluetooth bindkeys in ESPHome, BTHome and
+  BLE sensors, are lists, so anyone allowed to manage plugins could read them.
+- A setting is now a secret when it's a password, holds passwords, or has `key` in its name
+  (among the words already checked). The settings page shows a saved list of keys as saved but not
+  shown. Leave it empty to keep it, or type all of it again to change it.
+
 ## v0.3.171 (2026-11-30)
 
 **Backups work with Zigbee on** ([docs/backups.md](docs/backups.md))

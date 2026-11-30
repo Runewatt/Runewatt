@@ -16,6 +16,8 @@ const schema: JsonSchema = {
     hosts: { type: 'array', items: { type: 'string' }, title: 'Addresses' },
     units: { type: 'array', items: { type: 'integer' }, default: [1] },
     password: { type: 'string', format: 'password', title: 'Password' },
+    keys: { type: 'array', items: { type: 'string', format: 'password' }, title: 'Keys' },
+    api_token: { type: 'string', title: 'Token' },
     poll_seconds: { type: 'integer', default: 10, minimum: 2 },
     notes: { type: 'string', format: 'multiline' },
   },
@@ -67,6 +69,19 @@ describe('ConfigForm', () => {
     await nextTick()
     expect(el.textContent).toContain("Line 2 isn't a whole number")
     expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+  })
+
+  it('keeps saved lists of keys, and secrets the server names, unless new ones are typed', async () => {
+    const { el, saved } = mount({ hosts: [] }, { password: false, keys: true, api_token: true })
+    expect(field(el, 'keys').value).toBe('')
+    expect(el.textContent).toContain('type them all again to change them, or leave empty to keep them')
+    expect((field(el, 'api_token') as HTMLInputElement).type).toBe('password')
+    await submit(el)
+    expect(saved[0]).not.toHaveProperty('keys')
+    expect(saved[0]).not.toHaveProperty('api_token')
+    type(el, 'keys', 'aa:bb 0123\ncc:dd 4567')
+    await submit(el)
+    expect(saved[1]?.keys).toEqual(['aa:bb 0123', 'cc:dd 4567'])
   })
 
   it('keeps a saved password unless a new one is typed', async () => {

@@ -522,6 +522,12 @@ signatures/<key-id>.json  zero or more detached signatures (not part of the dige
   `multiline`, `date`, `time`, `date-time`, `duration`, `email`, `hostname`, `ipv4`, `ipv6`,
   `uri`, `uuid` (not `regex`).
 
+**Secrets are write-only.** A setting is a secret if it's `format: password`, or its `items`
+are, or its name has `password`, `passwd`, `secret`, `token`, `key` or `credential` in it
+(`encryption_keys`, `bindkeys`). The server never sends a secret back, admins included: it says
+only whether each is set. A save that leaves one out keeps the stored value, so a list of keys
+is changed by typing all of it again.
+
 Recursive schemas made general validators allocate without bound (v0.2 gate finding N1), and
 backtracking patterns cost seconds of CPU per validation (v0.2-rerun L-A). With these rules the
 worst schema the subset allows validates a 64 KiB config in about 33 ms (debug build), so the
