@@ -348,6 +348,7 @@ export const CAPABILITY_INFO: Record<string, CapabilityInfo> = {
   'timers': { title: 'Run on a schedule', describe: () => 'Wakes up periodically to poll devices.', risk: 'low' },
   'secrets:read': { title: 'Use saved credentials', describe: (s) => (s?.length ? `Reads the secrets ${s.join(', ')}.` : 'Reads secrets you assign to it.'), risk: 'medium' },
   'dev:serial': { title: 'Use a serial port', describe: (s) => `Opens ${serialTarget(s)}, and no other.`, risk: 'medium' },
+  'backups:store': { title: 'Keep copies of your backups', describe: () => 'Stores your backups away from this machine, encrypted so it can’t open them.', risk: 'medium' },
 }
 
 /** Human copy for a `runewatt:lan` target scope like `{config.host}:20554`, `{discovered}` or a CIDR. */

@@ -12,7 +12,7 @@ use crate::bridge::*;
 use crate::host_call::Link;
 use crate::policy::{Grants, HostPolicy};
 use crate::runtime::{HostSide, Msg, PluginState, PluginStats, Shared};
-use crate::{ble_v0_1, draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, serial_v0_1, udp_v0_1, v0_1, v0_2};
+use crate::{backup_v0_1, ble_v0_1, draft_v0_3, lan_draft, lan_v0_1, locale_v0_1, serial_v0_1, udp_v0_1, v0_1, v0_2};
 use async_trait::async_trait;
 use runewatt_pkg::Package;
 use serde::Serialize;
@@ -264,6 +264,7 @@ pub(crate) fn async_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState
     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     lan_draft::add_to_linker(&mut linker)?;
     Ok(linker)
 }
@@ -283,6 +284,7 @@ pub(crate) fn sync_linker(engine: &Engine) -> anyhow::Result<Linker<PluginState>
     udp_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     ble_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     serial_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
+    backup_v0_1::World::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |s| s)?;
     Ok(linker)
 }
 
@@ -758,6 +760,43 @@ impl PluginManager {
         .map_err(|e| e.to_string())?
     }
 
+    /// One step of keeping a backup with a `runewatt:backup` plugin (`wit/backup/v0.1.0`):
+    /// `service` is the step (`put_part`), `data` its arguments. Delivered to the plugin's
+    /// `on-service-call` in the reserved `runewatt_backup` domain, with the whole call budget
+    /// (`call_timeout`) rather than a service call's deadline, since a step sends a part over
+    /// the internet; a slow step doesn't count against the plugin's health.
+    pub async fn backup_call(&self, id: &str, service: &str, data: Value) -> BridgeResult<Option<Value>> {
+        let shared = self.plugins.lock().unwrap().get(id).map(|r| r.shared.clone());
+        let shared = shared.ok_or_else(|| BridgeError::NotFound(format!("plugin {id} is not loaded")))?;
+        use std::sync::atomic::Ordering::AcqRel;
+        if shared.inflight.fetch_add(1, AcqRel) >= shared.policy.max_inflight_calls {
+            shared.inflight.fetch_sub(1, AcqRel);
+            return Err(BridgeError::Unavailable(format!("plugin {id} is busy")));
+        }
+        let _guard = InflightGuard(&shared.inflight);
+        let call = ServiceCall {
+            domain: runewatt_pkg::capability::BACKUP_DOMAIN.into(),
+            service: service.into(),
+            data,
+            target_entity_ids: vec![],
+            return_response: true,
+            context: None,
+        };
+        let (tx, rx) = oneshot::channel();
+        let work = async {
+            shared
+                .mailbox
+                .send(Msg::ServiceCall(call, tx))
+                .await
+                .map_err(|_| BridgeError::Unavailable("plugin is not running".into()))?;
+            rx.await.map_err(|_| BridgeError::Unavailable("plugin stopped".into()))?
+        };
+        let budget = shared.policy.call_timeout;
+        tokio::time::timeout(budget, work)
+            .await
+            .map_err(|_| BridgeError::Timeout(format!("plugin {id} did not finish the step within {budget:?}")))?
+    }
+
     /// Deliver a service call directly (the server normally goes through the
     /// `PluginHandler` it got from `plugin_started`).
     pub async fn call_service(&self, id: &str, call: ServiceCall) -> BridgeResult<Option<Value>> {
@@ -936,6 +975,7 @@ pub(crate) fn undeclared_extensions(m: &runewatt_pkg::Manifest) -> Vec<crate::ip
         (runewatt_pkg::lan::UDP_EXTENSION, runewatt_pkg::lan::UDP_WIT_PACKAGE),
         (runewatt_pkg::ble::EXTENSION, runewatt_pkg::ble::WIT_PACKAGE),
         (runewatt_pkg::serial::EXTENSION, runewatt_pkg::serial::WIT_PACKAGE),
+        (runewatt_pkg::capability::BACKUP_EXTENSION, "runewatt:backup"),
     ]
     .into_iter()
     .filter(|(extension, _)| !m.has_extension(extension))

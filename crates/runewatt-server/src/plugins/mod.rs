@@ -181,6 +181,7 @@ pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> 
             (b.kind(), vec![s[b.kind().len() + 1..].to_string()])
         }
         Ok(Capability::Serial(c)) => (c.kind(), vec![c.scope()]),
+        Ok(Capability::BackupsStore) => ("backups:store", vec![]),
         Ok(Capability::EntitiesRead(p)) => ("entities:read", if p == "*" { vec![] } else { vec![p] }),
         Ok(Capability::EventsSubscribe(p)) => ("events:subscribe", if p == "*" { vec![] } else { vec![p] }),
         Ok(Capability::EventsFire(p)) => ("events:fire", vec![p]),
@@ -1724,7 +1725,11 @@ impl Caller {
                 Capability::EventsFire(p) => Glob::parse(p).ok().map(Scope::EventsFire),
                 // Network, LAN, Bluetooth and serial access have no token scope equivalent:
                 // admin only.
-                Capability::NetworkHttp | Capability::Lan(_) | Capability::Ble(_) | Capability::Serial(_) => None,
+                Capability::NetworkHttp
+                | Capability::Lan(_)
+                | Capability::Ble(_)
+                | Capability::Serial(_)
+                | Capability::BackupsStore => None,
             };
             let covered = need.is_some_and(|n| self.scopes.covers_all(&ScopeSet::new(vec![n])).is_ok());
             if !covered {

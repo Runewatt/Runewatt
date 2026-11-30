@@ -1,6 +1,6 @@
 //! Host side of `runewatt:plugin@0.2.0` + `runewatt:lan@0.1.0` + `runewatt:udp@0.1.0` +
 //! `runewatt:ble@0.1.0` + `runewatt:serial@0.1.0` +
-//! `runewatt:locale@0.1.0` for the harness.
+//! `runewatt:locale@0.1.0` + `runewatt:backup@0.1.0` for the harness.
 //!
 //! The plugin interfaces mirror the production host's rules (grants from
 //! `runewatt_plugin_host::Grants`, the same entity naming, quotas from
@@ -9,6 +9,7 @@
 //! [`runewatt_lan::LanSession`] the production host uses, so the LAN safety rules
 //! tested here are the shipped ones.
 
+use crate::bindings::runewatt::backup::transfer as bk;
 use crate::bindings::runewatt::ble::{ble as bt, types as bty};
 use crate::bindings::runewatt::lan::{
     advertise, discovery, http_local, keystore, listener, tcp, tls, types as lt, wake,
@@ -64,6 +65,16 @@ pub struct EntityRecord {
     pub attributes: Value,
     pub last_changed_ms: u64,
     pub last_updated_ms: u64,
+}
+
+/// The backup part being moved during one `runewatt_backup` step ([`crate::Harness::backup_put`]).
+#[derive(Debug, Clone)]
+pub struct BackupTransfer {
+    pub id: String,
+    /// Putting (the plugin reads `data`) or bringing back (it writes to `data`).
+    pub put: bool,
+    pub data: Vec<u8>,
+    pub size: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -122,6 +133,8 @@ pub struct HostState {
     /// The plugin's translations (docs/localization.md) and the locale it runs in.
     pub catalog: i18n::Catalog,
     pub locale: LocaleInfo,
+    /// The transfer the current `runewatt_backup` step names, if any.
+    pub backup: Option<BackupTransfer>,
     next_id: u64,
 }
 
@@ -302,6 +315,7 @@ impl HostState {
             clock_ms: EPOCH_MS,
             catalog: i18n::Catalog::default(),
             locale: LocaleInfo::default(),
+            backup: None,
             next_id: 1,
         }
     }
@@ -739,6 +753,58 @@ impl loc::Host for HostState {
     fn translate_in(&mut self, language: String, key: String, args: Vec<(String, String)>) -> String {
         let lang = i18n::normalize_language(&language).unwrap_or_else(|| self.locale.language.clone());
         i18n::translate(&self.catalog, &lang, &key, &args)
+    }
+}
+
+// ------------------------------------------------------------------ runewatt:backup
+
+impl HostState {
+    /// The transfer `id` names, with the production host's checks: the grant, and only
+    /// during the step that named it.
+    fn backup_transfer(&mut self, id: &str) -> Result<&mut BackupTransfer, bk::Error> {
+        if !self.grants.capabilities.contains(&runewatt_pkg::Capability::BackupsStore) {
+            return Err(bk::Error::Denied("keeping backups requires backups:store".into()));
+        }
+        match &mut self.backup {
+            Some(t) if t.id == id => Ok(t),
+            _ => Err(bk::Error::NotFound("no such transfer".into())),
+        }
+    }
+}
+
+impl bk::Host for HostState {
+    fn read(&mut self, transfer: String, offset: u64, len: u32) -> Result<Vec<u8>, bk::Error> {
+        let t = self.backup_transfer(&transfer)?;
+        if !t.put {
+            return Err(bk::Error::NotFound("this transfer brings a backup back".into()));
+        }
+        if len as usize > runewatt_plugin_host::bridge::BACKUP_PART_MAX {
+            return Err(bk::Error::Invalid("a part is at most 1 MiB".into()));
+        }
+        if offset > t.size {
+            return Err(bk::Error::Invalid(format!("offset {offset} is past the end ({})", t.size)));
+        }
+        let end = (offset + u64::from(len)).min(t.size);
+        Ok(t.data[offset as usize..end as usize].to_vec())
+    }
+
+    fn write(&mut self, transfer: String, offset: u64, data: Vec<u8>) -> Result<(), bk::Error> {
+        let t = self.backup_transfer(&transfer)?;
+        if t.put {
+            return Err(bk::Error::NotFound("this transfer puts a backup".into()));
+        }
+        if data.len() > runewatt_plugin_host::bridge::BACKUP_PART_MAX {
+            return Err(bk::Error::Invalid("a part is at most 1 MiB".into()));
+        }
+        let have = t.data.len() as u64;
+        if offset != have {
+            return Err(bk::Error::Invalid(format!("parts go in order: the next starts at {have}, not {offset}")));
+        }
+        if have + data.len() as u64 > t.size {
+            return Err(bk::Error::Invalid(format!("that goes past the end ({})", t.size)));
+        }
+        t.data.extend_from_slice(&data);
+        Ok(())
     }
 }
 

@@ -141,6 +141,17 @@ pub(crate) enum HostCall {
     },
     // lan, udp, ble, serial
     Lan(LanOp),
+    // backup
+    BackupRead {
+        transfer: String,
+        offset: u64,
+        len: u32,
+    },
+    BackupWrite {
+        transfer: String,
+        offset: u64,
+        data: Vec<u8>,
+    },
     // Async world only: the guest's `call-scope`, checked store-side against `inflight`. From a
     // plugin worker, the server checks the context is one of the instance's calls in flight
     // (`ipc/flow.rs`).
@@ -485,6 +496,14 @@ impl Link {
         self.call(HostCall::Translate { language, key, args }).await.into_text().unwrap_or_default()
     }
 
+    pub(crate) async fn backup_read(&self, transfer: String, offset: u64, len: u32) -> BridgeResult<Vec<u8>> {
+        Ok(self.call(HostCall::BackupRead { transfer, offset, len }).await.into_maybe_bytes()?.unwrap_or_default())
+    }
+
+    pub(crate) async fn backup_write(&self, transfer: String, offset: u64, data: Vec<u8>) -> BridgeResult<()> {
+        self.call(HostCall::BackupWrite { transfer, offset, data }).await.into_unit()
+    }
+
     pub(crate) async fn call_started(&self, context: Context) {
         let _ = self.call(HostCall::CallStarted { context }).await;
     }
@@ -571,6 +590,8 @@ mod tests {
                 args: vec![("n".into(), "2".into())],
             },
             C::Lan(LanOp::TcpWrite { conn: 3, data: vec![1, 2, 3] }),
+            C::BackupRead { transfer: "t1".into(), offset: 1 << 20, len: 1 << 20 },
+            C::BackupWrite { transfer: "t1".into(), offset: 0, data: vec![0, 0xff] },
             C::CallStarted { context: ctx() },
             C::CallFinished,
             C::EventStream { stream: 3, event_type: "state_changed".into(), entity_ids: vec!["light.den".into()] },
@@ -608,9 +629,11 @@ mod tests {
             C::CallStarted { .. } => 25,
             C::CallFinished => 26,
             C::EventStream { .. } => 27,
+            C::BackupRead { .. } => 28,
+            C::BackupWrite { .. } => 29,
         }
     }
-    const CALLS: usize = 28;
+    const CALLS: usize = 30;
 
     /// One of every reply, in declaration order (checked against `shape`).
     fn every_reply() -> Vec<HostReply> {

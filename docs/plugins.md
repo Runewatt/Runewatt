@@ -179,6 +179,7 @@ the user, and approved:
 | `events:fire:<glob>` | fire event types outside your own domains | high for globs and core events |
 | `network:http` | outbound HTTP to hosts listed in `network.allow` | review |
 | `lan:*` | LAN devices through the `runewatt:lan` extension; see [LAN capabilities](#lan-capabilities) | low to high |
+| `backups:store` | keep Runewatt's off-site backup copies through the `runewatt:backup` extension; see [Backup storage](#backup-storage-runewattbackup) | review |
 
 Risk comes from `runewatt_pkg::Capability::risk()` and the server sends it to the UI, so the
 two can't disagree.
@@ -464,6 +465,51 @@ user re-pin after replacing a bridge (TOFU in the consent sheet); and should ven
 credentials (Lutron's LAP certificate) ship signed inside the package rather than in plugin
 code? [standards.md](standards.md) maps which ecosystems each gap blocks, and
 [integrations.md](integrations.md) records how each integration uses the extension.
+
+---
+
+## Backup storage (`runewatt:backup`)
+
+Source: [`wit/backup/v0.1.0/`](../wit/backup/v0.1.0/), package `runewatt:backup@0.1.0`, world
+`imports`. For plugins that keep Runewatt's [off-site backup copies](backups.md#off-site-copies)
+somewhere the server has no built-in kind for: Dropbox, Google Drive, OneDrive, an SFTP server.
+Declared as `"extensions": ["runewatt:backup@0.1.0"]`, with the `backups:store` capability
+(shown as **Keep copies of your backups**).
+
+The server asks through the plugin's own `on-service-call` handler, in the reserved domain
+`runewatt_backup`: a plugin can't register services there, and nothing else can call them. Each
+call is one short step, so a backup of any size goes up and comes back in parts, and no step
+needs more than one request to the storage service:
+
+| step (`service`) | data | answer |
+|---|---|---|
+| `list` | `{}` | `{"names": [...]}` |
+| `put_start` | `{name, size}` | `{"part_size", "upload"?}` |
+| `put_part` | `{name, size, transfer, offset, len, upload?}` | `{"upload"?}` |
+| `put_finish` | `{name, size, upload?}` | `{}` |
+| `get_start` | `{name}` | `{"size", "part_size", "download"?}` |
+| `get_part` | `{name, size, transfer, offset, len, download?}` | `{"download"?}` |
+| `delete` | `{name}` | `{}` |
+
+`part_size` is the plugin's choice, 64 KiB to 1 MiB (the largest request body a plugin may
+send): what its service takes in one request, such as a multiple of 256 KiB for Google Drive.
+`upload` and `download` are the plugin's own state between steps, such as an upload session's
+address, at most 4 KiB of JSON, handed back on the next step. During `put_part` the plugin reads
+the part with `transfer.read(transfer, offset, len)` and sends it; during `get_part` it fetches
+the part and hands all of it over with `transfer.write(transfer, offset, data)`, in order.
+A transfer id is good only during the step that names it. Names are Runewatt's backup file
+names (`runewatt-backup-<time>.rwbk`); `list` may return other files, which are ignored. Each
+step has the whole call budget (30 seconds), not a service call's deadline.
+
+Backups are encrypted before they reach the plugin, and the backup key never does, so the
+plugin and the storage behind it hold files they can't open.
+
+In Rust, `runewatt_plugin_sdk::backup` reads a step with `Step::from_call(&call)` (`None` when
+the call isn't one), moves a part with `Transfer::read` and `Transfer::write`, and builds the
+answers with `listed`, `put_started`, `get_started`, `next` and `done`. The harness drives a
+plugin through the steps the way the server does: `h.backup_put(name, &bytes)`,
+`h.backup_get(name)`, `h.backup_list()` and `h.backup_delete(name)`, which fail when the
+plugin answers out of turn, hands over the wrong number of bytes or keeps too much state.
 
 ---
 

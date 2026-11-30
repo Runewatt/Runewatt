@@ -1,0 +1,56 @@
+// runewatt:backup@0.1.0 — optional extension: a plugin that keeps Runewatt's off-site backup
+// copies (docs/backups.md, "Off-site copies"; docs/plugins.md, "Backup storage"). Frozen once
+// released, like the core contract: never edit, add a new version.
+//
+// Self-contained and import-only, like runewatt:lan: no exports, no `use` of runewatt:plugin,
+// so it combines with every core version. A plugin whose component imports it lists
+// "runewatt:backup@0.1.0" in its manifest `extensions` and requests the `backups:store`
+// capability.
+//
+// The host asks through the plugin's own `on-service-call` handler, with the reserved domain
+// `runewatt_backup` (a plugin can't register services there, and these calls never come from
+// anyone else). Each call is one short step, so a large backup goes up and comes back in parts:
+//
+//   list         {}                                          -> {"names": [string]}
+//   put-start    {name, size}                                -> {"part_size": u32, "upload"?: json}
+//   put-part     {name, size, transfer, offset, len, upload?} -> {"upload"?: json}
+//   put-finish   {name, size, upload?}                       -> {}
+//   get-start    {name}                                      -> {"size": u64, "part_size": u32, "download"?: json}
+//   get-part     {name, size, transfer, offset, len, download?} -> {"download"?: json}
+//   delete       {name}                                      -> {}
+//
+// `service` is the step's name with `_` for `-` (put_start). `part_size` is the plugin's
+// choice, 64 KiB to 1 MiB (the largest HTTP request body a plugin may send): what its storage
+// service takes in one request. `upload` and `download` are the plugin's own state between
+// steps (an upload session's URL, say), at most 4 KiB of JSON, handed back on the next step.
+// During `put-part` the plugin reads the part with `read` and sends it; during `get-part` it
+// fetches the part and hands it over with `write`. Names are Runewatt's backup file names
+// (`runewatt-backup-<time>.rwbk`); `list` may return other files, which are ignored.
+//
+// Backups are encrypted before they reach the plugin, and the key never does, so the plugin
+// and the storage behind it hold files they can't open.
+package runewatt:backup@0.1.0;
+
+interface transfer {
+    variant error {
+        /// The plugin has no `backups:store` grant.
+        denied(string),
+        /// No such transfer, or it isn't this plugin's, or it has ended.
+        not-found(string),
+        /// Out of range, too large, or out of order.
+        invalid(string),
+    }
+
+    /// `len` bytes of the backup being put, from `offset` (at most 1 MiB; fewer at the end).
+    /// Only during the `put-part` step that named `transfer`.
+    read: func(transfer: string, offset: u64, len: u32) -> result<list<u8>, error>;
+
+    /// The next bytes of the backup being brought back, which start at `offset`: parts go in
+    /// order, each at most 1 MiB, and never past the size `get-start` gave. Only during the
+    /// `get-part` step that named `transfer`.
+    write: func(transfer: string, offset: u64, data: list<u8>) -> result<_, error>;
+}
+
+world imports {
+    import transfer;
+}

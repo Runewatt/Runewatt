@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.36 (2026-11-30)
+
+**Plugins can keep backups: the extension**
+- A new plugin extension, `runewatt:backup@0.1.0`, lets a plugin keep Runewatt's off-site backup copies (for services Runewatt has no built-in kind for, like Dropbox or Google Drive). It asks for the new **Keep copies of your backups** permission. The server sends short steps (list, put, get, delete), a part of up to 1 MiB at a time, so a backup of any size fits the plugin time limits. Backups reach the plugin encrypted, and the key never does.
+- Plugin authors get `runewatt_plugin_sdk::backup` and harness helpers (`backup_put`, `backup_get`, `backup_list`, `backup_delete`) that drive a plugin through the steps the way the server does. See docs/plugins.md, "Backup storage".
+- The server doesn't offer plugins as a place for copies yet; that comes next.
+
 ## v0.4.35 (2026-11-30)
 
 **AI assistants ask first, and have token presets**

@@ -185,6 +185,8 @@ All need an admin token. Downloads and uploads aren't offered to agents over MCP
 
 ## Not yet
 
-- Off-site storage provided by a plugin, or other kinds (SFTP, Google Drive, Dropbox).
+- Off-site storage provided by a plugin. Plugins can be written for it
+  ([`runewatt:backup`](plugins.md#backup-storage-runewattbackup)), but the server doesn't offer
+  them as a place for copies yet, and there are none for SFTP, Google Drive or Dropbox yet.
 - S3 backups over 5 GiB (multipart uploads).
 - Off-site copies from the command line.

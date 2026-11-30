@@ -201,6 +201,10 @@ impl Default for LocaleInfo {
     }
 }
 
+/// The largest part a `runewatt:backup` plugin reads or writes at once: the largest HTTP
+/// request body a plugin may send ([`crate::HostPolicy::http_max_request_body`]'s default).
+pub const BACKUP_PART_MAX: usize = 1 << 20;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServiceCall {
     pub domain: String,
@@ -368,6 +372,19 @@ pub trait HostBridge: Send + Sync + 'static {
     /// must not follow redirects (return 3xx to the plugin) so the allowlist
     /// can't be bypassed, and must cap the body at `max_response_bytes`.
     async fn http_fetch(&self, plugin_id: &str, req: HttpRequest) -> BridgeResult<HttpResponse>;
+
+    /// `runewatt:backup` `read`: `len` bytes from `offset` of the backup `transfer` puts, if
+    /// that transfer is `plugin_id`'s and in progress. The host checked the grant and that
+    /// `len` is at most [`BACKUP_PART_MAX`].
+    async fn backup_read(&self, _plugin_id: &str, _transfer: &str, _offset: u64, _len: u32) -> BridgeResult<Vec<u8>> {
+        Err(BridgeError::NotFound("this server keeps no backups with plugins".into()))
+    }
+
+    /// `runewatt:backup` `write`: the next part of the backup `transfer` brings back, which
+    /// must start where the last one ended.
+    async fn backup_write(&self, _plugin_id: &str, _transfer: &str, _offset: u64, _data: Vec<u8>) -> BridgeResult<()> {
+        Err(BridgeError::NotFound("this server keeps no backups with plugins".into()))
+    }
 
     /// The server's locale settings (`runewatt:locale`). The host translates with the
     /// plugin's own catalog, so this is all a bridge supplies.

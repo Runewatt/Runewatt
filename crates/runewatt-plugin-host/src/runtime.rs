@@ -599,6 +599,12 @@ impl HostSide {
             C::Locale => Ok(R::Locale(self.bridge().locale())),
             C::Translate { language, key, args } => Ok(R::Text(self.translate(language, &key, &args))),
             C::Lan(op) => self.shared.lan_op(op).await.map(R::Lan),
+            C::BackupRead { transfer, offset, len } => {
+                self.backup_read(&transfer, offset, len).await.map(|b| R::MaybeBytes(Some(b)))
+            }
+            C::BackupWrite { transfer, offset, data } => {
+                self.backup_write(&transfer, offset, data).await.map(|()| R::Done)
+            }
             C::CallStarted { context } => {
                 self.bridge().call_started(self.id(), Some(context));
                 Ok(R::Done)
@@ -1063,6 +1069,30 @@ impl HostSide {
 
     pub fn config(&self) -> String {
         self.shared.config_json.lock().unwrap().clone()
+    }
+
+    /// `runewatt:backup`: only with the `backups:store` grant, a part at a time.
+    fn backup_check(&self, transfer: &str, len: usize) -> BridgeResult<()> {
+        if !self.grants().capabilities.contains(&runewatt_pkg::Capability::BackupsStore) {
+            return Err(BridgeError::Denied("keeping backups requires backups:store".into()));
+        }
+        if transfer.is_empty() || transfer.len() > 64 {
+            return Err(BridgeError::NotFound("no such transfer".into()));
+        }
+        if len > BACKUP_PART_MAX {
+            return Err(BridgeError::Invalid(format!("a part is at most {BACKUP_PART_MAX} bytes")));
+        }
+        Ok(())
+    }
+
+    async fn backup_read(&self, transfer: &str, offset: u64, len: u32) -> BridgeResult<Vec<u8>> {
+        self.backup_check(transfer, len as usize)?;
+        self.bridge().backup_read(self.id(), transfer, offset, len).await
+    }
+
+    async fn backup_write(&self, transfer: &str, offset: u64, data: Vec<u8>) -> BridgeResult<()> {
+        self.backup_check(transfer, data.len())?;
+        self.bridge().backup_write(self.id(), transfer, offset, data).await
     }
 
     /// `runewatt:locale` `translate` and `translate-in`: from the plugin's own catalog, in

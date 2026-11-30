@@ -1,5 +1,5 @@
 // The world the SDK generates bindings for: the current plugin contract plus the
-// import-only LAN, UDP, Bluetooth, serial and locale extensions. wit-component drops imports a plugin never calls,
+// import-only LAN, UDP, Bluetooth, serial, locale and backup extensions. wit-component drops imports a plugin never calls,
 // so a plugin that uses neither builds to a plain runewatt:plugin@0.2.0 component.
 package runewatt:sdk;
 
@@ -10,4 +10,5 @@ world plugin {
     include runewatt:udp/imports@0.1.0;
     include runewatt:ble/imports@0.1.0;
     include runewatt:serial/imports@0.1.0;
+    include runewatt:backup/imports@0.1.0;
 }

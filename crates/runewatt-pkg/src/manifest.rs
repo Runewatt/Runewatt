@@ -34,6 +34,7 @@ pub const RESERVED_DOMAINS: &[&str] = &[
     "logbook",
     "history",
     "backup",
+    crate::capability::BACKUP_DOMAIN,
     "repairs",
     "update",
     "group",
@@ -136,6 +137,7 @@ pub const KNOWN_EXTENSIONS: &[&str] = &[
     crate::lan::UDP_EXTENSION,
     crate::ble::EXTENSION,
     crate::serial::EXTENSION,
+    crate::capability::BACKUP_EXTENSION,
 ];
 
 /// Home Assistant entity platforms a plugin may create entities in (declared in

@@ -25,6 +25,7 @@ pub mod bindings {
             "../../wit/udp/v0.1.0",
             "../../wit/ble/v0.1.0",
             "../../wit/serial/v0.1.0",
+            "../../wit/backup/v0.1.0",
             "wit",
         ],
         world: "runewatt:harness/plugin",
@@ -45,7 +46,7 @@ pub use hosted::{Hosted, HostedBuilder};
 pub use runewatt_plugin_host::PluginStatus;
 pub use runewatt_plugin_host::bridge::LocaleInfo;
 
-pub use host::{EntityRecord, HostState, glob};
+pub use host::{BackupTransfer, EntityRecord, HostState, glob};
 pub use runewatt_lan;
 pub use runewatt_lan::runewatt_ble::fake::{FakeBle, FakePeripheral};
 pub use runewatt_lan::runewatt_ble::{Advertisement, full_uuid};
@@ -473,6 +474,7 @@ impl Builder {
             imports,
             crashed: None,
             timer_errors: vec![],
+            backup_seq: 0,
         };
         h.instantiate()?;
         Ok(h)
@@ -490,6 +492,25 @@ pub struct Harness {
     pub crashed: Option<String>,
     /// Errors returned by on-timer handlers during `advance`.
     pub timer_errors: Vec<String>,
+    backup_seq: u64,
+}
+
+/// A step's `part_size`, which the server keeps to 64 KiB..=1 MiB.
+fn backup_part_size(r: &Value) -> Result<u64, String> {
+    let max = runewatt_plugin_host::bridge::BACKUP_PART_MAX as u64;
+    match r.get("part_size").and_then(Value::as_u64) {
+        Some(n) if (64 << 10..=max).contains(&n) => Ok(n),
+        _ => Err(format!("part_size must be 64 KiB to 1 MiB, got {:?}", r.get("part_size"))),
+    }
+}
+
+/// The plugin's state between steps: at most 4 KiB of JSON.
+fn backup_state(r: &Value, key: &str) -> Result<Value, String> {
+    let v = r.get(key).cloned().unwrap_or(Value::Null);
+    if v.to_string().len() > 4096 {
+        return Err(format!("{key} state is over 4 KiB"));
+    }
+    Ok(v)
 }
 
 fn ctx(id: String) -> t::Context {
@@ -660,6 +681,105 @@ impl Harness {
         };
         let r = self.guard(|p, s| p.runewatt_plugin_handlers().call_on_service_call(s, &call))?;
         Ok(r.map(|j| serde_json::from_str(&j).unwrap_or(Value::Null)))
+    }
+
+    /// One `runewatt_backup` step, as the server sends it (`wit/backup/v0.1.0`). `transfer`
+    /// is good for this step only.
+    fn backup_step(
+        &mut self,
+        service: &str,
+        data: Value,
+        transfer: Option<BackupTransfer>,
+    ) -> Result<(Value, Option<BackupTransfer>), String> {
+        if !self.store.data().grants.capabilities.contains(&runewatt_pkg::Capability::BackupsStore) {
+            return Err("the plugin has no backups:store grant".into());
+        }
+        let call = t::ServiceCall {
+            domain: runewatt_pkg::capability::BACKUP_DOMAIN.into(),
+            service: service.into(),
+            data: data.to_string(),
+            target_entity_ids: vec![],
+            return_response: true,
+            context: ctx(format!("ctx-{}", self.store.data().now())),
+        };
+        self.store.data_mut().backup = transfer;
+        let r = self.guard(|p, s| p.runewatt_plugin_handlers().call_on_service_call(s, &call));
+        let left = self.store.data_mut().backup.take();
+        let r = r?.map(|j| serde_json::from_str(&j).unwrap_or(Value::Null)).unwrap_or_else(|| json!({}));
+        if !r.is_object() {
+            return Err(format!("backup step {service} answered {r}, not an object"));
+        }
+        Ok((r, left))
+    }
+
+    /// Put `bytes` as the backup `name` the way the server does: `put_start`, a `put_part`
+    /// per part, `put_finish`.
+    pub fn backup_put(&mut self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let size = bytes.len() as u64;
+        let (start, _) = self.backup_step("put_start", json!({"name": name, "size": size}), None)?;
+        let part = backup_part_size(&start)?;
+        let mut upload = backup_state(&start, "upload")?;
+        let mut offset = 0;
+        let mut data = bytes.to_vec();
+        while offset < size {
+            let len = part.min(size - offset);
+            let transfer = self.backup_transfer_for(true, std::mem::take(&mut data), size);
+            let id = transfer.id.clone();
+            let (r, back) = self.backup_step(
+                "put_part",
+                json!({"name": name, "size": size, "transfer": id, "offset": offset, "len": len, "upload": upload}),
+                Some(transfer),
+            )?;
+            data = back.map(|t| t.data).unwrap_or_default();
+            upload = backup_state(&r, "upload")?;
+            offset += len;
+        }
+        self.backup_step("put_finish", json!({"name": name, "size": size, "upload": upload}), None)?;
+        Ok(())
+    }
+
+    /// Bring back the backup `name` the way the server does: `get_start`, then a `get_part`
+    /// per part, each of which must hand over exactly the part asked for.
+    pub fn backup_get(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        let (start, _) = self.backup_step("get_start", json!({"name": name}), None)?;
+        let size = start.get("size").and_then(Value::as_u64).ok_or("get_start answered no size")?;
+        let part = backup_part_size(&start)?;
+        let mut download = backup_state(&start, "download")?;
+        let mut got = Vec::new();
+        while (got.len() as u64) < size {
+            let offset = got.len() as u64;
+            let len = part.min(size - offset);
+            let transfer = self.backup_transfer_for(false, std::mem::take(&mut got), size);
+            let id = transfer.id.clone();
+            let (r, back) = self.backup_step(
+                "get_part",
+                json!({"name": name, "size": size, "transfer": id, "offset": offset, "len": len, "download": download}),
+                Some(transfer),
+            )?;
+            got = back.map(|t| t.data).unwrap_or_default();
+            if got.len() as u64 != offset + len {
+                return Err(format!("get_part handed over {} bytes of the {len} asked for", got.len() as u64 - offset));
+            }
+            download = backup_state(&r, "download")?;
+        }
+        Ok(got)
+    }
+
+    /// The backup files the plugin lists.
+    pub fn backup_list(&mut self) -> Result<Vec<String>, String> {
+        let (r, _) = self.backup_step("list", json!({}), None)?;
+        serde_json::from_value(r.get("names").cloned().unwrap_or(Value::Null))
+            .map_err(|_| format!("list answered {r}, not {{\"names\": [...]}}"))
+    }
+
+    /// Delete the backup `name`.
+    pub fn backup_delete(&mut self, name: &str) -> Result<(), String> {
+        self.backup_step("delete", json!({"name": name}), None).map(drop)
+    }
+
+    fn backup_transfer_for(&mut self, put: bool, data: Vec<u8>, size: u64) -> BackupTransfer {
+        self.backup_seq += 1;
+        BackupTransfer { id: format!("transfer-{}", self.backup_seq), put, data, size }
     }
 
     fn deliver(&mut self, event_type: &str, data: Value, ctx_id: &str) -> Result<(), String> {

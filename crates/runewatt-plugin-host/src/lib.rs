@@ -13,6 +13,7 @@
 //! * **versioned API**: bindings per frozen WIT version (`v0_1`, ...), chosen
 //!   from the manifest's `api` field.
 
+mod backup_v0_1;
 mod ble_v0_1;
 pub mod bridge;
 pub mod compat;

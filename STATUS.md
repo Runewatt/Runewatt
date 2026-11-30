@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.35**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.36**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -38,6 +38,7 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 | `runewatt:udp@0.1.0` (`wit/udp/v0.1.0`, same session as runewatt:lan) | Implemented (v0.3.74); rules covered by `runewatt-lan` unit tests against fake devices. **Not independently reviewed, not tried on a real network.** |
 | `runewatt:ble@0.1.0` (`wit/ble/v0.1.0`, `crates/runewatt-ble`, same session as runewatt:lan) | Implemented (v0.3.80); grants covered by `runewatt-lan` unit tests against fake devices. The BlueZ backend compiles but **has never run against a real adapter**. **Not independently reviewed.** |
 | `runewatt:serial@0.1.0` (`wit/serial/v0.1.0`, `crates/runewatt-serial`, same session as runewatt:lan) | Implemented (v0.3.132); grants, port ownership and the radio sticks covered by `runewatt-lan` unit tests against fake ports. The `serial2` backend compiles for Linux, Windows and macOS but **has never opened a real port**. No plugin uses it yet. **Not independently reviewed.** |
+| `runewatt:backup@0.1.0` (`wit/backup/v0.1.0`, `backups:store`) | Extension defined (v0.4.36): host plumbing, grant checks, SDK `backup` module and harness driver. **The server doesn't use it yet**: its bridge refuses every transfer, and plugins aren't offered as a place for off-site copies. No plugin uses it yet. |
 | About 40 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
 | `crates/runewatt-plugin-harness` | All tests pass |
 | LAN agent sidecar, interface pinning (`docs/lan-deployment.md` option C) | Designed, not built |

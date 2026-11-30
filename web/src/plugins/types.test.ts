@@ -30,6 +30,8 @@ describe('plugin consent helpers', () => {
     expect(capabilityInfo('dev:serial').describe(['usb:10C4:EA60'])).toBe('Opens the serial port of the USB device with ids 10c4:ea60, and no other.')
     expect(capabilityInfo('dev:serial').describe(['{config.port}'])).toBe('Opens the serial port you enter for port, and no other.')
     expect(riskOf({ id: 'dev:serial', scope: ['{config.port}'], justification: '' })).toBe('medium')
+    expect(capabilityInfo('backups:store').title).toBe('Keep copies of your backups')
+    expect(riskOf({ id: 'backups:store', scope: [], justification: '' })).toBe('medium')
   })
 
   it('never calls a merely signed package a verified build (review L4/F4)', () => {

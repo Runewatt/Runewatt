@@ -55,6 +55,7 @@ pub mod bindings {
             "../wit/udp/v0.1.0",
             "../wit/ble/v0.1.0",
             "../wit/serial/v0.1.0",
+            "../wit/backup/v0.1.0",
             "wit",
         ],
         world: "runewatt:sdk/plugin",
@@ -66,6 +67,7 @@ pub mod bindings {
     });
 }
 
+pub mod backup;
 pub mod ble;
 pub mod entity;
 mod error;

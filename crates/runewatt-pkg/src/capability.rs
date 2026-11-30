@@ -17,6 +17,7 @@
 //! | `lan:...`                          | LAN access through the `runewatt:lan` extension (see [`crate::lan`]) |
 //! | `ble:...`                          | Bluetooth LE through the `runewatt:ble` extension (see [`crate::ble`]) |
 //! | `dev:serial:...`                   | serial ports through the `runewatt:serial` extension (see [`crate::serial`]) |
+//! | `backups:store`                    | keep off-site backup copies through the `runewatt:backup` extension |
 //!
 //! There is deliberately no capability to write another plugin's entities: to
 //! change something you don't own, call a service, as HA automations do.
@@ -45,7 +46,17 @@ pub enum Capability {
     Ble(BleCapability),
     /// `dev:serial:*`, usable only with the `runewatt:serial@0.1.0` extension.
     Serial(SerialCapability),
+    /// `backups:store`, usable only with the `runewatt:backup@0.1.0` extension: Runewatt may
+    /// keep its off-site backup copies with this plugin.
+    BackupsStore,
 }
+
+/// The extension that keeps off-site backup copies (`wit/backup/v0.1.0`).
+pub const BACKUP_EXTENSION: &str = "runewatt:backup@0.1.0";
+/// The capability a backup storage plugin requests.
+pub const BACKUPS_STORE: &str = "backups:store";
+/// The domain the host's backup storage calls use; no plugin may register services there.
+pub const BACKUP_DOMAIN: &str = "runewatt_backup";
 
 /// Consent risk tier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -138,6 +149,9 @@ impl FromStr for Capability {
         if s == "network:http" {
             return Ok(Capability::NetworkHttp);
         }
+        if s == BACKUPS_STORE {
+            return Ok(Capability::BackupsStore);
+        }
         if let Some(rest) = s.strip_prefix("lan:") {
             return LanCapability::parse(rest).map(Capability::Lan);
         }
@@ -181,6 +195,7 @@ impl fmt::Display for Capability {
             Capability::Lan(l) => l.fmt(f),
             Capability::Ble(b) => b.fmt(f),
             Capability::Serial(c) => c.fmt(f),
+            Capability::BackupsStore => f.write_str(BACKUPS_STORE),
         }
     }
 }
@@ -201,6 +216,7 @@ impl Capability {
             Capability::Lan(l) => l.describe(),
             Capability::Ble(b) => b.describe(),
             Capability::Serial(c) => c.describe(),
+            Capability::BackupsStore => "Keep copies of your backups, encrypted so it can't open them".into(),
         }
     }
 
@@ -245,6 +261,7 @@ impl Capability {
             Capability::Lan(l) => l.risk(),
             Capability::Ble(b) => b.risk(),
             Capability::Serial(c) => c.risk(),
+            Capability::BackupsStore => Risk::Review,
         }
     }
 
@@ -296,6 +313,7 @@ impl Capability {
             Capability::Lan(l) => Some(l.extension()),
             Capability::Ble(_) => Some(crate::ble::EXTENSION),
             Capability::Serial(_) => Some(crate::serial::EXTENSION),
+            Capability::BackupsStore => Some(BACKUP_EXTENSION),
             _ => None,
         }
     }
@@ -318,10 +336,14 @@ mod tests {
             "network:http",
             "lan:tcp:{config.host}:20554",
             "lan:discover:ssdp:urn:schemas-upnp-org:device:ZonePlayer:1",
+            "backups:store",
         ] {
             let c: Capability = s.parse().unwrap();
             assert_eq!(c.to_string(), s);
         }
+        let store: Capability = "backups:store".parse().unwrap();
+        assert_eq!((store.extension(), store.risk()), (Some(BACKUP_EXTENSION), Risk::Review));
+        assert!("backups:read".parse::<Capability>().is_err());
         assert!("services:call:Light".parse::<Capability>().is_err());
         assert!("filesystem:read:/".parse::<Capability>().is_err());
         assert!("entities:write:*".parse::<Capability>().is_err());
