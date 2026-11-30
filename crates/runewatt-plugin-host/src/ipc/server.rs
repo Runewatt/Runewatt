@@ -10,7 +10,7 @@
 use super::WorkerCommand;
 use super::flow::{Flow, Verdict, Violation};
 use super::frame::{self, FrameError, MAX_FRAME};
-use super::messages::{ExportKind, ExportResult, Frame, FromWorker, PROTOCOL_VERSION, SyncApi, ToWorker};
+use super::messages::{ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker};
 use crate::bridge::{BridgeError, Event, ServiceCall};
 use crate::host_call::{HostCall, HostReply};
 use crate::manager::{CallError, guarded, settle, with_output_tail};
@@ -76,6 +76,8 @@ pub(crate) struct WorkerConn {
     /// The worker's process id, when it is a process.
     pid: Option<u32>,
     started: Instant,
+    /// How the worker says it locked itself down, from `Hello`.
+    lockdown: Mutex<Lockdown>,
 }
 
 struct Guard {
@@ -133,6 +135,7 @@ impl WorkerConn {
             guard: Mutex::new(None),
             pid,
             started: Instant::now(),
+            lockdown: Mutex::default(),
         });
         let w = Arc::downgrade(&conn);
         let writer = tokio::spawn(async move {
@@ -147,8 +150,14 @@ impl WorkerConn {
         let hello =
             tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.request(0, ToWorker::Hello { version: PROTOCOL_VERSION }));
         match hello.await {
-            Ok(Ok(FromWorker::Hello { version })) if version == PROTOCOL_VERSION => Ok(conn),
-            Ok(Ok(FromWorker::Hello { version })) => {
+            Ok(Ok(FromWorker::Hello { version, lockdown })) if version == PROTOCOL_VERSION => {
+                if let Some(e) = &lockdown.landlock_error {
+                    tracing::warn!("plugin worker runs without Landlock: {e}");
+                }
+                *conn.lockdown.lock().unwrap() = lockdown;
+                Ok(conn)
+            }
+            Ok(Ok(FromWorker::Hello { version, .. })) => {
                 let v = Violation::Version(version).to_string();
                 conn.die(format!("plugin worker refused: {v}"));
                 Err(v)
@@ -408,6 +417,8 @@ pub struct WorkerStatus {
     pub last_exit: Option<String>,
     /// The worker process's resident memory, all plugins together (Linux).
     pub rss_bytes: Option<u64>,
+    /// How the running worker locked itself down.
+    pub lockdown: Option<Lockdown>,
 }
 
 fn respawn_wait(quick_deaths: u32) -> Duration {
@@ -481,6 +492,7 @@ impl WorkerPool {
             restarts: s.restarts,
             last_exit,
             rss_bytes: live.and_then(|c| c.pid).and_then(rss_bytes),
+            lockdown: live.map(|c| c.lockdown.lock().unwrap().clone()),
         }
     }
 }
@@ -692,7 +704,8 @@ mod tests {
         let conn = tokio::spawn(WorkerConn::start(ours, None, None));
         let (hello, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
         assert_eq!(hello.msg, ToWorker::Hello { version: PROTOCOL_VERSION });
-        let reply = Frame { req_id: hello.req_id, instance: 0, msg: FromWorker::Hello { version: PROTOCOL_VERSION } };
+        let msg = FromWorker::Hello { version: PROTOCOL_VERSION, lockdown: Lockdown::default() };
+        let reply = Frame { req_id: hello.req_id, instance: 0, msg };
         fake.write_all(&frame::encode(&reply, MAX_FRAME).unwrap()).await.unwrap();
         (conn.await.unwrap().unwrap(), fake)
     }
@@ -721,7 +734,11 @@ mod tests {
         let (ours, mut fake) = tokio::io::duplex(1 << 16);
         let conn = tokio::spawn(WorkerConn::start(ours, None, None));
         let (hello, _): (Frame<ToWorker>, _) = frame::read_frame(&mut fake, MAX_FRAME).await.unwrap();
-        let reply = Frame { req_id: hello.req_id, instance: 0, msg: FromWorker::Hello { version: 999 } };
+        let reply = Frame {
+            req_id: hello.req_id,
+            instance: 0,
+            msg: FromWorker::Hello { version: 999, lockdown: Lockdown::default() },
+        };
         send(&mut fake, reply).await;
         let err = conn.await.unwrap().err().expect("refused");
         assert!(err.contains("protocol version 999"), "{err}");

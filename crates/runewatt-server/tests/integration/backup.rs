@@ -164,11 +164,13 @@ async fn a_failed_scheduled_backup_is_tried_again_later() {
     let tmp = tempfile::tempdir().unwrap();
     let blocker = tmp.path().join("not-a-folder");
     std::fs::write(&blocker, b"a file where the backup folder should be").unwrap();
+    // Scheduled half a day from now, so the next hour holds no new slot whatever the time.
+    let hour = (chrono::Timelike::hour(&chrono::Utc::now()) + 12) % 24;
     let s = runewatt_server::start(ServerOptions {
         config_dir: tmp.path().join("config"),
         bind: "127.0.0.1:0".parse().unwrap(),
         plugins: PluginOptions { enabled: false, ..Default::default() },
-        backups: BackupOptions { folder: blocker.display().to_string(), ..Default::default() },
+        backups: BackupOptions { folder: blocker.display().to_string(), hour, ..Default::default() },
         ..Default::default()
     })
     .await

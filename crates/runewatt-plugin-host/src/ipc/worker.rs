@@ -5,7 +5,7 @@
 //! frame reader (which routes host replies and drops instances mid-call).
 
 use super::frame::{self, FrameError, MAX_FRAME, max_load_frame};
-use super::messages::{ExportKind, ExportResult, Frame, FromWorker, PROTOCOL_VERSION, SyncApi, ToWorker};
+use super::messages::{ExportKind, ExportResult, Frame, FromWorker, Lockdown, PROTOCOL_VERSION, SyncApi, ToWorker};
 use crate::bridge::BridgeError;
 use crate::host_call::{HostCall, HostLink, HostReply, Link, ReplyFuture, StreamFuture};
 use crate::manager::{describe_error, engine_for, sync_linker, v1, v2};
@@ -265,7 +265,8 @@ struct Running {
 
 /// Serve one server connection until `Shutdown` (Ok) or anything the worker can't accept:
 /// the connection closing, an oversize or undecodable frame, a frame it has no use for (Err).
-pub(crate) async fn serve<S>(io: S) -> Result<(), String>
+/// `lockdown` is reported in `Hello`.
+pub(crate) async fn serve<S>(io: S, lockdown: Lockdown) -> Result<(), String>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
@@ -281,7 +282,7 @@ where
             frame::read_frame(&mut reader, MAX_FRAME).await.map_err(|e| e.to_string())?;
         match hello.msg {
             ToWorker::Hello { version } => {
-                wire.send(hello.req_id, 0, FromWorker::Hello { version: PROTOCOL_VERSION });
+                wire.send(hello.req_id, 0, FromWorker::Hello { version: PROTOCOL_VERSION, lockdown });
                 if version != PROTOCOL_VERSION {
                     return Err(format!("server speaks protocol {version}, this worker {PROTOCOL_VERSION}"));
                 }
@@ -361,7 +362,23 @@ where
     result
 }
 
-/// `runewatt plugin-worker`: serve the connection on fd 3. Returns the exit code.
+/// `runewatt plugin-worker --self-test`: lock down as the worker does, then try what the
+/// lockdown forbids, one line per check. Returns the exit code (0: everything held).
+#[doc(hidden)]
+pub fn worker_self_test() -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        super::lockdown::self_test()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        println!("plugin workers run only on Linux");
+        2
+    }
+}
+
+/// `runewatt plugin-worker`: lock down, then serve the connection on fd 3. Returns the exit
+/// code.
 #[doc(hidden)]
 pub fn worker_main() -> i32 {
     #[cfg(target_os = "linux")]
@@ -390,12 +407,26 @@ fn linux_main() -> i32 {
     #[allow(unsafe_code, reason = "fd 3 is the protocol socket the server passed")]
     let fd = unsafe { OwnedFd::from_raw_fd(3) };
     let socket = std::os::unix::net::UnixStream::from(fd);
+    // Counted before the lockdown hides the cgroup files it reads.
+    let threads = std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(2, 8);
+    // Before any thread starts, so every thread inherits it.
+    let lockdown = match super::lockdown::lock_down() {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("runewatt plugin-worker: could not lock down ({e}); refusing to run plugins");
+            return 1;
+        }
+    };
     let run = || -> Result<(), String> {
         socket.set_nonblocking(true).map_err(|e| e.to_string())?;
-        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(threads)
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
         rt.block_on(async {
             let socket = tokio::net::UnixStream::from_std(socket).map_err(|e| e.to_string())?;
-            serve(socket).await
+            serve(socket, lockdown).await
         })
     };
     match run() {

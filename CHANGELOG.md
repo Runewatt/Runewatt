@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.153 (2026-11-30)
+
+**Out-of-process plugins, release 6, first step: the worker locks itself down** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- Before it reads anything from the server, the plugin worker gives up what it doesn't need:
+  - no new privileges
+  - no core dumps
+  - no debugger attaching
+  - no files or descriptors besides its connection to the server
+- Where the kernel has Landlock, the worker also can't open any file, and on newer kernels it
+  can't use TCP. The server logs a warning when Landlock is missing.
+- `runewatt plugin-worker --self-test` shows the lockdown holding, and the worker's status
+  reports it.
+- Worker mode is still experimental and off by default.
+
 ## v0.3.152 (2026-11-30)
 
 **Out-of-process plugins, release 5: supervision** ([docs/process-isolation.md](docs/process-isolation.md))

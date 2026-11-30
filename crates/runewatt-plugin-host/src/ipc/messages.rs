@@ -10,7 +10,7 @@ use crate::policy::EngineKind;
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any change to these types; the handshake refuses a mismatch.
-pub(crate) const PROTOCOL_VERSION: u32 = 1;
+pub(crate) const PROTOCOL_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Frame<M> {
@@ -66,9 +66,8 @@ impl ToWorker {
 /// Worker → server.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum FromWorker {
-    Hello {
-        version: u32,
-    },
+    /// The worker's protocol version, and how it locked itself down before reading anything.
+    Hello { version: u32, lockdown: Lockdown },
     /// `LoadComponent`, `Instantiate` or `DropInstance` succeeded.
     Ok,
     /// `LoadComponent` or `Instantiate` failed: a compile or link error, or a trap in the
@@ -77,13 +76,28 @@ pub(crate) enum FromWorker {
     /// A `CallExport` finished. `mem_bytes` is the instance's linear memory, all memories
     /// together. `output` is the tail of the guest's stdout and stderr, sent with a crash
     /// (the only time anyone sees it), else empty.
-    Done {
-        result: ExportResult,
-        mem_bytes: u64,
-        output: String,
-    },
+    Done { result: ExportResult, mem_bytes: u64, output: String },
     /// A host call from the export running on the frame's `instance`.
     HostCall(HostCall),
+}
+
+/// How the worker locked itself down (`ipc/lockdown.rs`), as it reports in `Hello`. Shown on
+/// the Plugins page; the server trusts it only as far as a worker that hasn't been taken over
+/// yet can be trusted, which is the moment it sends it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lockdown {
+    pub no_new_privs: bool,
+    pub not_dumpable: bool,
+    /// The kernel's Landlock ABI, 0 without Landlock.
+    pub landlock_abi: u32,
+    /// No file can be opened.
+    pub landlock_fs: bool,
+    /// No TCP port can be bound or connected to (ABI 4).
+    pub landlock_net: bool,
+    /// No abstract Unix socket or process outside the worker can be reached (ABI 6).
+    pub landlock_scoped: bool,
+    /// Why there's no Landlock, when there isn't.
+    pub landlock_error: Option<String>,
 }
 
 /// The sync contract an instance is bound to. Async plugins don't run in a worker.
@@ -297,7 +311,10 @@ mod tests {
             ExportResult::Crash("CPU budget exhausted (out of fuel)".into()),
         ];
         let mut v = vec![
-            FromWorker::Hello { version: PROTOCOL_VERSION },
+            FromWorker::Hello {
+                version: PROTOCOL_VERSION,
+                lockdown: Lockdown { landlock_abi: 6, ..Default::default() },
+            },
             FromWorker::Ok,
             FromWorker::Failed("component does not match".into()),
             FromWorker::HostCall(HostCall::StorageSet { key: "k".into(), value: vec![1, 2] }),

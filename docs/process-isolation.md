@@ -101,8 +101,8 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
    (`PluginManager::with_worker`, switched on by `RUNEWATT_TEST_PLUGIN_WORKER=1`).
 
    Deferred:
-   - To release 6: moving the load-time type check into the worker (the server still compiles
-     each component once to check its imports), so no wasm is compiled outside the lockdown.
+   - To release 6's second step: moving the load-time type check into the worker (the server
+     still compiles each component once to check its imports).
    - Before release 8: replies over the frame cap (HTTP response bodies above 1 MiB) fail
      with `limit exceeded` in worker mode.
 5. **Done in v0.3.152.** Supervision, in `ipc/server.rs`:
@@ -125,10 +125,22 @@ Everything is brokered as bytes; copying costs throughput (measure listener-heav
    and that confirm it (kept), the backoff steps, and in `plugins_run_in_a_worker_process` a
    real worker killed with SIGKILL: an idle plugin comes back in a new worker with no crash
    counted, and `worker_status` shows the restart and the new pid.
-6. Lockdown before any wasm is read: `no_new_privs`, not dumpable, no core files, cwd `/`, stray
-   fds closed, Landlock with no filesystem (and no TCP on ABI 4+), then a seccomp allowlist that
-   kills on anything else (no `socket`, `connect`, `bind`, `openat`, `execve`, `ptrace`). seccomp
-   is required; Landlock is best effort and reported. A `--self-test` proves it.
+6. Lockdown before any wasm is read, in two steps.
+   - **First step done in v0.3.153** (`ipc/lockdown.rs`). Before it reads from the server or
+     starts a thread, `runewatt plugin-worker` locks itself down.
+     - Required: cwd `/`, no core files, every fd above 3 closed, `no_new_privs`, not
+       dumpable. If one fails, the worker refuses to run plugins.
+     - Best effort, reported: Landlock with no rules, so the worker opens no file. From ABI 4
+       it also binds and connects no TCP port. From ABI 6 it reaches no abstract Unix socket
+       and signals no process outside itself.
+     - The worker reports its lockdown in `Hello` (protocol version 2), and
+       `PluginManager::worker_status()` shows it. The server logs a warning when there's no
+       Landlock.
+     - `runewatt plugin-worker --self-test` locks down, then tries what the lockdown forbids.
+       `the_worker_locks_itself_down` in `tests/sandbox.rs` runs it in CI.
+   - Next: a seccomp allowlist that kills on anything else (no `socket`, `connect`, `bind`,
+     `openat`, `execve`, `ptrace`), learned in CI first. Then moving the load-time type check
+     into the worker, so no wasm is compiled outside the lockdown. seccomp is required.
 7. A cgroup v2 memory cap where the subtree is delegated, with an optional systemd drop-in;
    otherwise reported as missing.
 8. The setting (`plugin_isolation`, Settings › Plugins › Runtime, applies on restart), the flag

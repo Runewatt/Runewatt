@@ -18,16 +18,20 @@
 
 mod flow;
 mod frame;
+#[cfg(target_os = "linux")]
+mod lockdown;
 mod messages;
 mod server;
 #[cfg(target_os = "linux")]
 mod spawn;
 mod worker;
 
+pub use messages::Lockdown;
 pub(crate) use messages::SyncApi;
 pub use server::WorkerStatus;
 pub(crate) use server::{RemoteInstance, WorkerPlan, WorkerPool};
 pub use worker::worker_main;
+pub use worker::worker_self_test;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -86,7 +90,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_worker_serves_a_server_over_a_stream() {
         let (server_end, worker_end) = tokio::io::duplex(1 << 16);
-        let worker = tokio::spawn(worker::serve(worker_end));
+        let worker = tokio::spawn(worker::serve(worker_end, Lockdown::default()));
         let conn = server::WorkerConn::start(server_end, None, None).await.expect("handshake");
 
         let wasm = b"(component)".to_vec();
@@ -113,11 +117,11 @@ mod tests {
     async fn a_worker_exits_on_a_bad_frame() {
         use tokio::io::AsyncWriteExt;
         let (mut server_end, worker_end) = tokio::io::duplex(1 << 16);
-        let worker = tokio::spawn(worker::serve(worker_end));
+        let worker = tokio::spawn(worker::serve(worker_end, Lockdown::default()));
         let hello = Frame { req_id: 1, instance: 0, msg: ToWorker::Hello { version: messages::PROTOCOL_VERSION } };
         server_end.write_all(&frame::encode(&hello, frame::MAX_FRAME).unwrap()).await.unwrap();
         let (reply, _): (Frame<FromWorker>, _) = frame::read_frame(&mut server_end, frame::MAX_FRAME).await.unwrap();
-        assert_eq!(reply.msg, FromWorker::Hello { version: messages::PROTOCOL_VERSION });
+        assert_eq!(reply.msg, FromWorker::Hello { version: messages::PROTOCOL_VERSION, lockdown: Lockdown::default() });
         // A host reply nobody waits for.
         let stray = Frame { req_id: 5, instance: 1, msg: ToWorker::HostReply(crate::host_call::HostReply::Done) };
         server_end.write_all(&frame::encode(&stray, frame::MAX_FRAME).unwrap()).await.unwrap();
@@ -125,7 +129,7 @@ mod tests {
         assert!(err.contains("not waiting"), "{err}");
 
         let (mut server_end, worker_end) = tokio::io::duplex(1 << 16);
-        let worker = tokio::spawn(worker::serve(worker_end));
+        let worker = tokio::spawn(worker::serve(worker_end, Lockdown::default()));
         server_end.write_all(&[1, 0, 0, 0, 0xff]).await.unwrap();
         let err = worker.await.unwrap().unwrap_err();
         assert!(err.contains("undecodable"), "{err}");

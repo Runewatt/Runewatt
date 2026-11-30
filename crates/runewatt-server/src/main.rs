@@ -120,7 +120,11 @@ enum Command {
     /// The plugin worker process (docs/process-isolation.md). The server starts it itself,
     /// with the protocol socket as fd 3; Linux only.
     #[command(hide = true)]
-    PluginWorker,
+    PluginWorker {
+        /// Lock down as the worker does, then try what the lockdown forbids.
+        #[arg(long)]
+        self_test: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -221,8 +225,13 @@ fn main() -> Result<()> {
         .init();
     let cli = Cli::parse();
     // Before anything touches the config folder: the worker reads and writes only fd 3.
-    if let Some(Command::PluginWorker) = cli.command {
-        std::process::exit(runewatt_plugin_host::ipc::worker_main());
+    if let Some(Command::PluginWorker { self_test }) = cli.command {
+        let ipc = if self_test {
+            runewatt_plugin_host::ipc::worker_self_test
+        } else {
+            runewatt_plugin_host::ipc::worker_main
+        };
+        std::process::exit(ipc());
     }
     // In the image: give the config folder to PUID:PGID and stop being root, before any thread
     // starts (runewatt_server::run_as). Every command, not only the server, so `docker exec`
@@ -239,7 +248,7 @@ async fn run(cli: Cli) -> Result<()> {
         Some(Command::Backup { action }) => backup_cmd(&cli.config_dir, action),
         Some(Command::ImportHa { ha_dir, apply, verbose }) => import_ha_cmd(&cli.config_dir, &ha_dir, apply, verbose),
         None | Some(Command::Serve) => serve(cli).await,
-        Some(Command::PluginWorker) => unreachable!("handled in main"),
+        Some(Command::PluginWorker { .. }) => unreachable!("handled in main"),
     }
 }
 
