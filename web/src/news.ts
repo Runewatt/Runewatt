@@ -10,6 +10,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHass } from '@/stores/hass'
+import { t } from '@/i18n'
 import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
 import { loadJSON, saveJSON } from '@/utils/storage'
@@ -40,7 +41,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'web-language', date: '2026-11-30', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Pick a language',
-    body: 'Runewatt now follows your browser’s language, or the one you pick in Settings › Appearance › Language: 21 languages so far. The menus, the quick actions palette, the sign-in page, the entity drawer, the Entities page, the automation, script and scene lists, and the states of things (On, Locked, Away) come first; most other pages are still in English.',
+    body: 'Runewatt now follows your browser’s language, or the one you pick in Settings › Appearance › Language: 21 languages so far. The menus, the quick actions palette, What’s new, the sign-in page, the entity drawer, the Entities page, the automation, script and scene lists, and the states of things (On, Locked, Away) come first; most other pages are still in English.',
   },
   {
     id: 'plugin-backups', date: '2026-11-30', where: '/settings/backups', crumb: ['Settings', 'Backups'],
@@ -518,8 +519,8 @@ export function markAllSeen(): string[] {
 export function markAllSeenWithUndo() {
   const ids = markAllSeen()
   if (ids.length) {
-    useToasts().push(ids.length === 1 ? 'Marked 1 new thing seen' : `Marked ${ids.length} new things seen`, 'info', {
-      label: 'Undo',
+    useToasts().push(t('nt.marked', { count: ids.length }), 'info', {
+      label: t('nt.undo'),
       run: () => unsee(ids),
     })
   }

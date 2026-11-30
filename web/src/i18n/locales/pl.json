@@ -242,5 +242,24 @@
   "pal.g_details": "Szczegóły",
   "pal.g_themes": "Motywy",
   "pal.g_account": "Konto",
-  "pal.g_voice": "Głos"
+  "pal.g_voice": "Głos",
+  "nt.to_see": "Do zobaczenia: {count}",
+  "nt.take_me": "Przejdź tam",
+  "nt.all_seen": "Wszystkie nowości są już obejrzane.",
+  "nt.seen_lately": "Ostatnio obejrzane",
+  "nt.look_again": "Zobacz ponownie",
+  "nt.point_out": "Wskazuj nowości",
+  "nt.stop_pointing": "Przestań wskazywać nowości",
+  "nt.mark_all": "Oznacz wszystko jako obejrzane",
+  "nt.marked": {
+    "one": "Oznaczono {count} nowość jako obejrzaną",
+    "few": "Oznaczono {count} nowości jako obejrzane",
+    "many": "Oznaczono {count} nowości jako obejrzane",
+    "other": "Oznaczono {count} nowości jako obejrzane"
+  },
+  "nt.undo": "Cofnij",
+  "nt.new": "Nowe",
+  "nt.got_it": "Rozumiem",
+  "toast.region": "Powiadomienia",
+  "toast.dismiss": "Zamknij"
 }

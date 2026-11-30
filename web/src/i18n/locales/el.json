@@ -238,5 +238,22 @@
   "pal.g_details": "Λεπτομέρειες",
   "pal.g_themes": "Θέματα",
   "pal.g_account": "Λογαριασμός",
-  "pal.g_voice": "Φωνή"
+  "pal.g_voice": "Φωνή",
+  "nt.to_see": "{count} για να δείτε",
+  "nt.take_me": "Πήγαινέ με εκεί",
+  "nt.all_seen": "Έχετε δει όλα τα νέα.",
+  "nt.seen_lately": "Είδατε πρόσφατα",
+  "nt.look_again": "Δείτε ξανά",
+  "nt.point_out": "Επισήμανση νέων",
+  "nt.stop_pointing": "Διακοπή επισήμανσης νέων",
+  "nt.mark_all": "Σήμανση όλων ως προβεβλημένων",
+  "nt.marked": {
+    "one": "{count} νέο σημάνθηκε ως προβεβλημένο",
+    "other": "{count} νέα σημάνθηκαν ως προβεβλημένα"
+  },
+  "nt.undo": "Αναίρεση",
+  "nt.new": "Νέο",
+  "nt.got_it": "Εντάξει",
+  "toast.region": "Ειδοποιήσεις",
+  "toast.dismiss": "Απόρριψη"
 }

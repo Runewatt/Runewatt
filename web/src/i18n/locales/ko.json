@@ -236,5 +236,21 @@
   "pal.g_details": "세부 정보",
   "pal.g_themes": "테마",
   "pal.g_account": "계정",
-  "pal.g_voice": "음성"
+  "pal.g_voice": "음성",
+  "nt.to_see": "확인할 항목 {count}개",
+  "nt.take_me": "바로 가기",
+  "nt.all_seen": "새 소식을 모두 확인했습니다.",
+  "nt.seen_lately": "최근에 본 항목",
+  "nt.look_again": "다시 보기",
+  "nt.point_out": "새 항목 알려 주기",
+  "nt.stop_pointing": "새 항목 알려 주지 않기",
+  "nt.mark_all": "모두 확인함으로 표시",
+  "nt.marked": {
+    "other": "새 항목 {count}개를 확인함으로 표시했습니다"
+  },
+  "nt.undo": "실행 취소",
+  "nt.new": "새 항목",
+  "nt.got_it": "확인",
+  "toast.region": "알림",
+  "toast.dismiss": "닫기"
 }

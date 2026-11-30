@@ -236,5 +236,21 @@
   "pal.g_details": "詳細",
   "pal.g_themes": "テーマ",
   "pal.g_account": "アカウント",
-  "pal.g_voice": "音声"
+  "pal.g_voice": "音声",
+  "nt.to_see": "未読 {count} 件",
+  "nt.take_me": "その場所へ",
+  "nt.all_seen": "新着はすべて確認済みです。",
+  "nt.seen_lately": "最近見たもの",
+  "nt.look_again": "もう一度見る",
+  "nt.point_out": "新着を知らせる",
+  "nt.stop_pointing": "新着を知らせない",
+  "nt.mark_all": "すべて既読にする",
+  "nt.marked": {
+    "other": "{count} 件の新着を既読にしました"
+  },
+  "nt.undo": "元に戻す",
+  "nt.new": "新着",
+  "nt.got_it": "OK",
+  "toast.region": "通知",
+  "toast.dismiss": "閉じる"
 }

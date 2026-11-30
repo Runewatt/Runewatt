@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
 import { useToasts } from '@/stores/toasts'
+import { t as tr } from '@/i18n'
 
 const toasts = useToasts()
 </script>
 
 <template>
-  <div class="host" role="region" aria-label="Notifications">
+  <div class="host" role="region" :aria-label="tr('toast.region')">
     <TransitionGroup name="toast" tag="ol" class="stack" aria-live="polite">
       <li v-for="t in toasts.items" :key="t.id" class="toast" :data-kind="t.kind" :role="t.kind === 'error' ? 'alert' : 'status'">
         <Icon :name="t.kind === 'error' ? 'alert' : t.kind === 'success' ? 'check' : 'dot'" :size="18" />
         <span class="msg">{{ t.message }}</span>
         <button v-if="t.action" class="btn btn-small btn-ghost" type="button" @click="t.action.run(); toasts.dismiss(t.id)">{{ t.action.label }}</button>
-        <button class="icon-btn x" type="button" aria-label="Dismiss" @click="toasts.dismiss(t.id)"><Icon name="close" :size="16" /></button>
+        <button class="icon-btn x" type="button" :aria-label="tr('toast.dismiss')" @click="toasts.dismiss(t.id)"><Icon name="close" :size="16" /></button>
       </li>
     </TransitionGroup>
   </div>

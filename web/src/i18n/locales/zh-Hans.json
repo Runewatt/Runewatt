@@ -236,5 +236,21 @@
   "pal.g_details": "详情",
   "pal.g_themes": "主题",
   "pal.g_account": "账户",
-  "pal.g_voice": "语音"
+  "pal.g_voice": "语音",
+  "nt.to_see": "{count} 项待看",
+  "nt.take_me": "带我去",
+  "nt.all_seen": "所有新内容都看过了。",
+  "nt.seen_lately": "最近看过",
+  "nt.look_again": "再看一次",
+  "nt.point_out": "提示新内容",
+  "nt.stop_pointing": "不再提示新内容",
+  "nt.mark_all": "全部标为已看",
+  "nt.marked": {
+    "other": "已将 {count} 项新内容标为已看"
+  },
+  "nt.undo": "撤销",
+  "nt.new": "新",
+  "nt.got_it": "知道了",
+  "toast.region": "通知",
+  "toast.dismiss": "关闭"
 }

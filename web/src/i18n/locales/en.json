@@ -238,5 +238,22 @@
   "pal.g_details": "Details",
   "pal.g_themes": "Themes",
   "pal.g_account": "Account",
-  "pal.g_voice": "Voice"
+  "pal.g_voice": "Voice",
+  "nt.to_see": "{count} to see",
+  "nt.take_me": "Take me there",
+  "nt.all_seen": "You’ve seen everything new.",
+  "nt.seen_lately": "Seen lately",
+  "nt.look_again": "Look again",
+  "nt.point_out": "Point out new things",
+  "nt.stop_pointing": "Stop pointing out new things",
+  "nt.mark_all": "Mark all seen",
+  "nt.marked": {
+    "one": "Marked {count} new thing seen",
+    "other": "Marked {count} new things seen"
+  },
+  "nt.undo": "Undo",
+  "nt.new": "New",
+  "nt.got_it": "Got it",
+  "toast.region": "Notifications",
+  "toast.dismiss": "Dismiss"
 }

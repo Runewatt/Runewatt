@@ -237,5 +237,22 @@
   "pal.g_details": "Ayrıntılar",
   "pal.g_themes": "Temalar",
   "pal.g_account": "Hesap",
-  "pal.g_voice": "Ses"
+  "pal.g_voice": "Ses",
+  "nt.to_see": "Görülecek {count} şey",
+  "nt.take_me": "Beni oraya götür",
+  "nt.all_seen": "Tüm yenilikleri gördünüz.",
+  "nt.seen_lately": "Son görülenler",
+  "nt.look_again": "Yeniden bak",
+  "nt.point_out": "Yenilikleri göster",
+  "nt.stop_pointing": "Yenilikleri göstermeyi bırak",
+  "nt.mark_all": "Tümünü görüldü olarak işaretle",
+  "nt.marked": {
+    "one": "{count} yenilik görüldü olarak işaretlendi",
+    "other": "{count} yenilik görüldü olarak işaretlendi"
+  },
+  "nt.undo": "Geri al",
+  "nt.new": "Yeni",
+  "nt.got_it": "Anladım",
+  "toast.region": "Bildirimler",
+  "toast.dismiss": "Kapat"
 }

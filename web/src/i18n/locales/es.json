@@ -238,5 +238,23 @@
   "pal.g_details": "Detalles",
   "pal.g_themes": "Temas",
   "pal.g_account": "Cuenta",
-  "pal.g_voice": "Voz"
+  "pal.g_voice": "Voz",
+  "nt.to_see": "{count} por ver",
+  "nt.take_me": "Llévame allí",
+  "nt.all_seen": "Ya has visto todas las novedades.",
+  "nt.seen_lately": "Visto hace poco",
+  "nt.look_again": "Volver a ver",
+  "nt.point_out": "Señalar las novedades",
+  "nt.stop_pointing": "Dejar de señalar las novedades",
+  "nt.mark_all": "Marcar todo como visto",
+  "nt.marked": {
+    "one": "{count} novedad marcada como vista",
+    "many": "{count} novedades marcadas como vistas",
+    "other": "{count} novedades marcadas como vistas"
+  },
+  "nt.undo": "Deshacer",
+  "nt.new": "Nuevo",
+  "nt.got_it": "Entendido",
+  "toast.region": "Notificaciones",
+  "toast.dismiss": "Cerrar"
 }

@@ -5,6 +5,7 @@
 // counts as seen once it's been used, dismissed here, gone to from the tray, or all marked seen.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { isNew, markSeen, newThing } from '@/news'
+import { t } from '@/i18n'
 
 const props = defineProps<{ id?: string; ids?: string[] }>()
 
@@ -16,7 +17,7 @@ const card = ref<HTMLElement | null>(null)
 const open = ref(false)
 const at = ref({ left: 0, top: 0 })
 const cardId = `newpip-${Math.random().toString(36).slice(2, 9)}`
-const label = computed(() => (count.value === 1 ? 'New' : `${count.value} new`))
+const label = computed(() => (count.value === 1 ? t('nt.new') : t('nav.new_count', { count: count.value })))
 
 /** Pauses before opening under a passing pointer and before closing, so the pointer can cross to the card. */
 const OPEN_AFTER = 180
@@ -128,18 +129,18 @@ onBeforeUnmount(() => {
         ref="card"
         class="newcard"
         role="dialog"
-        aria-label="What's new"
+        :aria-label="t('nav.whats_new')"
         :style="{ left: `${at.left}px`, top: `${at.top}px` }"
         @pointerenter="keep"
         @pointerleave="soon(hide, CLOSE_AFTER)"
         @click.stop
       >
-        <span class="kicker">What's new</span>
+        <span class="kicker">{{ t('nav.whats_new') }}</span>
         <div v-for="n in things" :key="n.id" class="thing">
           <strong>{{ n.title }}</strong>
           <p>{{ n.body }}</p>
         </div>
-        <button type="button" class="btn btn-ghost got" data-testid="newpip-got-it" @click="gotIt">Got it</button>
+        <button type="button" class="btn btn-ghost got" data-testid="newpip-got-it" @click="gotIt">{{ t('nt.got_it') }}</button>
       </div>
     </Transition>
   </Teleport>

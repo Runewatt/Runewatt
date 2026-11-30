@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.53 (2026-11-30)
+
+- What's new is translated into all 21 languages: the tray's buttons and headings, the way to each new thing where the app already names it, the gold pips' cards and Got it, and "Marked 3 new things seen" with its Undo. The notifications region and its Dismiss button are too. The new things themselves are still described in English.
+
 ## v0.4.52 (2026-11-30)
 
 - The quick actions palette (Ctrl+K) is translated into all 21 languages: its commands ("Turn off Porch light", "Use the Dusk theme"), groups, voice prompts, microphone messages and the Yes on a voice question.

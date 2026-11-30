@@ -238,5 +238,22 @@
   "pal.g_details": "Details",
   "pal.g_themes": "Thema’s",
   "pal.g_account": "Account",
-  "pal.g_voice": "Spraak"
+  "pal.g_voice": "Spraak",
+  "nt.to_see": "{count} te zien",
+  "nt.take_me": "Breng me erheen",
+  "nt.all_seen": "Je hebt alles wat nieuw is gezien.",
+  "nt.seen_lately": "Onlangs gezien",
+  "nt.look_again": "Opnieuw bekijken",
+  "nt.point_out": "Nieuwe dingen aanwijzen",
+  "nt.stop_pointing": "Nieuwe dingen niet meer aanwijzen",
+  "nt.mark_all": "Alles als gezien markeren",
+  "nt.marked": {
+    "one": "{count} nieuw ding als gezien gemarkeerd",
+    "other": "{count} nieuwe dingen als gezien gemarkeerd"
+  },
+  "nt.undo": "Ongedaan maken",
+  "nt.new": "Nieuw",
+  "nt.got_it": "Begrepen",
+  "toast.region": "Meldingen",
+  "toast.dismiss": "Sluiten"
 }

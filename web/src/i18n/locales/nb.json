@@ -238,5 +238,22 @@
   "pal.g_details": "Detaljer",
   "pal.g_themes": "Temaer",
   "pal.g_account": "Konto",
-  "pal.g_voice": "Stemme"
+  "pal.g_voice": "Stemme",
+  "nt.to_see": "{count} å se",
+  "nt.take_me": "Ta meg dit",
+  "nt.all_seen": "Du har sett alt som er nytt.",
+  "nt.seen_lately": "Sett nylig",
+  "nt.look_again": "Se igjen",
+  "nt.point_out": "Pek ut nye ting",
+  "nt.stop_pointing": "Slutt å peke ut nye ting",
+  "nt.mark_all": "Merk alt som sett",
+  "nt.marked": {
+    "one": "Merket {count} ny ting som sett",
+    "other": "Merket {count} nye ting som sett"
+  },
+  "nt.undo": "Angre",
+  "nt.new": "Ny",
+  "nt.got_it": "Skjønner",
+  "toast.region": "Varsler",
+  "toast.dismiss": "Lukk"
 }

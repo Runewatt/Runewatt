@@ -242,5 +242,24 @@
   "pal.g_details": "Podrobnosti",
   "pal.g_themes": "Motivy",
   "pal.g_account": "Účet",
-  "pal.g_voice": "Hlas"
+  "pal.g_voice": "Hlas",
+  "nt.to_see": "K zobrazení: {count}",
+  "nt.take_me": "Přejít tam",
+  "nt.all_seen": "Viděli jste všechny novinky.",
+  "nt.seen_lately": "Nedávno zobrazené",
+  "nt.look_again": "Zobrazit znovu",
+  "nt.point_out": "Upozorňovat na novinky",
+  "nt.stop_pointing": "Přestat upozorňovat na novinky",
+  "nt.mark_all": "Označit vše jako zobrazené",
+  "nt.marked": {
+    "one": "{count} novinka označena jako zobrazená",
+    "few": "{count} novinky označeny jako zobrazené",
+    "many": "{count} novinky označeno jako zobrazené",
+    "other": "{count} novinek označeno jako zobrazené"
+  },
+  "nt.undo": "Zpět",
+  "nt.new": "Nové",
+  "nt.got_it": "Rozumím",
+  "toast.region": "Oznámení",
+  "toast.dismiss": "Zavřít"
 }

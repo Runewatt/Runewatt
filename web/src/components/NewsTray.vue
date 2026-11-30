@@ -5,6 +5,26 @@ import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import Sheet from './Sheet.vue'
 import { markAllSeenWithUndo, markSeen, news, newsTray, type NewThing, seenLately, setPointingOut, unseen } from '@/news'
+import { t, type Key } from '@/i18n'
+
+// The way to a new thing is written in English; the steps the app already has names for are shown translated.
+const STEP: Record<string, Key> = {
+  Settings: 'nav.settings',
+  Plugins: 'nav.plugins',
+  Automations: 'nav.automations',
+  Scripts: 'nav.scripts',
+  Scenes: 'nav.scenes',
+  Energy: 'nav.energy',
+  'Quick actions': 'pal.dialog',
+  'This device': 'settings.page.device',
+  Voice: 'settings.page.voice',
+  Accounts: 'settings.page.accounts',
+  Helpers: 'settings.page.helpers',
+  Appearance: 'settings.page.appearance',
+  'Code cards': 'settings.page.code_cards',
+  'Access tokens': 'settings.page.tokens',
+}
+const crumb = (n: NewThing) => n.crumb.map((s) => (STEP[s] ? t(STEP[s]) : s)).join(' › ')
 
 const router = useRouter()
 
@@ -22,9 +42,9 @@ function go(n: NewThing) {
   <Sheet :open="newsTray" labelledby="news-title" width="540px" @close="close">
     <div class="tray" data-testid="news-tray">
       <header class="top">
-        <h2 id="news-title">What's new</h2>
-        <span v-if="unseen.length" class="count">{{ unseen.length }} to see</span>
-        <button class="icon-btn" type="button" aria-label="Close" @click="close"><Icon name="close" /></button>
+        <h2 id="news-title">{{ t('nav.whats_new') }}</h2>
+        <span v-if="unseen.length" class="count">{{ t('nt.to_see', { count: unseen.length }) }}</span>
+        <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="close"><Icon name="close" /></button>
       </header>
 
       <div class="body">
@@ -34,23 +54,23 @@ function go(n: NewThing) {
             <div class="what">
               <strong>{{ n.title }}</strong>
               <p>{{ n.body }}</p>
-              <small>{{ n.crumb.join(' › ') }}</small>
+              <small>{{ crumb(n) }}</small>
             </div>
-            <button type="button" class="btn btn-ghost there" @click="go(n)">Take me there</button>
+            <button type="button" class="btn btn-ghost there" @click="go(n)">{{ t('nt.take_me') }}</button>
           </li>
         </ul>
-        <p v-else class="none">You've seen everything new.</p>
+        <p v-else class="none">{{ t('nt.all_seen') }}</p>
 
         <template v-if="seenLately.length">
-          <h3>Seen lately</h3>
+          <h3>{{ t('nt.seen_lately') }}</h3>
           <ul class="rows seen">
             <li v-for="n in seenLately" :key="n.id">
               <span class="mark ring" aria-hidden="true" />
               <div class="what">
                 <strong>{{ n.title }}</strong>
-                <small>{{ n.crumb.join(' › ') }}</small>
+                <small>{{ crumb(n) }}</small>
               </div>
-              <button type="button" class="btn btn-ghost there" @click="go(n)">Look again</button>
+              <button type="button" class="btn btn-ghost there" @click="go(n)">{{ t('nt.look_again') }}</button>
             </li>
           </ul>
         </template>
@@ -58,10 +78,10 @@ function go(n: NewThing) {
 
       <footer>
         <button type="button" class="linkish" data-testid="news-pointing" @click="setPointingOut(news.off)">
-          {{ news.off ? 'Point out new things' : 'Stop pointing out new things' }}
+          {{ news.off ? t('nt.point_out') : t('nt.stop_pointing') }}
         </button>
         <button type="button" class="btn btn-primary" :disabled="!unseen.length" data-testid="news-mark-all" @click="markAllSeenWithUndo">
-          Mark all seen
+          {{ t('nt.mark_all') }}
         </button>
       </footer>
     </div>

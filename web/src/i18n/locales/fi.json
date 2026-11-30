@@ -238,5 +238,22 @@
   "pal.g_details": "Tiedot",
   "pal.g_themes": "Teemat",
   "pal.g_account": "Tili",
-  "pal.g_voice": "Ääni"
+  "pal.g_voice": "Ääni",
+  "nt.to_see": "Katsottavaa: {count}",
+  "nt.take_me": "Vie sinne",
+  "nt.all_seen": "Olet nähnyt kaiken uuden.",
+  "nt.seen_lately": "Äskettäin nähdyt",
+  "nt.look_again": "Katso uudelleen",
+  "nt.point_out": "Osoita uudet asiat",
+  "nt.stop_pointing": "Lopeta uusien asioiden osoittaminen",
+  "nt.mark_all": "Merkitse kaikki nähdyiksi",
+  "nt.marked": {
+    "one": "{count} uusi asia merkitty nähdyksi",
+    "other": "{count} uutta asiaa merkitty nähdyiksi"
+  },
+  "nt.undo": "Kumoa",
+  "nt.new": "Uusi",
+  "nt.got_it": "Selvä",
+  "toast.region": "Ilmoitukset",
+  "toast.dismiss": "Sulje"
 }

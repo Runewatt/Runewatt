@@ -238,5 +238,22 @@
   "pal.g_details": "Detaljer",
   "pal.g_themes": "Teman",
   "pal.g_account": "Konto",
-  "pal.g_voice": "Röst"
+  "pal.g_voice": "Röst",
+  "nt.to_see": "{count} att se",
+  "nt.take_me": "Ta mig dit",
+  "nt.all_seen": "Du har sett allt nytt.",
+  "nt.seen_lately": "Sett nyligen",
+  "nt.look_again": "Titta igen",
+  "nt.point_out": "Peka ut nyheter",
+  "nt.stop_pointing": "Sluta peka ut nyheter",
+  "nt.mark_all": "Markera allt som sett",
+  "nt.marked": {
+    "one": "Markerade {count} nyhet som sedd",
+    "other": "Markerade {count} nyheter som sedda"
+  },
+  "nt.undo": "Ångra",
+  "nt.new": "Ny",
+  "nt.got_it": "Uppfattat",
+  "toast.region": "Aviseringar",
+  "toast.dismiss": "Stäng"
 }
