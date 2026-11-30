@@ -102,6 +102,26 @@ pub fn trusted(config: &CoreConfig) -> Vec<Net> {
     config.trusted_proxies.iter().filter_map(|s| Net::parse(s)).collect()
 }
 
+/// The first address on this machine or the local network that sent a request saying it was
+/// forwarded for someone else (`X-Forwarded-For`) without being a trusted proxy.
+static UNLISTED_PROXY: std::sync::OnceLock<IpAddr> = std::sync::OnceLock::new();
+
+/// A proxy Runewatt seems to be behind that isn't among `trusted`: everyone it lets in is seen
+/// at its address, so one stranger's wrong passwords ban everyone, and local-only webhooks
+/// take the internet (v0.4 review). Settings › Home › Addresses says so.
+pub fn unlisted_proxy(trusted: &[Net]) -> Option<IpAddr> {
+    UNLISTED_PROXY.get().copied().filter(|ip| !trusted.iter().any(|n| n.contains(*ip)))
+}
+
+/// Whether `peer` sending `X-Forwarded-For` looks like a proxy: it's on this machine or the
+/// local network (anywhere else, a header anyone can send says nothing).
+fn proxy_like(peer: IpAddr) -> bool {
+    match canonical(peer) {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+    }
+}
+
 /// Middleware: a request through a trusted proxy is seen as coming from its visitor.
 pub async fn from_visitor(config: Arc<RwLock<CoreConfig>>, mut req: Request, next: Next) -> Response {
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
@@ -111,6 +131,16 @@ pub async fn from_visitor(config: Arc<RwLock<CoreConfig>>, mut req: Request, nex
             && let Some(ip) = visitor(peer.ip(), req.headers(), &nets)
         {
             req.extensions_mut().insert(ConnectInfo(SocketAddr::new(ip, peer.port())));
+        } else if UNLISTED_PROXY.get().is_none()
+            && req.headers().contains_key("x-forwarded-for")
+            && proxy_like(peer.ip())
+            && !nets.iter().any(|n| n.contains(peer.ip()))
+            && UNLISTED_PROXY.set(canonical(peer.ip())).is_ok()
+        {
+            tracing::warn!(
+                proxy = %canonical(peer.ip()),
+                "a request was forwarded through a proxy that isn't among Trusted proxies (Settings › Home › Addresses):                  until it's listed, everyone it lets in counts as being at its address"
+            );
         }
     }
     next.run(req).await
@@ -163,6 +193,16 @@ mod tests {
         // Proxies in a row.
         let two = nets(&["127.0.0.1", "172.18.0.0/16"]);
         assert_eq!(visitor(ip("127.0.0.1"), &xff(&["203.0.113.5, 172.18.0.4"]), &two), Some(ip("203.0.113.5")));
+    }
+
+    #[test]
+    fn only_nearby_senders_look_like_proxies() {
+        for p in ["127.0.0.1", "::1", "::ffff:127.0.0.1", "172.17.0.1", "192.168.1.2", "fd7a:115c:a1e0::1"] {
+            assert!(proxy_like(ip(p)), "{p}");
+        }
+        for p in ["8.8.8.8", "2001:db8::1"] {
+            assert!(!proxy_like(ip(p)), "{p}");
+        }
     }
 
     #[test]

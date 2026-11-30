@@ -37,6 +37,8 @@ export interface Setting {
   default: SettingValue
   /** Set here rather than coming from a startup flag (or, for the home, differs from the default). */
   saved: boolean
+  /** Something about this setting that needs looking at (a proxy that isn't listed, say). */
+  notice?: string
 }
 
 export interface SettingsPage {

@@ -851,11 +851,19 @@ impl Settings {
                         (v, d, differs)
                     }
                 };
-                json!({
+                let mut v = json!({
                     "key": s.key, "page": s.page, "section": s.section, "label": s.label, "help": s.help,
                     "unit": s.unit, "kind": s.kind_json(), "applies": s.applies.as_str(),
                     "value": value, "default": default, "saved": is_saved,
-                })
+                });
+                if s.key == "trusted_proxies"
+                    && let Some(ip) = runewatt_api::proxy::unlisted_proxy(&runewatt_api::proxy::trusted(core))
+                {
+                    v["notice"] = json!(format!(
+                        "Runewatt seems to be behind a proxy at {ip}: a request from it said it was forwarded for someone                          else. List it here, or everyone it lets in counts as being at {ip}."
+                    ));
+                }
+                v
             })
             .collect();
         let restart_pending: Vec<&str> = specs()

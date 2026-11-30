@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.185 (2026-11-30)
+
+**Security: Runewatt says when it's behind a proxy that isn't listed** ([docs/remote-access.md](docs/remote-access.md))
+
+- Found by the v0.4 security review. Behind `tailscale serve`, Caddy or nginx with **Trusted
+  proxies** left empty, every visitor counts as being at the proxy's address: one stranger's wrong
+  passwords ban everyone, and local-only webhooks answer whoever the proxy lets in. Nothing said so.
+- When a request from this machine or the local network says it was forwarded for someone else,
+  and its sender isn't listed, the log warns once, and **Settings › Home › Addresses** shows the
+  address to add under Trusted proxies.
+
 ## v0.3.184 (2026-11-30)
 
 **Security: put away the first-run token** ([docs/accounts.md](docs/accounts.md))

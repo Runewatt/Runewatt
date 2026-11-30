@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import SettingsLayout from './SettingsLayout.vue'
 import ServerSettingsView from './ServerSettingsView.vue'
 import { useHass } from '@/stores/hass'
+import type { SettingsView } from '@/settings/model'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -23,7 +24,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function mount(path: string) {
+async function mount(path: string, before?: () => void) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -47,6 +48,7 @@ async function mount(path: string) {
   app.use(createPinia())
   app.use(router)
   await useHass().connectDemo()
+  before?.()
   await router.push(path)
   app.mount(el)
   await router.isReady()
@@ -119,6 +121,22 @@ describe('settings pages', () => {
     box.dispatchEvent(new Event('change'))
     await nextTick()
     expect(el.querySelector('[data-key="coordinates"] .err')?.textContent).toContain('link from a map')
+  })
+
+  it('says when Runewatt seems to be behind a proxy that isn’t listed', async () => {
+    const { el } = await mount('/settings/home', () => {
+      const conn = useHass().conn!
+      const real = conn.sendMessagePromise.bind(conn)
+      vi.spyOn(conn, 'sendMessagePromise').mockImplementation((async (msg: { type: string }) => {
+        const r = await real(msg)
+        if (msg.type !== 'runewatt/settings/get') return r
+        const view = r as SettingsView
+        return { ...view, settings: view.settings.map((s) => (s.key === 'trusted_proxies' ? { ...s, notice: 'Runewatt seems to be behind a proxy at 127.0.0.1' } : s)) }
+      }) as typeof conn.sendMessagePromise)
+    })
+    await until(() => !!el.querySelector('[data-key="trusted_proxies"] [data-testid="setting-notice"]'))
+    expect(el.querySelector('[data-key="trusted_proxies"] [data-testid="setting-notice"]')!.textContent).toContain('proxy at 127.0.0.1')
+    expect(el.querySelectorAll('[data-testid="setting-notice"]')).toHaveLength(1)
   })
 
   it('the Home Assistant page takes a token without ever showing it, and shows the bridge status', async () => {

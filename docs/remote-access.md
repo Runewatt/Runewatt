@@ -25,6 +25,8 @@ where you can't install Tailscale.
 
 Whichever you pick, finish in **Settings › Home › Addresses**: set **External address** to your
 new https address, and add the tunnel's address to **Trusted proxies** (each section says which).
+If you forget, Runewatt notices: once a request from this machine or your network says it was
+forwarded for someone else, **Trusted proxies** shows which address to add, and the log says so.
 Then open the https address on each device and add a passkey in **Settings › Accounts**.
 
 ## Tailscale

@@ -174,6 +174,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
     </div>
 
     <p v-if="error" :id="`${id}-err`" class="err" role="alert">{{ error }}</p>
+    <p v-if="setting.notice" class="notice" role="status" data-testid="setting-notice"><Icon name="alert" :size="16" />{{ setting.notice }}</p>
     <p v-if="setting.help" :id="`${id}-help`" class="help">{{ setting.help }}</p>
     <p v-if="showDefault" class="default">Default: {{ defaultText }}</p>
   </div>
@@ -248,6 +249,23 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
 }
 .default {
   font-size: var(--t-xs);
+}
+.notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: var(--t-s);
+  max-width: 68ch;
+}
+.notice :deep(svg) {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
 }
 .err {
   margin: 0;
