@@ -25,6 +25,8 @@
 //   runewatt/plugins/worker                    -> PluginProcess  (the separate plugin process)
 //   runewatt/plugins/subscribe                 -> events: PluginStatsEvent  (every ~2s)
 
+import { locale, t, type Key } from '@/i18n'
+
 export type Risk = 'low' | 'medium' | 'high'
 
 export interface CapabilityRequest {
@@ -304,62 +306,75 @@ export interface CapabilityInfo {
   risk: Risk
 }
 
+/** A capability as the table keeps it: its title is a message key, so it follows the language. */
+interface CapabilityDef {
+  title: Key
+  describe: (scope?: string[]) => string
+  risk: Risk
+}
+
 /** Events the host filters to what a plugin may read, with secrets removed. */
 const FILTERED_EVENTS = ['state_changed', 'state_reported', 'call_service']
 
-export const CAPABILITY_INFO: Record<string, CapabilityInfo> = {
-  'entities:write': { title: 'Create and update its own devices', describe: () => 'Adds entities under its own name. It cannot change entities that belong to other plugins.', risk: 'low' },
-  'entities:read': { title: 'See the state of your home', describe: (s) => (s?.length ? `Reads the state of ${s.join(', ')}.` : 'Reads the state of every entity in your home.'), risk: 'medium' },
+const list = (s: string[]) => s.join(', ')
+/** "a, b and c" in the current language. */
+const and = (items: string[]) => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(items)
+/** One sentence for scoped and one for unscoped. */
+const scoped = (some: Key, all: Key) => (s?: string[]) => (s?.length ? t(some, { list: list(s) }) : t(all))
+
+const CAPABILITY_INFO: Record<string, CapabilityDef> = {
+  'entities:write': { title: 'cap.t_entities_write', describe: () => t('cap.entities_write'), risk: 'low' },
+  'entities:read': { title: 'cap.t_entities_read', describe: scoped('cap.entities_read_some', 'cap.entities_read_all'), risk: 'medium' },
   'events:subscribe': {
-    title: 'Listen to home events',
+    title: 'cap.t_events_sub',
     describe: (s) => {
-      if (!s?.length || s.includes('*')) return 'Hears changes and actions on the devices it may see, and other events only if it may see every device.'
+      if (!s?.length || s.includes('*')) return t('cap.events_all')
       const notes: string[] = []
-      if (s.includes('state_changed') || s.includes('state_reported')) notes.push('changes to the devices it may see')
-      if (s.includes('call_service')) notes.push('actions run on the devices it may see, without codes or PINs')
+      if (s.includes('state_changed') || s.includes('state_reported')) notes.push(t('cap.events_changes'))
+      if (s.includes('call_service')) notes.push(t('cap.events_actions'))
       const other = s.filter((e) => !FILTERED_EVENTS.includes(e))
-      if (other.length) notes.push(`${other.join(', ')} events`)
-      return `Hears ${notes.join(' and ')}.`
+      if (other.length) notes.push(t('cap.events_other', { list: list(other) }))
+      return t('cap.events_hears', { what: and(notes) })
     },
     risk: 'medium',
   },
-  'events:fire': { title: 'Announce events', describe: () => 'Fires events that automations can react to.', risk: 'low' },
-  'services:register': { title: 'Offer new actions', describe: () => 'Adds actions you can use in automations and scripts.', risk: 'low' },
-  'services:call': { title: 'Control other devices', describe: (s) => (s?.length ? `Can run actions in: ${s.join(', ')}.` : 'Can run any action in your home, including locks and alarms.'), risk: 'high' },
-  'network:http': { title: 'Talk to internet services', describe: (s) => (s?.length ? `Connects only to ${s.join(', ')}.` : 'Connects to any address on the internet.'), risk: 'medium' },
-  'net:lan': { title: 'Talk to devices on your network', describe: (s) => (s?.length ? `Connects to ${s.join(', ')} on your local network.` : 'Connects to any device on your local network.'), risk: 'high' },
-  'net:mdns': { title: 'Discover devices nearby', describe: (s) => (s?.length ? `Looks for ${s.join(', ')} on your network.` : 'Scans for devices announcing themselves on your network.'), risk: 'medium' },
-  'lan:http': { title: 'Talk to devices on your network', describe: (s) => `Makes web requests to ${lanTarget(s)} on your local network.`, risk: 'medium' },
-  'lan:tcp': { title: 'Connect to devices on your network', describe: (s) => `Opens connections to ${lanTarget(s)} on your local network.`, risk: 'medium' },
-  'lan:discover:mdns': { title: 'Discover devices nearby', describe: (s) => (s?.length ? `Looks for ${s.join(', ')} devices on your network.` : 'Looks for devices announcing themselves on your network.'), risk: 'low' },
-  'lan:discover:ssdp': { title: 'Discover devices nearby', describe: (s) => (s?.length ? `Looks for ${s.join(', ')} devices on your network.` : 'Looks for devices announcing themselves on your network.'), risk: 'low' },
-  'lan:wol': { title: 'Wake a device', describe: () => 'Sends a wake-up packet to the device whose address you enter.', risk: 'low' },
-  'lan:listen': { title: 'Accept connections from your network', describe: () => 'Opens a port that devices on your local network (never the internet) can connect to.', risk: 'medium' },
-  'lan:advertise:mdns': { title: 'Announce itself on your network', describe: (s) => (s?.length ? `Announces itself as ${s.join(', ')} so devices can find it.` : 'Announces itself so devices can find it.'), risk: 'medium' },
-  'lan:udp': { title: 'Talk to devices on your network', describe: (s) => `Sends messages to ${lanTarget(s)} on your local network.`, risk: 'medium' },
-  'lan:udp-broadcast': { title: 'Discover devices nearby', describe: () => 'Calls out to every device on your local network to find the ones it supports.', risk: 'low' },
-  'lan:udp-multicast': { title: 'Discover devices nearby', describe: () => 'Calls out to devices on your local network to find the ones it supports.', risk: 'low' },
-  'lan:udp-bind': { title: 'Hear devices on your network', describe: (s) => (s?.length ? `Hears the devices it talks to on port ${s[0]}.` : 'Hears the devices it talks to.'), risk: 'low' },
-  'ble:scan:service': { title: 'Hear Bluetooth devices nearby', describe: (s) => `Hears Bluetooth devices that announce the ${s?.[0] ?? 'one'} service, and no others.`, risk: 'low' },
-  'ble:scan:manufacturer': { title: 'Hear Bluetooth devices nearby', describe: (s) => `Hears Bluetooth devices made by company ${s?.[0] ?? 'one maker'}, and no others.`, risk: 'low' },
-  'ble:scan:name': { title: 'Hear Bluetooth devices nearby', describe: (s) => `Hears Bluetooth devices whose names start with "${s?.[0] ?? ''}", and no others.`, risk: 'low' },
-  'ble:connect': { title: 'Connect to Bluetooth devices', describe: (s) => `Connects to and controls ${bleTarget(s)}.`, risk: 'medium' },
-  'storage:kv': { title: 'Remember settings', describe: () => 'Stores a small amount of private data for itself.', risk: 'low' },
-  'timers': { title: 'Run on a schedule', describe: () => 'Wakes up periodically to poll devices.', risk: 'low' },
-  'secrets:read': { title: 'Use saved credentials', describe: (s) => (s?.length ? `Reads the secrets ${s.join(', ')}.` : 'Reads secrets you assign to it.'), risk: 'medium' },
-  'dev:serial': { title: 'Use a serial port', describe: (s) => `Opens ${serialTarget(s)}, and no other.`, risk: 'medium' },
-  'backups:store': { title: 'Keep copies of your backups', describe: () => 'Stores your backups away from this machine, encrypted so it can’t open them.', risk: 'medium' },
+  'events:fire': { title: 'cap.t_events_fire', describe: () => t('cap.events_fire'), risk: 'low' },
+  'services:register': { title: 'cap.t_services_reg', describe: () => t('cap.services_reg'), risk: 'low' },
+  'services:call': { title: 'cap.t_services_call', describe: scoped('cap.services_some', 'cap.services_all'), risk: 'high' },
+  'network:http': { title: 'cap.t_http', describe: scoped('cap.http_some', 'cap.http_all'), risk: 'medium' },
+  'net:lan': { title: 'cap.t_lan_talk', describe: scoped('cap.lan_some', 'cap.lan_all'), risk: 'high' },
+  'net:mdns': { title: 'cap.t_discover', describe: scoped('cap.mdns_some', 'cap.mdns_all'), risk: 'medium' },
+  'lan:http': { title: 'cap.t_lan_talk', describe: (s) => t('cap.lan_http', { target: lanTarget(s) }), risk: 'medium' },
+  'lan:tcp': { title: 'cap.t_lan_connect', describe: (s) => t('cap.lan_tcp', { target: lanTarget(s) }), risk: 'medium' },
+  'lan:discover:mdns': { title: 'cap.t_discover', describe: scoped('cap.discover_some', 'cap.discover_all'), risk: 'low' },
+  'lan:discover:ssdp': { title: 'cap.t_discover', describe: scoped('cap.discover_some', 'cap.discover_all'), risk: 'low' },
+  'lan:wol': { title: 'cap.t_wol', describe: () => t('cap.wol'), risk: 'low' },
+  'lan:listen': { title: 'cap.t_listen', describe: () => t('cap.listen'), risk: 'medium' },
+  'lan:advertise:mdns': { title: 'cap.t_advertise', describe: scoped('cap.advertise_some', 'cap.advertise_all'), risk: 'medium' },
+  'lan:udp': { title: 'cap.t_lan_talk', describe: (s) => t('cap.lan_udp', { target: lanTarget(s) }), risk: 'medium' },
+  'lan:udp-broadcast': { title: 'cap.t_discover', describe: () => t('cap.broadcast'), risk: 'low' },
+  'lan:udp-multicast': { title: 'cap.t_discover', describe: () => t('cap.multicast'), risk: 'low' },
+  'lan:udp-bind': { title: 'cap.t_hear_lan', describe: (s) => (s?.length ? t('cap.bind_port', { port: s[0]! }) : t('cap.bind')), risk: 'low' },
+  'ble:scan:service': { title: 'cap.t_ble_hear', describe: (s) => t('cap.ble_service', { uuid: s?.[0] ?? '?' }), risk: 'low' },
+  'ble:scan:manufacturer': { title: 'cap.t_ble_hear', describe: (s) => t('cap.ble_maker', { id: s?.[0] ?? '?' }), risk: 'low' },
+  'ble:scan:name': { title: 'cap.t_ble_hear', describe: (s) => t('cap.ble_name', { prefix: s?.[0] ?? '' }), risk: 'low' },
+  'ble:connect': { title: 'cap.t_ble_connect', describe: (s) => t('cap.ble_connect', { target: bleTarget(s) }), risk: 'medium' },
+  'storage:kv': { title: 'cap.t_kv', describe: () => t('cap.kv'), risk: 'low' },
+  'timers': { title: 'cap.t_timers', describe: () => t('cap.timers'), risk: 'low' },
+  'secrets:read': { title: 'cap.t_secrets', describe: scoped('cap.secrets_some', 'cap.secrets_all'), risk: 'medium' },
+  'dev:serial': { title: 'cap.t_serial', describe: (s) => t('cap.serial', { target: serialTarget(s) }), risk: 'medium' },
+  'backups:store': { title: 'cap.t_backups', describe: () => t('cap.backups'), risk: 'medium' },
 }
 
 /** Human copy for a `runewatt:lan` target scope like `{config.host}:20554`, `{discovered}` or a CIDR. */
 function lanTarget(s?: string[]): string {
-  if (!s?.length) return 'devices'
+  if (!s?.length) return t('cap.lt_devices')
   return s
     .map((x) => {
       const cfg = /^\{config\.(\w+)\}/.exec(x)
-      if (cfg) return `the address you enter for ${cfg[1]}`
-      if (x.startsWith('{discovered}')) return 'devices it discovers'
-      return `any device in ${x.split(':')[0]}`
+      if (cfg) return t('cap.lt_config', { key: cfg[1]! })
+      if (x.startsWith('{discovered}')) return t('cap.lt_discovered')
+      return t('cap.lt_cidr', { net: x.split(':')[0]! })
     })
     .join(', ')
 }
@@ -367,15 +382,15 @@ function lanTarget(s?: string[]): string {
 /** Human copy for a `ble:connect` scope: `{discovered}` or `{config.<key>}`. */
 function bleTarget(s?: string[]): string {
   const cfg = /^\{config\.(\w+)\}$/.exec(s?.[0] ?? '')
-  return cfg ? `the Bluetooth devices whose addresses you enter for ${cfg[1]}` : 'the Bluetooth devices it finds'
+  return cfg ? t('cap.bt_config', { key: cfg[1]! }) : t('cap.bt_found')
 }
 
 /** Human copy for a `dev:serial` scope: `usb:<vid>:<pid>` or `{config.<key>}`. */
 function serialTarget(s?: string[]): string {
   const x = s?.[0] ?? ''
-  if (/^usb:[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$/.test(x)) return `the serial port of the USB device with ids ${x.slice(4).toLowerCase()}`
+  if (/^usb:[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$/.test(x)) return t('cap.st_usb', { ids: x.slice(4).toLowerCase() })
   const cfg = /^\{config\.(\w+)\}$/.exec(x)
-  return cfg ? `the serial port you enter for ${cfg[1]}` : 'one serial port'
+  return cfg ? t('cap.st_config', { key: cfg[1]! }) : t('cap.st_one')
 }
 
 /** The string to put in `grants` for a requested capability. */
@@ -396,5 +411,6 @@ export function riskOf(c: CapabilityRequest): Risk {
 }
 
 export function capabilityInfo(id: string): CapabilityInfo {
-  return CAPABILITY_INFO[id] ?? { title: id, describe: () => 'A capability this version of Runewatt does not recognize.', risk: 'high' }
+  const d = CAPABILITY_INFO[id]
+  return d ? { ...d, title: t(d.title) } : { title: id, describe: () => t('cap.unknown'), risk: 'high' }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.73 (2026-11-30)
+
+- The permission sheet for installing plugins and theme packs speaks every language, down to each permission's title and description.
+
 ## v0.4.72 (2026-11-30)
 
 - The Plugins page speaks every language: the installed list, the catalog, installing from GitHub and the separate plugin process card.
