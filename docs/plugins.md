@@ -598,9 +598,10 @@ supports, or one someone shared. Under **Plugins › Browse**, paste the reposit
 4. installs it with the capabilities you approve. No trusted key or dev mode is needed:
    typing the repository is the trust decision, and only admins can make it.
 
-Runewatt remembers each plugin's repository and workflow in `plugins/github.json`. Once a
-plugin came with an attestation, a release without one, or built by another workflow or
-repository, is refused until the plugin is removed.
+Runewatt remembers each plugin's repository and workflow in `plugins/github.json`. A release
+of the same plugin from another repository is refused until the plugin is removed. Once a
+plugin came with an attestation, a release without one, or built by another workflow, is
+refused too.
 
 ### Updates
 

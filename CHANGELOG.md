@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.183 (2026-11-30)
+
+**Security: a plugin installed from GitHub keeps to its repository** ([docs/plugins.md](docs/plugins.md#install-from-github))
+
+- Found by the v0.4 security review. A plugin installed without a verified build could be
+  replaced by a package with the same id from any other repository, with no sign of the switch.
+- A release from another repository is now refused until the plugin is removed, as it already
+  was for plugins with a verified build.
+
 ## v0.3.182 (2026-11-30)
 
 **Security: `scene.create` can't take over a scene made from things the token can't see** ([docs/scenes.md](docs/scenes.md#permissions))

@@ -230,13 +230,21 @@ pub fn save(plugins: &Path, records: &Records) -> std::io::Result<()> {
     super::write_private(&plugins.join(RECORDS_FILE), &bytes)
 }
 
-/// Refuse a release that breaks what an earlier install from GitHub established: once a
-/// plugin came with a verified build, later releases must be built by the same workflow of
-/// the same repository.
+/// Refuse a release that breaks what an earlier install from GitHub established: a plugin
+/// keeps to the repository it came from, and once it came with a verified build, later
+/// releases must be built by the same workflow of that repository.
 pub fn check_pin(before: Option<&Record>, repo: &str, workflow: Option<&str>) -> Result<(), String> {
     let Some(b) = before else { return Ok(()) };
-    let Some(pinned) = &b.workflow else { return Ok(()) };
     let same_repo = b.repo.eq_ignore_ascii_case(repo);
+    // Another repository publishing a package with the same id doesn't take the plugin over,
+    // verified build or not (v0.4 review).
+    if !same_repo && b.workflow.is_none() {
+        return Err(format!(
+            "This plugin came from github.com/{}; this release is from github.com/{repo}.              Remove the plugin first if you mean to switch.",
+            b.repo
+        ));
+    }
+    let Some(pinned) = &b.workflow else { return Ok(()) };
     match workflow {
         Some(w) if same_repo && w == pinned => Ok(()),
         Some(w) => Err(format!(
@@ -376,7 +384,10 @@ mod tests {
         let wf = ".github/workflows/release.yml";
         assert!(check_pin(None, "a/b", None).is_ok());
         let unpinned = Record { repo: "a/b".into(), workflow: None, tag: "v1".into() };
-        assert!(check_pin(Some(&unpinned), "c/d", None).is_ok());
+        assert!(check_pin(Some(&unpinned), "A/b", None).is_ok());
+        assert!(check_pin(Some(&unpinned), "a/b", Some(wf)).is_ok(), "a verified build may come later");
+        assert!(check_pin(Some(&unpinned), "c/d", None).unwrap_err().contains("came from github.com/a/b"));
+        assert!(check_pin(Some(&unpinned), "c/d", Some(wf)).is_err());
         let pinned = Record { repo: "A/B".into(), workflow: Some(wf.into()), tag: "v1".into() };
         assert!(check_pin(Some(&pinned), "a/b", Some(wf)).is_ok());
         assert!(check_pin(Some(&pinned), "a/b", None).unwrap_err().contains("has none"));
