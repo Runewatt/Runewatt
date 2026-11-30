@@ -169,6 +169,27 @@ async fn a_satellite_is_connected_to_heard_and_answered() {
     until("idle once played", || state(&rw, "assist_satellite.kitchen") == "idle").await;
     until("not busy", || state(&rw, "binary_sensor.kitchen_assist_in_progress") == "off").await;
 
+    // Its timers, and only its own, are told to it, and ring on it.
+    let timers = pipelines.agent().unwrap().timers().clone();
+    timers.start("another device", None, [0, 0, 1]).unwrap();
+    let t = timers.start(&device, Some("tea".into()), [0, 0, 1]).unwrap();
+    let e = sat.next().await.unwrap();
+    assert_eq!(e.kind, "timer-started");
+    assert_eq!(
+        json!(e.data),
+        json!({"id": t.id, "total_seconds": 1, "name": "tea", "start_hours": 0, "start_minutes": 0, "start_seconds": 1})
+    );
+    let e = sat.next().await.unwrap();
+    assert_eq!((e.kind.as_str(), &json!(e.data)), ("timer-finished", &json!({"id": t.id})));
+    let t = timers.start(&device, None, [0, 5, 0]).unwrap();
+    assert_eq!(sat.next().await.unwrap().kind, "timer-started");
+    timers.pause(&t.id).unwrap();
+    let e = sat.next().await.unwrap();
+    assert_eq!((e.kind.as_str(), &e.data["is_active"]), ("timer-updated", &json!(false)));
+    timers.cancel(&t.id).unwrap();
+    let e = sat.next().await.unwrap();
+    assert_eq!((e.kind.as_str(), &json!(e.data)), ("timer-cancelled", &json!({"id": t.id})));
+
     // Wake words are the satellite's own.
     sat.send(Event::new("run-pipeline", json!({"start_stage": "wake", "end_stage": "tts"}))).await;
     let e = sat.next().await.unwrap();

@@ -54,9 +54,99 @@
       "night": ["night"]
     },
     "yes": ["yes", "yeah", "yep", "sure", "yes please", "confirm", "do it", "go ahead", "ok", "okay"],
-    "no": ["no", "nope", "cancel", "no thanks", "don't", "never mind", "stop"]
+    "no": ["no", "nope", "cancel", "no thanks", "don't", "never mind", "stop"],
+    "unit": {
+      "hours": ["hour", "hours", "hr", "hrs"],
+      "minutes": ["minute", "minutes", "min", "mins"],
+      "seconds": ["second", "seconds", "sec", "secs"]
+    },
+    "number": {
+      "a": 1,
+      "an": 1,
+      "one": 1,
+      "two": 2,
+      "three": 3,
+      "four": 4,
+      "five": 5,
+      "six": 6,
+      "seven": 7,
+      "eight": 8,
+      "nine": 9,
+      "ten": 10,
+      "eleven": 11,
+      "twelve": 12,
+      "thirteen": 13,
+      "fourteen": 14,
+      "fifteen": 15,
+      "sixteen": 16,
+      "seventeen": 17,
+      "eighteen": 18,
+      "nineteen": 19,
+      "twenty": 20,
+      "thirty": 30,
+      "forty": 40,
+      "fifty": 50,
+      "sixty": 60,
+      "seventy": 70,
+      "eighty": 80,
+      "ninety": 90
+    },
+    "and": ["and"],
+    "half_after": ["and a half"],
+    "half_before": ["half a", "half an"],
+    "not_a_name": ["timer", "timers", "the", "my", "for", "on", "of", "to", "from", "off", "called", "named", "left"]
   },
   "intents": {
+    "start_timer": [
+      "(set|start|create) [a|an] timer for {duration}",
+      "(set|start|create) [a|an] timer for {duration} (called|named|for) [the] {timer_name}",
+      "(set|start|create) [a|an] {duration} timer",
+      "(set|start|create) [a|an] {duration} {timer_name} timer",
+      "(set|start|create) [a|an] {timer_name} timer for {duration}",
+      "{duration} timer",
+      "timer for {duration}"
+    ],
+    "cancel_all_timers": [
+      "(cancel|stop|delete|remove|clear) all [the|my] timers",
+      "(cancel|stop|delete|remove|clear) [the|my] timers"
+    ],
+    "cancel_timer": [
+      "(cancel|stop|delete|remove) [the|my] timer",
+      "(cancel|stop|delete|remove) [the|my] {duration} timer",
+      "(cancel|stop|delete|remove) [the|my] {timer_name} timer",
+      "(cancel|stop|delete|remove) [the|my] timer for {duration}",
+      "(cancel|stop|delete|remove) [the|my] timer (for|called|named) [the] {timer_name}"
+    ],
+    "timer_status": [
+      "(how much|how long) [time] is left",
+      "(how much|how long) [time] is left on [the|my] timer",
+      "(how much|how long) [time] is left on [the|my] {duration} timer",
+      "(how much|how long) [time] is left on [the|my] {timer_name} timer",
+      "(what is|what's) left on [the|my] [{timer_name}] timer",
+      "(what is|what's) the (status|time left) [of|on] [the|my] [{timer_name}] (timer|timers)",
+      "timer status"
+    ],
+    "pause_timer": [
+      "(pause|hold|freeze) [the|my] timer",
+      "(pause|hold|freeze) [the|my] {duration} timer",
+      "(pause|hold|freeze) [the|my] {timer_name} timer"
+    ],
+    "resume_timer": [
+      "(resume|unpause|continue|unfreeze) [the|my] timer",
+      "(resume|unpause|continue|unfreeze) [the|my] {duration} timer",
+      "(resume|unpause|continue|unfreeze) [the|my] {timer_name} timer"
+    ],
+    "add_time": [
+      "add {duration} [to [the|my] timer]",
+      "add {duration} to [the|my] {timer_name} timer",
+      "add {duration} to [the|my] {timer_duration} timer"
+    ],
+    "remove_time": [
+      "(remove|take|subtract) {duration} [(from|off) [the|my] timer]",
+      "(remove|take|subtract) {duration} (from|off) [the|my] {timer_name} timer",
+      "(remove|take|subtract) {duration} (from|off) [the|my] {timer_duration} timer",
+      "take off {duration}"
+    ],
     "turn_on": [
       "(turn|switch) on [the] {name}",
       "(turn|switch) [the] {name} on",
@@ -187,6 +277,31 @@
     "needs_code": "{what} needs its code. Use the app for that.",
     "failed": "Sorry, I couldn't change {what}.",
     "done": "Done.",
+    "timer_started": "Timer set for {duration}.",
+    "timer_started_named": "{name} timer set for {duration}.",
+    "timer_cancelled": "Timer cancelled.",
+    "timers_cancelled": "Cancelled {count} timers.",
+    "timer_paused": "Timer paused.",
+    "timer_resumed": "Timer resumed.",
+    "timer_added": "Added {duration}.",
+    "timer_removed": "Took off {duration}.",
+    "timer_left": "{duration} left.",
+    "timer_left_named": "{duration} left on the {name} timer.",
+    "timer_left_paused": "{duration} left, paused.",
+    "timers_left": "You have {count} timers. The next ends in {duration}.",
+    "timer_almost_done": "less than a second",
+    "no_timers": "You have no timers.",
+    "no_such_timer": "Sorry, I couldn't find that timer.",
+    "which_timer": "Which timer? You have {count}.",
+    "timers_need_device": "Timers need a voice satellite to ring on.",
+    "timer_refused": "Sorry, I can't set that timer. Timers go up to 24 hours, 20 at a time.",
+    "duration_hour": "{n} hour",
+    "duration_hours": "{n} hours",
+    "duration_minute": "{n} minute",
+    "duration_minutes": "{n} minutes",
+    "duration_second": "{n} second",
+    "duration_seconds": "{n} seconds",
+    "duration_and": "{rest} and {last}",
     "unknown_state": "I don't know.",
     "language": "Sorry, I only understand English so far."
   }

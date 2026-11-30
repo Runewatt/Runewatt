@@ -12,6 +12,7 @@
 
 use super::services::{Services, convert};
 use super::{Audio, Event, read_event, wav, write_event};
+use crate::conversation::timers::TimerEvent;
 use crate::entity_services::EntityServiceRouter;
 use crate::pipelines::Pipelines;
 use crate::pipelines::run::{Run, Stage};
@@ -28,7 +29,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 use tokio::io::BufReader;
 use tokio::net::TcpStream;
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast, mpsc};
 
 pub const STORE_KEY: &str = "runewatt.voice_satellites";
 const RECONNECT: Duration = Duration::from_secs(10);
@@ -337,6 +338,9 @@ impl Satellites {
         let mut asked: Option<Asked> = None;
         let mut heard_at = tokio::time::Instant::now();
         let mut ping = tokio::time::interval(PING_EVERY);
+        // Its timers: they're set on its device, and it rings them.
+        let device = self.services.device_of(id);
+        let mut timers = self.pipelines.agent().map(|a| a.timers().subscribe());
         loop {
             tokio::select! {
                 e = inbox.recv() => {
@@ -371,6 +375,13 @@ impl Satellites {
                         return Err(super::bad("the satellite stopped answering"));
                     }
                     send(Event::new("ping", json!({})));
+                }
+                t = async { timers.as_mut().expect("timers").recv().await }, if timers.is_some() => {
+                    match t {
+                        Ok(t) if device.as_ref() == Some(&t.timer().device_id) => send(timer_event(&t)),
+                        Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(broadcast::error::RecvError::Closed) => timers = None,
+                    }
                 }
                 done = async { running.as_mut().expect("a run").await }, if running.is_some() => {
                     running = None;
@@ -438,6 +449,7 @@ impl Satellites {
             .and_then(|e| reg.entities.get(&e))
             .and_then(|e| e.area_id)
             .or_else(|| self.services.device_of(&id).and_then(|d| reg.devices.get(&d)).and_then(|d| d.area_id));
+        let device_id = self.services.device_of(&id);
         let pipeline = self.pipeline(&id);
         tokio::spawn(async move {
             let Some(me) = me.upgrade() else { return true };
@@ -493,6 +505,7 @@ impl Satellites {
                 text: String::new(),
                 audio: Some(mic),
                 area,
+                device_id,
                 conversation_id: None,
                 scopes: None,
                 context: Context::new(),
@@ -587,6 +600,28 @@ fn speech(said: &Audio, (rate, width, channels): (u32, u16, u16)) -> Vec<Event> 
     }
     out.push(Event::new("audio-stop", json!({"timestamp": at})));
     out
+}
+
+/// A timer's event, as a satellite takes it.
+fn timer_event(e: &TimerEvent) -> Event {
+    let t = e.timer();
+    match e {
+        TimerEvent::Started(_) => {
+            let mut data = json!({
+                "id": t.id, "total_seconds": t.seconds,
+                "start_hours": t.start[0], "start_minutes": t.start[1], "start_seconds": t.start[2],
+            });
+            if let Some(name) = &t.name {
+                data["name"] = json!(name);
+            }
+            Event::new("timer-started", data)
+        }
+        TimerEvent::Updated(_) => {
+            Event::new("timer-updated", json!({"id": t.id, "is_active": t.active, "total_seconds": t.seconds}))
+        }
+        TimerEvent::Cancelled(_) => Event::new("timer-cancelled", json!({"id": t.id})),
+        TimerEvent::Finished(_) => Event::new("timer-finished", json!({"id": t.id})),
+    }
 }
 
 #[cfg(test)]

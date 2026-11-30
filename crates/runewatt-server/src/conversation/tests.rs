@@ -124,6 +124,7 @@ async fn say_as(agent: &Agent, text: &str, scopes: Option<&[&str]>) -> Reply {
             text: text.into(),
             language: None,
             area: None,
+            device_id: None,
             scopes,
             context: Context::default(),
             conversation_id: None,
@@ -143,7 +144,7 @@ fn every_sentence_file_parses() {
         assert!(en.answers.contains_key(key), "{key}");
     }
     for i in Intent::ORDER {
-        if !matches!(i, Intent::GetState | Intent::GetTemperature) {
+        if !i.is_timer() && !matches!(i, Intent::GetState | Intent::GetTemperature) {
             assert!(en.answers.contains_key(i.answer_key()), "{i:?}");
         }
     }
@@ -180,6 +181,7 @@ async fn named_entities_and_areas_are_turned_on_and_off() {
         text: "turn off the lights".into(),
         language: Some("en-US".into()),
         area: Some("kitchen".into()),
+        device_id: None,
         scopes: None,
         context: Context::default(),
         conversation_id: None,
@@ -345,6 +347,7 @@ async fn huge_changes_and_other_languages_are_refused() {
         text: "allume la lumière".into(),
         language: Some("fr".into()),
         area: None,
+        device_id: None,
         scopes: None,
         context: Context::default(),
         conversation_id: None,
@@ -407,6 +410,7 @@ async fn automations_answer_their_own_sentences_first() {
         text: "good night".into(),
         language: Some("fr".into()),
         area: None,
+        device_id: None,
         scopes: None,
         context: Context::default(),
         conversation_id: None,
@@ -424,7 +428,15 @@ async fn say_in(agent: &Agent, text: &str, user: &str, conversation: Option<&str
     let context = Context::with_user(user);
     let conversation_id = conversation.map(str::to_owned);
     agent
-        .process(Request { text: text.into(), language: None, area: None, scopes: None, context, conversation_id })
+        .process(Request {
+            text: text.into(),
+            language: None,
+            area: None,
+            device_id: None,
+            scopes: None,
+            context,
+            conversation_id,
+        })
         .await
 }
 
@@ -541,4 +553,93 @@ async fn alarm_panels_arm_and_disarm_but_codes_stay_in_the_app() {
         s == "alarm_control_panel.alarm_disarm" && d["entity_id"] == "alarm_control_panel.shed"
     };
     assert!(!calls.lock().iter().any(disarmed_shed));
+}
+
+/// Say something on a device (a satellite).
+async fn say_on(agent: &Agent, text: &str, device: &str) -> Reply {
+    let req = Request {
+        text: text.into(),
+        language: None,
+        area: None,
+        device_id: Some(device.into()),
+        scopes: None,
+        context: Context::default(),
+        conversation_id: None,
+    };
+    agent.process(req).await
+}
+
+#[test]
+fn durations_are_heard_as_said() {
+    let en = Language::parse(include_str!("en.json")).unwrap();
+    let whole = |s: &str| {
+        let words = template::words(s);
+        en.durations(&words, 0).into_iter().find(|(n, _)| *n == words.len()).map(|(_, d)| d)
+    };
+    assert_eq!(whole("5 minutes"), Some([0, 5, 0]));
+    assert_eq!(whole("twenty five seconds"), Some([0, 0, 25]));
+    assert_eq!(whole("an hour and 30 minutes"), Some([1, 30, 0]));
+    assert_eq!(whole("1 hour, 2 minutes and 3 seconds"), Some([1, 2, 3]));
+    assert_eq!(whole("a minute and a half"), Some([0, 1, 30]));
+    assert_eq!(whole("half an hour"), Some([0, 30, 0]));
+    assert_eq!(whole("90 minutes"), Some([0, 90, 0]), "kept as said");
+    assert_eq!(whole("2.5 mins"), Some([0, 2, 30]));
+    assert_eq!(whole("minutes"), None);
+    assert_eq!(whole("five"), None);
+    assert_eq!(en.duration([1, 30, 0]), "1 hour and 30 minutes");
+    assert_eq!(en.duration([0, 1, 1]), "1 minute and 1 second");
+    assert_eq!(en.duration([2, 3, 4]), "2 hours, 3 minutes and 4 seconds");
+    assert_eq!(en.duration([0, 0, 0]), "less than a second");
+}
+
+#[tokio::test]
+async fn timers_are_set_asked_about_changed_and_cancelled_on_their_device() {
+    let rw = house();
+    services(&rw);
+    let agent = Agent::new(&rw);
+    let r = say(&agent, "set a timer for 5 minutes").await;
+    assert_eq!(
+        (r.outcome, r.speech.as_str()),
+        (Outcome::Error("failed_to_handle"), "Timers need a voice satellite to ring on.")
+    );
+
+    let r = say_on(&agent, "set a timer for 5 minutes", "sat1").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::ActionDone, "Timer set for 5 minutes."));
+    assert_eq!(say_on(&agent, "set a 10 minute pizza timer", "sat1").await.speech, "Pizza timer set for 10 minutes.");
+    assert_eq!(
+        say_on(&agent, "start a timer for an hour and a half called the roast", "sat1").await.speech,
+        "Roast timer set for 1 hour and 30 minutes."
+    );
+    assert_eq!(agent.timers().of("sat1").len(), 3);
+    assert!(agent.timers().of("sat2").is_empty(), "each device its own");
+    assert_eq!(say_on(&agent, "how much time is left", "sat2").await.speech, "You have no timers.");
+
+    let r = say_on(&agent, "how much time is left on the pizza timer", "sat1").await;
+    assert_eq!(r.outcome, Outcome::QueryAnswer);
+    assert!(r.speech.ends_with(" left on the pizza timer."), "{}", r.speech);
+    assert!(
+        say_on(&agent, "how much time is left", "sat1")
+            .await
+            .speech
+            .starts_with("You have 3 timers. The next ends in ")
+    );
+    assert_eq!(say_on(&agent, "pause the timer", "sat1").await.speech, "Which timer? You have 3.");
+    assert_eq!(say_on(&agent, "pause the pizza timer", "sat1").await.speech, "Timer paused.");
+    assert!(say_on(&agent, "what's left on the pizza timer", "sat1").await.speech.ends_with(" left, paused."));
+    assert_eq!(say_on(&agent, "pause the pizza timer", "sat1").await.speech, "Sorry, I couldn't find that timer.");
+    assert_eq!(say_on(&agent, "resume the timer", "sat1").await.speech, "Timer resumed.", "the only paused one");
+    assert_eq!(say_on(&agent, "add 2 minutes to the pizza timer", "sat1").await.speech, "Added 2 minutes.");
+    assert_eq!(say_on(&agent, "take 30 seconds off the 5 minute timer", "sat1").await.speech, "Took off 30 seconds.");
+    let pizza = agent.timers().of("sat1").into_iter().find(|t| t.name.as_deref() == Some("pizza")).unwrap();
+    assert!((715..=720).contains(&pizza.seconds), "{pizza:?}");
+    // "Stop" is a timer's before it's a cover's.
+    assert_eq!(say_on(&agent, "stop the roast timer", "sat1").await.speech, "Timer cancelled.");
+    assert_eq!(say_on(&agent, "cancel the 5 minute timer", "sat1").await.speech, "Timer cancelled.");
+    assert_eq!(say_on(&agent, "cancel the eggs timer", "sat1").await.speech, "Sorry, I couldn't find that timer.");
+    assert_eq!(say_on(&agent, "cancel all timers", "sat1").await.speech, "Timer cancelled.");
+    assert_eq!(say_on(&agent, "cancel the timer", "sat1").await.speech, "You have no timers.");
+    let r = say_on(&agent, "set a timer for 25 hours", "sat1").await;
+    assert_eq!(r.outcome, Outcome::Error("failed_to_handle"));
+    // Everything else is as before.
+    assert_eq!(say_on(&agent, "stop the kitchen blind", "sat1").await.speech, "Stopped Kitchen blind.");
 }

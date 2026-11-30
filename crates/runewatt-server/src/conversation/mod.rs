@@ -17,7 +17,12 @@
 //! `set_conversation_response` ("Done." if nothing). From a token, that takes the right to call
 //! `automation.trigger`, since an automation does what it was given the rights to.
 //!
+//! Timers ([`timers`]) ring on the device they were set on, so they need a request that says
+//! which (a satellite's): "set a 5 minute pizza timer", "how much time is left", "add a minute".
+//!
 //! It answers in HA's `conversation.process` shape, so HA clients work with it.
+
+pub mod timers;
 
 use runewatt_automation::sentence as template;
 
@@ -30,7 +35,7 @@ use runewatt_core::registry::EntityEntry;
 use runewatt_core::{Context, Runewatt, ServiceCall, ServiceDescription, ServiceError};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use template::{Lexicon, Node};
 
@@ -64,6 +69,23 @@ struct Words {
     /// The answers to "are you sure?".
     yes: Vec<String>,
     no: Vec<String>,
+    /// `hours`, `minutes`, `seconds`: how long a timer runs.
+    #[serde(default)]
+    unit: BTreeMap<String, Vec<String>>,
+    /// Numbers said as words, one word each; a ten's word and a unit's add up ("twenty five").
+    #[serde(default)]
+    number: BTreeMap<String, u64>,
+    /// What joins the parts of a duration ("5 minutes and 30 seconds").
+    #[serde(default)]
+    and: Vec<String>,
+    /// "A minute and a half", "half an hour".
+    #[serde(default)]
+    half_after: Vec<String>,
+    #[serde(default)]
+    half_before: Vec<String>,
+    /// Words a timer's name can't have.
+    #[serde(default)]
+    not_a_name: Vec<String>,
 }
 
 /// A color voice can set, as a light takes it.
@@ -105,6 +127,14 @@ enum Intent {
     Disarm,
     GetState,
     GetTemperature,
+    StartTimer,
+    CancelTimer,
+    CancelAllTimers,
+    TimerStatus,
+    PauseTimer,
+    ResumeTimer,
+    AddTime,
+    RemoveTime,
 }
 
 impl Intent {
@@ -125,12 +155,29 @@ impl Intent {
             "disarm" => Intent::Disarm,
             "get_state" => Intent::GetState,
             "get_temperature" => Intent::GetTemperature,
+            "start_timer" => Intent::StartTimer,
+            "cancel_timer" => Intent::CancelTimer,
+            "cancel_all_timers" => Intent::CancelAllTimers,
+            "timer_status" => Intent::TimerStatus,
+            "pause_timer" => Intent::PauseTimer,
+            "resume_timer" => Intent::ResumeTimer,
+            "add_time" => Intent::AddTime,
+            "remove_time" => Intent::RemoveTime,
             _ => return None,
         })
     }
 
-    /// Tried in this order: the more specific first.
-    const ORDER: [Intent; 15] = [
+    /// Tried in this order: the more specific first. Timers first, so "stop the timer" isn't a
+    /// cover called "timer".
+    const ORDER: [Intent; 23] = [
+        Intent::StartTimer,
+        Intent::CancelAllTimers,
+        Intent::CancelTimer,
+        Intent::TimerStatus,
+        Intent::PauseTimer,
+        Intent::ResumeTimer,
+        Intent::AddTime,
+        Intent::RemoveTime,
         Intent::SetBrightness,
         Intent::SetColor,
         Intent::SetTemperature,
@@ -165,7 +212,29 @@ impl Intent {
             Intent::Disarm => "disarm",
             Intent::GetState => "get_state",
             Intent::GetTemperature => "get_temperature",
+            Intent::StartTimer => "start_timer",
+            Intent::CancelTimer => "cancel_timer",
+            Intent::CancelAllTimers => "cancel_all_timers",
+            Intent::TimerStatus => "timer_status",
+            Intent::PauseTimer => "pause_timer",
+            Intent::ResumeTimer => "resume_timer",
+            Intent::AddTime => "add_time",
+            Intent::RemoveTime => "remove_time",
         }
+    }
+
+    fn is_timer(self) -> bool {
+        matches!(
+            self,
+            Intent::StartTimer
+                | Intent::CancelTimer
+                | Intent::CancelAllTimers
+                | Intent::TimerStatus
+                | Intent::PauseTimer
+                | Intent::ResumeTimer
+                | Intent::AddTime
+                | Intent::RemoveTime
+        )
     }
 
     /// Whether it can act on an entity of `domain`.
@@ -196,6 +265,7 @@ impl Intent {
             Intent::Arm | Intent::Disarm => domain == "alarm_control_panel",
             Intent::GetState => true,
             Intent::GetTemperature => false,
+            _ => false,
         }
     }
 }
@@ -210,6 +280,13 @@ struct Language {
     arm_modes: Vec<(Vec<String>, String)>,
     yes: Vec<Vec<String>>,
     no: Vec<Vec<String>>,
+    /// Each way to say a unit, and which of hours, minutes, seconds it is.
+    units: Vec<(Vec<String>, usize)>,
+    numbers: HashMap<String, u64>,
+    and: Vec<Vec<String>>,
+    half_after: Vec<Vec<String>>,
+    half_before: Vec<Vec<String>>,
+    not_a_name: HashSet<String>,
     answers: BTreeMap<String, String>,
 }
 
@@ -231,6 +308,23 @@ impl Language {
         if let Some(unknown) = f.words.arm_mode.keys().find(|k| !matches!(k.as_str(), "away" | "home" | "night")) {
             return Err(format!("no arm mode {unknown:?}"));
         }
+        const UNITS: [&str; 3] = ["hours", "minutes", "seconds"];
+        if let Some(unknown) = f.words.unit.keys().find(|k| !UNITS.contains(&k.as_str())) {
+            return Err(format!("no unit {unknown:?}"));
+        }
+        if let Some(bad) = f.words.number.keys().find(|k| template::words(k) != [k.as_str()]) {
+            return Err(format!("number {bad:?} isn't one word"));
+        }
+        let units = f
+            .words
+            .unit
+            .iter()
+            .flat_map(|(k, ws)| {
+                let i = UNITS.iter().position(|u| u == k).unwrap_or_default();
+                ws.iter().map(move |w| (template::words(w), i))
+            })
+            .collect();
+        let phrases = |v: &[String]| v.iter().map(|w| template::words(w)).collect::<Vec<_>>();
         let words = |m: &BTreeMap<String, Vec<String>>| {
             m.iter().flat_map(|(k, ws)| ws.iter().map(move |w| (template::words(w), k.clone()))).collect()
         };
@@ -243,6 +337,12 @@ impl Language {
             arm_modes: words(&f.words.arm_mode),
             yes: f.words.yes.iter().map(|w| template::words(w)).collect(),
             no: f.words.no.iter().map(|w| template::words(w)).collect(),
+            units,
+            numbers: f.words.number.into_iter().collect(),
+            and: phrases(&f.words.and),
+            half_after: phrases(&f.words.half_after),
+            half_before: phrases(&f.words.half_before),
+            not_a_name: f.words.not_a_name.iter().flat_map(|w| template::words(w)).collect(),
             answers: f.answers,
         })
     }
@@ -270,6 +370,80 @@ impl Language {
             .find(|(_, k)| k == color)
             .map(|(w, _)| w.join(" "))
             .unwrap_or_else(|| color.replace('_', " "))
+    }
+
+    /// A duration as said: "1 hour and 30 minutes".
+    fn duration(&self, hms: [u64; 3]) -> String {
+        const KEYS: [(&str, &str); 3] = [
+            ("duration_hour", "duration_hours"),
+            ("duration_minute", "duration_minutes"),
+            ("duration_second", "duration_seconds"),
+        ];
+        let mut parts: Vec<String> = hms
+            .iter()
+            .zip(KEYS)
+            .filter(|(n, _)| **n > 0)
+            .map(|(n, (one, many))| self.fill(if *n == 1 { one } else { many }, &[("n", &n.to_string())]))
+            .collect();
+        let Some(last) = parts.pop() else { return self.fill("timer_almost_done", &[]) };
+        if parts.is_empty() {
+            return last;
+        }
+        self.fill("duration_and", &[("rest", &parts.join(", ")), ("last", &last)])
+    }
+
+    /// A number at `at`: digits, or words ("twenty five"), with how many words it took.
+    fn number(&self, words: &[String], at: usize) -> Option<(usize, f64)> {
+        let w = words.get(at)?;
+        if let Ok(n) = w.parse::<f64>() {
+            return (n.is_finite() && n >= 0.0).then_some((1, n));
+        }
+        let n = *self.numbers.get(w)?;
+        if n >= 20 && n % 10 == 0 && n < 100 {
+            let ones = words.get(at + 1).and_then(|o| self.numbers.get(o)).filter(|o| (1..10).contains(*o));
+            if let Some(o) = ones {
+                return Some((2, (n + o) as f64));
+            }
+        }
+        Some((1, n as f64))
+    }
+
+    /// One part of a duration at `at` ("5 minutes", "a minute and a half", "half an hour"): how
+    /// many words, which unit, and how many of it.
+    fn duration_part(&self, words: &[String], at: usize) -> Option<(usize, usize, f64)> {
+        let phrase =
+            |list: &[Vec<String>], at: usize| list.iter().filter(|p| starts_with(words, at, p)).map(Vec::len).max();
+        let unit =
+            |at: usize| self.units.iter().filter(|(p, _)| starts_with(words, at, p)).map(|(p, u)| (p.len(), *u)).max();
+        if let Some(h) = phrase(&self.half_before, at)
+            && let Some((ul, u)) = unit(at + h)
+        {
+            return Some((h + ul, u, 0.5));
+        }
+        let (nl, n) = self.number(words, at)?;
+        let (ul, u) = unit(at + nl)?;
+        let half = phrase(&self.half_after, at + nl + ul);
+        Some((nl + ul + half.unwrap_or(0), u, n + if half.is_some() { 0.5 } else { 0.0 }))
+    }
+
+    /// Durations at `at`: each way one can end, as how many words and hours, minutes, seconds.
+    fn durations(&self, words: &[String], at: usize) -> Vec<(usize, [u64; 3])> {
+        let mut out = Vec::new();
+        let (mut i, mut whole, mut secs) = (at, [0u64; 3], 0.0);
+        while let Some((len, unit, n)) = self.duration_part(words, i) {
+            if n.fract() == 0.0 {
+                whole[unit] = whole[unit].saturating_add(n as u64);
+            } else {
+                secs += n * [3600.0, 60.0, 1.0][unit];
+            }
+            i += len;
+            let extra = timers::hms(secs.round() as u64);
+            out.push((i - at, std::array::from_fn(|k| whole[k].saturating_add(extra[k]))));
+            if let Some(a) = self.and.iter().filter(|p| starts_with(words, i, p)).map(Vec::len).max() {
+                i += a;
+            }
+        }
+        out
     }
 
     /// The word for a state, as the sentences have it ("not_home" → "away").
@@ -313,6 +487,12 @@ enum Fill {
     /// A key of [`COLORS`].
     Color(String),
     ArmMode(String),
+    /// How long: hours, minutes, seconds, as said.
+    Duration([u64; 3]),
+    /// Which timer, by how long it was set for.
+    TimerDuration([u64; 3]),
+    /// A timer's name.
+    TimerName(String),
 }
 
 struct Lex<'a> {
@@ -376,6 +556,24 @@ impl Lexicon for Lex<'_> {
                 .filter(|(p, _)| starts_with(words, at, p))
                 .map(|(p, m)| (p.len(), Fill::ArmMode(m.clone())))
                 .collect(),
+            "duration" => self.lang.durations(words, at).into_iter().map(|(n, d)| (n, Fill::Duration(d))).collect(),
+            "timer_duration" => {
+                self.lang.durations(words, at).into_iter().map(|(n, d)| (n, Fill::TimerDuration(d))).collect()
+            }
+            "timer_name" => {
+                let lang = self.lang;
+                let fits = |w: &String| {
+                    !lang.not_a_name.contains(w)
+                        && !lang.numbers.contains_key(w)
+                        && w.parse::<f64>().is_err()
+                        && !lang.units.iter().any(|(p, _)| p.len() == 1 && p[0] == *w)
+                        && !lang.and.iter().any(|p| p.len() == 1 && p[0] == *w)
+                };
+                (1..=3)
+                    .take_while(|n| words.get(at + n - 1).is_some_and(fits))
+                    .map(|n| (n, Fill::TimerName(words[at..at + n].join(" "))))
+                    .collect()
+            }
             "number" => words
                 .get(at)
                 .and_then(|w| w.parse::<f64>().ok())
@@ -434,6 +632,8 @@ pub struct Request {
     pub language: Option<String>,
     /// The area the request comes from (a satellite's), for "turn off the lights".
     pub area: Option<String>,
+    /// The device it was said on (a satellite's): where its timers ring.
+    pub device_id: Option<String>,
     /// The token's scopes, when one asks: every call must be allowed by it.
     pub scopes: Option<Arc<ScopeSet>>,
     pub context: Context,
@@ -530,6 +730,7 @@ pub struct Agent {
     automations: std::sync::OnceLock<Arc<runewatt_automation::engine::Engine>>,
     /// Questions waiting for their answers, by conversation id.
     pending: parking_lot::Mutex<HashMap<String, Pending>>,
+    timers: Arc<timers::Timers>,
 }
 
 /// How long an answer waits for the automations a sentence started; past it, each answers with
@@ -544,7 +745,13 @@ impl Agent {
             langs: vec![en],
             automations: Default::default(),
             pending: Default::default(),
+            timers: timers::Timers::new(),
         })
+    }
+
+    /// The timers voice sets, for the devices they ring on.
+    pub fn timers(&self) -> &Arc<timers::Timers> {
+        &self.timers
     }
 
     /// Let sentences start automations with `conversation` triggers.
@@ -686,6 +893,7 @@ impl Agent {
                     text: text.to_owned(),
                     language: call.data.get("language").and_then(Value::as_str).map(str::to_owned),
                     area: None,
+                    device_id: None,
                     scopes: None,
                     context: call.context.clone(),
                     conversation_id: call.data.get("conversation_id").and_then(Value::as_str).map(str::to_owned),
@@ -782,6 +990,9 @@ impl Agent {
         for (intent, templates) in &lang.intents {
             for t in templates {
                 for fills in template::matches(t, &words, &lex) {
+                    if intent.is_timer() {
+                        return self.timer(lang, *intent, &fills, &req);
+                    }
                     match self.plan(lang, *intent, &fills, &req, &names) {
                         Ok(plan) => {
                             if let Some(q) = self.question(lang, &plan, &names) {
@@ -827,6 +1038,7 @@ impl Agent {
                 Fill::State(s) => plan.state = Some(s.clone()),
                 Fill::Color(c) => plan.color = Some(c.clone()),
                 Fill::ArmMode(m) => plan.arm_mode = Some(m.clone()),
+                Fill::Duration(_) | Fill::TimerDuration(_) | Fill::TimerName(_) => {}
             }
         }
         let no_targets = |what: &str| Reply::error(lang, "no_valid_targets", lang.say("no_targets", &[("what", what)]));
@@ -980,7 +1192,7 @@ impl Agent {
                                 _ => "alarm_arm_away",
                             },
                             Intent::Disarm => "alarm_disarm",
-                            Intent::GetState | Intent::GetTemperature => unreachable!("answered above"),
+                            _ => unreachable!("answered above"),
                         };
                         if service == "turn_off" {
                             data.remove("brightness_pct");
@@ -1037,6 +1249,105 @@ impl Agent {
                 let speech = lang.say(plan.intent.answer_key(), &args);
                 done(speech, Outcome::ActionDone, success, failed)
             }
+        }
+    }
+
+    /// Do what a sentence says to the timers of the device it was said on.
+    fn timer(&self, lang: &Language, intent: Intent, fills: &[(String, Fill)], req: &Request) -> Reply {
+        use timers::Which;
+        let Some(device) = req.device_id.as_deref() else {
+            return Reply::error(lang, "failed_to_handle", lang.say("timers_need_device", &[]));
+        };
+        let (mut amount, mut which) = (None, Which::default());
+        for (_, f) in fills {
+            match f {
+                Fill::Duration(d) => amount = Some(*d),
+                Fill::TimerDuration(d) => which.start = Some(*d),
+                Fill::TimerName(n) => which.name = Some(n.clone()),
+                _ => {}
+            }
+        }
+        // Said of a timer to change it, a duration is which one: "cancel the 5 minute timer".
+        if !matches!(intent, Intent::StartTimer | Intent::AddTime | Intent::RemoveTime) {
+            which.start = which.start.or(amount.take());
+        }
+        let done = |speech: String| Reply {
+            speech,
+            outcome: if intent == Intent::TimerStatus { Outcome::QueryAnswer } else { Outcome::ActionDone },
+            language: lang.code.clone(),
+            success: vec![],
+            failed: vec![],
+            conversation_id: None,
+        };
+        let t = &self.timers;
+        if intent == Intent::StartTimer {
+            let start = amount.unwrap_or_default();
+            return match t.start(device, which.name.clone(), start) {
+                Some(timer) => {
+                    let duration = lang.duration(timer.start);
+                    match &timer.name {
+                        Some(name) => done(lang.say("timer_started_named", &[("name", name), ("duration", &duration)])),
+                        None => done(lang.say("timer_started", &[("duration", &duration)])),
+                    }
+                }
+                None => Reply::error(lang, "failed_to_handle", lang.say("timer_refused", &[])),
+            };
+        }
+        let mut ids = t.find(device, &which);
+        let none = || {
+            let any = !t.of(device).is_empty();
+            Reply::error(lang, "no_valid_targets", lang.say(if any { "no_such_timer" } else { "no_timers" }, &[]))
+        };
+        if intent == Intent::CancelAllTimers {
+            let n = ids.iter().filter(|id| t.cancel(id).is_some()).count();
+            return match n {
+                0 => none(),
+                1 => done(lang.say("timer_cancelled", &[])),
+                n => done(lang.say("timers_cancelled", &[("count", &n.to_string())])),
+            };
+        }
+        // Pausing means a running one; resuming, a paused one.
+        let mine = t.of(device);
+        let active = |id: &String| mine.iter().any(|m| m.id == *id && m.active);
+        match intent {
+            Intent::PauseTimer => ids.retain(active),
+            Intent::ResumeTimer => ids.retain(|id| !active(id)),
+            _ => {}
+        }
+        if ids.is_empty() {
+            return none();
+        }
+        if intent == Intent::TimerStatus {
+            let found: Vec<&timers::Timer> = mine.iter().filter(|m| ids.contains(&m.id)).collect();
+            if let [one] = found[..] {
+                let left = lang.duration(timers::hms(one.seconds));
+                return done(match (&one.name, one.active) {
+                    (_, false) => lang.say("timer_left_paused", &[("duration", &left)]),
+                    (Some(name), _) => lang.say("timer_left_named", &[("duration", &left), ("name", name)]),
+                    (None, _) => lang.say("timer_left", &[("duration", &left)]),
+                });
+            }
+            let next = found.iter().filter(|m| m.active).map(|m| m.seconds).min();
+            let left = lang.duration(timers::hms(next.unwrap_or(0)));
+            return done(lang.say("timers_left", &[("count", &found.len().to_string()), ("duration", &left)]));
+        }
+        let [id] = &ids[..] else {
+            let count = ids.len().to_string();
+            return Reply::error(lang, "failed_to_handle", lang.say("which_timer", &[("count", &count)]));
+        };
+        let seconds = |d: [u64; 3]| (d[0] * 3600 + d[1] * 60 + d[2]) as i64;
+        let said = amount.map(|d| lang.duration(d)).unwrap_or_default();
+        let (changed, key) = match intent {
+            Intent::CancelTimer => (t.cancel(id), "timer_cancelled"),
+            Intent::PauseTimer => (t.pause(id), "timer_paused"),
+            Intent::ResumeTimer => (t.resume(id), "timer_resumed"),
+            Intent::AddTime => (t.add(id, seconds(amount.unwrap_or_default())), "timer_added"),
+            Intent::RemoveTime => (t.add(id, -seconds(amount.unwrap_or_default())), "timer_removed"),
+            _ => (None, "no_such_timer"),
+        };
+        match changed {
+            Some(_) => done(lang.say(key, &[("duration", &said)])),
+            None => none(),
         }
     }
 
@@ -1097,6 +1408,7 @@ pub fn routes(agent: Arc<Agent>) -> Vec<RouteSpec> {
                             text: text.to_owned(),
                             language: body.get("language").and_then(Value::as_str).map(str::to_owned),
                             area: None,
+                            device_id: None,
                             scopes: Some(p.scopes.clone()),
                             context: Context::with_user(p.user.id.clone()),
                             conversation_id: body.get("conversation_id").and_then(Value::as_str).map(str::to_owned),
@@ -1138,6 +1450,7 @@ impl WsExtension for ConversationExt {
                 text: text.to_owned(),
                 language: req.msg.get("language").and_then(Value::as_str).map(str::to_owned),
                 area: None,
+                device_id: None,
                 scopes: Some(req.scopes.clone()),
                 context: Context::with_user(req.user_id.clone()),
                 conversation_id: req.msg.get("conversation_id").and_then(Value::as_str).map(str::to_owned),

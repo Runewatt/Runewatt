@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.28 (2026-11-30)
+
+**Voice step 6: timers**
+- Timers on voice satellites: "set a 5 minute pizza timer", "set a timer for an hour and a half", "how much time is left on the pizza timer", "pause the timer", "resume the timer", "add 2 minutes to the pizza timer", "take 30 seconds off", "cancel the 5 minute timer" and "cancel all timers".
+- Each timer belongs to the satellite it was set on, which is told when it starts, changes, is cancelled and finishes (`timer-started`, `timer-updated`, `timer-cancelled`, `timer-finished`, as HA sends them) and rings it.
+- Timers are found by name, by how long they were set for, or as the only one; when several match, the answer asks which. Durations can be said in digits or words ("twenty five seconds"), up to 24 hours, with 20 timers per satellite.
+- Timers live in memory, as HA's do, so a restart forgets them. A timer asked for anywhere but a satellite gets "Timers need a voice satellite to ring on."
+
 ## v0.4.27 (2026-11-30)
 
 **Voice step 6: satellites**

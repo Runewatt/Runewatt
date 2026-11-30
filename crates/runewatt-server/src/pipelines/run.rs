@@ -97,6 +97,8 @@ pub struct Run {
     pub audio: Option<tokio::sync::mpsc::Receiver<Vec<u8>>>,
     /// Where it was said (an area id): a satellite's area.
     pub area: Option<String>,
+    /// The device it was said on: a satellite's.
+    pub device_id: Option<String>,
     pub conversation_id: Option<String>,
     pub scopes: Option<Arc<runewatt_api::scope::ScopeSet>>,
     pub context: Context,
@@ -106,6 +108,11 @@ impl Pipelines {
     /// Let runs reach the conversation agent.
     pub fn with_agent(&self, agent: Arc<Agent>) {
         let _ = self.agent.set(agent);
+    }
+
+    /// The conversation agent, once it's running.
+    pub fn agent(&self) -> Option<&Arc<Agent>> {
+        self.agent.get()
     }
 
     /// The run a `assist_pipeline/run` message asks for.
@@ -135,6 +142,7 @@ impl Pipelines {
             text,
             audio: None,
             area: None,
+            device_id: None,
             conversation_id: req.str("conversation_id").map(str::to_owned),
             scopes: Some(req.scopes.clone()),
             context: req.context(),
@@ -178,7 +186,7 @@ impl Pipelines {
                 "intent-start",
                 json!({
                     "engine": AGENT, "language": p.conversation_language, "intent_input": r.text,
-                    "conversation_id": conversation_id, "device_id": null, "prefer_local_intents": p.prefer_local_intents,
+                    "conversation_id": conversation_id, "device_id": r.device_id, "prefer_local_intents": p.prefer_local_intents,
                 }),
             );
             let reply = agent
@@ -186,6 +194,7 @@ impl Pipelines {
                     text: r.text.clone(),
                     language: Some(p.conversation_language.clone()),
                     area: r.area.clone(),
+                    device_id: r.device_id.clone(),
                     scopes: r.scopes.clone(),
                     context: r.context.clone(),
                     conversation_id: conversation_id.clone(),

@@ -41,7 +41,7 @@ agent could come later through the MCP tools, which already limit what a token c
 - **Intents** for a first release: turn on, turn off and toggle (lights, switches, fans, media
   players, scripts, scenes, input booleans), set brightness and color, set temperature, open,
   close and stop covers, ask a state ("is the garage door open?", "what's the temperature in the
-  den?"), and timers once satellites can ring them.
+  den?"), and timers, which ring on the satellite they were set on.
 - **Names** come from the registries: entity names, device names, area names and area aliases.
   Entity aliases are added to the entity registry for this, as HA has them, so "the big lamp" can
   mean `light.floor_lamp_2`. "In the kitchen" limits a command to an area; said on a satellite
@@ -175,8 +175,16 @@ Each step is a release, as code cards were.
    `assist_satellite` entity (idle, listening, processing, responding), an "Assist in progress"
    sensor, a Mute switch (a muted satellite isn't connected to) and an Assistant select (which
    pipeline); what's said on it applies to its entity's area, else its device's. Checked against
-   a pretend satellite; a CI job with the real wyoming-satellite could come with step 8. Timers
-   and "who did it" next.*
+   a pretend satellite; a CI job with the real wyoming-satellite could come with step 8.
+   v0.4.28: timers. Said on a satellite, "set a 5 minute pizza timer", "set a timer for an hour
+   and a half", "how much time is left (on the pizza timer)", "pause", "resume", "add 2 minutes
+   to the pizza timer", "take 30 seconds off", "cancel the 5 minute timer" and "cancel all
+   timers" work on that satellite's timers, found by name, by how long they were set for, or as
+   the only one ("Which timer?" when several match). Each satellite is told `timer-started`,
+   `timer-updated`, `timer-cancelled` and `timer-finished`, as HA tells it, and rings its own.
+   Durations are said in digits or words ("twenty five seconds"), up to 24 hours, 20 timers a
+   device. Timers live in memory, as HA's do: a restart forgets them. Said anywhere else, a timer
+   gets "Timers need a voice satellite to ring on." "Who did it" next.*
 7. **Push-to-talk in the installed web app**, through the default pipeline.
 8. **An independent review** of the limits above, then the user guide.
 
