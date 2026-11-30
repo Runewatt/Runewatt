@@ -246,6 +246,7 @@ fn main() -> Result<()> {
     // In the image: give the config folder to PUID:PGID and stop being root, before any thread
     // starts (runewatt_server::run_as). Every command, not only the server, so `docker exec`
     // never leaves files root owns.
+    runewatt_server::run_as::private_files();
     runewatt_server::run_as::drop_root(&cli.config_dir)?;
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run(cli))
 }

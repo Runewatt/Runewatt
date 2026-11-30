@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.178 (2026-11-30)
+
+**Security: in Docker, the config folder's new files are private** ([docs/docker.md](docs/docker.md#the-config-folder))
+
+- Found by the v0.4 security review. The image set no umask, so history, statistics and trace
+  databases, and Zigbee2MQTT's files (its network key among them), were readable by every account
+  on the host through the `./config` bind mount.
+- The server now makes its files 0600 and its folders 0700, as the systemd unit already did.
+  Files from older versions keep their mode; `chmod -R go= config` on the host makes them private.
+- Giving the config folder to `PUID`:`PGID` at start no longer goes by paths. A folder swapped for
+  a link while it ran could have had root change the owner of files outside the folder. It now
+  goes by open folder handles and never follows a link.
+
 ## v0.3.177 (2026-11-30)
 
 **Security: a session's refresh token works only for the app that signed in** ([docs/accounts.md](docs/accounts.md))

@@ -161,6 +161,10 @@ copied in as root, or restored from a backup, just works. On a network share tha
 nobody (NFS with `root_squash`), the container can't change owners: set `PUID` and `PGID` to the
 share's owner instead.
 
+Files and folders the server makes there are that user's alone (mode 0600 and 0700), so other
+accounts on the host can't read the databases or Zigbee2MQTT's network key. Files from older
+versions keep the mode they have; `chmod -R go= config` on the host makes them private too.
+
 Compose's `user: "1000:1000"` also works: the server then starts as that user and changes
 nothing, so the folder must already be theirs.
 

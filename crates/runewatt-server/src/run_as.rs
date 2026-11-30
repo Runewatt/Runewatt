@@ -46,7 +46,11 @@ pub fn group_id(group_file: &str, name: &str) -> Option<u32> {
 }
 
 #[cfg(unix)]
-pub use unix::{chown_tree, drop_root};
+pub use unix::{chown_tree, drop_root, private_files};
+
+/// Elsewhere, files are as private as the folder they're in.
+#[cfg(not(unix))]
+pub fn private_files() {}
 
 #[cfg(unix)]
 mod unix {
@@ -56,6 +60,60 @@ mod unix {
 
     /// Gives `dir` and everything in it to `uid:gid`, without following links. Returns how many
     /// entries changed owner.
+    ///
+    /// Root runs this in a folder the user owns, so the user could swap a folder for a link while
+    /// it runs. Each folder is therefore opened without following links and gone into by its
+    /// open handle (`/proc/self/fd/<fd>/<name>`), never by its path again: a folder swapped for a
+    /// link after it was looked at isn't followed (v0.4 review).
+    #[cfg(target_os = "linux")]
+    pub fn chown_tree(dir: &Path, uid: u32, gid: u32) -> std::io::Result<usize> {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::fs::{OpenOptionsExt, fchown};
+        let open_dir = |p: &Path| {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+                .open(p)
+        };
+        let top = open_dir(dir).map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", dir.display())))?;
+        let mut changed = 0;
+        let mut todo = vec![top];
+        while let Some(d) = todo.pop() {
+            let m = d.metadata()?;
+            if m.uid() != uid || m.gid() != gid {
+                fchown(&d, Some(uid), Some(gid))?;
+                changed += 1;
+            }
+            let here = std::path::PathBuf::from(format!("/proc/self/fd/{}", d.as_raw_fd()));
+            for e in std::fs::read_dir(&here)? {
+                let e = e?;
+                let p = here.join(e.file_name());
+                if e.file_type()?.is_dir() {
+                    match open_dir(&p) {
+                        Ok(sub) => todo.push(sub),
+                        // Swapped for a link (or gone) since it was listed: not followed.
+                        Err(e) if matches!(e.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR | libc::ENOENT)) => {}
+                        Err(e) => return Err(e),
+                    }
+                    continue;
+                }
+                let m = match std::fs::symlink_metadata(&p) {
+                    Ok(m) => m,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(e),
+                };
+                if m.uid() != uid || m.gid() != gid {
+                    lchown(&p, Some(uid), Some(gid))?;
+                    changed += 1;
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Gives `dir` and everything in it to `uid:gid`, without following links. Returns how many
+    /// entries changed owner. (Linux, where the container runs, goes by open handles instead.)
+    #[cfg(not(target_os = "linux"))]
     pub fn chown_tree(dir: &Path, uid: u32, gid: u32) -> std::io::Result<usize> {
         let mut changed = 0;
         let mut todo = vec![dir.to_path_buf()];
@@ -73,6 +131,18 @@ mod unix {
             }
         }
         Ok(changed)
+    }
+
+    /// Files and folders Runewatt makes from here on are its user's alone (mode 0600 and 0700):
+    /// the databases, the radio programs' files (Zigbee2MQTT's network key among them). The
+    /// image sets no umask, and the config folder is often a bind mount others on the host can
+    /// read (v0.4 review). systemd's `UMask=0077` did this for the native install already.
+    #[allow(unsafe_code, reason = "umask has no std equivalent")]
+    pub fn private_files() {
+        // SAFETY: a plain syscall that can't fail.
+        unsafe {
+            libc::umask(0o077);
+        }
     }
 
     /// Call first thing in `main`, before starting any thread.
@@ -169,7 +239,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("a")).unwrap();
         std::fs::write(dir.path().join("a/b"), "x").unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("a/link")).unwrap();
         let m = std::fs::metadata(dir.path()).unwrap();
         assert_eq!(chown_tree(dir.path(), m.uid(), m.gid()).unwrap(), 0);
+        // A gid change shows each entry is reached, a link only as itself (not where it points).
+        let other = if m.gid() == 0 { 1 } else { m.gid() };
+        if other != m.gid() {
+            // Only root can give files away; elsewhere the walk above is the check.
+            assert_eq!(chown_tree(dir.path(), m.uid(), other).unwrap(), 4);
+            assert_eq!(std::fs::metadata(outside.path()).unwrap().gid(), m.gid(), "the link wasn't followed");
+        }
+    }
+
+    /// The top must be a folder, not a link to one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_link_at_the_top_isnt_followed() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("config");
+        std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+        let m = std::fs::metadata(dir.path()).unwrap();
+        assert!(chown_tree(&link, m.uid(), m.gid()).is_err());
     }
 }
