@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.2 (2026-11-30)
+
+**Code cards, step 2: storing them** ([docs/code-cards.md](docs/code-cards.md#storage-and-commands))
+
+- The server keeps code cards in `.storage/runewatt.code_cards`, up to 100 of them. Each has an
+  id, a name, its JavaScript source (up to 64 KiB), the entities it reads, the services it
+  calls, and a height.
+- `runewatt/code_cards/list` and `get` read them with `dashboards:read`, but not from a share
+  link. `save` and `delete` need `admin`.
+- A card can't list a sensitive service, like unlocking a door or opening the garage. The same
+  rules run in Rust and in the web app, against one set of shared test cases. A saved card that
+  a later version's rules refuse isn't loaded.
+- Nothing runs the cards yet: that's the next steps.
+
 ## v0.4.1 (2026-11-30)
 
 **Docs: how code cards will work** ([docs/code-cards.md](docs/code-cards.md))

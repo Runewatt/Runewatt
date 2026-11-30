@@ -5,6 +5,7 @@ pub mod automations;
 pub mod backup;
 pub mod backups;
 pub mod camera;
+pub mod code_cards;
 pub mod coordinates;
 pub mod dashboards;
 pub mod demo;
@@ -386,6 +387,9 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     dash.set_auth(auth.clone());
     auth.set_share_resolver(dash.clone());
     state = state.with_extension(Arc::new(dashboards::DashboardsExt(dash)));
+    // Code cards (`runewatt/code_cards/*`, docs/code-cards.md).
+    state =
+        state.with_extension(Arc::new(code_cards::CodeCardsExt(code_cards::CodeCards::load(Some(&opts.config_dir)))));
     let api_opts = ApiOptions {
         cors_origins: opts.cors_origins.clone(),
         web_dir: opts.web_dir.clone(),

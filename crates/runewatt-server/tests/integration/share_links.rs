@@ -541,3 +541,49 @@ async fn account_settings_follow_the_account_but_a_link_cant_touch_them() {
     assert!(r["result"]["value"]["runewatt.news"].is_object(), "{r}");
     server.shutdown().await.unwrap();
 }
+
+/// Only an admin writes code cards; a narrower token that can write dashboards can't, and a
+/// share link can't read them (docs/code-cards.md).
+#[tokio::test]
+async fn only_an_admin_writes_code_cards_and_a_link_cant_read_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut admin = connect(&server, server.initial_token.as_deref().unwrap()).await;
+    let card = json!({"id": "plan", "name": "Floor plan", "source": "export default () => {}", "reads": ["light.*"], "calls": ["light.toggle"]});
+    let r = call(&mut admin, 1, json!({"type": "runewatt/code_cards/save", "card": card})).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert_eq!(r["result"]["height"], 2);
+    let r = call(&mut admin, 2, json!({"type": "runewatt/code_cards/save", "card": {"id": "x", "name": "X", "source": "x", "calls": ["lock.unlock"]}})).await;
+    assert_eq!(r["success"], false, "an unlock refused: {r}");
+
+    let r = call(
+        &mut admin,
+        3,
+        json!({"type": "runewatt/tokens/create", "name": "editor", "scopes": ["dashboards:read", "dashboards:write", "states:read:*"]}),
+    )
+    .await;
+    let mut editor = connect(&server, r["result"]["token"].as_str().unwrap()).await;
+    let r = call(&mut editor, 1, json!({"type": "runewatt/code_cards/list"})).await;
+    assert_eq!(r["result"].as_array().map(Vec::len), Some(1), "{r}");
+    let r = call(
+        &mut editor,
+        2,
+        json!({"type": "runewatt/code_cards/save", "card": {"id": "mine", "name": "M", "source": "x"}}),
+    )
+    .await;
+    assert_eq!(r["success"], false, "{r}");
+    let r = call(&mut editor, 3, json!({"type": "runewatt/code_cards/delete", "card_id": "plan"})).await;
+    assert_eq!(r["success"], false, "{r}");
+
+    save(&mut admin, 4, guest_dashboard(true)).await;
+    let (link, _) = share(&mut admin, 5, "dashboard:guest", None).await;
+    let mut g = connect(&server, &link).await;
+    for (id, msg) in [
+        (1, json!({"type": "runewatt/code_cards/list"})),
+        (2, json!({"type": "runewatt/code_cards/get", "card_id": "plan"})),
+    ] {
+        let r = call(&mut g, id, msg).await;
+        assert_eq!(r["success"], false, "{r}");
+    }
+    server.shutdown().await.unwrap();
+}

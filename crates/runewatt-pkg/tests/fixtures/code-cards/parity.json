@@ -1,0 +1,456 @@
+{
+ "accept": [
+  {
+   "why": "the smallest card; height defaults to 2, lists to empty",
+   "card": {
+    "id": "hello",
+    "name": "Hello",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   },
+   "normalized": {
+    "id": "hello",
+    "name": "Hello",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [],
+    "calls": [],
+    "height": 2
+   }
+  },
+  {
+   "why": "reads, calls and a height",
+   "card": {
+    "id": "floor-plan",
+    "name": "  Floor plan ",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     "light.*",
+     "binary_sensor.door_*",
+     "sensor.t"
+    ],
+    "calls": [
+     "light.turn_on",
+     "light.toggle",
+     "lock.lock",
+     "cover.close_cover"
+    ],
+    "height": 6
+   },
+   "normalized": {
+    "id": "floor-plan",
+    "name": "Floor plan",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     "light.*",
+     "binary_sensor.door_*",
+     "sensor.t"
+    ],
+    "calls": [
+     "light.turn_on",
+     "light.toggle",
+     "lock.lock",
+     "cover.close_cover"
+    ],
+    "height": 6
+   }
+  },
+  {
+   "why": "reading everything is allowed (consent shows it)",
+   "card": {
+    "id": "all",
+    "name": "All",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     "*"
+    ]
+   }
+  },
+  {
+   "why": "height as 3.0",
+   "card": {
+    "id": "h",
+    "name": "H",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "height": 3.0
+   }
+  }
+ ],
+ "reject": [
+  {
+   "why": "not an object",
+   "card": [
+    1
+   ]
+  },
+  {
+   "why": "no id",
+   "card": {
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "an id with capitals",
+   "card": {
+    "id": "Floor",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "an id starting with -",
+   "card": {
+    "id": "-x",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "an id longer than 40",
+   "card": {
+    "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "no name",
+   "card": {
+    "id": "c",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "a blank name",
+   "card": {
+    "id": "c",
+    "name": "   ",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "a name longer than 60",
+   "card": {
+    "id": "c",
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "a name with a newline",
+   "card": {
+    "id": "c",
+    "name": "a\nb",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }"
+   }
+  },
+  {
+   "why": "no source",
+   "card": {
+    "id": "c",
+    "name": "C"
+   }
+  },
+  {
+   "why": "a blank source",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": " \n "
+   }
+  },
+  {
+   "why": "source not text",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": [
+     "x"
+    ]
+   }
+  },
+  {
+   "why": "an unknown key",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "why": "reads not a list",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": "light.*"
+   }
+  },
+  {
+   "why": "a read with capitals",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     "Light.*"
+    ]
+   }
+  },
+  {
+   "why": "a star in the middle",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     "light.*_x"
+    ]
+   }
+  },
+  {
+   "why": "a read that isn't text",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     1
+    ]
+   }
+  },
+  {
+   "why": "a read listed twice",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     "light.*",
+     "light.*"
+    ]
+   }
+  },
+  {
+   "why": "too many reads",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "reads": [
+     "sensor.s0",
+     "sensor.s1",
+     "sensor.s2",
+     "sensor.s3",
+     "sensor.s4",
+     "sensor.s5",
+     "sensor.s6",
+     "sensor.s7",
+     "sensor.s8",
+     "sensor.s9",
+     "sensor.s10",
+     "sensor.s11",
+     "sensor.s12",
+     "sensor.s13",
+     "sensor.s14",
+     "sensor.s15",
+     "sensor.s16",
+     "sensor.s17",
+     "sensor.s18",
+     "sensor.s19",
+     "sensor.s20",
+     "sensor.s21",
+     "sensor.s22",
+     "sensor.s23",
+     "sensor.s24",
+     "sensor.s25",
+     "sensor.s26",
+     "sensor.s27",
+     "sensor.s28",
+     "sensor.s29",
+     "sensor.s30",
+     "sensor.s31",
+     "sensor.s32"
+    ]
+   }
+  },
+  {
+   "why": "a call without a domain",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "turn_on"
+    ]
+   }
+  },
+  {
+   "why": "a call with a star",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "light.*"
+    ]
+   }
+  },
+  {
+   "why": "unlock",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "lock.unlock"
+    ]
+   }
+  },
+  {
+   "why": "open a cover",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "cover.open_cover"
+    ]
+   }
+  },
+  {
+   "why": "set a cover's position (sensitive domain)",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "cover.set_cover_position"
+    ]
+   }
+  },
+  {
+   "why": "disarm",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "alarm_control_panel.alarm_disarm"
+    ]
+   }
+  },
+  {
+   "why": "press a button (sensitive domain)",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "button.press"
+    ]
+   }
+  },
+  {
+   "why": "homeassistant.turn_on reaches anything",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "homeassistant.turn_on"
+    ]
+   }
+  },
+  {
+   "why": "a camera service",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "camera.snapshot"
+    ]
+   }
+  },
+  {
+   "why": "too many calls",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "calls": [
+     "light.s0",
+     "light.s1",
+     "light.s2",
+     "light.s3",
+     "light.s4",
+     "light.s5",
+     "light.s6",
+     "light.s7",
+     "light.s8",
+     "light.s9",
+     "light.s10",
+     "light.s11",
+     "light.s12",
+     "light.s13",
+     "light.s14",
+     "light.s15",
+     "light.s16",
+     "light.s17",
+     "light.s18",
+     "light.s19",
+     "light.s20",
+     "light.s21",
+     "light.s22",
+     "light.s23",
+     "light.s24",
+     "light.s25",
+     "light.s26",
+     "light.s27",
+     "light.s28",
+     "light.s29",
+     "light.s30",
+     "light.s31",
+     "light.s32"
+    ]
+   }
+  },
+  {
+   "why": "height 0",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "height": 0
+   }
+  },
+  {
+   "why": "height 7",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "height": 7
+   }
+  },
+  {
+   "why": "height 2.5",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "height": 2.5
+   }
+  },
+  {
+   "why": "height as text",
+   "card": {
+    "id": "c",
+    "name": "C",
+    "source": "export default function card(rw) { rw.render({ tag: 'div', text: 'hi' }) }",
+    "height": "2"
+   }
+  }
+ ]
+}

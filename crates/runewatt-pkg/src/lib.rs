@@ -16,6 +16,7 @@
 
 pub mod ble;
 pub mod capability;
+pub mod code_card;
 pub mod config_schema;
 pub mod consent;
 pub mod dashboard;

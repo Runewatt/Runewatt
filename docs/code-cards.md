@@ -1,7 +1,8 @@
 # Code cards (design)
 
-**Status: design, not built.** This page is the plan the next releases follow. Each step below
-lands as its own patch release, and the page turns into the user guide as the steps land.
+**Status: being built.** Cards can be stored (step 2, v0.4.2), but nothing runs them yet. This
+page is the plan the next releases follow. Each step below lands as its own patch release, and
+the page turns into the user guide as the steps land.
 
 A code card is a dashboard card you write yourself in JavaScript: a chart Runewatt doesn't have,
 a floor plan, a game for the kids' tablet. Home Assistant runs custom cards as ordinary scripts
@@ -36,10 +37,27 @@ one card can be used on many dashboards:
 - A dashboard places one with `{"type": "code", "options": {"card": "floor-plan", "config":
   {…}}}`. `config` is up to 4 KiB of JSON handed to the card, so one card can serve many rooms.
 
-Only admins create, change or delete code cards (a `code_cards:write` scope that only `admin`
-covers). Saving one shows its `reads` and `calls` for consent, as installing a plugin does, and
-consent is asked again whenever they widen. A narrower token with `dashboards:write` can place an
-existing card, but it can't write one.
+Only admins create, change or delete code cards (the `admin` scope). Saving one shows its
+`reads` and `calls` for consent, as installing a plugin does, and consent is asked again whenever
+they widen. A narrower token with `dashboards:write` can place an existing card, but it can't
+write one.
+
+### Storage and commands
+
+Cards are kept in `.storage/runewatt.code_cards`, at most 100 of them. Each one is checked when
+it's saved and again when the server starts: a card that today's rules refuse isn't loaded.
+
+| Command | Scope | Params |
+|---|---|---|
+| `runewatt/code_cards/list` | `dashboards:read` | – (every card, with its source) |
+| `runewatt/code_cards/get` | `dashboards:read` | `card_id` |
+| `runewatt/code_cards/save` | `admin` | `card` (answers the card as kept, with `height` filled in) |
+| `runewatt/code_cards/delete` | `admin` | `card_id` |
+
+Share links can't list or get them. The rules are in `runewatt-pkg::code_card` and
+`web/src/codecards/model.ts`, and both run `crates/runewatt-pkg/tests/fixtures/code-cards/parity.json`.
+Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 each, and `height` is
+1–6 rows (2 if left out).
 
 ## How a card runs
 
@@ -106,9 +124,9 @@ Known gaps, written down rather than hidden:
 ## The steps
 
 1. This design.
-2. **Storing cards:** the `runewatt.code_cards` store, the validator in Rust and TypeScript with
-   shared vectors, and `runewatt/code_cards/list`, `get`, `save` and `delete` (`code_cards:write`
-   to change).
+2. **Storing cards** (done, v0.4.2): the `runewatt.code_cards` store, the validator in Rust and
+   TypeScript with shared vectors, and `runewatt/code_cards/list`, `get`, `save` and `delete`
+   (`admin` to change).
 3. **Card tokens:** `runewatt/code_cards/token`, scoped to the intersection, short-lived, with
    sensitive services refused. Tests that a card token can't reach anything else.
 4. **The frame and the shim:** `/code-card/frame` with its CSP, the worker bootstrap, the

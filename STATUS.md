@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.1**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.2**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -132,7 +132,7 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
 
 1. **Code cards** (JS/TS in a worker inside an opaque-origin iframe, server-enforced `card`
    tokens), now that the v0.4 gate has passed. The design and its seven steps:
-   [docs/code-cards.md](docs/code-cards.md). Step 1, the design, is done (v0.4.1).
+   [docs/code-cards.md](docs/code-cards.md). Step 1, the design, is done (v0.4.1), and step 2, storing cards (v0.4.2).
 2. **Out-of-process plugins, later steps:** async plugins in the worker, and per-tier workers.
    The option itself is built (v0.3.158), and the hardened systemd unit is done (v0.3.13,
    docs/systemd.md).
