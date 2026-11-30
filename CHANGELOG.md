@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.60 (2026-11-30)
+
+- Editing a dashboard is translated into all 21 languages: the card types and what each is for, the tools on each card (move, resize, edit, remove), a section's title, columns, width and move/delete buttons, Add card, and the line that says when a hidden card or section shows ("Shown when Hallway motion is on"). A section's "2 lights on" note and a badge for a missing device follow the language too.
+
 ## v0.4.59 (2026-11-30)
 
 - Renaming a helper's entity (Settings › Entities, or `config/entity_registry/update` with `new_entity_id`) no longer replies before the helper's state is there under its new id. The rename was moved twice at once, by the call and by the registry watcher, and the second could finish first and reply too early; now the second waits for the first.

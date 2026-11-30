@@ -26,7 +26,8 @@ import ClockCard from './cards/ClockCard.vue'
 import MapCard from './cards/MapCard.vue'
 import CodeCard from './cards/CodeCard.vue'
 import TapSurface from './TapSurface.vue'
-import { CARD_INFO, TAP_TYPES, allHold, describeConditions } from './model'
+import { TAP_TYPES, allHold, cardTitle, describeConditions } from './model'
+import { t } from '@/i18n'
 import { useConditionContext } from './useVisibility'
 
 const props = defineProps<{
@@ -70,7 +71,7 @@ const w = computed(() => Math.min(props.card.w ?? 1, props.cols))
 const h = computed(() => props.card.h ?? 1)
 const vars = computed(() => (props.compiled ? props.compiled.card(props.card.type, props.card.theme_overrides) : {}))
 const entity = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))
-const label = computed(() => props.card.title || (entity.value?.attributes.friendly_name as string | undefined) || props.card.entity || CARD_INFO[props.card.type].title)
+const label = computed(() => props.card.title || (entity.value?.attributes.friendly_name as string | undefined) || props.card.entity || cardTitle(props.card.type))
 </script>
 
 <template>
@@ -92,7 +93,7 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
       <component :is="BY_TYPE[card.type]" v-else :card="card" />
     </div>
     <span v-if="editing && card.visible" class="vis" :title="describeConditions(card.visible)">
-      <Icon name="eye" :size="13" /> {{ shown ? 'Shown when…' : 'Hidden now' }}
+      <Icon name="eye" :size="13" /> {{ shown ? t('dc.shown_when') : t('dc.hidden_now') }}
     </span>
     <div v-if="editing" class="chrome">
       <div class="handle">
@@ -100,25 +101,25 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
           class="grip"
           type="button"
           draggable="true"
-          :aria-label="`Move ${label}`"
-          title="Drag to move"
+          :aria-label="t('dc.move', { card: label })"
+          :title="t('dc.drag')"
           @dragstart="(e) => emit('dragstart', e)"
           @dragend="emit('dragend')"
         >
           <Icon name="drag" :size="16" />
-          <span class="what">{{ CARD_INFO[card.type].title }}</span>
+          <span class="what">{{ cardTitle(card.type) }}</span>
         </button>
       </div>
       <div class="tools">
-        <button class="tool" type="button" :aria-label="`Narrower: ${label}`" :disabled="(card.w ?? 1) <= 1" @click="emit('resize', -1, 0)"><Icon name="minus" :size="15" /></button>
+        <button class="tool" type="button" :aria-label="t('dc.narrower', { card: label })" :disabled="(card.w ?? 1) <= 1" @click="emit('resize', -1, 0)"><Icon name="minus" :size="15" /></button>
         <span class="size" aria-live="polite">{{ card.w ?? 1 }}×{{ card.h ?? 1 }}</span>
-        <button class="tool" type="button" :aria-label="`Wider: ${label}`" :disabled="(card.w ?? 1) >= 12" @click="emit('resize', 1, 0)"><Icon name="plus" :size="15" /></button>
-        <button class="tool" type="button" :aria-label="`Taller: ${label}`" :disabled="(card.h ?? 1) >= 6" @click="emit('resize', 0, 1)"><Icon name="down" :size="15" /></button>
-        <button class="tool" type="button" :aria-label="`Shorter: ${label}`" :disabled="(card.h ?? 1) <= 1" @click="emit('resize', 0, -1)"><Icon name="up" :size="15" /></button>
+        <button class="tool" type="button" :aria-label="t('dc.wider', { card: label })" :disabled="(card.w ?? 1) >= 12" @click="emit('resize', 1, 0)"><Icon name="plus" :size="15" /></button>
+        <button class="tool" type="button" :aria-label="t('dc.taller', { card: label })" :disabled="(card.h ?? 1) >= 6" @click="emit('resize', 0, 1)"><Icon name="down" :size="15" /></button>
+        <button class="tool" type="button" :aria-label="t('dc.shorter', { card: label })" :disabled="(card.h ?? 1) <= 1" @click="emit('resize', 0, -1)"><Icon name="up" :size="15" /></button>
       </div>
       <div class="corner">
-        <button class="tool solid" type="button" :aria-label="`Edit ${label}`" @click="emit('settings')"><Icon name="edit" :size="15" /></button>
-        <button class="tool solid danger" type="button" :aria-label="`Remove ${label}`" @click="emit('remove')"><Icon name="trash" :size="15" /></button>
+        <button class="tool solid" type="button" :aria-label="t('dc.edit', { card: label })" @click="emit('settings')"><Icon name="edit" :size="15" /></button>
+        <button class="tool solid danger" type="button" :aria-label="t('dc.remove', { card: label })" @click="emit('remove')"><Icon name="trash" :size="15" /></button>
       </div>
     </div>
   </div>

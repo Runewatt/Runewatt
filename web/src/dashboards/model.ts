@@ -4,6 +4,7 @@
 import { MAX_CONFIG as MAX_CODE_CONFIG, validId as validCodeCardId } from '@/codecards/model'
 import type { HassEntities, HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
+import { t, type Key } from '@/i18n'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
 import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type Section, type TapAction } from './types'
 import { validateOverride, type Checked } from './theme'
@@ -83,6 +84,11 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   map: { title: 'Map', blurb: 'Where people and phones are, around your zones. No map service sees it.', icon: 'map', needs: 'entities' },
   code: { title: 'Code card', blurb: 'A card written in JavaScript, sandboxed, that sees only what it declares.', icon: 'code', needs: 'none' },
 }
+
+/** A card type's name in the app's language ("Device tile"). */
+export const cardTitle = (type: CardType): string => t(`ct.${type}` as Key)
+/** What a card type is for, in the app's language. */
+export const cardBlurb = (type: CardType): string => t(`ctb.${type}` as Key)
 
 /** Domains whose every service is sensitive (doors, alarms, cameras, openings, sirens, buttons). */
 export const SENSITIVE_DOMAINS = ['lock', 'alarm_control_panel', 'cover', 'valve', 'siren', 'camera', 'button', 'homeassistant']
@@ -337,11 +343,20 @@ export const allHold = (list: Condition[] | undefined, ctx: ConditionContext) =>
 /** A short description of a condition list, for the editor. */
 export function describeConditions(list: Condition[]): string {
   const one = (c: Condition): string => {
-    if ('any' in c) return c.any.map(one).join(' or ')
-    if ('state' in c) return `${c.state} ${c.is ? `is ${c.is.join('/')}` : ''}${c.is && c.not ? ' and ' : ''}${c.not ? `not ${c.not.join('/')}` : ''}`
+    if ('any' in c) return c.any.map(one).reduce((a, b) => t('vc.or', { a, b }))
+    if ('state' in c) {
+      const entity = c.state
+      const values = c.is?.join('/')
+      const others = c.not?.join('/')
+      if (values && others) return t('vc.is_not', { entity, values, others })
+      if (others) return t('vc.not', { entity, values: others })
+      return values ? t('vc.is', { entity, values }) : entity
+    }
     if ('numeric' in c) return `${c.numeric}${c.above !== undefined ? ` > ${c.above}` : ''}${c.below !== undefined ? ` < ${c.below}` : ''}`
-    if ('screen' in c) return `on ${c.screen.join('/')}`
-    return `${c.time.after ? `after ${c.time.after}` : ''}${c.time.after && c.time.before ? ' and ' : ''}${c.time.before ? `before ${c.time.before}` : ''}`
+    if ('screen' in c) return t('vc.screen', { screens: c.screen.join('/') })
+    const { after, before } = c.time
+    if (after && before) return t('vc.between', { after, before })
+    return after ? t('vc.after', { time: after }) : before ? t('vc.before', { time: before }) : ''
   }
   return list.map(one).join('; ')
 }
@@ -850,7 +865,7 @@ export function generateHome(input: AreaInput): Dashboard {
 export function sectionNote(cards: Card[], entities: HassEntities): string {
   const ents = cards.flatMap((c) => (c.entity ? [entities[c.entity]] : [])).filter((e): e is HassEntity => !!e)
   const lit = ents.filter((e) => domainOf(e.entity_id) === 'light' && e.state === 'on').length
-  if (lit) return `${lit} ${lit === 1 ? 'light' : 'lights'} on`
+  if (lit) return t('ds.lights_on', { count: lit })
   const temp = ents.find((e) => e.attributes.device_class === 'temperature' && domainOf(e.entity_id) === 'sensor')
   if (temp) return `${formatNumber(Number(temp.state), '°')}°`
   return ''

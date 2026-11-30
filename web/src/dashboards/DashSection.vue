@@ -11,6 +11,7 @@ import EntityBadges from './EntityBadges.vue'
 import { useConditionContext } from './useVisibility'
 import { useHass } from '@/stores/hass'
 import { useDashboards } from './store'
+import { t } from '@/i18n'
 
 const props = defineProps<{
   section: Section
@@ -100,27 +101,27 @@ function rename(ev: Event) {
     class="sec"
     :class="{ editing, tinted: !!vars['--section-bg'], 'hidden-now': !shown }"
     :style="{ ...vars, '--span': section.span ?? 1 }"
-    :aria-label="section.title || 'Section'"
+    :aria-label="section.title || t('ds.section')"
   >
     <div class="head">
       <template v-if="editing">
-        <input class="title-input" :value="section.title ?? ''" placeholder="Section title" aria-label="Section title" maxlength="60" @change="rename" />
+        <input class="title-input" :value="section.title ?? ''" :placeholder="t('ds.title')" :aria-label="t('ds.title')" maxlength="60" @change="rename" />
         <label class="cols">
-          <span class="visually-hidden">Columns</span>
-          <select :value="section.columns ?? 6" aria-label="Columns" @change="(e) => store.updateSection(section.id, { columns: Number((e.target as HTMLSelectElement).value) })">
-            <option v-for="n in [2, 3, 4, 5, 6, 8, 10, 12]" :key="n" :value="n">{{ n }} columns</option>
+          <span class="visually-hidden">{{ t('ds.columns') }}</span>
+          <select :value="section.columns ?? 6" :aria-label="t('ds.columns')" @change="(e) => store.updateSection(section.id, { columns: Number((e.target as HTMLSelectElement).value) })">
+            <option v-for="n in [2, 3, 4, 5, 6, 8, 10, 12]" :key="n" :value="n">{{ t('ds.n_columns', { count: n }) }}</option>
           </select>
         </label>
         <label v-if="(store.current?.columns ?? 1) > 1" class="cols">
-          <span class="visually-hidden">Section width on wide screens</span>
-          <select :value="section.span ?? 1" aria-label="Section width on wide screens" title="On dashboards with more than one column" @change="(e) => setSpan(Number((e.target as HTMLSelectElement).value))">
-            <option v-for="n in 4" :key="n" :value="n">{{ n === 1 ? 'Spans 1' : `Spans ${n}` }}</option>
+          <span class="visually-hidden">{{ t('ds.width') }}</span>
+          <select :value="section.span ?? 1" :aria-label="t('ds.width')" :title="t('ds.width_hint')" @change="(e) => setSpan(Number((e.target as HTMLSelectElement).value))">
+            <option v-for="n in 4" :key="n" :value="n">{{ t('ds.spans', { count: n }) }}</option>
           </select>
         </label>
         <div class="sec-tools">
-          <button class="icon-btn" type="button" :disabled="index === 0" aria-label="Move section up" @click="store.moveSection(section.id, -1)"><Icon name="up" :size="18" /></button>
-          <button class="icon-btn" type="button" :disabled="index === total - 1" aria-label="Move section down" @click="store.moveSection(section.id, 1)"><Icon name="down" :size="18" /></button>
-          <button class="icon-btn" type="button" aria-label="Delete section" @click="store.removeSection(section.id)"><Icon name="trash" :size="18" /></button>
+          <button class="icon-btn" type="button" :disabled="index === 0" :aria-label="t('ds.up')" @click="store.moveSection(section.id, -1)"><Icon name="up" :size="18" /></button>
+          <button class="icon-btn" type="button" :disabled="index === total - 1" :aria-label="t('ds.down')" @click="store.moveSection(section.id, 1)"><Icon name="down" :size="18" /></button>
+          <button class="icon-btn" type="button" :aria-label="t('ds.delete')" @click="store.removeSection(section.id)"><Icon name="trash" :size="18" /></button>
         </div>
       </template>
       <template v-else>
@@ -129,7 +130,7 @@ function rename(ev: Event) {
         <EntityBadges v-if="section.badges?.length" :ids="section.badges" class="sec-badges" />
       </template>
     </div>
-    <p v-if="editing && section.visible" class="vis-note"><Icon name="eye" :size="14" /> {{ shown ? 'Shown when' : 'Hidden now. Shown when' }} {{ describeConditions(section.visible) }}</p>
+    <p v-if="editing && section.visible" class="vis-note"><Icon name="eye" :size="14" /> {{ t(shown ? 'ds.shown_when' : 'ds.hidden_shown_when', { conditions: describeConditions(section.visible) }) }}</p>
     <div
       ref="grid"
       class="grid"
@@ -157,7 +158,7 @@ function rename(ev: Event) {
       <div v-if="editing && dropAt === section.cards.length" class="drop-mark" aria-hidden="true"></div>
       <button v-if="editing" class="add" type="button" @click="emit('editCard', null)">
         <Icon name="plus" :size="22" />
-        <span>Add card</span>
+        <span>{{ t('ds.add_card') }}</span>
       </button>
     </div>
   </section>

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
-import { entityName, iconFor, isActive, stateLabel } from '@/utils/entity'
+import { entityName, iconFor, isActive, stateLabel, stateWord } from '@/utils/entity'
 
 // Live entity chips (Lovelace "badges"): icon, short name and state. Tap opens the details.
 const props = defineProps<{ ids: string[] }>()
@@ -18,7 +18,7 @@ const items = computed(() => props.ids.map((id) => ({ id, e: hass.entities[id] }
       <button type="button" class="badge" :class="{ on: it.e && isActive(it.e) }" @click="ui.openEntity(it.id)">
         <Icon :name="it.e ? iconFor(it.e) : 'alert'" :size="16" />
         <span class="n">{{ it.e ? entityName(it.e) : it.id }}</span>
-        <span class="s">{{ it.e ? stateLabel(it.e) : 'Unavailable' }}</span>
+        <span class="s">{{ it.e ? stateLabel(it.e) : stateWord('unavailable') }}</span>
       </button>
     </li>
   </ul>
