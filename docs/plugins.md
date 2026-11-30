@@ -417,7 +417,7 @@ The same grants cover a camera's video: when the core connects to a camera on a 
 
 Plugin code is untrusted, and the LAN is where that matters most. These rules apply on
 every call, on top of the grants (`crates/runewatt-lan/src/policy.rs`,
-`LanSession::check_lan_target`). `crates/runewatt-plugin-harness/tests/lan_safety.rs`
+`LanSession::check_lan_target`). `crates/runewatt-plugin-harness/tests/plugins/lan_safety.rs`
 attacks each one with the `sandbox-probe` fixture.
 
 | Rule | Stops |
@@ -771,7 +771,7 @@ The examples in `plugins/` are built, packed, signed and indexed by
   capability-gated subscription filtered to one entity, and live reconfiguration.
 - `malicious-test`: tries every forbidden thing; used by the test suite.
 - `attack-fixture`: the v0.1 security review's proof-of-concept attacks under a legal
-  domain; `crates/runewatt-server/tests/review_regressions.rs` proves each one fails.
+  domain; `crates/runewatt-server/tests/integration/review_regressions.rs` proves each one fails.
 - `hello`: the minimal example above.
 - `compat-v0-1` (test fixture): built from the frozen `runewatt:plugin@0.1.0` WIT without the
   SDK, to prove N-1 plugins keep loading.
@@ -822,13 +822,13 @@ assert_eq!(p.state().ops, vec!["PW1"]);
 
 ```bash
 cargo test -p runewatt-plugin-harness                     # builds the plugins it needs, then tests
-cargo test -p runewatt-plugin-harness --test hue           # one plugin
+cargo test -p runewatt-plugin-harness --test plugins hue::   # one plugin
 ```
 
 A plugin is rebuilt only when its crate, the SDK, the WIT files or `plugins/Cargo.lock`
 changed since its wasm was built.
 
-`tests/contract.rs` holds every plugin to the rules: valid manifest, usable config schema,
+`tests/plugins/contract.rs` holds every plugin to the rules: valid manifest, usable config schema,
 imports matching the declared extensions, and plugins without `runewatt:lan` loadable on a
 host without the extension.
 
@@ -844,8 +844,8 @@ h.wait_for("sensor.async_ticks", |s| s.state != "0", Duration::from_secs(2))?;
 assert_eq!(h.call("async_hello.echo", &[], json!({"hi": 1}))?, Some(json!({"hi": 1})));
 ```
  `Harness::reconfigure` exercises
-`on-config-changed` the way the server does, and `tests/virtual_thermostat.rs` covers named
-timers, filtered subscriptions and live reconfiguration. `tests/lan_safety.rs` attacks the [LAN safety](#lan-safety) rules.
+`on-config-changed` the way the server does, and `tests/plugins/virtual_thermostat.rs` covers named
+timers, filtered subscriptions and live reconfiguration. `tests/plugins/lan_safety.rs` attacks the [LAN safety](#lan-safety) rules.
 
 The CLI drives a plugin against its built-in fake or a **real device**:
 

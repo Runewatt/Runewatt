@@ -15,4 +15,4 @@ ecobee thermostats and room sensors via ecobee's cloud API. Signs in with your e
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test ecobee`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins ecobee::`

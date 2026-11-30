@@ -16,4 +16,4 @@ WLED LED controllers over their local JSON API: on/off, brightness, color (RGB o
 
 ## Testing
 
-Deterministic tests against fake controllers: `cargo test -p runewatt-plugin-harness --test wled`
+Deterministic tests against fake controllers: `cargo test -p runewatt-plugin-harness --test plugins wled::`

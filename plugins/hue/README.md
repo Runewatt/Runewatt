@@ -15,4 +15,4 @@ Philips Hue lights through the bridge's local CLIP v2 API: on/off, brightness, c
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test hue`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins hue::`

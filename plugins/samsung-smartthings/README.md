@@ -14,4 +14,4 @@ Samsung SmartThings: every device on your SmartThings account (Samsung appliance
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test smartthings`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins smartthings::`

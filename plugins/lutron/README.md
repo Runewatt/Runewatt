@@ -16,4 +16,4 @@ Lutron Caséta Smart Bridge (and Smart Bridge Pro) over its local LEAP API: dimm
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test lutron`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins lutron::`

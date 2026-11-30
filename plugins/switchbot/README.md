@@ -19,4 +19,4 @@ Nothing to set up: each device shows up the first time it's heard. A Bot in swit
 
 ## Testing
 
-Unit tests for the decoder: `cargo test -p switchbot --target x86_64-unknown-linux-gnu` in `plugins/` (your host's target). Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test switchbot`
+Unit tests for the decoder: `cargo test -p switchbot --target x86_64-unknown-linux-gnu` in `plugins/` (your host's target). Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins switchbot::`

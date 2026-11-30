@@ -16,4 +16,4 @@ Pair and control HomeKit (HAP over IP) accessories locally, with no Apple hub: t
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test homekit`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins homekit::`

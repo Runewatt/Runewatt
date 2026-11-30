@@ -17,7 +17,7 @@ Decisions behind the current contract are in [plugin-api.md](plugin-api.md).
 | Host | `crates/runewatt-plugin-host/src/draft_v0_3.rs` and `lan_draft.rs`, behind the **Experimental async plugins** setting |
 | Guest SDK | `runewatt-plugin-sdk-experimental` (`sdk/experimental`, wit-bindgen 0.63 async), with an async `lan` module |
 | Examples | `plugins/async-hello` (run loop, concurrent calls, relaying to another service, live reconfigure), `plugins/async-lan` (a LAN line server and device client) |
-| Tests | `crates/runewatt-plugin-host/tests/sandbox.rs`: `experimental_async_*` (setting gate, concurrency, context propagation, async LAN); `stable_engine_has_no_component_async` in `manager.rs`; `crates/runewatt-plugin-harness/tests/hosted.rs` |
+| Tests | `crates/runewatt-plugin-host/tests/sandbox.rs`: `experimental_async_*` (setting gate, concurrency, context propagation, async LAN); `stable_engine_has_no_component_async` in `manager.rs`; `crates/runewatt-plugin-harness/tests/plugins/hosted.rs` |
 
 ### The draft contract
 

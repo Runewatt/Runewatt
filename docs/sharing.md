@@ -87,4 +87,4 @@ On every check, `AuthStore` expands each `dashboard:` scope through the server's
 | `call_service` | answers `pin_required` when the call needs the PIN |
 | `runewatt/dashboards/run_action` | answers `{"status": "pin_required"}`; repeat with `pin` |
 
-Tests: `crates/runewatt-server/tests/share_links.rs`.
+Tests: `crates/runewatt-server/tests/integration/share_links.rs`.

@@ -144,4 +144,4 @@ action), `runewatt/mobile_app/remove` `{webhook_id}`,
 `mobile_app/push_notification_channel` `{webhook_id, support_confirm}` (a subscription; only for
 the account that registered the phone; each event is `{message, title, data, hass_confirm_id}`)
 and `mobile_app/push_notification_confirm` `{webhook_id, confirm_id}`. The code is `crates/runewatt-server/src/mobile_app.rs`;
-`crates/runewatt-server/tests/mobile_app.rs` walks through all of it the way the Android app does.
+`crates/runewatt-server/tests/integration/mobile_app.rs` walks through all of it the way the Android app does.

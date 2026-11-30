@@ -21,4 +21,4 @@ On the TV, open Settings › Network & Internet › Home network › IP control.
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p bravia` in `plugins/`. Deterministic tests against a fake TV: `cargo test -p runewatt-plugin-harness --test bravia`
+Unit tests: `cargo test --target <host triple> -p bravia` in `plugins/`. Deterministic tests against a fake TV: `cargo test -p runewatt-plugin-harness --test plugins bravia::`

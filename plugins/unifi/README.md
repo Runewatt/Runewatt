@@ -15,4 +15,4 @@ UniFi Network via the official Integration API: client presence (device_tracker)
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test unifi`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins contract::scaffolds` (the scaffold check in the contract suite)

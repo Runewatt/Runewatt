@@ -2,7 +2,7 @@
 //! stream, snapshots, signed tokens, scopes and revocation. The camera is the tiny RTSP server
 //! in tests/support, owned by a built-in test integration.
 
-mod support;
+use crate::support;
 
 use futures::future::BoxFuture;
 use futures::{SinkExt, StreamExt};

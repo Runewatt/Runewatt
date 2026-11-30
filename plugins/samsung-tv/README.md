@@ -16,4 +16,4 @@ Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mu
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test samsung_tv`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins samsung_tv::`

@@ -25,4 +25,4 @@ SofaBaton X2 universal remote hubs through your MQTT broker: start and stop acti
 
 ## Testing
 
-Deterministic tests against a fake broker with a fake hub on it: `cargo test -p runewatt-plugin-harness --test sofabaton`
+Deterministic tests against a fake broker with a fake hub on it: `cargo test -p runewatt-plugin-harness --test plugins sofabaton::`

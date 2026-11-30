@@ -18,4 +18,4 @@ ESPHome devices over the native API (plaintext or encrypted), including ratgdo g
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test esphome`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins esphome::`

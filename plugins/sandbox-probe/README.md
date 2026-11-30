@@ -12,4 +12,4 @@ Adversarial test plugin: tries to reach things runewatt:lan must never allow (me
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test sandbox_probe`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins lan_safety::` (it probes the LAN rules)

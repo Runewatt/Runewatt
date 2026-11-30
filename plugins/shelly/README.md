@@ -29,4 +29,4 @@ Nothing to do for devices without a password. If you turned one on (Settings ›
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p shelly` in `plugins/`. Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test shelly`
+Unit tests: `cargo test --target <host triple> -p shelly` in `plugins/`. Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins shelly::`

@@ -18,4 +18,4 @@ Yamaha MusicCast receivers, sound bars and speakers over their local API (Yamaha
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test musiccast`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins musiccast::`

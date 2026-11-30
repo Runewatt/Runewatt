@@ -23,4 +23,4 @@ To turn the TV on from Runewatt, enter its MAC address and turn on **Turn on via
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p webos` in `plugins/`. Deterministic tests against a fake TV: `cargo test -p runewatt-plugin-harness --test webos`
+Unit tests: `cargo test --target <host triple> -p webos` in `plugins/`. Deterministic tests against a fake TV: `cargo test -p runewatt-plugin-harness --test plugins webos::`

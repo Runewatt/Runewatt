@@ -19,7 +19,7 @@ Contract: [`docs/contracts/v0.3-api.md`](contracts/v0.3-api.md).
 | `last_used_at` | updated at most every 5 minutes |
 | `created_by` | the user the token acts as |
 
-Rules (all enforced in `AuthStore::mint` / `revoke_as`, tested in `tests/scopes.rs`):
+Rules (all enforced in `AuthStore::mint` / `revoke_as`, tested in `tests/integration/scopes.rs`):
 
 - a token never mints a scope it doesn't hold (`states:read:light.*` can mint `states:read:light.k*`,
   not `states:read:*`, not `states:read:light*`), never mints `admin` unless it is an admin, and

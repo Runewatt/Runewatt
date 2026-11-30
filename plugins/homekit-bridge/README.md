@@ -18,4 +18,4 @@ Shows the Runewatt entities you choose in Apple Home, so Siri, Home app scenes a
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test homekit_bridge`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins homekit_bridge::`

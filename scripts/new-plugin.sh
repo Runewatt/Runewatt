@@ -2,7 +2,7 @@
 # Scaffold a new LAN plugin with a passing harness test:
 #   scripts/new-plugin.sh my-device [my_device]
 # Creates plugins/<name>/ (crate + pkg/runewatt-plugin.json), adds it to the plugins
-# workspace, and writes crates/runewatt-plugin-harness/tests/<name>.rs.
+# workspace, and writes crates/runewatt-plugin-harness/tests/plugins/<name>.rs.
 set -euo pipefail
 name="${1:?usage: new-plugin.sh <crate-name> [domain]}"
 domain="${2:-${name//-/_}}"
@@ -94,7 +94,7 @@ impl Plugin for Device {
 
 export_plugin!(Device);
 RS
-cat > "$root/crates/runewatt-plugin-harness/tests/$test_name.rs" <<RS
+cat > "$root/crates/runewatt-plugin-harness/tests/plugins/$test_name.rs" <<RS
 use runewatt_harness::*;
 
 #[test]
@@ -112,5 +112,8 @@ RS
 # Register the crate in the plugins workspace (before the members list's closing bracket).
 awk -v n="$name" 'done != 1 && /^]/ && inm { print "    \"" n "\","; done = 1 } /^members/ { inm = 1 } { print }' \
   "$root/plugins/Cargo.toml" > "$root/plugins/Cargo.toml.tmp" && mv "$root/plugins/Cargo.toml.tmp" "$root/plugins/Cargo.toml"
-echo "created $dir and crates/runewatt-plugin-harness/tests/$test_name.rs"
-echo "next: cargo test -p runewatt-plugin-harness --test $test_name"
+# Add it to the one test binary (tests/plugins/main.rs keeps its modules sorted).
+main="$root/crates/runewatt-plugin-harness/tests/plugins/main.rs"
+{ grep -v '^mod ' "$main"; { grep '^mod ' "$main"; echo "mod $test_name;"; } | sort -u; } > "$main.tmp" && mv "$main.tmp" "$main"
+echo "created $dir and crates/runewatt-plugin-harness/tests/plugins/$test_name.rs"
+echo "next: cargo test -p runewatt-plugin-harness --test plugins $test_name::"

@@ -38,4 +38,4 @@ turned around from KNX's (100% closed).
 
 ## Testing
 
-Deterministic tests against a fake gateway and actuators: `cargo test -p runewatt-plugin-harness --test knx`
+Deterministic tests against a fake gateway and actuators: `cargo test -p runewatt-plugin-harness --test plugins knx::`

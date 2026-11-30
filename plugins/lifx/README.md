@@ -15,4 +15,4 @@ LIFX lights over their local LAN protocol: on/off, brightness, color temperature
 
 ## Testing
 
-Deterministic tests against fake bulbs: `cargo test -p runewatt-plugin-harness --test lifx`
+Deterministic tests against fake bulbs: `cargo test -p runewatt-plugin-harness --test plugins lifx::`

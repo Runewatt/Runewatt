@@ -129,8 +129,14 @@ fn isolated(name: &str, body: impl Future<Output = ()>) {
         return;
     }
     drop(body);
+    // The test's full name inside this binary: its module path without the crate's name
+    // (`gate_regressions::<name>`), so `--exact` finds it.
+    let full = match module_path!().split_once("::") {
+        Some((_, module)) => format!("{module}::{name}"),
+        None => name.to_owned(),
+    };
     let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([name, "--exact", "--nocapture", "--test-threads=1"])
+        .args([full.as_str(), "--exact", "--nocapture", "--test-threads=1"])
         .env("GATE_CHILD", name)
         .output()
         .unwrap();

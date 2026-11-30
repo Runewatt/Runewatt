@@ -27,4 +27,4 @@ Nothing to do for sensors that send their readings in the clear: they show up wh
 
 ## Testing
 
-Unit tests of the decoders: `cargo test --target <host triple> -p ble-formats` in `plugins/`. Deterministic tests against fake advertisements: `cargo test -p runewatt-plugin-harness --test ble_sensors`
+Unit tests of the decoders: `cargo test --target <host triple> -p ble-formats` in `plugins/`. Deterministic tests against fake advertisements: `cargo test -p runewatt-plugin-harness --test plugins ble_sensors::`

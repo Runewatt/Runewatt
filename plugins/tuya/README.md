@@ -50,4 +50,4 @@ The protocol version (3.3, 3.4 or 3.5) is worked out the first time and remember
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p tuya` in `plugins/`. Deterministic tests against fake devices in each version (and their announcements) and a fake Tuya cloud: `cargo test -p runewatt-plugin-harness --test tuya`
+Unit tests: `cargo test --target <host triple> -p tuya` in `plugins/`. Deterministic tests against fake devices in each version (and their announcements) and a fake Tuya cloud: `cargo test -p runewatt-plugin-harness --test plugins tuya::`

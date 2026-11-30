@@ -16,4 +16,4 @@ Yeelight lights over their LAN protocol: on/off, brightness, color temperature a
 
 ## Testing
 
-Deterministic tests against fake bulbs: `cargo test -p runewatt-plugin-harness --test yeelight`
+Deterministic tests against fake bulbs: `cargo test -p runewatt-plugin-harness --test plugins yeelight::`

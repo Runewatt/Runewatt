@@ -14,4 +14,4 @@ Jandy/Zodiac iAqualink pool and spa controllers via the iAqualink cloud: tempera
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test iaqualink`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins iaqualink::`

@@ -17,4 +17,4 @@ Z-Wave devices through Z-Wave JS Server (built into Z-Wave JS UI and the Home As
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test zwave_js`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins zwave_js::`

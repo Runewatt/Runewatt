@@ -16,4 +16,4 @@ Hunter Douglas / Luxaflex PowerView shades through the local hub (Gen 2) or gate
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test powerview`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins powerview::`

@@ -16,4 +16,4 @@ Govee lights over their LAN API: on/off, brightness, color temperature and RGB c
 
 ## Testing
 
-Deterministic tests against fake lights: `cargo test -p runewatt-plugin-harness --test govee`
+Deterministic tests against fake lights: `cargo test -p runewatt-plugin-harness --test plugins govee::`

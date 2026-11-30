@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.151 (2026-11-30)
+
+**Faster CI builds** ([docs/development.md](docs/development.md#testing))
+
+- Integration tests are gathered into one test binary per crate: `runewatt-server`'s in
+  `tests/integration/`, the plugin harness's in `tests/plugins/`. Each binary linked its own copy
+  of wasmtime, and linking them was most of the test build. Run one file with a module filter,
+  such as `cargo test -p runewatt-server --test integration accounts::`.
+- Tests that change the whole process, crash the server or run by name in a workflow stay files
+  of their own.
+- `scripts/new-plugin.sh` adds a new plugin's test module to the harness's binary.
+
 ## v0.3.150 (2026-11-30)
 
 **Out-of-process plugins, release 4** ([docs/process-isolation.md](docs/process-isolation.md))

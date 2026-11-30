@@ -21,4 +21,4 @@ Hold the power button on the panels' controller for 5 to 7 seconds, until the li
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p nanoleaf` in `plugins/`. Deterministic tests against fake panels: `cargo test -p runewatt-plugin-harness --test nanoleaf`
+Unit tests: `cargo test --target <host triple> -p nanoleaf` in `plugins/`. Deterministic tests against fake panels: `cargo test -p runewatt-plugin-harness --test plugins nanoleaf::`

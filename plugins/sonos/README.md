@@ -15,4 +15,4 @@ Sonos speakers over their local UPnP API: play/pause/stop/skip, volume and mute,
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test sonos`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins sonos::`

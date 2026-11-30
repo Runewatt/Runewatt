@@ -112,6 +112,14 @@ port on the network. On Windows, that would ask to let each freshly built test b
 firewall. To use the real network (discovery against your own devices, or the e2e camera test's LAN
 half), set `RUNEWATT_LAN_LOOPBACK=0` in your shell. CI does this.
 
+Integration tests are gathered into one test binary per crate, because linking dozens of them
+(each with wasmtime) was most of the build: `runewatt-server`'s are in `tests/integration/` and
+the plugin harness's in `tests/plugins/`, one module per file. Run one file with a module filter:
+`cargo test -p runewatt-server --test integration accounts::` or
+`cargo test -p runewatt-plugin-harness --test plugins hue::`. A test that changes the whole process
+(`http_proxy`, `file_limit`), crashes the server (`crash`) or runs by name in a workflow (`soak`,
+`plugins_e2e`) stays a file of its own in `tests/`.
+
 CI (`.github/workflows/ci.yml`) runs the spelling check, the format check, clippy with `-D warnings`, the Rust
 tests and the web checks on every push and pull request. Files use LF line endings
 (`.gitattributes`, `.editorconfig`), whatever `core.autocrlf` says. Releases come from the
@@ -124,10 +132,10 @@ in the web app also adds it to What's new (`web/src/news.ts`, docs/ui.md#whats-n
   - Twelve capability attacks are refused.
   - An infinite loop, a memory bomb and a stack overflow each trap and restart while the
     server carries on.
-- `crates/runewatt-server/tests/review_regressions.rs` ports every proof of concept from the
+- `crates/runewatt-server/tests/integration/review_regressions.rs` ports every proof of concept from the
   v0.1 security review against `plugins/attack-fixture`, plus the M3 re-consent, L6
   trust-add, L9 revocation, config schema, restore-state and network-catalog checks.
-- `crates/runewatt-server/tests/gate_regressions.rs` ports the v0.2 release-gate review's PoCs
+- `crates/runewatt-server/tests/integration/gate_regressions.rs` ports the v0.2 release-gate review's PoCs
   (`plugins/gate-fixture`). Every memory test measures **real process RSS** in its own child
   process, not Runewatt's counters. Set `GATE_DUR=60` for the reviewer's full durations.
   Results are in [`docs/reviews/v0.2-review.md`](reviews/v0.2-review.md) ("Fixed after gate").

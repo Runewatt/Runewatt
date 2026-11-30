@@ -7,4 +7,4 @@ Minimal example: one sensor updated every minute.
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test hello`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins hello::`

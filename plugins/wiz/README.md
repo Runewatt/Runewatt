@@ -15,4 +15,4 @@ WiZ lights over their local UDP API: on/off, brightness, color temperature and R
 
 ## Testing
 
-Deterministic tests against fake bulbs: `cargo test -p runewatt-plugin-harness --test wiz`
+Deterministic tests against fake bulbs: `cargo test -p runewatt-plugin-harness --test plugins wiz::`

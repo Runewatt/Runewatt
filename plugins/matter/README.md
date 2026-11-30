@@ -17,4 +17,4 @@ Matter devices over Wi-Fi, Ethernet and Thread, through the open-source Open Hom
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test matter`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins matter::`

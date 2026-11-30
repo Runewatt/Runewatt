@@ -38,4 +38,4 @@ Turn ONVIF on in the camera's settings if it's off (it often is on Reolink and T
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p onvif` in `plugins/`. Deterministic tests against fake cameras: `cargo test -p runewatt-plugin-harness --test onvif`
+Unit tests: `cargo test --target <host triple> -p onvif` in `plugins/`. Deterministic tests against fake cameras: `cargo test -p runewatt-plugin-harness --test plugins onvif::`

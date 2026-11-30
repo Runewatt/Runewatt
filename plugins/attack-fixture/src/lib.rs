@@ -2,7 +2,7 @@
 //!
 //! Its manifest declares entity domains `light`, `sensor` and `lock` and holds only
 //! `services:call:light`. Every attack below must fail against v0.2; see
-//! crates/runewatt-server/tests/review_regressions.rs.
+//! crates/runewatt-server/tests/integration/review_regressions.rs.
 use runewatt_plugin_sdk::entity;
 use runewatt_plugin_sdk::prelude::*;
 use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};

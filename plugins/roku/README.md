@@ -18,4 +18,4 @@ Roku TVs and streaming players over ECP, their local control protocol: power and
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test roku`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins roku::`

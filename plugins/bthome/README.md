@@ -26,4 +26,4 @@ Sensors that send on a schedule go unavailable after `unavailable_minutes` (60) 
 
 ## Testing
 
-Unit tests for the decoder (the spec's examples), which lives in `plugins/ble-formats` and is shared with the ESPHome plugin's Bluetooth proxies: `cargo test -p ble-formats --target x86_64-unknown-linux-gnu` in `plugins/` (your host's target). Deterministic tests against fake sensors: `cargo test -p runewatt-plugin-harness --test bthome`
+Unit tests for the decoder (the spec's examples), which lives in `plugins/ble-formats` and is shared with the ESPHome plugin's Bluetooth proxies: `cargo test -p ble-formats --target x86_64-unknown-linux-gnu` in `plugins/` (your host's target). Deterministic tests against fake sensors: `cargo test -p runewatt-plugin-harness --test plugins bthome::`

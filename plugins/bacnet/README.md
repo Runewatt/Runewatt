@@ -31,4 +31,4 @@ Nothing, on most networks: devices answer the plugin's search. Enter addresses u
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p bacnet` in `plugins/`. Deterministic tests against fake devices (one behind a router): `cargo test -p runewatt-plugin-harness --test bacnet`
+Unit tests: `cargo test --target <host triple> -p bacnet` in `plugins/`. Deterministic tests against fake devices (one behind a router): `cargo test -p runewatt-plugin-harness --test plugins bacnet::`

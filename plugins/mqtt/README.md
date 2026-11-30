@@ -18,4 +18,4 @@ Devices that announce themselves over MQTT using the Home Assistant discovery co
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test mqtt`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins mqtt::`

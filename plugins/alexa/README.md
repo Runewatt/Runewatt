@@ -15,4 +15,4 @@ Echo devices: announcements/TTS, media control, DND, sensors. SCAFFOLD.
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test alexa`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins contract::scaffolds` (the scaffold check in the contract suite)

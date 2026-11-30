@@ -30,7 +30,7 @@ Tests: `runewatt-core/src/storage.rs` (`recovery_tests`):
 - 400 random steps of saves, crashes, truncations and deletions, checking that a clean save
   is always read back and nothing unsaved ever is.
 
-`runewatt-server/tests/resilience.rs` starts real servers on damaged config directories.
+`runewatt-server/tests/integration/resilience.rs` starts real servers on damaged config directories.
 
 Automations, helpers, server settings, dashboards, dashboard themes and dashboard metadata are
 things the server can run without. A damaged file with no usable backup starts empty (the damaged copy is
@@ -38,7 +38,7 @@ kept). If a disk or permissions error stops Runewatt reading one, the server sti
 without it, and refuses to save over that file until a restart can read it: what's in it isn't
 known, and saving over it would destroy it. `runewatt import-ha` stops rather than write over a
 helpers file it can't read. Tests: `an_unreadable_helpers_file_is_never_saved_over` in
-`tests/helpers.rs`, `unreadable_automations_are_never_saved_over` in `tests/automations.rs`,
+`tests/integration/helpers.rs`, `unreadable_automations_are_never_saved_over` in `tests/integration/automations.rs`,
 `unreadable_saved_settings_are_never_saved_over` in `settings.rs` and
 `unreadable_stores_are_never_saved_over` in `dashboards.rs`. Each fails without its guard.
 
@@ -50,7 +50,7 @@ falls back to the `.bak`. If neither can be read, the server starts without plug
 refuses to install or remove any, leaving the file for repair. Before, a damaged list stopped
 the server from starting at all. The known revocations file is saved and read the same way.
 Tests: `the_lockfile_survives_crashes_and_damage` in `runewatt-pkg/src/install.rs` and
-`a_damaged_plugin_list_doesnt_stop_the_server` in `tests/resilience.rs`.
+`a_damaged_plugin_list_doesnt_stop_the_server` in `tests/integration/resilience.rs`.
 
 ## Databases (`history.db`, `traces.db`)
 
@@ -107,7 +107,7 @@ Elsewhere:
   new one starts once stopping has begun. A backup is written under a temporary name and
   renamed when complete, so one cut short (the process killed, or that wait running out) never
   looks like a backup; the next start removes such leftovers once they're a day old. Tested in
-  `tests/backup.rs` (`stopping_waits_for_a_backup_being_made`), which fails without the wait.
+  `tests/integration/backup.rs` (`stopping_waits_for_a_backup_being_made`), which fails without the wait.
 
 ## Soak runs
 
@@ -164,12 +164,12 @@ replace the other. Never a mix, and never a confirmed change that is quietly und
   by another process. Test: `auth::tests::a_reload_never_loses_a_token_minted_meanwhile`.
 - **Home settings** (name, location, units). A change copies, edits, saves and swaps in the
   settings under one lock. Test: `racing_home_setting_changes_both_land` in
-  `tests/resilience.rs`. Before, two changes to different fields could lose one.
+  `tests/integration/resilience.rs`. Before, two changes to different fields could lose one.
 - **Automations.** A save, delete or on/off switch updates the stored record and then the
   running engine in one step, so the engine always runs what is stored. Test:
-  `racing_saves_leave_the_engine_running_what_is_stored` in `tests/automations.rs`.
+  `racing_saves_leave_the_engine_running_what_is_stored` in `tests/integration/automations.rs`.
 - **Helpers.** A create, change or delete holds one lock from reading the list to saving it.
-  Test: `helpers_made_at_once_are_all_kept` in `tests/helpers.rs`, where twelve connections
+  Test: `helpers_made_at_once_are_all_kept` in `tests/integration/helpers.rs`, where twelve connections
   each make one; before, some were lost every time.
 - **Dashboards and server settings** already took one lock for the whole change.
 
@@ -202,7 +202,7 @@ that hasn't authenticated is closed after 10 seconds (`ws.rs`). After that:
 - **A client that reads too slowly is disconnected** once 4096 messages or 16 MiB are queued
   for it.
 
-Tests: `tests/connections.rs` checks four things:
+Tests: `tests/integration/connections.rs` checks four things:
 - 40 stalled sockets against 16 slots are all closed, and a real request gets through as soon
   as slots free up;
 - an idle keep-alive connection is closed;
@@ -249,7 +249,7 @@ states of Runewatt's own that can't be read are copied aside and started over.
 `damaged_files_never_stop_the_import` in `ha_import.rs` swaps every value in every file for one
 of the wrong type, one at a time, and cuts every file short, about 1,400 imports in all.
 
-Backups themselves are in docs/backups.md. Tests: `tests/backup.rs` checks that a backup taken
+Backups themselves are in docs/backups.md. Tests: `tests/integration/backup.rs` checks that a backup taken
 while the server runs restores into a working house on another machine, with the owner's token
 and the history. The unit tests in `backup.rs` check that a wrong key, a changed byte, a missing
 end, extra data and a file outside the directory each restore nothing and leave the old

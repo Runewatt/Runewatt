@@ -22,4 +22,4 @@ Nothing to set up on the devices: HEOS devices are found on the network, and one
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p heos` in `plugins/`. Deterministic tests against a fake HEOS network: `cargo test -p runewatt-plugin-harness --test heos`
+Unit tests: `cargo test --target <host triple> -p heos` in `plugins/`. Deterministic tests against a fake HEOS network: `cargo test -p runewatt-plugin-harness --test plugins heos::`

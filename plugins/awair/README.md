@@ -21,4 +21,4 @@ The Local API is off until you turn it on, once per monitor, in the Awair Home a
 
 ## Testing
 
-Deterministic tests against fake monitors: `cargo test -p runewatt-plugin-harness --test awair`
+Deterministic tests against fake monitors: `cargo test -p runewatt-plugin-harness --test plugins awair::`

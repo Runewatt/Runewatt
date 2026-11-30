@@ -54,4 +54,4 @@ Manuals that number registers from 1, or as 40001 for holding register 0 and 300
 
 ## Testing
 
-Unit tests: `cargo test --target <host triple> -p modbus` in `plugins/`. Deterministic tests against a fake Modbus TCP server and RTU gateway: `cargo test -p runewatt-plugin-harness --test modbus`
+Unit tests: `cargo test --target <host triple> -p modbus` in `plugins/`. Deterministic tests against a fake Modbus TCP server and RTU gateway: `cargo test -p runewatt-plugin-harness --test plugins modbus::`

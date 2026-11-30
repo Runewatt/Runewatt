@@ -15,4 +15,4 @@ Control JVC D-ILA projectors (DLA-NZ/NX/RS series) over the LAN control port: po
 
 ## Testing
 
-Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test jvc_projector`
+Deterministic tests against fake devices: `cargo test -p runewatt-plugin-harness --test plugins jvc_projector::`

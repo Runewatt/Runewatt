@@ -141,4 +141,4 @@ administrator's token:
   You can remove it from **Entities**.
 - **History** starts when the bridge does. Home Assistant's recorder isn't imported.
 - **Not tested against a real Home Assistant yet.** The tests run against a Runewatt server, which
-  speaks the same WebSocket protocol (`crates/runewatt-server/tests/ha_bridge.rs`).
+  speaks the same WebSocket protocol (`crates/runewatt-server/tests/integration/ha_bridge.rs`).

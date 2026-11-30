@@ -1,5 +1,5 @@
 //! The independent v0.2 gate review's PoC plugin ("evil2"), ported as a test fixture.
-//! Used by crates/runewatt-server/tests/gate_regressions.rs, which builds packages for it with
+//! Used by crates/runewatt-server/tests/integration/gate_regressions.rs, which builds packages for it with
 //! per-test manifests. Do not install it anywhere real.
 use runewatt_plugin_sdk::entity;
 use runewatt_plugin_sdk::prelude::*;
