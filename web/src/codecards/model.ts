@@ -78,3 +78,25 @@ export function validateCodeCard(input: unknown): Checked<CodeCard> {
   if (errors.length) return { ok: false, errors }
   return { ok: true, value: { id: o.id as string, name, source: o.source as string, reads, calls, height: height as number } }
 }
+
+/** Whether entity pattern `old` already allows everything `glob` does (`light.*` covers `light.kitchen_*`). */
+export function globCovers(old: string, glob: string): boolean {
+  if (!old.endsWith('*')) return old === glob
+  return glob.startsWith(old.slice(0, -1))
+}
+
+/**
+ * What `next` may read or call that `before` couldn't: the part to ask about before saving it.
+ * A new card (no `before`) asks about everything.
+ */
+export function widened(before: Pick<CodeCard, 'reads' | 'calls'> | null, next: Pick<CodeCard, 'reads' | 'calls'>): { reads: string[]; calls: string[] } {
+  return {
+    reads: next.reads.filter((g) => !before?.reads.some((o) => globCovers(o, g))),
+    calls: next.calls.filter((s) => !before?.calls.includes(s)),
+  }
+}
+
+/** The entity ids among `ids` that pattern `glob` matches. */
+export function matching(glob: string, ids: string[]): string[] {
+  return glob.endsWith('*') ? ids.filter((id) => id.startsWith(glob.slice(0, -1))) : ids.filter((id) => id === glob)
+}

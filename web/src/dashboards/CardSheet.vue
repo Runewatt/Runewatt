@@ -9,9 +9,7 @@ import { CARD_INFO, GAUGE_DOMAINS, IMAGE_DOMAINS, TOGGLE_DOMAINS, defaultSize, i
 import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
 import { MAP_DOMAINS } from './map'
-
-// Code cards are placed once there's a way to write one (docs/code-cards.md, step 6).
-const PICKABLE = CARD_TYPES.filter((t) => t !== 'code')
+import type { CodeCard } from '@/codecards/model'
 
 const props = defineProps<{ open: boolean; card: Card | null; takenIds: string[] }>()
 const emit = defineEmits<{ close: []; save: [card: Card] }>()
@@ -151,8 +149,56 @@ const styleContrast = computed(() => {
   return s.surface && s.ink ? contrast(s.ink, s.surface) : null
 })
 
+// ---- code cards: the stored ones to pick from, and the config handed to one ----
+const codeCards = ref<CodeCard[] | null>(null)
+const codeCardsError = ref('')
+async function loadCodeCards() {
+  if (codeCards.value || hass.mode !== 'live' || !hass.conn) return
+  try {
+    codeCards.value = (await hass.conn.sendMessagePromise<CodeCard[]>({ type: 'runewatt/code_cards/list' })).sort((a, b) => a.name.localeCompare(b.name))
+  } catch (e) {
+    codeCardsError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+watch(
+  () => draft.value?.type,
+  (t) => {
+    if (t === 'code') void loadCodeCards()
+  },
+  { immediate: true },
+)
+const configText = ref('')
+const configError = ref('')
+watch(
+  () => draft.value?.id,
+  () => {
+    const c = draft.value?.options?.config
+    configText.value = c ? JSON.stringify(c, null, 2) : ''
+    configError.value = ''
+  },
+  { immediate: true },
+)
+function setConfig(text: string) {
+  configText.value = text
+  const o = draft.value!.options ??= {}
+  if (!text.trim()) {
+    delete o.config
+    configError.value = ''
+    return
+  }
+  try {
+    const v = JSON.parse(text) as unknown
+    if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error('Must be an object, like {"room": "kitchen"}.')
+    o.config = v as Record<string, unknown>
+    configError.value = ''
+  } catch (e) {
+    configError.value = (e as Error).message
+  }
+}
+
 const errors = computed(() => {
   if (!draft.value) return []
+  if (configError.value && draft.value.type === 'code') return [`config: ${configError.value}`]
   const r = validateDashboard({ format: 1, id: 'check', title: 'Check', sections: [{ id: 's', cards: [draft.value] }] })
   return r.ok ? [] : r.errors.map((e) => e.replace(/^sections\[0\]\.cards\[0\]\.?/, '') || e)
 })
@@ -175,7 +221,7 @@ function save() {
       </header>
 
       <div v-if="step === 'type'" class="types">
-        <button v-for="t in PICKABLE" :key="t" class="type" type="button" @click="pickType(t)">
+        <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
           <span class="ti"><Icon :name="CARD_INFO[t].icon" :size="22" /></span>
           <span class="tn">{{ CARD_INFO[t].title }}</span>
           <span class="tb">{{ CARD_INFO[t].blurb }}</span>
@@ -283,6 +329,25 @@ function save() {
               <option value="l">Large</option>
             </select>
           </label>
+        </template>
+
+        <template v-if="draft.type === 'code'">
+          <label class="field">
+            <span>Code card</span>
+            <select v-model="opt.card" class="input" data-testid="code-card-pick">
+              <option :value="undefined" disabled>Pick one</option>
+              <option v-if="opt.card && !codeCards?.some((c) => c.id === opt.card)" :value="opt.card">{{ opt.card }} (missing)</option>
+              <option v-for="c in codeCards ?? []" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select>
+          </label>
+          <p v-if="hass.mode !== 'live'" class="hint">Code cards run on your own Runewatt server, not in the demo.</p>
+          <p v-else-if="codeCardsError" class="err">{{ codeCardsError }}</p>
+          <p v-else-if="codeCards && !codeCards.length" class="hint">No code cards yet. Write one in <RouterLink to="/settings/code-cards">Settings › Code cards</RouterLink>.</p>
+          <label class="field">
+            <span>Config (optional)</span>
+            <textarea :value="configText" class="input area" rows="3" spellcheck="false" placeholder='{"room": "kitchen"}' @input="setConfig(($event.target as HTMLTextAreaElement).value)"></textarea>
+          </label>
+          <p class="hint">Handed to the card as <code>rw.config</code>, so one card can serve many rooms.</p>
         </template>
 
         <template v-if="draft.type === 'button-row'">

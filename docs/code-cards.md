@@ -1,10 +1,10 @@
 # Code cards (design)
 
-**Status: a preview, being built.** Cards can be stored (step 2, v0.4.2), get tokens of their own
-(step 3, v0.4.3), run in their frame (step 4, v0.4.4) and be placed on dashboards (step 5,
-v0.4.5). They run only when **Settings › Server › Code cards** is on, which it isn't until the
-independent review (step 7). Writing one in the app comes in step 6. This page is the plan the next releases follow. Each step below lands as its own patch release, and
-the page turns into the user guide as the steps land.
+**Status: a preview.** Cards are written in **Settings › Code cards** (step 6, v0.4.6), placed on
+dashboards (step 5, v0.4.5) and run in their sandboxed frame (step 4, v0.4.4) with tokens of
+their own (step 3, v0.4.3). They run only when **Settings › Server › Code cards** is on, which it
+isn't until the examples and the independent review (step 7) are done. This page is the plan the
+releases follow and turns into the user guide as the steps land.
 
 A code card is a dashboard card you write yourself in JavaScript: a chart Runewatt doesn't have,
 a floor plan, a game for the kids' tablet. Home Assistant runs custom cards as ordinary scripts
@@ -138,6 +138,13 @@ the app (Runewatt's origin)
 
 ## Writing a card
 
+Write one in **Settings › Code cards**: **New card** starts from a small working card. Under
+**Reads** list the entities it may see, one per line (`light.*`, `sensor.kitchen_temperature`),
+and under **Calls** the services it may call (`light.toggle`). Saving a card that may see or do
+more than before asks first, and shows how many entities each pattern matches now. **Run** tries
+the code you're writing with what the saved card may do, so save once before the first run. To
+put it on a dashboard, add a card, pick **Code card** and choose it.
+
 A card is a script that defines `card(rw)`. It draws with `rw.render`, and redraws whenever
 `rw.on` says something changed:
 
@@ -227,8 +234,10 @@ Known gaps, written down rather than hidden:
    bootstrap, the drawing tree and the API.
 5. **The `code` card type** (done, v0.4.5) in dashboards, in both validators, the app's host
    component, and Settings › Server › Code cards (off) to turn them on.
-6. **The editor:** writing a card in Settings, with a live preview and the consent sheet for
-   `reads` and `calls`.
+6. **The editor** (done, v0.4.6): Settings › Code cards for writing a card, checked as you type,
+   with a preview that runs the code being written under the saved card's token, and a sheet
+   that asks before saving a card that may read or call more than before. A dashboard's card
+   sheet picks a code card and its `config`.
 7. **Examples and an independent review** of the whole path before it's on by default. Until
    then it's behind a setting.
 

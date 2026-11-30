@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.6 (2026-11-30)
+
+**Code cards, step 6: the editor** ([docs/code-cards.md](docs/code-cards.md))
+
+- **Settings › Code cards** lists the home's code cards and writes new ones: a name, what the
+  card reads and calls (one per line), and its code, checked as you type. **New card** starts
+  from a small working card.
+- Saving a card that may see or do more than before asks first. It lists each new pattern with
+  how many entities it matches now, and each new service. Narrowing a card doesn't ask.
+- **Run** previews the code being written with the saved card's token, so a preview can't do
+  more than the saved card. A field sets the preview's `rw.config`.
+- A dashboard's card sheet now offers **Code card**: pick one and give it a `config`.
+- A banner says when Settings › Server › Code cards is off, which it still is by default.
+
 ## v0.4.5 (2026-11-30)
 
 **Code cards, step 5: on dashboards, behind a setting** ([docs/code-cards.md](docs/code-cards.md))

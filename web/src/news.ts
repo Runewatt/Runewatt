@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { plugin_isolation: 'plugin-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'code-cards', date: '2026-11-30', where: '/settings/code-cards', crumb: ['Settings', 'Code cards'],
+    title: 'Code cards, a preview',
+    body: 'Write a dashboard card in JavaScript and try it as you go. It runs sandboxed and sees only the entities and services it lists, which you approve. Turn them on in Settings › Server › Code cards.',
+  },
+  {
     id: 'first-run-token', date: '2026-11-30', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
     title: 'Put away the first-run token',
     body: 'The access token printed on first start never expires. Once you sign in with a password or passkey, Settings › Accounts offers to revoke it, and its initial_token file goes with it.',

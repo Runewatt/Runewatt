@@ -1,154 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed } from 'vue'
 import type { Card } from '../types'
-import { useHass } from '@/stores/hass'
+import CodeFrame from '@/codecards/CodeFrame.vue'
 
-// A code card (docs/code-cards.md): the card's own code runs in a sandboxed frame, in an origin
-// of its own, with a token that holds what the card declares and this viewer may do, both. This
-// component only fetches the card and its token and hands them to the frame. It never runs the
-// card's code and never uses the token itself.
+// A code card on a dashboard (docs/code-cards.md). CodeFrame runs it.
 const props = defineProps<{ card: Card }>()
-const hass = useHass()
-
-const root = ref<HTMLElement | null>(null)
-const frame = ref<HTMLIFrameElement | null>(null)
-const problem = ref<string | null>(null)
-const name = ref('')
-const ready = ref(false)
-let source = ''
-let token = ''
-let renewTimer: ReturnType<typeof setTimeout> | undefined
-let resize: ResizeObserver | null = null
-
 const cardId = computed(() => String(props.card.options?.card ?? ''))
-const base = computed(() => hass.httpSession?.()?.baseUrl ?? '')
-const src = computed(() => `${base.value}/api/code_cards/frame`)
-
-/** The dashboard's colors as the frame names them (`--rw-<name>` there). */
-const THEME_VARS: Record<string, string> = {
-  text: '--ink',
-  muted: '--ink-muted',
-  surface: '--surface-2',
-  border: '--line',
-  accent: '--accent',
-  'accent-ink': '--accent-ink',
-  danger: '--danger',
-  warn: '--warn',
-}
-function theme(): Record<string, string> {
-  const out: Record<string, string> = {}
-  if (!root.value) return out
-  const style = getComputedStyle(root.value)
-  for (const [k, v] of Object.entries(THEME_VARS)) {
-    const value = style.getPropertyValue(v).trim()
-    if (value) out[k] = value
-  }
-  // A frame whose light or dark differs from the page's isn't see-through.
-  const scheme = style.colorScheme
-  if (scheme === 'light' || scheme === 'dark') out.scheme = scheme
-  return out
-}
-const size = () => ({ width: root.value?.clientWidth ?? 0, height: root.value?.clientHeight ?? 0 })
-const config = () => JSON.parse(JSON.stringify(props.card.options?.config ?? {})) as Record<string, unknown>
-
-/** To the frame only. Its origin is opaque, so it can't be named: the window is checked instead. */
-function post(m: Record<string, unknown>) {
-  frame.value?.contentWindow?.postMessage(m, '*')
-}
-
-const why = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : '') || 'This code card can’t run.'
-
-async function fetchToken(): Promise<string | null> {
-  const c = hass.conn
-  if (!c) return null
-  try {
-    const r = await c.sendMessagePromise<{ token: string; expires_at: string | null }>({ type: 'runewatt/code_cards/token', card_id: cardId.value })
-    // Renewed five minutes before it runs out, and never more often than once a minute.
-    clearTimeout(renewTimer)
-    const left = r.expires_at ? Date.parse(r.expires_at) - Date.now() : 3600_000
-    renewTimer = setTimeout(renew, Math.max(60_000, left - 300_000))
-    return r.token
-  } catch (e) {
-    problem.value = why(e)
-    return null
-  }
-}
-async function renew() {
-  const t = await fetchToken()
-  if (t) {
-    token = t
-    post({ rw: 'token', token })
-  }
-}
-
-function onMessage(e: MessageEvent) {
-  if (!frame.value || e.source !== frame.value.contentWindow) return
-  const m = (e.data ?? {}) as { rw?: string }
-  if (m.rw === 'ready') post({ rw: 'start', source, token, config: config(), theme: theme(), size: size() })
-  else if (m.rw === 'token') void renew()
-}
-
-async function load() {
-  if (hass.mode === 'share') return void (problem.value = 'Code cards aren’t shared.')
-  if (hass.mode !== 'live' || !hass.conn) return void (problem.value = 'Code cards run on your Runewatt server, not in the demo.')
-  if (base.value && new URL(base.value, location.href).origin !== location.origin) {
-    return void (problem.value = 'Code cards show only in the app Runewatt itself serves.')
-  }
-  try {
-    const card = await hass.conn.sendMessagePromise<{ name: string; source: string }>({ type: 'runewatt/code_cards/get', card_id: cardId.value })
-    name.value = card.name
-    source = card.source
-  } catch (e) {
-    problem.value = why(e)
-    return
-  }
-  const t = await fetchToken()
-  if (!t) return
-  token = t
-  ready.value = true
-}
-
-onMounted(() => {
-  window.addEventListener('message', onMessage)
-  if (typeof ResizeObserver !== 'undefined' && root.value) {
-    let queued = false
-    resize = new ResizeObserver(() => {
-      if (queued) return
-      queued = true
-      requestAnimationFrame(() => {
-        queued = false
-        post({ rw: 'size', size: size() })
-      })
-    })
-    resize.observe(root.value)
-  }
-  void load()
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('message', onMessage)
-  clearTimeout(renewTimer)
-  resize?.disconnect()
-})
-watch(
-  () => props.card.options?.config,
-  () => post({ rw: 'config', config: config() }),
-  { deep: true },
-)
+const config = computed(() => props.card.options?.config as Record<string, unknown> | undefined)
 </script>
 
 <template>
-  <div ref="root" class="dcard code">
+  <div class="dcard code">
     <span v-if="card.title" class="dcard-title">{{ card.title }}</span>
-    <p v-if="problem" class="problem" data-testid="code-card-problem">{{ problem }}</p>
-    <iframe
-      v-else-if="ready"
-      ref="frame"
-      class="frame"
-      sandbox="allow-scripts"
-      referrerpolicy="no-referrer"
-      :src="src"
-      :title="card.title || name || 'Code card'"
-    />
+    <CodeFrame :card-id="cardId" :config="config" :label="card.title" />
   </div>
 </template>
 
@@ -160,18 +24,5 @@ watch(
 }
 .code .dcard-title {
   padding: var(--card-pad, 14px) var(--card-pad, 14px) 0;
-}
-.frame {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  border: 0;
-  background: transparent;
-}
-.problem {
-  margin: 0;
-  padding: var(--card-pad, 14px);
-  color: var(--ink-muted);
-  font-size: var(--t-s);
 }
 </style>
