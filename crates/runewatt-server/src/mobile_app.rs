@@ -118,6 +118,11 @@ struct Registration {
     created: String,
     #[serde(default)]
     sensors: BTreeMap<String, Sensor>,
+    /// Its `notify.<service>` action, named once when it's first registered and kept until it's
+    /// removed. Renaming the phone, or another phone of the same name, never moves it (v0.4
+    /// review: a name recomputed in registration order could pass to another account's phone).
+    #[serde(default)]
+    service: Option<String>,
 }
 
 impl Registration {
@@ -454,6 +459,7 @@ impl MobileApps {
                 app_data: m.get("app_data").and_then(Value::as_object).cloned().unwrap_or_default(),
                 created: runewatt_core::time::isoformat(&Utc::now()),
                 sensors: BTreeMap::new(),
+                service: None,
             })
         })();
         let mut r = match r {
@@ -480,6 +486,8 @@ impl MobileApps {
         if let Some(i) = same {
             let old = d.registrations.remove(i);
             r.sensors = old.sensors;
+            // The same phone keeps its notify action.
+            r.service = old.service;
             remember_removed(&mut d, old.webhook_id);
         }
         let Some(device) = self.device(&r) else {
@@ -922,21 +930,13 @@ impl MobileApps {
 
     /// Give each phone its `notify.mobile_app_<phone>` action, and take away removed phones'.
     fn sync_services(&self) {
-        let regs: Vec<(String, String)> =
-            self.data.lock().registrations.iter().map(|r| (r.webhook_id.clone(), r.device_name.clone())).collect();
-        let mut want: HashMap<String, String> = HashMap::new();
-        let mut taken: HashSet<String> = HashSet::new();
-        for (webhook, name) in regs {
-            let base = format!("mobile_app_{}", slugify(&name));
-            let mut service = base.clone();
-            let mut n = 2;
-            while taken.contains(&service) {
-                service = format!("{base}_{n}");
-                n += 1;
-            }
-            taken.insert(service.clone());
-            want.insert(webhook, service);
+        let mut d = self.data.lock();
+        if name_services(&mut d.registrations) {
+            self.save(&d);
         }
+        let want: HashMap<String, String> =
+            d.registrations.iter().filter_map(|r| Some((r.webhook_id.clone(), r.service.clone()?))).collect();
+        drop(d);
         let mut have = self.services.lock();
         for (webhook, service) in have.clone() {
             if want.get(&webhook) != Some(&service) {
@@ -1273,9 +1273,71 @@ impl WsExtension for MobileAppsExt {
     }
 }
 
+/// Name the notify action of each registration that has none yet, after its phone, with `_2`,
+/// `_3`, ... when another phone has that name. Names already given are never changed. Answers
+/// whether it named any.
+fn name_services(regs: &mut [Registration]) -> bool {
+    let mut taken: HashSet<String> = regs.iter().filter_map(|r| r.service.clone()).collect();
+    let mut named = false;
+    for r in regs.iter_mut().filter(|r| r.service.is_none()) {
+        let base = format!("mobile_app_{}", slugify(&r.device_name));
+        let mut service = base.clone();
+        let mut n = 2;
+        while taken.contains(&service) {
+            service = format!("{base}_{n}");
+            n += 1;
+        }
+        taken.insert(service.clone());
+        r.service = Some(service);
+        named = true;
+    }
+    named
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn phone(webhook: &str, user: &str, name: &str) -> Registration {
+        serde_json::from_value(json!({
+            "webhook_id": webhook, "user_id": user, "token_id": "t", "app_id": "a", "app_name": "a",
+            "app_version": "1", "device_name": name, "manufacturer": "m", "model": "m", "os_name": "o",
+            "created": "2026-11-30T00:00:00+00:00",
+        }))
+        .unwrap()
+    }
+
+    fn names(regs: &[Registration]) -> Vec<(&str, &str)> {
+        regs.iter().map(|r| (r.webhook_id.as_str(), r.service.as_deref().unwrap())).collect()
+    }
+
+    /// A phone's notify action stays its own: another account's phone of the same name, a
+    /// rename, or the owner registering the phone again doesn't hand it on (v0.4 review).
+    #[test]
+    fn a_phones_notify_action_is_named_once() {
+        let mut regs = vec![phone("sam", "u-sam", "Sam's Pixel")];
+        assert!(name_services(&mut regs));
+        // Another account's phone, renamed to match.
+        regs.push(phone("mallory", "u-mal", "Sam's Pixel"));
+        assert!(name_services(&mut regs));
+        assert!(!name_services(&mut regs), "nothing new to name");
+        regs[1].device_name = "Sam's Pixel".into();
+        // Sam registers again: the new registration goes last and keeps Sam's name.
+        let old = regs.remove(0);
+        let mut again = phone("sam2", "u-sam", "Sam's Pixel");
+        again.service = old.service;
+        regs.push(again);
+        name_services(&mut regs);
+        assert_eq!(names(&regs), [("mallory", "mobile_app_sam_s_pixel_2"), ("sam2", "mobile_app_sam_s_pixel")]);
+        // Renaming a phone keeps its action.
+        regs[0].device_name = "Kitchen tablet".into();
+        assert!(!name_services(&mut regs));
+        assert_eq!(regs[0].service.as_deref(), Some("mobile_app_sam_s_pixel_2"));
+        // Registrations saved before names were kept get theirs in order, as before.
+        let mut old = vec![phone("a", "u", "Phone"), phone("b", "u", "Phone")];
+        name_services(&mut old);
+        assert_eq!(names(&old), [("a", "mobile_app_phone"), ("b", "mobile_app_phone_2")]);
+    }
 
     #[test]
     fn states_are_written_as_home_assistant_writes_them() {
@@ -1338,6 +1400,7 @@ mod tests {
             app_data: Map::new(),
             created: String::new(),
             sensors: BTreeMap::new(),
+            service: None,
         }
     }
 
@@ -1359,6 +1422,7 @@ mod tests {
             app_data: Map::new(),
             created: String::new(),
             sensors: BTreeMap::new(),
+            service: None,
         };
         let s = |n: &str| Sensor {
             kind: "sensor".into(),

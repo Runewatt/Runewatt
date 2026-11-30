@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.166 (2026-11-30)
+
+**Security: a phone keeps its notify action** ([docs/mobile-app.md](docs/mobile-app.md#notifications))
+
+- Found by the v0.4 security review. Phones' `notify.mobile_app_*` names were worked out again
+  after every change, in the order the phones were added. Another account's phone, renamed to
+  match yours, could take over your phone's name when you added yours again after a reinstall.
+  Your alerts, and the answers to their buttons, then went to that phone.
+- A phone's name is now given once, when it's added, and kept until it's removed. Renaming the
+  phone or adding it again keeps it. Phones you have now keep the names they have.
+
 ## v0.3.165 (2026-11-30)
 
 **Security: a tag's page and the share page wait for a tap** ([docs/ui.md](docs/ui.md#nfc-tags))
