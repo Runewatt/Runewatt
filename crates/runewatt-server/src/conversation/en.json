@@ -1,0 +1,110 @@
+{
+  "language": "en",
+  "words": {
+    "domain": {
+      "light": ["light", "lights", "lamp", "lamps"],
+      "switch": ["switch", "switches", "plug", "plugs"],
+      "fan": ["fan", "fans"],
+      "cover": ["blind", "blinds", "shade", "shades", "curtain", "curtains", "cover", "covers", "shutter", "shutters"],
+      "media_player": ["tv", "tvs", "television", "speaker", "speakers"]
+    },
+    "state": {
+      "on": ["on"],
+      "off": ["off"],
+      "open": ["open"],
+      "closed": ["closed", "shut"],
+      "locked": ["locked"],
+      "unlocked": ["unlocked"],
+      "home": ["home"],
+      "not_home": ["away", "out"],
+      "detected": ["detecting motion", "occupied"],
+      "clear": ["clear"],
+      "playing": ["playing"],
+      "paused": ["paused"]
+    }
+  },
+  "intents": {
+    "turn_on": [
+      "(turn|switch) on [the] {name}",
+      "(turn|switch) [the] {name} on",
+      "(turn|switch) on [(the|all [the])] {domain} in [the] {area}",
+      "(turn|switch) on [(the|all [the])] {area} {domain}",
+      "(turn|switch) [the] {area} {domain} on",
+      "(turn|switch) [the] {domain} in [the] {area} on",
+      "(turn|switch) on [(the|all [the])] {domain}",
+      "(turn|switch) [the] {domain} on",
+      "(activate|run|start) [the] {name}"
+    ],
+    "turn_off": [
+      "(turn|switch) off [the] {name}",
+      "(turn|switch) [the] {name} off",
+      "(turn|switch) off [(the|all [the])] {domain} in [the] {area}",
+      "(turn|switch) off [(the|all [the])] {area} {domain}",
+      "(turn|switch) [the] {area} {domain} off",
+      "(turn|switch) [the] {domain} in [the] {area} off",
+      "(turn|switch) off [(the|all [the])] {domain}",
+      "(turn|switch) [the] {domain} off"
+    ],
+    "set_brightness": [
+      "(set|turn|dim|brighten) [the] {name} [brightness] to {number} [percent]",
+      "set [the] brightness of [the] {name} to {number} [percent]",
+      "(set|turn|dim|brighten) [the] {domain} in [the] {area} to {number} [percent]",
+      "(set|turn|dim|brighten) [the] {area} {domain} to {number} [percent]",
+      "(set|turn|dim|brighten) [the] {domain} to {number} [percent]"
+    ],
+    "set_temperature": [
+      "set [the] {name} to {number} [degrees]",
+      "set [the] temperature of [the] {name} to {number} [degrees]",
+      "set [the] temperature in [the] {area} to {number} [degrees]",
+      "set [the] {area} temperature to {number} [degrees]",
+      "set [the] temperature to {number} [degrees]",
+      "(make it|heat [it] to|cool [it] to) {number} degrees"
+    ],
+    "open": [
+      "(open|raise) [the] {name}",
+      "(open|raise) [(the|all [the])] {domain} in [the] {area}",
+      "(open|raise) [(the|all [the])] {area} {domain}",
+      "(open|raise) [(the|all [the])] {domain}"
+    ],
+    "close": [
+      "(close|lower|shut) [the] {name}",
+      "(close|lower|shut) [(the|all [the])] {domain} in [the] {area}",
+      "(close|lower|shut) [(the|all [the])] {area} {domain}",
+      "(close|lower|shut) [(the|all [the])] {domain}"
+    ],
+    "get_state": [
+      "(is|are) [the] {name} {state}",
+      "(what is|what's|how is|how's) [the] {name}",
+      "(what is|what's) [the] (state|status) of [the] {name}"
+    ],
+    "get_temperature": [
+      "(what is|what's|how warm is it|how cold is it) [the] temperature [(in|of) [the] {area}]",
+      "how (warm|cold|hot) is [it in] [the] {area}",
+      "how (warm|cold|hot) is it"
+    ]
+  },
+  "answers": {
+    "turn_on": "Turned on {what}.",
+    "turn_off": "Turned off {what}.",
+    "set_brightness": "Set {what} to {number}%.",
+    "set_temperature": "Set {what} to {number} degrees.",
+    "open": "Opened {what}.",
+    "close": "Closed {what}.",
+    "state_yes": "Yes, {name} is {state}.",
+    "state_no": "No, {name} is {state}.",
+    "state_is": "{name} is {state}.",
+    "temperature_is": "It's {value} in {area}.",
+    "temperature_house": "It's {value}.",
+    "what_one": "{name}",
+    "what_area": "the {domain} in the {area}",
+    "what_house": "the {domain}",
+    "no_match": "Sorry, I didn't understand that.",
+    "no_targets": "Sorry, I couldn't find {what}.",
+    "need_area": "Which room do you mean?",
+    "not_allowed": "Sorry, I'm not allowed to change {what}.",
+    "too_many": "That would change {count} devices. Name fewer, please.",
+    "failed": "Sorry, I couldn't change {what}.",
+    "unknown_state": "I don't know.",
+    "language": "Sorry, I only understand English so far."
+  }
+}

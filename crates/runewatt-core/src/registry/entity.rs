@@ -14,6 +14,9 @@ use std::sync::Arc;
 /// A registry entry (HA `RegistryEntry`), as returned by `config/entity_registry/list`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EntityEntry {
+    /// Other names voice knows it by (docs/voice.md), as in HA.
+    #[serde(default)]
+    pub aliases: Vec<String>,
     pub area_id: Option<String>,
     #[serde(default)]
     pub categories: Map<String, Value>,
@@ -82,6 +85,10 @@ pub struct EntityUpdate {
     pub disabled_by: Option<Option<String>>,
     pub hidden_by: Option<Option<String>>,
     pub new_entity_id: Option<EntityId>,
+    pub aliases: Option<Vec<String>>,
+    /// One domain's options, replacing that domain's (HA's `options_domain` and `options`):
+    /// `("conversation", {"should_expose": true})`.
+    pub options: Option<(String, Map<String, Value>)>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -290,6 +297,7 @@ impl EntityRegistry {
         })?;
         let now = time::now();
         let entry = EntityEntry {
+            aliases: vec![],
             area_id: None,
             categories: Map::new(),
             config_entry_id: reg.config_entry_id,
@@ -352,6 +360,12 @@ impl EntityRegistry {
         }
         if let Some(v) = upd.hidden_by {
             e.hidden_by = v;
+        }
+        if let Some(v) = upd.aliases {
+            e.aliases = v;
+        }
+        if let Some((domain, opts)) = upd.options {
+            e.options.insert(domain, Value::Object(opts));
         }
         let old_id = e.entity_id.clone();
         if let Some(new_id) = upd.new_entity_id {

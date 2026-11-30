@@ -1,7 +1,7 @@
 # Voice (design)
 
-**Status: the plan.** Nothing here is built yet. This page is the plan the releases follow, and it
-turns into the user guide as the steps land.
+**Status: being built.** The conversation agent works from the API (step 2, v0.4.16); the rest is
+the plan the releases follow. This page turns into the user guide as the steps land.
 
 Voice control for the home: say "turn off the kitchen lights" to a speaker in the kitchen, or type
 it, and it happens, with an answer. Runewatt does it the way it does remote access: it brings no
@@ -44,11 +44,13 @@ agent could come later through the MCP tools, which already limit what a token c
   Entity aliases are added to the entity registry for this, as HA has them, so "the big lamp" can
   mean `light.floor_lamp_2`. "In the kitchen" limits a command to an area; said on a satellite
   that has an area, "turn off the lights" means its own area.
-- **Sentences** are Runewatt's own templates, one file per language under
-  `crates/runewatt-server/locales/voice/`, written for this and not copied from elsewhere. State,
-  domain and action words come from the common dictionary (docs/localization.md), so a language
-  the dictionary has needs only its sentence patterns. English first; others as people write
-  them.
+- **Sentences** are Runewatt's own templates, one file per language
+  (`crates/runewatt-server/src/conversation/en.json`), written for this and not copied from
+  elsewhere: words, `[optional words]`, `(one|another)` and slots (`{name}`, `{area}`,
+  `{domain}`, `{number}`, `{state}`). The file also holds the domain and state words and the
+  answers. When a second language comes, its state and domain words should come from the common
+  dictionary (docs/localization.md), so it needs only its sentence patterns. English first; others
+  as people write them.
 - **Answers** are short and in the pipeline's language: "Turned off 3 lights in the kitchen.",
   "The garage door is open." When it isn't sure, it says what it heard and does nothing.
 - **Where it can be used:** a `conversation.process` service (HA's name and fields), HA's
@@ -61,15 +63,24 @@ Anyone near a microphone can speak, and a satellite has no account to sign in wi
 its own limits, separate from any user's:
 
 - **Exposed entities.** Voice sees only entities exposed to it. By default that's lights,
-  switches, fans, climate, media players, scenes, scripts and covers that aren't garage doors or
-  gates. Locks, alarm panels, garage doors, gates and anything a plugin marks sensitive aren't
-  exposed until the admin exposes them, entity by entity, in Settings › Voice.
+  switches, fans, climate, humidifiers, media players, scenes, scripts, input booleans, sensors,
+  binary sensors, and covers that aren't garage doors, gates or doors. Hidden and disabled
+  entities, and configuration and diagnostic ones, aren't exposed. Locks, alarm panels, garage
+  doors, gates and anything a plugin marks sensitive aren't exposed until the admin exposes them,
+  entity by entity, in Settings › Voice. Under the hood that's HA's entity option,
+  `conversation.should_expose`, set with `config/entity_registry/update` (`options_domain`
+  `conversation`); it overrides the default either way.
 - **Confirming.** An exposed lock or alarm panel asks "Are you sure?" and waits for "yes" before
   it unlocks or disarms; it never does that from one sentence.
 - **Who did it.** Each action records the satellite (or user, from the web app) that caused it, so
   the logbook says "turned off by the kitchen satellite".
 - **Bulk changes.** A sentence that would touch more than 20 entities answers with the count and
-  asks to confirm.
+  asks to confirm. Until confirmations come (step 3), it refuses and asks for fewer.
+- **Tokens.** From the REST API or the WebSocket, the token's own scopes apply too: if any call a
+  sentence comes to isn't allowed, nothing happens and the answer says so. `conversation.process`
+  as a service has voice's limits alone, so the service is only for those who may call services.
+- **Whole house.** "Turn off the lights" with no room, said where no area is known, asks "Which
+  room do you mean?" unless there's only one such entity.
 
 ## Wyoming
 
@@ -106,7 +117,10 @@ Each step is a release, as code cards were.
 1. **This design.**
 2. **The conversation agent**, English: intents, names from the registries, entity aliases,
    exposed entities and their settings, answers; `conversation.process`, the REST endpoint, the
-   WebSocket command, and a text box in the web app.
+   WebSocket command, and a text box in the web app. *v0.4.16: the agent and its API, with turn
+   on and off, brightness, temperature, open and close, and questions about states and
+   temperatures. Next: the text box, and exposure and aliases in Settings › Voice; then toggle,
+   color and stopping covers.*
 3. **The `conversation` trigger**, and confirmations ("are you sure?").
 4. **Wyoming services:** the client, adding and discovering services, the `info` they report, and
    a test that sends a WAV through speech-to-text and back through text-to-speech.

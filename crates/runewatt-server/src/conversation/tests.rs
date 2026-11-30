@@ -1,0 +1,301 @@
+use super::*;
+use runewatt_core::registry::{AreaUpdate, EntityRegistration, EntityUpdate};
+use runewatt_core::{EntityId, SetStateOptions};
+
+fn id(s: &str) -> EntityId {
+    EntityId::new(s).unwrap()
+}
+
+fn set(rw: &Runewatt, entity: &str, state: &str, attrs: Value) {
+    let attrs = attrs.as_object().cloned().unwrap_or_default();
+    rw.states.set(id(entity), state, attrs, SetStateOptions::default()).unwrap();
+}
+
+/// Register an entity, put it in an area, and give it a state.
+fn entity(rw: &Runewatt, entity: &str, area: Option<&str>, state: &str, attrs: Value) {
+    let (domain, object) = entity.split_once('.').unwrap();
+    rw.registries
+        .entities
+        .get_or_create(EntityRegistration {
+            domain: domain.into(),
+            platform: "test".into(),
+            unique_id: entity.into(),
+            suggested_object_id: Some(object.into()),
+            ..Default::default()
+        })
+        .unwrap();
+    if let Some(a) = area {
+        let upd = EntityUpdate { area_id: Some(Some(a.into())), ..Default::default() };
+        rw.registries.entities.update(&id(entity), upd).unwrap();
+    }
+    set(rw, entity, state, attrs);
+}
+
+/// Each service call: `domain.service` and its data.
+type Calls = Arc<parking_lot::Mutex<Vec<(String, Map<String, Value>)>>>;
+
+/// Services that do what they say to the state, and remember each call.
+fn services(rw: &Runewatt) -> Calls {
+    let calls = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    for (domain, service, to) in [
+        ("light", "turn_on", "on"),
+        ("light", "turn_off", "off"),
+        ("switch", "turn_on", "on"),
+        ("switch", "turn_off", "off"),
+        ("cover", "open_cover", "open"),
+        ("cover", "close_cover", "closed"),
+        ("climate", "set_temperature", "heat"),
+    ] {
+        let (rw2, calls) = (rw.clone(), calls.clone());
+        rw.services
+            .register_fn(domain, service, ServiceDescription::default(), move |call: ServiceCall| {
+                let (rw, calls) = (rw2.clone(), calls.clone());
+                async move {
+                    let e = call.data["entity_id"].as_str().unwrap().to_owned();
+                    let attrs = rw.states.get_str(&e).map(|s| s.attributes.clone()).unwrap_or_default();
+                    calls.lock().push((format!("{}.{}", call.domain, call.service), call.data.clone()));
+                    rw.states.set(id(&e), to, attrs, SetStateOptions::default()).unwrap();
+                    Ok(None)
+                }
+            })
+            .unwrap();
+    }
+    calls
+}
+
+fn house() -> Runewatt {
+    let rw = Runewatt::new_in_memory();
+    let kitchen = rw.registries.areas.create("Kitchen").unwrap();
+    rw.registries
+        .areas
+        .update(
+            &kitchen.area_id,
+            AreaUpdate { name: None, icon: None, aliases: Some(vec!["Galley".into()]), picture: None },
+        )
+        .unwrap();
+    rw.registries.areas.create("Garage").unwrap();
+    entity(&rw, "light.kitchen_ceiling", Some("kitchen"), "on", json!({"friendly_name": "Kitchen ceiling"}));
+    entity(&rw, "light.kitchen_strip", Some("kitchen"), "on", json!({"friendly_name": "Counter strip"}));
+    entity(&rw, "light.porch", None, "off", json!({"friendly_name": "Porch light"}));
+    entity(&rw, "switch.kettle", Some("kitchen"), "off", json!({"friendly_name": "Kettle"}));
+    entity(
+        &rw,
+        "cover.garage_door",
+        Some("garage"),
+        "closed",
+        json!({"friendly_name": "Garage door", "device_class": "garage"}),
+    );
+    entity(&rw, "cover.kitchen_blind", Some("kitchen"), "closed", json!({"friendly_name": "Kitchen blind"}));
+    entity(&rw, "lock.front", None, "locked", json!({"friendly_name": "Front lock"}));
+    entity(
+        &rw,
+        "sensor.kitchen_temperature",
+        Some("kitchen"),
+        "21.5",
+        json!({"friendly_name": "Kitchen temperature", "device_class": "temperature", "unit_of_measurement": "°C"}),
+    );
+    entity(&rw, "binary_sensor.back_door", None, "on", json!({"friendly_name": "Back door", "device_class": "door"}));
+    entity(&rw, "climate.hall", None, "heat", json!({"friendly_name": "Hall thermostat", "current_temperature": 19}));
+    rw
+}
+
+async fn say(agent: &Agent, text: &str) -> Reply {
+    say_as(agent, text, None).await
+}
+
+async fn say_as(agent: &Agent, text: &str, scopes: Option<&[&str]>) -> Reply {
+    let scopes = scopes.map(|s| Arc::new(ScopeSet::parse_all(s).unwrap()));
+    agent.process(Request { text: text.into(), language: None, area: None, scopes, context: Context::default() }).await
+}
+
+fn state(rw: &Runewatt, e: &str) -> String {
+    rw.states.get_str(e).unwrap().state.clone()
+}
+
+#[test]
+fn every_sentence_file_parses() {
+    let en = Language::parse(include_str!("en.json")).unwrap();
+    assert!(en.intents.iter().all(|(_, t)| !t.is_empty()));
+    for key in ["no_match", "no_targets", "need_area", "not_allowed", "too_many", "failed", "language"] {
+        assert!(en.answers.contains_key(key), "{key}");
+    }
+    for i in Intent::ORDER {
+        if !matches!(i, Intent::GetState | Intent::GetTemperature) {
+            assert!(en.answers.contains_key(i.answer_key()), "{i:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn named_entities_and_areas_are_turned_on_and_off() {
+    let rw = house();
+    let calls = services(&rw);
+    let agent = Agent::new(&rw);
+
+    let r = say(&agent, "Turn on the porch light").await;
+    assert_eq!((r.outcome.clone(), r.speech.as_str()), (Outcome::ActionDone, "Turned on Porch light."));
+    assert_eq!(state(&rw, "light.porch"), "on");
+
+    let r = say(&agent, "switch off the kitchen lights").await;
+    assert_eq!(r.speech, "Turned off the lights in the Kitchen.");
+    assert_eq!(r.success.len(), 2);
+    assert_eq!(state(&rw, "light.kitchen_ceiling"), "off");
+    assert_eq!(state(&rw, "light.kitchen_strip"), "off");
+    assert_eq!(state(&rw, "light.porch"), "on", "not in the kitchen");
+
+    // An area's alias.
+    let r = say(&agent, "turn on the lights in the galley").await;
+    assert_eq!(r.speech, "Turned on the lights in the Kitchen.");
+
+    // The whole house, unasked: which room?
+    let r = say(&agent, "turn off the lights").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::Error("no_valid_targets"), "Which room do you mean?"));
+    assert_eq!(state(&rw, "light.porch"), "on");
+
+    // Unless the request says where it comes from.
+    let req = Request {
+        text: "turn off the lights".into(),
+        language: Some("en-US".into()),
+        area: Some("kitchen".into()),
+        scopes: None,
+        context: Context::default(),
+    };
+    assert_eq!(agent.process(req).await.speech, "Turned off the lights in the Kitchen.");
+    assert_eq!(state(&rw, "light.porch"), "on");
+    assert_eq!(calls.lock().len(), 1 + 2 + 2 + 2);
+}
+
+#[tokio::test]
+async fn aliases_brightness_temperature_and_covers() {
+    let rw = house();
+    let calls = services(&rw);
+    let agent = Agent::new(&rw);
+    let upd = EntityUpdate { aliases: Some(vec!["big lamp".into()]), ..Default::default() };
+    rw.registries.entities.update(&id("light.kitchen_ceiling"), upd).unwrap();
+
+    let r = say(&agent, "dim the big lamp to 40%").await;
+    assert_eq!(r.speech, "Set Kitchen ceiling to 40%.");
+    assert_eq!(calls.lock().last().unwrap().1["brightness_pct"], json!(40));
+
+    let r = say(&agent, "set the hall thermostat to 21.5 degrees").await;
+    assert_eq!(r.speech, "Set Hall thermostat to 21.5 degrees.");
+    let (svc, data) = calls.lock().last().cloned().unwrap();
+    assert_eq!((svc.as_str(), &data["temperature"]), ("climate.set_temperature", &json!(21.5)));
+    // The house's one thermostat, by no name.
+    assert_eq!(say(&agent, "set the temperature to 20").await.speech, "Set Hall thermostat to 20 degrees.");
+
+    let r = say(&agent, "open the kitchen blinds").await;
+    assert_eq!(r.speech, "Opened the blinds in the Kitchen.");
+    assert_eq!(state(&rw, "cover.kitchen_blind"), "open");
+}
+
+#[tokio::test]
+async fn voice_sees_only_what_is_exposed() {
+    let rw = house();
+    services(&rw);
+    let agent = Agent::new(&rw);
+
+    // Garage doors and locks aren't exposed by default.
+    let r = say(&agent, "open the garage door").await;
+    assert!(matches!(r.outcome, Outcome::Error(_)), "{r:?}");
+    assert_eq!(state(&rw, "cover.garage_door"), "closed");
+    assert!(matches!(say(&agent, "is the front lock locked").await.outcome, Outcome::Error(_)));
+
+    // Exposed on purpose, it is.
+    let opts = Map::from_iter([("should_expose".to_string(), json!(true))]);
+    let upd = EntityUpdate { options: Some(("conversation".into(), opts)), ..Default::default() };
+    rw.registries.entities.update(&id("cover.garage_door"), upd).unwrap();
+    assert_eq!(say(&agent, "open the garage door").await.speech, "Opened Garage door.");
+    assert_eq!(state(&rw, "cover.garage_door"), "open");
+
+    // And hidden on purpose, a light isn't.
+    let opts = Map::from_iter([("should_expose".to_string(), json!(false))]);
+    let upd = EntityUpdate { options: Some(("conversation".into(), opts)), ..Default::default() };
+    rw.registries.entities.update(&id("light.porch"), upd).unwrap();
+    assert!(matches!(say(&agent, "turn on the porch light").await.outcome, Outcome::Error(_)));
+    assert_eq!(state(&rw, "light.porch"), "off");
+}
+
+#[tokio::test]
+async fn questions_are_answered() {
+    let rw = house();
+    let agent = Agent::new(&rw);
+
+    let r = say(&agent, "Is the back door open?").await;
+    assert_eq!((r.outcome.clone(), r.speech.as_str()), (Outcome::QueryAnswer, "Yes, Back door is open."));
+    assert_eq!(say(&agent, "is the back door closed").await.speech, "No, Back door is open.");
+    assert_eq!(say(&agent, "what's the kitchen ceiling").await.speech, "Kitchen ceiling is on.");
+    assert_eq!(say(&agent, "what's the temperature in the kitchen").await.speech, "It's 21.5 °C in Kitchen.");
+    assert_eq!(say(&agent, "how warm is it").await.speech, "It's 19 degrees.", "the one thermostat");
+    let r = say(&agent, "make me a sandwich").await;
+    assert_eq!((r.outcome, r.speech.as_str()), (Outcome::Error("no_intent_match"), "Sorry, I didn't understand that."));
+}
+
+#[tokio::test]
+async fn a_token_limits_what_it_can_change_all_or_nothing() {
+    let rw = house();
+    let calls = services(&rw);
+    let agent = Agent::new(&rw);
+    let scopes: &[&str] = &["services:call:light", "states:read:light.kitchen_ceiling"];
+
+    let r = say_as(&agent, "turn off the kitchen lights", Some(scopes)).await;
+    assert_eq!(r.outcome, Outcome::Error("failed_to_handle"));
+    assert_eq!(r.speech, "Sorry, I'm not allowed to change the lights in the Kitchen.");
+    assert!(calls.lock().is_empty(), "nothing changed");
+    assert_eq!(state(&rw, "light.kitchen_strip"), "on");
+
+    let r = say_as(&agent, "turn off the kitchen ceiling", Some(scopes)).await;
+    assert_eq!(r.outcome, Outcome::ActionDone);
+    // A question about what it can't read isn't answered.
+    let r = say_as(&agent, "is the back door open", Some(scopes)).await;
+    assert_eq!(r.outcome, Outcome::Error("no_valid_targets"));
+}
+
+#[tokio::test]
+async fn too_many_changes_and_other_languages_are_refused() {
+    let rw = house();
+    let calls = services(&rw);
+    for n in 0..MAX_TARGETS {
+        entity(&rw, &format!("light.kitchen_{n}"), Some("kitchen"), "on", json!({}));
+    }
+    let agent = Agent::new(&rw);
+    let r = say(&agent, "turn off the kitchen lights").await;
+    assert_eq!(r.speech, format!("That would change {} devices. Name fewer, please.", MAX_TARGETS + 2));
+    assert!(calls.lock().is_empty());
+
+    let req = Request {
+        text: "allume la lumière".into(),
+        language: Some("fr".into()),
+        area: None,
+        scopes: None,
+        context: Context::default(),
+    };
+    assert_eq!(agent.process(req).await.speech, "Sorry, I only understand English so far.");
+}
+
+#[tokio::test]
+async fn it_answers_in_the_shape_ha_clients_read() {
+    let rw = house();
+    services(&rw);
+    let agent = Agent::new(&rw);
+    agent.register_service();
+    let v = rw
+        .services
+        .call(
+            "conversation",
+            "process",
+            Map::from_iter([("text".to_string(), json!("turn on the porch light"))]),
+            None,
+            Context::default(),
+            true,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(v["response"]["response_type"], "action_done");
+    assert_eq!(v["response"]["speech"]["plain"]["speech"], "Turned on Porch light.");
+    assert_eq!(v["response"]["data"]["success"][0]["id"], "light.porch");
+    assert_eq!(v["response"]["language"], "en");
+    let err = say(&agent, "blah").await.to_json();
+    assert_eq!(err["response"]["data"]["code"], "no_intent_match");
+}

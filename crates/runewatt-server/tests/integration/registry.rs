@@ -111,6 +111,24 @@ async fn areas_devices_and_entities_can_be_edited() {
     assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
     assert_eq!(attr(&s, LAMP, "icon"), "mdi:lamp");
     assert_eq!(call(&s, &owner, "light.toggle", json!({"entity_id": LAMP})).await, 200);
+
+    // Voice: an alias, a sentence over the WebSocket, and keeping an entity from voice (docs/voice.md).
+    let r = ws
+        .ok(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "aliases": ["book light", " "]}))
+        .await;
+    assert_eq!(r["entity_entry"]["aliases"], json!(["book light"]));
+    let said = ws.ok(json!({"type": "conversation/process", "text": "Turn off the book light"})).await;
+    assert_eq!(said["response"]["response_type"], "action_done", "{said}");
+    assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "off");
+    let hide = json!({"type": "config/entity_registry/update", "entity_id": LAMP, "options_domain": "conversation",
+                      "options": {"should_expose": false}});
+    ws.ok(hide).await;
+    let said = ws.ok(json!({"type": "conversation/process", "text": "turn on the book light"})).await;
+    assert_eq!(said["response"]["response_type"], "error");
+    assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "off");
+    let bad =
+        json!({"type": "config/entity_registry/update", "entity_id": LAMP, "options_domain": "cloud", "options": {}});
+    assert_eq!(ws.err(bad).await, "invalid_format");
     assert_eq!(attr(&s, LAMP, "friendly_name"), "Reading lamp");
     let missing = ws.cmd(json!({"type": "config/entity_registry/update", "entity_id": LAMP, "area_id": "attic"})).await;
     assert_eq!(missing["success"], false);

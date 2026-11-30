@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.15**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.16**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -148,7 +148,8 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      opt-in) could come later.
    - **Voice (Assist)** over the Wyoming protocol, so existing speech-to-text, text-to-speech,
      wake-word servers and voice satellites work. The design and its eight steps:
-     [docs/voice.md](docs/voice.md) (step 1, v0.4.15). The conversation agent, step 2, is next.
+     [docs/voice.md](docs/voice.md) (step 1, v0.4.15). Step 2, the conversation agent: its API in
+     v0.4.16; the web app's text box and Settings › Voice next.
    - **Remote access stays bring-your-own** (Tailscale, Cloudflare Tunnel, Pangolin;
      docs/remote-access.md): no relay or subscription is planned.
    - **Hardware video decoding** isn't needed while the server relays cameras untouched. If

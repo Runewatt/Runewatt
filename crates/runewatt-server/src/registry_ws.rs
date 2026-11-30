@@ -35,6 +35,23 @@ fn reg_err(e: RegistryError) -> WsError {
     }
 }
 
+/// An `aliases` list: absent = leave them. Blank ones are dropped.
+fn aliases(msg: &Map<String, Value>) -> Result<Option<Vec<String>>, WsError> {
+    match msg.get("aliases") {
+        None => Ok(None),
+        Some(Value::Array(a)) if a.len() <= 100 => Ok(Some(
+            a.iter()
+                .map(|x| x.as_str().filter(|s| s.len() <= MAX_TEXT).map(|s| s.trim().to_owned()))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| WsError::invalid("aliases must be a list of text"))?
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect(),
+        )),
+        _ => Err(WsError::invalid("aliases must be a list of text")),
+    }
+}
+
 /// A text field: absent = leave it, null or "" = clear it.
 fn text(msg: &Map<String, Value>, key: &str) -> Result<Option<Option<String>>, WsError> {
     match msg.get(key) {
@@ -67,16 +84,7 @@ impl RegistryExt {
     }
 
     fn area_update(msg: &Map<String, Value>) -> Result<AreaUpdate, WsError> {
-        let aliases = match msg.get("aliases") {
-            None => None,
-            Some(Value::Array(a)) if a.len() <= 100 => Some(
-                a.iter()
-                    .map(|x| x.as_str().filter(|s| s.len() <= MAX_TEXT).map(str::to_owned))
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or_else(|| WsError::invalid("aliases must be a list of text"))?,
-            ),
-            _ => return Err(WsError::invalid("aliases must be a list of text")),
-        };
+        let aliases = aliases(msg)?;
         let name = match msg.get("name") {
             None => None,
             Some(Value::String(s)) if !s.trim().is_empty() && s.len() <= MAX_TEXT => Some(s.clone()),
@@ -92,6 +100,18 @@ impl RegistryExt {
         let id = EntityId::new(id).map_err(|_| WsError::invalid(format!("{id:?} isn't an entity id")))?;
         reg.entities.get(&id).ok_or_else(|| WsError::not_found(format!("{id} isn't in the registry")))?;
         let upd = EntityUpdate {
+            aliases: aliases(msg)?,
+            options: match (msg.get("options_domain"), msg.get("options")) {
+                (None, None) => None,
+                // Only voice's options so far (docs/voice.md).
+                (Some(Value::String(d)), Some(Value::Object(o))) if d == "conversation" => {
+                    match o.get("should_expose") {
+                        Some(Value::Bool(b)) => Some((d.clone(), Map::from_iter([("should_expose".into(), json!(b))]))),
+                        _ => return Err(WsError::invalid("conversation options take should_expose: true or false")),
+                    }
+                }
+                _ => return Err(WsError::invalid("options_domain must be \"conversation\", with options")),
+            },
             name: text(msg, "name")?,
             icon: text(msg, "icon")?,
             area_id: text(msg, "area_id")?,
@@ -172,11 +192,11 @@ impl WsExtension for RegistryExt {
             WsCommandSpec::new(
                 "config/entity_registry/update",
                 Need::RegistryWrite,
-                "Name an entity, change its icon or area, hide or disable it, or (helpers and entities nothing provides yet) change its id",
+                "Name an entity, change its icon, area or aliases, expose it to voice (options_domain conversation), hide or disable it, or (helpers and entities nothing provides yet) change its id",
             )
             .params(obj(
                 &["entity_id"],
-                json!({"entity_id": {"type": "string"}, "name": s, "icon": s, "area_id": s, "disabled_by": s, "hidden_by": s, "new_entity_id": {"type": "string"}}),
+                json!({"entity_id": {"type": "string"}, "name": s, "icon": s, "area_id": s, "disabled_by": s, "hidden_by": s, "new_entity_id": {"type": "string"}, "aliases": {"type": "array"}, "options_domain": {"type": "string"}, "options": {"type": "object"}}),
             )),
             WsCommandSpec::new("config/entity_registry/remove", Need::RegistryWrite, "Remove an entity that nothing provides any more")
                 .params(obj(&["entity_id"], json!({"entity_id": {"type": "string"}}))),

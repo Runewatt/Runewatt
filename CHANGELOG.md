@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.16 (2026-11-30)
+
+**Voice, step 2: the conversation agent**
+
+- A local conversation agent turns a typed sentence into an action and an answer, with no language model: "turn off the kitchen lights", "dim the big lamp to 40%", "set the temperature to 21", "open the kitchen blinds", "is the back door open?", "what's the temperature in the kitchen?".
+- It answers through HA's `conversation.process` service, `POST /api/conversation/process` and the WebSocket's `conversation/process`, in HA's reply shape.
+- Voice sees only exposed entities. Locks, alarm panels, garage doors, gates and doors stay hidden from it unless exposed with HA's `conversation.should_expose` entity option. Hidden, disabled, configuration and diagnostic entities aren't exposed either.
+- From the API, the token's scopes apply too: if any call is refused, nothing happens. A sentence that would change more than 20 entities is refused, and "the lights" with no room asks which room.
+- Entities get aliases (`config/entity_registry/update` with `aliases`), and area aliases count, so "the galley" can mean the kitchen.
+
 ## v0.4.15 (2026-11-30)
 
 **The voice design**

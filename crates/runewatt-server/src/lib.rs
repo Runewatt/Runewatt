@@ -6,6 +6,7 @@ pub mod backup;
 pub mod backups;
 pub mod camera;
 pub mod code_cards;
+pub mod conversation;
 pub mod coordinates;
 pub mod dashboards;
 pub mod demo;
@@ -321,6 +322,11 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(templates::routes(runewatt.clone()));
     state = state.with_extension(Arc::new(scenes::ScenesExt(scenes.clone())));
     extra_routes.extend(scenes::routes(scenes.clone()));
+    // Voice's conversation agent (docs/voice.md): conversation.process, REST and WebSocket.
+    let conversation = conversation::Agent::new(&runewatt);
+    conversation.register_service();
+    state = state.with_extension(Arc::new(conversation::ConversationExt(conversation.clone())));
+    extra_routes.extend(conversation::routes(conversation));
     // Notifications on phones and computers: notify.runewatt, and turning them on from the web app.
     let notifier = notify::Notifier::new(runewatt.clone(), auth.clone(), Some(&opts.config_dir))
         .context("starting notifications")?;
