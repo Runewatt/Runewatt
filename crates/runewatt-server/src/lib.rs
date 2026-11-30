@@ -344,6 +344,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         voice_services.clone(),
         pipelines.clone(),
     );
+    satellites.with_activity(state.activity.clone());
     satellites.start(router.clone());
     extra_routes.extend(pipelines::run::routes(pipelines.clone()));
     state = state.with_extension(Arc::new(pipelines::PipelinesExt(pipelines.clone())));

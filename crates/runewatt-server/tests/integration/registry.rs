@@ -86,6 +86,26 @@ async fn call(s: &Server, token: &str, service: &str, data: Value) -> u16 {
     r.status().as_u16()
 }
 
+/// How the lamp's last `service` call came, as the activity log has it.
+async fn said_by(s: &Server, token: &str, service: &str) -> String {
+    for _ in 0..100 {
+        let r = reqwest::Client::new()
+            .get(format!("http://{}/api/runewatt/activity?entity_id={LAMP}", s.local_addr))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        let list: Value = r.json().await.unwrap();
+        let found =
+            list.as_array().into_iter().flatten().find(|e| e["kind"] == "service_call" && e["service"] == service);
+        if let Some(e) = found {
+            return e["actor"]["via"].as_str().unwrap_or_default().to_owned();
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("no {service} in the activity log");
+}
+
 fn attr(s: &Server, id: &str, k: &str) -> Value {
     s.runewatt.states.get_str(id).map(|st| st.attributes.get(k).cloned().unwrap_or(Value::Null)).unwrap_or(Value::Null)
 }
@@ -120,6 +140,19 @@ async fn areas_devices_and_entities_can_be_edited() {
     let said = ws.ok(json!({"type": "conversation/process", "text": "Turn off the book light"})).await;
     assert_eq!(said["response"]["response_type"], "action_done", "{said}");
     assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "off");
+    // What a sentence does is whoever said it's, in the activity log, over REST as over the WebSocket.
+    let r = reqwest::Client::new()
+        .post(format!("http://{}/api/conversation/process", s.local_addr))
+        .bearer_auth(&owner)
+        .json(&json!({"text": "turn on the book light"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    assert_eq!(s.runewatt.states.get_str(LAMP).unwrap().state, "on");
+    assert_eq!(said_by(&s, &owner, "turn_off").await, "websocket");
+    assert_eq!(said_by(&s, &owner, "turn_on").await, "rest");
+    ws.ok(json!({"type": "conversation/process", "text": "Turn off the book light"})).await;
     let hide = json!({"type": "config/entity_registry/update", "entity_id": LAMP, "options_domain": "conversation",
                       "options": {"should_expose": false}});
     ws.ok(hide).await;

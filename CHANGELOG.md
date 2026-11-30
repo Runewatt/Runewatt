@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.29 (2026-11-30)
+
+**Voice step 6: who did it**
+- What a voice satellite is told to do is now recorded as its doing, so a device's history and the logbook card say "by voice, on Kitchen". In the activity log, these entries have `via: "voice"`, with the satellite's entity and name.
+- A sentence typed in the app (quick actions) or sent to `POST /api/conversation/process` is recorded as the sender's, as other changes are. Before, it was recorded as no one's.
+- Script runs now say "by the Movie night script" in history, where before they said "automation".
+- Settings › Voice says that timers ring on the satellite they were set on, and the What's new tray has an entry for voice timers.
+
 ## v0.4.28 (2026-11-30)
 
 **Voice step 6: timers**

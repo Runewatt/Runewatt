@@ -95,9 +95,18 @@ async fn until(what: &str, f: impl Fn() -> bool) {
     panic!("waited for {what}");
 }
 
-#[tokio::test]
-async fn a_satellite_is_connected_to_heard_and_answered() {
-    let (speech, _) = crate::wyoming::tests::service().await;
+/// Runewatt with a speech service that hears `said`, and the Kitchen satellite connected.
+struct House {
+    rw: Runewatt,
+    services: Arc<Services>,
+    pipelines: Arc<Pipelines>,
+    sats: Arc<Satellites>,
+    listener: TcpListener,
+    sat: Sat,
+}
+
+async fn house(said: Vec<&'static str>, activity: Option<Arc<ActivityLog>>) -> House {
+    let (speech, _) = crate::wyoming::tests::service_saying(said).await;
     let speech_port: u16 = speech.rsplit_once(':').unwrap().1.parse().unwrap();
     let rw = Runewatt::new_in_memory();
     let services = Services::load(None);
@@ -110,6 +119,9 @@ async fn a_satellite_is_connected_to_heard_and_answered() {
     pipelines.update(&first, body.as_object().unwrap()).unwrap();
     let router = EntityServiceRouter::new(rw.clone());
     let sats = Satellites::load(None, rw.clone(), services.clone(), pipelines.clone());
+    if let Some(log) = activity {
+        sats.with_activity(log);
+    }
     sats.start(router.clone());
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -117,6 +129,32 @@ async fn a_satellite_is_connected_to_heard_and_answered() {
     let mut sat = Sat::accept(&listener).await;
     assert_eq!(sat.next().await.unwrap().kind, "run-satellite");
     assert_eq!(sat.next().await.unwrap().kind, "describe");
+    House { rw, services, pipelines, sats, listener, sat }
+}
+
+const RUN: &str =
+    r#"{"start_stage": "asr", "end_stage": "tts", "snd_format": {"rate": 16000, "width": 2, "channels": 1}}"#;
+
+/// Say a command, and read what comes back until the answer's audio ends: the events' kinds.
+async fn command(sat: &mut Sat) -> Vec<Event> {
+    sat.send(Event::new("run-pipeline", serde_json::from_str(RUN).unwrap())).await;
+    sat.say(&[(300, false), (1200, true), (1000, false)]).await;
+    let mut got = Vec::new();
+    while let Some(e) = sat.next().await {
+        let end = e.kind == "audio-stop";
+        if e.kind != "audio-chunk" {
+            got.push(e);
+        }
+        if end {
+            break;
+        }
+    }
+    got
+}
+
+#[tokio::test]
+async fn a_satellite_is_connected_to_heard_and_answered() {
+    let House { rw, services, pipelines, sats: _sats, listener, mut sat } = house(vec![], None).await;
 
     // A device, with its entities.
     let device = services.device_of("k1").expect("a device");
@@ -226,4 +264,52 @@ async fn a_satellite_is_connected_to_heard_and_answered() {
     assert!(sat.next().await.is_none(), "hung up");
     assert!(services.device_of("k1").is_none());
     assert!(rw.states.get_str("assist_satellite.kitchen").is_none());
+}
+
+#[tokio::test]
+async fn what_a_satellite_hears_is_its_doing_and_its_timers_ring_on_it() {
+    let log = Arc::new(ActivityLog::default());
+    let said = vec!["Turn on the porch light.", "Set a timer for 2 minutes.", "How much time is left?"];
+    let House { rw, services, pipelines, sats: _sats, mut sat, .. } = house(said, Some(log.clone())).await;
+    until("idle", || state(&rw, "assist_satellite.kitchen") == "idle").await;
+    rw.states
+        .set(
+            EntityId::new("light.porch").unwrap(),
+            "off",
+            json!({"friendly_name": "Porch light"}).as_object().cloned().unwrap(),
+            Default::default(),
+        )
+        .unwrap();
+    let desc = runewatt_core::ServiceDescription::default();
+    rw.services.register_fn("light", "turn_on", desc, |_call: ServiceCall| async { Ok(None) }).unwrap();
+    let mut calls = rw.bus.subscribe(Some("call_service"));
+
+    let got = command(&mut sat).await;
+    let transcript = got.iter().find(|e| e.kind == "transcript").unwrap();
+    assert_eq!(transcript.str("text"), Some("Turn on the porch light."));
+    let call = tokio::time::timeout(Duration::from_secs(5), calls.recv()).await.unwrap().unwrap();
+    assert_eq!(call.data["service"], "turn_on");
+    // In the activity log, it's the satellite's doing.
+    let actor = log.actor_of(&call.context.id).expect("attributed");
+    assert_eq!(*actor, Actor::satellite("assist_satellite.kitchen", "Kitchen"));
+    sat.send(Event::new("played", json!({}))).await;
+
+    // A timer said to it is its own: it's told it started.
+    let mut got = command(&mut sat).await;
+    assert!(got.iter().any(|e| e.kind == "transcript"));
+    if !got.iter().any(|e| e.kind == "timer-started") {
+        // It's told from the timers, beside the run: maybe after the answer.
+        got.push(sat.next().await.unwrap());
+    }
+    let started = got.iter().find(|e| e.kind == "timer-started").expect("told it started");
+    assert_eq!(started.data["start_minutes"], 2);
+    assert_eq!(started.data["total_seconds"], 120);
+    let device = services.device_of("k1").unwrap();
+    assert_eq!(pipelines.agent().unwrap().timers().of(&device).len(), 1);
+    sat.send(Event::new("played", json!({}))).await;
+    let got = command(&mut sat).await;
+    assert!(
+        got.iter().any(|e| e.kind == "synthesize" && e.str("text").is_some_and(|t| t.ends_with(" left."))),
+        "{got:?}"
+    );
 }

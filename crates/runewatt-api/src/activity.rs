@@ -45,6 +45,8 @@ pub enum Via {
     Mcp,
     /// An automation run (the actor's token fields name the automation).
     Automation,
+    /// Said to a voice satellite (the actor's token fields name the satellite).
+    Voice,
 }
 
 impl Via {
@@ -54,6 +56,7 @@ impl Via {
             "websocket" => Via::WebSocket,
             "mcp" => Via::Mcp,
             "automation" => Via::Automation,
+            "voice" => Via::Voice,
             _ => return None,
         })
     }
@@ -64,6 +67,7 @@ impl Via {
             Via::WebSocket => "websocket",
             Via::Mcp => "mcp",
             Via::Automation => "automation",
+            Via::Voice => "voice",
         }
     }
 }
@@ -119,6 +123,19 @@ impl Actor {
         }
     }
 
+    /// A voice satellite, for what's said to it: `token_id` is its `assist_satellite` entity,
+    /// `token_name` and the user its name. No one is signed in on a satellite.
+    pub fn satellite(entity_id: &str, name: &str) -> Self {
+        Self {
+            user_id: String::new(),
+            user_name: clip(name),
+            token_id: entity_id.to_owned(),
+            token_name: clip(name),
+            token_kind: "satellite",
+            via: Via::Voice,
+        }
+    }
+
     /// As kept on disk.
     pub fn to_json(&self) -> Value {
         json!({
@@ -140,6 +157,7 @@ impl Actor {
             "share" => "share",
             "automation" => "automation",
             "script" => "script",
+            "satellite" => "satellite",
             _ => "user",
         };
         Some(Self {
@@ -153,10 +171,10 @@ impl Actor {
     }
 
     /// The actor as shown to `viewer`: other tokens' names and ids only to admins (an
-    /// automation's id and name aren't secret).
+    /// automation's or satellite's id and name aren't secret).
     fn json_for(&self, viewer: &Principal) -> Value {
         let mut v = json!({"user_name": self.user_name, "token_kind": self.token_kind, "via": self.via.as_str()});
-        if self.via == Via::Automation {
+        if matches!(self.via, Via::Automation | Via::Voice) {
             v["token_id"] = json!(self.token_id);
             v["token_name"] = json!(self.token_name);
         }
@@ -656,6 +674,19 @@ mod tests {
             json!({"entity_id": entity, "old_state": {"state": from}, "new_state": {"state": to}}),
             ctx,
         )
+    }
+
+    #[test]
+    fn a_satellite_is_named_to_everyone_and_kept_on_disk() {
+        let a = Actor::satellite("assist_satellite.kitchen", "Kitchen");
+        assert_eq!(Actor::from_json(&a.to_json()), Some(a.clone()));
+        let viewer = principal("viewer", &["states:read:*"], false, Via::WebSocket);
+        let shown = a.json_for(&viewer);
+        assert_eq!(shown["via"], "voice");
+        assert_eq!(shown["token_kind"], "satellite");
+        assert_eq!(shown["token_name"], "Kitchen");
+        assert_eq!(shown["token_id"], "assist_satellite.kitchen");
+        assert!(shown.get("user_id").is_none());
     }
 
     #[test]

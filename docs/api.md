@@ -110,7 +110,7 @@ entity a plugin still provides can't be removed (it would come back), only disab
 Every change made through the API (a service call, a state write, a fired event, a dashboard action)
 gets a fresh context that is registered with the person, token and transport behind it: `rest`,
 `websocket` or `mcp`. An automation run is registered too, as `via: "automation"` with
-`token_id: "automation.<id>"`, its alias as `token_name`, and whoever last saved it as the user. A [script](scripts.md) run is the same, with `token_kind: "script"` and `token_id: "script.<id>"`. A [scene](scenes.md) changes things as whoever turned it on. A request that `read_api` / `run_api` dispatches is marked as MCP inside the
+`token_id: "automation.<id>"`, its alias as `token_name`, and whoever last saved it as the user. A [script](scripts.md) run is the same, with `token_kind: "script"` and `token_id: "script.<id>"`. A [scene](scenes.md) changes things as whoever turned it on. What's said to a [voice satellite](voice.md) is the satellite's, as `via: "voice"` with `token_kind: "satellite"`, its `assist_satellite` entity as `token_id`, its name as `token_name` and `user_name`, and no user id; a sentence sent to `conversation/process` or `POST /api/conversation/process` is the sender's. A request that `read_api` / `run_api` dispatches is marked as MCP inside the
 server (Hoard's `OVER_MCP`), so an agent's changes say "via MCP" even though they run through the
 REST router. The log follows the event bus and records `call_service` (with the entity ids the
 call resolved to), `state_changed` (old and new state; attribute-only updates are skipped) and

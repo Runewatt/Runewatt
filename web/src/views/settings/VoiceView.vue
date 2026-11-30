@@ -234,7 +234,8 @@ function play() {
         <p class="hint">
           Runewatt hears and speaks through Wyoming services: faster-whisper turns speech into text, Piper turns text into speech, openWakeWord listens for a
           wake word. Each runs as its own small server, usually a container. Voice satellites (wyoming-satellite on a Raspberry Pi, and the like) are added
-          the same way, usually at port 10700: Runewatt keeps each connected, hears what’s said after its wake word, and answers through its speaker. Wyoming has no encryption or sign-in, so keep them on your own network, or reach
+          the same way, usually at port 10700: Runewatt keeps each connected, hears what’s said after its wake word, and answers through its speaker. Timers set on a satellite ring on it, and
+          what it’s told to do shows in each device’s history as “by voice, on” the satellite. Wyoming has no encryption or sign-in, so keep them on your own network, or reach
           them over a VPN. Runewatt sends them only audio and text.
         </p>
         <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
@@ -247,7 +248,7 @@ function play() {
               <span v-for="o in offers(s.info)" :key="o.label + o.text" class="offer"><b>{{ o.label }}:</b> {{ o.text }}</span>
               <span v-if="s.problem" class="err"><Icon name="alert" :size="14" /> {{ s.problem }}</span>
               <span v-if="s.entities?.satellite" class="sat-state" data-testid="satellite-state">
-                {{ satelliteState(stateOf(s.entities.satellite)?.state, muted(s)) }}<NewPip id="voice-satellites" />
+                {{ satelliteState(stateOf(s.entities.satellite)?.state, muted(s)) }}<NewPip :ids="['voice-satellites', 'voice-timers']" />
               </span>
             </div>
             <div v-if="s.entities?.satellite" class="sat" :data-satellite="s.id">

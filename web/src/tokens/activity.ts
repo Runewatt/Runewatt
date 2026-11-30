@@ -7,9 +7,10 @@ export interface ActivityEntry {
   direct: boolean
   actor: {
     user_name: string
-    token_kind: 'user' | 'mcp' | 'card' | 'share' | 'session' | 'automation'
-    /** For an automation run, token_id is `automation.<id>` and token_name its name. */
-    via: 'rest' | 'websocket' | 'mcp' | 'automation'
+    token_kind: 'user' | 'mcp' | 'card' | 'share' | 'session' | 'automation' | 'script' | 'satellite'
+    /** For an automation run, token_id is `automation.<id>` and token_name its name; a script's, `script.<id>`.
+     *  For something said to a voice satellite, token_id is its `assist_satellite` entity and token_name its name. */
+    via: 'rest' | 'websocket' | 'mcp' | 'automation' | 'voice'
     user_id?: string
     token_id?: string
     token_name?: string
@@ -28,6 +29,7 @@ export const VIA_LABEL: Record<ActivityEntry['actor']['via'], string> = {
   websocket: 'app or WebSocket',
   mcp: 'MCP',
   automation: 'automation',
+  voice: 'voice',
 }
 
 const humanize = (s: string) => s.replace(/_/g, ' ')
@@ -54,9 +56,11 @@ export function describeActivity(e: ActivityEntry, nameOf: (entityId: string) =>
   }
 }
 
-/** "by Sam, from the app", "by the Porch at sunset automation", "by Claude over MCP". */
+/** "by Sam, from the app", "by the Porch at sunset automation", "by voice, on Kitchen", "by Claude over MCP". */
 export function changedBy(e: ActivityEntry): string {
   const a = e.actor
+  if (a.via === 'voice') return a.token_name ? `by voice, on ${a.token_name}` : 'by voice'
+  if (a.token_kind === 'script') return a.token_name ? `by the ${a.token_name} script` : 'by a script'
   if (a.via === 'automation') return a.token_name ? `by the ${a.token_name} automation` : 'by an automation'
   if (a.token_kind === 'share') return 'from a shared dashboard'
   if (a.via === 'mcp') return `by ${a.token_name ?? 'an agent'} over MCP`

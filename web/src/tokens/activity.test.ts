@@ -54,5 +54,8 @@ describe('changedBy', () => {
     expect(changedBy(entry({ via: 'mcp', token_kind: 'mcp', token_name: 'Claude' }))).toBe('by Claude over MCP')
     expect(changedBy(entry({ via: 'automation', token_kind: 'automation', token_name: 'Porch at sunset' }))).toBe('by the Porch at sunset automation')
     expect(changedBy(entry({ token_kind: 'share' }))).toBe('from a shared dashboard')
+    expect(changedBy(entry({ via: 'automation', token_kind: 'script', token_name: 'Movie night' }))).toBe('by the Movie night script')
+    expect(changedBy(entry({ via: 'voice', token_kind: 'satellite', token_name: 'Kitchen' }))).toBe('by voice, on Kitchen')
+    expect(changedBy(entry({ via: 'voice', token_kind: 'satellite' }))).toBe('by voice')
   })
 })

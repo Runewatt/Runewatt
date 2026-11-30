@@ -84,7 +84,7 @@ its own limits, separate from any user's:
   `code_arm_required`) isn't changed by voice: a code said out loud isn't a secret. The answer
   says to use the app.
 - **Who did it.** Each action records the satellite (or user, from the web app) that caused it, so
-  the logbook says "turned off by the kitchen satellite".
+  history says "by voice, on Kitchen" (docs/api.md, "Activity log").
 - **Bulk changes.** A sentence that would touch more than 20 entities answers with the count and
   asks to confirm, as above. More than 200 is refused outright.
 - **Tokens.** From the REST API or the WebSocket, the token's own scopes apply too: if any call a
@@ -184,7 +184,11 @@ Each step is a release, as code cards were.
    `timer-updated`, `timer-cancelled` and `timer-finished`, as HA tells it, and rings its own.
    Durations are said in digits or words ("twenty five seconds"), up to 24 hours, 20 timers a
    device. Timers live in memory, as HA's do: a restart forgets them. Said anywhere else, a timer
-   gets "Timers need a voice satellite to ring on." "Who did it" next.*
+   gets "Timers need a voice satellite to ring on."
+   v0.4.29: who did it. What a satellite is told to do is its doing in the activity log
+   (`via: "voice"`, the satellite's entity and name), so a device's history says "by voice, on
+   Kitchen"; a sentence typed in the app or sent to `POST /api/conversation/process` is the
+   sender's, where before it was no one's. Step 6 is done.*
 7. **Push-to-talk in the installed web app**, through the default pipeline.
 8. **An independent review** of the limits above, then the user guide.
 

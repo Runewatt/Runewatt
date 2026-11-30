@@ -17,6 +17,7 @@ use crate::entity_services::EntityServiceRouter;
 use crate::pipelines::Pipelines;
 use crate::pipelines::run::{Run, Stage};
 use parking_lot::Mutex;
+use runewatt_api::activity::{ActivityLog, Actor};
 use runewatt_core::service::{ServiceCall, ServiceError, ServiceHandler};
 use runewatt_core::storage::Store;
 use runewatt_core::{Context, EntityId, Runewatt};
@@ -77,6 +78,8 @@ pub struct Satellites {
     /// The entities each satellite answers for, to let go of when it goes.
     claimed: Mutex<HashMap<String, Vec<EntityId>>>,
     router: OnceLock<Arc<EntityServiceRouter>>,
+    /// Where what's said to a satellite is recorded as its doing.
+    activity: OnceLock<Arc<ActivityLog>>,
     me: Weak<Satellites>,
     /// Counts runs, so a late "done speaking" doesn't end a newer one.
     runs: AtomicU64,
@@ -115,6 +118,7 @@ impl Satellites {
             kept: Mutex::new(HashMap::new()),
             claimed: Mutex::new(HashMap::new()),
             router: OnceLock::new(),
+            activity: OnceLock::new(),
             me: me.clone(),
             runs: AtomicU64::new(0),
         })
@@ -304,6 +308,11 @@ impl Satellites {
         self.set(self.services.satellite_entity(id, "pipeline"), &chosen.unwrap_or_else(|| PREFERRED.into()), attrs);
     }
 
+    /// Record what's said to satellites in the activity log, as theirs.
+    pub fn with_activity(&self, log: Arc<ActivityLog>) {
+        let _ = self.activity.set(log);
+    }
+
     /// One connection, until the satellite goes.
     async fn session(&self, id: &str, stream: TcpStream) -> Result<(), super::Error> {
         let (r, mut w) = stream.into_split();
@@ -451,6 +460,15 @@ impl Satellites {
             .or_else(|| self.services.device_of(&id).and_then(|d| reg.devices.get(&d)).and_then(|d| d.area_id));
         let device_id = self.services.device_of(&id);
         let pipeline = self.pipeline(&id);
+        // What it's told to do is its doing, in the activity log: "by voice, on Kitchen".
+        let context = Context::new();
+        if let Some(log) = self.activity.get()
+            && let Some(entity) = self.services.satellite_entity(&id, "satellite")
+        {
+            let state = self.rw.states.get_str(entity.as_str());
+            let name = state.as_ref().and_then(|s| s.attributes.get("friendly_name")?.as_str().map(str::to_owned));
+            log.register(&context, Actor::satellite(entity.as_str(), name.as_deref().unwrap_or(&id)));
+        }
         tokio::spawn(async move {
             let Some(me) = me.upgrade() else { return true };
             let Some(pipeline) = pipeline else {
@@ -508,7 +526,7 @@ impl Satellites {
                 device_id,
                 conversation_id: None,
                 scopes: None,
-                context: Context::new(),
+                context,
             };
             me.pipelines.run(run, &emit).await;
             failed.load(Ordering::SeqCst)

@@ -1387,6 +1387,7 @@ impl Agent {
 
 /// `POST /api/conversation/process`, as in HA: the token's scopes apply on top of voice's limits.
 pub fn routes(agent: Arc<Agent>) -> Vec<RouteSpec> {
+    use axum::extract::State;
     use axum::routing::post;
     vec![
         RouteSpec::post(
@@ -1397,7 +1398,7 @@ pub fn routes(agent: Arc<Agent>) -> Vec<RouteSpec> {
             "Do what a sentence says and answer it, with voice's limits and this token's (docs/voice.md)",
             move || {
                 let a = agent.clone();
-                post(move |Authed(p): Authed, body: axum::body::Bytes| {
+                post(move |State(s): State<runewatt_api::AppState>, Authed(p): Authed, body: axum::body::Bytes| {
                     let a = a.clone();
                     async move {
                         let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
@@ -1410,7 +1411,8 @@ pub fn routes(agent: Arc<Agent>) -> Vec<RouteSpec> {
                             area: None,
                             device_id: None,
                             scopes: Some(p.scopes.clone()),
-                            context: Context::with_user(p.user.id.clone()),
+                            // In the activity log, what it does is theirs.
+                            context: s.activity.context(&p),
                             conversation_id: body.get("conversation_id").and_then(Value::as_str).map(str::to_owned),
                         };
                         (axum::http::StatusCode::OK, axum::Json(a.process(req).await.to_json()))
@@ -1452,7 +1454,7 @@ impl WsExtension for ConversationExt {
                 area: None,
                 device_id: None,
                 scopes: Some(req.scopes.clone()),
-                context: Context::with_user(req.user_id.clone()),
+                context: req.context(),
                 conversation_id: req.msg.get("conversation_id").and_then(Value::as_str).map(str::to_owned),
             };
             Ok(agent.process(r).await.to_json())

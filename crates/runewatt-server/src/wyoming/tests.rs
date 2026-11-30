@@ -81,13 +81,19 @@ fn info() -> Value {
 /// A pretend service: answers `describe`, `transcribe` (with the audio's length) and `synthesize`
 /// (with a beep), and remembers what it was sent.
 pub(crate) async fn service() -> (String, tokio::sync::mpsc::UnboundedReceiver<Event>) {
+    service_saying(vec![]).await
+}
+
+/// A pretend service that hears `said`, one transcript after another, then the audio's length.
+pub(crate) async fn service_saying(said: Vec<&'static str>) -> (String, tokio::sync::mpsc::UnboundedReceiver<Event>) {
+    let said = std::sync::Arc::new(parking_lot::Mutex::new(std::collections::VecDeque::from(said)));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
             let Ok((sock, _)) = listener.accept().await else { return };
-            let tx = tx.clone();
+            let (tx, said) = (tx.clone(), said.clone());
             tokio::spawn(async move {
                 let (r, mut w) = sock.into_split();
                 let mut r = BufReader::new(r);
@@ -100,10 +106,14 @@ pub(crate) async fn service() -> (String, tokio::sync::mpsc::UnboundedReceiver<E
                             heard += e.payload.len();
                             vec![]
                         }
-                        "audio-stop" => vec![
-                            Event::new("transcript-start", json!({})),
-                            Event::new("transcript", json!({"text": format!(" heard {heard} bytes ")})),
-                        ],
+                        "audio-stop" => {
+                            let text = said.lock().pop_front().map(str::to_owned);
+                            let text = text.unwrap_or_else(|| format!(" heard {heard} bytes "));
+                            vec![
+                                Event::new("transcript-start", json!({})),
+                                Event::new("transcript", json!({"text": text})),
+                            ]
+                        }
                         "synthesize" if e.str("text") == Some("fail") => {
                             vec![Event::new("error", json!({"text": "no voice", "code": "x"}))]
                         }
