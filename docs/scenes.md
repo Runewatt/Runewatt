@@ -87,7 +87,8 @@ can set the house the way that scene does, and nothing more.
 `scene.apply` and `scene.create` set what's in the call, so a token may only use them on
 entities it could set itself: it must be able to read each and make each call setting it takes.
 For a snapshot, that's the calls that would put the entity back as it is now, since anyone
-allowed to turn the new scene on can do that. An automation or script that applies a scene
+allowed to turn the new scene on can do that. Replacing a scene an earlier `scene.create` made
+also takes being able to read that scene and everything in it. An automation or script that applies a scene
 runs with the same permissions, worked out when it's saved.
 
 ## Not yet

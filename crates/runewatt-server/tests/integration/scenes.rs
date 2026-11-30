@@ -192,6 +192,19 @@ async fn scenes_end_to_end() {
     )
     .await;
     assert_eq!(st, 200, "{v}");
+    // A token that can't read what's in it can't replace it with its own.
+    let switches =
+        mint(&s, &["states:read:switch.*", "states:read:scene.*", "services:call:scene", "services:call:switch"]);
+    let (st, _) = rest(
+        &s,
+        &switches,
+        "POST",
+        "/api/services/scene/create",
+        Some(json!({"scene_id": "before", "snapshot_entities": [COFFEE]})),
+    )
+    .await;
+    assert!(st == 401 || st == 403, "{st}");
+    assert!(s.runewatt.states.get_str("scene.before").unwrap().attributes["entity_id"] == json!([LAMP]));
     rest(&s, &owner, "POST", "/api/services/light/turn_on", Some(json!({"entity_id": LAMP, "brightness": 9}))).await;
     rest(&s, &owner, "POST", "/api/services/scene/turn_on", Some(json!({"entity_id": "scene.before"}))).await;
     assert_eq!(brightness(&s), json!(200));

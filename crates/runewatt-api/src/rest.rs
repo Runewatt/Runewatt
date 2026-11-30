@@ -447,6 +447,9 @@ pub fn check_service_call_pin(
     if domain == "scene" && matches!(service.as_str(), "apply" | "create") {
         scene_entities_allowed(runewatt, scopes, &merged)?;
     }
+    if domain == "scene" && service == "create" {
+        replaced_scene_allowed(runewatt, scopes, &merged)?;
+    }
     match runewatt.services.resolve_targets(&domain, &merged) {
         Ok(Some(ids)) => {
             if let Some(bad) = ids.iter().find(|e| !scopes.can_read_entity(e.as_str())) {
@@ -504,6 +507,28 @@ fn scene_entities_allowed(
             tracing::info!(entity = %eid, "scene snapshot refused: this token can't set it");
             return Err(ServiceError::Unauthorized);
         }
+    }
+    Ok(())
+}
+
+/// `scene.create` over a scene an earlier `scene.create` made replaces it, and whatever turns
+/// that scene on then sets the new entities. The token must be able to read the scene and
+/// everything in it, so one token can't take over a scene another made from things it can't see
+/// (v0.4 review).
+fn replaced_scene_allowed(
+    runewatt: &runewatt_core::Runewatt,
+    scopes: &ScopeSet,
+    data: &Map<String, Value>,
+) -> Result<(), ServiceError> {
+    let Some(id) = data.get("scene_id").and_then(Value::as_str) else { return Ok(()) };
+    let eid = format!("scene.{id}");
+    let Some(existing) = runewatt.states.get_str(&eid) else { return Ok(()) };
+    let members = existing.attributes.get("entity_id").and_then(Value::as_array);
+    let unreadable = !scopes.can_read_entity(&eid)
+        || members.is_some_and(|m| m.iter().any(|e| e.as_str().is_none_or(|e| !scopes.can_read_entity(e))));
+    if unreadable {
+        tracing::info!(scene = %eid, "scene.create refused: this token can't read the scene it would replace");
+        return Err(ServiceError::Unauthorized);
     }
     Ok(())
 }

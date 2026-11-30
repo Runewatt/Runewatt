@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.182 (2026-11-30)
+
+**Security: `scene.create` can't take over a scene made from things the token can't see** ([docs/scenes.md](docs/scenes.md#permissions))
+
+- Found by the v0.4 security review. `scene.create` over a scene an earlier `scene.create` made
+  replaced it, whoever had made it. A token limited to switches could swap a scene of lights for
+  one of its own, and whatever turned that scene on would then set the switches.
+- Replacing a scene now also takes being able to read it and everything in it.
+
 ## v0.3.181 (2026-11-30)
 
 **Security: a flood of sign-ins can't push out yours**
