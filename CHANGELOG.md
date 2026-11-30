@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.191 (2026-11-30)
+
+**Security: running a regex in a template counts against its budget, and live templates render off the server's async threads** ([docs/automations.md](docs/automations.md))
+
+- Found by checking the v0.4 review's fixes. Compiling a regex was charged by its time, but
+  running one wasn't: a pattern like `[a-z ]{1,1000}\d` over a few kilobytes, in a loop, ran for
+  seconds within one render's budget. Now running costs the same as compiling, a unit per
+  microsecond, so a tenth of a second of regex work uses up the render.
+- A `render_template` subscription rendered again on the server's async threads each time a state
+  it read changed, so a few slow ones held up everything else. Now they render on two background
+  threads shared by every connection, and the rest wait their turn.
+
 ## v0.3.190 (2026-11-30)
 
 **Security: a radio program's page link works eight hours at most** ([docs/radios.md](docs/radios.md))

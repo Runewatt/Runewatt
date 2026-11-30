@@ -195,10 +195,12 @@ the template's path. Mistakes that depend on the house (a state that isn't a num
 when it runs, in the trace.
 
 **Bounded.** Each render has an instruction budget, a recursion limit and a 16 KiB output cap.
-Compiling a regex comes out of the same budget, by how long it takes (about a tenth of a second
-of compiling uses it all up), and a pattern used again isn't compiled again. There are no
-loaders, so `include` and `import` fail. Templates have no side effects. A WebSocket connection
-holds at most 1024 subscriptions (`render_template` and the rest) at once.
+Compiling and running a regex come out of the same budget, by how long they take (about a tenth
+of a second of regex work uses it all up), and a pattern used again isn't compiled again. There
+are no loaders, so `include` and `import` fail. Templates have no side effects. A WebSocket
+connection holds at most 1024 subscriptions (`render_template` and the rest) at once, and
+subscriptions render again on two background threads shared by every connection, so a busy one
+waits its turn instead of holding up the rest of the server.
 
 **Trying one.** `render_template` and `POST /api/template` render a template from outside, as in
 Home Assistant ([api.md](api.md#templates)).

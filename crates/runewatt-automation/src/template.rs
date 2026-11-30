@@ -390,6 +390,15 @@ fn parse_dt(r: &Reader, v: &MV) -> Option<DateTime<Tz>> {
         .and_then(|d| r.tz.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest())
 }
 
+/// `run`'s result, its time charged to the render as a unit of fuel per microsecond: what a
+/// regex costs to run grows with the text it's run on (v0.4 review).
+fn charged<T>(state: &minijinja::State<'_, '_>, run: impl FnOnce() -> T) -> Result<T, Error> {
+    let started = std::time::Instant::now();
+    let out = run();
+    state.consume_fuel(u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX).max(1))?;
+    Ok(out)
+}
+
 /// `pattern`, compiled. Compiled ones are kept, and compiling a new one costs the render a unit of
 /// fuel per microsecond it took (at least 100): one render's fuel buys about a tenth of a second
 /// of compiling. Otherwise a loop over a pattern, or over many, ran for many seconds within its
@@ -562,13 +571,15 @@ fn build_env(r: &Arc<Reader>) -> Environment<'static> {
     env.add_filter(
         "regex_match",
         |st: &minijinja::State<'_, '_>, s: String, p: String, ignorecase: Option<bool>| -> Result<bool, Error> {
-            Ok(regex(st, &format!("^(?:{p})"), ignorecase.unwrap_or(false))?.is_match(&s))
+            let re = regex(st, &format!("^(?:{p})"), ignorecase.unwrap_or(false))?;
+            charged(st, || re.is_match(&s))
         },
     );
     env.add_filter(
         "regex_search",
         |st: &minijinja::State<'_, '_>, s: String, p: String, ignorecase: Option<bool>| -> Result<bool, Error> {
-            Ok(regex(st, &p, ignorecase.unwrap_or(false))?.is_match(&s))
+            let re = regex(st, &p, ignorecase.unwrap_or(false))?;
+            charged(st, || re.is_match(&s))
         },
     );
     env.add_filter(
@@ -579,9 +590,8 @@ fn build_env(r: &Arc<Reader>) -> Environment<'static> {
          replace: Option<String>,
          ignorecase: Option<bool>|
          -> Result<String, Error> {
-            Ok(regex(st, &find.unwrap_or_default(), ignorecase.unwrap_or(false))?
-                .replace_all(&s, replace.unwrap_or_default().as_str())
-                .into_owned())
+            let re = regex(st, &find.unwrap_or_default(), ignorecase.unwrap_or(false))?;
+            charged(st, || re.replace_all(&s, replace.unwrap_or_default().as_str()).into_owned())
         },
     );
     let rr = r.clone();
@@ -832,6 +842,23 @@ mod tests {
         }
         // A pattern used again is cheap.
         assert_eq!(r.render_str("{{ 'ab' | regex_match('a') }} {{ 'ab' | regex_match('a') }}").unwrap(), "True True");
+    }
+
+    #[test]
+    /// The text a filter works on costs fuel by its length, but what a pattern costs to run
+    /// grows with the pattern too: this one, on 9 KB, ran for seconds within the budget.
+    fn running_a_regex_costs_fuel_by_the_time_it_takes() {
+        let r = renderer(allow_all());
+        let src = |n: usize| {
+            format!(
+                r"{{% set s = 'ab cd ' * {n} %}}{{% for i in range(300) %}}{{% set x = s | regex_search('[a-z ]{{1,1000}}\d') %}}{{% endfor %}}"
+            )
+        };
+        assert!(r.render_str(&src(1)).is_ok());
+        let t = std::time::Instant::now();
+        let out = r.render_str(&src(1500));
+        assert!(out.as_ref().is_err_and(|e| e.contains("fuel")), "{out:?}");
+        assert!(t.elapsed() < std::time::Duration::from_secs(1), "{:?}", t.elapsed());
     }
 
     #[test]

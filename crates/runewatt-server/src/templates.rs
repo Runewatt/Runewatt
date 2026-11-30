@@ -24,6 +24,22 @@ use std::time::Duration;
 
 /// Longest template accepted (bytes).
 const MAX_TEMPLATE: usize = 64 * 1024;
+/// Templates rendering again at once, across every connection: each render runs on a blocking
+/// thread, and the rest wait their turn, so subscriptions can't keep the server's async threads
+/// busy (v0.4 review).
+const RENDERS_AT_ONCE: usize = 2;
+
+static RENDERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(RENDERS_AT_ONCE);
+
+/// [`Template::eval`] on a blocking thread, waiting for a turn ([`RENDERS_AT_ONCE`]).
+async fn eval_in_turn(t: &Arc<Template>) -> (Result<Value, String>, Seen) {
+    let Ok(_turn) = RENDERS.acquire().await else { return t.eval() };
+    let t = t.clone();
+    match tokio::task::spawn_blocking(move || t.eval()).await {
+        Ok(r) => r,
+        Err(e) => (Err(format!("the render stopped: {e}")), Seen::default()),
+    }
+}
 
 /// A template, its variables, and who it reads for.
 struct Template {
@@ -85,8 +101,9 @@ fn event_of(out: &Result<Value, String>, seen: &Seen, report_errors: bool) -> Op
 /// Render `t` again as what it reads changes, sending each new result: at most once a second
 /// for entities and domains, and each minute when it reads the time or iterates every state.
 async fn follow(t: Template, report_errors: bool, sink: EventSink) {
+    let t = Arc::new(t);
     let mut sub = t.runewatt.bus.subscribe(Some(STATE_CHANGED));
-    let (mut out, mut seen) = t.eval();
+    let (mut out, mut seen) = eval_in_turn(&t).await;
     if let Some(ev) = event_of(&out, &seen, report_errors)
         && !sink(ev)
     {
@@ -113,7 +130,7 @@ async fn follow(t: Template, report_errors: bool, sink: EventSink) {
                 if !std::mem::take(&mut dirty) {
                     continue;
                 }
-                let (next, next_seen) = t.eval();
+                let (next, next_seen) = eval_in_turn(&t).await;
                 let changed = next != out;
                 (out, seen) = (next, next_seen);
                 if changed
