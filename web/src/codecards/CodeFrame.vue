@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHass } from '@/stores/hass'
 
 // A code card running (docs/code-cards.md): the card's own code runs in a sandboxed frame, in an
@@ -82,11 +82,40 @@ async function renew() {
   }
 }
 
+/**
+ * The frame asks for a token when its connection was closed: the server revokes a card's tokens
+ * when the card is changed or deleted, and every card's when code cards are turned off. So the
+ * card is fetched again first: a changed card starts afresh, and a deleted one says so.
+ */
+async function tokenAsked() {
+  if (props.source === undefined && hass.conn) {
+    let card: { name: string; source: string }
+    try {
+      card = await hass.conn.sendMessagePromise<{ name: string; source: string }>({ type: 'runewatt/code_cards/get', card_id: props.cardId })
+    } catch (e) {
+      problem.value = why(e)
+      return
+    }
+    if (card.source !== source) {
+      name.value = card.name
+      source = card.source
+      ready.value = false
+      await nextTick()
+      const t = await fetchToken()
+      if (!t) return
+      token = t
+      ready.value = true
+      return
+    }
+  }
+  await renew()
+}
+
 function onMessage(e: MessageEvent) {
   if (!frame.value || e.source !== frame.value.contentWindow) return
   const m = (e.data ?? {}) as { rw?: string }
   if (m.rw === 'ready') post({ rw: 'start', source, token, config: config(), theme: theme(), size: size() })
-  else if (m.rw === 'token') void renew()
+  else if (m.rw === 'token') void tokenAsked()
 }
 
 async function load() {

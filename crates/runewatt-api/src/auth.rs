@@ -656,6 +656,31 @@ impl AuthStore {
         Ok((rec, token))
     }
 
+    /// Revoke the tokens of one code card (`Some(id)`), or of every code card, and close their
+    /// sessions: the card was changed or deleted, or code cards were turned off. Answers how many.
+    pub fn revoke_cards(&self, card_id: Option<&str>) -> Result<usize, StorageError> {
+        let name = card_id.map(|id| format!("code card {id}").chars().take(64).collect::<String>());
+        let gone: Vec<String> = {
+            let mut d = self.data.write();
+            let gone: Vec<String> = d
+                .tokens
+                .iter()
+                .filter(|t| t.kind == TokenKind::Card && name.as_ref().is_none_or(|n| &t.name == n))
+                .map(|t| t.id.clone())
+                .collect();
+            if gone.is_empty() {
+                return Ok(0);
+            }
+            d.tokens.retain(|t| !gone.contains(&t.id));
+            self.save(&d)?;
+            gone
+        };
+        for id in &gone {
+            let _ = self.revoked.send(id.clone());
+        }
+        Ok(gone.len())
+    }
+
     /// Mint a token on behalf of `creator`, enforcing the contract's rules: it acts as the same
     /// user, it never holds a scope the creator lacks, it never outlives the creator's own token,
     /// and "never expires" is for admins only.
@@ -759,7 +784,10 @@ impl AuthStore {
         };
         {
             let d = self.data.read();
-            if d.tokens.iter().filter(|t| t.user_id == creator.user.id).count() >= MAX_TOKENS_PER_USER {
+            // Code cards' tokens come and go with the cards on screen; they don't count.
+            if d.tokens.iter().filter(|t| t.user_id == creator.user.id && t.kind != TokenKind::Card).count()
+                >= MAX_TOKENS_PER_USER
+            {
                 return Err(TokenError::Invalid(format!(
                     "too many tokens (max {MAX_TOKENS_PER_USER}); revoke some first"
                 )));
@@ -1199,7 +1227,16 @@ mod tests {
             (0..crate::card::MAX_PER_VIEWER).map(|_| store.mint_card(&viewer, "plan", vec![]).unwrap().1).collect();
         assert!(store.verify(&t).is_none(), "the oldest was revoked");
         assert!(more.iter().all(|t| store.verify(t).is_some()));
+        // Another card's tokens stay when one card's are revoked; all go when code cards do.
+        let (_, other) = store.mint_card(&viewer, "clock", vec![]).unwrap();
+        assert_eq!(store.revoke_cards(Some("plan")).unwrap(), more.len());
+        assert!(more.iter().all(|t| store.verify(t).is_none()));
+        assert!(store.verify(&other).is_some());
+        let more: Vec<String> = (0..3).map(|_| store.mint_card(&viewer, "plan", vec![]).unwrap().1).collect();
+        assert_eq!(store.revoke_cards(None).unwrap(), 4);
+        assert!(store.verify(&other).is_none());
         // Revoking the viewer's token revokes its cards' tokens.
+        let more: Vec<String> = more.iter().map(|_| store.mint_card(&viewer, "plan", vec![]).unwrap().1).collect();
         assert!(store.revoke(&viewer_rec.id).unwrap());
         assert!(more.iter().all(|t| store.verify(t).is_none()));
     }

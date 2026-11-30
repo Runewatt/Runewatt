@@ -1017,6 +1017,8 @@ fn check_core(c: &CoreConfig) -> Result<(), String> {
 /// `runewatt/settings/*`: read and change settings (admin only).
 pub struct SettingsExt {
     pub settings: Arc<Settings>,
+    /// To revoke code cards' tokens when they're turned off.
+    pub auth: Arc<runewatt_api::auth::AuthStore>,
     pub runewatt: Runewatt,
     pub plugins: Option<Arc<PluginSystem>>,
     pub bridge: Option<Arc<HaBridge>>,
@@ -1044,6 +1046,7 @@ impl WsExtension for SettingsExt {
         let runewatt = self.runewatt.clone();
         let plugins = self.plugins.clone();
         let bridge = self.bridge.clone();
+        let auth = self.auth.clone();
         match ty {
             "runewatt/settings/get" => Some(async move { Ok(settings.view(&runewatt.config.read())) }.boxed()),
             "runewatt/settings/update" => Some(
@@ -1081,6 +1084,10 @@ impl WsExtension for SettingsExt {
                         && let Some(b) = &bridge
                     {
                         b.configure(settings.effective().ha);
+                    }
+                    // Turning code cards off stops the ones running now, not when their tokens end.
+                    if changes.contains_key("code_cards") && !settings.effective().code_cards {
+                        crate::code_cards::revoke(&auth, None);
                     }
                     tracing::info!(user = %req.user_id, keys = ?changes.keys().collect::<Vec<_>>(), "settings changed");
                     Ok(settings.view(&runewatt.config.read()))

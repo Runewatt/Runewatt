@@ -670,7 +670,34 @@ async fn a_code_cards_token_does_what_the_card_and_the_viewer_both_may() {
         let r = call(&mut c, id, msg.clone()).await;
         assert_eq!(r["success"], false, "{msg}: {r}");
     }
+    // Saving the card unchanged keeps its tokens; changing what it runs or may do revokes them.
+    let r = call(&mut admin, 4, json!({"type": "runewatt/code_cards/save", "card": card})).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert!(server.auth.verify(&card_token).is_some());
+    let mut narrower = card.clone();
+    narrower["calls"] = json!(["light.turn_on"]);
+    let r = call(&mut admin, 5, json!({"type": "runewatt/code_cards/save", "card": narrower})).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert!(server.auth.verify(&card_token).is_none(), "narrowing the card revokes its tokens");
+    // Turning code cards off revokes every card's tokens.
+    let r = call(&mut viewer, 4, json!({"type": "runewatt/code_cards/token", "card_id": "plan"})).await;
+    let card_token = r["result"]["token"].as_str().unwrap().to_owned();
+    let r = call(&mut admin, 6, json!({"type": "runewatt/settings/update", "changes": {"code_cards": false}})).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert!(server.auth.verify(&card_token).is_none(), "turning code cards off revokes their tokens");
+    // Deleting a card revokes its tokens.
+    let r = call(&mut admin, 7, json!({"type": "runewatt/settings/update", "changes": {"code_cards": true}})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let r = call(&mut viewer, 5, json!({"type": "runewatt/code_cards/token", "card_id": "plan"})).await;
+    let card_token = r["result"]["token"].as_str().unwrap().to_owned();
+    let r = call(&mut admin, 8, json!({"type": "runewatt/code_cards/delete", "card_id": "plan"})).await;
+    assert_eq!(r["success"], true, "{r}");
+    assert!(server.auth.verify(&card_token).is_none(), "deleting the card revokes its tokens");
     // Revoking the viewer's token revokes the card's.
+    let r = call(&mut admin, 9, json!({"type": "runewatt/code_cards/save", "card": card})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let r = call(&mut viewer, 6, json!({"type": "runewatt/code_cards/token", "card_id": "plan"})).await;
+    let card_token = r["result"]["token"].as_str().unwrap().to_owned();
     assert!(server.auth.verify(&card_token).is_some());
     assert!(server.auth.revoke(&viewer_id).unwrap());
     assert!(server.auth.verify(&card_token).is_none());

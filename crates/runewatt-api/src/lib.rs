@@ -318,7 +318,9 @@ pub(crate) fn authenticate_bearer(parts: &mut Parts, state: &AppState) -> Result
 }
 
 /// Extractor: the authenticated principal. The enforcement layer ([`routes`]) has already
-/// authenticated the request and checked the route's declared scope.
+/// authenticated the request and checked the route's declared scope. A public route that
+/// authenticates for itself gets here too, and a code card's token is refused (it's for its
+/// card's WebSocket only, [`card`]).
 pub struct Authed(pub Principal);
 
 impl FromRequestParts<AppState> for Authed {
@@ -328,7 +330,11 @@ impl FromRequestParts<AppState> for Authed {
         if let Some(p) = parts.extensions.get::<Principal>() {
             return Ok(Authed(p.clone()));
         }
-        authenticate_bearer(parts, state).map(Authed)
+        let p = authenticate_bearer(parts, state)?;
+        if p.scopes.is_card() {
+            return Err(AuthRejection(StatusCode::UNAUTHORIZED));
+        }
+        Ok(Authed(p))
     }
 }
 

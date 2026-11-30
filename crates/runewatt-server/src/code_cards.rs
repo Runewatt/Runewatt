@@ -140,6 +140,16 @@ impl CodeCardsExt {
     }
 }
 
+/// Revoke one card's tokens (`Some(id)`) or every card's. A failure to save is logged: the
+/// tokens still run out within the hour.
+pub fn revoke(auth: &runewatt_api::auth::AuthStore, card_id: Option<&str>) {
+    match auth.revoke_cards(card_id) {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(card = ?card_id, tokens = n, "code card tokens revoked"),
+        Err(e) => tracing::warn!(card = ?card_id, "couldn't revoke code card tokens: {e}"),
+    }
+}
+
 /// Code cards don't run on share links (docs/code-cards.md), so a link doesn't read them.
 fn not_a_link(req: &WsRequest) -> Result<(), WsError> {
     if req.scopes.share().is_some() { Err(WsError::unauthorized()) } else { Ok(()) }
@@ -195,19 +205,40 @@ impl WsExtension for CodeCardsExt {
                 not_a_link(&req)?;
                 cards.get(&card_id(&req)?).ok_or_else(|| WsError::not_found("No such code card"))
             })),
-            "runewatt/code_cards/save" => Some(Box::pin(async move {
-                let card = req.msg.get("card").cloned().ok_or_else(|| WsError::invalid("card is required"))?;
-                tokio::task::spawn_blocking(move || cards.save(&card))
+            "runewatt/code_cards/save" => {
+                let auth = self.auth.clone();
+                Some(Box::pin(async move {
+                    let card = req.msg.get("card").cloned().ok_or_else(|| WsError::invalid("card is required"))?;
+                    tokio::task::spawn_blocking(move || {
+                        let before = card["id"].as_str().and_then(|id| cards.get(id));
+                        let saved = cards.save(&card)?;
+                        // Screens showing the card stop running what it was: their tokens go, and
+                        // the app fetches the card again with a new one.
+                        if before.is_some_and(|b| ["source", "reads", "calls"].iter().any(|k| b[k] != saved[k])) {
+                            revoke(&auth, saved["id"].as_str());
+                        }
+                        Ok(saved)
+                    })
                     .await
                     .map_err(|e| WsError::new("unknown_error", e.to_string()))?
-            })),
-            "runewatt/code_cards/delete" => Some(Box::pin(async move {
-                let id = card_id(&req)?;
-                let gone = tokio::task::spawn_blocking(move || cards.delete(&id))
+                }))
+            }
+            "runewatt/code_cards/delete" => {
+                let auth = self.auth.clone();
+                Some(Box::pin(async move {
+                    let id = card_id(&req)?;
+                    let gone = tokio::task::spawn_blocking(move || {
+                        let gone = cards.delete(&id)?;
+                        if gone {
+                            revoke(&auth, Some(&id));
+                        }
+                        Ok::<_, WsError>(gone)
+                    })
                     .await
                     .map_err(|e| WsError::new("unknown_error", e.to_string()))??;
-                if gone { Ok(Value::Null) } else { Err(WsError::not_found("No such code card")) }
-            })),
+                    if gone { Ok(Value::Null) } else { Err(WsError::not_found("No such code card")) }
+                }))
+            }
             _ => None,
         }
     }

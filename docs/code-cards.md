@@ -80,11 +80,16 @@ Other limits: `name` is 1–60 characters, `reads` and `calls` hold at most 32 e
   whatever the card declares.
 - **Life:** an hour, never past the caller's own token, and revoked with it (signing out ends
   them). A card keeps at most 32 live tokens for one caller's token, so asking again and again
-  revokes the oldest. Expired ones are forgotten.
+  revokes the oldest. Expired ones are forgotten. A card's tokens are also revoked when the
+  card is deleted or saved with different code, `reads` or `calls`, and every card's when
+  Settings › Server › Code cards is turned off. That closes their connections at once, and the
+  app fetches the card again: a changed card starts afresh, a deleted one says so. Card tokens
+  don't count toward an account's 500 tokens.
 - **What it can do**, checked by the server whatever the page holding it does:
   - the WebSocket commands `ping`, `supported_features`, `get_states`, `subscribe_entities`,
     `subscribe_events`, `unsubscribe_events` and `call_service`, and nothing else: no account
-    settings, no tokens, no configuration, no REST;
+    settings, no tokens, no configuration, no REST (not even the routes that check a token
+    themselves, like camera snapshots);
   - service calls name their targets (`entity_id`, never an area, device or `all`), each in the
     call's own domain;
   - nothing that guards the home: no lock, alarm, cover, valve, siren, camera or button service

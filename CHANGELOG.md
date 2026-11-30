@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.10 (2026-11-30)
+
+**Code cards: tokens end with the card** (from the independent review)
+
+- Deleting a code card, or saving it with different code, `reads` or `calls`, revokes its
+  tokens, and turning off Settings › Server › Code cards revokes every card's. Screens showing
+  them stop at once instead of within the hour: the app fetches the card again, starts a
+  changed one afresh, and says when one is gone or code cards are off.
+- A card token is refused by every REST route, including ones that check a token themselves
+  (camera snapshots).
+- Card tokens don't count toward an account's 500 tokens, so a tablet that reloads often can't
+  use them up.
+
 ## v0.4.9 (2026-11-30)
 
 **Code cards: no script from any address** (from the independent review)

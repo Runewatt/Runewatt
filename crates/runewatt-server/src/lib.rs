@@ -381,6 +381,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(code_cards::frame_routes());
     state = state.with_extension(Arc::new(settings::SettingsExt {
         settings: settings.clone(),
+        auth: auth.clone(),
         runewatt: runewatt.clone(),
         plugins: plugins.clone(),
         bridge: Some(bridge.clone()),

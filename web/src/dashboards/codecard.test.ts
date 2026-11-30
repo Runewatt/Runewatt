@@ -65,6 +65,31 @@ describe('a code card in the app', () => {
     expect(msg).toMatchObject({ rw: 'start', source: 'function card(rw) {}', token: 'card-token', config: { room: 'kitchen' } })
   })
 
+  it('starts afresh when the card changed, and says so when it’s gone', async () => {
+    answers()
+    const el = await mount()
+    let frame = el.querySelector('iframe')!
+    // The server revoked the card's token because the card was saved with new code.
+    send.mockImplementation(async (m: { type: string }) => {
+      if (m.type === 'runewatt/code_cards/get') return { id: 'plan', name: 'Floor plan', source: 'function card(rw) { rw.render("v2") }' }
+      if (m.type === 'runewatt/code_cards/token') return { token: 'second', expires_at: null }
+      throw new Error(m.type)
+    })
+    window.dispatchEvent(new MessageEvent('message', { data: { rw: 'token' }, source: frame.contentWindow }))
+    for (let i = 0; i < 8; i++) await nextTick()
+    frame = el.querySelector('iframe')!
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage')
+    window.dispatchEvent(new MessageEvent('message', { data: { rw: 'ready' }, source: frame.contentWindow }))
+    expect(post.mock.calls[0]![0]).toMatchObject({ rw: 'start', source: 'function card(rw) { rw.render("v2") }', token: 'second' })
+    // Then it was deleted.
+    send.mockImplementation(async () => {
+      throw { code: 'not_found', message: 'No such code card' }
+    })
+    window.dispatchEvent(new MessageEvent('message', { data: { rw: 'token' }, source: frame.contentWindow }))
+    for (let i = 0; i < 8; i++) await nextTick()
+    expect(el.querySelector('[data-testid="code-card-problem"]')!.textContent).toBe('No such code card')
+  })
+
   it('says why when the card can’t run', async () => {
     answers(new Error('Code cards are off: Settings › Server › Code cards'))
     const el = await mount()
