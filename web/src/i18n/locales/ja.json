@@ -1001,5 +1001,55 @@
   },
   "atc.unmatched": "{what}が、実行されませんでした: どの変化もトリガー ({starts}) に一致しませんでした。",
   "atc.starts_on": "実行されませんでした。開始条件: {starts}。",
-  "atc.hand_only": "実行されませんでした。手動でのみ開始します。"
+  "atc.hand_only": "実行されませんでした。手動でのみ開始します。",
+  "rv.change": "変更の提案",
+  "rv.new": "オートメーションの提案",
+  "rv.from": "{user} から、「{token}」を使い {via} 経由で、{when}。",
+  "rv.via_mcp": "AI エージェント (MCP)",
+  "rv.via_rest": "REST API",
+  "rv.via_websocket": "Web アプリ",
+  "rv.via_automation": "オートメーション",
+  "rv.hidden": "このバージョンにはあなたのアクセス権で見えないデバイスが含まれるため、ここには表示できません。",
+  "rv.does": "すること",
+  "rv.by_hand_only": "手動で実行したときだけ",
+  "rv.always": "常に",
+  "rv.nothing": "なし",
+  "rv.perms": "次の権限で実行されます",
+  "rv.perms_hint": "オートメーションはこれらが許す範囲でしか動けず、承認した人以上のことはできません。",
+  "rv.none": "なし。",
+  "rv.lacks": "あなたのアクセス権には {scopes} が含まれないため、承認できません。",
+  "rv.to_fix": {
+    "other": "先に直す問題が {count} 件あります"
+  },
+  "rv.changed": "変更点",
+  "rv.lines": {
+    "other": "({count} 行)"
+  },
+  "rv.hide": "隠す",
+  "rv.show": "表示",
+  "rv.open": "エディターで開く",
+  "rv.discard": "変更を破棄",
+  "rv.delete_draft": "下書きを削除",
+  "rv.make_live": "稼働させる",
+  "rv.approve": "承認してオンにする",
+  "rv.approved": "承認してオンにしました",
+  "bc.problems": {
+    "other": "問題 {count} 件"
+  },
+  "bc.warnings": {
+    "other": "警告 {count} 件"
+  },
+  "bc.up": "{what} を上へ移動",
+  "bc.down": "{what} を下へ移動",
+  "bc.remove": "{what} を削除",
+  "bc.kind": "種類",
+  "bc.unknown": "不明",
+  "bc.form": "フォーム",
+  "bc.any": "すべて",
+  "bc.field_json": "まだ有効な JSON ではありません (有効になると保存されます)。",
+  "aus.not_connected": "接続されていません。",
+  "aus.deleted": "削除しました",
+  "aus.discarded": "保留中のバージョンを破棄しました",
+  "aus.turned_off": "オフにしました",
+  "aus.started": "開始しました"
 }

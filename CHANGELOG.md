@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.68 (2026-11-30)
+
+- The review sheet for proposed automations and changes is translated into all 21 languages: who proposed it and through what, what it does, the permissions it would run with, the problems to fix first, what changed, and the approve and discard buttons. Trigger, condition and action cards show their problem and warning counts, Kind, Form and their move and remove buttons in your language, and the automation toasts ("Turned off", "Pending version discarded") are translated too.
+
 ## v0.4.67 (2026-11-30)
 
 - More of the automation pages are translated into all 21 languages: the When / And if / Then sections and their add buttons, the run trace (dry-run badge, true and false, timed out, passes, details), "Why didn't it happen?" with its explanations of why an automation stayed quiet, and the home mode switch above the automation list. Lists of triggers and entities in those explanations are joined the way your language joins them.

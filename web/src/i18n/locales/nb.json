@@ -1032,5 +1032,59 @@
   },
   "atc.unmatched": "Den kjørte ikke, selv om {what}: ingen av de endringene passet med utløseren ({starts}).",
   "atc.starts_on": "Den kjørte ikke. Den starter ved: {starts}.",
-  "atc.hand_only": "Den kjørte ikke. Den starter bare manuelt."
+  "atc.hand_only": "Den kjørte ikke. Den starter bare manuelt.",
+  "rv.change": "Foreslått endring",
+  "rv.new": "Foreslått automatisering",
+  "rv.from": "Fra {user} med «{token}» via {via}, {when}.",
+  "rv.via_mcp": "en KI-agent (MCP)",
+  "rv.via_rest": "REST-API-et",
+  "rv.via_websocket": "nettappen",
+  "rv.via_automation": "en automatisering",
+  "rv.hidden": "Denne versjonen nevner enheter tilgangen din ikke kan se, så den kan ikke vises her.",
+  "rv.does": "Hva den gjør",
+  "rv.by_hand_only": "Bare når den kjøres manuelt",
+  "rv.always": "Alltid",
+  "rv.nothing": "Ingenting",
+  "rv.perms": "Den ville kjørt med disse tillatelsene",
+  "rv.perms_hint": "En automatisering kan bare gjøre det disse tillater, aldri mer enn den som godkjenner den.",
+  "rv.none": "Ingen.",
+  "rv.lacks": "Tilgangen din omfatter ikke {scopes}, så du kan ikke godkjenne den.",
+  "rv.to_fix": {
+    "one": "{count} problem må rettes først",
+    "other": "{count} problemer må rettes først"
+  },
+  "rv.changed": "Hva som endret seg",
+  "rv.lines": {
+    "one": "({count} linje)",
+    "other": "({count} linjer)"
+  },
+  "rv.hide": "Skjul",
+  "rv.show": "Vis",
+  "rv.open": "Åpne i redigeringsprogrammet",
+  "rv.discard": "Forkast endringen",
+  "rv.delete_draft": "Slett utkast",
+  "rv.make_live": "Gjør den live",
+  "rv.approve": "Godkjenn og slå på",
+  "rv.approved": "Godkjent og slått på",
+  "bc.problems": {
+    "one": "{count} problem",
+    "other": "{count} problemer"
+  },
+  "bc.warnings": {
+    "one": "{count} advarsel",
+    "other": "{count} advarsler"
+  },
+  "bc.up": "Flytt {what} opp",
+  "bc.down": "Flytt {what} ned",
+  "bc.remove": "Fjern {what}",
+  "bc.kind": "Type",
+  "bc.unknown": "Ukjent",
+  "bc.form": "Skjema",
+  "bc.any": "hvilken som helst",
+  "bc.field_json": "Ikke gyldig JSON ennå (lagres så snart den er det).",
+  "aus.not_connected": "Ikke tilkoblet.",
+  "aus.deleted": "Slettet",
+  "aus.discarded": "Ventende versjon forkastet",
+  "aus.turned_off": "Slått av",
+  "aus.started": "Startet"
 }

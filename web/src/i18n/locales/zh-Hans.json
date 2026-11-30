@@ -1001,5 +1001,55 @@
   },
   "atc.unmatched": "尽管{what}，它没有运行：这些变化都不符合它的触发（{starts}）。",
   "atc.starts_on": "它没有运行。它的启动条件：{starts}。",
-  "atc.hand_only": "它没有运行。它只能手动启动。"
+  "atc.hand_only": "它没有运行。它只能手动启动。",
+  "rv.change": "提议的更改",
+  "rv.new": "提议的自动化",
+  "rv.from": "来自 {user}，使用“{token}”，通过{via}，{when}。",
+  "rv.via_mcp": "AI 代理 (MCP)",
+  "rv.via_rest": "REST API",
+  "rv.via_websocket": "网页应用",
+  "rv.via_automation": "一个自动化",
+  "rv.hidden": "此版本提到了你的权限看不到的设备，因此无法在这里显示。",
+  "rv.does": "它做什么",
+  "rv.by_hand_only": "仅在手动运行时",
+  "rv.always": "始终",
+  "rv.nothing": "无",
+  "rv.perms": "它会以这些权限运行",
+  "rv.perms_hint": "自动化只能做这些权限允许的事，绝不会超过批准者的权限。",
+  "rv.none": "无。",
+  "rv.lacks": "你的权限不包括 {scopes}，因此无法批准。",
+  "rv.to_fix": {
+    "other": "需先修复 {count} 个问题"
+  },
+  "rv.changed": "改动内容",
+  "rv.lines": {
+    "other": "（{count} 行）"
+  },
+  "rv.hide": "隐藏",
+  "rv.show": "显示",
+  "rv.open": "在编辑器中打开",
+  "rv.discard": "放弃更改",
+  "rv.delete_draft": "删除草稿",
+  "rv.make_live": "使其生效",
+  "rv.approve": "批准并开启",
+  "rv.approved": "已批准并开启",
+  "bc.problems": {
+    "other": "{count} 个问题"
+  },
+  "bc.warnings": {
+    "other": "{count} 个警告"
+  },
+  "bc.up": "上移{what}",
+  "bc.down": "下移{what}",
+  "bc.remove": "移除{what}",
+  "bc.kind": "类型",
+  "bc.unknown": "未知",
+  "bc.form": "表单",
+  "bc.any": "任意",
+  "bc.field_json": "还不是有效的 JSON（一旦有效即保存）。",
+  "aus.not_connected": "未连接。",
+  "aus.deleted": "已删除",
+  "aus.discarded": "已放弃待定版本",
+  "aus.turned_off": "已关闭",
+  "aus.started": "已启动"
 }

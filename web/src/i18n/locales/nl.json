@@ -1032,5 +1032,59 @@
   },
   "atc.unmatched": "Ze draaide niet, hoewel {what}: geen van die wijzigingen paste bij haar trigger ({starts}).",
   "atc.starts_on": "Ze draaide niet. Ze start bij: {starts}.",
-  "atc.hand_only": "Ze draaide niet. Ze start alleen met de hand."
+  "atc.hand_only": "Ze draaide niet. Ze start alleen met de hand.",
+  "rv.change": "Voorgestelde wijziging",
+  "rv.new": "Voorgestelde automatisering",
+  "rv.from": "Van {user} met ‘{token}’ via {via}, {when}.",
+  "rv.via_mcp": "een AI-agent (MCP)",
+  "rv.via_rest": "de REST API",
+  "rv.via_websocket": "de web-app",
+  "rv.via_automation": "een automatisering",
+  "rv.hidden": "Deze versie noemt apparaten die je toegang niet kan zien, dus ze kan hier niet worden getoond.",
+  "rv.does": "Wat ze doet",
+  "rv.by_hand_only": "Alleen als ze met de hand wordt gestart",
+  "rv.always": "Altijd",
+  "rv.nothing": "Niets",
+  "rv.perms": "Ze zou met deze rechten draaien",
+  "rv.perms_hint": "Een automatisering kan alleen doen wat deze toestaan, nooit meer dan wie haar goedkeurt.",
+  "rv.none": "Geen.",
+  "rv.lacks": "Je toegang omvat {scopes} niet, dus je kunt haar niet goedkeuren.",
+  "rv.to_fix": {
+    "one": "Eerst {count} probleem oplossen",
+    "other": "Eerst {count} problemen oplossen"
+  },
+  "rv.changed": "Wat er veranderde",
+  "rv.lines": {
+    "one": "({count} regel)",
+    "other": "({count} regels)"
+  },
+  "rv.hide": "Verbergen",
+  "rv.show": "Tonen",
+  "rv.open": "Openen in de editor",
+  "rv.discard": "Wijziging weggooien",
+  "rv.delete_draft": "Concept verwijderen",
+  "rv.make_live": "Live zetten",
+  "rv.approve": "Goedkeuren en inschakelen",
+  "rv.approved": "Goedgekeurd en ingeschakeld",
+  "bc.problems": {
+    "one": "{count} probleem",
+    "other": "{count} problemen"
+  },
+  "bc.warnings": {
+    "one": "{count} waarschuwing",
+    "other": "{count} waarschuwingen"
+  },
+  "bc.up": "{what} omhoog",
+  "bc.down": "{what} omlaag",
+  "bc.remove": "{what} verwijderen",
+  "bc.kind": "Soort",
+  "bc.unknown": "Onbekend",
+  "bc.form": "Formulier",
+  "bc.any": "elke",
+  "bc.field_json": "Nog geen geldige JSON (wordt opgeslagen zodra het dat is).",
+  "aus.not_connected": "Niet verbonden.",
+  "aus.deleted": "Verwijderd",
+  "aus.discarded": "Versie in behandeling weggegooid",
+  "aus.turned_off": "Uitgeschakeld",
+  "aus.started": "Gestart"
 }

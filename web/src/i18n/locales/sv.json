@@ -1032,5 +1032,59 @@
   },
   "atc.unmatched": "Den kördes inte, fast {what}: ingen av de ändringarna matchade dess utlösare ({starts}).",
   "atc.starts_on": "Den kördes inte. Den startar vid: {starts}.",
-  "atc.hand_only": "Den kördes inte. Den startar bara för hand."
+  "atc.hand_only": "Den kördes inte. Den startar bara för hand.",
+  "rv.change": "Föreslagen ändring",
+  "rv.new": "Föreslagen automatisering",
+  "rv.from": "Från {user} med ”{token}” via {via}, {when}.",
+  "rv.via_mcp": "en AI-agent (MCP)",
+  "rv.via_rest": "REST-API:t",
+  "rv.via_websocket": "webbappen",
+  "rv.via_automation": "en automatisering",
+  "rv.hidden": "Den här versionen nämner enheter som din åtkomst inte kan se, så den kan inte visas här.",
+  "rv.does": "Vad den gör",
+  "rv.by_hand_only": "Bara när den körs för hand",
+  "rv.always": "Alltid",
+  "rv.nothing": "Inget",
+  "rv.perms": "Den skulle köras med de här behörigheterna",
+  "rv.perms_hint": "En automatisering kan bara göra det de tillåter, aldrig mer än den som godkänner den.",
+  "rv.none": "Inga.",
+  "rv.lacks": "Din åtkomst omfattar inte {scopes}, så du kan inte godkänna den.",
+  "rv.to_fix": {
+    "one": "{count} problem att åtgärda först",
+    "other": "{count} problem att åtgärda först"
+  },
+  "rv.changed": "Vad som ändrades",
+  "rv.lines": {
+    "one": "({count} rad)",
+    "other": "({count} rader)"
+  },
+  "rv.hide": "Dölj",
+  "rv.show": "Visa",
+  "rv.open": "Öppna i redigeraren",
+  "rv.discard": "Släng ändringen",
+  "rv.delete_draft": "Ta bort utkast",
+  "rv.make_live": "Gör den live",
+  "rv.approve": "Godkänn och slå på",
+  "rv.approved": "Godkänd och påslagen",
+  "bc.problems": {
+    "one": "{count} problem",
+    "other": "{count} problem"
+  },
+  "bc.warnings": {
+    "one": "{count} varning",
+    "other": "{count} varningar"
+  },
+  "bc.up": "Flytta upp {what}",
+  "bc.down": "Flytta ned {what}",
+  "bc.remove": "Ta bort {what}",
+  "bc.kind": "Typ",
+  "bc.unknown": "Okänd",
+  "bc.form": "Formulär",
+  "bc.any": "valfri",
+  "bc.field_json": "Inte giltig JSON än (sparas så snart den är det).",
+  "aus.not_connected": "Inte ansluten.",
+  "aus.deleted": "Borttagen",
+  "aus.discarded": "Väntande version slängd",
+  "aus.turned_off": "Avstängd",
+  "aus.started": "Startad"
 }

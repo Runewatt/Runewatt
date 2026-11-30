@@ -1032,5 +1032,59 @@
   },
   "atc.unmatched": "It didn’t run, though {what}: none of those changes matched its trigger ({starts}).",
   "atc.starts_on": "It didn’t run. It starts on: {starts}.",
-  "atc.hand_only": "It didn’t run. It starts only by hand."
+  "atc.hand_only": "It didn’t run. It starts only by hand.",
+  "rv.change": "Proposed change",
+  "rv.new": "Proposed automation",
+  "rv.from": "From {user} using “{token}” through {via}, {when}.",
+  "rv.via_mcp": "an AI agent (MCP)",
+  "rv.via_rest": "the REST API",
+  "rv.via_websocket": "the web app",
+  "rv.via_automation": "an automation",
+  "rv.hidden": "This version names devices your access can’t see, so it can’t be shown here.",
+  "rv.does": "What it does",
+  "rv.by_hand_only": "Only when run by hand",
+  "rv.always": "Always",
+  "rv.nothing": "Nothing",
+  "rv.perms": "It would run with these permissions",
+  "rv.perms_hint": "An automation can do only what these allow, never more than whoever approves it.",
+  "rv.none": "None.",
+  "rv.lacks": "Your access doesn’t include {scopes}, so you can’t approve it.",
+  "rv.to_fix": {
+    "one": "{count} problem to fix first",
+    "other": "{count} problems to fix first"
+  },
+  "rv.changed": "What changed",
+  "rv.lines": {
+    "one": "({count} line)",
+    "other": "({count} lines)"
+  },
+  "rv.hide": "Hide",
+  "rv.show": "Show",
+  "rv.open": "Open in editor",
+  "rv.discard": "Discard change",
+  "rv.delete_draft": "Delete draft",
+  "rv.make_live": "Make it live",
+  "rv.approve": "Approve and turn on",
+  "rv.approved": "Approved and turned on",
+  "bc.problems": {
+    "one": "{count} problem",
+    "other": "{count} problems"
+  },
+  "bc.warnings": {
+    "one": "{count} warning",
+    "other": "{count} warnings"
+  },
+  "bc.up": "Move {what} up",
+  "bc.down": "Move {what} down",
+  "bc.remove": "Remove {what}",
+  "bc.kind": "Kind",
+  "bc.unknown": "Unknown",
+  "bc.form": "Form",
+  "bc.any": "any",
+  "bc.field_json": "Not valid JSON yet (it is saved once it is).",
+  "aus.not_connected": "Not connected.",
+  "aus.deleted": "Deleted",
+  "aus.discarded": "Pending version discarded",
+  "aus.turned_off": "Turned off",
+  "aus.started": "Started"
 }

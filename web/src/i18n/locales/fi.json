@@ -1032,5 +1032,59 @@
   },
   "atc.unmatched": "Se ei käynnistynyt, vaikka {what}: mikään muutoksista ei vastannut sen laukaisinta ({starts}).",
   "atc.starts_on": "Se ei käynnistynyt. Se käynnistyy: {starts}.",
-  "atc.hand_only": "Se ei käynnistynyt. Se käynnistyy vain käsin."
+  "atc.hand_only": "Se ei käynnistynyt. Se käynnistyy vain käsin.",
+  "rv.change": "Ehdotettu muutos",
+  "rv.new": "Ehdotettu automaatio",
+  "rv.from": "Lähettäjä {user} tunnuksella ”{token}” kautta {via}, {when}.",
+  "rv.via_mcp": "tekoälyagentin (MCP)",
+  "rv.via_rest": "REST-rajapinnan",
+  "rv.via_websocket": "verkkosovelluksen",
+  "rv.via_automation": "automaation",
+  "rv.hidden": "Tämä versio mainitsee laitteita, joita käyttöoikeutesi ei näe, joten sitä ei voi näyttää tässä.",
+  "rv.does": "Mitä se tekee",
+  "rv.by_hand_only": "Vain käsin käynnistettäessä",
+  "rv.always": "Aina",
+  "rv.nothing": "Ei mitään",
+  "rv.perms": "Se toimisi näillä oikeuksilla",
+  "rv.perms_hint": "Automaatio voi tehdä vain sen, mitä nämä sallivat, eikä koskaan enempää kuin sen hyväksyjä.",
+  "rv.none": "Ei mitään.",
+  "rv.lacks": "Käyttöoikeutesi ei sisällä oikeutta {scopes}, joten et voi hyväksyä sitä.",
+  "rv.to_fix": {
+    "one": "{count} ongelma korjattava ensin",
+    "other": "{count} ongelmaa korjattava ensin"
+  },
+  "rv.changed": "Mikä muuttui",
+  "rv.lines": {
+    "one": "({count} rivi)",
+    "other": "({count} riviä)"
+  },
+  "rv.hide": "Piilota",
+  "rv.show": "Näytä",
+  "rv.open": "Avaa editorissa",
+  "rv.discard": "Hylkää muutos",
+  "rv.delete_draft": "Poista luonnos",
+  "rv.make_live": "Ota käyttöön",
+  "rv.approve": "Hyväksy ja kytke päälle",
+  "rv.approved": "Hyväksytty ja kytketty päälle",
+  "bc.problems": {
+    "one": "{count} ongelma",
+    "other": "{count} ongelmaa"
+  },
+  "bc.warnings": {
+    "one": "{count} varoitus",
+    "other": "{count} varoitusta"
+  },
+  "bc.up": "Siirrä {what} ylös",
+  "bc.down": "Siirrä {what} alas",
+  "bc.remove": "Poista {what}",
+  "bc.kind": "Laji",
+  "bc.unknown": "Tuntematon",
+  "bc.form": "Lomake",
+  "bc.any": "mikä tahansa",
+  "bc.field_json": "Ei vielä kelvollista JSONia (tallennetaan heti, kun on).",
+  "aus.not_connected": "Ei yhteyttä.",
+  "aus.deleted": "Poistettu",
+  "aus.discarded": "Odottava versio hylätty",
+  "aus.turned_off": "Kytketty pois",
+  "aus.started": "Käynnistetty"
 }

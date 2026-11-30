@@ -1031,5 +1031,59 @@
   },
   "atc.unmatched": "{what} olsa da çalışmadı: bu değişikliklerin hiçbiri tetikleyicisiyle eşleşmedi ({starts}).",
   "atc.starts_on": "Çalışmadı. Şununla başlar: {starts}.",
-  "atc.hand_only": "Çalışmadı. Yalnızca elle başlar."
+  "atc.hand_only": "Çalışmadı. Yalnızca elle başlar.",
+  "rv.change": "Önerilen değişiklik",
+  "rv.new": "Önerilen otomasyon",
+  "rv.from": "{user} tarafından, “{token}” ile, {via} üzerinden, {when}.",
+  "rv.via_mcp": "bir yapay zekâ aracısı (MCP)",
+  "rv.via_rest": "REST API",
+  "rv.via_websocket": "web uygulaması",
+  "rv.via_automation": "bir otomasyon",
+  "rv.hidden": "Bu sürüm, erişiminin göremediği cihazları anıyor, bu yüzden burada gösterilemiyor.",
+  "rv.does": "Ne yapar",
+  "rv.by_hand_only": "Yalnızca elle çalıştırıldığında",
+  "rv.always": "Her zaman",
+  "rv.nothing": "Hiçbir şey",
+  "rv.perms": "Bu izinlerle çalışırdı",
+  "rv.perms_hint": "Bir otomasyon yalnızca bunların izin verdiğini yapabilir, onu onaylayandan asla fazlasını değil.",
+  "rv.none": "Yok.",
+  "rv.lacks": "Erişimin {scopes} içermiyor, bu yüzden onaylayamazsın.",
+  "rv.to_fix": {
+    "one": "Önce düzeltilecek {count} sorun",
+    "other": "Önce düzeltilecek {count} sorun"
+  },
+  "rv.changed": "Ne değişti",
+  "rv.lines": {
+    "one": "({count} satır)",
+    "other": "({count} satır)"
+  },
+  "rv.hide": "Gizle",
+  "rv.show": "Göster",
+  "rv.open": "Düzenleyicide aç",
+  "rv.discard": "Değişikliği at",
+  "rv.delete_draft": "Taslağı sil",
+  "rv.make_live": "Canlıya al",
+  "rv.approve": "Onayla ve aç",
+  "rv.approved": "Onaylandı ve açıldı",
+  "bc.problems": {
+    "one": "{count} sorun",
+    "other": "{count} sorun"
+  },
+  "bc.warnings": {
+    "one": "{count} uyarı",
+    "other": "{count} uyarı"
+  },
+  "bc.up": "{what} yukarı taşı",
+  "bc.down": "{what} aşağı taşı",
+  "bc.remove": "{what} kaldır",
+  "bc.kind": "Tür",
+  "bc.unknown": "Bilinmiyor",
+  "bc.form": "Form",
+  "bc.any": "herhangi",
+  "bc.field_json": "Henüz geçerli JSON değil (geçerli olunca kaydedilir).",
+  "aus.not_connected": "Bağlı değil.",
+  "aus.deleted": "Silindi",
+  "aus.discarded": "Bekleyen sürüm atıldı",
+  "aus.turned_off": "Kapatıldı",
+  "aus.started": "Başlatıldı"
 }

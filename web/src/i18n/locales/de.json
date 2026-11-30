@@ -1032,5 +1032,59 @@
   },
   "atc.unmatched": "Sie lief nicht, obwohl {what}: Keine dieser Änderungen passte zu ihrem Auslöser ({starts}).",
   "atc.starts_on": "Sie lief nicht. Sie startet bei: {starts}.",
-  "atc.hand_only": "Sie lief nicht. Sie startet nur von Hand."
+  "atc.hand_only": "Sie lief nicht. Sie startet nur von Hand.",
+  "rv.change": "Vorgeschlagene Änderung",
+  "rv.new": "Vorgeschlagene Automation",
+  "rv.from": "Von {user} mit „{token}“ über {via}, {when}.",
+  "rv.via_mcp": "einen KI-Agenten (MCP)",
+  "rv.via_rest": "die REST-API",
+  "rv.via_websocket": "die Web-App",
+  "rv.via_automation": "eine Automation",
+  "rv.hidden": "Diese Version nennt Geräte, die dein Zugang nicht sehen kann, daher lässt sie sich hier nicht anzeigen.",
+  "rv.does": "Was sie tut",
+  "rv.by_hand_only": "Nur wenn von Hand gestartet",
+  "rv.always": "Immer",
+  "rv.nothing": "Nichts",
+  "rv.perms": "Sie würde mit diesen Berechtigungen laufen",
+  "rv.perms_hint": "Eine Automation kann nur tun, was diese erlauben, nie mehr als die Person, die sie freigibt.",
+  "rv.none": "Keine.",
+  "rv.lacks": "Dein Zugang umfasst {scopes} nicht, daher kannst du sie nicht freigeben.",
+  "rv.to_fix": {
+    "one": "Zuerst {count} Problem beheben",
+    "other": "Zuerst {count} Probleme beheben"
+  },
+  "rv.changed": "Was sich geändert hat",
+  "rv.lines": {
+    "one": "({count} Zeile)",
+    "other": "({count} Zeilen)"
+  },
+  "rv.hide": "Ausblenden",
+  "rv.show": "Anzeigen",
+  "rv.open": "Im Editor öffnen",
+  "rv.discard": "Änderung verwerfen",
+  "rv.delete_draft": "Entwurf löschen",
+  "rv.make_live": "Live schalten",
+  "rv.approve": "Freigeben und einschalten",
+  "rv.approved": "Freigegeben und eingeschaltet",
+  "bc.problems": {
+    "one": "{count} Problem",
+    "other": "{count} Probleme"
+  },
+  "bc.warnings": {
+    "one": "{count} Warnung",
+    "other": "{count} Warnungen"
+  },
+  "bc.up": "{what} nach oben verschieben",
+  "bc.down": "{what} nach unten verschieben",
+  "bc.remove": "{what} entfernen",
+  "bc.kind": "Art",
+  "bc.unknown": "Unbekannt",
+  "bc.form": "Formular",
+  "bc.any": "beliebig",
+  "bc.field_json": "Noch kein gültiges JSON (es wird gespeichert, sobald es das ist).",
+  "aus.not_connected": "Nicht verbunden.",
+  "aus.deleted": "Gelöscht",
+  "aus.discarded": "Ausstehende Version verworfen",
+  "aus.turned_off": "Ausgeschaltet",
+  "aus.started": "Gestartet"
 }

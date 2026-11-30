@@ -18,6 +18,7 @@ import type {
 import { HOME_MODE_ENTITY, TRACE_PAGE } from '@/automations/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
+import { t } from '@/i18n'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -34,7 +35,7 @@ export const useAutomations = defineStore('automations', () => {
 
   async function send<T>(msg: Record<string, unknown>): Promise<T> {
     const c = hass.conn
-    if (!c) throw new Error('Not connected.')
+    if (!c) throw new Error(t('aus.not_connected'))
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 
@@ -106,11 +107,11 @@ export const useAutomations = defineStore('automations', () => {
     }
   }
 
-  const remove = (id: string) => act<{ deleted: boolean }>({ type: 'runewatt/automations/delete', automation_id: id }, 'Deleted')
-  const discardPending = (id: string) => act<{ deleted: boolean }>({ type: 'runewatt/automations/discard_pending', automation_id: id }, 'Pending version discarded')
+  const remove = (id: string) => act<{ deleted: boolean }>({ type: 'runewatt/automations/delete', automation_id: id }, t('aus.deleted'))
+  const discardPending = (id: string) => act<{ deleted: boolean }>({ type: 'runewatt/automations/discard_pending', automation_id: id }, t('aus.discarded'))
   const setEnabled = (id: string, enabled: boolean, done?: string) =>
-    act<{ enabled: boolean }>({ type: 'runewatt/automations/enable', automation_id: id, enabled }, done ?? (enabled ? 'Turned on' : 'Turned off'))
-  const trigger = (id: string) => act<{ run_id: string }>({ type: 'runewatt/automations/trigger', automation_id: id }, 'Started')
+    act<{ enabled: boolean }>({ type: 'runewatt/automations/enable', automation_id: id, enabled }, done ?? (enabled ? t('aue.turned_on') : t('aus.turned_off')))
+  const trigger = (id: string) => act<{ run_id: string }>({ type: 'runewatt/automations/trigger', automation_id: id }, t('aus.started'))
 
   /** Runs newest first; `before` (a run id) pages back. */
   const traces = (id: string, before?: string, limit = TRACE_PAGE) =>

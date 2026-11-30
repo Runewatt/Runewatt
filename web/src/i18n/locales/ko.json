@@ -1001,5 +1001,55 @@
   },
   "atc.unmatched": "{what}, 하지만 실행되지 않았습니다: 그 변경 중 어느 것도 트리거({starts})와 맞지 않았습니다.",
   "atc.starts_on": "실행되지 않았습니다. 시작 조건: {starts}.",
-  "atc.hand_only": "실행되지 않았습니다. 직접 실행할 때만 시작합니다."
+  "atc.hand_only": "실행되지 않았습니다. 직접 실행할 때만 시작합니다.",
+  "rv.change": "제안된 변경",
+  "rv.new": "제안된 자동화",
+  "rv.from": "{user}님이 “{token}”을(를) 사용해 {via} 통해, {when}.",
+  "rv.via_mcp": "AI 에이전트(MCP)",
+  "rv.via_rest": "REST API",
+  "rv.via_websocket": "웹 앱",
+  "rv.via_automation": "자동화",
+  "rv.hidden": "이 버전은 내 접근 권한으로 볼 수 없는 기기를 언급하므로 여기에 표시할 수 없습니다.",
+  "rv.does": "하는 일",
+  "rv.by_hand_only": "직접 실행할 때만",
+  "rv.always": "항상",
+  "rv.nothing": "없음",
+  "rv.perms": "다음 권한으로 실행됩니다",
+  "rv.perms_hint": "자동화는 이 권한이 허용하는 것만 할 수 있으며, 승인한 사람보다 더 많이 할 수는 없습니다.",
+  "rv.none": "없음.",
+  "rv.lacks": "내 접근 권한에 {scopes}이(가) 없어 승인할 수 없습니다.",
+  "rv.to_fix": {
+    "other": "먼저 고칠 문제 {count}개"
+  },
+  "rv.changed": "바뀐 내용",
+  "rv.lines": {
+    "other": "({count}줄)"
+  },
+  "rv.hide": "숨기기",
+  "rv.show": "보기",
+  "rv.open": "편집기에서 열기",
+  "rv.discard": "변경 버리기",
+  "rv.delete_draft": "초안 삭제",
+  "rv.make_live": "활성화",
+  "rv.approve": "승인하고 켜기",
+  "rv.approved": "승인하고 켰습니다",
+  "bc.problems": {
+    "other": "문제 {count}개"
+  },
+  "bc.warnings": {
+    "other": "경고 {count}개"
+  },
+  "bc.up": "{what} 위로 이동",
+  "bc.down": "{what} 아래로 이동",
+  "bc.remove": "{what} 제거",
+  "bc.kind": "종류",
+  "bc.unknown": "알 수 없음",
+  "bc.form": "양식",
+  "bc.any": "모두",
+  "bc.field_json": "아직 올바른 JSON이 아닙니다(올바르게 되면 저장됩니다).",
+  "aus.not_connected": "연결되지 않았습니다.",
+  "aus.deleted": "삭제했습니다",
+  "aus.discarded": "보류 중인 버전을 버렸습니다",
+  "aus.turned_off": "껐습니다",
+  "aus.started": "시작했습니다"
 }

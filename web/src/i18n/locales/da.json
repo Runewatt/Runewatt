@@ -1032,5 +1032,59 @@
   },
   "atc.unmatched": "Den kørte ikke, selvom {what}: ingen af de ændringer passede til dens udløser ({starts}).",
   "atc.starts_on": "Den kørte ikke. Den starter ved: {starts}.",
-  "atc.hand_only": "Den kørte ikke. Den starter kun manuelt."
+  "atc.hand_only": "Den kørte ikke. Den starter kun manuelt.",
+  "rv.change": "Foreslået ændring",
+  "rv.new": "Foreslået automatisering",
+  "rv.from": "Fra {user} med “{token}” via {via}, {when}.",
+  "rv.via_mcp": "en AI-agent (MCP)",
+  "rv.via_rest": "REST-API’et",
+  "rv.via_websocket": "webappen",
+  "rv.via_automation": "en automatisering",
+  "rv.hidden": "Denne version nævner enheder, din adgang ikke kan se, så den kan ikke vises her.",
+  "rv.does": "Hvad den gør",
+  "rv.by_hand_only": "Kun når den køres manuelt",
+  "rv.always": "Altid",
+  "rv.nothing": "Intet",
+  "rv.perms": "Den ville køre med disse tilladelser",
+  "rv.perms_hint": "En automatisering kan kun gøre, hvad disse tillader, aldrig mere end den, der godkender den.",
+  "rv.none": "Ingen.",
+  "rv.lacks": "Din adgang omfatter ikke {scopes}, så du kan ikke godkende den.",
+  "rv.to_fix": {
+    "one": "{count} problem skal rettes først",
+    "other": "{count} problemer skal rettes først"
+  },
+  "rv.changed": "Hvad der ændrede sig",
+  "rv.lines": {
+    "one": "({count} linje)",
+    "other": "({count} linjer)"
+  },
+  "rv.hide": "Skjul",
+  "rv.show": "Vis",
+  "rv.open": "Åbn i editoren",
+  "rv.discard": "Kassér ændringen",
+  "rv.delete_draft": "Slet kladde",
+  "rv.make_live": "Gør den live",
+  "rv.approve": "Godkend og slå til",
+  "rv.approved": "Godkendt og slået til",
+  "bc.problems": {
+    "one": "{count} problem",
+    "other": "{count} problemer"
+  },
+  "bc.warnings": {
+    "one": "{count} advarsel",
+    "other": "{count} advarsler"
+  },
+  "bc.up": "Flyt {what} op",
+  "bc.down": "Flyt {what} ned",
+  "bc.remove": "Fjern {what}",
+  "bc.kind": "Type",
+  "bc.unknown": "Ukendt",
+  "bc.form": "Formular",
+  "bc.any": "enhver",
+  "bc.field_json": "Ikke gyldig JSON endnu (gemmes, så snart den er).",
+  "aus.not_connected": "Ikke forbundet.",
+  "aus.deleted": "Slettet",
+  "aus.discarded": "Afventende version kasseret",
+  "aus.turned_off": "Slået fra",
+  "aus.started": "Startet"
 }

@@ -3,6 +3,7 @@
 // fields (or its JSON), and the problems the server found in it, right where they are.
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import { t } from '@/i18n'
 import type { Block, Problem } from '@/automations/types'
 import {
   CONDITION_KINDS,
@@ -87,7 +88,7 @@ function onJsonField(f: FieldSpec, v: string) {
     fieldError.value[f.key] = ''
     set(f, parsed)
   } catch {
-    fieldError.value[f.key] = 'Not valid JSON yet (it is saved once it is).'
+    fieldError.value[f.key] = t('bc.field_json')
   }
 }
 
@@ -138,35 +139,35 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
       <button type="button" class="summary" :aria-expanded="open" :aria-controls="uid" @click="open = !open">
         <span class="kind-icon"><Icon :name="actionSpec?.icon ?? 'dot'" :size="18" /></span>
         <span class="sentence">{{ sentence }}</span>
-        <span v-if="errors" class="pill pill-danger">{{ errors }} {{ errors === 1 ? 'problem' : 'problems' }}</span>
-        <span v-else-if="warnings" class="pill pill-warn">{{ warnings }} {{ warnings === 1 ? 'warning' : 'warnings' }}</span>
+        <span v-if="errors" class="pill pill-danger">{{ t('bc.problems', { count: errors }) }}</span>
+        <span v-else-if="warnings" class="pill pill-warn">{{ t('bc.warnings', { count: warnings }) }}</span>
         <Icon name="chevron" :size="16" class="chev" />
       </button>
       <div class="tools">
-        <button type="button" class="icon-btn" :disabled="index === 0" :aria-label="`Move ${sentence} up`" @click="emit('move', -1)"><Icon name="up" :size="16" /></button>
-        <button type="button" class="icon-btn" :disabled="index === count - 1" :aria-label="`Move ${sentence} down`" @click="emit('move', 1)"><Icon name="down" :size="16" /></button>
-        <button type="button" class="icon-btn" :aria-label="`Remove ${sentence}`" @click="emit('remove')"><Icon name="trash" :size="16" /></button>
+        <button type="button" class="icon-btn" :disabled="index === 0" :aria-label="t('bc.up', { what: sentence })" @click="emit('move', -1)"><Icon name="up" :size="16" /></button>
+        <button type="button" class="icon-btn" :disabled="index === count - 1" :aria-label="t('bc.down', { what: sentence })" @click="emit('move', 1)"><Icon name="down" :size="16" /></button>
+        <button type="button" class="icon-btn" :aria-label="t('bc.remove', { what: sentence })" @click="emit('remove')"><Icon name="trash" :size="16" /></button>
       </div>
     </div>
 
     <div v-if="open" :id="uid" class="body">
       <div class="body-head">
         <label class="field kind">
-          <span>Kind</span>
+          <span>{{ t('bc.kind') }}</span>
           <select class="input" :value="kind" @change="changeKind(($event.target as HTMLSelectElement).value)">
-            <option v-if="!actionSpec" :value="kind">{{ kind || 'Unknown' }}</option>
+            <option v-if="!actionSpec" :value="kind">{{ kind || t('bc.unknown') }}</option>
             <option v-for="k in kindsFor(section)" :key="k.kind" :value="k.kind">{{ k.label }}</option>
           </select>
         </label>
         <button v-if="fields.length && typeof block === 'object'" type="button" class="btn btn-small btn-ghost" :aria-pressed="asJson" @click="asJson = !asJson">
-          <Icon name="code" :size="15" />{{ asJson ? 'Form' : 'JSON' }}
+          <Icon name="code" :size="15" />{{ asJson ? t('bc.form') : 'JSON' }}
         </button>
       </div>
 
       <div v-if="showJson" class="field">
         <span>JSON</span>
         <textarea class="input mono" :value="text" spellcheck="false" rows="8" :aria-invalid="!!textError" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
-        <small v-if="textError" class="bad-json">Not valid JSON yet: {{ textError }}</small>
+        <small v-if="textError" class="bad-json">{{ t('ed.bad_json', { error: textError }) }}</small>
       </div>
 
       <div v-else class="fields">
@@ -178,7 +179,7 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
           <label v-else class="field" :class="{ wide: f.type === 'template' || f.type === 'json' }">
             <span>{{ f.label }}</span>
             <select v-if="f.type === 'select'" class="input" :value="value(f)" @change="onInput(f, ($event.target as HTMLSelectElement).value)">
-              <option v-for="o in f.options" :key="o" :value="o">{{ o || 'any' }}</option>
+              <option v-for="o in f.options" :key="o" :value="o">{{ o || t('bc.any') }}</option>
             </select>
             <textarea
               v-else-if="f.type === 'template'"

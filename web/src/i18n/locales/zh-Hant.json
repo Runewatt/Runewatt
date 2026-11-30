@@ -1001,5 +1001,55 @@
   },
   "atc.unmatched": "儘管{what}，它沒有執行：這些變化都不符合它的觸發（{starts}）。",
   "atc.starts_on": "它沒有執行。它的啟動條件：{starts}。",
-  "atc.hand_only": "它沒有執行。它只能手動啟動。"
+  "atc.hand_only": "它沒有執行。它只能手動啟動。",
+  "rv.change": "提議的變更",
+  "rv.new": "提議的自動化",
+  "rv.from": "來自 {user}，使用「{token}」，透過{via}，{when}。",
+  "rv.via_mcp": "AI 代理 (MCP)",
+  "rv.via_rest": "REST API",
+  "rv.via_websocket": "網頁應用程式",
+  "rv.via_automation": "一個自動化",
+  "rv.hidden": "此版本提到了你的權限看不到的裝置，因此無法在這裡顯示。",
+  "rv.does": "它做什麼",
+  "rv.by_hand_only": "僅在手動執行時",
+  "rv.always": "一律",
+  "rv.nothing": "無",
+  "rv.perms": "它會以這些權限執行",
+  "rv.perms_hint": "自動化只能做這些權限允許的事，絕不會超過核准者的權限。",
+  "rv.none": "無。",
+  "rv.lacks": "你的權限不包括 {scopes}，因此無法核准。",
+  "rv.to_fix": {
+    "other": "需先修正 {count} 個問題"
+  },
+  "rv.changed": "變更內容",
+  "rv.lines": {
+    "other": "（{count} 行）"
+  },
+  "rv.hide": "隱藏",
+  "rv.show": "顯示",
+  "rv.open": "在編輯器中開啟",
+  "rv.discard": "捨棄變更",
+  "rv.delete_draft": "刪除草稿",
+  "rv.make_live": "使其生效",
+  "rv.approve": "核准並開啟",
+  "rv.approved": "已核准並開啟",
+  "bc.problems": {
+    "other": "{count} 個問題"
+  },
+  "bc.warnings": {
+    "other": "{count} 個警告"
+  },
+  "bc.up": "上移{what}",
+  "bc.down": "下移{what}",
+  "bc.remove": "移除{what}",
+  "bc.kind": "類型",
+  "bc.unknown": "未知",
+  "bc.form": "表單",
+  "bc.any": "任意",
+  "bc.field_json": "還不是有效的 JSON（一旦有效即儲存）。",
+  "aus.not_connected": "未連線。",
+  "aus.deleted": "已刪除",
+  "aus.discarded": "已捨棄待定版本",
+  "aus.turned_off": "已關閉",
+  "aus.started": "已啟動"
 }

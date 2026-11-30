@@ -11,6 +11,7 @@ import ScopeChip from '@/components/settings/ScopeChip.vue'
 import type { AutomationDetail, AutomationDoc, Problem } from '@/automations/types'
 import { ago, blocks, describe, lineDiff, pretty, type Section } from '@/automations/model'
 import { tokenRisk } from '@/tokens/model'
+import { slotted, t, type Key } from '@/i18n'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
 
@@ -63,11 +64,12 @@ const errors = computed(() => problems.value.filter((p) => p.severity === 'error
 const risk = computed(() => tokenRisk(scopes.value))
 const diff = computed(() => (isChange.value && detail.value?.config ? lineDiff(pretty(detail.value.config), pretty(reviewed.value)) : []))
 const changed = computed(() => diff.value.filter((l) => l.op !== ' ').length)
-const VIA: Record<string, string> = { mcp: 'an AI agent (MCP)', rest: 'the REST API', websocket: 'the web app', automation: 'an automation' }
-const sections: { key: Section; title: string }[] = [
-  { key: 'triggers', title: 'When' },
-  { key: 'conditions', title: 'And if' },
-  { key: 'actions', title: 'Then' },
+const VIA: Record<string, Key> = { mcp: 'rv.via_mcp', rest: 'rv.via_rest', websocket: 'rv.via_websocket', automation: 'rv.via_automation' }
+const via = (v: string) => (VIA[v] ? t(VIA[v]) : v)
+const sections: { key: Section; title: Key; none: Key }[] = [
+  { key: 'triggers', title: 'atc.when', none: 'rv.by_hand_only' },
+  { key: 'conditions', title: 'atc.and_if', none: 'rv.always' },
+  { key: 'actions', title: 'atc.then', none: 'rv.nothing' },
 ]
 
 async function approve() {
@@ -84,8 +86,8 @@ async function approve() {
         error.value = r.message
         return
       }
-      if (d.proposed) await store.setEnabled(d.id, true, 'Approved and turned on')
-    } else if (!(await store.setEnabled(d.id, true, 'Approved and turned on'))) return
+      if (d.proposed) await store.setEnabled(d.id, true, t('rv.approved'))
+    } else if (!(await store.setEnabled(d.id, true, t('rv.approved')))) return
     emit('done')
   } finally {
     busy.value = false
@@ -110,45 +112,48 @@ async function reject() {
     <div class="review">
       <header class="top">
         <div>
-          <p class="eyebrow">{{ isChange ? 'Proposed change' : 'Proposed automation' }}</p>
+          <p class="eyebrow">{{ isChange ? t('rv.change') : t('rv.new') }}</p>
           <h2 id="review-title">{{ reviewed?.alias || id }}</h2>
           <p v-if="by" class="sub">
-            From <strong>{{ by.user_name }}</strong> using “{{ by.token_name }}” through {{ VIA[by.via] ?? by.via }}, {{ ago(by.at) }}.
+            <template v-for="(p, i) in slotted(t('rv.from', { token: by.token_name, via: via(by.via), when: ago(by.at) }))" :key="i">
+              <strong v-if="p.slot === 'user'">{{ by.user_name }}</strong>
+              <template v-else>{{ p.text }}</template>
+            </template>
           </p>
         </div>
-        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+        <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </header>
 
       <p v-if="error" class="err" role="alert"><Icon name="alert" :size="16" />{{ error }}</p>
-      <p v-if="!detail && !error" class="muted">Loading…</p>
-      <p v-else-if="detail && !reviewed" class="muted">This version names devices your access can't see, so it can't be shown here.</p>
+      <p v-if="!detail && !error" class="muted">{{ t('gen.loading') }}</p>
+      <p v-else-if="detail && !reviewed" class="muted">{{ t('rv.hidden') }}</p>
 
       <template v-if="reviewed">
         <p v-if="reviewed.description" class="desc">{{ reviewed.description }}</p>
 
         <section class="does" aria-labelledby="does-h">
-          <h3 id="does-h">What it does</h3>
+          <h3 id="does-h">{{ t('rv.does') }}</h3>
           <div v-for="s in sections" :key="s.key" class="sec">
-            <span class="sec-title">{{ s.title }}</span>
+            <span class="sec-title">{{ t(s.title) }}</span>
             <ul v-if="blocks(reviewed, s.key).length">
               <li v-for="(b, i) in blocks(reviewed, s.key)" :key="i">{{ describe(s.key, b, name) }}</li>
             </ul>
-            <p v-else class="muted">{{ s.key === 'triggers' ? 'Only when run by hand' : s.key === 'conditions' ? 'Always' : 'Nothing' }}</p>
+            <p v-else class="muted">{{ t(s.none) }}</p>
           </div>
         </section>
 
         <section class="perms" :data-risk="risk" aria-labelledby="perm-h">
-          <h3 id="perm-h"><Icon name="shield" :size="18" />It would run with these permissions</h3>
-          <p class="muted">An automation can do only what these allow, never more than whoever approves it.</p>
+          <h3 id="perm-h"><Icon name="shield" :size="18" />{{ t('rv.perms') }}</h3>
+          <p class="muted">{{ t('rv.perms_hint') }}</p>
           <div class="chips">
             <ScopeChip v-for="s in scopes" :key="s" :scope="s" />
-            <span v-if="!scopes.length" class="muted">None.</span>
+            <span v-if="!scopes.length" class="muted">{{ t('rv.none') }}</span>
           </div>
-          <p v-if="missing.length" class="err"><Icon name="alert" :size="16" />Your access doesn't include {{ missing.join(', ') }}, so you can't approve it.</p>
+          <p v-if="missing.length" class="err"><Icon name="alert" :size="16" />{{ t('rv.lacks', { scopes: missing.join(', ') }) }}</p>
         </section>
 
         <section v-if="errors.length" class="probs" aria-labelledby="prob-h">
-          <h3 id="prob-h">{{ errors.length }} {{ errors.length === 1 ? 'problem' : 'problems' }} to fix first</h3>
+          <h3 id="prob-h">{{ t('rv.to_fix', { count: errors.length }) }}</h3>
           <ul>
             <li v-for="p in errors" :key="p.path + p.message"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
           </ul>
@@ -156,8 +161,8 @@ async function reject() {
 
         <section v-if="isChange && diff.length" class="diff" aria-labelledby="diff-h">
           <h3 id="diff-h">
-            What changed <span class="muted">({{ changed }} {{ changed === 1 ? 'line' : 'lines' }})</span>
-            <button type="button" class="btn btn-small btn-ghost" @click="showDiff = !showDiff">{{ showDiff ? 'Hide' : 'Show' }}</button>
+            {{ t('rv.changed') }} <span class="muted">{{ t('rv.lines', { count: changed }) }}</span>
+            <button type="button" class="btn btn-small btn-ghost" @click="showDiff = !showDiff">{{ showDiff ? t('rv.hide') : t('rv.show') }}</button>
           </h3>
           <pre v-if="showDiff" class="lines"><span v-for="(l, i) in diff" :key="i" :data-op="l.op">{{ l.op }} {{ l.text }}
 </span></pre>
@@ -165,11 +170,11 @@ async function reject() {
       </template>
 
       <footer class="foot">
-        <RouterLink v-if="id" :to="`/automations/${id}`" class="btn btn-small btn-ghost" @click="emit('close')"><Icon name="edit" :size="16" />Open in editor</RouterLink>
+        <RouterLink v-if="id" :to="`/automations/${id}`" class="btn btn-small btn-ghost" @click="emit('close')"><Icon name="edit" :size="16" />{{ t('rv.open') }}</RouterLink>
         <span class="grow"></span>
-        <button type="button" class="btn" :disabled="busy || !detail" @click="reject">{{ isChange ? 'Discard change' : 'Delete draft' }}</button>
+        <button type="button" class="btn" :disabled="busy || !detail" @click="reject">{{ isChange ? t('rv.discard') : t('rv.delete_draft') }}</button>
         <button type="button" class="btn btn-primary" :disabled="busy || !reviewed || errors.length > 0 || missing.length > 0" data-autofocus @click="approve">
-          <Icon name="check" :size="16" />{{ isChange ? 'Make it live' : 'Approve and turn on' }}
+          <Icon name="check" :size="16" />{{ isChange ? t('rv.make_live') : t('rv.approve') }}
         </button>
       </footer>
     </div>
