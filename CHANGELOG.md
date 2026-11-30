@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.173 (2026-11-30)
+
+**Security: the plugin worker can't choose what a call looks caused by** ([docs/process-isolation.md](docs/process-isolation.md))
+
+- Found by the v0.4 security review. In worker mode, a compromised worker could send a service
+  call with a parent context of its choosing. That could forge "caused by" in the logbook, or hide
+  a loop between plugins from the guard, so the calls hung until they timed out.
+- The worker can't send that kind of call now: only async plugins send it, and they don't run in
+  the worker. A worker that tries it is stopped, like one that breaks the protocol any other way.
+
 ## v0.3.172 (2026-11-30)
 
 **Security: lists of keys in plugin settings are never shown** ([docs/plugins.md](docs/plugins.md))

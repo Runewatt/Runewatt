@@ -79,6 +79,11 @@ impl Flow {
         match call {
             HostCall::CallStarted { .. } => return Err(Violation::AsyncOnly(instance, "CallStarted")),
             HostCall::CallFinished => return Err(Violation::AsyncOnly(instance, "CallFinished")),
+            // Only the async world pins a call's parent context. From the worker it would choose
+            // what the call looks caused by, and hide a cycle from the guard (v0.4 review).
+            HostCall::ServiceCall { scope: crate::host_call::CallScope::Pinned(_), .. } => {
+                return Err(Violation::AsyncOnly(instance, "ServiceCall with a pinned context"));
+            }
             _ => {}
         }
         if slot.export.is_none() {
@@ -177,6 +182,19 @@ mod tests {
         let started = HostCall::CallStarted { context: Context::default() };
         assert_eq!(f.host_call(1, &started), Err(Violation::AsyncOnly(1, "CallStarted")));
         assert_eq!(f.host_call(1, &HostCall::CallFinished), Err(Violation::AsyncOnly(1, "CallFinished")));
+        // Nor may it choose a call's parent context; the ambient one is what sync plugins send.
+        let call = |scope| HostCall::ServiceCall {
+            domain: "light".into(),
+            service: "turn_on".into(),
+            target_entity_ids: vec![],
+            return_response: false,
+            data: "{}".into(),
+            scope,
+        };
+        let forged = Context { id: "01JFORGEDPARENTCONTEXT0000".into(), ..Context::default() };
+        assert!(f.host_call(1, &call(crate::host_call::CallScope::Pinned(Some(forged)))).is_err());
+        assert!(f.host_call(1, &call(crate::host_call::CallScope::Pinned(None))).is_err());
+        assert_eq!(f.host_call(1, &call(crate::host_call::CallScope::Ambient)), Ok(Verdict::Accept));
     }
 
     #[test]
