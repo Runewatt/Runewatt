@@ -104,6 +104,19 @@ describe('the worker', () => {
 })
 
 describe('drawing', () => {
+  it('limits a drawing’s size, a canvas’s and editable styles', () => {
+    const big = 'M0 0 ' + 'L1 1 '.repeat(39000)
+    const paths = Array.from({ length: 6 }, () => ({ tag: 'path', attrs: { d: big } }))
+    expect(() => api.check({ tag: 'svg', children: paths })).toThrow(/at most 1000000 characters/)
+    expect(() => api.check({ tag: 'canvas', attrs: { width: 16384, height: 10 } })).toThrow(/4096 pixels/)
+    expect(() => api.check({ tag: 'canvas', attrs: { width: 300, height: 150 } })).not.toThrow()
+    const host = document.createElement('div')
+    api.patchChildren(host, [{ tag: 'div', style: { webkitUserModify: 'read-write', '-webkit-user-modify': 'read-write', color: 'red' } }], false, { event() {} })
+    const el = host.firstChild as HTMLElement
+    expect(el.style.cssText).not.toContain('user-modify')
+    expect(el.style.color).toBe('red')
+  })
+
   const draw = (tree: unknown, host = document.createElement('main'), event = vi.fn()) => {
     api.check(tree)
     api.patchChildren(host, [tree], false, { event })

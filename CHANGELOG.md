@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.11 (2026-11-30)
+
+**Code cards: harder to swamp the page** (from the independent review)
+
+- Only an answer to the frame's ping now shows a card is listening. A card that floods the page
+  with messages (more than 200 in a second) is stopped, as a card that doesn't answer for five
+  seconds already was. Its errors reach the app at most once a second.
+- A drawing holds at most 1,000,000 characters in all (text, attributes, styles and canvas
+  commands), and a canvas is at most 4096 pixels on a side.
+- Styles can't make an element editable (`-webkit-user-modify`), so a card can't fake a text
+  field.
+
 ## v0.4.10 (2026-11-30)
 
 **Code cards: tokens end with the card** (from the independent review)

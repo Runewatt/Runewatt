@@ -37,6 +37,9 @@
     text: 10000, // characters in one text or attribute
     path: 200000, // characters in an SVG path's `d` or `points`
     draw: 10000, // canvas commands in one drawing
+    chars: 1000000, // characters of text, attributes, styles and canvas commands in one drawing
+    canvas: 4096, // pixels on a canvas's side
+    messages: 200, // messages from the card in one second
     calls: 20, // service calls ...
     callWindowMs: 10000, // ... in this long
     callData: 16384, // bytes of a call's data, as JSON
@@ -101,10 +104,12 @@
     return LOADS.test(v) ? null : v
   }
 
-  /** `fontSize` and `font-size` are the same property; custom properties pass as they are. */
+  /** `fontSize` and `font-size` are the same property; custom properties pass as they are. No
+   * property that makes an element editable: that would be a text input. */
   function cssName(k) {
     if (k.startsWith('--')) return /^--[a-z0-9-]{1,40}$/i.test(k) ? k : null
     const kebab = k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
+    if (/user-modify$/.test(kebab)) return null
     return /^-?[a-z][a-z-]{0,40}$/.test(kebab) ? kebab : null
   }
 
@@ -120,13 +125,22 @@
   /** Check a drawing before it's built: what's not allowed throws, so a card learns at once. */
   function check(tree) {
     let count = 0
+    let chars = 0
+    const add = (v) => {
+      if (typeof v === 'string') chars += v.length
+      else if (Array.isArray(v)) v.forEach(add)
+      if (chars > LIMITS.chars) throw new Error(`a drawing holds at most ${LIMITS.chars} characters`)
+    }
     const walk = (n, depth, svg) => {
       if (++count > LIMITS.nodes) throw new Error(`a drawing holds at most ${LIMITS.nodes} elements`)
       if (depth > LIMITS.depth) throw new Error(`a drawing nests at most ${LIMITS.depth} deep`)
       if (n === null || typeof n !== 'object') {
         if (String(n).length > LIMITS.text) throw new Error(`a text holds at most ${LIMITS.text} characters`)
+        add(String(n))
         return
       }
+      for (const v of Object.values(n.attrs || {})) add(String(v))
+      for (const v of Object.values(n.style || {})) add(String(v))
       const tag = n.tag
       const inSvg = svg || tag === 'svg'
       if (inSvg ? !SVG_TAGS.has(tag) : !HTML_TAGS.has(tag)) {
@@ -137,6 +151,15 @@
       }
       if (tag === 'canvas' && n.draw && n.draw.length > LIMITS.draw) {
         throw new Error(`a canvas takes at most ${LIMITS.draw} commands`)
+      }
+      if (tag === 'canvas') {
+        for (const k of ['width', 'height']) {
+          const v = n.attrs && n.attrs[k]
+          if (v !== undefined && !(Number(v) >= 0 && Number(v) <= LIMITS.canvas)) {
+            throw new Error(`a canvas is at most ${LIMITS.canvas} pixels on a side`)
+          }
+        }
+        add(n.draw || [])
       }
       for (const c of n.children || []) walk(c, depth + 1, inSvg && tag !== 'foreignObject')
     }
@@ -503,6 +526,9 @@
     let worker = null
     let stopped = false
     let lastPong = Date.now()
+    let messageWindow = 0
+    let messages = 0
+    let lastError = 0
     let drawing = null
     let drawn = false
     const callsFor = new Map() // ws id -> card's call id
@@ -568,9 +594,19 @@
         stop(`This card has an error: ${e.message || 'it failed to start'}`)
       }
       worker.onmessage = (e) => {
+        if (stopped) return
         const m = e.data || {}
-        lastPong = Date.now()
-        if (m.t === 'render') {
+        // Only an answer to a ping shows the card is listening: a card that sends and sends
+        // isn't, and one that sends too much is stopped.
+        const now = Date.now()
+        if (now - messageWindow >= 1000) {
+          messageWindow = now
+          messages = 0
+        }
+        if (++messages > LIMITS.messages) return stop('This card sends too much, so it was stopped.')
+        if (m.t === 'pong') {
+          lastPong = now
+        } else if (m.t === 'render') {
           drawing = m.tree
           if (!drawn) {
             drawn = true
@@ -588,10 +624,12 @@
           const id = wsId++
           callsFor.set(id, m.id)
           ws.send(JSON.stringify(Object.assign({ id }, c.message)))
-        } else if (m.t === 'error') {
-          toApp({ rw: 'error', message: m.message })
+        } else if (m.t === 'error' && now - lastError >= 1000) {
+          // At most one a second.
+          lastError = now
+          toApp({ rw: 'error', message: String(m.message).slice(0, 500) })
           // eslint-disable-next-line no-console
-          console.warn('code card:', m.message)
+          console.warn('code card:', String(m.message).slice(0, 500))
         }
       }
       toCard({ t: 'init', states, config, theme, size })

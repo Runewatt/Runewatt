@@ -210,10 +210,11 @@ function card(rw) {
   paths, text and transforms, but not images.
 - **Theme:** the dashboard's colors are in `rw.theme` and in CSS as `var(--rw-<name>)`, for
   example `var(--rw-accent)`. Buttons and controls already use them.
-- **Limits:** 2000 elements and 32 levels in one drawing, 10,000 characters in a text, and
-  10,000 commands for a canvas. A drawing that breaks a rule stops the card with the reason
-  shown on it. So do an error the card doesn't catch and a card that stops answering for five
-  seconds.
+- **Limits:** 2000 elements and 32 levels in one drawing, 10,000 characters in a text,
+  1,000,000 characters in all, 10,000 commands for a canvas, and a canvas at most 4096 pixels on
+  a side. A drawing that breaks a rule stops the card with the reason shown on it. So do an
+  error the card doesn't catch, a card that doesn't answer for five seconds, and one that sends
+  more than 200 messages in a second. Styles can't make an element editable.
 
 ### Examples
 
