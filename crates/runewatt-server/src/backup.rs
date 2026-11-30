@@ -186,9 +186,12 @@ pub fn create(config_dir: &Path, out: &Path, key: &BackupKey, opts: &Options) ->
     collect(config_dir, config_dir, opts, &mut files)?;
     files.sort();
 
-    // The zip, unencrypted, next to where the backup goes. It's no more exposed there than the
-    // config directory itself.
-    let mut plain = tempfile::tempfile_in(out_dir).context("making a temporary file")?;
+    // The zip, unencrypted, and the databases' snapshots, in a folder of the config directory's
+    // own (only Runewatt's user may open it), not in the backup folder: that may be a NAS's
+    // share, where they'd be no safer than plaintext (v0.4 review).
+    let work =
+        tempfile::Builder::new().prefix(WORK_DIR_PREFIX).tempdir_in(config_dir).context("making a temporary folder")?;
+    let mut plain = tempfile::tempfile_in(work.path()).context("making a temporary file")?;
     let mut bytes = 0u64;
     {
         let mut zip = zip::ZipWriter::new(BufWriter::new(&mut plain));
@@ -199,8 +202,8 @@ pub fn create(config_dir: &Path, out: &Path, key: &BackupKey, opts: &Options) ->
             let path = config_dir.join(rel);
             let name = rel.iter().map(|c| c.to_string_lossy()).collect::<Vec<_>>().join("/");
             zip.start_file(name, options)?;
-            let copied = if is_sqlite(rel) {
-                let snap = snapshot(&path, out_dir)?;
+            let copied = if is_sqlite(&path) {
+                let snap = snapshot(&path, work.path())?;
                 std::io::copy(&mut File::open(&snap)?, &mut zip)?
             } else {
                 match File::open(&path) {
@@ -250,6 +253,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
             || name == BACKUP_DIR
             || name == STAGED_DIR
             || name.starts_with(".restore-staging-")
+            || name.starts_with(WORK_DIR_PREFIX)
             || name.contains(".before-restore-")
             || (!opts.history && HISTORY_FILES.contains(&name.as_str())))
     {
@@ -289,8 +293,16 @@ fn collect(root: &Path, dir: &Path, opts: &Options, out: &mut Vec<PathBuf>) -> R
     Ok(())
 }
 
-fn is_sqlite(rel: &Path) -> bool {
-    rel.extension().is_some_and(|e| e == "db")
+/// Where a backup being made keeps its plaintext, in the config directory.
+const WORK_DIR_PREFIX: &str = ".backup-work-";
+
+/// Whether `path` is a SQLite database, by what's in it: a `.db` isn't always one (Zigbee2MQTT's
+/// `database.db` is JSON lines).
+fn is_sqlite(path: &Path) -> bool {
+    let mut magic = [0u8; 16];
+    path.extension().is_some_and(|e| e == "db")
+        && File::open(path).and_then(|mut f| f.read_exact(&mut magic)).is_ok()
+        && &magic == b"SQLite format 3\0"
 }
 
 /// A consistent copy of a live SQLite database.
@@ -637,6 +649,30 @@ mod tests {
         write(dir, "plugins/index-cache/index.json", "{}");
         write(dir, crate::INITIAL_TOKEN_FILE, "secret-token");
         write(dir, "history.db", "not really");
+    }
+
+    /// Zigbee2MQTT's `database.db` is JSON lines, not SQLite: it's copied as it is, and the
+    /// backup doesn't fail over it. Nothing of the backup's own is left behind.
+    #[test]
+    fn a_db_file_that_isnt_sqlite_is_copied() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("config");
+        house(&config);
+        let lines = "{\"id\":1,\"type\":\"Coordinator\",\"ieeeAddr\":\"0x00124b0000000000\"}\n";
+        write(&config, "radios/zigbee/database.db", lines);
+        let (key, _) = load_or_create_key(&config).unwrap();
+        let out = tmp.path().join("nas").join(file_name(Utc::now()));
+        create(&config, &out, &key, &Options::default()).unwrap();
+        let left: Vec<_> = std::fs::read_dir(&config)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(WORK_DIR_PREFIX))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+        assert_eq!(std::fs::read_dir(out.parent().unwrap()).unwrap().count(), 1, "only the backup in its folder");
+        let elsewhere = tmp.path().join("new-machine");
+        restore(&out, &elsewhere, &key).unwrap();
+        assert_eq!(std::fs::read_to_string(elsewhere.join("radios/zigbee/database.db")).unwrap(), lines);
     }
 
     #[test]

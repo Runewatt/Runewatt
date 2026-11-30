@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.171 (2026-11-30)
+
+**Backups work with Zigbee on** ([docs/backups.md](docs/backups.md))
+
+- Found by the v0.4 security review. Zigbee2MQTT keeps its devices in `database.db`, which is
+  JSON lines rather than a SQLite database. Backups treated every `.db` file as SQLite, so once
+  Zigbee had run, every backup failed, and off-site copies stopped with them.
+- A file is now copied as a database only if it is one.
+- While a backup is being made, its unencrypted copy is kept in the config folder, in a folder
+  only Runewatt's user can open. Before, it was kept in the backup folder, which may be a NAS's
+  share.
+
 ## v0.3.170 (2026-11-30)
 
 **Security: the MQTT broker gives little before the password** ([docs/security.md](docs/security.md))
