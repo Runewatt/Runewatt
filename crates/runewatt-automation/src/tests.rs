@@ -303,6 +303,39 @@ async fn event_triggers_choose_if_repeat_and_stop() {
     assert!(calls.lock().iter().all(|c| c.2.id == t.context_id));
 }
 
+/// Home Assistant's `tag` trigger: any of its tags, from any of its devices (or any device).
+#[tokio::test(start_paused = true)]
+async fn tag_triggers_fire_on_their_tags_from_their_devices() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "tags", "alias": "Tags",
+        "triggers": [{"trigger": "tag", "tag_id": ["kitchen", "hall"], "device_id": "phone_1"}],
+        "actions": [{"event": "scanned", "event_data": {"tag": "{{ trigger.tag_id }}", "by": "{{ trigger.device_id }}", "how": "{{ trigger.platform }}"}}]})), true);
+    let mut scanned = h.bus.subscribe(Some("scanned"));
+    h.bus.fire("tag_scanned", json!({"tag_id": "garage", "device_id": "phone_1"}), Context::new());
+    h.bus.fire("tag_scanned", json!({"tag_id": "kitchen", "device_id": "phone_2"}), Context::new());
+    h.bus.fire("tag_scanned", json!({"tag_id": "kitchen"}), Context::new());
+    h.bus.fire("doorbell", json!({"tag_id": "hall", "device_id": "phone_1"}), Context::new());
+    h.bus.fire("tag_scanned", json!({"tag_id": "hall", "device_id": "phone_1"}), Context::new());
+    until("the run", || e.traces("tags").unwrap().first().is_some_and(|t| t["outcome"] == "finished")).await;
+    assert_eq!(e.traces("tags").unwrap().len(), 1, "only the hall tag from phone_1 matches");
+    let ev = scanned.try_recv().unwrap();
+    assert_eq!(ev.data, json!({"tag": "hall", "by": "phone_1", "how": "tag"}));
+
+    // Without device_id, any device.
+    e.set(
+        auto(json!({"id": "any", "alias": "Any",
+        "triggers": [{"trigger": "tag", "tag_id": "kitchen"}], "actions": [{"event": "scanned"}]})),
+        true,
+    );
+    h.bus.fire("tag_scanned", json!({"tag_id": "kitchen"}), Context::new());
+    until("the second run", || e.traces("any").unwrap().first().is_some_and(|t| t["outcome"] == "finished")).await;
+
+    let (_, problems) =
+        parse(&json!({"id": "x", "alias": "x", "triggers": [{"trigger": "tag"}], "actions": [{"event": "x"}]}));
+    assert!(problems.iter().any(|p| p.severity == Severity::Error && p.message.contains("tag_id")), "{problems:#?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn loops_are_refused() {
     let (h, _) = house();

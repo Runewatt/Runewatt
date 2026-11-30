@@ -171,6 +171,9 @@ pub fn requirements(a: &Automation) -> Requirements {
         if let TriggerKind::Event { event_types, .. } = k {
             r.listens.extend(event_types.iter().cloned());
         }
+        if let TriggerKind::Tag { .. } = k {
+            r.listens.insert(crate::triggers::TAG_SCANNED.to_owned());
+        }
     };
     for t in &a.triggers {
         add_trigger(&mut r, &t.kind);

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.146 (2026-11-30)
+
+**A trigger for NFC tags** ([docs/automations.md](docs/automations.md#triggers))
+
+- Automations take Home Assistant's `tag` trigger: `tag_id` (one or a list) and, optionally,
+  the `device_id`s whose scans count. Runs see `trigger.tag_id` and `trigger.device_id`.
+  Tags scanned with Home Assistant's phone apps (`tag_scanned`) fire it now; Runewatt's own
+  app scans them next.
+- The automation editor offers it as **An NFC tag is scanned**.
+
 ## v0.3.145 (2026-11-30)
 
 **Share to your home** ([docs/ui.md](docs/ui.md#sharing-to-runewatt))

@@ -133,6 +133,13 @@ export const TRIGGER_KINDS: KindSpec[] = [
       { key: 'event_data', label: 'With data', type: 'json' },
     ],
   },
+  {
+    kind: 'tag', label: 'An NFC tag is scanned', icon: 'qr', blank: () => ({ trigger: 'tag', tag_id: '' }),
+    fields: [
+      { key: 'tag_id', label: 'Tag', type: 'list', placeholder: 'kitchen-door', help: 'One or more tag ids, comma-separated.' },
+      { key: 'device_id', label: 'From the device', type: 'list', placeholder: 'any device', help: 'Only scans by these devices.' },
+    ],
+  },
 ]
 
 export const CONDITION_KINDS: KindSpec[] = [
@@ -394,6 +401,10 @@ export function describeTrigger(b: Block, name: NameOf): string {
     case 'template': return `When the template turns true${forPart}`
     case 'webhook': return `When webhook ${String(b.webhook_id ?? '').slice(0, 8)}… is called${b.local_only === false ? ' (from anywhere)' : ''}`
     case 'event': return `When ${b.event_type ? `the ${b.event_type} event` : 'an event'} fires`
+    case 'tag': {
+      const tags = toList(b.tag_id).split(', ').filter(Boolean)
+      return `When ${tags.length ? `tag ${orList(tags.map((t) => `“${t}”`))}` : 'a tag'} is scanned${b.device_id ? ' by the chosen device' : ''}`
+    }
     default: return `When ${kindOf('triggers', b) || 'something'} happens`
   }
 }

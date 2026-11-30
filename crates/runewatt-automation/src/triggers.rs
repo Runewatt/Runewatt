@@ -87,6 +87,9 @@ pub fn change_vars(ch: &Change) -> Map<String, Value> {
     m
 }
 
+/// The event an NFC tag's scan fires (Home Assistant's), which `tag` triggers watch.
+pub const TAG_SCANNED: &str = "tag_scanned";
+
 pub fn kind_name(k: &TriggerKind) -> &'static str {
     match k {
         TriggerKind::State { .. } => "state",
@@ -95,6 +98,7 @@ pub fn kind_name(k: &TriggerKind) -> &'static str {
         TriggerKind::TimePattern { .. } => "time_pattern",
         TriggerKind::Sun { .. } => "sun",
         TriggerKind::Event { .. } => "event",
+        TriggerKind::Tag { .. } => "tag",
         TriggerKind::Template { .. } => "template",
         TriggerKind::Webhook { .. } => "webhook",
         TriggerKind::Zone { .. } => "zone",
@@ -242,6 +246,26 @@ pub fn match_event(t: &Trigger, index: usize, ev: &Event, change: Option<&Change
             info.vars.insert("event".into(), serde_json::json!({"event_type": ev.event_type, "data": ev.data, "time_fired": ev.time_fired, "context": ev.context}));
             Some(Hit { info, hold: None })
         }
+        TriggerKind::Tag { tag_ids, device_ids } => {
+            if ev.event_type != TAG_SCANNED {
+                return None;
+            }
+            let tag = ev.data.get("tag_id").and_then(Value::as_str)?;
+            let device = ev.data.get("device_id").and_then(Value::as_str);
+            if !tag_ids.iter().any(|t| t == tag)
+                || !(device_ids.is_empty() || device.is_some_and(|d| device_ids.iter().any(|x| x == d)))
+            {
+                return None;
+            }
+            let mut info = base(t, index, format!("tag {tag} scanned"));
+            info.event_type = Some(ev.event_type.clone());
+            info.context = Some(ev.context.clone());
+            // As Home Assistant's: trigger.tag_id, trigger.device_id and trigger.event.
+            info.vars.insert("tag_id".into(), Value::String(tag.to_owned()));
+            info.vars.insert("device_id".into(), device.map_or(Value::Null, |d| Value::String(d.to_owned())));
+            info.vars.insert("event".into(), serde_json::json!({"event_type": ev.event_type, "data": ev.data, "time_fired": ev.time_fired, "context": ev.context}));
+            Some(Hit { info, hold: None })
+        }
         _ => None,
     }
 }
@@ -295,6 +319,15 @@ pub fn simulated(
                 event_data.map(|d| format!(" with {d}")).unwrap_or_default()
             );
             info.vars.insert("event".into(), serde_json::json!({"event_type": info.event_type, "data": event_data.cloned().unwrap_or(Value::Object(Map::new()))}));
+        }
+        TriggerKind::Tag { tag_ids, .. } => {
+            let tag = event_data.and_then(|d| d.get("tag_id")).and_then(Value::as_str).map(str::to_owned);
+            let tag = tag.or_else(|| tag_ids.first().cloned()).unwrap_or_default();
+            info.event_type = Some(TAG_SCANNED.into());
+            info.description = format!("tag {tag} scanned (simulated)");
+            info.vars.insert("tag_id".into(), Value::String(tag.clone()));
+            info.vars.insert("device_id".into(), Value::Null);
+            info.vars.insert("event".into(), serde_json::json!({"event_type": TAG_SCANNED, "data": {"tag_id": tag}}));
         }
         TriggerKind::Template { .. } => {
             info.entity_id = entity_id;

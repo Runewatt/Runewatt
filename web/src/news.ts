@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { unit_system: 'temperature-
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'tag-trigger', date: '2026-11-30', where: '/automations', crumb: ['Automations'],
+    title: 'A trigger for NFC tags',
+    body: 'Automations can start when an NFC tag is scanned: pick “An NFC tag is scanned” as the trigger. Tags scanned with Home Assistant’s phone apps work too.',
+  },
+  {
     id: 'share-target', date: '2026-11-30', where: '/settings/device', crumb: ['Settings', 'This device'],
     title: 'Share to your home',
     body: 'Installed, Runewatt is in other apps’ share menus. Share a page or some text to it, and automations listening for mobile_app.share get it, as from Home Assistant’s phone apps.',

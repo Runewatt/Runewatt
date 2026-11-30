@@ -244,6 +244,8 @@ impl Engine {
                 }
                 TriggerKind::Webhook { .. } => notes
                     .push(format!("Trigger {} (webhook) isn't replayed: history doesn't record webhook calls.", i + 1)),
+                TriggerKind::Tag { .. } => notes
+                    .push(format!("Trigger {} (tag) isn't replayed: history records states, not tag scans.", i + 1)),
                 _ => {}
             }
         }
@@ -365,7 +367,7 @@ impl Engine {
                     || triggers::still_holds(&auto.triggers[p.index], p.value.as_deref(), &ch)
             });
             for (i, t) in auto.triggers.iter().enumerate() {
-                if matches!(t.kind, TriggerKind::Event { .. }) {
+                if matches!(t.kind, TriggerKind::Event { .. } | TriggerKind::Tag { .. }) {
                     continue;
                 }
                 let hit = {

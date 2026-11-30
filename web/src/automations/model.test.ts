@@ -40,6 +40,8 @@ group('plain sentences', () => {
     expect(describeTrigger({ trigger: 'zone', entity_id: 'person.ann', zone: 'zone.home', event: 'leave' }, name)).toBe('When person.ann leaves zone.home')
     expect(describeTrigger({ trigger: 'calendar', entity_id: 'calendar.family', event: 'start', offset: '-00:15:00' }, name)).toBe('When an event on calendar.family starts (before by 15 min)')
     expect(describeTrigger({ trigger: 'device', device_id: 'd1', entity_id: 'light.porch', type: 'turned_off', for: 60 }, name)).toBe('When Porch light turns off for 1 min')
+    expect(describeTrigger({ trigger: 'tag', tag_id: ['kitchen', 'hall'] }, name)).toBe('When tag “kitchen” or “hall” is scanned')
+    expect(describeTrigger({ trigger: 'tag', tag_id: 'kitchen', device_id: 'phone_1' }, name)).toBe('When tag “kitchen” is scanned by the chosen device')
   })
 
   it('says what conditions and actions do', () => {

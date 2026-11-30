@@ -196,6 +196,12 @@ pub enum TriggerKind {
         event_types: Vec<String>,
         event_data: Map<String, Value>,
     },
+    /// An NFC tag scanned (`tag_scanned`): any of `tag_ids`, from any of `device_ids` (any
+    /// device when empty), as Home Assistant's `tag` trigger.
+    Tag {
+        tag_ids: Vec<String>,
+        device_ids: Vec<String>,
+    },
     /// Fires when the template's result turns true (and, with `for`, stays true that long).
     Template {
         value_template: String,
@@ -768,7 +774,7 @@ fn sun_spec(p: &mut P<'_>, v: &Value, path: &str) -> Option<SunEvent> {
 }
 
 const TRIGGER_TYPES: &str =
-    "state, numeric_state, time, time_pattern, sun, event, template, webhook, mode, zone, calendar, device";
+    "state, numeric_state, time, time_pattern, sun, event, tag, template, webhook, mode, zone, calendar, device";
 
 /// Device triggers: `type` → the state it changes to (by the entity's domain); `None` = any change.
 pub const DEVICE_TRIGGER_TYPES: &[&str] =
@@ -871,6 +877,7 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
         "time_pattern" => "time_pattern",
         "sun" => "sun",
         "event" => "event",
+        "tag" => "tag",
         "template" => "template",
         "webhook" => "webhook",
         "zone" => "zone",
@@ -1142,6 +1149,14 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
                 }
             };
             TriggerKind::Event { event_types, event_data }
+        }
+        "tag" => {
+            p.unknown_keys(m, path, &k(&["tag_id", "device_id"]));
+            let tag_ids = strings(m.get("tag_id"));
+            if tag_ids.is_empty() {
+                p.err(&format!("{path}/tag_id"), "tag_id is required");
+            }
+            TriggerKind::Tag { tag_ids, device_ids: strings(m.get("device_id")) }
         }
         "" => {
             p.err(&format!("{path}/trigger"), format!("each trigger needs a type: {TRIGGER_TYPES}"));
@@ -1439,11 +1454,12 @@ fn parse_action(p: &mut P<'_>, v: &Value, path: &str, depth: usize) -> Option<Ac
                 TriggerKind::State { .. }
                     | TriggerKind::NumericState { .. }
                     | TriggerKind::Event { .. }
+                    | TriggerKind::Tag { .. }
                     | TriggerKind::Zone { .. }
             ) {
                 p.err(
                     &format!("{path}/wait_for_trigger/{i}"),
-                    "wait_for_trigger supports state, numeric_state, event, zone, device and mode triggers",
+                    "wait_for_trigger supports state, numeric_state, event, tag, zone, device and mode triggers",
                 );
             }
         }

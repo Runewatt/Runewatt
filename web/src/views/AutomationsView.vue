@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import ModeSwitcher from '@/components/automations/ModeSwitcher.vue'
 import ReviewSheet from '@/components/automations/ReviewSheet.vue'
 import WhyPanel from '@/components/automations/WhyPanel.vue'
@@ -45,7 +46,7 @@ async function done() {
   <div class="page">
     <header class="head">
       <div>
-        <h1>Automations</h1>
+        <h1>Automations<NewPip id="tag-trigger" /></h1>
         <p class="sub">When something happens, check a few things, then do something. Each automation runs with only the permissions it needs.</p>
       </div>
       <RouterLink v-if="store.supported !== false" to="/automations/new" class="btn btn-primary"><Icon name="plus" :size="18" />New automation</RouterLink>

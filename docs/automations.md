@@ -50,6 +50,7 @@ id. `enabled: false` turns one trigger off.
 | `time_pattern` | `hours`, `minutes`, `seconds`: `"*"`, a number, or `"/N"` (every N) | Every matching second. As in HA, units smaller than the largest one you set default to 0, so `{"minutes": "/15"}` is every quarter hour at :00 seconds. |
 | `sun` | `event` (`sunrise` / `sunset`), `offset` | The sun event plus the offset, at the home's latitude and longitude. |
 | `event` | `event_type` (one or a list), `event_data` | An event of that type fires whose data contains every key and value in `event_data`. |
+| `tag` | `tag_id` (one or a list), `device_id` (one or a list; any device when left out) | One of the NFC tags is scanned (`tag_scanned`), by Home Assistant's phone apps or Runewatt's own app. The run sees `trigger.tag_id`, `trigger.device_id` and `trigger.event`. Saving one needs `events:subscribe:tag_scanned`. |
 | `template` | `value_template`, `for` | The template's result turns true (from false). It is rendered again whenever an entity it reads changes, and once a minute if it uses `now()`. At startup and on save it is only rendered, so a template that is already true doesn't fire until it has been false. |
 | `webhook` | `webhook_id`, `allowed_methods` (default `POST`, `PUT`), `local_only` (default true) | Someone calls `/api/webhook/<webhook_id>` (see "Webhooks"). |
 | `mode` | `to`, `from`, `for` | The home mode changes (see "Home mode"). Shorthand for a `state` trigger on `select.home_mode`. |
@@ -84,7 +85,7 @@ Every action takes `alias` and `enabled: false`. Service calls also take `contin
 |---|---|---|
 | Service call | `{"action": "light.turn_on", "target": {"entity_id": "light.porch"}, "data": {...}}` | Targets can be `entity_id`, `area_id` or `device_id`. |
 | Delay | `{"delay": "00:05:00"}` | The delay can be a template that gives a duration. |
-| Wait for trigger | `{"wait_for_trigger": [{"trigger": "state", ...}], "timeout": 60, "continue_on_timeout": false}` | `state`, `numeric_state`, `event`, `zone`, `mode` and `device` triggers, without `for`. On a timeout the run stops without an error, unless `continue_on_timeout` (the default) is true. Afterwards `wait.trigger` and `wait.remaining` say what happened. |
+| Wait for trigger | `{"wait_for_trigger": [{"trigger": "state", ...}], "timeout": 60, "continue_on_timeout": false}` | `state`, `numeric_state`, `event`, `tag`, `zone`, `mode` and `device` triggers, without `for`. On a timeout the run stops without an error, unless `continue_on_timeout` (the default) is true. Afterwards `wait.trigger` and `wait.remaining` say what happened. |
 | Wait for a template | `{"wait_template": "{{ is_state('lock.front', 'locked') }}", "timeout": "00:10:00"}` | Waits until the template is true, re-rendering it when an entity it reads changes. `wait.completed` says whether it did. |
 | Variables | `{"variables": {"level": "{{ 80 if is_state('sun.sun', 'below_horizon') else 30 }}"}}` | Sets variables for the steps after it. |
 | Set the mode | `{"set_mode": "night"}` | Shorthand for `select.select_option` on `select.home_mode`. |
