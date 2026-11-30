@@ -201,6 +201,29 @@ async fn assist_pipeline_run_answers_a_typed_sentence() {
     }
     assert_eq!(kinds, ["run-start", "intent-start", "intent-end", "run-end"]);
 
-    let (_, r) = ws.cmd(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "tts"})).await;
-    assert_eq!(r["success"], false, "speech input comes later: {r}");
+    // Wake words are satellites' own.
+    let (_, r) = ws.cmd(json!({"type": "assist_pipeline/run", "start_stage": "wake_word", "end_stage": "tts"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    // Speech in: run-start names the binary stream the audio comes on, each frame starting with
+    // its id. With no speech-to-text service the run fails, and the frames go nowhere.
+    let (id, r) = ws
+        .cmd(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "tts",
+            "input": {"sample_rate": 44100}}))
+        .await;
+    assert_eq!(r["success"], true, "{r}");
+    let start = ws.event(id).await;
+    assert_eq!(start["type"], "run-start");
+    let handler = start["data"]["runner_data"]["stt_binary_handler_id"].as_u64().expect("a handler id");
+    ws.ws.send(Message::Binary(vec![handler as u8, 0, 0, 1, 0].into())).await.unwrap();
+    ws.ws.send(Message::Binary(vec![handler as u8].into())).await.unwrap();
+    let e = ws.event(id).await;
+    assert_eq!((&e["type"], &e["data"]["code"]), (&json!("error"), &json!("stt-provider-missing")), "{e}");
+    assert_eq!(ws.event(id).await["type"], "run-end");
+    // The connection carries on.
+    let (_, r) = ws
+        .cmd(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "tts",
+            "input": {"sample_rate": 4}}))
+        .await;
+    assert_eq!(r["success"], false, "{r}");
+    ws.ok(json!({"type": "get_config"})).await;
 }

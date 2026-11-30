@@ -326,7 +326,7 @@ async fn run(socket: WebSocket, state: AppState, ip: IpAddr, heartbeat: Duration
     let mut revocations = state.auth.subscribe_revocations();
     let mut principal = principal;
     principal.via = crate::activity::Via::WebSocket;
-    let mut conn = Connection { state, principal, out, subs: HashMap::new(), last_id: 0 };
+    let mut conn = Connection { state, principal, out, subs: HashMap::new(), last_id: 0, binary: Default::default() };
     // A revoked or expired token must not keep a live session (review L9; HA closes them too).
     // Revocations through this server arrive immediately; the periodic recheck catches expiry
     // and revocations made by another process (the CLI).
@@ -373,8 +373,8 @@ async fn run(socket: WebSocket, state: AppState, ip: IpAddr, heartbeat: Duration
                 let text = match msg {
                     Message::Text(t) => t,
                     Message::Close(_) => break,
-                    Message::Binary(_) => {
-                        conn.out.send(error(None, "invalid_format", "Binary messages are not supported"));
+                    Message::Binary(b) => {
+                        conn.binary.frame(&b);
                         continue;
                     }
                     _ => continue,
@@ -445,6 +445,8 @@ struct Connection {
     out: Outbox,
     subs: HashMap<u64, JoinHandle<()>>,
     last_id: u64,
+    /// Binary streams commands have opened (push-to-talk audio).
+    binary: Arc<crate::ext::BinaryHandlers>,
 }
 
 impl Connection {
@@ -628,6 +630,7 @@ impl Connection {
             token_name: self.principal.token_name.clone(),
             principal: self.principal.clone(),
             activity: self.state.activity.clone(),
+            binary: self.binary.clone(),
         }
     }
 

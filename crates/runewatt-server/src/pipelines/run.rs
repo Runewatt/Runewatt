@@ -4,10 +4,12 @@
 //! `/api/tts_proxy/<token>.wav`, where a player can fetch them without signing in: the token is
 //! the key.
 //!
-//! Speech in (`stt`) takes 16 kHz, 16-bit mono audio from a channel: a satellite's microphone.
-//! It listens until the command ends ([`super::vad`]), the audio stops, or 16 seconds pass, then
-//! the pipeline's speech-to-text service writes it down. Over the WebSocket that comes with
-//! push-to-talk. Wake words are the satellite's own.
+//! Speech in (`stt`) takes 16 kHz, 16-bit mono audio from a channel: a satellite's microphone, or
+//! over the WebSocket, binary frames as HA takes them (`run-start` names the
+//! `stt_binary_handler_id`; each frame starts with that byte, and one with nothing after it ends
+//! the audio), at `input.sample_rate`. It listens until the command ends ([`super::vad`]), the
+//! audio stops, or 16 seconds pass, then the pipeline's speech-to-text service writes it down.
+//! Wake words are the satellite's own.
 
 use super::vad::{Heard, Segmenter};
 use super::{AGENT, Pipeline, Pipelines};
@@ -95,6 +97,8 @@ pub struct Run {
     /// Speech in, for a run that starts at `stt`: 16 kHz, 16-bit mono chunks. Closing it is
     /// `audio-stop`.
     pub audio: Option<tokio::sync::mpsc::Receiver<Vec<u8>>>,
+    /// The WebSocket binary stream the audio comes on, for `run-start` to name.
+    pub binary_handler: Option<u8>,
     /// Where it was said (an area id): a satellite's area.
     pub area: Option<String>,
     /// The device it was said on: a satellite's.
@@ -125,22 +129,32 @@ impl Pipelines {
         if end < start {
             return Err(WsError::invalid("end_stage comes before start_stage"));
         }
-        if start < Stage::Intent {
-            return Err(WsError::invalid(
-                "speech in over the WebSocket comes with push-to-talk; start at intent or tts",
-            ));
-        }
-        let text = req.msg.pointer("/input/text").and_then(Value::as_str).unwrap_or("").trim().to_owned();
-        if text.is_empty() || text.chars().count() > MAX_SAY {
-            return Err(WsError::invalid(format!("input.text is required, up to {MAX_SAY} characters")));
+        if start < Stage::Stt {
+            return Err(WsError::invalid("wake words are heard by satellites; start at stt, intent or tts"));
         }
         let pipeline = self.get(req.str("pipeline")).ok_or_else(|| WsError::not_found("no such pipeline"))?;
+        let (text, audio, binary_handler) = if start == Stage::Stt {
+            let rate = req.msg.pointer("/input/sample_rate").and_then(Value::as_u64).unwrap_or(16_000);
+            if !(8_000..=48_000).contains(&rate) {
+                return Err(WsError::invalid("input.sample_rate is 8000 to 48000"));
+            }
+            let (id, frames) =
+                req.binary.open().ok_or_else(|| WsError::invalid("too many audio streams on this connection"))?;
+            (String::new(), Some(at_16k(frames, rate as u32)), Some(id))
+        } else {
+            let text = req.msg.pointer("/input/text").and_then(Value::as_str).unwrap_or("").trim().to_owned();
+            if text.is_empty() || text.chars().count() > MAX_SAY {
+                return Err(WsError::invalid(format!("input.text is required, up to {MAX_SAY} characters")));
+            }
+            (text, None, None)
+        };
         Ok(Run {
             pipeline,
             start,
             end,
             text,
-            audio: None,
+            audio,
+            binary_handler,
             area: None,
             device_id: None,
             conversation_id: req.str("conversation_id").map(str::to_owned),
@@ -160,7 +174,7 @@ impl Pipelines {
             send("error", json!({"code": code, "message": message}));
             send("run-end", Value::Null);
         };
-        let runner = json!({"stt_binary_handler_id": null, "timeout": 300});
+        let runner = json!({"stt_binary_handler_id": r.binary_handler, "timeout": 300});
         let conversation_id = r.conversation_id.clone();
         if !send(
             "run-start",
@@ -309,6 +323,24 @@ impl Pipelines {
     pub fn spoken(&self, file: &str) -> Option<Arc<Vec<u8>>> {
         self.spoken.get(file.strip_suffix(".wav")?)
     }
+}
+
+/// 16-bit mono audio at `rate`, as 16 kHz.
+fn at_16k(mut frames: tokio::sync::mpsc::Receiver<Vec<u8>>, rate: u32) -> tokio::sync::mpsc::Receiver<Vec<u8>> {
+    if rate == 16_000 {
+        return frames;
+    }
+    let (tx, rx) = tokio::sync::mpsc::channel(runewatt_api::ext::BINARY_QUEUE);
+    tokio::spawn(async move {
+        while let Some(f) = frames.recv().await {
+            let a = Audio { rate, width: 2, channels: 1, samples: f };
+            let Some(a) = crate::wyoming::services::convert(&a, 16_000, 1) else { continue };
+            if tx.send(a.samples).await.is_err() {
+                return;
+            }
+        }
+    });
+    rx
 }
 
 /// `GET /api/tts_proxy/<token>.wav`: a spoken answer, for whatever plays it.

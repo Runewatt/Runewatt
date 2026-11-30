@@ -103,6 +103,7 @@ async fn run(p: &Pipelines, pipeline: Pipeline, start: run::Stage, end: run::Sta
         end,
         text: text.into(),
         audio: None,
+        binary_handler: None,
         area: None,
         device_id: None,
         conversation_id: None,
@@ -240,6 +241,7 @@ async fn hear(p: &Pipelines, pipeline: Pipeline, end: run::Stage, audio: Vec<u8>
         end,
         text: String::new(),
         audio: Some(rx),
+        binary_handler: None,
         area: None,
         device_id: None,
         conversation_id: None,
@@ -314,6 +316,88 @@ async fn a_spoken_command_is_heard_until_it_ends_then_answered() {
     assert_eq!(events[1]["data"]["code"], "stt-provider-missing");
     let events = run(&p, deaf, run::Stage::WakeWord, run::Stage::Tts, "hi").await;
     assert_eq!(events[1]["data"]["code"], "wake-word-not-supported");
+}
+
+/// An `assist_pipeline/run` message from an admin's WebSocket connection with `binary` streams.
+fn ws_request(msg: Value, binary: Arc<runewatt_api::ext::BinaryHandlers>) -> WsRequest {
+    use runewatt_api::auth::{Principal, TokenKind, User};
+    let scopes = Arc::new(runewatt_api::scope::ScopeSet::parse_all(&["admin"]).unwrap());
+    let user = User {
+        id: "u".into(),
+        name: "Sam".into(),
+        is_owner: true,
+        is_admin: true,
+        system_generated: false,
+        is_active: true,
+    };
+    let principal = Principal {
+        user,
+        token_id: "t".into(),
+        token_name: "phone".into(),
+        kind: TokenKind::User,
+        scopes: scopes.clone(),
+        expires_at: None,
+        via: runewatt_api::activity::Via::WebSocket,
+    };
+    WsRequest {
+        id: 1,
+        msg,
+        user_id: "u".into(),
+        is_admin: true,
+        scopes,
+        token_id: "t".into(),
+        token_name: "phone".into(),
+        principal,
+        activity: Default::default(),
+        binary,
+    }
+}
+
+#[tokio::test]
+async fn speech_comes_over_the_websocket_in_binary_frames() {
+    let (addr, _) = crate::wyoming::tests::service().await;
+    let port: u16 = addr.rsplit_once(':').unwrap().1.parse().unwrap();
+    let rw = runewatt_core::Runewatt::new_in_memory();
+    let p = Pipelines::load(None, services_at(&rw, port), vec!["en".into()]);
+    p.with_agent(crate::conversation::Agent::new(&rw));
+    let id = p.list().0[0].id.clone();
+    p.update(&id, &msg(json!({"stt_engine": "stt.whisper"}))).unwrap();
+    let binary = Arc::new(runewatt_api::ext::BinaryHandlers::default());
+    let ask = |v: Value| ws_request(v, binary.clone());
+
+    // At 32 kHz, as a browser might send it: heard at 16.
+    let r = ask(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "stt",
+        "input": {"sample_rate": 32000}}));
+    let run = p.run_for(&r).unwrap();
+    let handler = run.binary_handler.expect("a binary stream");
+    let speech = [sound(300, false), sound(1200, true), sound(900, false)].concat();
+    let doubled: Vec<u8> = speech.chunks(2).flat_map(|s| [s[0], s[1], s[0], s[1]]).collect();
+    for c in doubled.chunks(4096) {
+        binary.frame(&[&[handler][..], c].concat());
+    }
+    binary.frame(&[handler]);
+    let events = Mutex::new(Vec::new());
+    p.run(run, &|v| {
+        events.lock().push(v);
+        true
+    })
+    .await;
+    let events = events.into_inner();
+    assert_eq!(events[0]["data"]["runner_data"]["stt_binary_handler_id"], handler);
+    assert_eq!(kinds(&events), ["run-start", "stt-start", "stt-vad-start", "stt-vad-end", "stt-end", "run-end"]);
+    let text = events[4]["data"]["stt_output"]["text"].as_str().unwrap().to_owned();
+    let bytes: usize = text.trim_start_matches("heard ").trim_end_matches(" bytes").parse().unwrap();
+    assert!((2200 * 32..2200 * 32 + 2048).contains(&bytes), "{text}");
+
+    // Typed text needs no stream; wake words and odd rates are refused.
+    let typed = ask(json!({"type": "assist_pipeline/run", "start_stage": "intent", "end_stage": "intent",
+        "input": {"text": "hi"}}));
+    assert_eq!(p.run_for(&typed).unwrap().binary_handler, None);
+    let wake = ask(json!({"type": "assist_pipeline/run", "start_stage": "wake_word", "end_stage": "stt"}));
+    assert!(p.run_for(&wake).is_err());
+    let odd = ask(json!({"type": "assist_pipeline/run", "start_stage": "stt", "end_stage": "stt",
+        "input": {"sample_rate": 4}}));
+    assert!(p.run_for(&odd).is_err());
 }
 
 /// Real Piper speech, then a quiet room, through a pipeline's `stt` stage with real

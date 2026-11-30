@@ -522,6 +522,7 @@ impl Satellites {
                 end: asked.end,
                 text: String::new(),
                 audio: Some(mic),
+                binary_handler: None,
                 area,
                 device_id,
                 conversation_id: None,

@@ -190,6 +190,12 @@ Each step is a release, as code cards were.
    Kitchen"; a sentence typed in the app or sent to `POST /api/conversation/process` is the
    sender's, where before it was no one's. Step 6 is done.*
 7. **Push-to-talk in the installed web app**, through the default pipeline.
+   *v0.4.30: speech over the WebSocket, as HA takes it. `assist_pipeline/run` can start at
+   `stt`: its `run-start` names a `stt_binary_handler_id`, and the client sends the microphone's
+   16-bit mono audio (at `input.sample_rate`, 8000 to 48000 Hz, heard at 16 kHz) as binary
+   frames, each starting with that id byte; a frame of just the id ends it. Runewatt still ends
+   the command itself when the speaker stops. Frames for a stream that isn't open are dropped;
+   a connection can have 255 open at once. The web app's button comes next.*
 8. **An independent review** of the limits above, then the user guide.
 
 Tests run against fake Wyoming servers written in Rust, so CI needs no speech engine. A CI job

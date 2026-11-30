@@ -81,6 +81,61 @@ pub struct WsRequest {
     /// The connection's principal, for [`WsRequest::context`].
     pub principal: crate::auth::Principal,
     pub activity: Arc<crate::activity::ActivityLog>,
+    /// The connection's binary streams, for a command that takes one ([`BinaryHandlers::open`]).
+    pub binary: Arc<BinaryHandlers>,
+}
+
+/// How many frames a binary stream holds before more are dropped.
+pub const BINARY_QUEUE: usize = 256;
+
+/// A connection's binary streams, as HA has them (`stt_binary_handler_id`): a command opens one
+/// and tells the client its id; each binary frame starts with an id byte, and a frame with
+/// nothing after it ends that stream. Frames for no open stream are dropped. At most 255 at once.
+#[derive(Debug, Default)]
+pub struct BinaryHandlers {
+    inner: parking_lot::Mutex<Streams>,
+}
+
+#[derive(Debug, Default)]
+struct Streams {
+    /// The last id given out.
+    last: u8,
+    open: std::collections::HashMap<u8, tokio::sync::mpsc::Sender<Vec<u8>>>,
+}
+
+impl BinaryHandlers {
+    /// Open a stream: its id, and its frames. Closed when the receiver is dropped, the client
+    /// ends it, or the connection closes. None when 255 are open.
+    pub fn open(&self) -> Option<(u8, tokio::sync::mpsc::Receiver<Vec<u8>>)> {
+        let mut g = self.inner.lock();
+        g.open.retain(|_, tx| !tx.is_closed());
+        for _ in 0..255 {
+            g.last = g.last % 255 + 1;
+            let id = g.last;
+            if let std::collections::hash_map::Entry::Vacant(e) = g.open.entry(id) {
+                let (tx, rx) = tokio::sync::mpsc::channel(BINARY_QUEUE);
+                e.insert(tx);
+                return Some((id, rx));
+            }
+        }
+        None
+    }
+
+    /// A binary frame from the client.
+    pub fn frame(&self, data: &[u8]) {
+        let Some((&id, rest)) = data.split_first() else { return };
+        let mut g = self.inner.lock();
+        if rest.is_empty() {
+            g.open.remove(&id);
+            return;
+        }
+        let closed = g.open.get(&id).is_some_and(|tx| {
+            matches!(tx.try_send(rest.to_vec()), Err(tokio::sync::mpsc::error::TrySendError::Closed(_)))
+        });
+        if closed {
+            g.open.remove(&id);
+        }
+    }
 }
 
 impl WsRequest {
@@ -137,5 +192,34 @@ pub trait WsExtension: Send + Sync + 'static {
     /// Validate a subscription command. `None` means "not mine".
     fn subscribe(&self, _ty: &str, _req: &WsRequest) -> Option<Result<SubscriptionStarter, WsError>> {
         None
+    }
+}
+
+#[cfg(test)]
+mod binary_tests {
+    use super::*;
+
+    #[test]
+    fn binary_frames_reach_their_stream_until_it_ends() {
+        let h = BinaryHandlers::default();
+        let (a, mut ra) = h.open().unwrap();
+        let (b, mut rb) = h.open().unwrap();
+        assert_ne!(a, b);
+        h.frame(&[a, 1, 2]);
+        h.frame(&[b, 3]);
+        h.frame(&[99, 4]);
+        h.frame(&[]);
+        assert_eq!(ra.try_recv().unwrap(), [1, 2]);
+        assert_eq!(rb.try_recv().unwrap(), [3]);
+        // Just the id ends it.
+        h.frame(&[a]);
+        assert!(matches!(ra.try_recv(), Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)));
+        // Ended and dropped streams free their ids; 255 can be open at once.
+        drop(rb);
+        let open: Vec<_> = std::iter::from_fn(|| h.open()).collect();
+        assert_eq!(open.len(), 255);
+        assert!(open.iter().all(|(id, _)| *id != 0));
+        drop(open);
+        assert!(h.open().is_some(), "freed ones come back");
     }
 }

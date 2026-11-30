@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.30 (2026-11-30)
+
+**Voice step 7: speech over the WebSocket**
+- `assist_pipeline/run` can now start at speech-to-text over the WebSocket, as HA's does. Its `run-start` event gives a `stt_binary_handler_id`, and the client sends microphone audio as binary frames that start with that id. A frame with only the id ends the audio. Audio can be 8000 to 48000 Hz, 16-bit mono (`input.sample_rate`), and is heard at 16 kHz.
+- Runewatt still decides when the command has ended, so the client doesn't have to.
+- The WebSocket no longer answers binary messages with an error. A frame for a stream that isn't open is dropped, and a connection can have 255 streams open at once.
+- Runs that start at a wake word are still refused: wake words are heard by satellites.
+
 ## v0.4.29 (2026-11-30)
 
 **Voice step 6: who did it**
