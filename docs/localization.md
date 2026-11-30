@@ -206,9 +206,27 @@ the home's coordinates. Without the declaration the host refuses to load a compo
 imports it, and a server older than v0.3.2 refuses to install the plugin at all, saying
 which extension is missing. The harness runs it too: `Harness::new("my-plugin").language("fr")`.
 
+## The web app
+
+The web app's own text is in [web/src/i18n/locales/](../web/src/i18n/locales/), one flat JSON
+file per language keyed like `nav.settings`, and `t('nav.settings')` in a component reads it
+(`web/src/i18n/index.ts`). It shows the language picked under **Settings › Appearance ›
+Language**, kept in this browser, or else the first of the browser's languages it has, with the
+same fallback as the server (`pt-AO` reads `pt-PT`, then `pt`; `zh-TW` reads `zh-Hant`). A key a
+language doesn't have shows in English, so pages are translated a piece at a time. It has the
+languages of the common dictionary (a test keeps the two lists the same), and so far translates
+the navigation, the phone menu, the connection status and the names of the Settings pages.
+
+To translate more of a page, add its English to `en.json`, use `t()` for it, and add the other
+languages' text to their files (a key may be left out of a language). Keys are typed, so a key
+that isn't in `en.json` fails the type check. Placeholders are `{name}`; a value may be a plural
+object chosen by `count`, as in plugin files.
+
 ## Not yet
 
 - More languages in the common dictionary (Hungarian, Romanian, Russian, Arabic, Hebrew, …).
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
   lay pages out right to left.
-- Translating the Runewatt web app itself, which is English only.
+- Most of the web app's pages: so far only its navigation is translated (see above). Text the
+  server sends (the server settings form, plugin text) follows the server's language, not the
+  one picked in the browser.

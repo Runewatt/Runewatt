@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 import type { IconName } from '@/components/icons'
 import { useServerSettings } from '@/stores/settings'
+import { t } from '@/i18n'
 
 export interface SettingsPage {
   id: string
@@ -21,10 +22,10 @@ export function useSettingsPages() {
   const store = useServerSettings()
   const groups = computed<{ title: string; pages: SettingsPage[] }[]>(() => [
     {
-      title: 'This browser',
+      title: t('settings.group.browser'),
       pages: [
-        { id: 'appearance', to: '/settings', label: 'Appearance', blurb: 'Light and dark themes, accent color, imported themes.', icon: 'palette', body: 'appearance' },
-        { id: 'device', to: '/settings/device', label: 'This device', blurb: 'Install Runewatt as an app on this phone, tablet or computer.', icon: 'monitor' },
+        { id: 'appearance', to: '/settings', label: t('settings.page.appearance'), blurb: 'Light and dark themes, accent color, imported themes.', icon: 'palette', body: 'appearance' },
+        { id: 'device', to: '/settings/device', label: t('settings.page.device'), blurb: 'Install Runewatt as an app on this phone, tablet or computer.', icon: 'monitor' },
       ],
     },
     ...(store.supported === false || !store.view
@@ -36,21 +37,21 @@ export function useSettingsPages() {
           },
         ]),
     {
-      title: 'Home',
+      title: t('settings.group.home'),
       pages: [
-        { id: 'areas', to: '/settings/areas', label: 'Areas', blurb: 'The rooms and places things are in, for dashboards and automations.', icon: 'home' },
-        { id: 'helpers', to: '/settings/helpers', label: 'Helpers', blurb: 'Toggles, numbers, dropdowns, counters and buttons of your own.', icon: 'sliders' },
-        { id: 'voice', to: '/settings/voice', label: 'Voice', blurb: 'The speech services Runewatt hears and speaks through, and trying them.', icon: 'speaker' },
-        { id: 'code-cards', to: '/settings/code-cards', label: 'Code cards', blurb: 'Dashboard cards written in JavaScript, sandboxed. A preview.', icon: 'code' },
+        { id: 'areas', to: '/settings/areas', label: t('settings.page.areas'), blurb: 'The rooms and places things are in, for dashboards and automations.', icon: 'home' },
+        { id: 'helpers', to: '/settings/helpers', label: t('settings.page.helpers'), blurb: 'Toggles, numbers, dropdowns, counters and buttons of your own.', icon: 'sliders' },
+        { id: 'voice', to: '/settings/voice', label: t('settings.page.voice'), blurb: 'The speech services Runewatt hears and speaks through, and trying them.', icon: 'speaker' },
+        { id: 'code-cards', to: '/settings/code-cards', label: t('settings.page.code_cards'), blurb: 'Dashboard cards written in JavaScript, sandboxed. A preview.', icon: 'code' },
       ],
     },
     {
-      title: 'Access',
+      title: t('settings.group.access'),
       pages: [
-        { id: 'accounts', to: '/settings/accounts', label: 'Accounts', blurb: 'Who can use the home, their passwords, and yours.', icon: 'people' },
-        { id: 'tokens', to: '/settings/tokens', label: 'Access tokens', blurb: 'Create and revoke tokens for apps, scripts and agents.', icon: 'key', ownHead: true },
-        { id: 'developer', to: '/settings/developer', label: 'API and MCP', blurb: 'REST, WebSocket and MCP reference for building on Runewatt.', icon: 'code', ownHead: true },
-        { id: 'connection', to: '/settings/connection', label: 'Connection', blurb: 'Which server you are signed in to, its version, and sign out.', icon: 'cloud', body: 'connection' },
+        { id: 'accounts', to: '/settings/accounts', label: t('settings.page.accounts'), blurb: 'Who can use the home, their passwords, and yours.', icon: 'people' },
+        { id: 'tokens', to: '/settings/tokens', label: t('settings.page.tokens'), blurb: 'Create and revoke tokens for apps, scripts and agents.', icon: 'key', ownHead: true },
+        { id: 'developer', to: '/settings/developer', label: t('settings.page.developer'), blurb: 'REST, WebSocket and MCP reference for building on Runewatt.', icon: 'code', ownHead: true },
+        { id: 'connection', to: '/settings/connection', label: t('settings.page.connection'), blurb: 'Which server you are signed in to, its version, and sign out.', icon: 'cloud', body: 'connection' },
       ],
     },
   ])

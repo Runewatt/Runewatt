@@ -16,6 +16,7 @@ import { useConnectionStatus } from '@/composables/useConnectionStatus'
 import { useAppThemeVars } from '@/themes/appVars'
 import { sharePath } from '@/share/link'
 import { newOn, newsTray, newUnder, unseen } from '@/news'
+import { t, type Key } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,13 +30,13 @@ const appVars = useAppThemeVars()
 const burger = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 
-const places: { to: string; label: string; icon: IconName }[] = [
-  { to: '/energy', label: 'Energy', icon: 'leaf' },
-  { to: '/entities', label: 'Entities', icon: 'list' },
-  { to: '/automations', label: 'Automations', icon: 'bolt' },
-  { to: '/scripts', label: 'Scripts', icon: 'code' },
-  { to: '/scenes', label: 'Scenes', icon: 'sparkle' },
-  { to: '/plugins', label: 'Plugins', icon: 'package' },
+const places: { to: string; label: Key; icon: IconName }[] = [
+  { to: '/energy', label: 'nav.energy', icon: 'leaf' },
+  { to: '/entities', label: 'nav.entities', icon: 'list' },
+  { to: '/automations', label: 'nav.automations', icon: 'bolt' },
+  { to: '/scripts', label: 'nav.scripts', icon: 'code' },
+  { to: '/scenes', label: 'nav.scenes', icon: 'sparkle' },
+  { to: '/plugins', label: 'nav.plugins', icon: 'package' },
 ]
 
 const guest = computed(() => hass.mode === 'share')
@@ -52,8 +53,8 @@ const dashList = computed(() => {
 const homeTo = computed(() => (guest.value ? '/share' : '/'))
 const settingsPage = computed(() => settingsPages.value.find((p) => p.to === route.path.replace(/\/$/, '')) ?? null)
 const title = computed(() => {
-  if (dashId.value) return dashboards.current?.id === dashId.value ? dashboards.current.title : dashId.value === 'home' ? 'Home' : ''
-  if (route.path.startsWith('/settings')) return settingsPage.value?.label ?? 'Settings'
+  if (dashId.value) return dashboards.current?.id === dashId.value ? dashboards.current.title : dashId.value === 'home' ? t('nav.home') : ''
+  if (route.path.startsWith('/settings')) return settingsPage.value?.label ?? t('nav.settings')
   return String(route.meta.title ?? 'Runewatt')
 })
 const iconOf = (n?: string | null): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
@@ -147,11 +148,11 @@ function onTouchEnd(e: TouchEvent) {
 
 <template>
   <header class="appbar" :class="{ scrolled }">
-    <button ref="burger" class="bar-btn" type="button" aria-label="Menu" aria-controls="phone-menu" :aria-expanded="ui.menuOpen" @click="ui.menuOpen = true">
+    <button ref="burger" class="bar-btn" type="button" :aria-label="t('nav.menu')" aria-controls="phone-menu" :aria-expanded="ui.menuOpen" @click="ui.menuOpen = true">
       <Icon name="menu" :size="22" />
     </button>
     <div class="where">
-      <RouterLink :to="homeTo" class="mark" aria-label="Runewatt home" :tabindex="scrolled ? -1 : 0" :aria-hidden="scrolled">
+      <RouterLink :to="homeTo" class="mark" :aria-label="t('nav.runewatt_home')" :tabindex="scrolled ? -1 : 0" :aria-hidden="scrolled">
         <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
           <rect x="8.5" y="4.8125" width="2.875" height="22.375" fill="currentColor" />
           <path d="M8.94 8.11 16.24 12.85 9.04 17.04 22.13 27 14.21 17.71 23.76 13.15 11.38 5z" fill="currentColor" stroke="currentColor" stroke-width=".375" stroke-linejoin="round" />
@@ -160,7 +161,7 @@ function onTouchEnd(e: TouchEvent) {
       <span class="title" :aria-hidden="!scrolled">{{ title }}</span>
     </div>
     <div id="appbar-actions" class="actions"></div>
-    <button v-if="!guest" class="bar-btn" type="button" aria-label="Search and quick actions" @click="search">
+    <button v-if="!guest" class="bar-btn" type="button" :aria-label="t('nav.search_button')" @click="search">
       <Icon name="search" :size="20" />
     </button>
   </header>
@@ -169,7 +170,7 @@ function onTouchEnd(e: TouchEvent) {
     <Transition name="menu">
       <div v-if="ui.menuOpen" class="menu-root" data-app-theme :style="appVars">
         <div class="scrim" @click="ui.menuOpen = false"></div>
-        <div id="phone-menu" ref="panel" class="drawer" role="dialog" aria-modal="true" aria-label="Menu" @touchstart.passive="onTouchStart" @touchend="onTouchEnd">
+        <div id="phone-menu" ref="panel" class="drawer" role="dialog" aria-modal="true" :aria-label="t('nav.menu')" @touchstart.passive="onTouchStart" @touchend="onTouchEnd">
           <div class="head">
             <RouterLink :to="homeTo" class="brand">
               <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
@@ -178,16 +179,16 @@ function onTouchEnd(e: TouchEvent) {
               </svg>
               Runewatt
             </RouterLink>
-            <button class="bar-btn" type="button" aria-label="Close menu" @click="ui.menuOpen = false"><Icon name="close" :size="22" /></button>
+            <button class="bar-btn" type="button" :aria-label="t('nav.close_menu')" @click="ui.menuOpen = false"><Icon name="close" :size="22" /></button>
           </div>
 
           <button v-if="!guest" class="search" type="button" @click="search">
             <Icon name="search" :size="18" />
-            <span>Search or run a command</span>
+            <span>{{ t('nav.search') }}</span>
           </button>
 
-          <nav class="scroll" aria-label="Main">
-            <p class="group">Dashboards</p>
+          <nav class="scroll" :aria-label="t('nav.main')">
+            <p class="group">{{ t('nav.dashboards') }}</p>
             <ul>
               <li v-for="d in dashList" :key="d.dashboard_id">
                 <RouterLink :to="dashTo(d.dashboard_id)" class="item" :aria-current="dashId === d.dashboard_id ? 'page' : undefined">
@@ -196,10 +197,10 @@ function onTouchEnd(e: TouchEvent) {
                 </RouterLink>
               </li>
               <li v-if="!dashList.length && !guest">
-                <RouterLink to="/" class="item" :aria-current="dashId === 'home' ? 'page' : undefined"><Icon name="home" :size="20" /><span>Home</span></RouterLink>
+                <RouterLink to="/" class="item" :aria-current="dashId === 'home' ? 'page' : undefined"><Icon name="home" :size="20" /><span>{{ t('nav.home') }}</span></RouterLink>
               </li>
               <li v-if="dashboards.supported && !guest">
-                <button class="item quiet" type="button" @click="newDashboard"><Icon name="plus" :size="20" /><span>New dashboard</span></button>
+                <button class="item quiet" type="button" @click="newDashboard"><Icon name="plus" :size="20" /><span>{{ t('nav.new_dashboard') }}</span></button>
               </li>
             </ul>
 
@@ -208,20 +209,20 @@ function onTouchEnd(e: TouchEvent) {
               <li v-for="p in places" :key="p.to">
                 <RouterLink :to="p.to" class="item" :aria-current="route.path.startsWith(p.to) ? 'page' : undefined">
                   <Icon :name="p.icon" :size="20" />
-                  <span>{{ p.label }}</span>
+                  <span>{{ t(p.label) }}</span>
                   <NewPip :ids="newUnder(p.to)" />
                 </RouterLink>
               </li>
               <li v-if="unseen.length">
                 <button class="item" type="button" @click="ui.menuOpen = false; newsTray = true">
                   <Icon name="sparkle" :size="20" />
-                  <span>What's new</span>
+                  <span>{{ t('nav.whats_new') }}</span>
                   <NewPip :ids="unseen.map((n) => n.id)" />
                 </button>
               </li>
             </ul>
 
-            <p class="group">Settings</p>
+            <p class="group">{{ t('nav.settings') }}</p>
             <template v-for="g in settingsGroups" :key="g.title">
               <ul>
                 <li v-for="p in g.pages" :key="p.id">
@@ -234,7 +235,7 @@ function onTouchEnd(e: TouchEvent) {
               </ul>
             </template>
             </template>
-            <p v-else class="shared-note">Shared with you by link</p>
+            <p v-else class="shared-note">{{ t('nav.shared') }}</p>
           </nav>
 
           <div class="foot" :data-status="status" role="status">

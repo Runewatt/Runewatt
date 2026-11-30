@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.40 (2026-11-30)
+
+**The web app speaks your language: the start**
+- The web app now shows in your browser's language, or the one picked in the new **Settings › Appearance › Language** (kept in this browser). It has the 21 languages of the plugin dictionary: Czech, Danish, German, Greek, English, Spanish, Finnish, French, Italian, Japanese, Korean, Norwegian, Dutch, Polish, Portuguese (Brazilian and European), Swedish, Turkish, Ukrainian, and Simplified and Traditional Chinese.
+- Translated so far: the navigation rail, the phone menu, the connection status and the names of the Settings pages. The pages themselves are still in English, and text the server sends follows the server's language.
+- For contributors: `web/src/i18n` has `t()` with typed keys, plurals and the server's fallback chain (`pt-AO` reads `pt-PT`, then `pt`), and loads a language only when it's wanted. Tests keep its languages the same as the dictionary's, and every translation's placeholders the same as the English. See docs/localization.md, "The web app".
+
 ## v0.4.39 (2026-11-30)
 
 **Finnish, Greek and Ukrainian in the common dictionary**

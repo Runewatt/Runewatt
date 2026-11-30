@@ -6,19 +6,20 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useConnectionStatus } from '@/composables/useConnectionStatus'
 import { newsTray, newUnder, unseen } from '@/news'
+import { t, type Key } from '@/i18n'
 
 const hass = useHass()
 const ui = useUi()
 
-const links: { to: string; label: string; icon: IconName }[] = [
-  { to: '/', label: 'Home', icon: 'home' },
-  { to: '/energy', label: 'Energy', icon: 'leaf' },
-  { to: '/entities', label: 'Entities', icon: 'list' },
-  { to: '/automations', label: 'Automations', icon: 'bolt' },
-  { to: '/scripts', label: 'Scripts', icon: 'code' },
-  { to: '/scenes', label: 'Scenes', icon: 'sparkle' },
-  { to: '/plugins', label: 'Plugins', icon: 'package' },
-  { to: '/settings', label: 'Settings', icon: 'sliders' },
+const links: { to: string; label: Key; icon: IconName }[] = [
+  { to: '/', label: 'nav.home', icon: 'home' },
+  { to: '/energy', label: 'nav.energy', icon: 'leaf' },
+  { to: '/entities', label: 'nav.entities', icon: 'list' },
+  { to: '/automations', label: 'nav.automations', icon: 'bolt' },
+  { to: '/scripts', label: 'nav.scripts', icon: 'code' },
+  { to: '/scenes', label: 'nav.scenes', icon: 'sparkle' },
+  { to: '/plugins', label: 'nav.plugins', icon: 'package' },
+  { to: '/settings', label: 'nav.settings', icon: 'sliders' },
 ]
 
 const { text: statusText } = useConnectionStatus()
@@ -26,8 +27,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 </script>
 
 <template>
-  <nav class="rail" aria-label="Main">
-    <RouterLink to="/" class="mark" aria-label="Runewatt home">
+  <nav class="rail" :aria-label="t('nav.main')">
+    <RouterLink to="/" class="mark" :aria-label="t('nav.runewatt_home')">
       <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true">
         <rect x="8.5" y="4.8125" width="2.875" height="22.375" fill="currentColor" />
         <path d="M8.94 8.11 16.24 12.85 9.04 17.04 22.13 27 14.21 17.71 23.76 13.15 11.38 5z" fill="currentColor" stroke="currentColor" stroke-width=".375" stroke-linejoin="round" />
@@ -37,18 +38,18 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
       <li v-for="l in links" :key="l.to">
         <RouterLink :to="l.to" class="link" :active-class="l.to === '/' ? '' : 'active'" exact-active-class="active">
           <span class="link-icon"><Icon :name="l.icon" :size="22" /><span v-if="l.to !== '/'" class="link-pip"><NewPip :ids="newUnder(l.to)" /></span></span>
-          <span class="link-label">{{ l.label }}</span>
+          <span class="link-label">{{ t(l.label) }}</span>
         </RouterLink>
       </li>
     </ul>
     <div class="foot">
       <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" @click="newsTray = true">
-        <span class="news-dot" aria-hidden="true"></span>{{ unseen.length }} new
+        <span class="news-dot" aria-hidden="true"></span>{{ t('nav.new_count', { count: unseen.length }) }}
       </button>
       <button class="palette-btn" type="button" @click="ui.paletteOpen = true" :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'">
         <Icon name="search" :size="18" />
         <span class="kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</span>
-        <span class="visually-hidden">Open quick actions</span>
+        <span class="visually-hidden">{{ t('nav.quick_actions') }}</span>
       </button>
       <div class="status" :data-status="hass.status" role="status">
         <span class="status-dot" aria-hidden="true"></span>

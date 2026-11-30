@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runewatt's English display text is in US English. This fails on British spellings in the
-English localization files: the common dictionary (crates/runewatt-pkg/locales/common/en.json) and
-each plugin's translations/en.json.
+English localization files: the common dictionary (crates/runewatt-pkg/locales/common/en.json), the
+web app's text (web/src/i18n/locales/en.json) and each plugin's translations/en.json.
 
     python3 scripts/check-words.py          # report, exit 1 if any
     python3 scripts/check-words.py --list   # the words it looks for

@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.39**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.4.40**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -62,7 +62,8 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 | Common dictionary (`@common.*`, 21 languages since v0.4.39: Finnish, Greek and Ukrainian added) | Implemented; tests keep every language's keys, placeholders and plural forms in step with English |
 | Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships six languages |
 | `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in six languages. The thermostat's range error uses it |
-| More dictionary languages (Hungarian, Romanian, Russian, Arabic, …); translating the web app itself | Not started |
+| Web app translation: `web/src/i18n` (typed keys, fallback chain, plurals), a Language picker in Settings › Appearance, the dictionary's 21 languages | Started (v0.4.40): navigation, phone menu, connection status and Settings page names. Pages themselves are English |
+| More dictionary languages (Hungarian, Romanian, Russian, Arabic, …) | Not started |
 
 **Dashboards: Lovelace parity**
 
@@ -181,8 +182,8 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      before.
    - The LAN agent sidecar with interface pinning (docs/lan-deployment.md, option C): designed,
      not built.
-   - More languages in the common dictionary (21 since v0.4.39), and translating the web app
-     itself.
+   - More languages in the common dictionary (21 since v0.4.39), and translating the web app's
+     pages (started in v0.4.40 with the navigation; docs/localization.md, "The web app").
    - Reading HA backup archives isn't planned: the importer already reads the config folder
      inside one.
 

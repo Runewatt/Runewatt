@@ -79,9 +79,9 @@ describe("what's new", () => {
     const count = NEWS.length
     expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count} new`)
     expect(newUnder('/scenes')).toEqual(['scenes'])
-    expect(newUnder('/settings')).toEqual(['plugin-backups', 'agent-presets', 'voice-exposure', 'voice-timers', 'voice-satellites', 'voice-speak', 'voice-pipelines', 'voice-services', 'code-cards', 'first-run-token', 'plugin-process', 'map-card', 'nfc-tags', 'share-target', 'last-state', 'app-badge', 'notification-buttons', 'wall-tablet', 'zigbee-ui', 'zwave-qr', 'zwave-ui', 'zwave', 'zigbee', 'radios', 'mqtt-broker', 'offsite-backups', 'groups', 'template-sensors', 'schedules', 'ha-import-running', 'phone-app-screens', 'people', 'phone-notifications', 'phone-apps', 'temperature-units', 'themes-art', 'restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
+    expect(newUnder('/settings')).toEqual(['web-language', 'plugin-backups', 'agent-presets', 'voice-exposure', 'voice-timers', 'voice-satellites', 'voice-speak', 'voice-pipelines', 'voice-services', 'code-cards', 'first-run-token', 'plugin-process', 'map-card', 'nfc-tags', 'share-target', 'last-state', 'app-badge', 'notification-buttons', 'wall-tablet', 'zigbee-ui', 'zwave-qr', 'zwave-ui', 'zwave', 'zigbee', 'radios', 'mqtt-broker', 'offsite-backups', 'groups', 'template-sensors', 'schedules', 'ha-import-running', 'phone-app-screens', 'people', 'phone-notifications', 'phone-apps', 'temperature-units', 'themes-art', 'restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
     // Appearance is /settings itself.
-    expect(newOn('/settings')).toEqual(['themes-art'])
+    expect(newOn('/settings')).toEqual(['web-language', 'themes-art'])
     expect(el.querySelector('a[href="/scenes"] .newpip')).not.toBeNull()
 
     ;(el.querySelector('[data-testid="news-open"]') as HTMLButtonElement).click()

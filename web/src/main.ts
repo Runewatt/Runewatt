@@ -10,7 +10,9 @@ import App from './App.vue'
 import { router } from './router'
 import { startApp } from './pwa'
 import { startWakeLock } from './wakeLock'
+import { startI18n } from './i18n'
 
+startI18n()
 createApp(App).use(createPinia()).use(router).mount('#app')
 void startApp()
 void startWakeLock()

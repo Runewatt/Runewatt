@@ -7,6 +7,7 @@ import ThemePreview from '@/components/settings/ThemePreview.vue'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { useToasts } from '@/stores/toasts'
 import type { Theme } from '@/themes/schema'
+import { LANGUAGES, browserLocale, chooseLanguage, chosen, languageName, t } from '@/i18n'
 
 const theme = useThemeStore()
 const toasts = useToasts()
@@ -156,6 +157,15 @@ const sample = JSON.stringify(
           <input type="color" :value="theme.accent ?? '#2747d6'" aria-label="Custom accent color" @input="theme.accent = ($event.target as HTMLInputElement).value" />
         </label>
       </div>
+    </section>
+
+    <section class="language" aria-labelledby="lang-h">
+      <h2 id="lang-h">{{ t('language.title') }}<NewPip id="web-language" /></h2>
+      <select class="input" :value="chosen" aria-labelledby="lang-h" data-testid="language" @change="chooseLanguage(($event.target as HTMLSelectElement).value)">
+        <option value="">{{ t('language.browser') }} ({{ languageName(browserLocale) }})</option>
+        <option v-for="l in LANGUAGES" :key="l" :value="l" :lang="l">{{ languageName(l) }}</option>
+      </select>
+      <p class="hint">{{ t('language.note') }}</p>
     </section>
 
     <section class="io" aria-labelledby="io-h">
@@ -405,6 +415,13 @@ h2 {
 }
 
 /* Import / export */
+.language {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
 .io {
   display: grid;
   gap: 16px;

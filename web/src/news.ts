@@ -33,6 +33,11 @@ export const NEW_SETTINGS: Record<string, string> = { backup_offsite: 'plugin-ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'web-language', date: '2026-11-30', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Pick a language',
+    body: 'Runewatt now follows your browser’s language, or the one you pick in Settings › Appearance › Language: 21 languages so far. The menus are translated first; most pages are still in English.',
+  },
+  {
     id: 'plugin-backups', date: '2026-11-30', where: '/settings/backups', crumb: ['Settings', 'Backups'],
     title: 'Backups to Dropbox',
     body: 'Off-site copies can now go to a plugin, and there’s one for Dropbox. Install it, give it the key of a Dropbox app of your own, and choose “Dropbox (a plugin)” under Copy each backup to. Copies are encrypted before they leave.',
