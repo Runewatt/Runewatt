@@ -337,11 +337,12 @@ export function formatDuration(v: unknown): string {
 
 export function humanSeconds(total: number): string {
   if (!Number.isFinite(total)) return String(total)
-  if (total < 60) return `${+total.toFixed(1)} s`
+  const num = (n: number) => n.toLocaleString(locale.value, { maximumFractionDigits: 1 })
+  if (total < 60) return t('as.u_s', { n: num(total) })
   const h = Math.floor(total / 3600)
   const m = Math.floor((total % 3600) / 60)
   const s = Math.round(total % 60)
-  const parts = [h ? `${h} h` : '', m ? `${m} min` : '', s ? `${s} s` : ''].filter(Boolean)
+  const parts = [h ? t('as.u_h', { n: num(h) }) : '', m ? t('as.u_min', { n: num(m) }) : '', s ? t('as.u_s', { n: num(s) }) : ''].filter(Boolean)
   return parts.join(' ')
 }
 
@@ -370,185 +371,229 @@ export type NameOf = (entityId: string) => string
 
 const isTemplate = (v: unknown) => typeof v === 'string' && v.includes('{{')
 
+/** A sentence from `key`, with the gap an empty optional part leaves closed up. */
+function say(key: Key, args?: Record<string, string | number>): string {
+  return t(key, args).replace(/ {2,}/g, ' ').trim()
+}
+
+const joined = (xs: string[], type: 'conjunction' | 'disjunction') =>
+  xs.length <= 1 ? (xs[0] ?? '') : new Intl.ListFormat(locale.value, { type }).format(xs)
+const orList = (xs: string[]) => joined(xs, 'disjunction')
+const andList = (xs: string[]) => joined(xs, 'conjunction')
+const count = (v: unknown) => (Array.isArray(v) ? v.length : 0)
+
+/** Lowercase the first letter where a sentence carries on (not in German, where nouns keep it). */
+const lower = (s: string) => (locale.value === 'de' ? s : s.replace(/^./, (c) => c.toLocaleLowerCase(locale.value)))
+
 function names(v: unknown, name: NameOf): string {
   const ids = Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? v.split(',').map((s) => s.trim()) : []
-  if (!ids.length) return 'something'
-  if (ids.some(isTemplate)) return 'entities picked by a template'
+  if (!ids.length) return t('as.something')
+  if (ids.some(isTemplate)) return t('as.by_template')
   const shown = ids.slice(0, 3).map(name)
-  return ids.length > 3 ? `${shown.join(', ')} and ${ids.length - 3} more` : orList(shown)
+  return ids.length > 3 ? t('as.and_more', { list: shown.join(', '), count: ids.length - 3 }) : orList(shown)
 }
 
-function orList(xs: string[], word = 'or'): string {
-  if (xs.length <= 1) return xs[0] ?? ''
-  return `${xs.slice(0, -1).join(', ')} ${word} ${xs[xs.length - 1]}`
+const quote = (x: unknown) => t('as.q', { text: String(x) })
+const q = (v: unknown) => (Array.isArray(v) ? orList(v.map(quote)) : quote(v))
+
+const word = (map: Record<string, Key>, v: unknown) => {
+  const k = map[String(v)]
+  return k ? t(k) : String(v)
+}
+const MODE_WORDS: Record<string, Key> = { home: 'as.m_home', away: 'as.m_away', night: 'as.m_night', guests: 'as.m_guests', vacation: 'as.m_vacation' }
+const SUN_WORDS: Record<string, Key> = { sunrise: 'as.sunrise', sunset: 'as.sunset' }
+const modeWord = (v: unknown) => word(MODE_WORDS, v)
+
+const OPTION_WORDS: Record<string, Key> = {
+  sunrise: 'as.o_sunrise', sunset: 'as.o_sunset', enter: 'as.o_enter', leave: 'as.o_leave', start: 'as.o_start', end: 'as.o_end',
+  home: 'ce.mode_home', away: 'ce.mode_away', night: 'ce.mode_night', guests: 'atc.guests', vacation: 'ce.mode_vacation',
+}
+/** A select option in words (the value itself is stored as is). */
+export function optionLabel(o: string): string {
+  return OPTION_WORDS[o] ? t(OPTION_WORDS[o]) : DEVICE_WORDS[o] ? t(DEVICE_WORDS[o]) : o
 }
 
-const q = (v: unknown) => (Array.isArray(v) ? orList(v.map((x) => `“${x}”`)) : `“${v}”`)
+const forPart = (v: unknown) => (v === undefined || v === null || v === '' || v === 0 ? '' : t('as.for', { d: formatDuration(v) }))
+const subject = (b: Block, name: NameOf) =>
+  b.attribute ? t('as.attr_of', { attr: String(b.attribute), what: names(b.entity_id, name) }) : names(b.entity_id, name)
+const range = (b: Block) =>
+  andList([b.above !== undefined ? t('as.above', { v: String(b.above) }) : '', b.below !== undefined ? t('as.below', { v: String(b.below) }) : ''].filter(Boolean))
+const between = (b: Block, show: (v: unknown) => string) =>
+  andList([b.after ? t('as.after', { v: show(b.after) }) : '', b.before ? t('as.before', { v: show(b.before) }) : ''].filter(Boolean))
+function offsetPart(o: unknown): string {
+  if (!o || o === '0') return ''
+  const d = formatDuration(String(o).replace(/^[-+]/, ''))
+  return String(o).startsWith('-') ? t('as.off_before', { d }) : t('as.off_after', { d })
+}
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+/** `mon, tue` in the language's own short day names (1 January 2024 was a Monday). */
+function weekdays(v: unknown): string {
+  const f = new Intl.DateTimeFormat(locale.value, { weekday: 'short' })
+  return andList(toList(v).split(', ').filter(Boolean).map((d) => (DAYS.includes(d) ? f.format(new Date(2024, 0, 1 + DAYS.indexOf(d))) : d)))
+}
 
 export function describeTrigger(b: Block, name: NameOf): string {
-  const forPart = b.for !== undefined && b.for !== '' ? ` for ${formatDuration(b.for)}` : ''
+  const dur = forPart(b.for)
   switch (kindOf('triggers', b)) {
     case 'state': {
-      const what = b.attribute ? `${b.attribute} of ${names(b.entity_id, name)}` : names(b.entity_id, name)
-      const from = b.from !== undefined && b.from !== '' ? ` from ${q(b.from)}` : ''
-      const to = b.to !== undefined && b.to !== '' && b.to !== null ? ` to ${q(b.to)}` : ''
-      return `When ${what} changes${from}${to}${forPart}`
+      const from = b.from !== undefined && b.from !== '' ? t('as.from', { v: q(b.from) }) : ''
+      const to = b.to !== undefined && b.to !== '' && b.to !== null ? t('as.to', { v: q(b.to) }) : ''
+      return say('as.t_state', { what: subject(b, name), from, to, for: dur })
     }
-    case 'numeric_state': {
-      const what = b.attribute ? `${b.attribute} of ${names(b.entity_id, name)}` : names(b.entity_id, name)
-      const parts = [b.above !== undefined ? `above ${b.above}` : '', b.below !== undefined ? `below ${b.below}` : ''].filter(Boolean)
-      return `When ${what} goes ${parts.join(' and ') || 'somewhere'}${forPart}`
-    }
-    case 'time': return `At ${orList(toList(b.at).split(', ').filter(Boolean)) || 'a time'}`
+    case 'numeric_state': return say('as.t_numeric', { what: subject(b, name), range: range(b) || t('as.somewhere'), for: dur })
+    case 'time': return say('as.t_time', { times: orList(toList(b.at).split(', ').filter(Boolean)) || t('as.a_time') })
     case 'time_pattern': {
-      const p = [b.hours !== undefined ? `hours ${b.hours}` : '', b.minutes !== undefined ? `minutes ${b.minutes}` : '', b.seconds !== undefined ? `seconds ${b.seconds}` : ''].filter(Boolean)
-      return `When the clock matches ${p.join(', ') || 'every second'}`
+      const p = [
+        b.hours !== undefined ? t('as.tp_hours', { v: String(b.hours) }) : '',
+        b.minutes !== undefined ? t('as.tp_minutes', { v: String(b.minutes) }) : '',
+        b.seconds !== undefined ? t('as.tp_seconds', { v: String(b.seconds) }) : '',
+      ].filter(Boolean)
+      return say('as.t_pattern', { pattern: p.join(', ') || t('as.every_second') })
     }
-    case 'sun': {
-      const off = b.offset && b.offset !== '0' && b.offset !== 0 ? ` (${String(b.offset).startsWith('-') ? 'before' : 'after'} by ${formatDuration(String(b.offset).replace(/^[-+]/, ''))})` : ''
-      return `At ${b.event ?? 'sunset'}${off}`
-    }
-    case 'mode': {
-      const from = b.from ? ` from ${b.from}` : ''
-      return `When the home mode changes${from}${b.to ? ` to ${b.to}` : ''}`
-    }
-    case 'zone': return `When ${names(b.entity_id, name)} ${b.event === 'leave' ? 'leaves' : 'arrives at'} ${names(b.zone, name)}`
-    case 'calendar': {
-      const off = b.offset && b.offset !== '0' && b.offset !== 0 ? ` (${String(b.offset).startsWith('-') ? 'before' : 'after'} by ${formatDuration(String(b.offset).replace(/^[-+]/, ''))})` : ''
-      return `When an event on ${names(b.entity_id, name)} ${b.event === 'end' ? 'ends' : 'starts'}${off}`
-    }
-    case 'device': return `When ${names(b.entity_id, name)} ${deviceWords(b.type)}${forPart}`
-    case 'template': return `When the template turns true${forPart}`
-    case 'webhook': return `When webhook ${String(b.webhook_id ?? '').slice(0, 8)}… is called${b.local_only === false ? ' (from anywhere)' : ''}`
-    case 'event': return `When ${b.event_type ? `the ${b.event_type} event` : 'an event'} fires`
+    case 'sun': return say('as.t_sun', { event: word(SUN_WORDS, b.event ?? 'sunset'), offset: offsetPart(b.offset) })
+    case 'mode':
+      return say('as.t_mode', { from: b.from ? t('as.from', { v: modeWord(b.from) }) : '', to: b.to ? t('as.to', { v: modeWord(b.to) }) : '' })
+    case 'zone': return say(b.event === 'leave' ? 'as.t_leave' : 'as.t_arrive', { who: names(b.entity_id, name), zone: names(b.zone, name) })
+    case 'calendar': return say(b.event === 'end' ? 'as.t_cal_end' : 'as.t_cal_start', { cal: names(b.entity_id, name), offset: offsetPart(b.offset) })
+    case 'device': return say('as.t_device', { what: names(b.entity_id, name), does: deviceWords(b.type), for: dur })
+    case 'template': return say('as.t_template', { for: dur })
+    case 'webhook': return say('as.t_webhook', { id: String(b.webhook_id ?? '').slice(0, 8), anywhere: b.local_only === false ? t('as.anywhere') : '' })
+    case 'event': return b.event_type ? say('as.t_event', { event: String(b.event_type) }) : t('as.t_event_any')
     case 'tag': {
       const tags = toList(b.tag_id).split(', ').filter(Boolean)
-      return `When ${tags.length ? `tag ${orList(tags.map((t) => `“${t}”`))}` : 'a tag'} is scanned${b.device_id ? ' by the chosen device' : ''}`
+      const by = b.device_id ? t('as.by_device') : ''
+      return tags.length ? say('as.t_tag', { tags: orList(tags.map(quote)), by }) : say('as.t_tag_any', { by })
     }
     case 'conversation': {
       const said = toList(b.command).split(', ').filter(Boolean)
-      return `When someone says ${said.length ? orList(said.map((s) => `“${s}”`)) : 'a sentence'}`
+      return said.length ? say('as.t_says', { said: orList(said.map(quote)) }) : t('as.t_says_any')
     }
-    default: return `When ${kindOf('triggers', b) || 'something'} happens`
+    default: return say('as.t_other', { kind: kindOf('triggers', b) || t('as.something') })
   }
 }
 
 export function describeCondition(b: Block, name: NameOf): string {
-  if (typeof b === 'string') return 'The template is true'
+  if (typeof b === 'string') return t('as.c_template')
   switch (kindOf('conditions', b)) {
-    case 'state': {
-      const what = b.attribute ? `${b.attribute} of ${names(b.entity_id, name)}` : names(b.entity_id, name)
-      return `${what} is ${q(b.state ?? '')}${b.for ? ` for ${formatDuration(b.for)}` : ''}`
+    case 'state': return say('as.c_state', { what: subject(b, name), state: q(b.state ?? ''), for: forPart(b.for) })
+    case 'numeric_state': return say('as.c_numeric', { what: names(b.entity_id, name), range: range(b) })
+    case 'time':
+      return say('as.c_time', { when: between(b, String) || t('as.any_time'), days: b.weekday ? t('as.on_days', { days: weekdays(b.weekday) }) : '' })
+    case 'sun': return say('as.c_time', { when: between(b, (v) => word(SUN_WORDS, v)) || t('as.any_time'), days: '' })
+    case 'mode': {
+      const modes = toList(b.mode).split(', ').filter(Boolean)
+      return modes.length ? say('as.c_mode', { modes: orList(modes.map(modeWord)) }) : t('as.c_mode_any')
     }
-    case 'numeric_state': {
-      const parts = [b.above !== undefined ? `above ${b.above}` : '', b.below !== undefined ? `below ${b.below}` : ''].filter(Boolean)
-      return `${names(b.entity_id, name)} is ${parts.join(' and ')}`
-    }
-    case 'time': {
-      const p = [b.after ? `after ${b.after}` : '', b.before ? `before ${b.before}` : ''].filter(Boolean).join(' and ')
-      const days = b.weekday ? ` on ${toList(b.weekday)}` : ''
-      return `It's ${p || 'any time'}${days}`
-    }
-    case 'sun': return `It's ${[b.after ? `after ${b.after}` : '', b.before ? `before ${b.before}` : ''].filter(Boolean).join(' and ') || 'any time'}`
-    case 'mode': return `The home is in ${orList(toList(b.mode).split(', ').filter(Boolean)) || 'a mode'} mode`
-    case 'zone': return `${names(b.entity_id, name)} is in ${names(b.zone, name)}`
-    case 'device': return `${names(b.entity_id, name)} ${deviceWords(b.type)}${b.for ? ` for ${formatDuration(b.for)}` : ''}`
-    case 'template': return 'The template is true'
-    case 'and': return `All of ${count(b.conditions, 'condition')} hold`
-    case 'or': return `Any of ${count(b.conditions, 'condition')} holds`
-    case 'not': return `None of ${count(b.conditions, 'condition')} hold`
-    case 'trigger': return `It was started by trigger ${toList(b.id)}`
-    default: return kindOf('conditions', b) || 'A condition'
+    case 'zone': return say('as.c_zone', { who: names(b.entity_id, name), zone: names(b.zone, name) })
+    case 'device': return say('as.c_device', { what: names(b.entity_id, name), does: deviceWords(b.type), for: forPart(b.for) })
+    case 'template': return t('as.c_template')
+    case 'and': return t('as.c_and', { count: count(b.conditions) })
+    case 'or': return t('as.c_or', { count: count(b.conditions) })
+    case 'not': return t('as.c_not', { count: count(b.conditions) })
+    case 'trigger': return t('as.c_trigger', { id: toList(b.id) })
+    default: return kindOf('conditions', b) || t('as.a_condition')
   }
 }
 
-/** `turned_on` → "turns on", `is_locked` → "is locked", `turn_off` → "Turn off". */
+const DEVICE_WORDS: Record<string, Key> = {
+  turned_on: 'as.d_turned_on', turned_off: 'as.d_turned_off', changed_states: 'as.d_changed_states', opened: 'as.d_opened', closed: 'as.d_closed',
+  locked: 'as.d_locked', unlocked: 'as.d_unlocked', is_on: 'as.d_is_on', is_off: 'as.d_is_off',
+}
+/** `turned_on` → "turns on", `is_locked` → "is locked". */
 function deviceWords(type: unknown): string {
-  const t = String(type ?? '')
-  const map: Record<string, string> = {
-    turned_on: 'turns on', turned_off: 'turns off', changed_states: 'changes', opened: 'opens', closed: 'closes', locked: 'locks', unlocked: 'unlocks',
-  }
-  return map[t] ?? (t.replace(/_/g, ' ') || 'does something')
+  const s = String(type ?? '')
+  return DEVICE_WORDS[s] ? t(DEVICE_WORDS[s]) : s.replace(/_/g, ' ') || t('as.d_something')
 }
 
-function count(v: unknown, what: string): string {
-  const n = Array.isArray(v) ? v.length : 0
-  return `${n} ${what}${n === 1 ? '' : 's'}`
-}
+const DEVICE_ACTIONS: Record<string, Key> = { turn_on: 'as.da_turn_on', turn_off: 'as.da_turn_off', toggle: 'as.da_toggle', lock: 'as.da_lock', unlock: 'as.da_unlock' }
 
 export function describeAction(b: Block, name: NameOf): string {
   switch (kindOf('actions', b)) {
     case 'action': {
       const svc = String(b.action ?? b.service ?? '')
-      if (isTemplate(svc)) return 'Call an action picked by a template'
+      if (isTemplate(svc)) return t('as.a_by_template')
       const target = getPath(b, 'target.entity_id') ?? getPath(b, 'entity_id') ?? getPath(b, 'data.entity_id')
-      const where = target !== undefined ? ` on ${names(target, name)}` : getPath(b, 'target.area_id') ? ` in ${toList(getPath(b, 'target.area_id'))}` : ''
-      if (svc === 'select.select_option' && toList(target) === 'select.home_mode') return `Set the home mode to ${getPath(b, 'data.option')}`
-      return `${verb(svc)}${where}`
+      if (svc === 'select.select_option' && toList(target) === 'select.home_mode') return t('as.a_set_mode', { mode: modeWord(getPath(b, 'data.option')) })
+      const area = getPath(b, 'target.area_id')
+      const where = target !== undefined ? t('as.on_target', { what: names(target, name) }) : area ? t('as.in_area', { areas: toList(area) }) : ''
+      return say('as.a_call', { verb: verb(svc), where })
     }
-    case 'set_mode': return `Set the home mode to ${b.set_mode}`
-    case 'delay': return `Wait ${formatDuration(b.delay)}`
-    case 'wait_template': return `Wait until the template is true${b.timeout ? ` (up to ${formatDuration(b.timeout)})` : ''}`
-    case 'wait_for_trigger': return 'Wait for a trigger'
-    case 'event': return `Fire the ${b.event} event`
-    case 'condition': return `Continue only if ${describeCondition(b, name).replace(/^./, (c) => c.toLowerCase())}`
-    case 'variables': return `Set ${Object.keys((b.variables as object) ?? {}).join(', ') || 'variables'}`
+    case 'set_mode': return t('as.a_set_mode', { mode: modeWord(b.set_mode) })
+    case 'delay': return t('as.a_delay', { d: formatDuration(b.delay) })
+    case 'wait_template': return say('as.a_wait_template', { timeout: b.timeout ? t('as.up_to', { d: formatDuration(b.timeout) }) : '' })
+    case 'wait_for_trigger': return t('as.a_wait_trigger')
+    case 'event': return t('as.a_event', { event: String(b.event) })
+    case 'condition': return t('as.a_continue', { cond: lower(describeCondition(b, name)) })
+    case 'variables': {
+      const keys = Object.keys((b.variables as object) ?? {})
+      return keys.length ? t('as.a_variables', { names: keys.join(', ') }) : t('ak.a.variables')
+    }
     case 'choose': {
       const opts = Array.isArray(b.choose) ? (b.choose as Block[]) : []
+      const withDefault = Array.isArray(b.default) && b.default.length > 0
       if (opts.length === 1 || opts.length === 2) {
-        const parts = opts.map((o, i) => `${i ? 'else if' : 'If'} ${conditionsText(o.conditions, name)}: ${actionsText(o.sequence, name)}`)
-        if (Array.isArray(b.default) && b.default.length) parts.push(`otherwise ${lower(actionsText(b.default, name))}`)
+        const parts = opts.map((o, i) => t(i ? 'as.else_if' : 'as.if', { cond: conditionsText(o.conditions, name), then: actionsText(o.sequence, name) }))
+        if (withDefault) parts.push(t('as.otherwise', { then: lower(actionsText(b.default, name)) }))
         return parts.join('; ')
       }
-      return `Choose between ${count(b.choose, 'option')}${Array.isArray(b.default) && b.default.length ? ', with a default' : ''}`
+      return t(withDefault ? 'as.a_choose_default' : 'as.a_choose', { count: count(b.choose) })
     }
     case 'if': {
-      const otherwise = Array.isArray(b.else) && b.else.length ? `; otherwise ${lower(actionsText(b.else, name))}` : ''
-      return `If ${conditionsText(b.if, name)}: ${actionsText(b.then, name)}${otherwise}`
+      const parts = [t('as.if', { cond: conditionsText(b.if, name), then: actionsText(b.then, name) })]
+      if (Array.isArray(b.else) && b.else.length) parts.push(t('as.otherwise', { then: lower(actionsText(b.else, name)) }))
+      return parts.join('; ')
     }
     case 'repeat': {
       const r = (b.repeat ?? {}) as Block
-      if (r.count !== undefined) return `Repeat ${r.count} times`
-      if (r.for_each !== undefined) return 'Repeat for each item'
-      if (r.while !== undefined) return 'Repeat while a condition holds'
-      if (r.until !== undefined) return 'Repeat until a condition holds'
-      return 'Repeat'
+      if (r.count !== undefined) return t('as.r_count', { count: r.count as number | string })
+      if (r.for_each !== undefined) return t('as.r_each')
+      if (r.while !== undefined) return t('as.r_while')
+      if (r.until !== undefined) return t('as.r_until')
+      return t('ak.a.repeat')
     }
-    case 'parallel': return `Do ${count(b.parallel, 'thing')} at once`
-    case 'sequence': return `Do ${count(b.sequence, 'step')} in order`
-    case 'stop': return `Stop${b.stop ? `: ${b.stop}` : ''}`
-    case 'set_conversation_response': return `Answer “${String(b.set_conversation_response ?? '')}”`
-    case 'scene': return `Turn on ${names(b.scene, name)}`
+    case 'parallel': return t('as.a_parallel', { count: count(b.parallel) })
+    case 'sequence': return t('as.a_sequence', { count: count(b.sequence) })
+    case 'stop': return b.stop ? t('as.a_stop', { why: String(b.stop) }) : t('ak.a.stop')
+    case 'set_conversation_response': return t('as.a_answer', { text: quote(b.set_conversation_response ?? '') })
+    case 'scene': return t('as.a_scene', { what: names(b.scene, name) })
     case 'device': {
-      const t = String(b.type ?? '').replace(/_/g, ' ')
-      return `${t ? t[0]!.toUpperCase() + t.slice(1) : 'Control'} ${names(b.entity_id, name)}`
+      const type = String(b.type ?? '')
+      const what = names(b.entity_id, name)
+      if (DEVICE_ACTIONS[type]) return t(DEVICE_ACTIONS[type], { what })
+      const words = type.replace(/_/g, ' ')
+      return words ? `${words[0]!.toUpperCase()}${words.slice(1)} ${what}` : t('as.a_control', { what })
     }
-    default: return 'An action'
+    default: return t('as.a_other')
   }
 }
-
-const lower = (s: string) => s.replace(/^./, (c) => c.toLowerCase())
 
 /** A short list of nested conditions as one clause (more than two are counted, not spelled out). */
 function conditionsText(v: unknown, name: NameOf): string {
   const list = Array.isArray(v) ? (v as Block[]) : v ? [v as Block] : []
-  if (!list.length) return 'always'
-  if (list.length > 2) return `${list.length} conditions hold`
-  return list.map((c) => lower(describeCondition(c, name))).join(' and ')
+  if (!list.length) return t('as.always')
+  if (list.length > 2) return t('as.n_conditions', { count: list.length })
+  return andList(list.map((c) => lower(describeCondition(c, name))))
 }
 
 /** A short list of nested steps as one clause. */
 function actionsText(v: unknown, name: NameOf): string {
   const list = Array.isArray(v) ? (v as Block[]) : []
-  if (!list.length) return 'nothing'
-  if (list.length > 2) return `${list.length} steps`
-  return list.map((a, i) => (i ? lower(describeAction(a, name)) : describeAction(a, name))).join(', then ')
+  if (!list.length) return t('as.nothing')
+  if (list.length > 2) return t('as.n_steps', { count: list.length })
+  const [a, b] = list.map((x) => describeAction(x, name))
+  return b === undefined ? a! : t('as.and_then', { a: a!, b: lower(b) })
 }
 
+const VERBS: Record<string, Key> = {
+  turn_on: 'as.v_turn_on', turn_off: 'as.v_turn_off', toggle: 'as.v_toggle', lock: 'as.v_lock', unlock: 'as.v_unlock',
+  open_cover: 'as.v_open', close_cover: 'as.v_close',
+}
 /** `light.turn_on` → "Turn on (light)", a readable verb for an action. */
 export function verb(service: string): string {
   const [domain, svc] = service.split('.')
-  if (!svc) return service || 'Call an action'
+  if (!svc) return service || t('as.call_action')
+  if (VERBS[svc]) return t(VERBS[svc], { domain: domain! })
   const words = svc.replace(/_/g, ' ')
   return `${words[0]!.toUpperCase()}${words.slice(1)} (${domain})`
 }
@@ -569,31 +614,38 @@ export function generalProblems(problems: Problem[]): Problem[] {
   return problems.filter((p) => !/^\/(triggers|conditions|actions)\/\d+/.test(p.path))
 }
 
-const SECTION_WORDS: Record<string, string> = { triggers: 'When', conditions: 'And if', actions: 'Then' }
-const NESTED_WORDS: Record<string, string> = {
-  choose: 'option', sequence: 'step', conditions: 'condition', default: 'default step', then: 'then step', else: 'else step', parallel: 'branch', if: 'if',
+const SECTION_WORDS: Record<string, Key> = { triggers: 'atc.when', conditions: 'atc.and_if', actions: 'atc.then' }
+const ITEM_WORDS: Record<string, Key> = { triggers: 'as.p_trigger', conditions: 'as.p_condition', actions: 'as.p_step' }
+const NESTED_WORDS: Record<string, Key> = {
+  choose: 'as.p_option', sequence: 'as.p_step', conditions: 'as.p_condition', default: 'as.p_default', then: 'as.p_then', else: 'as.p_else',
+  parallel: 'as.p_branch', if: 'as.p_if',
 }
 
-/** `/actions/2/choose/0/sequence/1` → "Then, step 3 › option 1 › step 2". */
-export function pathLabel(path: string): string {
-  if (!path) return 'The automation'
+/**
+ * `/actions/2/choose/0/sequence/1` → "Then, step 3 › option 1 › step 2". Without the section,
+ * "step 3 › option 1 › step 2", for a script, whose steps are all it has.
+ */
+export function pathLabel(path: string, withSection = true): string {
+  if (!path) return t('as.the_automation')
   const parts = path.split('/').slice(1)
   const out: string[] = []
   let i = 0
   const top = parts[0]
   if (top && SECTION_WORDS[top]) {
     const n = parts[1] !== undefined && /^\d+$/.test(parts[1]) ? Number(parts[1]) + 1 : null
-    out.push(n ? `${SECTION_WORDS[top]}, ${top === 'actions' ? 'step' : top === 'triggers' ? 'trigger' : 'condition'} ${n}` : SECTION_WORDS[top]!)
+    const section = t(SECTION_WORDS[top])
+    const item = n ? t(ITEM_WORDS[top]!, { n }) : ''
+    out.push(item ? (withSection ? t('as.p_section', { section, item }) : item) : section)
     i = n ? 2 : 1
   }
   for (; i < parts.length; i++) {
     const k = parts[i]!
     const next = parts[i + 1]
     if (NESTED_WORDS[k] && next !== undefined && /^\d+$/.test(next)) {
-      out.push(`${NESTED_WORDS[k]} ${Number(next) + 1}`)
+      out.push(t(NESTED_WORDS[k], { n: Number(next) + 1 }))
       i++
     } else if (k === 'repeat') {
-      out.push('repeat')
+      out.push(t('as.p_repeat'))
     } else if (/^\d+$/.test(k)) {
       out.push(`#${Number(k) + 1}`)
     } else {
@@ -618,7 +670,7 @@ export function slugify(alias: string): string {
 
 export const VALID_ID = /^[a-z0-9_]{1,64}$/
 
-export function blankAutomation(alias = 'New automation'): AutomationDoc {
+export function blankAutomation(alias = t('au.new')): AutomationDoc {
   return { alias, description: '', mode: 'single', triggers: [], conditions: [], actions: [] }
 }
 

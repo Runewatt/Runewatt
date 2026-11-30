@@ -13,6 +13,7 @@ import {
   getPath,
   kindOf,
   kindsFor,
+  optionLabel,
   parseDuration,
   pathLabel,
   pretty,
@@ -179,7 +180,7 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
           <label v-else class="field" :class="{ wide: f.type === 'template' || f.type === 'json' }">
             <span>{{ t(f.label) }}</span>
             <select v-if="f.type === 'select'" class="input" :value="value(f)" @change="onInput(f, ($event.target as HTMLSelectElement).value)">
-              <option v-for="o in f.options" :key="o" :value="o">{{ o || t('bc.any') }}</option>
+              <option v-for="o in f.options" :key="o" :value="o">{{ o ? optionLabel(o) : t('bc.any') }}</option>
             </select>
             <textarea
               v-else-if="f.type === 'template'"

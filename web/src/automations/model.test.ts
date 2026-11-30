@@ -20,6 +20,7 @@ import {
   withBlocks,
 } from './model'
 import type { Problem } from './types'
+import { chooseLanguage, loadLanguage } from '@/i18n'
 import { HassConnection } from '@/ha/client'
 import { mockSocketFactory } from '@/ha/mock'
 import type { AutomationDetail, AutomationSummary, ReplayResult, SaveResult, TraceSummary, ValidateResult } from './types'
@@ -98,6 +99,21 @@ group('paths and problems', () => {
     expect(pathLabel('/triggers/0/entity_id')).toBe('When, trigger 1 › entity id')
     expect(pathLabel('/actions/2/choose/0/sequence/1')).toBe('Then, step 3 › option 1 › step 2')
     expect(pathLabel('/conditions/1/conditions/0')).toBe('And if, condition 2 › condition 1')
+  })
+
+  it('says it all in the language picked', async () => {
+    chooseLanguage('de')
+    await loadLanguage('de')
+    try {
+      expect(describeTrigger({ trigger: 'state', entity_id: 'binary_sensor.hallway_motion', to: 'on', for: 120 }, name)).toBe('Wenn sich Hallway motion auf „on“ ändert (für 2 Min.)')
+      expect(describeTrigger({ trigger: 'mode', to: 'away' }, name)).toBe('Wenn sich der Hausmodus auf „Abwesend“ ändert')
+      expect(describe('actions', { repeat: { count: 3, sequence: [] } }, name)).toBe('3-mal wiederholen')
+      expect(describeCondition({ condition: 'time', after: '18:00', weekday: ['mon', 'tue'] }, name)).toMatch(/^Es ist nach 18:00 am Mo\.? und Di\.?$/)
+      expect(pathLabel('/actions/2/choose/0/sequence/1')).toBe('Dann, Schritt 3 › Möglichkeit 1 › Schritt 2')
+      expect(pathLabel('/actions/2', false)).toBe('Schritt 3')
+    } finally {
+      chooseLanguage('')
+    }
   })
 
   it('finds the problems that belong to a block', () => {

@@ -3,7 +3,7 @@
 
 import type { Block, Problem } from '@/automations/types'
 import { pathLabel } from '@/automations/model'
-import { t } from '@/i18n'
+import { locale, t } from '@/i18n'
 import type { ScriptDoc, ScriptField } from './types'
 
 /** Ids the shared `script.*` services use. */
@@ -31,8 +31,8 @@ export function scriptPathLabel(path: string): string {
   if (!path) return t('spe.the_script')
   if (path === '/sequence') return t('spe.steps')
   if (!path.startsWith('/sequence/')) return pathLabel(path)
-  const words = pathLabel(path.replace(/^\/sequence/, '/actions')).replace(/^Then, /, '')
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  const words = pathLabel(path.replace(/^\/sequence/, '/actions'), false)
+  return words.charAt(0).toLocaleUpperCase(locale.value) + words.slice(1)
 }
 
 /** Problems not shown on a step card. */

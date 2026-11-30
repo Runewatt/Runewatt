@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.70 (2026-11-30)
+
+- The sentences that sum up each trigger, condition and action ("When Hallway motion changes to “on” for 2 min"), durations, weekdays, and the step names in problem messages now read in your language.
+
 ## v0.4.69 (2026-11-30)
 
 - The trigger, condition and action menus in the automation editor, and every field label and hint on a block, now show in your language.
