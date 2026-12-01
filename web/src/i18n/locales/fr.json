@@ -2943,5 +2943,13 @@
   "ln.set": "Définir la position",
   "ln.not_now": "Pas maintenant",
   "app.loading": "Chargement de Runewatt",
-  "app.skip": "Aller au contenu"
+  "app.skip": "Aller au contenu",
+  "ra.motion": "Mouvement",
+  "ra.n_on": "{count} allumées",
+  "ra.turn_off": {
+    "one": "Éteindre {count} lumière dans {name}",
+    "other": "Éteindre {count} lumières dans {name}"
+  },
+  "ra.turn_on": "Allumer les lumières dans {name}",
+  "dv.editing_dock": "Modification du tableau de bord"
 }

@@ -2943,5 +2943,13 @@
   "ln.set": "Imposta la posizione",
   "ln.not_now": "Non ora",
   "app.loading": "Caricamento di Runewatt",
-  "app.skip": "Vai al contenuto"
+  "app.skip": "Vai al contenuto",
+  "ra.motion": "Movimento",
+  "ra.n_on": "{count} accese",
+  "ra.turn_off": {
+    "one": "Spegni {count} luce in {name}",
+    "other": "Spegni {count} luci in {name}"
+  },
+  "ra.turn_on": "Accendi le luci in {name}",
+  "dv.editing_dock": "Modifica della dashboard"
 }

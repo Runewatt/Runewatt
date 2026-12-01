@@ -3024,5 +3024,15 @@
   "ln.set": "Ustaw lokalizację",
   "ln.not_now": "Nie teraz",
   "app.loading": "Wczytywanie Runewatt",
-  "app.skip": "Przejdź do treści"
+  "app.skip": "Przejdź do treści",
+  "ra.motion": "Ruch",
+  "ra.n_on": "Włączone: {count}",
+  "ra.turn_off": {
+    "one": "Wyłącz {count} światło w: {name}",
+    "few": "Wyłącz {count} światła w: {name}",
+    "many": "Wyłącz {count} świateł w: {name}",
+    "other": "Wyłącz {count} światła w: {name}"
+  },
+  "ra.turn_on": "Włącz światła w: {name}",
+  "dv.editing_dock": "Edycja pulpitu"
 }

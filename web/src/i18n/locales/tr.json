@@ -2867,5 +2867,13 @@
   "ln.set": "Konumu ayarla",
   "ln.not_now": "Şimdi değil",
   "app.loading": "Runewatt yükleniyor",
-  "app.skip": "İçeriğe geç"
+  "app.skip": "İçeriğe geç",
+  "ra.motion": "Hareket",
+  "ra.n_on": "{count} açık",
+  "ra.turn_off": {
+    "one": "{name} içindeki {count} ışığı kapat",
+    "other": "{name} içindeki {count} ışığı kapat"
+  },
+  "ra.turn_on": "{name} içindeki ışıkları aç",
+  "dv.editing_dock": "Pano düzenleniyor"
 }

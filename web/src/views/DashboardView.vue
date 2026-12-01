@@ -286,7 +286,7 @@ function rename(ev: Event) {
     </div>
 
     <Transition name="dock">
-      <div v-if="store.editing" class="dock" role="toolbar" aria-label="Editing dashboard">
+      <div v-if="store.editing" class="dock" role="toolbar" :aria-label="t('dv.editing_dock')">
         <span class="editing-label"><span class="dot" aria-hidden="true"></span> {{ t('db.editing') }}</span>
         <button class="icon-btn" type="button" :disabled="!store.canUndo" :aria-label="t('nt.undo')" :title="t('db.undo_tip')" @click="store.undo()"><Icon name="undo" /></button>
         <button class="icon-btn" type="button" :disabled="!store.canRedo" :aria-label="t('gen.redo')" :title="t('db.redo_tip')" @click="store.redo()"><Icon name="redo" /></button>

@@ -2868,5 +2868,13 @@
   "ln.set": "Locatie instellen",
   "ln.not_now": "Niet nu",
   "app.loading": "Runewatt laden",
-  "app.skip": "Naar de inhoud"
+  "app.skip": "Naar de inhoud",
+  "ra.motion": "Beweging",
+  "ra.n_on": "{count} aan",
+  "ra.turn_off": {
+    "one": "{count} lamp in {name} uitzetten",
+    "other": "{count} lampen in {name} uitzetten"
+  },
+  "ra.turn_on": "Lampen in {name} aanzetten",
+  "dv.editing_dock": "Dashboard bewerken"
 }

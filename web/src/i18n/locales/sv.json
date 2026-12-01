@@ -2868,5 +2868,13 @@
   "ln.set": "Ange plats",
   "ln.not_now": "Inte nu",
   "app.loading": "Läser in Runewatt",
-  "app.skip": "Hoppa till innehållet"
+  "app.skip": "Hoppa till innehållet",
+  "ra.motion": "Rörelse",
+  "ra.n_on": "{count} på",
+  "ra.turn_off": {
+    "one": "Släck {count} lampa i {name}",
+    "other": "Släck {count} lampor i {name}"
+  },
+  "ra.turn_on": "Tänd lamporna i {name}",
+  "dv.editing_dock": "Redigerar instrumentpanel"
 }

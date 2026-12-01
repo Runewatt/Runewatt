@@ -2868,5 +2868,13 @@
   "ln.set": "Standort festlegen",
   "ln.not_now": "Nicht jetzt",
   "app.loading": "Runewatt wird geladen",
-  "app.skip": "Zum Inhalt springen"
+  "app.skip": "Zum Inhalt springen",
+  "ra.motion": "Bewegung",
+  "ra.n_on": "{count} an",
+  "ra.turn_off": {
+    "one": "{count} Licht in {name} ausschalten",
+    "other": "{count} Lichter in {name} ausschalten"
+  },
+  "ra.turn_on": "Lichter in {name} einschalten",
+  "dv.editing_dock": "Dashboard bearbeiten"
 }

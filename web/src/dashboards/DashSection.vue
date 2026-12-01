@@ -42,7 +42,12 @@ const note = computed(() => sectionNote(props.section.cards, hass.entities))
 const cond = useConditionContext()
 const shown = computed(() => allHold(props.section.visible, cond.value))
 const icon = computed(() => (props.section.icon && props.section.icon in ICONS ? (props.section.icon as IconName) : null))
-const areaName = computed(() => (props.section.title && props.section.title !== 'Whole home' ? props.section.title : undefined))
+// The generated "Whole home" section is no room, in whatever language its title was written.
+const areaName = computed(() => {
+  const s = props.section
+  const wholeHome = s.id === 'whole-home' || s.title === 'Whole home' || s.title === t('gh.whole_home')
+  return s.title && !wholeHome ? s.title : undefined
+})
 
 function setSpan(n: number) {
   store.mutate((d) => {

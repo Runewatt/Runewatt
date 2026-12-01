@@ -2790,5 +2790,12 @@
   "ln.set": "場所を設定",
   "ln.not_now": "今はしない",
   "app.loading": "Runewatt を読み込み中",
-  "app.skip": "コンテンツへ移動"
+  "app.skip": "コンテンツへ移動",
+  "ra.motion": "動き",
+  "ra.n_on": "{count} 個オン",
+  "ra.turn_off": {
+    "other": "{name} の照明 {count} 個を消す"
+  },
+  "ra.turn_on": "{name} の照明をつける",
+  "dv.editing_dock": "ダッシュボードを編集中"
 }

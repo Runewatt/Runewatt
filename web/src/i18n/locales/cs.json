@@ -3024,5 +3024,15 @@
   "ln.set": "Nastavit polohu",
   "ln.not_now": "Teď ne",
   "app.loading": "Načítání Runewattu",
-  "app.skip": "Přejít na obsah"
+  "app.skip": "Přejít na obsah",
+  "ra.motion": "Pohyb",
+  "ra.n_on": "Zapnuto: {count}",
+  "ra.turn_off": {
+    "one": "Vypnout {count} světlo v: {name}",
+    "few": "Vypnout {count} světla v: {name}",
+    "many": "Vypnout {count} světla v: {name}",
+    "other": "Vypnout {count} světel v: {name}"
+  },
+  "ra.turn_on": "Zapnout světla v: {name}",
+  "dv.editing_dock": "Úprava panelu"
 }

@@ -2790,5 +2790,12 @@
   "ln.set": "设置位置",
   "ln.not_now": "以后再说",
   "app.loading": "正在加载 Runewatt",
-  "app.skip": "跳到内容"
+  "app.skip": "跳到内容",
+  "ra.motion": "有人移动",
+  "ra.n_on": "{count} 盏亮着",
+  "ra.turn_off": {
+    "other": "关闭 {name} 的 {count} 盏灯"
+  },
+  "ra.turn_on": "打开 {name} 的灯",
+  "dv.editing_dock": "正在编辑仪表板"
 }

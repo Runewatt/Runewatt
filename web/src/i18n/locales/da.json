@@ -2868,5 +2868,13 @@
   "ln.set": "Angiv placering",
   "ln.not_now": "Ikke nu",
   "app.loading": "Indlæser Runewatt",
-  "app.skip": "Gå til indhold"
+  "app.skip": "Gå til indhold",
+  "ra.motion": "Bevægelse",
+  "ra.n_on": "{count} tændt",
+  "ra.turn_off": {
+    "one": "Sluk {count} lys i {name}",
+    "other": "Sluk {count} lys i {name}"
+  },
+  "ra.turn_on": "Tænd lyset i {name}",
+  "dv.editing_dock": "Redigerer dashboard"
 }

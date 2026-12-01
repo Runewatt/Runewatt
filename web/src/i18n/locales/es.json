@@ -2943,5 +2943,13 @@
   "ln.set": "Configurar ubicación",
   "ln.not_now": "Ahora no",
   "app.loading": "Cargando Runewatt",
-  "app.skip": "Saltar al contenido"
+  "app.skip": "Saltar al contenido",
+  "ra.motion": "Movimiento",
+  "ra.n_on": "{count} encendidas",
+  "ra.turn_off": {
+    "one": "Apagar {count} luz en {name}",
+    "other": "Apagar {count} luces en {name}"
+  },
+  "ra.turn_on": "Encender las luces de {name}",
+  "dv.editing_dock": "Editando el panel"
 }

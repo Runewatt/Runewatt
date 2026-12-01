@@ -2943,5 +2943,13 @@
   "ln.set": "Definir localização",
   "ln.not_now": "Agora não",
   "app.loading": "A carregar o Runewatt",
-  "app.skip": "Saltar para o conteúdo"
+  "app.skip": "Saltar para o conteúdo",
+  "ra.motion": "Movimento",
+  "ra.n_on": "{count} acesas",
+  "ra.turn_off": {
+    "one": "Apagar {count} luz em {name}",
+    "other": "Apagar {count} luzes em {name}"
+  },
+  "ra.turn_on": "Acender as luzes em {name}",
+  "dv.editing_dock": "A editar o painel"
 }

@@ -4,7 +4,8 @@ import Icon from '@/components/Icon.vue'
 import type { Card } from '../types'
 import type { HassEntity } from '@/ha/types'
 import { useHass } from '@/stores/hass'
-import { domainOf, formatNumber } from '@/utils/entity'
+import { domainOf, formatNumber, stateWord } from '@/utils/entity'
+import { t } from '@/i18n'
 import TapSurface from '../TapSurface.vue'
 
 // A room at a glance. Entities come from the area registry plus any the card lists. The light
@@ -55,10 +56,10 @@ function toggleLights() {
         <Icon :name="climate.attributes.hvac_action === 'cooling' ? 'snow' : 'flame'" :size="15" />
         {{ climate.attributes.temperature }}°
       </span>
-      <span v-if="media" class="chip"><Icon name="speaker" :size="15" /> Playing</span>
+      <span v-if="media" class="chip"><Icon name="speaker" :size="15" /> {{ stateWord('playing') }}</span>
       <span v-for="a in alerts" :key="a.id" class="chip alert">
         <Icon :name="a.dc === 'motion' || a.dc === 'occupancy' ? 'motion' : a.dc === 'window' ? 'window' : 'door'" :size="15" />
-        {{ a.dc === 'motion' || a.dc === 'occupancy' ? 'Motion' : 'Open' }}
+        {{ a.dc === 'motion' || a.dc === 'occupancy' ? t('ra.motion') : stateWord('open') }}
       </span>
       <span class="grow"></span>
       <button
@@ -67,11 +68,11 @@ function toggleLights() {
         :class="{ on: lit.length > 0 }"
         type="button"
         :aria-pressed="lit.length > 0"
-        :aria-label="lit.length ? `Turn off ${lit.length} lights in ${name}` : `Turn on the lights in ${name}`"
+        :aria-label="lit.length ? t('ra.turn_off', { count: lit.length, name }) : t('ra.turn_on', { name })"
         @click="toggleLights"
       >
         <Icon name="bulb" :size="18" />
-        <span>{{ lit.length ? `${lit.length} on` : 'Off' }}</span>
+        <span>{{ lit.length ? t('ra.n_on', { count: lit.length }) : stateWord('off') }}</span>
       </button>
     </div>
   </div>

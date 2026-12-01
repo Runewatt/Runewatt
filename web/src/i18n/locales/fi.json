@@ -2868,5 +2868,13 @@
   "ln.set": "Aseta sijainti",
   "ln.not_now": "Ei nyt",
   "app.loading": "Ladataan Runewattia",
-  "app.skip": "Siirry sisältöön"
+  "app.skip": "Siirry sisältöön",
+  "ra.motion": "Liike",
+  "ra.n_on": "{count} päällä",
+  "ra.turn_off": {
+    "one": "Sammuta {count} valo: {name}",
+    "other": "Sammuta {count} valoa: {name}"
+  },
+  "ra.turn_on": "Sytytä valot: {name}",
+  "dv.editing_dock": "Kojelaudan muokkaus"
 }

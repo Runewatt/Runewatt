@@ -2790,5 +2790,12 @@
   "ln.set": "위치 설정",
   "ln.not_now": "나중에",
   "app.loading": "Runewatt 불러오는 중",
-  "app.skip": "본문으로 건너뛰기"
+  "app.skip": "본문으로 건너뛰기",
+  "ra.motion": "움직임",
+  "ra.n_on": "{count}개 켜짐",
+  "ra.turn_off": {
+    "other": "{name}의 조명 {count}개 끄기"
+  },
+  "ra.turn_on": "{name}의 조명 켜기",
+  "dv.editing_dock": "대시보드 편집 중"
 }

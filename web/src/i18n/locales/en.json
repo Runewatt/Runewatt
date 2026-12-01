@@ -2868,5 +2868,13 @@
   "ln.set": "Set location",
   "ln.not_now": "Not now",
   "app.loading": "Loading Runewatt",
-  "app.skip": "Skip to content"
+  "app.skip": "Skip to content",
+  "ra.motion": "Motion",
+  "ra.n_on": "{count} on",
+  "ra.turn_off": {
+    "one": "Turn off {count} light in {name}",
+    "other": "Turn off {count} lights in {name}"
+  },
+  "ra.turn_on": "Turn on the lights in {name}",
+  "dv.editing_dock": "Editing dashboard"
 }

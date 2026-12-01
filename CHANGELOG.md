@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.102 (2026-11-30)
+
+- The room card's chips (playing, motion, open, how many lights are on) and its lights button now show in all 21 languages. Fixed: outside English, device names in the generated Home dashboard's "Whole home" section could lose their first words, because the section was taken for a room once its title was translated.
+
 ## v0.4.101 (2026-11-30)
 
 - The camera player (connecting, retrying, "Live" and "Snapshots"), a code card's reasons it can't run, the reminder to set your home's location, the script run form's buttons, and the "Skip to content" link now show in all 21 languages.
