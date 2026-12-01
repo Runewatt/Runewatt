@@ -2241,5 +2241,46 @@
   "tk.nothing_yet": "Rien pour l’instant. Choisissez un modèle ou ajoutez des autorisations.",
   "tk.ack": "Je comprends que ce jeton peut : {list}.",
   "tk.creating": "Création…",
-  "tk.create": "Créer le jeton"
+  "tk.create": "Créer le jeton",
+  "tv.a_token": "jeton",
+  "tv.revoked": "{name} révoqué",
+  "tv.k_user": "Appareil ou script",
+  "tv.k_session": "Connecté avec un mot de passe",
+  "tv.k_share": "Lien de tableau de bord partagé",
+  "tv.k_mcp": "Agent IA (MCP)",
+  "tv.k_card": "Carte de tableau de bord",
+  "tv.also_one": "Tout comme {name}, qu’il a créé.",
+  "tv.also_many": {
+    "one": "Tout comme le {count} jeton qu’il a créé : {names}.",
+    "many": "Tout comme les {count} jetons qu’il a créés : {names}.",
+    "other": "Tout comme les {count} jetons qu’il a créés : {names}."
+  },
+  "tv.also_more": {
+    "one": "Tout comme les {total} jetons qu’il a créés : {names} et {count} autre.",
+    "many": "Tout comme les {total} jetons qu’il a créés : {names} et {count} autres.",
+    "other": "Tout comme les {total} jetons qu’il a créés : {names} et {count} autres."
+  },
+  "tv.title": "Jetons d’accès",
+  "tv.intro": "Les jetons permettent à une tablette, un script ou un agent IA d’utiliser Runewatt sans votre mot de passe. Chacun commence par {prefix} et ne peut faire que ce que vous avez autorisé en le créant.",
+  "tv.unsupported": "Ce serveur ne prend pas encore en charge les jetons à portée limitée. Sur Home Assistant, créez plutôt un jeton d’accès longue durée depuis votre page de profil.",
+  "tv.none": "Aucun jeton pour l’instant",
+  "tv.none_hint": "Créez-en un pour une tablette murale, une télécommande ou un assistant IA.",
+  "tv.mcp_agent": "Agent MCP",
+  "tv.list": "Vos jetons",
+  "tv.ends": "Se termine par {hint}",
+  "tv.made_by": "Créé par {name}. Il ne peut pas faire plus que ce jeton, et disparaît quand celui-ci est révoqué.",
+  "tv.made_gone": "Créé par un jeton qui n’existe plus.",
+  "tv.made": {
+    "one": "A créé {count} jeton : {names}",
+    "many": "A créé {count} de jetons : {names}",
+    "other": "A créé {count} jetons : {names}"
+  },
+  "tv.last_used": "Dernière utilisation",
+  "tv.created": "Créé",
+  "tv.expired": "Expiré",
+  "tv.stops": "Tout ce qui l’utilise cesse aussitôt de fonctionner.",
+  "tv.keep": "Garder",
+  "tv.revoke_x": "Révoquer {name}",
+  "tv.activity": "Activité",
+  "tv.revoke": "Révoquer"
 }

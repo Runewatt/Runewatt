@@ -2107,5 +2107,40 @@
   "tk.nothing_yet": "还没有。选择一个预设或添加权限。",
   "tk.ack": "我了解此令牌可以：{list}。",
   "tk.creating": "正在创建…",
-  "tk.create": "创建令牌"
+  "tk.create": "创建令牌",
+  "tv.a_token": "令牌",
+  "tv.revoked": "已撤销 {name}",
+  "tv.k_user": "设备或脚本",
+  "tv.k_session": "用密码登录",
+  "tv.k_share": "共享仪表板链接",
+  "tv.k_mcp": "AI 代理（MCP）",
+  "tv.k_card": "仪表板卡片",
+  "tv.also_one": "它创建的 {name} 也会被撤销。",
+  "tv.also_many": {
+    "other": "它创建的 {count} 个令牌也会被撤销：{names}。"
+  },
+  "tv.also_more": {
+    "other": "它创建的 {total} 个令牌也会被撤销：{names} 以及另外 {count} 个。"
+  },
+  "tv.title": "访问令牌",
+  "tv.intro": "令牌让平板、脚本或 AI 代理无需你的密码即可使用 Runewatt。每个令牌都以 {prefix} 开头，只能做你创建时允许的事。",
+  "tv.unsupported": "此服务器尚不支持限定范围的令牌。在 Home Assistant 上，请改为在个人资料页面创建长期访问令牌。",
+  "tv.none": "还没有令牌",
+  "tv.none_hint": "为壁挂平板、遥控器或 AI 助手创建一个。",
+  "tv.mcp_agent": "MCP 代理",
+  "tv.list": "你的令牌",
+  "tv.ends": "结尾为 {hint}",
+  "tv.made_by": "由 {name} 创建。它不能超出那个令牌的权限，那个令牌被撤销时它也会消失。",
+  "tv.made_gone": "由一个已不存在的令牌创建。",
+  "tv.made": {
+    "other": "创建了 {count} 个令牌：{names}"
+  },
+  "tv.last_used": "上次使用",
+  "tv.created": "创建时间",
+  "tv.expired": "已过期",
+  "tv.stops": "所有使用它的东西会立即停止工作。",
+  "tv.keep": "保留",
+  "tv.revoke_x": "撤销 {name}",
+  "tv.activity": "活动",
+  "tv.revoke": "撤销"
 }

@@ -2311,5 +2311,49 @@
   "tk.nothing_yet": "Jeszcze nic. Wybierz gotowy zestaw lub dodaj uprawnienia.",
   "tk.ack": "Rozumiem, że ten token może: {list}.",
   "tk.creating": "Tworzenie…",
-  "tk.create": "Utwórz token"
+  "tk.create": "Utwórz token",
+  "tv.a_token": "token",
+  "tv.revoked": "Unieważniono {name}",
+  "tv.k_user": "Urządzenie lub skrypt",
+  "tv.k_session": "Zalogowano hasłem",
+  "tv.k_share": "Link do udostępnionego pulpitu",
+  "tv.k_mcp": "Agent AI (MCP)",
+  "tv.k_card": "Karta pulpitu",
+  "tv.also_one": "Tak samo {name}, który utworzył.",
+  "tv.also_many": {
+    "one": "Tak samo {count} token, który utworzył: {names}.",
+    "few": "Tak samo {count} tokeny, które utworzył: {names}.",
+    "many": "Tak samo {count} tokenów, które utworzył: {names}.",
+    "other": "Tak samo {count} tokenu, które utworzył: {names}."
+  },
+  "tv.also_more": {
+    "one": "Tak samo {total} tokenów, które utworzył: {names} i {count} inny.",
+    "few": "Tak samo {total} tokenów, które utworzył: {names} i {count} inne.",
+    "many": "Tak samo {total} tokenów, które utworzył: {names} i {count} innych.",
+    "other": "Tak samo {total} tokenów, które utworzył: {names} i {count} innego."
+  },
+  "tv.title": "Tokeny dostępu",
+  "tv.intro": "Tokeny pozwalają tabletowi, skryptowi lub agentowi AI korzystać z Runewatt bez twojego hasła. Każdy zaczyna się od {prefix} i może tylko to, na co pozwoliłeś przy jego tworzeniu.",
+  "tv.unsupported": "Ten serwer nie obsługuje jeszcze tokenów z ograniczonymi uprawnieniami. W Home Assistant utwórz zamiast tego długoterminowy token dostępu na stronie profilu.",
+  "tv.none": "Nie ma jeszcze tokenów",
+  "tv.none_hint": "Utwórz jeden dla tabletu na ścianie, pilota lub asystenta AI.",
+  "tv.mcp_agent": "Agent MCP",
+  "tv.list": "Twoje tokeny",
+  "tv.ends": "Kończy się na {hint}",
+  "tv.made_by": "Utworzony przez {name}. Nie może więcej niż ten token i znika, gdy tamten zostanie unieważniony.",
+  "tv.made_gone": "Utworzony przez token, którego już nie ma.",
+  "tv.made": {
+    "one": "Utworzył {count} token: {names}",
+    "few": "Utworzył {count} tokeny: {names}",
+    "many": "Utworzył {count} tokenów: {names}",
+    "other": "Utworzył {count} tokenu: {names}"
+  },
+  "tv.last_used": "Ostatnio użyty",
+  "tv.created": "Utworzony",
+  "tv.expired": "Wygasł",
+  "tv.stops": "Wszystko, co go używa, od razu przestanie działać.",
+  "tv.keep": "Zachowaj",
+  "tv.revoke_x": "Unieważnij {name}",
+  "tv.activity": "Aktywność",
+  "tv.revoke": "Unieważnij"
 }

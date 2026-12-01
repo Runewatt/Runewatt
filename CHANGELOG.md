@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.85 (2026-11-30)
+
+- The Tokens page (the token list, kinds, revoke confirmation and which tokens made which) is translated into all 21 languages.
+
 ## v0.4.84 (2026-11-30)
 
 - Creating an access token (presets, custom permissions, the risk summary and the one-time reveal) is

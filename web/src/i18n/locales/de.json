@@ -2175,5 +2175,43 @@
   "tk.nothing_yet": "Noch nichts. Wähle eine Vorlage oder füge Berechtigungen hinzu.",
   "tk.ack": "Ich verstehe, dass dieser Token Folgendes kann: {list}.",
   "tk.creating": "Wird erstellt…",
-  "tk.create": "Token erstellen"
+  "tk.create": "Token erstellen",
+  "tv.a_token": "Token",
+  "tv.revoked": "{name} widerrufen",
+  "tv.k_user": "Gerät oder Skript",
+  "tv.k_session": "Mit Passwort angemeldet",
+  "tv.k_share": "Geteilter Dashboard-Link",
+  "tv.k_mcp": "KI-Agent (MCP)",
+  "tv.k_card": "Dashboard-Karte",
+  "tv.also_one": "Ebenso {name}, den er erstellt hat.",
+  "tv.also_many": {
+    "one": "Ebenso der {count} Token, den er erstellt hat: {names}.",
+    "other": "Ebenso die {count} Tokens, die er erstellt hat: {names}."
+  },
+  "tv.also_more": {
+    "one": "Ebenso die {total} Tokens, die er erstellt hat: {names} und {count} weiterer.",
+    "other": "Ebenso die {total} Tokens, die er erstellt hat: {names} und {count} weitere."
+  },
+  "tv.title": "Zugriffstokens",
+  "tv.intro": "Mit Tokens nutzen ein Tablet, ein Skript oder ein KI-Agent Runewatt ohne dein Passwort. Jeder beginnt mit {prefix} und kann nur, was du beim Erstellen erlaubt hast.",
+  "tv.unsupported": "Dieser Server unterstützt noch keine eingeschränkten Tokens. Erstelle bei Home Assistant stattdessen auf deiner Profilseite einen langlebigen Zugriffstoken.",
+  "tv.none": "Noch keine Tokens",
+  "tv.none_hint": "Erstelle einen für ein Wandtablet, eine Fernbedienung oder einen KI-Assistenten.",
+  "tv.mcp_agent": "MCP-Agent",
+  "tv.list": "Deine Tokens",
+  "tv.ends": "Endet auf {hint}",
+  "tv.made_by": "Erstellt von {name}. Er kann nicht mehr als dieser Token und verschwindet, wenn dieser widerrufen wird.",
+  "tv.made_gone": "Erstellt von einem Token, den es nicht mehr gibt.",
+  "tv.made": {
+    "one": "Hat {count} Token erstellt: {names}",
+    "other": "Hat {count} Tokens erstellt: {names}"
+  },
+  "tv.last_used": "Zuletzt benutzt",
+  "tv.created": "Erstellt",
+  "tv.expired": "Abgelaufen",
+  "tv.stops": "Alles, was ihn nutzt, funktioniert sofort nicht mehr.",
+  "tv.keep": "Behalten",
+  "tv.revoke_x": "{name} widerrufen",
+  "tv.activity": "Aktivität",
+  "tv.revoke": "Widerrufen"
 }

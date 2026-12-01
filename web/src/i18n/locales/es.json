@@ -2241,5 +2241,46 @@
   "tk.nothing_yet": "Nada todavía. Elige una plantilla o añade permisos.",
   "tk.ack": "Entiendo que este token puede: {list}.",
   "tk.creating": "Creando…",
-  "tk.create": "Crear token"
+  "tk.create": "Crear token",
+  "tv.a_token": "token",
+  "tv.revoked": "{name} revocado",
+  "tv.k_user": "Dispositivo o script",
+  "tv.k_session": "Sesión con contraseña",
+  "tv.k_share": "Enlace de panel compartido",
+  "tv.k_mcp": "Agente de IA (MCP)",
+  "tv.k_card": "Tarjeta de panel",
+  "tv.also_one": "También {name}, que creó él.",
+  "tv.also_many": {
+    "one": "También el {count} token que creó: {names}.",
+    "many": "También los {count} tokens que creó: {names}.",
+    "other": "También los {count} tokens que creó: {names}."
+  },
+  "tv.also_more": {
+    "one": "También los {total} tokens que creó: {names} y {count} más.",
+    "many": "También los {total} tokens que creó: {names} y {count} más.",
+    "other": "También los {total} tokens que creó: {names} y {count} más."
+  },
+  "tv.title": "Tokens de acceso",
+  "tv.intro": "Los tokens permiten que una tableta, un script o un agente de IA usen Runewatt sin tu contraseña. Cada uno empieza por {prefix} y solo puede hacer lo que permitiste al crearlo.",
+  "tv.unsupported": "Este servidor aún no admite tokens con permisos limitados. En Home Assistant, crea en su lugar un token de acceso de larga duración desde tu página de perfil.",
+  "tv.none": "Aún no hay tokens",
+  "tv.none_hint": "Crea uno para una tableta de pared, un mando o un asistente de IA.",
+  "tv.mcp_agent": "Agente MCP",
+  "tv.list": "Tus tokens",
+  "tv.ends": "Termina en {hint}",
+  "tv.made_by": "Creado por {name}. No puede hacer más que ese token y desaparece cuando se revoca.",
+  "tv.made_gone": "Creado por un token que ya no existe.",
+  "tv.made": {
+    "one": "Creó {count} token: {names}",
+    "many": "Creó {count} de tokens: {names}",
+    "other": "Creó {count} tokens: {names}"
+  },
+  "tv.last_used": "Último uso",
+  "tv.created": "Creado",
+  "tv.expired": "Caducado",
+  "tv.stops": "Todo lo que lo use dejará de funcionar al instante.",
+  "tv.keep": "Conservar",
+  "tv.revoke_x": "Revocar {name}",
+  "tv.activity": "Actividad",
+  "tv.revoke": "Revocar"
 }

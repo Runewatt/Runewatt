@@ -2241,5 +2241,46 @@
   "tk.nothing_yet": "Ainda nada. Escolha uma predefinição ou adicione permissões.",
   "tk.ack": "Compreendo que este token pode: {list}.",
   "tk.creating": "A criar…",
-  "tk.create": "Criar token"
+  "tk.create": "Criar token",
+  "tv.a_token": "token",
+  "tv.revoked": "{name} revogado",
+  "tv.k_user": "Dispositivo ou script",
+  "tv.k_session": "Sessão iniciada com palavra-passe",
+  "tv.k_share": "Ligação de painel partilhado",
+  "tv.k_mcp": "Agente de IA (MCP)",
+  "tv.k_card": "Cartão de painel",
+  "tv.also_one": "O mesmo para {name}, que ele criou.",
+  "tv.also_many": {
+    "one": "O mesmo para o {count} token que ele criou: {names}.",
+    "many": "O mesmo para os {count} tokens que ele criou: {names}.",
+    "other": "O mesmo para os {count} tokens que ele criou: {names}."
+  },
+  "tv.also_more": {
+    "one": "O mesmo para os {total} tokens que ele criou: {names} e mais {count}.",
+    "many": "O mesmo para os {total} tokens que ele criou: {names} e mais {count}.",
+    "other": "O mesmo para os {total} tokens que ele criou: {names} e mais {count}."
+  },
+  "tv.title": "Tokens de acesso",
+  "tv.intro": "Os tokens permitem que um tablet, um script ou um agente de IA use o Runewatt sem a sua palavra-passe. Cada um começa por {prefix} e só pode fazer o que permitiu quando o criou.",
+  "tv.unsupported": "Este servidor ainda não suporta tokens com âmbito. No Home Assistant, crie antes um token de acesso de longa duração na sua página de perfil.",
+  "tv.none": "Ainda não há tokens",
+  "tv.none_hint": "Crie um para um tablet de parede, um comando ou um assistente de IA.",
+  "tv.mcp_agent": "Agente MCP",
+  "tv.list": "Os seus tokens",
+  "tv.ends": "Termina em {hint}",
+  "tv.made_by": "Criado por {name}. Não pode fazer mais do que esse token e desaparece quando esse for revogado.",
+  "tv.made_gone": "Criado por um token que já não existe.",
+  "tv.made": {
+    "one": "Criou {count} token: {names}",
+    "many": "Criou {count} de tokens: {names}",
+    "other": "Criou {count} tokens: {names}"
+  },
+  "tv.last_used": "Última utilização",
+  "tv.created": "Criado",
+  "tv.expired": "Expirado",
+  "tv.stops": "Tudo o que o usa deixa de funcionar de imediato.",
+  "tv.keep": "Manter",
+  "tv.revoke_x": "Revogar {name}",
+  "tv.activity": "Atividade",
+  "tv.revoke": "Revogar"
 }

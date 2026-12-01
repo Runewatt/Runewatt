@@ -2107,5 +2107,40 @@
   "tk.nothing_yet": "まだ何もありません。プリセットを選ぶか権限を追加してください。",
   "tk.ack": "このトークンが次のことをできると理解しました：{list}。",
   "tk.creating": "作成中…",
-  "tk.create": "トークンを作成"
+  "tk.create": "トークンを作成",
+  "tv.a_token": "トークン",
+  "tv.revoked": "{name} を取り消しました",
+  "tv.k_user": "デバイスまたはスクリプト",
+  "tv.k_session": "パスワードでサインイン",
+  "tv.k_share": "共有ダッシュボードのリンク",
+  "tv.k_mcp": "AI エージェント（MCP）",
+  "tv.k_card": "ダッシュボードのカード",
+  "tv.also_one": "これが作成した {name} も取り消されます。",
+  "tv.also_many": {
+    "other": "これが作成した {count} 個のトークンも取り消されます：{names}。"
+  },
+  "tv.also_more": {
+    "other": "これが作成した {total} 個のトークンも取り消されます：{names} ほか {count} 個。"
+  },
+  "tv.title": "アクセストークン",
+  "tv.intro": "トークンを使うと、タブレット、スクリプト、AI エージェントがあなたのパスワードなしで Runewatt を使えます。どれも {prefix} で始まり、作成時に許可したことだけができます。",
+  "tv.unsupported": "このサーバーはまだスコープ付きトークンに対応していません。Home Assistant では、代わりにプロフィールページで長期アクセストークンを作成してください。",
+  "tv.none": "トークンはまだありません",
+  "tv.none_hint": "壁掛けタブレット、リモコン、AI アシスタント用に作成しましょう。",
+  "tv.mcp_agent": "MCP エージェント",
+  "tv.list": "あなたのトークン",
+  "tv.ends": "末尾 {hint}",
+  "tv.made_by": "{name} が作成。そのトークン以上のことはできず、そのトークンが取り消されると消えます。",
+  "tv.made_gone": "もう存在しないトークンが作成。",
+  "tv.made": {
+    "other": "{count} 個のトークンを作成：{names}"
+  },
+  "tv.last_used": "最終使用",
+  "tv.created": "作成",
+  "tv.expired": "期限切れ",
+  "tv.stops": "これを使っているものはすぐに動かなくなります。",
+  "tv.keep": "残す",
+  "tv.revoke_x": "{name} を取り消す",
+  "tv.activity": "アクティビティ",
+  "tv.revoke": "取り消す"
 }

@@ -2175,5 +2175,43 @@
   "tk.nothing_yet": "Nog niets. Kies een voorinstelling of voeg rechten toe.",
   "tk.ack": "Ik begrijp dat dit token het volgende kan: {list}.",
   "tk.creating": "Maken…",
-  "tk.create": "Token maken"
+  "tk.create": "Token maken",
+  "tv.a_token": "token",
+  "tv.revoked": "{name} ingetrokken",
+  "tv.k_user": "Apparaat of script",
+  "tv.k_session": "Aangemeld met een wachtwoord",
+  "tv.k_share": "Gedeelde dashboardlink",
+  "tv.k_mcp": "AI-agent (MCP)",
+  "tv.k_card": "Dashboardkaart",
+  "tv.also_one": "Net als {name}, dat het maakte.",
+  "tv.also_many": {
+    "one": "Net als het {count} token dat het maakte: {names}.",
+    "other": "Net als de {count} tokens die het maakte: {names}."
+  },
+  "tv.also_more": {
+    "one": "Net als de {total} tokens die het maakte: {names} en nog {count}.",
+    "other": "Net als de {total} tokens die het maakte: {names} en nog {count}."
+  },
+  "tv.title": "Toegangstokens",
+  "tv.intro": "Met tokens gebruikt een tablet, een script of een AI-agent Runewatt zonder je wachtwoord. Elk token begint met {prefix} en kan alleen wat je toestond toen je het maakte.",
+  "tv.unsupported": "Deze server ondersteunt nog geen beperkte tokens. Maak bij Home Assistant in plaats daarvan een langlevend toegangstoken via je profielpagina.",
+  "tv.none": "Nog geen tokens",
+  "tv.none_hint": "Maak er een voor een wandtablet, een afstandsbediening of een AI-assistent.",
+  "tv.mcp_agent": "MCP-agent",
+  "tv.list": "Je tokens",
+  "tv.ends": "Eindigt op {hint}",
+  "tv.made_by": "Gemaakt door {name}. Het kan niet meer dan dat token, en verdwijnt als dat wordt ingetrokken.",
+  "tv.made_gone": "Gemaakt door een token dat er niet meer is.",
+  "tv.made": {
+    "one": "Maakte {count} token: {names}",
+    "other": "Maakte {count} tokens: {names}"
+  },
+  "tv.last_used": "Laatst gebruikt",
+  "tv.created": "Gemaakt",
+  "tv.expired": "Verlopen",
+  "tv.stops": "Alles wat het gebruikt, werkt meteen niet meer.",
+  "tv.keep": "Behouden",
+  "tv.revoke_x": "{name} intrekken",
+  "tv.activity": "Activiteit",
+  "tv.revoke": "Intrekken"
 }

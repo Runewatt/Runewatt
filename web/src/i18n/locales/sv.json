@@ -2175,5 +2175,43 @@
   "tk.nothing_yet": "Inget än. Välj en förinställning eller lägg till behörigheter.",
   "tk.ack": "Jag förstår att den här token kan: {list}.",
   "tk.creating": "Skapar…",
-  "tk.create": "Skapa token"
+  "tk.create": "Skapa token",
+  "tv.a_token": "token",
+  "tv.revoked": "{name} har återkallats",
+  "tv.k_user": "Enhet eller skript",
+  "tv.k_session": "Inloggad med lösenord",
+  "tv.k_share": "Länk till delad instrumentpanel",
+  "tv.k_mcp": "AI-agent (MCP)",
+  "tv.k_card": "Instrumentpanelskort",
+  "tv.also_one": "Det gör även {name}, som den skapade.",
+  "tv.also_many": {
+    "one": "Det gör även den {count} token den skapade: {names}.",
+    "other": "Det gör även de {count} tokens den skapade: {names}."
+  },
+  "tv.also_more": {
+    "one": "Det gör även de {total} tokens den skapade: {names} och {count} till.",
+    "other": "Det gör även de {total} tokens den skapade: {names} och {count} till."
+  },
+  "tv.title": "Åtkomsttokens",
+  "tv.intro": "Med tokens kan en surfplatta, ett skript eller en AI-agent använda Runewatt utan ditt lösenord. Varje token börjar med {prefix} och kan bara det du tillät när du skapade den.",
+  "tv.unsupported": "Den här servern har ännu inte stöd för avgränsade tokens. I Home Assistant skapar du i stället en långlivad åtkomsttoken från din profilsida.",
+  "tv.none": "Inga tokens än",
+  "tv.none_hint": "Skapa en för en väggplatta, en fjärrkontroll eller en AI-assistent.",
+  "tv.mcp_agent": "MCP-agent",
+  "tv.list": "Dina tokens",
+  "tv.ends": "Slutar på {hint}",
+  "tv.made_by": "Skapad av {name}. Den kan inte mer än den token och försvinner när den återkallas.",
+  "tv.made_gone": "Skapad av en token som inte finns längre.",
+  "tv.made": {
+    "one": "Skapade {count} token: {names}",
+    "other": "Skapade {count} tokens: {names}"
+  },
+  "tv.last_used": "Senast använd",
+  "tv.created": "Skapad",
+  "tv.expired": "Har upphört",
+  "tv.stops": "Allt som använder den slutar fungera direkt.",
+  "tv.keep": "Behåll",
+  "tv.revoke_x": "Återkalla {name}",
+  "tv.activity": "Aktivitet",
+  "tv.revoke": "Återkalla"
 }

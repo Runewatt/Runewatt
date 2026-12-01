@@ -2107,5 +2107,40 @@
   "tk.nothing_yet": "아직 없습니다. 사전 설정을 고르거나 권한을 추가하세요.",
   "tk.ack": "이 토큰이 다음을 할 수 있음을 이해합니다: {list}.",
   "tk.creating": "만드는 중…",
-  "tk.create": "토큰 만들기"
+  "tk.create": "토큰 만들기",
+  "tv.a_token": "토큰",
+  "tv.revoked": "{name} 취소됨",
+  "tv.k_user": "기기 또는 스크립트",
+  "tv.k_session": "비밀번호로 로그인",
+  "tv.k_share": "공유 대시보드 링크",
+  "tv.k_mcp": "AI 에이전트(MCP)",
+  "tv.k_card": "대시보드 카드",
+  "tv.also_one": "이 토큰이 만든 {name}도 취소됩니다.",
+  "tv.also_many": {
+    "other": "이 토큰이 만든 토큰 {count}개도 취소됩니다: {names}."
+  },
+  "tv.also_more": {
+    "other": "이 토큰이 만든 토큰 {total}개도 취소됩니다: {names} 외 {count}개."
+  },
+  "tv.title": "액세스 토큰",
+  "tv.intro": "토큰을 쓰면 태블릿, 스크립트, AI 에이전트가 비밀번호 없이 Runewatt를 쓸 수 있습니다. 모두 {prefix}(으)로 시작하며 만들 때 허용한 것만 할 수 있습니다.",
+  "tv.unsupported": "이 서버는 아직 범위가 지정된 토큰을 지원하지 않습니다. Home Assistant에서는 대신 프로필 페이지에서 장기 액세스 토큰을 만드세요.",
+  "tv.none": "아직 토큰이 없습니다",
+  "tv.none_hint": "벽걸이 태블릿, 리모컨 또는 AI 어시스턴트용으로 하나 만드세요.",
+  "tv.mcp_agent": "MCP 에이전트",
+  "tv.list": "내 토큰",
+  "tv.ends": "끝자리 {hint}",
+  "tv.made_by": "{name}이(가) 만듦. 그 토큰보다 많은 일을 할 수 없고, 그 토큰이 취소되면 사라집니다.",
+  "tv.made_gone": "이제 없는 토큰이 만듦.",
+  "tv.made": {
+    "other": "토큰 {count}개를 만듦: {names}"
+  },
+  "tv.last_used": "마지막 사용",
+  "tv.created": "만든 날짜",
+  "tv.expired": "만료됨",
+  "tv.stops": "이 토큰을 쓰는 모든 것이 즉시 작동을 멈춥니다.",
+  "tv.keep": "유지",
+  "tv.revoke_x": "{name} 취소",
+  "tv.activity": "활동",
+  "tv.revoke": "취소"
 }

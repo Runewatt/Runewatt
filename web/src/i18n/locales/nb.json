@@ -2175,5 +2175,43 @@
   "tk.nothing_yet": "Ingenting ennå. Velg en forhåndsinnstilling eller legg til tillatelser.",
   "tk.ack": "Jeg forstår at dette tokenet kan: {list}.",
   "tk.creating": "Lager…",
-  "tk.create": "Lag token"
+  "tk.create": "Lag token",
+  "tv.a_token": "token",
+  "tv.revoked": "{name} er tilbakekalt",
+  "tv.k_user": "Enhet eller skript",
+  "tv.k_session": "Logget inn med passord",
+  "tv.k_share": "Lenke til delt dashbord",
+  "tv.k_mcp": "KI-agent (MCP)",
+  "tv.k_card": "Dashbordkort",
+  "tv.also_one": "Det gjør også {name}, som det lagde.",
+  "tv.also_many": {
+    "one": "Det gjør også det {count} tokenet det lagde: {names}.",
+    "other": "Det gjør også de {count} tokenene det lagde: {names}."
+  },
+  "tv.also_more": {
+    "one": "Det gjør også de {total} tokenene det lagde: {names} og {count} til.",
+    "other": "Det gjør også de {total} tokenene det lagde: {names} og {count} til."
+  },
+  "tv.title": "Tilgangstokener",
+  "tv.intro": "Med tokener kan et nettbrett, et skript eller en KI-agent bruke Runewatt uten passordet ditt. Hvert token starter med {prefix} og kan bare det du tillot da du lagde det.",
+  "tv.unsupported": "Denne serveren støtter ikke avgrensede tokener ennå. I Home Assistant lager du i stedet et langtidstilgangstoken fra profilsiden din.",
+  "tv.none": "Ingen tokener ennå",
+  "tv.none_hint": "Lag et for et veggnettbrett, en fjernkontroll eller en KI-assistent.",
+  "tv.mcp_agent": "MCP-agent",
+  "tv.list": "Tokenene dine",
+  "tv.ends": "Slutter på {hint}",
+  "tv.made_by": "Laget av {name}. Det kan ikke mer enn det tokenet, og forsvinner når det tilbakekalles.",
+  "tv.made_gone": "Laget av et token som ikke finnes lenger.",
+  "tv.made": {
+    "one": "Lagde {count} token: {names}",
+    "other": "Lagde {count} tokener: {names}"
+  },
+  "tv.last_used": "Sist brukt",
+  "tv.created": "Laget",
+  "tv.expired": "Utløpt",
+  "tv.stops": "Alt som bruker det, slutter å virke med en gang.",
+  "tv.keep": "Behold",
+  "tv.revoke_x": "Tilbakekall {name}",
+  "tv.activity": "Aktivitet",
+  "tv.revoke": "Tilbakekall"
 }

@@ -2311,5 +2311,49 @@
   "tk.nothing_yet": "Zatím nic. Vyberte předvolbu nebo přidejte oprávnění.",
   "tk.ack": "Rozumím, že tento token může: {list}.",
   "tk.creating": "Vytváří se…",
-  "tk.create": "Vytvořit token"
+  "tk.create": "Vytvořit token",
+  "tv.a_token": "token",
+  "tv.revoked": "{name} zrušen",
+  "tv.k_user": "Zařízení nebo skript",
+  "tv.k_session": "Přihlášení heslem",
+  "tv.k_share": "Odkaz na sdílenou nástěnku",
+  "tv.k_mcp": "Agent AI (MCP)",
+  "tv.k_card": "Karta nástěnky",
+  "tv.also_one": "Stejně tak {name}, který vytvořil.",
+  "tv.also_many": {
+    "one": "Stejně tak {count} token, který vytvořil: {names}.",
+    "few": "Stejně tak {count} tokeny, které vytvořil: {names}.",
+    "many": "Stejně tak {count} tokenu, které vytvořil: {names}.",
+    "other": "Stejně tak {count} tokenů, které vytvořil: {names}."
+  },
+  "tv.also_more": {
+    "one": "Stejně tak {total} tokenů, které vytvořil: {names} a {count} další.",
+    "few": "Stejně tak {total} tokenů, které vytvořil: {names} a {count} další.",
+    "many": "Stejně tak {total} tokenů, které vytvořil: {names} a {count} dalšího.",
+    "other": "Stejně tak {total} tokenů, které vytvořil: {names} a {count} dalších."
+  },
+  "tv.title": "Přístupové tokeny",
+  "tv.intro": "Tokeny umožní tabletu, skriptu nebo agentovi AI používat Runewatt bez vašeho hesla. Každý začíná na {prefix} a může jen to, co jste při vytvoření povolili.",
+  "tv.unsupported": "Tento server zatím nepodporuje tokeny s omezeným rozsahem. V Home Assistantu si místo toho vytvořte dlouhodobý přístupový token na stránce profilu.",
+  "tv.none": "Zatím žádné tokeny",
+  "tv.none_hint": "Vytvořte jeden pro nástěnný tablet, ovladač nebo asistenta AI.",
+  "tv.mcp_agent": "Agent MCP",
+  "tv.list": "Vaše tokeny",
+  "tv.ends": "Končí na {hint}",
+  "tv.made_by": "Vytvořil ho {name}. Nemůže víc než ten token a zmizí, když ho zrušíte.",
+  "tv.made_gone": "Vytvořil ho token, který už neexistuje.",
+  "tv.made": {
+    "one": "Vytvořil {count} token: {names}",
+    "few": "Vytvořil {count} tokeny: {names}",
+    "many": "Vytvořil {count} tokenu: {names}",
+    "other": "Vytvořil {count} tokenů: {names}"
+  },
+  "tv.last_used": "Naposledy použit",
+  "tv.created": "Vytvořen",
+  "tv.expired": "Vypršel",
+  "tv.stops": "Vše, co ho používá, okamžitě přestane fungovat.",
+  "tv.keep": "Ponechat",
+  "tv.revoke_x": "Zrušit {name}",
+  "tv.activity": "Aktivita",
+  "tv.revoke": "Zrušit"
 }

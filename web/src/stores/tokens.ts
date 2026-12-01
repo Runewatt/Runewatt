@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import type { ActivityEntry } from '@/tokens/activity'
 import { DEFAULT_SCOPES, descendants, type CreateTokenRequest, type CreateTokenResult, type ScopeInfo, type TokenRecord } from '@/tokens/model'
+import { t } from '@/i18n'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 
@@ -49,13 +50,13 @@ export const useTokens = defineStore('tokens', () => {
   async function revoke(id: string): Promise<boolean> {
     const c = hass.conn
     if (!c) return false
-    const name = list.value.find((t) => t.id === id)?.name ?? 'token'
+    const name = list.value.find((x) => x.id === id)?.name ?? t('tv.a_token')
     try {
       await c.sendMessagePromise({ type: 'runewatt/tokens/revoke', token_id: id })
       // The server revokes the tokens it minted too.
       const gone = new Set([id, ...descendants(list.value, id).map((t) => t.id)])
       list.value = list.value.filter((t) => !gone.has(t.id))
-      toasts.push(`Revoked ${name}`, 'success')
+      toasts.push(t('tv.revoked', { name }), 'success')
       return true
     } catch (e) {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')

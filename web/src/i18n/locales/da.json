@@ -2175,5 +2175,43 @@
   "tk.nothing_yet": "Intet endnu. Vælg en forudindstilling, eller tilføj tilladelser.",
   "tk.ack": "Jeg forstår, at dette token kan: {list}.",
   "tk.creating": "Opretter…",
-  "tk.create": "Opret token"
+  "tk.create": "Opret token",
+  "tv.a_token": "token",
+  "tv.revoked": "{name} er tilbagekaldt",
+  "tv.k_user": "Enhed eller script",
+  "tv.k_session": "Logget ind med adgangskode",
+  "tv.k_share": "Link til delt dashboard",
+  "tv.k_mcp": "AI-agent (MCP)",
+  "tv.k_card": "Dashboardkort",
+  "tv.also_one": "Det gør {name} også, som det oprettede.",
+  "tv.also_many": {
+    "one": "Det gør det {count} token, det oprettede, også: {names}.",
+    "other": "Det gør de {count} tokens, det oprettede, også: {names}."
+  },
+  "tv.also_more": {
+    "one": "Det gør de {total} tokens, det oprettede, også: {names} og {count} mere.",
+    "other": "Det gør de {total} tokens, det oprettede, også: {names} og {count} mere."
+  },
+  "tv.title": "Adgangstokens",
+  "tv.intro": "Med tokens kan en tablet, et script eller en AI-agent bruge Runewatt uden din adgangskode. Hvert token starter med {prefix} og kan kun det, du tillod, da du oprettede det.",
+  "tv.unsupported": "Denne server understøtter endnu ikke afgrænsede tokens. I Home Assistant skal du i stedet oprette et langtidsadgangstoken fra din profilside.",
+  "tv.none": "Ingen tokens endnu",
+  "tv.none_hint": "Opret et til en vægtablet, en fjernbetjening eller en AI-assistent.",
+  "tv.mcp_agent": "MCP-agent",
+  "tv.list": "Dine tokens",
+  "tv.ends": "Slutter med {hint}",
+  "tv.made_by": "Oprettet af {name}. Det kan ikke mere end det token og forsvinder, når det tilbagekaldes.",
+  "tv.made_gone": "Oprettet af et token, der ikke findes længere.",
+  "tv.made": {
+    "one": "Oprettede {count} token: {names}",
+    "other": "Oprettede {count} tokens: {names}"
+  },
+  "tv.last_used": "Sidst brugt",
+  "tv.created": "Oprettet",
+  "tv.expired": "Udløbet",
+  "tv.stops": "Alt, der bruger det, holder op med at virke med det samme.",
+  "tv.keep": "Behold",
+  "tv.revoke_x": "Tilbagekald {name}",
+  "tv.activity": "Aktivitet",
+  "tv.revoke": "Tilbagekald"
 }

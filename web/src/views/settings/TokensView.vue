@@ -9,6 +9,7 @@ import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
 import { PRESET_IDS, TOKEN_PREFIX, descendants, madeBy, tokenRisk, type Preset, type TokenRecord } from '@/tokens/model'
 import { relative } from '@/utils/time'
+import { slotted, t as tr, type Key } from '@/i18n'
 
 const tokens = useTokens()
 const hass = useHass()
@@ -49,12 +50,12 @@ const sorted = computed(() => [...tokens.list].sort((a, b) => b.created_at.local
 const expired = (t: TokenRecord) => !!t.expires_at && Date.parse(t.expires_at) < Date.now()
 const soon = (t: TokenRecord) => !!t.expires_at && !expired(t) && Date.parse(t.expires_at) - Date.now() < 7 * 86_400_000
 
-const KIND: Record<TokenRecord['kind'], { label: string; icon: 'robot' | 'key' | 'sparkle' | 'link' | 'monitor' }> = {
-  user: { label: 'Device or script', icon: 'key' },
-  session: { label: 'Signed in with a password', icon: 'monitor' },
-  share: { label: 'Shared dashboard link', icon: 'link' },
-  mcp: { label: 'AI agent (MCP)', icon: 'robot' },
-  card: { label: 'Dashboard card', icon: 'sparkle' },
+const KIND: Record<TokenRecord['kind'], { label: Key; icon: 'robot' | 'key' | 'sparkle' | 'link' | 'monitor' }> = {
+  user: { label: 'tv.k_user', icon: 'key' },
+  session: { label: 'tv.k_session', icon: 'monitor' },
+  share: { label: 'tv.k_share', icon: 'link' },
+  mcp: { label: 'tv.k_mcp', icon: 'robot' },
+  card: { label: 'tv.k_card', icon: 'sparkle' },
 }
 
 /** Who made each token (undefined: you; null: a token that's gone) and what it made. */
@@ -73,8 +74,9 @@ function alsoRevokes(t: TokenRecord): string {
   const kids = lineage(t).children
   if (!kids.length) return ''
   const names = kids.slice(0, 3).map((k) => k.name)
-  const more = kids.length > 3 ? ` and ${kids.length - 3} more` : ''
-  return kids.length === 1 ? `So does ${names[0]}, which it made.` : `So do the ${kids.length} tokens it made: ${names.join(', ')}${more}.`
+  if (kids.length === 1) return tr('tv.also_one', { name: names[0]! })
+  if (kids.length > 3) return tr('tv.also_more', { total: kids.length, names: names.join(', '), count: kids.length - 3 })
+  return tr('tv.also_many', { count: kids.length, names: names.join(', ') })
 }
 
 async function revoke(id: string) {
@@ -86,50 +88,53 @@ async function revoke(id: string) {
   <div class="tokens">
     <header class="intro">
       <div class="intro-copy">
-        <h2>Access tokens</h2>
+        <h2>{{ tr('tv.title') }}</h2>
         <p class="hint">
-          Tokens let a tablet, a script or an AI agent use Runewatt without your password. Each one starts with
-          <code>{{ TOKEN_PREFIX }}</code> and can do only what you allowed when you created it.
+          <template v-for="(part, i) in slotted(tr('tv.intro'))" :key="i"
+            ><code v-if="part.slot">{{ TOKEN_PREFIX }}</code><template v-else>{{ part.text }}</template></template
+          >
         </p>
       </div>
-      <button class="btn btn-primary" type="button" :disabled="tokens.supported === false" @click="openBuilder()"><Icon name="plus" :size="18" />Create token</button>
+      <button class="btn btn-primary" type="button" :disabled="tokens.supported === false" @click="openBuilder()"><Icon name="plus" :size="18" />{{ tr('tk.create') }}</button>
     </header>
 
     <div v-if="tokens.supported === false" class="unsupported">
       <Icon name="alert" :size="20" />
-      <p>This server doesn't support scoped tokens yet. On Home Assistant, create a long-lived access token from your profile page instead.</p>
+      <p>{{ tr('tv.unsupported') }}</p>
     </div>
 
     <div v-else-if="tokens.supported && !sorted.length" class="empty">
       <Icon name="key" :size="28" />
-      <h3>No tokens yet</h3>
-      <p class="hint">Create one for a wall tablet, a remote or an AI assistant.</p>
+      <h3>{{ tr('tv.none') }}</h3>
+      <p class="hint">{{ tr('tv.none_hint') }}</p>
       <div class="row">
-        <button class="btn" type="button" @click="openBuilder('readonly')">Read-only dashboard</button>
-        <button class="btn" type="button" @click="openBuilder('mcp')"><Icon name="robot" :size="18" />MCP agent</button>
+        <button class="btn" type="button" @click="openBuilder('readonly')">{{ tr('tk.p_readonly') }}</button>
+        <button class="btn" type="button" @click="openBuilder('mcp')"><Icon name="robot" :size="18" />{{ tr('tv.mcp_agent') }}</button>
       </div>
     </div>
 
-    <ul v-else class="list" aria-label="Your tokens">
+    <ul v-else class="list" :aria-label="tr('tv.list')">
       <li v-for="t in sorted" :key="t.id" class="tok" :class="{ expired: expired(t), confirming: confirming === t.id }" :data-risk="tokenRisk(t.scopes, tokens.scopes)">
         <div class="tok-main">
-          <span class="kind" :title="KIND[t.kind].label"><Icon :name="KIND[t.kind].icon" :size="20" /></span>
+          <span class="kind" :title="tr(KIND[t.kind].label)"><Icon :name="KIND[t.kind].icon" :size="20" /></span>
           <div class="ident">
             <h3>{{ t.name }}</h3>
             <p class="sub">
-              <span>{{ KIND[t.kind].label }}</span>
-              <code class="hint-code" :aria-label="`Ends in ${t.hint}`">{{ TOKEN_PREFIX }}…{{ t.hint }}</code>
+              <span>{{ tr(KIND[t.kind].label) }}</span>
+              <code class="hint-code" :aria-label="tr('tv.ends', { hint: t.hint })">{{ TOKEN_PREFIX }}…{{ t.hint }}</code>
             </p>
             <p v-if="lineage(t).parent !== undefined" class="lineage" data-testid="token-parent">
               <Icon name="link" :size="14" />
               <span v-if="lineage(t).parent">
-                Made by <strong>{{ lineage(t).parent!.name }}</strong>. It can do no more than that token, and goes when that one is revoked.
+                <template v-for="(part, i) in slotted(tr('tv.made_by'))" :key="i"
+                  ><strong v-if="part.slot">{{ lineage(t).parent!.name }}</strong><template v-else>{{ part.text }}</template></template
+                >
               </span>
-              <span v-else>Made by a token that's gone.</span>
+              <span v-else>{{ tr('tv.made_gone') }}</span>
             </p>
             <p v-if="lineage(t).children.length" class="lineage" data-testid="token-children">
               <Icon name="key" :size="14" />
-              <span>Made {{ lineage(t).children.length === 1 ? '1 token' : `${lineage(t).children.length} tokens` }}: {{ lineage(t).children.map((k) => k.name).join(', ') }}</span>
+              <span>{{ tr('tv.made', { count: lineage(t).children.length, names: lineage(t).children.map((k) => k.name).join(', ') }) }}</span>
             </p>
           </div>
           <div class="chips">
@@ -138,35 +143,35 @@ async function revoke(id: string) {
         </div>
         <dl class="facts">
           <div>
-            <dt>Last used</dt>
-            <dd>{{ relative(t.last_used_at, 'Never') }}</dd>
+            <dt>{{ tr('tv.last_used') }}</dt>
+            <dd>{{ relative(t.last_used_at, tr('tk.never')) }}</dd>
           </div>
           <div>
-            <dt>Created</dt>
+            <dt>{{ tr('tv.created') }}</dt>
             <dd>{{ relative(t.created_at, '–') }}</dd>
           </div>
           <div>
-            <dt>Expires</dt>
-            <dd :class="{ warn: soon(t), bad: expired(t) }">{{ expired(t) ? 'Expired' : relative(t.expires_at, 'Never') }}</dd>
+            <dt>{{ tr('tk.expires') }}</dt>
+            <dd :class="{ warn: soon(t), bad: expired(t) }">{{ expired(t) ? tr('tv.expired') : relative(t.expires_at, tr('tk.never')) }}</dd>
           </div>
         </dl>
         <div class="actions">
           <template v-if="confirming === t.id">
-            <span class="confirm-text">Anything using it stops working right away. {{ alsoRevokes(t) }}</span>
-            <button class="btn btn-small btn-ghost" type="button" @click="confirming = null">Keep</button>
-            <button class="btn btn-small btn-danger" type="button" data-autofocus @click="revoke(t.id)">Revoke {{ t.name }}</button>
+            <span class="confirm-text">{{ tr('tv.stops') }} {{ alsoRevokes(t) }}</span>
+            <button class="btn btn-small btn-ghost" type="button" @click="confirming = null">{{ tr('tv.keep') }}</button>
+            <button class="btn btn-small btn-danger" type="button" data-autofocus @click="revoke(t.id)">{{ tr('tv.revoke_x', { name: t.name }) }}</button>
           </template>
           <template v-else>
             <button
               class="btn btn-small btn-ghost"
               type="button"
               :aria-expanded="showing === t.id"
-              :aria-label="`Recent activity of ${t.name}`"
+              :aria-label="tr('tk.activity_of', { name: t.name })"
               @click="showing = showing === t.id ? null : t.id"
             >
-              <Icon name="clock" :size="16" />Activity
+              <Icon name="clock" :size="16" />{{ tr('tv.activity') }}
             </button>
-            <button class="btn btn-small btn-ghost" type="button" :aria-label="`Revoke ${t.name}`" @click="confirming = t.id"><Icon name="trash" :size="16" />Revoke</button>
+            <button class="btn btn-small btn-ghost" type="button" :aria-label="tr('tv.revoke_x', { name: t.name })" @click="confirming = t.id"><Icon name="trash" :size="16" />{{ tr('tv.revoke') }}</button>
           </template>
         </div>
         <TokenActivity v-if="showing === t.id" class="tok-activity" :token-id="t.id" :token-name="t.name" />

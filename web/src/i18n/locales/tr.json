@@ -2174,5 +2174,43 @@
   "tk.nothing_yet": "Henüz bir şey yok. Bir hazır ayar seç veya izin ekle.",
   "tk.ack": "Bu belirtecin şunları yapabileceğini anlıyorum: {list}.",
   "tk.creating": "Oluşturuluyor…",
-  "tk.create": "Belirteç oluştur"
+  "tk.create": "Belirteç oluştur",
+  "tv.a_token": "belirteç",
+  "tv.revoked": "İptal edildi: {name}",
+  "tv.k_user": "Cihaz veya betik",
+  "tv.k_session": "Parolayla giriş yapıldı",
+  "tv.k_share": "Paylaşılan pano bağlantısı",
+  "tv.k_mcp": "Yapay zekâ ajanı (MCP)",
+  "tv.k_card": "Pano kartı",
+  "tv.also_one": "Oluşturduğu {name} için de geçerli.",
+  "tv.also_many": {
+    "one": "Oluşturduğu {count} belirteç için de geçerli: {names}.",
+    "other": "Oluşturduğu {count} belirteç için de geçerli: {names}."
+  },
+  "tv.also_more": {
+    "one": "Oluşturduğu {total} belirteç için de geçerli: {names} ve {count} tane daha.",
+    "other": "Oluşturduğu {total} belirteç için de geçerli: {names} ve {count} tane daha."
+  },
+  "tv.title": "Erişim belirteçleri",
+  "tv.intro": "Belirteçler bir tabletin, betiğin veya yapay zekâ ajanının Runewatt’ı parolan olmadan kullanmasını sağlar. Her biri {prefix} ile başlar ve yalnızca oluştururken izin verdiklerini yapabilir.",
+  "tv.unsupported": "Bu sunucu henüz kapsamlı belirteçleri desteklemiyor. Home Assistant’ta bunun yerine profil sayfandan uzun ömürlü bir erişim belirteci oluştur.",
+  "tv.none": "Henüz belirteç yok",
+  "tv.none_hint": "Bir duvar tableti, kumanda veya yapay zekâ asistanı için bir tane oluştur.",
+  "tv.mcp_agent": "MCP ajanı",
+  "tv.list": "Belirteçlerin",
+  "tv.ends": "Sonu {hint}",
+  "tv.made_by": "{name} tarafından oluşturuldu. O belirteçten fazlasını yapamaz ve o iptal edilince gider.",
+  "tv.made_gone": "Artık olmayan bir belirteç tarafından oluşturuldu.",
+  "tv.made": {
+    "one": "{count} belirteç oluşturdu: {names}",
+    "other": "{count} belirteç oluşturdu: {names}"
+  },
+  "tv.last_used": "Son kullanım",
+  "tv.created": "Oluşturuldu",
+  "tv.expired": "Süresi doldu",
+  "tv.stops": "Onu kullanan her şey hemen çalışmayı bırakır.",
+  "tv.keep": "Tut",
+  "tv.revoke_x": "İptal et: {name}",
+  "tv.activity": "Etkinlik",
+  "tv.revoke": "İptal et"
 }

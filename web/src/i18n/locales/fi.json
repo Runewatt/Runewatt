@@ -2175,5 +2175,43 @@
   "tk.nothing_yet": "Ei vielä mitään. Valitse esiasetus tai lisää oikeuksia.",
   "tk.ack": "Ymmärrän, että tämä tunnus voi: {list}.",
   "tk.creating": "Luodaan…",
-  "tk.create": "Luo tunnus"
+  "tk.create": "Luo tunnus",
+  "tv.a_token": "tunnus",
+  "tv.revoked": "{name} kumottu",
+  "tv.k_user": "Laite tai skripti",
+  "tv.k_session": "Kirjautunut salasanalla",
+  "tv.k_share": "Jaetun koontinäytön linkki",
+  "tv.k_mcp": "Tekoälyagentti (MCP)",
+  "tv.k_card": "Koontinäytön kortti",
+  "tv.also_one": "Samoin {name}, jonka se loi.",
+  "tv.also_many": {
+    "one": "Samoin {count} tunnus, jonka se loi: {names}.",
+    "other": "Samoin {count} tunnusta, jotka se loi: {names}."
+  },
+  "tv.also_more": {
+    "one": "Samoin {total} tunnusta, jotka se loi: {names} ja {count} muu.",
+    "other": "Samoin {total} tunnusta, jotka se loi: {names} ja {count} muuta."
+  },
+  "tv.title": "Käyttötunnukset",
+  "tv.intro": "Tunnusten avulla tabletti, skripti tai tekoälyagentti voi käyttää Runewattia ilman salasanaasi. Jokainen alkaa merkkijonolla {prefix} ja voi tehdä vain sen, minkä sallit luodessasi sen.",
+  "tv.unsupported": "Tämä palvelin ei vielä tue rajattuja tunnuksia. Luo Home Assistantissa sen sijaan pitkäikäinen käyttötunnus profiilisivultasi.",
+  "tv.none": "Ei vielä tunnuksia",
+  "tv.none_hint": "Luo sellainen seinätabletille, kaukosäätimelle tai tekoälyavustajalle.",
+  "tv.mcp_agent": "MCP-agentti",
+  "tv.list": "Tunnuksesi",
+  "tv.ends": "Päättyy {hint}",
+  "tv.made_by": "Luonut {name}. Se ei voi tehdä enempää kuin tuo tunnus ja katoaa, kun se kumotaan.",
+  "tv.made_gone": "Luonut tunnus, jota ei enää ole.",
+  "tv.made": {
+    "one": "Loi {count} tunnuksen: {names}",
+    "other": "Loi {count} tunnusta: {names}"
+  },
+  "tv.last_used": "Viimeksi käytetty",
+  "tv.created": "Luotu",
+  "tv.expired": "Vanhentunut",
+  "tv.stops": "Kaikki sitä käyttävä lakkaa toimimasta heti.",
+  "tv.keep": "Säilytä",
+  "tv.revoke_x": "Kumoa {name}",
+  "tv.activity": "Toiminta",
+  "tv.revoke": "Kumoa"
 }

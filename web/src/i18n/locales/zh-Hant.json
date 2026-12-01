@@ -2107,5 +2107,40 @@
   "tk.nothing_yet": "還沒有。選擇一個預設或加入權限。",
   "tk.ack": "我了解此權杖可以：{list}。",
   "tk.creating": "正在建立…",
-  "tk.create": "建立權杖"
+  "tk.create": "建立權杖",
+  "tv.a_token": "權杖",
+  "tv.revoked": "已撤銷 {name}",
+  "tv.k_user": "裝置或腳本",
+  "tv.k_session": "以密碼登入",
+  "tv.k_share": "共用儀表板連結",
+  "tv.k_mcp": "AI 代理（MCP）",
+  "tv.k_card": "儀表板卡片",
+  "tv.also_one": "它建立的 {name} 也會被撤銷。",
+  "tv.also_many": {
+    "other": "它建立的 {count} 個權杖也會被撤銷：{names}。"
+  },
+  "tv.also_more": {
+    "other": "它建立的 {total} 個權杖也會被撤銷：{names} 以及另外 {count} 個。"
+  },
+  "tv.title": "存取權杖",
+  "tv.intro": "權杖讓平板、腳本或 AI 代理不需要你的密碼就能使用 Runewatt。每個權杖都以 {prefix} 開頭，只能做你建立時允許的事。",
+  "tv.unsupported": "此伺服器尚不支援限定範圍的權杖。在 Home Assistant 上，請改為在個人資料頁面建立長期存取權杖。",
+  "tv.none": "還沒有權杖",
+  "tv.none_hint": "為壁掛平板、遙控器或 AI 助理建立一個。",
+  "tv.mcp_agent": "MCP 代理",
+  "tv.list": "你的權杖",
+  "tv.ends": "結尾為 {hint}",
+  "tv.made_by": "由 {name} 建立。它不能超出那個權杖的權限，那個權杖被撤銷時它也會消失。",
+  "tv.made_gone": "由一個已不存在的權杖建立。",
+  "tv.made": {
+    "other": "建立了 {count} 個權杖：{names}"
+  },
+  "tv.last_used": "上次使用",
+  "tv.created": "建立時間",
+  "tv.expired": "已過期",
+  "tv.stops": "所有使用它的東西會立即停止運作。",
+  "tv.keep": "保留",
+  "tv.revoke_x": "撤銷 {name}",
+  "tv.activity": "活動",
+  "tv.revoke": "撤銷"
 }

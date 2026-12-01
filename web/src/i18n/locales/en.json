@@ -2175,5 +2175,43 @@
   "tk.nothing_yet": "Nothing yet. Pick a preset or add permissions.",
   "tk.ack": "I understand this token can {list}.",
   "tk.creating": "Creating…",
-  "tk.create": "Create token"
+  "tk.create": "Create token",
+  "tv.a_token": "token",
+  "tv.revoked": "Revoked {name}",
+  "tv.k_user": "Device or script",
+  "tv.k_session": "Signed in with a password",
+  "tv.k_share": "Shared dashboard link",
+  "tv.k_mcp": "AI agent (MCP)",
+  "tv.k_card": "Dashboard card",
+  "tv.also_one": "So does {name}, which it made.",
+  "tv.also_many": {
+    "one": "So does the {count} token it made: {names}.",
+    "other": "So do the {count} tokens it made: {names}."
+  },
+  "tv.also_more": {
+    "one": "So do the {total} tokens it made: {names} and {count} more.",
+    "other": "So do the {total} tokens it made: {names} and {count} more."
+  },
+  "tv.title": "Access tokens",
+  "tv.intro": "Tokens let a tablet, a script or an AI agent use Runewatt without your password. Each one starts with {prefix} and can do only what you allowed when you created it.",
+  "tv.unsupported": "This server doesn't support scoped tokens yet. On Home Assistant, create a long-lived access token from your profile page instead.",
+  "tv.none": "No tokens yet",
+  "tv.none_hint": "Create one for a wall tablet, a remote or an AI assistant.",
+  "tv.mcp_agent": "MCP agent",
+  "tv.list": "Your tokens",
+  "tv.ends": "Ends in {hint}",
+  "tv.made_by": "Made by {name}. It can do no more than that token, and goes when that one is revoked.",
+  "tv.made_gone": "Made by a token that's gone.",
+  "tv.made": {
+    "one": "Made {count} token: {names}",
+    "other": "Made {count} tokens: {names}"
+  },
+  "tv.last_used": "Last used",
+  "tv.created": "Created",
+  "tv.expired": "Expired",
+  "tv.stops": "Anything using it stops working right away.",
+  "tv.keep": "Keep",
+  "tv.revoke_x": "Revoke {name}",
+  "tv.activity": "Activity",
+  "tv.revoke": "Revoke"
 }
