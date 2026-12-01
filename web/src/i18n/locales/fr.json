@@ -2951,5 +2951,31 @@
     "other": "Éteindre {count} lumières dans {name}"
   },
   "ra.turn_on": "Allumer les lumières dans {name}",
-  "dv.editing_dock": "Modification du tableau de bord"
+  "dv.editing_dock": "Modification du tableau de bord",
+  "sv.number": "Saisissez un nombre.",
+  "sv.whole": "Saisissez un nombre entier.",
+  "sv.range": "De {min} à {max}.",
+  "sv.not_empty": "Ne peut pas être vide.",
+  "sv.min_chars": {
+    "one": "Au moins {count} caractère.",
+    "other": "Au moins {count} caractères."
+  },
+  "sv.max_chars": {
+    "one": "Au plus {count} caractère.",
+    "other": "Au plus {count} caractères."
+  },
+  "sv.url": "Commencez par http:// ou https://.",
+  "sv.pick": "Choisissez l’une des options.",
+  "sv.not_ip": "{value} n’est pas une adresse IP.",
+  "sv.not_host": "{value} n’est ni un nom d’hôte ni une adresse IP.",
+  "sv.no_spaces": "Pas d’espaces.",
+  "sv.max_entries": {
+    "one": "Au plus {count} entrée.",
+    "other": "Au plus {count} entrées."
+  },
+  "sv.entry_max": {
+    "one": "Chaque entrée fait au plus {count} caractère.",
+    "other": "Chaque entrée fait au plus {count} caractères."
+  },
+  "sv.coords": "Collez des coordonnées comme {example}, ou un lien depuis une carte."
 }

@@ -2951,5 +2951,31 @@
     "other": "Apagar {count} luces en {name}"
   },
   "ra.turn_on": "Encender las luces de {name}",
-  "dv.editing_dock": "Editando el panel"
+  "dv.editing_dock": "Editando el panel",
+  "sv.number": "Introduce un número.",
+  "sv.whole": "Introduce un número entero.",
+  "sv.range": "De {min} a {max}.",
+  "sv.not_empty": "No puede estar vacío.",
+  "sv.min_chars": {
+    "one": "Al menos {count} carácter.",
+    "other": "Al menos {count} caracteres."
+  },
+  "sv.max_chars": {
+    "one": "Como máximo {count} carácter.",
+    "other": "Como máximo {count} caracteres."
+  },
+  "sv.url": "Empieza por http:// o https://.",
+  "sv.pick": "Elige una de las opciones.",
+  "sv.not_ip": "{value} no es una dirección IP.",
+  "sv.not_host": "{value} no es un nombre de host ni una dirección IP.",
+  "sv.no_spaces": "Sin espacios.",
+  "sv.max_entries": {
+    "one": "Como máximo {count} entrada.",
+    "other": "Como máximo {count} entradas."
+  },
+  "sv.entry_max": {
+    "one": "Cada entrada, como máximo {count} carácter.",
+    "other": "Cada entrada, como máximo {count} caracteres."
+  },
+  "sv.coords": "Pega coordenadas como {example}, o un enlace de un mapa."
 }

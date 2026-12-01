@@ -2876,5 +2876,31 @@
     "other": "Släck {count} lampor i {name}"
   },
   "ra.turn_on": "Tänd lamporna i {name}",
-  "dv.editing_dock": "Redigerar instrumentpanel"
+  "dv.editing_dock": "Redigerar instrumentpanel",
+  "sv.number": "Ange ett tal.",
+  "sv.whole": "Ange ett heltal.",
+  "sv.range": "Från {min} till {max}.",
+  "sv.not_empty": "Får inte vara tomt.",
+  "sv.min_chars": {
+    "one": "Minst {count} tecken.",
+    "other": "Minst {count} tecken."
+  },
+  "sv.max_chars": {
+    "one": "Högst {count} tecken.",
+    "other": "Högst {count} tecken."
+  },
+  "sv.url": "Börja med http:// eller https://.",
+  "sv.pick": "Välj ett av alternativen.",
+  "sv.not_ip": "{value} är inte en IP-adress.",
+  "sv.not_host": "{value} är varken ett värdnamn eller en IP-adress.",
+  "sv.no_spaces": "Inga mellanslag.",
+  "sv.max_entries": {
+    "one": "Högst {count} post.",
+    "other": "Högst {count} poster."
+  },
+  "sv.entry_max": {
+    "one": "Varje post högst {count} tecken.",
+    "other": "Varje post högst {count} tecken."
+  },
+  "sv.coords": "Klistra in koordinater som {example}, eller en länk från en karta."
 }

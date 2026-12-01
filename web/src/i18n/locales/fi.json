@@ -2876,5 +2876,31 @@
     "other": "Sammuta {count} valoa: {name}"
   },
   "ra.turn_on": "Sytytä valot: {name}",
-  "dv.editing_dock": "Kojelaudan muokkaus"
+  "dv.editing_dock": "Kojelaudan muokkaus",
+  "sv.number": "Anna luku.",
+  "sv.whole": "Anna kokonaisluku.",
+  "sv.range": "Väliltä {min}–{max}.",
+  "sv.not_empty": "Ei voi olla tyhjä.",
+  "sv.min_chars": {
+    "one": "Vähintään {count} merkki.",
+    "other": "Vähintään {count} merkkiä."
+  },
+  "sv.max_chars": {
+    "one": "Enintään {count} merkki.",
+    "other": "Enintään {count} merkkiä."
+  },
+  "sv.url": "Aloita http:// tai https://.",
+  "sv.pick": "Valitse jokin vaihtoehdoista.",
+  "sv.not_ip": "{value} ei ole IP-osoite.",
+  "sv.not_host": "{value} ei ole isäntänimi eikä IP-osoite.",
+  "sv.no_spaces": "Ei välilyöntejä.",
+  "sv.max_entries": {
+    "one": "Enintään {count} rivi.",
+    "other": "Enintään {count} riviä."
+  },
+  "sv.entry_max": {
+    "one": "Kukin rivi enintään {count} merkki.",
+    "other": "Kukin rivi enintään {count} merkkiä."
+  },
+  "sv.coords": "Liitä koordinaatit, kuten {example}, tai linkki kartasta."
 }

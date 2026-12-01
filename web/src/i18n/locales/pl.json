@@ -3034,5 +3034,39 @@
     "other": "Wyłącz {count} światła w: {name}"
   },
   "ra.turn_on": "Włącz światła w: {name}",
-  "dv.editing_dock": "Edycja pulpitu"
+  "dv.editing_dock": "Edycja pulpitu",
+  "sv.number": "Wpisz liczbę.",
+  "sv.whole": "Wpisz liczbę całkowitą.",
+  "sv.range": "Od {min} do {max}.",
+  "sv.not_empty": "Nie może być puste.",
+  "sv.min_chars": {
+    "one": "Co najmniej {count} znak.",
+    "few": "Co najmniej {count} znaki.",
+    "many": "Co najmniej {count} znaków.",
+    "other": "Co najmniej {count} znaku."
+  },
+  "sv.max_chars": {
+    "one": "Najwyżej {count} znak.",
+    "few": "Najwyżej {count} znaki.",
+    "many": "Najwyżej {count} znaków.",
+    "other": "Najwyżej {count} znaku."
+  },
+  "sv.url": "Zacznij od http:// lub https://.",
+  "sv.pick": "Wybierz jedną z opcji.",
+  "sv.not_ip": "{value} nie jest adresem IP.",
+  "sv.not_host": "{value} nie jest nazwą hosta ani adresem IP.",
+  "sv.no_spaces": "Bez spacji.",
+  "sv.max_entries": {
+    "one": "Najwyżej {count} wpis.",
+    "few": "Najwyżej {count} wpisy.",
+    "many": "Najwyżej {count} wpisów.",
+    "other": "Najwyżej {count} wpisu."
+  },
+  "sv.entry_max": {
+    "one": "Każdy wpis najwyżej {count} znak.",
+    "few": "Każdy wpis najwyżej {count} znaki.",
+    "many": "Każdy wpis najwyżej {count} znaków.",
+    "other": "Każdy wpis najwyżej {count} znaku."
+  },
+  "sv.coords": "Wklej współrzędne, np. {example}, albo link z mapy."
 }

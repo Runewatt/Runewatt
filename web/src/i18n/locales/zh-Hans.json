@@ -2797,5 +2797,27 @@
     "other": "关闭 {name} 的 {count} 盏灯"
   },
   "ra.turn_on": "打开 {name} 的灯",
-  "dv.editing_dock": "正在编辑仪表板"
+  "dv.editing_dock": "正在编辑仪表板",
+  "sv.number": "请输入数字。",
+  "sv.whole": "请输入整数。",
+  "sv.range": "范围为 {min} 到 {max}。",
+  "sv.not_empty": "不能为空。",
+  "sv.min_chars": {
+    "other": "至少 {count} 个字符。"
+  },
+  "sv.max_chars": {
+    "other": "最多 {count} 个字符。"
+  },
+  "sv.url": "请以 http:// 或 https:// 开头。",
+  "sv.pick": "请选择其中一个选项。",
+  "sv.not_ip": "{value} 不是 IP 地址。",
+  "sv.not_host": "{value} 既不是主机名也不是 IP 地址。",
+  "sv.no_spaces": "不能有空格。",
+  "sv.max_entries": {
+    "other": "最多 {count} 项。"
+  },
+  "sv.entry_max": {
+    "other": "每项最多 {count} 个字符。"
+  },
+  "sv.coords": "请粘贴像 {example} 这样的坐标，或地图上的链接。"
 }

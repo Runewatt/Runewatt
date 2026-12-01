@@ -2797,5 +2797,27 @@
     "other": "{name} の照明 {count} 個を消す"
   },
   "ra.turn_on": "{name} の照明をつける",
-  "dv.editing_dock": "ダッシュボードを編集中"
+  "dv.editing_dock": "ダッシュボードを編集中",
+  "sv.number": "数値を入力してください。",
+  "sv.whole": "整数を入力してください。",
+  "sv.range": "{min}〜{max} の範囲です。",
+  "sv.not_empty": "空にはできません。",
+  "sv.min_chars": {
+    "other": "{count} 文字以上です。"
+  },
+  "sv.max_chars": {
+    "other": "{count} 文字以内です。"
+  },
+  "sv.url": "http:// または https:// で始めてください。",
+  "sv.pick": "選択肢から 1 つ選んでください。",
+  "sv.not_ip": "{value} は IP アドレスではありません。",
+  "sv.not_host": "{value} はホスト名でも IP アドレスでもありません。",
+  "sv.no_spaces": "スペースは使えません。",
+  "sv.max_entries": {
+    "other": "{count} 件以内です。"
+  },
+  "sv.entry_max": {
+    "other": "各項目は {count} 文字以内です。"
+  },
+  "sv.coords": "{example} のような座標、または地図のリンクを貼り付けてください。"
 }

@@ -5,6 +5,7 @@ import type { HassConfig } from '@/ha/types'
 import type { SettingValue, SettingsView } from '@/settings/model'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
+import { t } from '@/i18n'
 
 export const useServerSettings = defineStore('serverSettings', () => {
   const hass = useHass()
@@ -33,7 +34,7 @@ export const useServerSettings = defineStore('serverSettings', () => {
    */
   async function update(changes: Record<string, SettingValue | null>): Promise<string | null> {
     const c = hass.conn
-    if (!c) return 'Not connected.'
+    if (!c) return t('aus.not_connected')
     const keys = Object.keys(changes)
     keys.forEach((k) => saving.value.add(k))
     try {

@@ -2875,5 +2875,31 @@
     "other": "{name} içindeki {count} ışığı kapat"
   },
   "ra.turn_on": "{name} içindeki ışıkları aç",
-  "dv.editing_dock": "Pano düzenleniyor"
+  "dv.editing_dock": "Pano düzenleniyor",
+  "sv.number": "Bir sayı gir.",
+  "sv.whole": "Bir tam sayı gir.",
+  "sv.range": "{min} ile {max} arası.",
+  "sv.not_empty": "Boş olamaz.",
+  "sv.min_chars": {
+    "one": "En az {count} karakter.",
+    "other": "En az {count} karakter."
+  },
+  "sv.max_chars": {
+    "one": "En fazla {count} karakter.",
+    "other": "En fazla {count} karakter."
+  },
+  "sv.url": "http:// veya https:// ile başla.",
+  "sv.pick": "Seçeneklerden birini seç.",
+  "sv.not_ip": "{value} bir IP adresi değil.",
+  "sv.not_host": "{value} bir ana makine adı ya da IP adresi değil.",
+  "sv.no_spaces": "Boşluk olmasın.",
+  "sv.max_entries": {
+    "one": "En fazla {count} giriş.",
+    "other": "En fazla {count} giriş."
+  },
+  "sv.entry_max": {
+    "one": "Her giriş en fazla {count} karakter.",
+    "other": "Her giriş en fazla {count} karakter."
+  },
+  "sv.coords": "{example} gibi koordinatlar ya da bir haritadan bağlantı yapıştır."
 }

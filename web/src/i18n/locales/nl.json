@@ -2876,5 +2876,31 @@
     "other": "{count} lampen in {name} uitzetten"
   },
   "ra.turn_on": "Lampen in {name} aanzetten",
-  "dv.editing_dock": "Dashboard bewerken"
+  "dv.editing_dock": "Dashboard bewerken",
+  "sv.number": "Voer een getal in.",
+  "sv.whole": "Voer een geheel getal in.",
+  "sv.range": "Van {min} tot {max}.",
+  "sv.not_empty": "Mag niet leeg zijn.",
+  "sv.min_chars": {
+    "one": "Minstens {count} teken.",
+    "other": "Minstens {count} tekens."
+  },
+  "sv.max_chars": {
+    "one": "Hoogstens {count} teken.",
+    "other": "Hoogstens {count} tekens."
+  },
+  "sv.url": "Begin met http:// of https://.",
+  "sv.pick": "Kies een van de opties.",
+  "sv.not_ip": "{value} is geen IP-adres.",
+  "sv.not_host": "{value} is geen hostnaam of IP-adres.",
+  "sv.no_spaces": "Geen spaties.",
+  "sv.max_entries": {
+    "one": "Hoogstens {count} item.",
+    "other": "Hoogstens {count} items."
+  },
+  "sv.entry_max": {
+    "one": "Elk item hoogstens {count} teken.",
+    "other": "Elk item hoogstens {count} tekens."
+  },
+  "sv.coords": "Plak coördinaten zoals {example}, of een link uit een kaart."
 }

@@ -3,6 +3,7 @@
 // setting needs no web code.
 
 import { formatCoordinates, parseCoordinates } from './coordinates'
+import { t as tr } from '@/i18n'
 
 export type SettingKind =
   | { type: 'bool' }
@@ -123,46 +124,46 @@ export function parse(raw: string | boolean, kind: SettingKind): { ok: true; val
     case 'float': {
       const s = String(raw).trim()
       const n = Number(s)
-      if (s === '' || !Number.isFinite(n)) return err('Enter a number.')
-      if (kind.type === 'int' && !Number.isInteger(n)) return err('Enter a whole number.')
-      if (n < kind.min || n > kind.max) return err(`From ${kind.min} to ${kind.max}.`)
+      if (s === '' || !Number.isFinite(n)) return err(tr('sv.number'))
+      if (kind.type === 'int' && !Number.isInteger(n)) return err(tr('sv.whole'))
+      if (n < kind.min || n > kind.max) return err(tr('sv.range', { min: kind.min, max: kind.max }))
       return { ok: true, value: n }
     }
     case 'text': {
       const s = String(raw).trim()
-      if (s.length < kind.min_len) return err(kind.min_len === 1 ? "Can't be empty." : `At least ${kind.min_len} characters.`)
-      if (s.length > kind.max_len) return err(`At most ${kind.max_len} characters.`)
-      if (kind.format === 'url' && s && !/^https?:\/\//.test(s)) return err('Start with http:// or https://.')
+      if (s.length < kind.min_len) return err(kind.min_len === 1 ? tr('sv.not_empty') : tr('sv.min_chars', { count: kind.min_len }))
+      if (s.length > kind.max_len) return err(tr('sv.max_chars', { count: kind.max_len }))
+      if (kind.format === 'url' && s && !/^https?:\/\//.test(s)) return err(tr('sv.url'))
       return { ok: true, value: s }
     }
     case 'choice':
-      return kind.choices.some((c) => c.value === raw) ? { ok: true, value: String(raw) } : err('Pick one of the options.')
+      return kind.choices.some((c) => c.value === raw) ? { ok: true, value: String(raw) } : err(tr('sv.pick'))
     case 'ip': {
       const s = String(raw).trim()
-      return s === '' || isIp(s) ? { ok: true, value: s } : err(`${s} isn't an IP address.`)
+      return s === '' || isIp(s) ? { ok: true, value: s } : err(tr('sv.not_ip', { value: s }))
     }
     case 'ip_list':
     case 'host_list': {
       const items = splitList(String(raw))
       const bad = items.find((s) => !(kind.type === 'ip_list' ? isIp(s) : isHost(s)))
-      if (bad) return err(`${bad} isn't ${kind.type === 'ip_list' ? 'an IP address' : 'a host name or IP address'}.`)
+      if (bad) return err(tr(kind.type === 'ip_list' ? 'sv.not_ip' : 'sv.not_host', { value: bad }))
       return { ok: true, value: [...new Set(items)] }
     }
     case 'secret': {
       const s = String(raw).trim()
-      if (s.length > kind.max_len) return err(`At most ${kind.max_len} characters.`)
-      if (/\s/.test(s)) return err('No spaces.')
+      if (s.length > kind.max_len) return err(tr('sv.max_chars', { count: kind.max_len }))
+      if (/\s/.test(s)) return err(tr('sv.no_spaces'))
       return { ok: true, value: s }
     }
     case 'lines': {
       const items = splitList(String(raw))
-      if (items.length > kind.max_items) return err(`At most ${kind.max_items} entries.`)
-      if (items.some((s) => s.length > kind.max_len)) return err(`Each entry at most ${kind.max_len} characters.`)
+      if (items.length > kind.max_items) return err(tr('sv.max_entries', { count: kind.max_items }))
+      if (items.some((s) => s.length > kind.max_len)) return err(tr('sv.entry_max', { count: kind.max_len }))
       return { ok: true, value: [...new Set(items)] }
     }
     case 'coordinates': {
       const p = parseCoordinates(String(raw))
-      return p ? { ok: true, value: formatCoordinates(...p) } : err('Paste coordinates such as 52.37313, 4.89031, or a link from a map.')
+      return p ? { ok: true, value: formatCoordinates(...p) } : err(tr('sv.coords', { example: '52.37313, 4.89031' }))
     }
   }
 }

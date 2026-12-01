@@ -2876,5 +2876,31 @@
     "other": "Sluk {count} lys i {name}"
   },
   "ra.turn_on": "Tænd lyset i {name}",
-  "dv.editing_dock": "Redigerer dashboard"
+  "dv.editing_dock": "Redigerer dashboard",
+  "sv.number": "Indtast et tal.",
+  "sv.whole": "Indtast et helt tal.",
+  "sv.range": "Fra {min} til {max}.",
+  "sv.not_empty": "Må ikke være tom.",
+  "sv.min_chars": {
+    "one": "Mindst {count} tegn.",
+    "other": "Mindst {count} tegn."
+  },
+  "sv.max_chars": {
+    "one": "Højst {count} tegn.",
+    "other": "Højst {count} tegn."
+  },
+  "sv.url": "Start med http:// eller https://.",
+  "sv.pick": "Vælg en af mulighederne.",
+  "sv.not_ip": "{value} er ikke en IP-adresse.",
+  "sv.not_host": "{value} er hverken et værtsnavn eller en IP-adresse.",
+  "sv.no_spaces": "Ingen mellemrum.",
+  "sv.max_entries": {
+    "one": "Højst {count} post.",
+    "other": "Højst {count} poster."
+  },
+  "sv.entry_max": {
+    "one": "Hver post højst {count} tegn.",
+    "other": "Hver post højst {count} tegn."
+  },
+  "sv.coords": "Indsæt koordinater som {example} eller et link fra et kort."
 }

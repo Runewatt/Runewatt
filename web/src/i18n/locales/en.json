@@ -2876,5 +2876,31 @@
     "other": "Turn off {count} lights in {name}"
   },
   "ra.turn_on": "Turn on the lights in {name}",
-  "dv.editing_dock": "Editing dashboard"
+  "dv.editing_dock": "Editing dashboard",
+  "sv.number": "Enter a number.",
+  "sv.whole": "Enter a whole number.",
+  "sv.range": "From {min} to {max}.",
+  "sv.not_empty": "Can't be empty.",
+  "sv.min_chars": {
+    "one": "At least {count} character.",
+    "other": "At least {count} characters."
+  },
+  "sv.max_chars": {
+    "one": "At most {count} character.",
+    "other": "At most {count} characters."
+  },
+  "sv.url": "Start with http:// or https://.",
+  "sv.pick": "Pick one of the options.",
+  "sv.not_ip": "{value} isn't an IP address.",
+  "sv.not_host": "{value} isn't a host name or IP address.",
+  "sv.no_spaces": "No spaces.",
+  "sv.max_entries": {
+    "one": "At most {count} entry.",
+    "other": "At most {count} entries."
+  },
+  "sv.entry_max": {
+    "one": "Each entry at most {count} character.",
+    "other": "Each entry at most {count} characters."
+  },
+  "sv.coords": "Paste coordinates such as {example}, or a link from a map."
 }

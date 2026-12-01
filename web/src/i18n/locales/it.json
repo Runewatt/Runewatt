@@ -2951,5 +2951,31 @@
     "other": "Spegni {count} luci in {name}"
   },
   "ra.turn_on": "Accendi le luci in {name}",
-  "dv.editing_dock": "Modifica della dashboard"
+  "dv.editing_dock": "Modifica della dashboard",
+  "sv.number": "Inserisci un numero.",
+  "sv.whole": "Inserisci un numero intero.",
+  "sv.range": "Da {min} a {max}.",
+  "sv.not_empty": "Non può essere vuoto.",
+  "sv.min_chars": {
+    "one": "Almeno {count} carattere.",
+    "other": "Almeno {count} caratteri."
+  },
+  "sv.max_chars": {
+    "one": "Al massimo {count} carattere.",
+    "other": "Al massimo {count} caratteri."
+  },
+  "sv.url": "Inizia con http:// o https://.",
+  "sv.pick": "Scegli una delle opzioni.",
+  "sv.not_ip": "{value} non è un indirizzo IP.",
+  "sv.not_host": "{value} non è un nome host né un indirizzo IP.",
+  "sv.no_spaces": "Niente spazi.",
+  "sv.max_entries": {
+    "one": "Al massimo {count} voce.",
+    "other": "Al massimo {count} voci."
+  },
+  "sv.entry_max": {
+    "one": "Ogni voce al massimo {count} carattere.",
+    "other": "Ogni voce al massimo {count} caratteri."
+  },
+  "sv.coords": "Incolla coordinate come {example}, o un link da una mappa."
 }

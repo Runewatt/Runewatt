@@ -2797,5 +2797,27 @@
     "other": "關閉 {name} 的 {count} 盞燈"
   },
   "ra.turn_on": "打開 {name} 的燈",
-  "dv.editing_dock": "正在編輯儀表板"
+  "dv.editing_dock": "正在編輯儀表板",
+  "sv.number": "請輸入數字。",
+  "sv.whole": "請輸入整數。",
+  "sv.range": "範圍為 {min} 到 {max}。",
+  "sv.not_empty": "不能留空。",
+  "sv.min_chars": {
+    "other": "至少 {count} 個字元。"
+  },
+  "sv.max_chars": {
+    "other": "最多 {count} 個字元。"
+  },
+  "sv.url": "請以 http:// 或 https:// 開頭。",
+  "sv.pick": "請選擇其中一個選項。",
+  "sv.not_ip": "{value} 不是 IP 位址。",
+  "sv.not_host": "{value} 既不是主機名稱也不是 IP 位址。",
+  "sv.no_spaces": "不能有空格。",
+  "sv.max_entries": {
+    "other": "最多 {count} 項。"
+  },
+  "sv.entry_max": {
+    "other": "每項最多 {count} 個字元。"
+  },
+  "sv.coords": "請貼上像 {example} 這樣的座標，或地圖上的連結。"
 }

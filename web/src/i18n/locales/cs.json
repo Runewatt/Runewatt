@@ -3034,5 +3034,39 @@
     "other": "Vypnout {count} světel v: {name}"
   },
   "ra.turn_on": "Zapnout světla v: {name}",
-  "dv.editing_dock": "Úprava panelu"
+  "dv.editing_dock": "Úprava panelu",
+  "sv.number": "Zadejte číslo.",
+  "sv.whole": "Zadejte celé číslo.",
+  "sv.range": "Od {min} do {max}.",
+  "sv.not_empty": "Nesmí být prázdné.",
+  "sv.min_chars": {
+    "one": "Alespoň {count} znak.",
+    "few": "Alespoň {count} znaky.",
+    "many": "Alespoň {count} znaku.",
+    "other": "Alespoň {count} znaků."
+  },
+  "sv.max_chars": {
+    "one": "Nejvýše {count} znak.",
+    "few": "Nejvýše {count} znaky.",
+    "many": "Nejvýše {count} znaku.",
+    "other": "Nejvýše {count} znaků."
+  },
+  "sv.url": "Začněte http:// nebo https://.",
+  "sv.pick": "Vyberte jednu z možností.",
+  "sv.not_ip": "{value} není IP adresa.",
+  "sv.not_host": "{value} není název hostitele ani IP adresa.",
+  "sv.no_spaces": "Bez mezer.",
+  "sv.max_entries": {
+    "one": "Nejvýše {count} položka.",
+    "few": "Nejvýše {count} položky.",
+    "many": "Nejvýše {count} položky.",
+    "other": "Nejvýše {count} položek."
+  },
+  "sv.entry_max": {
+    "one": "Každá položka nejvýše {count} znak.",
+    "few": "Každá položka nejvýše {count} znaky.",
+    "many": "Každá položka nejvýše {count} znaku.",
+    "other": "Každá položka nejvýše {count} znaků."
+  },
+  "sv.coords": "Vložte souřadnice jako {example}, nebo odkaz z mapy."
 }

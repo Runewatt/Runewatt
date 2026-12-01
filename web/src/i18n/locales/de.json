@@ -2876,5 +2876,31 @@
     "other": "{count} Lichter in {name} ausschalten"
   },
   "ra.turn_on": "Lichter in {name} einschalten",
-  "dv.editing_dock": "Dashboard bearbeiten"
+  "dv.editing_dock": "Dashboard bearbeiten",
+  "sv.number": "Gib eine Zahl ein.",
+  "sv.whole": "Gib eine ganze Zahl ein.",
+  "sv.range": "Von {min} bis {max}.",
+  "sv.not_empty": "Darf nicht leer sein.",
+  "sv.min_chars": {
+    "one": "Mindestens {count} Zeichen.",
+    "other": "Mindestens {count} Zeichen."
+  },
+  "sv.max_chars": {
+    "one": "Höchstens {count} Zeichen.",
+    "other": "Höchstens {count} Zeichen."
+  },
+  "sv.url": "Beginne mit http:// oder https://.",
+  "sv.pick": "Wähle eine der Optionen.",
+  "sv.not_ip": "{value} ist keine IP-Adresse.",
+  "sv.not_host": "{value} ist weder ein Hostname noch eine IP-Adresse.",
+  "sv.no_spaces": "Keine Leerzeichen.",
+  "sv.max_entries": {
+    "one": "Höchstens {count} Eintrag.",
+    "other": "Höchstens {count} Einträge."
+  },
+  "sv.entry_max": {
+    "one": "Jeder Eintrag höchstens {count} Zeichen.",
+    "other": "Jeder Eintrag höchstens {count} Zeichen."
+  },
+  "sv.coords": "Füge Koordinaten wie {example} ein oder einen Link aus einer Karte."
 }

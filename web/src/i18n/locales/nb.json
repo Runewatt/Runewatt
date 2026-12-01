@@ -2876,5 +2876,31 @@
     "other": "Slå av {count} lys i {name}"
   },
   "ra.turn_on": "Slå på lysene i {name}",
-  "dv.editing_dock": "Redigerer dashbord"
+  "dv.editing_dock": "Redigerer dashbord",
+  "sv.number": "Skriv inn et tall.",
+  "sv.whole": "Skriv inn et heltall.",
+  "sv.range": "Fra {min} til {max}.",
+  "sv.not_empty": "Kan ikke være tom.",
+  "sv.min_chars": {
+    "one": "Minst {count} tegn.",
+    "other": "Minst {count} tegn."
+  },
+  "sv.max_chars": {
+    "one": "Høyst {count} tegn.",
+    "other": "Høyst {count} tegn."
+  },
+  "sv.url": "Start med http:// eller https://.",
+  "sv.pick": "Velg ett av alternativene.",
+  "sv.not_ip": "{value} er ikke en IP-adresse.",
+  "sv.not_host": "{value} er verken et vertsnavn eller en IP-adresse.",
+  "sv.no_spaces": "Ingen mellomrom.",
+  "sv.max_entries": {
+    "one": "Høyst {count} oppføring.",
+    "other": "Høyst {count} oppføringer."
+  },
+  "sv.entry_max": {
+    "one": "Hver oppføring høyst {count} tegn.",
+    "other": "Hver oppføring høyst {count} tegn."
+  },
+  "sv.coords": "Lim inn koordinater som {example}, eller en lenke fra et kart."
 }

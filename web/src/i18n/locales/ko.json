@@ -2797,5 +2797,27 @@
     "other": "{name}의 조명 {count}개 끄기"
   },
   "ra.turn_on": "{name}의 조명 켜기",
-  "dv.editing_dock": "대시보드 편집 중"
+  "dv.editing_dock": "대시보드 편집 중",
+  "sv.number": "숫자를 입력하세요.",
+  "sv.whole": "정수를 입력하세요.",
+  "sv.range": "{min}부터 {max}까지입니다.",
+  "sv.not_empty": "비워 둘 수 없습니다.",
+  "sv.min_chars": {
+    "other": "{count}자 이상이어야 합니다."
+  },
+  "sv.max_chars": {
+    "other": "{count}자 이하여야 합니다."
+  },
+  "sv.url": "http:// 또는 https://로 시작하세요.",
+  "sv.pick": "옵션 중 하나를 고르세요.",
+  "sv.not_ip": "{value}은(는) IP 주소가 아닙니다.",
+  "sv.not_host": "{value}은(는) 호스트 이름도 IP 주소도 아닙니다.",
+  "sv.no_spaces": "공백 없이 입력하세요.",
+  "sv.max_entries": {
+    "other": "최대 {count}개 항목입니다."
+  },
+  "sv.entry_max": {
+    "other": "각 항목은 최대 {count}자입니다."
+  },
+  "sv.coords": "{example} 같은 좌표나 지도 링크를 붙여 넣으세요."
 }
