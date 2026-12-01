@@ -127,7 +127,7 @@ const sample = JSON.stringify(
             <ThemePreview :theme="th" />
             <span class="tmeta">
               <span class="tname">{{ th.name }}<span v-if="!theme.isBuiltin(th.id)" class="tag">{{ t('ap.imported') }}</span></span>
-              <span class="tdesc">{{ th.description ?? t(th.scheme === 'dark' ? 'ap.dark_theme' : 'ap.light_theme') }}</span>
+              <span class="tdesc">{{ theme.describe(th) ?? t(th.scheme === 'dark' ? 'ap.dark_theme' : 'ap.light_theme') }}</span>
             </span>
             <span class="tick" aria-hidden="true"><Icon name="check" :size="14" /></span>
           </button>

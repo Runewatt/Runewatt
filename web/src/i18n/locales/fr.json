@@ -2990,5 +2990,22 @@
   "sv.secret_set": "défini",
   "sv.secret_none": "aucun",
   "ok.starting": "Démarrage de {name}",
-  "ok.stopped_name": "{name} arrêté"
+  "ok.stopped_name": "{name} arrêté",
+  "th.porcelain": "Blanc froid et bleu cobalt. Net, calme, agréable par temps ensoleillé.",
+  "th.risograph": "Papier rose et encre bleue, avec des contours imprimés.",
+  "th.meadow": "Papier vert sauge, vert forêt et ampoules couleur souci.",
+  "th.lido": "Carrelage de piscine et rouge tomate, tout droit sorti d’un club de natation des années 1960.",
+  "th.signal": "Contraste maximal : noir sur blanc avec des contours marqués.",
+  "th.dusk": "Lumière indigo du soir. Le thème par défaut la nuit.",
+  "th.sodium": "Ambre de réverbère, une seule couleur du début à la fin. Doux pour les yeux fatigués.",
+  "th.terrarium": "Verre vert profond avec pêche et citron vert.",
+  "th.nocturne": "Noir pur pour les écrans OLED, avec des finitions laiton.",
+  "th.arcade": "Nuit violette, néons rose et cyan. Volontairement criard.",
+  "th.morning_glass": "Panneaux dépolis sur un lever de soleil pastel. Doux, lumineux et translucide.",
+  "th.webring": "Fond d’écran en mosaïque, biseaux argentés et Comic Sans. En construction depuis 1998.",
+  "th.brutal": "Épais traits noirs, ombres dures, orange de sécurité. Rien de caché.",
+  "th.frosted": "Verre fumé sur de lentes floraisons de violet, de bleu canard et de prune.",
+  "th.phosphor": "Vert sur noir, comme un vieux terminal. Lignes de balayage comprises.",
+  "th.synthwave": "Un coucher de soleil magenta sur une grille néon, à travers du verre teinté.",
+  "th.blueprint": "Des traits blancs sur bleu de dessin technique, au millimètre près."
 }

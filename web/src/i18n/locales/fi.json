@@ -2915,5 +2915,22 @@
   "sv.secret_set": "asetettu",
   "sv.secret_none": "ei mitään",
   "ok.starting": "Käynnistetään {name}",
-  "ok.stopped_name": "{name} pysäytetty"
+  "ok.stopped_name": "{name} pysäytetty",
+  "th.porcelain": "Viileä valkoinen ja koboltti. Selkeä, hillitty, miellyttävä aurinkoisena päivänä.",
+  "th.risograph": "Vaaleanpunainen paperi ja sininen muste, painetuin ääriviivoin.",
+  "th.meadow": "Salvianvihreä paperi, metsänvihreä ja kehäkukankeltaiset lamput.",
+  "th.lido": "Uima-altaan laatat ja tomaatinpunainen, suoraan 1960-luvun uimaseurasta.",
+  "th.signal": "Suurin kontrasti: mustaa valkoisella vahvoin ääriviivoin.",
+  "th.dusk": "Indigonsininen iltavalo. Oletus öisin.",
+  "th.sodium": "Katulampun meripihka, yksi väri alusta loppuun. Lempeä uneliaille silmille.",
+  "th.terrarium": "Syvänvihreää lasia, persikkaa ja limeä.",
+  "th.nocturne": "Aito musta OLED-näytöille, messingillä viimeistelty.",
+  "th.arcade": "Violetti yö, pinkki ja syaani neon. Tarkoituksella äänekäs.",
+  "th.morning_glass": "Huurrettuja paneeleja pastellisen auringonnousun päällä. Pehmeä, kirkas ja läpikuultava.",
+  "th.webring": "Laatoitettu tausta, hopeiset viisteet ja Comic Sans. Rakenteilla vuodesta 1998.",
+  "th.brutal": "Paksut mustat viivat, kovat varjot, huomio-oranssi. Ei mitään piilossa.",
+  "th.frosted": "Savulasia hitaasti puhkeavien violetin, sinivihreän ja luumun päällä.",
+  "th.phosphor": "Vihreää mustalla, kuin vanha pääte. Juovineen kaikkineen.",
+  "th.synthwave": "Magenta auringonlasku neonruudukon yllä, sävytetyn lasin läpi.",
+  "th.blueprint": "Valkoisia viivoja piirustussinisellä, millilleen mitattuina."
 }

@@ -2990,5 +2990,22 @@
   "sv.secret_set": "impostato",
   "sv.secret_none": "nessuno",
   "ok.starting": "Avvio di {name}",
-  "ok.stopped_name": "{name} fermato"
+  "ok.stopped_name": "{name} fermato",
+  "th.porcelain": "Bianco freddo e cobalto. Nitido, tranquillo, piacevole nelle giornate di sole.",
+  "th.risograph": "Carta rosa e inchiostro blu, con contorni stampati.",
+  "th.meadow": "Carta verde salvia, verde bosco e lampadine color calendula.",
+  "th.lido": "Piastrelle da piscina e rosso pomodoro, dritti da un club di nuoto degli anni ’60.",
+  "th.signal": "Contrasto massimo: nero su bianco con contorni marcati.",
+  "th.dusk": "Luce serale indaco. Il tema predefinito di notte.",
+  "th.sodium": "Ambra da lampione, un solo colore dall’inizio alla fine. Delicato con gli occhi assonnati.",
+  "th.terrarium": "Vetro verde intenso con pesca e lime.",
+  "th.nocturne": "Nero puro per schermi OLED, rifinito in ottone.",
+  "th.arcade": "Notte viola, neon rosa e ciano. Chiassoso di proposito.",
+  "th.morning_glass": "Pannelli satinati su un’alba pastello. Morbido, luminoso e trasparente.",
+  "th.webring": "Sfondo a piastrelle, smussature argentate e Comic Sans. In costruzione dal 1998.",
+  "th.brutal": "Linee nere spesse, ombre nette, arancione di sicurezza. Niente di nascosto.",
+  "th.frosted": "Vetro fumé su lente fioriture di viola, verde acqua e prugna.",
+  "th.phosphor": "Verde su nero, come un vecchio terminale. Linee di scansione comprese.",
+  "th.synthwave": "Un tramonto magenta su una griglia al neon, attraverso vetro colorato.",
+  "th.blueprint": "Linee bianche su blu da disegno tecnico, misurate al millimetro."
 }

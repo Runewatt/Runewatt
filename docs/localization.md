@@ -237,8 +237,8 @@ dashboard’s sections, the errors when signing in with a password or passkey, t
 save messages, an entity’s settings, the messages when a plugin is installed or a script stopped,
 the weather and alarm panel cards, weather conditions, the light, lock, blind, thermostat and media
 player tiles, the camera player, the code card messages, the reminder to set your home’s location,
-the room card, the checks on server settings, the voice assistant’s own replies, and the states of
-things on tiles and lists.
+the room card, the checks on server settings, the voice assistant’s own replies, the built-in
+themes’ descriptions, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

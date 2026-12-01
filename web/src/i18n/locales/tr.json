@@ -2914,5 +2914,22 @@
   "sv.secret_set": "ayarlı",
   "sv.secret_none": "yok",
   "ok.starting": "{name} başlatılıyor",
-  "ok.stopped_name": "{name} durduruldu"
+  "ok.stopped_name": "{name} durduruldu",
+  "th.porcelain": "Soğuk beyaz ve kobalt. Net, sakin, güneşli bir günde göz yormaz.",
+  "th.risograph": "Pembe kâğıt ve mavi mürekkep, baskı konturlarıyla.",
+  "th.meadow": "Adaçayı yeşili kâğıt, orman yeşili ve kadife çiçeği ampuller.",
+  "th.lido": "Havuz fayansları ve domates kırmızısı, doğrudan 1960’ların bir yüzme kulübünden.",
+  "th.signal": "En yüksek kontrast: güçlü konturlarla beyaz üzerine siyah.",
+  "th.dusk": "Çivit mavisi akşam ışığı. Gece varsayılan tema.",
+  "th.sodium": "Sokak lambası kehribarı, baştan sona tek renk. Uykulu gözlere nazik.",
+  "th.terrarium": "Şeftali ve limonla koyu yeşil cam.",
+  "th.nocturne": "OLED ekranlar için gerçek siyah, pirinç ayrıntılarla.",
+  "th.arcade": "Mor gece, pembe ve camgöbeği neon. Bilerek gürültülü.",
+  "th.morning_glass": "Pastel bir gün doğumu üzerinde buzlu paneller. Yumuşak, parlak ve saydam.",
+  "th.webring": "Döşeme duvar kâğıdı, gümüş kenarlar ve Comic Sans. 1998’den beri yapım aşamasında.",
+  "th.brutal": "Kalın siyah çizgiler, sert gölgeler, ikaz turuncusu. Hiçbir şey gizli değil.",
+  "th.frosted": "Mor, deniz mavisi ve erik renklerinin yavaşça açtığı çiçekler üzerinde füme cam.",
+  "th.phosphor": "Siyah üzerine yeşil, eski bir terminal gibi. Tarama çizgileriyle birlikte.",
+  "th.synthwave": "Renkli cam ardından neon bir ızgara üzerinde macenta bir gün batımı.",
+  "th.blueprint": "Teknik çizim mavisi üzerinde beyaz çizgiler, milimetresine kadar ölçülü."
 }

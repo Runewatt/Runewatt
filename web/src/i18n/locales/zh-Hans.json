@@ -2832,5 +2832,22 @@
   "sv.secret_set": "已设置",
   "sv.secret_none": "无",
   "ok.starting": "正在启动 {name}",
-  "ok.stopped_name": "已停止 {name}"
+  "ok.stopped_name": "已停止 {name}",
+  "th.porcelain": "清冷的白与钴蓝。清爽安静，晴天也看得舒服。",
+  "th.risograph": "粉色纸张配蓝色油墨，带印刷般的轮廓线。",
+  "th.meadow": "鼠尾草色纸张、森林绿和金盏花色灯泡。",
+  "th.lido": "泳池瓷砖和番茄红，仿佛来自 1960 年代的游泳俱乐部。",
+  "th.signal": "最高对比度：白底黑字，轮廓鲜明。",
+  "th.dusk": "靛蓝色的傍晚光线。夜间的默认主题。",
+  "th.sodium": "路灯琥珀色，从头到尾只有一种颜色。对困倦的眼睛很友好。",
+  "th.terrarium": "深绿玻璃配桃色和青柠色。",
+  "th.nocturne": "为 OLED 屏幕准备的纯黑，饰以黄铜。",
+  "th.arcade": "紫色夜晚，粉色与青色霓虹。故意张扬。",
+  "th.morning_glass": "粉彩日出上的磨砂面板。柔和、明亮、通透。",
+  "th.webring": "平铺壁纸、银色斜面和 Comic Sans。自 1998 年起施工中。",
+  "th.brutal": "粗黑线条、硬阴影、安全橙。毫无隐藏。",
+  "th.frosted": "烟色玻璃下缓缓绽放的紫罗兰、青绿和梅子色。",
+  "th.phosphor": "黑底绿字，像老式终端。连扫描线都有。",
+  "th.synthwave": "透过有色玻璃，霓虹网格上的品红色日落。",
+  "th.blueprint": "制图蓝上的白色线条，精确到毫米。"
 }

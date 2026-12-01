@@ -2990,5 +2990,22 @@
   "sv.secret_set": "definido",
   "sv.secret_none": "nenhum",
   "ok.starting": "A iniciar {name}",
-  "ok.stopped_name": "{name} parado"
+  "ok.stopped_name": "{name} parado",
+  "th.porcelain": "Branco frio e cobalto. Nítido, tranquilo, agradável num dia de sol.",
+  "th.risograph": "Papel cor-de-rosa e tinta azul, com contornos impressos.",
+  "th.meadow": "Papel verde-salva, verde-floresta e lâmpadas cor de calêndula.",
+  "th.lido": "Azulejos de piscina e vermelho-tomate, diretamente de um clube de natação dos anos 60.",
+  "th.signal": "Contraste máximo: preto sobre branco com contornos fortes.",
+  "th.dusk": "Luz anil do entardecer. O predefinido à noite.",
+  "th.sodium": "Âmbar de candeeiro de rua, uma só cor do início ao fim. Gentil para olhos sonolentos.",
+  "th.terrarium": "Vidro verde-escuro com pêssego e lima.",
+  "th.nocturne": "Preto verdadeiro para ecrãs OLED, com acabamento em latão.",
+  "th.arcade": "Noite roxa, néon cor-de-rosa e ciano. Barulhento de propósito.",
+  "th.morning_glass": "Painéis foscos sobre um nascer do sol pastel. Suave, claro e translúcido.",
+  "th.webring": "Papel de parede em mosaico, chanfros prateados e Comic Sans. Em construção desde 1998.",
+  "th.brutal": "Linhas pretas grossas, sombras duras, laranja de segurança. Nada escondido.",
+  "th.frosted": "Vidro fumado sobre lentas florações de violeta, azul-petróleo e ameixa.",
+  "th.phosphor": "Verde sobre preto, como um terminal antigo. Com linhas de varrimento e tudo.",
+  "th.synthwave": "Um pôr do sol magenta sobre uma grelha de néon, através de vidro colorido.",
+  "th.blueprint": "Linhas brancas sobre azul de desenho técnico, medidas ao milímetro."
 }

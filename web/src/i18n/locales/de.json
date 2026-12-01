@@ -2915,5 +2915,22 @@
   "sv.secret_set": "gesetzt",
   "sv.secret_none": "keiner",
   "ok.starting": "{name} wird gestartet",
-  "ok.stopped_name": "{name} angehalten"
+  "ok.stopped_name": "{name} angehalten",
+  "th.porcelain": "Kühles Weiß und Kobaltblau. Klar, ruhig, angenehm an sonnigen Tagen.",
+  "th.risograph": "Rosa Papier und blaue Tinte, mit gedruckten Umrissen.",
+  "th.meadow": "Salbeigrünes Papier, Waldgrün und ringelblumengelbe Lampen.",
+  "th.lido": "Poolfliesen und Tomatenrot, direkt aus einem Schwimmclub der 1960er.",
+  "th.signal": "Maximaler Kontrast: Schwarz auf Weiß mit kräftigen Umrissen.",
+  "th.dusk": "Indigofarbenes Abendlicht. Der Standard bei Nacht.",
+  "th.sodium": "Straßenlaternen-Bernstein, eine einzige Farbe durch und durch. Schonend für müde Augen.",
+  "th.terrarium": "Tiefgrünes Glas mit Pfirsich und Limette.",
+  "th.nocturne": "Echtes Schwarz für OLED-Bildschirme, mit Messing veredelt.",
+  "th.arcade": "Violette Nacht, pinkes und cyanfarbenes Neon. Absichtlich laut.",
+  "th.morning_glass": "Mattierte Flächen über einem pastellfarbenen Sonnenaufgang. Weich, hell und durchscheinend.",
+  "th.webring": "Gekachelte Tapete, silberne Fasen und Comic Sans. Seit 1998 im Aufbau.",
+  "th.brutal": "Dicke schwarze Linien, harte Schatten, Signalorange. Nichts versteckt.",
+  "th.frosted": "Rauchglas über langsam aufblühendem Violett, Petrol und Pflaume.",
+  "th.phosphor": "Grün auf Schwarz, wie ein altes Terminal. Mit Scanlines und allem.",
+  "th.synthwave": "Ein magentafarbener Sonnenuntergang über einem Neongitter, durch getöntes Glas.",
+  "th.blueprint": "Weiße Linien auf Zeichenblau, auf den Millimeter genau."
 }

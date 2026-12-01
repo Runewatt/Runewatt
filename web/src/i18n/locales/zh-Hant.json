@@ -2832,5 +2832,22 @@
   "sv.secret_set": "已設定",
   "sv.secret_none": "無",
   "ok.starting": "正在啟動 {name}",
-  "ok.stopped_name": "已停止 {name}"
+  "ok.stopped_name": "已停止 {name}",
+  "th.porcelain": "清冷的白與鈷藍。清爽安靜，晴天也看得舒服。",
+  "th.risograph": "粉色紙張配藍色油墨，帶印刷般的輪廓線。",
+  "th.meadow": "鼠尾草色紙張、森林綠和金盞花色燈泡。",
+  "th.lido": "泳池磁磚和番茄紅，彷彿來自 1960 年代的游泳俱樂部。",
+  "th.signal": "最高對比：白底黑字，輪廓鮮明。",
+  "th.dusk": "靛藍色的傍晚光線。夜間的預設主題。",
+  "th.sodium": "路燈琥珀色，從頭到尾只有一種顏色。對睏倦的眼睛很友善。",
+  "th.terrarium": "深綠玻璃配桃色和萊姆色。",
+  "th.nocturne": "為 OLED 螢幕準備的純黑，飾以黃銅。",
+  "th.arcade": "紫色夜晚，粉色與青色霓虹。故意張揚。",
+  "th.morning_glass": "粉彩日出上的霧面面板。柔和、明亮、通透。",
+  "th.webring": "平鋪桌布、銀色斜面和 Comic Sans。自 1998 年起施工中。",
+  "th.brutal": "粗黑線條、硬陰影、安全橘。毫無隱藏。",
+  "th.frosted": "煙燻玻璃下緩緩綻放的紫羅蘭、藍綠和梅子色。",
+  "th.phosphor": "黑底綠字，像老式終端機。連掃描線都有。",
+  "th.synthwave": "透過有色玻璃，霓虹網格上的洋紅色夕陽。",
+  "th.blueprint": "製圖藍上的白色線條，精確到公釐。"
 }

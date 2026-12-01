@@ -2915,5 +2915,22 @@
   "sv.secret_set": "angiven",
   "sv.secret_none": "ingen",
   "ok.starting": "Startar {name}",
-  "ok.stopped_name": "{name} har stoppats"
+  "ok.stopped_name": "{name} har stoppats",
+  "th.porcelain": "Sval vit och kobolt. Skarpt, lugnt, behagligt en solig dag.",
+  "th.risograph": "Rosa papper och blått bläck med tryckta konturer.",
+  "th.meadow": "Salviagrönt papper, skogsgrönt och ringblommegula lampor.",
+  "th.lido": "Poolkakel och tomatrött, direkt från en simklubb på 1960-talet.",
+  "th.signal": "Maximal kontrast: svart på vitt med kraftiga konturer.",
+  "th.dusk": "Indigo kvällsljus. Standard på natten.",
+  "th.sodium": "Gatlyktsbärnsten, en enda färg hela vägen ner. Snällt mot sömniga ögon.",
+  "th.terrarium": "Djupgrönt glas med persika och lime.",
+  "th.nocturne": "Äkta svart för OLED-skärmar, med detaljer i mässing.",
+  "th.arcade": "Lila natt, rosa och cyan neon. Högljutt med flit.",
+  "th.morning_glass": "Frostade paneler över en pastellfärgad soluppgång. Mjukt, ljust och genomskinligt.",
+  "th.webring": "Kakelmönstrad tapet, silverfasningar och Comic Sans. Under uppbyggnad sedan 1998.",
+  "th.brutal": "Tjocka svarta linjer, hårda skuggor, varningsorange. Inget dolt.",
+  "th.frosted": "Rökat glas över långsamma blomningar av violett, petrol och plommon.",
+  "th.phosphor": "Grönt på svart, som en gammal terminal. Med sveplinjer och allt.",
+  "th.synthwave": "En magenta solnedgång över ett neonrutnät, genom tonat glas.",
+  "th.blueprint": "Vita linjer på ritningsblått, uppmätta på millimetern."
 }

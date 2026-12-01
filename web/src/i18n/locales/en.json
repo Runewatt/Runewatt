@@ -2915,5 +2915,22 @@
   "sv.secret_set": "set",
   "sv.secret_none": "none",
   "ok.starting": "Starting {name}",
-  "ok.stopped_name": "Stopped {name}"
+  "ok.stopped_name": "Stopped {name}",
+  "th.porcelain": "Cool white and cobalt. Crisp, quiet, easy on a sunny day.",
+  "th.risograph": "Pink paper and blue ink, with printed outlines.",
+  "th.meadow": "Sage paper, forest green and marigold bulbs.",
+  "th.lido": "Pool tiles and tomato red, straight from a 1960s swim club.",
+  "th.signal": "Maximum contrast: black on white with strong outlines.",
+  "th.dusk": "Indigo evening light. The default at night.",
+  "th.sodium": "Streetlight amber, one color all the way down. Kind to sleepy eyes.",
+  "th.terrarium": "Deep green glass with peach and lime.",
+  "th.nocturne": "True black for OLED screens, finished in brass.",
+  "th.arcade": "Purple night, pink and cyan neon. Loud on purpose.",
+  "th.morning_glass": "Frosted panels over a pastel sunrise. Soft, bright and see-through.",
+  "th.webring": "Tiled wallpaper, silver bevels and Comic Sans. Under construction since 1998.",
+  "th.brutal": "Thick black lines, hard shadows, safety orange. Nothing hidden.",
+  "th.frosted": "Smoked glass over slow blooms of violet, teal and plum.",
+  "th.phosphor": "Green on black, like an old terminal. Scanlines and all.",
+  "th.synthwave": "A magenta sunset over a neon grid, through tinted glass.",
+  "th.blueprint": "White lines on drafting blue, measured to the millimeter."
 }

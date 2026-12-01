@@ -3081,5 +3081,22 @@
   "sv.secret_set": "ustawiony",
   "sv.secret_none": "brak",
   "ok.starting": "Uruchamianie: {name}",
-  "ok.stopped_name": "Zatrzymano: {name}"
+  "ok.stopped_name": "Zatrzymano: {name}",
+  "th.porcelain": "Chłodna biel i kobalt. Wyraźny, spokojny, przyjemny w słoneczny dzień.",
+  "th.risograph": "Różowy papier i niebieski tusz, z drukowanymi konturami.",
+  "th.meadow": "Szałwiowy papier, leśna zieleń i nagietkowe żarówki.",
+  "th.lido": "Płytki basenowe i pomidorowa czerwień, prosto z klubu pływackiego z lat 60.",
+  "th.signal": "Maksymalny kontrast: czerń na bieli z wyraźnymi konturami.",
+  "th.dusk": "Indygo wieczornego światła. Domyślny w nocy.",
+  "th.sodium": "Bursztyn latarni, jeden kolor od góry do dołu. Łagodny dla sennych oczu.",
+  "th.terrarium": "Głęboko zielone szkło z brzoskwinią i limonką.",
+  "th.nocturne": "Prawdziwa czerń dla ekranów OLED, wykończona mosiądzem.",
+  "th.arcade": "Fioletowa noc, różowy i cyjanowy neon. Głośny celowo.",
+  "th.morning_glass": "Matowe panele na tle pastelowego wschodu słońca. Miękki, jasny i przejrzysty.",
+  "th.webring": "Tapeta w kafelki, srebrne fazy i Comic Sans. W budowie od 1998 roku.",
+  "th.brutal": "Grube czarne linie, ostre cienie, ostrzegawczy pomarańcz. Nic ukrytego.",
+  "th.frosted": "Przydymione szkło nad powoli rozkwitającym fioletem, morskim i śliwką.",
+  "th.phosphor": "Zieleń na czerni, jak stary terminal. Razem z liniami skanowania.",
+  "th.synthwave": "Purpurowy zachód słońca nad neonową siatką, przez barwione szkło.",
+  "th.blueprint": "Białe linie na kreślarskim błękicie, odmierzone co do milimetra."
 }

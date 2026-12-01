@@ -2990,5 +2990,22 @@
   "sv.secret_set": "definido",
   "sv.secret_none": "ninguno",
   "ok.starting": "Iniciando {name}",
-  "ok.stopped_name": "{name} detenido"
+  "ok.stopped_name": "{name} detenido",
+  "th.porcelain": "Blanco frío y cobalto. Nítido, tranquilo, agradable en un día de sol.",
+  "th.risograph": "Papel rosa y tinta azul, con contornos impresos.",
+  "th.meadow": "Papel verde salvia, verde bosque y bombillas color caléndula.",
+  "th.lido": "Azulejos de piscina y rojo tomate, recién salidos de un club de natación de los sesenta.",
+  "th.signal": "Contraste máximo: negro sobre blanco con contornos marcados.",
+  "th.dusk": "Luz añil de atardecer. El tema predeterminado de noche.",
+  "th.sodium": "Ámbar de farola, un solo color de principio a fin. Amable con los ojos cansados.",
+  "th.terrarium": "Cristal verde profundo con melocotón y lima.",
+  "th.nocturne": "Negro puro para pantallas OLED, con acabados en latón.",
+  "th.arcade": "Noche morada, neón rosa y cian. Estridente a propósito.",
+  "th.morning_glass": "Paneles esmerilados sobre un amanecer pastel. Suave, luminoso y translúcido.",
+  "th.webring": "Fondo de mosaico, biseles plateados y Comic Sans. En construcción desde 1998.",
+  "th.brutal": "Líneas negras gruesas, sombras duras, naranja de seguridad. Nada oculto.",
+  "th.frosted": "Cristal ahumado sobre lentos brotes de violeta, verde azulado y ciruela.",
+  "th.phosphor": "Verde sobre negro, como una terminal antigua. Con líneas de escaneo y todo.",
+  "th.synthwave": "Un atardecer magenta sobre una cuadrícula de neón, a través de cristal tintado.",
+  "th.blueprint": "Líneas blancas sobre azul de plano, medidas al milímetro."
 }

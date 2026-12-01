@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.105 (2026-11-30)
+
+- The descriptions of the built-in themes on the Appearance page are in every language.
+
 ## v0.4.104 (2026-11-30)
 
 - The voice assistant's own replies when something goes wrong ("No answer.", "That took too long to answer."), a shared dashboard's "can't do that", the messages when the phone app doesn't hand over its sign-in or the connection drops before a change is saved, and the toasts when a plugin starts or stops now show in all 21 languages.

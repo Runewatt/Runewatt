@@ -1,10 +1,31 @@
 import { defineStore } from 'pinia'
-import { t as tr } from '@/i18n'
+import { t as tr, type Key } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from '@/themes/builtin'
 import { applyTheme } from '@/themes/apply'
 import { validateTheme, type Theme, type ValidationResult } from '@/themes/schema'
 import { loadJSON, saveJSON } from '@/utils/storage'
+
+/** Each built-in theme's description in the app's language. */
+const BUILTIN_TEXT: Record<string, Key> = {
+  'porcelain': 'th.porcelain',
+  'risograph': 'th.risograph',
+  'meadow': 'th.meadow',
+  'lido': 'th.lido',
+  'signal': 'th.signal',
+  'dusk': 'th.dusk',
+  'sodium': 'th.sodium',
+  'terrarium': 'th.terrarium',
+  'nocturne': 'th.nocturne',
+  'arcade': 'th.arcade',
+  'morning-glass': 'th.morning_glass',
+  'webring': 'th.webring',
+  'brutal': 'th.brutal',
+  'frosted': 'th.frosted',
+  'phosphor': 'th.phosphor',
+  'synthwave': 'th.synthwave',
+  'blueprint': 'th.blueprint',
+}
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -141,5 +162,7 @@ export const useThemeStore = defineStore('theme', () => {
     mode, lightId, darkId, accent, custom, themes, lightThemes, darkThemes, active, scheme, systemDark,
     setMode, choose, importTheme, removeCustom, exportTheme, byId,
     isBuiltin: (id: string) => BUILTIN_THEMES.some((b) => b.id === id),
+    /** A theme's description, translated for the built-in ones. */
+    describe: (th: Theme): string | undefined => (BUILTIN_TEXT[th.id] && BUILTIN_THEMES.some((b) => b.id === th.id) ? tr(BUILTIN_TEXT[th.id]!) : th.description),
   }
 })

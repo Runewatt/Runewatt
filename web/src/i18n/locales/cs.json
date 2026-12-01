@@ -3081,5 +3081,22 @@
   "sv.secret_set": "nastaveno",
   "sv.secret_none": "žádné",
   "ok.starting": "Spouští se: {name}",
-  "ok.stopped_name": "Zastaveno: {name}"
+  "ok.stopped_name": "Zastaveno: {name}",
+  "th.porcelain": "Chladná bílá a kobalt. Jasné, tiché, příjemné za slunečného dne.",
+  "th.risograph": "Růžový papír a modrý inkoust, s tištěnými obrysy.",
+  "th.meadow": "Šalvějový papír, lesní zeleň a měsíčkové žárovky.",
+  "th.lido": "Bazénové dlaždice a rajčatová červeň, jako z plaveckého klubu 60. let.",
+  "th.signal": "Maximální kontrast: černá na bílé s výraznými obrysy.",
+  "th.dusk": "Indigové večerní světlo. Výchozí v noci.",
+  "th.sodium": "Jantar pouličních lamp, jedna barva odshora dolů. Šetrné k ospalým očím.",
+  "th.terrarium": "Tmavě zelené sklo s broskví a limetkou.",
+  "th.nocturne": "Pravá černá pro obrazovky OLED, s mosaznými detaily.",
+  "th.arcade": "Fialová noc, růžový a azurový neon. Schválně křiklavé.",
+  "th.morning_glass": "Matné panely nad pastelovým východem slunce. Jemné, světlé a průsvitné.",
+  "th.webring": "Dlaždicová tapeta, stříbrné zkosení a Comic Sans. Ve výstavbě od roku 1998.",
+  "th.brutal": "Silné černé čáry, ostré stíny, výstražná oranžová. Nic skrytého.",
+  "th.frosted": "Kouřové sklo nad pomalu rozkvétající fialovou, petrolejovou a švestkovou.",
+  "th.phosphor": "Zelená na černé, jako starý terminál. Včetně řádkování.",
+  "th.synthwave": "Purpurový západ slunce nad neonovou mřížkou, přes tónované sklo.",
+  "th.blueprint": "Bílé čáry na technické modři, přesné na milimetr."
 }

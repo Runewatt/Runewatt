@@ -2915,5 +2915,22 @@
   "sv.secret_set": "ingesteld",
   "sv.secret_none": "geen",
   "ok.starting": "{name} wordt gestart",
-  "ok.stopped_name": "{name} gestopt"
+  "ok.stopped_name": "{name} gestopt",
+  "th.porcelain": "Koel wit en kobaltblauw. Helder, rustig, prettig op een zonnige dag.",
+  "th.risograph": "Roze papier en blauwe inkt, met gedrukte omlijningen.",
+  "th.meadow": "Saliegroen papier, bosgroen en goudsbloemgele lampen.",
+  "th.lido": "Zwembadtegels en tomatenrood, zo uit een zwemclub uit de jaren zestig.",
+  "th.signal": "Maximaal contrast: zwart op wit met stevige omlijningen.",
+  "th.dusk": "Indigo avondlicht. De standaard ’s nachts.",
+  "th.sodium": "Straatlantaarnamber, één kleur van boven tot onder. Zacht voor slaperige ogen.",
+  "th.terrarium": "Diepgroen glas met perzik en limoen.",
+  "th.nocturne": "Echt zwart voor oledschermen, afgewerkt met messing.",
+  "th.arcade": "Paarse nacht, roze en cyaan neon. Expres luid.",
+  "th.morning_glass": "Matglazen panelen over een pastelkleurige zonsopgang. Zacht, licht en doorzichtig.",
+  "th.webring": "Getegeld behang, zilveren randen en Comic Sans. In aanbouw sinds 1998.",
+  "th.brutal": "Dikke zwarte lijnen, harde schaduwen, signaaloranje. Niets verborgen.",
+  "th.frosted": "Rookglas over langzaam opbloeiend violet, petrol en pruim.",
+  "th.phosphor": "Groen op zwart, als een oude terminal. Inclusief scanlijnen.",
+  "th.synthwave": "Een magenta zonsondergang boven een neonraster, door getint glas.",
+  "th.blueprint": "Witte lijnen op tekenblauw, tot op de millimeter."
 }

@@ -2915,5 +2915,22 @@
   "sv.secret_set": "angitt",
   "sv.secret_none": "ingen",
   "ok.starting": "Starter {name}",
-  "ok.stopped_name": "{name} er stoppet"
+  "ok.stopped_name": "{name} er stoppet",
+  "th.porcelain": "Kjølig hvit og kobolt. Skarpt, rolig, behagelig på en solskinnsdag.",
+  "th.risograph": "Rosa papir og blått blekk med trykte omriss.",
+  "th.meadow": "Salviegrønt papir, skoggrønt og ringblomstgule pærer.",
+  "th.lido": "Bassengfliser og tomatrødt, rett fra en svømmeklubb på 1960-tallet.",
+  "th.signal": "Maksimal kontrast: svart på hvitt med kraftige omriss.",
+  "th.dusk": "Indigo kveldslys. Standard om natten.",
+  "th.sodium": "Gatelys-rav, én farge hele veien ned. Skånsomt for søvnige øyne.",
+  "th.terrarium": "Dypgrønt glass med fersken og lime.",
+  "th.nocturne": "Ekte svart for OLED-skjermer, med detaljer i messing.",
+  "th.arcade": "Lilla natt, rosa og cyan neon. Høylytt med vilje.",
+  "th.morning_glass": "Matte paneler over en pastellfarget soloppgang. Mykt, lyst og gjennomsiktig.",
+  "th.webring": "Flislagt tapet, sølvfaser og Comic Sans. Under bygging siden 1998.",
+  "th.brutal": "Tykke svarte linjer, harde skygger, signaloransje. Ingenting skjult.",
+  "th.frosted": "Røykglass over langsomme utblomstringer av fiolett, petrol og plomme.",
+  "th.phosphor": "Grønt på svart, som en gammel terminal. Med skannelinjer og alt.",
+  "th.synthwave": "En magenta solnedgang over et neonrutenett, gjennom tonet glass.",
+  "th.blueprint": "Hvite linjer på tegneblått, målt på millimeteren."
 }
