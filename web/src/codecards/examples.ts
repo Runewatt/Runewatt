@@ -1,6 +1,7 @@
 // Code cards to start from (docs/code-cards.md, "Examples"). The editor's New card begins with the
 // first one. Each is checked by codecards/shim.test.ts: it must pass validateCodeCard and draw in
 // the real shim without breaking a rule.
+import { t, type Key } from '@/i18n'
 import type { CodeCard } from './model'
 
 export interface CodeCardExample extends CodeCard {
@@ -129,9 +130,22 @@ function card(rw) {
 }
 `
 
+/** An example whose name and blurb are in the reader's language. */
+function example(x: Omit<CodeCardExample, 'name' | 'blurb'>, name: Key, blurb: Key): CodeCardExample {
+  return {
+    ...x,
+    get name() {
+      return t(name)
+    },
+    get blurb() {
+      return t(blurb)
+    },
+  }
+}
+
 export const EXAMPLES: CodeCardExample[] = [
-  { id: 'lights-on', name: 'Lights on', blurb: 'How many lights are on, and a button to turn them off.', reads: ['light.*'], calls: ['light.turn_off'], height: 2, source: lightsOn },
-  { id: 'floor-plan', name: 'Floor plan', blurb: 'Rooms in SVG, lit when their light is on. Tap to toggle.', reads: ['light.*'], calls: ['light.toggle'], height: 3, source: floorPlan },
-  { id: 'temperatures', name: 'Temperatures', blurb: 'Every temperature sensor as bars on a canvas.', reads: ['sensor.*'], calls: [], height: 3, source: temperatures },
-  { id: 'thermostat', name: 'Thermostat', blurb: 'A room’s temperature, and buttons to nudge the target.', reads: ['climate.*'], calls: ['climate.set_temperature'], height: 2, source: thermostat },
+  example({ id: 'lights-on', reads: ['light.*'], calls: ['light.turn_off'], height: 2, source: lightsOn }, 'cc.x_lights', 'cc.xb_lights'),
+  example({ id: 'floor-plan', reads: ['light.*'], calls: ['light.toggle'], height: 3, source: floorPlan }, 'cc.x_plan', 'cc.xb_plan'),
+  example({ id: 'temperatures', reads: ['sensor.*'], calls: [], height: 3, source: temperatures }, 'cc.x_temps', 'cc.xb_temps'),
+  example({ id: 'thermostat', reads: ['climate.*'], calls: ['climate.set_temperature'], height: 2, source: thermostat }, 'cc.x_thermo', 'cc.xb_thermo'),
 ]

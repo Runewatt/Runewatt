@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.87 (2026-11-30)
+
+- The Code cards page is translated into all 21 languages (the editor, the permission prompt, what a card can use and the example cards), and so are the one-line descriptions of each Settings page.
+
 ## v0.4.86 (2026-11-30)
 
 - The Helpers page is translated into all 21 languages: each kind of helper and what it's for, the form's fields and the problems it points out, and weekday names in the reader's language.
