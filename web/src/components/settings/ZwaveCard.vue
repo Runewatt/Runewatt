@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
+import { aroundLink, slotted, t, type Key } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { openRadioPage } from '@/utils/radioPage'
 
@@ -84,7 +85,7 @@ async function scan() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
   } catch {
-    failed.value = "The camera didn't open. Paste the code's text instead."
+    failed.value = t('zw.cam_failed')
     return
   }
   scanning.value = true
@@ -152,12 +153,15 @@ watch(
 )
 
 /** Security classes a device can be granted, strongest first. */
-const CLASSES: Record<number, string> = {
-  2: 'S2 Access Control (locks, garage doors)',
-  1: 'S2 Authenticated',
-  0: 'S2 Unauthenticated',
-  7: 'S0 (older secure devices)',
-}
+const CLASSES: Record<number, Key> = { 2: 'zw.c2', 1: 'zw.c1', 0: 'zw.c0', 7: 'zw.c7' }
+const className = (c: number) => (CLASSES[c] ? t(CLASSES[c]) : t('zw.class', { n: c }))
+const mqttParts = computed(() => aroundLink(t('zw.mqtt')))
+const pinParts = computed(() => slotted(t('zw.pin_p')))
+const pairingText = computed(() => {
+  const s = props.status
+  const key: Key = s.pairing === 'adding' ? (s.pairing_left ? 'zw.adding_for' : 'zw.adding') : s.pairing_left ? 'zw.removing_for' : 'zw.removing'
+  return t(key, { s: s.pairing_left ?? 0 })
+})
 const granted = ref<number[]>([])
 watch(
   () => props.status.prompt,
@@ -188,16 +192,16 @@ const text = computed(() => {
     case 'downloading': {
       const p = s.progress
       const pct = p && p.total ? Math.floor((p.done / p.total) * 100) : 0
-      return `Downloading Z-Wave JS UI ${s.version}… ${pct}%`
+      return t('zw.downloading', { version: s.version, pct })
     }
     case 'starting':
-      return 'Starting Z-Wave JS UI…'
+      return t('zw.starting')
     case 'running':
-      return s.online ? 'Running' : 'Connecting to the stick…'
+      return s.online ? t('zw.running') : t('zw.connecting')
     case 'waiting':
-      return s.retry_in ? `Stopped. Trying again in ${s.retry_in}s.` : 'Stopped. Trying again…'
+      return s.retry_in ? t('rd.retry_in', { s: s.retry_in }) : t('rd.retrying')
     default:
-      return 'Off'
+      return t('sf.off')
   }
 })
 </script>
@@ -207,13 +211,10 @@ const text = computed(() => {
     <h2>Z-Wave<NewPip id="zwave" /></h2>
     <p v-if="!status.supported" class="hint">{{ status.why_not }}</p>
     <template v-else-if="!status.enabled">
-      <p class="hint">
-        Runewatt can run Z-Wave JS UI for your {{ stickName }}: it downloads it once ({{ megabytes }} MB), makes security keys of its own and keeps it
-        running. There's no other container to set up.
-      </p>
+      <p class="hint">{{ t('zw.offer', { stick: stickName, mb: megabytes }) }}</p>
       <div class="actions">
         <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-start" @click="send('start', stick ? { path: stick.path } : {})">
-          <Icon name="power" :size="18" />Set up Z-Wave
+          <Icon name="power" :size="18" />{{ t('zw.setup') }}
         </button>
       </div>
     </template>
@@ -232,58 +233,50 @@ const text = computed(() => {
         <code class="path">{{ status.stick }}</code>
       </p>
       <p v-if="status.online && !hasMqttPlugin" class="hint" data-testid="zwave-mqtt">
-        Your Z-Wave devices show up as entities through the MQTT plugin. Install it from <RouterLink to="/plugins?browse=1">Plugins</RouterLink>; it finds
-        Runewatt's broker by itself.
+        {{ mqttParts[0] }}<RouterLink to="/plugins?browse=1">{{ t('nav.plugins') }}</RouterLink>{{ mqttParts[1] }}
       </p>
 
       <div v-if="status.prompt?.kind === 'grant'" class="ask" data-testid="zwave-grant">
-        <p class="ask-title">The new device asks for secure pairing</p>
-        <p class="hint">Grant it what it asks for unless you know better. Locks and garage doors need Access Control.</p>
+        <p class="ask-title">{{ t('zw.grant_h') }}</p>
+        <p class="hint">{{ t('zw.grant_p') }}</p>
         <label v-for="c in asked" :key="c" class="check">
           <input v-model="granted" type="checkbox" :value="c" />
-          <span>{{ CLASSES[c] ?? `Class ${c}` }}</span>
+          <span>{{ className(c) }}</span>
         </label>
         <div class="actions">
-          <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-grant-ok" @click="send('grant', { classes: granted })">Continue</button>
-          <button type="button" class="btn btn-small" :disabled="busy" @click="send('stop_pairing')">Cancel</button>
+          <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-grant-ok" @click="send('grant', { classes: granted })">{{ t('zw.continue') }}</button>
+          <button type="button" class="btn btn-small" :disabled="busy" @click="send('stop_pairing')">{{ t('gen.cancel') }}</button>
         </div>
       </div>
       <form v-else-if="status.prompt?.kind === 'pin'" class="ask" data-testid="zwave-pin" @submit.prevent="pinOk && send('pin', { pin: pin.trim() })">
-        <p class="ask-title">Type the device's PIN</p>
+        <p class="ask-title">{{ t('zw.pin_h') }}</p>
         <p class="hint">
-          It's the first five digits of the key on the device, its box or its QR code label (often underlined). The rest should read
-          <code class="dsk">{{ dsk }}</code>
+          <template v-for="(part, i) in pinParts" :key="i"
+            ><code v-if="part.slot" class="dsk">{{ dsk }}</code><template v-else>{{ part.text }}</template></template
+          >
         </p>
         <div class="actions">
-          <input v-model="pin" class="pin" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345" aria-label="PIN" />
-          <button type="submit" class="btn btn-primary" :disabled="busy || !pinOk" data-testid="zwave-pin-ok">Add the device</button>
-          <button type="button" class="btn btn-small" :disabled="busy" @click="send('stop_pairing')">Cancel</button>
+          <input v-model="pin" class="pin" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345" :aria-label="t('zw.pin')" />
+          <button type="submit" class="btn btn-primary" :disabled="busy || !pinOk" data-testid="zwave-pin-ok">{{ t('zw.add_device') }}</button>
+          <button type="button" class="btn btn-small" :disabled="busy" @click="send('stop_pairing')">{{ t('gen.cancel') }}</button>
         </div>
       </form>
       <p v-else-if="status.pairing" class="hint pairing" data-testid="zwave-pairing">
-        <template v-if="status.pairing === 'adding'">Put the device in pairing mode now: usually its button pressed once or three times, as its instructions say.</template>
-        <template v-else>Press the device's pairing button now, as its instructions say for removing or resetting it.</template>
+        {{ status.pairing === 'adding' ? t('zw.adding_hint') : t('zw.removing_hint') }}
       </p>
-      <p v-else-if="status.online" class="hint">
-        To add a device, press Add a device, then put it in pairing mode. If it was paired with another hub before, remove it first: Remove a device works for
-        any device, whichever hub it was paired with.
-      </p>
+      <p v-else-if="status.online" class="hint">{{ t('zw.add_hint') }}</p>
       <form v-if="qrOpen && status.online && !status.prompt && !status.pairing" class="ask" data-testid="zwave-qr" @submit.prevent="addQr">
-        <p class="ask-title">Add a device by its QR code</p>
-        <p class="hint">
-          The QR code on the device or its box (Z-Wave ones say SmartStart or S2). <template v-if="canScan">Scan it here, or paste</template
-          ><template v-else>Paste</template> its text: a long number starting with 90, as a phone's camera app shows it. A secure device is added at once,
-          with no PIN to type; a SmartStart one joins by itself once it's powered.
-        </p>
+        <p class="ask-title">{{ t('zw.qr_h') }}</p>
+        <p class="hint">{{ canScan ? t('zw.qr_p_scan') : t('zw.qr_p') }}</p>
         <video v-if="scanning" ref="video" class="scan" muted playsinline data-testid="zwave-qr-video"></video>
         <div class="actions">
-          <input v-model="qr" class="qr" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="9001…" aria-label="QR code text" />
-          <button type="submit" class="btn btn-primary" :disabled="busy || !qrOk" data-testid="zwave-qr-ok">Add</button>
+          <input v-model="qr" class="qr" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="9001…" :aria-label="t('zw.qr_label')" />
+          <button type="submit" class="btn btn-primary" :disabled="busy || !qrOk" data-testid="zwave-qr-ok">{{ t('ed.add') }}</button>
           <button v-if="canScan && !scanning" type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-qr-scan" @click="scan">
-            <Icon name="camera" :size="18" />Scan
+            <Icon name="camera" :size="18" />{{ t('zw.scan') }}
           </button>
-          <button v-if="scanning" type="button" class="btn btn-small" @click="stopScan">Stop scanning</button>
-          <button type="button" class="btn btn-small" @click="toggleQr">Cancel</button>
+          <button v-if="scanning" type="button" class="btn btn-small" @click="stopScan">{{ t('zw.stop_scan') }}</button>
+          <button type="button" class="btn btn-small" @click="toggleQr">{{ t('gen.cancel') }}</button>
         </div>
       </form>
       <p v-if="status.last" class="last" data-testid="zwave-last">{{ status.last }}</p>
@@ -291,41 +284,36 @@ const text = computed(() => {
       <div class="actions">
         <template v-if="status.online && !status.prompt">
           <button v-if="status.pairing" type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-stop-pairing" @click="send('stop_pairing')">
-            <Icon name="stop" :size="18" />{{ status.pairing === 'adding' ? 'Adding' : 'Removing' }}<template v-if="status.pairing_left">
-              for {{ status.pairing_left }}s</template
-            >
-            · Stop
+            <Icon name="stop" :size="18" />{{ pairingText }}
           </button>
           <template v-else>
             <button type="button" class="btn btn-primary" :disabled="busy" data-testid="zwave-add" @click="send('add')">
-              <Icon name="plus" :size="18" />Add a device
+              <Icon name="plus" :size="18" />{{ t('zw.add_btn') }}
             </button>
             <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-qr-toggle" @click="toggleQr">
-              <Icon name="qr" :size="18" />Add by QR code<NewPip id="zwave-qr" />
+              <Icon name="qr" :size="18" />{{ t('zw.qr_btn') }}<NewPip id="zwave-qr" />
             </button>
-            <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-remove" @click="send('remove')">Remove a device</button>
+            <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-remove" @click="send('remove')">{{ t('zw.remove_btn') }}</button>
           </template>
         </template>
         <button v-if="status.state === 'running'" type="button" class="btn btn-small" data-testid="zwave-ui" @click="openUi">
-          <Icon name="external" :size="18" />Open Z-Wave JS UI<NewPip id="zwave-ui" />
+          <Icon name="external" :size="18" />{{ t('zw.open_ui') }}<NewPip id="zwave-ui" />
         </button>
         <button type="button" class="btn btn-small" data-testid="zwave-log-toggle" @click="toggleLog">
-          <Icon name="terminal" :size="18" />{{ showLog ? 'Hide the log' : 'Show the log' }}
+          <Icon name="terminal" :size="18" />{{ showLog ? t('rd.hide_log') : t('rd.show_log') }}
         </button>
-        <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-stop" @click="send('stop')">Turn off Z-Wave</button>
+        <button type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-stop" @click="send('stop')">{{ t('zw.off') }}</button>
       </div>
       <p v-if="uiLink" class="hint" data-testid="zwave-ui-link">
-        Your browser didn't open a new tab. <a :href="uiLink" target="_blank" rel="noopener noreferrer">Open Z-Wave JS UI</a>
+        {{ t('rd.no_tab') }} <a :href="uiLink" target="_blank" rel="noopener noreferrer">{{ t('zw.open_ui') }}</a>
       </p>
-      <p v-if="status.state === 'running'" class="hint small">
-        Z-Wave JS UI's own page has what this one doesn't: each device's settings, firmware updates and the network's health.
-      </p>
-      <pre v-if="showLog" class="log" data-testid="zwave-log">{{ log.length ? log.join('\n') : 'Nothing yet.' }}</pre>
+      <p v-if="status.state === 'running'" class="hint small">{{ t('zw.more') }}</p>
+      <pre v-if="showLog" class="log" data-testid="zwave-log">{{ log.length ? log.join('\n') : t('rd.log_empty') }}</pre>
     </template>
     <p v-if="failed" class="bad-text" role="alert">{{ failed }}</p>
     <p class="hint small">
-      Z-Wave JS UI is free software (MIT) by its own authors; Runewatt downloads it unchanged, with the Node runtime it needs.
-      <a href="https://github.com/Runewatt/Runewatt/blob/main/docs/radios.md" target="_blank" rel="noopener">More about it</a>
+      {{ t('zw.license') }}
+      <a href="https://github.com/Runewatt/Runewatt/blob/main/docs/radios.md" target="_blank" rel="noopener">{{ t('rd.more') }}</a>
     </p>
   </section>
 </template>

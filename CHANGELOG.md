@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.79 (2026-11-30)
+
+- The Z-Wave panel speaks every language: setting up Z-Wave JS UI, adding and removing devices, secure pairing with its PIN, and adding by QR code.
+
 ## v0.4.78 (2026-11-30)
 
 - The USB sticks panel speaks every language: finding sticks, the Docker and permission steps, and setting up, pairing and running Zigbee2MQTT.
