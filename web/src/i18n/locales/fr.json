@@ -3008,5 +3008,11 @@
   "th.phosphor": "Vert sur noir, comme un vieux terminal. Lignes de balayage comprises.",
   "th.synthwave": "Un coucher de soleil magenta sur une grille néon, à travers du verre teinté.",
   "th.blueprint": "Des traits blancs sur bleu de dessin technique, au millimètre près.",
-  "dt.asks_confirm": "Demande une confirmation"
+  "dt.asks_confirm": "Demande une confirmation",
+  "rt.dashboard": "Tableau de bord",
+  "rt.shared_dashboard": "Tableau de bord partagé",
+  "rt.automation": "Automatisation",
+  "rt.script": "Script",
+  "rt.scene": "Scène",
+  "rt.shared": "Partagé"
 }

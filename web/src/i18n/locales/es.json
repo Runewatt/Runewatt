@@ -3008,5 +3008,11 @@
   "th.phosphor": "Verde sobre negro, como una terminal antigua. Con líneas de escaneo y todo.",
   "th.synthwave": "Un atardecer magenta sobre una cuadrícula de neón, a través de cristal tintado.",
   "th.blueprint": "Líneas blancas sobre azul de plano, medidas al milímetro.",
-  "dt.asks_confirm": "Pide confirmación"
+  "dt.asks_confirm": "Pide confirmación",
+  "rt.dashboard": "Panel",
+  "rt.shared_dashboard": "Panel compartido",
+  "rt.automation": "Automatización",
+  "rt.script": "Script",
+  "rt.scene": "Escena",
+  "rt.shared": "Compartido"
 }

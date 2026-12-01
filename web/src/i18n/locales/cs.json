@@ -3099,5 +3099,11 @@
   "th.phosphor": "Zelená na černé, jako starý terminál. Včetně řádkování.",
   "th.synthwave": "Purpurový západ slunce nad neonovou mřížkou, přes tónované sklo.",
   "th.blueprint": "Bílé čáry na technické modři, přesné na milimetr.",
-  "dt.asks_confirm": "Vyžaduje potvrzení"
+  "dt.asks_confirm": "Vyžaduje potvrzení",
+  "rt.dashboard": "Nástěnka",
+  "rt.shared_dashboard": "Sdílená nástěnka",
+  "rt.automation": "Automatizace",
+  "rt.script": "Skript",
+  "rt.scene": "Scéna",
+  "rt.shared": "Sdíleno"
 }

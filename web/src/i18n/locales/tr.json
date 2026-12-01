@@ -2932,5 +2932,11 @@
   "th.phosphor": "Siyah üzerine yeşil, eski bir terminal gibi. Tarama çizgileriyle birlikte.",
   "th.synthwave": "Renkli cam ardından neon bir ızgara üzerinde macenta bir gün batımı.",
   "th.blueprint": "Teknik çizim mavisi üzerinde beyaz çizgiler, milimetresine kadar ölçülü.",
-  "dt.asks_confirm": "Onay ister"
+  "dt.asks_confirm": "Onay ister",
+  "rt.dashboard": "Pano",
+  "rt.shared_dashboard": "Paylaşılan pano",
+  "rt.automation": "Otomasyon",
+  "rt.script": "Betik",
+  "rt.scene": "Sahne",
+  "rt.shared": "Paylaşılan"
 }

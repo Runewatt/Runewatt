@@ -1,4 +1,7 @@
+import { watch } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
+import { locale } from '@/i18n'
+import { routeTitle } from '@/routeTitle'
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -44,6 +47,9 @@ export const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
-router.afterEach((to) => {
-  document.title = to.meta.title ? `${String(to.meta.title)} · Runewatt` : 'Runewatt'
-})
+function setDocumentTitle() {
+  const title = routeTitle(router.currentRoute.value.meta)
+  document.title = title ? `${title} · Runewatt` : 'Runewatt'
+}
+router.afterEach(setDocumentTitle)
+watch(locale, setDocumentTitle)

@@ -2933,5 +2933,11 @@
   "th.phosphor": "Vihreää mustalla, kuin vanha pääte. Juovineen kaikkineen.",
   "th.synthwave": "Magenta auringonlasku neonruudukon yllä, sävytetyn lasin läpi.",
   "th.blueprint": "Valkoisia viivoja piirustussinisellä, millilleen mitattuina.",
-  "dt.asks_confirm": "Pyytää vahvistuksen"
+  "dt.asks_confirm": "Pyytää vahvistuksen",
+  "rt.dashboard": "Kojelauta",
+  "rt.shared_dashboard": "Jaettu kojelauta",
+  "rt.automation": "Automaatio",
+  "rt.script": "Skripti",
+  "rt.scene": "Tilanne",
+  "rt.shared": "Jaettu"
 }

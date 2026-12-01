@@ -2850,5 +2850,11 @@
   "th.phosphor": "검정 위의 초록, 옛 단말기처럼. 주사선까지 그대로.",
   "th.synthwave": "색유리 너머 네온 격자 위로 지는 마젠타 노을.",
   "th.blueprint": "제도용 파랑 위의 흰 선, 밀리미터 단위까지 정확하게.",
-  "dt.asks_confirm": "확인을 요청합니다"
+  "dt.asks_confirm": "확인을 요청합니다",
+  "rt.dashboard": "대시보드",
+  "rt.shared_dashboard": "공유된 대시보드",
+  "rt.automation": "자동화",
+  "rt.script": "스크립트",
+  "rt.scene": "장면",
+  "rt.shared": "공유됨"
 }

@@ -3099,5 +3099,11 @@
   "th.phosphor": "Zieleń na czerni, jak stary terminal. Razem z liniami skanowania.",
   "th.synthwave": "Purpurowy zachód słońca nad neonową siatką, przez barwione szkło.",
   "th.blueprint": "Białe linie na kreślarskim błękicie, odmierzone co do milimetra.",
-  "dt.asks_confirm": "Prosi o potwierdzenie"
+  "dt.asks_confirm": "Prosi o potwierdzenie",
+  "rt.dashboard": "Pulpit",
+  "rt.shared_dashboard": "Udostępniony pulpit",
+  "rt.automation": "Automatyzacja",
+  "rt.script": "Skrypt",
+  "rt.scene": "Scena",
+  "rt.shared": "Udostępnione"
 }

@@ -2850,5 +2850,11 @@
   "th.phosphor": "黒地に緑、昔の端末のように。走査線もそのまま。",
   "th.synthwave": "色付きガラス越しに見る、ネオングリッドに沈むマゼンタの夕日。",
   "th.blueprint": "製図用の青に白い線、ミリ単位まで正確に。",
-  "dt.asks_confirm": "確認を求めます"
+  "dt.asks_confirm": "確認を求めます",
+  "rt.dashboard": "ダッシュボード",
+  "rt.shared_dashboard": "共有ダッシュボード",
+  "rt.automation": "オートメーション",
+  "rt.script": "スクリプト",
+  "rt.scene": "シーン",
+  "rt.shared": "共有"
 }

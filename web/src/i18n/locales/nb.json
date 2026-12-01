@@ -2933,5 +2933,11 @@
   "th.phosphor": "Grønt på svart, som en gammel terminal. Med skannelinjer og alt.",
   "th.synthwave": "En magenta solnedgang over et neonrutenett, gjennom tonet glass.",
   "th.blueprint": "Hvite linjer på tegneblått, målt på millimeteren.",
-  "dt.asks_confirm": "Ber om bekreftelse"
+  "dt.asks_confirm": "Ber om bekreftelse",
+  "rt.dashboard": "Dashbord",
+  "rt.shared_dashboard": "Delt dashbord",
+  "rt.automation": "Automatisering",
+  "rt.script": "Skript",
+  "rt.scene": "Scene",
+  "rt.shared": "Delt"
 }

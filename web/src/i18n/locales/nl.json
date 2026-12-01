@@ -2933,5 +2933,11 @@
   "th.phosphor": "Groen op zwart, als een oude terminal. Inclusief scanlijnen.",
   "th.synthwave": "Een magenta zonsondergang boven een neonraster, door getint glas.",
   "th.blueprint": "Witte lijnen op tekenblauw, tot op de millimeter.",
-  "dt.asks_confirm": "Vraagt om bevestiging"
+  "dt.asks_confirm": "Vraagt om bevestiging",
+  "rt.dashboard": "Dashboard",
+  "rt.shared_dashboard": "Gedeeld dashboard",
+  "rt.automation": "Automatisering",
+  "rt.script": "Script",
+  "rt.scene": "Scène",
+  "rt.shared": "Gedeeld"
 }

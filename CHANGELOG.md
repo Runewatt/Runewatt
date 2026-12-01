@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.107 (2026-11-30)
+
+- Page titles, in the browser tab, the phone header and the offline page, are in every language, and the tab follows a change of language right away. A test checks every route has one.
+
 ## v0.4.106 (2026-11-30)
 
 - The offer to reload when a new version is ready, and the button card's confirmation hint and done message, are in every language.

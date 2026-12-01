@@ -3008,5 +3008,11 @@
   "th.phosphor": "Verde su nero, come un vecchio terminale. Linee di scansione comprese.",
   "th.synthwave": "Un tramonto magenta su una griglia al neon, attraverso vetro colorato.",
   "th.blueprint": "Linee bianche su blu da disegno tecnico, misurate al millimetro.",
-  "dt.asks_confirm": "Chiede conferma"
+  "dt.asks_confirm": "Chiede conferma",
+  "rt.dashboard": "Dashboard",
+  "rt.shared_dashboard": "Dashboard condivisa",
+  "rt.automation": "Automazione",
+  "rt.script": "Script",
+  "rt.scene": "Scena",
+  "rt.shared": "Condiviso"
 }

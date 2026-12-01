@@ -5,6 +5,7 @@
 // On a share link to several dashboards it lists only those, and nothing else.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { routeTitle } from '@/routeTitle'
 import Icon from './Icon.vue'
 import NewPip from './NewPip.vue'
 import { ICONS, type IconName } from './icons'
@@ -55,7 +56,7 @@ const settingsPage = computed(() => settingsPages.value.find((p) => p.to === rou
 const title = computed(() => {
   if (dashId.value) return dashboards.current?.id === dashId.value ? dashboards.current.title : dashId.value === 'home' ? t('nav.home') : ''
   if (route.path.startsWith('/settings')) return settingsPage.value?.label ?? t('nav.settings')
-  return String(route.meta.title ?? 'Runewatt')
+  return routeTitle(route.meta) || 'Runewatt'
 })
 const iconOf = (n?: string | null): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
 const dashTo = (id: string) => (guest.value ? sharePath(hass.share, id) : id === 'home' ? '/' : `/d/${id}`)

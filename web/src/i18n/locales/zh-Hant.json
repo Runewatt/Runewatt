@@ -2850,5 +2850,11 @@
   "th.phosphor": "黑底綠字，像老式終端機。連掃描線都有。",
   "th.synthwave": "透過有色玻璃，霓虹網格上的洋紅色夕陽。",
   "th.blueprint": "製圖藍上的白色線條，精確到公釐。",
-  "dt.asks_confirm": "需要確認"
+  "dt.asks_confirm": "需要確認",
+  "rt.dashboard": "儀表板",
+  "rt.shared_dashboard": "共用的儀表板",
+  "rt.automation": "自動化",
+  "rt.script": "腳本",
+  "rt.scene": "場景",
+  "rt.shared": "已分享"
 }

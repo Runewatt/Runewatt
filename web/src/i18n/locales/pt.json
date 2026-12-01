@@ -3008,5 +3008,11 @@
   "th.phosphor": "Verde no preto, como um terminal antigo. Com linhas de varredura e tudo.",
   "th.synthwave": "Um pôr do sol magenta sobre uma grade neon, através de vidro colorido.",
   "th.blueprint": "Linhas brancas sobre azul de projeto, medidas ao milímetro.",
-  "dt.asks_confirm": "Pede confirmação"
+  "dt.asks_confirm": "Pede confirmação",
+  "rt.dashboard": "Painel",
+  "rt.shared_dashboard": "Painel compartilhado",
+  "rt.automation": "Automação",
+  "rt.script": "Script",
+  "rt.scene": "Cena",
+  "rt.shared": "Compartilhado"
 }

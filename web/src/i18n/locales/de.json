@@ -2933,5 +2933,11 @@
   "th.phosphor": "Grün auf Schwarz, wie ein altes Terminal. Mit Scanlines und allem.",
   "th.synthwave": "Ein magentafarbener Sonnenuntergang über einem Neongitter, durch getöntes Glas.",
   "th.blueprint": "Weiße Linien auf Zeichenblau, auf den Millimeter genau.",
-  "dt.asks_confirm": "Fragt vorher nach"
+  "dt.asks_confirm": "Fragt vorher nach",
+  "rt.dashboard": "Dashboard",
+  "rt.shared_dashboard": "Geteiltes Dashboard",
+  "rt.automation": "Automation",
+  "rt.script": "Skript",
+  "rt.scene": "Szene",
+  "rt.shared": "Geteilt"
 }
