@@ -2,6 +2,7 @@
 // binary parts in base64url; the browser wants ArrayBuffers, and its answer goes back as JSON the
 // same way. A passkey belongs to the page's host name, so it works only at the address it was
 // made at, only over https (or at localhost), and never at an IP address.
+import { t } from '@/i18n'
 
 const enc = (b: ArrayBuffer | ArrayBufferView): string => {
   const bytes = b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength)
@@ -25,10 +26,10 @@ export function passkeyProblem(loc: { protocol: string; hostname: string } | und
   // browser doesn't support them" would be wrong there.
   const host = loc?.hostname ?? ''
   if (/^[\d.]+$/.test(host) || host.includes(':') || host.startsWith('['))
-    return 'Passkeys don’t work at an IP address: they need Runewatt at a name, over https.'
+    return t('ac.pk_ip')
   const local = host === 'localhost' || host.endsWith('.localhost')
-  if (loc?.protocol !== 'https:' && !local) return 'Passkeys need a secure (https) address.'
-  if (typeof window === 'undefined' || !('PublicKeyCredential' in window) || !navigator.credentials) return 'This browser doesn’t support passkeys.'
+  if (loc?.protocol !== 'https:' && !local) return t('ac.pk_https')
+  if (typeof window === 'undefined' || !('PublicKeyCredential' in window) || !navigator.credentials) return t('ac.pk_unsupported')
   return null
 }
 

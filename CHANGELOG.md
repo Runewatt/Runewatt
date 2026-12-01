@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.89 (2026-11-30)
+
+- The Accounts page is translated into all 21 languages (your password, passkeys, the first-run token, people and who’s home), and so are its messages from the server.
+
 ## v0.4.88 (2026-11-30)
 
 - The Voice page is translated into all 21 languages (speech services, trying speech, pipelines, satellite states and what voice can use).

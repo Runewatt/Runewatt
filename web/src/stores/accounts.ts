@@ -6,6 +6,7 @@ import { ref } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import { canceled, createPasskey } from '@/ha/passkeys'
 import { useHass } from './hass'
+import { t } from '@/i18n'
 
 export const ADMIN_GROUP = 'system-admin'
 export const USERS_GROUP = 'system-users'
@@ -45,7 +46,7 @@ export const isAdmin = (a: Account) => a.group_ids.includes(ADMIN_GROUP)
 /** A server's message as a sentence: "a password needs …" → "A password needs …." */
 export function sentence(e: unknown): string {
   const m = (e instanceof Error ? e.message : String(e)).replace(/^invalid( (format|argument))?:\s*/i, '').trim()
-  if (!m) return 'That didn’t work.'
+  if (!m) return t('ac.e_failed')
   const s = m[0]!.toUpperCase() + m.slice(1)
   return /[.!?]$/.test(s) ? s : `${s}.`
 }
@@ -63,7 +64,7 @@ export const useAccounts = defineStore('accounts', () => {
 
   const send = <T = unknown>(msg: Record<string, unknown>) => {
     const c = hass.conn
-    if (!c) return Promise.reject(new Error('Not connected.'))
+    if (!c) return Promise.reject(new Error(t('aus.not_connected')))
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 
@@ -162,7 +163,7 @@ export const useAccounts = defineStore('accounts', () => {
       try {
         await send({ type: 'config/auth_provider/homeassistant/change_password', current_password: current, new_password: next })
       } catch (e) {
-        if (e instanceof HassCommandError && e.code === 'invalid_current_password') throw new Error('Your current password isn’t right.')
+        if (e instanceof HassCommandError && e.code === 'invalid_current_password') throw new Error(t('ac.e_current'))
         throw e
       }
     })
@@ -188,7 +189,7 @@ export const useAccounts = defineStore('accounts', () => {
       return null
     } catch (e) {
       if (canceled(e)) return ''
-      if (e instanceof DOMException && e.name === 'InvalidStateError') return 'This device already has a passkey for this account.'
+      if (e instanceof DOMException && e.name === 'InvalidStateError') return t('ac.pk_exists')
       return sentence(e)
     }
   }

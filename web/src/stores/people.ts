@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import { sentence } from '@/stores/accounts'
+import { t } from '@/i18n'
 
 export interface Person {
   id: string
@@ -65,11 +66,16 @@ export const usePeople = defineStore('people', () => {
     const e = Object.values(hass.entities).find((s) => s.entity_id.startsWith('person.') && s.attributes.id === p.id)
     const s = e?.state
     if (!s || s === 'unknown' || s === 'unavailable') return null
-    if (s === 'home') return 'Home'
-    if (s === 'not_home') return 'Away'
+    if (s === 'home') return t('ac.home')
+    if (s === 'not_home') return t('ac.away')
     const zone = hass.entities[`zone.${s}`]?.attributes.friendly_name
-    return `At ${typeof zone === 'string' ? zone : s}`
+    return t('ac.at', { zone: typeof zone === 'string' ? zone : s })
   }
 
-  return { list, supported, refresh, save, remove, whereIs }
+  /** Whether a person is at home, from their `person.*` entity. */
+  function isHome(p: Person): boolean {
+    return Object.values(hass.entities).some((s) => s.entity_id.startsWith('person.') && s.attributes.id === p.id && s.state === 'home')
+  }
+
+  return { list, supported, refresh, save, remove, whereIs, isHome }
 })

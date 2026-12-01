@@ -13,6 +13,7 @@ import { usePeople, type Person } from '@/stores/people'
 import { isAdmin, MIN_PASSWORD, useAccounts, type Account, type Passkey } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { useTokens } from '@/stores/tokens'
+import { locale, slotted, t as tr } from '@/i18n'
 
 const accounts = useAccounts()
 const toasts = useToasts()
@@ -32,8 +33,8 @@ const people = computed(() => accounts.list.filter((a) => !a.system_generated))
 
 /** A new password typed twice; answers what's wrong with it, if anything. */
 function passwordProblem(p: string, again: string): string | null {
-  if ([...p].length < MIN_PASSWORD) return `A password needs at least ${MIN_PASSWORD} characters.`
-  if (p !== again) return 'The two passwords aren’t the same.'
+  if ([...p].length < MIN_PASSWORD) return tr('ac.e_short', { min: MIN_PASSWORD })
+  if (p !== again) return tr('ac.e_differ')
   return null
 }
 
@@ -50,7 +51,7 @@ async function changeOwn() {
   own.busy = false
   if (!own.error) {
     own.current = own.next = own.again = ''
-    own.done = 'Changed. You’re signed out everywhere else.'
+    own.done = tr('ac.changed')
     own.changed = true
   }
 }
@@ -68,7 +69,7 @@ async function giveMyself() {
   if (!own.error) {
     markSeen('accounts')
     own.next = own.again = ''
-    own.done = `Done. Sign in as ${own.username.trim().toLowerCase()} from now on.`
+    own.done = tr('ac.done_signin', { username: own.username.trim().toLowerCase() })
   }
 }
 
@@ -89,10 +90,10 @@ async function revokeFirstRun() {
 
 // ---- your passkeys ----
 /** Why this page can't make a passkey, if it can't. */
-const passkeyWhyNot = passkeyProblem()
+const passkeyWhyNot = computed(() => passkeyProblem())
 const pk = reactive({ busy: false, error: null as string | null, renaming: null as string | null, name: '', confirming: null as string | null })
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-const keyNote = (p: Passkey) => `${p.rp_id} · ${p.last_used_at ? `last used ${day(p.last_used_at)}` : `added ${day(p.created_at)}`}`
+const day = (iso: string) => new Date(iso).toLocaleDateString(locale.value, { day: 'numeric', month: 'short', year: 'numeric' })
+const keyNote = (p: Passkey) => `${p.rp_id} · ${p.last_used_at ? tr('ac.last_used', { date: day(p.last_used_at) }) : tr('ac.added_on', { date: day(p.created_at) })}`
 
 async function addKey() {
   pk.busy = true
@@ -101,7 +102,7 @@ async function addKey() {
   pk.busy = false
   if (why === null) {
     markSeen('passkeys')
-    toasts.push('Passkey added. Use it on the sign-in page with “Sign in with a passkey”.', 'success')
+    toasts.push(tr('ac.pk_added', { button: tr('lg.passkey') }), 'success')
   } else if (why) pk.error = why
 }
 
@@ -118,7 +119,7 @@ async function saveRename() {
 async function removeKey(p: Passkey) {
   pk.error = await accounts.removePasskey(p.id)
   pk.confirming = null
-  if (!pk.error) toasts.push(`Removed the passkey ${p.name}.`, 'success')
+  if (!pk.error) toasts.push(tr('ac.pk_removed', { name: p.name }), 'success')
 }
 
 // ---- adding someone ----
@@ -131,7 +132,7 @@ function openAdd() {
 }
 
 async function submitAdd() {
-  add.error = add.name.trim() ? passwordProblem(add.password, add.again) : 'Give them a name.'
+  add.error = add.name.trim() ? passwordProblem(add.password, add.again) : tr('ac.e_name')
   if (add.error) return
   add.busy = true
   add.error = await accounts.add({ name: add.name.trim(), username: add.username, password: add.password, admin: add.admin })
@@ -139,7 +140,7 @@ async function submitAdd() {
   if (!add.error) {
     markSeen('accounts')
     adding.value = false
-    toasts.push(`Added ${add.name.trim()}. They sign in as ${add.username.trim().toLowerCase()}.`, 'success')
+    toasts.push(tr('ac.added', { name: add.name.trim(), username: add.username.trim().toLowerCase() }), 'success')
   }
 }
 
@@ -180,7 +181,7 @@ async function saveDetails() {
   edit.busy = false
   if (!edit.error) {
     editing.value = fresh()
-    toasts.push(`Saved ${edit.name.trim()}.`, 'success')
+    toasts.push(tr('ac.saved', { name: edit.name.trim() }), 'success')
   }
 }
 
@@ -194,7 +195,7 @@ async function savePassword() {
   edit.busy = false
   if (!edit.error) {
     edit.password = edit.again = ''
-    toasts.push(a.username ? `New password set. ${a.name} is signed out everywhere.` : `${a.name} can sign in as ${edit.username.trim().toLowerCase()} now.`, 'success')
+    toasts.push(a.username ? tr('ac.new_pw', { name: a.name }) : tr('ac.can_sign_in', { name: a.name, username: edit.username.trim().toLowerCase() }), 'success')
     editing.value = fresh()
   }
 }
@@ -206,7 +207,7 @@ async function saveUsername() {
   edit.error = await accounts.setUsername(a, edit.username)
   edit.busy = false
   if (!edit.error) {
-    toasts.push(`${a.name} signs in as ${edit.username.trim().toLowerCase()} now.`, 'success')
+    toasts.push(tr('ac.signs_in', { name: a.name, username: edit.username.trim().toLowerCase() }), 'success')
     editing.value = fresh()
   }
 }
@@ -219,18 +220,18 @@ async function remove() {
   edit.busy = false
   if (!edit.error) {
     editing.value = null
-    toasts.push(`Removed ${a.name}.`, 'success')
+    toasts.push(tr('ac.removed', { name: a.name }), 'success')
   }
 }
 
-const role = (a: Account) => (a.is_owner ? 'Owner' : isAdmin(a) ? 'Admin' : 'Member')
+const role = (a: Account) => tr(a.is_owner ? 'ac.owner' : isAdmin(a) ? 'ac.admin' : 'ac.member')
 
 // ---- where people are (person.*) ----
 const trackerName = (id: string) => {
   const n = hass.entities[id]?.attributes.friendly_name
   return typeof n === 'string' ? n : id
 }
-const accountName = (id: string | null) => (id ? (accounts.list.find((a) => a.id === id)?.name ?? 'an account that’s gone') : null)
+const accountName = (id: string | null) => (id ? (accounts.list.find((a) => a.id === id)?.name ?? tr('ac.gone')) : null)
 /** Trackers to choose from: every device_tracker, plus any the person has that isn't around now. */
 const trackerChoices = computed(() => {
   const ids = new Set(Object.keys(hass.entities).filter((id) => id.startsWith('device_tracker.')))
@@ -262,7 +263,7 @@ async function removePerson() {
   who.busy = false
   if (!who.error) {
     who.open = false
-    toasts.push(`Removed ${p.name}.`, 'success')
+    toasts.push(tr('ac.removed', { name: p.name }), 'success')
   }
 }
 </script>
@@ -271,143 +272,149 @@ async function removePerson() {
   <div class="accounts">
     <p v-if="failed" class="error" role="alert">{{ failed }}</p>
 
-    <section v-if="accounts.me" class="card" aria-label="Your account">
-      <h2><Icon name="key" :size="18" />Your account</h2>
+    <section v-if="accounts.me" class="card" :aria-label="tr('ac.yours')">
+      <h2><Icon name="key" :size="18" />{{ tr('ac.yours') }}</h2>
       <p class="who">
         <strong>{{ accounts.me.name }}</strong>
-        <template v-if="mine?.username">, signed in as <code>{{ mine.username }}</code></template>
-        <span v-if="accounts.me.is_owner" class="pill">Owner</span>
-        <span v-else-if="accounts.me.is_admin" class="pill">Admin</span>
-        <span v-else class="pill">Member</span>
+        <template v-if="mine?.username"
+          ><template v-for="(part, i) in slotted(tr('ac.signed_in_as'))" :key="i"
+            ><code v-if="part.slot">{{ mine.username }}</code><template v-else>{{ part.text }}</template></template
+          ></template
+        >
+        <span v-if="accounts.me.is_owner" class="pill">{{ tr('ac.owner') }}</span>
+        <span v-else-if="accounts.me.is_admin" class="pill">{{ tr('ac.admin') }}</span>
+        <span v-else class="pill">{{ tr('ac.member') }}</span>
       </p>
 
       <form v-if="accounts.me.hasPassword" class="form" data-testid="change-password" @submit.prevent="changeOwn">
-        <h3>Change your password</h3>
-        <p class="hint">You stay signed in here; every other device has to sign in again.</p>
-        <label class="field"><span>Current password</span><input v-model="own.current" class="input" type="password" autocomplete="current-password" required /></label>
-        <label class="field"><span>New password</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
-        <label class="field"><span>New password again</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
-        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? 'Changing…' : 'Change password' }}</button></div>
+        <h3>{{ tr('ac.change_title') }}</h3>
+        <p class="hint">{{ tr('ac.change_hint') }}</p>
+        <label class="field"><span>{{ tr('ac.current') }}</span><input v-model="own.current" class="input" type="password" autocomplete="current-password" required /></label>
+        <label class="field"><span>{{ tr('ac.new') }}</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="field"><span>{{ tr('ac.new_again') }}</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
+        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? tr('ac.changing') : tr('ac.change') }}</button></div>
       </form>
 
       <form v-else-if="accounts.me.is_admin && mine" class="form" data-testid="give-myself" @submit.prevent="giveMyself">
-        <h3>Give yourself a password</h3>
-        <p class="hint">
-          You signed in with an access token. With a username and password, you sign in from any browser without one, and
-          the token printed on first start can be put away.
-        </p>
-        <label class="field"><span>Username</span><input v-model="own.username" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
-        <label class="field"><span>Password</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
-        <label class="field"><span>Password again</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
-        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? 'Saving…' : 'Save' }}</button></div>
+        <h3>{{ tr('ac.give_title') }}</h3>
+        <p class="hint">{{ tr('ac.give_hint') }}</p>
+        <label class="field"><span>{{ tr('lg.username') }}</span><input v-model="own.username" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
+        <label class="field"><span>{{ tr('lg.password') }}</span><input v-model="own.next" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="field"><span>{{ tr('ac.again') }}</span><input v-model="own.again" class="input" type="password" autocomplete="new-password" required /></label>
+        <div class="row"><button class="btn btn-primary" type="submit" :disabled="own.busy">{{ own.busy ? tr('eg.saving') : tr('gen.save') }}</button></div>
       </form>
-      <p v-else class="hint">You signed in with an access token. An admin can give you a username and password here.</p>
+      <p v-else class="hint">{{ tr('ac.token_only') }}</p>
 
       <div v-if="firstRun" class="form" data-testid="first-run-token">
-        <h3>The first-run token<NewPip id="first-run-token" /></h3>
+        <h3>{{ tr('ac.frt_title') }}<NewPip id="first-run-token" /></h3>
         <p class="hint">
-          The access token printed on first start still works, and never expires. Now that you sign in without it, revoke
-          it: Runewatt deletes its <code>initial_token</code> file too. Anything still using it, like a script, stops working.
+          <template v-for="(part, i) in slotted(tr('ac.frt_hint'))" :key="i"
+            ><code v-if="part.slot">initial_token</code><template v-else>{{ part.text }}</template></template
+          >
         </p>
         <div v-if="!firstRunConfirm" class="row">
-          <button class="btn btn-ghost danger" type="button" data-testid="revoke-first-run" @click="firstRunConfirm = true">Revoke the first-run token</button>
+          <button class="btn btn-ghost danger" type="button" data-testid="revoke-first-run" @click="firstRunConfirm = true">{{ tr('ac.frt_revoke') }}</button>
         </div>
         <div v-else class="row">
-          <button class="btn btn-ghost" type="button" @click="firstRunConfirm = false">Keep it</button>
-          <button class="btn btn-danger" type="button" data-testid="revoke-first-run-confirm" @click="revokeFirstRun">Revoke</button>
+          <button class="btn btn-ghost" type="button" @click="firstRunConfirm = false">{{ tr('ac.keep_it') }}</button>
+          <button class="btn btn-danger" type="button" data-testid="revoke-first-run-confirm" @click="revokeFirstRun">{{ tr('tv.revoke') }}</button>
         </div>
       </div>
 
       <p v-if="own.error" class="error" role="alert">{{ own.error }}</p>
       <p v-else-if="own.done" class="done" role="status">{{ own.done }}</p>
       <p v-if="own.changed && !own.error" class="hint" data-testid="tokens-stay">
-        Tokens you made keep working, as a wall tablet’s should. If someone else may have used your account, look through
-        <RouterLink to="/settings/tokens">Access tokens</RouterLink> for any you don’t know.
+        <template v-for="(part, i) in slotted(tr('ac.tokens_stay'))" :key="i"
+          ><RouterLink v-if="part.slot" to="/settings/tokens">{{ tr('tv.title') }}</RouterLink><template v-else>{{ part.text }}</template></template
+        >
       </p>
 
       <div v-if="accounts.passkeysOn" class="form" data-testid="passkeys">
-        <h3>Passkeys<NewPip id="passkeys" /></h3>
+        <h3>{{ tr('ac.passkeys') }}<NewPip id="passkeys" /></h3>
+        <p class="hint">{{ tr('ac.pk_hint') }}</p>
         <p class="hint">
-          Sign in with your device’s fingerprint, face or PIN instead of a password. A passkey works only at the address it
-          was made at, so nobody can trick you into using it anywhere else.
-        </p>
-        <p class="hint">
-          To use one, tap <strong>Username</strong> on the sign-in page and choose it from the browser’s list.<NewPip id="passkey-autofill" />
+          <template v-for="(part, i) in slotted(tr('ac.pk_use'))" :key="i"
+            ><strong v-if="part.slot">{{ tr('lg.username') }}</strong><template v-else>{{ part.text }}</template></template
+          ><NewPip id="passkey-autofill" />
         </p>
         <ul v-if="accounts.passkeys.length" class="keys">
           <li v-for="p in accounts.passkeys" :key="p.id" :data-passkey="p.id">
             <form v-if="pk.renaming === p.id" class="rename" data-testid="rename-passkey" @submit.prevent="saveRename">
-              <input v-model="pk.name" class="input" maxlength="64" required aria-label="Passkey name" />
-              <button class="btn btn-small" type="submit">Save</button>
-              <button class="btn btn-ghost btn-small" type="button" @click="pk.renaming = null">Cancel</button>
+              <input v-model="pk.name" class="input" maxlength="64" :aria-label="tr('ac.pk_name')" required />
+              <button class="btn btn-small" type="submit">{{ tr('gen.save') }}</button>
+              <button class="btn btn-ghost btn-small" type="button" @click="pk.renaming = null">{{ tr('gen.cancel') }}</button>
             </form>
             <template v-else-if="pk.confirming === p.id">
-              <span class="name">Remove {{ p.name }}? It stops signing you in at once.</span>
-              <button class="btn btn-ghost btn-small" type="button" @click="pk.confirming = null">Keep</button>
-              <button class="btn btn-danger btn-small" type="button" data-testid="remove-passkey-confirm" @click="removeKey(p)">Remove</button>
+              <span class="name">{{ tr('ac.pk_confirm', { name: p.name }) }}</span>
+              <button class="btn btn-ghost btn-small" type="button" @click="pk.confirming = null">{{ tr('ss.keep') }}</button>
+              <button class="btn btn-danger btn-small" type="button" data-testid="remove-passkey-confirm" @click="removeKey(p)">{{ tr('ap.remove') }}</button>
             </template>
             <template v-else>
               <Icon name="key" :size="18" />
               <span class="name"><strong>{{ p.name }}</strong><small>{{ keyNote(p) }}</small></span>
-              <button class="btn btn-ghost btn-small" type="button" :aria-label="`Rename ${p.name}`" @click="startRename(p)"><Icon name="edit" :size="16" />Rename</button>
-              <button class="btn btn-ghost btn-small danger" type="button" :aria-label="`Remove ${p.name}`" @click="pk.confirming = p.id"><Icon name="trash" :size="16" />Remove</button>
+              <button class="btn btn-ghost btn-small" type="button" :aria-label="tr('ac.rename_x', { name: p.name })" @click="startRename(p)"><Icon name="edit" :size="16" />{{ tr('ac.rename') }}</button>
+              <button class="btn btn-ghost btn-small danger" type="button" :aria-label="tr('vo.remove_x', { name: p.name })" @click="pk.confirming = p.id"><Icon name="trash" :size="16" />{{ tr('ap.remove') }}</button>
             </template>
           </li>
         </ul>
         <p v-if="passkeyWhyNot" class="hint" data-testid="passkey-why-not">
           {{ passkeyWhyNot }}
-          <a v-if="!passkeyWhyNot.includes('support')" :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">Getting an https address</a>
+          <a v-if="passkeyWhyNot !== tr('ac.pk_unsupported')" :href="REMOTE_ACCESS_DOCS" target="_blank" rel="noopener">{{ tr('ac.https_link') }}</a>
         </p>
         <div v-else class="row">
           <button class="btn" type="button" data-testid="add-passkey" :disabled="pk.busy" @click="addKey">
-            <Icon name="plus" :size="16" />{{ pk.busy ? 'Waiting for your device…' : 'Add a passkey' }}
+            <Icon name="plus" :size="16" />{{ pk.busy ? tr('ac.pk_waiting') : tr('ac.pk_add') }}
           </button>
         </div>
         <p v-if="pk.error" class="error" role="alert">{{ pk.error }}</p>
       </div>
     </section>
 
-    <section v-if="accounts.canManage" class="card" aria-label="People">
+    <section v-if="accounts.canManage" class="card" :aria-label="tr('ac.people')">
       <div class="head">
-        <h2><Icon name="people" :size="18" />People<NewPip id="accounts" /></h2>
-        <button class="btn" type="button" data-testid="add-person" @click="openAdd"><Icon name="plus" :size="16" />Add a person</button>
+        <h2><Icon name="people" :size="18" />{{ tr('ac.people') }}<NewPip id="accounts" /></h2>
+        <button class="btn" type="button" data-testid="add-person" @click="openAdd"><Icon name="plus" :size="16" />{{ tr('ac.add_person') }}</button>
       </div>
-      <p class="hint">Admins change how the home is set up. Members see and control it, and make tokens of their own.</p>
+      <p class="hint">{{ tr('ac.roles_hint') }}</p>
       <ul class="people">
         <li v-for="a in people" :key="a.id" :data-account="a.id" :class="{ off: !a.is_active }">
           <span class="avatar" aria-hidden="true">{{ a.name.slice(0, 1).toUpperCase() }}</span>
           <span class="name">
             <strong>{{ a.name }}</strong>
-            <small>{{ a.username ?? 'No password yet' }}</small>
+            <small>{{ a.username ?? tr('ac.no_pw') }}</small>
           </span>
           <span class="pill" :class="{ 'pill-on': isAdmin(a) }">{{ role(a) }}</span>
-          <span v-if="!a.is_active" class="pill pill-warn">Turned off</span>
-          <button class="btn btn-ghost btn-small" type="button" :aria-label="`Edit ${a.name}`" @click="openEdit(a)"><Icon name="edit" :size="16" />Edit</button>
+          <span v-if="!a.is_active" class="pill pill-warn">{{ tr('ac.off') }}</span>
+          <button class="btn btn-ghost btn-small" type="button" :aria-label="tr('cc.edit_x', { name: a.name })" @click="openEdit(a)"><Icon name="edit" :size="16" />{{ tr('db.edit') }}</button>
         </li>
       </ul>
     </section>
 
-    <section v-if="accounts.canManage && persons.supported" class="card" aria-label="Who’s home" data-testid="persons">
+    <section v-if="accounts.canManage && persons.supported" class="card" :aria-label="tr('ac.whos_home')" data-testid="persons">
       <div class="head">
-        <h2><Icon name="home" :size="18" />Who’s home<NewPip id="people" /></h2>
-        <button class="btn btn-ghost" type="button" data-testid="add-someone" @click="openPerson()"><Icon name="plus" :size="16" />Someone without an account</button>
+        <h2><Icon name="home" :size="18" />{{ tr('ac.whos_home') }}<NewPip id="people" /></h2>
+        <button class="btn btn-ghost" type="button" data-testid="add-someone" @click="openPerson()"><Icon name="plus" :size="16" />{{ tr('ac.no_account') }}</button>
       </div>
       <p class="hint">
-        Each person is home, in a zone or away, going by their trackers: their phone with Home Assistant’s app, or a router or presence plugin.
-        <code>zone.home</code> counts who’s home, for automations. <a :href="PEOPLE_DOCS" target="_blank" rel="noopener">How it works</a>
+        <template v-for="(part, i) in slotted(tr('ac.persons_hint'))" :key="i"
+          ><code v-if="part.slot">zone.home</code><template v-else>{{ part.text }}</template></template
+        >
+        <a :href="PEOPLE_DOCS" target="_blank" rel="noopener">{{ tr('ac.how') }}</a>
       </p>
       <p class="hint" data-testid="map-hint">
-        A dashboard’s <strong>Map</strong> card shows where everyone is, around your zones, drawn without map tiles.<NewPip id="map-card" />
+        <template v-for="(part, i) in slotted(tr('ac.map_hint'))" :key="i"
+          ><strong v-if="part.slot">{{ tr('ct.map') }}</strong><template v-else>{{ part.text }}</template></template
+        ><NewPip id="map-card" />
       </p>
       <ul class="people" data-testid="person-list">
         <li v-for="p in persons.list" :key="p.id" :data-person="p.id">
           <span class="avatar" aria-hidden="true">{{ p.name.slice(0, 1).toUpperCase() }}</span>
           <span class="name">
             <strong>{{ p.name }}</strong>
-            <small>{{ p.device_trackers.length ? p.device_trackers.map(trackerName).join(', ') : 'No trackers' }}{{ accountName(p.user_id) ? ` · ${accountName(p.user_id)}` : '' }}</small>
+            <small>{{ p.device_trackers.length ? p.device_trackers.map(trackerName).join(', ') : tr('ac.no_trackers') }}{{ accountName(p.user_id) ? ` · ${accountName(p.user_id)}` : '' }}</small>
           </span>
-          <span v-if="persons.whereIs(p)" class="pill" :class="{ 'pill-on': persons.whereIs(p) === 'Home' }">{{ persons.whereIs(p) }}</span>
-          <button class="btn btn-ghost btn-small" type="button" :aria-label="`Edit ${p.name}’s trackers`" @click="openPerson(p)"><Icon name="edit" :size="16" />Edit</button>
+          <span v-if="persons.whereIs(p)" class="pill" :class="{ 'pill-on': persons.isHome(p) }">{{ persons.whereIs(p) }}</span>
+          <button class="btn btn-ghost btn-small" type="button" :aria-label="tr('ac.edit_trackers', { name: p.name })" @click="openPerson(p)"><Icon name="edit" :size="16" />{{ tr('db.edit') }}</button>
         </li>
       </ul>
     </section>
@@ -415,31 +422,33 @@ async function removePerson() {
     <Sheet :open="who.open" labelledby="person-title" @close="who.open = false">
       <form class="sheet-form" data-testid="person-form" @submit.prevent="savePerson">
         <header class="top">
-          <h2 id="person-title">{{ who.id ? who.name || 'Person' : 'Someone without an account' }}</h2>
-          <button class="icon-btn" type="button" aria-label="Close" @click="who.open = false"><Icon name="close" /></button>
+          <h2 id="person-title">{{ who.id ? who.name || tr('ac.person') : tr('ac.no_account') }}</h2>
+          <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="who.open = false"><Icon name="close" /></button>
         </header>
-        <label class="field"><span>Name</span><input v-model="who.name" class="input" data-autofocus required maxlength="64" /></label>
+        <label class="field"><span>{{ tr('nd.name') }}</span><input v-model="who.name" class="input" data-autofocus required maxlength="64" /></label>
         <label class="field">
-          <span>Account</span>
+          <span>{{ tr('ac.account') }}</span>
           <select v-model="who.user" class="input" data-testid="person-account">
-            <option value="">None</option>
+            <option value="">{{ tr('ac.none') }}</option>
             <option v-for="a in freeAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
         </label>
         <fieldset class="roles">
-          <legend>Trackers</legend>
+          <legend>{{ tr('ac.trackers') }}</legend>
           <p v-if="!trackerChoices.length" class="hint">
-            No trackers yet. <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">Add a phone with Home Assistant’s app</a>, or a presence plugin.
+            <template v-for="(part, i) in slotted(tr('ac.no_trackers_hint'))" :key="i"
+              ><a v-if="part.slot" :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">{{ tr('ac.add_phone') }}</a><template v-else>{{ part.text }}</template></template
+            >
           </p>
           <label v-for="t in trackerChoices" :key="t" class="check"><input v-model="who.trackers" type="checkbox" :value="t" /> {{ trackerName(t) }}</label>
         </fieldset>
         <p v-if="who.error" class="error" role="alert">{{ who.error }}</p>
         <div class="row">
           <button v-if="who.id" class="btn btn-ghost danger" type="button" :disabled="who.busy" data-testid="remove-person" @click="removePerson">
-            {{ who.confirmRemove ? `Remove ${who.name}?` : 'Remove' }}
+            {{ who.confirmRemove ? tr('ac.remove_q', { name: who.name }) : tr('ap.remove') }}
           </button>
-          <button class="btn btn-ghost" type="button" @click="who.open = false">Cancel</button>
-          <button class="btn btn-primary" type="submit" :disabled="who.busy">{{ who.busy ? 'Saving…' : 'Save' }}</button>
+          <button class="btn btn-ghost" type="button" @click="who.open = false">{{ tr('gen.cancel') }}</button>
+          <button class="btn btn-primary" type="submit" :disabled="who.busy">{{ who.busy ? tr('eg.saving') : tr('gen.save') }}</button>
         </div>
       </form>
     </Sheet>
@@ -447,18 +456,18 @@ async function removePerson() {
     <Sheet :open="adding" labelledby="add-title" @close="adding = false">
       <form class="sheet-form" data-testid="add-form" @submit.prevent="submitAdd">
         <header class="top">
-          <h2 id="add-title">Add a person</h2>
-          <button class="icon-btn" type="button" aria-label="Close" @click="adding = false"><Icon name="close" /></button>
+          <h2 id="add-title">{{ tr('ac.add_person') }}</h2>
+          <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="adding = false"><Icon name="close" /></button>
         </header>
-        <label class="field"><span>Name</span><input v-model="add.name" class="input" data-autofocus required maxlength="64" /></label>
-        <label class="field"><span>Username</span><input v-model="add.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
-        <label class="field"><span>Password</span><input v-model="add.password" class="input" type="password" autocomplete="new-password" required /></label>
-        <label class="field"><span>Password again</span><input v-model="add.again" class="input" type="password" autocomplete="new-password" required /></label>
-        <label class="check"><input v-model="add.admin" type="checkbox" /> Admin: can change how the home is set up</label>
+        <label class="field"><span>{{ tr('nd.name') }}</span><input v-model="add.name" class="input" data-autofocus required maxlength="64" /></label>
+        <label class="field"><span>{{ tr('lg.username') }}</span><input v-model="add.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+        <label class="field"><span>{{ tr('lg.password') }}</span><input v-model="add.password" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="field"><span>{{ tr('ac.again') }}</span><input v-model="add.again" class="input" type="password" autocomplete="new-password" required /></label>
+        <label class="check"><input v-model="add.admin" type="checkbox" /> {{ tr('ac.admin_check') }}</label>
         <p v-if="add.error" class="error" role="alert">{{ add.error }}</p>
         <div class="row">
-          <button class="btn btn-ghost" type="button" @click="adding = false">Cancel</button>
-          <button class="btn btn-primary" type="submit" :disabled="add.busy">{{ add.busy ? 'Adding…' : 'Add' }}</button>
+          <button class="btn btn-ghost" type="button" @click="adding = false">{{ tr('gen.cancel') }}</button>
+          <button class="btn btn-primary" type="submit" :disabled="add.busy">{{ add.busy ? tr('ac.adding') : tr('ed.add') }}</button>
         </div>
       </form>
     </Sheet>
@@ -467,47 +476,47 @@ async function removePerson() {
       <div v-if="editing" class="sheet-form" data-testid="edit-sheet">
         <header class="top">
           <h2 id="edit-title">{{ editing.name }}</h2>
-          <button class="icon-btn" type="button" aria-label="Close" @click="editing = null"><Icon name="close" /></button>
+          <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="editing = null"><Icon name="close" /></button>
         </header>
 
         <form class="part" data-testid="edit-details" @submit.prevent="saveDetails">
-          <label class="field"><span>Name</span><input v-model="edit.name" class="input" required maxlength="64" /></label>
+          <label class="field"><span>{{ tr('nd.name') }}</span><input v-model="edit.name" class="input" required maxlength="64" /></label>
           <fieldset class="roles" :disabled="locked">
-            <legend>Role</legend>
-            <label><input v-model="edit.admin" type="radio" :value="true" name="role" /> Admin</label>
-            <label><input v-model="edit.admin" type="radio" :value="false" name="role" /> Member</label>
+            <legend>{{ tr('ac.role') }}</legend>
+            <label><input v-model="edit.admin" type="radio" :value="true" name="role" /> {{ tr('ac.admin') }}</label>
+            <label><input v-model="edit.admin" type="radio" :value="false" name="role" /> {{ tr('ac.member') }}</label>
           </fieldset>
-          <label class="check"><input v-model="edit.active" type="checkbox" :disabled="locked" data-testid="active" /> Can sign in</label>
-          <p v-if="locked" class="hint">{{ editing.is_owner ? 'The owner is always an admin, and can always sign in.' : 'You can’t take away your own access.' }}</p>
-          <div class="row"><button class="btn btn-primary" type="submit" :disabled="edit.busy">Save</button></div>
+          <label class="check"><input v-model="edit.active" type="checkbox" :disabled="locked" data-testid="active" /> {{ tr('ac.can_sign') }}</label>
+          <p v-if="locked" class="hint">{{ editing.is_owner ? tr('ac.owner_locked') : tr('ac.self_locked') }}</p>
+          <div class="row"><button class="btn btn-primary" type="submit" :disabled="edit.busy">{{ tr('gen.save') }}</button></div>
         </form>
 
-        <p v-if="ownersSignIn" class="part hint" data-testid="owners-sign-in">Only the owner changes the owner’s username and password.</p>
+        <p v-if="ownersSignIn" class="part hint" data-testid="owners-sign-in">{{ tr('ac.owners_signin') }}</p>
         <form v-else class="part" data-testid="edit-password" @submit.prevent="savePassword">
-          <h3>{{ editing.username ? 'Set a new password' : 'Give them a username and password' }}</h3>
-          <p v-if="editing.username" class="hint">They’re signed out everywhere and sign in with the new one.</p>
-          <label v-if="!editing.username" class="field"><span>Username</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
-          <label class="field"><span>Password</span><input v-model="edit.password" class="input" type="password" autocomplete="new-password" required /></label>
-          <label class="field"><span>Password again</span><input v-model="edit.again" class="input" type="password" autocomplete="new-password" required /></label>
-          <div class="row"><button class="btn" type="submit" :disabled="edit.busy">{{ editing.username ? 'Set password' : 'Save' }}</button></div>
+          <h3>{{ editing.username ? tr('ac.set_new') : tr('ac.give_them') }}</h3>
+          <p v-if="editing.username" class="hint">{{ tr('ac.signed_out') }}</p>
+          <label v-if="!editing.username" class="field"><span>{{ tr('lg.username') }}</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+          <label class="field"><span>{{ tr('lg.password') }}</span><input v-model="edit.password" class="input" type="password" autocomplete="new-password" required /></label>
+          <label class="field"><span>{{ tr('ac.again') }}</span><input v-model="edit.again" class="input" type="password" autocomplete="new-password" required /></label>
+          <div class="row"><button class="btn" type="submit" :disabled="edit.busy">{{ editing.username ? tr('ac.set_pw') : tr('gen.save') }}</button></div>
         </form>
 
         <form v-if="editing.username && !ownersSignIn" class="part" data-testid="edit-username" @submit.prevent="saveUsername">
-          <label class="field"><span>Username</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
-          <div class="row"><button class="btn" type="submit" :disabled="edit.busy || edit.username.trim().toLowerCase() === editing.username">Change username</button></div>
+          <label class="field"><span>{{ tr('lg.username') }}</span><input v-model="edit.username" class="input" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+          <div class="row"><button class="btn" type="submit" :disabled="edit.busy || edit.username.trim().toLowerCase() === editing.username">{{ tr('ac.change_username') }}</button></div>
         </form>
 
         <p v-if="edit.error" class="error" role="alert">{{ edit.error }}</p>
 
         <div v-if="!locked" class="part remove">
           <template v-if="!edit.confirmRemove">
-            <button class="btn btn-ghost danger" type="button" data-testid="remove" @click="edit.confirmRemove = true"><Icon name="trash" :size="16" />Remove {{ editing.name }}</button>
+            <button class="btn btn-ghost danger" type="button" data-testid="remove" @click="edit.confirmRemove = true"><Icon name="trash" :size="16" />{{ tr('vo.remove_x', { name: editing.name }) }}</button>
           </template>
           <template v-else>
-            <p>Remove {{ editing.name }}? Their password and tokens stop working at once.</p>
+            <p>{{ tr('ac.confirm_remove', { name: editing.name }) }}</p>
             <div class="row">
-              <button class="btn btn-ghost" type="button" @click="edit.confirmRemove = false">Keep</button>
-              <button class="btn btn-danger" type="button" data-testid="remove-confirm" :disabled="edit.busy" @click="remove">Remove</button>
+              <button class="btn btn-ghost" type="button" @click="edit.confirmRemove = false">{{ tr('ss.keep') }}</button>
+              <button class="btn btn-danger" type="button" data-testid="remove-confirm" :disabled="edit.busy" @click="remove">{{ tr('ap.remove') }}</button>
             </div>
           </template>
         </div>
