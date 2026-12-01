@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.88 (2026-11-30)
+
+- The Voice page is translated into all 21 languages (speech services, trying speech, pipelines, satellite states and what voice can use).
+
 ## v0.4.87 (2026-11-30)
 
 - The Code cards page is translated into all 21 languages (the editor, the permission prompt, what a card can use and the example cards), and so are the one-line descriptions of each Settings page.

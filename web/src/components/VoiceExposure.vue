@@ -5,6 +5,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { markSeen } from '@/news'
 import { entityName, prettyObjectId } from '@/utils/entity'
+import { t } from '@/i18n'
 
 // Settings › Voice: what voice can use (docs/voice.md, "What voice may do"), all in one list, as
 // HA's `homeassistant/expose_entity/list` gives it. Searching finds the rest, to let voice use
@@ -81,7 +82,7 @@ async function expose(r: Row, on: boolean) {
     await hass.conn!.sendMessagePromise({ type: 'homeassistant/expose_entity', assistants: ['conversation'], entity_ids: [r.id], should_expose: on })
     await load()
     // A hidden or disabled entity keeps the choice, but voice still can't see it.
-    if (on && !exposed.value[r.id]) toasts.push(`${r.name} is hidden or disabled, so voice can’t use it until it’s shown again.`, 'error')
+    if (on && !exposed.value[r.id]) toasts.push(t('ve.hidden', { name: r.name }), 'error')
   } catch (e) {
     toasts.push(why(e), 'error')
   } finally {
@@ -91,35 +92,33 @@ async function expose(r: Row, on: boolean) {
 </script>
 
 <template>
-  <section class="card" aria-label="What voice can use">
-    <h2>What voice can use<NewPip id="voice-exposure" /></h2>
+  <section class="card" :aria-label="t('ve.title')">
+    <h2>{{ t('ve.title') }}<NewPip id="voice-exposure" /></h2>
     <p class="hint">
-      Voice (quick actions, push-to-talk and satellites) sees only what’s on this list. By default that’s lights, switches, fans, climate, media players,
-      scenes, scripts, sensors and covers; locks, alarm panels, garage doors and gates are left off. Voice asks “are you sure?” before opening or disarming
-      any of them.
+      {{ t('ve.intro') }}
     </p>
     <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
     <template v-else-if="loaded">
       <div class="search">
-        <input v-model="query" class="input" type="search" placeholder="Find an entity to add" aria-label="Find an entity" data-testid="exposure-search" />
-        <span class="hint" data-testid="exposure-count">{{ using.length }} of {{ total }}</span>
+        <input v-model="query" class="input" type="search" :placeholder="t('ve.find_ph')" :aria-label="t('ve.find')" data-testid="exposure-search" />
+        <span class="hint" data-testid="exposure-count">{{ t('ve.count', { using: using.length, total }) }}</span>
       </div>
-      <p v-if="found && !found.rows.length" class="hint">Nothing matches “{{ query.trim() }}”.</p>
-      <p v-else-if="!found && !rows.length" class="hint">Voice can’t use anything yet. Find something above to add it.</p>
+      <p v-if="found && !found.rows.length" class="hint">{{ t('ve.no_match', { query: query.trim() }) }}</p>
+      <p v-else-if="!found && !rows.length" class="hint">{{ t('ve.nothing') }}</p>
       <ul class="list" data-testid="exposure-list">
         <li v-for="r in rows" :key="r.id" :data-entity="r.id">
           <span class="what">
             <span class="name">{{ r.name }}</span>
             <span class="addr">{{ r.area ? `${r.area} · ` : '' }}{{ r.id }}</span>
           </span>
-          <span v-if="r.asks && r.on" class="badge">Asks first</span>
+          <span v-if="r.asks && r.on" class="badge">{{ t('ve.asks') }}</span>
           <label class="switch">
-            <input type="checkbox" role="switch" :checked="r.on" :disabled="busy === r.id" :aria-label="`Voice can use ${r.name}`" @change="expose(r, ($event.target as HTMLInputElement).checked)" />
+            <input type="checkbox" role="switch" :checked="r.on" :disabled="busy === r.id" :aria-label="t('ve.can_use', { name: r.name })" @change="expose(r, ($event.target as HTMLInputElement).checked)" />
             <span class="track" aria-hidden="true"><span class="thumb"></span></span>
           </label>
         </li>
       </ul>
-      <p v-if="found?.more" class="hint">And {{ found.more }} more: search for more of the name.</p>
+      <p v-if="found?.more" class="hint">{{ t('ve.more', { count: found.more }) }}</p>
     </template>
   </section>
 </template>

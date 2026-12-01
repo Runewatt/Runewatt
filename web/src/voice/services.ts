@@ -1,6 +1,8 @@
 // Wyoming speech services (docs/voice.md, step 4): what the server's runewatt/voice/services/*
 // commands send, and how a service's offer reads.
 
+import { t, type Key } from '@/i18n'
+
 export interface Artifact {
   name: string
   description?: string | null
@@ -74,25 +76,32 @@ export interface Tried {
 }
 
 /** The ports Wyoming services usually listen on. */
-export const USUAL_PORTS: { port: number; what: string }[] = [
-  { port: 10300, what: 'speech to text (faster-whisper)' },
-  { port: 10200, what: 'text to speech (Piper)' },
-  { port: 10400, what: 'wake words (openWakeWord)' },
-  { port: 10700, what: 'voice satellites (wyoming-satellite)' },
-]
+export const USUAL_PORTS: { port: number; readonly what: string }[] = (
+  [
+    [10300, 'vo.p_asr'],
+    [10200, 'vo.p_tts'],
+    [10400, 'vo.p_wake'],
+    [10700, 'vo.p_sat'],
+  ] as const
+).map(([port, key]) => ({
+  port,
+  get what() {
+    return t(key)
+  },
+}))
 
-const KINDS: { key: keyof Info; label: string; items: 'models' | 'voices' }[] = [
-  { key: 'asr', label: 'Speech to text', items: 'models' },
-  { key: 'tts', label: 'Text to speech', items: 'voices' },
-  { key: 'wake', label: 'Wake words', items: 'models' },
-  { key: 'handle', label: 'Answers', items: 'models' },
-  { key: 'intent', label: 'Intents', items: 'models' },
+const KINDS: { key: keyof Info; label: Key; items: 'models' | 'voices' }[] = [
+  { key: 'asr', label: 'vo.k_asr', items: 'models' },
+  { key: 'tts', label: 'vo.k_tts', items: 'voices' },
+  { key: 'wake', label: 'vo.k_wake', items: 'models' },
+  { key: 'handle', label: 'vo.k_handle', items: 'models' },
+  { key: 'intent', label: 'vo.k_intent', items: 'models' },
 ]
 
 /** A list for reading: up to `max` items, then "and N more". */
 function some(items: string[], max = 3): string {
   if (items.length <= max) return items.join(', ')
-  return `${items.slice(0, max).join(', ')} and ${items.length - max} more`
+  return t('vo.and_more', { list: items.slice(0, max).join(', '), count: items.length - max })
 }
 
 /** Each thing a service offers, a line apiece: "Speech to text: faster-whisper, 2 models (en, de)". */
@@ -103,13 +112,12 @@ export function offers(info: Info | undefined): { label: string; text: string }[
     for (const p of (info[k.key] as Program[] | undefined) ?? []) {
       const items = p[k.items] ?? []
       const langs = [...new Set(items.flatMap((m) => m.languages ?? []))].sort()
-      const noun = k.items === 'voices' ? 'voice' : 'model'
-      const count = items.length ? `, ${items.length} ${noun}${items.length === 1 ? '' : 's'}` : ''
+      const count = items.length ? `, ${t(k.items === 'voices' ? 'vo.n_voices' : 'vo.n_models', { count: items.length })}` : ''
       const where = langs.length ? ` (${some(langs, 6)})` : ''
-      out.push({ label: k.label, text: `${p.name || 'unnamed'}${count}${where}` })
+      out.push({ label: t(k.label), text: `${p.name || t('vo.unnamed')}${count}${where}` })
     }
   }
-  if (info.satellite) out.push({ label: 'Satellite', text: 'a microphone and speaker; Runewatt keeps it connected, and it answers with its assistant' })
+  if (info.satellite) out.push({ label: t('vo.k_sat'), text: t('vo.sat_text') })
   return out
 }
 
@@ -132,19 +140,19 @@ export function voicesFor(services: VoiceService[], ttsEntity: string | null): s
 /** A pipeline in a line: "faster-whisper → agent → piper (en_US-lessac-medium)". */
 export function pipelineLine(p: Pipeline, services: VoiceService[]): string {
   const name = (entity: string | null, kind: 'stt' | 'tts') => services.find((s) => s.entities?.[kind] === entity)?.name ?? entity
-  const parts = [p.stt_engine ? name(p.stt_engine, 'stt') : 'typed', 'the agent', p.tts_engine ? `${name(p.tts_engine, 'tts')}${p.tts_voice ? ` (${p.tts_voice})` : ''}` : 'text']
+  const parts = [p.stt_engine ? name(p.stt_engine, 'stt') : t('vo.typed'), t('vo.agent'), p.tts_engine ? `${name(p.tts_engine, 'tts')}${p.tts_voice ? ` (${p.tts_voice})` : ''}` : t('vo.text')]
   return parts.join(' → ')
 }
 
 /** A satellite's state, for reading: from its `assist_satellite` entity and its Mute switch. */
 export function satelliteState(state: string | undefined, muted: boolean): string {
-  if (muted) return 'Muted'
+  if (muted) return t('vo.s_muted')
   switch (state) {
-    case 'idle': return 'Waiting for its wake word'
-    case 'listening': return 'Listening'
-    case 'processing': return 'Thinking'
-    case 'responding': return 'Answering'
-    case 'unavailable': return 'Can’t be reached; trying again every 10 seconds'
-    default: return 'Connecting'
+    case 'idle': return t('vo.s_idle')
+    case 'listening': return t('vo.s_listening')
+    case 'processing': return t('vo.s_processing')
+    case 'responding': return t('vo.s_responding')
+    case 'unavailable': return t('vo.s_unavailable')
+    default: return t('vo.s_connecting')
   }
 }

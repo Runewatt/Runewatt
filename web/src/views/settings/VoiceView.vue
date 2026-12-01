@@ -7,6 +7,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { useUi } from '@/stores/ui'
 import { markSeen } from '@/news'
+import { t as tr } from '@/i18n'
 import { speakAnswers } from '@/voice/speak'
 import { listens, offers, pipelineLine, portOf, satelliteState, speaks, USUAL_PORTS, voicesFor, type FoundService, type Pipeline, type Tried, type VoiceService } from '@/voice/services'
 
@@ -57,7 +58,7 @@ async function add(h = host.value.trim(), p: number | null = portOf(port.value))
   try {
     const s = await send<VoiceService>({ type: 'runewatt/voice/services/add', host: h, port: p })
     services.value = [...services.value, s]
-    toasts.push(`Added ${s.name}`, 'success')
+    toasts.push(tr('vo.added_x', { name: s.name }), 'success')
     markSeen('voice-services')
     host.value = ''
     if (found.value) found.value = found.value.map((f) => (f.host === h && f.port === p ? { ...f, added: true } : f))
@@ -73,7 +74,7 @@ async function check(s: VoiceService) {
   try {
     const next = await send<VoiceService>({ type: 'runewatt/voice/services/check', service_id: s.id })
     services.value = services.value.map((x) => (x.id === s.id ? next : x))
-    toasts.push(next.problem ? `${next.name}: ${next.problem}` : `${next.name} answered`, next.problem ? 'error' : 'success')
+    toasts.push(next.problem ? `${next.name}: ${next.problem}` : tr('vo.answered', { name: next.name }), next.problem ? 'error' : 'success')
   } catch (e) {
     toasts.push(why(e), 'error')
   } finally {
@@ -106,7 +107,7 @@ async function choose(s: VoiceService, ev: Event) {
 }
 
 async function remove(s: VoiceService) {
-  if (!confirm(`Remove ${s.name}? Runewatt stops using it.`)) return
+  if (!confirm(tr('vo.confirm_remove', { name: s.name }))) return
   try {
     await send({ type: 'runewatt/voice/services/remove', service_id: s.id })
     services.value = services.value.filter((x) => x.id !== s.id)
@@ -129,7 +130,7 @@ async function look() {
 // ---- trying: say a sentence, hear it back ----
 const speakers = computed(() => services.value.filter(speaks))
 const listeners = computed(() => services.value.filter(listens))
-const sentence = ref('The kitchen lights are on.')
+const sentence = ref(tr('vo.sentence_default'))
 const tts = ref('')
 const asr = ref('')
 const trying = ref(false)
@@ -191,7 +192,7 @@ async function change(p: Pipeline, field: keyof Pipeline, ev: Event) {
 }
 async function addPipeline() {
   try {
-    const p = await send<Pipeline>({ type: 'assist_pipeline/pipeline/create', name: 'New pipeline', language: languages.value[0] ?? 'en' })
+    const p = await send<Pipeline>({ type: 'assist_pipeline/pipeline/create', name: tr('vo.new_pipeline'), language: languages.value[0] ?? 'en' })
     pipelines.value = [...pipelines.value, p]
   } catch (e) {
     toasts.push(why(e), 'error')
@@ -206,7 +207,7 @@ async function prefer(p: Pipeline) {
   }
 }
 async function removePipeline(p: Pipeline) {
-  if (!confirm(`Delete the ${p.name} pipeline?`)) return
+  if (!confirm(tr('vo.confirm_delete', { name: p.name }))) return
   try {
     await send({ type: 'assist_pipeline/pipeline/delete', pipeline_id: p.id })
     pipelines.value = pipelines.value.filter((x) => x.id !== p.id)
@@ -214,6 +215,8 @@ async function removePipeline(p: Pipeline) {
     toasts.push(why(e), 'error')
   }
 }
+
+const usualPorts = computed(() => tr('vo.usual', { list: USUAL_PORTS.map((u) => `${u.port} ${u.what}`).join(', ') }))
 
 function play() {
   if (!tried.value) return
@@ -225,22 +228,18 @@ function play() {
 
 <template>
   <div class="voice">
-    <section v-if="!live" class="card" aria-label="Voice">
-      <p class="hint" data-testid="voice-demo">Speech services run on your own network and are added to your own Runewatt server, so the demo doesn’t have them.</p>
+    <section v-if="!live" class="card" :aria-label="tr('settings.page.voice')">
+      <p class="hint" data-testid="voice-demo">{{ tr('vo.demo') }}</p>
     </section>
 
     <template v-else>
-      <section class="card" aria-label="Speech services">
-        <h2>Speech services</h2>
+      <section class="card" :aria-label="tr('vo.services')">
+        <h2>{{ tr('vo.services') }}</h2>
         <p class="hint">
-          Runewatt hears and speaks through Wyoming services: faster-whisper turns speech into text, Piper turns text into speech, openWakeWord listens for a
-          wake word. Each runs as its own small server, usually a container. Voice satellites (wyoming-satellite on a Raspberry Pi, and the like) are added
-          the same way, usually at port 10700: Runewatt keeps each connected, hears what’s said after its wake word, and answers through its speaker. Timers set on a satellite ring on it, and
-          what it’s told to do shows in each device’s history as “by voice, on” the satellite. Wyoming has no encryption or sign-in, so keep them on your own network, or reach
-          them over a VPN. Runewatt sends them only audio and text.
+          {{ tr('vo.intro') }}
         </p>
         <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
-        <p v-else-if="loaded && !services.length" class="hint" data-testid="voice-none">No speech services yet.</p>
+        <p v-else-if="loaded && !services.length" class="hint" data-testid="voice-none">{{ tr('vo.none') }}</p>
         <ul v-else class="list">
           <li v-for="s in services" :key="s.id" :data-service="s.id">
             <div class="what">
@@ -256,39 +255,39 @@ function play() {
               <label class="switch">
                 <input type="checkbox" role="switch" :checked="muted(s)" @change="mute(s, ($event.target as HTMLInputElement).checked)" />
                 <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-                <span>Mute</span>
+                <span>{{ tr('vo.mute') }}</span>
               </label>
               <label class="field">
-                <span>Assistant</span>
+                <span>{{ tr('vo.assistant') }}</span>
                 <select class="input" :value="stateOf(s.entities.pipeline)?.state ?? 'preferred'" @change="choose(s, $event)">
-                  <option v-for="o in assistants(s)" :key="o" :value="o">{{ o === 'preferred' ? 'The preferred pipeline' : o }}</option>
+                  <option v-for="o in assistants(s)" :key="o" :value="o">{{ o === 'preferred' ? tr('vo.preferred_pl') : o }}</option>
                 </select>
               </label>
-              <button type="button" class="btn btn-small" @click="ui.openEntity(s.entities.satellite!)">Room and details</button>
+              <button type="button" class="btn btn-small" @click="ui.openEntity(s.entities.satellite!)">{{ tr('vo.room') }}</button>
             </div>
-            <button type="button" class="btn btn-small" :disabled="busy === s.id" @click="check(s)"><Icon name="restart" :size="16" />Check</button>
-            <button type="button" class="icon-btn" :aria-label="`Remove ${s.name}`" @click="remove(s)"><Icon name="trash" :size="18" /></button>
+            <button type="button" class="btn btn-small" :disabled="busy === s.id" @click="check(s)"><Icon name="restart" :size="16" />{{ tr('vo.check') }}</button>
+            <button type="button" class="icon-btn" :aria-label="tr('vo.remove_x', { name: s.name })" @click="remove(s)"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </section>
 
-      <section class="card" aria-label="Add a speech service">
-        <h2>Add a speech service</h2>
+      <section class="card" :aria-label="tr('vo.add_title')">
+        <h2>{{ tr('vo.add_title') }}</h2>
         <form class="add" @submit.prevent="add()">
           <label class="field grow">
-            <span>Host name or IP address</span>
+            <span>{{ tr('vo.host') }}</span>
             <input v-model="host" class="input" maxlength="253" placeholder="192.168.1.20" spellcheck="false" autocapitalize="off" data-testid="voice-host" />
           </label>
           <label class="field port">
-            <span>Port</span>
+            <span>{{ tr('vo.port') }}</span>
             <input v-model="port" class="input" inputmode="numeric" maxlength="5" data-testid="voice-port" />
           </label>
-          <button type="submit" class="btn btn-primary" :disabled="!host.trim() || !portOf(port) || adding" data-testid="voice-add"><Icon name="plus" :size="18" />Add</button>
+          <button type="submit" class="btn btn-primary" :disabled="!host.trim() || !portOf(port) || adding" data-testid="voice-add"><Icon name="plus" :size="18" />{{ tr('ed.add') }}</button>
         </form>
-        <p class="hint">Usual ports: <template v-for="(u, i) in USUAL_PORTS" :key="u.port">{{ i ? ', ' : '' }}{{ u.port }} {{ u.what }}</template>.</p>
+        <p class="hint">{{ usualPorts }}</p>
         <div class="look">
-          <button type="button" class="btn" :disabled="looking" data-testid="voice-look" @click="look"><Icon name="search" :size="16" />{{ looking ? 'Looking…' : 'Look on the network' }}</button>
-          <span v-if="found && !found.length" class="hint">None announce themselves. Add one by its address.</span>
+          <button type="button" class="btn" :disabled="looking" data-testid="voice-look" @click="look"><Icon name="search" :size="16" />{{ looking ? tr('vo.looking') : tr('vo.look') }}</button>
+          <span v-if="found && !found.length" class="hint">{{ tr('vo.none_found') }}</span>
         </div>
         <ul v-if="found?.length" class="list">
           <li v-for="f in found" :key="`${f.host}:${f.port}`">
@@ -296,102 +295,101 @@ function play() {
               <span class="name">{{ f.name }}</span>
               <span class="addr">{{ f.host }}:{{ f.port }}</span>
             </div>
-            <span v-if="f.added" class="hint">Added</span>
-            <button v-else type="button" class="btn btn-small" :disabled="adding" @click="add(f.host, f.port)"><Icon name="plus" :size="16" />Add</button>
+            <span v-if="f.added" class="hint">{{ tr('vo.added') }}</span>
+            <button v-else type="button" class="btn btn-small" :disabled="adding" @click="add(f.host, f.port)"><Icon name="plus" :size="16" />{{ tr('ed.add') }}</button>
           </li>
         </ul>
       </section>
 
-      <section v-if="speakers.length && listeners.length" class="card" aria-label="Try speech">
-        <h2>Try it</h2>
-        <p class="hint">Runewatt says the sentence with a text-to-speech service, plays it here, and hears it back with a speech-to-text service.</p>
+      <section v-if="speakers.length && listeners.length" class="card" :aria-label="tr('vo.try_aria')">
+        <h2>{{ tr('vo.try_title') }}</h2>
+        <p class="hint">{{ tr('vo.try_hint') }}</p>
         <form class="add" @submit.prevent="tryIt">
           <label class="field grow">
-            <span>Sentence</span>
+            <span>{{ tr('vo.sentence') }}</span>
             <input v-model="sentence" class="input" maxlength="200" data-testid="voice-sentence" />
           </label>
           <label v-if="speakers.length > 1" class="field">
-            <span>Said by</span>
+            <span>{{ tr('vo.said_by') }}</span>
             <select v-model="tts" class="input">
               <option value="">{{ speakers[0]!.name }}</option>
               <option v-for="s in speakers.slice(1)" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>
           </label>
           <label v-if="listeners.length > 1" class="field">
-            <span>Heard by</span>
+            <span>{{ tr('vo.heard_by') }}</span>
             <select v-model="asr" class="input">
               <option value="">{{ listeners[0]!.name }}</option>
               <option v-for="s in listeners.slice(1)" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>
           </label>
-          <button type="submit" class="btn btn-primary" :disabled="!sentence.trim() || trying" data-testid="voice-try"><Icon name="speaker" :size="18" />{{ trying ? 'Trying…' : 'Try' }}</button>
+          <button type="submit" class="btn btn-primary" :disabled="!sentence.trim() || trying" data-testid="voice-try"><Icon name="speaker" :size="18" />{{ trying ? tr('vo.trying') : tr('vo.try') }}</button>
         </form>
         <div v-if="tried" class="tried" role="status" data-testid="voice-tried">
-          <span><b>Heard:</b> “{{ tried.heard || '(nothing)' }}”</span>
-          <button type="button" class="btn btn-small" @click="play"><Icon name="play" :size="16" />Play again ({{ tried.seconds.toFixed(1) }} s)</button>
+          <span><b>{{ tr('vo.heard') }}</b> {{ tried.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
+          <button type="button" class="btn btn-small" @click="play"><Icon name="play" :size="16" />{{ tr('vo.play_again', { seconds: tried.seconds.toFixed(1) }) }}</button>
         </div>
       </section>
-      <section v-else-if="loaded && services.length" class="card" aria-label="Try speech">
-        <p class="hint">Add a text-to-speech and a speech-to-text service to try them together.</p>
+      <section v-else-if="loaded && services.length" class="card" :aria-label="tr('vo.try_aria')">
+        <p class="hint">{{ tr('vo.need_both') }}</p>
       </section>
 
-      <section class="card" aria-label="Pipelines">
+      <section class="card" :aria-label="tr('vo.pipelines')">
         <div class="head">
-          <h2>Pipelines</h2>
-          <button type="button" class="btn btn-small" data-testid="pipeline-add" @click="addPipeline"><Icon name="plus" :size="16" />Add a pipeline</button>
+          <h2>{{ tr('vo.pipelines') }}</h2>
+          <button type="button" class="btn btn-small" data-testid="pipeline-add" @click="addPipeline"><Icon name="plus" :size="16" />{{ tr('vo.add_pl') }}</button>
         </div>
         <p class="hint">
-          A pipeline is the way a sentence goes: speech to text, then Runewatt’s own agent, then text to speech. Satellites and push-to-talk use the preferred
-          one unless they name another; one per language, say.
+          {{ tr('vo.pl_hint') }}
         </p>
         <p v-if="pipelineError" class="err" role="alert">{{ pipelineError }}</p>
         <label class="switch">
           <input v-model="speakAnswers" type="checkbox" role="switch" :disabled="!preferredSpeaks && !speakAnswers" data-testid="voice-speak" />
           <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-          <span>Speak answers from quick actions on this device<NewPip id="voice-speak" /></span>
+          <span>{{ tr('vo.speak') }}<NewPip id="voice-speak" /></span>
         </label>
-        <p v-if="!preferredSpeaks" class="hint">To speak answers, give the preferred pipeline a text-to-speech service.</p>
+        <p v-if="!preferredSpeaks" class="hint">{{ tr('vo.speak_need') }}</p>
         <ul class="list">
           <li v-for="p in pipelines" :key="p.id" class="pipeline" :data-pipeline="p.id">
             <div class="fields">
               <label class="field">
-                <span>Name</span>
+                <span>{{ tr('nd.name') }}</span>
                 <input class="input" :value="p.name" maxlength="64" @change="change(p, 'name', $event)" />
               </label>
               <label class="field">
-                <span>Language</span>
+                <span>{{ tr('vo.language') }}</span>
                 <select class="input" :value="p.language" @change="change(p, 'language', $event)">
                   <option v-for="l in languages" :key="l" :value="l">{{ l }}</option>
                   <option v-if="!languages.includes(p.language)" :value="p.language">{{ p.language }}</option>
                 </select>
               </label>
               <label class="field">
-                <span>Speech to text</span>
+                <span>{{ tr('vo.k_asr') }}</span>
                 <select class="input" :value="p.stt_engine ?? ''" data-testid="pipeline-stt" @change="change(p, 'stt_engine', $event)">
-                  <option value="">None: typed only</option>
+                  <option value="">{{ tr('vo.none_typed') }}</option>
                   <option v-for="c in sttChoices" :key="c.id" :value="c.id">{{ c.name }}</option>
                 </select>
               </label>
               <label class="field">
-                <span>Text to speech</span>
+                <span>{{ tr('vo.k_tts') }}</span>
                 <select class="input" :value="p.tts_engine ?? ''" data-testid="pipeline-tts" @change="change(p, 'tts_engine', $event)">
-                  <option value="">None: answers as text</option>
+                  <option value="">{{ tr('vo.none_text') }}</option>
                   <option v-for="c in ttsChoices" :key="c.id" :value="c.id">{{ c.name }}</option>
                 </select>
               </label>
               <label v-if="p.tts_engine" class="field">
-                <span>Voice</span>
+                <span>{{ tr('vo.voice') }}</span>
                 <select class="input" :value="p.tts_voice ?? ''" @change="change(p, 'tts_voice', $event)">
-                  <option value="">The service’s own choice</option>
+                  <option value="">{{ tr('vo.own_choice') }}</option>
                   <option v-for="v in voicesFor(services, p.tts_engine)" :key="v" :value="v">{{ v }}</option>
                 </select>
               </label>
             </div>
             <div class="row">
               <span class="hint">{{ pipelineLine(p, services) }}</span>
-              <span v-if="preferred === p.id" class="badge" data-testid="pipeline-preferred">Preferred</span>
-              <button v-else type="button" class="btn btn-small" @click="prefer(p)">Prefer</button>
-              <button v-if="preferred !== p.id" type="button" class="icon-btn" :aria-label="`Delete ${p.name}`" @click="removePipeline(p)"><Icon name="trash" :size="18" /></button>
+              <span v-if="preferred === p.id" class="badge" data-testid="pipeline-preferred">{{ tr('vo.preferred') }}</span>
+              <button v-else type="button" class="btn btn-small" @click="prefer(p)">{{ tr('vo.prefer') }}</button>
+              <button v-if="preferred !== p.id" type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: p.name })" @click="removePipeline(p)"><Icon name="trash" :size="18" /></button>
             </div>
           </li>
         </ul>
