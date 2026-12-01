@@ -66,7 +66,7 @@ export const useScripts = defineStore('scripts', () => {
   async function remove(id: string): Promise<boolean> {
     try {
       await send({ type: 'runewatt/scripts/delete', script_id: id })
-      toasts.push('Deleted', 'success')
+      toasts.push(t('aus.deleted'), 'success')
       void refresh()
       return true
     } catch (e) {
@@ -79,7 +79,7 @@ export const useScripts = defineStore('scripts', () => {
   async function run(id: string, fields: Record<string, unknown> = {}): Promise<boolean> {
     try {
       await hass.conn!.callService('script', 'turn_on', { variables: fields }, { entity_id: `script.${id}` })
-      toasts.push('Started', 'success')
+      toasts.push(t('aus.started'), 'success')
       setTimeout(() => void refresh(), 500)
       return true
     } catch (e) {
@@ -91,7 +91,7 @@ export const useScripts = defineStore('scripts', () => {
   async function stop(id: string): Promise<boolean> {
     try {
       await hass.conn!.callService('script', 'turn_off', {}, { entity_id: `script.${id}` })
-      toasts.push('Stopped', 'success')
+      toasts.push(t('ok.stopped'), 'success')
       void refresh()
       return true
     } catch (e) {

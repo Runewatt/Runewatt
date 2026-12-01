@@ -342,7 +342,7 @@ export const useDashboards = defineStore('dashboards', () => {
       stored.value = saved
       cancelEdit()
       await refreshList()
-      toasts.push(`Saved “${saved.title}”`, 'success')
+      toasts.push(tr('ok.saved_named', { name: saved.title }), 'success')
       return true
     } catch (e) {
       toasts.push(msgOf(e), 'error')
@@ -427,7 +427,7 @@ export const useDashboards = defineStore('dashboards', () => {
       const d = await send<Dashboard>({ type: 'runewatt/dashboards/import', document: doc })
       await refreshList()
       await refreshThemes()
-      toasts.push(`Imported “${d.title}”`, 'success')
+      toasts.push(tr('ok.imported', { name: d.title }), 'success')
       return d
     } catch (e) {
       toasts.push(msgOf(e), 'error')

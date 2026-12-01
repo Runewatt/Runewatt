@@ -3,6 +3,7 @@
 // when the account has none for this address yet.
 import { useAccounts } from './accounts'
 import { useToasts } from './toasts'
+import { t } from '@/i18n'
 import { deviceName, passkeyProblem } from '@/ha/passkeys'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
@@ -18,9 +19,9 @@ export async function offerPasskey(host = typeof location !== 'undefined' ? loca
   const toasts = useToasts()
   const save = async () => {
     const why = await accounts.addPasskey(deviceName())
-    if (why === null) toasts.push('Passkey saved. Next time, sign in with it from the username field.', 'success')
+    if (why === null) toasts.push(t('ok.passkey_saved'), 'success')
     else if (why) toasts.push(why, 'error')
   }
-  toasts.push('Sign in faster next time with a passkey: your fingerprint, face or screen lock.', 'info', { label: 'Save a passkey', run: () => void save() }, 20_000)
+  toasts.push(t('ok.passkey_offer'), 'info', { label: t('ok.save_passkey'), run: () => void save() }, 20_000)
   return true
 }

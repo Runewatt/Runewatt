@@ -4,6 +4,7 @@ import { HassCommandError } from '@/ha/client'
 import type { CatalogStatus, ConsentDiff, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginProcess, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
+import { t } from '@/i18n'
 
 export const usePlugins = defineStore('plugins', () => {
   const hass = useHass()
@@ -137,7 +138,7 @@ export const usePlugins = defineStore('plugins', () => {
         expected_sha256: p.provenance?.digest || undefined,
       })
       installed.value = [...installed.value.filter((x) => x.plugin_id !== inst.plugin_id), inst]
-      toasts.push(`Installed ${p.name}`, 'success')
+      toasts.push(t('ok.installed', { name: p.name }), 'success')
       setTimeout(refresh, 2500)
       return true
     } catch (e) {
@@ -151,7 +152,7 @@ export const usePlugins = defineStore('plugins', () => {
     try {
       await c.sendMessagePromise({ type: 'runewatt/plugins/uninstall', plugin_id: p.plugin_id })
       installed.value = installed.value.filter((x) => x.plugin_id !== p.plugin_id)
-      toasts.push(`Removed ${p.name}`, 'success')
+      toasts.push(t('ok.removed', { name: p.name }), 'success')
     } catch (e) {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')
     }
@@ -173,7 +174,7 @@ export const usePlugins = defineStore('plugins', () => {
     try {
       const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_grants', plugin_id: p.plugin_id, grants })
       Object.assign(p, next)
-      toasts.push(`Updated permissions for ${p.name}`, 'success')
+      toasts.push(t('ok.permissions', { name: p.name }), 'success')
     } catch (e) {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')
     }
@@ -184,7 +185,7 @@ export const usePlugins = defineStore('plugins', () => {
     try {
       const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_config', plugin_id: p.plugin_id, config })
       Object.assign(p, next)
-      toasts.push(`Saved settings for ${p.name}`, 'success')
+      toasts.push(t('ok.plugin_settings', { name: p.name }), 'success')
       return true
     } catch (e) {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')

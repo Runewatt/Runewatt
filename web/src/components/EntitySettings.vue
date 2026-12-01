@@ -5,6 +5,7 @@ import NewPip from './NewPip.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
+import { t } from '@/i18n'
 import { canChangeId, entityPatch, formFor, validEntityId, VOICE_SENSITIVE, type EntityForm } from '@/ha/registry'
 import type { HassEntity } from '@/ha/types'
 
@@ -33,7 +34,7 @@ watch(
 const patch = computed(() => (entry.value && form.value ? entityPatch(entry.value, form.value, deviceClass.value) : null))
 const idError = computed(() =>
   form.value && idEditable.value && !validEntityId(form.value.entity_id, domain.value)
-    ? `Use ${domain.value}. followed by lowercase letters, digits and underscores.`
+    ? t('es.id_rule', { domain: domain.value })
     : '',
 )
 const saving = ref(false)
@@ -45,7 +46,7 @@ async function save() {
   try {
     await hass.edit({ type: 'config/entity_registry/update', entity_id: entry.value.entity_id, ...p })
     if (typeof p.new_entity_id === 'string') ui.openEntity(p.new_entity_id)
-    toasts.push('Saved', 'success')
+    toasts.push(t('ed.saved'), 'success')
   } catch {
     /* toasted */
   } finally {
@@ -61,11 +62,11 @@ async function disable() {
   const e = entry.value
   if (!e) return
   const name = String(props.entity.attributes.friendly_name ?? e.entity_id)
-  if (!confirm(`Disable ${name}? It stops showing anywhere and has no state until you turn it back on from Entities.`)) return
+  if (!confirm(t('es.disable_confirm', { name }))) return
   try {
     await hass.edit({ type: 'config/entity_registry/update', entity_id: e.entity_id, disabled_by: 'user' })
     ui.closeEntity()
-    toasts.push(`${name} is disabled`, 'success')
+    toasts.push(t('es.disabled', { name }), 'success')
   } catch {
     /* toasted */
   }
@@ -73,7 +74,7 @@ async function disable() {
 
 async function remove() {
   const e = entry.value
-  if (!e || !confirm(`Remove ${e.entity_id}? Nothing provides it any more, so it won't come back.`)) return
+  if (!e || !confirm(t('es.remove_confirm', { id: e.entity_id }))) return
   try {
     await hass.edit({ type: 'config/entity_registry/remove', entity_id: e.entity_id })
     ui.closeEntity()
@@ -84,55 +85,55 @@ async function remove() {
 </script>
 
 <template>
-  <section v-if="form && entry" class="block settings" aria-label="Settings">
-    <h3>Settings</h3>
+  <section v-if="form && entry" class="block settings" :aria-label="t('nav.settings')">
+    <h3>{{ t('nav.settings') }}</h3>
     <form class="grid" @submit.prevent="save">
       <label class="field">
-        <span>Name</span>
-        <input v-model="form.name" class="input" maxlength="255" :placeholder="entry.original_name ?? 'Its own name'" data-testid="entity-name" />
+        <span>{{ t('nd.name') }}</span>
+        <input v-model="form.name" class="input" maxlength="255" :placeholder="entry.original_name ?? t('es.own_name')" data-testid="entity-name" />
       </label>
       <label class="field">
-        <span>Icon</span>
+        <span>{{ t('hp.icon') }}</span>
         <input v-model="form.icon" class="input" maxlength="255" :placeholder="entry.original_icon ?? 'mdi:lightbulb'" spellcheck="false" />
       </label>
       <label class="field">
-        <span>Area</span>
+        <span>{{ t('es.area') }}</span>
         <select v-model="form.area_id" class="input" data-testid="entity-area">
-          <option value="">No area</option>
+          <option value="">{{ t('dr.no_area') }}</option>
           <option v-for="a in hass.areas" :key="a.area_id" :value="a.area_id">{{ a.name }}</option>
         </select>
       </label>
       <label v-if="idEditable" class="field">
-        <span>Entity ID</span>
+        <span>{{ t('es.entity_id') }}</span>
         <input v-model="form.entity_id" class="input mono" spellcheck="false" autocomplete="off" data-testid="entity-id" />
         <small v-if="idError" class="err">{{ idError }}</small>
       </label>
       <label class="switch">
         <input v-model="form.shown" type="checkbox" role="switch" />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span>Show on dashboards that list everything</span>
+        <span>{{ t('es.shown') }}</span>
       </label>
       <label class="switch">
         <input v-model="form.voice" type="checkbox" role="switch" :disabled="!form.shown" data-testid="entity-voice" />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
-        <span>Voice can use it<NewPip :ids="['voice-agent', 'voice-confirm']" /></span>
+        <span>{{ t('es.voice') }}<NewPip :ids="['voice-agent', 'voice-confirm']" /></span>
       </label>
       <p v-if="sensitive && form.voice && form.shown" class="hint warn" data-testid="entity-voice-warn">
-        Anyone who can talk to the home can use this, including through a door or a window. Voice asks “are you sure?” before unlocking, disarming or opening it, and leaves anything that needs a code to the app.
+        {{ t('es.voice_warn') }}
       </p>
       <label class="field">
-        <span>Other names, for voice</span>
-        <input v-model="form.aliases" class="input" maxlength="2000" placeholder="big lamp, reading light" data-testid="entity-aliases" />
+        <span>{{ t('es.aliases') }}</span>
+        <input v-model="form.aliases" class="input" maxlength="2000" :placeholder="t('es.aliases_ph')" data-testid="entity-aliases" />
       </label>
-      <p class="hint">Leave the name or icon empty to use the entity's own. Clearing them brings it back.</p>
+      <p class="hint">{{ t('es.hint') }}</p>
       <div class="row">
         <button type="submit" class="btn btn-primary btn-small" :disabled="!patch || !!idError || saving" data-testid="entity-save">
-          {{ saving ? 'Saving…' : 'Save' }}
+          {{ saving ? t('eg.saving') : t('gen.save') }}
         </button>
-        <button v-if="patch" type="button" class="btn btn-ghost btn-small" @click="reset">Undo changes</button>
+        <button v-if="patch" type="button" class="btn btn-ghost btn-small" @click="reset">{{ t('es.undo') }}</button>
         <span class="grow"></span>
-        <button v-if="restored" type="button" class="btn btn-danger btn-small" @click="remove"><Icon name="trash" :size="16" />Remove</button>
-        <button type="button" class="btn btn-danger btn-small" data-testid="entity-disable" @click="disable">Disable</button>
+        <button v-if="restored" type="button" class="btn btn-danger btn-small" @click="remove"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
+        <button type="button" class="btn btn-danger btn-small" data-testid="entity-disable" @click="disable">{{ t('es.disable') }}</button>
       </div>
     </form>
   </section>

@@ -172,7 +172,7 @@ export const useHass = defineStore('hass', () => {
       resetOnNextFull = true
       // A share link's session ends whenever its dashboard is edited; pick up the new one quietly.
       if (mode.value === 'share') void refreshShare()
-      else toasts.push('Reconnected', 'success')
+      else toasts.push(tr('ok.reconnected'), 'success')
     })
     try {
       await c.connect()
@@ -585,7 +585,7 @@ export const useHass = defineStore('hass', () => {
       .then(
         () => {
           retryAttempt = 0
-          toasts.push('Reconnected', 'success')
+          toasts.push(tr('ok.reconnected'), 'success')
         },
         (e: Error) => {
           if (my !== epoch) return

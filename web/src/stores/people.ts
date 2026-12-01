@@ -24,7 +24,7 @@ export const usePeople = defineStore('people', () => {
 
   const send = <T = unknown>(msg: Record<string, unknown>) => {
     const c = hass.conn
-    if (!c) return Promise.reject(new Error('Not connected.'))
+    if (!c) return Promise.reject(new Error(t('aus.not_connected')))
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 

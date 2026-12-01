@@ -65,7 +65,7 @@ export const useScenes = defineStore('scenes', () => {
   async function remove(id: string): Promise<boolean> {
     try {
       await send({ type: 'runewatt/scenes/delete', scene_id: id })
-      toasts.push('Deleted', 'success')
+      toasts.push(t('aus.deleted'), 'success')
       void refresh()
       return true
     } catch (e) {
