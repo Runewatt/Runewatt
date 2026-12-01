@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.82 (2026-11-30)
+
+- The This device page (installing the app, the wall tablet, notifications and phone apps) and the
+  settings search are translated into all 21 languages.
+
 ## v0.4.81 (2026-11-30)
 
 - Writing and scanning NFC tags speaks every language, errors from the phone's reader included.

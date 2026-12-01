@@ -3,6 +3,7 @@
 // with the notify.runewatt action. The service worker (sw.template.js) shows them.
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { sentence } from '@/stores/accounts'
 import { base64url } from '@/ha/passkeys'
@@ -22,15 +23,15 @@ export interface PushDevice {
 /** Why this device can't get notifications, in words for the person; null when it can. */
 export function notificationsProblem(): string | null {
   if (typeof window === 'undefined' || !window.isSecureContext)
-    return 'Notifications need a secure page: an https address, or localhost on the computer Runewatt runs on.'
+    return t('dv.n_secure')
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     if (installHow() === 'ios' && !runningInstalled())
-      return 'On an iPhone or iPad, install Runewatt first (see above), then turn notifications on in the installed app.'
-    return 'This browser can’t get notifications.'
+      return t('dv.n_ios')
+    return t('dv.n_browser')
   }
   if (!app.worker)
-    return import.meta.env.DEV ? 'Notifications need the built app, not the development server.' : 'Notifications start once the app has finished loading. Reload the page.'
-  if (Notification.permission === 'denied') return 'Notifications are blocked for this site. Allow them in the browser’s site settings, then try again.'
+    return import.meta.env.DEV ? t('dv.n_dev') : t('dv.n_loading')
+  if (Notification.permission === 'denied') return t('dv.n_blocked')
   return null
 }
 
@@ -66,7 +67,7 @@ export const useNotifications = defineStore('notifications', () => {
 
   const send = <T = unknown>(msg: Record<string, unknown>) => {
     const c = hass.conn
-    if (!c) return Promise.reject(new Error('Not connected.'))
+    if (!c) return Promise.reject(new Error(t('nf.not_connected')))
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 
@@ -85,7 +86,7 @@ export const useNotifications = defineStore('notifications', () => {
   async function turnOn(name: string): Promise<string | null> {
     try {
       const allowed = await Notification.requestPermission()
-      if (allowed === 'denied') return 'Notifications are blocked for this site. Allow them in the browser’s site settings, then try again.'
+      if (allowed === 'denied') return t('dv.n_blocked')
       if (allowed !== 'granted') return ''
       const { public_key } = await send<{ public_key: string }>({ type: 'runewatt/push/key' })
       const subscription = await subscribe(public_key)

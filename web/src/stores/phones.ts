@@ -2,6 +2,7 @@
 // (`runewatt/mobile_app/*`); this lists yours, or everyone's for an admin, and removes them.
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { sentence } from '@/stores/accounts'
 
@@ -35,7 +36,7 @@ export const usePhones = defineStore('phones', () => {
 
   const send = <T = unknown>(msg: Record<string, unknown>) => {
     const c = hass.conn
-    if (!c) return Promise.reject(new Error('Not connected.'))
+    if (!c) return Promise.reject(new Error(t('nf.not_connected')))
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 
@@ -63,11 +64,11 @@ export const usePhones = defineStore('phones', () => {
   /** Send a test notification to a phone. Answers how it went, or why it didn't. */
   async function test(p: Phone): Promise<{ sent: string } | { error: string }> {
     const [domain, service] = (p.notify ?? '').split('.')
-    if (!domain || !service) return { error: `${p.device_name} has no notify action.` }
+    if (!domain || !service) return { error: t('dv.no_notify', { name: p.device_name }) }
     try {
       const r = await send<{ response?: { sent?: string } }>({
         type: 'call_service', domain, service, return_response: true,
-        service_data: { title: 'Runewatt', message: `Notifications reach ${p.device_name}.` },
+        service_data: { title: 'Runewatt', message: t('dv.reach', { name: p.device_name }) },
       })
       return { sent: r?.response?.sent ?? 'relay' }
     } catch (e) {

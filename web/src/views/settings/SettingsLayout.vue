@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { newOn } from '@/news'
+import { t } from '@/i18n'
 import { matchesAll, queryWords } from '@/settings/model'
 import { useSettingsPages, type SettingsPage } from '@/settings/pages'
 import AppearanceView from './AppearanceView.vue'
@@ -93,15 +94,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 <template>
   <div class="settings">
     <aside class="side">
-      <h1>Settings</h1>
+      <h1>{{ t('nav.settings') }}</h1>
       <label class="find">
         <Icon name="search" :size="18" />
-        <span class="visually-hidden">Find a setting</span>
+        <span class="visually-hidden">{{ t('sl.find') }}</span>
         <input
           ref="findBox"
           v-model="query"
           type="search"
-          placeholder="Find a setting"
+          :placeholder="t('sl.find')"
           autocomplete="off"
           spellcheck="false"
           data-testid="settings-find"
@@ -109,7 +110,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
         />
         <kbd v-if="!query" aria-hidden="true">/</kbd>
       </label>
-      <nav aria-label="Settings pages">
+      <nav :aria-label="t('sl.pages')">
         <div v-for="g in groups" :key="g.title" class="group">
           <p class="group-title">{{ g.title }}</p>
           <a
@@ -144,7 +145,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
             <ConnectionView v-else />
           </div>
         </div>
-        <p v-if="nothing" class="nothing">No setting matches “{{ query.trim() }}”.</p>
+        <p v-if="nothing" class="nothing">{{ t('sl.nothing', { q: query.trim() }) }}</p>
       </div>
       <template v-else>
         <header v-if="current && !current.ownHead" class="page-head">
