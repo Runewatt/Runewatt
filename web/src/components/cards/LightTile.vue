@@ -5,6 +5,7 @@ import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { brightnessPct, entityName, lightColor, stateLabel } from '@/utils/entity'
+import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -66,14 +67,14 @@ function send(v: number, quiet: boolean) {
     :class="{ lit: on }"
     :style="{ '--lc': color ?? undefined, '--lb': on ? 0.35 + (pct / 100) * 0.65 : 0 }"
   >
-    <button class="tile-main" type="button" :aria-pressed="on" :aria-label="`${name}, ${on ? 'on' : 'off'}. Toggle.`" @click="toggle">
+    <button class="tile-main" type="button" :aria-pressed="on" :aria-label="t(on ? 'dt.light_on' : 'dt.light_off', { name })" @click="toggle">
       <span class="tile-icon"><Icon name="bulb" :size="22" :filled="on" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>
         <span class="tile-state">{{ on && dimmable ? `${pct}%` : stateLabel(entity) }}</span>
       </span>
     </button>
-    <button class="icon-btn tile-more" type="button" :aria-label="`${name} details`" @click="ui.openEntity(entity.entity_id)">
+    <button class="icon-btn tile-more" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)">
       <Icon name="chevron" :size="18" />
     </button>
     <input
@@ -85,7 +86,7 @@ function send(v: number, quiet: boolean) {
       step="1"
       :value="pct"
       :style="{ '--pct': `${pct}%`, '--fill': on ? (color ?? 'var(--glow)') : 'var(--surface-3)' }"
-      :aria-label="`${name} brightness`"
+      :aria-label="t('dt.brightness', { name })"
       :aria-valuetext="`${pct}%`"
       @input="onInput"
       @change="onChange"

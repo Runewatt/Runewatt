@@ -5,6 +5,7 @@ import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName, iconFor, stateLabel } from '@/utils/entity'
+import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -17,7 +18,7 @@ const call = (service: string) => hass.callService('cover', service, undefined, 
 
 <template>
   <article class="tile cover" :class="{ active: pos > 0, pending: moving }">
-    <button class="tile-main" type="button" :aria-label="`${name}: ${stateLabel(entity)}. Details.`" @click="ui.openEntity(entity.entity_id)">
+    <button class="tile-main" type="button" :aria-label="t('dt.state_details', { name, state: stateLabel(entity) })" @click="ui.openEntity(entity.entity_id)">
       <span class="shade" aria-hidden="true">
         <span class="slats" :style="{ height: `${100 - pos}%` }"></span>
         <Icon :name="iconFor(entity)" :size="20" class="shade-ic" />
@@ -27,10 +28,10 @@ const call = (service: string) => hass.callService('cover', service, undefined, 
         <span class="tile-state">{{ stateLabel(entity) }}</span>
       </span>
     </button>
-    <div class="tile-controls" role="group" :aria-label="`${name} controls`">
-      <button class="icon-btn" type="button" aria-label="Open" :disabled="pos === 100" @click="call('open_cover')"><Icon name="up" :size="18" /></button>
-      <button class="icon-btn" type="button" aria-label="Stop" @click="call('stop_cover')"><Icon name="stop" :size="16" /></button>
-      <button class="icon-btn" type="button" aria-label="Close" :disabled="pos === 0" @click="call('close_cover')"><Icon name="down" :size="18" /></button>
+    <div class="tile-controls" role="group" :aria-label="t('dt.controls', { name })">
+      <button class="icon-btn" type="button" :aria-label="t('dt.open')" :disabled="pos === 100" @click="call('open_cover')"><Icon name="up" :size="18" /></button>
+      <button class="icon-btn" type="button" :aria-label="t('dt.stop')" @click="call('stop_cover')"><Icon name="stop" :size="16" /></button>
+      <button class="icon-btn" type="button" :aria-label="t('dt.close')" :disabled="pos === 0" @click="call('close_cover')"><Icon name="down" :size="18" /></button>
     </div>
   </article>
 </template>

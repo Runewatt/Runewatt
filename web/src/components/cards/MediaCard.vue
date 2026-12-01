@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
 import { entityName, stateLabel } from '@/utils/entity'
+import { locale, t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -67,26 +68,26 @@ const call = (svc: string, optimisticState?: string) =>
     </div>
     <div class="body">
       <div class="head">
-        <span class="where">{{ name }}<template v-if="idle">, {{ stateLabel(entity).toLowerCase() }}</template></span>
-        <button class="icon-btn" type="button" :aria-label="`${name} details`" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
+        <span class="where">{{ name }}<template v-if="idle">, {{ stateLabel(entity).toLocaleLowerCase(locale) }}</template></span>
+        <button class="icon-btn" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
       </div>
       <template v-if="!idle">
-        <p class="title">{{ a.media_title ?? 'Unknown track' }}</p>
+        <p class="title">{{ a.media_title ?? t('dt.unknown_track') }}</p>
         <p class="artist">{{ a.media_artist }}</p>
-        <div class="progress" role="progressbar" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="`${fmt(position)} of ${fmt(duration)}`">
+        <div class="progress" role="progressbar" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="t('dt.position', { pos: fmt(position), total: fmt(duration) })">
           <span :style="{ width: `${progress}%` }"></span>
         </div>
         <div class="times"><span>{{ fmt(position) }}</span><span>{{ fmt(duration) }}</span></div>
       </template>
       <div class="controls">
-        <button class="icon-btn" type="button" aria-label="Previous track" @click="call('media_previous_track')"><Icon name="prev" filled /></button>
-        <button class="play" type="button" :aria-label="playing ? 'Pause' : 'Play'" @click="call('media_play_pause', playing ? 'paused' : 'playing')">
+        <button class="icon-btn" type="button" :aria-label="t('dt.prev')" @click="call('media_previous_track')"><Icon name="prev" filled /></button>
+        <button class="play" type="button" :aria-label="playing ? t('dt.pause') : t('dt.play')" @click="call('media_play_pause', playing ? 'paused' : 'playing')">
           <Icon :name="playing ? 'pause' : 'play'" :size="22" filled />
         </button>
-        <button class="icon-btn" type="button" aria-label="Next track" @click="call('media_next_track')"><Icon name="next" filled /></button>
+        <button class="icon-btn" type="button" :aria-label="t('dt.next')" @click="call('media_next_track')"><Icon name="next" filled /></button>
         <label class="vol">
           <Icon name="volume" :size="18" />
-          <input class="range" type="range" min="0" max="100" :value="vol" :style="{ '--pct': `${vol}%`, '--fill': 'var(--ink)' }" aria-label="Volume" @input="onVol" />
+          <input class="range" type="range" min="0" max="100" :value="vol" :style="{ '--pct': `${vol}%`, '--fill': 'var(--ink)' }" :aria-label="t('cs.volume')" @input="onVol" />
         </label>
       </div>
     </div>

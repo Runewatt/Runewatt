@@ -4,7 +4,8 @@ import type { HassEntity } from '@/ha/types'
 import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
-import { cap, entityName } from '@/utils/entity'
+import { entityName, stateWord } from '@/utils/entity'
+import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -84,10 +85,11 @@ const tone = computed(() => {
 })
 
 const status = computed(() => {
-  if (mode.value === 'off') return 'Off'
-  if (action.value === 'heating') return `Heating to ${target.value}${unit.value}`
-  if (action.value === 'cooling') return `Cooling to ${target.value}${unit.value}`
-  return `Holding at ${target.value}${unit.value}`
+  if (mode.value === 'off') return stateWord('off')
+  const temp = `${target.value}${unit.value}`
+  if (action.value === 'heating') return t('dt.heating_to', { temp })
+  if (action.value === 'cooling') return t('dt.cooling_to', { temp })
+  return t('dt.holding_at', { temp })
 })
 
 const svgEl = ref<SVGSVGElement | null>(null)
@@ -161,25 +163,25 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
       </svg>
       <div class="readout" aria-hidden="true">
         <span class="now">{{ Number.isFinite(current) ? current.toFixed(1) : '–' }}<small>{{ unit }}</small></span>
-        <span class="inside">inside</span>
+        <span class="inside">{{ t('dt.inside') }}</span>
       </div>
     </div>
 
     <div class="side">
       <div class="head">
         <h3 class="title">{{ name }}</h3>
-        <button class="icon-btn" type="button" :aria-label="`${name} details`" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
+        <button class="icon-btn" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
       </div>
       <p class="status" aria-live="polite">
         <Icon v-if="action === 'heating'" name="flame" :size="16" class="flame" />
         {{ status }}
       </p>
-      <div class="stepper" role="group" :aria-label="`${name} target`">
-        <button class="icon-btn big" type="button" :disabled="!active" aria-label="Lower target" @click="setTarget(target - step)"><Icon name="minus" /></button>
+      <div class="stepper" role="group" :aria-label="t('dt.target', { name })">
+        <button class="icon-btn big" type="button" :disabled="!active" :aria-label="t('dt.lower_target')" @click="setTarget(target - step)"><Icon name="minus" /></button>
         <span class="target" :class="{ dim: !active }">{{ target.toFixed(1) }}°</span>
-        <button class="icon-btn big" type="button" :disabled="!active" aria-label="Raise target" @click="setTarget(target + step)"><Icon name="plus" /></button>
+        <button class="icon-btn big" type="button" :disabled="!active" :aria-label="t('dt.raise_target')" @click="setTarget(target + step)"><Icon name="plus" /></button>
       </div>
-      <div class="modes" role="radiogroup" :aria-label="`${name} mode`">
+      <div class="modes" role="radiogroup" :aria-label="t('dt.mode', { name })">
         <button
           v-for="m in modes"
           :key="m"
@@ -190,7 +192,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
           :data-off="m === 'off' ? '' : undefined"
           @click="setMode(m)"
         >
-          <Icon :name="modeIcon(m)" :size="15" />{{ cap(m) }}
+          <Icon :name="modeIcon(m)" :size="15" />{{ stateWord(m) }}
         </button>
       </div>
     </div>

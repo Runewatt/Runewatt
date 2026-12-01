@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import { locale, t as tr } from '@/i18n'
 
 const props = withDefaults(
   defineProps<{ points: { t: number; v: number }[]; height?: number; color?: string; showAxis?: boolean; unit?: string }>(),
@@ -33,8 +34,8 @@ const geom = computed(() => {
   return { line, area, lo, hi, lastX: x(last.t), lastY: y(last.v), t0, t1 }
 })
 
-const fmtTime = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-const fmt = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 1 })
+const fmtTime = (t: number) => new Date(t).toLocaleTimeString(locale.value, { hour: 'numeric', minute: '2-digit' })
+const fmt = (v: number) => v.toLocaleString(locale.value, { maximumFractionDigits: 1 })
 </script>
 
 <template>
@@ -51,8 +52,8 @@ const fmt = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 
     </svg>
     <div v-if="geom && showAxis" class="labels">
       <span>{{ fmtTime(geom.t0) }}</span>
-      <span>Low {{ fmt(geom.lo) }}{{ unit }}, high {{ fmt(geom.hi) }}{{ unit }}</span>
-      <span>Now</span>
+      <span>{{ tr('dt.low_high', { lo: fmt(geom.lo) + (unit ?? ''), hi: fmt(geom.hi) + (unit ?? '') }) }}</span>
+      <span>{{ tr('dr.now') }}</span>
     </div>
   </div>
 </template>

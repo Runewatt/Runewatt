@@ -5,6 +5,7 @@ import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { domainOf, entityName, iconFor, stateLabel } from '@/utils/entity'
+import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -30,7 +31,7 @@ function toggle() {
       </span>
       <span class="knob" aria-hidden="true"><span></span></span>
     </button>
-    <button class="icon-btn tile-more" type="button" :aria-label="`${name} details`" @click="ui.openEntity(entity.entity_id)">
+    <button class="icon-btn tile-more" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)">
       <Icon name="chevron" :size="18" />
     </button>
   </article>

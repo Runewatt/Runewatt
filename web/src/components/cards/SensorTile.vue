@@ -6,6 +6,7 @@ import Sparkline from '../Sparkline.vue'
 import { useUi } from '@/stores/ui'
 import { useNumericHistory } from '@/composables/useHistory'
 import { entityName, formatNumber, iconFor, stateLabel } from '@/utils/entity'
+import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const ui = useUi()
@@ -27,7 +28,7 @@ const tone = computed(() => {
 
 <template>
   <article class="tile sensor">
-    <button class="tile-main" type="button" :aria-label="`${name}: ${stateLabel(entity)}. Show history.`" @click="ui.openEntity(entity.entity_id)">
+    <button class="tile-main" type="button" :aria-label="t('dt.state_history', { name, state: stateLabel(entity) })" @click="ui.openEntity(entity.entity_id)">
       <span class="row">
         <Icon :name="iconFor(entity)" :size="18" class="ic" />
         <span class="tile-name">{{ name }}</span>

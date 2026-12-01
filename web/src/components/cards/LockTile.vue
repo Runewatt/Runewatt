@@ -5,6 +5,7 @@ import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName, stateLabel } from '@/utils/entity'
+import { t as tr } from '@/i18n'
 import { useAppThemeVars } from '@/themes/appVars'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
@@ -39,21 +40,21 @@ function press() {
 }
 
 const label = computed(() => {
-  if (arming.value) return 'Tap again to unlock'
+  if (arming.value) return tr('dt.tap_unlock')
   return stateLabel(props.entity)
 })
 </script>
 
 <template>
   <article class="tile lock" :class="{ alert: !locked && !busy, arming, pending: busy }" :style="arming ? appVars : undefined" :data-app-theme="arming ? '' : undefined">
-    <button class="tile-main" type="button" :aria-label="`${name}: ${label}. ${locked ? 'Unlock' : 'Lock'}.`" @click="press">
+    <button class="tile-main" type="button" :aria-label="tr(locked ? 'dt.lock_unlock' : 'dt.lock_lock', { name, state: label })" @click="press">
       <span class="tile-icon"><Icon :name="locked || entity.state === 'locking' ? 'lock' : 'unlock'" :size="22" /></span>
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>
         <span class="tile-state" aria-live="polite">{{ label }}</span>
       </span>
     </button>
-    <button class="icon-btn tile-more" type="button" :aria-label="`${name} details`" @click="ui.openEntity(entity.entity_id)">
+    <button class="icon-btn tile-more" type="button" :aria-label="tr('dt.details', { name })" @click="ui.openEntity(entity.entity_id)">
       <Icon name="chevron" :size="18" />
     </button>
   </article>

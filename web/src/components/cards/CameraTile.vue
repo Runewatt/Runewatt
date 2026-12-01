@@ -5,6 +5,7 @@ import type { HassEntity } from '@/ha/types'
 import CameraPlayer from '../CameraPlayer.vue'
 import { useUi } from '@/stores/ui'
 import { entityName, stateLabel } from '@/utils/entity'
+import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const ui = useUi()
@@ -14,7 +15,7 @@ const name = computed(() => entityName(props.entity, props.areaName))
 <template>
   <article class="tile span-2 camera">
     <CameraPlayer class="view" :entity-id="entity.entity_id" fit="cover" />
-    <button class="open" type="button" :aria-label="`${name}: watch live`" @click="ui.openEntity(entity.entity_id)">
+    <button class="open" type="button" :aria-label="t('dt.watch_live', { name })" @click="ui.openEntity(entity.entity_id)">
       <span class="cap">{{ name }}<template v-if="entity.state === 'recording' || entity.state === 'streaming'"> · {{ stateLabel(entity) }}</template></span>
     </button>
   </article>

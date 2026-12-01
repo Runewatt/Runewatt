@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.100 (2026-11-30)
+
+- The device tiles now speak all 21 languages: the thermostat's "Heating to" line and mode buttons, the media player's controls, the lock's "Tap again to unlock", the blind's open, stop and close buttons, and the labels screen readers hear on every tile. Sensor history lines show their times and numbers the way the app's language writes them.
+
 ## v0.4.99 (2026-11-30)
 
 - The weather and alarm panel cards now show in all 21 languages: weather conditions (on the card and wherever a weather entity's state is shown), humidity and wind, the alarm's states, arm and disarm buttons, and its keypad. The forecast's days and hours follow the app's language instead of the browser's. The map and list cards' empty messages and the "isn't available" card are translated too.
