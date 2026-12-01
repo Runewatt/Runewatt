@@ -4,6 +4,8 @@ import Icon from '@/components/Icon.vue'
 import type { IconName } from '@/components/icons'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
+import { locale, t } from '@/i18n'
+import { weatherWord } from '@/utils/entity'
 
 interface Forecast {
   datetime: string
@@ -24,10 +26,6 @@ const ICON: Record<string, IconName> = {
   sunny: 'sun', 'clear-night': 'moon', partlycloudy: 'cloud', cloudy: 'cloud', fog: 'cloud', windy: 'cloud', 'windy-variant': 'cloud',
   rainy: 'droplet', pouring: 'droplet', snowy: 'snow', 'snowy-rainy': 'snow', hail: 'snow', lightning: 'bolt', 'lightning-rainy': 'bolt', exceptional: 'alert',
 }
-const LABEL: Record<string, string> = {
-  sunny: 'Sunny', 'clear-night': 'Clear', partlycloudy: 'Partly cloudy', cloudy: 'Cloudy', fog: 'Fog', windy: 'Windy', 'windy-variant': 'Windy',
-  rainy: 'Rain', pouring: 'Heavy rain', snowy: 'Snow', 'snowy-rainy': 'Sleet', hail: 'Hail', lightning: 'Thunder', 'lightning-rainy': 'Storms', exceptional: 'Warning',
-}
 const icon = (c?: string): IconName => ICON[c ?? ''] ?? 'cloud'
 const forecast = computed<Forecast[]>(() => {
   if (mode.value === 'none') return []
@@ -36,7 +34,7 @@ const forecast = computed<Forecast[]>(() => {
   return Array.isArray(list) ? list.slice(0, props.card.options?.days ?? 5) : []
 })
 const when = (iso: string) =>
-  mode.value === 'hourly' ? new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric' }) : new Date(iso).toLocaleDateString(undefined, { weekday: 'short' })
+  mode.value === 'hourly' ? new Date(iso).toLocaleTimeString(locale.value, { hour: 'numeric' }) : new Date(iso).toLocaleDateString(locale.value, { weekday: 'short' })
 const temp = (n?: number) => (typeof n === 'number' ? `${Math.round(n)}°` : '—')
 </script>
 
@@ -47,11 +45,11 @@ const temp = (n?: number) => (typeof n === 'number' ? `${Math.round(n)}°` : '�
         <span class="big-ic"><Icon :name="icon(e.state)" :size="40" /></span>
         <div class="txt">
           <span class="t">{{ temp(Number(a.temperature)) }}<small>{{ unit.replace('°', '') }}</small></span>
-          <span class="dcard-state">{{ LABEL[e.state] ?? e.state }}<template v-if="card.title"> · {{ card.title }}</template></span>
+          <span class="dcard-state">{{ weatherWord(e.state) }}<template v-if="card.title"> · {{ card.title }}</template></span>
         </div>
         <dl class="meta">
-          <template v-if="a.humidity !== undefined"><dt>Humidity</dt><dd>{{ a.humidity }}%</dd></template>
-          <template v-if="a.wind_speed !== undefined"><dt>Wind</dt><dd>{{ a.wind_speed }} {{ a.wind_speed_unit ?? '' }}</dd></template>
+          <template v-if="a.humidity !== undefined"><dt>{{ t('wx.humidity') }}</dt><dd>{{ a.humidity }}%</dd></template>
+          <template v-if="a.wind_speed !== undefined"><dt>{{ t('wx.wind') }}</dt><dd>{{ a.wind_speed }} {{ a.wind_speed_unit ?? '' }}</dd></template>
         </dl>
       </div>
       <ol v-if="forecast.length" class="fc">
@@ -63,7 +61,7 @@ const temp = (n?: number) => (typeof n === 'number' ? `${Math.round(n)}°` : '�
         </li>
       </ol>
     </template>
-    <div v-else class="dcard-missing">Weather unavailable</div>
+    <div v-else class="dcard-missing">{{ t('wx.unavailable') }}</div>
   </div>
 </template>
 

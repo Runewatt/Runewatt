@@ -5,6 +5,7 @@ import type { AlarmMode, Card, CardAction } from '../types'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { entityName } from '@/utils/entity'
+import { t, type Key } from '@/i18n'
 import ConfirmActionSheet from '../ConfirmActionSheet.vue'
 import CardMissing from './CardMissing.vue'
 
@@ -19,11 +20,13 @@ const needsCode = computed(() => !!e.value?.attributes.code_format)
 const code = ref('')
 const pending = ref<CardAction | null>(null)
 const armed = computed(() => !!e.value && e.value.state.startsWith('armed'))
-const STATE: Record<string, string> = {
-  disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
-  arming: 'Arming…', disarming: 'Disarming…', pending: 'Entry delay', triggered: 'Triggered',
+const STATE: Record<string, Key> = {
+  disarmed: 'al.disarmed', armed_home: 'al.armed_home', armed_away: 'al.armed_away', armed_night: 'al.armed_night', armed_vacation: 'al.armed_vacation',
+  arming: 'al.arming', disarming: 'al.disarming', pending: 'al.pending', triggered: 'al.triggered',
 }
-const MODE_LABEL: Record<AlarmMode, string> = { home: 'Arm home', away: 'Arm away', night: 'Arm night', vacation: 'Arm vacation' }
+const MODE_KEY: Record<AlarmMode, Key> = { home: 'al.arm_home', away: 'al.arm_away', night: 'al.arm_night', vacation: 'al.arm_vacation' }
+const modeLabel = (m: AlarmMode) => t(MODE_KEY[m])
+const stateLabel = (s: string) => (STATE[s] ? t(STATE[s]) : s)
 
 function ask(service: string, label: string) {
   if (!e.value) return
@@ -40,7 +43,7 @@ async function run(a: CardAction) {
   const [domain, service] = a.service.split('.') as [string, string]
   try {
     await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
-    toasts.push(`${a.label}: done`, 'success')
+    toasts.push(t('al.done', { action: a.label }), 'success')
   } catch {
     /* toast shown by the store */
   } finally {
@@ -57,24 +60,24 @@ const press = (k: string) => code.value.length < 8 && (code.value += k)
       <span class="badge"><Icon :name="armed || e.state === 'triggered' ? 'shield' : 'unlock'" :size="26" /></span>
       <div>
         <span class="dcard-name">{{ card.title || entityName(e) }}</span>
-        <span class="st">{{ STATE[e.state] ?? e.state }}</span>
+        <span class="st">{{ stateLabel(e.state) }}</span>
       </div>
     </div>
     <div v-if="needsCode" class="pad">
-      <output class="code" :aria-label="`Code, ${code.length} digits`">{{ code ? '•'.repeat(code.length) : 'Enter code' }}</output>
+      <output class="code" :aria-label="t('al.code_digits', { count: code.length })">{{ code ? '•'.repeat(code.length) : t('al.enter_code') }}</output>
       <div class="keys">
         <button v-for="k in ['1', '2', '3', '4', '5', '6', '7', '8', '9']" :key="k" type="button" class="key" @click="press(k)">{{ k }}</button>
-        <button type="button" class="key ghost" aria-label="Clear" @click="code = ''"><Icon name="close" :size="16" /></button>
+        <button type="button" class="key ghost" :aria-label="t('al.clear')" @click="code = ''"><Icon name="close" :size="16" /></button>
         <button type="button" class="key" @click="press('0')">0</button>
-        <button type="button" class="key ghost" aria-label="Delete a digit" @click="code = code.slice(0, -1)"><Icon name="undo" :size="16" /></button>
+        <button type="button" class="key ghost" :aria-label="t('al.delete_digit')" @click="code = code.slice(0, -1)"><Icon name="undo" :size="16" /></button>
       </div>
     </div>
     <div class="acts">
       <template v-if="armed || e.state === 'triggered' || e.state === 'pending'">
-        <button type="button" class="act primary" @click="ask('alarm_disarm', 'Disarm')"><Icon name="unlock" :size="16" /> Disarm</button>
+        <button type="button" class="act primary" @click="ask('alarm_disarm', t('al.disarm'))"><Icon name="unlock" :size="16" /> {{ t('al.disarm') }}</button>
       </template>
       <template v-else>
-        <button v-for="m in modes" :key="m" type="button" class="act" @click="ask(`alarm_arm_${m}`, MODE_LABEL[m])"><Icon name="shield" :size="16" /> {{ MODE_LABEL[m] }}</button>
+        <button v-for="m in modes" :key="m" type="button" class="act" @click="ask(`alarm_arm_${m}`, modeLabel(m))"><Icon name="shield" :size="16" /> {{ modeLabel(m) }}</button>
       </template>
     </div>
     <ConfirmActionSheet :action="pending" @close="pending = null" @confirm="run" />

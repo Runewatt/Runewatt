@@ -4,6 +4,7 @@ import Icon from '@/components/Icon.vue'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
+import { t } from '@/i18n'
 import { domainOf, entityName, isActive, stateLabel } from '@/utils/entity'
 import { TOGGLE_DOMAINS } from '../model'
 import type { IconName } from '@/components/icons'
@@ -54,7 +55,7 @@ function toggle(id: string, on: boolean) {
         <span v-else class="st">{{ r.e ? stateLabel(r.e) : 'Unavailable' }}</span>
       </li>
     </ul>
-    <p v-if="!rows.length" class="empty">{{ card.options?.empty || 'Nothing to show' }}</p>
+    <p v-if="!rows.length" class="empty">{{ card.options?.empty || t('cm.nothing') }}</p>
   </div>
 </template>
 

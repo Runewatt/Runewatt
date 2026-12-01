@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.99 (2026-11-30)
+
+- The weather and alarm panel cards now show in all 21 languages: weather conditions (on the card and wherever a weather entity's state is shown), humidity and wind, the alarm's states, arm and disarm buttons, and its keypad. The forecast's days and hours follow the app's language instead of the browser's. The map and list cards' empty messages and the "isn't available" card are translated too.
+
 ## v0.4.98 (2026-11-30)
 
 - An entity's settings (its name, icon, area, voice access and other names) and the short messages after saving, importing, installing a plugin, reconnecting or stopping a script now show in all 21 languages, as does the offer to save a passkey.

@@ -6,6 +6,7 @@ import Icon from '@/components/Icon.vue'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
+import { t } from '@/i18n'
 import { formatDistance, initials, layout, placesOf, scaleBar } from '../map'
 
 const props = defineProps<{ card: Card }>()
@@ -88,7 +89,7 @@ const describe = (m: { name: string; where: string; accuracy?: number; inZone: b
           <strong>{{ f.marker.name }}</strong> {{ f.away }}
         </button>
       </template>
-      <p v-else class="empty" data-testid="map-empty">Nothing here has a location yet.</p>
+      <p v-else class="empty" data-testid="map-empty">{{ t('cm.no_location') }}</p>
     </div>
     <p v-if="places.unplaced.length" class="unplaced" data-testid="map-unplaced">
       <span v-for="u in places.unplaced" :key="u.id">{{ u.name }}: {{ u.where }}</span>

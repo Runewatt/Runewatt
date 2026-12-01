@@ -1,6 +1,6 @@
 import type { HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
-import { common, t } from '@/i18n'
+import { common, t, type Key } from '@/i18n'
 import { rtf } from '@/utils/time'
 
 export const domainOf = (entityId: string) => entityId.slice(0, entityId.indexOf('.'))
@@ -100,9 +100,17 @@ export function stateLabel(e: HassEntity): string {
     return t('state.mode_to', { mode: stateWord(e.state), temp: `${to}°` })
   }
   if (d === 'scene') return common('entity.scene')!
-  if (d === 'weather') return cap(e.state.replace('partlycloudy', 'partly cloudy').replace(/-/g, ' '))
+  if (d === 'weather') return weatherWord(e.state)
   return stateWord(e.state)
 }
+
+const WEATHER: Record<string, Key> = {
+  sunny: 'wx.sunny', 'clear-night': 'wx.clear_night', partlycloudy: 'wx.partlycloudy', cloudy: 'wx.cloudy', fog: 'wx.fog',
+  windy: 'wx.windy', 'windy-variant': 'wx.windy', rainy: 'wx.rainy', pouring: 'wx.pouring', snowy: 'wx.snowy',
+  'snowy-rainy': 'wx.snowy_rainy', hail: 'wx.hail', lightning: 'wx.lightning', 'lightning-rainy': 'wx.lightning_rainy', exceptional: 'wx.exceptional',
+}
+/** A weather condition ("partlycloudy") as a word in the app's language ("Partly cloudy"). */
+export const weatherWord = (c: string): string => (WEATHER[c] ? t(WEATHER[c]) : cap(c.replace(/[-_]/g, ' ')))
 
 export const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
 
