@@ -3108,5 +3108,16 @@
   "rt.shared": "Sdíleno",
   "sx.today": "dnes",
   "dt.chart_label": "Historie: {names}",
-  "sp.field_json": "{label}: toto není platný JSON."
+  "sp.field_json": "{label}: toto není platný JSON.",
+  "mp.n": "na sever",
+  "mp.ne": "na severovýchod",
+  "mp.e": "na východ",
+  "mp.se": "na jihovýchod",
+  "mp.s": "na jih",
+  "mp.sw": "na jihozápad",
+  "mp.w": "na západ",
+  "mp.nw": "na severozápad",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "s přesností na {distance}",
+  "mp.no_exact": "bez přesné polohy"
 }

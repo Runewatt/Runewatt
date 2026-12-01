@@ -2942,5 +2942,16 @@
   "rt.shared": "Shared",
   "sx.today": "today",
   "dt.chart_label": "History of {names}",
-  "sp.field_json": "{label} isn't valid JSON."
+  "sp.field_json": "{label} isn't valid JSON.",
+  "mp.n": "north",
+  "mp.ne": "northeast",
+  "mp.e": "east",
+  "mp.se": "southeast",
+  "mp.s": "south",
+  "mp.sw": "southwest",
+  "mp.w": "west",
+  "mp.nw": "northwest",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "to within {distance}",
+  "mp.no_exact": "no exact location"
 }

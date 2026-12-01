@@ -11,7 +11,7 @@ import { fieldList } from '@/scripts/model'
 import type { ScriptSummary } from '@/scripts/types'
 import { useScripts } from '@/stores/scripts'
 import { useHass } from '@/stores/hass'
-import { aroundLink, t } from '@/i18n'
+import { aroundLink, locale, t } from '@/i18n'
 
 const store = useScripts()
 const hass = useHass()
@@ -94,7 +94,7 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
             </button>
             <span v-if="store.running(s)" class="pill pill-accent">{{ t('ls.running') }}</span>
             <span v-else class="pill">{{ s.entity_id }}</span>
-            <span class="when" :title="s.last_triggered ? new Date(s.last_triggered).toLocaleString() : ''">{{ s.last_triggered ? t('ls.ran', { when: ago(s.last_triggered) }) : t('ls.not_run') }}</span>
+            <span class="when" :title="s.last_triggered ? new Date(s.last_triggered).toLocaleString(locale) : ''">{{ s.last_triggered ? t('ls.ran', { when: ago(s.last_triggered) }) : t('ls.not_run') }}</span>
           </div>
           <RunForm v-if="asking === s.id" :doc="s.config" class="ask" @run="runWith(s, $event)" @cancel="asking = null" />
         </li>

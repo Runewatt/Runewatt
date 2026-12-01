@@ -2941,5 +2941,16 @@
   "rt.shared": "Paylaşılan",
   "sx.today": "bugün",
   "dt.chart_label": "{names} geçmişi",
-  "sp.field_json": "{label} geçerli bir JSON değil."
+  "sp.field_json": "{label} geçerli bir JSON değil.",
+  "mp.n": "kuzeyde",
+  "mp.ne": "kuzeydoğuda",
+  "mp.e": "doğuda",
+  "mp.se": "güneydoğuda",
+  "mp.s": "güneyde",
+  "mp.sw": "güneybatıda",
+  "mp.w": "batıda",
+  "mp.nw": "kuzeybatıda",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "{distance} hassasiyetle",
+  "mp.no_exact": "tam konum yok"
 }

@@ -2859,5 +2859,16 @@
   "rt.shared": "공유됨",
   "sx.today": "오늘",
   "dt.chart_label": "{names} 기록",
-  "sp.field_json": "{label}이(가) 올바른 JSON이 아닙니다."
+  "sp.field_json": "{label}이(가) 올바른 JSON이 아닙니다.",
+  "mp.n": "북쪽",
+  "mp.ne": "북동쪽",
+  "mp.e": "동쪽",
+  "mp.se": "남동쪽",
+  "mp.s": "남쪽",
+  "mp.sw": "남서쪽",
+  "mp.w": "서쪽",
+  "mp.nw": "북서쪽",
+  "mp.away": "{dir}으로 {distance}",
+  "mp.within": "오차 {distance} 이내",
+  "mp.no_exact": "정확한 위치 없음"
 }

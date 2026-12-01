@@ -2942,5 +2942,16 @@
   "rt.shared": "Κοινοποιήθηκε",
   "sx.today": "σήμερα",
   "dt.chart_label": "Ιστορικό: {names}",
-  "sp.field_json": "{label}: δεν είναι έγκυρο JSON."
+  "sp.field_json": "{label}: δεν είναι έγκυρο JSON.",
+  "mp.n": "βόρεια",
+  "mp.ne": "βορειοανατολικά",
+  "mp.e": "ανατολικά",
+  "mp.se": "νοτιοανατολικά",
+  "mp.s": "νότια",
+  "mp.sw": "νοτιοδυτικά",
+  "mp.w": "δυτικά",
+  "mp.nw": "βορειοδυτικά",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "με ακρίβεια {distance}",
+  "mp.no_exact": "χωρίς ακριβή τοποθεσία"
 }

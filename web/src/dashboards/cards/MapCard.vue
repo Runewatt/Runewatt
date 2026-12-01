@@ -37,8 +37,12 @@ const bar = computed(() => {
   const s = scaleBar((size.value.w / 4) * view.value.scale, imperial.value)
   return { px: s.m / view.value.scale, label: s.label }
 })
-const describe = (m: { name: string; where: string; accuracy?: number; inZone: boolean }) =>
-  `${m.name}: ${m.where}${m.accuracy ? `, to within ${formatDistance(m.accuracy, imperial.value)}` : ''}${m.inZone ? ', no exact location' : ''}`
+const describe = (m: { name: string; where: string; accuracy?: number; inZone: boolean }) => {
+  const parts = [m.where]
+  if (m.accuracy) parts.push(t('mp.within', { distance: formatDistance(m.accuracy, imperial.value) }))
+  if (m.inZone) parts.push(t('mp.no_exact'))
+  return `${m.name}: ${parts.join(', ')}`
+}
 </script>
 
 <template>

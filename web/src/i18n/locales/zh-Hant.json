@@ -2859,5 +2859,16 @@
   "rt.shared": "已分享",
   "sx.today": "今天",
   "dt.chart_label": "{names} 的歷史記錄",
-  "sp.field_json": "{label} 不是有效的 JSON。"
+  "sp.field_json": "{label} 不是有效的 JSON。",
+  "mp.n": "北",
+  "mp.ne": "東北",
+  "mp.e": "東",
+  "mp.se": "東南",
+  "mp.s": "南",
+  "mp.sw": "西南",
+  "mp.w": "西",
+  "mp.nw": "西北",
+  "mp.away": "向{dir} {distance}",
+  "mp.within": "誤差 {distance} 以內",
+  "mp.no_exact": "無確切位置"
 }

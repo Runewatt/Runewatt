@@ -2942,5 +2942,16 @@
   "rt.shared": "Geteilt",
   "sx.today": "heute",
   "dt.chart_label": "Verlauf von {names}",
-  "sp.field_json": "{label} ist kein gültiges JSON."
+  "sp.field_json": "{label} ist kein gültiges JSON.",
+  "mp.n": "nördlich",
+  "mp.ne": "nordöstlich",
+  "mp.e": "östlich",
+  "mp.se": "südöstlich",
+  "mp.s": "südlich",
+  "mp.sw": "südwestlich",
+  "mp.w": "westlich",
+  "mp.nw": "nordwestlich",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "auf {distance} genau",
+  "mp.no_exact": "kein genauer Standort"
 }

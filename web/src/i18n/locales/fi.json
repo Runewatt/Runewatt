@@ -2942,5 +2942,16 @@
   "rt.shared": "Jaettu",
   "sx.today": "tänään",
   "dt.chart_label": "Historia: {names}",
-  "sp.field_json": "{label}: tämä ei ole kelvollista JSONia."
+  "sp.field_json": "{label}: tämä ei ole kelvollista JSONia.",
+  "mp.n": "pohjoiseen",
+  "mp.ne": "koilliseen",
+  "mp.e": "itään",
+  "mp.se": "kaakkoon",
+  "mp.s": "etelään",
+  "mp.sw": "lounaaseen",
+  "mp.w": "länteen",
+  "mp.nw": "luoteeseen",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "{distance} tarkkuudella",
+  "mp.no_exact": "ei tarkkaa sijaintia"
 }

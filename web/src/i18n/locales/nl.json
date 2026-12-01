@@ -2942,5 +2942,16 @@
   "rt.shared": "Gedeeld",
   "sx.today": "vandaag",
   "dt.chart_label": "Geschiedenis van {names}",
-  "sp.field_json": "{label} is geen geldige JSON."
+  "sp.field_json": "{label} is geen geldige JSON.",
+  "mp.n": "naar het noorden",
+  "mp.ne": "naar het noordoosten",
+  "mp.e": "naar het oosten",
+  "mp.se": "naar het zuidoosten",
+  "mp.s": "naar het zuiden",
+  "mp.sw": "naar het zuidwesten",
+  "mp.w": "naar het westen",
+  "mp.nw": "naar het noordwesten",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "tot op {distance} nauwkeurig",
+  "mp.no_exact": "geen exacte locatie"
 }

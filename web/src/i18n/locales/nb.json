@@ -2942,5 +2942,16 @@
   "rt.shared": "Delt",
   "sx.today": "i dag",
   "dt.chart_label": "Historikk for {names}",
-  "sp.field_json": "{label} er ikke gyldig JSON."
+  "sp.field_json": "{label} er ikke gyldig JSON.",
+  "mp.n": "mot nord",
+  "mp.ne": "mot nordøst",
+  "mp.e": "mot øst",
+  "mp.se": "mot sørøst",
+  "mp.s": "mot sør",
+  "mp.sw": "mot sørvest",
+  "mp.w": "mot vest",
+  "mp.nw": "mot nordvest",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "med en nøyaktighet på {distance}",
+  "mp.no_exact": "ingen nøyaktig posisjon"
 }

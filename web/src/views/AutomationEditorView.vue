@@ -566,7 +566,7 @@ watch(() => route.params.id, load, { immediate: true })
                 <li v-for="(t, i) in results.replay.report.runs" :key="t.run_id">
                   <button type="button" class="run" :aria-expanded="openRun === i" @click="openRun = openRun === i ? null : i">
                     <span class="pill" :class="OUTCOME_PILL[t.outcome]">{{ outcomeWord(t.outcome) }}</span>
-                    <time class="when" :datetime="t.started">{{ new Date(t.started).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</time>
+                    <time class="when" :datetime="t.started">{{ new Date(t.started).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }}</time>
                     <span class="rdesc">{{ t.trigger.description }}</span>
                   </button>
                   <TraceView v-if="openRun === i" :trace="t" compact class="nested" />

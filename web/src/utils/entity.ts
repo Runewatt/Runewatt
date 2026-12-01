@@ -1,6 +1,6 @@
 import type { HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
-import { common, t, type Key } from '@/i18n'
+import { common, locale, t, type Key } from '@/i18n'
 import { rtf } from '@/utils/time'
 
 export const domainOf = (entityId: string) => entityId.slice(0, entityId.indexOf('.'))
@@ -72,7 +72,7 @@ export function stateWord(state: string): string {
 export function formatNumber(value: number, unit?: string): string {
   const abs = Math.abs(value)
   const digits = unit === 'ppm' || unit === 'W' || unit === '%' ? 0 : abs >= 100 ? 0 : 1
-  return value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits })
+  return value.toLocaleString(locale.value, { maximumFractionDigits: digits, minimumFractionDigits: digits })
 }
 
 export function stateLabel(e: HassEntity): string {

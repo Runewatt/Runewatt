@@ -2859,5 +2859,16 @@
   "rt.shared": "共有",
   "sx.today": "今日",
   "dt.chart_label": "{names} の履歴",
-  "sp.field_json": "{label} は有効な JSON ではありません。"
+  "sp.field_json": "{label} は有効な JSON ではありません。",
+  "mp.n": "北",
+  "mp.ne": "北東",
+  "mp.e": "東",
+  "mp.se": "南東",
+  "mp.s": "南",
+  "mp.sw": "南西",
+  "mp.w": "西",
+  "mp.nw": "北西",
+  "mp.away": "{dir}へ {distance}",
+  "mp.within": "誤差 {distance} 以内",
+  "mp.no_exact": "正確な位置なし"
 }

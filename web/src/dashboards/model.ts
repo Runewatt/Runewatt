@@ -4,7 +4,7 @@
 import { MAX_CONFIG as MAX_CODE_CONFIG, validId as validCodeCardId } from '@/codecards/model'
 import type { HassEntities, HassEntity } from '@/ha/types'
 import type { IconName } from '@/components/icons'
-import { t, type Key } from '@/i18n'
+import { locale, t, type Key } from '@/i18n'
 import { domainOf, entityName, formatNumber } from '@/utils/entity'
 import { CARD_TYPES, type Card, type CardAction, type CardType, type Condition, type Dashboard, type Section, type TapAction } from './types'
 import { validateOverride, type Checked } from './theme'
@@ -219,7 +219,7 @@ export function renderTemplate(t: string, entities: HassEntities, maxLen = MAX_T
         const m = /^round\(\s*([0-4])\s*\)$/.exec(f)
         if (m) {
           const n = Number(val)
-          if (Number.isFinite(n)) val = n.toLocaleString(undefined, { maximumFractionDigits: Number(m[1]), minimumFractionDigits: Number(m[1]) })
+          if (Number.isFinite(n)) val = n.toLocaleString(locale.value, { maximumFractionDigits: Number(m[1]), minimumFractionDigits: Number(m[1]) })
         } else if (f === 'upper') val = val.toUpperCase()
         else if (f === 'lower') val = val.toLowerCase()
         else if (f === 'title') val = val.replace(/\b\p{L}/gu, (c) => c.toUpperCase())

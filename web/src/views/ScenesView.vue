@@ -9,7 +9,7 @@ import { entitiesOf } from '@/scenes/model'
 import type { SceneSummary } from '@/scenes/types'
 import { useScenes } from '@/stores/scenes'
 import { useHass } from '@/stores/hass'
-import { aroundLink, t } from '@/i18n'
+import { aroundLink, locale, t } from '@/i18n'
 
 const store = useScenes()
 const hass = useHass()
@@ -69,7 +69,7 @@ const none = computed(() => aroundLink(t('sc.none')))
             <span class="desc">{{ summary(s) }}</span>
           </button>
           <span class="pill">{{ t('sc.entities', { count: entitiesOf(s.config).length }) }}</span>
-          <span class="when" :title="store.lastActivated(s) ? new Date(store.lastActivated(s)!).toLocaleString() : ''">{{ store.lastActivated(s) ? t('sc.activated', { when: ago(store.lastActivated(s)) }) : t('sc.not_activated') }}</span>
+          <span class="when" :title="store.lastActivated(s) ? new Date(store.lastActivated(s)!).toLocaleString(locale) : ''">{{ store.lastActivated(s) ? t('sc.activated', { when: ago(store.lastActivated(s)) }) : t('sc.not_activated') }}</span>
         </li>
         <li v-if="!store.list.length && !store.loading" class="none">
           {{ none[0] }}<RouterLink to="/scenes/new" class="link">{{ t('sc.make_first') }}</RouterLink>{{ none[1] }}

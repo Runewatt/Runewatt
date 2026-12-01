@@ -3017,5 +3017,16 @@
   "rt.shared": "Partagé",
   "sx.today": "aujourd’hui",
   "dt.chart_label": "Historique de {names}",
-  "sp.field_json": "{label} n’est pas du JSON valide."
+  "sp.field_json": "{label} n’est pas du JSON valide.",
+  "mp.n": "au nord",
+  "mp.ne": "au nord-est",
+  "mp.e": "à l’est",
+  "mp.se": "au sud-est",
+  "mp.s": "au sud",
+  "mp.sw": "au sud-ouest",
+  "mp.w": "à l’ouest",
+  "mp.nw": "au nord-ouest",
+  "mp.away": "à {distance} {dir}",
+  "mp.within": "à {distance} près",
+  "mp.no_exact": "pas de position exacte"
 }

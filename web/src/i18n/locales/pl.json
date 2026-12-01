@@ -3108,5 +3108,16 @@
   "rt.shared": "Udostępnione",
   "sx.today": "dziś",
   "dt.chart_label": "Historia: {names}",
-  "sp.field_json": "{label}: to nie jest prawidłowy JSON."
+  "sp.field_json": "{label}: to nie jest prawidłowy JSON.",
+  "mp.n": "na północ",
+  "mp.ne": "na północny wschód",
+  "mp.e": "na wschód",
+  "mp.se": "na południowy wschód",
+  "mp.s": "na południe",
+  "mp.sw": "na południowy zachód",
+  "mp.w": "na zachód",
+  "mp.nw": "na północny zachód",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "z dokładnością do {distance}",
+  "mp.no_exact": "brak dokładnej lokalizacji"
 }

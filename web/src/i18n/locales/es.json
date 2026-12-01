@@ -3017,5 +3017,16 @@
   "rt.shared": "Compartido",
   "sx.today": "hoy",
   "dt.chart_label": "Historial de {names}",
-  "sp.field_json": "{label} no es JSON válido."
+  "sp.field_json": "{label} no es JSON válido.",
+  "mp.n": "al norte",
+  "mp.ne": "al noreste",
+  "mp.e": "al este",
+  "mp.se": "al sureste",
+  "mp.s": "al sur",
+  "mp.sw": "al suroeste",
+  "mp.w": "al oeste",
+  "mp.nw": "al noroeste",
+  "mp.away": "a {distance} {dir}",
+  "mp.within": "con una precisión de {distance}",
+  "mp.no_exact": "sin ubicación exacta"
 }

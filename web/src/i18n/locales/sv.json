@@ -2942,5 +2942,16 @@
   "rt.shared": "Delat",
   "sx.today": "i dag",
   "dt.chart_label": "Historik för {names}",
-  "sp.field_json": "{label} är inte giltig JSON."
+  "sp.field_json": "{label} är inte giltig JSON.",
+  "mp.n": "norrut",
+  "mp.ne": "åt nordost",
+  "mp.e": "österut",
+  "mp.se": "åt sydost",
+  "mp.s": "söderut",
+  "mp.sw": "åt sydväst",
+  "mp.w": "västerut",
+  "mp.nw": "åt nordväst",
+  "mp.away": "{distance} {dir}",
+  "mp.within": "med en noggrannhet på {distance}",
+  "mp.no_exact": "ingen exakt plats"
 }

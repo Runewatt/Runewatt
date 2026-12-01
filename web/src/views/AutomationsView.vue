@@ -10,7 +10,7 @@ import { ago, missingItems, missingText } from '@/automations/model'
 import type { AutomationSummary } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
 import { useHass } from '@/stores/hass'
-import { aroundLink, common, t } from '@/i18n'
+import { aroundLink, common, locale, t } from '@/i18n'
 
 const store = useAutomations()
 const hass = useHass()
@@ -107,7 +107,7 @@ async function done() {
             <span v-if="a.description" class="desc">{{ a.description }}</span>
           </button>
           <span class="pill" :class="state(a).pill" :title="missingText(a.missing)">{{ state(a).text }}</span>
-          <span class="when" :title="a.last_triggered ? new Date(a.last_triggered).toLocaleString() : ''">{{ a.last_triggered ? t('ls.ran', { when: ago(a.last_triggered) }) : t('ls.not_run') }}</span>
+          <span class="when" :title="a.last_triggered ? new Date(a.last_triggered).toLocaleString(locale) : ''">{{ a.last_triggered ? t('ls.ran', { when: ago(a.last_triggered) }) : t('ls.not_run') }}</span>
         </li>
         <li v-if="!store.list.length && !store.loading" class="none">
           {{ none[0] }}<RouterLink to="/automations/new" class="link">{{ t('au.make_first') }}</RouterLink>{{ none[1] }}

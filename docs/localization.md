@@ -240,8 +240,8 @@ player tiles, the camera player, the code card messages, the reminder to set you
 the room card, the checks on server settings, the voice assistant’s own replies, the built-in
 themes’ descriptions, the offer to reload for a new version, the button card’s confirmation hint,
 page titles in the browser tab and on a phone, the statistic card’s labels, the logbook and button
-cards’ default names, the chart card’s screen reader label, the script run form’s field checks, and
-the states of things on tiles and lists.
+cards’ default names, the chart card’s screen reader label, the script run form’s field checks, the
+map card’s distances and directions, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
@@ -267,9 +267,11 @@ A few habits keep the translations whole sentences:
 - **Names the app already has** are passed in, not retranslated: the sign-in page's
   *Settings › Accounts* is `t('nav.settings')` and `t('settings.page.accounts')`, and the
   Entities page's type filters are the dictionary's `entity.light`, `entity.climate` names.
-- **Times and dates** come from the browser's `Intl` in the app's language: `rtf()` in
+- **Times, dates and numbers** come from the browser's `Intl` in the app's language: `rtf()` in
   `web/src/utils/time.ts` for "5 minutes ago" and "yesterday", `toLocaleTimeString(locale.value)`
-  for clock times. Only the words around them ("Ran {when}", "at {time}") are keys.
+  for clock times, `toLocaleString(locale.value)` for numbers. Never `undefined` (that is the
+  browser's language, which may not be the one picked). Only the words around them ("Ran
+  {when}", "at {time}") are keys.
 - **Fragments that end up in a sentence** ("by Sam, from the app" after "Changed 5 min ago")
   are written to read in that spot; Japanese, Korean and Chinese put them in parentheses, since
   their word order differs.
@@ -281,6 +283,6 @@ A few habits keep the translations whole sentences:
 - More languages in the common dictionary (Hungarian, Romanian, Russian, Arabic, Hebrew, …).
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
   lay pages out right to left.
-- Most of the web app's pages: so far only its navigation is translated (see above). Text the
-  server sends (the server settings form, plugin text) follows the server's language, not the
-  one picked in the browser.
+- Text the server sends (the server settings form, plugin text, camera status) follows the
+  server's language, not the one picked in the browser. The demo house's names and the *What's new*
+  entries stay in English.

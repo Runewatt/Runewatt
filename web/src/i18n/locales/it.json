@@ -3017,5 +3017,16 @@
   "rt.shared": "Condiviso",
   "sx.today": "oggi",
   "dt.chart_label": "Cronologia di {names}",
-  "sp.field_json": "{label} non è JSON valido."
+  "sp.field_json": "{label} non è JSON valido.",
+  "mp.n": "a nord",
+  "mp.ne": "a nord-est",
+  "mp.e": "a est",
+  "mp.se": "a sud-est",
+  "mp.s": "a sud",
+  "mp.sw": "a sud-ovest",
+  "mp.w": "a ovest",
+  "mp.nw": "a nord-ovest",
+  "mp.away": "a {distance} {dir}",
+  "mp.within": "con una precisione di {distance}",
+  "mp.no_exact": "nessuna posizione esatta"
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Card } from '../types'
+import { locale } from '@/i18n'
 
 const props = defineProps<{ card: Card }>()
 const now = ref(new Date())
@@ -19,14 +20,15 @@ const tz = computed(() => {
   }
 })
 const parts = computed(() => {
-  const f = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: tz.value })
+  // Fixed to en-US: these parts are read back as numbers for the hands.
+  const f = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: tz.value })
   const p = Object.fromEntries(f.formatToParts(now.value).map((x) => [x.type, x.value]))
   return { h: Number(p.hour) % 24, m: Number(p.minute), s: Number(p.second) }
 })
 const time = computed(() =>
-  new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(props.card.options?.seconds ? { second: '2-digit' } : {}), timeZone: tz.value }).format(now.value),
+  new Intl.DateTimeFormat(locale.value, { hour: 'numeric', minute: '2-digit', ...(props.card.options?.seconds ? { second: '2-digit' } : {}), timeZone: tz.value }).format(now.value),
 )
-const date = computed(() => new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz.value }).format(now.value))
+const date = computed(() => new Intl.DateTimeFormat(locale.value, { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz.value }).format(now.value))
 const place = computed(() => props.card.title || (tz.value ? tz.value.split('/').pop()!.replace(/_/g, ' ') : ''))
 const analog = computed(() => props.card.options?.style === 'analog')
 const hand = (deg: number) => ({ transform: `rotate(${deg}deg)` })

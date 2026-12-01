@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.110 (2026-11-30)
+
+- The map card's directions and accuracy are in every language, and the clock card, device numbers, note values and the last-run times follow the language chosen in Runewatt rather than the browser's.
+
 ## v0.4.109 (2026-11-30)
 
 - The chart card's screen reader label names its devices in your language, and the script run form's field checks and required mark are in every language.

@@ -3,6 +3,7 @@
 // home. Pure functions, so the card only measures and draws.
 import type { HassEntities, HassEntity } from '@/ha/types'
 import { domainOf, entityName, stateLabel } from '@/utils/entity'
+import { locale, t, type Key } from '@/i18n'
 
 export const MAP_DOMAINS = ['person', 'device_tracker', 'zone']
 
@@ -98,7 +99,7 @@ export function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
-const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
+const COMPASS: Key[] = ['mp.n', 'mp.ne', 'mp.e', 'mp.se', 'mp.s', 'mp.sw', 'mp.w', 'mp.nw']
 /** Degrees clockwise from north, from a to b. */
 export function bearing(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
   const rad = Math.PI / 180
@@ -106,11 +107,11 @@ export function bearing(a: { lat: number; lon: number }, b: { lat: number; lon: 
   const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lon - a.lon) * rad)
   return ((Math.atan2(y, x) / rad) + 360) % 360
 }
-export const compass = (deg: number) => COMPASS[Math.round(deg / 45) % 8]!
+export const compass = (deg: number) => t(COMPASS[Math.round(deg / 45) % 8]!)
 
 /** A distance in the home's units: meters and kilometers, or feet and miles. */
 export function formatDistance(m: number, imperial: boolean): string {
-  const r = (x: number) => (x < 10 ? x.toFixed(1).replace(/\.0$/, '') : Math.round(x).toLocaleString('en-US'))
+  const r = (x: number) => x.toLocaleString(locale.value, { maximumFractionDigits: x < 10 ? 1 : 0 })
   if (imperial) {
     const ft = m / 0.3048
     return ft < 1000 ? `${Math.round(ft / 10) * 10 || Math.round(ft)} ft` : `${r(m / 1609.344)} mi`
@@ -196,7 +197,7 @@ export function layout(zones: Zone[], markers: Marker[], w: number, h: number, i
   const far = farOnes.map((m) => {
     const deg = bearing(center, m)
     const e = edge(w, h, deg)
-    return { marker: m, ...e, away: `${formatDistance(distanceM(center, m), imperial)} ${compass(deg)}` }
+    return { marker: m, ...e, away: t('mp.away', { distance: formatDistance(distanceM(center, m), imperial), dir: compass(deg) }) }
   })
   return {
     center,
