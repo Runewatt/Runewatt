@@ -5,7 +5,7 @@ import Icon from '../Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName, stateWord } from '@/utils/entity'
-import { t } from '@/i18n'
+import { num, t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -162,7 +162,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
         </g>
       </svg>
       <div class="readout" aria-hidden="true">
-        <span class="now">{{ Number.isFinite(current) ? current.toFixed(1) : '–' }}<small>{{ unit }}</small></span>
+        <span class="now">{{ Number.isFinite(current) ? num(current, 1) : '–' }}<small>{{ unit }}</small></span>
         <span class="inside">{{ t('dt.inside') }}</span>
       </div>
     </div>
@@ -178,7 +178,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
       </p>
       <div class="stepper" role="group" :aria-label="t('dt.target', { name })">
         <button class="icon-btn big" type="button" :disabled="!active" :aria-label="t('dt.lower_target')" @click="setTarget(target - step)"><Icon name="minus" /></button>
-        <span class="target" :class="{ dim: !active }">{{ target.toFixed(1) }}°</span>
+        <span class="target" :class="{ dim: !active }">{{ num(target, 1) }}°</span>
         <button class="icon-btn big" type="button" :disabled="!active" :aria-label="t('dt.raise_target')" @click="setTarget(target + step)"><Icon name="plus" /></button>
       </div>
       <div class="modes" role="radiogroup" :aria-label="t('dt.mode', { name })">

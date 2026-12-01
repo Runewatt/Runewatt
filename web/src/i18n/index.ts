@@ -121,6 +121,11 @@ export function t(key: Key, args?: Record<string, string | number>): string {
   return key
 }
 
+/** A number in the app's language ("21.5", "21,5"), with exactly `digits` decimals when given. */
+export function num(x: number, digits?: number): string {
+  return x.toLocaleString(locale.value, digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
 /** A translated sentence split around its `{link}` (or another slot), so a page can render text, link, text. */
 export function aroundLink(text: string, slot = 'link'): [string, string] {
   const at = text.indexOf(`{${slot}}`)

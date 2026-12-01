@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.111 (2026-11-30)
+
+- Decimal numbers on the thermostat card, in the voice test and in theme contrast checks use your language's decimal mark (21,5 in German).
+
 ## v0.4.110 (2026-11-30)
 
 - The map card's directions and accuracy are in every language, and the clock card, device numbers, note values and the last-run times follow the language chosen in Runewatt rather than the browser's.

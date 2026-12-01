@@ -1,7 +1,7 @@
 // Theme definition + validation. Themes are plain JSON so users can share and import them.
 // See docs/ui.md for the schema reference.
 
-import { t as tr } from '@/i18n'
+import { num, t as tr } from '@/i18n'
 
 export const TOKEN_KEYS = [
   'bg', // page background
@@ -294,7 +294,7 @@ export function validateTheme(input: unknown): ValidationResult {
     // Text sits on the backdrop and on glass over it: both must stay readable.
     for (const [label, fg, bg] of backdropPairs({ tokens: outTokens, backdrop: outBackdrop, glass: outGlass })) {
       const r = contrastRatio(fg, bg)
-      if (r !== null && r < 4.5) errors.push(tr('ty.contrast', { fg: 'ink', bg: label, ratio: r.toFixed(1), min: 4.5 }))
+      if (r !== null && r < 4.5) errors.push(tr('ty.contrast', { fg: 'ink', bg: label, ratio: num(r, 1), min: num(4.5) }))
     }
     const pairs: [TokenKey, TokenKey, number, 'error' | 'warn'][] = [
       ['ink', 'bg', 4.5, 'error'],
@@ -309,7 +309,7 @@ export function validateTheme(input: unknown): ValidationResult {
         continue
       }
       if (r < min) {
-        const msg = tr('ty.contrast', { fg, bg, ratio: r.toFixed(1), min })
+        const msg = tr('ty.contrast', { fg, bg, ratio: num(r, 1), min: num(min) })
         if (level === 'error') errors.push(msg)
         else warnings.push(msg)
       }

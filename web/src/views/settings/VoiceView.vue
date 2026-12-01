@@ -7,7 +7,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { useUi } from '@/stores/ui'
 import { markSeen } from '@/news'
-import { t as tr } from '@/i18n'
+import { num, t as tr } from '@/i18n'
 import { speakAnswers } from '@/voice/speak'
 import { listens, offers, pipelineLine, portOf, satelliteState, speaks, USUAL_PORTS, voicesFor, type FoundService, type Pipeline, type Tried, type VoiceService } from '@/voice/services'
 
@@ -327,7 +327,7 @@ function play() {
         </form>
         <div v-if="tried" class="tried" role="status" data-testid="voice-tried">
           <span><b>{{ tr('vo.heard') }}</b> {{ tried.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
-          <button type="button" class="btn btn-small" @click="play"><Icon name="play" :size="16" />{{ tr('vo.play_again', { seconds: tried.seconds.toFixed(1) }) }}</button>
+          <button type="button" class="btn btn-small" @click="play"><Icon name="play" :size="16" />{{ tr('vo.play_again', { seconds: num(tried.seconds, 1) }) }}</button>
         </div>
       </section>
       <section v-else-if="loaded && services.length" class="card" :aria-label="tr('vo.try_aria')">

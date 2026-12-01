@@ -10,7 +10,7 @@
 
 import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } from './types'
 import { CARD_TYPES } from './types'
-import { t as tr, type Key } from '@/i18n'
+import { num, t as tr, type Key } from '@/i18n'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
 export const PALETTE_EXTRA_KEYS = ['focus', 'shadow', 'state-light', 'state-heat', 'state-cool', 'state-open', 'state-locked', 'state-alarm', 'state-motion'] as const
@@ -267,7 +267,7 @@ function floors(v: V, palette: Record<string, string>, cards: Partial<Record<str
   const muted = palette['ink-muted'] ?? ink
   const need = (label: string, fg: string, b: string, min: number) => {
     const r = contrast(fg, b)
-    if (r + 1e-9 < min) v.bad(label, 'tz.contrast', { ratio: r.toFixed(2), min })
+    if (r + 1e-9 < min) v.bad(label, 'tz.contrast', { ratio: num(r, 2), min: num(min) })
   }
   need(tr('tz.on', { fg: 'palette.ink', bg: 'palette.bg' }), ink, bgc, 4.5)
   need(tr('tz.on', { fg: 'palette.ink', bg: 'palette.surface' }), ink, surface, 4.5)
