@@ -1,6 +1,8 @@
 // Editing the registries and helpers: the shapes the server sends, and the small pure pieces the
 // pages share (what changed in a form, which entities can take a new id).
 
+import { locale, t, type Key } from '@/i18n'
+
 /** A full entry from `config/entity_registry/list` or `/get`. */
 export interface EntityRegistryEntry {
   entity_id: string
@@ -49,38 +51,39 @@ export function aliasList(text: string): string[] {
 export const HELPER_DOMAINS = ['input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'input_button', 'counter', 'timer', 'schedule', 'template', 'group'] as const
 export type HelperDomain = (typeof HELPER_DOMAINS)[number]
 
-export const HELPER_LABELS: Record<HelperDomain, { label: string; blurb: string }> = {
-  input_boolean: { label: 'Toggle', blurb: 'On or off, like “Guests staying”.' },
-  input_number: { label: 'Number', blurb: 'A number in a range, like a target temperature.' },
-  input_select: { label: 'Dropdown', blurb: 'One of a list of options, like a house mode.' },
-  input_text: { label: 'Text', blurb: 'A line of text, like a message for a display.' },
-  input_datetime: { label: 'Date and time', blurb: 'A date, a time or both, like when the alarm goes off.' },
-  input_button: { label: 'Button', blurb: 'Something to press that automations listen for.' },
-  counter: { label: 'Counter', blurb: 'A whole number that goes up and down, like a cup count.' },
-  timer: { label: 'Timer', blurb: 'Counts down and lets automations know when it runs out.' },
-  schedule: { label: 'Schedule', blurb: 'On at the times you set for each day of the week, like heating hours.' },
-  template: { label: 'Template sensor', blurb: 'A value worked out from other entities, like the warmest room.' },
-  group: { label: 'Group', blurb: 'Several lights, switches, fans or sensors as one, like all the downstairs lights.' },
-}
+/** Each kind's name and one-line description, in the reader's language (`hp.l_<kind>`, `hp.b_<kind>`). */
+export const HELPER_LABELS = Object.fromEntries(
+  HELPER_DOMAINS.map((d) => [
+    d,
+    {
+      get label() {
+        return t(`hp.l_${d}` as Key)
+      },
+      get blurb() {
+        return t(`hp.b_${d}` as Key)
+      },
+    },
+  ]),
+) as Record<HelperDomain, { readonly label: string; readonly blurb: string }>
 
-/** What a group can be a group of, with how the form names each. */
+/** What a group can be a group of, with the key of how the form names each. */
 export const GROUP_TYPES = [
-  ['light', 'Lights'],
-  ['switch', 'Switches'],
-  ['fan', 'Fans'],
-  ['binary_sensor', 'On-or-off sensors'],
-  ['sensor', 'Sensors'],
-] as const
-/** How a sensor group combines its members, with how the form names each. */
+  ['light', 'hp.g_light'],
+  ['switch', 'hp.g_switch'],
+  ['fan', 'hp.g_fan'],
+  ['binary_sensor', 'hp.g_binary_sensor'],
+  ['sensor', 'hp.g_sensor'],
+] as const satisfies readonly (readonly [string, Key])[]
+/** How a sensor group combines its members, with the key of how the form names each. */
 export const GROUP_AGGREGATES = [
-  ['mean', 'Average'],
-  ['median', 'Median'],
-  ['min', 'Lowest'],
-  ['max', 'Highest'],
-  ['range', 'Range'],
-  ['sum', 'Sum'],
-  ['last', 'Most recent'],
-] as const
+  ['mean', 'hp.a_mean'],
+  ['median', 'hp.a_median'],
+  ['min', 'hp.f_min'],
+  ['max', 'hp.f_max'],
+  ['range', 'hp.a_range'],
+  ['sum', 'hp.a_sum'],
+  ['last', 'hp.a_last'],
+] as const satisfies readonly (readonly [string, Key])[]
 const groupType = (t: unknown): string | undefined => GROUP_TYPES.find(([g]) => g === t)?.[0]
 
 /** The domain a helper's entity is in: its kind's, except a template sensor's (`sensor` or `binary_sensor`). */
@@ -100,6 +103,12 @@ export const WEEK = [
   ['saturday', 'Saturday'],
   ['sunday', 'Sunday'],
 ] as const
+
+/** A schedule day's name in the reader's language: long for the form, short for a week's line. */
+export function weekdayName(day: (typeof WEEK)[number][0], style: 'long' | 'short' = 'long'): string {
+  // 1 January 2024 was a Monday.
+  return new Date(2024, 0, 1 + WEEK.findIndex(([d]) => d === day)).toLocaleDateString(locale.value, { weekday: style })
+}
 
 /** One block of a schedule's day, as the server keeps it. */
 export interface ScheduleBlock {
@@ -126,13 +135,13 @@ export function dayBlocks(text: string): ScheduleBlock[] | string {
   for (const part of text.split(/[,;\n]/).map((p) => p.trim()).filter(Boolean)) {
     const ends = part.split(/\s*(?:-|–|—|\bto\b)\s*/i)
     const [from, to] = ends.length === 2 ? ends.map((e) => dayTime(e!)) : [null, null]
-    if (!from || !to) return `“${part}” isn't like 7:00-9:00.`
-    if (from >= to) return `In “${part}”, the start must come before the end.`
+    if (!from || !to) return t('hp.e_like', { part })
+    if (from >= to) return t('hp.e_before', { part })
     blocks.push({ from, to })
   }
   blocks.sort((a, b) => a.from.localeCompare(b.from))
   for (let i = 1; i < blocks.length; i++)
-    if (blocks[i]!.from < blocks[i - 1]!.to) return `${blocks[i]!.from.slice(0, 5)}-${blocks[i]!.to.slice(0, 5)} overlaps the time before it.`
+    if (blocks[i]!.from < blocks[i - 1]!.to) return t('hp.e_overlap', { span: `${blocks[i]!.from.slice(0, 5)}-${blocks[i]!.to.slice(0, 5)}` })
   return blocks
 }
 
@@ -224,27 +233,27 @@ export function validEntityId(id: string, domain: string): boolean {
 /** Settings for a new helper of a kind, from the form's text fields. Returns an error message instead if one is wrong. */
 export function helperFields(domain: HelperDomain, f: Record<string, string>): Record<string, unknown> | string {
   const out: Record<string, unknown> = { name: (f.name ?? '').trim() }
-  if (!out.name) return 'Give it a name.'
+  if (!out.name) return t('hp.e_name')
   if (f.icon?.trim()) out.icon = f.icon.trim()
   const num = (k: string, label: string): number | undefined | string => {
     const v = (f[k] ?? '').trim()
     if (v === '') return undefined
     const n = Number(v)
-    return Number.isFinite(n) ? n : `${label} must be a number.`
+    return Number.isFinite(n) ? n : t('hp.e_number', { label })
   }
   const put = (k: string, label: string, required = false): string | null => {
     const n = num(k, label)
     if (typeof n === 'string') return n
-    if (n === undefined) return required ? `${label} is needed.` : null
+    if (n === undefined) return required ? t('hp.e_needed', { label }) : null
     out[k] = n
     return null
   }
   let err: string | null = null
   switch (domain) {
     case 'input_number':
-      err = put('min', 'Lowest') ?? put('max', 'Highest') ?? put('step', 'Step')
-      if (!err && (out.min === undefined || out.max === undefined)) err = 'Give the lowest and highest values.'
-      if (!err && (out.min as number) >= (out.max as number)) err = 'The lowest value must be below the highest.'
+      err = put('min', t('hp.f_min')) ?? put('max', t('hp.f_max')) ?? put('step', t('hp.f_step'))
+      if (!err && (out.min === undefined || out.max === undefined)) err = t('hp.e_range')
+      if (!err && (out.min as number) >= (out.max as number)) err = t('hp.e_order')
       if (f.unit_of_measurement?.trim()) out.unit_of_measurement = f.unit_of_measurement.trim()
       break
     case 'input_select': {
@@ -252,17 +261,17 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean)
-      if (!opts.length) err = 'Give at least one option, one per line.'
-      else if (new Set(opts).size !== opts.length) err = 'Each option can appear only once.'
+      if (!opts.length) err = t('hp.e_option')
+      else if (new Set(opts).size !== opts.length) err = t('hp.e_once')
       out.options = opts
       break
     }
     case 'input_text':
-      err = put('min', 'Shortest') ?? put('max', 'Longest')
+      err = put('min', t('hp.f_shortest')) ?? put('max', t('hp.f_longest'))
       if (f.pattern?.trim()) out.pattern = f.pattern.trim()
       break
     case 'counter':
-      err = put('initial', 'Starts at') ?? put('step', 'Step') ?? put('minimum', 'Lowest') ?? put('maximum', 'Highest')
+      err = put('initial', t('hp.f_start')) ?? put('step', t('hp.f_step')) ?? put('minimum', t('hp.f_min')) ?? put('maximum', t('hp.f_max'))
       break
     case 'input_datetime': {
       const has = f.has ?? 'both'
@@ -273,18 +282,18 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
     case 'template': {
       out.template_type = f.template_type === 'binary_sensor' ? 'binary_sensor' : 'sensor'
       const state = (f.state ?? '').trim()
-      if (!state) err = 'Give the template, like {{ states(\'sensor.outside\') | float(0) + 1 }}.'
+      if (!state) err = t('hp.e_template', { example: "{{ states('sensor.outside') | float(0) + 1 }}" })
       out.state = state
       if (out.template_type === 'sensor' && f.unit_of_measurement?.trim()) out.unit_of_measurement = f.unit_of_measurement.trim()
       break
     }
     case 'group': {
-      const t = groupType(f.group_type) ?? 'light'
-      out.group_type = t
+      const gt = groupType(f.group_type) ?? 'light'
+      out.group_type = gt
       const members = [...new Set((f.entities ?? '').split('\n').map((s) => s.trim()).filter(Boolean))]
-      if (!members.length) err = 'Pick at least one member.'
+      if (!members.length) err = t('hp.e_member')
       out.entities = members
-      if (t === 'sensor') {
+      if (gt === 'sensor') {
         out.aggregate = GROUP_AGGREGATES.find(([a]) => a === f.aggregate)?.[0] ?? 'mean'
         if (f.ignore_non_numeric === 'true') out.ignore_non_numeric = true
         if (f.unit_of_measurement?.trim()) out.unit_of_measurement = f.unit_of_measurement.trim()
@@ -292,19 +301,19 @@ export function helperFields(domain: HelperDomain, f: Record<string, string>): R
       break
     }
     case 'schedule':
-      for (const [day, label] of WEEK) {
+      for (const [day] of WEEK) {
         const b = dayBlocks(f[day] ?? '')
         if (typeof b === 'string') {
-          err = `${label}: ${b}`
+          err = t('hp.e_day', { day: weekdayName(day), problem: b })
           break
         }
         out[day] = b
       }
-      if (!err && WEEK.every(([d]) => !(out[d] as ScheduleBlock[]).length)) err = 'Give the times for at least one day, like 7:00-9:00.'
+      if (!err && WEEK.every(([d]) => !(out[d] as ScheduleBlock[]).length)) err = t('hp.e_times')
       break
     case 'timer': {
       const d = (f.duration ?? '').trim()
-      if (d && !/^(\d+:)?\d{1,2}:\d{2}$|^\d+$/.test(d)) err = 'Give the duration like 0:05:00, or a number of seconds.'
+      if (d && !/^(\d+:)?\d{1,2}:\d{2}$|^\d+$/.test(d)) err = t('hp.e_duration')
       else if (d) out.duration = /^\d+$/.test(d) ? Number(d) : d
       if (f.restore === 'true') out.restore = true
       break

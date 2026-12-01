@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { stateLabel } from '@/utils/entity'
+import { locale, slotted, t as tr } from '@/i18n'
 import {
   GROUP_AGGREGATES,
   GROUP_TYPES,
@@ -15,6 +16,7 @@ import {
   dayText,
   helperEntityId,
   helperFields,
+  weekdayName,
   type HelperDomain,
   type HelperItem,
   type ScheduleBlock,
@@ -68,7 +70,7 @@ async function create() {
   creating.value = true
   try {
     await hass.edit({ type: `${kind.value}/create`, ...f })
-    toasts.push(`Made ${String(f.name)}`, 'success')
+    toasts.push(tr('hp.made_x', { name: String(f.name) }), 'success')
     for (const k of Object.keys(fields)) delete fields[k]
     await load()
   } catch {
@@ -107,14 +109,14 @@ function sameAsMonday() {
 
 /** A schedule's week in a line: `Mon 07:00-09:00 · Sat 10:00-12:00`. */
 function weekLine(item: HelperItem): string {
-  return WEEK.map(([d, label]) => [label.slice(0, 3), dayText(item[d] as ScheduleBlock[] | undefined)])
+  return WEEK.map(([d]) => [weekdayName(d, 'short'), dayText(item[d] as ScheduleBlock[] | undefined)])
     .filter(([, t]) => t)
     .map(([l, t]) => `${l} ${t}`)
     .join(' · ')
 }
 
 async function remove(domain: HelperDomain, item: HelperItem) {
-  if (!confirm(`Delete ${item.name}? Automations that use it will stop finding it.`)) return
+  if (!confirm(tr('hp.confirm_delete', { name: item.name }))) return
   try {
     await hass.edit({ type: `${domain}/delete`, [`${domain}_id`]: item.id })
     await load()
@@ -130,20 +132,25 @@ const groups = computed(() =>
     items: (lists.value[d] ?? []).map((item) => {
       const eid = helperEntityId(d, item, hass.registry)
       const e = hass.entities[eid]
-      return { item, eid, state: e ? stateLabel(e) : 'Disabled' }
+      return { item, eid, state: e ? stateLabel(e) : tr('hp.disabled') }
     }),
   })).filter((g) => g.items.length),
 )
+
+// English runs the kind into the button's sentence; other languages put it after a colon, as named.
+const makeLabel = computed(() => tr('hp.make_x', { kind: locale.value.startsWith('en') ? HELPER_LABELS[kind.value].label.toLowerCase() : HELPER_LABELS[kind.value].label }))
+// The options' example, one per line: translations list them with commas.
+const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*/).join('\n'))
 </script>
 
 <template>
   <div class="helpers">
-    <p v-if="unsupported" class="note">This server doesn't keep helpers, or this token can't manage them. Sign in with an admin token.</p>
+    <p v-if="unsupported" class="note">{{ tr('hp.unsupported') }}</p>
     <template v-else>
-      <section class="card" aria-label="Make a helper">
-        <h2>Make a helper<NewPip id="timers" /></h2>
-        <p class="hint">Helpers are values of your own that automations and dashboards can read and change.</p>
-        <div class="kinds" role="radiogroup" aria-label="Kind of helper">
+      <section class="card" :aria-label="tr('hp.make')">
+        <h2>{{ tr('hp.make') }}<NewPip id="timers" /></h2>
+        <p class="hint">{{ tr('hp.intro') }}</p>
+        <div class="kinds" role="radiogroup" :aria-label="tr('hp.kind')">
           <button
             v-for="d in HELPER_DOMAINS"
             :key="d"
@@ -160,56 +167,56 @@ const groups = computed(() =>
         </div>
         <form class="form" @submit.prevent="create">
           <label class="field wide">
-            <span>Name</span>
-            <input v-model="fields.name" class="input" maxlength="255" placeholder="Guests staying" data-testid="helper-name" />
+            <span>{{ tr('nd.name') }}</span>
+            <input v-model="fields.name" class="input" maxlength="255" :placeholder="tr('hp.ph_name')" data-testid="helper-name" />
           </label>
           <label class="field">
-            <span>Icon</span>
+            <span>{{ tr('hp.icon') }}</span>
             <input v-model="fields.icon" class="input" maxlength="255" placeholder="mdi:account-group" spellcheck="false" />
           </label>
           <template v-if="kind === 'input_number'">
-            <label class="field"><span>Lowest</span><input v-model="fields.min" class="input" inputmode="decimal" placeholder="0" /></label>
-            <label class="field"><span>Highest</span><input v-model="fields.max" class="input" inputmode="decimal" placeholder="100" /></label>
-            <label class="field"><span>Step</span><input v-model="fields.step" class="input" inputmode="decimal" placeholder="1" /></label>
-            <label class="field"><span>Unit</span><input v-model="fields.unit_of_measurement" class="input" placeholder="°C" /></label>
+            <label class="field"><span>{{ tr('hp.f_min') }}</span><input v-model="fields.min" class="input" inputmode="decimal" placeholder="0" /></label>
+            <label class="field"><span>{{ tr('hp.f_max') }}</span><input v-model="fields.max" class="input" inputmode="decimal" placeholder="100" /></label>
+            <label class="field"><span>{{ tr('hp.f_step') }}</span><input v-model="fields.step" class="input" inputmode="decimal" placeholder="1" /></label>
+            <label class="field"><span>{{ tr('hp.f_unit') }}</span><input v-model="fields.unit_of_measurement" class="input" placeholder="°C" /></label>
           </template>
           <label v-else-if="kind === 'input_select'" class="field wide">
-            <span>Options, one per line</span>
-            <textarea v-model="fields.options" class="input options" placeholder="Home&#10;Away&#10;Night" data-testid="helper-options"></textarea>
+            <span>{{ tr('hp.f_options') }}</span>
+            <textarea v-model="fields.options" class="input options" :placeholder="optionsExample" data-testid="helper-options"></textarea>
           </label>
           <template v-else-if="kind === 'input_text'">
-            <label class="field"><span>Shortest</span><input v-model="fields.min" class="input" inputmode="numeric" placeholder="0" /></label>
-            <label class="field"><span>Longest</span><input v-model="fields.max" class="input" inputmode="numeric" placeholder="100" /></label>
-            <label class="field wide"><span>Must match (a regular expression)</span><input v-model="fields.pattern" class="input" spellcheck="false" /></label>
+            <label class="field"><span>{{ tr('hp.f_shortest') }}</span><input v-model="fields.min" class="input" inputmode="numeric" placeholder="0" /></label>
+            <label class="field"><span>{{ tr('hp.f_longest') }}</span><input v-model="fields.max" class="input" inputmode="numeric" placeholder="100" /></label>
+            <label class="field wide"><span>{{ tr('hp.f_pattern') }}</span><input v-model="fields.pattern" class="input" spellcheck="false" /></label>
           </template>
           <label v-else-if="kind === 'input_datetime'" class="field">
-            <span>Holds</span>
+            <span>{{ tr('hp.f_holds') }}</span>
             <select v-model="fields.has" class="input" data-testid="helper-has">
-              <option value="both">A date and a time</option>
-              <option value="date">A date</option>
-              <option value="time">A time</option>
+              <option value="both">{{ tr('hp.o_both') }}</option>
+              <option value="date">{{ tr('hp.o_date') }}</option>
+              <option value="time">{{ tr('hp.o_time') }}</option>
             </select>
           </label>
           <template v-else-if="kind === 'timer'">
-            <label class="field"><span>Runs for</span><input v-model="fields.duration" class="input" placeholder="0:05:00" data-testid="helper-duration" /></label>
+            <label class="field"><span>{{ tr('hp.f_runs') }}</span><input v-model="fields.duration" class="input" placeholder="0:05:00" data-testid="helper-duration" /></label>
             <label class="check wide">
               <input type="checkbox" :checked="fields.restore === 'true'" @change="fields.restore = ($event.target as HTMLInputElement).checked ? 'true' : ''" />
-              Keep running through a restart
+              {{ tr('hp.restore') }}
             </label>
           </template>
           <template v-else-if="kind === 'template'">
             <label class="field">
-              <span>Gives</span>
+              <span>{{ tr('hp.f_gives') }}</span>
               <select v-model="fields.template_type" class="input" data-testid="helper-template-type">
-                <option value="sensor">A value</option>
-                <option value="binary_sensor">On or off</option>
+                <option value="sensor">{{ tr('hp.o_value') }}</option>
+                <option value="binary_sensor">{{ tr('hp.o_onoff') }}</option>
               </select>
             </label>
             <label v-if="fields.template_type !== 'binary_sensor'" class="field">
-              <span>Unit</span><input v-model="fields.unit_of_measurement" class="input" placeholder="°C" />
+              <span>{{ tr('hp.f_unit') }}</span><input v-model="fields.unit_of_measurement" class="input" placeholder="°C" />
             </label>
             <label class="field wide">
-              <span>Template</span>
+              <span>{{ tr('hp.f_template') }}</span>
               <textarea
                 v-model="fields.state"
                 class="input options code"
@@ -219,42 +226,42 @@ const groups = computed(() =>
               ></textarea>
             </label>
             <p class="hint wide">
-              In Home Assistant's template language. It's worked out again whenever an entity it reads changes, and each minute if
-              it uses <code>now()</code>. A value that can't be worked out shows as unavailable. Anyone who can see the sensor sees
-              what it works out, even from entities they can't see themselves.
+              <template v-for="(part, i) in slotted(tr('hp.tpl_hint'))" :key="i"
+                ><code v-if="part.slot">now()</code><template v-else>{{ part.text }}</template></template
+              >
             </p>
           </template>
           <template v-else-if="kind === 'group'">
             <label class="field">
-              <span>Of</span>
+              <span>{{ tr('hp.f_of') }}</span>
               <select v-model="fields.group_type" class="input" data-testid="helper-group-type">
-                <option v-for="[t, label] in GROUP_TYPES" :key="t" :value="t">{{ label }}</option>
+                <option v-for="[g, label] in GROUP_TYPES" :key="g" :value="g">{{ tr(label) }}</option>
               </select>
             </label>
             <template v-if="fields.group_type === 'sensor'">
               <label class="field">
-                <span>Shows</span>
+                <span>{{ tr('hp.f_shows') }}</span>
                 <select v-model="fields.aggregate" class="input" data-testid="helper-group-aggregate">
-                  <option v-for="[a, label] in GROUP_AGGREGATES" :key="a" :value="a">{{ label }}</option>
+                  <option v-for="[a, label] in GROUP_AGGREGATES" :key="a" :value="a">{{ tr(label) }}</option>
                 </select>
               </label>
-              <label class="field"><span>Unit</span><input v-model="fields.unit_of_measurement" class="input" placeholder="Its members'" /></label>
+              <label class="field"><span>{{ tr('hp.f_unit') }}</span><input v-model="fields.unit_of_measurement" class="input" :placeholder="tr('hp.ph_unit')" /></label>
               <label class="check wide">
                 <input
                   type="checkbox"
                   :checked="fields.ignore_non_numeric === 'true'"
                   @change="fields.ignore_non_numeric = ($event.target as HTMLInputElement).checked ? 'true' : ''"
                 />
-                Leave out members without a number, instead of showing unknown
+                {{ tr('hp.ignore') }}
               </label>
             </template>
             <label v-else class="check wide">
               <input type="checkbox" :checked="fields.all === 'true'" @change="fields.all = ($event.target as HTMLInputElement).checked ? 'true' : ''" />
-              On only when every member is on
+              {{ tr('hp.all') }}
             </label>
             <fieldset class="field wide members" data-testid="helper-group-members">
-              <legend>Members</legend>
-              <p v-if="!candidates.length" class="hint">Nothing of this kind yet.</p>
+              <legend>{{ tr('hp.members') }}</legend>
+              <p v-if="!candidates.length" class="hint">{{ tr('hp.nothing_kind') }}</p>
               <label v-for="c in candidates" :key="c.id" class="check">
                 <input type="checkbox" :checked="picked.has(c.id)" @change="pick(c.id, ($event.target as HTMLInputElement).checked)" />
                 {{ c.name }} <code class="eid">{{ c.id }}</code>
@@ -263,27 +270,29 @@ const groups = computed(() =>
           </template>
           <template v-else-if="kind === 'schedule'">
             <p class="hint wide">
-              The times it's on each day, like <code>7:00-9:00, 17:00-22:30</code>, in the home's time zone. <code>24:00</code> is the end of
-              the day; a day left empty is off all day. Automations can start when it turns on or off.
+              <template v-for="(part, i) in slotted(tr('hp.sched_hint'))" :key="i"
+                ><code v-if="part.slot === 'example'">7:00-9:00, 17:00-22:30</code><code v-else-if="part.slot">24:00</code
+                ><template v-else>{{ part.text }}</template></template
+              >
             </p>
-            <label v-for="[day, label] in WEEK" :key="day" class="field">
-              <span>{{ label }}</span>
+            <label v-for="[day] in WEEK" :key="day" class="field">
+              <span>{{ weekdayName(day) }}</span>
               <input v-model="fields[day]" class="input" placeholder="7:00-9:00" spellcheck="false" :data-testid="`helper-${day}`" />
             </label>
             <div class="wide">
-              <button type="button" class="btn btn-small" :disabled="!fields.monday" @click="sameAsMonday">Monday's times every weekday</button>
+              <button type="button" class="btn btn-small" :disabled="!fields.monday" @click="sameAsMonday">{{ tr('hp.same_monday') }}</button>
             </div>
           </template>
           <template v-else-if="kind === 'counter'">
-            <label class="field"><span>Starts at</span><input v-model="fields.initial" class="input" inputmode="numeric" placeholder="0" /></label>
-            <label class="field"><span>Step</span><input v-model="fields.step" class="input" inputmode="numeric" placeholder="1" /></label>
-            <label class="field"><span>Lowest</span><input v-model="fields.minimum" class="input" inputmode="numeric" placeholder="None" /></label>
-            <label class="field"><span>Highest</span><input v-model="fields.maximum" class="input" inputmode="numeric" placeholder="None" /></label>
+            <label class="field"><span>{{ tr('hp.f_start') }}</span><input v-model="fields.initial" class="input" inputmode="numeric" placeholder="0" /></label>
+            <label class="field"><span>{{ tr('hp.f_step') }}</span><input v-model="fields.step" class="input" inputmode="numeric" placeholder="1" /></label>
+            <label class="field"><span>{{ tr('hp.f_min') }}</span><input v-model="fields.minimum" class="input" inputmode="numeric" :placeholder="tr('hp.ph_none')" /></label>
+            <label class="field"><span>{{ tr('hp.f_max') }}</span><input v-model="fields.maximum" class="input" inputmode="numeric" :placeholder="tr('hp.ph_none')" /></label>
           </template>
           <p v-if="problem" class="err wide" role="alert">{{ problem }}</p>
           <div class="wide">
             <button type="submit" class="btn btn-primary" :disabled="creating" data-testid="helper-create">
-              <Icon name="plus" :size="18" />Make {{ HELPER_LABELS[kind].label.toLowerCase() }}
+              <Icon name="plus" :size="18" />{{ makeLabel }}
             </button>
           </div>
         </form>
@@ -299,11 +308,11 @@ const groups = computed(() =>
               <span v-if="g.domain === 'schedule'" class="week">{{ weekLine(h.item) }}</span>
             </button>
             <span class="state">{{ h.state }}</span>
-            <button type="button" class="icon-btn" :aria-label="`Delete ${h.item.name}`" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
+            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </section>
-      <p v-if="!groups.length" class="note">No helpers yet.</p>
+      <p v-if="!groups.length" class="note">{{ tr('hp.none') }}</p>
     </template>
   </div>
 </template>

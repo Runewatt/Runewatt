@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.86 (2026-11-30)
+
+- The Helpers page is translated into all 21 languages: each kind of helper and what it's for, the form's fields and the problems it points out, and weekday names in the reader's language.
+
 ## v0.4.85 (2026-11-30)
 
 - The Tokens page (the token list, kinds, revoke confirmation and which tokens made which) is translated into all 21 languages.

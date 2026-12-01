@@ -229,7 +229,7 @@ and buttons around the server settings, where your home is, the Home Assistant b
 import, the USB sticks, Zigbee and Z-Wave panels, backups with their off-site copies and restoring,
 writing and scanning NFC tags, the This device page with installing the app, the wall tablet,
 notifications and phone apps, the settings search, token permissions and their activity, creating a
-token, the Tokens page, and the states of things on tiles and lists.
+token, the Tokens page, the Helpers page, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
