@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHass } from '@/stores/hass'
+import { t as tr } from '@/i18n'
 
 // A code card running (docs/code-cards.md): the card's own code runs in a sandboxed frame, in an
 // origin of its own, with a token that holds what the card declares and this viewer may do, both.
@@ -57,7 +58,7 @@ function post(m: Record<string, unknown>) {
   frame.value?.contentWindow?.postMessage(m, '*')
 }
 
-const why = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : '') || 'This code card can’t run.'
+const why = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : '') || tr('cc.cant_run')
 
 async function fetchToken(): Promise<string | null> {
   const c = hass.conn
@@ -119,10 +120,10 @@ function onMessage(e: MessageEvent) {
 }
 
 async function load() {
-  if (hass.mode === 'share') return void (problem.value = 'Code cards aren’t shared.')
-  if (hass.mode !== 'live' || !hass.conn) return void (problem.value = 'Code cards run on your Runewatt server, not in the demo.')
+  if (hass.mode === 'share') return void (problem.value = tr('cc.not_shared'))
+  if (hass.mode !== 'live' || !hass.conn) return void (problem.value = tr('cc.not_demo'))
   if (base.value && new URL(base.value, location.href).origin !== location.origin) {
-    return void (problem.value = 'Code cards show only in the app Runewatt itself serves.')
+    return void (problem.value = tr('cc.only_served'))
   }
   if (props.source !== undefined) source = props.source
   else {
@@ -179,7 +180,7 @@ watch(
       sandbox="allow-scripts"
       referrerpolicy="no-referrer"
       :src="src"
-      :title="label || name || 'Code card'"
+      :title="label || name || tr('ct.code')"
     />
   </div>
 </template>

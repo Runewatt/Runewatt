@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.101 (2026-11-30)
+
+- The camera player (connecting, retrying, "Live" and "Snapshots"), a code card's reasons it can't run, the reminder to set your home's location, the script run form's buttons, and the "Skip to content" link now show in all 21 languages.
+
 ## v0.4.100 (2026-11-30)
 
 - The device tiles now speak all 21 languages: the thermostat's "Heating to" line and mode buttons, the media player's controls, the lock's "Tap again to unlock", the blind's open, stop and close buttons, and the labels screen readers hear on every tile. Sensor history lines show their times and numbers the way the app's language writes them.

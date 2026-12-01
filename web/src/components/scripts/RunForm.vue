@@ -6,6 +6,7 @@ import Icon from '@/components/Icon.vue'
 import type { ScriptDoc } from '@/scripts/types'
 import { fieldList, inputFor, runData, selectOptions, startingValues } from '@/scripts/model'
 import { useHass } from '@/stores/hass'
+import { t } from '@/i18n'
 
 const props = defineProps<{ doc: ScriptDoc; busy?: boolean }>()
 const emit = defineEmits<{ run: [Record<string, unknown>]; cancel: [] }>()
@@ -68,8 +69,8 @@ function submit() {
     </div>
     <p v-if="error" class="bad" role="alert">{{ error }}</p>
     <div class="buttons">
-      <button type="button" class="btn btn-small btn-ghost" @click="emit('cancel')">Cancel</button>
-      <button type="submit" class="btn btn-small btn-primary" :disabled="busy"><Icon name="play" :size="14" filled />Run</button>
+      <button type="button" class="btn btn-small btn-ghost" @click="emit('cancel')">{{ t('gen.cancel') }}</button>
+      <button type="submit" class="btn btn-small btn-primary" :disabled="busy"><Icon name="play" :size="14" filled />{{ t('sp.run') }}</button>
     </div>
   </form>
 </template>

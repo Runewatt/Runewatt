@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
+import { t } from '@/i18n'
 import { isDefaultHome } from '@/settings/location'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
@@ -21,9 +22,9 @@ function dismiss() {
 <template>
   <div v-if="show" class="nudge" role="status" data-testid="location-nudge">
     <Icon name="sun" :size="18" />
-    <span>Sunrise, sunset and the home zone are set for Amsterdam. Tell Runewatt where your home is so they happen at the right time.</span>
-    <RouterLink class="btn btn-primary" to="/settings/home">Set location</RouterLink>
-    <button class="icon-btn" type="button" aria-label="Not now" @click="dismiss"><Icon name="close" :size="16" /></button>
+    <span>{{ t('ln.body', { city: 'Amsterdam' }) }}</span>
+    <RouterLink class="btn btn-primary" to="/settings/home">{{ t('ln.set') }}</RouterLink>
+    <button class="icon-btn" type="button" :aria-label="t('ln.not_now')" @click="dismiss"><Icon name="close" :size="16" /></button>
   </div>
 </template>
 

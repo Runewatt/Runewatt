@@ -4,6 +4,7 @@
 // See src/camera/stream.ts and docs/cameras.md.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
+import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { playWebRtc, playWebSocket, safePicture, serverUrl, type CameraSession, type CameraStatus, type Stop } from '@/camera/stream'
 
@@ -48,7 +49,7 @@ function stopAll() {
 
 async function fetchSession(): Promise<CameraSession> {
   const c = hass.conn
-  if (!c || hass.offline) throw new Error(hass.offline ? 'The camera shows again when the server is back' : 'Not connected')
+  if (!c || hass.offline) throw new Error(hass.offline ? t('cp.back') : t('hb.not_connected'))
   return c.sendMessagePromise<CameraSession>({ type: 'runewatt/camera/stream', entity_id: props.entityId })
 }
 
@@ -65,7 +66,7 @@ async function start() {
   status.value = { state: 'connecting' }
   if (entity.value?.state === 'unavailable') {
     how.value = null
-    problem.value = 'The camera is unavailable'
+    problem.value = t('cp.unavailable')
     return
   }
   try {
@@ -79,7 +80,7 @@ async function start() {
       return
     }
     how.value = null
-    problem.value = e instanceof Error ? e.message : 'The camera is unavailable'
+    problem.value = e instanceof Error ? e.message : t('cp.unavailable')
     return
   }
   if (my !== generation) return
@@ -153,7 +154,7 @@ function startSnapshots(my: number, every: number) {
       const res = await fetch(serverUrl(base(), s.snapshot_path), { cache: 'no-store' })
       if (res.status === 404) {
         noSnapshots.value = true
-        if (props.live) problem.value = "This camera can't be watched in this browser, and it has no snapshot address"
+        if (props.live) problem.value = t('cp.no_browser')
         return
       }
       if (!res.ok) throw new Error((await res.text()).slice(0, 200) || `HTTP ${res.status}`)
@@ -165,7 +166,7 @@ function startSnapshots(my: number, every: number) {
       status.value = { state: 'live' }
     } catch (e) {
       if (my !== generation) return
-      problem.value = e instanceof Error ? e.message : "Couldn't get a picture"
+      problem.value = e instanceof Error ? e.message : t('cp.no_picture_err')
     }
     timer = setTimeout(tick, document.hidden ? every * 3 : every)
   }
@@ -177,13 +178,13 @@ const message = computed(() => {
   if (how.value === 'picture' || (how.value === 'snapshot' && snapshot.value)) return null
   if (hasVideo.value) return null
   const s = status.value
-  if (s.state === 'retrying') return `The camera isn't answering${s.message ? `: ${s.message}` : ''}. Trying again…`
-  if (s.state === 'waiting') return s.message ?? 'Waiting for the camera…'
+  if (s.state === 'retrying') return s.message ? t('cp.retrying_why', { why: s.message }) : t('cp.retrying')
+  if (s.state === 'waiting') return s.message ?? t('cp.waiting')
   if (how.value === 'snapshot' && noSnapshots.value) return null
-  return 'Connecting to the camera…'
+  return t('cp.connecting')
 })
 const label = computed(() =>
-  ({ webrtc: 'Live', stream: 'Live', snapshot: props.live ? 'Snapshots' : null, picture: null })[how.value ?? 'picture'] ?? null,
+  ({ webrtc: t('cp.live'), stream: t('cp.live'), snapshot: props.live ? t('cp.snapshots') : null, picture: null })[how.value ?? 'picture'] ?? null,
 )
 const name = computed(() => (entity.value?.attributes.friendly_name as string | undefined) ?? props.entityId)
 
@@ -214,17 +215,17 @@ watch(() => entity.value?.state, (s, old) => {
 
 <template>
   <div class="cam" :class="fit">
-    <video v-show="how === 'webrtc'" ref="video" muted playsinline autoplay :aria-label="`${name}, live`" @playing="hasVideo = true" />
-    <canvas v-show="how === 'stream' && hasVideo" ref="canvas" role="img" :aria-label="`${name}, live`" />
+    <video v-show="how === 'webrtc'" ref="video" muted playsinline autoplay :aria-label="t('cp.live_label', { name })" @playing="hasVideo = true" />
+    <canvas v-show="how === 'stream' && hasVideo" ref="canvas" role="img" :aria-label="t('cp.live_label', { name })" />
     <img v-if="how === 'snapshot' && snapshot" :src="snapshot" :alt="name" />
     <img v-else-if="how === 'picture' && picture" :src="picture" :alt="name" />
-    <div v-if="how === 'picture' && !picture" class="note"><Icon name="camera" :size="26" /><span>{{ name }} has no picture right now</span></div>
-    <div v-else-if="how === 'snapshot' && noSnapshots && !live" class="note"><Icon name="play" :size="26" /><span>Tap to watch live</span></div>
+    <div v-if="how === 'picture' && !picture" class="note"><Icon name="camera" :size="26" /><span>{{ t('cp.no_picture', { name }) }}</span></div>
+    <div v-else-if="how === 'snapshot' && noSnapshots && !live" class="note"><Icon name="play" :size="26" /><span>{{ t('cp.tap_live') }}</span></div>
     <div v-else-if="message" class="note" :class="{ bad: problem || status.state === 'retrying' }" role="status">
       <Icon :name="problem || status.state === 'retrying' ? 'alert' : 'camera'" :size="26" />
       <span>{{ message }}</span>
     </div>
-    <span v-if="label && !message" class="badge" :title="how === 'webrtc' ? 'WebRTC' : how === 'stream' ? 'Streamed over the connection to Runewatt' : 'A new picture every few seconds'">
+    <span v-if="label && !message" class="badge" :title="how === 'webrtc' ? 'WebRTC' : how === 'stream' ? t('cp.streamed') : t('cp.snapshot_hint')">
       <span class="dot" />{{ label }}
     </span>
   </div>
