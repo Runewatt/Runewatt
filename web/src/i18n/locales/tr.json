@@ -2901,5 +2901,18 @@
     "one": "Her giriş en fazla {count} karakter.",
     "other": "Her giriş en fazla {count} karakter."
   },
-  "sv.coords": "{example} gibi koordinatlar ya da bir haritadan bağlantı yapıştır."
+  "sv.coords": "{example} gibi koordinatlar ya da bir haritadan bağlantı yapıştır.",
+  "hx.not_allowed": "Bu paylaşılan pano bunu yapamaz.",
+  "hx.dropped_save": "Değişiklik kaydedilmeden bağlantı koptu.",
+  "hx.app_signed_out": "Uygulamada oturum açık değil. Uygulamada oturum aç.",
+  "hx.app_no_handover": "Uygulama oturumunu devretmedi.",
+  "hx.no_answer": "Yanıt yok.",
+  "hx.dropped_answer": "Yanıt gelmeden bağlantı koptu.",
+  "hx.too_long": "Yanıt çok uzun sürdü.",
+  "hx.no_listen": "Runewatt seni duymak için bir yol açmadı.",
+  "hx.bad_json_why": "Bu geçerli bir JSON değil: {why}",
+  "sv.secret_set": "ayarlı",
+  "sv.secret_none": "yok",
+  "ok.starting": "{name} başlatılıyor",
+  "ok.stopped_name": "{name} durduruldu"
 }

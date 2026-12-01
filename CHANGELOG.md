@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.104 (2026-11-30)
+
+- The voice assistant's own replies when something goes wrong ("No answer.", "That took too long to answer."), a shared dashboard's "can't do that", the messages when the phone app doesn't hand over its sign-in or the connection drops before a change is saved, and the toasts when a plugin starts or stops now show in all 21 languages.
+
 ## v0.4.103 (2026-11-30)
 
 - The messages that check a server setting before it's saved ("Enter a whole number.", "isn't an IP address", length limits and the like) now show in all 21 languages, with the right plural forms.

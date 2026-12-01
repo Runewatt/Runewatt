@@ -2902,5 +2902,18 @@
     "one": "Each entry at most {count} character.",
     "other": "Each entry at most {count} characters."
   },
-  "sv.coords": "Paste coordinates such as {example}, or a link from a map."
+  "sv.coords": "Paste coordinates such as {example}, or a link from a map.",
+  "hx.not_allowed": "This shared dashboard can’t do that.",
+  "hx.dropped_save": "The connection dropped before the change was saved.",
+  "hx.app_signed_out": "The app isn’t signed in. Sign in in the app.",
+  "hx.app_no_handover": "The app didn’t hand over its sign-in.",
+  "hx.no_answer": "No answer.",
+  "hx.dropped_answer": "The connection dropped before it answered.",
+  "hx.too_long": "That took too long to answer.",
+  "hx.no_listen": "Runewatt didn’t open a way to hear you.",
+  "hx.bad_json_why": "That isn't valid JSON: {why}",
+  "sv.secret_set": "set",
+  "sv.secret_none": "none",
+  "ok.starting": "Starting {name}",
+  "ok.stopped_name": "Stopped {name}"
 }

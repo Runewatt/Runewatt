@@ -163,7 +163,7 @@ export const usePlugins = defineStore('plugins', () => {
     try {
       const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_enabled', plugin_id: p.plugin_id, enabled })
       Object.assign(p, next)
-      toasts.push(enabled ? `Starting ${p.name}` : `Stopped ${p.name}`)
+      toasts.push(enabled ? t('ok.starting', { name: p.name }) : t('ok.stopped_name', { name: p.name }))
     } catch (e) {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')
     }

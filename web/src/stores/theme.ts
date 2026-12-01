@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { t as tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from '@/themes/builtin'
 import { applyTheme } from '@/themes/apply'
@@ -113,7 +114,7 @@ export const useThemeStore = defineStore('theme', () => {
     try {
       parsed = JSON.parse(json)
     } catch (e) {
-      return { ok: false, errors: [`That isn't valid JSON: ${(e as Error).message}`] }
+      return { ok: false, errors: [tr('hx.bad_json_why', { why: (e as Error).message })] }
     }
     const result = validateTheme(parsed)
     if (!result.ok) return result

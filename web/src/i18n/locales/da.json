@@ -2902,5 +2902,18 @@
     "one": "Hver post højst {count} tegn.",
     "other": "Hver post højst {count} tegn."
   },
-  "sv.coords": "Indsæt koordinater som {example} eller et link fra et kort."
+  "sv.coords": "Indsæt koordinater som {example} eller et link fra et kort.",
+  "hx.not_allowed": "Dette delte dashboard kan ikke gøre det.",
+  "hx.dropped_save": "Forbindelsen blev afbrudt, før ændringen blev gemt.",
+  "hx.app_signed_out": "Appen er ikke logget ind. Log ind i appen.",
+  "hx.app_no_handover": "Appen gav ikke sit login videre.",
+  "hx.no_answer": "Intet svar.",
+  "hx.dropped_answer": "Forbindelsen blev afbrudt, før der kom svar.",
+  "hx.too_long": "Svaret tog for lang tid.",
+  "hx.no_listen": "Runewatt åbnede ikke en måde at høre dig på.",
+  "hx.bad_json_why": "Det er ikke gyldig JSON: {why}",
+  "sv.secret_set": "angivet",
+  "sv.secret_none": "ingen",
+  "ok.starting": "Starter {name}",
+  "ok.stopped_name": "{name} er stoppet"
 }

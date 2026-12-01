@@ -2977,5 +2977,18 @@
     "one": "Ogni voce al massimo {count} carattere.",
     "other": "Ogni voce al massimo {count} caratteri."
   },
-  "sv.coords": "Incolla coordinate come {example}, o un link da una mappa."
+  "sv.coords": "Incolla coordinate come {example}, o un link da una mappa.",
+  "hx.not_allowed": "Questa dashboard condivisa non può farlo.",
+  "hx.dropped_save": "La connessione è caduta prima che la modifica fosse salvata.",
+  "hx.app_signed_out": "L’app non ha eseguito l’accesso. Accedi nell’app.",
+  "hx.app_no_handover": "L’app non ha passato il suo accesso.",
+  "hx.no_answer": "Nessuna risposta.",
+  "hx.dropped_answer": "La connessione è caduta prima della risposta.",
+  "hx.too_long": "La risposta ha richiesto troppo tempo.",
+  "hx.no_listen": "Runewatt non ha aperto un modo per sentirti.",
+  "hx.bad_json_why": "Non è JSON valido: {why}",
+  "sv.secret_set": "impostato",
+  "sv.secret_none": "nessuno",
+  "ok.starting": "Avvio di {name}",
+  "ok.stopped_name": "{name} fermato"
 }

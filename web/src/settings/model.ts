@@ -3,7 +3,7 @@
 // setting needs no web code.
 
 import { formatCoordinates, parseCoordinates } from './coordinates'
-import { t as tr } from '@/i18n'
+import { common, t as tr } from '@/i18n'
 
 export type SettingKind =
   | { type: 'bool' }
@@ -93,8 +93,8 @@ export function matchesAll(text: string, words: string[]): boolean {
 /** How a value reads in an input, and the default hint. */
 export function display(v: SettingValue, kind: SettingKind): string {
   if (Array.isArray(v)) return v.join('\n')
-  if (typeof v === 'boolean') return v ? 'On' : 'Off'
-  if (kind.type === 'secret') return v ? 'set' : 'none'
+  if (typeof v === 'boolean') return v ? (common('state.on') ?? 'On') : (common('state.off') ?? 'Off')
+  if (kind.type === 'secret') return v ? tr('sv.secret_set') : tr('sv.secret_none')
   if (kind.type === 'choice') return kind.choices.find((c) => c.value === v)?.label ?? String(v)
   return String(v)
 }

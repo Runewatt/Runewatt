@@ -3068,5 +3068,18 @@
     "many": "Każdy wpis najwyżej {count} znaków.",
     "other": "Każdy wpis najwyżej {count} znaku."
   },
-  "sv.coords": "Wklej współrzędne, np. {example}, albo link z mapy."
+  "sv.coords": "Wklej współrzędne, np. {example}, albo link z mapy.",
+  "hx.not_allowed": "Ten udostępniony pulpit nie może tego zrobić.",
+  "hx.dropped_save": "Połączenie zerwało się przed zapisaniem zmiany.",
+  "hx.app_signed_out": "Aplikacja nie jest zalogowana. Zaloguj się w aplikacji.",
+  "hx.app_no_handover": "Aplikacja nie przekazała swojego logowania.",
+  "hx.no_answer": "Brak odpowiedzi.",
+  "hx.dropped_answer": "Połączenie zerwało się przed odpowiedzią.",
+  "hx.too_long": "Odpowiedź trwała zbyt długo.",
+  "hx.no_listen": "Runewatt nie otworzył sposobu, by cię usłyszeć.",
+  "hx.bad_json_why": "To nie jest prawidłowy JSON: {why}",
+  "sv.secret_set": "ustawiony",
+  "sv.secret_none": "brak",
+  "ok.starting": "Uruchamianie: {name}",
+  "ok.stopped_name": "Zatrzymano: {name}"
 }

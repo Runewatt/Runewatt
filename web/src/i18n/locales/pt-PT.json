@@ -2977,5 +2977,18 @@
     "one": "Cada entrada com no máximo {count} carácter.",
     "other": "Cada entrada com no máximo {count} caracteres."
   },
-  "sv.coords": "Cole coordenadas como {example}, ou uma ligação de um mapa."
+  "sv.coords": "Cole coordenadas como {example}, ou uma ligação de um mapa.",
+  "hx.not_allowed": "Este painel partilhado não pode fazer isso.",
+  "hx.dropped_save": "A ligação caiu antes de a alteração ser guardada.",
+  "hx.app_signed_out": "A aplicação não tem sessão iniciada. Inicie sessão na aplicação.",
+  "hx.app_no_handover": "A aplicação não passou a sua sessão.",
+  "hx.no_answer": "Sem resposta.",
+  "hx.dropped_answer": "A ligação caiu antes da resposta.",
+  "hx.too_long": "A resposta demorou demasiado.",
+  "hx.no_listen": "O Runewatt não abriu uma forma de o ouvir.",
+  "hx.bad_json_why": "Isso não é JSON válido: {why}",
+  "sv.secret_set": "definido",
+  "sv.secret_none": "nenhum",
+  "ok.starting": "A iniciar {name}",
+  "ok.stopped_name": "{name} parado"
 }

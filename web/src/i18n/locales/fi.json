@@ -2902,5 +2902,18 @@
     "one": "Kukin rivi enintään {count} merkki.",
     "other": "Kukin rivi enintään {count} merkkiä."
   },
-  "sv.coords": "Liitä koordinaatit, kuten {example}, tai linkki kartasta."
+  "sv.coords": "Liitä koordinaatit, kuten {example}, tai linkki kartasta.",
+  "hx.not_allowed": "Tämä jaettu kojelauta ei voi tehdä sitä.",
+  "hx.dropped_save": "Yhteys katkesi ennen kuin muutos tallentui.",
+  "hx.app_signed_out": "Sovellus ei ole kirjautunut. Kirjaudu sovelluksessa.",
+  "hx.app_no_handover": "Sovellus ei luovuttanut kirjautumistaan.",
+  "hx.no_answer": "Ei vastausta.",
+  "hx.dropped_answer": "Yhteys katkesi ennen vastausta.",
+  "hx.too_long": "Vastaus kesti liian kauan.",
+  "hx.no_listen": "Runewatt ei avannut tapaa kuulla sinua.",
+  "hx.bad_json_why": "Tämä ei ole kelvollista JSONia: {why}",
+  "sv.secret_set": "asetettu",
+  "sv.secret_none": "ei mitään",
+  "ok.starting": "Käynnistetään {name}",
+  "ok.stopped_name": "{name} pysäytetty"
 }

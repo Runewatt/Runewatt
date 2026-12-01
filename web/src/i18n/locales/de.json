@@ -2902,5 +2902,18 @@
     "one": "Jeder Eintrag höchstens {count} Zeichen.",
     "other": "Jeder Eintrag höchstens {count} Zeichen."
   },
-  "sv.coords": "Füge Koordinaten wie {example} ein oder einen Link aus einer Karte."
+  "sv.coords": "Füge Koordinaten wie {example} ein oder einen Link aus einer Karte.",
+  "hx.not_allowed": "Dieses geteilte Dashboard kann das nicht.",
+  "hx.dropped_save": "Die Verbindung ist abgebrochen, bevor die Änderung gespeichert wurde.",
+  "hx.app_signed_out": "Die App ist nicht angemeldet. Melde dich in der App an.",
+  "hx.app_no_handover": "Die App hat ihre Anmeldung nicht übergeben.",
+  "hx.no_answer": "Keine Antwort.",
+  "hx.dropped_answer": "Die Verbindung ist abgebrochen, bevor eine Antwort kam.",
+  "hx.too_long": "Die Antwort hat zu lange gedauert.",
+  "hx.no_listen": "Runewatt hat keinen Weg geöffnet, dich zu hören.",
+  "hx.bad_json_why": "Das ist kein gültiges JSON: {why}",
+  "sv.secret_set": "gesetzt",
+  "sv.secret_none": "keiner",
+  "ok.starting": "{name} wird gestartet",
+  "ok.stopped_name": "{name} angehalten"
 }

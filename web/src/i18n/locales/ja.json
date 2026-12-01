@@ -2819,5 +2819,18 @@
   "sv.entry_max": {
     "other": "各項目は {count} 文字以内です。"
   },
-  "sv.coords": "{example} のような座標、または地図のリンクを貼り付けてください。"
+  "sv.coords": "{example} のような座標、または地図のリンクを貼り付けてください。",
+  "hx.not_allowed": "この共有ダッシュボードではその操作はできません。",
+  "hx.dropped_save": "変更を保存する前に接続が切れました。",
+  "hx.app_signed_out": "アプリがサインインしていません。アプリでサインインしてください。",
+  "hx.app_no_handover": "アプリがサインイン情報を渡しませんでした。",
+  "hx.no_answer": "応答がありません。",
+  "hx.dropped_answer": "応答の前に接続が切れました。",
+  "hx.too_long": "応答に時間がかかりすぎました。",
+  "hx.no_listen": "Runewatt が音声を聞く経路を開きませんでした。",
+  "hx.bad_json_why": "有効な JSON ではありません: {why}",
+  "sv.secret_set": "設定済み",
+  "sv.secret_none": "なし",
+  "ok.starting": "{name} を起動しています",
+  "ok.stopped_name": "{name} を停止しました"
 }

@@ -2902,5 +2902,18 @@
     "one": "Elk item hoogstens {count} teken.",
     "other": "Elk item hoogstens {count} tekens."
   },
-  "sv.coords": "Plak coördinaten zoals {example}, of een link uit een kaart."
+  "sv.coords": "Plak coördinaten zoals {example}, of een link uit een kaart.",
+  "hx.not_allowed": "Dit gedeelde dashboard kan dat niet.",
+  "hx.dropped_save": "De verbinding viel weg voordat de wijziging was opgeslagen.",
+  "hx.app_signed_out": "De app is niet aangemeld. Meld je aan in de app.",
+  "hx.app_no_handover": "De app heeft zijn aanmelding niet doorgegeven.",
+  "hx.no_answer": "Geen antwoord.",
+  "hx.dropped_answer": "De verbinding viel weg voordat er antwoord kwam.",
+  "hx.too_long": "Het antwoord duurde te lang.",
+  "hx.no_listen": "Runewatt heeft geen manier geopend om je te horen.",
+  "hx.bad_json_why": "Dat is geen geldige JSON: {why}",
+  "sv.secret_set": "ingesteld",
+  "sv.secret_none": "geen",
+  "ok.starting": "{name} wordt gestart",
+  "ok.stopped_name": "{name} gestopt"
 }

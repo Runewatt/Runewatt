@@ -2819,5 +2819,18 @@
   "sv.entry_max": {
     "other": "每项最多 {count} 个字符。"
   },
-  "sv.coords": "请粘贴像 {example} 这样的坐标，或地图上的链接。"
+  "sv.coords": "请粘贴像 {example} 这样的坐标，或地图上的链接。",
+  "hx.not_allowed": "这个共享仪表板不能这样做。",
+  "hx.dropped_save": "在保存更改之前连接中断了。",
+  "hx.app_signed_out": "应用尚未登录。请在应用中登录。",
+  "hx.app_no_handover": "应用没有交出它的登录信息。",
+  "hx.no_answer": "没有回答。",
+  "hx.dropped_answer": "在回答之前连接中断了。",
+  "hx.too_long": "回答用时太长。",
+  "hx.no_listen": "Runewatt 没有打开听你说话的通道。",
+  "hx.bad_json_why": "这不是有效的 JSON：{why}",
+  "sv.secret_set": "已设置",
+  "sv.secret_none": "无",
+  "ok.starting": "正在启动 {name}",
+  "ok.stopped_name": "已停止 {name}"
 }

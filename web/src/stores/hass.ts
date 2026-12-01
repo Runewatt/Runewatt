@@ -62,7 +62,6 @@ export interface TalkAnswer {
 const SESSION_KEY = 'runewatt.session.v1'
 /** A share link is kept apart from the owner's own session, so opening one never signs them out. */
 const SHARE_KEY = 'runewatt.share.v1'
-const NOT_ALLOWED = 'This shared dashboard can’t do that.'
 /** The last-known state is kept at most this often while states change. */
 const SAVE_EVERY = 30_000
 /** Opening the app: how long to wait for the server before showing the last-known state. */
@@ -269,7 +268,7 @@ export const useHass = defineStore('hass', () => {
     try {
       return await c.sendMessagePromise<T>(msg)
     } catch (e) {
-      toasts.push(e instanceof HassCommandError ? e.message : 'The connection dropped before the change was saved.', 'error')
+      toasts.push(e instanceof HassCommandError ? e.message : tr('hx.dropped_save'), 'error')
       throw e
     } finally {
       registriesChanged()
@@ -411,7 +410,7 @@ export const useHass = defineStore('hass', () => {
     try {
       t = await externalToken()
     } catch (e) {
-      throw new Error((e as Error).message === ERR_INVALID_AUTH ? 'The app isn’t signed in. Sign in in the app.' : 'The app didn’t hand over its sign-in.')
+      throw new Error((e as Error).message === ERR_INVALID_AUTH ? tr('hx.app_signed_out') : tr('hx.app_no_handover'))
     }
     signedOutWhy.value = null
     saveJSON(SESSION_KEY, { mode: 'live', url: baseUrl, token: t.access, expires: t.expires, external: true } satisfies Session)
@@ -427,7 +426,7 @@ export const useHass = defineStore('hass', () => {
     await disconnect()
     saveJSON(SESSION_KEY, null)
     await clearLastState()
-    signedOutWhy.value = 'You’ve been signed out. Sign in again.'
+    signedOutWhy.value = tr('cx.signed_out')
   }
 
   async function refreshShare() {
@@ -762,8 +761,9 @@ export const useHass = defineStore('hass', () => {
       const ids = target?.entity_id === undefined ? [] : ([] as string[]).concat(target.entity_id)
       const verdict = target?.area_id ? 'no' : shareVerdict(share.value, `${domain}.${service}`, ids)
       if (verdict === 'no') {
-        if (!opts?.quiet) toasts.push(NOT_ALLOWED, 'error')
-        throw new Error(NOT_ALLOWED)
+        const notAllowed = tr('hx.not_allowed')
+        if (!opts?.quiet) toasts.push(notAllowed, 'error')
+        throw new Error(notAllowed)
       }
       if (verdict === 'pin') return callWithPin(c, domain, service, data, target, ids)
     }
@@ -833,7 +833,7 @@ export const useHass = defineStore('hass', () => {
    *  a reply that asks one comes back with the id to answer it with. */
   async function converse(text: string, conversationId?: string): Promise<{ speech: string; ok: boolean; conversationId?: string }> {
     const c = conn.value
-    if (!c || stale.value !== null) return { speech: 'Runewatt can’t be reached right now.', ok: false }
+    if (!c || stale.value !== null) return { speech: tr('cx.unreachable'), ok: false }
     try {
       const r = await c.sendMessagePromise<{
         response?: { response_type?: string; speech?: { plain?: { speech?: string } } }
@@ -846,9 +846,9 @@ export const useHass = defineStore('hass', () => {
       })
       const speech = r.response?.speech?.plain?.speech ?? ''
       const asks = r.continue_conversation && r.conversation_id ? r.conversation_id : undefined
-      return { speech: speech || 'No answer.', ok: r.response?.response_type !== 'error', conversationId: asks }
+      return { speech: speech || tr('hx.no_answer'), ok: r.response?.response_type !== 'error', conversationId: asks }
     } catch (e) {
-      return { speech: e instanceof HassCommandError ? e.message : 'The connection dropped before it answered.', ok: false }
+      return { speech: e instanceof HassCommandError ? e.message : tr('hx.dropped_answer'), ok: false }
     }
   }
 
@@ -930,12 +930,12 @@ export const useHass = defineStore('hass', () => {
       clearTimeout(timer)
       void unsub?.()
       if (fail) Object.assign(a, { speech: fail, ok: false })
-      else if (!a.speech) a.speech = 'No answer.'
+      else if (!a.speech) a.speech = tr('hx.no_answer')
       resolve(a)
     }
     // Longer than the server can take (listening, speech-to-text, the agent and speaking), so
     // it never gives up on a command that's still being done.
-    const timer = setTimeout(() => finish('That took too long to answer.'), 180_000)
+    const timer = setTimeout(() => finish(tr('hx.too_long')), 180_000)
     type RunEvent = {
       type: string
       data?: {
@@ -946,13 +946,13 @@ export const useHass = defineStore('hass', () => {
         message?: string
       } | null
     }
-    const dropped = 'The connection dropped before it answered.'
+    const dropped = tr('hx.dropped_answer')
     c.subscribeMessage<RunEvent>(
       (e) => {
         const d = e.data ?? {}
         if (e.type === 'run-start') {
           id = d.runner_data?.stt_binary_handler_id ?? null
-          if (id === null) return finish('Runewatt didn’t open a way to hear you.')
+          if (id === null) return finish(tr('hx.no_listen'))
           for (const pcm of early.splice(0)) c.sendBinary(frame(id, pcm))
           if (ended) c.sendBinary(frame(id))
         } else if (e.type === 'stt-vad-end') end()
@@ -967,7 +967,7 @@ export const useHass = defineStore('hass', () => {
           a.conversationId = r?.continue_conversation && r.conversation_id ? r.conversation_id : undefined
         } else if (e.type === 'tts-end' && d.tts_output?.url) a.audio = new URL(d.tts_output.url, session.baseUrl).toString()
         // An answer already given stands when only speaking it failed.
-        else if (e.type === 'error') finish(a.speech ? undefined : d.message || 'Something went wrong.')
+        else if (e.type === 'error') finish(a.speech ? undefined : d.message || tr('hb.wrong'))
         else if (e.type === 'run-end') finish()
       },
       { type: 'assist_pipeline/run', start_stage: 'stt', end_stage: o.speak ? 'tts' : 'intent', input: { sample_rate: mic.sampleRate } },

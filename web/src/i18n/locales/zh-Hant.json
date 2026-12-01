@@ -2819,5 +2819,18 @@
   "sv.entry_max": {
     "other": "每項最多 {count} 個字元。"
   },
-  "sv.coords": "請貼上像 {example} 這樣的座標，或地圖上的連結。"
+  "sv.coords": "請貼上像 {example} 這樣的座標，或地圖上的連結。",
+  "hx.not_allowed": "這個共用儀表板不能這樣做。",
+  "hx.dropped_save": "在儲存變更之前連線中斷了。",
+  "hx.app_signed_out": "應用程式尚未登入。請在應用程式中登入。",
+  "hx.app_no_handover": "應用程式沒有交出它的登入資訊。",
+  "hx.no_answer": "沒有回答。",
+  "hx.dropped_answer": "在回答之前連線中斷了。",
+  "hx.too_long": "回答用時太長。",
+  "hx.no_listen": "Runewatt 沒有打開聽你說話的通道。",
+  "hx.bad_json_why": "這不是有效的 JSON：{why}",
+  "sv.secret_set": "已設定",
+  "sv.secret_none": "無",
+  "ok.starting": "正在啟動 {name}",
+  "ok.stopped_name": "已停止 {name}"
 }

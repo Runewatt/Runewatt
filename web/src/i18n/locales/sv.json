@@ -2902,5 +2902,18 @@
     "one": "Varje post högst {count} tecken.",
     "other": "Varje post högst {count} tecken."
   },
-  "sv.coords": "Klistra in koordinater som {example}, eller en länk från en karta."
+  "sv.coords": "Klistra in koordinater som {example}, eller en länk från en karta.",
+  "hx.not_allowed": "Den här delade instrumentpanelen kan inte göra det.",
+  "hx.dropped_save": "Anslutningen bröts innan ändringen sparades.",
+  "hx.app_signed_out": "Appen är inte inloggad. Logga in i appen.",
+  "hx.app_no_handover": "Appen lämnade inte över sin inloggning.",
+  "hx.no_answer": "Inget svar.",
+  "hx.dropped_answer": "Anslutningen bröts innan svaret kom.",
+  "hx.too_long": "Svaret tog för lång tid.",
+  "hx.no_listen": "Runewatt öppnade inget sätt att höra dig.",
+  "hx.bad_json_why": "Det är inte giltig JSON: {why}",
+  "sv.secret_set": "angiven",
+  "sv.secret_none": "ingen",
+  "ok.starting": "Startar {name}",
+  "ok.stopped_name": "{name} har stoppats"
 }

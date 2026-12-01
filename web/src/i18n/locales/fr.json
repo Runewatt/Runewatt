@@ -2977,5 +2977,18 @@
     "one": "Chaque entrée fait au plus {count} caractère.",
     "other": "Chaque entrée fait au plus {count} caractères."
   },
-  "sv.coords": "Collez des coordonnées comme {example}, ou un lien depuis une carte."
+  "sv.coords": "Collez des coordonnées comme {example}, ou un lien depuis une carte.",
+  "hx.not_allowed": "Ce tableau de bord partagé ne peut pas faire cela.",
+  "hx.dropped_save": "La connexion a été coupée avant l’enregistrement de la modification.",
+  "hx.app_signed_out": "L’application n’est pas connectée. Connectez-vous dans l’application.",
+  "hx.app_no_handover": "L’application n’a pas transmis sa connexion.",
+  "hx.no_answer": "Pas de réponse.",
+  "hx.dropped_answer": "La connexion a été coupée avant la réponse.",
+  "hx.too_long": "La réponse a pris trop de temps.",
+  "hx.no_listen": "Runewatt n’a pas ouvert de moyen de vous entendre.",
+  "hx.bad_json_why": "Ce n’est pas du JSON valide : {why}",
+  "sv.secret_set": "défini",
+  "sv.secret_none": "aucun",
+  "ok.starting": "Démarrage de {name}",
+  "ok.stopped_name": "{name} arrêté"
 }

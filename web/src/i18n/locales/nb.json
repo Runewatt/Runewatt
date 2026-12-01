@@ -2902,5 +2902,18 @@
     "one": "Hver oppføring høyst {count} tegn.",
     "other": "Hver oppføring høyst {count} tegn."
   },
-  "sv.coords": "Lim inn koordinater som {example}, eller en lenke fra et kart."
+  "sv.coords": "Lim inn koordinater som {example}, eller en lenke fra et kart.",
+  "hx.not_allowed": "Dette delte dashbordet kan ikke gjøre det.",
+  "hx.dropped_save": "Tilkoblingen falt ut før endringen ble lagret.",
+  "hx.app_signed_out": "Appen er ikke logget på. Logg på i appen.",
+  "hx.app_no_handover": "Appen ga ikke fra seg påloggingen sin.",
+  "hx.no_answer": "Ikke noe svar.",
+  "hx.dropped_answer": "Tilkoblingen falt ut før det kom svar.",
+  "hx.too_long": "Svaret tok for lang tid.",
+  "hx.no_listen": "Runewatt åpnet ingen måte å høre deg på.",
+  "hx.bad_json_why": "Det er ikke gyldig JSON: {why}",
+  "sv.secret_set": "angitt",
+  "sv.secret_none": "ingen",
+  "ok.starting": "Starter {name}",
+  "ok.stopped_name": "{name} er stoppet"
 }

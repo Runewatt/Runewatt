@@ -3068,5 +3068,18 @@
     "many": "Každá položka nejvýše {count} znaku.",
     "other": "Každá položka nejvýše {count} znaků."
   },
-  "sv.coords": "Vložte souřadnice jako {example}, nebo odkaz z mapy."
+  "sv.coords": "Vložte souřadnice jako {example}, nebo odkaz z mapy.",
+  "hx.not_allowed": "Tento sdílený panel to neumí.",
+  "hx.dropped_save": "Spojení se přerušilo dřív, než se změna uložila.",
+  "hx.app_signed_out": "Aplikace není přihlášená. Přihlaste se v aplikaci.",
+  "hx.app_no_handover": "Aplikace nepředala své přihlášení.",
+  "hx.no_answer": "Bez odpovědi.",
+  "hx.dropped_answer": "Spojení se přerušilo dřív, než přišla odpověď.",
+  "hx.too_long": "Odpověď trvala příliš dlouho.",
+  "hx.no_listen": "Runewatt neotevřel způsob, jak vás slyšet.",
+  "hx.bad_json_why": "Toto není platný JSON: {why}",
+  "sv.secret_set": "nastaveno",
+  "sv.secret_none": "žádné",
+  "ok.starting": "Spouští se: {name}",
+  "ok.stopped_name": "Zastaveno: {name}"
 }
