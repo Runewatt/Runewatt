@@ -231,7 +231,7 @@ writing and scanning NFC tags, the This device page with installing the app, the
 notifications and phone apps, the settings search, token permissions and their activity, creating a
 token, the Tokens page, the Helpers page, the Code cards page, the Settings page descriptions, the
 Voice page, the Accounts page, the Developer page, the code card editor’s error messages, the theme
-preview, and the states of things on tiles and lists.
+preview, the dashboard editor’s error messages, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

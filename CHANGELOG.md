@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.92 (2026-11-30)
+
+- The dashboard editor’s error messages are translated into all 21 languages (checking a dashboard, its cards and their text templates).
+
 ## v0.4.91 (2026-11-30)
 
 - The code card editor’s error messages and the theme preview are translated into all 21 languages.
