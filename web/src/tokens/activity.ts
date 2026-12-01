@@ -1,4 +1,4 @@
-import { t } from '@/i18n'
+import { t, type Key } from '@/i18n'
 
 /** One entry from `runewatt/activity/list` (GET /api/runewatt/activity). */
 export interface ActivityEntry {
@@ -26,12 +26,12 @@ export interface ActivityEntry {
   event_type?: string
 }
 
-export const VIA_LABEL: Record<ActivityEntry['actor']['via'], string> = {
-  rest: 'REST API',
-  websocket: 'app or WebSocket',
-  mcp: 'MCP',
-  automation: 'automation',
-  voice: 'voice',
+export const VIA_KEY: Record<ActivityEntry['actor']['via'], Key> = {
+  rest: 'tk.via_rest',
+  websocket: 'tk.via_ws',
+  mcp: 'tk.via_mcp',
+  automation: 'tk.via_automation',
+  voice: 'tk.via_voice',
 }
 
 const humanize = (s: string) => s.replace(/_/g, ' ')
@@ -42,19 +42,20 @@ export function describeActivity(e: ActivityEntry, nameOf: (entityId: string) =>
     case 'service_call': {
       const targets = e.entity_ids ?? []
       const what = `${e.domain}.${e.service ?? ''}`
-      if (!targets.length) return `Called ${what}`
+      if (!targets.length) return t('tk.a_called', { what })
       const names = targets.slice(0, 3).map(nameOf).join(', ')
-      const more = targets.length > 3 ? ` and ${targets.length - 3} more` : ''
-      return `Called ${what} for ${names}${more}`
+      return targets.length > 3
+        ? t('tk.a_called_more', { what, names, count: targets.length - 3 })
+        : t('tk.a_called_for', { what, names })
     }
     case 'state_changed': {
       const name = nameOf(e.entity_id ?? '')
-      if (e.to == null) return `${name} was removed`
-      if (e.from == null) return `${name} appeared as ${humanize(e.to)}`
+      if (e.to == null) return t('tk.a_removed', { name })
+      if (e.from == null) return t('tk.a_appeared', { name, state: humanize(e.to) })
       return `${name}: ${humanize(e.from)} → ${humanize(e.to)}`
     }
     case 'event':
-      return `Fired ${humanize(e.event_type ?? 'an event')}`
+      return t('tk.a_fired', { event: e.event_type ? humanize(e.event_type) : t('tk.a_event') })
   }
 }
 

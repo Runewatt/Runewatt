@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { describeScope, scopeRisk, type ScopeInfo } from '@/tokens/model'
+import { t, type Key } from '@/i18n'
 
 const props = defineProps<{ scope: string; catalog?: ScopeInfo[]; raw?: boolean }>()
 const risk = computed(() => scopeRisk(props.scope, props.catalog))
 const label = computed(() => (props.raw ? props.scope : describeScope(props.scope, props.catalog)))
-const riskWord = { low: 'low risk', review: 'review', high: 'high risk' } as const
+const RISK_KEY: Record<string, Key> = { low: 'tk.r_low', review: 'tk.r_review', high: 'tk.r_high' }
+const riskWord = computed(() => t(RISK_KEY[risk.value]!))
 </script>
 
 <template>
-  <span class="chip" :data-risk="risk" :title="raw ? `${riskWord[risk]}` : `${scope} (${riskWord[risk]})`">
-    <span class="dot" aria-hidden="true"></span>{{ label }}<span class="visually-hidden">, {{ riskWord[risk] }}</span>
+  <span class="chip" :data-risk="risk" :title="raw ? riskWord : `${scope} (${riskWord})`">
+    <span class="dot" aria-hidden="true"></span>{{ label }}<span class="visually-hidden">, {{ riskWord }}</span>
   </span>
 </template>
 

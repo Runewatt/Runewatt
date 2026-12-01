@@ -3,7 +3,8 @@ import { onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
-import { VIA_LABEL, describeActivity, type ActivityEntry } from '@/tokens/activity'
+import { t } from '@/i18n'
+import { VIA_KEY, describeActivity, type ActivityEntry } from '@/tokens/activity'
 import { entityName, relativeTime } from '@/utils/entity'
 
 const props = defineProps<{ tokenId: string; tokenName: string }>()
@@ -26,20 +27,20 @@ function nameOf(id: string): string {
 </script>
 
 <template>
-  <section class="activity" :aria-label="`Recent activity of ${tokenName}`">
+  <section class="activity" :aria-label="t('tk.activity_of', { name: tokenName })">
     <header>
-      <h4>Recent activity</h4>
-      <button class="btn btn-small btn-ghost" type="button" :aria-label="`Refresh activity of ${tokenName}`" @click="load"><Icon name="restart" :size="16" />Refresh</button>
+      <h4>{{ t('tk.activity') }}</h4>
+      <button class="btn btn-small btn-ghost" type="button" :aria-label="t('tk.refresh_of', { name: tokenName })" @click="load"><Icon name="restart" :size="16" />{{ t('tk.refresh') }}</button>
     </header>
-    <p v-if="entries === null" class="hint">Loading…</p>
-    <p v-else-if="entries === false" class="hint">This server doesn't keep an activity log.</p>
-    <p v-else-if="!entries.length" class="hint">Nothing since the server started.</p>
+    <p v-if="entries === null" class="hint">{{ t('gen.loading') }}</p>
+    <p v-else-if="entries === false" class="hint">{{ t('tk.no_log') }}</p>
+    <p v-else-if="!entries.length" class="hint">{{ t('tk.nothing_since') }}</p>
     <ol v-else class="entries">
       <li v-for="(e, i) in entries" :key="`${e.context_id}-${i}`" :class="{ followed: !e.direct }">
         <span class="what">{{ describeActivity(e, nameOf) }}</span>
         <span class="meta">
-          <span v-if="!e.direct" title="Followed from the token's request, e.g. a plugin handling its call">as a result</span>
-          <span>via {{ VIA_LABEL[e.actor.via] }}</span>
+          <span v-if="!e.direct" :title="t('tk.result_title')">{{ t('tk.result') }}</span>
+          <span>{{ t('tk.via', { how: t(VIA_KEY[e.actor.via]) }) }}</span>
           <time :datetime="e.time">{{ relativeTime(e.time) }}</time>
         </span>
       </li>

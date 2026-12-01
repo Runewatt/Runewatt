@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.83 (2026-11-30)
+
+- Token permissions, presets and each token's recent activity are translated into all 21 languages.
+
 ## v0.4.82 (2026-11-30)
 
 - The This device page (installing the app, the wall tablet, notifications and phone apps) and the

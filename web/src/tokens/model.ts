@@ -1,4 +1,5 @@
 // Scoped `runewatt_` access tokens. Shapes follow docs/contracts/v0.3-api.md section 1.
+import { t, type Key } from '@/i18n'
 
 export type Risk = 'low' | 'review' | 'high'
 /** `session`: someone signed in with a password (docs/accounts.md); made by signing in, never here. */
@@ -91,6 +92,30 @@ export const DEFAULT_SCOPES: ScopeInfo[] = [
   { scope: 'admin', title: 'Full admin', description: 'Everything, including security settings.', risk: 'high', pattern: false },
 ]
 
+/** Each known scope's title and description in the app's language; a scope the app doesn't know keeps the server's English. */
+const SCOPE_TEXT: Record<string, [Key, Key]> = {
+  'states:read:<glob>': ['tk.s_states', 'tk.d_states'],
+  'services:call:<domain>': ['tk.s_call', 'tk.d_call'],
+  'events:subscribe:<glob>': ['tk.s_sub', 'tk.d_sub'],
+  'events:fire:<glob>': ['tk.s_fire', 'tk.d_fire'],
+  'history:read': ['tk.s_history', 'tk.d_history'],
+  'registry:read': ['tk.s_reg_r', 'tk.d_reg_r'],
+  'registry:write': ['tk.s_reg_w', 'tk.d_reg_w'],
+  'config:read': ['tk.s_config', 'tk.d_config'],
+  'plugins:read': ['tk.s_plug_r', 'tk.d_plug_r'],
+  'plugins:manage': ['tk.s_plug_m', 'tk.d_plug_m'],
+  'dashboards:read': ['tk.s_dash_r', 'tk.d_dash_r'],
+  'dashboards:write': ['tk.s_dash_w', 'tk.d_dash_w'],
+  'automations:read': ['tk.s_auto_r', 'tk.d_auto_r'],
+  'automations:propose': ['tk.s_auto_p', 'tk.d_auto_p'],
+  'automations:write': ['tk.s_auto_w', 'tk.d_auto_w'],
+  'tokens:manage': ['tk.s_tokens', 'tk.d_tokens'],
+  mcp: ['tk.s_mcp', 'tk.d_mcp'],
+  admin: ['tk.s_admin', 'tk.d_admin'],
+}
+export const scopeTitle = (info: ScopeInfo): string => (SCOPE_TEXT[info.scope] ? t(SCOPE_TEXT[info.scope]![0]) : info.title)
+export const scopeDescription = (info: ScopeInfo): string => (SCOPE_TEXT[info.scope] ? t(SCOPE_TEXT[info.scope]![1]) : info.description)
+
 /** Domains where control means physical security: calling their actions is always high risk. */
 export const SENSITIVE_DOMAINS = ['lock', 'alarm_control_panel', 'cover', 'valve', 'siren', 'camera'] as const
 
@@ -136,18 +161,18 @@ export const tokenRisk = (scopes: string[], catalog?: ScopeInfo[]): Risk => maxR
 
 /** Plain-language one-liner for a concrete scope, for chips and the summary. */
 export function describeScope(scope: string, catalog: ScopeInfo[] = DEFAULT_SCOPES): string {
-  if (scope === 'authenticated') return 'Any valid token'
-  if (scope === 'none') return 'No token needed (authenticates in-band)'
-  if (scope.includes(' | ')) return scope.split(' | ').map((p) => describeScope(p.trim(), catalog)).join(' or ')
+  if (scope === 'authenticated') return t('tk.any_token')
+  if (scope === 'none') return t('tk.no_token')
+  if (scope.includes(' | ')) return scope.split(' | ').map((p) => describeScope(p.trim(), catalog)).join(` ${t('tk.or')} `)
   const { info, arg } = parseScope(scope, catalog)
   if (!info) return scope
-  if (!arg) return info.title
+  if (!arg) return scopeTitle(info)
   const all = arg === '*'
-  if (scope.startsWith('states:read:')) return all ? 'See every device' : `See ${arg}`
-  if (scope.startsWith('services:call:')) return all ? 'Control every device' : arg.includes('.') ? `Run ${arg}` : `Control ${arg} devices`
-  if (scope.startsWith('events:subscribe:')) return all ? 'Listen to every event' : `Listen to ${arg}`
-  if (scope.startsWith('events:fire:')) return all ? 'Fire any event' : `Fire ${arg}`
-  return `${info.title}: ${arg}`
+  if (scope.startsWith('states:read:')) return all ? t('tk.see_all') : t('tk.see', { what: arg })
+  if (scope.startsWith('services:call:')) return all ? t('tk.control_all') : arg.includes('.') ? t('tk.run', { what: arg }) : t('tk.control', { domain: arg })
+  if (scope.startsWith('events:subscribe:')) return all ? t('tk.listen_all') : t('tk.listen', { what: arg })
+  if (scope.startsWith('events:fire:')) return all ? t('tk.fire_all') : t('tk.fire', { what: arg })
+  return `${scopeTitle(info)}: ${arg}`
 }
 
 export const PRESET_IDS = ['readonly', 'lights', 'mcp-look', 'mcp', 'mcp-automations', 'mcp-home', 'admin'] as const
@@ -161,13 +186,13 @@ export interface Preset {
 }
 
 export const PRESETS: Preset[] = [
-  { id: 'readonly', name: 'Read-only dashboard', blurb: 'For a wall tablet that only shows things.', kind: 'user', scopes: ['states:read:*', 'history:read', 'config:read', 'dashboards:read'] },
-  { id: 'lights', name: 'Lights & switches control', blurb: 'For a remote or a script that turns lights and plugs on and off.', kind: 'user', scopes: ['states:read:light.*', 'states:read:switch.*', 'services:call:light', 'services:call:switch', 'config:read'] },
-  { id: 'mcp-look', name: 'AI assistant: look only', blurb: 'Answers questions about your home and its history. Changes nothing.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read'] },
-  { id: 'mcp', name: 'AI assistant: lights', blurb: 'Sees your home and turns lights on and off.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'services:call:light'] },
-  { id: 'mcp-automations', name: 'AI assistant: writes automations', blurb: 'Drafts automations for you to review and turn on. Changes no devices.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read', 'automations:propose'] },
-  { id: 'mcp-home', name: 'AI assistant: runs the home', blurb: 'Controls any device. Locks, alarms, covers and more than 10 things at once ask you first.', kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read', 'services:call:*'] },
-  { id: 'admin', name: 'Full admin', blurb: 'Everything you can do. Keep it somewhere safe.', kind: 'user', scopes: ['admin'] },
+  { id: 'readonly', get name() { return t('tk.p_readonly') }, get blurb() { return t('tk.b_readonly') }, kind: 'user', scopes: ['states:read:*', 'history:read', 'config:read', 'dashboards:read'] },
+  { id: 'lights', get name() { return t('tk.p_lights') }, get blurb() { return t('tk.b_lights') }, kind: 'user', scopes: ['states:read:light.*', 'states:read:switch.*', 'services:call:light', 'services:call:switch', 'config:read'] },
+  { id: 'mcp-look', get name() { return t('tk.p_mcp_look') }, get blurb() { return t('tk.b_mcp_look') }, kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read'] },
+  { id: 'mcp', get name() { return t('tk.p_mcp') }, get blurb() { return t('tk.b_mcp') }, kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'services:call:light'] },
+  { id: 'mcp-automations', get name() { return t('tk.p_mcp_auto') }, get blurb() { return t('tk.b_mcp_auto') }, kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read', 'automations:propose'] },
+  { id: 'mcp-home', get name() { return t('tk.p_mcp_home') }, get blurb() { return t('tk.b_mcp_home') }, kind: 'mcp', scopes: ['mcp', 'states:read:*', 'config:read', 'history:read', 'services:call:*'] },
+  { id: 'admin', get name() { return t('tk.p_admin') }, get blurb() { return t('tk.b_admin') }, kind: 'user', scopes: ['admin'] },
 ]
 
 /** Is `scope` acceptable input for the template `info` (used by the custom builder)? */
