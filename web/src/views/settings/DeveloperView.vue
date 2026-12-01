@@ -9,6 +9,7 @@ import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
 import { MCP_TOOLS, areasOf, deref, fetchOpenApi, flattenOperations, matchesQuery, type FlatOperation, type OpenApiDoc } from '@/dev/openapi'
 import { SAMPLE_OPENAPI } from '@/dev/sampleOpenapi'
+import { slotted, t as tr } from '@/i18n'
 
 const hass = useHass()
 const tokens = useTokens()
@@ -113,6 +114,8 @@ const curlExample = computed(
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
        "params":{"name":"list_api_areas","arguments":{}}}'`,
 )
+// The code in the WebSocket tab's opening sentence, by slot.
+const WS_CODE: Record<string, string> = { path: '/api/websocket', auth: '{"type":"auth","access_token":"runewatt_…"}', id: 'id' }
 const describeExample = `{"jsonrpc":"2.0","id":2,"method":"tools/call",
  "params":{"name":"describe_api","arguments":{"operation_id":"call_service"}}}`
 const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
@@ -126,13 +129,13 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
   <div class="dev">
     <header class="intro">
       <div class="intro-copy">
-        <h2>API and MCP</h2>
-        <p class="hint">Everything the Runewatt UI does goes through this API. Each operation names the permission a token needs. AI agents use the MCP endpoint to discover the same operations.</p>
+        <h2>{{ tr('dx.title') }}</h2>
+        <p class="hint">{{ tr('dx.intro') }}</p>
       </div>
-      <div class="tabs" role="tablist" aria-label="Reference">
-        <button type="button" role="tab" class="tab" :aria-selected="tab === 'rest'" @click="tab = 'rest'"><Icon name="code" :size="18" />REST API</button>
+      <div class="tabs" role="tablist" :aria-label="tr('dx.reference')">
+        <button type="button" role="tab" class="tab" :aria-selected="tab === 'rest'" @click="tab = 'rest'"><Icon name="code" :size="18" />{{ tr('dx.rest') }}</button>
         <button type="button" role="tab" class="tab" :aria-selected="tab === 'ws'" @click="tab = 'ws'"><Icon name="bolt" :size="18" />WebSocket</button>
-        <button type="button" role="tab" class="tab" :aria-selected="tab === 'mcp'" @click="tab = 'mcp'"><Icon name="robot" :size="18" />MCP for agents</button>
+        <button type="button" role="tab" class="tab" :aria-selected="tab === 'mcp'" @click="tab = 'mcp'"><Icon name="robot" :size="18" />{{ tr('dx.mcp') }}</button>
       </div>
     </header>
 
@@ -140,23 +143,23 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
       <Icon name="alert" :size="20" />
       <div>
         <p>{{ loadError }}</p>
-        <button class="btn btn-small" type="button" @click="useSample">Preview with the sample document</button>
+        <button class="btn btn-small" type="button" @click="useSample">{{ tr('dx.use_sample') }}</button>
       </div>
     </div>
     <p v-if="isSample && tab !== 'mcp'" class="note">
       <Icon name="sparkle" :size="18" />
-      <span>{{ hass.mode === 'demo' ? 'The demo house has no server, so this is a sample of the document Runewatt publishes at /api/openapi.json.' : 'Showing the sample document, not your server’s.' }}</span>
+      <span>{{ hass.mode === 'demo' ? tr('dx.demo_sample', { path: '/api/openapi.json' }) : tr('dx.sample') }}</span>
     </p>
 
     <!-- REST -->
-    <section v-if="tab === 'rest' && doc" class="rest" aria-label="REST API">
-      <aside class="areas" aria-label="Areas">
+    <section v-if="tab === 'rest' && doc" class="rest" :aria-label="tr('dx.rest')">
+      <aside class="areas" :aria-label="tr('dx.areas')">
         <label class="search">
           <Icon name="search" :size="18" />
-          <input v-model="query" type="search" placeholder="Search paths, scopes" aria-label="Search operations" />
+          <input v-model="query" type="search" :placeholder="tr('dx.search_ph')" :aria-label="tr('dx.search_ops')" />
         </label>
         <button type="button" class="area" :aria-pressed="area === null" @click="area = null">
-          <span>All areas</span><span class="count">{{ ops.length }}</span>
+          <span>{{ tr('dx.all_areas') }}</span><span class="count">{{ ops.length }}</span>
         </button>
         <button v-for="a in areas" :key="a.name" type="button" class="area" :aria-pressed="area === a.name" :title="a.description" @click="area = area === a.name ? null : a.name">
           <span>{{ a.name }}</span><span class="count">{{ a.count }}</span>
@@ -167,7 +170,7 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
       </aside>
 
       <div class="ops">
-        <p v-if="!grouped.length" class="hint">No operations match “{{ query }}”.</p>
+        <p v-if="!grouped.length" class="hint">{{ tr('dx.no_match', { query }) }}</p>
         <section v-for="[name, list] in grouped" :key="name" class="group" :aria-labelledby="`area-${name}`">
           <header class="group-head">
             <h3 :id="`area-${name}`">{{ name }}</h3>
@@ -185,20 +188,25 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
               <div v-if="open.has(keyOf(o))" class="op-detail">
                 <p v-if="o.description" class="desc">{{ o.description }}</p>
                 <dl class="meta">
-                  <dt>Operation id</dt>
+                  <dt>{{ tr('dx.op_id') }}</dt>
                   <dd><code>{{ o.operationId }}</code></dd>
-                  <dt>Permission</dt>
-                  <dd><code>{{ o['x-runewatt-scope'] ?? 'not declared' }}</code></dd>
+                  <dt>{{ tr('dx.permission') }}</dt>
+                  <dd><code>{{ o['x-runewatt-scope'] ?? tr('dx.undeclared') }}</code></dd>
                 </dl>
                 <div v-if="o.parameters?.length" class="part">
-                  <h4>Parameters</h4>
+                  <h4>{{ tr('dx.params') }}</h4>
                   <table class="params">
                     <thead>
-                      <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Type</th><th scope="col">Description</th></tr>
+                      <tr>
+                        <th scope="col">{{ tr('nd.name') }}</th>
+                        <th scope="col">{{ tr('dx.in') }}</th>
+                        <th scope="col">{{ tr('dx.type') }}</th>
+                        <th scope="col">{{ tr('dx.description') }}</th>
+                      </tr>
                     </thead>
                     <tbody>
                       <tr v-for="p in o.parameters" :key="p.name + p.in">
-                        <td><code>{{ p.name }}</code><span v-if="p.required" class="req">required</span></td>
+                        <td><code>{{ p.name }}</code><span v-if="p.required" class="req">{{ tr('dx.required') }}</span></td>
                         <td>{{ p.in }}</td>
                         <td><code>{{ deref(doc, p.schema)?.type ?? 'string' }}</code></td>
                         <td>{{ p.description }}</td>
@@ -207,11 +215,11 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
                   </table>
                 </div>
                 <div v-if="bodySchema(o)" class="part">
-                  <h4>Request body</h4>
+                  <h4>{{ tr('dx.body') }}</h4>
                   <SchemaTree :doc="doc" :schema="bodySchema(o)" />
                 </div>
                 <div v-if="responses(o).length" class="part">
-                  <h4>Responses</h4>
+                  <h4>{{ tr('dx.responses') }}</h4>
                   <div v-for="[code, r] in responses(o)" :key="code" class="resp">
                     <p><span class="code" :data-ok="code.startsWith('2')">{{ code }}</span>{{ r.description }}</p>
                     <SchemaTree v-if="r.content?.['application/json']?.schema" :doc="doc" :schema="r.content['application/json'].schema" />
@@ -225,11 +233,15 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
     </section>
 
     <!-- WebSocket -->
-    <section v-if="tab === 'ws' && doc" class="ws" aria-label="WebSocket commands">
-      <p class="hint">Connect to <code>/api/websocket</code>, authenticate with <code>{"type":"auth","access_token":"runewatt_…"}</code>, then send commands with an increasing <code>id</code>. Home Assistant clients work unchanged.</p>
+    <section v-if="tab === 'ws' && doc" class="ws" :aria-label="tr('dx.ws_commands')">
+      <p class="hint">
+        <template v-for="(part, i) in slotted(tr('dx.ws_hint'))" :key="i"
+          ><code v-if="part.slot">{{ WS_CODE[part.slot] }}</code><template v-else>{{ part.text }}</template></template
+        >
+      </p>
       <label class="search wide">
         <Icon name="search" :size="18" />
-        <input v-model="wsQuery" type="search" placeholder="Search commands" aria-label="Search commands" />
+        <input v-model="wsQuery" type="search" :placeholder="tr('dx.search_cmds')" :aria-label="tr('dx.search_cmds')" />
       </label>
       <ul class="op-list">
         <li v-for="c in wsCommands" :key="c.name" class="op" :class="{ open: wsOpen.has(c.name) }">
@@ -242,50 +254,65 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
           </button>
           <div v-if="wsOpen.has(c.name)" class="op-detail">
             <div class="part">
-              <h4>Message</h4>
-              <pre><code>{{ JSON.stringify({ id: 7, type: c.name, ...(c.params ? { '…': 'params below' } : {}) }) }}</code></pre>
+              <h4>{{ tr('dx.message') }}</h4>
+              <pre><code>{{ JSON.stringify({ id: 7, type: c.name, ...(c.params ? { '…': tr('dx.params_below') } : {}) }) }}</code></pre>
             </div>
             <div v-if="c.params" class="part">
-              <h4>Parameters</h4>
+              <h4>{{ tr('dx.params') }}</h4>
               <SchemaTree :doc="doc" :schema="c.params" />
             </div>
             <div v-if="c.result" class="part">
-              <h4>Result</h4>
+              <h4>{{ tr('dx.result') }}</h4>
               <SchemaTree :doc="doc" :schema="c.result" />
             </div>
-            <p v-if="c.subscription" class="hint">Replies with a result, then streams <code>{"type":"event"}</code> messages with the same id until you unsubscribe.</p>
+            <p v-if="c.subscription" class="hint">
+              <template v-for="(part, i) in slotted(tr('dx.sub_hint'))" :key="i"
+                ><code v-if="part.slot">{"type":"event"}</code><template v-else>{{ part.text }}</template></template
+              >
+            </p>
           </div>
         </li>
       </ul>
     </section>
 
     <!-- MCP -->
-    <section v-if="tab === 'mcp'" class="mcp" aria-label="MCP for agents">
+    <section v-if="tab === 'mcp'" class="mcp" :aria-label="tr('dx.mcp')">
       <div class="mcp-hero">
         <div class="mcp-copy">
-          <h3>Let an AI agent use your home</h3>
-          <p>Runewatt speaks the Model Context Protocol. An agent gets four small tools and learns the rest of the API by asking, so it always sees what your server can actually do, limited by its token's permissions.</p>
-          <button class="btn btn-primary" type="button" @click="router.push('/settings/tokens?preset=mcp')"><Icon name="key" :size="18" />Create an MCP token</button>
+          <h3>{{ tr('dx.hero') }}</h3>
+          <p>{{ tr('dx.hero_text', { count: MCP_TOOLS.length }) }}</p>
+          <button class="btn btn-primary" type="button" @click="router.push('/settings/tokens?preset=mcp')"><Icon name="key" :size="18" />{{ tr('dx.create_token') }}</button>
         </div>
         <div class="endpoint">
-          <span class="label">Endpoint</span>
+          <span class="label">{{ tr('dx.endpoint') }}</span>
           <code>{{ endpoint }}</code>
-          <CopyButton :text="endpoint" label="Copy URL" small />
-          <p class="hint">Streamable HTTP, JSON-RPC 2.0. The token needs the <code>mcp</code> permission.</p>
+          <CopyButton :text="endpoint" :label="tr('dx.copy_url')" small />
+          <p class="hint">
+            <template v-for="(part, i) in slotted(tr('dx.transport'))" :key="i"
+              ><code v-if="part.slot">mcp</code><template v-else>{{ part.text }}</template></template
+            >
+          </p>
         </div>
       </div>
 
       <section aria-labelledby="flow-h">
-        <h3 id="flow-h">How an agent finds its way</h3>
+        <h3 id="flow-h">{{ tr('dx.flow') }}</h3>
         <ol class="flow">
-          <li><code>list_api_areas</code><span>See which areas exist: states, services, history and so on.</span></li>
-          <li><code>describe_api</code><span>Read one area's operations, then one operation's parameters and the permission it needs.</span></li>
-          <li><code>read_api</code> / <code>run_api</code><span>Run it: <code>read_api</code> for reads, <code>run_api</code> for changes, so your MCP client can allow reads and ask before changes. The server checks the token's permissions on every call.</span></li>
+          <li><code>list_api_areas</code><span>{{ tr('dx.flow1') }}</span></li>
+          <li><code>describe_api</code><span>{{ tr('dx.flow2') }}</span></li>
+          <li>
+            <code>read_api</code> / <code>run_api</code
+            ><span
+              ><template v-for="(part, i) in slotted(tr('dx.flow3'))" :key="i"
+                ><code v-if="part.slot">{{ part.slot }}</code><template v-else>{{ part.text }}</template></template
+              ></span
+            >
+          </li>
         </ol>
       </section>
 
       <section aria-labelledby="tools-h">
-        <h3 id="tools-h">The five tools</h3>
+        <h3 id="tools-h">{{ tr('dx.tools', { count: MCP_TOOLS.length }) }}</h3>
         <dl class="tools">
           <template v-for="t in MCP_TOOLS" :key="t.name">
             <dt><code>{{ t.name }}</code></dt>
@@ -300,18 +327,18 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
       <div class="snips">
         <section class="snip" aria-labelledby="cfg-h">
           <header>
-            <h3 id="cfg-h">Client configuration</h3>
+            <h3 id="cfg-h">{{ tr('dx.cfg') }}</h3>
             <CopyButton :text="clientConfig" small />
           </header>
-          <p class="hint">For MCP clients that read a JSON server list. Replace the token placeholder.</p>
+          <p class="hint">{{ tr('dx.cfg_hint') }}</p>
           <pre><code>{{ clientConfig }}</code></pre>
         </section>
         <section class="snip" aria-labelledby="curl-h">
           <header>
-            <h3 id="curl-h">Try it with curl</h3>
+            <h3 id="curl-h">{{ tr('dx.curl') }}</h3>
             <CopyButton :text="curlExample" small />
           </header>
-          <p class="hint">Calls the first tool directly. Then describe and call an operation:</p>
+          <p class="hint">{{ tr('dx.curl_hint') }}</p>
           <pre><code>{{ curlExample }}</code></pre>
           <pre><code>{{ describeExample }}</code></pre>
           <pre><code>{{ callExample }}</code></pre>
@@ -319,7 +346,7 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
       </div>
     </section>
 
-    <p v-if="loading" class="hint">Loading the API description…</p>
+    <p v-if="loading" class="hint">{{ tr('dx.loading') }}</p>
   </div>
 </template>
 

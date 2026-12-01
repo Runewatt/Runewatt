@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.90 (2026-11-30)
+
+- The Developer page is translated into all 21 languages (the REST and WebSocket reference around the server’s own descriptions, and the MCP guide and its tools).
+
 ## v0.4.89 (2026-11-30)
 
 - The Accounts page is translated into all 21 languages (your password, passkeys, the first-run token, people and who’s home), and so are its messages from the server.

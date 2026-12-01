@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { deref, refName, typeLabel, type OpenApiDoc, type Schema } from '@/dev/openapi'
+import { t } from '@/i18n'
 
 defineOptions({ name: 'SchemaTree' })
 const props = withDefaults(defineProps<{ doc: OpenApiDoc; schema?: Schema; depth?: number; seen?: string[] }>(), { depth: 0, seen: () => [] })
@@ -29,7 +30,7 @@ const required = computed(() => new Set(target.value?.required ?? []))
         <div class="prop">
           <code class="k">{{ k }}</code>
           <span class="t">{{ typeLabel(doc, s) }}</span>
-          <span v-if="required.has(k)" class="req">required</span>
+          <span v-if="required.has(k)" class="req">{{ t('dx.required') }}</span>
           <span v-if="deref(doc, s)?.description" class="desc">{{ deref(doc, s)?.description }}</span>
         </div>
         <SchemaTree v-if="refName(s) || deref(doc, s)?.properties || deref(doc, s)?.items" :doc="doc" :schema="s" :depth="depth + 1" :seen="nextSeen" />

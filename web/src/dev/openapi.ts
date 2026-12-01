@@ -1,6 +1,8 @@
 // The slice of OpenAPI 3.1 the developer page reads, plus Runewatt's extensions
 // (`x-runewatt-scope`, `x-runewatt-websocket`). See docs/contracts/v0.3-api.md section 2.
 
+import { t } from '@/i18n'
+
 export interface Schema {
   $ref?: string
   type?: string | string[]
@@ -142,9 +144,20 @@ export interface McpTool {
 
 /** The MCP tools. Reads and changes are separate tools so an MCP client can allow reads and confirm changes. */
 export const MCP_TOOLS: McpTool[] = [
-  { name: 'list_api_areas', summary: 'Lists the API areas with a one-line description and how many operations each has.', input: '{}' },
-  { name: 'describe_api', summary: 'Shows the operations in an area, or one operation’s parameters, body, response and required permission.', input: '{ "area"?: string, "operation_id"?: string }' },
-  { name: 'read_api', summary: 'Runs one read-only (GET) operation as the token: states, history, registries. Changes nothing, so an MCP client can allow it without asking.', input: '{ "operation_id": string, "path_params"?: {…}, "query"?: {…} }' },
-  { name: 'run_api', summary: 'Runs one operation that changes something as the token: control a device, edit a dashboard. Permissions are checked by the server.', input: '{ "operation_id": string, "path_params"?: {…}, "query"?: {…}, "body"?: {…} }' },
-  { name: 'find_entities', summary: 'Searches the devices the token can see by name, type or room.', input: '{ "query": string, "domain"?: string, "area"?: string, "limit"?: number }' },
+  tool('list_api_areas', 'dx.t_list', '{}'),
+  tool('describe_api', 'dx.t_describe', '{ "area"?: string, "operation_id"?: string }'),
+  tool('read_api', 'dx.t_read', '{ "operation_id": string, "path_params"?: {…}, "query"?: {…} }'),
+  tool('run_api', 'dx.t_run', '{ "operation_id": string, "path_params"?: {…}, "query"?: {…}, "body"?: {…} }'),
+  tool('find_entities', 'dx.t_find', '{ "query": string, "domain"?: string, "area"?: string, "limit"?: number }'),
 ]
+
+/** A tool whose summary reads in the page's language. */
+function tool(name: string, key: 'dx.t_list' | 'dx.t_describe' | 'dx.t_read' | 'dx.t_run' | 'dx.t_find', input: string): McpTool {
+  return {
+    name,
+    input,
+    get summary() {
+      return t(key)
+    },
+  }
+}
