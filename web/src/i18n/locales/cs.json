@@ -3106,5 +3106,7 @@
   "rt.script": "Skript",
   "rt.scene": "Scéna",
   "rt.shared": "Sdíleno",
-  "sx.today": "dnes"
+  "sx.today": "dnes",
+  "dt.chart_label": "Historie: {names}",
+  "sp.field_json": "{label}: toto není platný JSON."
 }

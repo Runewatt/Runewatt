@@ -2939,5 +2939,7 @@
   "rt.script": "Betik",
   "rt.scene": "Sahne",
   "rt.shared": "Paylaşılan",
-  "sx.today": "bugün"
+  "sx.today": "bugün",
+  "dt.chart_label": "{names} geçmişi",
+  "sp.field_json": "{label} geçerli bir JSON değil."
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.109 (2026-11-30)
+
+- The chart card's screen reader label names its devices in your language, and the script run form's field checks and required mark are in every language.
+
 ## v0.4.108 (2026-11-30)
 
 - The statistic card's labels and period, the logbook and button cards' default names, and "Unavailable" on glance and list cards are in every language.

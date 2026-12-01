@@ -2857,5 +2857,7 @@
   "rt.script": "スクリプト",
   "rt.scene": "シーン",
   "rt.shared": "共有",
-  "sx.today": "今日"
+  "sx.today": "今日",
+  "dt.chart_label": "{names} の履歴",
+  "sp.field_json": "{label} は有効な JSON ではありません。"
 }

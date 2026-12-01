@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { entityName } from '@/utils/entity'
+import { t as tr } from '@/i18n'
 
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
@@ -82,7 +83,7 @@ const unitOf = (id: string) => String(hass.entities[id]?.attributes.unit_of_meas
 <template>
   <div class="dcard chart">
     <span class="dcard-title">{{ card.title || `Last ${hours} hours` }}</span>
-    <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="plot" role="img" :aria-label="`History of ${ids.join(', ')}`">
+    <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="plot" role="img" :aria-label="tr('dt.chart_label', { names: ids.map((id) => (hass.entities[id] ? entityName(hass.entities[id]!) : id)).join(', ') })">
       <template v-for="p in paths" :key="p.id">
         <template v-if="style === 'bar'">
           <rect v-for="(b, j) in p.bars" :key="j" :x="b.x" :y="b.y" :width="b.w" :height="b.h" :fill="p.color" rx="1.5" />

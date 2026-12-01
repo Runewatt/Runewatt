@@ -2940,5 +2940,7 @@
   "rt.script": "Script",
   "rt.scene": "Scene",
   "rt.shared": "Shared",
-  "sx.today": "today"
+  "sx.today": "today",
+  "dt.chart_label": "History of {names}",
+  "sp.field_json": "{label} isn't valid JSON."
 }

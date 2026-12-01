@@ -2857,5 +2857,7 @@
   "rt.script": "스크립트",
   "rt.scene": "장면",
   "rt.shared": "공유됨",
-  "sx.today": "오늘"
+  "sx.today": "오늘",
+  "dt.chart_label": "{names} 기록",
+  "sp.field_json": "{label}이(가) 올바른 JSON이 아닙니다."
 }

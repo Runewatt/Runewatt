@@ -2940,5 +2940,7 @@
   "rt.script": "Skripti",
   "rt.scene": "Tilanne",
   "rt.shared": "Jaettu",
-  "sx.today": "tänään"
+  "sx.today": "tänään",
+  "dt.chart_label": "Historia: {names}",
+  "sp.field_json": "{label}: tämä ei ole kelvollista JSONia."
 }

@@ -33,7 +33,7 @@ function submit() {
       <option v-for="e in hass.entityList" :key="e.entity_id" :value="e.entity_id">{{ e.attributes.friendly_name }}</option>
     </datalist>
     <div v-for="f in fields" :key="f.key" class="field">
-      <label :for="`f-${uid}-${f.key}`">{{ f.label }}<span v-if="f.field.required" class="req" aria-label="needed">*</span></label>
+      <label :for="`f-${uid}-${f.key}`">{{ f.label }}<span v-if="f.field.required" class="req" :aria-label="t('dx.required')">*</span></label>
       <input
         v-if="inputFor(f.field) === 'boolean'"
         :id="`f-${uid}-${f.key}`"

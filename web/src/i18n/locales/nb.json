@@ -2940,5 +2940,7 @@
   "rt.script": "Skript",
   "rt.scene": "Scene",
   "rt.shared": "Delt",
-  "sx.today": "i dag"
+  "sx.today": "i dag",
+  "dt.chart_label": "Historikk for {names}",
+  "sp.field_json": "{label} er ikke gyldig JSON."
 }

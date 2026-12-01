@@ -2940,5 +2940,7 @@
   "rt.script": "Script",
   "rt.scene": "Scène",
   "rt.shared": "Gedeeld",
-  "sx.today": "vandaag"
+  "sx.today": "vandaag",
+  "dt.chart_label": "Geschiedenis van {names}",
+  "sp.field_json": "{label} is geen geldige JSON."
 }

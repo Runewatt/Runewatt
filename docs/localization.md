@@ -240,7 +240,8 @@ player tiles, the camera player, the code card messages, the reminder to set you
 the room card, the checks on server settings, the voice assistant’s own replies, the built-in
 themes’ descriptions, the offer to reload for a new version, the button card’s confirmation hint,
 page titles in the browser tab and on a phone, the statistic card’s labels, the logbook and button
-cards’ default names, and the states of things on tiles and lists.
+cards’ default names, the chart card’s screen reader label, the script run form’s field checks, and
+the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

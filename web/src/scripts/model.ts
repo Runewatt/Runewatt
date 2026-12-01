@@ -90,11 +90,11 @@ export function runData(doc: ScriptDoc, values: Record<string, unknown>): Record
       try {
         v = JSON.parse(v)
       } catch {
-        throw new Error(`${label} isn't valid JSON.`)
+        throw new Error(t('sp.field_json', { label }))
       }
     }
     if (v === undefined) {
-      if (field.required) throw new Error(`${label} is needed.`)
+      if (field.required) throw new Error(t('hp.e_needed', { label }))
       continue
     }
     out[key] = v

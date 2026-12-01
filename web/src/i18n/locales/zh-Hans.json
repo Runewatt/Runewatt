@@ -2857,5 +2857,7 @@
   "rt.script": "脚本",
   "rt.scene": "场景",
   "rt.shared": "已分享",
-  "sx.today": "今天"
+  "sx.today": "今天",
+  "dt.chart_label": "{names} 的历史记录",
+  "sp.field_json": "{label} 不是有效的 JSON。"
 }

@@ -2940,5 +2940,7 @@
   "rt.script": "Σενάριο",
   "rt.scene": "Σκηνή",
   "rt.shared": "Κοινοποιήθηκε",
-  "sx.today": "σήμερα"
+  "sx.today": "σήμερα",
+  "dt.chart_label": "Ιστορικό: {names}",
+  "sp.field_json": "{label}: δεν είναι έγκυρο JSON."
 }
