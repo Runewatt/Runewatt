@@ -1803,5 +1803,52 @@
     "other": "{count} udeladt"
   },
   "hi.applying": "Henter over…",
-  "hi.apply": "Hent det over"
+  "hi.apply": "Hent det over",
+  "rd.k_serial": "USB-seriel adapter",
+  "rd.zigbee_stick": "Zigbee-stik",
+  "rd.zwave_stick": "Z-Wave-stik",
+  "rd.mqtt": "Dine Zigbee-enheder vises som entiteter via MQTT-pluginnet. Installer det fra {link}; det finder selv Runewatts broker.",
+  "rd.downloading": "Henter Zigbee2MQTT {version}… {pct} %",
+  "rd.starting": "Starter Zigbee2MQTT…",
+  "rd.running": {
+    "one": "Kører, {count} enhed parret",
+    "other": "Kører, {count} enheder parret"
+  },
+  "rd.retry_in": "Stoppet. Prøver igen om {s} s.",
+  "rd.retrying": "Stoppet. Prøver igen…",
+  "rd.unsupported": "Denne server kan ikke lede efter USB-stik. Opdater Runewatt til v0.3.89 eller nyere.",
+  "rd.looking": "Leder efter USB-stik…",
+  "rd.sticks": "USB-stik",
+  "rd.sticks_p": "Zigbee- og Z-Wave-stik sat i denne maskine. Runewatt finder dem ved navn, så det er ligegyldigt, hvilken port de sidder i.",
+  "rd.not_allowed": "Runewatt har ikke lov til at åbne det",
+  "rd.need_linux": "USB-stik kræver Runewatt på Linux.",
+  "rd.none": "Ingen USB-stik er sat i. Sæt et i, så dukker det op her.",
+  "rd.z_offer": "Runewatt kan køre Zigbee2MQTT for dit {stick}: det henter det én gang ({mb} MB), giver det sit eget netværk og holder det kørende. Der er ingen anden container at sætte op.",
+  "rd.z_setup": "Sæt Zigbee op",
+  "rd.pair_hint": "For at parre en enhed skal du trykke på “Par en enhed” og derefter nulstille enheden eller holde dens knap inde, som vejledningen siger. Den dukker op inden for et minut.",
+  "rd.pairing": "Parrer i {s} s · Stop",
+  "rd.pair": "Par en enhed",
+  "rd.open_z": "Åbn Zigbee2MQTT",
+  "rd.hide_log": "Skjul loggen",
+  "rd.show_log": "Vis loggen",
+  "rd.z_off": "Slå Zigbee fra",
+  "rd.no_tab": "Din browser åbnede ikke en ny fane.",
+  "rd.z_more": "Zigbee2MQTTs egen side har det, denne ikke har: hver enheds indstillinger og firmwareopdateringer, grupper, bindinger og et kort over netværket.",
+  "rd.log_empty": "Intet endnu.",
+  "rd.license": "Zigbee2MQTT er fri software (GPL-3.0) fra sine egne forfattere; Runewatt henter det uændret, med den Node-runtime det behøver.",
+  "rd.more": "Mere om det",
+  "rd.docker_h": "Lad Runewatt se USB-stik",
+  "rd.docker_p": "Runewatt kører i en container, der ikke kan se denne maskines USB-enheder. Tilføj disse linjer til runewatt-tjenesten i din compose-fil, og kør derefter {up}. De dækker alle Zigbee- og Z-Wave-stik, hvor og hvornår de end sættes i, så der er intet at slå op.",
+  "rd.docker_run": "Med {run} skal du tilføje {flags}.",
+  "rd.open_h": {
+    "one": "Lad Runewatt åbne stikket",
+    "other": "Lad Runewatt åbne stikkene"
+  },
+  "rd.group_p": "Tilføj også dette til runewatt-tjenesten i din compose-fil, og kør derefter {up}:",
+  "rd.group_why": {
+    "one": "Det er gruppen, der ejer stikket på denne maskine. Manglende {rules} forhindrer også Runewatt i at åbne det.",
+    "other": "Det er gruppen, der ejer stikkene på denne maskine. Manglende {rules} forhindrer også Runewatt i at åbne dem."
+  },
+  "rd.systemd_p": "Runewatts tjeneste er låst ned. Kør {edit}, tilføj dette, og genstart den:",
+  "rd.usermod": "Tilføj den bruger, Runewatt kører som, til gruppen, der ejer stikkene (normalt {group}): {usermod}, log derefter ind igen og genstart Runewatt."
 }

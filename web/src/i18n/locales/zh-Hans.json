@@ -1742,5 +1742,49 @@
     "other": "略过 {count} 项"
   },
   "hi.applying": "正在导入…",
-  "hi.apply": "导入"
+  "hi.apply": "导入",
+  "rd.k_serial": "USB 串口适配器",
+  "rd.zigbee_stick": "Zigbee 棒",
+  "rd.zwave_stick": "Z-Wave 棒",
+  "rd.mqtt": "你的 Zigbee 设备通过 MQTT 插件显示为实体。请从{link}安装它；它会自己找到 Runewatt 的代理。",
+  "rd.downloading": "正在下载 Zigbee2MQTT {version}… {pct}%",
+  "rd.starting": "正在启动 Zigbee2MQTT…",
+  "rd.running": {
+    "other": "运行中，已配对 {count} 台设备"
+  },
+  "rd.retry_in": "已停止。{s} 秒后重试。",
+  "rd.retrying": "已停止。正在重试…",
+  "rd.unsupported": "此服务器无法查找 USB 棒。请将 Runewatt 更新到 v0.3.89 或更高版本。",
+  "rd.looking": "正在查找 USB 棒…",
+  "rd.sticks": "USB 棒",
+  "rd.sticks_p": "插在这台机器上的 Zigbee 和 Z-Wave 棒。Runewatt 按名称找到它们，所以插在哪个端口都没关系。",
+  "rd.not_allowed": "Runewatt 无权打开它",
+  "rd.need_linux": "USB 棒需要在 Linux 上运行 Runewatt。",
+  "rd.none": "没有插入 USB 棒。插入一个，它就会出现在这里。",
+  "rd.z_offer": "Runewatt 可以为你的{stick}运行 Zigbee2MQTT：只下载一次（{mb} MB），给它一个独立的网络，并让它持续运行。无需设置其他容器。",
+  "rd.z_setup": "设置 Zigbee",
+  "rd.pair_hint": "要配对设备，请按“配对设备”，然后按说明重置设备或按住它的按钮。它会在一分钟内出现。",
+  "rd.pairing": "配对中，剩 {s} 秒 · 停止",
+  "rd.pair": "配对设备",
+  "rd.open_z": "打开 Zigbee2MQTT",
+  "rd.hide_log": "隐藏日志",
+  "rd.show_log": "显示日志",
+  "rd.z_off": "关闭 Zigbee",
+  "rd.no_tab": "你的浏览器没有打开新标签页。",
+  "rd.z_more": "Zigbee2MQTT 自己的页面有这里没有的内容：每台设备的设置和固件更新、群组、绑定以及网络地图。",
+  "rd.log_empty": "暂无内容。",
+  "rd.license": "Zigbee2MQTT 是其作者发布的自由软件（GPL-3.0）；Runewatt 原样下载它，并附带它需要的 Node 运行时。",
+  "rd.more": "了解更多",
+  "rd.docker_h": "让 Runewatt 看到 USB 棒",
+  "rd.docker_p": "Runewatt 运行在一个看不到这台机器 USB 设备的容器中。请把这些行添加到 compose 文件中的 runewatt 服务，然后运行 {up}。无论何时何地插入，它们都覆盖所有 Zigbee 和 Z-Wave 棒，因此无需查找任何信息。",
+  "rd.docker_run": "使用 {run} 时，请添加 {flags}。",
+  "rd.open_h": {
+    "other": "让 Runewatt 打开 USB 棒"
+  },
+  "rd.group_p": "也把这个添加到 compose 文件中的 runewatt 服务，然后运行 {up}：",
+  "rd.group_why": {
+    "other": "这是这台机器上拥有 USB 棒的用户组。缺少 {rules} 也会让 Runewatt 无法打开它们。"
+  },
+  "rd.systemd_p": "Runewatt 的服务受到限制。运行 {edit}，添加以下内容，然后重启它：",
+  "rd.usermod": "把运行 Runewatt 的用户加入拥有 USB 棒的用户组（通常是 {group}）：{usermod}，然后重新登录并重启 Runewatt。"
 }

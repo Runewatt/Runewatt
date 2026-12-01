@@ -1803,5 +1803,52 @@
     "other": "{count} weggelassen"
   },
   "hi.applying": "Wird übernommen…",
-  "hi.apply": "Übernehmen"
+  "hi.apply": "Übernehmen",
+  "rd.k_serial": "USB-Seriell-Adapter",
+  "rd.zigbee_stick": "Zigbee-Stick",
+  "rd.zwave_stick": "Z-Wave-Stick",
+  "rd.mqtt": "Deine Zigbee-Geräte erscheinen über das MQTT-Plugin als Entitäten. Installiere es unter {link}; es findet den Broker von Runewatt selbst.",
+  "rd.downloading": "Zigbee2MQTT {version} wird heruntergeladen… {pct} %",
+  "rd.starting": "Zigbee2MQTT startet…",
+  "rd.running": {
+    "one": "Läuft, {count} Gerät gekoppelt",
+    "other": "Läuft, {count} Geräte gekoppelt"
+  },
+  "rd.retry_in": "Gestoppt. Neuer Versuch in {s} s.",
+  "rd.retrying": "Gestoppt. Neuer Versuch…",
+  "rd.unsupported": "Dieser Server kann nicht nach USB-Sticks suchen. Aktualisiere Runewatt auf v0.3.89 oder neuer.",
+  "rd.looking": "Suche nach USB-Sticks…",
+  "rd.sticks": "USB-Sticks",
+  "rd.sticks_p": "Zigbee- und Z-Wave-Sticks, die an diesem Rechner stecken. Runewatt findet sie am Namen, also ist egal, in welchem Anschluss sie stecken.",
+  "rd.not_allowed": "Runewatt darf ihn nicht öffnen",
+  "rd.need_linux": "USB-Sticks brauchen Runewatt unter Linux.",
+  "rd.none": "Keine USB-Sticks eingesteckt. Steck einen ein, dann erscheint er hier.",
+  "rd.z_offer": "Runewatt kann Zigbee2MQTT für deinen {stick} ausführen: Es lädt es einmal herunter ({mb} MB), gibt ihm ein eigenes Netz und hält es am Laufen. Kein weiterer Container einzurichten.",
+  "rd.z_setup": "Zigbee einrichten",
+  "rd.pair_hint": "Um ein Gerät zu koppeln, drücke „Gerät koppeln“ und setze das Gerät dann zurück oder halte seine Taste, wie seine Anleitung sagt. Es erscheint innerhalb einer Minute.",
+  "rd.pairing": "Kopplung noch {s} s · Stopp",
+  "rd.pair": "Gerät koppeln",
+  "rd.open_z": "Zigbee2MQTT öffnen",
+  "rd.hide_log": "Log ausblenden",
+  "rd.show_log": "Log anzeigen",
+  "rd.z_off": "Zigbee ausschalten",
+  "rd.no_tab": "Dein Browser hat keinen neuen Tab geöffnet.",
+  "rd.z_more": "Die eigene Seite von Zigbee2MQTT hat, was diese nicht hat: Einstellungen und Firmware-Updates jedes Geräts, Gruppen, Bindungen und eine Karte des Netzes.",
+  "rd.log_empty": "Noch nichts.",
+  "rd.license": "Zigbee2MQTT ist freie Software (GPL-3.0) eigener Autoren; Runewatt lädt es unverändert herunter, mit der nötigen Node-Laufzeit.",
+  "rd.more": "Mehr dazu",
+  "rd.docker_h": "Runewatt USB-Sticks sehen lassen",
+  "rd.docker_p": "Runewatt läuft in einem Container, der die USB-Geräte dieses Rechners nicht sieht. Füge diese Zeilen dem runewatt-Dienst in deiner Compose-Datei hinzu und führe dann {up} aus. Sie decken jeden Zigbee- und Z-Wave-Stick ab, wo und wann er auch eingesteckt wird, also gibt es nichts nachzuschlagen.",
+  "rd.docker_run": "Bei {run} füge {flags} hinzu.",
+  "rd.open_h": {
+    "one": "Runewatt den Stick öffnen lassen",
+    "other": "Runewatt die Sticks öffnen lassen"
+  },
+  "rd.group_p": "Füge auch das dem runewatt-Dienst in deiner Compose-Datei hinzu und führe dann {up} aus:",
+  "rd.group_why": {
+    "one": "Das ist die Gruppe, der der Stick auf diesem Rechner gehört. Fehlende {rules} verhindern ebenfalls, dass Runewatt ihn öffnet.",
+    "other": "Das ist die Gruppe, der die Sticks auf diesem Rechner gehören. Fehlende {rules} verhindern ebenfalls, dass Runewatt sie öffnet."
+  },
+  "rd.systemd_p": "Der Dienst von Runewatt ist abgeschottet. Führe {edit} aus, füge das hinzu und starte ihn neu:",
+  "rd.usermod": "Füge den Benutzer, unter dem Runewatt läuft, der Gruppe hinzu, der die Sticks gehören (meist {group}): {usermod}, melde dich dann neu an und starte Runewatt neu."
 }

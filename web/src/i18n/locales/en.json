@@ -1803,5 +1803,52 @@
     "other": "{count} left out"
   },
   "hi.applying": "Bringing it over…",
-  "hi.apply": "Bring it over"
+  "hi.apply": "Bring it over",
+  "rd.k_serial": "USB serial adapter",
+  "rd.zigbee_stick": "Zigbee stick",
+  "rd.zwave_stick": "Z-Wave stick",
+  "rd.mqtt": "Your Zigbee devices show up as entities through the MQTT plugin. Install it from {link}; it finds Runewatt's broker by itself.",
+  "rd.downloading": "Downloading Zigbee2MQTT {version}… {pct}%",
+  "rd.starting": "Starting Zigbee2MQTT…",
+  "rd.running": {
+    "one": "Running, with {count} device paired",
+    "other": "Running, with {count} devices paired"
+  },
+  "rd.retry_in": "Stopped. Trying again in {s}s.",
+  "rd.retrying": "Stopped. Trying again…",
+  "rd.unsupported": "This server can't look for USB sticks. Update Runewatt to v0.3.89 or later.",
+  "rd.looking": "Looking for USB sticks…",
+  "rd.sticks": "USB sticks",
+  "rd.sticks_p": "Zigbee and Z-Wave sticks plugged into this machine. Runewatt finds them by name, so it doesn't matter which port they're in.",
+  "rd.not_allowed": "Runewatt isn't allowed to open it",
+  "rd.need_linux": "USB sticks need Runewatt on Linux.",
+  "rd.none": "No USB sticks are plugged in. Plug one in and it shows up here.",
+  "rd.z_offer": "Runewatt can run Zigbee2MQTT for your {stick}: it downloads it once ({mb} MB), gives it a network of its own and keeps it running. There's no other container to set up.",
+  "rd.z_setup": "Set up Zigbee",
+  "rd.pair_hint": "To pair a device, press Pair a device, then reset the device or hold its button as its instructions say. It shows up within a minute.",
+  "rd.pairing": "Pairing for {s}s · Stop",
+  "rd.pair": "Pair a device",
+  "rd.open_z": "Open Zigbee2MQTT",
+  "rd.hide_log": "Hide the log",
+  "rd.show_log": "Show the log",
+  "rd.z_off": "Turn off Zigbee",
+  "rd.no_tab": "Your browser didn't open a new tab.",
+  "rd.z_more": "Zigbee2MQTT's own page has what this one doesn't: each device's settings and firmware updates, groups, bindings and a map of the network.",
+  "rd.log_empty": "Nothing yet.",
+  "rd.license": "Zigbee2MQTT is free software (GPL-3.0) by its own authors; Runewatt downloads it unchanged, with the Node runtime it needs.",
+  "rd.more": "More about it",
+  "rd.docker_h": "Let Runewatt see USB sticks",
+  "rd.docker_p": "Runewatt runs in a container that can't see this machine's USB devices. Add these lines to the runewatt service in your compose file, then run {up}. They cover every Zigbee and Z-Wave stick, wherever and whenever it's plugged in, so there's nothing to look up.",
+  "rd.docker_run": "With {run}, add {flags}.",
+  "rd.open_h": {
+    "one": "Let Runewatt open the stick",
+    "other": "Let Runewatt open the sticks"
+  },
+  "rd.group_p": "Add this to the runewatt service in your compose file too, then run {up}:",
+  "rd.group_why": {
+    "one": "It's the group that owns the stick on this machine. Missing {rules} also stops Runewatt opening it.",
+    "other": "It's the group that owns the sticks on this machine. Missing {rules} also stops Runewatt opening them."
+  },
+  "rd.systemd_p": "Runewatt's service is locked down. Run {edit}, add this, and restart it:",
+  "rd.usermod": "Add the user Runewatt runs as to the group that owns the sticks (usually {group}): {usermod}, then sign in again and restart Runewatt."
 }

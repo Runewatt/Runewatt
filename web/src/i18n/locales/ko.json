@@ -1742,5 +1742,49 @@
     "other": "{count}개 제외됨"
   },
   "hi.applying": "가져오는 중…",
-  "hi.apply": "가져오기"
+  "hi.apply": "가져오기",
+  "rd.k_serial": "USB 직렬 어댑터",
+  "rd.zigbee_stick": "Zigbee 스틱",
+  "rd.zwave_stick": "Z-Wave 스틱",
+  "rd.mqtt": "Zigbee 기기는 MQTT 플러그인을 통해 엔터티로 나타납니다. {link}에서 설치하세요. Runewatt의 브로커는 스스로 찾습니다.",
+  "rd.downloading": "Zigbee2MQTT {version} 내려받는 중… {pct}%",
+  "rd.starting": "Zigbee2MQTT 시작 중…",
+  "rd.running": {
+    "other": "실행 중, 페어링된 기기 {count}개"
+  },
+  "rd.retry_in": "중지됨. {s}초 후 다시 시도합니다.",
+  "rd.retrying": "중지됨. 다시 시도하는 중…",
+  "rd.unsupported": "이 서버는 USB 스틱을 찾을 수 없습니다. Runewatt를 v0.3.89 이상으로 업데이트하세요.",
+  "rd.looking": "USB 스틱을 찾는 중…",
+  "rd.sticks": "USB 스틱",
+  "rd.sticks_p": "이 컴퓨터에 꽂힌 Zigbee 및 Z-Wave 스틱입니다. Runewatt는 이름으로 찾으므로 어느 포트에 꽂혀 있든 상관없습니다.",
+  "rd.not_allowed": "Runewatt에 열 권한이 없습니다",
+  "rd.need_linux": "USB 스틱을 쓰려면 Linux에서 Runewatt를 실행해야 합니다.",
+  "rd.none": "꽂힌 USB 스틱이 없습니다. 하나를 꽂으면 여기에 나타납니다.",
+  "rd.z_offer": "Runewatt는 {stick}용 Zigbee2MQTT를 실행할 수 있습니다. 한 번 내려받고({mb}MB), 전용 네트워크를 주고, 계속 실행합니다. 따로 설정할 컨테이너가 없습니다.",
+  "rd.z_setup": "Zigbee 설정",
+  "rd.pair_hint": "기기를 페어링하려면 “기기 페어링”을 누른 다음, 설명서대로 기기를 초기화하거나 버튼을 길게 누르세요. 1분 안에 나타납니다.",
+  "rd.pairing": "페어링 {s}초 남음 · 중지",
+  "rd.pair": "기기 페어링",
+  "rd.open_z": "Zigbee2MQTT 열기",
+  "rd.hide_log": "로그 숨기기",
+  "rd.show_log": "로그 보기",
+  "rd.z_off": "Zigbee 끄기",
+  "rd.no_tab": "브라우저가 새 탭을 열지 않았습니다.",
+  "rd.z_more": "Zigbee2MQTT 자체 페이지에는 여기 없는 것이 있습니다. 각 기기의 설정과 펌웨어 업데이트, 그룹, 바인딩, 네트워크 지도입니다.",
+  "rd.log_empty": "아직 없음.",
+  "rd.license": "Zigbee2MQTT는 자체 저작자가 만든 자유 소프트웨어(GPL-3.0)입니다. Runewatt는 필요한 Node 런타임과 함께 수정 없이 내려받습니다.",
+  "rd.more": "자세히 알아보기",
+  "rd.docker_h": "Runewatt가 USB 스틱을 보게 하기",
+  "rd.docker_p": "Runewatt는 이 컴퓨터의 USB 기기를 볼 수 없는 컨테이너에서 실행 중입니다. compose 파일의 runewatt 서비스에 이 줄을 추가한 다음 {up}을(를) 실행하세요. 어디에 언제 꽂든 모든 Zigbee 및 Z-Wave 스틱에 적용되므로 따로 찾아볼 것이 없습니다.",
+  "rd.docker_run": "{run}을(를) 쓴다면 {flags}을(를) 추가하세요.",
+  "rd.open_h": {
+    "other": "Runewatt가 스틱을 열게 하기"
+  },
+  "rd.group_p": "이것도 compose 파일의 runewatt 서비스에 추가한 다음 {up}을(를) 실행하세요:",
+  "rd.group_why": {
+    "other": "이 컴퓨터에서 스틱을 소유한 그룹입니다. {rules}이(가) 없어도 Runewatt가 스틱을 열 수 없습니다."
+  },
+  "rd.systemd_p": "Runewatt 서비스가 제한되어 있습니다. {edit}을(를) 실행하고 이것을 추가한 뒤 다시 시작하세요:",
+  "rd.usermod": "Runewatt를 실행하는 사용자를 스틱을 소유한 그룹(보통 {group})에 추가하세요: {usermod}. 그런 다음 다시 로그인하고 Runewatt를 다시 시작하세요."
 }

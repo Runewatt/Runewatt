@@ -1862,5 +1862,55 @@
     "other": "{count} deixados de fora"
   },
   "hi.applying": "A importar…",
-  "hi.apply": "Importar"
+  "hi.apply": "Importar",
+  "rd.k_serial": "Adaptador série USB",
+  "rd.zigbee_stick": "pen Zigbee",
+  "rd.zwave_stick": "pen Z-Wave",
+  "rd.mqtt": "Os seus dispositivos Zigbee aparecem como entidades através do plugin MQTT. Instale-o em {link}; encontra sozinho o broker do Runewatt.",
+  "rd.downloading": "A transferir o Zigbee2MQTT {version}… {pct}%",
+  "rd.starting": "A iniciar o Zigbee2MQTT…",
+  "rd.running": {
+    "one": "A funcionar, com {count} dispositivo emparelhado",
+    "many": "A funcionar, com {count} dispositivos emparelhados",
+    "other": "A funcionar, com {count} dispositivos emparelhados"
+  },
+  "rd.retry_in": "Parado. Nova tentativa dentro de {s} s.",
+  "rd.retrying": "Parado. A tentar novamente…",
+  "rd.unsupported": "Este servidor não consegue procurar pens USB. Atualize o Runewatt para a v0.3.89 ou posterior.",
+  "rd.looking": "A procurar pens USB…",
+  "rd.sticks": "Pens USB",
+  "rd.sticks_p": "Pens Zigbee e Z-Wave ligadas a esta máquina. O Runewatt encontra-as pelo nome, por isso não importa em que porta estão.",
+  "rd.not_allowed": "O Runewatt não tem autorização para a abrir",
+  "rd.need_linux": "As pens USB precisam do Runewatt em Linux.",
+  "rd.none": "Nenhuma pen USB ligada. Ligue uma e ela aparece aqui.",
+  "rd.z_offer": "O Runewatt pode executar o Zigbee2MQTT para a sua {stick}: transfere-o uma vez ({mb} MB), dá-lhe uma rede própria e mantém-no a funcionar. Não há outro contentor para configurar.",
+  "rd.z_setup": "Configurar Zigbee",
+  "rd.pair_hint": "Para emparelhar um dispositivo, prima «Emparelhar um dispositivo» e depois reponha o dispositivo ou mantenha premido o botão como as instruções indicam. Aparece em menos de um minuto.",
+  "rd.pairing": "A emparelhar durante {s} s · Parar",
+  "rd.pair": "Emparelhar um dispositivo",
+  "rd.open_z": "Abrir o Zigbee2MQTT",
+  "rd.hide_log": "Ocultar o registo",
+  "rd.show_log": "Mostrar o registo",
+  "rd.z_off": "Desligar o Zigbee",
+  "rd.no_tab": "O browser não abriu um novo separador.",
+  "rd.z_more": "A página do Zigbee2MQTT tem o que esta não tem: definições e atualizações de firmware de cada dispositivo, grupos, associações e um mapa da rede.",
+  "rd.log_empty": "Ainda nada.",
+  "rd.license": "O Zigbee2MQTT é software livre (GPL-3.0) dos seus próprios autores; o Runewatt transfere-o sem alterações, com o runtime Node de que precisa.",
+  "rd.more": "Saber mais",
+  "rd.docker_h": "Deixar o Runewatt ver as pens USB",
+  "rd.docker_p": "O Runewatt corre num contentor que não vê os dispositivos USB desta máquina. Adicione estas linhas ao serviço runewatt no seu ficheiro compose e depois execute {up}. Cobrem qualquer pen Zigbee e Z-Wave, onde e quando for ligada, por isso não há nada a procurar.",
+  "rd.docker_run": "Com {run}, adicione {flags}.",
+  "rd.open_h": {
+    "one": "Deixar o Runewatt abrir a pen",
+    "many": "Deixar o Runewatt abrir as pens",
+    "other": "Deixar o Runewatt abrir as pens"
+  },
+  "rd.group_p": "Adicione também isto ao serviço runewatt no seu ficheiro compose e depois execute {up}:",
+  "rd.group_why": {
+    "one": "É o grupo dono da pen nesta máquina. A falta de {rules} também impede o Runewatt de a abrir.",
+    "many": "É o grupo dono das pens nesta máquina. A falta de {rules} também impede o Runewatt de as abrir.",
+    "other": "É o grupo dono das pens nesta máquina. A falta de {rules} também impede o Runewatt de as abrir."
+  },
+  "rd.systemd_p": "O serviço do Runewatt está bloqueado. Execute {edit}, adicione isto e reinicie-o:",
+  "rd.usermod": "Adicione o utilizador com que o Runewatt corre ao grupo dono das pens (normalmente {group}): {usermod}, depois inicie sessão de novo e reinicie o Runewatt."
 }

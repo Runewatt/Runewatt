@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.78 (2026-11-30)
+
+- The USB sticks panel speaks every language: finding sticks, the Docker and permission steps, and setting up, pairing and running Zigbee2MQTT.
+
 ## v0.4.77 (2026-11-30)
 
 - Bringing over a Home Assistant setup speaks every language: the folder picker, the running-Home-Assistant form, the preview counts and its errors.

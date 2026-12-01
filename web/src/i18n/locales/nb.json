@@ -1803,5 +1803,52 @@
     "other": "{count} utelatt"
   },
   "hi.applying": "Henter over…",
-  "hi.apply": "Hent det over"
+  "hi.apply": "Hent det over",
+  "rd.k_serial": "USB-seriell adapter",
+  "rd.zigbee_stick": "Zigbee-pinne",
+  "rd.zwave_stick": "Z-Wave-pinne",
+  "rd.mqtt": "Zigbee-enhetene dine vises som entiteter gjennom MQTT-programtillegget. Installer det fra {link}; det finner Runewatts megler selv.",
+  "rd.downloading": "Laster ned Zigbee2MQTT {version}… {pct} %",
+  "rd.starting": "Starter Zigbee2MQTT…",
+  "rd.running": {
+    "one": "Kjører, {count} enhet paret",
+    "other": "Kjører, {count} enheter paret"
+  },
+  "rd.retry_in": "Stoppet. Prøver igjen om {s} s.",
+  "rd.retrying": "Stoppet. Prøver igjen…",
+  "rd.unsupported": "Denne serveren kan ikke se etter USB-pinner. Oppdater Runewatt til v0.3.89 eller nyere.",
+  "rd.looking": "Ser etter USB-pinner…",
+  "rd.sticks": "USB-pinner",
+  "rd.sticks_p": "Zigbee- og Z-Wave-pinner koblet til denne maskinen. Runewatt finner dem etter navn, så det spiller ingen rolle hvilken port de står i.",
+  "rd.not_allowed": "Runewatt har ikke lov til å åpne den",
+  "rd.need_linux": "USB-pinner krever Runewatt på Linux.",
+  "rd.none": "Ingen USB-pinner er koblet til. Koble til én, så dukker den opp her.",
+  "rd.z_offer": "Runewatt kan kjøre Zigbee2MQTT for {stick} din: det laster det ned én gang ({mb} MB), gir det et eget nettverk og holder det i gang. Ingen annen beholder å sette opp.",
+  "rd.z_setup": "Sett opp Zigbee",
+  "rd.pair_hint": "For å pare en enhet, trykk «Par en enhet» og tilbakestill deretter enheten eller hold inne knappen slik bruksanvisningen sier. Den dukker opp innen et minutt.",
+  "rd.pairing": "Parer i {s} s · Stopp",
+  "rd.pair": "Par en enhet",
+  "rd.open_z": "Åpne Zigbee2MQTT",
+  "rd.hide_log": "Skjul loggen",
+  "rd.show_log": "Vis loggen",
+  "rd.z_off": "Slå av Zigbee",
+  "rd.no_tab": "Nettleseren åpnet ikke en ny fane.",
+  "rd.z_more": "Zigbee2MQTTs egen side har det denne ikke har: innstillinger og fastvareoppdateringer for hver enhet, grupper, bindinger og et kart over nettverket.",
+  "rd.log_empty": "Ingenting ennå.",
+  "rd.license": "Zigbee2MQTT er fri programvare (GPL-3.0) fra egne utviklere; Runewatt laster det ned uendret, med Node-kjøretiden det trenger.",
+  "rd.more": "Mer om det",
+  "rd.docker_h": "La Runewatt se USB-pinner",
+  "rd.docker_p": "Runewatt kjører i en beholder som ikke ser denne maskinens USB-enheter. Legg til disse linjene i runewatt-tjenesten i compose-filen din, og kjør deretter {up}. De dekker alle Zigbee- og Z-Wave-pinner, uansett hvor og når de kobles til, så det er ingenting å slå opp.",
+  "rd.docker_run": "Med {run}, legg til {flags}.",
+  "rd.open_h": {
+    "one": "La Runewatt åpne pinnen",
+    "other": "La Runewatt åpne pinnene"
+  },
+  "rd.group_p": "Legg også dette til runewatt-tjenesten i compose-filen din, og kjør deretter {up}:",
+  "rd.group_why": {
+    "one": "Det er gruppen som eier pinnen på denne maskinen. Manglende {rules} hindrer også Runewatt i å åpne den.",
+    "other": "Det er gruppen som eier pinnene på denne maskinen. Manglende {rules} hindrer også Runewatt i å åpne dem."
+  },
+  "rd.systemd_p": "Tjenesten til Runewatt er låst ned. Kjør {edit}, legg til dette og start den på nytt:",
+  "rd.usermod": "Legg brukeren Runewatt kjører som, til gruppen som eier pinnene (vanligvis {group}): {usermod}, logg deretter inn på nytt og start Runewatt på nytt."
 }

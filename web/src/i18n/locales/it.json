@@ -1862,5 +1862,55 @@
     "other": "{count} esclusi"
   },
   "hi.applying": "Importazione…",
-  "hi.apply": "Importa"
+  "hi.apply": "Importa",
+  "rd.k_serial": "Adattatore seriale USB",
+  "rd.zigbee_stick": "chiavetta Zigbee",
+  "rd.zwave_stick": "chiavetta Z-Wave",
+  "rd.mqtt": "I tuoi dispositivi Zigbee compaiono come entità tramite il plugin MQTT. Installalo da {link}; trova da solo il broker di Runewatt.",
+  "rd.downloading": "Download di Zigbee2MQTT {version}… {pct}%",
+  "rd.starting": "Avvio di Zigbee2MQTT…",
+  "rd.running": {
+    "one": "In funzione, con {count} dispositivo associato",
+    "many": "In funzione, con {count} dispositivi associati",
+    "other": "In funzione, con {count} dispositivi associati"
+  },
+  "rd.retry_in": "Fermo. Nuovo tentativo tra {s} s.",
+  "rd.retrying": "Fermo. Nuovo tentativo…",
+  "rd.unsupported": "Questo server non può cercare chiavette USB. Aggiorna Runewatt alla v0.3.89 o successiva.",
+  "rd.looking": "Ricerca di chiavette USB…",
+  "rd.sticks": "Chiavette USB",
+  "rd.sticks_p": "Chiavette Zigbee e Z-Wave collegate a questa macchina. Runewatt le trova per nome, quindi non importa in quale porta siano.",
+  "rd.not_allowed": "Runewatt non ha il permesso di aprirla",
+  "rd.need_linux": "Le chiavette USB richiedono Runewatt su Linux.",
+  "rd.none": "Nessuna chiavetta USB collegata. Collegane una e comparirà qui.",
+  "rd.z_offer": "Runewatt può eseguire Zigbee2MQTT per la tua {stick}: lo scarica una volta ({mb} MB), gli dà una rete propria e lo tiene in funzione. Nessun altro container da configurare.",
+  "rd.z_setup": "Configura Zigbee",
+  "rd.pair_hint": "Per associare un dispositivo, premi «Associa un dispositivo», poi resetta il dispositivo o tieni premuto il suo pulsante come dicono le sue istruzioni. Compare entro un minuto.",
+  "rd.pairing": "Associazione ancora {s} s · Ferma",
+  "rd.pair": "Associa un dispositivo",
+  "rd.open_z": "Apri Zigbee2MQTT",
+  "rd.hide_log": "Nascondi il log",
+  "rd.show_log": "Mostra il log",
+  "rd.z_off": "Spegni Zigbee",
+  "rd.no_tab": "Il browser non ha aperto una nuova scheda.",
+  "rd.z_more": "La pagina di Zigbee2MQTT ha ciò che questa non ha: impostazioni e aggiornamenti firmware di ogni dispositivo, gruppi, binding e una mappa della rete.",
+  "rd.log_empty": "Ancora niente.",
+  "rd.license": "Zigbee2MQTT è software libero (GPL-3.0) dei suoi autori; Runewatt lo scarica senza modifiche, con il runtime Node di cui ha bisogno.",
+  "rd.more": "Per saperne di più",
+  "rd.docker_h": "Fai vedere a Runewatt le chiavette USB",
+  "rd.docker_p": "Runewatt gira in un container che non vede i dispositivi USB di questa macchina. Aggiungi queste righe al servizio runewatt nel tuo file compose, poi esegui {up}. Coprono ogni chiavetta Zigbee e Z-Wave, ovunque e in qualunque momento venga collegata, quindi non c’è nulla da cercare.",
+  "rd.docker_run": "Con {run}, aggiungi {flags}.",
+  "rd.open_h": {
+    "one": "Fai aprire la chiavetta a Runewatt",
+    "many": "Fai aprire le chiavette a Runewatt",
+    "other": "Fai aprire le chiavette a Runewatt"
+  },
+  "rd.group_p": "Aggiungi anche questo al servizio runewatt nel tuo file compose, poi esegui {up}:",
+  "rd.group_why": {
+    "one": "È il gruppo proprietario della chiavetta su questa macchina. Anche la mancanza di {rules} impedisce a Runewatt di aprirla.",
+    "many": "È il gruppo proprietario delle chiavette su questa macchina. Anche la mancanza di {rules} impedisce a Runewatt di aprirle.",
+    "other": "È il gruppo proprietario delle chiavette su questa macchina. Anche la mancanza di {rules} impedisce a Runewatt di aprirle."
+  },
+  "rd.systemd_p": "Il servizio di Runewatt è bloccato. Esegui {edit}, aggiungi questo e riavvialo:",
+  "rd.usermod": "Aggiungi l’utente con cui gira Runewatt al gruppo proprietario delle chiavette (di solito {group}): {usermod}, poi accedi di nuovo e riavvia Runewatt."
 }

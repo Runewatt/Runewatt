@@ -1803,5 +1803,52 @@
     "other": "{count} jätetty pois"
   },
   "hi.applying": "Tuodaan…",
-  "hi.apply": "Tuo"
+  "hi.apply": "Tuo",
+  "rd.k_serial": "USB-sarjasovitin",
+  "rd.zigbee_stick": "Zigbee-tikku",
+  "rd.zwave_stick": "Z-Wave-tikku",
+  "rd.mqtt": "Zigbee-laitteesi näkyvät entiteetteinä MQTT-laajennuksen kautta. Asenna se kohdasta {link}; se löytää Runewattin välittäjän itse.",
+  "rd.downloading": "Ladataan Zigbee2MQTT {version}… {pct} %",
+  "rd.starting": "Käynnistetään Zigbee2MQTT…",
+  "rd.running": {
+    "one": "Käynnissä, {count} laite pariliitetty",
+    "other": "Käynnissä, {count} laitetta pariliitetty"
+  },
+  "rd.retry_in": "Pysäytetty. Yritetään uudelleen {s} s kuluttua.",
+  "rd.retrying": "Pysäytetty. Yritetään uudelleen…",
+  "rd.unsupported": "Tämä palvelin ei osaa etsiä USB-tikkuja. Päivitä Runewatt versioon v0.3.89 tai uudempaan.",
+  "rd.looking": "Etsitään USB-tikkuja…",
+  "rd.sticks": "USB-tikut",
+  "rd.sticks_p": "Tähän koneeseen kytketyt Zigbee- ja Z-Wave-tikut. Runewatt löytää ne nimen perusteella, joten portilla ei ole väliä.",
+  "rd.not_allowed": "Runewatt ei saa avata sitä",
+  "rd.need_linux": "USB-tikut vaativat Runewattin Linuxilla.",
+  "rd.none": "USB-tikkuja ei ole kytketty. Kytke yksi, niin se näkyy tässä.",
+  "rd.z_offer": "Runewatt voi ajaa Zigbee2MQTT:tä {stick}-laitteellesi: se lataa sen kerran ({mb} Mt), antaa sille oman verkon ja pitää sen käynnissä. Muuta konttia ei tarvitse määrittää.",
+  "rd.z_setup": "Määritä Zigbee",
+  "rd.pair_hint": "Pariliitä laite painamalla ”Pariliitä laite” ja nollaa sitten laite tai pidä sen painiketta pohjassa ohjeiden mukaan. Se näkyy minuutin sisällä.",
+  "rd.pairing": "Pariliitetään vielä {s} s · Lopeta",
+  "rd.pair": "Pariliitä laite",
+  "rd.open_z": "Avaa Zigbee2MQTT",
+  "rd.hide_log": "Piilota loki",
+  "rd.show_log": "Näytä loki",
+  "rd.z_off": "Sammuta Zigbee",
+  "rd.no_tab": "Selain ei avannut uutta välilehteä.",
+  "rd.z_more": "Zigbee2MQTT:n omalla sivulla on se, mitä tällä ei ole: jokaisen laitteen asetukset ja laiteohjelmistopäivitykset, ryhmät, sidokset ja verkon kartta.",
+  "rd.log_empty": "Ei vielä mitään.",
+  "rd.license": "Zigbee2MQTT on vapaa ohjelmisto (GPL-3.0) omilta tekijöiltään; Runewatt lataa sen muuttamattomana tarvitsemansa Node-ajoympäristön kanssa.",
+  "rd.more": "Lisää siitä",
+  "rd.docker_h": "Anna Runewattin nähdä USB-tikut",
+  "rd.docker_p": "Runewatt toimii kontissa, joka ei näe tämän koneen USB-laitteita. Lisää nämä rivit compose-tiedostosi runewatt-palveluun ja suorita sitten {up}. Ne kattavat jokaisen Zigbee- ja Z-Wave-tikun, missä ja milloin tahansa se kytketään, joten mitään ei tarvitse selvittää.",
+  "rd.docker_run": "Kun käytät {run}, lisää {flags}.",
+  "rd.open_h": {
+    "one": "Anna Runewattin avata tikku",
+    "other": "Anna Runewattin avata tikut"
+  },
+  "rd.group_p": "Lisää myös tämä compose-tiedostosi runewatt-palveluun ja suorita sitten {up}:",
+  "rd.group_why": {
+    "one": "Se on ryhmä, joka omistaa tikun tällä koneella. Puuttuvat {rules} estävät myös Runewattia avaamasta sitä.",
+    "other": "Se on ryhmä, joka omistaa tikut tällä koneella. Puuttuvat {rules} estävät myös Runewattia avaamasta niitä."
+  },
+  "rd.systemd_p": "Runewattin palvelu on lukittu. Suorita {edit}, lisää tämä ja käynnistä se uudelleen:",
+  "rd.usermod": "Lisää käyttäjä, jona Runewatt toimii, ryhmään, joka omistaa tikut (yleensä {group}): {usermod}, kirjaudu sitten uudelleen ja käynnistä Runewatt uudelleen."
 }

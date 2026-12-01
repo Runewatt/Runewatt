@@ -1803,5 +1803,52 @@
     "other": "{count} utelämnade"
   },
   "hi.applying": "Flyttar över…",
-  "hi.apply": "Flytta över"
+  "hi.apply": "Flytta över",
+  "rd.k_serial": "USB-seriell adapter",
+  "rd.zigbee_stick": "Zigbee-sticka",
+  "rd.zwave_stick": "Z-Wave-sticka",
+  "rd.mqtt": "Dina Zigbee-enheter visas som entiteter via MQTT-tillägget. Installera det från {link}; det hittar Runewatts broker själv.",
+  "rd.downloading": "Laddar ner Zigbee2MQTT {version}… {pct} %",
+  "rd.starting": "Startar Zigbee2MQTT…",
+  "rd.running": {
+    "one": "Körs, {count} enhet parkopplad",
+    "other": "Körs, {count} enheter parkopplade"
+  },
+  "rd.retry_in": "Stoppad. Försöker igen om {s} s.",
+  "rd.retrying": "Stoppad. Försöker igen…",
+  "rd.unsupported": "Den här servern kan inte leta efter USB-stickor. Uppdatera Runewatt till v0.3.89 eller senare.",
+  "rd.looking": "Letar efter USB-stickor…",
+  "rd.sticks": "USB-stickor",
+  "rd.sticks_p": "Zigbee- och Z-Wave-stickor som sitter i den här datorn. Runewatt hittar dem på namn, så det spelar ingen roll vilken port de sitter i.",
+  "rd.not_allowed": "Runewatt får inte öppna den",
+  "rd.need_linux": "USB-stickor kräver Runewatt på Linux.",
+  "rd.none": "Inga USB-stickor är anslutna. Anslut en så dyker den upp här.",
+  "rd.z_offer": "Runewatt kan köra Zigbee2MQTT för din {stick}: det laddar ner det en gång ({mb} MB), ger det ett eget nätverk och håller det igång. Det finns ingen annan container att ställa in.",
+  "rd.z_setup": "Ställ in Zigbee",
+  "rd.pair_hint": "För att parkoppla en enhet trycker du på ”Parkoppla en enhet” och återställer sedan enheten eller håller in dess knapp enligt instruktionerna. Den dyker upp inom en minut.",
+  "rd.pairing": "Parkopplar i {s} s · Stoppa",
+  "rd.pair": "Parkoppla en enhet",
+  "rd.open_z": "Öppna Zigbee2MQTT",
+  "rd.hide_log": "Dölj loggen",
+  "rd.show_log": "Visa loggen",
+  "rd.z_off": "Stäng av Zigbee",
+  "rd.no_tab": "Webbläsaren öppnade ingen ny flik.",
+  "rd.z_more": "Zigbee2MQTT:s egen sida har det den här inte har: varje enhets inställningar och firmwareuppdateringar, grupper, bindningar och en karta över nätverket.",
+  "rd.log_empty": "Inget än.",
+  "rd.license": "Zigbee2MQTT är fri programvara (GPL-3.0) från sina egna upphovspersoner; Runewatt laddar ner det oförändrat, med den Node-miljö det behöver.",
+  "rd.more": "Mer om det",
+  "rd.docker_h": "Låt Runewatt se USB-stickor",
+  "rd.docker_p": "Runewatt körs i en container som inte ser den här datorns USB-enheter. Lägg till de här raderna i runewatt-tjänsten i din compose-fil och kör sedan {up}. De täcker alla Zigbee- och Z-Wave-stickor, var och när de än ansluts, så det finns inget att slå upp.",
+  "rd.docker_run": "Med {run}, lägg till {flags}.",
+  "rd.open_h": {
+    "one": "Låt Runewatt öppna stickan",
+    "other": "Låt Runewatt öppna stickorna"
+  },
+  "rd.group_p": "Lägg också till det här i runewatt-tjänsten i din compose-fil och kör sedan {up}:",
+  "rd.group_why": {
+    "one": "Det är gruppen som äger stickan på den här datorn. Saknade {rules} hindrar också Runewatt från att öppna den.",
+    "other": "Det är gruppen som äger stickorna på den här datorn. Saknade {rules} hindrar också Runewatt från att öppna dem."
+  },
+  "rd.systemd_p": "Runewatts tjänst är låst. Kör {edit}, lägg till det här och starta om den:",
+  "rd.usermod": "Lägg till användaren som Runewatt körs som i gruppen som äger stickorna (oftast {group}): {usermod}, logga sedan in igen och starta om Runewatt."
 }

@@ -4,6 +4,7 @@ import Icon from '@/components/Icon.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
 import NewPip from '@/components/NewPip.vue'
 import ZwaveCard, { type ZwaveStatus } from '@/components/settings/ZwaveCard.vue'
+import { aroundLink, slotted, t, type Key } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { usePlugins } from '@/stores/plugins'
 import { openRadioPage } from '@/utils/radioPage'
@@ -141,7 +142,7 @@ onBeforeUnmount(() => {
   clearInterval(clock)
 })
 
-const KINDS = { zigbee: 'Zigbee', zwave: 'Z-Wave', unknown: 'USB serial adapter' }
+const KINDS = computed(() => ({ zigbee: 'Zigbee', zwave: 'Z-Wave', unknown: t('rd.k_serial') }))
 
 /** Lines for the runewatt service in compose that let it see and open USB sticks. */
 const compose = `    volumes:
@@ -157,6 +158,19 @@ DeviceAllow=char-ttyUSB rw
 DeviceAllow=char-ttyACM rw
 SupplementaryGroups=dialout`
 
+/** Commands and names a sentence shows as code, by the slot it puts them in. */
+const CODE: Record<string, string> = {
+  up: 'docker compose up -d',
+  edit: 'sudo systemctl edit runewatt',
+  usermod: 'sudo usermod -aG dialout $USER',
+  group: 'dialout',
+  run: 'docker run',
+  flags: dockerRun,
+  rules: 'device_cgroup_rules',
+}
+const coded = (key: Key, args?: Record<string, string | number>) => slotted(t(key, args))
+const mqttParts = computed(() => aroundLink(t('rd.mqtt')))
+
 const blocked = computed(() => view.value?.radios.filter((r) => !r.usable) ?? [])
 /** The group ids the blocked sticks belong to, for `group_add`. */
 const gids = computed(() => [...new Set(blocked.value.map((r) => r.gid).filter((g): g is number => g !== null))])
@@ -169,7 +183,7 @@ const zigbeeStick = computed(() => {
   return sticks.find((r) => r.usable) ?? sticks[0]
 })
 const zigbeeShown = computed(() => !!z.value && (z.value.enabled || !!zigbeeStick.value))
-const stickName = computed(() => view.value?.radios.find((r) => r.path === z.value?.stick)?.name ?? zigbeeStick.value?.name ?? 'Zigbee stick')
+const stickName = computed(() => view.value?.radios.find((r) => r.path === z.value?.stick)?.name ?? zigbeeStick.value?.name ?? t('rd.zigbee_stick'))
 const megabytes = computed(() => Math.round((z.value?.download_bytes ?? 0) / 1e6))
 /** Seconds of pairing left. */
 const joinLeft = computed(() => {
@@ -183,7 +197,7 @@ const zwaveStick = computed(() => {
   return sticks.find((r) => r.usable) ?? sticks[0]
 })
 const zwaveShown = computed(() => !!w.value && (w.value.enabled || !!zwaveStick.value))
-const zwaveStickName = computed(() => view.value?.radios.find((r) => r.path === w.value?.stick)?.name ?? zwaveStick.value?.name ?? 'Z-Wave stick')
+const zwaveStickName = computed(() => view.value?.radios.find((r) => r.path === w.value?.stick)?.name ?? zwaveStick.value?.name ?? t('rd.zwave_stick'))
 function zwaveUpdate(s: ZwaveStatus) {
   if (view.value) view.value.zwave = s
 }
@@ -195,30 +209,28 @@ const zigbeeText = computed(() => {
     case 'downloading': {
       const p = s.progress
       const pct = p && p.total ? Math.floor((p.done / p.total) * 100) : 0
-      return `Downloading Zigbee2MQTT ${s.version}… ${pct}%`
+      return t('rd.downloading', { version: s.version, pct })
     }
     case 'starting':
-      return 'Starting Zigbee2MQTT…'
+      return t('rd.starting')
     case 'running':
-      if (!s.online) return 'Starting Zigbee2MQTT…'
-      return s.devices === 1 ? 'Running, with 1 device paired' : `Running, with ${s.devices ?? 0} devices paired`
+      if (!s.online) return t('rd.starting')
+      return t('rd.running', { count: s.devices ?? 0 })
     case 'waiting':
-      return s.retry_in ? `Stopped. Trying again in ${s.retry_in}s.` : 'Stopped. Trying again…'
+      return s.retry_in ? t('rd.retry_in', { s: s.retry_in }) : t('rd.retrying')
     default:
-      return 'Off'
+      return t('sf.off')
   }
 })
 </script>
 
 <template>
-  <p v-if="unsupported" class="note">This server can't look for USB sticks. Update Runewatt to v0.3.89 or later.</p>
-  <p v-else-if="!view" class="note">Looking for USB sticks…</p>
+  <p v-if="unsupported" class="note">{{ t('rd.unsupported') }}</p>
+  <p v-else-if="!view" class="note">{{ t('rd.looking') }}</p>
   <template v-else>
-    <section class="card" aria-label="USB sticks">
-      <h2>USB sticks<NewPip id="radios" /></h2>
-      <p class="hint">
-        Zigbee and Z-Wave sticks plugged into this machine. Runewatt finds them by name, so it doesn't matter which port they're in.
-      </p>
+    <section class="card" :aria-label="t('rd.sticks')">
+      <h2>{{ t('rd.sticks') }}<NewPip id="radios" /></h2>
+      <p class="hint">{{ t('rd.sticks_p') }}</p>
       <ul v-if="view.radios.length" class="list" data-testid="radios">
         <li v-for="r in view.radios" :key="r.path" :data-kind="r.kind">
           <Icon :name="r.usable ? 'check' : 'alert'" :size="18" :class="r.usable ? 'ok' : 'bad'" />
@@ -226,26 +238,21 @@ const zigbeeText = computed(() => {
             <span class="name">{{ r.name }}</span>
             <span class="meta">
               <span class="kind">{{ KINDS[r.kind] }}</span>
-              <span v-if="!r.usable" class="bad-text">Runewatt isn't allowed to open it</span>
+              <span v-if="!r.usable" class="bad-text">{{ t('rd.not_allowed') }}</span>
             </span>
             <code class="path">{{ r.path }}</code>
           </div>
         </li>
       </ul>
-      <p v-else-if="view.place === 'other'" class="note" data-testid="radios-none">USB sticks need Runewatt on Linux.</p>
-      <p v-else-if="view.sees_serial || view.place !== 'container'" class="note" data-testid="radios-none">
-        No USB sticks are plugged in. Plug one in and it shows up here.
-      </p>
+      <p v-else-if="view.place === 'other'" class="note" data-testid="radios-none">{{ t('rd.need_linux') }}</p>
+      <p v-else-if="view.sees_serial || view.place !== 'container'" class="note" data-testid="radios-none">{{ t('rd.none') }}</p>
     </section>
 
     <section v-if="z && zigbeeShown" class="card" aria-label="Zigbee" data-testid="zigbee">
       <h2>Zigbee<NewPip id="zigbee" /></h2>
       <p v-if="!z.supported" class="hint">{{ z.why_not }}</p>
       <template v-else-if="!z.enabled">
-        <p class="hint">
-          Runewatt can run Zigbee2MQTT for your {{ stickName }}: it downloads it once ({{ megabytes }} MB), gives it a network of its own and keeps it
-          running. There's no other container to set up.
-        </p>
+        <p class="hint">{{ t('rd.z_offer', { stick: stickName, mb: megabytes }) }}</p>
         <div class="actions">
           <button
             type="button"
@@ -254,7 +261,7 @@ const zigbeeText = computed(() => {
             data-testid="zigbee-start"
             @click="zigbee('start', zigbeeStick ? { path: zigbeeStick.path } : {})"
           >
-            <Icon name="power" :size="18" />Set up Zigbee
+            <Icon name="power" :size="18" />{{ t('rd.z_setup') }}
           </button>
         </div>
       </template>
@@ -273,12 +280,9 @@ const zigbeeText = computed(() => {
           <code class="path">{{ z.stick }}</code>
         </p>
         <p v-if="z.online && !hasMqttPlugin" class="hint" data-testid="zigbee-mqtt">
-          Your Zigbee devices show up as entities through the MQTT plugin. Install it from <RouterLink to="/plugins?browse=1">Plugins</RouterLink>; it
-          finds Runewatt's broker by itself.
+          {{ mqttParts[0] }}<RouterLink to="/plugins?browse=1">{{ t('nav.plugins') }}</RouterLink>{{ mqttParts[1] }}
         </p>
-        <p v-if="z.online" class="hint">
-          To pair a device, press Pair a device, then reset the device or hold its button as its instructions say. It shows up within a minute.
-        </p>
+        <p v-if="z.online" class="hint">{{ t('rd.pair_hint') }}</p>
         <div class="actions">
           <button
             v-if="z.online"
@@ -288,28 +292,26 @@ const zigbeeText = computed(() => {
             data-testid="zigbee-join"
             @click="zigbee('permit_join', { seconds: joinLeft ? 0 : 254 })"
           >
-            <Icon :name="joinLeft ? 'stop' : 'plus'" :size="18" />{{ joinLeft ? `Pairing for ${joinLeft}s · Stop` : 'Pair a device' }}
+            <Icon :name="joinLeft ? 'stop' : 'plus'" :size="18" />{{ joinLeft ? t('rd.pairing', { s: joinLeft }) : t('rd.pair') }}
           </button>
           <button v-if="z.state === 'running'" type="button" class="btn btn-small" data-testid="zigbee-ui" @click="openZigbeePage">
-            <Icon name="external" :size="18" />Open Zigbee2MQTT<NewPip id="zigbee-ui" />
+            <Icon name="external" :size="18" />{{ t('rd.open_z') }}<NewPip id="zigbee-ui" />
           </button>
           <button type="button" class="btn btn-small" data-testid="zigbee-log-toggle" @click="toggleLog">
-            <Icon name="terminal" :size="18" />{{ showLog ? 'Hide the log' : 'Show the log' }}
+            <Icon name="terminal" :size="18" />{{ showLog ? t('rd.hide_log') : t('rd.show_log') }}
           </button>
-          <button type="button" class="btn btn-small" :disabled="busy" data-testid="zigbee-stop" @click="zigbee('stop')">Turn off Zigbee</button>
+          <button type="button" class="btn btn-small" :disabled="busy" data-testid="zigbee-stop" @click="zigbee('stop')">{{ t('rd.z_off') }}</button>
         </div>
         <p v-if="zigbeeLink" class="hint" data-testid="zigbee-ui-link">
-          Your browser didn't open a new tab. <a :href="zigbeeLink" target="_blank" rel="noopener noreferrer">Open Zigbee2MQTT</a>
+          {{ t('rd.no_tab') }} <a :href="zigbeeLink" target="_blank" rel="noopener noreferrer">{{ t('rd.open_z') }}</a>
         </p>
-        <p v-if="z.state === 'running'" class="hint small">
-          Zigbee2MQTT's own page has what this one doesn't: each device's settings and firmware updates, groups, bindings and a map of the network.
-        </p>
-        <pre v-if="showLog" class="log" data-testid="zigbee-log">{{ log.length ? log.join('\n') : 'Nothing yet.' }}</pre>
+        <p v-if="z.state === 'running'" class="hint small">{{ t('rd.z_more') }}</p>
+        <pre v-if="showLog" class="log" data-testid="zigbee-log">{{ log.length ? log.join('\n') : t('rd.log_empty') }}</pre>
       </template>
       <p v-if="failed" class="bad-text" role="alert">{{ failed }}</p>
       <p class="hint small">
-        Zigbee2MQTT is free software (GPL-3.0) by its own authors; Runewatt downloads it unchanged, with the Node runtime it needs.
-        <a href="https://github.com/Runewatt/Runewatt/blob/main/docs/radios.md" target="_blank" rel="noopener">More about it</a>
+        {{ t('rd.license') }}
+        <a href="https://github.com/Runewatt/Runewatt/blob/main/docs/radios.md" target="_blank" rel="noopener">{{ t('rd.more') }}</a>
       </p>
     </section>
 
@@ -322,45 +324,57 @@ const zigbeeText = computed(() => {
       @update="zwaveUpdate"
     />
 
-    <section v-if="view.place === 'container' && !view.sees_serial" class="card" aria-label="Let Runewatt see USB sticks" data-testid="radios-docker">
-      <h2>Let Runewatt see USB sticks</h2>
+    <section v-if="view.place === 'container' && !view.sees_serial" class="card" :aria-label="t('rd.docker_h')" data-testid="radios-docker">
+      <h2>{{ t('rd.docker_h') }}</h2>
       <p class="hint">
-        Runewatt runs in a container that can't see this machine's USB devices. Add these lines to the runewatt service in your compose file,
-        then run <code>docker compose up -d</code>. They cover every Zigbee and Z-Wave stick, wherever and whenever it's plugged in, so there's
-        nothing to look up.
+        <template v-for="(part, i) in coded('rd.docker_p')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
       </p>
       <div class="snippet">
         <pre>{{ compose }}</pre>
         <CopyButton :text="compose" small />
       </div>
       <p class="hint">
-        With <code>docker run</code>, add <code>{{ dockerRun }}</code>.
+        <template v-for="(part, i) in coded('rd.docker_run')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
       </p>
     </section>
 
-    <section v-if="blocked.length" class="card" aria-label="Let Runewatt open the sticks" data-testid="radios-blocked">
-      <h2>Let Runewatt open {{ blocked.length === 1 ? 'the stick' : 'the sticks' }}</h2>
+    <section v-if="blocked.length" class="card" :aria-label="t('rd.open_h', { count: blocked.length })" data-testid="radios-blocked">
+      <h2>{{ t('rd.open_h', { count: blocked.length }) }}</h2>
       <template v-if="view.place === 'container'">
-        <p class="hint">Add this to the runewatt service in your compose file too, then run <code>docker compose up -d</code>:</p>
+        <p class="hint">
+          <template v-for="(part, i) in coded('rd.group_p')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
+        </p>
         <div class="snippet">
           <pre>{{ groupAdd }}</pre>
           <CopyButton :text="groupAdd" small />
         </div>
         <p class="hint">
-          It's the group that owns the {{ blocked.length === 1 ? 'stick' : 'sticks' }} on this machine. Missing
-          <code>device_cgroup_rules</code> also stops Runewatt opening them.
+          <template v-for="(part, i) in coded('rd.group_why', { count: blocked.length })" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
         </p>
       </template>
       <template v-else-if="view.place === 'systemd'">
-        <p class="hint">Runewatt's service is locked down. Run <code>sudo systemctl edit runewatt</code>, add this, and restart it:</p>
+        <p class="hint">
+          <template v-for="(part, i) in coded('rd.systemd_p')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
+        </p>
         <div class="snippet">
           <pre>{{ systemd }}</pre>
           <CopyButton :text="systemd" small />
         </div>
       </template>
       <p v-else class="hint">
-        Add the user Runewatt runs as to the group that owns the sticks (usually <code>dialout</code>):
-        <code>sudo usermod -aG dialout $USER</code>, then sign in again and restart Runewatt.
+        <template v-for="(part, i) in coded('rd.usermod')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
       </p>
     </section>
   </template>

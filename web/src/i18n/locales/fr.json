@@ -1862,5 +1862,55 @@
     "other": "{count} laissés de côté"
   },
   "hi.applying": "Import en cours…",
-  "hi.apply": "Importer"
+  "hi.apply": "Importer",
+  "rd.k_serial": "Adaptateur série USB",
+  "rd.zigbee_stick": "clé Zigbee",
+  "rd.zwave_stick": "clé Z-Wave",
+  "rd.mqtt": "Vos appareils Zigbee apparaissent comme entités via le plugin MQTT. Installez-le depuis {link} ; il trouve seul le broker de Runewatt.",
+  "rd.downloading": "Téléchargement de Zigbee2MQTT {version}… {pct} %",
+  "rd.starting": "Démarrage de Zigbee2MQTT…",
+  "rd.running": {
+    "one": "En marche, {count} appareil appairé",
+    "many": "En marche, {count} appareils appairés",
+    "other": "En marche, {count} appareils appairés"
+  },
+  "rd.retry_in": "Arrêté. Nouvel essai dans {s} s.",
+  "rd.retrying": "Arrêté. Nouvel essai…",
+  "rd.unsupported": "Ce serveur ne peut pas chercher de clés USB. Mettez Runewatt à jour en v0.3.89 ou plus récent.",
+  "rd.looking": "Recherche de clés USB…",
+  "rd.sticks": "Clés USB",
+  "rd.sticks_p": "Les clés Zigbee et Z-Wave branchées sur cette machine. Runewatt les trouve par leur nom, donc peu importe le port utilisé.",
+  "rd.not_allowed": "Runewatt n’a pas le droit de l’ouvrir",
+  "rd.need_linux": "Les clés USB nécessitent Runewatt sous Linux.",
+  "rd.none": "Aucune clé USB branchée. Branchez-en une et elle apparaîtra ici.",
+  "rd.z_offer": "Runewatt peut faire tourner Zigbee2MQTT pour votre {stick} : il le télécharge une fois ({mb} Mo), lui donne son propre réseau et le maintient en marche. Aucun autre conteneur à configurer.",
+  "rd.z_setup": "Configurer Zigbee",
+  "rd.pair_hint": "Pour appairer un appareil, appuyez sur « Appairer un appareil », puis réinitialisez l’appareil ou maintenez son bouton comme l’indique sa notice. Il apparaît en moins d’une minute.",
+  "rd.pairing": "Appairage encore {s} s · Arrêter",
+  "rd.pair": "Appairer un appareil",
+  "rd.open_z": "Ouvrir Zigbee2MQTT",
+  "rd.hide_log": "Masquer le journal",
+  "rd.show_log": "Afficher le journal",
+  "rd.z_off": "Désactiver Zigbee",
+  "rd.no_tab": "Votre navigateur n’a pas ouvert de nouvel onglet.",
+  "rd.z_more": "La page de Zigbee2MQTT a ce que celle-ci n’a pas : les réglages et mises à jour de firmware de chaque appareil, les groupes, les liaisons et une carte du réseau.",
+  "rd.log_empty": "Rien pour l’instant.",
+  "rd.license": "Zigbee2MQTT est un logiciel libre (GPL-3.0) de ses propres auteurs ; Runewatt le télécharge tel quel, avec l’environnement Node dont il a besoin.",
+  "rd.more": "En savoir plus",
+  "rd.docker_h": "Laisser Runewatt voir les clés USB",
+  "rd.docker_p": "Runewatt tourne dans un conteneur qui ne voit pas les périphériques USB de cette machine. Ajoutez ces lignes au service runewatt de votre fichier compose, puis lancez {up}. Elles couvrent toutes les clés Zigbee et Z-Wave, où et quand qu’elles soient branchées, donc rien à chercher.",
+  "rd.docker_run": "Avec {run}, ajoutez {flags}.",
+  "rd.open_h": {
+    "one": "Laisser Runewatt ouvrir la clé",
+    "many": "Laisser Runewatt ouvrir les clés",
+    "other": "Laisser Runewatt ouvrir les clés"
+  },
+  "rd.group_p": "Ajoutez aussi ceci au service runewatt de votre fichier compose, puis lancez {up} :",
+  "rd.group_why": {
+    "one": "C’est le groupe propriétaire de la clé sur cette machine. L’absence de {rules} empêche aussi Runewatt de l’ouvrir.",
+    "many": "C’est le groupe propriétaire des clés sur cette machine. L’absence de {rules} empêche aussi Runewatt de les ouvrir.",
+    "other": "C’est le groupe propriétaire des clés sur cette machine. L’absence de {rules} empêche aussi Runewatt de les ouvrir."
+  },
+  "rd.systemd_p": "Le service de Runewatt est verrouillé. Lancez {edit}, ajoutez ceci, puis redémarrez-le :",
+  "rd.usermod": "Ajoutez l’utilisateur de Runewatt au groupe propriétaire des clés (en général {group}) : {usermod}, puis reconnectez-vous et redémarrez Runewatt."
 }

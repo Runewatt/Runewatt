@@ -1803,5 +1803,52 @@
     "other": "{count} weggelaten"
   },
   "hi.applying": "Overnemen…",
-  "hi.apply": "Overnemen"
+  "hi.apply": "Overnemen",
+  "rd.k_serial": "USB-serieeladapter",
+  "rd.zigbee_stick": "Zigbee-stick",
+  "rd.zwave_stick": "Z-Wave-stick",
+  "rd.mqtt": "Je Zigbee-apparaten verschijnen als entiteiten via de MQTT-plugin. Installeer die via {link}; hij vindt de broker van Runewatt zelf.",
+  "rd.downloading": "Zigbee2MQTT {version} downloaden… {pct}%",
+  "rd.starting": "Zigbee2MQTT starten…",
+  "rd.running": {
+    "one": "Actief, {count} apparaat gekoppeld",
+    "other": "Actief, {count} apparaten gekoppeld"
+  },
+  "rd.retry_in": "Gestopt. Nieuwe poging over {s} s.",
+  "rd.retrying": "Gestopt. Nieuwe poging…",
+  "rd.unsupported": "Deze server kan niet naar USB-sticks zoeken. Werk Runewatt bij naar v0.3.89 of nieuwer.",
+  "rd.looking": "Zoeken naar USB-sticks…",
+  "rd.sticks": "USB-sticks",
+  "rd.sticks_p": "Zigbee- en Z-Wave-sticks die in deze machine zitten. Runewatt vindt ze op naam, dus het maakt niet uit in welke poort ze zitten.",
+  "rd.not_allowed": "Runewatt mag hem niet openen",
+  "rd.need_linux": "USB-sticks hebben Runewatt op Linux nodig.",
+  "rd.none": "Er zitten geen USB-sticks in. Steek er een in en hij verschijnt hier.",
+  "rd.z_offer": "Runewatt kan Zigbee2MQTT draaien voor je {stick}: het downloadt het één keer ({mb} MB), geeft het een eigen netwerk en houdt het draaiende. Er is geen andere container om in te stellen.",
+  "rd.z_setup": "Zigbee instellen",
+  "rd.pair_hint": "Om een apparaat te koppelen druk je op ‘Apparaat koppelen’ en reset je daarna het apparaat of houd je de knop ingedrukt zoals de handleiding zegt. Het verschijnt binnen een minuut.",
+  "rd.pairing": "Koppelen nog {s} s · Stoppen",
+  "rd.pair": "Apparaat koppelen",
+  "rd.open_z": "Zigbee2MQTT openen",
+  "rd.hide_log": "Log verbergen",
+  "rd.show_log": "Log tonen",
+  "rd.z_off": "Zigbee uitzetten",
+  "rd.no_tab": "Je browser opende geen nieuw tabblad.",
+  "rd.z_more": "De eigen pagina van Zigbee2MQTT heeft wat deze niet heeft: instellingen en firmware-updates per apparaat, groepen, bindingen en een kaart van het netwerk.",
+  "rd.log_empty": "Nog niets.",
+  "rd.license": "Zigbee2MQTT is vrije software (GPL-3.0) van eigen makers; Runewatt downloadt het ongewijzigd, met de Node-runtime die het nodig heeft.",
+  "rd.more": "Meer erover",
+  "rd.docker_h": "Runewatt USB-sticks laten zien",
+  "rd.docker_p": "Runewatt draait in een container die de USB-apparaten van deze machine niet ziet. Voeg deze regels toe aan de runewatt-service in je compose-bestand en voer dan {up} uit. Ze dekken elke Zigbee- en Z-Wave-stick, waar en wanneer die ook wordt ingestoken, dus er hoeft niets te worden opgezocht.",
+  "rd.docker_run": "Voeg bij {run} {flags} toe.",
+  "rd.open_h": {
+    "one": "Runewatt de stick laten openen",
+    "other": "Runewatt de sticks laten openen"
+  },
+  "rd.group_p": "Voeg ook dit toe aan de runewatt-service in je compose-bestand en voer dan {up} uit:",
+  "rd.group_why": {
+    "one": "Dat is de groep die eigenaar is van de stick op deze machine. Ontbrekende {rules} houden Runewatt ook tegen bij het openen.",
+    "other": "Dat is de groep die eigenaar is van de sticks op deze machine. Ontbrekende {rules} houden Runewatt ook tegen bij het openen."
+  },
+  "rd.systemd_p": "De service van Runewatt is afgeschermd. Voer {edit} uit, voeg dit toe en herstart hem:",
+  "rd.usermod": "Voeg de gebruiker waaronder Runewatt draait toe aan de groep die eigenaar is van de sticks (meestal {group}): {usermod}, log daarna opnieuw in en herstart Runewatt."
 }

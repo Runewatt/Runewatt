@@ -1742,5 +1742,49 @@
     "other": "{count} 件を除外"
   },
   "hi.applying": "取り込み中…",
-  "hi.apply": "取り込む"
+  "hi.apply": "取り込む",
+  "rd.k_serial": "USB シリアルアダプター",
+  "rd.zigbee_stick": "Zigbee スティック",
+  "rd.zwave_stick": "Z-Wave スティック",
+  "rd.mqtt": "Zigbee デバイスは MQTT プラグインを通じてエンティティとして表示されます。{link} からインストールしてください。Runewatt のブローカーは自動で見つけます。",
+  "rd.downloading": "Zigbee2MQTT {version} をダウンロード中… {pct}%",
+  "rd.starting": "Zigbee2MQTT を起動中…",
+  "rd.running": {
+    "other": "動作中、ペアリング済みデバイス {count} 台"
+  },
+  "rd.retry_in": "停止中。{s} 秒後に再試行します。",
+  "rd.retrying": "停止中。再試行しています…",
+  "rd.unsupported": "このサーバーは USB スティックを探せません。Runewatt を v0.3.89 以降に更新してください。",
+  "rd.looking": "USB スティックを探しています…",
+  "rd.sticks": "USB スティック",
+  "rd.sticks_p": "このマシンに挿さっている Zigbee と Z-Wave のスティックです。Runewatt は名前で見つけるので、どのポートに挿しても構いません。",
+  "rd.not_allowed": "Runewatt には開く権限がありません",
+  "rd.need_linux": "USB スティックには Linux 上の Runewatt が必要です。",
+  "rd.none": "USB スティックが挿さっていません。挿すとここに表示されます。",
+  "rd.z_offer": "Runewatt はあなたの{stick}用に Zigbee2MQTT を動かせます。一度だけダウンロードし ({mb} MB)、専用のネットワークを与えて動かし続けます。ほかのコンテナを設定する必要はありません。",
+  "rd.z_setup": "Zigbee を設定",
+  "rd.pair_hint": "デバイスをペアリングするには、「デバイスをペアリング」を押してから、説明書どおりにデバイスをリセットするかボタンを長押ししてください。1 分以内に表示されます。",
+  "rd.pairing": "ペアリング中 残り {s} 秒 · 停止",
+  "rd.pair": "デバイスをペアリング",
+  "rd.open_z": "Zigbee2MQTT を開く",
+  "rd.hide_log": "ログを隠す",
+  "rd.show_log": "ログを表示",
+  "rd.z_off": "Zigbee をオフにする",
+  "rd.no_tab": "ブラウザーが新しいタブを開きませんでした。",
+  "rd.z_more": "Zigbee2MQTT 自身のページには、ここにないものがあります。各デバイスの設定とファームウェア更新、グループ、バインディング、ネットワークのマップです。",
+  "rd.log_empty": "まだ何もありません。",
+  "rd.license": "Zigbee2MQTT は独自の作者によるフリーソフトウェア (GPL-3.0) です。Runewatt は必要な Node ランタイムとともに、変更せずにダウンロードします。",
+  "rd.more": "詳しく",
+  "rd.docker_h": "Runewatt に USB スティックを見せる",
+  "rd.docker_p": "Runewatt は、このマシンの USB デバイスが見えないコンテナで動いています。compose ファイルの runewatt サービスにこれらの行を追加し、{up} を実行してください。どこにいつ挿しても、すべての Zigbee と Z-Wave のスティックに対応するので、調べることは何もありません。",
+  "rd.docker_run": "{run} の場合は {flags} を追加してください。",
+  "rd.open_h": {
+    "other": "Runewatt にスティックを開かせる"
+  },
+  "rd.group_p": "これも compose ファイルの runewatt サービスに追加し、{up} を実行してください:",
+  "rd.group_why": {
+    "other": "このマシンでスティックを所有しているグループです。{rules} がない場合も、Runewatt はスティックを開けません。"
+  },
+  "rd.systemd_p": "Runewatt のサービスは制限されています。{edit} を実行し、これを追加して再起動してください:",
+  "rd.usermod": "Runewatt を実行しているユーザーを、スティックを所有するグループ (通常は {group}) に追加してください: {usermod}。その後、サインインし直して Runewatt を再起動します。"
 }

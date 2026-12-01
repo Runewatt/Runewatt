@@ -1862,5 +1862,55 @@
     "other": "{count} deixados de fora"
   },
   "hi.applying": "Trazendo…",
-  "hi.apply": "Trazer"
+  "hi.apply": "Trazer",
+  "rd.k_serial": "Adaptador serial USB",
+  "rd.zigbee_stick": "dongle Zigbee",
+  "rd.zwave_stick": "dongle Z-Wave",
+  "rd.mqtt": "Seus dispositivos Zigbee aparecem como entidades pelo plugin MQTT. Instale-o em {link}; ele encontra sozinho o broker do Runewatt.",
+  "rd.downloading": "Baixando o Zigbee2MQTT {version}… {pct}%",
+  "rd.starting": "Iniciando o Zigbee2MQTT…",
+  "rd.running": {
+    "one": "Rodando, com {count} dispositivo pareado",
+    "many": "Rodando, com {count} dispositivos pareados",
+    "other": "Rodando, com {count} dispositivos pareados"
+  },
+  "rd.retry_in": "Parado. Tentando de novo em {s} s.",
+  "rd.retrying": "Parado. Tentando de novo…",
+  "rd.unsupported": "Este servidor não consegue procurar dongles USB. Atualize o Runewatt para a v0.3.89 ou posterior.",
+  "rd.looking": "Procurando dongles USB…",
+  "rd.sticks": "Dongles USB",
+  "rd.sticks_p": "Dongles Zigbee e Z-Wave conectados a esta máquina. O Runewatt os encontra pelo nome, então não importa em qual porta estão.",
+  "rd.not_allowed": "O Runewatt não tem permissão para abri-lo",
+  "rd.need_linux": "Dongles USB precisam do Runewatt no Linux.",
+  "rd.none": "Nenhum dongle USB conectado. Conecte um e ele aparece aqui.",
+  "rd.z_offer": "O Runewatt pode rodar o Zigbee2MQTT para o seu {stick}: baixa uma vez ({mb} MB), dá a ele uma rede própria e o mantém rodando. Não há outro contêiner para configurar.",
+  "rd.z_setup": "Configurar Zigbee",
+  "rd.pair_hint": "Para parear um dispositivo, toque em “Parear um dispositivo” e depois reinicie o dispositivo ou segure o botão dele como as instruções dizem. Ele aparece em até um minuto.",
+  "rd.pairing": "Pareando por {s} s · Parar",
+  "rd.pair": "Parear um dispositivo",
+  "rd.open_z": "Abrir o Zigbee2MQTT",
+  "rd.hide_log": "Ocultar o log",
+  "rd.show_log": "Mostrar o log",
+  "rd.z_off": "Desligar o Zigbee",
+  "rd.no_tab": "Seu navegador não abriu uma nova aba.",
+  "rd.z_more": "A página do Zigbee2MQTT tem o que esta não tem: configurações e atualizações de firmware de cada dispositivo, grupos, vínculos e um mapa da rede.",
+  "rd.log_empty": "Nada ainda.",
+  "rd.license": "O Zigbee2MQTT é software livre (GPL-3.0) de seus próprios autores; o Runewatt o baixa sem alterações, com o runtime Node de que ele precisa.",
+  "rd.more": "Saiba mais",
+  "rd.docker_h": "Deixar o Runewatt ver os dongles USB",
+  "rd.docker_p": "O Runewatt roda em um contêiner que não vê os dispositivos USB desta máquina. Adicione estas linhas ao serviço runewatt no seu arquivo compose e rode {up}. Elas cobrem qualquer dongle Zigbee e Z-Wave, onde e quando for conectado, então não há nada para procurar.",
+  "rd.docker_run": "Com {run}, adicione {flags}.",
+  "rd.open_h": {
+    "one": "Deixar o Runewatt abrir o dongle",
+    "many": "Deixar o Runewatt abrir os dongles",
+    "other": "Deixar o Runewatt abrir os dongles"
+  },
+  "rd.group_p": "Adicione também isto ao serviço runewatt no seu arquivo compose e rode {up}:",
+  "rd.group_why": {
+    "one": "É o grupo dono do dongle nesta máquina. A falta de {rules} também impede o Runewatt de abri-lo.",
+    "many": "É o grupo dono dos dongles nesta máquina. A falta de {rules} também impede o Runewatt de abri-los.",
+    "other": "É o grupo dono dos dongles nesta máquina. A falta de {rules} também impede o Runewatt de abri-los."
+  },
+  "rd.systemd_p": "O serviço do Runewatt está restrito. Rode {edit}, adicione isto e reinicie-o:",
+  "rd.usermod": "Adicione o usuário com que o Runewatt roda ao grupo dono dos dongles (geralmente {group}): {usermod}, depois entre de novo e reinicie o Runewatt."
 }

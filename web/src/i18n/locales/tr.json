@@ -1802,5 +1802,52 @@
     "other": "{count} dışarıda bırakıldı"
   },
   "hi.applying": "Aktarılıyor…",
-  "hi.apply": "Aktar"
+  "hi.apply": "Aktar",
+  "rd.k_serial": "USB seri adaptör",
+  "rd.zigbee_stick": "Zigbee çubuğu",
+  "rd.zwave_stick": "Z-Wave çubuğu",
+  "rd.mqtt": "Zigbee cihazların MQTT eklentisi aracılığıyla varlık olarak görünür. Onu {link} bölümünden yükle; Runewatt'ın aracısını kendisi bulur.",
+  "rd.downloading": "Zigbee2MQTT {version} indiriliyor… %{pct}",
+  "rd.starting": "Zigbee2MQTT başlatılıyor…",
+  "rd.running": {
+    "one": "Çalışıyor, {count} cihaz eşli",
+    "other": "Çalışıyor, {count} cihaz eşli"
+  },
+  "rd.retry_in": "Durdu. {s} sn sonra yeniden denenecek.",
+  "rd.retrying": "Durdu. Yeniden deneniyor…",
+  "rd.unsupported": "Bu sunucu USB çubuklarını arayamıyor. Runewatt'ı v0.3.89 veya sonrasına güncelle.",
+  "rd.looking": "USB çubukları aranıyor…",
+  "rd.sticks": "USB çubukları",
+  "rd.sticks_p": "Bu makineye takılı Zigbee ve Z-Wave çubukları. Runewatt onları adlarından bulur, bu yüzden hangi bağlantı noktasında oldukları önemli değil.",
+  "rd.not_allowed": "Runewatt'ın bunu açmaya izni yok",
+  "rd.need_linux": "USB çubukları için Runewatt'ın Linux'ta çalışması gerekir.",
+  "rd.none": "Takılı USB çubuğu yok. Bir tane tak, burada görünür.",
+  "rd.z_offer": "Runewatt, {stick} için Zigbee2MQTT'yi çalıştırabilir: bir kez indirir ({mb} MB), ona kendi ağını verir ve çalışır durumda tutar. Kurulacak başka bir konteyner yok.",
+  "rd.z_setup": "Zigbee'yi kur",
+  "rd.pair_hint": "Bir cihazı eşlemek için “Cihaz eşle”ye bas, ardından cihazı sıfırla ya da talimatlarında söylendiği gibi düğmesini basılı tut. Bir dakika içinde görünür.",
+  "rd.pairing": "{s} sn eşleniyor · Durdur",
+  "rd.pair": "Cihaz eşle",
+  "rd.open_z": "Zigbee2MQTT'yi aç",
+  "rd.hide_log": "Günlüğü gizle",
+  "rd.show_log": "Günlüğü göster",
+  "rd.z_off": "Zigbee'yi kapat",
+  "rd.no_tab": "Tarayıcın yeni bir sekme açmadı.",
+  "rd.z_more": "Zigbee2MQTT'nin kendi sayfasında bu sayfada olmayanlar var: her cihazın ayarları ve donanım yazılımı güncellemeleri, gruplar, bağlamalar ve ağın haritası.",
+  "rd.log_empty": "Henüz bir şey yok.",
+  "rd.license": "Zigbee2MQTT, kendi yazarlarına ait özgür bir yazılımdır (GPL-3.0); Runewatt onu değiştirmeden, ihtiyaç duyduğu Node çalışma zamanıyla indirir.",
+  "rd.more": "Daha fazlası",
+  "rd.docker_h": "Runewatt'ın USB çubuklarını görmesine izin ver",
+  "rd.docker_p": "Runewatt, bu makinenin USB cihazlarını göremeyen bir konteynerde çalışıyor. Bu satırları compose dosyandaki runewatt hizmetine ekle, ardından {up} komutunu çalıştır. Nerede ve ne zaman takılırsa takılsın her Zigbee ve Z-Wave çubuğunu kapsar; bakılacak bir şey kalmaz.",
+  "rd.docker_run": "{run} ile {flags} ekle.",
+  "rd.open_h": {
+    "one": "Runewatt'ın çubuğu açmasına izin ver",
+    "other": "Runewatt'ın çubukları açmasına izin ver"
+  },
+  "rd.group_p": "Bunu da compose dosyandaki runewatt hizmetine ekle, ardından {up} komutunu çalıştır:",
+  "rd.group_why": {
+    "one": "Bu makinede çubuğun sahibi olan grup budur. Eksik {rules} da Runewatt'ın onu açmasını engeller.",
+    "other": "Bu makinede çubukların sahibi olan grup budur. Eksik {rules} da Runewatt'ın onları açmasını engeller."
+  },
+  "rd.systemd_p": "Runewatt'ın hizmeti kısıtlanmış. {edit} komutunu çalıştır, bunu ekle ve hizmeti yeniden başlat:",
+  "rd.usermod": "Runewatt'ın çalıştığı kullanıcıyı çubukların sahibi olan gruba ekle (genelde {group}): {usermod}, ardından yeniden oturum aç ve Runewatt'ı yeniden başlat."
 }
