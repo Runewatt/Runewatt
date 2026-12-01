@@ -3014,5 +3014,6 @@
   "rt.automation": "Automatización",
   "rt.script": "Script",
   "rt.scene": "Escena",
-  "rt.shared": "Compartido"
+  "rt.shared": "Compartido",
+  "sx.today": "hoy"
 }

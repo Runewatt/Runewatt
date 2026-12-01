@@ -2939,5 +2939,6 @@
   "rt.automation": "Automatisering",
   "rt.script": "Script",
   "rt.scene": "Scène",
-  "rt.shared": "Gedeeld"
+  "rt.shared": "Gedeeld",
+  "sx.today": "vandaag"
 }

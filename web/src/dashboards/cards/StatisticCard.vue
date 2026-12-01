@@ -5,6 +5,7 @@ import { useHass } from '@/stores/hass'
 import { entityName, formatNumber } from '@/utils/entity'
 import { computeStat } from '../model'
 import CardMissing from './CardMissing.vue'
+import { t, type Key } from '@/i18n'
 
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
@@ -30,8 +31,8 @@ watch(
 )
 
 const value = computed(() => computeStat(pts.value, stat.value))
-const LABEL = { mean: 'Average', min: 'Lowest', max: 'Highest', change: 'Change', current: 'Now' } as const
-const period = computed(() => (hours.value % 24 === 0 ? (hours.value === 24 ? 'today' : `${hours.value / 24} days`) : `${hours.value} h`))
+const LABEL: Record<string, Key> = { mean: 'ce.average', min: 'ce.lowest', max: 'ce.highest', change: 'ce.change', current: 'dr.now' }
+const period = computed(() => (hours.value % 24 === 0 ? (hours.value === 24 ? t('sx.today') : t('cs.days', { count: hours.value / 24 })) : t('as.u_h', { n: hours.value })))
 const shown = computed(() => {
   if (value.value === null) return '—'
   const s = formatNumber(Number(value.value.toFixed(Math.abs(value.value) < 10 ? 1 : 0)))
@@ -63,7 +64,7 @@ const line = computed(() => {
     <span class="v">
       {{ shown }}<small v-if="unit">{{ unit }}</small>
     </span>
-    <span class="dcard-state">{{ LABEL[stat] }}{{ stat === 'current' ? '' : `, ${period}` }}</span>
+    <span class="dcard-state">{{ t(LABEL[stat] ?? 'ce.average') }}{{ stat === 'current' ? '' : `, ${period}` }}</span>
     <svg v-if="line" class="spark" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" aria-hidden="true">
       <path :d="`${line}L${W},${H}L0,${H}Z`" class="fill" />
       <path :d="line" class="stroke" />

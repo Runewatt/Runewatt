@@ -2939,5 +2939,6 @@
   "rt.automation": "Automatisering",
   "rt.script": "Script",
   "rt.scene": "Scene",
-  "rt.shared": "Delt"
+  "rt.shared": "Delt",
+  "sx.today": "i dag"
 }

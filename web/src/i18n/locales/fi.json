@@ -2939,5 +2939,6 @@
   "rt.automation": "Automaatio",
   "rt.script": "Skripti",
   "rt.scene": "Tilanne",
-  "rt.shared": "Jaettu"
+  "rt.shared": "Jaettu",
+  "sx.today": "tänään"
 }

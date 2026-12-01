@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
 import { ICONS, type IconName } from '@/components/icons'
 import type { Card } from '../types'
+import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { entityName, iconFor, isActive, stateLabel } from '@/utils/entity'
 
@@ -15,7 +16,7 @@ const icon = computed<IconName>(() => {
   if (i && i in ICONS) return i as IconName
   return e.value ? iconFor(e.value) : 'sparkle'
 })
-const name = computed(() => props.card.title || (e.value ? entityName(e.value) : props.card.tap_action?.action === 'navigate' ? props.card.tap_action.dashboard : 'Button'))
+const name = computed(() => props.card.title || (e.value ? entityName(e.value) : props.card.tap_action?.action === 'navigate' ? props.card.tap_action.dashboard : t('ct.button')))
 const on = computed(() => !!e.value && isActive(e.value))
 </script>
 

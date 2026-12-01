@@ -4,7 +4,7 @@ import Icon from '@/components/Icon.vue'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
-import { entityName, iconFor, isActive, stateLabel } from '@/utils/entity'
+import { entityName, iconFor, isActive, stateLabel, stateWord } from '@/utils/entity'
 
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
@@ -23,7 +23,7 @@ const cols = computed(() => props.card.options?.columns)
         <button type="button" class="item" :class="{ on: it.e && isActive(it.e), off: !it.e }" @click="ui.openEntity(it.id)">
           <span class="ic"><Icon :name="it.e ? iconFor(it.e) : 'alert'" :size="22" /></span>
           <span v-if="showName" class="nm">{{ it.e ? entityName(it.e) : it.id }}</span>
-          <span v-if="showState" class="st">{{ it.e ? stateLabel(it.e) : 'Unavailable' }}</span>
+          <span v-if="showState" class="st">{{ it.e ? stateLabel(it.e) : stateWord('unavailable') }}</span>
         </button>
       </li>
     </ul>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { Card } from '../types'
+import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName, iconFor, relativeTime } from '@/utils/entity'
@@ -97,7 +98,7 @@ const rows = computed(() =>
 
 <template>
   <div class="dcard logbook">
-    <span class="dcard-title">{{ card.title || 'Logbook' }}</span>
+    <span class="dcard-title">{{ card.title || t('ct.logbook') }}</span>
     <ol v-if="rows.length">
       <li v-for="r in rows" :key="`${r.id}-${r.t}`">
         <span class="ic"><Icon :name="r.e ? iconFor(r.e) : 'dot'" :size="16" /></span>

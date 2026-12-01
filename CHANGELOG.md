@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.108 (2026-11-30)
+
+- The statistic card's labels and period, the logbook and button cards' default names, and "Unavailable" on glance and list cards are in every language.
+
 ## v0.4.107 (2026-11-30)
 
 - Page titles, in the browser tab, the phone header and the offline page, are in every language, and the tab follows a change of language right away. A test checks every route has one.

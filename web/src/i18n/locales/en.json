@@ -2939,5 +2939,6 @@
   "rt.automation": "Automation",
   "rt.script": "Script",
   "rt.scene": "Scene",
-  "rt.shared": "Shared"
+  "rt.shared": "Shared",
+  "sx.today": "today"
 }
