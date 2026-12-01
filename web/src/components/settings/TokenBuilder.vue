@@ -7,13 +7,16 @@ import CopyButton from './CopyButton.vue'
 import ScopeChip from './ScopeChip.vue'
 import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
+import { locale, t } from '@/i18n'
 import {
   PRESETS,
   describeScope,
   isValidArg,
   makeScope,
   parseScope,
+  scopeDescription,
   scopeRisk,
+  scopeTitle,
   tokenRisk,
   type CreateTokenResult,
   type Preset,
@@ -37,20 +40,18 @@ const busy = ref(false)
 const result = ref<CreateTokenResult | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
 
-const EXPIRY = [
-  { v: '7', label: '7 days' },
-  { v: '30', label: '30 days' },
-  { v: '90', label: '90 days' },
-  { v: '365', label: '1 year' },
-  { v: 'never', label: 'Never' },
-]
+const EXPIRY = computed(() => [
+  ...[7, 30, 90].map((d) => ({ v: String(d), label: t('tk.days', { count: d }) })),
+  { v: '365', label: t('tk.year') },
+  { v: 'never', label: t('tk.never') },
+])
 
 function applyPreset(id: PresetChoice) {
   choice.value = id
   if (id === 'custom') return
   const p = PRESETS.find((x) => x.id === id)!
   scopes.value = [...p.scopes]
-  if (!name.value || name.value === 'AI assistant' || PRESETS.some((x) => x.name === name.value)) name.value = p.kind === 'mcp' ? 'AI assistant' : ''
+  if (!name.value || name.value === t('tk.ai_name') || PRESETS.some((x) => x.name === name.value)) name.value = p.kind === 'mcp' ? t('tk.ai_name') : ''
   expiry.value = p.kind === 'mcp' || id === 'admin' ? '30' : '90'
 }
 
@@ -86,14 +87,15 @@ const summary = computed(() =>
     .map((s) => ({ s, risk: scopeRisk(s, catalog.value), text: describeScope(s, catalog.value) }))
     .sort((a, b) => ['high', 'review', 'low'].indexOf(a.risk) - ['high', 'review', 'low'].indexOf(b.risk)),
 )
-const highLines = computed(() => summary.value.filter((x) => x.risk === 'high').map((x) => x.text.toLowerCase()))
+// English runs the lines into a sentence; other languages keep each line's own capitals (German nouns).
+const highLines = computed(() => summary.value.filter((x) => x.risk === 'high').map((x) => (locale.value.startsWith('en') ? x.text.toLowerCase() : x.text)))
 const canCreate = computed(() => name.value.trim().length > 0 && scopes.value.length > 0 && (overall.value !== 'high' || ack.value) && !busy.value)
 watch(overall, () => (ack.value = false))
 // Say why Create is disabled: with a long custom list the reason can be off screen.
 const blocker = computed(() => {
-  if (!name.value.trim()) return 'Give the token a name.'
-  if (!scopes.value.length) return 'Add at least one permission.'
-  if (overall.value === 'high' && !ack.value) return 'Confirm the high-risk permissions in the summary.'
+  if (!name.value.trim()) return t('tk.need_name')
+  if (!scopes.value.length) return t('tk.need_scope')
+  if (overall.value === 'high' && !ack.value) return t('tk.need_ack')
   return ''
 })
 
@@ -126,7 +128,12 @@ const suggestions = (c: ScopeInfo) => {
   if (c.scope.startsWith('states:read:')) return ['*', ...domains.value.map((d) => `${d}.*`)]
   return ['*', 'state_changed', 'call_service']
 }
-const placeholder = (c: ScopeInfo) => (c.scope.startsWith('services:call:') ? 'light or light.turn_on' : c.scope.startsWith('states:read:') ? 'light.* or sensor.kitchen_*' : 'state_changed')
+const placeholder = (c: ScopeInfo) =>
+  c.scope.startsWith('services:call:')
+    ? `light ${t('tk.or')} light.turn_on`
+    : c.scope.startsWith('states:read:')
+      ? `light.* ${t('tk.or')} sensor.kitchen_*`
+      : 'state_changed'
 
 async function create() {
   if (!canCreate.value) return
@@ -142,11 +149,11 @@ async function create() {
   if (res) result.value = res
 }
 
-const RISK_TEXT: Record<Risk, string> = {
-  low: 'Low risk. It can read a little and change nothing important.',
-  review: 'Worth a second look. It can see or change a fair amount of your home.',
-  high: 'High risk. Anyone holding this token gets real control. Store it like a house key.',
-}
+const RISK_TEXT = computed<Record<Risk, string>>(() => ({
+  low: t('tk.v_low'),
+  review: t('tk.v_review'),
+  high: t('tk.v_high'),
+}))
 </script>
 
 <template>
@@ -154,42 +161,42 @@ const RISK_TEXT: Record<Risk, string> = {
     <div class="tb">
       <header class="top">
         <div>
-          <h2 id="tb-title">{{ result ? 'Your new token' : 'Create an access token' }}</h2>
-          <p class="sub">{{ result ? result.record.name : 'For a device, a script or an AI agent. It can do only what you allow here.' }}</p>
+          <h2 id="tb-title">{{ result ? t('tk.new_title') : t('tk.create_title') }}</h2>
+          <p class="sub">{{ result ? result.record.name : t('tk.create_sub') }}</p>
         </div>
-        <button class="icon-btn" type="button" aria-label="Close" @click="emit('close')"><Icon name="close" /></button>
+        <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
       </header>
 
       <!-- One-time reveal -->
       <template v-if="result">
         <div class="keycard" role="group" aria-labelledby="key-label">
-          <span id="key-label" class="key-label"><Icon name="key" :size="18" />Access token</span>
+          <span id="key-label" class="key-label"><Icon name="key" :size="18" />{{ t('tk.access_token') }}</span>
           <code class="secret" data-testid="token-secret">{{ result.token }}</code>
-          <CopyButton :text="result.token" label="Copy token" primary data-autofocus />
+          <CopyButton :text="result.token" :label="t('tk.copy')" primary data-autofocus />
         </div>
-        <p class="once"><Icon name="eye" :size="18" />Copy it now. Runewatt keeps only a fingerprint of this token, so you won't be able to see it again. If you lose it, revoke it and create another.</p>
+        <p class="once"><Icon name="eye" :size="18" />{{ t('tk.once') }}</p>
         <section class="use" aria-labelledby="use-h">
-          <h3 id="use-h">How to use it</h3>
-          <p class="hint">Send it as a bearer token with every request:</p>
+          <h3 id="use-h">{{ t('tk.how_use') }}</h3>
+          <p class="hint">{{ t('tk.bearer') }}</p>
           <pre><code>Authorization: Bearer {{ result.token.slice(0, 12) }}…</code></pre>
           <div class="chips">
             <ScopeChip v-for="s in result.record.scopes" :key="s" :scope="s" :catalog="catalog" />
           </div>
         </section>
         <footer class="foot">
-          <button class="btn btn-primary" type="button" @click="emit('close')">Done</button>
+          <button class="btn btn-primary" type="button" @click="emit('close')">{{ t('gen.done') }}</button>
         </footer>
       </template>
 
       <!-- Compose -->
       <template v-else>
         <label class="field">
-          <span>Name</span>
-          <input ref="nameInput" v-model="name" class="input" maxlength="64" placeholder="Kitchen tablet" data-autofocus />
+          <span>{{ t('nd.name') }}</span>
+          <input ref="nameInput" v-model="name" class="input" maxlength="64" :placeholder="t('tk.ph_name')" data-autofocus />
         </label>
 
         <section aria-labelledby="preset-h">
-          <h3 id="preset-h">What is it for?<NewPip id="agent-presets" /></h3>
+          <h3 id="preset-h">{{ t('tk.for_what') }}<NewPip id="agent-presets" /></h3>
           <div class="presets" role="radiogroup" aria-labelledby="preset-h">
             <button v-for="p in PRESETS" :key="p.id" type="button" role="radio" class="preset" :aria-checked="choice === p.id" @click="applyPreset(p.id)">
               <span class="pname">{{ p.name }}</span>
@@ -197,19 +204,19 @@ const RISK_TEXT: Record<Risk, string> = {
               <span class="prisk" :data-risk="tokenRisk(p.scopes, catalog)"></span>
             </button>
             <button type="button" role="radio" class="preset" :aria-checked="choice === 'custom'" @click="applyPreset('custom')">
-              <span class="pname">Custom</span>
-              <span class="pblurb">Pick each permission yourself.</span>
+              <span class="pname">{{ t('tk.custom') }}</span>
+              <span class="pblurb">{{ t('tk.custom_b') }}</span>
             </button>
           </div>
         </section>
 
         <section v-if="choice === 'custom'" class="custom" aria-labelledby="custom-h">
-          <h3 id="custom-h">Permissions</h3>
+          <h3 id="custom-h">{{ t('tk.perms') }}</h3>
           <ul class="perm-list">
             <li v-for="c in patternScopes" :key="c.scope" class="perm">
               <div class="perm-head">
-                <span class="perm-title">{{ c.title }}</span>
-                <span class="perm-desc">{{ c.description }}</span>
+                <span class="perm-title">{{ scopeTitle(c) }}</span>
+                <span class="perm-desc">{{ scopeDescription(c) }}</span>
               </div>
               <div class="perm-arg">
                 <input
@@ -217,17 +224,17 @@ const RISK_TEXT: Record<Risk, string> = {
                   class="input input-small"
                   :list="`sugg-${c.scope}`"
                   :placeholder="placeholder(c)"
-                  :aria-label="`${c.title}: add a pattern`"
+                  :aria-label="t('tk.add_pattern', { title: scopeTitle(c) })"
                   :aria-invalid="argInvalid(c)"
                   @keydown.enter.prevent="addArg(c)"
                 />
                 <datalist :id="`sugg-${c.scope}`">
                   <option v-for="sg in suggestions(c)" :key="sg" :value="sg" />
                 </datalist>
-                <button class="btn btn-small" type="button" :disabled="!args[c.scope] || argInvalid(c)" @click="addArg(c)"><Icon name="plus" :size="16" />Add</button>
+                <button class="btn btn-small" type="button" :disabled="!args[c.scope] || argInvalid(c)" @click="addArg(c)"><Icon name="plus" :size="16" />{{ t('ed.add') }}</button>
               </div>
               <div v-if="valuesFor(c).length" class="chips">
-                <button v-for="s in valuesFor(c)" :key="s" type="button" class="chip-btn" :aria-label="`Remove ${describeScope(s, catalog)}`" @click="removeScope(s)">
+                <button v-for="s in valuesFor(c)" :key="s" type="button" class="chip-btn" :aria-label="t('tk.remove', { what: describeScope(s, catalog) })" @click="removeScope(s)">
                   <ScopeChip :scope="s" :catalog="catalog" /><Icon name="close" :size="14" />
                 </button>
               </div>
@@ -236,40 +243,40 @@ const RISK_TEXT: Record<Risk, string> = {
               <label class="perm-row">
                 <input type="checkbox" class="check" :checked="isOn(c)" @change="toggleLiteral(c)" />
                 <span class="perm-head">
-                  <span class="perm-title">{{ c.title }}</span>
-                  <span class="perm-desc">{{ c.description }}</span>
+                  <span class="perm-title">{{ scopeTitle(c) }}</span>
+                  <span class="perm-desc">{{ scopeDescription(c) }}</span>
                 </span>
-                <span class="risk-tag" :data-risk="c.risk">{{ c.risk === 'high' ? 'High risk' : c.risk === 'review' ? 'Review' : 'Low risk' }}</span>
+                <span class="risk-tag" :data-risk="c.risk">{{ c.risk === 'high' ? t('tk.tag_high') : c.risk === 'review' ? t('tk.tag_review') : t('tk.tag_low') }}</span>
               </label>
             </li>
           </ul>
         </section>
 
         <label class="field expiry">
-          <span>Expires</span>
+          <span>{{ t('tk.expires') }}</span>
           <select v-model="expiry" class="input">
             <option v-for="e in EXPIRY" :key="e.v" :value="e.v">{{ e.label }}</option>
           </select>
         </label>
 
         <section class="summary" :data-risk="overall" aria-labelledby="sum-h" aria-live="polite">
-          <h3 id="sum-h">This token can</h3>
-          <p v-if="!scopes.length" class="hint">Nothing yet. Pick a preset or add permissions.</p>
+          <h3 id="sum-h">{{ t('tk.can') }}</h3>
+          <p v-if="!scopes.length" class="hint">{{ t('tk.nothing_yet') }}</p>
           <ul v-else class="sum-lines">
             <li v-for="l in summary" :key="l.s" :data-risk="l.risk">{{ l.text }}<code>{{ l.s }}</code></li>
           </ul>
           <p class="verdict">{{ RISK_TEXT[overall] }}</p>
           <label v-if="overall === 'high'" class="ack">
             <input v-model="ack" type="checkbox" class="check" />
-            <span>I understand this token can {{ highLines.join(', ') }}.</span>
+            <span>{{ t('tk.ack', { list: highLines.join(', ') }) }}</span>
           </label>
         </section>
 
         <footer class="foot">
           <p v-if="blocker" class="blocker" aria-live="polite">{{ blocker }}</p>
-          <button class="btn btn-ghost" type="button" @click="emit('close')">Cancel</button>
+          <button class="btn btn-ghost" type="button" @click="emit('close')">{{ t('gen.cancel') }}</button>
           <button class="btn btn-primary" type="button" :disabled="!canCreate" @click="create">
-            <Icon name="key" :size="18" />{{ busy ? 'Creating…' : 'Create token' }}
+            <Icon name="key" :size="18" />{{ busy ? t('tk.creating') : t('tk.create') }}
           </button>
         </footer>
       </template>
