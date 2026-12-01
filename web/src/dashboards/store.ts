@@ -5,6 +5,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { generateHome, newId, slugify, validateDashboard } from './model'
 import { validateDashboardTheme } from './theme'
+import { t as tr } from '@/i18n'
 import type { AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, Section, TemplateEntry, ThemeEntry } from './types'
 
 const unsupported = (e: unknown) => e instanceof HassCommandError && e.code === 'unknown_command'
@@ -61,7 +62,7 @@ export const useDashboards = defineStore('dashboards', () => {
 
   const conn = () => {
     const c = hass.conn
-    if (!c) throw new Error('Not connected')
+    if (!c) throw new Error(tr('aus.not_connected'))
     return c
   }
   const send = <T>(msg: Record<string, unknown>) => conn().sendMessagePromise<T>(msg as { type: string })

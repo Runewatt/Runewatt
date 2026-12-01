@@ -2640,5 +2640,15 @@
   "ty.colors": "{key} 必须是 1 到 {max} 种颜色（hex、rgb()、hsl() 或 oklch()）。",
   "ty.unknown_setting": "{key} 不是已知设置，已忽略。",
   "ty.contrast": "{bg} 上的 {fg} 对比度为 {ratio}:1；至少需要 {min}:1 才能保持易读。",
-  "ty.cant_check": "无法检查 {bg} 上 {fg} 的对比度；请使用 hex 或 rgb() 以启用检查。"
+  "ty.cant_check": "无法检查 {bg} 上 {fg} 的对比度；请使用 hex 或 rgb() 以启用检查。",
+  "cx.full_address": "请输入完整地址，例如 {example}。",
+  "cx.bad_token": "服务器拒绝了该令牌。请在个人资料中创建新的长期访问令牌，然后重试。",
+  "cx.cant_reach": "无法连接 {url}。请检查地址，并确认服务器正在运行。",
+  "cx.signed_out": "你已退出登录。请重新登录。",
+  "cx.unreachable": "目前无法连接 Runewatt。",
+  "cx.pk_not_made": "未创建通行密钥。",
+  "cx.pk_not_chosen": "未选择通行密钥。",
+  "cx.no_openapi": "此服务器尚未发布 API 说明。",
+  "cx.openapi_status": "服务器对 {path} 返回了 {status}。",
+  "cx.openapi_invalid": "API 说明不是有效的 OpenAPI 文档。"
 }

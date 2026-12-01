@@ -2716,5 +2716,15 @@
   "ty.colors": "{key} 1 ile {max} arası renk olmalı (hex, rgb(), hsl() veya oklch()).",
   "ty.unknown_setting": "{key} bilinen bir ayar değil ve yok sayıldı.",
   "ty.contrast": "{bg} üzerindeki {fg} kontrastı {ratio}:1; okunaklı kalması için en az {min}:1 gerekir.",
-  "ty.cant_check": "{bg} üzerindeki {fg} kontrastı denetlenemedi; denetimi açmak için hex veya rgb() kullan."
+  "ty.cant_check": "{bg} üzerindeki {fg} kontrastı denetlenemedi; denetimi açmak için hex veya rgb() kullan.",
+  "cx.full_address": "{example} gibi tam bir adres gir.",
+  "cx.bad_token": "Sunucu bu belirteci reddetti. Profilinde yeni bir uzun ömürlü erişim belirteci oluştur ve tekrar dene.",
+  "cx.cant_reach": "{url} adresine ulaşılamadı. Adresi ve sunucunun çalıştığını kontrol et.",
+  "cx.signed_out": "Oturumun kapatıldı. Yeniden oturum aç.",
+  "cx.unreachable": "Runewatt’a şu anda ulaşılamıyor.",
+  "cx.pk_not_made": "Geçiş anahtarı oluşturulmadı.",
+  "cx.pk_not_chosen": "Geçiş anahtarı seçilmedi.",
+  "cx.no_openapi": "Bu sunucu henüz bir API açıklaması yayımlamıyor.",
+  "cx.openapi_status": "Sunucu {path} için {status} yanıtını verdi.",
+  "cx.openapi_invalid": "API açıklaması geçerli bir OpenAPI belgesi değil."
 }

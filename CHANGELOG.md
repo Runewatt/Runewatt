@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.95 (2026-11-30)
+
+- The errors when connecting to a server or signing in are translated into all 21 languages (a wrong address, a refused token, a server that can’t be reached, a passkey that wasn’t made).
+
 ## v0.4.94 (2026-11-30)
 
 - The errors and warnings when you import an app theme are translated into all 21 languages, including its contrast checks.

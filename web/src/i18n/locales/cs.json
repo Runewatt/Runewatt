@@ -2871,5 +2871,15 @@
   "ty.colors": "{key} musí obsahovat 1 až {max} barev (hex, rgb(), hsl() nebo oklch()).",
   "ty.unknown_setting": "{key} není známé nastavení a bylo ignorováno.",
   "ty.contrast": "{fg} na {bg} má kontrast {ratio}:1; pro čitelnost je potřeba alespoň {min}:1.",
-  "ty.cant_check": "Kontrast {fg} na {bg} nešlo ověřit; použijte hex nebo rgb(), aby kontrola fungovala."
+  "ty.cant_check": "Kontrast {fg} na {bg} nešlo ověřit; použijte hex nebo rgb(), aby kontrola fungovala.",
+  "cx.full_address": "Zadejte úplnou adresu, například {example}.",
+  "cx.bad_token": "Server tento token odmítl. Vytvořte si v profilu nový dlouhodobý přístupový token a zkuste to znovu.",
+  "cx.cant_reach": "{url} se nepodařilo zastihnout. Zkontrolujte adresu a zda server běží.",
+  "cx.signed_out": "Byli jste odhlášeni. Přihlaste se znovu.",
+  "cx.unreachable": "Runewatt je teď nedostupný.",
+  "cx.pk_not_made": "Nebyl vytvořen žádný přístupový klíč.",
+  "cx.pk_not_chosen": "Nebyl vybrán žádný přístupový klíč.",
+  "cx.no_openapi": "Tento server zatím nezveřejňuje popis API.",
+  "cx.openapi_status": "Server odpověděl {status} pro {path}.",
+  "cx.openapi_invalid": "Popis API není platný dokument OpenAPI."
 }

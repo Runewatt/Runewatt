@@ -2640,5 +2640,15 @@
   "ty.colors": "{key}은(는) 1–{max}개의 색상이어야 합니다(hex, rgb(), hsl() 또는 oklch()).",
   "ty.unknown_setting": "{key}은(는) 알려진 설정이 아니어서 무시했습니다.",
   "ty.contrast": "{bg} 위의 {fg} 대비가 {ratio}:1입니다. 읽기 쉬우려면 최소 {min}:1이 필요합니다.",
-  "ty.cant_check": "{bg} 위의 {fg} 대비를 확인할 수 없습니다. 확인하려면 hex 또는 rgb()를 사용하세요."
+  "ty.cant_check": "{bg} 위의 {fg} 대비를 확인할 수 없습니다. 확인하려면 hex 또는 rgb()를 사용하세요.",
+  "cx.full_address": "{example}처럼 전체 주소를 입력하세요.",
+  "cx.bad_token": "서버가 그 토큰을 거부했습니다. 프로필에서 새 장기 액세스 토큰을 만든 뒤 다시 시도하세요.",
+  "cx.cant_reach": "{url}에 연결할 수 없습니다. 주소와 서버가 실행 중인지 확인하세요.",
+  "cx.signed_out": "로그아웃되었습니다. 다시 로그인하세요.",
+  "cx.unreachable": "지금은 Runewatt에 연결할 수 없습니다.",
+  "cx.pk_not_made": "패스키가 만들어지지 않았습니다.",
+  "cx.pk_not_chosen": "패스키가 선택되지 않았습니다.",
+  "cx.no_openapi": "이 서버는 아직 API 설명을 게시하지 않습니다.",
+  "cx.openapi_status": "서버가 {path}에 대해 {status}을(를) 응답했습니다.",
+  "cx.openapi_invalid": "API 설명이 올바른 OpenAPI 문서가 아닙니다."
 }

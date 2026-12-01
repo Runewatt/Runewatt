@@ -78,7 +78,7 @@ export const canceled = (e: unknown) => e instanceof DOMException && (e.name ===
 /** Make a passkey with the server's options. */
 export async function createPasskey(options: Record<string, unknown>): Promise<Record<string, unknown>> {
   const c = (await navigator.credentials.create({ publicKey: creationOptions(options) })) as PublicKeyCredential | null
-  if (!c) throw new Error('No passkey was made.')
+  if (!c) throw new Error(t('cx.pk_not_made'))
   return credentialJSON(c)
 }
 
@@ -91,7 +91,7 @@ export async function getPasskey(options: Record<string, unknown>, how: { condit
   if (how.conditional) request.mediation = 'conditional'
   if (how.signal) request.signal = how.signal
   const c = (await navigator.credentials.get(request)) as PublicKeyCredential | null
-  if (!c) throw new Error('No passkey was chosen.')
+  if (!c) throw new Error(t('cx.pk_not_chosen'))
   return credentialJSON(c)
 }
 

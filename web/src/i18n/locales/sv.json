@@ -2717,5 +2717,15 @@
   "ty.colors": "{key} måste vara 1 till {max} färger (hex, rgb(), hsl() eller oklch()).",
   "ty.unknown_setting": "{key} är inte en känd inställning och ignorerades.",
   "ty.contrast": "{fg} på {bg} har kontrasten {ratio}:1; det behövs minst {min}:1 för att vara läsbart.",
-  "ty.cant_check": "Kunde inte kontrollera kontrasten för {fg} på {bg}; använd hex eller rgb() för att slå på kontrollen."
+  "ty.cant_check": "Kunde inte kontrollera kontrasten för {fg} på {bg}; använd hex eller rgb() för att slå på kontrollen.",
+  "cx.full_address": "Ange en fullständig adress, till exempel {example}.",
+  "cx.bad_token": "Servern avvisade den token. Skapa en ny långlivad åtkomsttoken i din profil och försök igen.",
+  "cx.cant_reach": "Kunde inte nå {url}. Kontrollera adressen och att servern är igång.",
+  "cx.signed_out": "Du har loggats ut. Logga in igen.",
+  "cx.unreachable": "Runewatt går inte att nå just nu.",
+  "cx.pk_not_made": "Ingen lösenordsnyckel skapades.",
+  "cx.pk_not_chosen": "Ingen lösenordsnyckel valdes.",
+  "cx.no_openapi": "Den här servern publicerar ingen API-beskrivning än.",
+  "cx.openapi_status": "Servern svarade {status} för {path}.",
+  "cx.openapi_invalid": "API-beskrivningen är inte ett giltigt OpenAPI-dokument."
 }

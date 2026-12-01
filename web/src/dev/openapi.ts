@@ -129,10 +129,10 @@ export function typeLabel(doc: OpenApiDoc, s: Schema | undefined): string {
 /** Where to fetch the live document. Any valid token may read it (contract section 2). */
 export async function fetchOpenApi(baseUrl: string, token: string, signal?: AbortSignal): Promise<OpenApiDoc> {
   const res = await fetch(`${baseUrl}/api/openapi.json`, { headers: { Authorization: `Bearer ${token}` }, signal })
-  if (res.status === 404) throw new Error('This server does not publish an API description yet.')
-  if (!res.ok) throw new Error(`The server answered ${res.status} for /api/openapi.json.`)
+  if (res.status === 404) throw new Error(t('cx.no_openapi'))
+  if (!res.ok) throw new Error(t('cx.openapi_status', { status: res.status, path: '/api/openapi.json' }))
   const body = (await res.json()) as OpenApiDoc
-  if (!body || typeof body !== 'object' || !body.paths) throw new Error('The API description is not a valid OpenAPI document.')
+  if (!body || typeof body !== 'object' || !body.paths) throw new Error(t('cx.openapi_invalid'))
   return body
 }
 

@@ -2792,5 +2792,15 @@
   "ty.colors": "{key} doit contenir de 1 à {max} couleurs (hex, rgb(), hsl() ou oklch()).",
   "ty.unknown_setting": "{key} n’est pas un réglage connu et a été ignoré.",
   "ty.contrast": "{fg} sur {bg} a un contraste de {ratio}:1 ; il faut au moins {min}:1 pour rester lisible.",
-  "ty.cant_check": "Impossible de vérifier le contraste de {fg} sur {bg} ; utilisez hex ou rgb() pour activer la vérification."
+  "ty.cant_check": "Impossible de vérifier le contraste de {fg} sur {bg} ; utilisez hex ou rgb() pour activer la vérification.",
+  "cx.full_address": "Saisissez une adresse complète, comme {example}.",
+  "cx.bad_token": "Le serveur a refusé ce jeton. Créez un nouveau jeton d’accès longue durée dans votre profil et réessayez.",
+  "cx.cant_reach": "Impossible de joindre {url}. Vérifiez l’adresse et que le serveur fonctionne.",
+  "cx.signed_out": "Vous avez été déconnecté. Reconnectez-vous.",
+  "cx.unreachable": "Runewatt est injoignable pour le moment.",
+  "cx.pk_not_made": "Aucune clé d’accès n’a été créée.",
+  "cx.pk_not_chosen": "Aucune clé d’accès n’a été choisie.",
+  "cx.no_openapi": "Ce serveur ne publie pas encore de description d’API.",
+  "cx.openapi_status": "Le serveur a répondu {status} pour {path}.",
+  "cx.openapi_invalid": "La description d’API n’est pas un document OpenAPI valide."
 }

@@ -2717,5 +2717,15 @@
   "ty.colors": "{key} moet 1 tot {max} kleuren zijn (hex, rgb(), hsl() of oklch()).",
   "ty.unknown_setting": "{key} is geen bekende instelling en is genegeerd.",
   "ty.contrast": "{fg} op {bg} heeft een contrast van {ratio}:1; voor leesbaarheid is minstens {min}:1 nodig.",
-  "ty.cant_check": "Kon het contrast van {fg} op {bg} niet controleren; gebruik hex of rgb() om de controle in te schakelen."
+  "ty.cant_check": "Kon het contrast van {fg} op {bg} niet controleren; gebruik hex of rgb() om de controle in te schakelen.",
+  "cx.full_address": "Voer een volledig adres in, zoals {example}.",
+  "cx.bad_token": "De server heeft dat token geweigerd. Maak in je profiel een nieuw langlevend toegangstoken aan en probeer het opnieuw.",
+  "cx.cant_reach": "{url} was niet bereikbaar. Controleer het adres en of de server draait.",
+  "cx.signed_out": "Je bent afgemeld. Meld je opnieuw aan.",
+  "cx.unreachable": "Runewatt is nu niet bereikbaar.",
+  "cx.pk_not_made": "Er is geen toegangssleutel gemaakt.",
+  "cx.pk_not_chosen": "Er is geen toegangssleutel gekozen.",
+  "cx.no_openapi": "Deze server publiceert nog geen API-beschrijving.",
+  "cx.openapi_status": "De server antwoordde {status} voor {path}.",
+  "cx.openapi_invalid": "De API-beschrijving is geen geldig OpenAPI-document."
 }

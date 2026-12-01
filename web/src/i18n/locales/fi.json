@@ -2717,5 +2717,15 @@
   "ty.colors": "{key} on oltava 1–{max} väriä (hex, rgb(), hsl() tai oklch()).",
   "ty.unknown_setting": "{key} ei ole tunnettu asetus, joten se ohitettiin.",
   "ty.contrast": "{fg} taustalla {bg} on kontrastiltaan {ratio}:1; luettavuus vaatii vähintään {min}:1.",
-  "ty.cant_check": "Kontrastia {fg} taustalla {bg} ei voitu tarkistaa; käytä hex- tai rgb()-muotoa, jotta tarkistus toimii."
+  "ty.cant_check": "Kontrastia {fg} taustalla {bg} ei voitu tarkistaa; käytä hex- tai rgb()-muotoa, jotta tarkistus toimii.",
+  "cx.full_address": "Anna koko osoite, esimerkiksi {example}.",
+  "cx.bad_token": "Palvelin hylkäsi tunnuksen. Luo profiilissasi uusi pitkäikäinen käyttötunnus ja yritä uudelleen.",
+  "cx.cant_reach": "Osoitteeseen {url} ei saatu yhteyttä. Tarkista osoite ja että palvelin on käynnissä.",
+  "cx.signed_out": "Sinut on kirjattu ulos. Kirjaudu uudelleen.",
+  "cx.unreachable": "Runewattiin ei juuri nyt saada yhteyttä.",
+  "cx.pk_not_made": "Pääsyavainta ei luotu.",
+  "cx.pk_not_chosen": "Pääsyavainta ei valittu.",
+  "cx.no_openapi": "Tämä palvelin ei vielä julkaise API-kuvausta.",
+  "cx.openapi_status": "Palvelin vastasi {status} osoitteelle {path}.",
+  "cx.openapi_invalid": "API-kuvaus ei ole kelvollinen OpenAPI-dokumentti."
 }

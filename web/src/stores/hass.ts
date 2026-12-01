@@ -264,7 +264,7 @@ export const useHass = defineStore('hass', () => {
     const c = conn.value
     if (!c || stale.value !== null) {
       if (stale.value !== null) cantReach()
-      throw new Error('Not connected')
+      throw new Error(tr('aus.not_connected'))
     }
     try {
       return await c.sendMessagePromise<T>(msg)
@@ -290,7 +290,7 @@ export const useHass = defineStore('hass', () => {
     try {
       url = websocketUrl(baseUrl)
     } catch {
-      throw new Error('Enter a full address, like http://192.168.1.20:9288.')
+      throw new Error(tr('cx.full_address', { example: 'http://192.168.1.20:9288' }))
     }
     mode.value = 'live'
     try {
@@ -301,8 +301,8 @@ export const useHass = defineStore('hass', () => {
       conn.value?.close()
       conn.value = null
       const code = (e as Error).message
-      if (code === ERR_INVALID_AUTH) throw new Error('The server rejected that token. Create a new long-lived access token in your profile and try again.')
-      if (code === ERR_CANNOT_CONNECT) throw new Error(`Couldn't reach ${baseUrl}. Check the address and that the server is running.`)
+      if (code === ERR_INVALID_AUTH) throw new Error(tr('cx.bad_token'))
+      if (code === ERR_CANNOT_CONNECT) throw new Error(tr('cx.cant_reach', { url: baseUrl }))
       throw new Error((e as Error).message)
     }
   }
@@ -351,7 +351,7 @@ export const useHass = defineStore('hass', () => {
     try {
       url = websocketUrl(baseUrl)
     } catch {
-      throw new Error('Enter a full address, like http://192.168.1.20:9288.')
+      throw new Error(tr('cx.full_address', { example: 'http://192.168.1.20:9288' }))
     }
     mode.value = 'live'
     try {
@@ -363,9 +363,9 @@ export const useHass = defineStore('hass', () => {
       const code = (e as Error).message
       if (code === ERR_INVALID_AUTH) {
         saveJSON(SESSION_KEY, null)
-        throw new Error('You’ve been signed out. Sign in again.')
+        throw new Error(tr('cx.signed_out'))
       }
-      if (code === ERR_CANNOT_CONNECT) throw new Error(`Couldn't reach ${baseUrl}. Check the address and that the server is running.`)
+      if (code === ERR_CANNOT_CONNECT) throw new Error(tr('cx.cant_reach', { url: baseUrl }))
       throw new Error(code)
     }
   }
@@ -376,7 +376,7 @@ export const useHass = defineStore('hass', () => {
     try {
       websocketUrl(baseUrl)
     } catch {
-      throw new Error('Enter a full address, like http://192.168.1.20:9288.')
+      throw new Error(tr('cx.full_address', { example: 'http://192.168.1.20:9288' }))
     }
     await startSession(baseUrl, await signInFlow(baseUrl, username, password))
   }
@@ -390,7 +390,7 @@ export const useHass = defineStore('hass', () => {
     try {
       websocketUrl(baseUrl)
     } catch {
-      throw new Error('Enter a full address, like https://home.tail1234.ts.net.')
+      throw new Error(tr('cx.full_address', { example: 'https://home.tail1234.ts.net' }))
     }
     await startSession(baseUrl, await passkeyFlow(baseUrl, undefined, use))
   }
@@ -755,7 +755,7 @@ export const useHass = defineStore('hass', () => {
     // Offline: say so, and never show a change that can't happen.
     if (!c || stale.value !== null) {
       if (stale.value !== null) cantReach()
-      throw new Error('Not connected')
+      throw new Error(tr('aus.not_connected'))
     }
     if (mode.value === 'share') {
       // Check against what the link offers before showing anything optimistic.
@@ -898,7 +898,7 @@ export const useHass = defineStore('hass', () => {
   async function talk(open: OpenMic, o: { speak: boolean; heard?: (text: string) => void; listening?: (on: boolean) => void }): Promise<{ stop: () => void; answer: Promise<TalkAnswer> }> {
     const c = conn.value
     const session = httpSession()
-    if (!c || stale.value !== null || !session) throw new Error('Runewatt can’t be reached right now.')
+    if (!c || stale.value !== null || !session) throw new Error(tr('cx.unreachable'))
     let id: number | null = null
     let ended = false
     const early: Uint8Array[] = []

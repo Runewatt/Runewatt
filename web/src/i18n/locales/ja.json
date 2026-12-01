@@ -2640,5 +2640,15 @@
   "ty.colors": "{key} は1～{max}色である必要があります（hex、rgb()、hsl()、oklch()）。",
   "ty.unknown_setting": "{key} は既知の設定ではないため無視しました。",
   "ty.contrast": "{bg} の上の {fg} のコントラストは {ratio}:1 です。読みやすくするには {min}:1 以上が必要です。",
-  "ty.cant_check": "{bg} の上の {fg} のコントラストを確認できませんでした。確認するには hex か rgb() を使ってください。"
+  "ty.cant_check": "{bg} の上の {fg} のコントラストを確認できませんでした。確認するには hex か rgb() を使ってください。",
+  "cx.full_address": "{example} のような完全なアドレスを入力してください。",
+  "cx.bad_token": "サーバーがそのトークンを拒否しました。プロフィールで新しい長期アクセストークンを作成して、もう一度お試しください。",
+  "cx.cant_reach": "{url} に接続できませんでした。アドレスと、サーバーが動いているかを確認してください。",
+  "cx.signed_out": "サインアウトされました。もう一度サインインしてください。",
+  "cx.unreachable": "現在 Runewatt に接続できません。",
+  "cx.pk_not_made": "パスキーは作成されませんでした。",
+  "cx.pk_not_chosen": "パスキーは選択されませんでした。",
+  "cx.no_openapi": "このサーバーはまだ API の説明を公開していません。",
+  "cx.openapi_status": "サーバーは {path} に対して {status} を返しました。",
+  "cx.openapi_invalid": "API の説明が有効な OpenAPI ドキュメントではありません。"
 }

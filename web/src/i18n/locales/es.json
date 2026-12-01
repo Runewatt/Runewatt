@@ -2792,5 +2792,15 @@
   "ty.colors": "{key} debe tener de 1 a {max} colores (hex, rgb(), hsl() u oklch()).",
   "ty.unknown_setting": "{key} no es un ajuste conocido y se ignoró.",
   "ty.contrast": "{fg} sobre {bg} tiene un contraste de {ratio}:1; necesita al menos {min}:1 para leerse bien.",
-  "ty.cant_check": "No se pudo comprobar el contraste de {fg} sobre {bg}; usa hex o rgb() para activar la comprobación."
+  "ty.cant_check": "No se pudo comprobar el contraste de {fg} sobre {bg}; usa hex o rgb() para activar la comprobación.",
+  "cx.full_address": "Escribe una dirección completa, como {example}.",
+  "cx.bad_token": "El servidor rechazó ese token. Crea un nuevo token de acceso de larga duración en tu perfil y vuelve a intentarlo.",
+  "cx.cant_reach": "No se pudo conectar con {url}. Comprueba la dirección y que el servidor esté en marcha.",
+  "cx.signed_out": "Se ha cerrado tu sesión. Vuelve a iniciar sesión.",
+  "cx.unreachable": "No se puede conectar con Runewatt ahora mismo.",
+  "cx.pk_not_made": "No se creó ninguna llave de acceso.",
+  "cx.pk_not_chosen": "No se eligió ninguna llave de acceso.",
+  "cx.no_openapi": "Este servidor aún no publica una descripción de la API.",
+  "cx.openapi_status": "El servidor respondió {status} para {path}.",
+  "cx.openapi_invalid": "La descripción de la API no es un documento OpenAPI válido."
 }

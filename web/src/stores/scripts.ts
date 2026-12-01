@@ -5,6 +5,7 @@ import type { TraceSummary, Trace } from '@/automations/types'
 import type { ScriptDoc, ScriptSaveResult, ScriptSummary, ScriptValidateResult } from '@/scripts/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
+import { t } from '@/i18n'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -18,7 +19,7 @@ export const useScripts = defineStore('scripts', () => {
 
   async function send<T>(msg: Record<string, unknown>): Promise<T> {
     const c = hass.conn
-    if (!c) throw new Error('Not connected.')
+    if (!c) throw new Error(t('aus.not_connected'))
     return c.sendMessagePromise<T>(msg as { type: string })
   }
 

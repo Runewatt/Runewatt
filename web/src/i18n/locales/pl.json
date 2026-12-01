@@ -2871,5 +2871,15 @@
   "ty.colors": "{key} musi zawierać od 1 do {max} kolorów (hex, rgb(), hsl() lub oklch()).",
   "ty.unknown_setting": "{key} nie jest znanym ustawieniem i zostało pominięte.",
   "ty.contrast": "{fg} na {bg} ma kontrast {ratio}:1; do czytelności potrzeba co najmniej {min}:1.",
-  "ty.cant_check": "Nie udało się sprawdzić kontrastu {fg} na {bg}; użyj hex lub rgb(), aby włączyć sprawdzanie."
+  "ty.cant_check": "Nie udało się sprawdzić kontrastu {fg} na {bg}; użyj hex lub rgb(), aby włączyć sprawdzanie.",
+  "cx.full_address": "Wpisz pełny adres, na przykład {example}.",
+  "cx.bad_token": "Serwer odrzucił ten token. Utwórz w swoim profilu nowy długoterminowy token dostępu i spróbuj ponownie.",
+  "cx.cant_reach": "Nie udało się połączyć z {url}. Sprawdź adres i czy serwer działa.",
+  "cx.signed_out": "Wylogowano cię. Zaloguj się ponownie.",
+  "cx.unreachable": "Runewatt jest teraz nieosiągalny.",
+  "cx.pk_not_made": "Nie utworzono klucza dostępu.",
+  "cx.pk_not_chosen": "Nie wybrano klucza dostępu.",
+  "cx.no_openapi": "Ten serwer nie publikuje jeszcze opisu API.",
+  "cx.openapi_status": "Serwer odpowiedział {status} dla {path}.",
+  "cx.openapi_invalid": "Opis API nie jest prawidłowym dokumentem OpenAPI."
 }
