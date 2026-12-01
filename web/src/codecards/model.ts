@@ -2,6 +2,7 @@
 // instant feedback in the editor. The server is the authority. Both run
 // crates/runewatt-pkg/tests/fixtures/code-cards/parity.json.
 import { isSensitiveService } from '@/dashboards/model'
+import { t } from '@/i18n'
 import type { Checked } from '@/dashboards/theme'
 
 export const MAX_SOURCE = 64 * 1024
@@ -49,16 +50,16 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 function list(field: string, v: unknown, ok: (s: string) => string | null, errors: string[]): string[] {
   if (v === undefined) return []
   if (!Array.isArray(v)) {
-    errors.push(`${field}: must be a list`)
+    errors.push(`${field}: ${t('vx.list')}`)
     return []
   }
-  if (v.length > MAX_GRANTS) errors.push(`${field}: at most ${MAX_GRANTS}`)
+  if (v.length > MAX_GRANTS) errors.push(`${field}: ${t('vx.at_most', { max: MAX_GRANTS })}`)
   const out: string[] = []
   v.forEach((x, i) => {
-    if (typeof x !== 'string') return errors.push(`${field}[${i}]: must be text`)
+    if (typeof x !== 'string') return errors.push(`${field}[${i}]: ${t('vx.text')}`)
     const e = ok(x)
     if (e) errors.push(`${field}[${i}]: ${e}`)
-    else if (out.includes(x)) errors.push(`${field}[${i}]: ${JSON.stringify(x)} is listed twice`)
+    else if (out.includes(x)) errors.push(`${field}[${i}]: ${t('vx.twice', { value: JSON.stringify(x) })}`)
     else out.push(x)
   })
   return out
@@ -66,32 +67,32 @@ function list(field: string, v: unknown, ok: (s: string) => string | null, error
 
 /** Validate and normalize a code card (`height` filled in). */
 export function validateCodeCard(input: unknown): Checked<CodeCard> {
-  if (typeof input !== 'object' || !input || Array.isArray(input)) return { ok: false, errors: ['card: must be an object'] }
+  if (typeof input !== 'object' || !input || Array.isArray(input)) return { ok: false, errors: [`card: ${t('vx.object')}`] }
   const o = input as Record<string, unknown>
   const errors: string[] = []
-  for (const k of Object.keys(o)) if (!KEYS.includes(k)) errors.push(`card: unknown key ${JSON.stringify(k)}`)
-  if (!(typeof o.id === 'string' && validId(o.id))) errors.push('id: must be 1–40 lowercase letters, numbers, - or _')
+  for (const k of Object.keys(o)) if (!KEYS.includes(k)) errors.push(`card: ${t('vx.unknown_key', { key: JSON.stringify(k) })}`)
+  if (!(typeof o.id === 'string' && validId(o.id))) errors.push(`id: ${t('vx.id')}`)
   const name = typeof o.name === 'string' ? o.name.trim() : ''
-  if (!name || [...name].length > 60 || CONTROL.test(name)) errors.push('name: must be 1–60 characters')
-  if (typeof o.source !== 'string') errors.push('source: must be text')
-  else if (!o.source.trim()) errors.push('source: is empty')
-  else if (bytes(o.source) > MAX_SOURCE) errors.push(`source: larger than ${MAX_SOURCE >> 10} KiB`)
-  const reads = list('reads', o.reads, (s) => (validGlob(s) ? null : `${JSON.stringify(s)} isn't an entity pattern like light.* or sensor.kitchen_*`), errors)
+  if (!name || [...name].length > 60 || CONTROL.test(name)) errors.push(`name: ${t('vx.text_len', { min: 1, max: 60 })}`)
+  if (typeof o.source !== 'string') errors.push(`source: ${t('vx.text')}`)
+  else if (!o.source.trim()) errors.push(`source: ${t('vx.empty')}`)
+  else if (bytes(o.source) > MAX_SOURCE) errors.push(`source: ${t('vx.too_big', { size: MAX_SOURCE >> 10 })}`)
+  const reads = list('reads', o.reads, (s) => (validGlob(s) ? null : t('cv.glob', { value: JSON.stringify(s), a: 'light.*', b: 'sensor.kitchen_*' })), errors)
   const calls = list(
     'calls',
     o.calls,
     (s) =>
       !validService(s)
-        ? `${JSON.stringify(s)} isn't a service like light.turn_on`
+        ? t('cv.service', { value: JSON.stringify(s), example: 'light.turn_on' })
         : isSensitiveService(s)
-          ? `${s} can't be called from code: use a button that asks to confirm`
+          ? t('cv.sensitive', { service: s })
           : actsBeyondTarget(s)
-            ? `${s} can't be called from code: it runs other things or reaches outside the home`
+            ? t('cv.indirect', { service: s })
             : null,
     errors,
   )
   const height = o.height === undefined ? DEFAULT_HEIGHT : o.height
-  if (!(typeof height === 'number' && Number.isInteger(height) && height >= 1 && height <= 6)) errors.push('height: must be a whole number from 1 to 6')
+  if (!(typeof height === 'number' && Number.isInteger(height) && height >= 1 && height <= 6)) errors.push(`height: ${t('vx.whole', { min: 1, max: 6 })}`)
   if (errors.length) return { ok: false, errors }
   return { ok: true, value: { id: o.id as string, name, source: o.source as string, reads, calls, height: height as number } }
 }

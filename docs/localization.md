@@ -230,7 +230,8 @@ import, the USB sticks, Zigbee and Z-Wave panels, backups with their off-site co
 writing and scanning NFC tags, the This device page with installing the app, the wall tablet,
 notifications and phone apps, the settings search, token permissions and their activity, creating a
 token, the Tokens page, the Helpers page, the Code cards page, the Settings page descriptions, the
-Voice page, the Accounts page, the Developer page, and the states of things on tiles and lists.
+Voice page, the Accounts page, the Developer page, the code card editor’s error messages, the theme
+preview, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

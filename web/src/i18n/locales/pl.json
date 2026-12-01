@@ -2762,5 +2762,20 @@
   "dx.cfg_hint": "Dla klientów MCP, które czytają listę serwerów w JSON. Zastąp symbol zastępczy tokenu.",
   "dx.curl": "Wypróbuj z curl",
   "dx.curl_hint": "Wywołuje bezpośrednio pierwsze narzędzie. Potem opisz i wywołaj operację:",
-  "dx.loading": "Wczytuję opis API…"
+  "dx.loading": "Wczytuję opis API…",
+  "vx.list": "musi być listą",
+  "vx.at_most": "najwyżej {max}",
+  "vx.text": "musi być tekstem",
+  "vx.twice": "{value} występuje dwukrotnie",
+  "vx.object": "musi być obiektem",
+  "vx.unknown_key": "nieznany klucz {key}",
+  "vx.id": "musi mieć 1–40 małych liter, cyfr, - lub _",
+  "vx.text_len": "musi być tekstem o długości {min}–{max} znaków",
+  "vx.empty": "jest puste",
+  "vx.too_big": "większe niż {size} KiB",
+  "vx.whole": "musi być liczbą całkowitą od {min} do {max}",
+  "cv.glob": "{value} nie jest wzorcem encji, takim jak {a} lub {b}",
+  "cv.service": "{value} nie jest usługą, taką jak {example}",
+  "cv.sensitive": "{service} nie może być wywołane z kodu: użyj przycisku, który prosi o potwierdzenie",
+  "cv.indirect": "{service} nie może być wywołane z kodu: uruchamia inne rzeczy lub sięga poza dom"
 }

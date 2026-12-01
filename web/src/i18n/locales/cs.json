@@ -2762,5 +2762,20 @@
   "dx.cfg_hint": "Pro klienty MCP, kteří čtou seznam serverů v JSON. Nahraďte zástupný token.",
   "dx.curl": "Vyzkoušet s curl",
   "dx.curl_hint": "Zavolá přímo první nástroj. Pak popište a zavolejte operaci:",
-  "dx.loading": "Načítám popis API…"
+  "dx.loading": "Načítám popis API…",
+  "vx.list": "musí být seznam",
+  "vx.at_most": "nejvýše {max}",
+  "vx.text": "musí být text",
+  "vx.twice": "{value} je uvedeno dvakrát",
+  "vx.object": "musí být objekt",
+  "vx.unknown_key": "neznámý klíč {key}",
+  "vx.id": "musí mít 1–40 malých písmen, číslic, - nebo _",
+  "vx.text_len": "musí být text o délce {min}–{max} znaků",
+  "vx.empty": "je prázdné",
+  "vx.too_big": "větší než {size} KiB",
+  "vx.whole": "musí být celé číslo od {min} do {max}",
+  "cv.glob": "{value} není vzor entity jako {a} nebo {b}",
+  "cv.service": "{value} není služba jako {example}",
+  "cv.sensitive": "{service} nelze volat z kódu: použijte tlačítko, které žádá o potvrzení",
+  "cv.indirect": "{service} nelze volat z kódu: spouští jiné věci nebo zasahuje mimo domov"
 }

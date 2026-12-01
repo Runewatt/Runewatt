@@ -2683,5 +2683,20 @@
   "dx.cfg_hint": "Para clientes MCP que leem uma lista de servidores em JSON. Substitua o marcador do token.",
   "dx.curl": "Experimente com curl",
   "dx.curl_hint": "Chama diretamente a primeira ferramenta. Depois descreva e chame uma operação:",
-  "dx.loading": "A carregar a descrição da API…"
+  "dx.loading": "A carregar a descrição da API…",
+  "vx.list": "tem de ser uma lista",
+  "vx.at_most": "no máximo {max}",
+  "vx.text": "tem de ser texto",
+  "vx.twice": "{value} aparece duas vezes",
+  "vx.object": "tem de ser um objeto",
+  "vx.unknown_key": "chave desconhecida {key}",
+  "vx.id": "tem de ter de 1 a 40 letras minúsculas, algarismos, - ou _",
+  "vx.text_len": "tem de ser um texto de {min} a {max} carateres",
+  "vx.empty": "está vazio",
+  "vx.too_big": "maior do que {size} KiB",
+  "vx.whole": "tem de ser um número inteiro de {min} a {max}",
+  "cv.glob": "{value} não é um padrão de entidade como {a} ou {b}",
+  "cv.service": "{value} não é um serviço como {example}",
+  "cv.sensitive": "{service} não pode ser chamado a partir do código: use um botão que peça confirmação",
+  "cv.indirect": "{service} não pode ser chamado a partir do código: executa outras coisas ou vai além da casa"
 }

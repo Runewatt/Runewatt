@@ -2608,5 +2608,20 @@
   "dx.cfg_hint": "MCP-asiakkaille, jotka lukevat JSON-palvelinluettelon. Korvaa tunnuksen paikkamerkki.",
   "dx.curl": "Kokeile curlilla",
   "dx.curl_hint": "Kutsuu ensimmäistä työkalua suoraan. Kuvaa ja kutsu sitten operaatiota:",
-  "dx.loading": "Ladataan API-kuvausta…"
+  "dx.loading": "Ladataan API-kuvausta…",
+  "vx.list": "on oltava luettelo",
+  "vx.at_most": "enintään {max}",
+  "vx.text": "on oltava tekstiä",
+  "vx.twice": "{value} on luettelossa kahdesti",
+  "vx.object": "on oltava objekti",
+  "vx.unknown_key": "tuntematon avain {key}",
+  "vx.id": "on oltava 1–40 pientä kirjainta, numeroa, - tai _",
+  "vx.text_len": "on oltava {min}–{max} merkin teksti",
+  "vx.empty": "on tyhjä",
+  "vx.too_big": "suurempi kuin {size} KiB",
+  "vx.whole": "on oltava kokonaisluku väliltä {min}–{max}",
+  "cv.glob": "{value} ei ole entiteettikuvio, kuten {a} tai {b}",
+  "cv.service": "{value} ei ole palvelu, kuten {example}",
+  "cv.sensitive": "{service} ei voi kutsua koodista: käytä painiketta, joka pyytää vahvistuksen",
+  "cv.indirect": "{service} ei voi kutsua koodista: se käynnistää muita asioita tai ulottuu kodin ulkopuolelle"
 }

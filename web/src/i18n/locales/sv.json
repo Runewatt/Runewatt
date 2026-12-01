@@ -2608,5 +2608,20 @@
   "dx.cfg_hint": "För MCP-klienter som läser en serverlista i JSON. Byt ut platshållaren för token.",
   "dx.curl": "Prova med curl",
   "dx.curl_hint": "Anropar det första verktyget direkt. Beskriv och anropa sedan en operation:",
-  "dx.loading": "Läser in API-beskrivningen…"
+  "dx.loading": "Läser in API-beskrivningen…",
+  "vx.list": "måste vara en lista",
+  "vx.at_most": "högst {max}",
+  "vx.text": "måste vara text",
+  "vx.twice": "{value} står två gånger",
+  "vx.object": "måste vara ett objekt",
+  "vx.unknown_key": "okänd nyckel {key}",
+  "vx.id": "måste vara 1–40 gemener, siffror, - eller _",
+  "vx.text_len": "måste vara text på {min} till {max} tecken",
+  "vx.empty": "är tom",
+  "vx.too_big": "större än {size} KiB",
+  "vx.whole": "måste vara ett heltal från {min} till {max}",
+  "cv.glob": "{value} är inte ett entitetsmönster som {a} eller {b}",
+  "cv.service": "{value} är inte en tjänst som {example}",
+  "cv.sensitive": "{service} kan inte anropas från kod: använd en knapp som ber om bekräftelse",
+  "cv.indirect": "{service} kan inte anropas från kod: den kör andra saker eller når utanför hemmet"
 }

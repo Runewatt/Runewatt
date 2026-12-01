@@ -2608,5 +2608,20 @@
   "dx.cfg_hint": "Für MCP-Clients, die eine JSON-Serverliste lesen. Ersetze den Token-Platzhalter.",
   "dx.curl": "Mit curl ausprobieren",
   "dx.curl_hint": "Ruft das erste Werkzeug direkt auf. Dann eine Operation beschreiben und aufrufen:",
-  "dx.loading": "Die API-Beschreibung wird geladen…"
+  "dx.loading": "Die API-Beschreibung wird geladen…",
+  "vx.list": "muss eine Liste sein",
+  "vx.at_most": "höchstens {max}",
+  "vx.text": "muss Text sein",
+  "vx.twice": "{value} steht doppelt in der Liste",
+  "vx.object": "muss ein Objekt sein",
+  "vx.unknown_key": "unbekannter Schlüssel {key}",
+  "vx.id": "muss aus 1–40 Kleinbuchstaben, Ziffern, - oder _ bestehen",
+  "vx.text_len": "muss Text mit {min} bis {max} Zeichen sein",
+  "vx.empty": "ist leer",
+  "vx.too_big": "größer als {size} KiB",
+  "vx.whole": "muss eine ganze Zahl von {min} bis {max} sein",
+  "cv.glob": "{value} ist kein Entitätsmuster wie {a} oder {b}",
+  "cv.service": "{value} ist kein Dienst wie {example}",
+  "cv.sensitive": "{service} kann nicht aus Code aufgerufen werden: Nutze eine Schaltfläche, die nachfragt",
+  "cv.indirect": "{service} kann nicht aus Code aufgerufen werden: Er startet andere Dinge oder reicht über das Zuhause hinaus"
 }

@@ -2683,5 +2683,20 @@
   "dx.cfg_hint": "Pour les clients MCP qui lisent une liste de serveurs en JSON. Remplacez le jeton d’exemple.",
   "dx.curl": "Essayer avec curl",
   "dx.curl_hint": "Appelle directement le premier outil. Ensuite, décrire et appeler une opération :",
-  "dx.loading": "Chargement de la description de l’API…"
+  "dx.loading": "Chargement de la description de l’API…",
+  "vx.list": "doit être une liste",
+  "vx.at_most": "{max} au maximum",
+  "vx.text": "doit être du texte",
+  "vx.twice": "{value} figure deux fois",
+  "vx.object": "doit être un objet",
+  "vx.unknown_key": "clé inconnue {key}",
+  "vx.id": "doit comporter de 1 à 40 lettres minuscules, chiffres, - ou _",
+  "vx.text_len": "doit être un texte de {min} à {max} caractères",
+  "vx.empty": "est vide",
+  "vx.too_big": "dépasse {size} Kio",
+  "vx.whole": "doit être un nombre entier de {min} à {max}",
+  "cv.glob": "{value} n’est pas un motif d’entité comme {a} ou {b}",
+  "cv.service": "{value} n’est pas un service comme {example}",
+  "cv.sensitive": "{service} ne peut pas être appelé depuis du code : utilisez un bouton qui demande confirmation",
+  "cv.indirect": "{service} ne peut pas être appelé depuis du code : il lance d’autres choses ou agit hors de la maison"
 }

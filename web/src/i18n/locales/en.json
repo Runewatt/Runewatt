@@ -2608,5 +2608,20 @@
   "dx.cfg_hint": "For MCP clients that read a JSON server list. Replace the token placeholder.",
   "dx.curl": "Try it with curl",
   "dx.curl_hint": "Calls the first tool directly. Then describe and call an operation:",
-  "dx.loading": "Loading the API description…"
+  "dx.loading": "Loading the API description…",
+  "vx.list": "must be a list",
+  "vx.at_most": "at most {max}",
+  "vx.text": "must be text",
+  "vx.twice": "{value} is listed twice",
+  "vx.object": "must be an object",
+  "vx.unknown_key": "unknown key {key}",
+  "vx.id": "must be 1–40 lowercase letters, numbers, - or _",
+  "vx.text_len": "must be text of {min} to {max} characters",
+  "vx.empty": "is empty",
+  "vx.too_big": "larger than {size} KiB",
+  "vx.whole": "must be a whole number from {min} to {max}",
+  "cv.glob": "{value} isn't an entity pattern like {a} or {b}",
+  "cv.service": "{value} isn't a service like {example}",
+  "cv.sensitive": "{service} can't be called from code: use a button that asks to confirm",
+  "cv.indirect": "{service} can't be called from code: it runs other things or reaches outside the home"
 }

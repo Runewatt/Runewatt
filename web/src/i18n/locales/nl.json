@@ -2608,5 +2608,20 @@
   "dx.cfg_hint": "Voor MCP-clients die een JSON-serverlijst lezen. Vervang de tokenplaatshouder.",
   "dx.curl": "Probeer het met curl",
   "dx.curl_hint": "Roept het eerste hulpmiddel direct aan. Beschrijf en roep daarna een bewerking aan:",
-  "dx.loading": "De API-beschrijving laden…"
+  "dx.loading": "De API-beschrijving laden…",
+  "vx.list": "moet een lijst zijn",
+  "vx.at_most": "hoogstens {max}",
+  "vx.text": "moet tekst zijn",
+  "vx.twice": "{value} staat er twee keer in",
+  "vx.object": "moet een object zijn",
+  "vx.unknown_key": "onbekende sleutel {key}",
+  "vx.id": "moet 1–40 kleine letters, cijfers, - of _ zijn",
+  "vx.text_len": "moet tekst van {min} tot {max} tekens zijn",
+  "vx.empty": "is leeg",
+  "vx.too_big": "groter dan {size} KiB",
+  "vx.whole": "moet een geheel getal van {min} tot {max} zijn",
+  "cv.glob": "{value} is geen entiteitspatroon zoals {a} of {b}",
+  "cv.service": "{value} is geen dienst zoals {example}",
+  "cv.sensitive": "{service} kan niet vanuit code worden aangeroepen: gebruik een knop die om bevestiging vraagt",
+  "cv.indirect": "{service} kan niet vanuit code worden aangeroepen: het start andere dingen of reikt buiten het huis"
 }

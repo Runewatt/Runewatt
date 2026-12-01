@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { themeVars } from '@/themes/apply'
 import type { Theme } from '@/themes/schema'
 
@@ -11,7 +12,7 @@ const vars = computed(() => themeVars(props.theme))
 <template>
   <div class="pv" :style="vars" aria-hidden="true">
     <div class="pv-head">
-      <span class="pv-title">Living room</span>
+      <span class="pv-title">{{ t('te.pv_room') }}</span>
       <span class="pv-chip"></span>
     </div>
     <div class="pv-grid">

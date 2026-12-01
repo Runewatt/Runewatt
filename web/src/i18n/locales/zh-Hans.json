@@ -2531,5 +2531,20 @@
   "dx.cfg_hint": "适用于读取 JSON 服务器列表的 MCP 客户端。请替换令牌占位符。",
   "dx.curl": "用 curl 试试",
   "dx.curl_hint": "直接调用第一个工具。然后描述并调用一个操作：",
-  "dx.loading": "正在加载 API 说明…"
+  "dx.loading": "正在加载 API 说明…",
+  "vx.list": "必须是列表",
+  "vx.at_most": "最多 {max} 个",
+  "vx.text": "必须是文本",
+  "vx.twice": "{value} 重复列出",
+  "vx.object": "必须是对象",
+  "vx.unknown_key": "未知键 {key}",
+  "vx.id": "必须是 1–40 个小写字母、数字、- 或 _",
+  "vx.text_len": "必须是 {min} 到 {max} 个字符的文本",
+  "vx.empty": "为空",
+  "vx.too_big": "超过 {size} KiB",
+  "vx.whole": "必须是 {min} 到 {max} 之间的整数",
+  "cv.glob": "{value} 不是像 {a} 或 {b} 这样的实体模式",
+  "cv.service": "{value} 不是像 {example} 这样的服务",
+  "cv.sensitive": "不能从代码调用 {service}：请使用会要求确认的按钮",
+  "cv.indirect": "不能从代码调用 {service}：它会运行其他内容或作用到家庭以外"
 }

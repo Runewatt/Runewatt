@@ -2531,5 +2531,20 @@
   "dx.cfg_hint": "適用於讀取 JSON 伺服器清單的 MCP 用戶端。請替換權杖預留位置。",
   "dx.curl": "用 curl 試試",
   "dx.curl_hint": "直接呼叫第一個工具。然後描述並呼叫一個操作：",
-  "dx.loading": "正在載入 API 說明…"
+  "dx.loading": "正在載入 API 說明…",
+  "vx.list": "必須是清單",
+  "vx.at_most": "最多 {max} 個",
+  "vx.text": "必須是文字",
+  "vx.twice": "{value} 重複列出",
+  "vx.object": "必須是物件",
+  "vx.unknown_key": "未知的鍵 {key}",
+  "vx.id": "必須是 1–40 個小寫字母、數字、- 或 _",
+  "vx.text_len": "必須是 {min} 到 {max} 個字元的文字",
+  "vx.empty": "是空的",
+  "vx.too_big": "超過 {size} KiB",
+  "vx.whole": "必須是 {min} 到 {max} 之間的整數",
+  "cv.glob": "{value} 不是像 {a} 或 {b} 這樣的實體模式",
+  "cv.service": "{value} 不是像 {example} 這樣的服務",
+  "cv.sensitive": "無法從程式碼呼叫 {service}：請使用會要求確認的按鈕",
+  "cv.indirect": "無法從程式碼呼叫 {service}：它會執行其他項目或影響到住家以外"
 }

@@ -2607,5 +2607,20 @@
   "dx.cfg_hint": "JSON sunucu listesi okuyan MCP istemcileri için. Belirteç yer tutucusunu değiştir.",
   "dx.curl": "curl ile dene",
   "dx.curl_hint": "İlk aracı doğrudan çağırır. Sonra bir işlemi açıkla ve çağır:",
-  "dx.loading": "API açıklaması yükleniyor…"
+  "dx.loading": "API açıklaması yükleniyor…",
+  "vx.list": "bir liste olmalı",
+  "vx.at_most": "en fazla {max}",
+  "vx.text": "metin olmalı",
+  "vx.twice": "{value} iki kez listelenmiş",
+  "vx.object": "bir nesne olmalı",
+  "vx.unknown_key": "bilinmeyen anahtar {key}",
+  "vx.id": "1–40 küçük harf, rakam, - veya _ olmalı",
+  "vx.text_len": "{min} ile {max} karakter arası metin olmalı",
+  "vx.empty": "boş",
+  "vx.too_big": "{size} KiB’tan büyük",
+  "vx.whole": "{min} ile {max} arası bir tam sayı olmalı",
+  "cv.glob": "{value}, {a} veya {b} gibi bir varlık kalıbı değil",
+  "cv.service": "{value}, {example} gibi bir hizmet değil",
+  "cv.sensitive": "{service} koddan çağrılamaz: onay isteyen bir düğme kullan",
+  "cv.indirect": "{service} koddan çağrılamaz: başka şeyleri çalıştırır veya evin dışına uzanır"
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.91 (2026-11-30)
+
+- The code card editor’s error messages and the theme preview are translated into all 21 languages.
+
 ## v0.4.90 (2026-11-30)
 
 - The Developer page is translated into all 21 languages (the REST and WebSocket reference around the server’s own descriptions, and the MCP guide and its tools).

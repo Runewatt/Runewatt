@@ -2531,5 +2531,20 @@
   "dx.cfg_hint": "JSON のサーバーリストを読む MCP クライアント向けです。トークンのプレースホルダーを置き換えてください。",
   "dx.curl": "curl で試す",
   "dx.curl_hint": "最初のツールを直接呼び出します。その後、操作を説明させて呼び出します：",
-  "dx.loading": "API の説明を読み込んでいます…"
+  "dx.loading": "API の説明を読み込んでいます…",
+  "vx.list": "リストである必要があります",
+  "vx.at_most": "最大 {max}",
+  "vx.text": "テキストである必要があります",
+  "vx.twice": "{value} が2回指定されています",
+  "vx.object": "オブジェクトである必要があります",
+  "vx.unknown_key": "不明なキー {key}",
+  "vx.id": "1～40文字の小文字、数字、- または _ である必要があります",
+  "vx.text_len": "{min}～{max}文字のテキストである必要があります",
+  "vx.empty": "空です",
+  "vx.too_big": "{size} KiB を超えています",
+  "vx.whole": "{min}～{max} の整数である必要があります",
+  "cv.glob": "{value} は {a} や {b} のようなエンティティパターンではありません",
+  "cv.service": "{value} は {example} のようなサービスではありません",
+  "cv.sensitive": "{service} はコードから呼び出せません: 確認を求めるボタンを使ってください",
+  "cv.indirect": "{service} はコードから呼び出せません: ほかのものを実行したり、家の外に及んだりします"
 }

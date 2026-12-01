@@ -2608,5 +2608,20 @@
   "dx.cfg_hint": "For MCP-klienter som leser en JSON-serverliste. Erstatt token-plassholderen.",
   "dx.curl": "Prøv det med curl",
   "dx.curl_hint": "Kaller det første verktøyet direkte. Beskriv og kall så en operasjon:",
-  "dx.loading": "Laster inn API-beskrivelsen…"
+  "dx.loading": "Laster inn API-beskrivelsen…",
+  "vx.list": "må være en liste",
+  "vx.at_most": "høyst {max}",
+  "vx.text": "må være tekst",
+  "vx.twice": "{value} står der to ganger",
+  "vx.object": "må være et objekt",
+  "vx.unknown_key": "ukjent nøkkel {key}",
+  "vx.id": "må være 1–40 små bokstaver, tall, - eller _",
+  "vx.text_len": "må være tekst på {min} til {max} tegn",
+  "vx.empty": "er tom",
+  "vx.too_big": "større enn {size} KiB",
+  "vx.whole": "må være et heltall fra {min} til {max}",
+  "cv.glob": "{value} er ikke et enhetsmønster som {a} eller {b}",
+  "cv.service": "{value} er ikke en tjeneste som {example}",
+  "cv.sensitive": "{service} kan ikke kalles fra kode: bruk en knapp som ber om bekreftelse",
+  "cv.indirect": "{service} kan ikke kalles fra kode: den kjører andre ting eller rekker utenfor hjemmet"
 }
