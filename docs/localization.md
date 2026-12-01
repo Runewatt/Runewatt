@@ -238,7 +238,8 @@ save messages, an entity’s settings, the messages when a plugin is installed o
 the weather and alarm panel cards, weather conditions, the light, lock, blind, thermostat and media
 player tiles, the camera player, the code card messages, the reminder to set your home’s location,
 the room card, the checks on server settings, the voice assistant’s own replies, the built-in
-themes’ descriptions, and the states of things on tiles and lists.
+themes’ descriptions, the offer to reload for a new version, the button card’s confirmation hint,
+and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

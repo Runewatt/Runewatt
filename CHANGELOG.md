@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.106 (2026-11-30)
+
+- The offer to reload when a new version is ready, and the button card's confirmation hint and done message, are in every language.
+
 ## v0.4.105 (2026-11-30)
 
 - The descriptions of the built-in themes on the Appearance page are in every language.

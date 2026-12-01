@@ -3,6 +3,7 @@
 // this device. Browsers allow all of it only on secure pages: https, or localhost.
 import { reactive } from 'vue'
 import { useToasts } from '@/stores/toasts'
+import { t } from '@/i18n'
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>
@@ -57,7 +58,7 @@ function offerUpdate(w: ServiceWorker) {
   waiting = w
   if (app.updateReady) return
   app.updateReady = true
-  useToasts().push('A new version of Runewatt is ready.', 'info', { label: 'Reload', run: useNewRelease }, 60_000)
+  useToasts().push(t('dv.ready'), 'info', { label: t('dv.reload'), run: useNewRelease }, 60_000)
 }
 
 function watch(reg: ServiceWorkerRegistration) {

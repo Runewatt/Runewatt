@@ -2932,5 +2932,6 @@
   "th.frosted": "Savulasia hitaasti puhkeavien violetin, sinivihreän ja luumun päällä.",
   "th.phosphor": "Vihreää mustalla, kuin vanha pääte. Juovineen kaikkineen.",
   "th.synthwave": "Magenta auringonlasku neonruudukon yllä, sävytetyn lasin läpi.",
-  "th.blueprint": "Valkoisia viivoja piirustussinisellä, millilleen mitattuina."
+  "th.blueprint": "Valkoisia viivoja piirustussinisellä, millilleen mitattuina.",
+  "dt.asks_confirm": "Pyytää vahvistuksen"
 }

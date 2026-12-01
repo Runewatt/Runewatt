@@ -2932,5 +2932,6 @@
   "th.frosted": "Smoked glass over slow blooms of violet, teal and plum.",
   "th.phosphor": "Green on black, like an old terminal. Scanlines and all.",
   "th.synthwave": "A magenta sunset over a neon grid, through tinted glass.",
-  "th.blueprint": "White lines on drafting blue, measured to the millimeter."
+  "th.blueprint": "White lines on drafting blue, measured to the millimeter.",
+  "dt.asks_confirm": "Asks for confirmation"
 }

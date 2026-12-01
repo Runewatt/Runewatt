@@ -7,6 +7,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import ConfirmActionSheet from '../ConfirmActionSheet.vue'
 import { isSensitiveAction } from '../model'
+import { t } from '@/i18n'
 
 defineProps<{ card: Card }>()
 const hass = useHass()
@@ -31,7 +32,7 @@ async function call(a: CardAction, i = -1) {
   busy.value = i
   try {
     await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
-    toasts.push(`${a.label}: done`, 'success')
+    toasts.push(t('al.done', { action: a.label }), 'success')
   } catch {
     /* toast shown by the store */
   } finally {
@@ -47,7 +48,7 @@ async function call(a: CardAction, i = -1) {
       <button v-for="(a, i) in card.actions ?? []" :key="i" class="act" :class="{ busy: busy === i }" type="button" @click="run(a, i)">
         <Icon :name="iconOf(a)" :size="18" />
         <span>{{ a.label }}</span>
-        <Icon v-if="asks(a)" name="shield" :size="14" class="conf" label="Asks for confirmation" />
+        <Icon v-if="asks(a)" name="shield" :size="14" class="conf" :label="t('dt.asks_confirm')" />
       </button>
     </div>
     <ConfirmActionSheet :action="pending" @close="pending = null" @confirm="(a) => (pending = null, call(a))" />
