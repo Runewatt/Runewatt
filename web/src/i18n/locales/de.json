@@ -1962,5 +1962,22 @@
   "bk.needs_code": "Dieser Server hat dieses Backup nicht erstellt: Es wurde hochgeladen oder aus externem Speicher zurückgeholt. Runewatt hat einen Code in sein Log auf dem Server geschrieben ({docker} oder {journal}). Gib ihn hier ein: Ein Zugriffstoken kann das Log nicht lesen, also kann ein Token allein dein Haus nicht durch ein eigenes ersetzen.",
   "bk.code_label": "Code aus dem Log",
   "bk.checking": "Backup wird geprüft…",
-  "bk.restore_now": "Wiederherstellen und neu starten"
+  "bk.restore_now": "Wiederherstellen und neu starten",
+  "nf.no_write": "Dieser Browser kann keine NFC-Tags beschreiben.",
+  "nf.no_scan": "Dieser Browser kann keine NFC-Tags scannen.",
+  "nf.foreign": "Dieses Tag hat weder Runewatt noch Home Assistant beschrieben. Beschreibe es zuerst hier.",
+  "nf.read_err": "Das Tag konnte nicht gelesen werden. Halte es ruhig an die Rückseite des Handys.",
+  "nf.not_connected": "Nicht verbunden.",
+  "nf.no_server": "Dieser Server nimmt keine NFC-Tags an. Dafür braucht es den eigenen Server von Runewatt.",
+  "nf.need_id": "Gib dem Tag zuerst eine ID.",
+  "nf.written": "Tag „{tag}“ ist beschrieben. Nutze es als Auslöser einer Automation: {trigger}.",
+  "nf.scanned": "Tag „{tag}“ gescannt.",
+  "nf.title": "NFC-Tags",
+  "nf.intro": "Kleb ein Tag dorthin, wo etwas passieren soll, etwa an die Haustür. Hältst du ein Handy daran, öffnet sich die Seite von Runewatt für dieses Tag, auch bei geschlossener App, und Automationen mit dem Tag als Auslöser laufen.",
+  "nf.how": "So funktionieren Tags",
+  "nf.id": "Tag-ID",
+  "nf.write": "Ein Tag beschreiben",
+  "nf.scan": "Ein Tag scannen",
+  "nf.hold": "Halte ein Tag an die Rückseite des Handys…",
+  "nf.unsupported": "Tags von dieser Seite aus zu beschreiben und zu scannen braucht Chrome unter Android. Jede NFC-App kann eins beschreiben: Lass sie die Adresse {addr} schreiben, mit einem eigenen Namen statt {example}."
 }

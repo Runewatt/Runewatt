@@ -2025,5 +2025,22 @@
   "bk.needs_code": "Este servidor no hizo esta copia: se subió o se recuperó de un almacenamiento externo. Runewatt ha escrito un código en su registro, en el servidor ({docker} o {journal}). Escríbelo aquí: un token de acceso no puede leer el registro, así que un token solo no puede sustituir tu casa por otra suya.",
   "bk.code_label": "Código del registro",
   "bk.checking": "Comprobando la copia…",
-  "bk.restore_now": "Restaurar y reiniciar"
+  "bk.restore_now": "Restaurar y reiniciar",
+  "nf.no_write": "Este navegador no puede escribir etiquetas NFC.",
+  "nf.no_scan": "Este navegador no puede escanear etiquetas NFC.",
+  "nf.foreign": "Esa etiqueta no la escribió Runewatt ni Home Assistant. Escríbela aquí primero.",
+  "nf.read_err": "No se pudo leer esa etiqueta. Mantenla quieta contra la parte trasera del móvil.",
+  "nf.not_connected": "Sin conexión.",
+  "nf.no_server": "Este servidor no admite etiquetas NFC. Necesitan el servidor propio de Runewatt.",
+  "nf.need_id": "Ponle primero un id a la etiqueta.",
+  "nf.written": "La etiqueta «{tag}» está escrita. Úsala como disparador de una automatización: {trigger}.",
+  "nf.scanned": "Etiqueta «{tag}» escaneada.",
+  "nf.title": "Etiquetas NFC",
+  "nf.intro": "Pega una etiqueta donde deba pasar algo, junto a la puerta de entrada, por ejemplo. Al acercarle un móvil se abre la página de Runewatt para esa etiqueta, incluso con la app cerrada, y se ejecutan las automatizaciones que la tienen como disparador.",
+  "nf.how": "Cómo funcionan las etiquetas",
+  "nf.id": "Id de la etiqueta",
+  "nf.write": "Escribir una etiqueta",
+  "nf.scan": "Escanear una etiqueta",
+  "nf.hold": "Acerca una etiqueta a la parte trasera del móvil…",
+  "nf.unsupported": "Escribir y escanear etiquetas desde esta página necesita Chrome en Android. Cualquier app NFC puede escribir una: haz que escriba la dirección {addr}, con un nombre tuyo en lugar de {example}."
 }

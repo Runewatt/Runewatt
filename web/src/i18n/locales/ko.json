@@ -1897,5 +1897,22 @@
   "bk.needs_code": "이 서버가 만든 백업이 아닙니다. 업로드되었거나 외부 저장소에서 가져온 것입니다. Runewatt가 서버의 로그에 코드를 기록했습니다({docker} 또는 {journal}). 여기에 입력하세요. 액세스 토큰은 로그를 읽을 수 없으므로 토큰만으로는 집을 다른 집으로 바꿀 수 없습니다.",
   "bk.code_label": "로그의 코드",
   "bk.checking": "백업 확인 중…",
-  "bk.restore_now": "복원하고 다시 시작"
+  "bk.restore_now": "복원하고 다시 시작",
+  "nf.no_write": "이 브라우저는 NFC 태그에 쓸 수 없습니다.",
+  "nf.no_scan": "이 브라우저는 NFC 태그를 스캔할 수 없습니다.",
+  "nf.foreign": "Runewatt나 Home Assistant가 쓴 태그가 아닙니다. 먼저 여기서 쓰세요.",
+  "nf.read_err": "태그를 읽을 수 없습니다. 휴대폰 뒷면에 대고 움직이지 마세요.",
+  "nf.not_connected": "연결되지 않았습니다.",
+  "nf.no_server": "이 서버는 NFC 태그를 받지 않습니다. Runewatt 자체 서버가 필요합니다.",
+  "nf.need_id": "먼저 태그에 ID를 지정하세요.",
+  "nf.written": "태그 “{tag}”을(를) 썼습니다. 자동화의 트리거로 사용하세요: {trigger}.",
+  "nf.scanned": "태그 “{tag}”을(를) 스캔했습니다.",
+  "nf.title": "NFC 태그",
+  "nf.intro": "현관문 옆처럼 무언가 일어나야 할 곳에 태그를 붙이세요. 휴대폰을 대면 앱이 닫혀 있어도 그 태그의 Runewatt 페이지가 열리고, 그 태그를 트리거로 하는 자동화가 실행됩니다.",
+  "nf.how": "태그 작동 방식",
+  "nf.id": "태그 ID",
+  "nf.write": "태그 쓰기",
+  "nf.scan": "태그 스캔",
+  "nf.hold": "태그를 휴대폰 뒷면에 대세요…",
+  "nf.unsupported": "이 페이지에서 태그를 쓰고 스캔하려면 Android의 Chrome이 필요합니다. 어떤 NFC 앱으로든 쓸 수 있습니다. {example} 대신 원하는 이름을 넣어 주소 {addr}을(를) 쓰게 하세요."
 }

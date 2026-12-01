@@ -2092,5 +2092,22 @@
   "bk.needs_code": "Tento server tuto zálohu nevytvořil: byla nahrána nebo vrácena z externího úložiště. Runewatt zapsal kód do svého protokolu na serveru ({docker} nebo {journal}). Zadejte ho sem: přístupový token protokol číst nemůže, takže samotný token nemůže nahradit váš dům vlastním.",
   "bk.code_label": "Kód z protokolu",
   "bk.checking": "Kontrola zálohy…",
-  "bk.restore_now": "Obnovit a restartovat"
+  "bk.restore_now": "Obnovit a restartovat",
+  "nf.no_write": "Tento prohlížeč neumí zapisovat štítky NFC.",
+  "nf.no_scan": "Tento prohlížeč neumí skenovat štítky NFC.",
+  "nf.foreign": "Tento štítek nezapsal Runewatt ani Home Assistant. Nejdřív ho zapište tady.",
+  "nf.read_err": "Štítek se nepodařilo přečíst. Držte ho klidně u zadní strany telefonu.",
+  "nf.not_connected": "Nepřipojeno.",
+  "nf.no_server": "Tento server štítky NFC nepřijímá. Potřebují vlastní server Runewattu.",
+  "nf.need_id": "Nejdřív dejte štítku ID.",
+  "nf.written": "Štítek „{tag}“ je zapsaný. Použijte ho jako spouštěč automatizace: {trigger}.",
+  "nf.scanned": "Naskenován štítek „{tag}“.",
+  "nf.title": "Štítky NFC",
+  "nf.intro": "Nalepte štítek tam, kde se má něco stát, třeba u vchodových dveří. Přiložení telefonu otevře stránku Runewattu pro tento štítek, i se zavřenou aplikací, a spustí se automatizace, které mají štítek jako spouštěč.",
+  "nf.how": "Jak štítky fungují",
+  "nf.id": "ID štítku",
+  "nf.write": "Zapsat štítek",
+  "nf.scan": "Naskenovat štítek",
+  "nf.hold": "Přiložte štítek k zadní straně telefonu…",
+  "nf.unsupported": "Zapisování a skenování štítků z této stránky potřebuje Chrome na Androidu. Štítek zapíše jakákoli aplikace NFC: ať zapíše adresu {addr}, s vlastním názvem místo {example}."
 }

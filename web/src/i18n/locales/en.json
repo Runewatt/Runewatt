@@ -1962,5 +1962,22 @@
   "bk.needs_code": "This server didn’t make this backup: it was uploaded, or brought back from off-site storage. Runewatt has written a code to its log, on the server ({docker}, or {journal}). Type it here: an access token can't read the log, so a token alone can't replace your house with one of its own.",
   "bk.code_label": "Code from the log",
   "bk.checking": "Checking the backup…",
-  "bk.restore_now": "Restore and restart"
+  "bk.restore_now": "Restore and restart",
+  "nf.no_write": "This browser can’t write NFC tags.",
+  "nf.no_scan": "This browser can’t scan NFC tags.",
+  "nf.foreign": "That tag isn’t one Runewatt or Home Assistant wrote. Write it here first.",
+  "nf.read_err": "Couldn’t read that tag. Hold it still against the back of the phone.",
+  "nf.not_connected": "Not connected.",
+  "nf.no_server": "This server doesn’t take NFC tags. They need Runewatt’s own server.",
+  "nf.need_id": "Give the tag an id first.",
+  "nf.written": "Tag “{tag}” is written. Use it as the trigger of an automation: {trigger}.",
+  "nf.scanned": "Scanned tag “{tag}”.",
+  "nf.title": "NFC tags",
+  "nf.intro": "Stick a tag where something should happen, by the front door, say. Holding a phone to it opens Runewatt's page for that tag, even with the app closed, and automations with the tag as their trigger run.",
+  "nf.how": "How tags work",
+  "nf.id": "Tag id",
+  "nf.write": "Write a tag",
+  "nf.scan": "Scan a tag",
+  "nf.hold": "Hold a tag against the back of the phone…",
+  "nf.unsupported": "Writing and scanning tags from this page needs Chrome on Android. Any NFC app can write one: have it write the address {addr}, with a name of your own in place of {example}."
 }

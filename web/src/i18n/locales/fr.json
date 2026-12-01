@@ -2025,5 +2025,22 @@
   "bk.needs_code": "Ce serveur n’a pas fait cette sauvegarde : elle a été envoyée, ou récupérée depuis un stockage hors site. Runewatt a écrit un code dans son journal, sur le serveur ({docker}, ou {journal}). Saisissez-le ici : un jeton d’accès ne peut pas lire le journal, donc un jeton seul ne peut pas remplacer votre maison par une autre.",
   "bk.code_label": "Code du journal",
   "bk.checking": "Vérification de la sauvegarde…",
-  "bk.restore_now": "Restaurer et redémarrer"
+  "bk.restore_now": "Restaurer et redémarrer",
+  "nf.no_write": "Ce navigateur ne peut pas écrire de tags NFC.",
+  "nf.no_scan": "Ce navigateur ne peut pas scanner de tags NFC.",
+  "nf.foreign": "Ce tag n’a été écrit ni par Runewatt ni par Home Assistant. Écrivez-le d’abord ici.",
+  "nf.read_err": "Impossible de lire ce tag. Tenez-le immobile contre le dos du téléphone.",
+  "nf.not_connected": "Non connecté.",
+  "nf.no_server": "Ce serveur n’accepte pas les tags NFC. Il faut le serveur propre à Runewatt.",
+  "nf.need_id": "Donnez d’abord un identifiant au tag.",
+  "nf.written": "Le tag « {tag} » est écrit. Utilisez-le comme déclencheur d’une automatisation : {trigger}.",
+  "nf.scanned": "Tag « {tag} » scanné.",
+  "nf.title": "Tags NFC",
+  "nf.intro": "Collez un tag là où quelque chose doit se passer, près de la porte d’entrée par exemple. Approcher un téléphone ouvre la page de Runewatt pour ce tag, même app fermée, et les automatisations qui ont ce tag pour déclencheur s’exécutent.",
+  "nf.how": "Fonctionnement des tags",
+  "nf.id": "Identifiant du tag",
+  "nf.write": "Écrire un tag",
+  "nf.scan": "Scanner un tag",
+  "nf.hold": "Tenez un tag contre le dos du téléphone…",
+  "nf.unsupported": "Écrire et scanner des tags depuis cette page nécessite Chrome sur Android. N’importe quelle app NFC peut en écrire un : faites-lui écrire l’adresse {addr}, avec un nom de votre choix à la place de {example}."
 }

@@ -2025,5 +2025,22 @@
   "bk.needs_code": "Este servidor não fez este backup: ele foi enviado ou trazido de volta de um armazenamento externo. O Runewatt escreveu um código no log dele, no servidor ({docker} ou {journal}). Digite-o aqui: um token de acesso não lê o log, então um token sozinho não consegue trocar sua casa por outra.",
   "bk.code_label": "Código do log",
   "bk.checking": "Verificando o backup…",
-  "bk.restore_now": "Restaurar e reiniciar"
+  "bk.restore_now": "Restaurar e reiniciar",
+  "nf.no_write": "Este navegador não consegue gravar tags NFC.",
+  "nf.no_scan": "Este navegador não consegue ler tags NFC.",
+  "nf.foreign": "Essa tag não foi gravada pelo Runewatt nem pelo Home Assistant. Grave-a aqui primeiro.",
+  "nf.read_err": "Não deu para ler essa tag. Segure-a parada na parte de trás do celular.",
+  "nf.not_connected": "Sem conexão.",
+  "nf.no_server": "Este servidor não aceita tags NFC. Elas precisam do servidor próprio do Runewatt.",
+  "nf.need_id": "Dê um id à tag primeiro.",
+  "nf.written": "A tag “{tag}” foi gravada. Use-a como gatilho de uma automação: {trigger}.",
+  "nf.scanned": "Tag “{tag}” lida.",
+  "nf.title": "Tags NFC",
+  "nf.intro": "Cole uma tag onde algo deve acontecer, perto da porta de entrada, por exemplo. Encostar um celular nela abre a página do Runewatt para essa tag, mesmo com o app fechado, e as automações que têm a tag como gatilho rodam.",
+  "nf.how": "Como as tags funcionam",
+  "nf.id": "Id da tag",
+  "nf.write": "Gravar uma tag",
+  "nf.scan": "Ler uma tag",
+  "nf.hold": "Encoste uma tag na parte de trás do celular…",
+  "nf.unsupported": "Gravar e ler tags por esta página precisa do Chrome no Android. Qualquer app de NFC grava uma: faça-o gravar o endereço {addr}, com um nome seu no lugar de {example}."
 }

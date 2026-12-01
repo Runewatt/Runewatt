@@ -3,6 +3,7 @@
 // when it's closed), which tells the server, and the server fires tag_scanned for automations'
 // tag triggers. Writing a tag, and scanning one while the page is open, use Web NFC: Chrome on
 // Android only.
+import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useNotifications } from '@/stores/notifications'
 
@@ -67,14 +68,14 @@ export function newTagId(): string {
 /** Write a tag with this id. Resolves once a tag was held to the phone and written. */
 export async function writeTag(id: string, signal?: AbortSignal): Promise<void> {
   const Reader = readerClass()
-  if (!Reader) throw new Error('This browser can’t write NFC tags.')
+  if (!Reader) throw new Error(t('nf.no_write'))
   await new Reader().write({ records: [{ recordType: 'url', data: tagUrl(id) }] }, { signal })
 }
 
 /** Wait for one tag to be held to the phone, and answer its id. */
 export function scanTag(signal: AbortSignal): Promise<string> {
   const Reader = readerClass()
-  if (!Reader) return Promise.reject(new Error('This browser can’t scan NFC tags.'))
+  if (!Reader) return Promise.reject(new Error(t('nf.no_scan')))
   const reader = new Reader()
   return new Promise<string>((resolve, reject) => {
     signal.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')), { once: true })
@@ -84,9 +85,9 @@ export function scanTag(signal: AbortSignal): Promise<string> {
         .map((r) => tagIdFrom(new TextDecoder(r.encoding ?? 'utf-8').decode(r.data)))
       const id = ids.find((x): x is string => x !== null)
       if (id) resolve(id)
-      else reject(new Error('That tag isn’t one Runewatt or Home Assistant wrote. Write it here first.'))
+      else reject(new Error(t('nf.foreign')))
     })
-    reader.addEventListener('readingerror', () => reject(new Error('Couldn’t read that tag. Hold it still against the back of the phone.')))
+    reader.addEventListener('readingerror', () => reject(new Error(t('nf.read_err'))))
     reader.scan({ signal }).catch(reject)
   })
 }
@@ -95,13 +96,13 @@ export function scanTag(signal: AbortSignal): Promise<string> {
 export async function reportScan(id: string): Promise<void> {
   const hass = useHass()
   const notes = useNotifications()
-  if (!hass.conn) throw new Error('Not connected.')
+  if (!hass.conn) throw new Error(t('nf.not_connected'))
   await notes.refresh().catch(() => {})
   const device = notes.thisDevice?.id
   try {
     await hass.conn.sendMessagePromise({ type: 'runewatt/tag/scanned', tag_id: id, ...(device ? { device_id: device } : {}) } as never)
   } catch (e) {
-    if (/unknown.command/i.test(String((e as Error)?.message ?? e))) throw new Error('This server doesn’t take NFC tags. They need Runewatt’s own server.')
+    if (/unknown.command/i.test(String((e as Error)?.message ?? e))) throw new Error(t('nf.no_server'))
     throw e
   }
 }

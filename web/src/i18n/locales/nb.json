@@ -1962,5 +1962,22 @@
   "bk.needs_code": "Denne serveren laget ikke denne sikkerhetskopien: den ble lastet opp eller hentet tilbake fra ekstern lagring. Runewatt har skrevet en kode i loggen sin på serveren ({docker} eller {journal}). Skriv den inn her: et tilgangstoken kan ikke lese loggen, så et token alene kan ikke erstatte huset ditt med sitt eget.",
   "bk.code_label": "Kode fra loggen",
   "bk.checking": "Kontrollerer sikkerhetskopien…",
-  "bk.restore_now": "Gjenopprett og start på nytt"
+  "bk.restore_now": "Gjenopprett og start på nytt",
+  "nf.no_write": "Denne nettleseren kan ikke skrive NFC-brikker.",
+  "nf.no_scan": "Denne nettleseren kan ikke skanne NFC-brikker.",
+  "nf.foreign": "Den brikken er ikke skrevet av Runewatt eller Home Assistant. Skriv den her først.",
+  "nf.read_err": "Kunne ikke lese den brikken. Hold den rolig mot baksiden av telefonen.",
+  "nf.not_connected": "Ikke tilkoblet.",
+  "nf.no_server": "Denne serveren tar ikke imot NFC-brikker. De trenger Runewatts egen server.",
+  "nf.need_id": "Gi brikken en ID først.",
+  "nf.written": "Brikken «{tag}» er skrevet. Bruk den som utløser for en automatisering: {trigger}.",
+  "nf.scanned": "Skannet brikken «{tag}».",
+  "nf.title": "NFC-brikker",
+  "nf.intro": "Fest en brikke der noe skal skje, for eksempel ved inngangsdøren. Holder du en telefon mot den, åpnes Runewatts side for brikken, selv med appen lukket, og automatiseringer med brikken som utløser kjører.",
+  "nf.how": "Slik virker brikker",
+  "nf.id": "Brikke-ID",
+  "nf.write": "Skriv en brikke",
+  "nf.scan": "Skann en brikke",
+  "nf.hold": "Hold en brikke mot baksiden av telefonen…",
+  "nf.unsupported": "Å skrive og skanne brikker fra denne siden krever Chrome på Android. Enhver NFC-app kan skrive en: la den skrive adressen {addr}, med et eget navn i stedet for {example}."
 }

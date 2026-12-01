@@ -1962,5 +1962,22 @@
   "bk.needs_code": "Deze server heeft deze back-up niet gemaakt: hij is geüpload of teruggehaald uit externe opslag. Runewatt heeft een code in zijn log op de server geschreven ({docker} of {journal}). Typ die hier: een toegangstoken kan het log niet lezen, dus een token alleen kan je huis niet door een eigen huis vervangen.",
   "bk.code_label": "Code uit het log",
   "bk.checking": "Back-up controleren…",
-  "bk.restore_now": "Herstellen en herstarten"
+  "bk.restore_now": "Herstellen en herstarten",
+  "nf.no_write": "Deze browser kan geen NFC-tags schrijven.",
+  "nf.no_scan": "Deze browser kan geen NFC-tags scannen.",
+  "nf.foreign": "Die tag is niet door Runewatt of Home Assistant geschreven. Schrijf hem eerst hier.",
+  "nf.read_err": "Kon die tag niet lezen. Houd hem stil tegen de achterkant van de telefoon.",
+  "nf.not_connected": "Niet verbonden.",
+  "nf.no_server": "Deze server neemt geen NFC-tags aan. Daarvoor is de eigen server van Runewatt nodig.",
+  "nf.need_id": "Geef de tag eerst een id.",
+  "nf.written": "Tag ‘{tag}’ is geschreven. Gebruik hem als trigger van een automatisering: {trigger}.",
+  "nf.scanned": "Tag ‘{tag}’ gescand.",
+  "nf.title": "NFC-tags",
+  "nf.intro": "Plak een tag waar iets moet gebeuren, bij de voordeur bijvoorbeeld. Een telefoon ertegen houden opent de pagina van Runewatt voor die tag, zelfs met de app dicht, en automatiseringen met de tag als trigger draaien.",
+  "nf.how": "Hoe tags werken",
+  "nf.id": "Tag-id",
+  "nf.write": "Een tag schrijven",
+  "nf.scan": "Een tag scannen",
+  "nf.hold": "Houd een tag tegen de achterkant van de telefoon…",
+  "nf.unsupported": "Tags schrijven en scannen vanaf deze pagina vraagt Chrome op Android. Elke NFC-app kan er een schrijven: laat hem het adres {addr} schrijven, met een eigen naam in plaats van {example}."
 }

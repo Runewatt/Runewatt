@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.81 (2026-11-30)
+
+- Writing and scanning NFC tags speaks every language, errors from the phone's reader included.
+
 ## v0.4.80 (2026-11-30)
 
 - Backups speak every language: the backup key, making, downloading and uploading backups, off-site copies, and restoring one, with dates in your language's format.

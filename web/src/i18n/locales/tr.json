@@ -1961,5 +1961,22 @@
   "bk.needs_code": "Bu yedeği bu sunucu almadı: yüklendi ya da dış depolamadan geri getirildi. Runewatt sunucuda günlüğüne bir kod yazdı ({docker} veya {journal}). Onu buraya yaz: erişim belirteci günlüğü okuyamaz, bu yüzden tek başına bir belirteç evini kendi eviyle değiştiremez.",
   "bk.code_label": "Günlükteki kod",
   "bk.checking": "Yedek kontrol ediliyor…",
-  "bk.restore_now": "Geri yükle ve yeniden başlat"
+  "bk.restore_now": "Geri yükle ve yeniden başlat",
+  "nf.no_write": "Bu tarayıcı NFC etiketlerine yazamaz.",
+  "nf.no_scan": "Bu tarayıcı NFC etiketlerini tarayamaz.",
+  "nf.foreign": "Bu etiketi Runewatt veya Home Assistant yazmamış. Önce burada yaz.",
+  "nf.read_err": "Etiket okunamadı. Telefonun arkasına sabit tut.",
+  "nf.not_connected": "Bağlı değil.",
+  "nf.no_server": "Bu sunucu NFC etiketlerini kabul etmiyor. Runewatt'ın kendi sunucusu gerekir.",
+  "nf.need_id": "Önce etikete bir kimlik ver.",
+  "nf.written": "“{tag}” etiketi yazıldı. Onu bir otomasyonun tetikleyicisi olarak kullan: {trigger}.",
+  "nf.scanned": "“{tag}” etiketi tarandı.",
+  "nf.title": "NFC etiketleri",
+  "nf.intro": "Bir şeyin olması gereken yere, örneğin ön kapının yanına bir etiket yapıştır. Telefonu ona tutmak, uygulama kapalıyken bile Runewatt'ın o etikete ait sayfasını açar ve tetikleyicisi bu etiket olan otomasyonlar çalışır.",
+  "nf.how": "Etiketler nasıl çalışır",
+  "nf.id": "Etiket kimliği",
+  "nf.write": "Etiket yaz",
+  "nf.scan": "Etiket tara",
+  "nf.hold": "Bir etiketi telefonun arkasına tut…",
+  "nf.unsupported": "Bu sayfadan etiket yazmak ve taramak için Android'de Chrome gerekir. Herhangi bir NFC uygulaması etiket yazabilir: {example} yerine kendi adını koyarak {addr} adresini yazdır."
 }

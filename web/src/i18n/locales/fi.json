@@ -1962,5 +1962,22 @@
   "bk.needs_code": "Tämä palvelin ei tehnyt tätä varmuuskopiota: se lähetettiin tai haettiin takaisin ulkoisesta tallennustilasta. Runewatt on kirjoittanut koodin lokiinsa palvelimella ({docker} tai {journal}). Kirjoita se tähän: käyttöoikeustunnus ei voi lukea lokia, joten pelkkä tunnus ei voi korvata taloasi omallaan.",
   "bk.code_label": "Koodi lokista",
   "bk.checking": "Tarkistetaan varmuuskopiota…",
-  "bk.restore_now": "Palauta ja käynnistä uudelleen"
+  "bk.restore_now": "Palauta ja käynnistä uudelleen",
+  "nf.no_write": "Tämä selain ei voi kirjoittaa NFC-tunnisteita.",
+  "nf.no_scan": "Tämä selain ei voi lukea NFC-tunnisteita.",
+  "nf.foreign": "Tätä tunnistetta ei ole kirjoittanut Runewatt eikä Home Assistant. Kirjoita se ensin täällä.",
+  "nf.read_err": "Tunnistetta ei voitu lukea. Pidä se paikallaan puhelimen takapintaa vasten.",
+  "nf.not_connected": "Ei yhteyttä.",
+  "nf.no_server": "Tämä palvelin ei ota vastaan NFC-tunnisteita. Ne tarvitsevat Runewattin oman palvelimen.",
+  "nf.need_id": "Anna tunnisteelle ensin tunnus.",
+  "nf.written": "Tunniste ”{tag}” on kirjoitettu. Käytä sitä automaation laukaisimena: {trigger}.",
+  "nf.scanned": "Tunniste ”{tag}” luettu.",
+  "nf.title": "NFC-tunnisteet",
+  "nf.intro": "Kiinnitä tunniste paikkaan, jossa jotain pitää tapahtua, vaikkapa ulko-oven viereen. Kun puhelin viedään sen lähelle, Runewattin sivu tälle tunnisteelle aukeaa, vaikka sovellus olisi suljettu, ja automaatiot, joiden laukaisin tunniste on, käynnistyvät.",
+  "nf.how": "Miten tunnisteet toimivat",
+  "nf.id": "Tunnisteen tunnus",
+  "nf.write": "Kirjoita tunniste",
+  "nf.scan": "Lue tunniste",
+  "nf.hold": "Pidä tunnistetta puhelimen takapintaa vasten…",
+  "nf.unsupported": "Tunnisteiden kirjoittaminen ja lukeminen tältä sivulta vaatii Chromen Androidilla. Mikä tahansa NFC-sovellus voi kirjoittaa sellaisen: anna sen kirjoittaa osoite {addr}, oma nimi kohdan {example} tilalla."
 }

@@ -2092,5 +2092,22 @@
   "bk.needs_code": "Ten serwer nie utworzył tej kopii: została przesłana lub pobrana z magazynu zewnętrznego. Runewatt zapisał kod w swoim dzienniku na serwerze ({docker} lub {journal}). Wpisz go tutaj: token dostępu nie może czytać dziennika, więc sam token nie może podmienić twojego domu na własny.",
   "bk.code_label": "Kod z dziennika",
   "bk.checking": "Sprawdzanie kopii…",
-  "bk.restore_now": "Przywróć i uruchom ponownie"
+  "bk.restore_now": "Przywróć i uruchom ponownie",
+  "nf.no_write": "Ta przeglądarka nie może zapisywać tagów NFC.",
+  "nf.no_scan": "Ta przeglądarka nie może skanować tagów NFC.",
+  "nf.foreign": "Tego tagu nie zapisał ani Runewatt, ani Home Assistant. Najpierw zapisz go tutaj.",
+  "nf.read_err": "Nie udało się odczytać tagu. Przytrzymaj go nieruchomo przy tylnej części telefonu.",
+  "nf.not_connected": "Brak połączenia.",
+  "nf.no_server": "Ten serwer nie przyjmuje tagów NFC. Potrzebny jest własny serwer Runewatt.",
+  "nf.need_id": "Najpierw nadaj tagowi identyfikator.",
+  "nf.written": "Tag „{tag}” jest zapisany. Użyj go jako wyzwalacza automatyzacji: {trigger}.",
+  "nf.scanned": "Zeskanowano tag „{tag}”.",
+  "nf.title": "Tagi NFC",
+  "nf.intro": "Przyklej tag tam, gdzie coś ma się dziać, na przykład przy drzwiach wejściowych. Przyłożenie telefonu otwiera stronę Runewatt dla tego tagu, nawet przy zamkniętej aplikacji, a automatyzacje z tym tagiem jako wyzwalaczem się uruchamiają.",
+  "nf.how": "Jak działają tagi",
+  "nf.id": "Identyfikator tagu",
+  "nf.write": "Zapisz tag",
+  "nf.scan": "Zeskanuj tag",
+  "nf.hold": "Przyłóż tag do tylnej części telefonu…",
+  "nf.unsupported": "Zapisywanie i skanowanie tagów z tej strony wymaga Chrome na Androidzie. Każda aplikacja NFC może zapisać tag: niech zapisze adres {addr}, z własną nazwą zamiast {example}."
 }

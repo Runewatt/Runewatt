@@ -1962,5 +1962,22 @@
   "bk.needs_code": "Den här servern skapade inte den här säkerhetskopian: den laddades upp eller hämtades tillbaka från extern lagring. Runewatt har skrivit en kod i sin logg på servern ({docker} eller {journal}). Skriv den här: en åtkomsttoken kan inte läsa loggen, så en token ensam kan inte ersätta ditt hus med ett eget.",
   "bk.code_label": "Kod från loggen",
   "bk.checking": "Kontrollerar säkerhetskopian…",
-  "bk.restore_now": "Återställ och starta om"
+  "bk.restore_now": "Återställ och starta om",
+  "nf.no_write": "Den här webbläsaren kan inte skriva NFC-taggar.",
+  "nf.no_scan": "Den här webbläsaren kan inte skanna NFC-taggar.",
+  "nf.foreign": "Den taggen är inte skriven av Runewatt eller Home Assistant. Skriv den här först.",
+  "nf.read_err": "Kunde inte läsa taggen. Håll den still mot telefonens baksida.",
+  "nf.not_connected": "Inte ansluten.",
+  "nf.no_server": "Den här servern tar inte emot NFC-taggar. De behöver Runewatts egen server.",
+  "nf.need_id": "Ge taggen ett id först.",
+  "nf.written": "Taggen ”{tag}” är skriven. Använd den som utlösare för en automatisering: {trigger}.",
+  "nf.scanned": "Skannade taggen ”{tag}”.",
+  "nf.title": "NFC-taggar",
+  "nf.intro": "Sätt en tagg där något ska hända, till exempel vid ytterdörren. När du håller en telefon mot den öppnas Runewatts sida för taggen, även med appen stängd, och automatiseringar med taggen som utlösare körs.",
+  "nf.how": "Så fungerar taggar",
+  "nf.id": "Tagg-id",
+  "nf.write": "Skriv en tagg",
+  "nf.scan": "Skanna en tagg",
+  "nf.hold": "Håll en tagg mot telefonens baksida…",
+  "nf.unsupported": "Att skriva och skanna taggar från den här sidan kräver Chrome på Android. Vilken NFC-app som helst kan skriva en: låt den skriva adressen {addr}, med ett eget namn i stället för {example}."
 }

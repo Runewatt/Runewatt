@@ -1897,5 +1897,22 @@
   "bk.needs_code": "此備份不是這台伺服器建立的：它是上傳的，或從異地儲存取回的。Runewatt 已在伺服器上的日誌中寫入一個代碼（{docker} 或 {journal}）。請在這裡輸入：存取權杖無法讀取日誌，所以僅憑權杖無法用它自己的家取代你的家。",
   "bk.code_label": "日誌中的代碼",
   "bk.checking": "正在檢查備份…",
-  "bk.restore_now": "還原並重新啟動"
+  "bk.restore_now": "還原並重新啟動",
+  "nf.no_write": "此瀏覽器無法寫入 NFC 標籤。",
+  "nf.no_scan": "此瀏覽器無法掃描 NFC 標籤。",
+  "nf.foreign": "這個標籤不是 Runewatt 或 Home Assistant 寫入的。請先在這裡寫入。",
+  "nf.read_err": "無法讀取這個標籤。請把它貼在手機背面並保持不動。",
+  "nf.not_connected": "未連線。",
+  "nf.no_server": "此伺服器不接受 NFC 標籤。它們需要 Runewatt 自己的伺服器。",
+  "nf.need_id": "請先給標籤一個 ID。",
+  "nf.written": "標籤「{tag}」已寫入。可將它用作自動化的觸發條件：{trigger}。",
+  "nf.scanned": "已掃描標籤「{tag}」。",
+  "nf.title": "NFC 標籤",
+  "nf.intro": "把標籤貼在需要發生某件事的地方，例如前門旁邊。手機靠近它時，即使 App 已關閉，也會開啟該標籤的 Runewatt 頁面，並執行以該標籤為觸發條件的自動化。",
+  "nf.how": "標籤如何運作",
+  "nf.id": "標籤 ID",
+  "nf.write": "寫入標籤",
+  "nf.scan": "掃描標籤",
+  "nf.hold": "請把標籤貼在手機背面…",
+  "nf.unsupported": "從此頁面寫入和掃描標籤需要 Android 上的 Chrome。任何 NFC App 都能寫入標籤：讓它寫入位址 {addr}，並把 {example} 換成你自己的名稱。"
 }

@@ -5,6 +5,7 @@ import { onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { sentence } from '@/stores/accounts'
+import { slotted, t } from '@/i18n'
 import { newTagId, nfcSupported, reportScan, scanTag, tagUrl, writeTag } from '@/nfc'
 import { NFC_DOCS } from '@/utils/docs'
 
@@ -31,17 +32,17 @@ async function run(kind: 'write' | 'scan', f: (signal: AbortSignal) => Promise<s
 const write = () =>
   run('write', async (signal) => {
     const tag = id.value.trim()
-    if (!tag) throw new Error('Give the tag an id first.')
+    if (!tag) throw new Error(t('nf.need_id'))
     await writeTag(tag, signal)
     id.value = newTagId()
-    return `Tag “${tag}” is written. Use it as the trigger of an automation: An NFC tag is scanned.`
+    return t('nf.written', { tag, trigger: t('ak.t.tag') })
   })
 
 const scan = () =>
   run('scan', async (signal) => {
     const tag = await scanTag(signal)
     await reportScan(tag)
-    return `Scanned tag “${tag}”.`
+    return t('nf.scanned', { tag })
   })
 
 function cancel() {
@@ -52,30 +53,31 @@ onBeforeUnmount(() => stop?.abort())
 </script>
 
 <template>
-  <section class="card" aria-label="NFC tags" data-testid="nfc">
-    <h2><Icon name="qr" :size="18" />NFC tags<NewPip id="nfc-tags" /></h2>
+  <section class="card" :aria-label="t('nf.title')" data-testid="nfc">
+    <h2><Icon name="qr" :size="18" />{{ t('nf.title') }}<NewPip id="nfc-tags" /></h2>
     <p class="hint">
-      Stick a tag where something should happen, by the front door, say. Holding a phone to it opens Runewatt's page for that tag, even
-      with the app closed, and automations with the tag as their trigger run.
-      <a :href="NFC_DOCS" target="_blank" rel="noopener">How tags work</a>
+      {{ t('nf.intro') }}
+      <a :href="NFC_DOCS" target="_blank" rel="noopener">{{ t('nf.how') }}</a>
     </p>
     <template v-if="supported">
       <label class="field">
-        <span>Tag id</span>
+        <span>{{ t('nf.id') }}</span>
         <input v-model="id" class="input" maxlength="128" spellcheck="false" data-testid="nfc-id" />
       </label>
       <div class="row">
-        <button class="btn btn-primary" type="button" :disabled="!!busy" data-testid="nfc-write" @click="write"><Icon name="edit" :size="18" />Write a tag</button>
-        <button class="btn" type="button" :disabled="!!busy" data-testid="nfc-scan" @click="scan"><Icon name="qr" :size="18" />Scan a tag</button>
+        <button class="btn btn-primary" type="button" :disabled="!!busy" data-testid="nfc-write" @click="write"><Icon name="edit" :size="18" />{{ t('nf.write') }}</button>
+        <button class="btn" type="button" :disabled="!!busy" data-testid="nfc-scan" @click="scan"><Icon name="qr" :size="18" />{{ t('nf.scan') }}</button>
       </div>
       <p v-if="busy" class="hint" data-testid="nfc-hold">
-        Hold a tag against the back of the phone…
-        <button class="btn btn-ghost btn-small" type="button" data-testid="nfc-cancel" @click="cancel">Cancel</button>
+        {{ t('nf.hold') }}
+        <button class="btn btn-ghost btn-small" type="button" data-testid="nfc-cancel" @click="cancel">{{ t('gen.cancel') }}</button>
       </p>
     </template>
     <p v-else class="hint" data-testid="nfc-unsupported">
-      Writing and scanning tags from this page needs Chrome on Android. Any NFC app can write one: have it write the address
-      <code class="addr">{{ tagUrl('front-door') }}</code>, with a name of your own in place of <code>front-door</code>.
+      <template v-for="(part, i) in slotted(t('nf.unsupported'))" :key="i"
+        ><code v-if="part.slot === 'addr'" class="addr">{{ tagUrl('front-door') }}</code><code v-else-if="part.slot">front-door</code
+        ><template v-else>{{ part.text }}</template></template
+      >
     </p>
     <p v-if="said" :class="said.error ? 'error' : 'done'" :role="said.error ? 'alert' : 'status'" data-testid="nfc-said">{{ said.text }}</p>
   </section>
