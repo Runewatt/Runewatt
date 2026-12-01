@@ -2727,5 +2727,13 @@
   "cx.pk_not_chosen": "Δεν επιλέχθηκε κλειδί πρόσβασης.",
   "cx.no_openapi": "Αυτός ο διακομιστής δεν δημοσιεύει ακόμη περιγραφή API.",
   "cx.openapi_status": "Ο διακομιστής απάντησε {status} για {path}.",
-  "cx.openapi_invalid": "Η περιγραφή API δεν είναι έγκυρο έγγραφο OpenAPI."
+  "cx.openapi_invalid": "Η περιγραφή API δεν είναι έγκυρο έγγραφο OpenAPI.",
+  "gh.camera": "Κάμερες",
+  "gh.climate": "Κλίμα",
+  "gh.media_player": "Συσκευές αναπαραγωγής",
+  "gh.input_boolean": "Διακόπτες",
+  "gh.cover": "Ρολά και περσίδες",
+  "gh.lock": "Κλειδαριές",
+  "gh.weather": "Καιρός",
+  "gh.whole_home": "Όλο το σπίτι"
 }

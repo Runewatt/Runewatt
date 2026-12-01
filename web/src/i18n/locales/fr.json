@@ -2802,5 +2802,13 @@
   "cx.pk_not_chosen": "Aucune clé d’accès n’a été choisie.",
   "cx.no_openapi": "Ce serveur ne publie pas encore de description d’API.",
   "cx.openapi_status": "Le serveur a répondu {status} pour {path}.",
-  "cx.openapi_invalid": "La description d’API n’est pas un document OpenAPI valide."
+  "cx.openapi_invalid": "La description d’API n’est pas un document OpenAPI valide.",
+  "gh.camera": "Caméras",
+  "gh.climate": "Climat",
+  "gh.media_player": "Lecteurs multimédias",
+  "gh.input_boolean": "Interrupteurs",
+  "gh.cover": "Stores et volets",
+  "gh.lock": "Serrures",
+  "gh.weather": "Météo",
+  "gh.whole_home": "Toute la maison"
 }

@@ -2650,5 +2650,13 @@
   "cx.pk_not_chosen": "パスキーは選択されませんでした。",
   "cx.no_openapi": "このサーバーはまだ API の説明を公開していません。",
   "cx.openapi_status": "サーバーは {path} に対して {status} を返しました。",
-  "cx.openapi_invalid": "API の説明が有効な OpenAPI ドキュメントではありません。"
+  "cx.openapi_invalid": "API の説明が有効な OpenAPI ドキュメントではありません。",
+  "gh.camera": "カメラ",
+  "gh.climate": "空調",
+  "gh.media_player": "メディアプレーヤー",
+  "gh.input_boolean": "スイッチ",
+  "gh.cover": "ブラインドとカバー",
+  "gh.lock": "ロック",
+  "gh.weather": "天気",
+  "gh.whole_home": "家全体"
 }

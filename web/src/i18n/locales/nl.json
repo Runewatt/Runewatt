@@ -2727,5 +2727,13 @@
   "cx.pk_not_chosen": "Er is geen toegangssleutel gekozen.",
   "cx.no_openapi": "Deze server publiceert nog geen API-beschrijving.",
   "cx.openapi_status": "De server antwoordde {status} voor {path}.",
-  "cx.openapi_invalid": "De API-beschrijving is geen geldig OpenAPI-document."
+  "cx.openapi_invalid": "De API-beschrijving is geen geldig OpenAPI-document.",
+  "gh.camera": "Camera’s",
+  "gh.climate": "Klimaat",
+  "gh.media_player": "Mediaspelers",
+  "gh.input_boolean": "Schakelaars",
+  "gh.cover": "Zonwering en rolluiken",
+  "gh.lock": "Sloten",
+  "gh.weather": "Weer",
+  "gh.whole_home": "Hele huis"
 }

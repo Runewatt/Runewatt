@@ -2650,5 +2650,13 @@
   "cx.pk_not_chosen": "패스키가 선택되지 않았습니다.",
   "cx.no_openapi": "이 서버는 아직 API 설명을 게시하지 않습니다.",
   "cx.openapi_status": "서버가 {path}에 대해 {status}을(를) 응답했습니다.",
-  "cx.openapi_invalid": "API 설명이 올바른 OpenAPI 문서가 아닙니다."
+  "cx.openapi_invalid": "API 설명이 올바른 OpenAPI 문서가 아닙니다.",
+  "gh.camera": "카메라",
+  "gh.climate": "냉난방",
+  "gh.media_player": "미디어 플레이어",
+  "gh.input_boolean": "토글",
+  "gh.cover": "블라인드와 커버",
+  "gh.lock": "잠금장치",
+  "gh.weather": "날씨",
+  "gh.whole_home": "집 전체"
 }

@@ -2650,5 +2650,13 @@
   "cx.pk_not_chosen": "未選擇通行密鑰。",
   "cx.no_openapi": "此伺服器尚未發布 API 說明。",
   "cx.openapi_status": "伺服器對 {path} 回應了 {status}。",
-  "cx.openapi_invalid": "API 說明不是有效的 OpenAPI 文件。"
+  "cx.openapi_invalid": "API 說明不是有效的 OpenAPI 文件。",
+  "gh.camera": "攝影機",
+  "gh.climate": "溫控",
+  "gh.media_player": "媒體播放器",
+  "gh.input_boolean": "開關",
+  "gh.cover": "窗簾和遮陽",
+  "gh.lock": "門鎖",
+  "gh.weather": "天氣",
+  "gh.whole_home": "全屋"
 }

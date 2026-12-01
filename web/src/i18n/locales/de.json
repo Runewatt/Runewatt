@@ -2727,5 +2727,13 @@
   "cx.pk_not_chosen": "Es wurde kein Passkey ausgewählt.",
   "cx.no_openapi": "Dieser Server veröffentlicht noch keine API-Beschreibung.",
   "cx.openapi_status": "Der Server antwortete mit {status} auf {path}.",
-  "cx.openapi_invalid": "Die API-Beschreibung ist kein gültiges OpenAPI-Dokument."
+  "cx.openapi_invalid": "Die API-Beschreibung ist kein gültiges OpenAPI-Dokument.",
+  "gh.camera": "Kameras",
+  "gh.climate": "Klima",
+  "gh.media_player": "Mediaplayer",
+  "gh.input_boolean": "Schalter",
+  "gh.cover": "Rollläden und Abdeckungen",
+  "gh.lock": "Schlösser",
+  "gh.weather": "Wetter",
+  "gh.whole_home": "Ganzes Zuhause"
 }

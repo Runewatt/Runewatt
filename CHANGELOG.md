@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.96 (2026-11-30)
+
+- The Home dashboard Runewatt makes until you save your own names its sections in your language (Whole home, and Lights, Cameras and so on in a home without rooms); section ids stay the same in every language.
+
 ## v0.4.95 (2026-11-30)
 
 - The errors when connecting to a server or signing in are translated into all 21 languages (a wrong address, a refused token, a server that can’t be reached, a passkey that wasn’t made).

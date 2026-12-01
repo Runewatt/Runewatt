@@ -2881,5 +2881,13 @@
   "cx.pk_not_chosen": "Nebyl vybrán žádný přístupový klíč.",
   "cx.no_openapi": "Tento server zatím nezveřejňuje popis API.",
   "cx.openapi_status": "Server odpověděl {status} pro {path}.",
-  "cx.openapi_invalid": "Popis API není platný dokument OpenAPI."
+  "cx.openapi_invalid": "Popis API není platný dokument OpenAPI.",
+  "gh.camera": "Kamery",
+  "gh.climate": "Klima",
+  "gh.media_player": "Přehrávače",
+  "gh.input_boolean": "Přepínače",
+  "gh.cover": "Rolety a žaluzie",
+  "gh.lock": "Zámky",
+  "gh.weather": "Počasí",
+  "gh.whole_home": "Celý domov"
 }

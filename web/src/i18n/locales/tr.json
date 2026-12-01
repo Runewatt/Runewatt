@@ -2726,5 +2726,13 @@
   "cx.pk_not_chosen": "Geçiş anahtarı seçilmedi.",
   "cx.no_openapi": "Bu sunucu henüz bir API açıklaması yayımlamıyor.",
   "cx.openapi_status": "Sunucu {path} için {status} yanıtını verdi.",
-  "cx.openapi_invalid": "API açıklaması geçerli bir OpenAPI belgesi değil."
+  "cx.openapi_invalid": "API açıklaması geçerli bir OpenAPI belgesi değil.",
+  "gh.camera": "Kameralar",
+  "gh.climate": "İklim",
+  "gh.media_player": "Medya oynatıcılar",
+  "gh.input_boolean": "Anahtarlar",
+  "gh.cover": "Panjurlar ve perdeler",
+  "gh.lock": "Kilitler",
+  "gh.weather": "Hava durumu",
+  "gh.whole_home": "Tüm ev"
 }

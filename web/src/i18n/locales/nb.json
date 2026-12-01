@@ -2727,5 +2727,13 @@
   "cx.pk_not_chosen": "Ingen passnøkkel ble valgt.",
   "cx.no_openapi": "Denne serveren publiserer ikke en API-beskrivelse ennå.",
   "cx.openapi_status": "Serveren svarte {status} for {path}.",
-  "cx.openapi_invalid": "API-beskrivelsen er ikke et gyldig OpenAPI-dokument."
+  "cx.openapi_invalid": "API-beskrivelsen er ikke et gyldig OpenAPI-dokument.",
+  "gh.camera": "Kameraer",
+  "gh.climate": "Klima",
+  "gh.media_player": "Mediespillere",
+  "gh.input_boolean": "Brytere",
+  "gh.cover": "Persienner og skjerming",
+  "gh.lock": "Låser",
+  "gh.weather": "Vær",
+  "gh.whole_home": "Hele hjemmet"
 }

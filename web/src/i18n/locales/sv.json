@@ -2727,5 +2727,13 @@
   "cx.pk_not_chosen": "Ingen lösenordsnyckel valdes.",
   "cx.no_openapi": "Den här servern publicerar ingen API-beskrivning än.",
   "cx.openapi_status": "Servern svarade {status} för {path}.",
-  "cx.openapi_invalid": "API-beskrivningen är inte ett giltigt OpenAPI-dokument."
+  "cx.openapi_invalid": "API-beskrivningen är inte ett giltigt OpenAPI-dokument.",
+  "gh.camera": "Kameror",
+  "gh.climate": "Klimat",
+  "gh.media_player": "Mediaspelare",
+  "gh.input_boolean": "Brytare",
+  "gh.cover": "Persienner och markiser",
+  "gh.lock": "Lås",
+  "gh.weather": "Väder",
+  "gh.whole_home": "Hela hemmet"
 }

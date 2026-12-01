@@ -110,7 +110,7 @@ export const useDashboards = defineStore('dashboards', () => {
     } catch (e) {
       if (unsupported(e)) {
         supported.value = false
-        list.value = [{ dashboard_id: 'home', title: 'Home', icon: 'home', generated: true, theme: null, cards: 0 }]
+        list.value = [{ dashboard_id: 'home', title: tr('nav.home'), icon: 'home', generated: true, theme: null, cards: 0 }]
         listKept = false
         remember()
       } else toasts.push(msgOf(e), 'error')

@@ -2881,5 +2881,13 @@
   "cx.pk_not_chosen": "Nie wybrano klucza dostępu.",
   "cx.no_openapi": "Ten serwer nie publikuje jeszcze opisu API.",
   "cx.openapi_status": "Serwer odpowiedział {status} dla {path}.",
-  "cx.openapi_invalid": "Opis API nie jest prawidłowym dokumentem OpenAPI."
+  "cx.openapi_invalid": "Opis API nie jest prawidłowym dokumentem OpenAPI.",
+  "gh.camera": "Kamery",
+  "gh.climate": "Klimat",
+  "gh.media_player": "Odtwarzacze",
+  "gh.input_boolean": "Przełączniki",
+  "gh.cover": "Rolety i osłony",
+  "gh.lock": "Zamki",
+  "gh.weather": "Pogoda",
+  "gh.whole_home": "Cały dom"
 }

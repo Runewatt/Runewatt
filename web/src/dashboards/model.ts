@@ -804,7 +804,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
 
 export function emptyAction(entity?: string): CardAction {
   const d = entity ? domainOf(entity) : 'light'
-  return { label: 'Turn off', service: `${d}.turn_off`, target: { entity_id: entity ? [entity] : [] } }
+  return { label: t('dv.turn_off'), service: `${d}.turn_off`, target: { entity_id: entity ? [entity] : [] } }
 }
 
 // ------------------------------------------------------------------ generated home
@@ -824,6 +824,22 @@ export interface AreaInput {
 
 const sectionId = (s: string) => slugify(s).replace(/^-/, '') || 'section'
 
+// A generated section's title by domain, in the page's language (other domains show their own name).
+const DOMAIN_SECTION: Record<string, Key> = {
+  camera: 'gh.camera',
+  climate: 'gh.climate',
+  media_player: 'gh.media_player',
+  light: 'hp.g_light',
+  switch: 'hp.g_switch',
+  fan: 'hp.g_fan',
+  input_boolean: 'gh.input_boolean',
+  cover: 'gh.cover',
+  lock: 'gh.lock',
+  binary_sensor: 'hp.g_binary_sensor',
+  sensor: 'hp.g_sensor',
+  weather: 'gh.weather',
+}
+
 /** The Home dashboard Runewatt shows until the owner saves their own: one section per area. */
 export function generateHome(input: AreaInput): Dashboard {
   const visible = (e: HassEntity) => !HIDDEN.has(domainOf(e.entity_id))
@@ -842,17 +858,18 @@ export function generateHome(input: AreaInput): Dashboard {
         return { id, type, entity: e.entity_id, ...defaultSize(type, e.entity_id) }
       })
   const secIds = new Set<string>()
-  const addSection = (title: string, list: HassEntity[]) => {
+  // `idBase` keeps a section's id the same whatever language its title is in.
+  const addSection = (title: string, list: HassEntity[], idBase = title) => {
     const cards = toCards(list)
     if (!cards.length || sections.length >= MAX_SECTIONS) return
-    let id = sectionId(title)
+    let id = sectionId(idBase)
     while (secIds.has(id)) id = `${id}-x`
     secIds.add(id)
     sections.push({ id, title, columns: 6, cards })
   }
   if (input.areas.length) {
     for (const a of input.areas) if (input.groups.has(a.area_id)) addSection(a.name, input.groups.get(a.area_id)!)
-    addSection('Whole home', input.ungrouped)
+    addSection(t('gh.whole_home'), input.ungrouped, 'whole home')
   } else {
     const byDomain = new Map<string, HassEntity[]>()
     for (const e of input.ungrouped.filter(visible)) {
@@ -860,9 +877,12 @@ export function generateHome(input: AreaInput): Dashboard {
       if (!byDomain.has(d)) byDomain.set(d, [])
       byDomain.get(d)!.push(e)
     }
-    for (const [d, list] of [...byDomain].sort((a, b) => rank(a[0] + '.x') - rank(b[0] + '.x'))) addSection(d.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) + 's', list)
+    for (const [d, list] of [...byDomain].sort((a, b) => rank(a[0] + '.x') - rank(b[0] + '.x'))) {
+      const english = d.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) + 's'
+      addSection(DOMAIN_SECTION[d] ? t(DOMAIN_SECTION[d]) : english, list, english)
+    }
   }
-  return { format: 1, id: 'home', title: 'Home', icon: 'home', sections, generated: true }
+  return { format: 1, id: 'home', title: t('nav.home'), icon: 'home', sections, generated: true }
 }
 
 /** One-line note shown next to a section title. */

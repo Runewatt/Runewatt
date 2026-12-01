@@ -2727,5 +2727,13 @@
   "cx.pk_not_chosen": "Pääsyavainta ei valittu.",
   "cx.no_openapi": "Tämä palvelin ei vielä julkaise API-kuvausta.",
   "cx.openapi_status": "Palvelin vastasi {status} osoitteelle {path}.",
-  "cx.openapi_invalid": "API-kuvaus ei ole kelvollinen OpenAPI-dokumentti."
+  "cx.openapi_invalid": "API-kuvaus ei ole kelvollinen OpenAPI-dokumentti.",
+  "gh.camera": "Kamerat",
+  "gh.climate": "Ilmasto",
+  "gh.media_player": "Mediasoittimet",
+  "gh.input_boolean": "Kytkimet",
+  "gh.cover": "Kaihtimet ja verhot",
+  "gh.lock": "Lukot",
+  "gh.weather": "Sää",
+  "gh.whole_home": "Koko koti"
 }

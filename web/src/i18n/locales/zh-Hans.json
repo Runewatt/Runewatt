@@ -2650,5 +2650,13 @@
   "cx.pk_not_chosen": "未选择通行密钥。",
   "cx.no_openapi": "此服务器尚未发布 API 说明。",
   "cx.openapi_status": "服务器对 {path} 返回了 {status}。",
-  "cx.openapi_invalid": "API 说明不是有效的 OpenAPI 文档。"
+  "cx.openapi_invalid": "API 说明不是有效的 OpenAPI 文档。",
+  "gh.camera": "摄像头",
+  "gh.climate": "温控",
+  "gh.media_player": "媒体播放器",
+  "gh.input_boolean": "开关",
+  "gh.cover": "窗帘和遮阳",
+  "gh.lock": "门锁",
+  "gh.weather": "天气",
+  "gh.whole_home": "全屋"
 }
