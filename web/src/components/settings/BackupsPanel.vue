@@ -7,6 +7,7 @@ import { useServerSettings } from '@/stores/settings'
 import { useToasts } from '@/stores/toasts'
 import { sentence } from '@/stores/accounts'
 import NewPip from '@/components/NewPip.vue'
+import { locale, slotted, t, type Key } from '@/i18n'
 
 /** One backup in `runewatt/backups/list`. */
 interface Backup {
@@ -65,6 +66,16 @@ watch(
   () => void load(),
 )
 
+/** Commands a sentence shows as code, by the slot it puts them in. */
+const CODE: Record<string, string> = {
+  create: 'runewatt backup create',
+  keycmd: 'runewatt backup key',
+  docker: 'docker logs',
+  journal: 'journalctl -u runewatt',
+  before: '.before-restore-',
+}
+const coded = (key: Key, args?: Record<string, string | number>) => slotted(t(key, args))
+
 const why = (e: unknown) => (e as { message?: string })?.message ?? String(e)
 
 async function makeNow() {
@@ -73,9 +84,9 @@ async function makeNow() {
   making.value = true
   try {
     await c.sendMessagePromise({ type: 'runewatt/backups/create', history: withHistory.value })
-    toasts.push('Backup made', 'success')
+    toasts.push(t('bk.made'), 'success')
   } catch (e) {
-    toasts.push(`The backup failed: ${why(e)}`, 'error')
+    toasts.push(t('bk.failed', { why: why(e) }), 'error')
   } finally {
     making.value = false
     void load()
@@ -96,7 +107,7 @@ async function showKey() {
 
 async function remove(b: Backup) {
   const c = hass.conn
-  if (!c || !confirm(`Delete the backup from ${when(b)}? This can't be undone.`)) return
+  if (!c || !confirm(t('bk.delete_q', { when: when(b) }))) return
   try {
     await c.sendMessagePromise({ type: 'runewatt/backups/delete', name: b.name })
   } catch (e) {
@@ -122,7 +133,7 @@ async function download(b: Backup) {
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   } catch (e) {
-    toasts.push(`The download failed: ${why(e)}`, 'error')
+    toasts.push(t('bk.dl_failed', { why: why(e) }), 'error')
   } finally {
     downloading.value = null
   }
@@ -153,7 +164,7 @@ async function restoreNow() {
   const b = restoring.value
   if (!c || !b) return
   if (!restoreKey.value.trim()) {
-    restoreError.value = 'Enter the backup key that opens this backup.'
+    restoreError.value = t('bk.need_key')
     return
   }
   restoreBusy.value = true
@@ -168,7 +179,7 @@ async function restoreNow() {
   } catch (e) {
     if ((e as { code?: string })?.code === 'needs_code') {
       // A new code is in the log now; the old one, if any, stopped working.
-      restoreError.value = needsCode.value && restoreCode.value.trim() ? 'That isn’t the code in the log. Runewatt wrote a new one: type that.' : ''
+      restoreError.value = needsCode.value && restoreCode.value.trim() ? t('bk.wrong_code') : ''
       needsCode.value = true
       restoreCode.value = ''
     } else restoreError.value = sentence(e)
@@ -220,10 +231,10 @@ async function upload(e: Event) {
     if (!res.ok || !r.name) throw new Error(r.message ?? `${res.status}`)
     await load()
     const b = view.value?.backups.find((x) => x.name === r.name)
-    toasts.push('Backup uploaded', 'success')
+    toasts.push(t('bk.uploaded'), 'success')
     if (b) askRestore(b)
   } catch (err) {
-    toasts.push(`The upload failed: ${why(err)}`, 'error')
+    toasts.push(t('bk.up_failed', { why: why(err) }), 'error')
   } finally {
     uploading.value = false
   }
@@ -242,10 +253,10 @@ async function copyNow() {
   copying.value = true
   try {
     await c.sendMessagePromise({ type: 'runewatt/backups/offsite/copy' })
-    toasts.push('Copied off-site', 'success')
+    toasts.push(t('bk.copied'), 'success')
     if (offsiteList.value) await seeOffsite()
   } catch (e) {
-    toasts.push(`The copy failed: ${why(e)}`, 'error')
+    toasts.push(t('bk.copy_failed', { why: why(e) }), 'error')
   } finally {
     copying.value = false
     void load()
@@ -258,7 +269,7 @@ async function seeOffsite() {
   try {
     offsiteList.value = (await c.sendMessagePromise<{ backups: string[] }>({ type: 'runewatt/backups/offsite/list' })).backups
   } catch (e) {
-    toasts.push(`Couldn't see what's there: ${why(e)}`, 'error')
+    toasts.push(t('bk.see_failed', { why: why(e) }), 'error')
   }
 }
 
@@ -270,11 +281,11 @@ async function bringBack(name: string) {
   try {
     await c.sendMessagePromise({ type: 'runewatt/backups/offsite/fetch', name })
     await load()
-    toasts.push('Brought back', 'success')
+    toasts.push(t('bk.brought'), 'success')
     const b = view.value?.backups.find((x) => x.name === name)
     if (b) askRestore(b)
   } catch (e) {
-    toasts.push(`Bringing it back failed: ${why(e)}`, 'error')
+    toasts.push(t('bk.bring_failed', { why: why(e) }), 'error')
   } finally {
     fetching.value = null
   }
@@ -289,13 +300,13 @@ function nameTime(name: string): string {
 const offsiteStatus = computed(() => {
   const o = view.value?.offsite
   if (!o || o.kind === 'off') return null
-  if (o.problem) return { bad: true, text: `Off-site copies can't start: ${o.problem}.` }
-  if (o.last?.error) return { bad: true, text: `The last copy, at ${dateTime(o.last.at)}, failed: ${o.last.error}. It's tried again within the hour.` }
-  if (o.last?.name) return { bad: false, text: `The newest backup, from ${nameTime(o.last.name)}, is there. The newest ${o.keep} are kept.` }
-  return { bad: false, text: 'The newest backup is copied there within a minute of being made.' }
+  if (o.problem) return { bad: true, text: t('bk.os_problem', { problem: o.problem }) }
+  if (o.last?.error) return { bad: true, text: t('bk.os_last_failed', { at: dateTime(o.last.at), error: o.last.error }) }
+  if (o.last?.name) return { bad: false, text: t('bk.os_there', { from: nameTime(o.last.name), count: o.keep }) }
+  return { bad: false, text: t('bk.os_soon') }
 })
 
-const dateTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+const dateTime = (iso: string) => new Date(iso).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
 const when = (b: Backup) => (b.created ? dateTime(b.created) : b.name)
 function size(n: number) {
   if (n < 1024) return `${n} B`
@@ -306,148 +317,145 @@ function size(n: number) {
     v /= 1024
     i++
   }
-  return `${v.toLocaleString([], { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`
+  return `${v.toLocaleString(locale.value, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`
 }
 
 const status = computed(() => {
   const v = view.value
   if (!v) return null
   const l = v.last
-  if (l?.error) return { bad: true, text: `The last backup, at ${dateTime(l.at)}, failed: ${l.error}` }
+  if (l?.error) return { bad: true, text: t('bk.last_failed', { at: dateTime(l.at), error: l.error }) }
   const newest = v.backups.find((b) => b.created)
-  const parts = [newest?.created ? `Last backup ${dateTime(newest.created)}.` : 'No backups yet.']
-  if (v.next) parts.push(`Next ${v.due ? 'one is due now' : dateTime(v.next)}.`)
-  else parts.push('Backups are made only when you ask.')
+  const parts = [newest?.created ? t('bk.last', { at: dateTime(newest.created) }) : t('bk.none_yet')]
+  if (v.next) parts.push(v.due ? t('bk.next_due') : t('bk.next', { at: dateTime(v.next) }))
+  else parts.push(t('bk.manual'))
   return { bad: false, text: parts.join(' ') }
 })
 </script>
 
 <template>
-  <p v-if="unsupported" class="note">This server doesn't make backups from the web app. Use <code>runewatt backup create</code> on the server.</p>
-  <section v-else-if="restarting" class="card key" aria-label="Restoring" data-testid="restarting" role="status">
-    <h2>Restoring…</h2>
-    <p class="hint">Runewatt is restarting with the backup. This page reloads when it's back.</p>
-    <p v-if="restarting === 'late'" class="hint" data-testid="restart-late">
-      It's taking a while. If Runewatt runs without Docker or a service manager and doesn't come back, start it again: the backup goes in as it
-      starts.
-    </p>
+  <p v-if="unsupported" class="note">
+    <template v-for="(part, i) in coded('bk.unsupported')" :key="i"
+      ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+    >
+  </p>
+  <section v-else-if="restarting" class="card key" :aria-label="t('bk.restoring_h')" data-testid="restarting" role="status">
+    <h2>{{ t('bk.restoring_h') }}</h2>
+    <p class="hint">{{ t('bk.restarting') }}</p>
+    <p v-if="restarting === 'late'" class="hint" data-testid="restart-late">{{ t('bk.late') }}</p>
   </section>
   <template v-else-if="view">
-    <section v-if="shownKey" class="card key" aria-label="Your backup key">
-      <h2>Your backup key</h2>
+    <section v-if="shownKey" class="card key" :aria-label="t('bk.key_h')">
+      <h2>{{ t('bk.key_h') }}</h2>
       <p class="hint">
-        Keep it somewhere other than this machine, such as a password manager. Restoring a backup on a new machine needs it. It isn't
-        shown here again; on the server, <code>runewatt backup key</code> shows it.
+        <template v-for="(part, i) in coded('bk.key_p')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
       </p>
       <div class="key-row">
         <code class="key-text" data-testid="backup-key">{{ shownKey }}</code>
         <CopyButton :text="shownKey" small />
       </div>
     </section>
-    <section v-else-if="!view.key.shown" class="card key" aria-label="Save your backup key">
-      <h2>Save your backup key</h2>
-      <p class="hint">
-        Backups are encrypted with a key kept on this server. If the server is lost, the backups can only be opened with a copy of the
-        key, so save one now. It's shown once.
-      </p>
+    <section v-else-if="!view.key.shown" class="card key" :aria-label="t('bk.save_h')">
+      <h2>{{ t('bk.save_h') }}</h2>
+      <p class="hint">{{ t('bk.save_p') }}</p>
       <div>
-        <button type="button" class="btn btn-primary" @click="showKey"><Icon name="key" :size="18" />Show the key</button>
+        <button type="button" class="btn btn-primary" @click="showKey"><Icon name="key" :size="18" />{{ t('bk.show_key') }}</button>
       </div>
     </section>
 
-    <section class="card" aria-label="Backups">
-      <h2>Backups<NewPip id="restore" /></h2>
+    <section class="card" :aria-label="t('bk.title')">
+      <h2>{{ t('bk.title') }}<NewPip id="restore" /></h2>
       <p v-if="status" class="status" :class="{ bad: status.bad }" role="status">
         <Icon :name="status.bad ? 'alert' : 'check'" :size="18" />
         <span>{{ status.text }}</span>
       </p>
       <div class="make">
         <button type="button" class="btn btn-primary" :disabled="making" @click="makeNow">
-          <Icon name="download" :size="18" />{{ making ? 'Backing up…' : 'Back up now' }}
+          <Icon name="download" :size="18" />{{ making ? t('bk.backing_up') : t('bk.back_up') }}
         </button>
-        <label class="check"><input v-model="withHistory" type="checkbox" /> With history and automation runs</label>
+        <label class="check"><input v-model="withHistory" type="checkbox" /> {{ t('bk.with_history') }}</label>
       </div>
       <ul v-if="view.backups.length" class="list">
         <li v-for="b in view.backups" :key="b.name">
           <div class="what">
             <span class="date">{{ when(b) }}</span>
             <span class="meta">
-              {{ size(b.size) }}<template v-if="b.history"> · with history</template
-              ><template v-if="b.key_id && view.key.id && b.key_id !== view.key.id"> · another key ({{ b.key_id }})</template
-              ><template v-if="b.error"> · can't be read: {{ b.error }}</template>
+              {{ size(b.size) }}<template v-if="b.history">{{ t('bk.m_history') }}</template
+              ><template v-if="b.key_id && view.key.id && b.key_id !== view.key.id">{{ t('bk.m_key', { id: b.key_id }) }}</template
+              ><template v-if="b.error">{{ t('bk.m_error', { error: b.error }) }}</template>
             </span>
           </div>
           <button type="button" class="btn btn-small" :disabled="downloading === b.name" @click="download(b)">
-            <Icon name="download" :size="16" />Download
+            <Icon name="download" :size="16" />{{ t('bk.download') }}
           </button>
           <button v-if="!b.error" type="button" class="btn btn-small" :data-testid="`restore-${b.name}`" @click="askRestore(b)">
-            <Icon name="undo" :size="16" />Restore
+            <Icon name="undo" :size="16" />{{ t('bk.restore') }}
           </button>
-          <button type="button" class="icon-btn" :aria-label="`Delete the backup from ${when(b)}`" @click="remove(b)">
+          <button type="button" class="icon-btn" :aria-label="t('bk.delete_aria', { when: when(b) })" @click="remove(b)">
             <Icon name="trash" :size="18" />
           </button>
         </li>
       </ul>
       <div class="make">
         <button type="button" class="btn btn-small" :disabled="uploading" data-testid="upload-backup" @click="fileInput?.click()">
-          <Icon name="upload" :size="16" />{{ uploading ? 'Uploading…' : 'Upload a backup' }}
+          <Icon name="upload" :size="16" />{{ uploading ? t('bk.uploading') : t('bk.upload') }}
         </button>
         <input ref="fileInput" type="file" accept=".rwbackup" hidden data-testid="upload-file" @change="upload" />
-        <span class="hint">From another Runewatt, or a copy you downloaded.</span>
+        <span class="hint">{{ t('bk.upload_hint') }}</span>
       </div>
       <p class="hint folder">
-        In <code>{{ view.folder }}</code
-        >.<template v-if="view.key.id"> Backups here open with key {{ view.key.id }}.</template
-        ><template v-if="view.offsite && !offsiteOn"> To keep a copy away from this machine, choose where under Off-site copies below.</template>
+        <template v-for="(part, i) in coded('bk.folder')" :key="i"
+          ><code v-if="part.slot">{{ view.folder }}</code><template v-else>{{ part.text }}</template></template
+        ><template v-if="view.key.id">{{ t('bk.folder_key', { id: view.key.id }) }}</template
+        ><template v-if="view.offsite && !offsiteOn">{{ t('bk.folder_offsite') }}</template>
       </p>
     </section>
 
-    <section v-if="offsiteOn && view.offsite" class="card" aria-label="Off-site copies" data-testid="offsite">
-      <h2>Off-site copies<NewPip id="offsite-backups" /></h2>
+    <section v-if="offsiteOn && view.offsite" class="card" :aria-label="t('bk.os_title')" data-testid="offsite">
+      <h2>{{ t('bk.os_title') }}<NewPip id="offsite-backups" /></h2>
       <p v-if="offsiteStatus" class="status" :class="{ bad: offsiteStatus.bad }" role="status" data-testid="offsite-status">
         <Icon :name="offsiteStatus.bad ? 'alert' : 'check'" :size="18" />
         <span>{{ offsiteStatus.text }}</span>
       </p>
       <div class="make">
         <button type="button" class="btn btn-small" :disabled="copying || !!view.offsite.problem" data-testid="offsite-copy" @click="copyNow">
-          <Icon name="upload" :size="16" />{{ copying ? 'Copying…' : 'Copy now' }}
+          <Icon name="upload" :size="16" />{{ copying ? t('bk.copying') : t('bk.copy_now') }}
         </button>
-        <button type="button" class="btn btn-small" :disabled="!!view.offsite.problem" data-testid="offsite-see" @click="seeOffsite">
-          See what's there
-        </button>
+        <button type="button" class="btn btn-small" :disabled="!!view.offsite.problem" data-testid="offsite-see" @click="seeOffsite">{{ t('bk.see') }}</button>
       </div>
       <ul v-if="offsiteList?.length" class="list" data-testid="offsite-list">
         <li v-for="n in offsiteList" :key="n">
           <div class="what">
             <span class="date">{{ nameTime(n) }}</span>
-            <span class="meta">{{ view.backups.some((b) => b.name === n) ? 'Also here' : 'Only off-site' }}</span>
+            <span class="meta">{{ view.backups.some((b) => b.name === n) ? t('bk.also_here') : t('bk.only_offsite') }}</span>
           </div>
           <button type="button" class="btn btn-small" :disabled="fetching === n" :data-testid="`offsite-fetch-${n}`" @click="bringBack(n)">
-            <Icon name="download" :size="16" />Bring back
+            <Icon name="download" :size="16" />{{ t('bk.bring_back') }}
           </button>
         </li>
       </ul>
-      <p v-else-if="offsiteList" class="hint">Nothing there yet.</p>
+      <p v-else-if="offsiteList" class="hint">{{ t('bk.nothing_there') }}</p>
       <p v-if="view.offsite.place && view.offsite.kind.startsWith('plugin:')" class="hint" data-testid="offsite-plugin">
-        Kept by the plugin {{ view.offsite.place }}. Bring one back to restore it here, such as on a new machine.
+        {{ t('bk.plugin_kept', { plugin: view.offsite.place }) }}
       </p>
       <p v-else-if="view.offsite.place" class="hint folder">
-        In <code>{{ view.offsite.place }}</code
-        >. Bring one back to restore it here, such as on a new machine.
+        <template v-for="(part, i) in coded('bk.place')" :key="i"
+          ><code v-if="part.slot">{{ view.offsite.place }}</code><template v-else>{{ part.text }}</template></template
+        >
       </p>
     </section>
 
-    <section v-if="restoring" class="card danger-card" aria-label="Restore a backup" data-testid="restore-confirm">
-      <h2>Restore the backup from {{ when(restoring) }}?</h2>
+    <section v-if="restoring" class="card danger-card" :aria-label="t('bk.restore_aria')" data-testid="restore-confirm">
+      <h2>{{ t('bk.restore_q', { when: when(restoring) }) }}</h2>
       <p class="hint">
-        Everything goes back to how it was then: accounts and passkeys, devices, automations, dashboards, plugins and settings<template
-          v-if="!restoring.history"
-          >. This house's history and automation runs stay, since the backup doesn't have them</template
-        >. What's here now is kept on the server, in a <code>.before-restore-</code> folder in the config directory. Runewatt restarts to
-        finish, and you may need to sign in again.
+        <template v-for="(part, i) in coded(restoring.history ? 'bk.restore_p_h' : 'bk.restore_p')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
       </p>
       <label class="field">
-        <span>Backup key<template v-if="restoring.key_id"> ({{ restoring.key_id }})</template></span>
+        <span>{{ restoring.key_id ? t('bk.key_label_id', { id: restoring.key_id }) : t('bk.key_label') }}</span>
         <input
           v-model="restoreKey"
           class="input"
@@ -461,17 +469,18 @@ const status = computed(() => {
         />
       </label>
       <p class="hint">
-        Asked for even for this server's own backups, so that an access token alone can't put an older house back. On the server,
-        <code>runewatt backup key</code> shows it.
+        <template v-for="(part, i) in coded('bk.key_why')" :key="i"
+          ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+        >
       </p>
       <template v-if="needsCode">
         <p class="hint" data-testid="restore-needs-code">
-          This server didn’t make this backup: it was uploaded, or brought back from off-site storage. Runewatt has written a code
-          to its log, on the server (<code>docker logs</code>, or <code>journalctl -u runewatt</code>). Type it here: an access token can't
-          read the log, so a token alone can't replace your house with one of its own.
+          <template v-for="(part, i) in coded('bk.needs_code')" :key="i"
+            ><code v-if="part.slot">{{ CODE[part.slot] ?? part.text }}</code><template v-else>{{ part.text }}</template></template
+          >
         </p>
         <label class="field">
-          <span>Code from the log</span>
+          <span>{{ t('bk.code_label') }}</span>
           <input
             v-model="restoreCode"
             class="input"
@@ -488,9 +497,9 @@ const status = computed(() => {
       <p v-if="restoreError" class="error" role="alert">{{ restoreError }}</p>
       <div class="make">
         <button type="button" class="btn btn-danger" :disabled="restoreBusy" data-testid="restore-now" @click="restoreNow">
-          <Icon name="undo" :size="18" />{{ restoreBusy ? 'Checking the backup…' : 'Restore and restart' }}
+          <Icon name="undo" :size="18" />{{ restoreBusy ? t('bk.checking') : t('bk.restore_now') }}
         </button>
-        <button type="button" class="btn" :disabled="restoreBusy" @click="restoring = null">Cancel</button>
+        <button type="button" class="btn" :disabled="restoreBusy" @click="restoring = null">{{ t('gen.cancel') }}</button>
       </div>
     </section>
   </template>

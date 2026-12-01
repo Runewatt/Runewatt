@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.80 (2026-11-30)
+
+- Backups speak every language: the backup key, making, downloading and uploading backups, off-site copies, and restoring one, with dates in your language's format.
+
 ## v0.4.79 (2026-11-30)
 
 - The Z-Wave panel speaks every language: setting up Z-Wave JS UI, adding and removing devices, secure pairing with its PIN, and adding by QR code.
