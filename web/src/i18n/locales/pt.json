@@ -2810,5 +2810,16 @@
   "gh.cover": "Persianas e toldos",
   "gh.lock": "Fechaduras",
   "gh.weather": "Tempo",
-  "gh.whole_home": "Casa toda"
+  "gh.whole_home": "Casa toda",
+  "si.banned": "Muitas tentativas erradas deste dispositivo. Espere 15 minutos e tente de novo.",
+  "si.no_password": "{url} não oferece login com senha. Use um token de acesso em vez disso.",
+  "si.wrong": "Esse nome de usuário ou senha não está certo.",
+  "si.failed": "Não foi possível entrar. Tente de novo.",
+  "si.no_passkey": "{url} não oferece login com chave de acesso.",
+  "si.pk_canceled": "O login com chave de acesso foi cancelado.",
+  "si.pk_wrong": "Essa chave de acesso não funcionou. Tente de novo.",
+  "ds.theme_invalid": "Este tema não é válido.",
+  "ds.saved_theme": "Tema “{name}” salvo",
+  "ds.new_section": "Nova seção",
+  "ds.dash_invalid": "Este painel não é válido."
 }

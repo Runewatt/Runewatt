@@ -2735,5 +2735,16 @@
   "gh.cover": "Persienner og skjerming",
   "gh.lock": "Låser",
   "gh.weather": "Vær",
-  "gh.whole_home": "Hele hjemmet"
+  "gh.whole_home": "Hele hjemmet",
+  "si.banned": "For mange feil forsøk fra denne enheten. Vent 15 minutter og prøv igjen.",
+  "si.no_password": "{url} tilbyr ikke innlogging med passord. Bruk et tilgangstoken i stedet.",
+  "si.wrong": "Brukernavnet eller passordet er feil.",
+  "si.failed": "Innloggingen virket ikke. Prøv igjen.",
+  "si.no_passkey": "{url} tilbyr ikke innlogging med passnøkkel.",
+  "si.pk_canceled": "Innlogging med passnøkkel ble avbrutt.",
+  "si.pk_wrong": "Den passnøkkelen virket ikke. Prøv igjen.",
+  "ds.theme_invalid": "Dette temaet er ikke gyldig.",
+  "ds.saved_theme": "Temaet «{name}» er lagret",
+  "ds.new_section": "Ny seksjon",
+  "ds.dash_invalid": "Dette dashbordet er ikke gyldig."
 }

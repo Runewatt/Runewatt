@@ -2810,5 +2810,16 @@
   "gh.cover": "Stores et volets",
   "gh.lock": "Serrures",
   "gh.weather": "Météo",
-  "gh.whole_home": "Toute la maison"
+  "gh.whole_home": "Toute la maison",
+  "si.banned": "Trop de tentatives erronées depuis cet appareil. Attendez 15 minutes et réessayez.",
+  "si.no_password": "{url} ne propose pas la connexion par mot de passe. Utilisez plutôt un jeton d’accès.",
+  "si.wrong": "Ce nom d’utilisateur ou ce mot de passe est incorrect.",
+  "si.failed": "La connexion n’a pas abouti. Réessayez.",
+  "si.no_passkey": "{url} ne propose pas la connexion par clé d’accès.",
+  "si.pk_canceled": "La connexion par clé d’accès a été annulée.",
+  "si.pk_wrong": "Cette clé d’accès n’a pas fonctionné. Réessayez.",
+  "ds.theme_invalid": "Ce thème n’est pas valide.",
+  "ds.saved_theme": "Thème « {name} » enregistré",
+  "ds.new_section": "Nouvelle section",
+  "ds.dash_invalid": "Ce tableau de bord n’est pas valide."
 }

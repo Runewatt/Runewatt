@@ -2810,5 +2810,16 @@
   "gh.cover": "Estores e toldos",
   "gh.lock": "Fechaduras",
   "gh.weather": "Meteorologia",
-  "gh.whole_home": "Casa inteira"
+  "gh.whole_home": "Casa inteira",
+  "si.banned": "Demasiadas tentativas erradas a partir deste dispositivo. Aguarde 15 minutos e tente novamente.",
+  "si.no_password": "{url} não permite iniciar sessão com palavra-passe. Use antes um token de acesso.",
+  "si.wrong": "O nome de utilizador ou a palavra-passe não estão corretos.",
+  "si.failed": "Não foi possível iniciar sessão. Tente novamente.",
+  "si.no_passkey": "{url} não permite iniciar sessão com chave de acesso.",
+  "si.pk_canceled": "O início de sessão com chave de acesso foi cancelado.",
+  "si.pk_wrong": "Essa chave de acesso não funcionou. Tente novamente.",
+  "ds.theme_invalid": "Este tema não é válido.",
+  "ds.saved_theme": "Tema “{name}” guardado",
+  "ds.new_section": "Nova secção",
+  "ds.dash_invalid": "Este painel não é válido."
 }

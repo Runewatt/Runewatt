@@ -2889,5 +2889,16 @@
   "gh.cover": "Rolety a žaluzie",
   "gh.lock": "Zámky",
   "gh.weather": "Počasí",
-  "gh.whole_home": "Celý domov"
+  "gh.whole_home": "Celý domov",
+  "si.banned": "Z tohoto zařízení bylo příliš mnoho chybných pokusů. Počkejte 15 minut a zkuste to znovu.",
+  "si.no_password": "{url} nenabízí přihlášení heslem. Použijte raději přístupový token.",
+  "si.wrong": "Uživatelské jméno nebo heslo není správné.",
+  "si.failed": "Přihlášení se nepovedlo. Zkuste to znovu.",
+  "si.no_passkey": "{url} nenabízí přihlášení přístupovým klíčem.",
+  "si.pk_canceled": "Přihlášení přístupovým klíčem bylo zrušeno.",
+  "si.pk_wrong": "Tento přístupový klíč nefungoval. Zkuste to znovu.",
+  "ds.theme_invalid": "Tento motiv není platný.",
+  "ds.saved_theme": "Motiv „{name}“ uložen",
+  "ds.new_section": "Nová sekce",
+  "ds.dash_invalid": "Tento panel není platný."
 }

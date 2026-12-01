@@ -233,7 +233,8 @@ token, the Tokens page, the Helpers page, the Code cards page, the Settings page
 Voice page, the Accounts page, the Developer page, the code card editor’s error messages, the theme
 preview, the dashboard editor’s error messages, the theme checker’s error messages, the messages
 when you import an app theme, the errors when connecting or signing in, the generated Home
-dashboard’s sections, and the states of things on tiles and lists.
+dashboard’s sections, the errors when signing in with a password or passkey, the dashboard and theme
+save messages, and the states of things on tiles and lists.
 
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or

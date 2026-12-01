@@ -2,6 +2,7 @@
 // (docs/accounts.md): a login flow gives a code, the code gives a refresh token, and the refresh
 // token gives access tokens that last half an hour. Works with Runewatt and Home Assistant. Passkeys
 // (Runewatt only) give the same kind of code without the form.
+import { t as tr } from '@/i18n'
 import { canceled, getPasskey } from './passkeys'
 import { ERR_CANNOT_CONNECT, ERR_INVALID_AUTH } from './types'
 
@@ -37,9 +38,9 @@ async function post(url: string, init: RequestInit, base: string): Promise<Respo
   try {
     res = await fetch(url, { ...init, method: 'POST', credentials: 'omit' })
   } catch {
-    throw new SignInError(`Couldn't reach ${base}. Check the address and that the server is running.`, 'unreachable')
+    throw new SignInError(tr('cx.cant_reach', { url: base }), 'unreachable')
   }
-  if (res.status === 403) throw new SignInError('Too many wrong tries from this device. Wait 15 minutes and try again.', 'banned')
+  if (res.status === 403) throw new SignInError(tr('si.banned'), 'banned')
   return res
 }
 
@@ -61,12 +62,12 @@ export async function signIn(base: string, username: string, password: string, c
   const b = trim(base)
   const start = await post(`${b}/auth/login_flow`, json({ client_id: clientId, redirect_uri: clientId, handler: ['homeassistant', null] }), b)
   const flow = (await start.json().catch(() => null)) as { flow_id?: string } | null
-  if (!start.ok || !flow?.flow_id) throw new SignInError(`${b} doesn't offer signing in with a password. Use an access token instead.`, 'other')
+  if (!start.ok || !flow?.flow_id) throw new SignInError(tr('si.no_password', { url: b }), 'other')
   const step = await post(`${b}/auth/login_flow/${encodeURIComponent(flow.flow_id)}`, json({ client_id: clientId, username, password }), b)
   const done = (await step.json().catch(() => null)) as { type?: string; result?: string; errors?: { base?: string } } | null
   if (done?.type !== 'create_entry' || !done.result) {
-    if (done?.errors?.base === 'invalid_auth') throw new SignInError('That username or password isn’t right.', 'wrong')
-    throw new SignInError('Signing in didn’t work. Try again.', 'other')
+    if (done?.errors?.base === 'invalid_auth') throw new SignInError(tr('si.wrong'), 'wrong')
+    throw new SignInError(tr('si.failed'), 'other')
   }
   return tokensFor(b, done.result, clientId)
 }
@@ -75,7 +76,7 @@ export async function signIn(base: string, username: string, password: string, c
 async function tokensFor(b: string, code: string, clientId: string): Promise<Tokens> {
   const res = await post(`${b}/auth/token`, form({ grant_type: 'authorization_code', code, client_id: clientId }), b)
   const t = (await res.json().catch(() => ({}))) as TokenAnswer
-  if (!res.ok || !t.access_token || !t.refresh_token) throw new SignInError('Signing in didn’t work. Try again.', 'other')
+  if (!res.ok || !t.access_token || !t.refresh_token) throw new SignInError(tr('si.failed'), 'other')
   return { access: t.access_token, refresh: t.refresh_token, expires: Date.now() + (t.expires_in ?? 1800) * 1000, clientId }
 }
 
@@ -88,17 +89,17 @@ export async function signInWithPasskey(base: string, clientId = clientIdFor(), 
   const b = trim(base)
   const start = await post(`${b}/auth/passkey/start`, json({ client_id: clientId }), b)
   const s = (await start.json().catch(() => null)) as { options?: Record<string, unknown>; message?: string } | null
-  if (!start.ok || !s?.options) throw new SignInError(s?.message ?? `${b} doesn't offer signing in with a passkey.`, 'other')
+  if (!start.ok || !s?.options) throw new SignInError(s?.message ?? tr('si.no_passkey', { url: b }), 'other')
   let credential: Record<string, unknown>
   try {
     credential = await use(s.options)
   } catch (e) {
-    if (canceled(e)) throw new SignInError('Signing in with a passkey was canceled.', 'canceled')
+    if (canceled(e)) throw new SignInError(tr('si.pk_canceled'), 'canceled')
     throw new SignInError(e instanceof Error ? e.message : String(e), 'other')
   }
   const finish = await post(`${b}/auth/passkey/finish`, json({ client_id: clientId, credential }), b)
   const f = (await finish.json().catch(() => null)) as { result?: string; message?: string } | null
-  if (!finish.ok || !f?.result) throw new SignInError(f?.message ?? 'That passkey didn’t work. Try again.', 'wrong')
+  if (!finish.ok || !f?.result) throw new SignInError(f?.message ?? tr('si.pk_wrong'), 'wrong')
   return tokensFor(b, f.result, clientId)
 }
 

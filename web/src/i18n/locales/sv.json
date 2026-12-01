@@ -2735,5 +2735,16 @@
   "gh.cover": "Persienner och markiser",
   "gh.lock": "Lås",
   "gh.weather": "Väder",
-  "gh.whole_home": "Hela hemmet"
+  "gh.whole_home": "Hela hemmet",
+  "si.banned": "För många felaktiga försök från den här enheten. Vänta 15 minuter och försök igen.",
+  "si.no_password": "{url} erbjuder inte inloggning med lösenord. Använd en åtkomsttoken i stället.",
+  "si.wrong": "Användarnamnet eller lösenordet stämmer inte.",
+  "si.failed": "Inloggningen fungerade inte. Försök igen.",
+  "si.no_passkey": "{url} erbjuder inte inloggning med lösenordsnyckel.",
+  "si.pk_canceled": "Inloggningen med lösenordsnyckel avbröts.",
+  "si.pk_wrong": "Den lösenordsnyckeln fungerade inte. Försök igen.",
+  "ds.theme_invalid": "Det här temat är inte giltigt.",
+  "ds.saved_theme": "Temat ”{name}” har sparats",
+  "ds.new_section": "Nytt avsnitt",
+  "ds.dash_invalid": "Den här instrumentpanelen är inte giltig."
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.97 (2026-11-30)
+
+- The web app now shows the errors when signing in with a password or passkey, and the messages when a dashboard or theme is saved or turns out not to be valid, in all 21 languages. A new dashboard section is named in your language too. The check that every translation has the right placeholders runs over 10 times faster.
+
 ## v0.4.96 (2026-11-30)
 
 - The Home dashboard Runewatt makes until you save your own names its sections in your language (Whole home, and Lights, Cameras and so on in a home without rooms); section ids stay the same in every language.

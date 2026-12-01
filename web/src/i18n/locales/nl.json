@@ -2735,5 +2735,16 @@
   "gh.cover": "Zonwering en rolluiken",
   "gh.lock": "Sloten",
   "gh.weather": "Weer",
-  "gh.whole_home": "Hele huis"
+  "gh.whole_home": "Hele huis",
+  "si.banned": "Te veel verkeerde pogingen vanaf dit apparaat. Wacht 15 minuten en probeer het opnieuw.",
+  "si.no_password": "{url} biedt geen aanmelden met een wachtwoord. Gebruik in plaats daarvan een toegangstoken.",
+  "si.wrong": "Die gebruikersnaam of dat wachtwoord klopt niet.",
+  "si.failed": "Aanmelden is niet gelukt. Probeer het opnieuw.",
+  "si.no_passkey": "{url} biedt geen aanmelden met een toegangssleutel.",
+  "si.pk_canceled": "Aanmelden met een toegangssleutel is geannuleerd.",
+  "si.pk_wrong": "Die toegangssleutel werkte niet. Probeer het opnieuw.",
+  "ds.theme_invalid": "Dit thema is niet geldig.",
+  "ds.saved_theme": "Thema ‘{name}’ opgeslagen",
+  "ds.new_section": "Nieuwe sectie",
+  "ds.dash_invalid": "Dit dashboard is niet geldig."
 }

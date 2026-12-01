@@ -185,13 +185,13 @@ export const useDashboards = defineStore('dashboards', () => {
   async function saveTheme(t: DashboardTheme): Promise<DashboardTheme | null> {
     const r = validateDashboardTheme(t, null)
     if (!r.ok) {
-      toasts.push(r.errors[0] ?? 'This theme is not valid.', 'error')
+      toasts.push(r.errors[0] ?? tr('ds.theme_invalid'), 'error')
       return null
     }
     try {
       const saved = await send<DashboardTheme>({ type: 'runewatt/dashboards/themes/save', theme: r.value })
       await refreshThemes()
-      toasts.push(`Saved theme “${saved.name}”`, 'success')
+      toasts.push(tr('ds.saved_theme', { name: saved.name }), 'success')
       return saved
     } catch (e) {
       toasts.push(msgOf(e), 'error')
@@ -259,9 +259,11 @@ export const useDashboards = defineStore('dashboards', () => {
 
   const allCardIds = (d: Dashboard) => d.sections.flatMap((s) => s.cards.map((c) => c.id))
 
-  function addSection(title = 'New section') {
+  function addSection(name?: string) {
+    // The id comes from the English name, so it reads the same in every language.
+    const title = name ?? tr('ds.new_section')
     mutate((d) => {
-      d.sections.push({ id: newId(slugify(title), d.sections.map((s) => s.id)), title, columns: 6, cards: [] })
+      d.sections.push({ id: newId(slugify(name ?? 'New section'), d.sections.map((s) => s.id)), title, columns: 6, cards: [] })
     })
   }
   function updateSection(id: string, patch: Partial<Section>) {
@@ -331,7 +333,7 @@ export const useDashboards = defineStore('dashboards', () => {
     if (!draft.value) return false
     const r = validateDashboard(draft.value)
     if (!r.ok) {
-      toasts.push(r.errors[0] ?? 'This dashboard is not valid.', 'error')
+      toasts.push(r.errors[0] ?? tr('ds.dash_invalid'), 'error')
       return false
     }
     saving.value = true
@@ -418,7 +420,7 @@ export const useDashboards = defineStore('dashboards', () => {
     try {
       doc = JSON.parse(text)
     } catch {
-      toasts.push('That file isn’t valid JSON.', 'error')
+      toasts.push(tr('te.bad_json'), 'error')
       return null
     }
     try {

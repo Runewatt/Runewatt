@@ -2658,5 +2658,16 @@
   "gh.cover": "블라인드와 커버",
   "gh.lock": "잠금장치",
   "gh.weather": "날씨",
-  "gh.whole_home": "집 전체"
+  "gh.whole_home": "집 전체",
+  "si.banned": "이 기기에서 잘못된 시도가 너무 많습니다. 15분 기다린 후 다시 시도하세요.",
+  "si.no_password": "{url}에서는 비밀번호로 로그인할 수 없습니다. 대신 액세스 토큰을 사용하세요.",
+  "si.wrong": "사용자 이름 또는 비밀번호가 올바르지 않습니다.",
+  "si.failed": "로그인하지 못했습니다. 다시 시도하세요.",
+  "si.no_passkey": "{url}에서는 패스키로 로그인할 수 없습니다.",
+  "si.pk_canceled": "패스키 로그인이 취소되었습니다.",
+  "si.pk_wrong": "그 패스키가 작동하지 않았습니다. 다시 시도하세요.",
+  "ds.theme_invalid": "이 테마는 올바르지 않습니다.",
+  "ds.saved_theme": "“{name}” 테마를 저장했습니다",
+  "ds.new_section": "새 섹션",
+  "ds.dash_invalid": "이 대시보드는 올바르지 않습니다."
 }

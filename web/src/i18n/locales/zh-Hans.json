@@ -2658,5 +2658,16 @@
   "gh.cover": "窗帘和遮阳",
   "gh.lock": "门锁",
   "gh.weather": "天气",
-  "gh.whole_home": "全屋"
+  "gh.whole_home": "全屋",
+  "si.banned": "此设备的错误尝试次数过多。请等待 15 分钟后重试。",
+  "si.no_password": "{url} 不支持使用密码登录。请改用访问令牌。",
+  "si.wrong": "用户名或密码不正确。",
+  "si.failed": "登录失败。请重试。",
+  "si.no_passkey": "{url} 不支持使用通行密钥登录。",
+  "si.pk_canceled": "已取消使用通行密钥登录。",
+  "si.pk_wrong": "该通行密钥无效。请重试。",
+  "ds.theme_invalid": "此主题无效。",
+  "ds.saved_theme": "已保存主题“{name}”",
+  "ds.new_section": "新分区",
+  "ds.dash_invalid": "此仪表板无效。"
 }

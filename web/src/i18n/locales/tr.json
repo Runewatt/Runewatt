@@ -2734,5 +2734,16 @@
   "gh.cover": "Panjurlar ve perdeler",
   "gh.lock": "Kilitler",
   "gh.weather": "Hava durumu",
-  "gh.whole_home": "Tüm ev"
+  "gh.whole_home": "Tüm ev",
+  "si.banned": "Bu cihazdan çok fazla hatalı deneme yapıldı. 15 dakika bekle ve tekrar dene.",
+  "si.no_password": "{url} parolayla oturum açmayı desteklemiyor. Bunun yerine erişim belirteci kullan.",
+  "si.wrong": "Kullanıcı adı veya parola doğru değil.",
+  "si.failed": "Oturum açılamadı. Tekrar dene.",
+  "si.no_passkey": "{url} geçiş anahtarıyla oturum açmayı desteklemiyor.",
+  "si.pk_canceled": "Geçiş anahtarıyla oturum açma iptal edildi.",
+  "si.pk_wrong": "Bu geçiş anahtarı işe yaramadı. Tekrar dene.",
+  "ds.theme_invalid": "Bu tema geçerli değil.",
+  "ds.saved_theme": "“{name}” teması kaydedildi",
+  "ds.new_section": "Yeni bölüm",
+  "ds.dash_invalid": "Bu pano geçerli değil."
 }

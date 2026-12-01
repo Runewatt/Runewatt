@@ -2735,5 +2735,16 @@
   "gh.cover": "Kaihtimet ja verhot",
   "gh.lock": "Lukot",
   "gh.weather": "Sää",
-  "gh.whole_home": "Koko koti"
+  "gh.whole_home": "Koko koti",
+  "si.banned": "Liian monta väärää yritystä tältä laitteelta. Odota 15 minuuttia ja yritä uudelleen.",
+  "si.no_password": "{url} ei tarjoa kirjautumista salasanalla. Käytä mieluummin käyttöoikeustunnusta.",
+  "si.wrong": "Käyttäjätunnus tai salasana ei ole oikein.",
+  "si.failed": "Kirjautuminen ei onnistunut. Yritä uudelleen.",
+  "si.no_passkey": "{url} ei tarjoa kirjautumista pääsyavaimella.",
+  "si.pk_canceled": "Kirjautuminen pääsyavaimella peruttiin.",
+  "si.pk_wrong": "Pääsyavain ei toiminut. Yritä uudelleen.",
+  "ds.theme_invalid": "Tämä teema ei kelpaa.",
+  "ds.saved_theme": "Teema ”{name}” tallennettu",
+  "ds.new_section": "Uusi osio",
+  "ds.dash_invalid": "Tämä kojelauta ei kelpaa."
 }

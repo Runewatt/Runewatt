@@ -2735,5 +2735,16 @@
   "gh.cover": "Rollläden und Abdeckungen",
   "gh.lock": "Schlösser",
   "gh.weather": "Wetter",
-  "gh.whole_home": "Ganzes Zuhause"
+  "gh.whole_home": "Ganzes Zuhause",
+  "si.banned": "Zu viele falsche Versuche von diesem Gerät. Warte 15 Minuten und versuch es noch einmal.",
+  "si.no_password": "{url} bietet keine Anmeldung mit Passwort an. Verwende stattdessen ein Zugriffstoken.",
+  "si.wrong": "Benutzername oder Passwort stimmt nicht.",
+  "si.failed": "Die Anmeldung hat nicht geklappt. Versuch es noch einmal.",
+  "si.no_passkey": "{url} bietet keine Anmeldung mit Passkey an.",
+  "si.pk_canceled": "Die Anmeldung mit Passkey wurde abgebrochen.",
+  "si.pk_wrong": "Dieser Passkey hat nicht funktioniert. Versuch es noch einmal.",
+  "ds.theme_invalid": "Dieses Design ist ungültig.",
+  "ds.saved_theme": "Design „{name}“ gespeichert",
+  "ds.new_section": "Neuer Abschnitt",
+  "ds.dash_invalid": "Dieses Dashboard ist ungültig."
 }

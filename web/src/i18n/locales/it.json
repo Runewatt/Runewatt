@@ -2810,5 +2810,16 @@
   "gh.cover": "Tapparelle e tende",
   "gh.lock": "Serrature",
   "gh.weather": "Meteo",
-  "gh.whole_home": "Tutta la casa"
+  "gh.whole_home": "Tutta la casa",
+  "si.banned": "Troppi tentativi errati da questo dispositivo. Aspetta 15 minuti e riprova.",
+  "si.no_password": "{url} non consente l’accesso con password. Usa invece un token di accesso.",
+  "si.wrong": "Nome utente o password non corretti.",
+  "si.failed": "L’accesso non è riuscito. Riprova.",
+  "si.no_passkey": "{url} non consente l’accesso con passkey.",
+  "si.pk_canceled": "L’accesso con passkey è stato annullato.",
+  "si.pk_wrong": "Questa passkey non ha funzionato. Riprova.",
+  "ds.theme_invalid": "Questo tema non è valido.",
+  "ds.saved_theme": "Tema «{name}» salvato",
+  "ds.new_section": "Nuova sezione",
+  "ds.dash_invalid": "Questa dashboard non è valida."
 }

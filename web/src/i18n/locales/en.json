@@ -2735,5 +2735,16 @@
   "gh.cover": "Blinds and covers",
   "gh.lock": "Locks",
   "gh.weather": "Weather",
-  "gh.whole_home": "Whole home"
+  "gh.whole_home": "Whole home",
+  "si.banned": "Too many wrong tries from this device. Wait 15 minutes and try again.",
+  "si.no_password": "{url} doesn’t offer signing in with a password. Use an access token instead.",
+  "si.wrong": "That username or password isn’t right.",
+  "si.failed": "Signing in didn’t work. Try again.",
+  "si.no_passkey": "{url} doesn’t offer signing in with a passkey.",
+  "si.pk_canceled": "Signing in with a passkey was canceled.",
+  "si.pk_wrong": "That passkey didn’t work. Try again.",
+  "ds.theme_invalid": "This theme is not valid.",
+  "ds.saved_theme": "Saved theme “{name}”",
+  "ds.new_section": "New section",
+  "ds.dash_invalid": "This dashboard is not valid."
 }

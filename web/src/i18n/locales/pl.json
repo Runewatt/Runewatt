@@ -2889,5 +2889,16 @@
   "gh.cover": "Rolety i osłony",
   "gh.lock": "Zamki",
   "gh.weather": "Pogoda",
-  "gh.whole_home": "Cały dom"
+  "gh.whole_home": "Cały dom",
+  "si.banned": "Zbyt wiele błędnych prób z tego urządzenia. Odczekaj 15 minut i spróbuj ponownie.",
+  "si.no_password": "{url} nie pozwala logować się hasłem. Użyj zamiast tego tokenu dostępu.",
+  "si.wrong": "Nazwa użytkownika lub hasło są nieprawidłowe.",
+  "si.failed": "Logowanie się nie udało. Spróbuj ponownie.",
+  "si.no_passkey": "{url} nie pozwala logować się kluczem dostępu.",
+  "si.pk_canceled": "Logowanie kluczem dostępu zostało anulowane.",
+  "si.pk_wrong": "Ten klucz dostępu nie zadziałał. Spróbuj ponownie.",
+  "ds.theme_invalid": "Ten motyw jest nieprawidłowy.",
+  "ds.saved_theme": "Zapisano motyw „{name}”",
+  "ds.new_section": "Nowa sekcja",
+  "ds.dash_invalid": "Ten pulpit jest nieprawidłowy."
 }

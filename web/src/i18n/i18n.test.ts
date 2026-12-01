@@ -38,14 +38,22 @@ describe('web app languages', () => {
   })
 
   it('translates only keys English has, with the same placeholders, none blank', () => {
+    // Problems are gathered and checked once: an expect per key per language takes too long.
+    const problems: string[] = []
     for (const [path, msgs] of Object.entries(files)) {
       for (const [key, text] of Object.entries(msgs)) {
-        expect(key in en, `${path}: ${key} isn't in en.json`).toBe(true)
-        for (const form of typeof text === 'string' ? [text] : Object.values(text)) expect(form.trim(), `${path}: ${key}`).not.toBe('')
-        if (typeof text !== 'string') expect(text.other, `${path}: ${key} needs an "other" form`).toBeTruthy()
-        expect(placeholders(text), `${path}: ${key}`).toEqual(placeholders(en[key as keyof typeof en]))
+        if (!(key in en)) {
+          problems.push(`${path}: ${key} isn't in en.json`)
+          continue
+        }
+        if ((typeof text === 'string' ? [text] : Object.values(text)).some((form) => !form.trim())) problems.push(`${path}: ${key} is blank`)
+        if (typeof text !== 'string' && !text.other) problems.push(`${path}: ${key} needs an "other" form`)
+        const want = placeholders(en[key as keyof typeof en]).join(', ')
+        const got = placeholders(text).join(', ')
+        if (got !== want) problems.push(`${path}: ${key} has placeholders [${got}], English has [${want}]`)
       }
     }
+    expect(problems).toEqual([])
   })
 
   it('falls back the way the server does', () => {

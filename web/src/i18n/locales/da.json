@@ -2735,5 +2735,16 @@
   "gh.cover": "Persienner og afskærmning",
   "gh.lock": "Låse",
   "gh.weather": "Vejr",
-  "gh.whole_home": "Hele hjemmet"
+  "gh.whole_home": "Hele hjemmet",
+  "si.banned": "For mange forkerte forsøg fra denne enhed. Vent 15 minutter, og prøv igen.",
+  "si.no_password": "{url} tilbyder ikke login med adgangskode. Brug en adgangstoken i stedet.",
+  "si.wrong": "Brugernavnet eller adgangskoden er forkert.",
+  "si.failed": "Login lykkedes ikke. Prøv igen.",
+  "si.no_passkey": "{url} tilbyder ikke login med adgangsnøgle.",
+  "si.pk_canceled": "Login med adgangsnøgle blev annulleret.",
+  "si.pk_wrong": "Den adgangsnøgle virkede ikke. Prøv igen.",
+  "ds.theme_invalid": "Dette tema er ikke gyldigt.",
+  "ds.saved_theme": "Temaet “{name}” er gemt",
+  "ds.new_section": "Ny sektion",
+  "ds.dash_invalid": "Dette dashboard er ikke gyldigt."
 }

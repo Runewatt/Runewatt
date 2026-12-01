@@ -2658,5 +2658,16 @@
   "gh.cover": "窗簾和遮陽",
   "gh.lock": "門鎖",
   "gh.weather": "天氣",
-  "gh.whole_home": "全屋"
+  "gh.whole_home": "全屋",
+  "si.banned": "此裝置的錯誤嘗試次數過多。請等待 15 分鐘後再試一次。",
+  "si.no_password": "{url} 不支援以密碼登入。請改用存取權杖。",
+  "si.wrong": "使用者名稱或密碼不正確。",
+  "si.failed": "登入失敗。請再試一次。",
+  "si.no_passkey": "{url} 不支援以通行密鑰登入。",
+  "si.pk_canceled": "已取消以通行密鑰登入。",
+  "si.pk_wrong": "該通行密鑰無效。請再試一次。",
+  "ds.theme_invalid": "此主題無效。",
+  "ds.saved_theme": "已儲存主題「{name}」",
+  "ds.new_section": "新區段",
+  "ds.dash_invalid": "此儀表板無效。"
 }
