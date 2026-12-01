@@ -3028,5 +3028,7 @@
   "mp.nw": "a noroeste",
   "mp.away": "a {distance} {dir}",
   "mp.within": "com precisão de {distance}",
-  "mp.no_exact": "sem localização exata"
+  "mp.no_exact": "sem localização exata",
+  "hx.offline_change": "Não é possível aceder a {home} agora. Tente de novo quando a ligação voltar.",
+  "hx.builtin_id": "\"{id}\" é o id de um tema integrado. Escolha outro id."
 }

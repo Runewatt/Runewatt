@@ -2952,5 +2952,7 @@
   "mp.nw": "kuzeybatıda",
   "mp.away": "{distance} {dir}",
   "mp.within": "{distance} hassasiyetle",
-  "mp.no_exact": "tam konum yok"
+  "mp.no_exact": "tam konum yok",
+  "hx.offline_change": "{home} şu anda erişilemiyor. Bağlantı geri geldiğinde tekrar dene.",
+  "hx.builtin_id": "\"{id}\" yerleşik bir temanın kimliği. Başka bir kimlik seç."
 }

@@ -2953,5 +2953,7 @@
   "mp.nw": "luoteeseen",
   "mp.away": "{distance} {dir}",
   "mp.within": "{distance} tarkkuudella",
-  "mp.no_exact": "ei tarkkaa sijaintia"
+  "mp.no_exact": "ei tarkkaa sijaintia",
+  "hx.offline_change": "{home} ei ole juuri nyt tavoitettavissa. Yritä uudelleen, kun yhteys palaa.",
+  "hx.builtin_id": "”{id}” on sisäänrakennetun teeman tunnus. Valitse toinen tunnus."
 }

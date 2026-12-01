@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.112 (2026-11-30)
+
+- The message when a change can't be made offline, and the error for importing a theme with a built-in theme's id, are in every language.
+
 ## v0.4.111 (2026-11-30)
 
 - Decimal numbers on the thermostat card, in the voice test and in theme contrast checks use your language's decimal mark (21,5 in German).

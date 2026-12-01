@@ -2953,5 +2953,7 @@
   "mp.nw": "mot nordvest",
   "mp.away": "{distance} {dir}",
   "mp.within": "med en nøyaktighet på {distance}",
-  "mp.no_exact": "ingen nøyaktig posisjon"
+  "mp.no_exact": "ingen nøyaktig posisjon",
+  "hx.offline_change": "Får ikke kontakt med {home} akkurat nå. Prøv igjen når forbindelsen er tilbake.",
+  "hx.builtin_id": "«{id}» er ID-en til et innebygd tema. Velg en annen ID."
 }

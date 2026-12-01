@@ -618,7 +618,7 @@ export const useHass = defineStore('hass', () => {
 
   /** Offline: say a change can't be made, once however often it's tried. */
   function cantReach() {
-    const msg = `Can’t reach ${config.value?.location_name ?? 'your server'} right now. Try again when it’s back.`
+    const msg = tr('hx.offline_change', { home: config.value?.location_name ?? tr('cb.your_server') })
     if (!toasts.items.some((t) => t.message === msg)) toasts.push(msg, 'error')
   }
 

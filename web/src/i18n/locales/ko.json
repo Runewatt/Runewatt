@@ -2870,5 +2870,7 @@
   "mp.nw": "북서쪽",
   "mp.away": "{dir}으로 {distance}",
   "mp.within": "오차 {distance} 이내",
-  "mp.no_exact": "정확한 위치 없음"
+  "mp.no_exact": "정확한 위치 없음",
+  "hx.offline_change": "지금은 {home}에 연결할 수 없습니다. 연결이 돌아오면 다시 시도하세요.",
+  "hx.builtin_id": "\"{id}\"은(는) 기본 제공 테마의 ID입니다. 다른 ID를 고르세요."
 }

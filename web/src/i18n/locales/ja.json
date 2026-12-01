@@ -2870,5 +2870,7 @@
   "mp.nw": "北西",
   "mp.away": "{dir}へ {distance}",
   "mp.within": "誤差 {distance} 以内",
-  "mp.no_exact": "正確な位置なし"
+  "mp.no_exact": "正確な位置なし",
+  "hx.offline_change": "今は {home} に接続できません。接続が戻ったらもう一度お試しください。",
+  "hx.builtin_id": "「{id}」は組み込みテーマの ID です。別の ID を選んでください。"
 }

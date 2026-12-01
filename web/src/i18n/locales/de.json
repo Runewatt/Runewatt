@@ -2953,5 +2953,7 @@
   "mp.nw": "nordwestlich",
   "mp.away": "{distance} {dir}",
   "mp.within": "auf {distance} genau",
-  "mp.no_exact": "kein genauer Standort"
+  "mp.no_exact": "kein genauer Standort",
+  "hx.offline_change": "{home} ist gerade nicht erreichbar. Versuch es wieder, wenn die Verbindung zurück ist.",
+  "hx.builtin_id": "„{id}“ ist die ID eines eingebauten Themes. Wähle eine andere ID."
 }

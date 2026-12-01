@@ -3119,5 +3119,7 @@
   "mp.nw": "na severozápad",
   "mp.away": "{distance} {dir}",
   "mp.within": "s přesností na {distance}",
-  "mp.no_exact": "bez přesné polohy"
+  "mp.no_exact": "bez přesné polohy",
+  "hx.offline_change": "{home} teď není dostupný. Zkuste to znovu, až se spojení obnoví.",
+  "hx.builtin_id": "„{id}“ je ID vestavěného motivu. Zvolte jiné ID."
 }

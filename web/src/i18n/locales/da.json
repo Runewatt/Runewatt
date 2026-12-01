@@ -2953,5 +2953,7 @@
   "mp.nw": "mod nordvest",
   "mp.away": "{distance} {dir}",
   "mp.within": "med en nøjagtighed på {distance}",
-  "mp.no_exact": "ingen præcis placering"
+  "mp.no_exact": "ingen præcis placering",
+  "hx.offline_change": "Kan ikke nå {home} lige nu. Prøv igen, når forbindelsen er tilbage.",
+  "hx.builtin_id": "“{id}” er id’et på et indbygget tema. Vælg et andet id."
 }

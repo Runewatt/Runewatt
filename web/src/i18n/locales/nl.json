@@ -2953,5 +2953,7 @@
   "mp.nw": "naar het noordwesten",
   "mp.away": "{distance} {dir}",
   "mp.within": "tot op {distance} nauwkeurig",
-  "mp.no_exact": "geen exacte locatie"
+  "mp.no_exact": "geen exacte locatie",
+  "hx.offline_change": "{home} is nu niet bereikbaar. Probeer het opnieuw als de verbinding terug is.",
+  "hx.builtin_id": "‘{id}’ is de id van een ingebouwd thema. Kies een andere id."
 }

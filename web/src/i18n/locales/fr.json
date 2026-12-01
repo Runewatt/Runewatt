@@ -3028,5 +3028,7 @@
   "mp.nw": "au nord-ouest",
   "mp.away": "à {distance} {dir}",
   "mp.within": "à {distance} près",
-  "mp.no_exact": "pas de position exacte"
+  "mp.no_exact": "pas de position exacte",
+  "hx.offline_change": "Impossible de joindre {home} pour le moment. Réessayez quand la connexion sera revenue.",
+  "hx.builtin_id": "« {id} » est l’identifiant d’un thème intégré. Choisissez-en un autre."
 }

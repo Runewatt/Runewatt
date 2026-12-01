@@ -2870,5 +2870,7 @@
   "mp.nw": "西北",
   "mp.away": "向{dir} {distance}",
   "mp.within": "誤差 {distance} 以內",
-  "mp.no_exact": "無確切位置"
+  "mp.no_exact": "無確切位置",
+  "hx.offline_change": "現在無法連線到 {home}。連線恢復後再試一次。",
+  "hx.builtin_id": "「{id}」是內建主題的 ID。請換一個 ID。"
 }

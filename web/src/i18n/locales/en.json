@@ -2953,5 +2953,7 @@
   "mp.nw": "northwest",
   "mp.away": "{distance} {dir}",
   "mp.within": "to within {distance}",
-  "mp.no_exact": "no exact location"
+  "mp.no_exact": "no exact location",
+  "hx.offline_change": "Can’t reach {home} right now. Try again when it’s back.",
+  "hx.builtin_id": "\"{id}\" is a built-in theme id. Pick another id."
 }

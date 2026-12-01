@@ -140,7 +140,7 @@ export const useThemeStore = defineStore('theme', () => {
     const result = validateTheme(parsed)
     if (!result.ok) return result
     if (BUILTIN_THEMES.some((b) => b.id === result.theme.id)) {
-      return { ok: false, errors: [`"${result.theme.id}" is a built-in theme id. Pick another id.`] }
+      return { ok: false, errors: [tr('hx.builtin_id', { id: result.theme.id })] }
     }
     custom.value = [...custom.value.filter((t) => t.id !== result.theme.id), result.theme]
     choose(result.theme.id)

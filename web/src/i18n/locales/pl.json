@@ -3119,5 +3119,7 @@
   "mp.nw": "na północny zachód",
   "mp.away": "{distance} {dir}",
   "mp.within": "z dokładnością do {distance}",
-  "mp.no_exact": "brak dokładnej lokalizacji"
+  "mp.no_exact": "brak dokładnej lokalizacji",
+  "hx.offline_change": "Nie można teraz połączyć się z {home}. Spróbuj ponownie, gdy połączenie wróci.",
+  "hx.builtin_id": "„{id}” to identyfikator wbudowanego motywu. Wybierz inny."
 }
