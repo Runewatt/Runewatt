@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.94 (2026-11-30)
+
+- The errors and warnings when you import an app theme are translated into all 21 languages, including its contrast checks.
+
 ## v0.4.93 (2026-11-30)
 
 - The dashboard theme checker’s error messages are translated into all 21 languages (colors, backgrounds, shadows and contrast floors).

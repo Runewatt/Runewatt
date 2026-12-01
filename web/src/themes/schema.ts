@@ -1,6 +1,8 @@
 // Theme definition + validation. Themes are plain JSON so users can share and import them.
 // See docs/ui.md for the schema reference.
 
+import { t as tr } from '@/i18n'
+
 export const TOKEN_KEYS = [
   'bg', // page background
   'surface', // resting card surface
@@ -169,44 +171,44 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function validateTheme(input: unknown): ValidationResult {
   const errors: string[] = []
   const warnings: string[] = []
-  if (!isObj(input)) return { ok: false, errors: ['A theme must be a JSON object.'] }
+  if (!isObj(input)) return { ok: false, errors: [tr('ty.object')] }
 
   const { id, name, scheme, tokens, radius, font, effects, description, backdrop, glass } = input
   if (description !== undefined && (typeof description !== 'string' || description.length > 120))
-    errors.push('"description" must be text of at most 120 characters.')
+    errors.push(tr('ty.text_max', { key: '"description"', max: 120 }))
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id))
-    errors.push('"id" must be 2–41 lowercase letters, numbers or dashes, e.g. "midnight-garden".')
-  if (typeof name !== 'string' || name.trim().length === 0 || name.length > 48) errors.push('"name" must be 1–48 characters.')
-  if (scheme !== 'light' && scheme !== 'dark') errors.push('"scheme" must be "light" or "dark".')
+    errors.push(tr('ty.id', { key: '"id"', example: '"midnight-garden"' }))
+  if (typeof name !== 'string' || name.trim().length === 0 || name.length > 48) errors.push(tr('ty.chars', { key: '"name"', min: 1, max: 48 }))
+  if (scheme !== 'light' && scheme !== 'dark') errors.push(tr('ty.either', { key: '"scheme"', a: '"light"', b: '"dark"' }))
 
   const outTokens = {} as Record<TokenKey, string>
-  if (!isObj(tokens)) errors.push('"tokens" must be an object of colors.')
+  if (!isObj(tokens)) errors.push(tr('ty.colors_obj', { key: '"tokens"' }))
   else {
     for (const key of TOKEN_KEYS) {
       const v = tokens[key]
-      if (v === undefined) errors.push(`tokens.${key} is missing.`)
-      else if (!isColor(v)) errors.push(`tokens.${key} must be a hex, rgb(), hsl() or oklch() color; got ${JSON.stringify(v).slice(0, 40)}.`)
+      if (v === undefined) errors.push(tr('ty.missing', { key: `tokens.${key}` }))
+      else if (!isColor(v)) errors.push(tr('ty.color', { key: `tokens.${key}`, value: JSON.stringify(v).slice(0, 40) }))
       else outTokens[key] = v.trim()
     }
     for (const key of EXTRA_TOKEN_KEYS) {
       const v = tokens[key]
       if (v === undefined) continue
-      if (!isColor(v)) errors.push(`tokens.${key} must be a hex, rgb(), hsl() or oklch() color; got ${JSON.stringify(v).slice(0, 40)}.`)
+      if (!isColor(v)) errors.push(tr('ty.color', { key: `tokens.${key}`, value: JSON.stringify(v).slice(0, 40) }))
       else (outTokens as Record<string, string>)[key] = v.trim()
     }
     const known = [...TOKEN_KEYS, ...EXTRA_TOKEN_KEYS] as readonly string[]
-    for (const key of Object.keys(tokens)) if (!known.includes(key)) warnings.push(`tokens.${key} is not a known token and was ignored.`)
+    for (const key of Object.keys(tokens)) if (!known.includes(key)) warnings.push(tr('ty.unknown_token', { key: `tokens.${key}` }))
   }
 
   let outRadius: Theme['radius']
   if (radius !== undefined) {
-    if (!isObj(radius)) errors.push('"radius" must be an object like {"s": 6, "m": 12, "l": 22}.')
+    if (!isObj(radius)) errors.push(tr('ty.object_like', { key: '"radius"', example: '{"s": 6, "m": 12, "l": 22}' }))
     else {
       outRadius = {}
       for (const k of ['s', 'm', 'l'] as const) {
         const v = radius[k]
         if (v === undefined) continue
-        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 48) errors.push(`radius.${k} must be a number of pixels between 0 and 48.`)
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 48) errors.push(tr('ty.pixels', { key: `radius.${k}`, min: 0, max: 48 }))
         else outRadius[k] = v
       }
     }
@@ -214,13 +216,13 @@ export function validateTheme(input: unknown): ValidationResult {
 
   let outFont: Theme['font']
   if (font !== undefined) {
-    if (!isObj(font)) errors.push('"font" must be an object.')
+    if (!isObj(font)) errors.push(tr('ty.object_key', { key: '"font"' }))
     else {
       outFont = {}
       for (const k of ['display', 'body'] as const) {
         const v = font[k]
         if (v === undefined) continue
-        if (!(FONT_CHOICES as readonly unknown[]).includes(v)) errors.push(`font.${k} must be one of ${FONT_CHOICES.join(', ')}.`)
+        if (!(FONT_CHOICES as readonly unknown[]).includes(v)) errors.push(tr('ty.one_of', { key: `font.${k}`, list: FONT_CHOICES.join(', ') }))
         else outFont[k] = v as FontChoice
       }
     }
@@ -228,31 +230,31 @@ export function validateTheme(input: unknown): ValidationResult {
 
   let outEffects: Theme['effects']
   if (effects !== undefined) {
-    if (!isObj(effects)) errors.push('"effects" must be an object.')
+    if (!isObj(effects)) errors.push(tr('ty.object_key', { key: '"effects"' }))
     else {
       outEffects = {}
       if (effects.glow !== undefined) {
-        if (typeof effects.glow !== 'number' || effects.glow < 0 || effects.glow > 2) errors.push('effects.glow must be a number from 0 to 2.')
+        if (typeof effects.glow !== 'number' || effects.glow < 0 || effects.glow > 2) errors.push(tr('ty.number', { key: 'effects.glow', min: 0, max: 2 }))
         else outEffects.glow = effects.glow
       }
       if (effects.elevation !== undefined) {
-        if (typeof effects.elevation !== 'number' || effects.elevation < 0 || effects.elevation > 2) errors.push('effects.elevation must be a number from 0 to 2.')
+        if (typeof effects.elevation !== 'number' || effects.elevation < 0 || effects.elevation > 2) errors.push(tr('ty.number', { key: 'effects.elevation', min: 0, max: 2 }))
         else outEffects.elevation = effects.elevation
       }
       if (effects.outline !== undefined) {
-        if (typeof effects.outline !== 'boolean') errors.push('effects.outline must be true or false.')
+        if (typeof effects.outline !== 'boolean') errors.push(tr('ty.bool', { key: 'effects.outline' }))
         else outEffects.outline = effects.outline
       }
       if (effects.border !== undefined) {
-        if (!(BORDER_STYLES as readonly unknown[]).includes(effects.border)) errors.push(`effects.border must be one of ${BORDER_STYLES.join(', ')}.`)
+        if (!(BORDER_STYLES as readonly unknown[]).includes(effects.border)) errors.push(tr('ty.one_of', { key: 'effects.border', list: BORDER_STYLES.join(', ') }))
         else outEffects.border = effects.border as BorderStyle
       }
       if (effects.textGlow !== undefined) {
-        if (typeof effects.textGlow !== 'number' || !(effects.textGlow >= 0 && effects.textGlow <= 1)) errors.push('effects.textGlow must be a number from 0 to 1.')
+        if (typeof effects.textGlow !== 'number' || !(effects.textGlow >= 0 && effects.textGlow <= 1)) errors.push(tr('ty.number', { key: 'effects.textGlow', min: 0, max: 1 }))
         else outEffects.textGlow = effects.textGlow
       }
       if (effects.scanlines !== undefined) {
-        if (typeof effects.scanlines !== 'boolean') errors.push('effects.scanlines must be true or false.')
+        if (typeof effects.scanlines !== 'boolean') errors.push(tr('ty.bool', { key: 'effects.scanlines' }))
         else outEffects.scanlines = effects.scanlines
       }
     }
@@ -260,16 +262,16 @@ export function validateTheme(input: unknown): ValidationResult {
 
   let outBackdrop: Theme['backdrop']
   if (backdrop !== undefined) {
-    if (!isObj(backdrop)) errors.push('"backdrop" must be an object like {"pattern": "mesh", "colors": ["#3b1d6e", "#0f6f7a"]}.')
+    if (!isObj(backdrop)) errors.push(tr('ty.object_like', { key: '"backdrop"', example: '{"pattern": "mesh", "colors": ["#3b1d6e", "#0f6f7a"]}' }))
     else {
       const { pattern, colors, size } = backdrop
       const okPattern = (BACKDROP_PATTERNS as readonly unknown[]).includes(pattern)
-      if (!okPattern) errors.push(`backdrop.pattern must be one of ${BACKDROP_PATTERNS.join(', ')}.`)
+      if (!okPattern) errors.push(tr('ty.one_of', { key: 'backdrop.pattern', list: BACKDROP_PATTERNS.join(', ') }))
       const okColors = Array.isArray(colors) && colors.length >= 1 && colors.length <= 4 && colors.every(isColor)
-      if (!okColors) errors.push('backdrop.colors must be 1 to 4 colors (hex, rgb(), hsl() or oklch()).')
+      if (!okColors) errors.push(tr('ty.colors', { key: 'backdrop.colors', max: 4 }))
       const okSize = size === undefined || (typeof size === 'number' && size >= 8 && size <= 160)
-      if (!okSize) errors.push('backdrop.size must be a number of pixels from 8 to 160.')
-      for (const k of Object.keys(backdrop)) if (!['pattern', 'colors', 'size'].includes(k)) warnings.push(`backdrop.${k} is not a known setting and was ignored.`)
+      if (!okSize) errors.push(tr('ty.pixels', { key: 'backdrop.size', min: 8, max: 160 }))
+      for (const k of Object.keys(backdrop)) if (!['pattern', 'colors', 'size'].includes(k)) warnings.push(tr('ty.unknown_setting', { key: `backdrop.${k}` }))
       if (okPattern && okColors && okSize) {
         outBackdrop = { pattern: pattern as BackdropPattern, colors: (colors as string[]).map((c) => c.trim()) }
         if (size !== undefined) outBackdrop.size = size as number
@@ -279,11 +281,11 @@ export function validateTheme(input: unknown): ValidationResult {
 
   let outGlass: Theme['glass']
   if (glass !== undefined) {
-    if (!isObj(glass)) errors.push('"glass" must be an object like {"opacity": 0.6, "blur": 18}.')
+    if (!isObj(glass)) errors.push(tr('ty.object_like', { key: '"glass"', example: '{"opacity": 0.6, "blur": 18}' }))
     else {
       const { opacity, blur } = glass
-      if (typeof opacity !== 'number' || !(opacity >= 0.4 && opacity <= 0.95)) errors.push('glass.opacity must be a number from 0.4 to 0.95.')
-      if (typeof blur !== 'number' || !(blur >= 0 && blur <= 32)) errors.push('glass.blur must be a number of pixels from 0 to 32.')
+      if (typeof opacity !== 'number' || !(opacity >= 0.4 && opacity <= 0.95)) errors.push(tr('ty.number', { key: 'glass.opacity', min: 0.4, max: 0.95 }))
+      if (typeof blur !== 'number' || !(blur >= 0 && blur <= 32)) errors.push(tr('ty.pixels', { key: 'glass.blur', min: 0, max: 32 }))
       if (typeof opacity === 'number' && typeof blur === 'number' && opacity >= 0.4 && opacity <= 0.95 && blur >= 0 && blur <= 32) outGlass = { opacity, blur }
     }
   }
@@ -292,7 +294,7 @@ export function validateTheme(input: unknown): ValidationResult {
     // Text sits on the backdrop and on glass over it: both must stay readable.
     for (const [label, fg, bg] of backdropPairs({ tokens: outTokens, backdrop: outBackdrop, glass: outGlass })) {
       const r = contrastRatio(fg, bg)
-      if (r !== null && r < 4.5) errors.push(`ink on ${label} has a contrast of ${r.toFixed(1)}:1; it needs at least 4.5:1 to stay readable.`)
+      if (r !== null && r < 4.5) errors.push(tr('ty.contrast', { fg: 'ink', bg: label, ratio: r.toFixed(1), min: 4.5 }))
     }
     const pairs: [TokenKey, TokenKey, number, 'error' | 'warn'][] = [
       ['ink', 'bg', 4.5, 'error'],
@@ -303,11 +305,11 @@ export function validateTheme(input: unknown): ValidationResult {
     for (const [fg, bg, min, level] of pairs) {
       const r = contrastRatio(outTokens[fg], outTokens[bg])
       if (r === null) {
-        if (level === 'error') warnings.push(`Couldn't check contrast of ${fg} on ${bg}; use hex or rgb() to enable the check.`)
+        if (level === 'error') warnings.push(tr('ty.cant_check', { fg, bg }))
         continue
       }
       if (r < min) {
-        const msg = `${fg} on ${bg} has a contrast of ${r.toFixed(1)}:1; it needs at least ${min}:1 to stay readable.`
+        const msg = tr('ty.contrast', { fg, bg, ratio: r.toFixed(1), min })
         if (level === 'error') errors.push(msg)
         else warnings.push(msg)
       }
