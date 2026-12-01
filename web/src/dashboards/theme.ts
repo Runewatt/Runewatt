@@ -10,6 +10,7 @@
 
 import type { DashboardTheme, ThemeOverride, CardStyle, Background, CardType } from './types'
 import { CARD_TYPES } from './types'
+import { t as tr, type Key } from '@/i18n'
 
 export const PALETTE_KEYS = ['bg', 'surface', 'surface-2', 'surface-3', 'ink', 'ink-muted', 'line', 'accent', 'accent-ink', 'on', 'warn', 'danger', 'glow'] as const
 export const PALETTE_EXTRA_KEYS = ['focus', 'shadow', 'state-light', 'state-heat', 'state-cool', 'state-open', 'state-locked', 'state-alarm', 'state-motion'] as const
@@ -88,55 +89,60 @@ class V {
   err(path: string, msg: string) {
     if (this.errors.length < 64) this.errors.push(`${path}: ${msg}`)
   }
+  /** An error in the page's language. */
+  bad(path: string, key: Key, args?: Record<string, string | number>) {
+    this.err(path, tr(key, args))
+  }
   only(path: string, o: Obj, allowed: readonly string[]) {
-    for (const k of Object.keys(o)) if (!allowed.includes(k)) this.err(path, `unknown key ${JSON.stringify(k.slice(0, 40))}`)
+    for (const k of Object.keys(o)) if (!allowed.includes(k)) this.bad(path, 'vx.unknown_key', { key: JSON.stringify(k.slice(0, 40)) })
   }
   obj(path: string, v: unknown): Obj | null {
     if (isObj(v)) return v
-    this.err(path, 'must be an object')
+    this.bad(path, 'vx.object')
     return null
   }
   num(path: string, v: unknown, min: number, max: number): number | null {
     if (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max) return v
-    this.err(path, `must be a number from ${min} to ${max}`)
+    this.bad(path, 'tz.number', { min, max })
     return null
   }
   int(path: string, v: unknown, min: number, max: number): number | null {
     if (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max) return v
-    this.err(path, `must be a whole number from ${min} to ${max}`)
+    this.bad(path, 'vx.whole', { min, max })
     return null
   }
   bool(path: string, v: unknown): boolean | null {
     if (typeof v === 'boolean') return v
-    this.err(path, 'must be true or false')
+    this.bad(path, 'vx.bool')
     return null
   }
   choice<T extends string>(path: string, v: unknown, options: readonly T[]): T | null {
     if (typeof v === 'string' && (options as readonly string[]).includes(v)) return v as T
-    this.err(path, `must be one of ${options.join(', ')}`)
+    this.bad(path, 'vx.one_of', { list: options.join(', ') })
     return null
   }
   text(path: string, v: unknown, min: number, max: number): string | null {
     // eslint-disable-next-line no-control-regex
     if (typeof v === 'string' && [...v.trim()].length >= min && [...v].length <= max && !/[\u0000-\u001f\u007f-\u009f]/.test(v)) return v.trim()
-    this.err(path, `must be text of ${min} to ${max} characters, without control characters`)
+    this.bad(path, 'tz.text', { min, max })
     return null
   }
   color(path: string, v: unknown, alpha: boolean): string | null {
     const c = normalizeHex(v, alpha)
     if (c) return c
-    this.err(path, alpha ? 'must be a hex color like #1a2b3c or #1a2b3c80' : 'must be a hex color like #1a2b3c (no alpha)')
+    if (alpha) this.bad(path, 'tz.hex_alpha', { a: '#1a2b3c', b: '#1a2b3c80' })
+    else this.bad(path, 'tz.hex', { example: '#1a2b3c' })
     return null
   }
 }
 
 function shadows(v: V, path: string, val: unknown) {
   if (!Array.isArray(val)) {
-    v.err(path, 'must be a list of shadows')
+    v.bad(path, 'tz.shadows')
     return null
   }
   if (val.length > MAX_SHADOWS) {
-    v.err(path, `at most ${MAX_SHADOWS} shadows`)
+    v.bad(path, 'tz.shadows_max', { max: MAX_SHADOWS })
     return null
   }
   const out: NonNullable<CardStyle['shadow']> = []
@@ -150,7 +156,7 @@ function shadows(v: V, path: string, val: unknown) {
       const n = o[k] === undefined ? 0 : v.int(`${p}.${k}`, o[k], lo, hi)
       if (n !== null) m[k] = n
     }
-    if (o.color === undefined) v.err(p, 'color is required')
+    if (o.color === undefined) v.bad(p, 'tz.key_required', { key: 'color' })
     else {
       const c = v.color(`${p}.color`, o.color, true)
       if (c) m.color = c
@@ -212,11 +218,11 @@ function background(v: V, path: string, val: unknown, allowImage: boolean): Back
     const angle = o.angle === undefined ? 180 : v.int(`${path}.angle`, o.angle, 0, 360)
     if (angle === null) return null
     if (!Array.isArray(o.stops)) {
-      v.err(path, 'stops must be a list')
+      v.bad(path, 'tz.key_list', { key: 'stops' })
       return null
     }
     if (o.stops.length < 2 || o.stops.length > MAX_STOPS) {
-      v.err(`${path}.stops`, `needs 2 to ${MAX_STOPS} stops`)
+      v.bad(`${path}.stops`, 'tz.stops', { max: MAX_STOPS })
       return null
     }
     const stops: { color: string; at: number }[] = []
@@ -229,7 +235,7 @@ function background(v: V, path: string, val: unknown, allowImage: boolean): Back
       const c = v.color(`${p}.color`, so.color, false)
       const at = v.int(`${p}.at`, so.at, 0, 100)
       if (c && at !== null) {
-        if (at < last) v.err(p, 'stops must be in ascending order of `at`')
+        if (at < last) v.bad(p, 'tz.stops_order', { key: 'stops', at: 'at' })
         last = at
         stops.push({ color: c, at })
       }
@@ -239,7 +245,7 @@ function background(v: V, path: string, val: unknown, allowImage: boolean): Back
   if (kind === 'image' && allowImage) {
     v.only(path, o, ['kind', 'asset', 'fit', 'dim'])
     if (!validAssetRef(o.asset)) {
-      v.err(`${path}.asset`, 'must be a PNG, WebP or JPEG inside the pack (assets/…) or an installed asset id; URLs are never allowed')
+      v.bad(`${path}.asset`, 'tz.asset', { dir: 'assets/…' })
       return null
     }
     const fit = o.fit === undefined ? 'cover' : v.choice(`${path}.fit`, o.fit, IMAGE_FITS)
@@ -248,10 +254,10 @@ function background(v: V, path: string, val: unknown, allowImage: boolean): Back
     return { kind: 'image', asset: o.asset, fit, dim }
   }
   if (kind === 'image') {
-    v.err(path, 'image backgrounds are only allowed at the theme level')
+    v.bad(path, 'tz.image_level')
     return null
   }
-  v.err(path, allowImage ? 'kind must be solid, gradient or image' : 'kind must be solid or gradient')
+  v.bad(path, 'tz.key_one_of', { key: 'kind', list: allowImage ? 'solid, gradient, image' : 'solid, gradient' })
   return null
 }
 
@@ -261,19 +267,19 @@ function floors(v: V, palette: Record<string, string>, cards: Partial<Record<str
   const muted = palette['ink-muted'] ?? ink
   const need = (label: string, fg: string, b: string, min: number) => {
     const r = contrast(fg, b)
-    if (r + 1e-9 < min) v.err(label, `contrast ${r.toFixed(2)}:1 is below the ${min}:1 floor`)
+    if (r + 1e-9 < min) v.bad(label, 'tz.contrast', { ratio: r.toFixed(2), min })
   }
-  need('palette.ink on palette.bg', ink, bgc, 4.5)
-  need('palette.ink on palette.surface', ink, surface, 4.5)
-  need('palette.ink-muted on palette.surface', muted, surface, 3)
-  if (palette.accent && palette['accent-ink']) need('palette.accent-ink on palette.accent', palette['accent-ink'], palette.accent, 4.5)
+  need(tr('tz.on', { fg: 'palette.ink', bg: 'palette.bg' }), ink, bgc, 4.5)
+  need(tr('tz.on', { fg: 'palette.ink', bg: 'palette.surface' }), ink, surface, 4.5)
+  need(tr('tz.on', { fg: 'palette.ink-muted', bg: 'palette.surface' }), muted, surface, 3)
+  if (palette.accent && palette['accent-ink']) need(tr('tz.on', { fg: 'palette.accent-ink', bg: 'palette.accent' }), palette['accent-ink'], palette.accent, 4.5)
   for (const [ty, s] of Object.entries(cards)) {
     if (!s) continue
-    need(`cards.${ty} ink on surface`, s.ink ?? ink, s.surface ?? surface, 4.5)
-    need(`cards.${ty} muted ink on surface`, s.ink_muted ?? muted, s.surface ?? surface, 3)
+    need(tr('tz.card_ink', { card: `cards.${ty}` }), s.ink ?? ink, s.surface ?? surface, 4.5)
+    need(tr('tz.card_muted', { card: `cards.${ty}` }), s.ink_muted ?? muted, s.surface ?? surface, 3)
   }
-  if (bg?.kind === 'solid') need('background.color behind palette.ink', ink, bg.color, 4.5)
-  if (bg?.kind === 'gradient') bg.stops.forEach((s, i) => need(`background.stops[${i}] behind palette.ink`, ink, s.color, 4.5))
+  if (bg?.kind === 'solid') need(tr('tz.behind', { bg: 'background.color', fg: 'palette.ink' }), ink, bg.color, 4.5)
+  if (bg?.kind === 'gradient') bg.stops.forEach((s, i) => need(tr('tz.behind', { bg: `background.stops[${i}]`, fg: 'palette.ink' }), ink, s.color, 4.5))
 }
 
 /**
@@ -288,15 +294,15 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   } catch {
     /* cyclic */
   }
-  if (size > MAX_THEME_BYTES) return { ok: false, errors: [`theme: larger than ${MAX_THEME_BYTES} bytes`] }
+  if (size > MAX_THEME_BYTES) return { ok: false, errors: [`theme: ${tr('vx.too_big', { size: MAX_THEME_BYTES >> 10 })}`] }
   const o = v.obj('theme', input)
   if (!o) return { ok: false, errors: v.errors }
   v.only('theme', o, ['format', 'id', 'name', 'description', 'scheme', 'palette', 'radius', 'type', 'spacing', 'effects', 'cards', 'states', 'background', 'icons', 'motion'])
   const out: Obj = {}
   if (o.format === 1) out.format = 1
-  else v.err('format', 'must be 1')
+  else v.bad('format', 'vx.must_be', { value: 1 })
   if (validThemeId(o.id)) out.id = o.id
-  else v.err('id', 'must be 2–41 lowercase letters, numbers or dashes')
+  else v.bad('id', 'tz.id')
   const name = v.text('name', o.name, 1, 48)
   if (name !== null) out.name = name
   if (o.description !== undefined) {
@@ -307,13 +313,13 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (scheme) out.scheme = scheme
 
   const palette: Record<string, string> = {}
-  if (o.palette === undefined) v.err('palette', 'is required')
+  if (o.palette === undefined) v.bad('palette', 'vx.required')
   else {
     const po = v.obj('palette', o.palette)
     if (po) {
       v.only('palette', po, [...PALETTE_KEYS, ...PALETTE_EXTRA_KEYS])
       for (const k of PALETTE_KEYS) {
-        if (po[k] === undefined) v.err(`palette.${k}`, 'is required')
+        if (po[k] === undefined) v.bad(`palette.${k}`, 'vx.required')
         else {
           const c = v.color(`palette.${k}`, po[k], false)
           if (c) palette[k] = c
@@ -447,8 +453,8 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (o.background !== undefined) {
     bg = background(v, 'background', o.background, true)
     if (bg?.kind === 'image') {
-      if (packFiles && bg.asset.startsWith('assets/') && !packFiles.includes(bg.asset)) v.err('background.asset', `${bg.asset} is not in the theme pack`)
-      if (!packFiles && bg.asset.startsWith('assets/')) v.err('background.asset', 'user themes may only use images from installed theme packs (asset:<id>)')
+      if (packFiles && bg.asset.startsWith('assets/') && !packFiles.includes(bg.asset)) v.bad('background.asset', 'tz.not_in_pack', { asset: bg.asset })
+      if (!packFiles && bg.asset.startsWith('assets/')) v.bad('background.asset', 'tz.user_assets', { form: 'asset:<id>' })
     }
   }
   if (o.icons !== undefined) {
@@ -485,14 +491,14 @@ export function validateOverride(input: unknown, path = 'theme_overrides'): Chec
         const n = v.color(`${path}.palette.${k}`, c, false)
         if (n) m[k] = n
       }
-      if (m.ink && m.surface && contrast(m.ink, m.surface) < 4.5) v.err(`${path}.palette`, 'ink on surface is below the 4.5:1 floor')
+      if (m.ink && m.surface && contrast(m.ink, m.surface) < 4.5) v.bad(`${path}.palette`, 'tz.floor', { fg: 'ink', bg: 'surface', min: 4.5 })
       out.palette = m
     }
   }
   if (o.card !== undefined) {
     const m = cardStyle(v, `${path}.card`, o.card)
     if (m) {
-      if (m.ink && m.surface && contrast(m.ink, m.surface) < 4.5) v.err(`${path}.card`, 'ink on surface is below the 4.5:1 floor')
+      if (m.ink && m.surface && contrast(m.ink, m.surface) < 4.5) v.bad(`${path}.card`, 'tz.floor', { fg: 'ink', bg: 'surface', min: 4.5 })
       out.card = m
     }
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.93 (2026-11-30)
+
+- The dashboard theme checker’s error messages are translated into all 21 languages (colors, backgrounds, shadows and contrast floors).
+
 ## v0.4.92 (2026-11-30)
 
 - The dashboard editor’s error messages are translated into all 21 languages (checking a dashboard, its cards and their text templates).
