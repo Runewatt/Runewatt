@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.0 (2026-12-02)
+
+- Settings categories scroll independently of the page, with their own narrow scrollbar.
+- Configuration fields no longer invite 1Password to generate or save account passwords. Account sign-in and password forms retain autofill.
+- Pick your home location on a zoomable OpenStreetMap map, adjust the pin, and save when ready. Coordinate entry and device location remain available.
+- Interrupted owner setup returns to choosing a username and password. New users get introductory first-step notes instead of a backlog of release flags.
+
 ## v0.4.112 (2026-11-30)
 
 - The message when a change can't be made offline, and the error for importing a theme with a built-in theme's id, are in every language.

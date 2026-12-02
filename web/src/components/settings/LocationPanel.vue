@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { aroundLink, locale, slotted, t } from '@/i18n'
@@ -11,6 +11,8 @@ import { formatCoordinates, parseCoordinates } from '@/settings/coordinates'
 
 const store = useServerSettings()
 const hass = useHass()
+const LocationPicker = defineAsyncComponent(() => import('./LocationPicker.vue'))
+const picking = ref(false)
 
 const value = (key: string) => store.view?.settings.find((s) => s.key === key)?.value
 const home = computed(() => {
@@ -29,9 +31,25 @@ const sun = computed(() => hass.entities['sun.sun'])
 const rise = computed(() => homeTime(sun.value?.attributes.next_rising, timeZone.value, locale.value))
 const set = computed(() => homeTime(sun.value?.attributes.next_setting, timeZone.value, locale.value))
 
-const busy = ref<'here' | 'tz' | null>(null)
+const busy = ref<'here' | 'tz' | 'map' | null>(null)
 const error = ref<string | null>(null)
 const done = ref<string | null>(null)
+
+async function saveMap(coordinates: string) {
+  busy.value = 'map'
+  error.value = done.value = null
+  try {
+    error.value = await store.update({ coordinates })
+    if (!error.value) {
+      picking.value = false
+      done.value = t('lp.saved_map')
+      markSeen('home-map-picker')
+      markSeen('intro-home')
+    }
+  } finally {
+    busy.value = null
+  }
+}
 
 async function useHere() {
   markSeen('home-location')
@@ -44,7 +62,10 @@ async function useHere() {
     // A new home is usually also on the wrong time zone.
     if (unset.value && otherTz.value && browserTz) changes.time_zone = browserTz
     error.value = await store.update(changes)
-    if (!error.value) done.value = t('lp.saved_here')
+    if (!error.value) {
+      done.value = t('lp.saved_here')
+      picking.value = false
+    }
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -79,6 +100,10 @@ const mapParts = computed(() => aroundLink(t('lp.map')))
       {{ mapParts[0] }}<a :href="mapLink" target="_blank" rel="noopener noreferrer" data-testid="see-on-map">{{ t('lp.map_link') }}</a>{{ mapParts[1] }}
     </p>
     <div class="actions">
+      <button class="btn" type="button" :disabled="busy !== null" :aria-expanded="picking" data-testid="pick-on-map" @click="picking = !picking">
+        <Icon name="map" :size="16" />{{ t('lp.pick_map') }}
+      </button>
+      <NewPip id="home-map-picker" />
       <button class="btn" :class="{ 'btn-primary': unset }" type="button" :disabled="busy !== null" data-testid="use-here" @click="useHere">
         <Icon name="home" :size="16" />{{ busy === 'here' ? t('lp.finding') : t('lp.use_here') }}
       </button>
@@ -86,6 +111,8 @@ const mapParts = computed(() => aroundLink(t('lp.map')))
         <Icon name="clock" :size="16" />{{ t('lp.use_tz', { tz: browserTz ?? '' }) }}
       </button>
     </div>
+    <p v-if="!picking" class="hint">{{ t('lp.map_source') }}</p>
+    <LocationPicker v-if="picking" :home="unset ? null : home" :busy="busy !== null" @save="saveMap" @close="picking = false" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="done" class="done" role="status">{{ done }}</p>
     <p class="hint">{{ t('lp.hint') }}</p>
@@ -113,6 +140,9 @@ const mapParts = computed(() => aroundLink(t('lp.map')))
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 .error {
   color: var(--danger);

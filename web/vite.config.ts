@@ -33,6 +33,7 @@ export default defineConfig({
     proxy: {
       '/api/websocket': { target: backend, ws: true, changeOrigin: true },
       '/api': { target: backend, changeOrigin: true },
+      '/auth': { target: backend, changeOrigin: true },
     },
   },
   build: { outDir: 'dist', sourcemap: true, target: 'es2022' },

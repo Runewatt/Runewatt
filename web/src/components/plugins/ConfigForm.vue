@@ -121,28 +121,28 @@ function save() {
   <form class="cfg" @submit.prevent="save">
     <label v-for="f in fields" :key="f.key" class="field">
       <span class="lbl">{{ f.p.title ?? f.key }}<span v-if="f.required" aria-hidden="true"> *</span></span>
-      <select v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
+      <select data-1p-ignore v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
         <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ f.p['x-enum-labels']?.[String(o)] ?? o }}</option>
       </select>
-      <input v-else-if="f.kind === 'switch'" v-model="draft[f.key]" type="checkbox" class="check" />
-      <textarea
+      <input data-1p-ignore v-else-if="f.kind === 'switch'" v-model="draft[f.key]" type="checkbox" class="check" />
+      <textarea data-1p-ignore
         v-else-if="f.kind === 'lines' || f.kind === 'multiline'"
         v-model="draft[f.key] as string"
         class="input"
         :rows="f.kind === 'lines' ? 4 : 3"
         spellcheck="false"
-        :autocomplete="f.secret ? 'off' : undefined"
+        autocomplete="off"
         :placeholder="f.secret && secrets?.[f.key] ? '••••••••' : undefined"
         :data-testid="`cfg-${f.key}`"
         :aria-invalid="!!problems[f.key]"
         :aria-describedby="`cfg-${f.key}-help`"
       ></textarea>
-      <input
+      <input data-1p-ignore
         v-else
         v-model="draft[f.key]"
         class="input"
         :type="f.kind === 'number' ? 'number' : f.kind === 'secret' ? 'password' : 'text'"
-        :autocomplete="f.kind === 'secret' ? 'new-password' : undefined"
+        autocomplete="off"
         :placeholder="f.kind === 'secret' && secrets?.[f.key] ? '••••••••' : undefined"
         :min="f.p.minimum"
         :max="f.p.maximum"

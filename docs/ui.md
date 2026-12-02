@@ -291,6 +291,14 @@ Theme changes cross-fade via the View Transitions API (skipped under `prefers-re
 
 ## What's new
 
+On an account's first visit, the current release notes become its baseline: nothing already
+present is marked new. The same tray and navigation flags instead show **First steps** for
+account access, home settings, connecting devices, organizing rooms and backups. These notes
+remain until seen or dismissed, and are reachable from the initial dashboard too. They use
+the same **Take me there**, **Got it**, **Mark all seen**, Undo and pointing-out controls.
+Later releases still appear as new. Accounts with an existing notes record retain their
+release history when upgrading.
+
 `web/src/news.ts` lists what recent releases added that people will see. Each new thing gets a
 glinting gold pip where it lives (by a page's heading, or on the button it's about), a counting
 pip on the navigation that leads there (the rail, the phone menu and the settings list), and a
@@ -301,13 +309,14 @@ pointing things out.
 A thing is new for 60 days after its release, until it's seen: used, dismissed with **Got it**
 on its pip, or gone to from the tray.
 
-It's for the people who run the home. Only an admin sees it, and never on a dashboard, so a
-wall tablet or a family member's phone never glints, and nothing shows on a share link.
+It's for the people who run the home. Only an admin sees it. Release flags never appear on
+a dashboard; first-step flags stay until dismissed. Nothing shows on a share link.
 
 What's been seen is kept with the account on the server (`frontend/set_user_data`, key
 `runewatt.news`), so it's cleared once and stays cleared in every browser and on every phone
-signed in to that account. This browser keeps a copy too, which follows between tabs and is
-all there is on a server without account settings.
+signed in to that account. The first-visit baseline is stored alongside it. Live accounts
+load their own record before displaying flags; another account's or the demo's browser history
+is never merged into it. The demo keeps its own browser copy, which follows between tabs.
 
 Adding one: put an entry at the top of `NEWS` (a new `id`, the release date and the page it's
 on), and a `<NewPip id="…" />` by the feature, calling
@@ -439,6 +448,18 @@ says so: *Can't reach Elm Street. Showing what it last showed, at 9:42 PM. Tryin
   **Sign out**, for a server that moved for good.
 
 ## Settings layout and search
+
+On desktop, the category list has a bounded height and its own narrow scrollbar. Scrolling
+the page content keeps the list in place; scrolling the list does not scroll the page.
+Configuration fields opt out of 1Password's save/fill prompts. Account forms retain their
+username and password autocomplete hints.
+
+**Settings › Home › Pick on a map** opens a Leaflet map with OpenStreetMap tiles. Click or tap
+to place the home, drag the pin to adjust it, then choose **Save home location**. Keyboard
+users can pan with the arrow keys and choose **Use map center**. Cancel keeps the saved
+coordinates. The map loads only when opened; tile requests go directly to
+`tile.openstreetmap.org` with browser caching and attribution. The app's image policy allows
+that specific host. Coordinate entry and device geolocation work without map tiles.
 
 Settings has a side list of pages and a **Find a setting** box (press `/` to focus it). Typing
 shows every searchable page at once and hides each section that doesn't contain all the typed

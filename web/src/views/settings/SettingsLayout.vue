@@ -104,6 +104,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
           type="search"
           :placeholder="t('sl.find')"
           autocomplete="off"
+          data-1p-ignore
           spellcheck="false"
           data-testid="settings-find"
           @keydown="onKey"
@@ -166,11 +167,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   gap: 36px;
   align-items: start;
 }
+.main { min-width: 0; }
 .side {
   position: sticky;
   top: 24px;
   display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  max-height: calc(100dvh - 48px);
+  min-height: 0;
   gap: 16px;
+}
+.side nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-muted) transparent;
+  scrollbar-gutter: stable;
 }
 .side h1 {
   font-size: var(--t-3xl);
@@ -289,16 +302,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 }
 @media (max-width: 860px) {
   .settings {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
   .side {
     position: static;
+    max-height: none;
+    grid-template-rows: none;
   }
-  nav {
+  .side nav {
     display: flex;
     gap: 4px;
     overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-gutter: auto;
     scrollbar-width: none;
   }
   .group {

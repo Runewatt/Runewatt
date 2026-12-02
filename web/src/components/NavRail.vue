@@ -5,7 +5,7 @@ import type { IconName } from './icons'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useConnectionStatus } from '@/composables/useConnectionStatus'
-import { newsTray, newUnder, unseen } from '@/news'
+import { newsTray, newUnder, unseen, notesCount } from '@/news'
 import { t, type Key } from '@/i18n'
 
 const hass = useHass()
@@ -44,7 +44,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
     </ul>
     <div class="foot">
       <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" @click="newsTray = true">
-        <span class="news-dot" aria-hidden="true"></span>{{ t('nav.new_count', { count: unseen.length }) }}
+        <span class="news-dot" aria-hidden="true"></span>{{ notesCount }}
       </button>
       <button class="palette-btn" type="button" @click="ui.paletteOpen = true" :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'">
         <Icon name="search" :size="18" />

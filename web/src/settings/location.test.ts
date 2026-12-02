@@ -76,6 +76,35 @@ async function mount(c: Component) {
 }
 
 describe('setting where the home is', () => {
+  it('keeps map choices as a draft until saved, and cancel leaves the home unchanged', async () => {
+    const { el, hass } = await mount(LocationPanel)
+    await hass.connectDemo()
+    const store = useServerSettings()
+    await store.refresh()
+    const value = () => store.view?.settings.find((s) => s.key === 'coordinates')?.value
+    const before = value()
+    expect(el.querySelector('.leaflet-container')).toBeNull()
+    el.querySelector<HTMLButtonElement>('[data-testid="pick-on-map"]')!.click()
+    await until(() => !!el.querySelector('.leaflet-control-zoom-in'))
+    el.querySelector('.leaflet-container')!.dispatchEvent(new MouseEvent('click', { clientX: 120, clientY: 80, bubbles: true }))
+    await nextTick()
+    const draft = el.querySelector('output')!.textContent!
+    expect(draft).not.toBe(before)
+    expect(value()).toBe(before)
+    el.querySelector<HTMLButtonElement>('[data-testid="save-map-location"]')!.click()
+    await until(() => value() === draft && !el.querySelector('[data-testid="location-picker"]'))
+    expect(el.querySelector('[data-testid="location-picker"]')).toBeNull()
+    el.querySelector<HTMLButtonElement>('[data-testid="pick-on-map"]')!.click()
+    await until(() => !!el.querySelector('.leaflet-control-zoom-in'))
+    el.querySelector('.leaflet-container')!.dispatchEvent(new MouseEvent('click', { clientX: 40, clientY: 20, bubbles: true }))
+    await nextTick()
+    const cancel = [...el.querySelectorAll<HTMLButtonElement>('.picker button')].find((b) => b.textContent === 'Cancel')!
+    cancel.click()
+    await nextTick()
+    expect(value()).toBe(draft)
+    expect(el.querySelector('[data-testid="location-picker"]')).toBeNull()
+  })
+
   it('a new home takes where this device is and its time zone in one go', async () => {
     vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'America/Chicago' } as Intl.ResolvedDateTimeFormatOptions)
     vi.stubGlobal('navigator', { ...navigator, geolocation: fakeGeo({ latitude: 41.878113, longitude: -87.629799, altitude: 181.6 }) })

@@ -375,7 +375,7 @@ const status = computed(() => {
         <button type="button" class="btn btn-primary" :disabled="making" @click="makeNow">
           <Icon name="download" :size="18" />{{ making ? t('bk.backing_up') : t('bk.back_up') }}
         </button>
-        <label class="check"><input v-model="withHistory" type="checkbox" /> {{ t('bk.with_history') }}</label>
+        <label class="check"><input data-1p-ignore v-model="withHistory" type="checkbox" /> {{ t('bk.with_history') }}</label>
       </div>
       <ul v-if="view.backups.length" class="list">
         <li v-for="b in view.backups" :key="b.name">
@@ -402,7 +402,7 @@ const status = computed(() => {
         <button type="button" class="btn btn-small" :disabled="uploading" data-testid="upload-backup" @click="fileInput?.click()">
           <Icon name="upload" :size="16" />{{ uploading ? t('bk.uploading') : t('bk.upload') }}
         </button>
-        <input ref="fileInput" type="file" accept=".rwbackup" hidden data-testid="upload-file" @change="upload" />
+        <input data-1p-ignore ref="fileInput" type="file" accept=".rwbackup" hidden data-testid="upload-file" @change="upload" />
         <span class="hint">{{ t('bk.upload_hint') }}</span>
       </div>
       <p class="hint folder">
@@ -456,7 +456,7 @@ const status = computed(() => {
       </p>
       <label class="field">
         <span>{{ restoring.key_id ? t('bk.key_label_id', { id: restoring.key_id }) : t('bk.key_label') }}</span>
-        <input
+        <input data-1p-ignore
           v-model="restoreKey"
           class="input"
           type="text"
@@ -481,7 +481,7 @@ const status = computed(() => {
         </p>
         <label class="field">
           <span>{{ t('bk.code_label') }}</span>
-          <input
+          <input data-1p-ignore
             v-model="restoreCode"
             class="input"
             type="text"

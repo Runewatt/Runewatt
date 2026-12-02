@@ -63,10 +63,12 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
 <style scoped>
 .server-settings {
   display: grid;
+  min-width: 0;
   gap: 20px;
 }
 .card {
   display: grid;
+  min-width: 0;
   padding: 20px 24px 8px;
   border-radius: var(--radius-l);
   background: var(--surface);

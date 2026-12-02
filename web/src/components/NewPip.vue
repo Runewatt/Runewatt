@@ -17,7 +17,8 @@ const card = ref<HTMLElement | null>(null)
 const open = ref(false)
 const at = ref({ left: 0, top: 0 })
 const cardId = `newpip-${Math.random().toString(36).slice(2, 9)}`
-const label = computed(() => (count.value === 1 ? t('nt.new') : t('nav.new_count', { count: count.value })))
+const intro = computed(() => things.value.some((n) => n.kind === 'intro'))
+const label = computed(() => intro.value ? t('nt.first_steps') : (count.value === 1 ? t('nt.new') : t('nav.new_count', { count: count.value })))
 
 /** Pauses before opening under a passing pointer and before closing, so the pointer can cross to the card. */
 const OPEN_AFTER = 180
@@ -129,13 +130,13 @@ onBeforeUnmount(() => {
         ref="card"
         class="newcard"
         role="dialog"
-        :aria-label="t('nav.whats_new')"
+        :aria-label="t(intro ? 'nt.first_steps' : 'nav.whats_new')"
         :style="{ left: `${at.left}px`, top: `${at.top}px` }"
         @pointerenter="keep"
         @pointerleave="soon(hide, CLOSE_AFTER)"
         @click.stop
       >
-        <span class="kicker">{{ t('nav.whats_new') }}</span>
+        <span class="kicker">{{ t(intro ? 'nt.first_steps' : 'nav.whats_new') }}</span>
         <div v-for="n in things" :key="n.id" class="thing">
           <strong>{{ n.title }}</strong>
           <p>{{ n.body }}</p>

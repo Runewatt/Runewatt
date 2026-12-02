@@ -16,7 +16,7 @@ import { useSettingsPages } from '@/settings/pages'
 import { useConnectionStatus } from '@/composables/useConnectionStatus'
 import { useAppThemeVars } from '@/themes/appVars'
 import { sharePath } from '@/share/link'
-import { newOn, newsTray, newUnder, unseen } from '@/news'
+import { newOn, newsTray, newUnder, unseen, notesTitle } from '@/news'
 import { t, type Key } from '@/i18n'
 
 const route = useRoute()
@@ -217,7 +217,7 @@ function onTouchEnd(e: TouchEvent) {
               <li v-if="unseen.length">
                 <button class="item" type="button" @click="ui.menuOpen = false; newsTray = true">
                   <Icon name="sparkle" :size="20" />
-                  <span>{{ t('nav.whats_new') }}</span>
+                  <span>{{ notesTitle }}</span>
                   <NewPip :ids="unseen.map((n) => n.id)" />
                 </button>
               </li>

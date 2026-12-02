@@ -20,6 +20,22 @@ const username = ref('')
 const password = ref('')
 /** Signing in with a username and password, or with a pasted access token. */
 const how = ref<'password' | 'token'>('password')
+const setupRequired = ref(false)
+// Read only a public setup hint. The owner token is still required to continue.
+watch(url, async (base, _previous, cleanup) => {
+  setupRequired.value = false
+  if (demoSite) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  try {
+    const response = await fetch(new URL('/auth/providers', base), { signal: controller.signal, cache: 'no-store' })
+    if (!response.ok) return
+    const providers = await response.json()
+    if (controller.signal.aborted) return
+    setupRequired.value = providers.runewatt_setup_required === true
+    if (setupRequired.value) how.value = 'token'
+  } catch { /* An older or unreachable server keeps the normal sign-in form. */ }
+}, { immediate: true })
 // Signed out by the server (a session ended elsewhere, a token revoked): say so.
 const error = ref(hass.signedOutWhy ?? '')
 const busy = ref<'demo' | 'live' | 'passkey' | null>(null)
@@ -176,7 +192,8 @@ async function connect() {
       <p class="fine">{{ demoFine[0] }}<a href="https://github.com/Runewatt/Runewatt#readme">{{ t('lg.install') }}</a>{{ demoFine[1] }}</p>
     </section>
     <section v-else class="panel" aria-labelledby="connect-title">
-      <h2 id="connect-title">{{ t('lg.title') }}</h2>
+      <h2 id="connect-title">{{ t(setupRequired ? 'setup.title' : 'lg.title') }}</h2>
+      <p v-if="setupRequired" data-testid="setup-resume">{{ t('setup.verify') }}</p>
       <form v-if="how === 'password'" class="form" data-testid="sign-in" @submit.prevent="signIn">
         <label class="field">
           <span>{{ t('lg.server') }}</span>
@@ -213,7 +230,7 @@ async function connect() {
           <input v-model="token" class="input" type="password" autocomplete="off" :placeholder="t('lg.token_placeholder')" />
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.connecting') : t('lg.connect') }}</button>
+        <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.connecting') : t(setupRequired ? 'setup.continue' : 'lg.connect') }}</button>
         <button class="link" type="button" data-testid="use-password" @click="switchTo('password')">{{ t('lg.use_password') }}</button>
       </form>
       <p class="fine">

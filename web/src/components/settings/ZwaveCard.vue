@@ -240,7 +240,7 @@ const text = computed(() => {
         <p class="ask-title">{{ t('zw.grant_h') }}</p>
         <p class="hint">{{ t('zw.grant_p') }}</p>
         <label v-for="c in asked" :key="c" class="check">
-          <input v-model="granted" type="checkbox" :value="c" />
+          <input data-1p-ignore v-model="granted" type="checkbox" :value="c" />
           <span>{{ className(c) }}</span>
         </label>
         <div class="actions">
@@ -256,7 +256,7 @@ const text = computed(() => {
           >
         </p>
         <div class="actions">
-          <input v-model="pin" class="pin" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345" :aria-label="t('zw.pin')" />
+          <input data-1p-ignore v-model="pin" class="pin" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="12345" :aria-label="t('zw.pin')" />
           <button type="submit" class="btn btn-primary" :disabled="busy || !pinOk" data-testid="zwave-pin-ok">{{ t('zw.add_device') }}</button>
           <button type="button" class="btn btn-small" :disabled="busy" @click="send('stop_pairing')">{{ t('gen.cancel') }}</button>
         </div>
@@ -270,7 +270,7 @@ const text = computed(() => {
         <p class="hint">{{ canScan ? t('zw.qr_p_scan') : t('zw.qr_p') }}</p>
         <video v-if="scanning" ref="video" class="scan" muted playsinline data-testid="zwave-qr-video"></video>
         <div class="actions">
-          <input v-model="qr" class="qr" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="9001…" :aria-label="t('zw.qr_label')" />
+          <input data-1p-ignore v-model="qr" class="qr" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="9001…" :aria-label="t('zw.qr_label')" />
           <button type="submit" class="btn btn-primary" :disabled="busy || !qrOk" data-testid="zwave-qr-ok">{{ t('ed.add') }}</button>
           <button v-if="canScan && !scanning" type="button" class="btn btn-small" :disabled="busy" data-testid="zwave-qr-scan" @click="scan">
             <Icon name="camera" :size="18" />{{ t('zw.scan') }}

@@ -5,6 +5,17 @@ A home is run by more than one person. Each person gets an account. An account c
 controls it, follows its history and dashboards. The first account is the **owner**, made on
 first run. The owner is always an active admin and can't be removed.
 
+If setup is interrupted, opening the app returns the sole owner without a password to
+**Finish setting up your account**. Signed out, the app first asks for the owner access token
+from the config folder's `initial_token` file (or the first-start logs). Signed in as the owner,
+it asks for a username and a password twice before opening the home. Refreshing or restarting
+does not skip this step. An empty installation creates its owner and token on startup as usual.
+An existing home with more than one person keeps its normal sign-in flow.
+
+The public `/auth/providers` response includes `runewatt_setup_required`, a boolean hint with
+no account details or credentials. It grants no access: completing setup uses the same
+authenticated owner-only credential command as Settings › Accounts.
+
 People sign in with a username and password, the way they do in Home Assistant. Access tokens
 ([api.md](api.md#tokens)) still work alongside, for scripts, wall tablets, AI agents and share
 links.

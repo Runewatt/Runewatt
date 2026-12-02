@@ -263,11 +263,16 @@ fn content_type(parts: &axum::http::request::Parts) -> Option<&str> {
     parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok())
 }
 
-async fn providers() -> Json<Value> {
-    Json(json!({
-        "providers": [{"name": "Runewatt", "id": null, "type": "homeassistant"}],
-        "preselect_remember_me": true,
-    }))
+async fn providers(State(state): State<AppState>) -> Response {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({
+            "providers": [{"name": "Runewatt", "id": null, "type": "homeassistant"}],
+            "preselect_remember_me": true,
+            "runewatt_setup_required": state.auth.setup_required(),
+        })),
+    )
+        .into_response()
 }
 
 async fn start_flow(State(state): State<AppState>, req: Request) -> Response {
@@ -495,6 +500,26 @@ pub fn routes() -> Vec<RouteSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn providers_report_unfinished_setup_without_exposing_owner_credentials() {
+        use crate::auth::AuthStore;
+        use std::sync::Arc;
+        let auth = Arc::new(AuthStore::load(None).unwrap());
+        let token = auth.ensure_owner().unwrap().unwrap();
+        let state = AppState::new(runewatt_core::Runewatt::new_in_memory(), auth.clone());
+        let response = providers(State(state.clone())).await;
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+        let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
+        let v: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["runewatt_setup_required"], true);
+        assert!(!String::from_utf8_lossy(&body).contains(&token));
+        assert_eq!(v["providers"][0]["type"], "homeassistant");
+        auth.add_credential(&auth.users()[0].id, "owner", "a long password").unwrap();
+        let response = providers(State(state)).await;
+        let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&body).unwrap()["runewatt_setup_required"], false);
+    }
 
     #[test]
     fn codes_go_only_to_the_app_that_asked() {

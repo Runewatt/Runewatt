@@ -204,9 +204,9 @@ Everything Runewatt keeps goes in `./config`, and the server runs as `PUID`:`PGI
 `id -g` tell you yours), never as root. `TZ` is your home's time zone on first start, and
 `RUNEWATT_BIND` the address and port it listens on.
 
-Open <http://localhost:9288>, choose **Use an access token instead**, paste the token, and you're
-in. Give yourself a username and password in **Settings → Accounts**, and add the people you live
-with. Go to **Plugins → Browse** to add your first integration ([Docker guide](docs/docker.md), [without Docker, as a systemd service](docs/systemd.md), [running on your network](docs/lan-deployment.md), [an https address with Tailscale, Cloudflare Tunnel or Pangolin](docs/remote-access.md)). Once it has an https address, put it on your phone's home screen from **Settings → This device**: it installs as an app, with no app store, and gets [notifications](docs/notifications.md) from your automations.
+Open <http://localhost:9288>, paste the owner token, and finish setting up your username and
+password. **First steps** then guides you through your home settings, devices, rooms and backups.
+Add the people you live with in **Settings → Accounts**. Go to **Plugins → Browse** to add your first integration ([Docker guide](docs/docker.md), [without Docker, as a systemd service](docs/systemd.md), [running on your network](docs/lan-deployment.md), [an https address with Tailscale, Cloudflare Tunnel or Pangolin](docs/remote-access.md)). Once it has an https address, put it on your phone's home screen from **Settings → This device**: it installs as an app, with no app store, and gets [notifications](docs/notifications.md) from your automations.
 
 **Just want a look?** [Explore the demo house](https://runewatt.github.io/Runewatt/): the real
 web app, fully interactive, running entirely in your browser with no server. It lives only

@@ -184,8 +184,9 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      v0.4.43 to v0.4.47 (every `runewatt:lan` operation, including listening, announcements and
      UDP; the agent is in the Runewatt image). Still to do: try it with real devices across two
      containers.
-   - More languages in the common dictionary (21 since v0.4.39), and translating the web app's
-     pages (started in v0.4.40 with the navigation; docs/localization.md, "The web app").
+   - More languages in the common dictionary (21 since v0.4.39). The web app is translated into
+     all 21 (v0.4.40 to v0.4.112; docs/localization.md, "The web app"); text the server sends
+     still follows the server's language.
    - Reading HA backup archives isn't planned: the importer already reads the config folder
      inside one.
 

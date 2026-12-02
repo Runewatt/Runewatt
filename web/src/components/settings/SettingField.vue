@@ -121,16 +121,16 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
 
     <div class="control">
       <label v-if="k.type === 'bool'" class="switch">
-        <input :id="id" type="checkbox" role="switch" :checked="Boolean(setting.value)" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLInputElement).checked)" />
+        <input data-1p-ignore :id="id" type="checkbox" role="switch" :checked="Boolean(setting.value)" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLInputElement).checked)" />
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         <span class="state">{{ setting.value ? t('ce.on') : t('sf.off') }}</span>
       </label>
 
-      <select v-else-if="k.type === 'choice'" :id="id" class="input" :value="setting.value" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLSelectElement).value)">
+      <select data-1p-ignore v-else-if="k.type === 'choice'" :id="id" class="input" :value="setting.value" :disabled="busy" :aria-describedby="describedBy" @change="commit(($event.target as HTMLSelectElement).value)">
         <option v-for="c in k.choices" :key="c.value" :value="c.value">{{ c.label }}</option>
       </select>
 
-      <textarea
+      <textarea data-1p-ignore
         v-else-if="isList"
         :id="id"
         v-model="draft"
@@ -144,12 +144,12 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
       ></textarea>
 
       <div v-else class="with-unit">
-        <input
+        <input data-1p-ignore
           :id="id"
           v-model="draft"
           class="input"
           :type="k.type === 'int' || k.type === 'float' ? 'number' : k.type === 'secret' ? 'password' : k.type === 'text' && k.format === 'url' ? 'url' : 'text'"
-          :autocomplete="isSecret ? 'new-password' : undefined"
+          autocomplete="off"
           :min="k.type === 'int' || k.type === 'float' ? k.min : undefined"
           :max="k.type === 'int' || k.type === 'float' ? k.max : undefined"
           :step="k.type === 'int' || k.type === 'float' ? step : undefined"

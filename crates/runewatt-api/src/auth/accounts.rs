@@ -131,6 +131,20 @@ pub enum RefreshError {
 }
 
 impl AuthStore {
+    /// An empty home, or its sole owner without a password, has not finished setup.
+    /// System accounts (integrations) do not count as people. This is a hint only:
+    /// setting the owner's credentials still requires authenticating as the owner.
+    pub fn setup_required(&self) -> bool {
+        self.reload_if_changed();
+        let d = self.data.read();
+        let mut people = d.users.iter().filter(|u| !u.system_generated);
+        let Some(owner) = people.next() else { return true };
+        people.next().is_none()
+            && owner.is_owner
+            && owner.is_active
+            && !d.credentials.iter().any(|c| c.user_id == owner.id)
+    }
+
     /// The username this account signs in with, if it has one.
     pub fn username_of(&self, user_id: &str) -> Option<String> {
         self.data.read().credentials.iter().find(|c| c.user_id == user_id).map(|c| c.username.clone())
@@ -500,6 +514,7 @@ impl AuthStore {
     /// `auth/current_user` for this account.
     pub fn current_user_json(&self, u: &User) -> Value {
         let mut v = u.as_current_user_json();
+        v["runewatt_setup_required"] = json!(u.is_owner && self.setup_required());
         if self.username_of(&u.id).is_some() {
             v["credentials"] = json!([{"auth_provider_type": "homeassistant", "auth_provider_id": null}]);
         }
@@ -511,6 +526,44 @@ impl AuthStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unfinished_setup_survives_restarts_until_the_owner_has_a_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let auth = AuthStore::load(Some(dir.path())).unwrap();
+        assert!(auth.setup_required());
+        let token = auth.ensure_owner().unwrap().unwrap();
+        let owner = auth.users().into_iter().find(|u| u.is_owner).unwrap();
+        assert!(auth.setup_required());
+        assert_eq!(auth.current_user_json(&owner)["runewatt_setup_required"], true);
+        // An invalid attempt must not complete setup or consume the initial owner token.
+        assert!(auth.add_credential(&owner.id, "owner", "short").is_err());
+        drop(auth);
+        let auth = AuthStore::load(Some(dir.path())).unwrap();
+        assert!(auth.setup_required());
+        assert!(auth.verify(&token).is_some());
+        auth.add_credential(&owner.id, "owner", "a long password").unwrap();
+        assert!(!auth.setup_required());
+        assert!(!AuthStore::load(Some(dir.path())).unwrap().setup_required());
+    }
+
+    #[test]
+    fn setup_does_not_reopen_for_a_home_with_multiple_people() {
+        let auth = AuthStore::load(None).unwrap();
+        auth.ensure_owner().unwrap();
+        let member = auth.create_user("Member", false).unwrap();
+        assert!(!auth.setup_required());
+        assert_eq!(auth.current_user_json(&member)["runewatt_setup_required"], false);
+    }
+
+    #[test]
+    fn system_accounts_do_not_hide_unfinished_setup() {
+        let auth = AuthStore::load(None).unwrap();
+        auth.ensure_owner().unwrap();
+        let system = auth.create_user("Integration", false).unwrap();
+        auth.data.write().users.iter_mut().find(|u| u.id == system.id).unwrap().system_generated = true;
+        assert!(auth.setup_required());
+    }
 
     #[test]
     fn hmac_matches_rfc_4231() {

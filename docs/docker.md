@@ -45,8 +45,9 @@ docker compose exec runewatt cat /config/initial_token
 
 The sections below add to `compose.yaml`; run `docker compose up -d` again after changing it.
 
-On the sign-in page, choose **Use an access token instead** and paste it in. Everything else is set in the web UI under **Settings**, and saved
-in `/config`.
+The unfinished-setup page asks for that token, then takes you through choosing a username and
+password. **First steps** guides you through the rest of your home. Everything else is set in
+the web UI under **Settings**, and saved in `/config`.
 
 ## Tags
 

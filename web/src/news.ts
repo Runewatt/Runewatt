@@ -5,17 +5,19 @@
 // Add one with each release that brings something people will see (docs/development.md).
 //
 // It's for the people who run the home, not for everyone who looks at it: only an admin sees it, and never on a
-// dashboard (a wall tablet signed in as an admin shouldn't glint). What's been seen is kept with the account on the
-// server, so it's cleared once, not once per browser; this browser keeps a copy for servers that can't.
+// dashboard, except first-step guidance. What's been seen is kept with the account on the
+// server, so it's cleared once, not once per browser; the demo keeps a browser copy.
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
 import { useServerSettings } from '@/stores/settings'
+import { useAccounts } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { loadJSON, saveJSON } from '@/utils/storage'
 
 export interface NewThing {
+  kind?: 'intro'
   /** Kept in the record of what's been seen: short, lowercase, never reused. */
   id: string
   /** When the release that brought it came out (YYYY-MM-DD). It's new for NEW_FOR_DAYS after. */
@@ -33,6 +35,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'home-map-picker', date: '2026-12-02', where: '/settings/home', crumb: ['Settings', 'Home'],
+    title: 'Pick your home on a map',
+    body: 'Zoom in, place a pin and adjust it before saving. You can still paste coordinates or use this device’s location.',
+  },
   {
     id: 'lan-agent', date: '2026-11-30', where: '/settings/network', crumb: ['Settings', 'Local network'],
     title: 'A LAN agent',
@@ -355,6 +362,35 @@ export const NEWS: NewThing[] = [
   },
 ]
 
+/** First steps use the same flags, tray, dismissal and account storage as release notes. */
+export const INTRO: NewThing[] = [
+  {
+    id: 'intro-account', kind: 'intro', date: '2026-12-02', where: '/settings/accounts', crumb: ['Settings', 'Accounts'],
+    title: 'Make it easy to get back in',
+    body: 'Check your username and password, add a passkey if you like, and invite the people at home. Put away the first-run token once you have checked that you can sign in.',
+  },
+  {
+    id: 'intro-home', kind: 'intro', date: '2026-12-02', where: '/settings/home', crumb: ['Settings', 'Home'],
+    title: 'Tell Runewatt about your home',
+    body: 'Set your home’s name, location, time zone and units so times, weather and sun-based automations make sense where you live.',
+  },
+  {
+    id: 'intro-devices', kind: 'intro', date: '2026-12-02', where: '/plugins', crumb: ['Plugins'],
+    title: 'Connect your first devices',
+    body: 'Install an integration for something in your home, then follow its setup. Already use Home Assistant? Settings › Home Assistant can bring your existing setup over.',
+  },
+  {
+    id: 'intro-rooms', kind: 'intro', date: '2026-12-02', where: '/settings/areas', crumb: ['Settings', 'Areas'],
+    title: 'Give your devices a room',
+    body: 'Create areas such as Kitchen or Living room and assign your devices. Rooms keep the home organized as you add more.',
+  },
+  {
+    id: 'intro-backups', kind: 'intro', date: '2026-12-02', where: '/settings/backups', crumb: ['Settings', 'Backups'],
+    title: 'Keep a way back',
+    body: 'Make your first backup and keep its recovery key somewhere safe outside this server. Set up automatic backups as your home grows.',
+  },
+]
+
 /** How long after its release a thing counts as new, and how long the tray keeps what's been seen. */
 export const NEW_FOR_DAYS = 60
 const SEEN_FOR_DAYS = 30
@@ -365,13 +401,23 @@ interface NewsRecord {
   seen: Record<string, string>
   /** Asked not to have new things pointed out. */
   off: boolean
+  /** Features already present on this account's first visit. Missing on legacy records. */
+  baseline?: string[]
 }
 
 const KEY = 'runewatt.news'
 
 function stored(): NewsRecord {
   const r = loadJSON<Partial<NewsRecord> | null>(KEY, null)
-  return { seen: r?.seen && typeof r.seen === 'object' ? { ...r.seen } : {}, off: !!r?.off }
+  return normalize(r)
+}
+
+function normalize(r: Partial<NewsRecord> | null): NewsRecord {
+  if (!r || typeof r !== 'object') return { seen: {}, off: false, baseline: NEWS.map((n) => n.id) }
+  return {
+    seen: r.seen && typeof r.seen === 'object' ? { ...r.seen } : {}, off: !!r.off,
+    baseline: Array.isArray(r.baseline) ? r.baseline.filter((id) => typeof id === 'string') : undefined,
+  }
 }
 
 export const news = reactive<NewsRecord>(stored())
@@ -380,16 +426,18 @@ export const newsTray = ref(false)
 
 /** Only what's still on the list is worth keeping. */
 function record(): NewsRecord {
-  const ids = new Set(NEWS.map((n) => n.id))
-  return { seen: Object.fromEntries(Object.entries(news.seen).filter(([id]) => ids.has(id))), off: news.off }
+  const ids = new Set([...NEWS, ...INTRO].map((n) => n.id))
+  return { seen: Object.fromEntries(Object.entries(news.seen).filter(([id]) => ids.has(id))), off: news.off, baseline: news.baseline }
 }
 
 /** The account's copy on the server has been read, so changes go there too. */
 let synced = false
+const loaded = ref(false)
+let generation = 0
 
 function save() {
   const r = record()
-  saveJSON(KEY, r)
+  if (useHass().mode === 'demo') saveJSON(KEY, r)
   if (synced) void push(r)
 }
 
@@ -397,32 +445,39 @@ async function push(r: NewsRecord) {
   try {
     await useHass().conn?.sendMessagePromise({ type: 'frontend/set_user_data', key: KEY, value: r })
   } catch {
-    // Kept in this browser all the same.
+    // Keep the current view; a later change will retry saving the whole record.
   }
 }
 
 /** Read the account's copy: what's been seen anywhere counts here, and the switch follows the account. */
-async function pull() {
+async function pull(epoch: number) {
   const c = useHass().conn
   if (!c) return
   let v: Partial<NewsRecord> | null = null
   try {
     v = (await c.sendMessagePromise<{ value: Partial<NewsRecord> | null }>({ type: 'frontend/get_user_data', key: KEY }))?.value ?? null
   } catch {
-    return // A server without account settings: this browser's copy is all there is.
+    // No account storage: use a fresh baseline rather than borrowing another account's history.
+    if (epoch === generation) {
+      Object.assign(news, normalize(null))
+      loaded.value = true
+    }
+    return
   }
-  if (v && typeof v === 'object') {
-    if (v.seen && typeof v.seen === 'object') news.seen = { ...v.seen, ...news.seen }
-    if (typeof v.off === 'boolean') news.off = v.off
-  }
+  if (epoch !== generation || c !== useHass().conn) return
+  // Live accounts are authoritative. A shared browser's previous account or demo must not
+  // hide this person's first steps, or make all the current features look new to them.
+  const finishingSetup = useAccounts().me?.setupRequired === true && !v?.baseline
+  Object.assign(news, finishingSetup ? normalize({ ...v, baseline: NEWS.map((n) => n.id) }) : normalize(v))
   synced = true
-  const merged = record()
-  saveJSON(KEY, merged)
-  // What this browser had seen that the account hadn't goes to the account.
-  if (Object.keys(merged.seen).some((id) => !v?.seen?.[id]) || v?.off !== merged.off) void push(merged)
+  loaded.value = true
+  if (!v || finishingSetup) {
+    void push(record())
+    newsTray.value = true
+  }
 }
 
-/** Where a dashboard is shown: nothing is pointed out there. */
+/** Where a dashboard is shown: only introductory notes are pointed out there. */
 const DASHBOARD = /^\/(d\/[^/]+|share(\/.*)?)?\/?$/
 const onDashboard = ref(false)
 /** Bumped when an app shell starts, so what's new is worked out from that app's stores, not an earlier one's. */
@@ -438,6 +493,7 @@ setInterval(() => (now.value = Date.now()), 60 * 60 * 1000)
 export function watchNews() {
   const hass = useHass()
   const settings = useServerSettings()
+  const accounts = useAccounts()
   const route = useRoute()
   shell.value++
   watch(
@@ -454,9 +510,19 @@ export function watchNews() {
     { immediate: true },
   )
   watch(
-    () => hass.ready && hass.mode === 'live' && settings.supported === true,
-    (admin) => {
-      if (admin) void pull()
+    () => [hass.ready, hass.mode, hass.conn, settings.supported, accounts.me?.setupRequired] as const,
+    (_current, previous) => {
+      const epoch = ++generation
+      synced = false
+      loaded.value = false
+      if (!hass.ready || previous?.[1] !== hass.mode || previous?.[2] !== hass.conn) newsTray.value = false
+      if (!hass.ready || settings.supported !== true) return
+      if (hass.mode === 'live') void pull(epoch)
+      else if (hass.mode === 'demo') {
+        Object.assign(news, stored())
+        loaded.value = true
+        save()
+      }
     },
     { immediate: true },
   )
@@ -466,13 +532,19 @@ export function watchNews() {
 function forMe() {
   void shell.value
   const hass = useHass()
-  if (!hass.ready || hass.mode === 'share' || onDashboard.value) return []
+  if (!hass.ready || hass.mode === 'share' || !loaded.value) return []
   if (useServerSettings().supported !== true) return []
-  return NEWS.filter((n) => now.value - Date.parse(n.date) < NEW_FOR_DAYS * DAY)
+  const intro = news.baseline ? INTRO : []
+  // First steps must be reachable on the initial dashboard too. Release flags stay off it.
+  if (onDashboard.value) return intro
+  return [...intro, ...NEWS.filter((n) => !news.baseline?.includes(n.id) && now.value - Date.parse(n.date) < NEW_FOR_DAYS * DAY)]
 }
 
 /** New things still to see, newest first. */
 export const unseen = computed(() => forMe().filter((n) => !news.seen[n.id]))
+export const hasIntro = computed(() => unseen.value.some((n) => n.kind === 'intro'))
+export const notesTitle = computed(() => t(hasIntro.value ? 'nt.first_steps' : 'nav.whats_new'))
+export const notesCount = computed(() => hasIntro.value ? t('nt.steps_count', { count: unseen.value.length }) : t('nav.new_count', { count: unseen.value.length }))
 /** New things seen lately, most recently seen first. */
 export const seenLately = computed(() =>
   forMe()
@@ -487,7 +559,7 @@ export function isNew(id: string): boolean {
 }
 /** The new thing with this id. */
 export function newThing(id: string): NewThing | undefined {
-  return NEWS.find((n) => n.id === id)
+  return [...INTRO, ...NEWS].find((n) => n.id === id)
 }
 /** The new things still to see on this page or under it (`/settings` covers every settings page). */
 export function newUnder(path: string): string[] {
@@ -519,7 +591,7 @@ export function markAllSeen(): string[] {
 export function markAllSeenWithUndo() {
   const ids = markAllSeen()
   if (ids.length) {
-    useToasts().push(t('nt.marked', { count: ids.length }), 'info', {
+    useToasts().push(t(ids.some((id) => newThing(id)?.kind === 'intro') ? 'nt.steps_marked' : 'nt.marked', { count: ids.length }), 'info', {
       label: t('nt.undo'),
       run: () => unsee(ids),
     })
@@ -541,8 +613,10 @@ export function setPointingOut(on: boolean) {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key !== KEY) return
+    if (useHass().mode !== 'demo') return
     const r = stored()
     news.seen = r.seen
     news.off = r.off
+    news.baseline = r.baseline
   })
 }

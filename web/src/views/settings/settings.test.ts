@@ -146,6 +146,8 @@ describe('settings pages', () => {
     expect(el.querySelector('[data-testid="ha-bridge-status"]')?.textContent).toContain('Bridge is off')
     const tok = el.querySelector<HTMLInputElement>('#set-ha_token')!
     expect(tok.type).toBe('password')
+    expect(tok.hasAttribute('data-1p-ignore')).toBe(true)
+    expect(tok.autocomplete).toBe('off')
     expect(tok.placeholder).toBe('Paste it here')
 
     // Leaving it empty saves nothing.

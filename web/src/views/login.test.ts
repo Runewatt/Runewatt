@@ -35,6 +35,18 @@ async function mount(): Promise<HTMLElement> {
 }
 
 describe('sign-in', () => {
+  it('returns an unfinished home to token verification before account setup', async () => {
+    site.demo = false
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ runewatt_setup_required: true }) }))
+    const el = await mount()
+    await new Promise((r) => setTimeout(r, 0))
+    await nextTick()
+    expect(el.querySelector('[data-testid="setup-resume"]')?.textContent).toContain('initial_token')
+    expect(el.querySelector('[data-testid="token-sign-in"]')).not.toBeNull()
+    expect(el.querySelector('[data-testid="sign-in"]')).toBeNull()
+    expect(el.textContent).toContain('Continue account setup')
+  })
+
   it('asks for a username and password, or a token instead', async () => {
     site.demo = false
     const el = await mount()

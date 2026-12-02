@@ -2,7 +2,7 @@
 // `config/auth_provider/homeassistant/*` for their usernames and passwords (docs/accounts.md). Admins manage everyone;
 // everybody can change their own password.
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import { canceled, createPasskey } from '@/ha/passkeys'
 import { useHass } from './hass'
@@ -29,6 +29,7 @@ export interface Me {
   is_admin: boolean
   /** Signs in with a username and password. */
   hasPassword: boolean
+  setupRequired?: boolean
 }
 
 /** One of your passkeys. */
@@ -58,6 +59,11 @@ export const useAccounts = defineStore('accounts', () => {
   /** null = not asked yet; false = this account can't see the others (not an admin), or the server has no accounts. */
   const canManage = ref<boolean | null>(null)
   const loading = ref(false)
+  const needsSetup = computed(() => {
+    const people = list.value.filter((a) => !a.system_generated)
+    return canManage.value === true && me.value?.setupRequired === true && me.value.is_owner && !me.value.hasPassword &&
+      people.length === 1 && people[0]?.id === me.value.id
+  })
   const passkeys = ref<Passkey[]>([])
   /** The server keeps passkeys (Runewatt does; Home Assistant doesn't). */
   const passkeysOn = ref(false)
@@ -69,27 +75,34 @@ export const useAccounts = defineStore('accounts', () => {
   }
 
   async function refresh() {
+    const connection = hass.conn
+    if (!connection) return
     loading.value = true
     try {
-      const u = await send<{ id: string; name: string; is_owner: boolean; is_admin: boolean; credentials?: { auth_provider_type: string }[] }>({
+      const u = await connection.sendMessagePromise<{ id: string; name: string; is_owner: boolean; is_admin: boolean; runewatt_setup_required?: boolean; credentials?: { auth_provider_type: string }[] }>({
         type: 'auth/current_user',
       })
+      if (connection !== hass.conn) return
       me.value = {
         id: u.id,
         name: u.name,
         is_owner: u.is_owner,
         is_admin: u.is_admin,
         hasPassword: (u.credentials ?? []).some((c) => c.auth_provider_type === 'homeassistant'),
+        setupRequired: u.runewatt_setup_required === true,
       }
       if (u.is_admin) {
-        list.value = await send<Account[]>({ type: 'config/auth/list' })
+        const people = await connection.sendMessagePromise<Account[]>({ type: 'config/auth/list' })
+        if (connection !== hass.conn) return
+        list.value = people
         canManage.value = true
       } else canManage.value = false
     } catch (e) {
+      if (connection !== hass.conn) return
       if (e instanceof HassCommandError && (e.code === 'unauthorized' || e.code === 'unknown_command')) canManage.value = false
       else throw e
     } finally {
-      loading.value = false
+      if (connection === hass.conn) loading.value = false
     }
   }
 
@@ -140,7 +153,7 @@ export const useAccounts = defineStore('accounts', () => {
       if (a.username === null) await send({ type: 'config/auth_provider/homeassistant/create', user_id: a.id, username: username ?? '', password })
       else await send({ type: 'config/auth_provider/homeassistant/admin_change_password', user_id: a.id, password })
       await reload()
-      if (a.id === me.value?.id && me.value) me.value = { ...me.value, hasPassword: true }
+      if (a.id === me.value?.id && me.value) me.value = { ...me.value, hasPassword: true, setupRequired: false }
     })
   }
 
@@ -209,7 +222,7 @@ export const useAccounts = defineStore('accounts', () => {
   }
 
   return {
-    list, me, canManage, loading, refresh, add, update, setPassword, setUsername, remove, changeOwnPassword,
+    list, me, canManage, loading, needsSetup, refresh, add, update, setPassword, setUsername, remove, changeOwnPassword,
     passkeys, passkeysOn, refreshPasskeys, addPasskey, renamePasskey, removePasskey,
   }
 })

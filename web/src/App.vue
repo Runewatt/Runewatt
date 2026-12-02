@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
 import { useThemeStore } from '@/stores/theme'
@@ -15,6 +15,8 @@ import LocationNudge from '@/components/LocationNudge.vue'
 import NewsTray from '@/components/NewsTray.vue'
 import OfflinePage from '@/components/OfflinePage.vue'
 import LoginView from '@/views/LoginView.vue'
+import SetupView from '@/views/SetupView.vue'
+import { useAccounts } from '@/stores/accounts'
 import PinSheet from '@/share/PinSheet.vue'
 import ShareGone from '@/share/ShareGone.vue'
 import { takePendingShare } from '@/share/link'
@@ -23,6 +25,24 @@ import { watchNews } from '@/news'
 import { askedForExternalAuth, inExternalApp } from '@/ha/externalAuth'
 
 const hass = useHass()
+const accounts = useAccounts()
+const checkingSetup = ref(false)
+let setupCheck = 0
+watch(() => hass.ready && hass.mode === 'live' ? hass.conn : null, async (conn) => {
+  const check = ++setupCheck
+  checkingSetup.value = !!conn
+  accounts.me = null
+  accounts.list = []
+  accounts.canManage = null
+  if (!conn) return
+  try {
+    await accounts.refresh()
+  } catch {
+    // Older/Home Assistant servers may not support account management.
+  } finally {
+    if (check === setupCheck) checkingSetup.value = false
+  }
+}, { immediate: true })
 useThemeStore() // applies the active theme immediately
 const ui = useUi()
 watchNews()
@@ -61,7 +81,7 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="booting" class="boot" aria-busy="true" :aria-label="t('app.loading')">
+  <div v-if="booting || checkingSetup" class="boot" aria-busy="true" :aria-label="t('app.loading')">
     <svg viewBox="0 0 32 32" width="56" height="56" aria-hidden="true">
       <rect x="8.5" y="4.8125" width="2.875" height="22.375" fill="currentColor" />
       <path d="M8.94 8.11 16.24 12.85 9.04 17.04 22.13 27 14.21 17.71 23.76 13.15 11.38 5z" fill="currentColor" stroke="currentColor" stroke-width=".375" stroke-linejoin="round" />
@@ -80,6 +100,7 @@ function onKey(e: KeyboardEvent) {
     <ShareGone v-else :message="hass.shareError" @retry="openShare" />
   </template>
   <LoginView v-else-if="!hass.mode" />
+  <SetupView v-else-if="hass.mode === 'live' && accounts.needsSetup" />
   <div v-else class="shell">
     <a class="skip" href="#main">{{ t('app.skip') }}</a>
     <NavRail />

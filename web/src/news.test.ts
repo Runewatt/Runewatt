@@ -6,9 +6,10 @@ import NavRail from '@/components/NavRail.vue'
 import NewsTray from '@/components/NewsTray.vue'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
+import { useAccounts } from '@/stores/accounts'
 import { useToasts } from '@/stores/toasts'
 import { router as appRouter } from '@/router'
-import { NEWS, isNew, markAllSeenWithUndo, markSeen, news, newsTray, newOn, newUnder, setPointingOut, unseen, watchNews } from './news'
+import { INTRO, NEWS, isNew, markAllSeenWithUndo, markSeen, news, newsTray, newOn, newUnder, setPointingOut, unseen, watchNews } from './news'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function until(cond: () => boolean, ms = 3000) {
@@ -38,8 +39,10 @@ let app: App | null = null
 beforeEach(() => {
   // The demo keeps its settings there.
   vi.stubGlobal('localStorage', fakeStorage())
+  localStorage.setItem('runewatt.news', JSON.stringify({ seen: {}, off: false }))
   news.seen = {}
   news.off = false
+  news.baseline = undefined
   newsTray.value = false
 })
 afterEach(() => {
@@ -69,8 +72,90 @@ async function mount(before?: () => void): Promise<{ el: HTMLElement; router: Ro
 }
 
 describe("what's new", () => {
+  it('starts a new visitor with first steps and no historical release flags, including on the dashboard', async () => {
+    localStorage.removeItem('runewatt.news')
+    const { el, router } = await mount()
+    await useHass().connectDemo()
+    await until(() => unseen.value.length > 0)
+    expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
+    expect(NEWS.every((n) => !isNew(n.id))).toBe(true)
+    expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain('first steps')
+    await router.push('/')
+    expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
+    markSeen('intro-home')
+    expect(JSON.parse(localStorage.getItem('runewatt.news')!).seen).toHaveProperty('intro-home')
+    await router.push('/settings/home')
+    expect(newOn('/settings/home')).toEqual([])
+  })
+
+  it('preserves the baseline and introductions across browsers, but flags subsequent releases', async () => {
+    const { router } = await mount()
+    const hass = useHass()
+    await hass.connectDemo()
+    const baseline = NEWS.slice(1).map((n) => n.id)
+    let kept: unknown = { seen: { 'intro-home': new Date().toISOString() }, off: false, baseline }
+    hass.conn = { sendMessagePromise: async (m: { type: string; value?: unknown }) => {
+      if (m.type === 'frontend/get_user_data') return { value: kept }
+      if (m.type === 'frontend/set_user_data') kept = m.value
+    } } as never
+    hass.mode = 'live'
+    await until(() => !!news.baseline)
+    expect(isNew('intro-home')).toBe(false)
+    expect(isNew(NEWS[0]!.id)).toBe(true)
+    expect(isNew(NEWS[1]!.id)).toBe(false)
+    await router.push('/settings/accounts')
+    markSeen('intro-account')
+    await until(() => !!(kept as { seen: Record<string, string> }).seen['intro-account'])
+    expect((kept as { baseline: string[] }).baseline).toEqual(baseline)
+  })
+
+  it('replaces the release backlog with first steps when resuming old unfinished setup', async () => {
+    await mount()
+    const hass = useHass()
+    await hass.connectDemo()
+    await until(() => useServerSettings().supported === true)
+    let kept: unknown = { seen: {}, off: false }
+    hass.conn = { sendMessagePromise: async (m: { type: string; value?: unknown }) => {
+      if (m.type === 'frontend/get_user_data') return { value: kept }
+      if (m.type === 'frontend/set_user_data') kept = m.value
+    } } as never
+    hass.mode = 'live'
+    await until(() => unseen.value.length === NEWS.length)
+    useAccounts().me = { id: 'owner', name: 'Owner', is_owner: true, is_admin: true, hasPassword: false, setupRequired: true }
+    await until(() => !!news.baseline)
+    expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
+    expect((kept as { baseline: string[] }).baseline).toEqual(NEWS.map((n) => n.id))
+    expect(newsTray.value).toBe(true)
+    useAccounts().me = { ...useAccounts().me!, setupRequired: false, hasPassword: true }
+    await nextTick()
+    await until(() => unseen.value.length === INTRO.length)
+    expect(newsTray.value).toBe(true) // Ready to show when the account form yields to the home.
+  })
+
+  it('waits for the account before showing flags and discards a previous account’s delayed response', async () => {
+    await mount()
+    const hass = useHass()
+    await hass.connectDemo()
+    await until(() => useServerSettings().supported === true)
+    let reply!: (v: unknown) => void
+    hass.conn = { sendMessagePromise: () => new Promise((resolve) => { reply = resolve }) } as never
+    hass.mode = 'live'
+    await until(() => typeof reply === 'function')
+    expect(unseen.value).toEqual([])
+    let kept: unknown = null
+    hass.conn = { sendMessagePromise: async (m: { type: string; value?: unknown }) => {
+      if (m.type === 'frontend/get_user_data') return { value: null }
+      if (m.type === 'frontend/set_user_data') kept = m.value
+    } } as never
+    await until(() => kept !== null)
+    reply({ value: { seen: {}, off: true } })
+    await nextTick()
+    expect(news.off).toBe(false)
+    expect(news.baseline).toEqual(NEWS.map((n) => n.id))
+    expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
+  })
+
   it('points it out, and the tray takes you there', async () => {
-    vi.stubGlobal('localStorage', fakeStorage())
     const { el, router } = await mount()
     await useHass().connectDemo()
     // The demo can change settings, so the home's location is among what's new.
@@ -79,7 +164,7 @@ describe("what's new", () => {
     const count = NEWS.length
     expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count} new`)
     expect(newUnder('/scenes')).toEqual(['scenes'])
-    expect(newUnder('/settings')).toEqual(['lan-agent', 'web-language', 'plugin-backups', 'agent-presets', 'voice-exposure', 'voice-timers', 'voice-satellites', 'voice-speak', 'voice-pipelines', 'voice-services', 'code-cards', 'first-run-token', 'plugin-process', 'map-card', 'nfc-tags', 'share-target', 'last-state', 'app-badge', 'notification-buttons', 'wall-tablet', 'zigbee-ui', 'zwave-qr', 'zwave-ui', 'zwave', 'zigbee', 'radios', 'mqtt-broker', 'offsite-backups', 'groups', 'template-sensors', 'schedules', 'ha-import-running', 'phone-app-screens', 'people', 'phone-notifications', 'phone-apps', 'temperature-units', 'themes-art', 'restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
+    expect(newUnder('/settings')).toEqual(['home-map-picker', 'lan-agent', 'web-language', 'plugin-backups', 'agent-presets', 'voice-exposure', 'voice-timers', 'voice-satellites', 'voice-speak', 'voice-pipelines', 'voice-services', 'code-cards', 'first-run-token', 'plugin-process', 'map-card', 'nfc-tags', 'share-target', 'last-state', 'app-badge', 'notification-buttons', 'wall-tablet', 'zigbee-ui', 'zwave-qr', 'zwave-ui', 'zwave', 'zigbee', 'radios', 'mqtt-broker', 'offsite-backups', 'groups', 'template-sensors', 'schedules', 'ha-import-running', 'phone-app-screens', 'people', 'phone-notifications', 'phone-apps', 'temperature-units', 'themes-art', 'restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
     // Appearance is /settings itself.
     expect(newOn('/settings')).toEqual(['web-language', 'themes-art'])
     expect(el.querySelector('a[href="/scenes"] .newpip')).not.toBeNull()
@@ -127,7 +212,7 @@ describe("what's new", () => {
 
   it('what the account has seen is seen in every browser', async () => {
     vi.stubGlobal('localStorage', fakeStorage())
-    // This browser had seen scripts; the account (on another browser) had seen scenes.
+    // This browser's previous account had seen scripts; this account has seen scenes.
     localStorage.setItem('runewatt.news', JSON.stringify({ seen: { scripts: '2026-11-28T10:00:00Z' }, off: false }))
     news.seen = { scripts: '2026-11-28T10:00:00Z' }
     let kept: unknown = { seen: { scenes: '2026-11-28T09:00:00Z' }, off: false }
@@ -146,10 +231,8 @@ describe("what's new", () => {
     // As a live server would be.
     hass.conn = conn as never
     hass.mode = 'live'
-    await until(() => !isNew('scenes') && sent.length >= 2)
-    expect(isNew('scripts')).toBe(false)
-    // This browser's sightings went to the account.
-    expect((kept as { seen: Record<string, string> }).seen).toHaveProperty('scripts')
+    await until(() => !isNew('scenes') && isNew('scripts') && sent.length >= 1)
+    expect((kept as { seen: Record<string, string> }).seen).not.toHaveProperty('scripts')
     markSeen('timers')
     await until(() => !!(kept as { seen: Record<string, string> }).seen.timers)
   })
@@ -212,7 +295,7 @@ describe("what's new", () => {
 
   it('every new thing is somewhere real', () => {
     const ids = new Set<string>()
-    for (const n of NEWS) {
+    for (const n of [...NEWS, ...INTRO]) {
       expect(n.id).toMatch(/^[a-z0-9-]+$/)
       expect(ids.has(n.id), n.id).toBe(false)
       ids.add(n.id)

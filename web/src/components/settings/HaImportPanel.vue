@@ -144,7 +144,7 @@ function startOver() {
     </p>
     <p v-if="!hass.httpSession()" class="note">{{ t('hi.demo') }}</p>
     <template v-else>
-      <input
+      <input data-1p-ignore
         ref="picker"
         type="file"
         webkitdirectory
@@ -166,11 +166,11 @@ function startOver() {
         <div class="fields">
           <label class="field">
             <span>{{ t('hi.address') }}</span>
-            <input v-model="haUrl" class="input" type="url" inputmode="url" placeholder="http://homeassistant.local:8123" autocomplete="off" data-testid="ha-import-url" />
+            <input data-1p-ignore v-model="haUrl" class="input" type="url" inputmode="url" placeholder="http://homeassistant.local:8123" autocomplete="off" data-testid="ha-import-url" />
           </label>
           <label class="field">
             <span>{{ t('lg.token') }}</span>
-            <input v-model="haToken" class="input" type="password" autocomplete="off" spellcheck="false" data-testid="ha-import-token" />
+            <input data-1p-ignore v-model="haToken" class="input" type="password" autocomplete="off" spellcheck="false" data-testid="ha-import-token" />
           </label>
         </div>
         <div class="actions">

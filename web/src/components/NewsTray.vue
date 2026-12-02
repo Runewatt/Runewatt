@@ -4,7 +4,7 @@
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 import Sheet from './Sheet.vue'
-import { markAllSeenWithUndo, markSeen, news, newsTray, type NewThing, seenLately, setPointingOut, unseen } from '@/news'
+import { markAllSeenWithUndo, markSeen, news, newsTray, type NewThing, seenLately, setPointingOut, unseen, notesTitle, hasIntro } from '@/news'
 import { t, type Key } from '@/i18n'
 
 // The way to a new thing is written in English; the steps the app already has names for are shown translated.
@@ -42,7 +42,7 @@ function go(n: NewThing) {
   <Sheet :open="newsTray" labelledby="news-title" width="540px" @close="close">
     <div class="tray" data-testid="news-tray">
       <header class="top">
-        <h2 id="news-title">{{ t('nav.whats_new') }}</h2>
+        <h2 id="news-title">{{ notesTitle }}</h2>
         <span v-if="unseen.length" class="count">{{ t('nt.to_see', { count: unseen.length }) }}</span>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="close"><Icon name="close" /></button>
       </header>
@@ -59,7 +59,7 @@ function go(n: NewThing) {
             <button type="button" class="btn btn-ghost there" @click="go(n)">{{ t('nt.take_me') }}</button>
           </li>
         </ul>
-        <p v-else class="none">{{ t('nt.all_seen') }}</p>
+        <p v-else class="none">{{ t(news.baseline ? 'nt.steps_seen' : 'nt.all_seen') }}</p>
 
         <template v-if="seenLately.length">
           <h3>{{ t('nt.seen_lately') }}</h3>
@@ -78,7 +78,7 @@ function go(n: NewThing) {
 
       <footer>
         <button type="button" class="linkish" data-testid="news-pointing" @click="setPointingOut(news.off)">
-          {{ news.off ? t('nt.point_out') : t('nt.stop_pointing') }}
+          {{ news.off ? t(hasIntro ? 'nt.steps_point_out' : 'nt.point_out') : t(hasIntro ? 'nt.steps_stop_pointing' : 'nt.stop_pointing') }}
         </button>
         <button type="button" class="btn btn-primary" :disabled="!unseen.length" data-testid="news-mark-all" @click="markAllSeenWithUndo">
           {{ t('nt.mark_all') }}
