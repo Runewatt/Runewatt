@@ -24,6 +24,7 @@ on:
       - wit/**
       - web/**
       - plugins/**
+      - packaging/**
       - sdk/**
       - scripts/check-bundled-plugins.mjs
       - .github/workflows/docker.yml
@@ -131,7 +132,12 @@ jobs:
           docker exec runewatt runewatt-server token list | grep -qi owner \
             || { echo "::error::the CLI couldn't read the config folder"; exit 1; }
 
-          RUNEWATT_TEST_TOKEN="$token" node scripts/check-bundled-plugins.mjs
+          RUNEWATT_TEST_TTS=1 RUNEWATT_TEST_TOKEN="$token" node scripts/check-bundled-plugins.mjs
+
+          # A disconnected network proves the model and selected voice are fully bundled.
+          docker run --rm --network none --entrypoint /usr/share/runewatt/tts/pocket-tts \
+            -w /usr/share/runewatt/tts runewatt:check generate --config model.yaml \
+            --voice voices/alba.safetensors --text "The kitchen lights are off." --output-path /tmp/speech.wav --quiet
 
           if [ -n "$VERSION" ]; then
             docker run --rm runewatt:check --version | grep -qx "runewatt-server $VERSION" \
@@ -226,7 +232,7 @@ jobs:
           for arch in amd64 arm64; do
             name="runewatt-$VERSION-linux-$arch"
             mkdir "$name"
-            cp -r "out/linux_$arch/runewatt-server" "out/linux_$arch/web" "out/linux_$arch/plugins" "$name/"
+            cp -r "out/linux_$arch/runewatt-server" "out/linux_$arch/web" "out/linux_$arch/plugins" "out/linux_$arch/tts" "$name/"
             cp README.md packaging/runewatt.service "$name/"
             chmod +x "$name/runewatt-server"
             tar -czf "dist/$name.tar.gz" "$name"
@@ -252,7 +258,7 @@ jobs:
             sleep 1
           done
           RUNEWATT_TEST_TOKEN="$(cat "$native_config/initial_token")" \
-            RUNEWATT_TEST_WS=ws://127.0.0.1:9290/api/websocket node scripts/check-bundled-plugins.mjs
+            RUNEWATT_TEST_TTS=1 RUNEWATT_TEST_WS=ws://127.0.0.1:9290/api/websocket node scripts/check-bundled-plugins.mjs
           kill "$native_pid"
           wait "$native_pid"
           trap - EXIT

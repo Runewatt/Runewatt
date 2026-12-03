@@ -14,7 +14,7 @@
 use super::vad::{Heard, Segmenter};
 use super::{AGENT, Pipeline, Pipelines};
 use crate::conversation::{Agent, Request};
-use crate::wyoming::{Audio, Voice, synthesize, transcribe, wav};
+use crate::wyoming::{Audio, Voice, transcribe, wav};
 use parking_lot::Mutex;
 use runewatt_api::ext::{EventSink, SubscriptionStarter, WsError, WsRequest};
 use runewatt_api::routes::RouteSpec;
@@ -239,7 +239,7 @@ impl Pipelines {
                 "tts-start",
                 json!({"engine": engine, "language": p.tts_language.clone().unwrap_or_else(|| p.language.clone()), "voice": p.tts_voice, "tts_input": say}),
             );
-            match synthesize(&service.address(), None, &say, &voice).await {
+            match self.services.synthesize(&service, &say, &voice).await {
                 Ok(audio) => {
                     let token = format!("{}.wav", self.spoken.put(wav::encode(&audio)));
                     let url = format!("/api/tts_proxy/{token}");

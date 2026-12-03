@@ -7,7 +7,7 @@
 
 use super::Pipelines;
 use super::run::MAX_SAY;
-use crate::wyoming::{Voice, synthesize, wav};
+use crate::wyoming::{Voice, wav};
 use runewatt_core::Runewatt;
 use runewatt_core::service::{ServiceCall, ServiceDescription, ServiceError, ServiceResponse};
 use serde_json::{Map, Value, json};
@@ -117,7 +117,9 @@ impl Pipelines {
             language: text(Some(&call.data), "language"),
             speaker: text(options, "speaker"),
         };
-        let audio = synthesize(&service.address(), None, message, &voice)
+        let audio = self
+            .services
+            .synthesize(&service, message, &voice)
             .await
             .map_err(|e| ServiceError::Failed(format!("{}: {e}", service.name)))?;
         let token = self.spoken.put(wav::encode(&audio));

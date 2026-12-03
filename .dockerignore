@@ -8,6 +8,7 @@
 !web/
 !plugins/
 !sdk/
+!packaging/
 
 **/target/
 plugins/dist/

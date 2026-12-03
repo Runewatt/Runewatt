@@ -36,4 +36,19 @@ try {
   assert.equal(installed.plugin_id,theme.id);
   await cmd('runewatt/plugins/uninstall', {plugin_id:theme.id});
   console.log(`${found.length} bundled packages discovered and verified; theme installed and removed through Browse API.`);
+  if (process.env.RUNEWATT_TEST_TTS === '1') {
+    const services = await cmd('runewatt/voice/services/list');
+    const pocket = services.find(s => s.id === 'runewatt-pocket-tts');
+    assert.ok(pocket?.bundled && pocket.entities.tts, 'Bundled speech must be registered automatically');
+    assert.equal(pocket.voices.length, 6);
+    assert.ok(pocket.voices.every(v => !v.license.includes('NC')), 'Default voices must permit commercial use');
+    const pipelines = await cmd('assist_pipeline/pipeline/list');
+    assert.equal(pipelines.pipelines[0].tts_engine, pocket.entities.tts);
+    const spoken = await cmd('runewatt/voice/services/try', {tts:pocket.id, text:'The kitchen lights are off.'});
+    const wav = Buffer.from(spoken.wav, 'base64');
+    assert.equal(wav.subarray(0, 4).toString(), 'RIFF');
+    assert.ok(wav.length > 24000 && spoken.seconds > 0.5, 'Engine must return real speech audio');
+    assert.equal(spoken.heard, null, 'Speech preview must not need a recognition server');
+    console.log('Bundled Pocket TTS registered, selected in the initial pipeline, and generated speech through the API.');
+  }
 } finally { clearTimeout(timeout); ws.close(); }

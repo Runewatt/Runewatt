@@ -17,7 +17,7 @@ OUT = ROOT / "web/src/generated/licenses.json"
 
 def inputs():
     paths = [ROOT / p for p in ["Cargo.lock", "plugins/Cargo.lock", "web/package-lock.json",
-                               "scripts/licenses.py", "web/src/maps/README.md"]]
+                               "scripts/licenses.py", "web/src/maps/README.md", "packaging/tts/assets.json", "packaging/tts/dependencies.json"]]
     paths += [ROOT / "Cargo.toml", ROOT / "plugins/Cargo.toml", ROOT / "sdk/Cargo.toml"]
     paths += list((ROOT / "crates").glob("*/Cargo.toml"))
     paths += list((ROOT / "plugins").glob("*/Cargo.toml"))
@@ -97,6 +97,26 @@ def main():
     text = "Natural Earth map data is in the public domain. No permission is needed to use Natural Earth.\nSource and terms: https://www.naturalearthdata.com/about/terms-of-use/"
     texts.append(text)
     add("data", "Natural Earth", "5.1.2", "Public domain", "https://www.naturalearthdata.com/about/terms-of-use/", [len(texts)-1])
+    tts = ROOT / "packaging/tts"
+    dependencies = json.loads((tts / "dependencies.json").read_text())
+    for package in dependencies["packages"]:
+        ids = []
+        for tid in package["texts"]:
+            text = dependencies["texts"][tid].replace("\r\n", "\n").strip()
+            if text not in texts:
+                texts.append(text)
+            ids.append(texts.index(text))
+        add("server", package["name"], package["version"], package["license"], package["url"], ids)
+    lock = json.loads((tts / "assets.json").read_text())
+    add("data", "Pocket TTS English model", "english_18m_2026-10", "CC-BY-4.0",
+        "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning", [])
+    for asset in lock["assets"]:
+        if "voice" in asset:
+            v = asset["voice"]
+            text = f'{v["attribution"]}. {v["license"]}. Voice embeddings by Kyutai. Source and terms: {v["url"]}'
+            texts.append(text)
+            add("data", "Pocket TTS voice: " + v["id"] + (" (optional noncommercial pack)" if asset.get("noncommercial") else ""),
+                "english_18m_2026-10", v["license"], v["url"], [len(texts)-1])
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(dict(inputs=inputs(), packages=sorted(packages.values(), key=lambda p: (p["name"].lower(), p["version"])), texts=texts),
                               ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

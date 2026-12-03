@@ -1,13 +1,16 @@
 # Running Runewatt as a systemd service
 
 For a Linux machine without Docker (a Raspberry Pi, a small server). Each release's tarball
-holds the server, web UI, first-party plugin catalog, and `runewatt.service`, a unit that runs Runewatt as its own
+holds the server, web UI, first-party plugin catalog, offline Pocket TTS, and `runewatt.service`, a unit that runs Runewatt as its own
 user and locks it down. It needs glibc 2.36 or later: Debian 12, Raspberry Pi OS bookworm,
 Ubuntu 23.04 or newer.
 
 Keep the archive's `plugins/` directory beside `runewatt-server`. It is discovered automatically,
 including on upgrades. Open **Plugins → Browse** to review permissions and install an integration
 from the offline catalog. If the directory is moved, set `RUNEWATT_BUNDLED_PLUGINS` to its path.
+Keep `tts/` beside the executable too: Settings › Voice discovers it automatically. Its
+helper needs the C++ runtime (`libstdc++6` on Debian/Ubuntu), and uses systemd's private temporary
+directory for each answer. See [voice.md](voice.md#bundled-speech) for voices and licenses.
 
 ## Install
 

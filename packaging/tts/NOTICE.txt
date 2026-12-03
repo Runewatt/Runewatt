@@ -1,0 +1,12 @@
+Pocket TTS by Kyutai, https://github.com/kyutai-labs/pocket-tts
+Engine: MIT, see LICENSE-engine.txt and DEPENDENCY-LICENSES.json.
+Model: english_18m_2026-10, CC BY 4.0, by Kyutai.
+https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
+https://creativecommons.org/licenses/by/4.0/
+The supplied model configuration is modified to reference packaged local files.
+Voice embeddings were computed by Kyutai from the credited recordings.
+Each included voice's author, source and license is listed in voices.json.
+Original recording credits and terms are in VOICE-LICENSES.md.
+CC0: https://creativecommons.org/publicdomain/zero/1.0/
+CC BY-NC 4.0: https://creativecommons.org/licenses/by-nc/4.0/
+Cosette and Jean are optional NONCOMMERCIAL voices, excluded from the default build.

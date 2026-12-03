@@ -36,6 +36,8 @@ export interface VoiceService {
   host: string
   port: number
   info: Info
+  bundled?: boolean
+  voices?: { id: string; license: string; attribution: string; url: string }[]
   checked_at: string | null
   problem: string | null
   /** The entities it has, which pipelines name: `stt.whisper`, `tts.piper`. A satellite has its
@@ -69,7 +71,7 @@ export interface FoundService {
 
 export interface Tried {
   said: string
-  heard: string
+  heard: string | null
   seconds: number
   /** The audio, a base64 WAV. */
   wav: string

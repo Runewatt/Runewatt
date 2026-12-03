@@ -1,14 +1,38 @@
 # Voice
 
 Say "turn off the kitchen lights" to a speaker in the kitchen, or type it, and it happens, with
-an answer. Runewatt brings no cloud service and no speech engine of its own. It speaks the
+an answer. Docker builds and native release archives include **Pocket TTS**, a CPU speech
+engine with an English model and six voices. Speech is generated locally: no account,
+runtime downloads, or external service is needed. It also speaks the
 **Wyoming protocol**, so the speech-to-text, text-to-speech and wake-word servers people already
 run (faster-whisper, Piper, openWakeWord, and the voice satellites built on them) work with it
 unchanged, on your own network.
 
 Typing needs nothing extra: open quick actions (Ctrl/⌘+K, or the search button), type a sentence
-and choose **Say**. Speaking needs a speech-to-text server; spoken answers need a text-to-speech
-server; a speaker in a room needs a satellite.
+and choose **Say**. Speaking needs a speech-to-text server; spoken answers can use the bundled
+engine; a speaker in a room needs a satellite.
+
+### Bundled speech
+
+Settings › Voice lists **Pocket TTS** automatically. New installations use it in the initial
+pipeline; existing pipelines keep their choices. Select it as a pipeline's text-to-speech
+engine to enable it after an upgrade. **Try it** works without a speech-to-text server.
+
+The helper starts on demand and exits after each answer, keeping no model in memory while
+idle. One answer runs at a time, with a 60-second limit. Only packaged voice ids are accepted;
+there is no voice-cloning upload or URL input. Native archives discover `tts/` beside the
+server. `RUNEWATT_TTS_DIR` overrides that directory.
+
+The default voices are Alba, Marius, Javert, Anna, Bill Boerst and Caro Davy (CC BY or CC0).
+Settings › Voice and About contain credits and license links; the bundle also carries the
+model card, voice terms and dependency notices. Custom Docker builds can add Cosette and Jean
+with `--build-arg TTS_NONCOMMERCIAL=1`. Those two voices are **CC BY-NC 4.0**, labeled for
+noncommercial use, and are excluded from official default builds.
+
+`packaging/tts/assets.json` pins the model, tokenizer, voice embeddings and notices by URL
+revision and SHA-256. The Dockerfile pins the upstream engine commit. Changing either requires
+regenerating the dependency notices and About inventory and running the offline speech smoke
+test. Downloads happen only during image construction.
 
 ## The pieces
 

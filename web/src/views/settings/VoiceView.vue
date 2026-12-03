@@ -164,6 +164,10 @@ const pipelineError = ref('')
 const preferredSpeaks = computed(() => !!pipelines.value.find((p) => p.id === preferred.value)?.tts_engine)
 const sttChoices = computed(() => services.value.filter((s) => s.entities?.stt).map((s) => ({ id: s.entities!.stt!, name: s.name })))
 const ttsChoices = computed(() => services.value.filter((s) => s.entities?.tts).map((s) => ({ id: s.entities!.tts!, name: s.name })))
+function voiceLabel(engine: string | null, name: string) {
+  const voice = services.value.find((s) => s.entities?.tts === engine)?.voices?.find((v) => v.id === name)
+  return voice?.license.includes('NC') ? `${name} (noncommercial)` : name
+}
 
 async function loadPipelines() {
   if (!live.value) return
@@ -244,7 +248,8 @@ function play() {
           <li v-for="s in services" :key="s.id" :data-service="s.id">
             <div class="what">
               <span class="name">{{ s.name }}</span>
-              <span class="addr">{{ s.host }}:{{ s.port }}</span>
+              <span class="addr">{{ s.bundled ? "Built in · offline" : `${s.host}:${s.port}` }}</span>
+              <details v-if="s.bundled && s.voices"><summary>Voice credits and licenses</summary><p v-for="v in s.voices" :key="v.id" class="hint"><a :href="v.url" target="_blank" rel="noopener noreferrer">{{ v.id }} · {{ v.attribution }}</a> — {{ v.license }}<strong v-if="v.license.includes('NC')"> · Noncommercial use only</strong></p></details>
               <span v-for="o in offers(s.info)" :key="o.label + o.text" class="offer"><b>{{ o.label }}:</b> {{ o.text }}</span>
               <span v-if="s.problem" class="err"><Icon name="alert" :size="14" /> {{ s.problem }}</span>
               <span v-if="s.entities?.satellite" class="sat-state" data-testid="satellite-state">
@@ -266,7 +271,7 @@ function play() {
               <button type="button" class="btn btn-small" @click="ui.openEntity(s.entities.satellite!)">{{ tr('vo.room') }}</button>
             </div>
             <button type="button" class="btn btn-small" :disabled="busy === s.id" @click="check(s)"><Icon name="restart" :size="16" />{{ tr('vo.check') }}</button>
-            <button type="button" class="icon-btn" :aria-label="tr('vo.remove_x', { name: s.name })" @click="remove(s)"><Icon name="trash" :size="18" /></button>
+            <button v-if="!s.bundled" type="button" class="icon-btn" :aria-label="tr('vo.remove_x', { name: s.name })" @click="remove(s)"><Icon name="trash" :size="18" /></button>
           </li>
         </ul>
       </section>
@@ -301,9 +306,9 @@ function play() {
         </ul>
       </section>
 
-      <section v-if="speakers.length && listeners.length" class="card" :aria-label="tr('vo.try_aria')">
+      <section v-if="speakers.length" class="card" :aria-label="tr('vo.try_aria')">
         <h2>{{ tr('vo.try_title') }}</h2>
-        <p class="hint">{{ tr('vo.try_hint') }}</p>
+        <p class="hint">{{ listeners.length ? tr('vo.try_hint') : 'Hear a spoken answer. Speech recognition can be added separately.' }}</p>
         <form class="add" @submit.prevent="tryIt">
           <label class="field grow">
             <span>{{ tr('vo.sentence') }}</span>
@@ -326,7 +331,7 @@ function play() {
           <button type="submit" class="btn btn-primary" :disabled="!sentence.trim() || trying" data-testid="voice-try"><Icon name="speaker" :size="18" />{{ trying ? tr('vo.trying') : tr('vo.try') }}</button>
         </form>
         <div v-if="tried" class="tried" role="status" data-testid="voice-tried">
-          <span><b>{{ tr('vo.heard') }}</b> {{ tried.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
+          <span v-if="tried.heard !== null"><b>{{ tr('vo.heard') }}</b> {{ tried.heard ? tr('vo.quoted', { text: tried.heard }) : tr('vo.nothing') }}</span>
           <button type="button" class="btn btn-small" @click="play"><Icon name="play" :size="16" />{{ tr('vo.play_again', { seconds: num(tried.seconds, 1) }) }}</button>
         </div>
       </section>
@@ -381,7 +386,7 @@ function play() {
                 <span>{{ tr('vo.voice') }}</span>
                 <select class="input" :value="p.tts_voice ?? ''" @change="change(p, 'tts_voice', $event)">
                   <option value="">{{ tr('vo.own_choice') }}</option>
-                  <option v-for="v in voicesFor(services, p.tts_engine)" :key="v" :value="v">{{ v }}</option>
+                  <option v-for="v in voicesFor(services, p.tts_engine)" :key="v" :value="v">{{ voiceLabel(p.tts_engine, v) }}</option>
                 </select>
               </label>
             </div>

@@ -110,7 +110,11 @@ impl Pipelines {
                 conversation_language: first,
                 stt_engine: None,
                 stt_language: None,
-                tts_engine: None,
+                tts_engine: services
+                    .items()
+                    .iter()
+                    .find(|s| s.id == crate::wyoming::pocket::ID)
+                    .and_then(|s| services.entity_of(s, "tts")),
                 tts_language: None,
                 tts_voice: None,
                 wake_word_entity: None,

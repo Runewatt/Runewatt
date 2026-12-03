@@ -316,6 +316,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(mobile_app::MobileAppsExt(phones.clone())));
     state = state.with_extension(Arc::new(person::PeopleExt(people.clone())));
     let voice_services = wyoming::services::Services::load(Some(&opts.config_dir));
+    voice_services.with_bundled_tts();
     voice_services.with_entities(&runewatt);
     state = state.with_extension(Arc::new(wyoming::services::ServicesExt(voice_services.clone())));
     extra_routes.extend(mobile_app::routes(phones.clone()));

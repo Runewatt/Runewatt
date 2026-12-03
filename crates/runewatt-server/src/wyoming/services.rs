@@ -97,6 +97,7 @@ pub struct Found {
 }
 
 pub struct Services {
+    pocket: std::sync::OnceLock<super::pocket::Pocket>,
     store: Option<Store>,
     data: Mutex<Data>,
     runewatt: std::sync::OnceLock<runewatt_core::Runewatt>,
@@ -139,11 +140,32 @@ impl Services {
             None => Data::default(),
         };
         Arc::new(Services {
+            pocket: Default::default(),
             store,
             data: Mutex::new(data),
             runewatt: Default::default(),
             on_change: Default::default(),
         })
+    }
+
+    /// Register packaged speech without persisting it as a user-managed network service.
+    pub fn with_bundled_tts(&self) {
+        if let Some(pocket) = super::pocket::Pocket::discover() {
+            let _ = self.pocket.set(pocket);
+            self.sync_entities();
+        }
+    }
+
+    pub async fn synthesize(&self, service: &Service, text: &str, voice: &Voice) -> Result<Audio, super::Error> {
+        if service.id == super::pocket::ID {
+            return self
+                .pocket
+                .get()
+                .ok_or_else(|| super::Error::Service("bundled speech is unavailable".into()))?
+                .synthesize(text, voice)
+                .await;
+        }
+        synthesize(&service.address(), None, text, voice).await
     }
 
     /// Add a service as it is, without asking it anything: for tests elsewhere.
@@ -204,6 +226,10 @@ impl Services {
             }
         }
         v["entities"] = Value::Object(entities);
+        if s.id == super::pocket::ID {
+            v["bundled"] = json!(true);
+            v["voices"] = json!(self.pocket.get().map(super::pocket::Pocket::voices));
+        }
         v
     }
 
@@ -303,7 +329,22 @@ impl Services {
     }
 
     pub fn items(&self) -> Vec<Service> {
-        self.data.lock().items.clone()
+        let mut items = self.data.lock().items.clone();
+        if let Some(pocket) = self.pocket.get() {
+            items.insert(
+                0,
+                Service {
+                    id: super::pocket::ID.into(),
+                    name: "Pocket TTS".into(),
+                    host: "bundled".into(),
+                    port: 0,
+                    info: pocket.info(),
+                    checked_at: None,
+                    problem: None,
+                },
+            );
+        }
+        items
     }
 
     fn save(&self, d: &Data) {
@@ -355,12 +396,15 @@ impl Services {
     }
 
     fn get(&self, id: &str) -> Result<Service, WsError> {
-        self.data.lock().items.iter().find(|s| s.id == id).cloned().ok_or_else(|| WsError::not_found("no such service"))
+        self.items().into_iter().find(|s| s.id == id).ok_or_else(|| WsError::not_found("no such service"))
     }
 
     /// Ask a service again what it offers.
     pub async fn check(&self, id: &str) -> Result<Service, WsError> {
         let s = self.get(id)?;
+        if id == super::pocket::ID {
+            return Ok(s);
+        }
         let asked = describe(&s.address()).await;
         let mut d = self.data.lock();
         let s = d.items.iter_mut().find(|s| s.id == id).ok_or_else(|| WsError::not_found("no such service"))?;
@@ -380,6 +424,11 @@ impl Services {
     }
 
     pub fn remove(&self, id: &str) -> Result<(), WsError> {
+        if id == super::pocket::ID {
+            return Err(WsError::invalid(
+                "bundled speech cannot be removed; choose another pipeline voice to stop using it",
+            ));
+        }
         let mut d = self.data.lock();
         let before = d.items.len();
         d.items.retain(|s| s.id != id);
@@ -448,18 +497,25 @@ impl Services {
             }
         };
         let speaker = pick(tts, |i| !i.tts.is_empty(), "text-to-speech")?;
-        let listener = pick(asr, |i| !i.asr.is_empty(), "speech-to-text")?;
+        let listener = if asr.is_some() || items.iter().any(|s| !s.info.asr.is_empty()) {
+            Some(pick(asr, |i| !i.asr.is_empty(), "speech-to-text")?)
+        } else {
+            None
+        };
         let failed = |s: &Service, e: super::Error| WsError::new("unavailable", format!("{}: {e}", s.name));
-        let said =
-            synthesize(&speaker.address(), None, text, &Voice::default()).await.map_err(|e| failed(&speaker, e))?;
+        let said = self.synthesize(&speaker, text, &Voice::default()).await.map_err(|e| failed(&speaker, e))?;
         let heard_from =
             to_16k_mono(&said).ok_or_else(|| WsError::invalid("that voice's audio format isn't one Runewatt reads"))?;
-        let heard = transcribe(&listener.address(), None, None, &heard_from).await.map_err(|e| failed(&listener, e))?;
+        let heard = if let Some(listener) = &listener {
+            Some(transcribe(&listener.address(), None, None, &heard_from).await.map_err(|e| failed(listener, e))?)
+        } else {
+            None
+        };
         Ok(json!({
             "said": text,
             "heard": heard,
             "tts": speaker.id,
-            "asr": listener.id,
+            "asr": listener.map(|s| s.id),
             "seconds": said.duration().as_secs_f64(),
             "wav": base64::engine::general_purpose::STANDARD.encode(wav::encode(&said)),
         }))

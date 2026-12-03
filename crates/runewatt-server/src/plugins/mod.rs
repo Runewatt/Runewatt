@@ -20,6 +20,7 @@ pub mod bridge;
 mod bundled;
 pub mod github;
 pub mod http;
+mod official;
 pub mod storage;
 pub mod translations;
 
@@ -134,6 +135,25 @@ struct Catalog {
     signed: bool,
     /// `owner/repo` for a release looked up on GitHub (installs without a trusted key).
     github: Option<String>,
+}
+
+fn resolve_catalogs(
+    catalogs: Vec<Catalog>,
+    id: &str,
+    req: &semver::VersionReq,
+    api: &semver::VersionReq,
+) -> Option<(Catalog, IndexVersion, String)> {
+    let mut best: Option<(Catalog, IndexVersion, String)> = None;
+    for c in catalogs {
+        if let Ok((_, v)) = c.index.resolve(id, req, api) {
+            // Equal versions keep the earlier bundled copy usable offline.
+            if best.as_ref().is_none_or(|(_, previous, _)| v.version > previous.version) {
+                let v = v.clone();
+                best = Some((c, v, id.to_owned()));
+            }
+        }
+    }
+    best
 }
 
 /// Network catalog state, for the UI's "stale catalog" banner.
@@ -474,6 +494,10 @@ impl PluginSystem {
         }
         if let Some(bundle) = &opts.bundled_dir {
             bundled::register(bundle, &trust_dir(&dir))?;
+            let official = official::register(&dir)?;
+            if opts.remote_index.is_none() {
+                opts.remote_index = Some(official);
+            }
             let index = bundle.join("index.json");
             if !opts.indexes.contains(&index) {
                 opts.indexes.push(index);
@@ -904,13 +928,8 @@ impl PluginSystem {
         } else {
             format!("={ver}").parse().map_err(|_| WsError::invalid("bad version"))?
         };
-        for c in self.catalogs() {
-            if let Ok((_, v)) = c.index.resolve(id, &req, &supported_api(self.manager.policy().experimental_async)) {
-                let v = v.clone();
-                return Ok((c, v, id.to_owned()));
-            }
-        }
-        Err(WsError::not_found(format!("No package {r} in the configured catalogs.")))
+        resolve_catalogs(self.catalogs(), id, &req, &supported_api(self.manager.policy().experimental_async))
+            .ok_or_else(|| WsError::not_found(format!("No package {r} in the configured catalogs.")))
     }
 
     /// Download a source: local catalogs read files; network sources go through `NetFetcher`
@@ -1183,7 +1202,8 @@ impl PluginSystem {
     /// Search results. Local packages are opened and verified; network entries are described
     /// from the catalog's metadata (no download until inspect / install).
     pub async fn search(&self, query: &str) -> Vec<Value> {
-        let mut out = Vec::new();
+        let mut out: Vec<Value> = Vec::new();
+        let mut versions = HashMap::<String, semver::Version>::new();
         for c in self.catalogs() {
             for p in c.index.search(query) {
                 let Ok((_, v)) = c.index.resolve(
@@ -1193,6 +1213,11 @@ impl PluginSystem {
                 ) else {
                     continue;
                 };
+                if versions.get(&p.id).is_some_and(|previous| previous >= &v.version) {
+                    continue;
+                }
+                versions.insert(p.id.clone(), v.version.clone());
+                out.retain(|entry| entry["id"].as_str() != Some(p.id.as_str()));
                 if c.base.is_some() {
                     match self.catalog_entry(&c, &p.id, v).await {
                         Ok(e) => out.push(e),
@@ -2208,5 +2233,53 @@ mod secret_tests {
         }
         let nested = json!({ "type": "array", "items": { "type": "object", "properties": { "pin": { "type": "string", "format": "password" } } } });
         assert!(holds_password(&nested));
+    }
+}
+
+#[cfg(test)]
+mod catalog_resolution_tests {
+    use super::*;
+
+    fn catalog(name: &str, version: &str, api: &str) -> Catalog {
+        let index = serde_json::from_value(json!({
+            "index_version": 1, "name": name, "plugins": [{
+                "id": "test.plugin", "name": "Plugin", "versions": [{
+                    "version": version, "api": api, "source": {"type": "file", "path": "plugin.rwp"},
+                    "package_sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                    "manifest_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                }]
+            }]
+        }))
+        .unwrap();
+        Catalog { base: None, index, signed: true, github: None }
+    }
+
+    #[test]
+    fn online_updates_win_but_ties_and_incompatible_updates_keep_the_bundle() {
+        let local = catalog("bundled", "1.0.0", "0.1.0");
+        let api = "^0.1".parse().unwrap();
+        for (remote_version, remote_api, expected) in [
+            ("1.1.0", "0.1.0", "online"),
+            ("1.0.0", "0.1.0", "bundled"),
+            ("0.9.0", "0.1.0", "bundled"),
+            ("2.0.0", "9.0.0", "bundled"),
+        ] {
+            let (chosen, _, _) = resolve_catalogs(
+                vec![local.clone(), catalog("online", remote_version, remote_api)],
+                "test.plugin",
+                &semver::VersionReq::STAR,
+                &api,
+            )
+            .unwrap();
+            assert_eq!(chosen.index.name, expected);
+        }
+        let (chosen, _, _) = resolve_catalogs(
+            vec![local, catalog("online", "1.1.0", "0.1.0")],
+            "test.plugin",
+            &"=1.0.0".parse().unwrap(),
+            &api,
+        )
+        .unwrap();
+        assert_eq!(chosen.index.name, "bundled");
     }
 }

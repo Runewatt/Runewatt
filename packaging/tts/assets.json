@@ -1,0 +1,147 @@
+{
+  "engine_revision": "a228e828a41fc919ebc7db15fbb367ea7fc3c35e",
+  "assets": [
+    {
+      "file": "upstream-model.yaml",
+      "url": "https://raw.githubusercontent.com/kyutai-labs/pocket-tts/a228e828a41fc919ebc7db15fbb367ea7fc3c35e/pocket_tts/config/english_18m_2026-10.yaml",
+      "sha256": "3ec91f2f298d3fd283b98093d432f236c30523262f74e7e820a60d9625426700"
+    },
+    {
+      "file": "model.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/a7056f505a4a8ca72d8b5fb1440071d6f1a35739/languages/english_18m_2026-10/model.safetensors",
+      "sha256": "599329dcea2f2a8d17b575e1c6e11b78822453c9073040d55c26faadf4883188"
+    },
+    {
+      "file": "tokenizer.model",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/08ffc58775e62aad9409511b9591c9af626270f3/languages/english_18m_2026-10/tokenizer.model",
+      "sha256": "d461765ae179566678c93091c5fa6f2984c31bbe990bf1aa62d92c64d91bc3f6"
+    },
+    {
+      "file": "voices/alba.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/alba.safetensors",
+      "sha256": "11554cbe9f3d3a3e10722932df9952bb44928e534f7af3200524659166b5627a",
+      "noncommercial": false,
+      "voice": {
+        "id": "alba",
+        "file": "voices/alba.safetensors",
+        "license": "CC-BY-4.0",
+        "attribution": "Alba MacKenna",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "voices/marius.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/marius.safetensors",
+      "sha256": "1af5d5c612ba4229871c3132eabc91566d0aad618b202059abc734cdbc124cd7",
+      "noncommercial": false,
+      "voice": {
+        "id": "marius",
+        "file": "voices/marius.safetensors",
+        "license": "CC0-1.0",
+        "attribution": "Selfie (voice donation)",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "voices/javert.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/javert.safetensors",
+      "sha256": "f93fa41fccc890a84ea6a2222cdaed5ce7cb6fea75dec1298cf12a65810479b0",
+      "noncommercial": false,
+      "voice": {
+        "id": "javert",
+        "file": "voices/javert.safetensors",
+        "license": "CC0-1.0",
+        "attribution": "Butter (voice donation)",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "voices/anna.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/anna.safetensors",
+      "sha256": "d4c2f3660183b58d6fedd428ad59ba07ff4ea9f26a16295aba127e281c746450",
+      "noncommercial": false,
+      "voice": {
+        "id": "anna",
+        "file": "voices/anna.safetensors",
+        "license": "CC-BY-4.0",
+        "attribution": "CSTR VCTK Corpus, speaker p228",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "voices/bill_boerst.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/bill_boerst.safetensors",
+      "sha256": "927a31d7627daf996efce71ee7898a799a9386738077c3bd401bd1445f6f6657",
+      "noncommercial": false,
+      "voice": {
+        "id": "bill_boerst",
+        "file": "voices/bill_boerst.safetensors",
+        "license": "CC0-1.0",
+        "attribution": "Bill Boerst (Voice Zero)",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "voices/caro_davy.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/caro_davy.safetensors",
+      "sha256": "8af057128e10c559e34a0f7f0b3c30daa31ecc8b2b84613b0416356b4af920d0",
+      "noncommercial": false,
+      "voice": {
+        "id": "caro_davy",
+        "file": "voices/caro_davy.safetensors",
+        "license": "CC0-1.0",
+        "attribution": "Caro Davy (Voice Zero)",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "voices/cosette.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/cosette.safetensors",
+      "sha256": "55ee4a23179f2efde2c4364487597050769b778363fd9dce107772371ed4fc72",
+      "noncommercial": true,
+      "voice": {
+        "id": "cosette",
+        "file": "voices/cosette.safetensors",
+        "license": "CC-BY-NC-4.0",
+        "attribution": "Expresso, speaker ex04",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "voices/jean.safetensors",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/languages/english_18m_2026-10/embeddings/jean.safetensors",
+      "sha256": "c66eec40caef9cccb1c9665fc9475af1137cf35bbd4d7be487ace2141dd8c3f8",
+      "noncommercial": true,
+      "voice": {
+        "id": "jean",
+        "file": "voices/jean.safetensors",
+        "license": "CC-BY-NC-4.0",
+        "attribution": "EARS, speaker p010",
+        "url": "https://huggingface.co/kyutai/tts-voices",
+        "language": "en"
+      }
+    },
+    {
+      "file": "LICENSE-engine.txt",
+      "url": "https://raw.githubusercontent.com/kyutai-labs/pocket-tts/a228e828a41fc919ebc7db15fbb367ea7fc3c35e/LICENSE",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    {
+      "file": "MODEL-CARD.md",
+      "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/0fc18535ef60b43603130f82832a2b6dbbe6b04b/README.md",
+      "sha256": "c01f4a60dca73aa844473181096618fe9b3bf6a148986c8c368190ba03627054"
+    },
+    {
+      "file": "VOICE-LICENSES.md",
+      "url": "https://huggingface.co/kyutai/tts-voices/resolve/323332d33f997de8394f24a193e1a76df720e01a/README.md",
+      "sha256": "47c610f38e0e0bfb4b353a2afa84a5277b748b1b808d5f77fb8ef74fb836689b"
+    }
+  ]
+}

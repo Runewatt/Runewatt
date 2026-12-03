@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Bundle offline Pocket TTS in Docker and native archives, with an English model, six permissive voices, voice credits, and an optional noncommercial voice pack for custom builds. Preview speech without a recognition server; existing pipelines keep their choices.
+- Publish a signed online plugin catalog hourly and after releases, alongside the demo site. Use immutable release assets, separate catalog and publisher keys, and the bundled catalog as an offline fallback.
+- Prefer newer compatible online plugin versions while retaining bundled copies for equal versions; show each plugin only once in Browse.
+
 ## v0.5.4 (2026-12-03)
 
 - Ship an offline catalog of 41 first-party integrations and two theme packs in Docker images and native archives. Open Plugins → Browse to review permissions and install; no catalog URL or GitHub account is required.

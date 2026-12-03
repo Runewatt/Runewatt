@@ -1,6 +1,6 @@
 # The demo house on GitHub Pages: the web UI built to open straight into the in-browser demo,
 # with no server and no sign-in. Rebuilt whenever the web UI changes on main.
-name: Demo site
+name: Demo and plugin catalog
 
 on:
   push:
@@ -8,6 +8,14 @@ on:
     paths:
       - web/**
       - .github/workflows/pages.yml
+      - packaging/catalog/**
+      - scripts/publish-catalog.py
+  schedule:
+    - cron: '17 * * * *'
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,13 +23,15 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     name: Build
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: web
@@ -43,6 +53,18 @@ jobs:
           npm run build
           # Pages has no rewrites: serve the app for every path, so links like /automations work.
           cp dist/index.html dist/404.html
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build catalog tools
+        working-directory: .
+        run: cargo build --release --locked -p runewatt-pkg --bin rwp
+      - name: Publish the signed plugin catalog
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLUGIN_SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+        run: python3 scripts/publish-catalog.py --rwp target/release/rwp --out web/dist/catalog
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist

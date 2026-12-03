@@ -2445,7 +2445,7 @@
   "vo.usual": "Usual ports: {list}.",
   "vo.demo": "Speech services run on your own network and are added to your own Runewatt server, so the demo doesn’t have them.",
   "vo.services": "Speech services",
-  "vo.intro": "Runewatt hears and speaks through Wyoming services: faster-whisper turns speech into text, Piper turns text into speech, openWakeWord listens for a wake word. Each runs as its own small server, usually a container. Voice satellites (wyoming-satellite on a Raspberry Pi, and the like) are added the same way, usually at port 10700: Runewatt keeps each connected, hears what’s said after its wake word, and answers through its speaker. Timers set on a satellite ring on it, and what it’s told to do shows in each device’s history as “by voice, on” the satellite. Wyoming has no encryption or sign-in, so keep them on your own network, or reach them over a VPN. Runewatt sends them only audio and text.",
+  "vo.intro": "Pocket TTS provides offline spoken answers when included in your installation. Add Wyoming services for speech recognition, other voices, or voice satellites. Satellites listen for their wake word and play Runewatt's answer. Keep Wyoming services on your own network or VPN: they have no encryption or sign-in.",
   "vo.none": "No speech services yet.",
   "vo.mute": "Mute",
   "vo.assistant": "Assistant",

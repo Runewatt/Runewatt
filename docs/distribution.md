@@ -52,6 +52,28 @@ permissions in the template (`id-token`, `attestations`, `packages`).
 
 ## 2. Registry → index
 
+### Official catalog
+
+The official updating catalog is
+`https://runewatt.github.io/Runewatt/catalog/index.json`. The Pages workflow publishes it
+alongside the demo hourly, after a release workflow completes, and on manual dispatch.
+`scripts/publish-catalog.py` reads the latest stable release archive, checks GitHub's asset
+digest, signs its bundled packages, and adds hash-named `.rwp` assets to that release without
+overwriting existing assets. It signs a seven-day index pointing to those immutable URLs.
+Packages are not rebuilt by the indexer. New plugin versions need a published server release;
+arbitrary third-party repositories are not automatically trusted or crawled.
+
+`PLUGIN_SIGNING_KEY` and `INDEX_SIGNING_KEY` are separate Actions secrets. Only their public
+keys are committed under `packaging/catalog/`. Release installations register those trust
+anchors and refresh the catalog every six hours, retaining the bundled offline catalog.
+Browse deduplicates plugin ids and prefers the newest compatible version; an equal version
+uses its bundled copy. Updates still require the existing install/consent flow.
+`packaging/catalog/revoked.json` supplies revocations. Plugin manifest versions must increase
+when their contents change so older installations can discover the update.
+
+The separate-index templates below are for a curated third-party catalog; they are not needed
+to host the official first-party catalog. No database or always-running index service is used.
+
 The index repository (`.github/index-repo/` holds its workflows and script) contains:
 
 ```text

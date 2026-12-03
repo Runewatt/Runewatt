@@ -1,6 +1,7 @@
 # Running Runewatt in Docker
 
-The image holds the Runewatt server, web UI, and first-party plugin catalog, for `amd64` and `arm64`. The arm64 build runs
+The image holds the Runewatt server, web UI, first-party plugin catalog, and offline Pocket TTS,
+for `amd64` and `arm64`. The arm64 build runs
 on a 64-bit Raspberry Pi OS (Pi 4 or 5). Run it with Docker Compose: save this as
 `compose.yaml` in a folder of its own.
 
@@ -9,6 +10,9 @@ and install it. The bundled catalog works offline; it does not need a catalog UR
 account. Nothing is installed automatically. Existing deployments get the catalog when the
 container image is upgraded; keep the existing `/config` volume. Packages live read-only in
 `/usr/share/runewatt/plugins`; installed plugins and their configuration remain in `/config/plugins`.
+The signed online catalog refreshes automatically for newer published plugin versions.
+Settings › Voice includes local spoken answers; see [voice.md](voice.md#bundled-speech) for
+voices, licensing and the optional noncommercial build flag.
 
 ```yaml
 # compose.yaml
@@ -207,9 +211,9 @@ on.
 
 ## Plugins
 
-The image doesn't include any plugins yet, and there's no public plugin catalog to browse. The
-easiest way in is **Plugins › Install from GitHub**: paste a plugin's repository and Runewatt
-fetches its latest release and checks where it was built
+Open **Plugins › Browse** for bundled integrations and the signed updating online catalog.
+For other publishers, **Plugins › Install from GitHub** accepts a plugin's repository and
+checks where its latest release was built
 ([plugins.md](plugins.md#install-from-github)).
 
 A package you have as a file installs from the command line. Put it in the config folder, trust

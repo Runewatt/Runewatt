@@ -78,17 +78,38 @@ COPY . .
 RUN cargo build --release --locked -p runewatt-pkg --bin rwp \
  && python3 plugins/release.py --rwp target/release/rwp --out /out/plugins
 
+# ---- Offline Pocket TTS (pinned upstream source, model and licensed voices) -----------------
+FROM chef AS tts-build
+ARG TARGETPLATFORM
+RUN xx-apt-get install -y --no-install-recommends xx-c-essentials xx-cxx-essentials
+RUN git clone https://github.com/kyutai-labs/pocket-tts.git /pocket \
+ && cd /pocket && git checkout a228e828a41fc919ebc7db15fbb367ea7fc3c35e
+WORKDIR /pocket/rust
+# Use runtime-dispatched f32 kernels; don't require AVX2 on older home servers.
+ENV RUSTFLAGS=""
+RUN xx-cargo build --release --locked \
+ && cp "target/$(xx-cargo --print-target-triple)/release/pocket-tts" /pocket-tts \
+ && xx-verify /pocket-tts
+
+FROM --platform=$BUILDPLATFORM python:3.13-slim-bookworm AS tts-assets
+ARG TTS_NONCOMMERCIAL=0
+COPY packaging/tts /inputs
+RUN if [ "$TTS_NONCOMMERCIAL" = 1 ]; then extra=--noncommercial; else extra=; fi; \
+    python /inputs/prepare.py --out /tts $extra
+
 FROM scratch AS dist
 COPY --from=build /runewatt-server /runewatt-server
 COPY --from=web /src/web/dist /web
 COPY --from=plugins /out/plugins /plugins
+COPY --from=tts-assets /tts /tts
+COPY --from=tts-build /pocket-tts /tts/pocket-tts
 
 # ---- Runtime --------------------------------------------------------------------------------
 FROM debian:${DEBIAN}-slim
 # ca-certificates: plugin catalogs and HTTPS integrations check certificates against the
 # system's roots.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends ca-certificates libstdc++6 \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1000 runewatt \
  && useradd --system --uid 1000 --gid runewatt --groups dialout --home-dir /config --no-create-home --shell /usr/sbin/nologin runewatt \
@@ -98,6 +119,8 @@ COPY --from=build /runewatt-server /usr/local/bin/runewatt-server
 COPY --from=build /runewatt-lan-agent /usr/local/bin/runewatt-lan-agent
 COPY --from=web /src/web/dist /usr/share/runewatt/web
 COPY --from=plugins /out/plugins /usr/share/runewatt/plugins
+COPY --from=tts-assets /tts /usr/share/runewatt/tts
+COPY --from=tts-build /pocket-tts /usr/share/runewatt/tts/pocket-tts
 
 # Everything else is a setting in the web UI (Settings), saved in /config.
 # PUID/PGID: who the server runs as. It starts as root only to give /config to that user (a
@@ -106,6 +129,7 @@ COPY --from=plugins /out/plugins /usr/share/runewatt/plugins
 ENV RUNEWATT_CONFIG_DIR=/config \
     RUNEWATT_BIND=0.0.0.0:9288 \
     RUNEWATT_WEB_DIR=/usr/share/runewatt/web \
+    RUNEWATT_TTS_DIR=/usr/share/runewatt/tts \
     RUNEWATT_BUNDLED_PLUGINS=/usr/share/runewatt/plugins \
     PUID=1000 \
     PGID=1000
