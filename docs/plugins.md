@@ -519,6 +519,22 @@ plugin answers out of turn, hands over the wrong number of bytes or keeps too mu
 
 ---
 
+## Bundled integrations
+
+Official Docker images and native archives include a local catalog of first-party integrations
+and theme packs. Use **Plugins → Browse → Review permissions → Install**; no catalog address,
+network download, or GitHub account is needed for these packages. Installation and permission
+approval remain explicit. Upgrading the server refreshes the available bundle, without replacing
+installed plugin configuration or automatically granting new permissions.
+
+`plugins/release-plugins.json` is the explicit release list. `plugins/release.py` builds only those
+integrations, packs and verifies their signatures, and produces `index.json` with relative local
+package paths. Development examples, contract fixtures, and attack fixtures are excluded.
+The build's signing secret is temporary and never shipped. Its public key is scoped to the exact
+bundled plugin IDs and travels with the release; the server registers it in the config trust store.
+Prior release keys remain there so installed packages continue to verify after upgrades.
+This is trust from the application distribution, not an independent publisher attestation.
+
 ## Package format (`.rwp`)
 
 A zip archive:

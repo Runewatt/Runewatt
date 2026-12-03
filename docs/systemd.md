@@ -1,9 +1,13 @@
 # Running Runewatt as a systemd service
 
 For a Linux machine without Docker (a Raspberry Pi, a small server). Each release's tarball
-holds the server, the web UI and `runewatt.service`, a unit that runs Runewatt as its own
+holds the server, web UI, first-party plugin catalog, and `runewatt.service`, a unit that runs Runewatt as its own
 user and locks it down. It needs glibc 2.36 or later: Debian 12, Raspberry Pi OS bookworm,
 Ubuntu 23.04 or newer.
+
+Keep the archive's `plugins/` directory beside `runewatt-server`. It is discovered automatically,
+including on upgrades. Open **Plugins → Browse** to review permissions and install an integration
+from the offline catalog. If the directory is moved, set `RUNEWATT_BUNDLED_PLUGINS` to its path.
 
 ## Install
 

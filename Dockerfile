@@ -68,9 +68,20 @@ RUN xx-cargo build --release --locked -p runewatt-server --bin runewatt-server -
  && rm -rf target
 
 # ---- Files for a release archive ------------------------------------------------------------
+# WASI components are architecture independent. Build once on the builder's native platform.
+FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-${BUILD_DEBIAN} AS plugins
+RUN apt-get update && apt-get install -y --no-install-recommends python3 cmake clang \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add wasm32-wasip2
+WORKDIR /src
+COPY . .
+RUN cargo build --release --locked -p runewatt-pkg --bin rwp \
+ && python3 plugins/release.py --rwp target/release/rwp --out /out/plugins
+
 FROM scratch AS dist
 COPY --from=build /runewatt-server /runewatt-server
 COPY --from=web /src/web/dist /web
+COPY --from=plugins /out/plugins /plugins
 
 # ---- Runtime --------------------------------------------------------------------------------
 FROM debian:${DEBIAN}-slim
@@ -86,6 +97,7 @@ RUN apt-get update \
 COPY --from=build /runewatt-server /usr/local/bin/runewatt-server
 COPY --from=build /runewatt-lan-agent /usr/local/bin/runewatt-lan-agent
 COPY --from=web /src/web/dist /usr/share/runewatt/web
+COPY --from=plugins /out/plugins /usr/share/runewatt/plugins
 
 # Everything else is a setting in the web UI (Settings), saved in /config.
 # PUID/PGID: who the server runs as. It starts as root only to give /config to that user (a
@@ -94,6 +106,7 @@ COPY --from=web /src/web/dist /usr/share/runewatt/web
 ENV RUNEWATT_CONFIG_DIR=/config \
     RUNEWATT_BIND=0.0.0.0:9288 \
     RUNEWATT_WEB_DIR=/usr/share/runewatt/web \
+    RUNEWATT_BUNDLED_PLUGINS=/usr/share/runewatt/plugins \
     PUID=1000 \
     PGID=1000
 VOLUME /config

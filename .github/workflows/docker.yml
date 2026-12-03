@@ -23,6 +23,9 @@ on:
       - crates/**
       - wit/**
       - web/**
+      - plugins/**
+      - sdk/**
+      - scripts/check-bundled-plugins.mjs
       - .github/workflows/docker.yml
   workflow_dispatch:
   workflow_call:
@@ -53,6 +56,9 @@ jobs:
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - name: Image name
         # Registry names must be lower case; the repository's may not be.
@@ -124,6 +130,8 @@ jobs:
 
           docker exec runewatt runewatt-server token list | grep -qi owner \
             || { echo "::error::the CLI couldn't read the config folder"; exit 1; }
+
+          RUNEWATT_TEST_TOKEN="$token" node scripts/check-bundled-plugins.mjs
 
           if [ -n "$VERSION" ]; then
             docker run --rm runewatt:check --version | grep -qx "runewatt-server $VERSION" \
@@ -218,13 +226,36 @@ jobs:
           for arch in amd64 arm64; do
             name="runewatt-$VERSION-linux-$arch"
             mkdir "$name"
-            cp -r "out/linux_$arch/runewatt-server" "out/linux_$arch/web" "$name/"
+            cp -r "out/linux_$arch/runewatt-server" "out/linux_$arch/web" "out/linux_$arch/plugins" "$name/"
             cp README.md packaging/runewatt.service "$name/"
             chmod +x "$name/runewatt-server"
             tar -czf "dist/$name.tar.gz" "$name"
           done
           (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
           cat dist/SHA256SUMS
+
+      - name: Check native archive plugin discovery
+        if: env.VERSION != ''
+        run: |
+          set -euo pipefail
+          native_config="$(mktemp -d)"
+          chmod +x out/linux_amd64/runewatt-server
+          RUNEWATT_CONFIG_DIR="$native_config" RUNEWATT_BIND=127.0.0.1:9290 \
+            RUNEWATT_WEB_DIR="$PWD/out/linux_amd64/web" \
+            out/linux_amd64/runewatt-server --no-demo > native.log 2>&1 &
+          native_pid=$!
+          trap 'kill "$native_pid" 2>/dev/null || true; cat native.log' EXIT
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:9290/api/ -o /dev/null 2>/dev/null && break
+            # The API may require auth; the web page also proves readiness.
+            curl -fsS http://127.0.0.1:9290/ -o /dev/null 2>/dev/null && break
+            sleep 1
+          done
+          RUNEWATT_TEST_TOKEN="$(cat "$native_config/initial_token")" \
+            RUNEWATT_TEST_WS=ws://127.0.0.1:9290/api/websocket node scripts/check-bundled-plugins.mjs
+          kill "$native_pid"
+          wait "$native_pid"
+          trap - EXIT
 
       - uses: actions/upload-artifact@v7
         if: env.VERSION != ''

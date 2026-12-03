@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.4 (2026-12-03)
+
+- Ship an offline catalog of 41 first-party integrations and two theme packs in Docker images and native archives. Open Plugins → Browse to review permissions and install; no catalog URL or GitHub account is required.
+- Discover the native bundle beside the executable and register its narrowly scoped release signing key. Preserve installed plugins, configuration, and prior release keys when upgrading.
+- Exclude development examples and security fixtures from distribution. Release checks verify the complete catalog and install a theme through the real plugin API in both Docker and native builds.
+
 ## v0.5.3 (2026-12-03)
 
 - Animate the rune once on sign-in: a quick upward stroke flows into a lightning bolt and flash. Click the About logo to replay it; reduced-motion preferences show a still logo.

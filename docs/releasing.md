@@ -19,6 +19,13 @@ A release comes from the version number. Change it, push to `main`, and
    release.
 4. Push to `main`, directly or by merging a pull request.
 
+The Docker build also builds and signs the packages in `plugins/release-plugins.json`.
+Both the image and native archives include that offline catalog. The release smoke checks
+discover its complete contents and install a theme through the real plugin API, including
+automatic catalog discovery beside the native executable. Keep development and security
+fixtures out of the release list. Signing secrets stay in a temporary builder directory;
+only packages, the catalog, and the scoped public key are shipped.
+
 The workflow then:
 
 1. checks that the push changed the version, that `v0.5.0` isn't released yet, and that it

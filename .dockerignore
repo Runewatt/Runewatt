@@ -1,13 +1,19 @@
-# Only what the image needs (see Dockerfile): the Rust workspace, the WIT contracts the plugin
-# host compiles against, and the web UI.
+# Only release inputs: server, web UI, WIT, SDK and the first-party plugin sources.
+# Local build output and development signing secrets never enter the build context.
 *
 !Cargo.toml
 !Cargo.lock
 !crates/
 !wit/
 !web/
+!plugins/
+!sdk/
 
 **/target/
+plugins/dist/
+plugins/dev-keys/
+**/*.key.json
+**/plugin.wasm
 web/node_modules/
 web/dist/
 web/screenshots/

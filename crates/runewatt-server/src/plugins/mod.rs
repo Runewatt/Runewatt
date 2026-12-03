@@ -6,7 +6,7 @@
 //! ```text
 //! runewatt-plugins.lock      what is installed + approved capabilities (runewatt-pkg)
 //! store/<sha256>.rwp       content-addressed packages
-//! trust/*.pub.json         trusted publisher keys (nothing is trusted implicitly)
+//! trust/*.pub.json         trusted publisher keys, including bundled release signers
 //! config/<id>.json         per-plugin user config (defaults come from the manifest schema)
 //! data/<id>/kv.json        per-plugin private storage
 //! index.json               optional local catalog (plus any --plugin-index files)
@@ -17,6 +17,7 @@
 
 pub mod backup_store;
 pub mod bridge;
+mod bundled;
 pub mod github;
 pub mod http;
 pub mod storage;
@@ -50,6 +51,8 @@ pub struct PluginOptions {
     pub enabled: bool,
     /// Extra local `index.json` catalogs to browse (file sources resolve relative to each).
     pub indexes: Vec<PathBuf>,
+    /// Read-only first-party packages shipped with this server release.
+    pub bundled_dir: Option<PathBuf>,
     /// Dev mode: allow unsigned / untrusted packages (invalid signatures are still refused).
     pub allow_unsigned: bool,
     pub policy: HostPolicy,
@@ -87,6 +90,7 @@ impl Default for PluginOptions {
         Self {
             enabled: true,
             indexes: vec![],
+            bundled_dir: None,
             allow_unsigned: false,
             policy: HostPolicy::default(),
             stats_interval: Duration::from_secs(2),
@@ -454,7 +458,7 @@ impl PluginSystem {
         runewatt: &Runewatt,
         router: Arc<EntityServiceRouter>,
         config_dir: &Path,
-        opts: PluginOptions,
+        mut opts: PluginOptions,
     ) -> Result<(Arc<Self>, tokio::task::JoinHandle<()>)> {
         let dir = plugins_dir(config_dir);
         for d in [
@@ -467,6 +471,13 @@ impl PluginSystem {
             dir.join(github::DOWNLOADS_DIR),
         ] {
             private_dir(&d)?;
+        }
+        if let Some(bundle) = &opts.bundled_dir {
+            bundled::register(bundle, &trust_dir(&dir))?;
+            let index = bundle.join("index.json");
+            if !opts.indexes.contains(&index) {
+                opts.indexes.push(index);
+            }
         }
         let net =
             runewatt_pkg::net::NetFetcher::new(runewatt_pkg::net::NetConfig { file_base: None, ..opts.net.clone() })?;

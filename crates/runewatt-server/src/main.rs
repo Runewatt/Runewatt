@@ -42,6 +42,10 @@ struct Cli {
     #[arg(long = "plugin-index")]
     plugin_indexes: Vec<PathBuf>,
 
+    /// Read-only first-party plugin bundle. Defaults to plugins/ beside the executable.
+    #[arg(long, env = "RUNEWATT_BUNDLED_PLUGINS")]
+    bundled_plugins: Option<PathBuf>,
+
     /// Network plugin catalog: URL of a signed `index.json` (its `.sig` is fetched alongside).
     /// Trust its signing key with `runewatt-server trust add --index <key>`.
     #[arg(long = "plugin-catalog-url", requires = "plugin_catalog_name")]
@@ -543,6 +547,10 @@ async fn serve(cli: Cli) -> Result<()> {
             enabled: !cli.no_plugins,
             isolation: cli.plugin_isolation,
             indexes: cli.plugin_indexes,
+            bundled_dir: cli.bundled_plugins.or_else(|| {
+                let dir = std::env::current_exe().ok()?.parent()?.join("plugins");
+                dir.join("index.json").is_file().then_some(dir)
+            }),
             allow_unsigned: cli.allow_unsigned,
             remote_index: cli
                 .plugin_catalog_url

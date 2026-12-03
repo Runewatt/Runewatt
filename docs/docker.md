@@ -1,8 +1,14 @@
 # Running Runewatt in Docker
 
-The image holds the Runewatt server and its web UI, for `amd64` and `arm64`. The arm64 build runs
+The image holds the Runewatt server, web UI, and first-party plugin catalog, for `amd64` and `arm64`. The arm64 build runs
 on a 64-bit Raspberry Pi OS (Pi 4 or 5). Run it with Docker Compose: save this as
 `compose.yaml` in a folder of its own.
+
+After signing in, open **Plugins → Browse**, choose an integration, review its permissions,
+and install it. The bundled catalog works offline; it does not need a catalog URL or a GitHub
+account. Nothing is installed automatically. Existing deployments get the catalog when the
+container image is upgraded; keep the existing `/config` volume. Packages live read-only in
+`/usr/share/runewatt/plugins`; installed plugins and their configuration remain in `/config/plugins`.
 
 ```yaml
 # compose.yaml
