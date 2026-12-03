@@ -87,6 +87,9 @@ RUN git clone https://github.com/kyutai-labs/pocket-tts.git /pocket \
 WORKDIR /pocket/rust
 # Use runtime-dispatched f32 kernels; don't require AVX2 on older home servers.
 ENV RUSTFLAGS=""
+# sentencepiece's CMake build needs the target-aware C++ wrapper explicitly;
+# cc otherwise guesses a GNU cross-compiler that xx does not install.
+ENV CXX=xx-clang++
 RUN xx-cargo build --release --locked \
  && cp "target/$(xx-cargo --print-target-triple)/release/pocket-tts" /pocket-tts \
  && xx-verify /pocket-tts

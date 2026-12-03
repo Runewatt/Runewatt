@@ -329,3 +329,24 @@ async fn push_uses_basic_credentials_for_token() {
     assert!(st.lock().unwrap().basic_seen, "token request should carry basic auth");
     assert!(st.lock().unwrap().manifests.contains_key("edge"));
 }
+
+#[tokio::test]
+async fn private_pull_refuses_a_cross_origin_credential_challenge() {
+    let (other_host, other) = serve().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let host = listener.local_addr().unwrap().to_string();
+    let app = Router::new().fallback(move || {
+        let realm = other_host.clone();
+        async move { unauthorized(&realm) }
+    });
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut cfg = NetConfig { allow_insecure_loopback: true, use_env_proxy: false, ..Default::default() };
+    cfg.credentials.insert(host.clone(), ("alice".into(), "private-token".into()));
+    let net = NetFetcher::new(cfg).unwrap();
+    let error = net
+        .fetch(&Source::Oci { reference: format!("{host}/owner/plugin@sha256:{}", "0".repeat(64)) })
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("untrusted token endpoint"), "{error}");
+    assert_eq!(other.lock().unwrap().token_requests, 0);
+}

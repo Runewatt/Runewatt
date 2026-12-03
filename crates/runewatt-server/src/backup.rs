@@ -270,6 +270,7 @@ fn excluded(rel: &Path, opts: &Options) -> bool {
     rel == Path::new("plugins").join("index-cache")
         || rel == Path::new("plugins").join(crate::plugins::github::DOWNLOADS_DIR)
         || rel == Path::new("plugins").join(crate::plugins::github::AUTH_FILE)
+        || rel == Path::new("plugins").join(crate::plugins::registry::AUTH_FILE)
         || rel == Path::new(crate::zigbee::DIR).join(crate::zigbee::PACKS_DIR)
         || crate::zwave::NOT_BACKED_UP.iter().any(|d| rel == Path::new(crate::zigbee::DIR).join(d))
         || name.contains(".corrupt-")
@@ -656,6 +657,7 @@ mod tests {
         write(dir, ".storage/core.config.corrupt-20261128", "garbage");
         write(dir, "plugins/store/demo/1.0.0/plugin.wasm", "\0asm");
         write(dir, "plugins/index-cache/index.json", "{}");
+        write(dir, "plugins/registry-auth.json", "private-registry-token");
         write(dir, crate::INITIAL_TOKEN_FILE, "secret-token");
         write(dir, "history.db", "not really");
     }
@@ -681,6 +683,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(out.parent().unwrap()).unwrap().count(), 1, "only the backup in its folder");
         let elsewhere = tmp.path().join("new-machine");
         restore(&out, &elsewhere, &key).unwrap();
+        assert!(!elsewhere.join("plugins/registry-auth.json").exists());
         assert_eq!(std::fs::read_to_string(elsewhere.join("radios/zigbee/database.db")).unwrap(), lines);
     }
 

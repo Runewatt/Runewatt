@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.5.5 (2026-12-03)
 
+- Add admin-managed private plugin registry credentials in Plugins → Browse, with masked tokens, server-wide persistence, and backup exclusion. Restrict authenticated registry token exchanges to the registry's origin (or Docker Hub's known authentication service).
 - Bundle offline Pocket TTS in Docker and native archives, with an English model, six permissive voices, voice credits, and an optional noncommercial voice pack for custom builds. Preview speech without a recognition server; existing pipelines keep their choices.
 - Publish a signed online plugin catalog hourly and after releases, alongside the demo site. Use immutable release assets, separate catalog and publisher keys, and the bundled catalog as an offline fallback.
 - Prefer newer compatible online plugin versions while retaining bundled copies for equal versions; show each plugin only once in Browse.

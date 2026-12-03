@@ -5,6 +5,7 @@ import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
+import RegistryAccounts from '@/components/plugins/RegistryAccounts.vue'
 import { usePlugins } from '@/stores/plugins'
 import { useHass } from '@/stores/hass'
 import type { ConsentDiff, GithubAccount, InstalledPlugin, PluginStatus, RegistryPlugin, WorkerStatus, WorkerTier } from '@/plugins/types'
@@ -354,6 +355,7 @@ async function saveConfig(config: Record<string, unknown>) {
             </details>
           </div>
         </form>
+        <RegistryAccounts v-if="account" />
         <ul class="catalog">
           <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
             <div class="entry-head">

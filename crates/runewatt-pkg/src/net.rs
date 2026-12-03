@@ -353,6 +353,11 @@ impl NetFetcher {
         }
         let mut req = self.client.get(url.clone());
         if let Some((u, p)) = self.cfg.credentials.get(&r.registry) {
+            let origin = reqwest::Url::parse(&r.base(self.cfg.allow_insecure_loopback))
+                .map_err(|_| Error::Fetch("invalid registry origin".into()))?;
+            if !credential_realm_allowed(&origin, &url) {
+                return Err(Error::Fetch("registry requested credentials at an untrusted token endpoint".into()));
+            }
             req = req.basic_auth(u, Some(p));
         }
         let resp = req.send().await.map_err(|e| Error::Fetch(format!("token {url}: {e}")))?;
@@ -624,6 +629,14 @@ impl std::fmt::Display for OciRef {
     }
 }
 
+fn credential_realm_allowed(registry: &reqwest::Url, realm: &reqwest::Url) -> bool {
+    realm.username().is_empty()
+        && realm.password().is_none()
+        && (registry.origin() == realm.origin()
+            || (registry.as_str() == "https://registry-1.docker.io/"
+                && realm.origin() == reqwest::Url::parse("https://auth.docker.io").unwrap().origin()))
+}
+
 fn valid_tag(t: &str) -> bool {
     !t.is_empty()
         && t.len() <= 128
@@ -851,6 +864,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn registry_passwords_are_confined_to_trusted_realms() {
+        let ghcr = reqwest::Url::parse("https://ghcr.io").unwrap();
+        for bad in [
+            "https://attacker.example/token",
+            "https://ghcr.io.attacker.example/token",
+            "http://ghcr.io/token",
+            "https://ghcr.io:444/token",
+            "https://user@ghcr.io/token",
+        ] {
+            assert!(!credential_realm_allowed(&ghcr, &reqwest::Url::parse(bad).unwrap()), "{bad}");
+        }
+        assert!(credential_realm_allowed(&ghcr, &reqwest::Url::parse("https://ghcr.io/token").unwrap()));
+        let docker = reqwest::Url::parse("https://registry-1.docker.io").unwrap();
+        assert!(credential_realm_allowed(&docker, &reqwest::Url::parse("https://auth.docker.io/token").unwrap()));
+        assert!(!credential_realm_allowed(&ghcr, &reqwest::Url::parse("https://auth.docker.io/token").unwrap()));
+    }
 
     #[test]
     fn refs() {

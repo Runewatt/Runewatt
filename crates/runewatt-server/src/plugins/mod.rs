@@ -21,6 +21,7 @@ mod bundled;
 pub mod github;
 pub mod http;
 mod official;
+pub mod registry;
 pub mod storage;
 pub mod translations;
 
@@ -941,6 +942,14 @@ impl PluginSystem {
             }
             (runewatt_pkg::Source::File { .. }, None) => {
                 Err(WsError::new("not_allowed", "network catalogs can't use file sources"))
+            }
+            (runewatt_pkg::Source::Oci { .. }, _) => {
+                let mut cfg = self.opts.net.clone();
+                cfg.file_base = None;
+                for (host, c) in registry::load(&self.dir)? {
+                    cfg.credentials.insert(host, (c.username, c.token));
+                }
+                runewatt_pkg::net::NetFetcher::new(cfg).map_err(pkg_err)?.fetch(src).await.map_err(pkg_err)
             }
             _ => self.net.fetch(src).await.map_err(pkg_err),
         }
@@ -1947,6 +1956,11 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/github_set_token", Need::Admin, "Sign in to GitHub with a token that can read the repositories' contents; checked with GitHub before it's kept")
                 .params(obj(json!({"token": {"type": "string"}}), &["token"])),
             WsCommandSpec::new("runewatt/plugins/github_sign_out", Need::Admin, "Forget the GitHub sign-in"),
+            WsCommandSpec::new("runewatt/plugins/registry_accounts", Need::Admin, "Saved registry usernames; never tokens"),
+            WsCommandSpec::new("runewatt/plugins/registry_set_credentials", Need::Admin, "Save credentials for a private plugin registry")
+                .params(obj(json!({"registry": {"type": "string"}, "username": {"type": "string"}, "token": {"type": "string"}}), &["registry", "username", "token"])),
+            WsCommandSpec::new("runewatt/plugins/registry_remove_credentials", Need::Admin, "Forget a registry's credentials")
+                .params(obj(json!({"registry": {"type": "string"}}), &["registry"])),
             WsCommandSpec::new("runewatt/plugins/github_updates", Need::Admin, "Plugins installed from GitHub whose repository has a newer release: {plugin id: {repo, installed, latest}}, asked of GitHub at most hourly"),
             WsCommandSpec::new("runewatt/plugins/uninstall", Need::PluginsManage, "Remove a plugin").params(obj(id.clone(), &["plugin_id"])),
             WsCommandSpec::new("runewatt/plugins/set_enabled", Need::PluginsManage, "Start or stop a plugin")
@@ -1979,6 +1993,9 @@ impl WsExtension for PluginsExt {
                 | "github_account"
                 | "github_set_token"
                 | "github_sign_out"
+                | "registry_accounts"
+                | "registry_set_credentials"
+                | "registry_remove_credentials"
                 | "github_updates"
                 | "install"
                 | "uninstall"
@@ -2015,6 +2032,26 @@ impl WsExtension for PluginsExt {
                             .await
                     }
                     "github_sign_out" => sys.github_sign_out(),
+                    "registry_accounts" => registry::list(&sys.dir),
+                    "registry_set_credentials" | "registry_remove_credentials" => {
+                        let host = req.str("registry").ok_or_else(|| WsError::invalid("registry is required"))?;
+                        let credential = if op == "registry_set_credentials" {
+                            Some(registry::Credential {
+                                username: req
+                                    .str("username")
+                                    .ok_or_else(|| WsError::invalid("username is required"))?
+                                    .to_owned(),
+                                token: req
+                                    .str("token")
+                                    .ok_or_else(|| WsError::invalid("token is required"))?
+                                    .to_owned(),
+                            })
+                        } else {
+                            None
+                        };
+                        let _guard = sys.ops.lock().await;
+                        registry::save(&sys.dir, host, credential)
+                    }
                     "catalog_status" => Ok(sys.catalog_status()),
                     "worker" => Ok(sys.worker_status()),
                     "refresh_catalog" => sys.refresh_catalog().await,
