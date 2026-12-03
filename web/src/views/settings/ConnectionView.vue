@@ -24,8 +24,8 @@ const STATUS: Record<ConnectionStatus, Key> = {
       <dd>{{ hass.config?.location_name ?? '–' }}</dd>
       <dt>{{ t('cn.server') }}</dt>
       <dd>{{ hass.mode === 'demo' ? t('cn.demo') : t('cn.live') }}</dd>
-      <dt>{{ t('cn.version') }}</dt>
-      <dd>{{ hass.config?.version ?? '–' }}</dd>
+      <dt>{{ t(hass.config?.runewatt_version ? 'ab.server_version' : 'ab.ha_version') }}</dt>
+      <dd>{{ hass.config?.runewatt_version ?? hass.config?.version ?? '–' }}</dd>
       <dt>{{ t('cn.status') }}</dt>
       <dd>{{ t(STATUS[hass.status]) }}</dd>
     </dl>

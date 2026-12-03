@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconPicker from '@/components/IconPicker.vue'
 import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import NewPip from './NewPip.vue'
@@ -94,7 +95,7 @@ async function remove() {
       </label>
       <label class="field">
         <span>{{ t('hp.icon') }}</span>
-        <input v-model="form.icon" class="input" maxlength="255" :placeholder="entry.original_icon ?? 'mdi:lightbulb'" spellcheck="false" />
+        <IconPicker v-model="form.icon" />
       </label>
       <label class="field">
         <span>{{ t('es.area') }}</span>

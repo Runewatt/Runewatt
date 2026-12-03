@@ -28,13 +28,16 @@ watch(
 
 function cleanup() {
   document.removeEventListener('keydown', onKey)
-  document.body.style.overflow = ''
+  document.body.style.overflow = document.querySelectorAll('.sheet-root .panel').length > 1 ? 'hidden' : ''
   lastFocus?.focus?.()
   lastFocus = null
 }
 onBeforeUnmount(cleanup)
 
 function onKey(e: KeyboardEvent) {
+  // Nested pickers own keyboard navigation until they close.
+  const panels = document.querySelectorAll('.sheet-root .panel')
+  if (panels.item(panels.length - 1) !== panel.value) return
   if (e.key === 'Escape') {
     e.stopPropagation()
     emit('close')

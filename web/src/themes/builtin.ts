@@ -1,5 +1,5 @@
 import type { Theme } from './schema'
-import { readableInk } from './schema'
+import { mixOver, readableInk } from './schema'
 import { withFamilyStyle } from './families'
 
 // Built-in styles and palettes. Every pair the UI draws text or controls on is checked for
@@ -359,11 +359,11 @@ const PALETTES: Theme[] = [
     "tokens": {
       "bg": "#000000",
       "surface": "#121113",
-      "surface-2": "#1C1A1E",
+      "surface-2": "#242127",
       "surface-3": "#2A272D",
       "ink": "#F4EFE6",
-      "ink-muted": "#B5AEA4",
-      "line": "#2A272D",
+      "ink-muted": "#C7C0B7",
+      "line": "#454149",
       "accent": "#D9B26F",
       "accent-ink": "#1A1408",
       "on": "#D9B26F",
@@ -943,6 +943,7 @@ const NOTICE_COLORS: Record<string, string> = {
   'frosted-moonstone': '#F2CB7C', // champagne against silver-blue
 }
 for (const theme of BUILTIN_THEMES) {
+  theme.tokens.link = mixOver(theme.tokens.accent, theme.tokens.ink, 0.35)!
   theme.tokens.notice = NOTICE_COLORS[theme.id]!
   theme.tokens['notice-ink'] = readableInk(theme.tokens.notice)
 }

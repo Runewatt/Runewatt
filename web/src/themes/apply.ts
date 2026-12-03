@@ -41,7 +41,7 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
   switch (b.pattern) {
     case 'mesh': {
       const at = ['12% 18%', '88% 12%', '78% 88%', '18% 92%']
-      c.forEach((col, i) => add(full, `radial-gradient(ellipse at ${at[i]}, ${col} 0 18%, transparent 48%)`))
+      c.forEach((col, i) => add(full, `radial-gradient(ellipse at ${at[i]}, ${col} 0%, color-mix(in srgb, ${col} 90%, transparent) 10%, color-mix(in srgb, ${col} 65%, transparent) 25%, color-mix(in srgb, ${col} 25%, transparent) 45%, color-mix(in srgb, ${col} 4%, transparent) 60%, transparent 70%)`))
       break
     }
     case 'stars': {

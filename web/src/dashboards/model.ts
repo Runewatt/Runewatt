@@ -107,6 +107,7 @@ export function validEntityId(s: unknown): s is string {
 }
 const validService = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9_]{1,64}\.[a-z0-9_]{1,64}$/.test(s)
 const slug = (s: unknown, max: number): s is string => typeof s === 'string' && s.length >= 1 && s.length <= max && /^[a-z0-9][a-z0-9_-]*$/.test(s)
+export const validIconName = (s: unknown): s is string => typeof s === 'string' && (slug(s, 32) || /^[a-z][a-z0-9-]{0,47}:[a-z0-9][a-z0-9_-]{0,127}$/.test(s))
 
 export function validThemeRef(s: unknown): s is string {
   if (typeof s !== 'string') return false
@@ -504,7 +505,7 @@ function checkOptions(v: V, path: string, o: Card) {
     op[k] !== undefined && !(Number.isInteger(op[k]) && (op[k] as number) >= lo && (op[k] as number) <= hi) && v.bad(`${path}.${k}`, 'vx.whole', { min: lo, max: hi })
   const bool = (k: string) => op[k] !== undefined && typeof op[k] !== 'boolean' && v.bad(`${path}.${k}`, 'vx.bool')
   const text = (k: string, max: number) => op[k] !== undefined && !(typeof op[k] === 'string' && (op[k] as string).length <= max) && v.bad(`${path}.${k}`, 'vx.text_max', { max })
-  const icon = (k: string) => op[k] !== undefined && !slug(op[k], 32) && v.bad(`${path}.${k}`, 'vx.icon')
+  const icon = (k: string) => op[k] !== undefined && !validIconName(op[k]) && v.bad(`${path}.${k}`, 'vx.icon')
   switch (o.type) {
     case 'slider':
       choice('attribute', SLIDER_ATTRS)
@@ -688,7 +689,7 @@ export function validateDashboard(d: unknown): Checked<Dashboard> {
       else if (secIds.has(s.id)) v.bad(`${p}.id`, 'dz.dup_section')
       else secIds.add(s.id)
       for (const k of Object.keys(s)) if (!['id', 'title', 'columns', 'span', 'icon', 'badges', 'visible', 'theme_overrides', 'cards'].includes(k)) v.bad(p, 'vx.unknown_key', { key: JSON.stringify(k) })
-      if (s.icon !== undefined && !slug(s.icon, 32)) v.bad(`${p}.icon`, 'vx.icon')
+      if (s.icon !== undefined && !validIconName(s.icon)) v.bad(`${p}.icon`, 'vx.icon')
       if (s.badges !== undefined) checkBadges(v, `${p}.badges`, s.badges)
       if (s.columns !== undefined && !(Number.isInteger(s.columns) && s.columns >= 2 && s.columns <= 12)) v.bad(`${p}.columns`, 'vx.whole', { min: 2, max: 12 })
       if (s.span !== undefined && !(Number.isInteger(s.span) && s.span >= 1 && s.span <= 4)) v.bad(`${p}.span`, 'vx.whole', { min: 1, max: 4 })

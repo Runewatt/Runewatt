@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfiniteScroll from '@/components/InfiniteScroll.vue'
 // The automation editor: When / And if / Then as plain-sentence cards with forms (or the JSON),
 // problems shown where they are as you type, and panels to check, test (dry run and replay),
 // see runs and go back to earlier versions. Saving never loses work: a version with problems
@@ -298,17 +299,39 @@ async function replay() {
 const traceList = ref<TraceSummary[]>([])
 const openTrace = ref<Trace | null>(null)
 const moreTraces = ref(false)
+const tracesBusy = ref(false)
+let traceRevision = 0
 async function loadTraces() {
   if (!detail.value) return
-  traceList.value = await store.traces(detail.value.id)
-  moreTraces.value = traceList.value.length >= TRACE_PAGE
+  const id = detail.value.id
+  const revision = ++traceRevision
+  tracesBusy.value = true
+  try {
+    const traces = await store.traces(id)
+    if (revision !== traceRevision || detail.value?.id !== id) return
+    traceList.value = traces
+    moreTraces.value = traces.length >= TRACE_PAGE
+  } catch (e) {
+    if (revision === traceRevision) moreTraces.value = false
+    toasts.push(e instanceof Error ? e.message : String(e), 'error')
+  } finally { if (revision === traceRevision) tracesBusy.value = false }
 }
 async function loadOlderTraces() {
-  const last = traceList.value[traceList.value.length - 1]
-  if (!detail.value || !last) return
-  const older = await store.traces(detail.value.id, last.run_id)
-  traceList.value = [...traceList.value, ...older.filter((t) => !traceList.value.some((x) => x.run_id === t.run_id))]
-  moreTraces.value = older.length >= TRACE_PAGE
+  const last = traceList.value.at(-1)
+  if (!detail.value || !last || tracesBusy.value) return
+  const id = detail.value.id
+  const revision = traceRevision
+  tracesBusy.value = true
+  try {
+    const older = await store.traces(id, last.run_id)
+    if (revision !== traceRevision || detail.value?.id !== id) return
+    const fresh = older.filter(t => !traceList.value.some(x => x.run_id === t.run_id))
+    traceList.value = [...traceList.value, ...fresh]
+    moreTraces.value = older.length >= TRACE_PAGE && fresh.length > 0
+  } catch (e) {
+    if (revision === traceRevision) moreTraces.value = false
+    toasts.push(e instanceof Error ? e.message : String(e), 'error')
+  } finally { if (revision === traceRevision) tracesBusy.value = false }
 }
 async function showTrace(runId: string) {
   if (!detail.value) return
@@ -592,7 +615,7 @@ watch(() => route.params.id, load, { immediate: true })
                 <TraceView v-if="openTrace?.run_id === t.run_id" :trace="openTrace" class="nested" />
               </li>
             </ol>
-            <button v-if="traceList.length && moreTraces" type="button" class="btn btn-small btn-ghost more" @click="loadOlderTraces">{{ tr('aue.load_more') }}</button>
+            <InfiniteScroll v-if="traceList.length && moreTraces" :cursor="traceList.at(-1)?.run_id ?? null" :busy="tracesBusy" @load="loadOlderTraces" />
             <p v-if="!traceList.length" class="help">{{ tr('aue.no_runs') }}</p>
           </section>
 

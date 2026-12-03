@@ -18,6 +18,7 @@ pub mod ha_import;
 pub mod ha_yaml;
 pub mod helpers;
 pub mod home_mode;
+pub mod icons;
 pub mod mobile_app;
 pub mod mqtt_broker;
 pub mod notify;
@@ -417,6 +418,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         plugins: plugins.clone(),
         bridge: Some(bridge.clone()),
     }));
+    state = state.with_extension(Arc::new(icons::IconsExt::new(&opts.config_dir)));
     // Dashboards, dashboard themes and theme packs (`runewatt/dashboards/*`).
     let dash = dashboards::DashboardSystem::load(&opts.config_dir, plugins.clone());
     dash.set_runewatt(runewatt.clone());

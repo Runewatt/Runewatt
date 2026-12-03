@@ -1,5 +1,6 @@
 // Hand-drawn 24×24 stroke icons (1.75 stroke, round caps) so the whole set shares one voice.
 export const ICONS = {
+  info: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v6M12 7h.01',
   home: 'M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5h4v5',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   package: 'M12 3 20 7.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12 4 7.5',
@@ -89,4 +90,4 @@ export const ICONS = {
   phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
 } as const
 
-export type IconName = keyof typeof ICONS
+export type IconName = keyof typeof ICONS | `${string}:${string}`

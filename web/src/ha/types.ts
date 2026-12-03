@@ -56,6 +56,8 @@ export interface HassConfig {
   unit_system: { temperature: string; length: string; mass: string; volume: string; [k: string]: string }
   time_zone: string
   version: string
+  /** Actual Runewatt release; version above is the HA compatibility version on Runewatt. */
+  runewatt_version?: string
   components: string[]
   state?: string
   currency?: string

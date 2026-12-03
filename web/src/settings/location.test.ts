@@ -86,6 +86,8 @@ describe('setting where the home is', () => {
     expect(el.querySelector('.leaflet-container')).toBeNull()
     el.querySelector<HTMLButtonElement>('[data-testid="pick-on-map"]')!.click()
     await until(() => !!el.querySelector('.leaflet-control-zoom-in'))
+    expect(el.querySelector('.leaflet-tile')).toBeNull()
+    expect(el.querySelectorAll('.offline-land').length).toBeGreaterThan(100)
     el.querySelector('.leaflet-container')!.dispatchEvent(new MouseEvent('click', { clientX: 120, clientY: 80, bubbles: true }))
     await nextTick()
     const draft = el.querySelector('output')!.textContent!
@@ -103,6 +105,27 @@ describe('setting where the home is', () => {
     await nextTick()
     expect(value()).toBe(draft)
     expect(el.querySelector('[data-testid="location-picker"]')).toBeNull()
+  })
+
+  it('searches bundled cities locally and keeps the selection as a draft', async () => {
+    const { el, hass } = await mount(LocationPanel)
+    await hass.connectDemo()
+    const store = useServerSettings()
+    await store.refresh()
+    const before = store.view?.settings.find((s) => s.key === 'coordinates')?.value
+    el.querySelector<HTMLButtonElement>('[data-testid="pick-on-map"]')!.click()
+    await until(() => !!el.querySelector('.leaflet-control-zoom-in'))
+    const input = el.querySelector<HTMLInputElement>('input[type="search"]')!
+    input.value = 'Tokyo'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    const choice = el.querySelector<HTMLButtonElement>('.city-results button')!
+    expect(choice.textContent).toContain('Tokyo')
+    choice.click()
+    await nextTick()
+    expect(el.querySelector('.coordinates')?.textContent).toMatch(/35\./)
+    expect(store.view?.settings.find((s) => s.key === 'coordinates')?.value).toBe(before)
+    expect(el.querySelector('.leaflet-tile')).toBeNull()
   })
 
   it('a new home takes where this device is and its time zone in one go', async () => {

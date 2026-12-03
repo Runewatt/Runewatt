@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconPicker from '@/components/IconPicker.vue'
 // The scene editor: each entity and the state the scene puts it in, filled in by hand or from
 // how things are now, problems shown as you type, and the permissions it takes. A scene with
 // problems isn't saved, so what's saved always applies.
@@ -383,7 +384,7 @@ watch(() => route.params.id, load, { immediate: true })
                 </label>
                 <label class="field">
                   <span>{{ tr('ce.icon') }}</span>
-                  <input class="input mono" :value="doc.icon ?? ''" placeholder="mdi:sofa" @input="set('icon', ($event.target as HTMLInputElement).value)" />
+                  <IconPicker :model-value="doc.icon" @update:model-value="set('icon', $event)" />
                 </label>
               </div>
             </details>

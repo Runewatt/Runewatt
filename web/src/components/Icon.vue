@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { ICONS, type IconName } from './icons'
+import { computed, watchEffect } from 'vue'
+import { resolveIcon, loadMdi } from '@/icons/catalog'
 
-withDefaults(defineProps<{ name: IconName; size?: number | string; label?: string; filled?: boolean }>(), { size: 20 })
+const props = withDefaults(defineProps<{ name: string; size?: number | string; label?: string; filled?: boolean }>(), { size: 20 })
+const glyph = computed(() => resolveIcon(props.name))
+watchEffect(() => { if (props.name.startsWith('mdi:')) void loadMdi().catch(() => {}) })
 </script>
 
 <template>
@@ -10,8 +13,8 @@ withDefaults(defineProps<{ name: IconName; size?: number | string; label?: strin
     :width="size"
     :height="size"
     viewBox="0 0 24 24"
-    :fill="filled ? 'currentColor' : 'none'"
-    stroke="currentColor"
+    :fill="!glyph.stroke || filled ? 'currentColor' : 'none'"
+    :stroke="glyph.stroke ? 'currentColor' : 'none'"
     stroke-width="1.75"
     stroke-linecap="round"
     stroke-linejoin="round"
@@ -20,7 +23,7 @@ withDefaults(defineProps<{ name: IconName; size?: number | string; label?: strin
     :aria-hidden="label ? undefined : 'true'"
     focusable="false"
   >
-    <path :d="ICONS[name]" />
+    <path :d="glyph.path" />
   </svg>
 </template>
 

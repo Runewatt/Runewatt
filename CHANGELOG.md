@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.2 (2026-12-03)
+
+- Bundle Material Design icons under `mdi:` and Runewatt icons under `rune:`, with a searchable, keyboard-accessible picker and a stable scrolling grid. Admins can upload namespaced icon sets shared across the server and included in backups.
+- Add About to the settings list with a readable version and a compact, searchable dependency and license inventory.
+- Bundle the home location map locally and support coordinate entry without third-party map requests.
+- Improve theme link and control contrast, remove glass speckling, and use a fading proportional thumb for settings navigation.
+- Replace paged lists with continuous scrolling and preserve the full scroll extent for known local lists.
+
 ## v0.5.1 (2026-12-02)
 
 - Settings fills the viewport with independent sidebar and content scrolling, tighter heading spacing, and room below the last setting. Theme changes no longer cause overlap or extra page scrollbars.

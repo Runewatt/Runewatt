@@ -114,5 +114,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - run: python3 ../scripts/icons.py --check
+      - run: python3 ../scripts/licenses.py --check
       - run: npm run typecheck
       - run: npm test

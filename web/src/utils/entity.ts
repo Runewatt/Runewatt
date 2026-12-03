@@ -115,32 +115,36 @@ export const weatherWord = (c: string): string => (WEATHER[c] ? t(WEATHER[c]) : 
 export const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
 
 export function iconFor(e: HassEntity): IconName {
+  if (typeof e.attributes.icon === 'string' && /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/.test(e.attributes.icon)) return e.attributes.icon as IconName
+  return defaultIconFor(e)
+}
+function defaultIconFor(e: HassEntity): IconName {
   const d = domainOf(e.entity_id)
   const dc = String(e.attributes.device_class ?? '')
   switch (d) {
-    case 'light': return 'bulb'
-    case 'switch': return dc === 'outlet' ? 'plug' : 'power'
-    case 'climate': return 'thermostat'
-    case 'media_player': return 'speaker'
-    case 'camera': return 'camera'
-    case 'lock': return e.state === 'unlocked' ? 'unlock' : 'lock'
-    case 'scene': return 'sparkle'
-    case 'weather': return 'cloud'
-    case 'fan': return 'sparkle'
-    case 'alarm_control_panel': return 'shield'
-    case 'cover': return dc === 'garage' ? 'garage' : 'blinds'
+    case 'light': return 'mdi:lightbulb'
+    case 'switch': return dc === 'outlet' ? 'mdi:power-socket' : 'mdi:power'
+    case 'climate': return 'mdi:thermostat'
+    case 'media_player': return 'mdi:speaker'
+    case 'camera': return 'mdi:camera'
+    case 'lock': return e.state === 'unlocked' ? 'mdi:lock-open' : 'mdi:lock'
+    case 'scene': return 'mdi:creation'
+    case 'weather': return 'mdi:weather-cloudy'
+    case 'fan': return 'mdi:fan'
+    case 'alarm_control_panel': return 'mdi:shield-home'
+    case 'cover': return dc === 'garage' ? 'mdi:garage' : 'mdi:blinds'
     case 'binary_sensor':
-      if (dc === 'motion' || dc === 'occupancy') return 'motion'
-      if (dc === 'window') return 'window'
-      return 'door'
+      if (dc === 'motion' || dc === 'occupancy') return 'mdi:motion-sensor'
+      if (dc === 'window') return 'mdi:window-closed'
+      return 'mdi:door'
     case 'sensor':
-      if (dc === 'temperature') return 'thermometer'
-      if (dc === 'humidity') return 'droplet'
-      if (dc === 'power' || dc === 'energy') return 'bolt'
-      if (dc === 'carbon_dioxide') return 'leaf'
-      return 'gauge'
+      if (dc === 'temperature') return 'mdi:thermometer'
+      if (dc === 'humidity') return 'mdi:water-percent'
+      if (dc === 'power' || dc === 'energy') return 'mdi:lightning-bolt'
+      if (dc === 'carbon_dioxide') return 'mdi:leaf'
+      return 'mdi:gauge'
     default:
-      return 'dot'
+      return 'mdi:circle-small'
   }
 }
 

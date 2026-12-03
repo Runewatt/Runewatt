@@ -37,6 +37,7 @@ export const router = createRouter({
         { path: 'code-cards', name: 'code-cards', component: () => import('./views/settings/CodeCardsView.vue'), meta: { title: 'Code cards' } },
         { path: 'voice', name: 'voice', component: () => import('./views/settings/VoiceView.vue'), meta: { title: 'Voice' } },
         { path: 'helpers', name: 'helpers', component: () => import('./views/settings/HelpersView.vue'), meta: { title: 'Helpers' } },
+        { path: 'about', name: 'about', component: () => import('./views/settings/AboutView.vue'), meta: { title: 'About', offline: true } },
         { path: 'connection', name: 'connection', component: () => import('./views/settings/ConnectionView.vue'), meta: { title: 'Connection' } },
         // Server settings pages (home, network, plugins, limits, server, ...), declared by the server.
         { path: ':page', name: 'server-settings', component: () => import('./views/settings/ServerSettingsView.vue'), props: true, meta: { title: 'Settings' } },

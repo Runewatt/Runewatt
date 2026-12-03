@@ -11,6 +11,9 @@ A release comes from the version number. Change it, push to `main`, and
    `cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1` to refresh the fuzz
    workspace's path dependency versions. Commit both lockfiles with `Cargo.toml`: the release
    checks both workspaces with `--locked` and stops if either lockfile is stale.
+   Refresh the bundled About inventory with `python scripts/licenses.py` (after `npm ci`
+   in `web`) and commit `web/src/generated/licenses.json`; CI checks its manifest and
+   lockfile fingerprints, including version-only changes.
 3. Optional: write the release notes in `CHANGELOG.md` under a heading for the version, such as
    `## v0.5.0 (2026-12-01)`. Without one, the notes list the pull requests merged since the last
    release.

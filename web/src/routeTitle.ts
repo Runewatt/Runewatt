@@ -28,6 +28,7 @@ export const ROUTE_TITLES: Record<string, Key> = {
   Voice: 'settings.page.voice',
   Helpers: 'settings.page.helpers',
   Connection: 'settings.page.connection',
+  About: 'settings.page.about',
   Settings: 'nav.settings',
 }
 

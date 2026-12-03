@@ -41,7 +41,7 @@ const vars = computed(() => compileSectionOverride(props.theme, props.section.th
 const note = computed(() => sectionNote(props.section.cards, hass.entities))
 const cond = useConditionContext()
 const shown = computed(() => allHold(props.section.visible, cond.value))
-const icon = computed(() => (props.section.icon && props.section.icon in ICONS ? (props.section.icon as IconName) : null))
+const icon = computed(() => (props.section.icon && (props.section.icon in ICONS || props.section.icon.includes(':')) ? (props.section.icon as IconName) : null))
 // The generated "Whole home" section is no room, in whatever language its title was written.
 const areaName = computed(() => {
   const s = props.section

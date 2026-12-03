@@ -76,7 +76,7 @@ describe('home settings', () => {
     await until(() => el.querySelector('[data-area="attic"]') !== null)
     fill(el, '[data-area="attic"] input', 'Loft', 'change')
     await until(() => hass.areas.some((a) => a.name === 'Loft'))
-    el.querySelector<HTMLButtonElement>('[data-area="attic"] button')!.click()
+    el.querySelector<HTMLButtonElement>('[data-area="attic"] .icon-btn')!.click()
     await until(() => el.querySelector('[data-area="attic"]') === null)
   })
 

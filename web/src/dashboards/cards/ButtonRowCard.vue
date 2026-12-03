@@ -14,7 +14,7 @@ const hass = useHass()
 const toasts = useToasts()
 const pending = ref<CardAction | null>(null)
 const busy = ref<number | null>(null)
-const iconOf = (a: CardAction): IconName => (a.icon && a.icon in ICONS ? (a.icon as IconName) : 'sparkle')
+const iconOf = (a: CardAction): IconName => (a.icon && (a.icon in ICONS || a.icon.includes(':')) ? (a.icon as IconName) : 'sparkle')
 
 // The server refuses to save a sensitive action without `confirm`, but don't rely on the stored
 // flag alone: ask again here for anything that unlocks, opens or disarms.

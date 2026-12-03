@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconPicker from '@/components/IconPicker.vue'
 // The script editor: the steps as the same cards automations use (or the JSON), its fields and
 // how it runs, problems shown as you type, and its recent runs. A script with problems isn't
 // saved, so what's saved always runs.
@@ -320,7 +321,7 @@ watch(() => route.params.id, load, { immediate: true })
                 </label>
                 <label class="field">
                   <span>{{ tr('ce.icon') }}</span>
-                  <input class="input mono" :value="doc.icon ?? ''" placeholder="mdi:movie-open" @input="set('icon', ($event.target as HTMLInputElement).value)" />
+                  <IconPicker :model-value="doc.icon" @update:model-value="set('icon', $event)" />
                 </label>
                 <label class="field">
                   <span>{{ tr('spe.mode') }}</span>

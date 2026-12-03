@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconPicker from '@/components/IconPicker.vue'
 import { computed, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import { t } from '@/i18n'
@@ -49,8 +50,8 @@ async function rename(a: AreaRegistryEntry, ev: Event) {
   }
 }
 
-async function setIcon(a: AreaRegistryEntry, ev: Event) {
-  const next = (ev.target as HTMLInputElement).value.trim()
+async function setIcon(a: AreaRegistryEntry, value: string) {
+  const next = value.trim()
   if (next === (a.icon ?? '')) return
   await hass.edit({ type: 'config/area_registry/update', area_id: a.area_id, icon: next || null }).catch(() => {})
 }
@@ -74,7 +75,7 @@ async function remove(a: AreaRegistryEntry) {
         </label>
         <label class="field">
           <span>{{ t('ce.icon') }}</span>
-          <input v-model="icon" class="input" maxlength="255" placeholder="mdi:stove" spellcheck="false" />
+          <IconPicker v-model="icon" />
         </label>
         <button type="submit" class="btn btn-primary" :disabled="!name.trim() || adding" data-testid="area-add"><Icon name="plus" :size="18" />{{ t('ed.add') }}</button>
       </form>
@@ -91,7 +92,7 @@ async function remove(a: AreaRegistryEntry) {
           </label>
           <label class="field icon">
             <span class="visually-hidden">{{ t('ar.icon_of', { name: a.name }) }}</span>
-            <input class="input" :value="a.icon ?? ''" maxlength="255" :placeholder="t('ce.icon')" spellcheck="false" @change="setIcon(a, $event)" />
+            <IconPicker :model-value="a.icon" :label="t('ar.icon_of', { name: a.name })" @update:model-value="setIcon(a, $event)" />
           </label>
           <span class="count">{{ t('sc.entities', { count: counts[a.area_id] ?? 0 }) }}</span>
           <button type="button" class="icon-btn" :aria-label="t('ar.delete_name', { name: a.name })" @click="remove(a)"><Icon name="trash" :size="18" /></button>
@@ -150,7 +151,7 @@ async function remove(a: AreaRegistryEntry) {
   padding: 8px 0;
   border-top: var(--outline);
 }
-.icon {
+.field.icon {
   width: 170px;
 }
 .count {

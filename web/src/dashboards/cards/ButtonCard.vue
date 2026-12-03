@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
-import { ICONS, type IconName } from '@/components/icons'
+import { type IconName } from '@/components/icons'
 import type { Card } from '../types'
 import { t } from '@/i18n'
 import { useHass } from '@/stores/hass'
@@ -13,7 +13,7 @@ const hass = useHass()
 const e = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))
 const icon = computed<IconName>(() => {
   const i = props.card.options?.icon
-  if (i && i in ICONS) return i as IconName
+  if (typeof i === 'string' && i) return i as IconName
   return e.value ? iconFor(e.value) : 'sparkle'
 })
 const name = computed(() => props.card.title || (e.value ? entityName(e.value) : props.card.tap_action?.action === 'navigate' ? props.card.tap_action.dashboard : t('ct.button')))

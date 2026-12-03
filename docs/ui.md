@@ -456,12 +456,15 @@ within their column when needed.
 Configuration fields opt out of 1Password's save/fill prompts. Account forms retain their
 username and password autocomplete hints.
 
-**Settings › Home › Pick on a map** opens a Leaflet map with OpenStreetMap tiles. Click or tap
-to place the home, drag the pin to adjust it, then choose **Save home location**. Keyboard
-users can pan with the arrow keys and choose **Use map center**. Cancel keeps the saved
-coordinates. The map loads only when opened; tile requests go directly to
-`tile.openstreetmap.org` with browser caching and attribution. The app's image policy allows
-that specific host. Coordinate entry and device geolocation work without map tiles.
+**Settings › Home › Pick on a map** uses Leaflet to render bundled Natural Earth country
+geometry. Country outlines and major-city search ship in the frontend build; opening,
+searching, panning and zooming the picker make no requests to third-party map services.
+This is a coarse world map, not a street map. For exact placement, paste coordinates or a
+map URL containing coordinates into the coordinates field (parsed locally, never fetched).
+Click to place a draft pin, drag to adjust, then **Save home location**. Keyboard users can
+pan using arrow keys and choose **Use map center**. Cancel preserves saved coordinates.
+Device geolocation is separate, opt-in, and may use the browser/OS location provider.
+The CSP does not allow external map tiles. Data provenance is in `web/src/maps/README.md`.
 
 Settings has a side list of pages and a **Find a setting** box (press `/` to focus it). Typing
 shows every searchable page at once and hides each section that doesn't contain all the typed
@@ -638,3 +641,59 @@ Appearance groups Classic palettes under one style per light/dark slot. Porcelai
 The gallery uses equal-height cards with a fixed preview area and palette swatches always present on each card. Selecting a style does not insert or remove controls. Settings typography stays fixed while theme previews retain their own fonts and effects. Palette names and descriptions are available on hover, and swatches have accessible names. Returning to a style during the same visit remembers its palette.
 
 Theme tokens `notice` and `notice-ink` color first-step/new-feature dots, count badges, popover accents and tray indicators. They default to `accent` and `accent-ink` for older themes; if only `notice` is supplied, contrasting badge text is derived automatically. Built-in palettes define both explicitly.
+
+### About dependency licenses
+
+Settings > About shows the release version followed by **Made with**, a searchable license
+inventory with component filters, package versions, project links, SPDX license references,
+and expandable local license/notice texts. Data loads only when About is opened. External
+links are ordinary links; listing and filtering do not contact registries or license sites.
+
+After changing dependencies, run `npm ci` in `web`, then `python scripts/licenses.py` at the
+repository root and commit `web/src/generated/licenses.json`. The generator follows normal
+Rust dependencies transitively in the server and first-party plugin workspaces (including
+optional/platform variants), production npm packages (including fonts), and bundled Natural
+Earth data. Build/test-only tools and separately installed third-party plugins are outside
+this inventory. The list is a catalog-wide superset, not a runtime installation report.
+Identical license texts are stored once; rows without supplied text say so explicitly.
+`python scripts/licenses.py --check` verifies fingerprints of lockfiles and manifests without
+network access or a Rust toolchain; the web CI job runs this check. `--offline` generation
+works when Cargo dependencies and npm packages are already available locally.
+
+### Icon sets and picker
+
+Material Design Icons 7.4.47 is bundled under `mdi:` (7,447 icons, with aliases and categories
+for searching). Runewatt's stroke icons are available under `rune:`. Existing bare internal
+icon names remain aliases for `rune:`. Entity defaults use MDI; an entity's saved namespaced
+icon takes precedence. No icons are fetched from a CDN or third-party server.
+
+The icon fields in Areas, entity settings, Helpers, scene/script editors and dashboard button
+settings open a searchable picker. Its grid reserves the full filtered height while rendering
+visible rows, so scrolling does not resize the scrollbar. Arrow keys navigate the grid;
+Enter/Space selects. Closing without selecting leaves the field unchanged.
+
+Administrators can upload a JSON set in the picker. A unique namespace is required; `mdi`
+and `rune` are reserved and existing namespaces cannot be overwritten. Each icon contains
+24×24 SVG **path data**, not SVG markup. A set can optionally use `stroke: true` for outline
+icons; otherwise paths are filled. Names and namespaces use lowercase ASCII letters, digits
+and hyphens, starting with a letter. The picker offers a downloadable example:
+
+```json
+{
+  "namespace": "garden",
+  "name": "Garden",
+  "icons": {
+    "leaf": { "path": "M4 20C4 8 12 4 20 4C20 12 16 20 4 20Z", "keywords": ["plant"] }
+  }
+}
+```
+
+Sets persist atomically in `.storage/runewatt.icon_sets` and are included with the server's
+configuration backups. Authenticated browsers receive sets through `runewatt/icons/list`
+and refresh on `runewatt/icons/subscribe` notifications. Import/delete require admin scope.
+The server and browser validate namespace, path syntax and size limits (500 KB / 2,000 icons
+per set; server limit 20 sets / 2 MB total). Scripts, images, URLs and SVG markup are not
+accepted. Unknown icons render a neutral fallback. Demo imports remain in browser storage.
+
+To update the pinned MDI package: run `python scripts/icons.py` after `npm ci`, regenerate
+`python scripts/licenses.py`, and commit both generated catalogs. Web CI checks both catalogs.

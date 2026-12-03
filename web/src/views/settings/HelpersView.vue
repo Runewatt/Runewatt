@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconPicker from '@/components/IconPicker.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
@@ -172,7 +173,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
           </label>
           <label class="field">
             <span>{{ tr('hp.icon') }}</span>
-            <input v-model="fields.icon" class="input" maxlength="255" placeholder="mdi:account-group" spellcheck="false" />
+            <IconPicker v-model="fields.icon" />
           </label>
           <template v-if="kind === 'input_number'">
             <label class="field"><span>{{ tr('hp.f_min') }}</span><input v-model="fields.min" class="input" inputmode="decimal" placeholder="0" /></label>

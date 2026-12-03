@@ -10,7 +10,7 @@ export interface SettingsPage {
   blurb: string
   icon: IconName
   /** Its sections are searched; otherwise only its name and blurb are. */
-  body?: 'appearance' | 'server' | 'connection'
+  body?: 'appearance' | 'server' | 'connection' | 'about'
   /** The page draws its own heading and introduction, so the layout doesn't. */
   ownHead?: boolean
 }
@@ -51,7 +51,8 @@ export function useSettingsPages() {
         { id: 'accounts', to: '/settings/accounts', label: t('settings.page.accounts'), blurb: t('sp.accounts'), icon: 'people' },
         { id: 'tokens', to: '/settings/tokens', label: t('settings.page.tokens'), blurb: t('sp.tokens'), icon: 'key', ownHead: true },
         { id: 'developer', to: '/settings/developer', label: t('settings.page.developer'), blurb: t('sp.developer'), icon: 'code', ownHead: true },
-        { id: 'connection', to: '/settings/connection', label: t('settings.page.connection'), blurb: t('sp.connection'), icon: 'cloud', body: 'connection' },
+        { id: 'connection', to: '/settings/connection', label: t('settings.page.connection'), blurb: t('sp.connection'), icon: 'cloud', body: 'connection', ownHead: true },
+        { id: 'about', to: '/settings/about', label: t('settings.page.about'), blurb: t('sp.about'), icon: 'info', body: 'about' },
       ],
     },
   ])

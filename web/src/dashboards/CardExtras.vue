@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconPicker from '@/components/IconPicker.vue'
 import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
@@ -184,7 +185,7 @@ function toggleScreen(c: Condition, s: 'phone' | 'tablet' | 'desktop') {
     <div v-if="card.type === 'button'" class="row2">
       <label class="field">
         <span>{{ tr('ce.icon') }}</span>
-        <input :value="opt.icon ?? ''" class="input" maxlength="32" :placeholder="tr('ce.icon_ph')" @input="(e) => setOpt('icon', (e.target as HTMLInputElement).value.trim())" />
+        <IconPicker :model-value="opt.icon" @update:model-value="setOpt('icon', $event)" />
       </label>
       <label class="check"><input type="checkbox" :checked="opt.show_state !== false" @change="(e) => setOpt('show_state', (e.target as HTMLInputElement).checked ? undefined : false)" /> {{ tr('ce.show_state') }}</label>
     </div>

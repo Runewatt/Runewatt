@@ -58,7 +58,7 @@ const title = computed(() => {
   if (route.path.startsWith('/settings')) return settingsPage.value?.label ?? t('nav.settings')
   return routeTitle(route.meta) || 'Runewatt'
 })
-const iconOf = (n?: string | null): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
+const iconOf = (n?: string | null): IconName => (n && (n in ICONS || n.includes(':')) ? (n as IconName) : 'dashboard')
 const dashTo = (id: string) => (guest.value ? sharePath(hass.share, id) : id === 'home' ? '/' : `/d/${id}`)
 const server = computed(() => {
   if (hass.mode === 'demo') return null

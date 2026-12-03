@@ -10,6 +10,7 @@ import { serviceWorkerSource } from './src/sw-build'
 const backend = process.env.RUNEWATT_BACKEND ?? 'http://127.0.0.1:9288'
 // The demo site on GitHub Pages lives under the repository's path (.github/workflows/pages.yml).
 const base = process.env.RUNEWATT_BASE ?? '/'
+const appVersion = readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8').match(/\[workspace\.package\][\s\S]*?version\s*=\s*"([^"]+)"/)![1]
 
 /** The service worker (sw.template.js), with this build's files in it: sw.js at the app's root. */
 function serviceWorker(): Plugin {
@@ -25,6 +26,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base,
+  define: { 'import.meta.env.VITE_RUNEWATT_VERSION': JSON.stringify(appVersion) },
   plugins: [vue(), serviceWorker()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {

@@ -26,6 +26,7 @@ export type TokenKey = (typeof TOKEN_KEYS)[number]
  * (see `resolveTokens`), so every theme written for v0.1/v0.2 keeps validating and rendering.
  */
 export const EXTRA_TOKEN_KEYS = [
+  'link', // readable inline links, independent of button accents
   'notice', // first steps and new-feature indicators
   'notice-ink', // text on notice badges
   'focus', // keyboard focus ring
@@ -99,6 +100,7 @@ export function resolveTokens(theme: Theme): Record<AnyTokenKey, string> {
   const dark = theme.scheme === 'dark'
   return {
     ...t,
+    link: t.link ?? mixOver(t.accent, t.ink, 0.35) ?? t.ink,
     notice: t.notice ?? t.accent,
     'notice-ink': t['notice-ink'] ?? (t.notice ? readableInk(t.notice) : t['accent-ink']),
     focus: t.focus ?? t.accent,
@@ -392,6 +394,9 @@ export function auditTheme(theme: Theme): AuditRow[] {
     ['ink', 'surface-2', 4.5],
     ['ink-muted', 'surface', 4.5],
     ['ink-muted', 'bg', 4.5],
+    ['link', 'bg', 4.5],
+    ['link', 'surface', 4.5],
+    ['link', 'surface-2', 4.5],
     ['accent-ink', 'accent', 4.5],
     ['notice-ink', 'notice', 4.5],
     ['notice', 'surface', 3],
@@ -423,12 +428,14 @@ export function auditTheme(theme: Theme): AuditRow[] {
     add('ink-muted', c, `backdrop color ${c}`, 4.5)
     add('accent', c, `backdrop color ${c}`, 3)
     add('notice', c, `backdrop color ${c}`, 3)
+    add('link', c, `backdrop color ${c}`, 4.5)
   }
   for (const [label, under] of glassUnders({ ...theme, tokens: t })) {
     add('ink', under, label, 4.5)
     add('ink-muted', under, label, 4.5)
     add('accent', under, label, 3)
     add('notice', under, label, 3)
+    add('link', under, label, 4.5)
     for (const k of ['on', 'danger', 'state-heat', 'state-cool', 'state-locked', 'state-alarm'] as const) add(k, under, label, 3)
   }
   return audit

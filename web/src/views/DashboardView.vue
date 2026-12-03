@@ -53,7 +53,7 @@ const isHome = computed(() => dash.value?.id === 'home')
 // Offline, a dashboard is the copy last opened here: nothing to edit, nothing to save it to.
 const canEdit = computed(() => store.supported === true && !shared.value && !hass.offline)
 const missing = ref(false)
-const iconOf = (n?: string): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
+const iconOf = (n?: string): IconName => (n && (n in ICONS || n.includes(':')) ? (n as IconName) : 'dashboard')
 
 async function load() {
   missing.value = false

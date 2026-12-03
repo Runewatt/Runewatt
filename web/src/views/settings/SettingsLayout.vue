@@ -7,6 +7,7 @@ import { newOn } from '@/news'
 import { t } from '@/i18n'
 import { matchesAll, queryWords } from '@/settings/model'
 import { useSettingsPages, type SettingsPage } from '@/settings/pages'
+import AboutView from './AboutView.vue'
 import AppearanceView from './AppearanceView.vue'
 import ConnectionView from './ConnectionView.vue'
 import ServerSettingsView from './ServerSettingsView.vue'
@@ -19,6 +20,62 @@ const { groups, pages: allPages, refresh } = useSettingsPages()
 onMounted(() => void refresh())
 
 const current = computed(() => allPages.value.find((p) => p.to === route.path.replace(/\/$/, '')) ?? null)
+
+// Overlay scroll indicator: native wheel, touch and keyboard scrolling remain on the nav.
+const categoryNav = ref<HTMLElement | null>(null)
+const thumb = ref({ height: 0, top: 0 })
+const scrolling = ref(false)
+let fadeTimer: ReturnType<typeof setTimeout> | undefined
+let navResize: ResizeObserver | undefined
+let drag: { y: number; scroll: number } | null = null
+function measureNav() {
+  const nav = categoryNav.value
+  if (!nav || nav.scrollHeight <= nav.clientHeight || !nav.clientHeight) {
+    thumb.value = { height: 0, top: 0 }
+    return
+  }
+  const height = Math.max(24, nav.clientHeight * nav.clientHeight / nav.scrollHeight)
+  thumb.value = { height, top: (nav.clientHeight - height) * nav.scrollTop / (nav.scrollHeight - nav.clientHeight) }
+}
+function onNavScroll() {
+  measureNav()
+  scrolling.value = true
+  clearTimeout(fadeTimer)
+  if (!drag) fadeTimer = setTimeout(() => { scrolling.value = false }, 1000)
+}
+function startThumbDrag(event: PointerEvent) {
+  if (event.button !== 0 || !categoryNav.value) return
+  event.preventDefault()
+  drag = { y: event.clientY, scroll: categoryNav.value.scrollTop }
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  onNavScroll()
+}
+function moveThumb(event: PointerEvent) {
+  const nav = categoryNav.value
+  if (!drag || !nav) return
+  const travel = nav.clientHeight - thumb.value.height
+  if (travel > 0) nav.scrollTop = drag.scroll + (event.clientY - drag.y) * (nav.scrollHeight - nav.clientHeight) / travel
+}
+function endThumbDrag() {
+  drag = null
+  onNavScroll()
+}
+async function observeNav() {
+  await nextTick()
+  navResize?.disconnect()
+  const nav = categoryNav.value
+  if (nav) {
+    navResize?.observe(nav)
+    for (const group of nav.children) navResize?.observe(group)
+  }
+  measureNav()
+}
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') navResize = new ResizeObserver(measureNav)
+  void observeNav()
+})
+watch(groups, observeNav, { flush: 'post' })
+onBeforeUnmount(() => { navResize?.disconnect(); clearTimeout(fadeTimer) })
 
 // ---- find ----
 const query = ref('')
@@ -113,7 +170,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
         />
         <kbd v-if="!query" aria-hidden="true">/</kbd>
       </label>
-      <nav :aria-label="t('sl.pages')">
+      <div class="nav-scroll">
+      <nav ref="categoryNav" :aria-label="t('sl.pages')" @scroll.passive="onNavScroll">
         <div v-for="g in groups" :key="g.title" class="group">
           <p class="group-title">{{ g.title }}</p>
           <a
@@ -131,6 +189,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
           </a>
         </div>
       </nav>
+      <div v-if="thumb.height" class="nav-thumb" :class="{ visible: scrolling }" aria-hidden="true"
+        :style="{ height: `${thumb.height}px`, transform: `translateY(${thumb.top}px)` }"
+        @pointerdown="startThumbDrag" @pointermove="moveThumb" @pointerup="endThumbDrag" @pointercancel="endThumbDrag" />
+      </div>
     </aside>
 
     <main ref="content" class="main" tabindex="0" :aria-label="current?.label ?? t('nav.settings')">
@@ -145,6 +207,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
           <div v-if="p.body" class="found-body">
             <AppearanceView v-if="p.body === 'appearance'" />
             <ServerSettingsView v-else-if="p.body === 'server'" :page="p.id" />
+            <AboutView v-else-if="p.body === 'about'" />
             <ConnectionView v-else />
           </div>
         </div>
@@ -195,14 +258,35 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   border-right: 1px solid var(--line);
   gap: 12px;
 }
+.nav-scroll { position: relative; min-height: 0; min-width: 0; }
+.nav-thumb {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 12px;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 220ms ease-out;
+}
+.nav-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 999px;
+  background: var(--ink-muted);
+}
+.nav-thumb.visible { opacity: 0.7; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .nav-thumb { transition: none; } }
 .side nav {
+  height: 100%;
+  padding-right: 12px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-muted) transparent;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
 }
+.side nav::-webkit-scrollbar { display: none; }
 .side h1 {
   font-size: var(--t-2xl, 1.6rem);
   font-stretch: 85%;
@@ -342,7 +426,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
     border: 0;
     overflow: visible;
   }
+  .nav-thumb { display: none; }
   .side nav {
+    height: auto;
+    padding-right: 0;
     display: flex;
     gap: 4px;
     overflow-x: auto;
@@ -365,7 +452,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 /* Phones: the app bar names the page and the menu lists every Settings page. */
 @media (max-width: 760px) {
   .side h1,
-  .side nav,
+  .nav-scroll,
   .find kbd {
     display: none;
   }

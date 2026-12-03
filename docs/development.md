@@ -139,3 +139,13 @@ in the web app also adds it to What's new (`web/src/news.ts`, docs/ui.md#whats-n
   (`plugins/gate-fixture`). Every memory test measures **real process RSS** in its own child
   process, not Runewatt's counters. Set `GATE_DUR=60` for the reviewer's full durations.
   Results are in [`docs/reviews/v0.2-review.md`](reviews/v0.2-review.md) ("Fixed after gate").
+
+### Continuous lists
+
+Use infinite scrolling for long lists, never page numbers or manual “Load more” controls.
+Server-backed lists continue with stable cursors, not numeric page offsets. Keep earlier rows
+in place, prevent concurrent fetches and duplicates, reset cursors when filters change, and
+stop when exhausted. `InfiniteScroll.vue` observes the end of a list, including inside
+settings scroll panes. Automation runs use the last run ID. The complete bundled dependency list renders all
+compact rows immediately and filters locally, keeping its scrollbar stable; only expanded
+license texts are rendered lazily. Errors must stop automatic retries and remain visible.

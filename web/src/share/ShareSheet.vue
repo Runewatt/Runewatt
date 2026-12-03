@@ -43,7 +43,7 @@ const ordered = computed(() => {
   return [...(picked.value.includes(props.dashboardId) ? [props.dashboardId] : []), ...rest]
 })
 const titleOf = (id: string) => dashboards.list.find((d) => d.dashboard_id === id)?.title ?? id
-const iconOf = (n?: string | null): IconName => (n && n in ICONS ? (n as IconName) : 'dashboard')
+const iconOf = (n?: string | null): IconName => (n && (n in ICONS || n.includes(':')) ? (n as IconName) : 'dashboard')
 function toggle(id: string) {
   const on = picked.value.includes(id)
   if (on && picked.value.length === 1) return

@@ -314,7 +314,7 @@ fn action(v: &mut V, path: &str, val: &Value) -> Option<Value> {
     }
     if let Some(i) = o.get("icon") {
         match i.as_str() {
-            Some(s) if slug(s, 32) => {
+            Some(s) if valid_icon(s) => {
                 m.insert("icon".into(), s.into());
             }
             _ => v.err(&format!("{path}.icon"), "must be an icon name"),
@@ -408,9 +408,13 @@ fn action(v: &mut V, path: &str, val: &Value) -> Option<Value> {
     Some(Value::Object(m))
 }
 
+fn valid_icon(s: &str) -> bool {
+    slug(s, 32) || s.split_once(':').is_some_and(|(namespace, name)| slug(namespace, 48) && slug(name, 128))
+}
+
 fn icon_name(v: &mut V, path: &str, val: &Value) -> Option<String> {
     match val.as_str() {
-        Some(s) if slug(s, 32) => Some(s.to_owned()),
+        Some(s) if valid_icon(s) => Some(s.to_owned()),
         _ => {
             v.err(path, "must be an icon name");
             None
@@ -1014,7 +1018,7 @@ pub fn validate_dashboard(input: &Value) -> Result<Value, Vec<String>> {
     }
     if let Some(i) = o.get("icon") {
         match i.as_str() {
-            Some(s) if slug(s, 32) => {
+            Some(s) if valid_icon(s) => {
                 out.insert("icon".into(), s.into());
             }
             _ => v.err("icon", "must be an icon name"),

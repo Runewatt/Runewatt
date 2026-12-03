@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HassEntities, HassEntity } from '@/ha/types'
-import { cardEntities, dashboardActions, generateHome, parseTemplate, renderTemplate, validateDashboard } from './model'
+import { cardEntities, dashboardActions, generateHome, parseTemplate, renderTemplate, validateDashboard, validIconName } from './model'
 import type { Dashboard } from './types'
 
 const ent = (id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
@@ -113,4 +113,9 @@ describe('generated home', () => {
     expect(validateDashboard(doc('auto')).ok).toBe(true)
     expect(validateDashboard(doc('hls')).ok).toBe(false)
   })
+})
+
+it('accepts namespaced icons without accepting URLs or extra separators', () => {
+  for (const name of ['home', 'mdi:account-multiple-check-outline', 'rune:home', 'garden:leaf']) expect(validIconName(name)).toBe(true)
+  for (const name of ['https://example.com/icon.svg', 'mdi:foo:bar', '<svg>', '']) expect(validIconName(name)).toBe(false)
 })

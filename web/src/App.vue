@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useIconSets } from '@/stores/iconSets'
 import { useHass } from '@/stores/hass'
 import { useRoute } from 'vue-router'
 import { t } from '@/i18n'
@@ -25,6 +26,7 @@ import { demoAllowed, demoSite } from '@/utils/demoSite'
 import { watchNews } from '@/news'
 import { askedForExternalAuth, inExternalApp } from '@/ha/externalAuth'
 
+useIconSets()
 const hass = useHass()
 const route = useRoute()
 const settingsPage = computed(() => route.path === '/settings' || route.path.startsWith('/settings/'))

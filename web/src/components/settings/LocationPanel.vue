@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
-import { aroundLink, locale, slotted, t } from '@/i18n'
+import { locale, slotted, t } from '@/i18n'
 import { useHass } from '@/stores/hass'
 import { useServerSettings } from '@/stores/settings'
 import { markSeen } from '@/news'
@@ -19,10 +19,6 @@ const home = computed(() => {
   const p = parseCoordinates(String(value('coordinates') ?? ''))
   return p ? { latitude: p[0], longitude: p[1] } : null
 })
-/** To check a pasted place: opened only when clicked. */
-const mapLink = computed(() =>
-  home.value ? `https://www.openstreetmap.org/?mlat=${home.value.latitude}&mlon=${home.value.longitude}#map=17/${home.value.latitude}/${home.value.longitude}` : null,
-)
 const timeZone = computed(() => value('time_zone') as string | undefined)
 const unset = computed(() => isDefaultHome(home.value))
 const browserTz = browserTimeZone()
@@ -82,7 +78,6 @@ async function useBrowserTz() {
   busy.value = null
 }
 const sunLine = computed(() => slotted(t('lp.sun', { tz: timeZone.value ? t('lp.tz', { tz: timeZone.value }) : '' })))
-const mapParts = computed(() => aroundLink(t('lp.map')))
 </script>
 
 <template>
@@ -95,9 +90,6 @@ const mapParts = computed(() => aroundLink(t('lp.map')))
         ><strong v-else-if="part.slot === 'set'">{{ set }}</strong
         ><template v-else>{{ part.text }}</template></template
       >
-    </p>
-    <p v-if="mapLink && !unset" class="check">
-      {{ mapParts[0] }}<a :href="mapLink" target="_blank" rel="noopener noreferrer" data-testid="see-on-map">{{ t('lp.map_link') }}</a>{{ mapParts[1] }}
     </p>
     <div class="actions">
       <button class="btn" type="button" :disabled="busy !== null" :aria-expanded="picking" data-testid="pick-on-map" @click="picking = !picking">
@@ -116,6 +108,7 @@ const mapParts = computed(() => aroundLink(t('lp.map')))
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="done" class="done" role="status">{{ done }}</p>
     <p class="hint">{{ t('lp.hint') }}</p>
+    <p class="hint">{{ t('lp.device_privacy') }}</p>
   </section>
 </template>
 

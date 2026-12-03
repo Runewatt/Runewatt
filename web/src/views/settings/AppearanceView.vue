@@ -321,6 +321,7 @@ h2 {
   box-shadow: 0 0 0 1px var(--line);
 }
 .theme-option.selected { border-color: var(--accent); }
+.theme-option:has(.tcard:hover) { box-shadow: 0 0 0 1px var(--ink-muted); }
 .tcard {
   position: relative;
   display: grid;
@@ -424,7 +425,7 @@ h2 {
   width: auto;
   padding: 0 16px;
   border-radius: 99px;
-  border: 0;
+  border: 1px solid var(--control-line);
   background: var(--surface-2);
   font-size: var(--t-s);
   font-weight: 700;
@@ -461,8 +462,11 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px;
+}
+.io-head > .row {
+  flex-basis: 100%;
 }
 .io-head > div:first-child {
   display: grid;

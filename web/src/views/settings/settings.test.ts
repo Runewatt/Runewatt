@@ -106,7 +106,8 @@ describe('settings pages', () => {
     expect(paste('https://www.google.com/maps/place/Willis+Tower/@41.87,-87.63,17z/data=!3m1!4b1!8m2!3d41.8788764!4d-87.6359149').defaultPrevented).toBe(true)
     await until(() => shown() === '41.8788764, -87.6359149')
     await until(() => useHass().config?.latitude === 41.8788764)
-    expect(el.querySelector('a[data-testid="see-on-map"]')?.getAttribute('href')).toContain('mlat=41.8788764&mlon=-87.6359149')
+    expect(el.querySelector('a[data-testid="see-on-map"]')).toBeNull()
+    expect(el.querySelector('button[data-testid="pick-on-map"]')).not.toBeNull()
 
     // Typed in degrees, minutes and seconds, it's saved when you leave the field.
     box.value = '33°52′07.7″S 151°12′33.5″E'
