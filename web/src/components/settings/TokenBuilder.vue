@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SecretValue from '@/components/settings/SecretValue.vue'
 import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import Sheet from '@/components/Sheet.vue'
@@ -171,14 +172,14 @@ const RISK_TEXT = computed<Record<Risk, string>>(() => ({
       <template v-if="result">
         <div class="keycard" role="group" aria-labelledby="key-label">
           <span id="key-label" class="key-label"><Icon name="key" :size="18" />{{ t('tk.access_token') }}</span>
-          <code class="secret" data-testid="token-secret">{{ result.token }}</code>
+          <SecretValue class="secret" data-testid="token-secret" :value="result.token" :label="t('tk.access_token')" />
           <CopyButton :text="result.token" :label="t('tk.copy')" primary data-autofocus />
         </div>
         <p class="once"><Icon name="eye" :size="18" />{{ t('tk.once') }}</p>
         <section class="use" aria-labelledby="use-h">
           <h3 id="use-h">{{ t('tk.how_use') }}</h3>
           <p class="hint">{{ t('tk.bearer') }}</p>
-          <pre><code>Authorization: Bearer {{ result.token.slice(0, 12) }}…</code></pre>
+          <pre><code>Authorization: Bearer runewatt_…</code></pre>
           <div class="chips">
             <ScopeChip v-for="s in result.record.scopes" :key="s" :scope="s" :catalog="catalog" />
           </div>

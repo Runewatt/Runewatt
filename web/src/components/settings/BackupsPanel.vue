@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SecretValue from '@/components/settings/SecretValue.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import CopyButton from '@/components/settings/CopyButton.vue'
@@ -353,7 +354,7 @@ const status = computed(() => {
         >
       </p>
       <div class="key-row">
-        <code class="key-text" data-testid="backup-key">{{ shownKey }}</code>
+        <SecretValue class="key-text" data-testid="backup-key" :value="shownKey" :label="t('bk.key_h')" />
         <CopyButton :text="shownKey" small />
       </div>
     </section>

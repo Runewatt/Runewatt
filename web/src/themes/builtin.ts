@@ -1,8 +1,10 @@
 import type { Theme } from './schema'
+import { readableInk } from './schema'
+import { withFamilyStyle } from './families'
 
-// Eight light and nine dark themes. Every pair the UI draws text or controls on is checked for
+// Built-in styles and palettes. Every pair the UI draws text or controls on is checked for
 // WCAG AA contrast in schema.test.ts (`auditTheme`).
-export const BUILTIN_THEMES: Theme[] = [
+const PALETTES: Theme[] = [
   {
     "id": "porcelain",
     "name": "Porcelain",
@@ -806,6 +808,144 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   // /EXPRESSIVE
 ]
+
+export const BUILTIN_THEMES = PALETTES.map(withFamilyStyle)
+
+// Nocturne's alternate palette shares all of its geometry, typography and effects.
+const nocturne = BUILTIN_THEMES.find((theme) => theme.id === 'nocturne')!
+BUILTIN_THEMES.push({
+  ...nocturne,
+  id: 'nocturne-slate',
+  name: 'Slate',
+  description: 'Cool slate surfaces and silver-blue accents, with Nocturne’s quiet serif headings.',
+  tokens: {
+    ...nocturne.tokens,
+    bg: '#0F172A',
+    surface: '#1E293B',
+    'surface-2': '#273449',
+    'surface-3': '#334155',
+    ink: '#F1F5F9',
+    'ink-muted': '#CBD5E1',
+    line: '#475569',
+    accent: '#A5C4E0',
+    'accent-ink': '#0F172A',
+    on: '#A5C4E0',
+    focus: '#CBDFF1',
+  },
+})
+
+BUILTIN_THEMES.push({
+  ...nocturne,
+  id: 'nocturne-graphite',
+  name: 'Graphite',
+  description: 'Neutral charcoal and layered editor grays, with crisp blue controls.',
+  tokens: {
+    ...nocturne.tokens,
+    bg: '#1E1E1E',
+    surface: '#252526',
+    'surface-2': '#2D2D30',
+    'surface-3': '#3C3C3C',
+    ink: '#E8E8E8',
+    'ink-muted': '#B8B8B8',
+    line: '#515151',
+    accent: '#75BEFF',
+    'accent-ink': '#161616',
+    on: '#75BEFF',
+    focus: '#A1D2FF',
+  },
+})
+
+// Glass variants change colors only, including the mesh behind the translucent panels.
+// Keep Synthwave's saved ID and neon colors as a Frosted palette, rather than a separate style.
+const frosted = BUILTIN_THEMES.find((theme) => theme.id === 'frosted')!
+const synthwave = BUILTIN_THEMES.find((theme) => theme.id === 'synthwave')!
+Object.assign(synthwave, {
+  radius: frosted.radius, font: frosted.font, effects: frosted.effects, glass: frosted.glass,
+  backdrop: { pattern: 'mesh', colors: ['#10052A', '#3A0B5C', '#6A1A55', '#173B5B'] },
+  description: 'Neon pink and cyan over violet frosted glass.',
+})
+const glassPalettes: { base: string; id: string; name: string; description: string; colors: string[]; tokens: Partial<Theme['tokens']> }[] = [
+  {
+    base: 'morning-glass', id: 'morning-glass-mint', name: 'Mint',
+    description: 'Seafoam glass over pale mint and soft lemon light.',
+    colors: ['#CFF3E2', '#D8F0ED', '#ECF4D3', '#DDEEE4'],
+    tokens: { bg: '#EDF5F1', 'surface-2': '#F1F8F4', 'surface-3': '#D9EAE2', line: '#BDD8CA', accent: '#176448', on: '#176448', focus: '#176448', shadow: '#203E32' },
+  },
+  {
+    base: 'morning-glass', id: 'morning-glass-rose', name: 'Rose',
+    description: 'Rose-tinted glass with blush, peach and lilac light.',
+    colors: ['#F7D4E1', '#F9DFD3', '#EBDCF5', '#F5E2E8'],
+    tokens: { bg: '#F7EEF2', 'surface-2': '#FBF3F7', 'surface-3': '#EFDBE5', line: '#DEC3D0', accent: '#943865', on: '#943865', focus: '#943865', shadow: '#502C40' },
+  },
+  {
+    base: 'morning-glass', id: 'morning-glass-glacier', name: 'Glacier',
+    description: 'Icy blue glass over cool cyan and silver clouds.',
+    colors: ['#CDE9F7', '#D7EEF2', '#E4EAF5', '#D9E3F8'],
+    tokens: { bg: '#EDF3F8', 'surface-2': '#F2F7FB', 'surface-3': '#D9E5F0', line: '#BDCFDF', accent: '#235E91', on: '#235E91', focus: '#235E91', shadow: '#263C55' },
+  },
+  {
+    base: 'frosted', id: 'frosted-lagoon', name: 'Lagoon',
+    description: 'Deep teal glass with pools of emerald and ocean blue.',
+    colors: ['#124A45', '#123C5A', '#164A38', '#103E4A'],
+    tokens: { bg: '#0A181D', surface: '#142C32', 'surface-2': '#1D3941', 'surface-3': '#294851', line: '#3B646B', accent: '#85DFCE', on: '#85DFCE', focus: '#AEF1E4' },
+  },
+  {
+    base: 'frosted', id: 'frosted-ember', name: 'Ember',
+    description: 'Smoked amber glass over copper, wine and warm evening light.',
+    colors: ['#552B16', '#482038', '#4B341B', '#35203D'],
+    tokens: { bg: '#1C1215', surface: '#302028', 'surface-2': '#402C35', 'surface-3': '#523A43', line: '#70505B', accent: '#F3BB83', on: '#F3BB83', focus: '#FFDBB5' },
+  },
+  {
+    base: 'frosted', id: 'frosted-moonstone', name: 'Moonstone',
+    description: 'Silver-blue glass over slate, mist and muted violet.',
+    colors: ['#28364D', '#323448', '#1D3B48', '#383048'],
+    tokens: { bg: '#111720', surface: '#202A38', 'surface-2': '#2B3747', 'surface-3': '#394658', line: '#526178', accent: '#B8CDE5', on: '#B8CDE5', focus: '#DAE7F5' },
+  },
+]
+for (const palette of glassPalettes) {
+  const base = BUILTIN_THEMES.find((theme) => theme.id === palette.base)!
+  BUILTIN_THEMES.push({
+    ...base,
+    id: palette.id,
+    name: palette.name,
+    description: palette.description,
+    tokens: { ...base.tokens, ...palette.tokens },
+    backdrop: { ...base.backdrop!, colors: palette.colors },
+  })
+}
+
+// Counter-colors: notices should stand apart from the palette's surfaces and primary controls.
+const NOTICE_COLORS: Record<string, string> = {
+  porcelain: '#B14B12', // burnt orange against cobalt
+  risograph: '#006B60', // deep teal against pink paper and blue ink
+  meadow: '#793FB0', // violet against sage
+  lido: '#A12C69', // berry against aqua and tomato
+  signal: '#BA3D1F', // vermilion against blue and white
+  dusk: '#F2C55C', // warm gold against indigo
+  sodium: '#91C7FF', // ice blue against amber
+  terrarium: '#E6A1F5', // orchid against forest and lime
+  nocturne: '#98C9FF', // blue against black and brass
+  arcade: '#D5EF75', // citron against purple and pink
+  'morning-glass': '#A24C08', // copper against lavender and pastels
+  webring: '#8A174F', // raspberry against teal and silver
+  brutal: '#7637A6', // purple against yellow paper
+  frosted: '#FFD079', // honey against violet and teal
+  phosphor: '#FFAC70', // amber-orange against terminal green
+  synthwave: '#E4F58B', // pale lime against cyan and magenta
+  blueprint: '#FFD18A', // warm sand against drafting blue
+  'nocturne-slate': '#F2B68B', // apricot against slate and silver-blue
+  'nocturne-graphite': '#F2C55C', // warm gold against neutral gray and blue controls
+  'morning-glass-mint': '#9F3268', // raspberry against mint
+  'morning-glass-rose': '#086C65', // teal against rose
+  'morning-glass-glacier': '#AD491B', // rust against icy blue
+  'frosted-lagoon': '#FFAEBD', // coral pink against teal
+  'frosted-ember': '#8DDFEE', // glacial cyan against copper
+  'frosted-moonstone': '#F2CB7C', // champagne against silver-blue
+}
+for (const theme of BUILTIN_THEMES) {
+  theme.tokens.notice = NOTICE_COLORS[theme.id]!
+  theme.tokens['notice-ink'] = readableInk(theme.tokens.notice)
+}
 
 export const DEFAULT_LIGHT = 'porcelain'
 export const DEFAULT_DARK = 'dusk'

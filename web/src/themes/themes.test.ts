@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT } from './builtin'
-import { auditTheme, resolveTokens, validateTheme, EXTRA_TOKEN_KEYS, TOKEN_KEYS } from './schema'
+import { auditTheme, readableInk, resolveTokens, validateTheme, EXTRA_TOKEN_KEYS, TOKEN_KEYS } from './schema'
 import { themeVars } from './apply'
 import { migrate, resolveActive } from '@/stores/theme'
 
 describe('built-in themes', () => {
-  it('ships eight light and nine dark themes with unique ids', () => {
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(8)
-    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(9)
-    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(17)
+  it('ships eleven light and fourteen dark palettes with unique ids', () => {
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'light')).toHaveLength(11)
+    expect(BUILTIN_THEMES.filter((t) => t.scheme === 'dark')).toHaveLength(14)
+    expect(new Set(BUILTIN_THEMES.map((t) => t.id)).size).toBe(25)
   })
 
   it('defaults point at a light and a dark theme', () => {
@@ -31,6 +31,14 @@ describe('built-in themes', () => {
 })
 
 describe('optional tokens', () => {
+  it('supports independent notice colors and readable fallback text in imported themes', () => {
+    const theme = { ...BUILTIN_THEMES[0]!, tokens: { ...BUILTIN_THEMES[0]!.tokens, notice: '#FFFF00' } }
+    delete theme.tokens['notice-ink']
+    const validated = validateTheme(theme)
+    expect(validated.ok).toBe(true)
+    expect(themeVars(theme)['--notice']).toBe('#FFFF00')
+    expect(resolveTokens(theme)['notice-ink']).toBe(readableInk('#FFFF00'))
+  })
   const minimal = { id: 'old-theme', name: 'Old', scheme: 'dark' as const, tokens: { ...BUILTIN_THEMES[5]!.tokens } }
   for (const k of EXTRA_TOKEN_KEYS) delete (minimal.tokens as Record<string, string>)[k]
 

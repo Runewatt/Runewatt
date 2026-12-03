@@ -94,9 +94,11 @@ function go(n: NewThing) {
   flex-direction: column;
   gap: 12px;
   min-height: 100%;
+  padding: 24px;
 }
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -104,9 +106,9 @@ function go(n: NewThing) {
   margin: 0;
   font-size: var(--t-xl);
 }
-/* Gold leaning toward the text color: brighter on dark themes, deeper on light ones, readable on both. */
+/* Blend the notice color toward text for readable small labels. */
 .count {
-  color: color-mix(in srgb, #f2c55c 65%, var(--ink));
+  color: color-mix(in srgb, var(--notice) 65%, var(--ink));
   font-size: var(--t-s);
   font-weight: 600;
 }
@@ -160,8 +162,8 @@ function go(n: NewThing) {
   border-radius: 50%;
 }
 .mark.gold {
-  background: #f2c55c;
-  outline: 1px solid rgb(150 105 10 / 0.35);
+  background: var(--notice);
+  outline: 1px solid color-mix(in srgb, var(--notice) 65%, var(--ink));
   animation: glint 2.2s ease-in-out infinite;
 }
 .mark.ring {
@@ -170,10 +172,10 @@ function go(n: NewThing) {
 @keyframes glint {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(242 197 92 / 0.55);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--notice) 55%, transparent);
   }
   60% {
-    box-shadow: 0 0 0 7px rgb(242 197 92 / 0);
+    box-shadow: 0 0 0 7px transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -205,6 +207,7 @@ h3 {
 }
 footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -224,5 +227,10 @@ footer {
 }
 .linkish:hover {
   color: var(--ink);
+}
+@media (max-width: 540px) {
+  .tray { padding: 20px 16px; }
+  .rows li { grid-template-columns: auto minmax(0, 1fr); }
+  .there { grid-column: 2; justify-self: start; }
 }
 </style>

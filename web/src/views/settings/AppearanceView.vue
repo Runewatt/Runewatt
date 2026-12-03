@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import type { IconName } from '@/components/icons'
+import { themeFamilies, type ThemeFamily } from '@/themes/families'
 import ThemePreview from '@/components/settings/ThemePreview.vue'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { useToasts } from '@/stores/toasts'
@@ -28,6 +29,18 @@ const slots = computed(() => [
   { scheme: 'light' as const, title: t('ap.light_theme'), sub: t('ap.light_sub'), list: theme.lightThemes, selected: theme.lightId },
   { scheme: 'dark' as const, title: t('ap.dark_theme'), sub: t('ap.dark_sub'), list: theme.darkThemes, selected: theme.darkId },
 ])
+
+const rememberedPalettes = ref<Record<string, string>>({})
+function choosePalette(id: string, family: string) {
+  rememberedPalettes.value[family] = id
+  theme.choose(id)
+}
+function selectedPalette(family: ThemeFamily, selected: string): Theme {
+  return family.palettes.find((p) => p.id === selected) ?? family.palettes.find((p) => p.id === rememberedPalettes.value[family.id]) ?? family.palettes[0]!
+}
+function familyName(family: ThemeFamily): string {
+  return family.id.startsWith('classic-') ? t('ap.classic') : family.palettes[0]!.name
+}
 
 // ---- import / export ----
 const importOpen = ref(false)
@@ -110,28 +123,30 @@ const sample = JSON.stringify(
       <section v-for="s in slots" :key="s.scheme" class="slot" :class="{ showing: theme.scheme === s.scheme }" :aria-labelledby="`slot-${s.scheme}`">
         <header class="slot-head">
           <h2 :id="`slot-${s.scheme}`">{{ s.title }}<NewPip v-if="s.scheme === 'light'" id="themes-art" /></h2>
-          <span v-if="theme.scheme === s.scheme" class="pill pill-accent">{{ t('ap.showing') }}</span>
+          <span class="pill pill-accent" :class="{ active: theme.scheme === s.scheme }">{{ t('ap.showing') }}</span>
         </header>
-        <p class="hint">{{ s.sub }} {{ t('ap.further') }}</p>
-        <div class="cards" role="radiogroup" :aria-label="s.title">
-          <button
-            v-for="th in s.list"
-            :key="th.id"
-            type="button"
-            role="radio"
-            class="tcard"
-            :aria-checked="s.selected === th.id"
-            :aria-label="th.name"
-            @click="theme.choose(th.id)"
-          >
-            <ThemePreview :theme="th" />
-            <span class="tmeta">
-              <span class="tname">{{ th.name }}<span v-if="!theme.isBuiltin(th.id)" class="tag">{{ t('ap.imported') }}</span></span>
-              <span class="tdesc">{{ theme.describe(th) ?? t(th.scheme === 'dark' ? 'ap.dark_theme' : 'ap.light_theme') }}</span>
-            </span>
-            <span class="tick" aria-hidden="true"><Icon name="check" :size="14" /></span>
-          </button>
+        <p class="hint">{{ s.sub }} {{ t('ap.style_hint') }}</p>
+        <div class="cards" :aria-label="s.title">
+          <div v-for="family in themeFamilies(s.list)" :key="family.id" class="theme-option"
+            :class="{ selected: family.palettes.some((p) => p.id === s.selected) }">
+            <button type="button" class="tcard"
+              :aria-pressed="family.palettes.some((p) => p.id === s.selected)"
+              :aria-label="familyName(family)"
+              @click="choosePalette(selectedPalette(family, s.selected).id, family.id)">
+              <ThemePreview :theme="selectedPalette(family, s.selected)" />
+              <span class="tname">{{ familyName(family) }}</span>
+              <span class="tick" aria-hidden="true"><Icon name="check" :size="14" /></span>
+            </button>
+            <div class="palettes" role="radiogroup" :aria-label="`${familyName(family)} — ${t('ap.palette')}`">
+              <button v-for="palette in family.palettes" :key="palette.id" class="palette" type="button" role="radio"
+                :aria-label="palette.name" :title="`${palette.name}: ${theme.describe(palette) ?? ''}`" :aria-checked="palette.id === s.selected"
+                @click="choosePalette(palette.id, family.id)">
+                <span class="palette-colors" aria-hidden="true"><i v-for="(color, i) in [palette.tokens.bg, palette.tokens.ink, palette.tokens.accent, palette.tokens.on]" :key="i" :style="{ background: color }"></i></span>
+              </button>
+            </div>
+          </div>
         </div>
+
       </section>
     </div>
 
@@ -234,7 +249,7 @@ h2 {
   padding: 5px;
   border-radius: 999px;
   background: var(--surface);
-  border: var(--outline);
+  border: 1px solid var(--line);
   box-shadow: var(--elev-1);
 }
 .mode-thumb {
@@ -274,7 +289,7 @@ h2 {
 /* Slots */
 .slots {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 28px;
 }
 .slot {
@@ -289,36 +304,36 @@ h2 {
 }
 .cards {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 10px;
   margin-top: 6px;
 }
-.tcard {
-  position: relative;
+.theme-option {
   display: grid;
-  grid-template-columns: 196px 1fr;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 16px 8px 8px;
-  text-align: left;
-  border-radius: var(--radius-m);
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  border: 2px solid transparent;
+  border-radius: 14px;
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
-  border: 2px solid transparent;
-  outline: var(--outline-w) solid var(--line);
-  box-shadow: var(--elev-1);
-  transition:
-    border-color 200ms,
-    transform 220ms var(--ease-spring),
-    box-shadow 200ms;
+  box-shadow: 0 0 0 1px var(--line);
 }
-.tcard:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--elev-2);
+.theme-option.selected { border-color: var(--accent); }
+.tcard {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 104px 1fr;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  text-align: left;
+  border-radius: 12px;
 }
-.tcard[aria-checked='true'] {
-  border-color: var(--accent);
-}
+.tcard:hover { background: var(--surface-2); }
 .tmeta {
   display: grid;
   gap: 4px;
@@ -328,7 +343,8 @@ h2 {
 .tname {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: var(--t-l);
+  font-size: var(--t-m);
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -360,9 +376,22 @@ h2 {
   transform: scale(0);
   transition: transform 260ms var(--ease-spring);
 }
-.tcard[aria-checked='true'] .tick {
+.theme-option.selected .tick {
   transform: scale(1);
 }
+
+.tcard :deep(.pv) { height: 104px; width: 100%; box-sizing: border-box; }
+.tname { padding: 0 24px 0 4px; min-height: 3em; line-height: 1.5; }
+.slot { min-width: 0; }
+.slot-head { flex-wrap: wrap; }
+.palettes { display: flex; align-items: center; gap: 6px; padding: 0 8px 10px; overflow-x: auto; min-height: 46px; }
+.palette { flex: 0 0 36px; padding: 3px; border: 2px solid transparent; border-radius: 7px; }
+.palette[aria-checked='true'] { border-color: var(--accent); }
+.palette-colors { display: flex; height: 24px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; }
+.palette-colors i { flex: 1; }
+.mode-block > .hint { min-height: 4.5em; }
+.slot-head .pill { visibility: hidden; }
+.slot-head .pill.active { visibility: visible; }
 
 /* Accent */
 .accent {
@@ -500,7 +529,7 @@ h2 {
     grid-template-columns: 1fr;
   }
   .tcard {
-    grid-template-columns: 132px 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 }

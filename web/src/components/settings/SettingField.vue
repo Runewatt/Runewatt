@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import CopyButton from './CopyButton.vue'
 import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import { t } from '@/i18n'
@@ -15,6 +16,11 @@ const k = computed(() => props.setting.kind)
 const isList = computed(() => ['ip_list', 'host_list', 'lines'].includes(k.value.type))
 /** Written, never read back: the field stays empty and says whether one is saved. */
 const isSecret = computed(() => k.value.type === 'secret')
+// Some credentials are intentionally readable so they can be copied to devices.
+const sensitive = computed(() => isSecret.value || (k.value.type === 'text' &&
+  (k.value.format === 'password' || /(?:^|_)(?:password|secret|token|api_key|private_key)(?:$|_)/.test(props.setting.key))))
+const revealed = ref(false)
+watch(() => [props.setting.key, props.setting.value], () => { revealed.value = false })
 
 const toText = (v: SettingValue) => (Array.isArray(v) ? v.join('\n') : String(v))
 const draft = ref<string>(toText(props.setting.value))
@@ -75,8 +81,9 @@ function commit(raw: string | boolean) {
 }
 
 const busy = computed(() => store.saving.has(props.setting.key))
-const showDefault = computed(() => !isSecret.value && !sameValue(props.setting.value, props.setting.default))
+const showDefault = computed(() => !sensitive.value && !sameValue(props.setting.value, props.setting.default))
 const defaultText = computed(() => {
+  if (sensitive.value) return '••••••••••••'
   const d = props.setting.default
   if ((Array.isArray(d) && d.length === 0) || d === '') return t('sf.none')
   const text = display(d, k.value).replace(/\n/g, ', ')
@@ -148,7 +155,7 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
           :id="id"
           v-model="draft"
           class="input"
-          :type="k.type === 'int' || k.type === 'float' ? 'number' : k.type === 'secret' ? 'password' : k.type === 'text' && k.format === 'url' ? 'url' : 'text'"
+          :type="k.type === 'int' || k.type === 'float' ? 'number' : sensitive ? (revealed ? 'text' : 'password') : k.type === 'text' && k.format === 'url' ? 'url' : 'text'"
           autocomplete="off"
           :min="k.type === 'int' || k.type === 'float' ? k.min : undefined"
           :max="k.type === 'int' || k.type === 'float' ? k.max : undefined"
@@ -163,6 +170,10 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
           @keydown.enter="commit(draft)"
           @paste="onPaste"
         />
+        <button v-if="sensitive" type="button" class="btn btn-small btn-ghost" :aria-label="t(revealed ? 'secret.hide' : 'secret.show', { name: setting.label })" :aria-pressed="revealed" :aria-controls="id" @click="revealed = !revealed">
+          <Icon :name="revealed ? 'eye-off' : 'eye'" :size="18" />
+        </button>
+        <CopyButton v-if="sensitive && !isSecret && draft" :text="draft" small />
         <span v-if="setting.unit" class="unit">{{ setting.unit }}</span>
       </div>
 
@@ -227,6 +238,8 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
   align-items: center;
   gap: 8px;
 }
+.with-unit > .input { min-width: 0; flex: 1; }
+.with-unit > button { flex-shrink: 0; }
 .unit {
   color: var(--ink-muted);
   font-size: var(--t-s);

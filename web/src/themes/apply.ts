@@ -41,7 +41,7 @@ export function pageArt(b: NonNullable<Theme['backdrop']>): { image: string; siz
   switch (b.pattern) {
     case 'mesh': {
       const at = ['12% 18%', '88% 12%', '78% 88%', '18% 92%']
-      c.forEach((col, i) => add(full, `radial-gradient(at ${at[i]}, ${col} 0, transparent 58%)`))
+      c.forEach((col, i) => add(full, `radial-gradient(ellipse at ${at[i]}, ${col} 0 18%, transparent 48%)`))
       break
     }
     case 'stars': {
@@ -133,6 +133,12 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
     v['--surface'] = `color-mix(in srgb, ${tokens.surface} ${Math.round(glass.opacity * 100)}%, transparent)`
     v['--surface-filter'] = glass.blur > 0 ? `blur(${glass.blur}px) saturate(1.4)` : 'none'
     v['--card-blur'] = `${glass.blur}px`
+    // Light catching the inside edge gives the translucent surface a visible boundary.
+    for (const elevation of ['--elev-1', '--elev-2']) {
+      const shadow = v[elevation]
+      const edge = 'inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent)'
+      v[elevation] = shadow && shadow !== 'none' ? `${edge}, ${shadow}` : edge
+    }
   } else {
     v['--surface-filter'] = 'none'
     v['--card-blur'] = '0px'

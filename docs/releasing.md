@@ -7,8 +7,10 @@ A release comes from the version number. Change it, push to `main`, and
 
 1. Set `version` under `[workspace.package]` in `Cargo.toml`, such as `0.5.0`. Every crate
    inherits it, as do `runewatt-server --version` and the version the API reports.
-2. Run `cargo check` (or let your editor do it) so `Cargo.lock` picks up the new version, and
-   commit both files. The release builds with `--locked` and stops if `Cargo.lock` is stale.
+2. Run `cargo check` so `Cargo.lock` picks up the new version. Also run
+   `cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1` to refresh the fuzz
+   workspace's path dependency versions. Commit both lockfiles with `Cargo.toml`: the release
+   checks both workspaces with `--locked` and stops if either lockfile is stale.
 3. Optional: write the release notes in `CHANGELOG.md` under a heading for the version, such as
    `## v0.5.0 (2026-12-01)`. Without one, the notes list the pull requests merged since the last
    release.

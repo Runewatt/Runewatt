@@ -26,6 +26,8 @@ export type TokenKey = (typeof TOKEN_KEYS)[number]
  * (see `resolveTokens`), so every theme written for v0.1/v0.2 keeps validating and rendering.
  */
 export const EXTRA_TOKEN_KEYS = [
+  'notice', // first steps and new-feature indicators
+  'notice-ink', // text on notice badges
   'focus', // keyboard focus ring
   'shadow', // color of elevation shadows (usually a deep tint of bg)
   'state-light', // a light that is on (fallback when the bulb reports no color)
@@ -97,6 +99,8 @@ export function resolveTokens(theme: Theme): Record<AnyTokenKey, string> {
   const dark = theme.scheme === 'dark'
   return {
     ...t,
+    notice: t.notice ?? t.accent,
+    'notice-ink': t['notice-ink'] ?? (t.notice ? readableInk(t.notice) : t['accent-ink']),
     focus: t.focus ?? t.accent,
     shadow: t.shadow ?? (dark ? '#000000' : t.ink),
     'state-light': t['state-light'] ?? t.glow,
@@ -389,6 +393,9 @@ export function auditTheme(theme: Theme): AuditRow[] {
     ['ink-muted', 'surface', 4.5],
     ['ink-muted', 'bg', 4.5],
     ['accent-ink', 'accent', 4.5],
+    ['notice-ink', 'notice', 4.5],
+    ['notice', 'surface', 3],
+    ['notice', 'bg', 3],
     ['accent', 'surface', 3],
     ['accent', 'bg', 3],
     ['on', 'surface', 3],
@@ -415,11 +422,13 @@ export function auditTheme(theme: Theme): AuditRow[] {
     add('ink', c, `backdrop color ${c}`, 4.5)
     add('ink-muted', c, `backdrop color ${c}`, 4.5)
     add('accent', c, `backdrop color ${c}`, 3)
+    add('notice', c, `backdrop color ${c}`, 3)
   }
   for (const [label, under] of glassUnders({ ...theme, tokens: t })) {
     add('ink', under, label, 4.5)
     add('ink-muted', under, label, 4.5)
     add('accent', under, label, 3)
+    add('notice', under, label, 3)
     for (const k of ['on', 'danger', 'state-heat', 'state-cool', 'state-locked', 'state-alarm'] as const) add(k, under, label, 3)
   }
   return audit

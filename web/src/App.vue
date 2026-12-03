@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHass } from '@/stores/hass'
+import { useRoute } from 'vue-router'
 import { t } from '@/i18n'
 import { useThemeStore } from '@/stores/theme'
 import { useUi } from '@/stores/ui'
@@ -25,6 +26,8 @@ import { watchNews } from '@/news'
 import { askedForExternalAuth, inExternalApp } from '@/ha/externalAuth'
 
 const hass = useHass()
+const route = useRoute()
+const settingsPage = computed(() => route.path === '/settings' || route.path.startsWith('/settings/'))
 const accounts = useAccounts()
 const checkingSetup = ref(false)
 let setupCheck = 0
@@ -101,12 +104,11 @@ function onKey(e: KeyboardEvent) {
   </template>
   <LoginView v-else-if="!hass.mode" />
   <SetupView v-else-if="hass.mode === 'live' && accounts.needsSetup" />
-  <div v-else class="shell">
+  <div v-else class="shell" :class="{ 'settings-shell': settingsPage && !hass.offline }">
     <a class="skip" href="#main">{{ t('app.skip') }}</a>
     <NavRail />
     <PhoneNav />
     <main id="main" class="main" tabindex="-1">
-      <DemoStrip />
       <ConnectionBanner />
       <LocationNudge />
       <RouterView v-slot="{ Component, route }">
@@ -116,6 +118,7 @@ function onKey(e: KeyboardEvent) {
         </Transition>
       </RouterView>
     </main>
+    <DemoStrip />
     <EntityDrawer />
     <CommandPalette />
     <NewsTray />
@@ -145,6 +148,24 @@ function onKey(e: KeyboardEvent) {
 .shell.share {
   grid-template-columns: 1fr;
   align-content: start;
+}
+@media (min-width: 861px) {
+  .settings-shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  }
+  .settings-shell > .main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+  }
+  .settings-shell > .main > :not(.settings) {
+    flex-shrink: 0;
+  }
 }
 .main {
   min-width: 0;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A glinting gold pip by something new in Runewatt (see news.ts). Given an `id`, it marks that thing; given `ids` (what's
+// A theme-colored pip by something new in Runewatt (see news.ts). Given an `id`, it marks that thing; given `ids` (what's
 // new on a page, or under a part of the app), it marks the way there, with how many when there's more than one. Under
 // the pointer (or clicked) it says what's new, with Got it to stop pointing it out. It doesn't go by itself: what's new
 // counts as seen once it's been used, dismissed here, gone to from the tray, or all marked seen.
@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .newpip {
-  --pip: #f2c55c;
+  --pip: var(--notice);
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -160,8 +160,8 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 999px;
   background: var(--pip);
-  /* A thin darker edge keeps the gold visible on the lightest themes. */
-  outline: 1px solid rgb(150 105 10 / 0.35);
+  /* A theme-derived edge keeps the indicator distinct from its surroundings. */
+  outline: 1px solid color-mix(in srgb, var(--notice) 65%, var(--ink));
   vertical-align: middle;
   animation: glint 2.2s ease-in-out infinite;
 }
@@ -177,7 +177,7 @@ button.newpip::before {
   border-radius: 999px;
 }
 button.newpip:focus-visible {
-  outline: 2px solid var(--focus, #f2c55c);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 /* Drawn rather than written, so the count isn't part of the text of what it marks (a link's name stays its own). */
@@ -192,16 +192,16 @@ button.newpip:focus-visible {
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
-  color: #3b2a05;
+  color: var(--notice-ink);
   font-variant-numeric: tabular-nums;
 }
 @keyframes glint {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(242 197 92 / 0.55);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--notice) 55%, transparent);
   }
   60% {
-    box-shadow: 0 0 0 7px rgb(242 197 92 / 0);
+    box-shadow: 0 0 0 7px transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -227,7 +227,7 @@ button.newpip:focus-visible {
   width: min(18rem, calc(100vw - 16px));
   padding: 12px 14px 11px;
   border: 1px solid var(--line);
-  border-top: 2px solid #f2c55c;
+  border-top: 2px solid var(--notice);
   border-radius: var(--radius-m);
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
@@ -242,7 +242,7 @@ button.newpip:focus-visible {
   white-space: normal;
 }
 .kicker {
-  color: color-mix(in srgb, #f2c55c 65%, var(--ink));
+  color: color-mix(in srgb, var(--notice) 65%, var(--ink));
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;

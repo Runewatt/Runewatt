@@ -15,6 +15,7 @@
   border: var(--outline);
   box-shadow: var(--elev-1);
   backdrop-filter: blur(var(--card-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--card-blur, 0px));
   overflow: hidden;
 }
 .dcard-title {

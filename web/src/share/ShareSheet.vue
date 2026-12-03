@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SecretValue from '@/components/settings/SecretValue.vue'
 import { computed, ref, watch } from 'vue'
 import Sheet from '@/components/Sheet.vue'
 import Icon from '@/components/Icon.vue'
@@ -132,7 +133,7 @@ function describe(t: { scopes: string[]; pin?: boolean }): string {
       <template v-else-if="created">
         <div class="done">
           <p class="ok"><Icon name="check" :size="18" /> {{ tr('ss.ready', { name: created.name }) }}</p>
-          <input class="input url" :value="created.url" readonly :aria-label="tr('ss.link')" @focus="($event.target as HTMLInputElement).select()" />
+          <SecretValue class="url" :value="created.url" :label="tr('ss.link')" />
           <div class="row">
             <CopyButton :text="created.url" :label="tr('ss.copy_link')" primary />
             <button v-if="canNativeShare" class="btn" type="button" @click="nativeShare"><Icon name="share" :size="18" /> {{ tr('db.share') }}</button>

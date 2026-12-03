@@ -25,6 +25,8 @@ const query = ref('')
 const words = computed(() => queryWords(query.value))
 const searching = computed(() => words.value.length > 0)
 const results = ref<HTMLElement | null>(null)
+const content = ref<HTMLElement | null>(null)
+watch(() => route.path, () => { if (content.value) content.value.scrollTop = 0 })
 const nothing = ref(false)
 const findBox = ref<HTMLInputElement | null>(null)
 
@@ -131,7 +133,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
       </nav>
     </aside>
 
-    <main class="main">
+    <main ref="content" class="main" tabindex="0" :aria-label="current?.label ?? t('nav.settings')">
       <div v-if="searching" ref="results" class="results" aria-live="polite">
         <div v-for="p in allPages" :key="p.id" class="found-page" :data-page="p.id" :data-label="p.label" :data-blurb="p.blurb" data-found="true">
           <button type="button" class="found-head" @click="open(p)">
@@ -161,21 +163,37 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 
 <style scoped>
 .settings {
-  max-width: 1200px;
+  /* Keep the controls steady while trying theme typography; previews use their own fonts. */
+  --font-body: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-body);
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 36px;
-  align-items: start;
-}
-.main { min-width: 0; }
-.side {
-  position: sticky;
-  top: 24px;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  max-height: calc(100dvh - 48px);
+  grid-template-columns: clamp(240px, 24ch, 320px) minmax(0, 1fr);
+  flex: 1 1 0;
   min-height: 0;
-  gap: 16px;
+  min-width: 0;
+  overflow: hidden;
+  align-items: stretch;
+}
+.main {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 16px clamp(16px, 3vw, 40px) 24px;
+}
+.side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 16px 16px 0;
+  border-right: 1px solid var(--line);
+  gap: 12px;
 }
 .side nav {
   min-height: 0;
@@ -186,7 +204,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   scrollbar-gutter: stable;
 }
 .side h1 {
-  font-size: var(--t-3xl);
+  font-size: var(--t-2xl, 1.6rem);
   font-stretch: 85%;
 }
 .find {
@@ -199,7 +217,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
-  border: var(--outline);
+  border: 1px solid var(--line);
   color: var(--ink-muted);
 }
 .find:focus-within {
@@ -224,6 +242,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   gap: 2px;
   margin-bottom: 10px;
 }
+.group:last-child {
+  margin-bottom: 0;
+}
 .group-title {
   margin: 0 0 4px 12px;
   font-size: var(--t-xs);
@@ -247,6 +268,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
     background-color 160ms,
     color 160ms;
 }
+.nav-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nav-item > svg { flex-shrink: 0; }
 .nav-item:hover {
   color: var(--ink);
   background: var(--surface-2);
@@ -256,7 +282,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
   color: var(--bg);
 }
 .page-head {
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 .page-head h2 {
   font-size: var(--t-2xl, 1.6rem);
@@ -303,12 +329,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 @media (max-width: 860px) {
   .settings {
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: 12px;
+    overflow: visible;
+    flex: initial;
   }
+  .main { overflow: visible; padding: 0; scrollbar-gutter: auto; }
   .side {
     position: static;
     max-height: none;
     grid-template-rows: none;
+    padding: 0;
+    border: 0;
+    overflow: visible;
   }
   .side nav {
     display: flex;

@@ -5,7 +5,7 @@ import type { IconName } from './icons'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useConnectionStatus } from '@/composables/useConnectionStatus'
-import { newsTray, newUnder, unseen, notesCount } from '@/news'
+import { newsTray, newUnder, unseen, notesCount, notesTitle } from '@/news'
 import { t, type Key } from '@/i18n'
 
 const hass = useHass()
@@ -43,8 +43,9 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
       </li>
     </ul>
     <div class="foot">
-      <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" @click="newsTray = true">
-        <span class="news-dot" aria-hidden="true"></span>{{ notesCount }}
+      <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" :aria-label="notesCount" :title="notesCount" @click="newsTray = true">
+        <span class="news-icon" aria-hidden="true"><Icon name="sparkle" :size="22" /><span class="news-count">{{ unseen.length }}</span></span>
+        <span>{{ notesTitle }}</span>
       </button>
       <button class="palette-btn" type="button" @click="ui.paletteOpen = true" :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'">
         <Icon name="search" :size="18" />
@@ -122,26 +123,41 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   display: flex;
 }
 .news-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border: 1px solid color-mix(in srgb, #f2c55c 55%, var(--line));
-  border-radius: 999px;
-  background: color-mix(in srgb, #f2c55c 14%, transparent);
-  color: color-mix(in srgb, #f2c55c 55%, var(--ink));
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 76px;
+  max-width: 100%;
+  padding: 6px 2px;
+  border-radius: var(--radius-m);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
   font-size: var(--t-xs);
   font-weight: 700;
   cursor: pointer;
 }
 .news-btn:hover {
-  background: color-mix(in srgb, #f2c55c 24%, transparent);
+  background: var(--surface-2);
+  color: var(--ink);
 }
-.news-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #f2c55c;
+.news-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 34px;
+}
+.news-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 99px;
+  background: var(--notice);
+  color: var(--notice-ink);
+  font-size: 10px;
+  line-height: 14px;
 }
 .link.active {
   color: var(--ink);

@@ -79,7 +79,7 @@ describe("what's new", () => {
     await until(() => unseen.value.length > 0)
     expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
     expect(NEWS.every((n) => !isNew(n.id))).toBe(true)
-    expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain('first steps')
+    expect(el.querySelector('[data-testid="news-open"]')?.getAttribute('aria-label')).toContain('first steps')
     await router.push('/')
     expect(unseen.value.map((n) => n.id)).toEqual(INTRO.map((n) => n.id))
     markSeen('intro-home')
@@ -162,7 +162,7 @@ describe("what's new", () => {
     await until(() => useServerSettings().supported === true)
     await nextTick()
     const count = NEWS.length
-    expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count} new`)
+    expect(el.querySelector('[data-testid="news-open"]')?.getAttribute('aria-label')).toBe(`${count} new`)
     expect(newUnder('/scenes')).toEqual(['scenes'])
     expect(newUnder('/settings')).toEqual(['home-map-picker', 'lan-agent', 'web-language', 'plugin-backups', 'agent-presets', 'voice-exposure', 'voice-timers', 'voice-satellites', 'voice-speak', 'voice-pipelines', 'voice-services', 'code-cards', 'first-run-token', 'plugin-process', 'map-card', 'nfc-tags', 'share-target', 'last-state', 'app-badge', 'notification-buttons', 'wall-tablet', 'zigbee-ui', 'zwave-qr', 'zwave-ui', 'zwave', 'zigbee', 'radios', 'mqtt-broker', 'offsite-backups', 'groups', 'template-sensors', 'schedules', 'ha-import-running', 'phone-app-screens', 'people', 'phone-notifications', 'phone-apps', 'temperature-units', 'themes-art', 'restore', 'passkey-autofill', 'notifications', 'app', 'trusted-proxies', 'passkeys', 'accounts', 'paste-coordinates', 'other-addresses', 'ha-import', 'home-location', 'timers'])
     // Appearance is /settings itself.
@@ -181,7 +181,7 @@ describe("what's new", () => {
     expect(unseen.value).toHaveLength(count - 1)
     expect(JSON.parse(localStorage.getItem('runewatt.news')!).seen).toHaveProperty('home-location')
     await nextTick()
-    expect(el.querySelector('[data-testid="news-open"]')?.textContent).toContain(`${count - 1} new`)
+    expect(el.querySelector('[data-testid="news-open"]')?.getAttribute('aria-label')).toBe(`${count - 1} new`)
   })
 
   it('is only for the people who run the home', async () => {

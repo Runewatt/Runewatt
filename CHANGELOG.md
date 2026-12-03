@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.1 (2026-12-02)
+
+- Settings fills the viewport with independent sidebar and content scrolling, tighter heading spacing, and room below the last setting. Theme changes no longer cause overlap or extra page scrollbars.
+- Theme styles have stable cards with palette swatches. Add Slate and Graphite to Nocturne, three palettes each to Morning Glass and Frosted, and group Risograph under Signal, Brutal under Webring, and Synthwave under Frosted. Existing selections remain supported.
+- Glass surfaces use translucent fills and backdrop blur with clearer edges. First-step and new-feature indicators use contrasting colors chosen for each palette, with notice tokens available to imported themes.
+- MQTT passwords, generated access tokens, backup recovery keys, and access links start hidden with explicit reveal controls. Copying works while hidden. Backup key guidance distinguishes one-time web retrieval from server-side retrieval.
+- The demo notice floats without moving page content. First-step navigation and its tray have improved sizing, spacing, and borders.
+
 ## v0.5.0 (2026-12-02)
 
 - Settings categories scroll independently of the page, with their own narrow scrollbar.

@@ -300,7 +300,7 @@ Later releases still appear as new. Accounts with an existing notes record retai
 release history when upgrading.
 
 `web/src/news.ts` lists what recent releases added that people will see. Each new thing gets a
-glinting gold pip where it lives (by a page's heading, or on the button it's about), a counting
+glinting theme-colored pip where it lives (by a page's heading, or on the button it's about), a counting
 pip on the navigation that leads there (the rail, the phone menu and the settings list), and a
 row in the **N new** tray at the bottom of the rail (**What's new** in the phone menu). The tray
 has **Take me there**, what's been seen lately, **Mark all seen** with Undo, and a switch to stop
@@ -449,8 +449,10 @@ says so: *Can't reach Elm Street. Showing what it last showed, at 9:42 PM. Tryin
 
 ## Settings layout and search
 
-On desktop, the category list has a bounded height and its own narrow scrollbar. Scrolling
-the page content keeps the list in place; scrolling the list does not scroll the page.
+On desktop, Settings fills the available viewport with two independently scrolling columns.
+The category list fills the left column below its heading and search box; the content scrolls
+in the right column. Neither relies on page scrolling or sticky positioning. Settings uses stable typography while theme previews show their own fonts; labels wrap
+within their column when needed.
 Configuration fields opt out of 1Password's save/fill prompts. Account forms retain their
 username and password autocomplete hints.
 
@@ -628,3 +630,11 @@ Shapes are in `web/src/plugins/types.ts`. Key fields the backend needs to supply
   against the shared cap, and the lockdown, are shown once (process-isolation.md).
 - Demo mode's catalog uses the same tiers, so `?demo` screenshots no longer overstate what
   ships.
+
+### Theme styles and palettes
+
+Appearance groups Classic palettes under one style per light/dark slot. Porcelain and Lido are the light palettes; Dusk, Sodium, Terrarium, and Arcade are the dark palettes. They share typography, corners, shadows, and glow; their existing IDs and color tokens remain stable for saved selections and exports. Signal includes Risograph, Webring includes Brutal, and Frosted includes Synthwave. Nocturne adds Slate and Graphite; Morning Glass and Frosted each offer three additional glass palettes. Add Classic color options through `CLASSIC_PALETTES` and the built-in palette definitions, without adding another style card. Imported themes remain individual styles.
+
+The gallery uses equal-height cards with a fixed preview area and palette swatches always present on each card. Selecting a style does not insert or remove controls. Settings typography stays fixed while theme previews retain their own fonts and effects. Palette names and descriptions are available on hover, and swatches have accessible names. Returning to a style during the same visit remembers its palette.
+
+Theme tokens `notice` and `notice-ink` color first-step/new-feature dots, count badges, popover accents and tray indicators. They default to `accent` and `accent-ink` for older themes; if only `notice` is supplied, contrasting badge text is derived automatically. Built-in palettes define both explicitly.

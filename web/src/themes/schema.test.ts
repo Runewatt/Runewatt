@@ -89,7 +89,7 @@ describe('backdrops, glass and border styles', () => {
     expect(r.ok, !r.ok ? r.errors.join('; ') : '').toBe(true)
     if (!r.ok) return
     const v = themeVars(r.theme)
-    expect(v['--page-art']).toContain('radial-gradient(at 12% 18%, #3b1d6e 0, transparent 58%)')
+    expect(v['--page-art']).toContain('radial-gradient(ellipse at 12% 18%, #3b1d6e 0 18%, transparent 48%)')
     expect(v['--surface']).toBe('color-mix(in srgb, #252944 60%, transparent)')
     expect(v['--surface-solid']).toBe('#252944')
     expect(v['--surface-filter']).toBe('blur(18px) saturate(1.4)')

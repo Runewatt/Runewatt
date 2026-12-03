@@ -1,4 +1,4 @@
-// What's new in Runewatt: a short list of things recent releases added, each pointed out with a glinting gold pip
+// What's new in Runewatt: a short list of things recent releases added, each pointed out with a glinting theme-colored pip
 // where it lives until it's been seen (used, dismissed from its pip, or gone to from the tray), and gathered in the
 // navigation's "N new" tray.
 //

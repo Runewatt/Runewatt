@@ -86,7 +86,7 @@ function onKey(e: KeyboardEvent) {
   bottom: 10px;
   width: min(var(--w), calc(100vw - 20px));
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, var(--line));
   border-radius: var(--radius-l);
   overflow: auto;
   overscroll-behavior: contain;
