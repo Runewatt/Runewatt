@@ -4,6 +4,7 @@ import { useHass } from '@/stores/hass'
 import { useAppThemeVars } from '@/themes/appVars'
 import { demoSite } from '@/utils/demoSite'
 import Icon from '@/components/Icon.vue'
+import RuneLogo from '@/components/RuneLogo.vue'
 import { getPasskey, passkeyProblem } from '@/ha/passkeys'
 import { SignInError } from '@/ha/signin'
 import { autofillAvailable, offerInAutofill } from '@/ha/autofill'
@@ -93,13 +94,6 @@ watch(url, () => {
 const demoFine = computed(() => aroundLink(t('lg.demo_fine')))
 const worksWith = computed(() => aroundLink(t('lg.works_with')))
 
-// 6×4 windows of a house façade; some light up as the page loads.
-const windows = Array.from({ length: 24 }, (_, i) => ({
-  lit: [1, 4, 6, 9, 10, 15, 17, 20, 22].includes(i),
-  hue: [38, 28, 44, 20, 34][i % 5],
-  delay: 300 + ((i * 137) % 900),
-}))
-
 async function demo() {
   busy.value = 'demo'
   error.value = ''
@@ -172,15 +166,7 @@ async function connect() {
 <template>
   <div class="login" data-app-theme :style="appVars">
     <section class="intro">
-      <div class="facade" aria-hidden="true">
-        <span
-          v-for="(w, i) in windows"
-          :key="i"
-          class="win"
-          :class="{ lit: w.lit }"
-          :style="{ '--h': w.hue, animationDelay: `${w.delay}ms` }"
-        ></span>
-      </div>
+      <RuneLogo class="login-mark" />
       <h1 class="word">Runewatt</h1>
       <p class="pitch">{{ t('lg.pitch') }}</p>
     </section>
@@ -251,40 +237,17 @@ async function connect() {
   max-width: 1280px;
   margin: 0 auto;
 }
-.facade {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
-  width: min(300px, 70%);
+.login-mark {
+  width: clamp(96px, 15vw, 160px);
   margin-bottom: 36px;
 }
-.win {
-  aspect-ratio: 3 / 4;
-  border-radius: 6px 6px 3px 3px;
-  background: var(--surface);
-  backdrop-filter: var(--surface-filter);
-  -webkit-backdrop-filter: var(--surface-filter);
-  border: var(--outline);
-}
-.win.lit {
-  animation: light-up 700ms var(--ease-out) both;
-}
-@keyframes light-up {
-  from {
-    background: var(--surface);
-    box-shadow: none;
-  }
-  to {
-    background: hsl(var(--h) 100% 70%);
-    box-shadow: 0 0 calc(18px * var(--glow-k)) hsl(var(--h) 100% 62% / 0.55);
-  }
-}
 .word {
-  font-size: clamp(4rem, 12vw, 9.5rem);
-  font-weight: 700;
-  font-stretch: 75%;
-  letter-spacing: -0.015em;
-  line-height: 0.85;
+  font-family: 'Runewatt Outfit', ui-sans-serif, system-ui, sans-serif;
+  font-size: clamp(3rem, 8vw, 7rem);
+  font-weight: 650;
+  font-stretch: normal;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
 }
 .pitch {
   margin-top: 22px;

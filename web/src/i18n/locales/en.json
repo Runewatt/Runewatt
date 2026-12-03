@@ -19,6 +19,7 @@
   "settings.page.about": "About",
   "sp.about": "Version, documentation, and project links.",
   "ab.app_version": "Version",
+  "ab.replay_logo": "Replay logo animation",
   "ab.server_version": "Server version",
   "ab.ha_version": "Home Assistant version",
   "ab.compatibility": "Home Assistant API compatibility",

@@ -1,17 +1,25 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import RuneLogo from '@/components/RuneLogo.vue'
 import { useHass } from '@/stores/hass'
 import { t } from '@/i18n'
 import DependencyLicenses from '@/components/settings/DependencyLicenses.vue'
 
 const hass = useHass()
 const appVersion = import.meta.env.VITE_RUNEWATT_VERSION
+const replay = ref(0)
 </script>
 
 <template>
   <section class="about" :aria-label="t('settings.page.about')">
-    <div class="version">
+    <div class="identity">
+      <button class="logo-replay" type="button" :aria-label="t('ab.replay_logo')" :title="t('ab.replay_logo')" @click="replay++">
+        <RuneLogo :key="replay" :animate="replay > 0" />
+      </button>
+      <div class="version">
       <span class="version-label">{{ t('ab.app_version') }}</span>
       <strong data-testid="app-version">{{ appVersion }}</strong>
+      </div>
     </div>
     <dl v-if="hass.mode !== 'demo' && hass.config">
       <template>
@@ -36,6 +44,9 @@ const appVersion = import.meta.env.VITE_RUNEWATT_VERSION
 
 <style scoped>
 .about { display: grid; gap: 20px; max-width: 720px; }
+.identity { display: flex; align-items: center; gap: 20px; }
+.logo-replay { flex: 0 0 72px; width: 72px; padding: 0; border: 0; border-radius: 17px; background: transparent; cursor: pointer; }
+.logo-replay:focus-visible { outline: 3px solid var(--accent); outline-offset: 5px; }
 dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; margin: 0; }
 .version { display: grid; gap: 4px; }
 .version-label { color: var(--ink-muted); font-size: var(--t-s); }

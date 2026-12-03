@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Runewatt · Wordmark options</title>
+  <style>
+    @font-face {font-family:Space;src:url(fonts/space-grotesk.woff2);font-weight:300 700;font-display:block}
+    @font-face {font-family:Manrope;src:url(fonts/manrope.woff2);font-weight:200 800;font-display:block}
+    @font-face {font-family:Sora;src:url(fonts/sora.woff2);font-weight:100 800;font-display:block}
+    @font-face {font-family:Outfit;src:url(fonts/outfit.woff2);font-weight:100 900;font-display:block}
+    * {box-sizing:border-box}
+    body {margin:0;background:#101320;color:#eef0ff;font:16px/1.5 system-ui,sans-serif;padding:32px}
+    main {max-width:1120px;margin:auto}
+    h1 {font-size:28px;margin:0;letter-spacing:-.03em}
+    h2 {font-size:20px;margin:0}
+    p {color:#adb8d2;margin:6px 0 0}
+    .options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:28px 0 40px}
+    article {background:#1b2134;border:1px solid #3b4560;border-radius:20px;overflow:hidden}
+    .sample {padding:28px 24px;display:flex;align-items:center;gap:18px;min-height:154px}
+    .sample.light {background:#eef0f7;color:#182139}
+    .sample img {width:56px;height:56px;flex:none}
+    .word {font-size:clamp(32px,4vw,58px);line-height:1.1;letter-spacing:-.045em;font-weight:650;white-space:nowrap}
+    .space {font-family:Space,sans-serif}.manrope {font-family:Manrope,sans-serif}.sora {font-family:Sora,sans-serif}.outfit {font-family:Outfit,sans-serif}
+    .label {padding:18px 24px;border-top:1px solid #3b4560}
+    .label p {font-size:14px}
+    .sizes {display:flex;align-items:end;justify-content:space-around;gap:30px;flex-wrap:wrap;padding:30px 0}
+    figure {margin:0;text-align:center}figcaption{color:#adb8d2;font-size:14px;margin-top:12px}
+    figure img {display:block}
+    button {font:inherit;background:#8ea2ff;color:#10172e;padding:10px 20px;border:0;border-radius:24px;cursor:pointer;font-weight:650}
+    button:focus-visible {outline:3px solid white;outline-offset:4px}
+    .motion-heading {display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    a {color:#bdc9ff}
+    footer {border-top:1px solid #3b4560;margin-top:20px;padding-top:20px;font-size:13px;color:#adb8d2}
+    @media(max-width:760px){.options{grid-template-columns:1fr}.word{font-size:clamp(32px,7vw,58px)}body{padding:20px}.sample{padding:24px 18px;gap:14px}.sample img{width:48px;height:48px}}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Which Runewatt feels right?</h1>
+  <p>Four directions, shown on light and dark. These are previews; the app’s title hasn’t changed yet.</p>
+  <section class="options" aria-label="Wordmark alternatives">
+    <article><div class="sample"><img src="../favicon.svg" alt=""><span class="word space">Runewatt</span></div><div class="sample light"><img src="../favicon.svg" alt=""><span class="word space">Runewatt</span></div><div class="label"><h2>01 · Space Grotesk</h2><p>Angular details and a little technical character.</p></div></article>
+    <article><div class="sample"><img src="../favicon.svg" alt=""><span class="word manrope">Runewatt</span></div><div class="sample light"><img src="../favicon.svg" alt=""><span class="word manrope">Runewatt</span></div><div class="label"><h2>02 · Manrope</h2><p>Quiet, open, and easy to read.</p></div></article>
+    <article><div class="sample"><img src="../favicon.svg" alt=""><span class="word sora">Runewatt</span></div><div class="sample light"><img src="../favicon.svg" alt=""><span class="word sora">Runewatt</span></div><div class="label"><h2>03 · Sora</h2><p>Wide, sturdy letters with a more geometric feel.</p></div></article>
+    <article><div class="sample"><img src="../favicon.svg" alt=""><span class="word outfit">Runewatt</span></div><div class="sample light"><img src="../favicon.svg" alt=""><span class="word outfit">Runewatt</span></div><div class="label"><h2>04 · Outfit</h2><p>Softer curves and a friendlier tone.</p></div></article>
+  </section>
+  <section aria-label="Animation scale comparison">
+    <div class="motion-heading"><div><h2>Lightning at every size</h2><p>Slow up the upright, then a near-instant bolt and flash.</p></div><button id="replay">Replay all ↻</button></div>
+    <div class="sizes">
+      <figure><img class="animated" src="rune-reveal.svg" width="72" height="72" alt="Small animated rune"><figcaption>About · 72 px</figcaption></figure>
+      <figure><img class="animated" src="rune-reveal.svg" width="160" height="160" alt="Medium animated rune"><figcaption>Sign-in · 160 px</figcaption></figure>
+      <figure><img class="animated" src="rune-reveal.svg" width="280" height="280" alt="Large animated rune"><figcaption>Large · 280 px</figcaption></figure>
+    </div>
+  </section>
+  <footer>Fonts served locally. Licenses: <a href="fonts/space-grotesk-LICENSE.txt">Space Grotesk</a> · <a href="fonts/manrope-LICENSE.txt">Manrope</a> · <a href="fonts/sora-LICENSE.txt">Sora</a> · <a href="fonts/outfit-LICENSE.txt">Outfit</a></footer>
+</main>
+<script>
+document.getElementById('replay').addEventListener('click',()=>{const src='rune-reveal.svg?replay='+Date.now();document.querySelectorAll('.animated').forEach(img=>img.src=src)});
+</script>
+</body>
+</html>

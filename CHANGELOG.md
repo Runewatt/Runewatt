@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.3 (2026-12-03)
+
+- Animate the rune once on sign-in: a quick upward stroke flows into a lightning bolt and flash. Click the About logo to replay it; reduced-motion preferences show a still logo.
+- Use the locally bundled Outfit font for the Runewatt sign-in title.
+- Preload fonts and prevent late font swaps from shifting the sign-in layout on slow connections.
+
 ## v0.5.2 (2026-12-03)
 
 - Bundle Material Design icons under `mdi:` and Runewatt icons under `rune:`, with a searchable, keyboard-accessible picker and a stable scrolling grid. Admins can upload namespaced icon sets shared across the server and included in backups.

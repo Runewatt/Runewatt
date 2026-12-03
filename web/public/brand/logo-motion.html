@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Runewatt · Rune motion</title>
+  <style>
+    * {box-sizing:border-box}
+    body {margin:0;background:#101320;color:#eef0ff;font:16px/1.5 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:32px}
+    main {width:min(900px,100%)}
+    header {display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+    h1 {font-size:24px;margin:0;letter-spacing:-.04em}
+    p {color:#aeb7d0;margin:6px 0 0}
+    .stage {min-height:480px;display:grid;place-items:center;margin:28px 0;border:1px solid #343c55;border-radius:24px;background:#171c2d}
+    .mark {width:clamp(160px,40vw,300px);height:auto;display:block}
+    button {font:inherit;font-weight:650;padding:10px 20px;border:1px solid #a5b4ff;border-radius:24px;background:#8ea2ff;color:#11162c;cursor:pointer}
+    button:focus-visible {outline:3px solid white;outline-offset:4px}
+    footer {display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:#aeb7d0;font-size:14px}
+    a {color:#b9c6ff;text-underline-offset:4px}
+    @media(max-width:500px) {.stage{min-height:360px} body{padding:20px}}
+  </style>
+</head>
+<body>
+  <main>
+    <header><div><h1>One continuous stroke.</h1><p>A quick upward stroke, a 60 ms bolt down, then a flash.</p></div><button id="replay" type="button">Replay ↻</button></header>
+    <div class="stage"><img id="mark" class="mark" src="rune-reveal.svg" width="512" height="512" alt="Animated Runewatt rune"></div>
+    <footer><span>One strike · 1 second · reduced-motion friendly</span><a href="rune-reveal.svg" download>Download animated SVG</a></footer>
+  </main>
+  <script>
+    document.getElementById('replay').addEventListener('click', () => {
+      document.getElementById('mark').src = 'rune-reveal.svg?replay=' + Date.now();
+    });
+  </script>
+</body>
+</html>
