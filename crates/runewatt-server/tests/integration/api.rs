@@ -485,7 +485,7 @@ async fn pages_on_the_homes_other_addresses_may_use_the_api() {
 }
 
 #[tokio::test]
-async fn radio_page_links_need_a_ticket() {
+async fn radio_pages_require_a_browser_bound_admin_session() {
     let dir = tempfile::tempdir().unwrap();
     let server = start(&dir).await;
     let token = server.initial_token.clone().unwrap();
@@ -496,25 +496,25 @@ async fn radio_page_links_need_a_ticket() {
     let r = c.get(format!("{base}/abc")).send().await.unwrap();
     assert_eq!(r.status(), 302);
     assert_eq!(r.headers()["location"], "/api/radios/zwave/ui/abc/");
-    // A made-up ticket gets nothing through, whatever the method, and no token is asked for.
+    // A URL alone grants no access, whatever the method.
     for (m, path) in [("GET", "abc/"), ("GET", "abc/socket.io/"), ("POST", "abc/api/x"), ("DELETE", "abc/x")] {
         let r = c.request(m.parse().unwrap(), format!("{base}/{path}")).send().await.unwrap();
-        assert_eq!(r.status(), 404, "{m} {path}");
-        assert!(r.text().await.unwrap().contains("Settings › Radios"));
+        assert_eq!(r.status(), 401, "{m} {path}");
+        assert!(r.text().await.unwrap().contains("Settings > Radios"));
     }
 
     // Zigbee2MQTT's page the same way; a radio Runewatt doesn't run has none.
     for path in ["zigbee/ui/abc/", "zigbee/ui/abc/api", "other/ui/abc/"] {
         let r = c.get(format!("http://{}/api/radios/{path}", server.local_addr)).send().await.unwrap();
-        assert_eq!(r.status(), 404, "{path}");
+        assert_eq!(r.status(), 401, "{path}");
     }
 
-    // No link while Z-Wave or Zigbee isn't running.
+    // Old WebSocket links direct admins to the HTTPS session bootstrap.
     let mut ws = connect(&server, &token).await;
     for (id, radio) in [(1, "zwave"), (2, "zigbee")] {
         send(&mut ws, json!({"id": id, "type": format!("runewatt/radios/{radio}/ui")})).await;
         let m = recv(&mut ws).await;
         assert_eq!(m["success"], false, "{m}");
-        assert!(m["error"]["message"].as_str().unwrap().contains("isn't running"), "{m}");
+        assert!(m["error"]["message"].as_str().unwrap().contains("/session over HTTPS"), "{m}");
     }
 }

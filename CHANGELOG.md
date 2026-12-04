@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.7 (2026-12-03)
+
+Includes the settings, plugin management, and radio security improvements prepared for 0.5.6. Updates the radio integration regression test for browser-bound admin sessions; the obsolete anonymous-link expectation blocked the previous release.
+
 ## v0.5.6 (2026-12-03)
 
 - Settings that previously needed a restart can be applied through a global Apply button.
