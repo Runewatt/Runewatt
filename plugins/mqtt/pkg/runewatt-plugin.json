@@ -71,5 +71,20 @@
         "default": "runewatt"
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "button",
+    "climate",
+    "shades",
+    "fan",
+    "light",
+    "lock",
+    "switch",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

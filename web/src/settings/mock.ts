@@ -45,6 +45,11 @@ export class SettingsMock {
     }
   }
 
+  apply() {
+    this.boot = Object.fromEntries(base.settings.map((s) => [s.key, this.value(s)]))
+    return { applying: true }
+  }
+
   update(changes: Record<string, unknown>): SettingsView {
     const next = { ...this.saved }
     for (const [k, v] of Object.entries(changes)) {

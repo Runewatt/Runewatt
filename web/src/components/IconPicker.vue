@@ -130,14 +130,14 @@ header, footer { display: flex; align-items: center; justify-content: space-betw
 h2, h3, p { margin: 0; }
 .set-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
 .set-tabs button { padding: 7px 10px; border-radius: var(--radius-s); white-space: nowrap; border: 1px solid var(--control-line); }
-.set-tabs button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.set-tabs button[aria-pressed='true'] { background: var(--selection); color: var(--selection-ink); border-color: var(--selection); }
 small { opacity: .85; }
 .meta, .import p { font-size: var(--t-s); color: var(--ink-muted); }
 .icon-grid { height: min(50vh, 432px); min-height: 216px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: var(--radius-s); }
 .visible-icons { display: grid; position: absolute; left: 0; right: 0; grid-auto-rows: 72px; }
 .visible-icons button { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; min-width: 0; border: 2px solid transparent; border-radius: var(--radius-s); }
 .visible-icons button:hover { background: var(--surface-2); }
-.visible-icons button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.visible-icons button[aria-pressed='true'] { border-color: var(--selection); background: var(--selection-soft); }
 .visible-icons span { font-size: 10px; width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { padding: 20px; }
 .error { color: var(--danger); }

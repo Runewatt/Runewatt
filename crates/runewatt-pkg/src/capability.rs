@@ -129,6 +129,17 @@ pub fn is_core_event(event_type: &str) -> bool {
 pub struct CapabilityRequest {
     pub capability: String,
     pub reason: String,
+    /// Whether this permission can be declined without disabling the integration.
+    #[serde(default = "optional_by_default", skip_serializing_if = "is_optional")]
+    pub optional: bool,
+}
+
+fn is_optional(value: &bool) -> bool {
+    *value
+}
+
+fn optional_by_default() -> bool {
+    true
 }
 
 fn valid_pattern(s: &str) -> bool {

@@ -109,6 +109,7 @@ export function themeVars(theme: Theme, accentOverride?: string | null, opts: { 
   const tokens = resolveTokens(theme)
   for (const [k, val] of Object.entries(tokens)) v[`--${k}`] = val
   v['--surface-solid'] = tokens.surface
+  v['--selection-soft'] = `color-mix(in oklab, ${tokens.selection} 18%, transparent)`
   if (accentOverride) {
     v['--accent'] = accentOverride
     v['--accent-ink'] = readableInk(accentOverride)

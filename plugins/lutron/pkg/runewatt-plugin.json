@@ -45,5 +45,17 @@
         "title": "Smart Bridge IP address"
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "shades",
+    "fan",
+    "light",
+    "switch",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

@@ -2,6 +2,43 @@
 // own that has no storage or cookies, and reading them there throws. Both programs' pages keep
 // settings there, so they get a store that lasts while the page is open instead.
 ;(() => {
+  const csrf = /*RADIO_CSRF*/null
+  if (csrf) {
+    const root = location.pathname.match(/^\/api\/radios\/[^/]+\/ui\/[^/]+\//)?.[0]
+    const own = value => {
+      const u = new URL(value, location.href)
+      return u.origin === new URL(location.href).origin && root && u.pathname.startsWith(root)
+    }
+    const fetch = window.fetch.bind(window)
+    window.fetch = (input, init = {}) => {
+      if (!own(input instanceof Request ? input.url : input)) return fetch(input, init)
+      const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined))
+      headers.set('x-runewatt-radio', csrf)
+      return fetch(input, { ...init, headers, credentials: 'include' })
+    }
+    const open = XMLHttpRequest.prototype.open
+    const send = XMLHttpRequest.prototype.send
+    const requests = new WeakSet()
+    XMLHttpRequest.prototype.open = function(method, url, ...args) {
+      if (own(url)) requests.add(this); else requests.delete(this)
+      return open.call(this, method, url, ...args)
+    }
+    XMLHttpRequest.prototype.send = function(body) {
+      if (requests.has(this)) {
+        this.withCredentials = true
+        this.setRequestHeader('x-runewatt-radio', csrf)
+      }
+      return send.call(this, body)
+    }
+    const Socket = window.WebSocket
+    window.WebSocket = class extends Socket {
+      constructor(url, protocols = []) {
+        const u = new URL(url, location.href)
+        const http = new URL(u.href.replace(/^ws/, 'http'))
+        super(url, own(http.href) ? [...(typeof protocols === 'string' ? [protocols] : protocols), `runewatt-radio.${csrf}`] : protocols)
+      }
+    }
+  }
   const store = () => {
     const m = new Map()
     const api = {

@@ -392,8 +392,11 @@ fn m3_widening_upgrade_requires_reconsent() {
         .unwrap();
     let mut m = v1.manifest().clone();
     m.version = "0.2.0".parse().unwrap();
-    m.capabilities
-        .push(runewatt_pkg::CapabilityRequest { capability: "network:http".into(), reason: "weather".into() });
+    m.capabilities.push(runewatt_pkg::CapabilityRequest {
+        capability: "network:http".into(),
+        reason: "weather".into(),
+        optional: true,
+    });
     m.network.allow = vec!["*.attacker.example".into()];
     m.network.allow_insecure_http = true;
     m.files.clear();

@@ -839,6 +839,7 @@ pub struct Settings {
     /// The saved settings couldn't be read (a disk or permissions error): run on the flags, and
     /// never save over the file.
     unreadable: bool,
+    pub apply_requested: tokio::sync::Notify,
 }
 
 impl Settings {
@@ -880,6 +881,7 @@ impl Settings {
             boot: boot.clone(),
             saved: Mutex::new(saved),
             unreadable,
+            apply_requested: tokio::sync::Notify::new(),
         });
         (me, boot)
     }
@@ -896,6 +898,7 @@ impl Settings {
         let core_default = CoreConfig::default();
         let settings: Vec<Value> = specs()
             .iter()
+            .filter(|s| s.key != "demo" || self.flags.demo)
             .map(|s| {
                 let (value, default, is_saved) = match s.target {
                     // A secret is never read back; `saved` says whether there is one.
@@ -960,6 +963,9 @@ impl Settings {
         let mut next_core = core.clone();
         let mut changed = Changed::default();
         for (k, v) in changes {
+            if k == "demo" && !self.flags.demo {
+                return Err("Demo is disabled in this deployment".into());
+            }
             let s = spec(k).ok_or_else(|| format!("unknown setting {k:?}"))?;
             match s.target {
                 Target::Server(..) => {
@@ -1015,6 +1021,9 @@ fn overlay(flags: &ServerOptions, saved: &Map<String, Value>) -> ServerOptions {
     }
     if o.plugins.remote_index.as_ref().is_some_and(|r| r.url.is_empty() && r.name.is_empty()) {
         o.plugins.remote_index = None;
+    }
+    if !flags.demo {
+        o.demo = false;
     }
     o
 }
@@ -1085,6 +1094,11 @@ impl WsExtension for SettingsExt {
     fn commands(&self) -> Vec<WsCommandSpec> {
         vec![
             WsCommandSpec::new(
+                "runewatt/settings/apply",
+                Need::Admin,
+                "Apply pending settings by reinitializing the server in this process",
+            ),
+            WsCommandSpec::new(
                 "runewatt/settings/get",
                 Need::Admin,
                 "Every server setting: value, default, whether it's saved, and when a change applies",
@@ -1105,6 +1119,17 @@ impl WsExtension for SettingsExt {
         let bridge = self.bridge.clone();
         let auth = self.auth.clone();
         match ty {
+            "runewatt/settings/apply" => Some(
+                async move {
+                    let s = settings.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        s.apply_requested.notify_one();
+                    });
+                    Ok(json!({"applying": true}))
+                }
+                .boxed(),
+            ),
             "runewatt/settings/get" => Some(
                 async move { Ok(view_with_plugins(&settings, &runewatt.config.read(), plugins.as_deref())) }.boxed(),
             ),
@@ -1329,6 +1354,21 @@ mod tests {
     }
 
     #[test]
+    fn disabled_demo_is_hidden_and_cannot_be_enabled_by_saved_or_api_settings() {
+        let dir = tmp();
+        let store = runewatt_core::storage::Store::new(Some(dir.path()), STORE_KEY, 1, 1).unwrap();
+        store.save(&json!({"demo": true})).unwrap();
+        let (settings, boot) = Settings::load(
+            dir.path(),
+            ServerOptions { demo: false, config_dir: dir.path().into(), ..Default::default() },
+        );
+        assert!(!boot.demo);
+        let mut core = CoreConfig::default();
+        assert!(settings.view(&core)["settings"].as_array().unwrap().iter().all(|s| s["key"] != "demo"));
+        assert!(settings.update(json!({"demo": true}).as_object().unwrap(), &mut core).is_err());
+    }
+
+    #[test]
     fn unknown_or_invalid_saved_settings_are_dropped() {
         let dir = tmp();
         let store = runewatt_core::storage::Store::new(Some(dir.path()), STORE_KEY, 1, 1).unwrap();
@@ -1368,7 +1408,14 @@ mod tests {
     fn web_demo_settings_are_current() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/settings/demo-settings.json");
         let flags = ServerOptions { config_dir: "/config".into(), ..Default::default() };
-        let s = Settings { dir: None, boot: flags.clone(), flags, saved: Mutex::new(Map::new()), unreadable: false };
+        let s = Settings {
+            dir: None,
+            boot: flags.clone(),
+            flags,
+            saved: Mutex::new(Map::new()),
+            unreadable: false,
+            apply_requested: tokio::sync::Notify::new(),
+        };
         let text = serde_json::to_string_pretty(&s.view(&CoreConfig::default())).unwrap() + "\n";
         let old = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
         if old != text {

@@ -943,6 +943,8 @@ const NOTICE_COLORS: Record<string, string> = {
   'frosted-moonstone': '#F2CB7C', // champagne against silver-blue
 }
 for (const theme of BUILTIN_THEMES) {
+  theme.tokens.selection = theme.tokens.accent
+  theme.tokens['selection-ink'] = theme.tokens['accent-ink']
   theme.tokens.link = mixOver(theme.tokens.accent, theme.tokens.ink, 0.35)!
   theme.tokens.notice = NOTICE_COLORS[theme.id]!
   theme.tokens['notice-ink'] = readableInk(theme.tokens.notice)

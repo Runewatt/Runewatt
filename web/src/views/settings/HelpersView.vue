@@ -365,7 +365,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
   font-size: var(--t-xs);
 }
 .kind[aria-checked='true'] {
-  border-color: var(--accent);
+  border-color: var(--selection);
 }
 .form {
   display: grid;

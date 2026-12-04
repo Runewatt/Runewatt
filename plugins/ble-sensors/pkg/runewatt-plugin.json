@@ -99,5 +99,13 @@
         "description": "Doesn't apply to door and motion sensors, which send only when something happens."
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "bluetooth"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

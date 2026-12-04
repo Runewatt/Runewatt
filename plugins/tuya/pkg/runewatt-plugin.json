@@ -127,5 +127,21 @@
       "openapi.tuyacn.com",
       "openapi.tuyain.com"
     ]
+  },
+  "keywords": [
+    "switch",
+    "sensors",
+    "number",
+    "select",
+    "light",
+    "fan",
+    "shades",
+    "climate",
+    "local network",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

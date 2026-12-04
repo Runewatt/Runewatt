@@ -171,14 +171,25 @@ a new tab, through Runewatt, so there's no other port to open or address to reme
 
 ## The radio programs' own pages
 
-Zigbee2MQTT and Z-Wave JS UI listen on this machine only. **Open Zigbee2MQTT** and **Open
-Z-Wave JS UI** ask Runewatt (`runewatt/radios/zigbee/ui`, `runewatt/radios/zwave/ui`, admin)
-for a link, `/api/radios/<radio>/ui/<ticket>/`, and Runewatt passes everything under it to that
-program, websockets included. Their pages use relative addresses only (as they do behind Home
-Assistant's ingress), so they work there unchanged. The ticket is the key, since a browser
-opening a page sends no token: it's 48 random hex digits, works until an hour after it was last
-used and eight hours after it was made at most, and stops working when that program stops or restarts, or Runewatt does. Don't share the
-link. Runewatt's own token and cookies aren't passed on.
+Zigbee2MQTT and Z-Wave JS UI listen on localhost only. Open Runewatt over **HTTPS**, then
+use **Open Zigbee2MQTT** or **Open Z-Wave JS UI**. An authenticated admin request to
+`POST /api/radios/<radio>/session` installs a Secure, HttpOnly cookie restricted to that radio
+page's path. The URL alone grants no access in another browser. Runewatt forwards neither
+this cookie nor your Runewatt bearer token to the radio program.
+
+Every proxied request rechecks that the originating sign-in is active and still has admin
+privileges. Signing out closes its radio grants (including manually entered token sessions);
+revoking the token, disabling the account, or removing admin privileges also ends access.
+WebSockets check each message and close within one second while idle; streaming HTTP replies
+also stop when access is lost. Existing rendered content cannot be erased from the browser,
+but further requests and live updates stop. Grants are additionally bounded to eight hours
+and expire when Runewatt or the radio program restarts.
+
+The sandbox uses an opaque origin, so its requests carry a separate in-memory proof in
+addition to the browser cookie. Other websites' sandboxed frames cannot issue API commands
+using the cookie alone. The browser must allow the secure cookie on these sandboxed requests;
+if it blocks it, access fails closed. The old WebSocket link-only commands no longer open a
+page; clients must use the authenticated bootstrap.
 
 A page is that program's code, showing what devices and MQTT clients tell it. So it runs
 sandboxed, in an origin of its own: if a device name got script into it, that script couldn't

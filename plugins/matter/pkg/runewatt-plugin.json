@@ -49,5 +49,19 @@
         "default": 5580
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "climate",
+    "shades",
+    "fan",
+    "light",
+    "lock",
+    "switch",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

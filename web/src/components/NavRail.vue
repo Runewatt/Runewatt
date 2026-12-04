@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
+import ApplySettings from './ApplySettings.vue'
 import NewPip from './NewPip.vue'
 import type { IconName } from './icons'
 import { useHass } from '@/stores/hass'
@@ -19,7 +20,6 @@ const links: { to: string; label: Key; icon: IconName }[] = [
   { to: '/scripts', label: 'nav.scripts', icon: 'code' },
   { to: '/scenes', label: 'nav.scenes', icon: 'sparkle' },
   { to: '/plugins', label: 'nav.plugins', icon: 'package' },
-  { to: '/settings', label: 'nav.settings', icon: 'sliders' },
 ]
 
 const { text: statusText } = useConnectionStatus()
@@ -43,6 +43,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
       </li>
     </ul>
     <div class="foot">
+      <ApplySettings />
       <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" :aria-label="notesCount" :title="notesCount" @click="newsTray = true">
         <span class="news-icon" aria-hidden="true"><Icon name="sparkle" :size="22" /><span class="news-count">{{ unseen.length }}</span></span>
         <span>{{ notesTitle }}</span>
@@ -52,10 +53,10 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
         <span class="kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</span>
         <span class="visually-hidden">{{ t('nav.quick_actions') }}</span>
       </button>
-      <div class="status" :data-status="hass.status" role="status">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span class="status-text">{{ statusText }}</span>
-      </div>
+      <RouterLink to="/settings" class="status" active-class="active" :data-status="hass.status" :title="statusText">
+        <span class="status-icon"><Icon name="sliders" :size="22" /><span class="status-dot" aria-hidden="true"></span></span>
+        <strong>{{ t('nav.settings') }}</strong><span class="status-text">{{ statusText }}</span>
+      </RouterLink>
     </div>
   </nav>
 </template>
@@ -163,8 +164,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   color: var(--ink);
 }
 .link.active .link-icon {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--selection-soft);
+  color: var(--selection);
   width: 60px;
 }
 .foot {
@@ -200,19 +201,35 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   color: var(--ink-muted);
   text-align: center;
   max-width: 80px;
+  text-decoration: none;
+  padding: 8px;
+  border-radius: var(--radius-m);
 }
+.status:hover { background: var(--surface-2); color: var(--ink); }
+.status strong { font-size: var(--t-xs); }
+.status-icon { position: relative; display: grid; place-items: center; width: 48px; height: 30px; }
+.status.active .status-icon { color: var(--selection); background: var(--selection-soft); border-radius: 99px; }
 .status-dot {
+  position: absolute; right: 3px; bottom: 2px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--ink-faint);
 }
-.status[data-status='connected'] .status-dot {
+.status[data-status='connected'] .status strong { font-size: var(--t-xs); }
+.status-icon { position: relative; display: grid; place-items: center; width: 48px; height: 30px; }
+.status.active .status-icon { color: var(--selection); background: var(--selection-soft); border-radius: 99px; }
+.status-dot {
+  position: absolute; right: 3px; bottom: 2px;
   background: var(--on);
   box-shadow: 0 0 0 3px var(--on-soft);
 }
 .status[data-status='reconnecting'] .status-dot,
-.status[data-status='connecting'] .status-dot {
+.status[data-status='connecting'] .status strong { font-size: var(--t-xs); }
+.status-icon { position: relative; display: grid; place-items: center; width: 48px; height: 30px; }
+.status.active .status-icon { color: var(--selection); background: var(--selection-soft); border-radius: 99px; }
+.status-dot {
+  position: absolute; right: 3px; bottom: 2px;
   background: var(--warn);
   animation: blink 1s infinite alternate;
 }

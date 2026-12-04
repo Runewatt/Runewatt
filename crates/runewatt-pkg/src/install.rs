@@ -269,6 +269,11 @@ impl<'a> Installer<'a> {
     ) -> Result<LockEntry> {
         let (pkg, ver) = self.check(bytes, expected)?;
         let m = pkg.manifest();
+        for c in &m.capabilities {
+            if !c.optional && !approved.contains(&c.capability) {
+                return Err(Error::Package(format!("required permission {} was not approved", c.capability)));
+            }
+        }
         let requested: Vec<String> = m.capabilities.iter().map(|c| c.capability.clone()).collect();
         let approved_capabilities: Vec<String> = approved.iter().filter(|a| requested.contains(a)).cloned().collect();
         let package_sha256 = sha256_digest(bytes);
@@ -468,6 +473,14 @@ impl<'a> Installer<'a> {
     /// capabilities the installed manifest doesn't request are dropped.
     pub fn set_approved(&self, id: &str, approved: &[String]) -> Result<LockEntry> {
         let (_, pkg) = self.load(id)?;
+        for c in &pkg.manifest().capabilities {
+            if !c.optional && !approved.contains(&c.capability) {
+                return Err(Error::Package(format!(
+                    "required permission {} cannot be removed; disable the plugin instead",
+                    c.capability
+                )));
+            }
+        }
         let requested: Vec<String> = pkg.manifest().capabilities.iter().map(|c| c.capability.clone()).collect();
         let mut lock = self.lockfile()?;
         let e = lock.plugins.get_mut(id).ok_or_else(|| Error::NotFound(id.into()))?;
@@ -647,6 +660,25 @@ mod tests {
                 "~0.1".parse().unwrap(),
             )
         }
+    }
+
+    #[test]
+    fn required_permission_cannot_be_omitted_or_revoked() {
+        let e = env();
+        let bytes = pkg_with(
+            "io.github.alice.demo",
+            "0.1.0",
+            serde_json::json!({
+                "capabilities": [{"capability":"events:subscribe:state_changed", "reason":"follow devices", "optional":false}]
+            }),
+            &e.key,
+        );
+        let inst = e.installer();
+        assert!(inst.install_bytes(&bytes, None, None, &[]).unwrap_err().to_string().contains("required permission"));
+        inst.install_bytes(&bytes, None, None, &["events:subscribe:state_changed".into()]).unwrap();
+        assert!(
+            inst.set_approved("io.github.alice.demo", &[]).unwrap_err().to_string().contains("required permission")
+        );
     }
 
     #[test]

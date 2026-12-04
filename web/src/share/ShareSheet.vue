@@ -291,11 +291,11 @@ h3 {
   color: var(--ink-muted);
 }
 .chip[aria-pressed='true'] {
-  border-color: var(--accent);
+  border-color: var(--selection);
   color: var(--ink);
 }
 .chip[aria-pressed='true'] :deep(svg) {
-  color: var(--accent);
+  color: var(--selection);
 }
 .seg {
   display: grid;

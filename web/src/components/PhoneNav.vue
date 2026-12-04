@@ -7,6 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { routeTitle } from '@/routeTitle'
 import Icon from './Icon.vue'
+import ApplySettings from './ApplySettings.vue'
 import NewPip from './NewPip.vue'
 import { ICONS, type IconName } from './icons'
 import { useHass } from '@/stores/hass'
@@ -161,6 +162,7 @@ function onTouchEnd(e: TouchEvent) {
       </RouterLink>
       <span class="title" :aria-hidden="!scrolled">{{ title }}</span>
     </div>
+    <ApplySettings v-if="!guest" />
     <div id="appbar-actions" class="actions"></div>
     <button v-if="!guest" class="bar-btn" type="button" :aria-label="t('nav.search_button')" @click="search">
       <Icon name="search" :size="20" />
@@ -448,11 +450,11 @@ ul {
   }
 }
 .item[aria-current='page'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--selection-soft);
+  color: var(--selection);
 }
 .item[aria-current='page'] :deep(svg) {
-  color: var(--accent);
+  color: var(--selection);
 }
 .shared-note {
   margin: 14px 14px 0;

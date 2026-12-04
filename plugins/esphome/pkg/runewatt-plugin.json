@@ -92,5 +92,21 @@
         "description": "The device's Bluetooth address, a space and its bindkey: 32 digits, or 24 for older devices (Yeelight remotes and dimmers), e.g. A4:C1:38:5D:6E:7F b853075158487ca39a5b5ea9b4f18f9c."
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "button",
+    "climate",
+    "shades",
+    "fan",
+    "light",
+    "lock",
+    "number",
+    "switch",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

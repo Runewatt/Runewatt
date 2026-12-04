@@ -68,5 +68,13 @@
         "description": "Found on the TV in Settings › Support › About this TV. Also turn on \"Turn on via Wi-Fi\" (or \"Mobile TV On\") in the TV's settings."
       }
     }
+  },
+  "keywords": [
+    "media",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

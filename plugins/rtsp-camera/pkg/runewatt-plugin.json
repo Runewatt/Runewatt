@@ -84,5 +84,13 @@
         "minimum": 15
       }
     }
+  },
+  "keywords": [
+    "camera",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

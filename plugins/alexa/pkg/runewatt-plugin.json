@@ -19,7 +19,8 @@
   "capabilities": [
     {
       "capability": "network:http",
-      "reason": "Signs in to your Amazon account and controls Echo devices through Amazon's Alexa web APIs."
+      "reason": "Signs in to your Amazon account and controls Echo devices through Amazon's Alexa web APIs.",
+      "optional": false
     }
   ],
   "network": {
@@ -63,5 +64,13 @@
         "default": "us"
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

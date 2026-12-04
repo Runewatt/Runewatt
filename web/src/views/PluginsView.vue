@@ -5,6 +5,8 @@ import Icon from '@/components/Icon.vue'
 import NewPip from '@/components/NewPip.vue'
 import CapabilitySheet from '@/components/plugins/CapabilitySheet.vue'
 import ProvenanceBlock from '@/components/plugins/ProvenanceBlock.vue'
+import Sheet from '@/components/Sheet.vue'
+import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
 import RegistryAccounts from '@/components/plugins/RegistryAccounts.vue'
 import { usePlugins } from '@/stores/plugins'
 import { useHass } from '@/stores/hass'
@@ -17,11 +19,29 @@ const plugins = usePlugins()
 const hass = useHass()
 const route = useRoute()
 // ?browse=theme opens the catalog on theme packs (linked from the dashboard theme picker).
-const tab = ref<'installed' | 'browse'>(route.query.browse ? 'browse' : 'installed')
-const onlyThemes = ref(route.query.browse === 'theme')
+const tab = ref<'installed' | 'browse' | 'themes'>(route.query.browse === 'theme' ? 'themes' : route.query.browse ? 'browse' : 'installed')
+const onlyThemes = computed(() => tab.value === 'themes')
 const isTheme = (p: RegistryPlugin) => p.kind === 'theme' || p.category === 'theme'
-const shown = computed(() => (onlyThemes.value ? plugins.results.filter(isTheme) : plugins.results))
+const shown = computed(() => (onlyThemes.value ? plugins.results.filter(isTheme) : plugins.results.filter((p) => !isTheme(p))))
 const q = ref('')
+const logPlugin = ref<InstalledPlugin | null>(null)
+const logLines = ref<{ time: string; level: string; message: string }[]>([])
+const logError = ref('')
+const logBusy = ref(false)
+async function refreshLogs() {
+  if (!hass.conn || !logPlugin.value || logBusy.value) return
+  const id = logPlugin.value.id
+  logBusy.value = true
+  try {
+    const lines = await hass.conn.sendMessagePromise<typeof logLines.value>({ type: 'runewatt/plugins/logs', plugin_id: id })
+    if (logPlugin.value?.id === id) { logLines.value = lines; logError.value = '' }
+  } catch (e) { logError.value = e instanceof Error ? e.message : String(e) }
+  finally { logBusy.value = false }
+}
+function openLogs(p: InstalledPlugin) { logPlugin.value = p; logLines.value = []; void refreshLogs() }
+const capsFor = (p: RegistryPlugin) => [...new Map(p.capabilities.map((c) => [capabilityInfo(c.id).title, c])).values()]
+const tagsFor = (p: RegistryPlugin) => [...new Set(p.tags ?? [p.category])].filter((x) => x !== 'utility').slice(0, 6)
+
 const sheet = ref<{ plugin: RegistryPlugin | InstalledPlugin; mode: 'install' | 'edit'; diff?: ConsentDiff | null } | null>(null)
 
 /** Open the install sheet with the real manifest (network listings are inspected first) and,
@@ -116,6 +136,7 @@ function workerLine(w: WorkerStatus) {
   return s + t('pv.end')
 }
 const processTimer = setInterval(() => {
+  if (logPlugin.value) void refreshLogs()
   if (proc.value?.enabled && tab.value === 'installed') void plugins.refreshProcess()
 }, 10_000)
 onBeforeUnmount(() => clearInterval(processTimer))
@@ -210,7 +231,8 @@ async function saveConfig(config: Record<string, unknown>) {
         <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
           {{ t('pv.installed') }} <span class="count">{{ plugins.installed.length }}</span>
         </button>
-        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">{{ t('pv.browse') }}</button>
+        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">Plugins</button>
+        <button role="tab" type="button" class="tab" :aria-selected="tab === 'themes'" aria-controls="panel-browse" id="tab-themes" @click="tab = 'themes'">Themes</button>
       </div>
 
       <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
@@ -252,6 +274,7 @@ async function saveConfig(config: Record<string, unknown>) {
             <div class="inst-main">
               <div class="inst-head">
                 <h2 class="pname">{{ p.name }}</h2>
+            <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="q = tag; tab = isTheme(p) ? 'themes' : 'browse'">{{ cap(tag) }}</button></div>
                 <span class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ statusText(p.status) }}</span>
                 <ProvenanceBlock :provenance="p.provenance" compact />
               </div>
@@ -275,24 +298,22 @@ async function saveConfig(config: Record<string, unknown>) {
               <p v-if="p.status === 'invalid'" class="meta">{{ t('pv.invalid_hint') }}</p>
               <p v-for="w in p.warnings ?? []" :key="w" class="err warn" role="alert"><Icon name="alert" :size="16" />{{ w }}</p>
             </div>
-            <div v-if="isTheme(p)" class="meters swatch-row" aria-hidden="true">
-              <span v-for="t in p.theme_pack?.themes ?? []" :key="t.id" class="mini-theme" :style="{ background: t.palette?.bg, color: t.palette?.ink }">
-                <i :style="{ background: t.palette?.accent }"></i>{{ t.name }}
-              </span>
-            </div>
-            <div v-else class="meters" :aria-label="t('pv.resources', { name: p.name })">
+            <ThemePackPreview v-if="isTheme(p)" :themes="p.theme_pack?.themes ?? []" :source="p" />
+            <div v-if="!isTheme(p)" class="meters" :aria-label="t('pv.resources', { name: p.name })">
               <div class="meter">
                 <span class="mk"><Icon name="cpu" :size="15" /> CPU</span>
                 <span class="mv">{{ p.resources.cpu_pct.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}%</span>
-                <span class="bar"><span :style="{ width: `${Math.min(100, p.resources.cpu_pct * 10)}%` }"></span></span>
+                <span class="bar"><span :style="{ width: `${Math.min(100, Math.max(0, p.resources.cpu_pct))}%` }"></span></span>
               </div>
               <div class="meter">
                 <span class="mk"><Icon name="memory" :size="15" /> {{ t('pv.memory') }}</span>
                 <span class="mv">{{ t('pv.mem_of', { used: mb(p.resources.mem_bytes), limit: mb(p.resources.mem_limit_bytes) }) }}</span>
-                <span class="bar"><span :style="{ width: `${p.resources.mem_limit_bytes ? (p.resources.mem_bytes / p.resources.mem_limit_bytes) * 100 : 0}%` }"></span></span>
+                <span class="bar"><span :style="{ width: `${p.resources.mem_limit_bytes ? Math.min(100, (p.resources.mem_bytes / p.resources.mem_limit_bytes) * 100) : 0}%` }"></span></span>
               </div>
             </div>
             <div class="actions">
+              <RouterLink v-if="!isTheme(p)" class="btn btn-small entity-count" :to="{ path: '/entities', query: { plugin: p.id } }"><strong>{{ p.entities }}</strong> entities <Icon name="chevron" :size="16" /></RouterLink>
+              <button v-if="!isTheme(p)" class="btn btn-small" type="button" @click="openLogs(p)">Logs</button>
               <button
                 v-if="plugins.githubUpdates[p.id] && p.status !== 'invalid'"
                 class="btn btn-small btn-primary"
@@ -317,16 +338,13 @@ async function saveConfig(config: Record<string, unknown>) {
         </ul>
       </section>
 
-      <section v-show="tab === 'browse'" id="panel-browse" role="tabpanel" aria-labelledby="tab-browse">
+      <section v-show="tab !== 'installed'" id="panel-browse" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-browse'">
         <label class="searchbox">
           <Icon name="search" :size="18" />
           <span class="visually-hidden">{{ t('pv.search') }}</span>
           <input v-model="q" type="search" class="sinput" :placeholder="t('pv.search_ph')" />
         </label>
-        <div class="filters" role="group" :aria-label="t('pv.show')">
-          <button type="button" class="fchip" :aria-pressed="!onlyThemes" @click="onlyThemes = false">{{ t('pv.everything') }}</button>
-          <button type="button" class="fchip" :aria-pressed="onlyThemes" @click="onlyThemes = true"><Icon name="brush" :size="14" /> {{ t('pv.theme_packs') }}</button>
-        </div>
+
         <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
           <label class="gh-label" for="gh-repo"><Icon name="package" :size="16" /> {{ t('pv.gh_label') }}<NewPip id="from-github" /></label>
           <p class="gh-hint">{{ t('pv.gh_hint') }}</p>
@@ -360,17 +378,16 @@ async function saveConfig(config: Record<string, unknown>) {
           <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
             <div class="entry-head">
               <span v-if="isTheme(p)" class="cat theme-badge"><Icon name="brush" :size="13" /> {{ t('pv.theme') }}</span>
-              <span v-else class="cat">{{ cap(p.category) }}</span>
+              <span v-else class="cat">{{ p.category === 'utility' ? 'Integration' : cap(p.category) }}</span>
               <ProvenanceBlock :provenance="p.provenance" compact />
             </div>
             <h2 class="pname">{{ p.name }}</h2>
+            <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="q = tag; tab = isTheme(p) ? 'themes' : 'browse'">{{ cap(tag) }}</button></div>
             <p class="psum">{{ p.summary }}</p>
             <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</template></p>
-            <div v-if="isTheme(p)" class="theme-strip" aria-hidden="true">
-              <span v-for="t in p.theme_pack?.themes ?? []" :key="t.id" class="mini-theme" :style="{ background: t.palette?.bg, color: t.palette?.ink }"><i :style="{ background: t.palette?.accent }"></i>{{ t.name }}</span>
-            </div>
+            <ThemePackPreview v-if="isTheme(p)" :themes="p.theme_pack?.themes ?? []" :source="p" />
             <div v-else class="caps" :aria-label="t('pv.perms_requested', { count: p.capabilities.length })">
-              <span v-for="c in p.capabilities" :key="c.capability ?? c.id" class="cap-chip" :data-risk="riskOf(c)">{{ capabilityInfo(c.id).title }}</span>
+              <span v-for="c in capsFor(p)" :key="c.capability ?? c.id" class="cap-chip" :data-risk="riskOf(c)">{{ capabilityInfo(c.id).title }}</span>
             </div>
             <div class="entry-foot">
               <span v-if="isTheme(p)" class="pill">{{ t('pv.no_perms') }}</span>
@@ -384,6 +401,16 @@ async function saveConfig(config: Record<string, unknown>) {
       </section>
     </template>
 
+    <Sheet :open="!!logPlugin" labelledby="plugin-log-title" width="850px" @close="logPlugin = null">
+      <section class="plugin-logs">
+        <div class="log-head"><h2 id="plugin-log-title">{{ logPlugin?.name }} logs</h2><button type="button" class="icon-btn" aria-label="Close logs" @click="logPlugin = null"><Icon name="close" /></button></div>
+        <p class="meta">Latest 200 messages from this server session. Plugin output may contain private information.</p>
+        <button class="btn btn-small" type="button" :disabled="logBusy" @click="refreshLogs()">Refresh</button>
+        <p v-if="logError" role="alert">{{ logError }}</p>
+        <p v-else-if="!logLines.length">{{ logBusy ? 'Reading logs...' : 'No messages yet.' }}</p>
+        <pre v-for="(line, i) in logLines" :key="i">{{ line.time }} [{{ line.level }}] {{ line.message }}</pre>
+      </section>
+    </Sheet>
     <CapabilitySheet
       :plugin="sheet?.plugin ?? null"
       :mode="sheet?.mode ?? 'install'"
@@ -396,6 +423,12 @@ async function saveConfig(config: Record<string, unknown>) {
 </template>
 
 <style scoped>
+.entity-count { background: var(--selection-soft); color: var(--selection); }
+.entity-count strong { font-size: var(--t-l); }
+.log-head { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+.plugin-logs { padding: 24px; }
+.plugin-logs pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-xs); margin: 8px 0; }
+
 .upd {
   display: flex;
   align-items: center;

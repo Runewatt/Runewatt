@@ -559,7 +559,7 @@ const meterFields = computed(() => [
   color: var(--ink-muted);
 }
 .kind[aria-pressed='true'] {
-  background: var(--accent-soft);
+  background: var(--selection-soft);
   color: var(--ink);
   font-weight: 600;
 }

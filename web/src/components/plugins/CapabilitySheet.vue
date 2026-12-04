@@ -71,7 +71,7 @@ const languageNames = (tags: string[]) => {
 const riskLabel: Record<Risk, Key> = { low: 'cps.r_low', medium: 'cps.r_medium', high: 'cps.r_high' }
 
 function toggle(id: string, optional?: boolean) {
-  if (!optional && props.mode === 'install') return
+  if (!optional) return
   const next = new Set(granted.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
@@ -144,15 +144,15 @@ function toggle(id: string, optional?: boolean) {
                 type="checkbox"
                 class="check"
                 :checked="granted.has(c.key)"
-                :disabled="mode === 'install' && !c.optional"
-                @change="toggle(c.key, c.optional || mode === 'edit')"
+                :disabled="!c.optional"
+                @change="toggle(c.key, c.optional)"
               />
               <span class="perm-body">
                 <span class="perm-title">
                   {{ c.info.title }}
                   <span class="pill" :class="{ 'pill-danger': c.risk === 'high', 'pill-warn': c.risk === 'medium' }">{{ t(riskLabel[c.risk]) }}</span>
                   <span v-if="c.optional" class="pill">{{ t('cps.optional') }}</span>
-                  <span v-else-if="mode === 'install'" class="pill">{{ t('cps.required') }}</span>
+                  <span v-else class="pill">{{ t('cps.required') }}</span>
                 </span>
                 <span class="perm-desc">{{ c.info.describe(c.scope) }}</span>
                 <span class="why"><span class="why-k">{{ t('cps.why') }}</span> {{ c.justification }}</span>
@@ -189,11 +189,15 @@ function toggle(id: string, optional?: boolean) {
               <span v-if="consent.allow_insecure_http" class="pill pill-danger">{{ t('cps.insecure') }}</span>
             </dd>
           </template>
-          <dt>{{ t('cps.limits') }}</dt>
+          <dt>Requested limits</dt>
           <dd>{{ t('cps.limits_v', { mem: consent.memory_mb.toLocaleString(locale), storage: (Math.round((consent.storage_kb / 1024) * 10) / 10).toLocaleString(locale) }) }}</dd>
+          <template v-if="consent.memory_mb > 64 || consent.storage_kb > 16384">
+            <dt>Large request</dt><dd class="pill pill-warn">This plugin requests more than 64 MiB memory or 16 MiB storage. Review whether its purpose needs these resources.</dd>
+          </template>
           <template v-if="consent.config_fields?.length">
-            <dt>{{ t('nav.settings') }}</dt>
+            <dt>Plugin configuration</dt>
             <dd>
+              <span class="scope-note">Values you provide to this plugin, not access to your Runewatt account password.</span>
               <span v-for="f in consent.config_fields" :key="f.name" class="pill">{{ f.title || f.name }}<template v-if="f.required"> {{ t('cps.required_tag') }}</template></span>
             </dd>
           </template>

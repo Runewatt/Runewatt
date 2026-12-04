@@ -1072,3 +1072,23 @@ let mgr = PluginManager::new(bridge, HostPolicy::default())?;
 mgr.load(&package, &approved_capabilities, config_json).await?;  // returns once running and routable
 mgr.status(id); mgr.list(); mgr.reload(id).await?; mgr.unload(id).await?;
 ```
+
+### Required permissions and catalog presentation
+
+A capability request can declare `"optional": false` when the integration cannot work
+without it. The install sheet keeps that grant selected; installation and later grant
+changes reject omission of a required permission. Disable or uninstall the plugin to
+withdraw all access. Older manifests that omit `optional` retain their existing optional
+permission behavior and signature representation. ecobee declares its cloud API access
+required, as do the Alexa, Dropbox, iAqualink and SmartThings cloud integrations. Tuya cloud access remains optional because local keys can be supplied directly. Optional permissions must describe functionality that can actually be declined.
+
+`keywords` appear as catalog tags and inform the category. Declare useful device types,
+protocols and purposes. Themes have their own catalog tab and locally rendered palette
+previews. No preview content executes plugin code. The resource limits shown during
+installation come from the manifest's `limits`. Bundled integrations explicitly declare their existing memory and storage budgets; requests above 64 MiB memory or 16 MiB
+storage receive a large-request callout, without granting extra resources automatically.
+
+Administrators can open **Logs** on an installed plugin. The server retains the latest
+200 host-log messages per plugin, up to 4096 characters each, in memory. They clear on
+server reinitialization or uninstall. Logs can contain plugin-supplied private data and
+are not available to read-only plugin-list tokens. Existing host log rate limits apply.

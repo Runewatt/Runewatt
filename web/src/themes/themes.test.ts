@@ -31,6 +31,26 @@ describe('built-in themes', () => {
 })
 
 describe('optional tokens', () => {
+  it('keeps selection colors tied to each palette even with a saved blue accent override', () => {
+    for (const theme of BUILTIN_THEMES) {
+      const vars = themeVars(theme, '#2747D6')
+      expect(vars['--accent']).toBe('#2747D6')
+      expect(vars['--selection']).toBe(theme.tokens.selection)
+      expect(vars['--selection-ink']).toBe(theme.tokens['selection-ink'])
+      expect(vars['--selection-soft']).toContain(theme.tokens.selection!)
+    }
+    const phosphor = BUILTIN_THEMES.find((t) => t.id === 'phosphor')!
+    expect(themeVars(phosphor, '#2747D6')['--selection']).toBe('#86FF93')
+  })
+
+  it('derives readable selection colors for older and imported themes', () => {
+    const theme = { ...BUILTIN_THEMES[0]!, tokens: { ...BUILTIN_THEMES[0]!.tokens } }
+    delete theme.tokens.selection
+    delete theme.tokens['selection-ink']
+    expect(resolveTokens(theme).selection).toBe(theme.tokens.accent)
+    theme.tokens.selection = '#FFFF00'
+    expect(resolveTokens(theme)['selection-ink']).toBe(readableInk('#FFFF00'))
+  })
   it('supports independent notice colors and readable fallback text in imported themes', () => {
     const theme = { ...BUILTIN_THEMES[0]!, tokens: { ...BUILTIN_THEMES[0]!.tokens, notice: '#FFFF00' } }
     delete theme.tokens['notice-ink']

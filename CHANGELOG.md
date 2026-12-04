@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.5.6 (2026-12-03)
+
+- Settings that previously needed a restart can be applied through a global Apply button.
+  Runewatt reinitializes services inside the same process; clients reconnect automatically.
+  Deployments started with `--no-demo` hide and reject the demo setting.
+- Plugin browsing separates themes, adds descriptive tags and palette previews, groups
+  repeated permission chips, and distinguishes plugin configuration from account access.
+- Required manifest permissions are enforced (including ecobee cloud access); large
+  resource requests are highlighted. Plugin CPU meters use a 0–100% scale, entity counts
+  link to filtered entities, and administrators can inspect recent plugin logs.
+
+- Bind Zigbee2MQTT and Z-Wave JS UI access to a secure browser cookie and a live admin sign-in. Recheck proxy requests and open connections, revoke access on logout, and require HTTPS when opening the radio interfaces.
+
+- Give selected controls and navigation palette-owned colors, independent of the global action accent. Keep Phosphor selections green, Nocturne gold, and other palettes aligned with their own colors, with readable selected text and checkmarks.
+
 ## v0.5.5 (2026-12-03)
 
 - Add admin-managed private plugin registry credentials in Plugins → Browse, with masked tokens, server-wide persistence, and backup exclusion. Restrict authenticated registry token exchanges to the registry's origin (or Docker Hub's known authentication service).

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import type { HassConfig } from '@/ha/types'
 import type { SettingValue, SettingsView } from '@/settings/model'
@@ -51,5 +51,20 @@ export const useServerSettings = defineStore('serverSettings', () => {
     }
   }
 
-  return { view, supported, saving, refresh, update }
+  const applying = ref(false)
+  const pending = computed(() => view.value?.restart_pending ?? [])
+  watch(() => hass.status, (status) => { if (status === 'connected') { applying.value = false; void refresh() } })
+  async function apply() {
+    if (!hass.conn || applying.value) return
+    applying.value = true
+    try {
+      await hass.conn.sendMessagePromise({ type: 'runewatt/settings/apply' })
+      if (hass.mode === 'demo') { applying.value = false; await refresh(); return }
+      toasts.push('Applying settings. Your connection will return automatically.', 'info')
+    } catch (e) {
+      applying.value = false
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    }
+  }
+  return { view, supported, saving, refresh, update, pending, applying, apply }
 })

@@ -23,7 +23,8 @@
   "capabilities": [
     {
       "capability": "network:http",
-      "reason": "Signs in to your iAqualink account and polls/controls your pool through Zodiac's cloud API (there is no local API on iAqualink controllers)."
+      "reason": "Signs in to your iAqualink account and polls/controls your pool through Zodiac's cloud API (there is no local API on iAqualink controllers).",
+      "optional": false
     }
   ],
   "network": {
@@ -59,5 +60,16 @@
         "minimum": 15
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "climate",
+    "light",
+    "switch",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

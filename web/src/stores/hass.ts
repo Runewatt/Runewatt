@@ -711,6 +711,18 @@ export const useHass = defineStore('hass', () => {
   }
 
   async function logout() {
+    const radioSession = await freshHttpSession()
+    if (radioSession && loadJSON<string | null>('runewatt.radio-session.v1', null) === new URL(radioSession.baseUrl).origin) {
+      // Close radio grants even when signing out of a manually entered long-lived token.
+      // Do this before disconnect/clearing storage; ordinary sessions are also revoked below.
+      const response = await fetch(`${radioSession.baseUrl}/api/radios/session/logout`, {
+        method: 'POST', headers: { Authorization: `Bearer ${radioSession.token}` }, signal: AbortSignal.timeout(10000),
+      })
+      if (!response.ok && ![401, 403, 404].includes(response.status)) {
+        throw new Error('Could not close the radio sessions. Please retry signing out.')
+      }
+      saveJSON('runewatt.radio-session.v1', null)
+    }
     const s = loadJSON<Session | null>(SESSION_KEY, null)
     await disconnect()
     saveJSON(SESSION_KEY, null)

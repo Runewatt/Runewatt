@@ -222,8 +222,8 @@ pub fn capability_request(cap: &str, reason: &str, network_allow: &[String]) -> 
         Err(_) => (cap, vec![]),
     };
     let risk = cap.parse::<Capability>().map(|c| risk_str(c.risk())).unwrap_or("high");
-    // Every capability is optional at runtime: a denied call returns an error value and
-    // well-behaved plugins degrade (see docs/plugins.md).
+    // Catalog-only entries lack requiredness metadata. The inspected manifest overrides
+    // this compatibility default before consent or installation.
     json!({"id": id, "capability": cap, "scope": scope, "justification": reason, "optional": true, "risk": risk})
 }
 
@@ -270,7 +270,11 @@ fn category(m: &Manifest) -> &'static str {
     if m.is_theme_pack() {
         return "theme";
     }
-    let words: Vec<String> = m.keywords.iter().map(|k| k.to_lowercase()).collect();
+    category_words(&m.keywords)
+}
+
+fn category_words(keywords: &[String]) -> &'static str {
+    let words: Vec<String> = keywords.iter().map(|k| k.to_lowercase()).collect();
     let has = |xs: &[&str]| words.iter().any(|w| xs.contains(&w.as_str()));
     if has(&["climate", "thermostat", "hvac", "heating"]) {
         "climate"
@@ -286,6 +290,12 @@ fn category(m: &Manifest) -> &'static str {
         "weather"
     } else if has(&["presence", "location"]) {
         "presence"
+    } else if has(&["sensor", "sensors", "bluetooth"]) {
+        "sensors"
+    } else if has(&["cover", "shades", "blinds"]) {
+        "shades"
+    } else if has(&["backup", "backups", "storage"]) {
+        "storage"
     } else {
         "utility"
     }
@@ -320,8 +330,15 @@ fn registry_json(
     let catalog = runewatt_pkg::i18n::Catalog::from_package(pkg);
     let localized = runewatt_pkg::i18n::localize_manifest(pkg.manifest(), &catalog, lang);
     let m = &localized;
-    let caps: Vec<Value> =
-        m.capabilities.iter().map(|c| capability_request(&c.capability, &c.reason, &m.network.allow)).collect();
+    let caps: Vec<Value> = m
+        .capabilities
+        .iter()
+        .map(|c| {
+            let mut v = capability_request(&c.capability, &c.reason, &m.network.allow);
+            v["optional"] = json!(c.optional);
+            v
+        })
+        .collect();
     let tier = TrustTier::assess(verification, provenance, listed_in_signed_index);
     let signer = verification.trusted_signers.first().map(|s| s.split(" (").next().unwrap_or(s).to_string());
     let publisher = signer.clone().unwrap_or_else(|| "Unverified publisher".into());
@@ -368,7 +385,14 @@ fn registry_json(
     let theme_pack = if m.is_theme_pack() {
         match runewatt_pkg::theme_pack::summary(pkg) {
             Ok(s) => json!({
-                "themes": s.themes.iter().map(|(id, name, scheme)| json!({"id": id, "name": name, "scheme": scheme})).collect::<Vec<_>>(),
+                "themes": s.themes.iter().map(|(id, name, scheme)| {
+                    // summary() has validated these theme documents, including their colors.
+                    let palette = m.themes.iter().filter_map(|path| pkg.files().get(path))
+                        .filter_map(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+                        .find(|t| t["id"].as_str() == Some(id.as_str()))
+                        .map(|t| t["palette"].clone()).unwrap_or(Value::Null);
+                    json!({"id": id, "name": name, "scheme": scheme, "palette": palette})
+                }).collect::<Vec<_>>(),
                 "templates": s.templates.iter().map(|(id, title)| json!({"id": id, "title": title})).collect::<Vec<_>>(),
                 "actions": s.actions.iter().map(|(svc, sensitive)| json!({"service": svc, "sensitive": sensitive})).collect::<Vec<_>>(),
                 "images": s.images,
@@ -388,6 +412,7 @@ fn registry_json(
         "publisher": publisher,
         "summary": m.description,
         "category": category(m),
+        "tags": m.keywords,
         "capabilities": caps,
         "consent": consent_json(m),
         "config_schema": m.config_schema,
@@ -1716,7 +1741,8 @@ fn listing_json(p: &runewatt_pkg::IndexPlugin, v: &IndexVersion, signed_index: b
         "version": v.version.to_string(),
         "publisher": "Catalog listing",
         "summary": p.description,
-        "category": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { "utility" },
+        "category": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { category_words(&p.keywords) },
+        "tags": p.keywords,
         "kind": if p.keywords.iter().any(|k| k.eq_ignore_ascii_case("theme")) { "theme" } else { "plugin" },
         "capabilities": caps,
         "provenance": {
@@ -1938,6 +1964,7 @@ impl WsExtension for PluginsExt {
         let id = json!({"plugin_id": {"type": "string"}});
         let pref = json!({"ref": {"type": "string", "description": "catalog id, index entry or file path"}});
         vec![
+            WsCommandSpec::new("runewatt/plugins/logs", Need::Admin, "Recent plugin output (may contain sensitive information)"),
             WsCommandSpec::new("runewatt/plugins/list", Need::PluginsRead, "Installed plugins with status, grants and resource use"),
             WsCommandSpec::new("runewatt/plugins/search", Need::PluginsRead, "Search the plugin catalogs")
                 .params(obj(json!({"query": {"type": "string"}}), &[])),
@@ -2004,6 +2031,7 @@ impl WsExtension for PluginsExt {
                 | "set_config"
                 | "catalog_status"
                 | "worker"
+                | "logs"
                 | "refresh_catalog"
         ) {
             return None;
@@ -2018,6 +2046,11 @@ impl WsExtension for PluginsExt {
                 // Config (even with secrets masked) is for plugin managers, not plugins:read.
                 let view = |v: Value| view_for(&req.scopes, v);
                 match op.as_str() {
+                    "logs" => {
+                        let id = plugin_id()?;
+                        sys.installed(&id)?;
+                        Ok(sys.bridge.logs(&id))
+                    }
                     "list" => sys.list().map(|l| Value::from(l.into_iter().map(view).collect::<Vec<_>>())),
                     "search" => Ok(Value::from(sys.search(req.str("query").unwrap_or("")).await)),
                     "inspect" => sys.inspect(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,

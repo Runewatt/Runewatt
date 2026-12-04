@@ -26,6 +26,8 @@ export type TokenKey = (typeof TOKEN_KEYS)[number]
  * (see `resolveTokens`), so every theme written for v0.1/v0.2 keeps validating and rendering.
  */
 export const EXTRA_TOKEN_KEYS = [
+  'selection', // selected controls and navigation, independent of an accent override
+  'selection-ink', // text and checkmarks on selection fills
   'link', // readable inline links, independent of button accents
   'notice', // first steps and new-feature indicators
   'notice-ink', // text on notice badges
@@ -100,6 +102,8 @@ export function resolveTokens(theme: Theme): Record<AnyTokenKey, string> {
   const dark = theme.scheme === 'dark'
   return {
     ...t,
+    selection: t.selection ?? t.accent,
+    'selection-ink': t['selection-ink'] ?? (t.selection ? readableInk(t.selection) : t['accent-ink']),
     link: t.link ?? mixOver(t.accent, t.ink, 0.35) ?? t.ink,
     notice: t.notice ?? t.accent,
     'notice-ink': t['notice-ink'] ?? (t.notice ? readableInk(t.notice) : t['accent-ink']),
@@ -398,6 +402,9 @@ export function auditTheme(theme: Theme): AuditRow[] {
     ['link', 'surface', 4.5],
     ['link', 'surface-2', 4.5],
     ['accent-ink', 'accent', 4.5],
+    ['selection-ink', 'selection', 4.5],
+    ['selection', 'surface', 3],
+    ['selection', 'bg', 3],
     ['notice-ink', 'notice', 4.5],
     ['notice', 'surface', 3],
     ['notice', 'bg', 3],

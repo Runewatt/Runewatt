@@ -192,6 +192,7 @@ export function trustTier(p: Provenance): TrustTier {
 }
 
 export interface RegistryPlugin {
+  tags?: string[]
   /** OCI-style reference, e.g. "ghcr.io/acme/runewatt-hue:1.4.0" */
   ref: string
   id: string
@@ -199,7 +200,7 @@ export interface RegistryPlugin {
   version: string
   publisher: string
   summary: string
-  category: 'lights' | 'climate' | 'energy' | 'media' | 'security' | 'weather' | 'presence' | 'utility' | 'theme'
+  category: 'lights' | 'climate' | 'energy' | 'media' | 'security' | 'weather' | 'presence' | 'utility' | 'theme' | 'sensors' | 'shades' | 'storage'
   /** `theme`: a theme pack — appearance only, no wasm, no permissions (absent = plugin). */
   kind?: 'plugin' | 'theme'
   /** What a theme pack contains (themes, dashboard templates and the services they call). */

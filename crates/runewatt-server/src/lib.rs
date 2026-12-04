@@ -27,6 +27,7 @@ pub mod person;
 pub mod pipelines;
 pub mod plugins;
 pub mod radio_ui;
+mod radio_ui_access;
 pub mod radios;
 pub mod recorder;
 pub mod registry_ws;
@@ -121,6 +122,7 @@ impl Default for ServerOptions {
 
 /// A running server.
 pub struct Server {
+    pub settings: Arc<settings::Settings>,
     pub runewatt: Runewatt,
     config_dir: PathBuf,
     pub auth: Arc<AuthStore>,
@@ -434,7 +436,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     state = state.with_extension(Arc::new(code_cards::CodeCardsExt {
         cards: code_cards::CodeCards::load(Some(&opts.config_dir)),
         auth: auth.clone(),
-        settings,
+        settings: settings.clone(),
     }));
     let api_opts = ApiOptions {
         cors_origins: opts.cors_origins.clone(),
@@ -500,6 +502,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         mqtt_addr,
         zigbee,
         zwave,
+        settings,
         shutdown: Some(tx),
         join,
         background,

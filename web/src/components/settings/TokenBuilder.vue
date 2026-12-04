@@ -329,8 +329,8 @@ h3 {
   transition: border-color 160ms;
 }
 .preset[aria-checked='true'] {
-  border-color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 7%, var(--surface));
+  border-color: var(--selection);
+  background: color-mix(in oklab, var(--selection) 7%, var(--surface));
 }
 .pname {
   font-weight: 700;

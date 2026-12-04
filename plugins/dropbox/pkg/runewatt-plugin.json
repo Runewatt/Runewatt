@@ -23,7 +23,8 @@
     },
     {
       "capability": "network:http",
-      "reason": "Signs in to Dropbox and sends backups to it and brings them back."
+      "reason": "Signs in to Dropbox and sends backups to it and brings them back.",
+      "optional": false
     }
   ],
   "network": {
@@ -68,5 +69,12 @@
         "format": "password"
       }
     }
+  },
+  "keywords": [
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

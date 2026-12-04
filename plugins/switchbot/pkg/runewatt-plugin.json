@@ -48,5 +48,16 @@
         "title": "Minutes without hearing a device before it shows as unavailable"
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "button",
+    "shades",
+    "switch",
+    "bluetooth"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

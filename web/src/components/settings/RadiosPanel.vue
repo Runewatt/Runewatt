@@ -108,7 +108,7 @@ async function openZigbeePage() {
   if (!c) return
   failed.value = ''
   try {
-    zigbeeLink.value = (await openRadioPage(c, 'zigbee')) ?? ''
+    zigbeeLink.value = (await openRadioPage(hass, 'zigbee')) ?? ''
   } catch (e) {
     failed.value = (e as { message?: string }).message ?? String(e)
   }

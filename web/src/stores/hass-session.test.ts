@@ -47,6 +47,27 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('a signed-in session', () => {
+  it('revokes radio grants before clearing even a pasted-token sign-in', async () => {
+    const hass = useHass()
+    hass.mode = 'live'
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'live', url: 'https://h', token: 'pasted' }))
+    localStorage.setItem('runewatt.radio-session.v1', JSON.stringify('https://h'))
+    await hass.logout()
+    expect(calls[0]!.url).toBe('https://h/api/radios/session/logout')
+    expect(stored()).toBeNull()
+    expect(JSON.parse(localStorage.getItem('runewatt.radio-session.v1')!)).toBeNull()
+  })
+
+  it('does not pretend to sign out while radio revocation is failing', async () => {
+    const hass = useHass()
+    hass.mode = 'live'
+    localStorage.setItem(KEY, JSON.stringify({ mode: 'live', url: 'https://h', token: 'pasted' }))
+    localStorage.setItem('runewatt.radio-session.v1', JSON.stringify('https://h'))
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('', { status: 500 }))
+    await expect(hass.logout()).rejects.toThrow('Could not close the radio sessions')
+    expect(stored().token).toBe('pasted')
+    expect(hass.mode).toBe('live')
+  })
   it('refreshes its access token before a request when it is about to run out', async () => {
     const hass = useHass()
     hass.mode = 'live'

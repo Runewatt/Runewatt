@@ -47,5 +47,13 @@
         "description": "Doesn't apply to devices that send only when something happens, like door sensors and buttons."
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "bluetooth"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

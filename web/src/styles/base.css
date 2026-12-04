@@ -10,6 +10,9 @@
   --line: #383d5e;
   --accent: #8ea2ff;
   --accent-ink: #12142a;
+  --selection: #8ea2ff;
+  --selection-ink: #12142a;
+  --selection-soft: color-mix(in oklab, var(--selection) 18%, transparent);
   --link: #C4C7F9;
   --notice: #8ea2ff;
   --notice-ink: #12142a;

@@ -413,9 +413,9 @@ code {
   color: var(--ink);
 }
 .tab[aria-selected='true'] {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--selection-ink);
+  background: var(--selection);
+  border-color: var(--selection);
 }
 .note {
   display: flex;

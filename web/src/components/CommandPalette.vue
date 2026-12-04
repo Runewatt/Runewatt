@@ -380,10 +380,10 @@ kbd {
   cursor: pointer;
 }
 .item[aria-selected='true'] {
-  background: var(--accent-soft);
+  background: var(--selection-soft);
 }
 .item[aria-selected='true'] .ic {
-  color: var(--accent);
+  color: var(--selection);
 }
 .ic {
   color: var(--ink-muted);

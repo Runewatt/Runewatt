@@ -21,6 +21,7 @@
   "capabilities": [
     {
       "capability": "network:http",
+      "optional": false,
       "reason": "Signs in to ecobee.com and reads/controls your thermostats through ecobee's cloud API."
     }
   ],
@@ -53,5 +54,14 @@
         "minimum": 60
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "climate",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

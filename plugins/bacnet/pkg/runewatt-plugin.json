@@ -90,5 +90,16 @@
         "minimum": 5
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "switch",
+    "number",
+    "select",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

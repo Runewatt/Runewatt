@@ -135,7 +135,7 @@ async function openUi() {
   if (!c) return
   failed.value = ''
   try {
-    uiLink.value = (await openRadioPage(c, 'zwave')) ?? ''
+    uiLink.value = (await openRadioPage(hass, 'zwave')) ?? ''
   } catch (e) {
     failed.value = (e as { message?: string }).message ?? String(e)
   }

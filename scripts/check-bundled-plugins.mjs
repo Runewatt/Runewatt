@@ -30,6 +30,9 @@ try {
   const found = await cmd('runewatt/plugins/search', {query:''});
   assert.deepEqual(found.map(p => p.id).sort(), expected, 'Release catalog must contain exactly the approved packages');
   assert.ok(found.every(p => p.provenance.signed), 'Every bundled package must verify');
+  assert.ok(found.filter(p => p.kind !== 'theme').every(p => p.tags?.length), 'Bundled integrations must have descriptive tags');
+  const ecobee = found.find(p => p.id.endsWith('.ecobee'));
+  assert.equal(ecobee.capabilities.find(c => c.capability === 'network:http').optional, false);
   const theme = found.find(p => p.id.endsWith('.theme_linen'));
   assert.ok(theme);
   const installed = await cmd('runewatt/plugins/install', {ref:theme.ref,grants:[]});

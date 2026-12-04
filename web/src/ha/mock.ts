@@ -817,6 +817,8 @@ class MockServer {
           this.tokens = this.tokens.filter((t) => !gone.has(t.id))
           return ok({})
         }
+        case 'runewatt/settings/apply': return ok(this.settings.apply())
+        case 'runewatt/plugins/logs': return ok([])
         case 'runewatt/settings/get': return ok(this.settings.view())
         case 'runewatt/settings/update': {
           const changes = msg.changes

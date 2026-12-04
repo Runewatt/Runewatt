@@ -1,12 +1,11 @@
 //! The radio programs' own web pages, through Runewatt: Zigbee2MQTT's and Z-Wave JS UI's.
 //!
-//! Each listens on `127.0.0.1` only. An admin asks for a link (`runewatt/radios/zigbee/ui`,
-//! `runewatt/radios/zwave/ui`) and gets `/api/radios/<radio>/ui/<ticket>/`: everything under it,
-//! websockets included, is passed to that program as it is. Their pages use relative paths only
-//! (as they do behind Home Assistant's ingress), so they work under that prefix unchanged. The
-//! ticket is the key (a browser opening a page sends no bearer token), it's long and random, and
-//! it stops working an hour after it was last used, eight hours after it was made, or when the
-//! program stops.
+//! Each listens on `127.0.0.1` only. An admin bootstraps a browser session over HTTPS with
+//! `POST /api/radios/<radio>/session`. The resulting URL alone grants no access: requests
+//! require a Secure HttpOnly cookie and a still-valid admin token. Sandboxed API requests
+//! additionally carry a per-page proof, preventing CSRF from other null-origin sandboxes.
+//! WebSockets recheck access on every message and at least once per second while idle.
+//! Grants expire with the originating sign-in, on logout, and at most after eight hours.
 //!
 //! A page is that program's code, showing what radios and MQTT clients say, at Runewatt's
 //! address. So it runs sandboxed (the `sandbox` in [`CSP`]), in an origin of its own: it can't
@@ -21,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::extract::ws::{Message as Ax, WebSocket, WebSocketUpgrade};
-use axum::extract::{FromRequestParts, Path, Request};
+use axum::extract::{FromRequestParts, Path, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::MethodFilter;
@@ -116,7 +115,7 @@ impl Pages {
 }
 
 /// Equal, looking at every byte whatever the answer.
-fn same(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     let mut diff = a.len() ^ b.len();
     for i in 0..a.len().max(b.len()) {
         diff |= usize::from(a.get(i).copied().unwrap_or(0) ^ b.get(i).copied().unwrap_or(0));
@@ -213,7 +212,12 @@ fn upstream_path(rest: &str, query: Option<&str>) -> String {
     }
 }
 
+#[cfg(test)]
 async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> Response {
+    proxy_bound(find, params, req, None).await
+}
+
+async fn proxy_bound(find: Finder, params: HashMap<String, String>, req: Request, csrf: Option<String>) -> Response {
     let radio = params.get("radio").map(String::as_str).unwrap_or_default();
     let ticket = params.get("ticket").map(String::as_str).unwrap_or_default();
     let Some(port) = find(radio, ticket) else { return gone() };
@@ -229,8 +233,12 @@ async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> R
         let (mut parts, _) = req.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
             Ok(ws) => {
+                let ws = if let Some(csrf) = &csrf { ws.protocols([format!("runewatt-radio.{csrf}")]) } else { ws };
                 let url = format!("ws://127.0.0.1:{port}{path}");
-                ws.on_upgrade(move |socket| bridge(socket, url)).into_response()
+                let radio = radio.to_owned();
+                let ticket = ticket.to_owned();
+                ws.on_upgrade(move |socket| bridge(socket, url, Arc::new(move || find(&radio, &ticket).is_some())))
+                    .into_response()
             }
             Err(e) => e.into_response(),
         };
@@ -270,6 +278,8 @@ async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> R
     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
     // Links out of the page don't carry the ticket with them.
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     let status = answer.status();
     let page = headers
         .get(header::CONTENT_TYPE)
@@ -281,7 +291,19 @@ async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> R
         match answer.bytes().await {
             Ok(b) if b.len() <= MAX_PAGE => {
                 headers.remove(header::CONTENT_LENGTH);
-                Body::from(with_shim(&b))
+                if let Some(csrf) = &csrf {
+                    // Module scripts need credentialed loads from the opaque sandbox origin.
+                    let html = String::from_utf8_lossy(&b)
+                        .replace("<script ", "<script crossorigin=\"use-credentials\" ")
+                        .replace("<link ", "<link crossorigin=\"use-credentials\" ");
+                    let html = with_shim(html.as_bytes());
+                    Body::from(
+                        String::from_utf8_lossy(&html)
+                            .replace("/*RADIO_CSRF*/null", &serde_json::to_string(csrf).unwrap()),
+                    )
+                } else {
+                    Body::from(with_shim(&b))
+                }
             }
             Ok(b) => Body::from(b),
             Err(e) => {
@@ -290,7 +312,25 @@ async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> R
             }
         }
     } else {
-        Body::from_stream(answer.bytes_stream())
+        let stream = Box::pin(answer.bytes_stream());
+        let radio = radio.to_owned();
+        let ticket = ticket.to_owned();
+        Body::from_stream(futures::stream::unfold(
+            (stream, find.clone(), radio, ticket),
+            |(mut stream, find, radio, ticket)| async move {
+                let mut timer = tokio::time::interval(Duration::from_secs(1));
+                loop {
+                    find(&radio, &ticket)?;
+                    tokio::select! {
+                        item = stream.next() => {
+                            find(&radio, &ticket)?;
+                            return item.map(|item| (item, (stream, find, radio, ticket)));
+                        }
+                        _ = timer.tick() => {}
+                    }
+                }
+            },
+        ))
     };
     let mut r = Response::new(body);
     *r.status_mut() = status;
@@ -299,7 +339,7 @@ async fn proxy(find: Finder, params: HashMap<String, String>, req: Request) -> R
 }
 
 /// Messages both ways until either side closes.
-async fn bridge(browser: WebSocket, url: String) {
+async fn bridge(browser: WebSocket, url: String, valid: Arc<dyn Fn() -> bool + Send + Sync>) {
     let Ok((upstream, _)) = tokio_tungstenite::connect_async(&url).await else {
         tracing::debug!("couldn't open the page's websocket at {url}");
         return;
@@ -308,6 +348,9 @@ async fn bridge(browser: WebSocket, url: String) {
     let (mut u_tx, mut u_rx) = upstream.split();
     let to_upstream = async {
         while let Some(Ok(m)) = b_rx.next().await {
+            if !valid() {
+                break;
+            }
             let m = match m {
                 Ax::Text(t) => Tg::text(t.as_str()),
                 Ax::Binary(b) => Tg::binary(b),
@@ -323,6 +366,9 @@ async fn bridge(browser: WebSocket, url: String) {
     };
     let to_browser = async {
         while let Some(Ok(m)) = u_rx.next().await {
+            if !valid() {
+                break;
+            }
             let m = match m {
                 Tg::Text(t) => Ax::Text(t.as_str().into()),
                 Tg::Binary(b) => Ax::Binary(b),
@@ -340,16 +386,100 @@ async fn bridge(browser: WebSocket, url: String) {
     tokio::select! {
         () = to_upstream => {}
         () = to_browser => {}
+        () = async {
+            let mut timer = tokio::time::interval(Duration::from_secs(1));
+            loop {
+                timer.tick().await;
+                if !valid() { break; }
+            }
+        } => {}
     }
 }
 
 pub fn routes(zigbee: Arc<Zigbee>, zwave: Arc<Zwave>) -> Vec<RouteSpec> {
+    use crate::radio_ui_access::Access;
+    use runewatt_api::{AppState, Authed};
+    let access = Arc::new(Access::default());
+    let begin_z = zigbee.clone();
+    let begin_w = zwave.clone();
     let find: Finder = Arc::new(move |radio, ticket| match radio {
         "zigbee" => zigbee.pages.port_for(ticket),
         "zwave" => zwave.pages.port_for(ticket),
         _ => None,
     });
     let mut v = Vec::new();
+    let begin_access = access.clone();
+    let begin_find = find.clone();
+    // The bearer-authenticated bootstrap sets a browser-only cookie. A URL is never enough.
+    // Use each radio's existing bounded ticket allocator, but never expose a grant in a URL.
+    v.push(
+        RouteSpec::new(
+            Method::POST,
+            "/api/radios/{radio}/session",
+            "radio_ui_session",
+            "radios",
+            Need::Admin,
+            "Open a browser-bound radio UI session",
+            move || {
+                let access = begin_access.clone();
+                let find = begin_find.clone();
+                let z = begin_z.clone();
+                let w = begin_w.clone();
+                axum::routing::post(move |State(s): State<AppState>, Authed(p): Authed, Path(radio): Path<String>| {
+                    let access = access.clone();
+                    let find = find.clone();
+                    let z = z.clone();
+                    let w = w.clone();
+                    async move {
+                        if !s.auth.principal_by_token_id(&p.token_id).is_some_and(|p| p.is_admin()) {
+                            return StatusCode::FORBIDDEN.into_response();
+                        }
+                        let link = match radio.as_str() {
+                            "zigbee" => z.ui_link(),
+                            "zwave" => w.ui_link(),
+                            _ => return StatusCode::NOT_FOUND.into_response(),
+                        };
+                        let Ok(path) = link else {
+                            return (StatusCode::CONFLICT, "The radio program is not running").into_response();
+                        };
+                        let ticket = path.trim_end_matches('/').rsplit('/').next().unwrap();
+                        if find(&radio, ticket).is_none() {
+                            return gone();
+                        }
+                        let cookie = access.issue(ticket, &radio, &p.token_id);
+                        (
+                            [(header::SET_COOKIE, cookie), (header::CACHE_CONTROL, "no-store".into())],
+                            axum::Json(serde_json::json!({"path":path})),
+                        )
+                            .into_response()
+                    }
+                })
+            },
+        )
+        .not_for_agents(),
+    );
+    let logout_access = access.clone();
+    v.push(
+        RouteSpec::new(
+            Method::POST,
+            "/api/radios/session/logout",
+            "radio_ui_logout",
+            "radios",
+            Need::Authenticated,
+            "Close radio UI sessions opened by this sign-in",
+            move || {
+                let access = logout_access.clone();
+                axum::routing::post(move |Authed(p): Authed| {
+                    let access = access.clone();
+                    async move {
+                        access.revoke(&p.token_id);
+                        StatusCode::NO_CONTENT
+                    }
+                })
+            },
+        )
+        .not_for_agents(),
+    );
     // Without the slash, relative paths in the page would miss the ticket.
     v.push(
         RouteSpec::get(
@@ -372,6 +502,7 @@ pub fn routes(zigbee: Arc<Zigbee>, zwave: Arc<Zwave>) -> Vec<RouteSpec> {
     for path in [format!("{BASE}/{{ticket}}/"), format!("{BASE}/{{ticket}}/{{*rest}}")] {
         for m in &methods {
             let find = find.clone();
+            let access = access.clone();
             let filter = MethodFilter::try_from(m.clone()).expect("a plain method");
             let op =
                 format!("radio_ui_{}{}", m.as_str().to_lowercase(), if path.ends_with('/') { "_root" } else { "" });
@@ -382,12 +513,18 @@ pub fn routes(zigbee: Arc<Zigbee>, zwave: Arc<Zwave>) -> Vec<RouteSpec> {
                     &op,
                     "radios",
                     Need::Public,
-                    "A radio program's own page (Zigbee2MQTT's, Z-Wave JS UI's), with a link from runewatt/radios/<radio>/ui (the ticket is the key)",
+                    "A radio program's page; requires a browser cookie, request proof and a live admin session",
                     move || {
                         let find = find.clone();
-                        axum::routing::on(filter, move |Path(p): Path<HashMap<String, String>>, req: Request| {
-                            proxy(find.clone(), p, req)
-                        })
+                        let access = access.clone();
+                        axum::routing::on(
+                            filter,
+                            move |State(s): State<AppState>, Path(p): Path<HashMap<String, String>>, req: Request| {
+                                let find = find.clone();
+                                let access = access.clone();
+                                authorized_proxy(access, find, s.auth, p, req)
+                            },
+                        )
                     },
                 )
                 .path_param("radio", "zigbee or zwave")
@@ -397,6 +534,34 @@ pub fn routes(zigbee: Arc<Zigbee>, zwave: Arc<Zwave>) -> Vec<RouteSpec> {
         }
     }
     v
+}
+
+async fn authorized_proxy(
+    access: Arc<crate::radio_ui_access::Access>,
+    find: Finder,
+    auth: Arc<runewatt_api::auth::AuthStore>,
+    p: HashMap<String, String>,
+    req: Request,
+) -> Response {
+    let cookie = crate::radio_ui_access::cookie(req.headers());
+    let radio = p.get("radio").map(String::as_str).unwrap_or_default();
+    let ticket = p.get("ticket").map(String::as_str).unwrap_or_default();
+    let Some(csrf) = access.valid(&auth, radio, ticket, &cookie) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(header::CACHE_CONTROL, "no-store")],
+            "Sign in as an admin and reopen this page from Settings > Radios.",
+        )
+            .into_response();
+    };
+    if !crate::radio_ui_access::permitted(req.method(), req.headers(), req.uri().path(), &csrf) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let bound: Finder = Arc::new(move |radio, ticket| {
+        access.valid(&auth, radio, ticket, &cookie)?;
+        find(radio, ticket)
+    });
+    proxy_bound(bound, p, req, Some(csrf)).await
 }
 
 #[cfg(test)]
@@ -619,6 +784,8 @@ mod tests {
 
         // Turned off: the link stops working.
         pages.close();
+        let closed = tokio::time::timeout(Duration::from_secs(2), ws.next()).await.expect("idle socket must close");
+        assert!(!matches!(closed, Some(Ok(Tg::Text(_)))));
         let r = c.get(at(&t, "hello")).send().await.unwrap();
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
     }
@@ -635,6 +802,22 @@ mod tests {
         zigbee.open(port("RADIO_PAGES_ZIGBEE"));
         zwave.open(port("RADIO_PAGES_ZWAVE"));
         let links = format!("zigbee {}\nzwave {}\n", zigbee.link("zigbee").unwrap(), zwave.link("zwave").unwrap());
+        let auth = Arc::new(runewatt_api::auth::AuthStore::load(None).unwrap());
+        let user = auth.create_user("browser-test", true).unwrap();
+        let (token, _) = auth.create_token(&user.id, "browser-test").unwrap();
+        let access = Arc::new(crate::radio_ui_access::Access::default());
+        let mut cookies = serde_json::Map::new();
+        for line in links.lines() {
+            let (radio, path) = line.split_once(' ').unwrap();
+            let ticket = path.trim_end_matches('/').rsplit('/').next().unwrap();
+            let cookie = access.issue(ticket, radio, &token.id);
+            cookies.insert(radio.into(), serde_json::json!(cookie));
+        }
+        std::fs::write(
+            format!("{}.cookies.json", std::env::var("RADIO_PAGES_LINKS").unwrap()),
+            serde_json::to_vec(&cookies).unwrap(),
+        )
+        .unwrap();
         let find: Finder = Arc::new(move |radio, ticket| match radio {
             "zigbee" => zigbee.port_for(ticket),
             "zwave" => zwave.port_for(ticket),
@@ -643,10 +826,12 @@ mod tests {
         let mut app = axum::Router::new();
         for path in [format!("{BASE}/{{ticket}}/"), format!("{BASE}/{{ticket}}/{{*rest}}")] {
             let find = find.clone();
+            let access = access.clone();
+            let auth = auth.clone();
             app = app.route(
                 &path,
                 axum::routing::any(move |Path(p): Path<HashMap<String, String>>, req: Request| {
-                    proxy(find.clone(), p, req)
+                    authorized_proxy(access.clone(), find.clone(), auth.clone(), p, req)
                 }),
             );
         }
@@ -665,8 +850,9 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let mqtt = crate::mqtt_broker::MqttOptions::default();
         let r = routes(Zigbee::new(d.path(), broker.clone()), Zwave::new(d.path(), broker, mqtt));
-        assert_eq!(r.len(), 11);
-        assert!(r.iter().all(|s| s.need == Need::Public && s.hidden));
+        assert_eq!(r.len(), 13);
+        assert!(r.iter().filter(|s| s.need == Need::Public).all(|s| s.hidden));
+        assert_eq!(r.iter().find(|s| s.operation_id == "radio_ui_session").unwrap().need, Need::Admin);
         let ops: std::collections::HashSet<_> = r.iter().map(|s| s.operation_id.clone()).collect();
         assert_eq!(ops.len(), r.len());
     }

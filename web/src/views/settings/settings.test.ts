@@ -255,6 +255,7 @@ describe('settings pages', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="zwave-ui"]')!.click()
     expect(open).toHaveBeenCalledWith('about:blank', '_blank')
     await until(() => tab.close.mock.calls.length > 0)
+    await nextTick()
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('not in the demo')
     open.mockRestore()
     el.querySelector<HTMLButtonElement>('[data-testid="zwave-stop"]')!.click()

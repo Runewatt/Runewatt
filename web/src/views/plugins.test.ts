@@ -24,6 +24,30 @@ afterEach(() => {
 })
 
 describe('plugins page', () => {
+  it('keeps CPU percentages proportional, links entities, and separates theme browsing', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' })
+    app.use(createPinia()).use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    await until(() => usePlugins().installed.length > 0)
+    const plugins = usePlugins()
+    const p = plugins.installed.find((p) => p.kind !== 'theme')!
+    p.resources.cpu_pct = 48
+    await wait(30)
+    expect([...el.querySelectorAll<HTMLElement>('.meter .bar > span')].some((s) => s.style.width === '48%')).toBe(true)
+    expect(el.querySelector<HTMLAnchorElement>('.entity-count')?.getAttribute('href')).toContain('plugin=')
+    el.querySelector<HTMLButtonElement>('#tab-themes')!.click()
+    await wait(30)
+    expect([...el.querySelectorAll('.catalog .entry')].every((e) => e.classList.contains('theme'))).toBe(true)
+    el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
+    await wait(30)
+    expect(el.querySelector('.catalog .entry.theme')).toBeNull()
+  })
+
   it('shows how the separate plugin process is doing', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')

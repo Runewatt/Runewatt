@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
@@ -11,6 +12,10 @@ import { aroundLink, common, t } from '@/i18n'
 const hass = useHass()
 const ui = useUi()
 const now = useNow(30_000)
+const route = useRoute()
+const router = useRouter()
+const plugin = computed(() => typeof route.query.plugin === 'string' ? route.query.plugin : null)
+const belongs = (id: string) => !plugin.value || hass.registry.some((r) => r.entity_id === id && r.platform === plugin.value)
 const q = ref('')
 const domain = ref<string | null>(null)
 const active = ref(0)
@@ -19,12 +24,12 @@ const listEl = ref<HTMLElement | null>(null)
 
 const domains = computed(() => {
   const counts = new Map<string, number>()
-  for (const e of hass.entityList) counts.set(domainOf(e.entity_id), (counts.get(domainOf(e.entity_id)) ?? 0) + 1)
+  for (const e of hass.entityList.filter((e) => belongs(e.entity_id))) counts.set(domainOf(e.entity_id), (counts.get(domainOf(e.entity_id)) ?? 0) + 1)
   return [...counts.entries()].sort((a, b) => b[1] - a[1])
 })
 
 const rows = computed(() => {
-  const base = hass.entityList.filter((e) => !domain.value || domainOf(e.entity_id) === domain.value)
+  const base = hass.entityList.filter((e) => belongs(e.entity_id) && (!domain.value || domainOf(e.entity_id) === domain.value))
   const withText = base.map((e) => {
     const area = hass.areaName(e.entity_id)
     return { e, area, name: entityName(e, area) }
@@ -37,13 +42,13 @@ const rows = computed(() => {
     .map((x) => x.r)
 })
 
-watch([q, domain], () => (active.value = 0))
+watch([q, domain, plugin], () => (active.value = 0))
 const keys = computed(() => aroundLink(t('ent.keys'), 'key'))
 /** A type's name: the plugin common dictionary's, or the domain itself. */
 const typeName = (d: string) => common(`entity.${d}`) ?? cap(d.replace(/_/g, ' '))
 
 /** Entities turned off from their settings: they have no state, so they're listed apart. */
-const disabled = computed(() => hass.registry.filter((e) => e.disabled_by).sort((a, b) => a.entity_id.localeCompare(b.entity_id)))
+const disabled = computed(() => hass.registry.filter((e) => e.disabled_by && belongs(e.entity_id)).sort((a, b) => a.entity_id.localeCompare(b.entity_id)))
 async function enable(entityId: string) {
   await hass.edit({ type: 'config/entity_registry/update', entity_id: entityId, disabled_by: null }).catch(() => {})
 }
@@ -93,9 +98,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
   <div class="page">
     <header class="head">
       <h1>{{ t('nav.entities') }}</h1>
-      <p class="sub">{{ t('ent.sub', { count: hass.entityList.length }) }}<span class="keys"> {{ keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
+      <p class="sub">{{ t('ent.sub', { count: plugin ? rows.length : hass.entityList.length }) }}<span class="keys"> {{ keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
     </header>
 
+    <p v-if="plugin" class="sub">Plugin: {{ plugin }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">Show all entities</button></p>
     <div class="tools">
       <label class="searchbox">
         <Icon name="search" :size="18" />
@@ -283,8 +289,8 @@ kbd {
 }
 .row[aria-selected='true']:focus-visible,
 .row:focus-visible {
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--selection-soft);
+  box-shadow: inset 3px 0 0 var(--selection);
 }
 .ic {
   display: grid;

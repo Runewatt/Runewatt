@@ -578,25 +578,44 @@ async fn serve(cli: Cli) -> Result<()> {
     if let Some(files) = runewatt_api::serve::raise_open_file_limit() {
         tracing::debug!("open-file limit: {files}");
     }
-    let server = runewatt_server::start(opts).await?;
-    if let Some(token) = &server.initial_token {
-        println!(
-            "\n  Welcome to Runewatt! Your owner access token (also saved to {}):\n\n  {token}\n",
-            cli.config_dir.join(INITIAL_TOKEN_FILE).display()
-        );
+    loop {
+        let next = opts.clone();
+        let config_dir = cli.config_dir.clone();
+        // Each generation owns its executor. Dropping it also cancels upgraded sockets and
+        // detached integration tasks, so none can continue using the previous configuration.
+        let action = tokio::task::spawn_blocking(move || -> Result<u8> {
+            let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+            let result = runtime.block_on(async move {
+                let server = runewatt_server::start(next).await?;
+                if let Some(token) = &server.initial_token {
+                    println!(
+                        "\n  Welcome to Runewatt! Your owner access token (also saved to {}):\n\n  {token}\n",
+                        config_dir.join(INITIAL_TOKEN_FILE).display()
+                    );
+                }
+                println!("  Listening on http://{}", server.local_addr);
+                let backups = server.backups.clone();
+                let action = tokio::select! {
+                    () = shutdown_signal() => 0,
+                    () = backups.restart_requested() => 1,
+                    () = server.settings.apply_requested.notified() => 2,
+                };
+                tracing::info!("shutting down");
+                server.shutdown().await?;
+                Ok(action)
+            });
+            runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+            result
+        })
+        .await??;
+        if action == 2 {
+            continue;
+        }
+        if action == 1 {
+            restart_process()?;
+        }
+        return Ok(());
     }
-    println!("  Listening on http://{}", server.local_addr);
-    let backups = server.backups.clone();
-    let restart = tokio::select! {
-        () = shutdown_signal() => false,
-        () = backups.restart_requested() => true,
-    };
-    tracing::info!("shutting down");
-    server.shutdown().await?;
-    if restart {
-        restart_process()?;
-    }
-    Ok(())
 }
 
 /// Start this program again with the same arguments, to put a restore in place. On Unix it

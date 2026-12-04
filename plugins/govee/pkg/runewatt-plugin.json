@@ -63,5 +63,13 @@
         "minimum": 2
       }
     }
+  },
+  "keywords": [
+    "light",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

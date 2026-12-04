@@ -25,7 +25,8 @@
   "capabilities": [
     {
       "capability": "network:http",
-      "reason": "Reads and controls the devices on your SmartThings account through Samsung's cloud API."
+      "reason": "Reads and controls the devices on your SmartThings account through Samsung's cloud API.",
+      "optional": false
     }
   ],
   "network": {
@@ -65,5 +66,18 @@
         "minimum": 15
       }
     }
+  },
+  "keywords": [
+    "sensors",
+    "climate",
+    "light",
+    "lock",
+    "media",
+    "switch",
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
   }
 }

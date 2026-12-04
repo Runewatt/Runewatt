@@ -199,6 +199,8 @@ A theme is plain JSON, validated before use (`themes/schema.ts → validateTheme
     "danger": "#FF8A9A",
     "glow": "#FFD48A",              // legacy bulb color; also the default for state-light
     // ---- optional (v0.3); derived from core tokens when omitted ----
+    "selection": "#7FE0C2",         // selected controls/navigation; unaffected by accent override (default: accent)
+    "selection-ink": "#0E2A22",     // text/checkmarks on selection (default: readable ink)
     "focus": "#AFBDFF",             // keyboard focus ring            (default: accent)
     "shadow": "#07081A",            // elevation shadow tint          (default: black in dark, ink in light)
     "state-light": "#FFC874",       // a light that is on             (default: glow)

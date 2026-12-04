@@ -168,6 +168,7 @@ pub struct CoreBridge {
     /// Problems the owner should see on the Plugins page (e.g. a sensitive entity id that
     /// another plugin already holds, review v0.2-rerun M-2). Bounded per plugin.
     warnings: Mutex<HashMap<String, Vec<String>>>,
+    logs: Mutex<HashMap<String, std::collections::VecDeque<Value>>>,
     /// Each plugin's translations (docs/localization.md), set before it loads.
     catalogs: RwLock<HashMap<String, Arc<PluginText>>>,
     /// Entities whose states have a temperature unit, as their plugins wrote them.
@@ -290,6 +291,10 @@ fn fields_from_schema(schema: Option<&Value>) -> Map<String, Value> {
 }
 
 impl CoreBridge {
+    pub fn logs(&self, plugin_id: &str) -> Value {
+        json!(self.logs.lock().get(plugin_id).cloned().unwrap_or_default())
+    }
+
     pub fn new(runewatt: Runewatt, router: Arc<EntityServiceRouter>, data_dir: PathBuf) -> anyhow::Result<Arc<Self>> {
         let http = HttpClient::new()?;
         Ok(Arc::new_cyclic(|me| CoreBridge {
@@ -305,6 +310,7 @@ impl CoreBridge {
             chains: Mutex::new(HashMap::new()),
             areas_created: Mutex::new(HashMap::new()),
             warnings: Mutex::new(HashMap::new()),
+            logs: Mutex::new(HashMap::new()),
             catalogs: RwLock::new(HashMap::new()),
             natives: Mutex::new(HashMap::new()),
             storage: PluginStorage::new(data_dir),
@@ -391,6 +397,7 @@ impl CoreBridge {
     /// Forget a plugin entirely (uninstall): states, registry entries, devices, storage.
     pub fn purge(&self, plugin_id: &str) {
         self.warnings.lock().remove(plugin_id);
+        self.logs.lock().remove(plugin_id);
         self.router.release_owner(plugin_id);
         self.entities.write().retain(|_, m| m.plugin != plugin_id);
         self.natives.lock().retain(|_, n| n.plugin != plugin_id);
@@ -678,6 +685,23 @@ impl CoreBridge {
 
 #[async_trait]
 impl HostBridge for CoreBridge {
+    fn log(&self, plugin_id: &str, level: LogLevel, message: &str) {
+        let message: String = message.chars().take(4096).collect();
+        match level {
+            LogLevel::Trace => tracing::trace!(plugin = plugin_id, "{message}"),
+            LogLevel::Debug => tracing::debug!(plugin = plugin_id, "{message}"),
+            LogLevel::Info => tracing::info!(plugin = plugin_id, "{message}"),
+            LogLevel::Warn => tracing::warn!(plugin = plugin_id, "{message}"),
+            LogLevel::Error => tracing::error!(plugin = plugin_id, "{message}"),
+        }
+        let mut logs = self.logs.lock();
+        let lines = logs.entry(plugin_id.to_owned()).or_default();
+        if lines.len() >= 200 {
+            lines.pop_front();
+        }
+        lines.push_back(json!({"time": time::now().to_rfc3339(), "level": format!("{level:?}"), "message": message}));
+    }
+
     async fn backup_read(&self, plugin_id: &str, transfer: &str, offset: u64, len: u32) -> BridgeResult<Vec<u8>> {
         self.backup_transfers.read(plugin_id, transfer, offset, len).await
     }
@@ -1134,6 +1158,23 @@ mod tests {
 
     fn denied<T: std::fmt::Debug>(r: BridgeResult<T>) {
         assert!(matches!(r, Err(BridgeError::Denied(_))), "{r:?}");
+    }
+
+    #[test]
+    fn recent_logs_are_bounded_and_isolated_by_plugin() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let rw = Runewatt::new_in_memory();
+        let tmp = tempfile::tempdir().unwrap();
+        let bridge = CoreBridge::new(rw.clone(), EntityServiceRouter::new(rw), tmp.path().into()).unwrap();
+        for n in 0..210 {
+            bridge.log("one", LogLevel::Info, &n.to_string());
+        }
+        bridge.log("two", LogLevel::Warn, &"x".repeat(5000));
+        let one = bridge.logs("one");
+        assert_eq!(one.as_array().unwrap().len(), 200);
+        assert_eq!(one[0]["message"], "10");
+        assert_eq!(bridge.logs("two")[0]["message"].as_str().unwrap().len(), 4096);
+        assert_eq!(bridge.logs("missing"), json!([]));
     }
 
     /// The bridge repeats the plugin host's checks (defense in depth, and the ground work for

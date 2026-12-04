@@ -283,12 +283,12 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
             WsCommandSpec::new(
                 "runewatt/radios/zigbee/ui",
                 Need::Admin,
-                "A link to Zigbee2MQTT's own page through Runewatt ({path}), working until an hour after it was last used (eight hours at most), while it runs",
+                "Retired: use POST /api/radios/zigbee/session over HTTPS",
             ),
             WsCommandSpec::new(
                 "runewatt/radios/zwave/ui",
                 Need::Admin,
-                "A link to Z-Wave JS UI's own page through Runewatt ({path}), working until an hour after it was last used (eight hours at most), while Z-Wave runs",
+                "Retired: use POST /api/radios/zwave/session over HTTPS",
             ),
         ]
     }
@@ -389,10 +389,20 @@ impl runewatt_api::ext::WsExtension for RadiosExt {
             ),
             "runewatt/radios/zwave/log" => Some(async move { Ok(json!({ "lines": w.log() })) }.boxed()),
             "runewatt/radios/zigbee/ui" => {
-                Some(async move { z.ui_link().map(|path| json!({ "path": path })).map_err(fail) }.boxed())
+                Some(
+                    async move {
+                        Err(WsError::invalid("Open the radio page using POST /api/radios/zigbee/session over HTTPS"))
+                    }
+                    .boxed(),
+                )
             }
             "runewatt/radios/zwave/ui" => {
-                Some(async move { w.ui_link().map(|path| json!({ "path": path })).map_err(fail) }.boxed())
+                Some(
+                    async move {
+                        Err(WsError::invalid("Open the radio page using POST /api/radios/zwave/session over HTTPS"))
+                    }
+                    .boxed(),
+                )
             }
             _ => None,
         }

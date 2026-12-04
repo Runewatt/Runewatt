@@ -11,10 +11,12 @@ served from its files (Zigbee2MQTT itself won't start without a stick), so it dr
 
 import sys
 import time
+import json
 
 from playwright.sync_api import sync_playwright
 
 links = dict(line.split(" ", 1) for line in open(sys.argv[1]).read().split("\n") if line)
+cookies = json.load(open(sys.argv[1] + '.cookies.json'))
 BASE = "http://127.0.0.1:18080"
 failed = []
 
@@ -29,6 +31,13 @@ with sync_playwright() as p:
         browser = getattr(p, name).launch()
         for radio, path in links.items():
             page = browser.new_page()
+            # Copying the link into a clean browser must not grant access.
+            denied = page.request.get(BASE + path.strip())
+            assert denied.status == 401, f'{radio}: copied URL granted access'
+            raw = cookies[radio].split(';', 1)[0]
+            cookie_name, cookie_value = raw.split('=', 1)
+            page.context.add_cookies([dict(name=cookie_name, value=cookie_value, domain='127.0.0.1',
+                path=path.strip(), httpOnly=True, secure=True, sameSite='None')])
             errors = []
             page.on("pageerror", lambda e, errors=errors: errors.append(f"uncaught: {e}"))
             # What the sandbox would break shows up as these.
