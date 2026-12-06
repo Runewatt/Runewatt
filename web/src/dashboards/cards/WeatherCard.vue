@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { IconName } from '@/components/icons'
 import type { Card } from '../types'
@@ -27,10 +27,36 @@ const ICON: Record<string, IconName> = {
   rainy: 'droplet', pouring: 'droplet', snowy: 'snow', 'snowy-rainy': 'snow', hail: 'snow', lightning: 'bolt', 'lightning-rainy': 'bolt', exceptional: 'alert',
 }
 const icon = (c?: string): IconName => ICON[c ?? ''] ?? 'cloud'
+/** Forecasts from `weather/subscribe_forecast`: a Home Assistant weather entity no longer keeps
+ *  them in its attributes. Null until they come, and on a server without the command. */
+const live = ref<Forecast[] | null>(null)
+watch(
+  () => [props.card.entity, mode.value, hass.conn] as const,
+  ([entity, m, conn], _, onCleanup) => {
+    live.value = null
+    if (!entity || !conn || m === 'none') return
+    let stop: (() => Promise<void>) | null = null
+    let done = false
+    onCleanup(() => {
+      done = true
+      void stop?.()
+    })
+    conn
+      .subscribeMessage<{ forecast: Forecast[] | null }>((ev) => (live.value = ev.forecast ?? []), {
+        type: 'weather/subscribe_forecast',
+        entity_id: entity,
+        forecast_type: m === 'hourly' ? 'hourly' : 'daily',
+      })
+      .then((unsubscribe) => (done ? void unsubscribe() : (stop = unsubscribe)))
+      // An older server, or an entity without this kind of forecast: its attributes, if any.
+      .catch(() => {})
+  },
+  { immediate: true },
+)
 const forecast = computed<Forecast[]>(() => {
   if (mode.value === 'none') return []
   const key = mode.value === 'hourly' ? 'forecast_hourly' : 'forecast'
-  const list = (a.value[key] ?? (mode.value === 'hourly' ? [] : a.value.forecast)) as Forecast[] | undefined
+  const list = live.value ?? ((a.value[key] ?? (mode.value === 'hourly' ? [] : a.value.forecast)) as Forecast[] | undefined)
   return Array.isArray(list) ? list.slice(0, props.card.options?.days ?? 5) : []
 })
 const when = (iso: string) =>

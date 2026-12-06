@@ -97,7 +97,7 @@ hardware.
 | Custom cards (JS) | ✅ | ❌ Planned as sandboxed "code cards". |
 | Map | ✅ On map tiles, with history trails | 🟡 Zones to scale with people and trackers, drawn without tiles so no map service sees where anyone is. No streets, no trails. |
 | Calendar, to-do, energy, picture-elements, iframe | ✅ | ❌ Some were left out on purpose; others wait for a backend. |
-| Tried against a live server | n/a | 🟡 The new cards were tried in demo mode only. The weather card reads `forecast` attributes, not `weather.get_forecasts`. |
+| Tried against a live server | n/a | 🟡 The new cards were tried in demo mode only. The weather card subscribes with `weather/subscribe_forecast`, as Home Assistant's does: forecast attributes, or `weather.get_forecasts` when the entity has none. |
 
 ### Cameras
 

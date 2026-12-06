@@ -677,6 +677,16 @@ class MockServer {
           }
           return sock.push({ id: msg.id, type: 'event', event: { a } })
         }
+        case 'weather/subscribe_forecast': {
+          // Like Home Assistant's, from the demo entity's forecasts (kept in its attributes here).
+          const e = this.entities.get(String(msg.entity_id))
+          const kind = String(msg.forecast_type)
+          const list = e?.attributes[kind === 'hourly' ? 'forecast_hourly' : 'forecast']
+          if (!e || !e.entity_id.startsWith('weather.')) return fail('not_found', 'Weather entity not found')
+          if (!Array.isArray(list) || kind === 'twice_daily') return fail('not_supported', `${e.entity_id} has no ${kind} forecast`)
+          ok()
+          return sock.push({ id: msg.id, type: 'event', event: { type: kind, forecast: list } })
+        }
         case 'subscribe_events':
           sock.subs.set(msg.id, { kind: 'events', eventType: msg.event_type as string | undefined })
           return ok()

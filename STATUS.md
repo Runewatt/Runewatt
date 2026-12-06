@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.5.17**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.5.18**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -72,7 +72,7 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 |---|---|
 | 9 new card types, tap/hold, visibility, badges, section layout (`docs/dashboards.md`) | Implemented in both validators and the web UI; shared `parity.json`; showcase screenshots in demo mode |
 | Card editor for the new options | Implemented. Badges and section visibility are JSON-only (export, edit, import) |
-| Against a live server and real HA data (weather forecasts, history for logbook/statistic) | **Not tried**: demo mode only. Real HA weather entities need `weather.get_forecasts`, not the `forecast` attribute |
+| Against a live server and real HA data (weather forecasts, history for logbook/statistic) | **Not tried**: demo mode only. The weather card takes forecasts from `weather/subscribe_forecast`, which reads a weather entity's `forecast` attributes or asks `weather.get_forecasts` (a bridged Home Assistant's) |
 
 **Cameras** (`docs/cameras.md`)
 

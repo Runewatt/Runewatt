@@ -219,6 +219,16 @@ token must hold them, or the command fails with `unauthorized`, and every call a
 checked again. Changes a run makes are the caller's in the activity log. Share links can't use
 either. Unlike Home Assistant, neither needs an admin.
 
+## Weather forecasts
+
+- **`weather/subscribe_forecast`** (WebSocket, scope `states:read` covering the entity) takes
+  `entity_id` and `forecast_type` (`daily`, `hourly` or `twice_daily`). It answers with an event
+  `{"type": ..., "forecast": [...]}` right away and again each time that forecast changes, or
+  `null` if it goes. The forecast is the entity's `forecast`, `forecast_hourly` or
+  `forecast_twice_daily` attribute, as plugins' weather entities keep them, or else the answer of
+  `weather.get_forecasts` (a bridged Home Assistant's). An entity with neither fails with
+  `not_supported`, and one the token can't read with `not_found`.
+
 ## Cameras
 
 Full details in [cameras](cameras.md).

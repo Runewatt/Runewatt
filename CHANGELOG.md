@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.18 (2026-12-05)
+
+- The weather card shows forecasts for Home Assistant weather entities too: it subscribes with the new WebSocket command `weather/subscribe_forecast`, which reads a weather entity's forecast attributes or asks `weather.get_forecasts`, and sends the forecast again whenever it changes.
+
 ## v0.5.17 (2026-12-05)
 
 - Hungarian, Romanian and Russian in the plugin common dictionary (24 languages): a plugin that points at `@common.*` entries reads in them with nothing more to do, for a server set to one of them and for anyone whose browser is. Romanian gets its plural rule (`one`, `few` for 0 and 2 to 19, `other` with "de": "20 de minute"). The web app itself isn't in these three yet and reads English for them.

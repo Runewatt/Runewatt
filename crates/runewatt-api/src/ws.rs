@@ -148,6 +148,9 @@ fn core_commands() -> Vec<WsCommandSpec> {
         WsCommandSpec::new("subscribe_entities", Need::StatesRead, "Compressed state stream (a/c/r) of readable entities")
             .params(obj(json!({"entity_ids": {"type": "array", "items": {"type": "string"}}}), &[]))
             .subscription(),
+        WsCommandSpec::new("weather/subscribe_forecast", Need::StatesRead, "A weather entity's forecasts of one type, now and whenever they change (as Home Assistant has it)")
+            .params(obj(json!({"entity_id": {"type": "string"}, "forecast_type": {"type": "string", "enum": ["daily", "hourly", "twice_daily"]}}), &["entity_id", "forecast_type"]))
+            .subscription(),
         WsCommandSpec::new("config/entity_registry/list", Need::Browse, "Entity registry (filtered to readable entities unless registry:read)"),
         WsCommandSpec::new("config/entity_registry/get", Need::Browse, "One entity registry entry")
             .params(obj(json!({"entity_id": {"type": "string"}}), &["entity_id"])),
@@ -586,6 +589,7 @@ impl Connection {
                 }
             }
             "subscribe_entities" => self.subscribe_entities(id, &msg),
+            "weather/subscribe_forecast" => self.subscribe_forecast(id, &msg),
             "config/entity_registry/list" => {
                 self.out.send(result(id, entity_registry_json(h, &scopes)));
             }
@@ -935,6 +939,86 @@ impl Connection {
         });
         self.subs.insert(id, handle);
     }
+
+    /// `weather/subscribe_forecast`, as Home Assistant has it: a weather entity's forecasts of one
+    /// type, as `{"type", "forecast"}` events, the first right away and another whenever they
+    /// change. See [`forecast`] for where they come from.
+    fn subscribe_forecast(&mut self, id: u64, msg: &Value) {
+        let Some(entity_id) = msg.get("entity_id").and_then(Value::as_str).map(str::to_owned) else {
+            self.out.send(error(Some(id), "invalid_format", "required key not provided: entity_id"));
+            return;
+        };
+        let kind = msg.get("forecast_type").and_then(Value::as_str).unwrap_or_default().to_owned();
+        if !FORECAST_TYPES.contains(&kind.as_str()) {
+            self.out.send(error(Some(id), "invalid_format", "forecast_type must be daily, hourly or twice_daily"));
+            return;
+        }
+        let rw = self.state.runewatt.clone();
+        if !entity_id.starts_with("weather.")
+            || !self.scopes().can_read_entity(&entity_id)
+            || rw.states.get_str(&entity_id).is_none()
+        {
+            self.out.send(error(Some(id), "not_found", "Weather entity not found"));
+            return;
+        }
+        if !self.room_for_one_more(id) {
+            return;
+        }
+        // Subscribe before the first look so no change is lost in between.
+        let mut sub = rw.bus.subscribe(Some(STATE_CHANGED));
+        let out = self.out.clone();
+        let handle = tokio::spawn(async move {
+            let Some(mut last) = forecast(&rw, &entity_id, &kind).await else {
+                out.send(error(Some(id), "not_supported", format!("{entity_id} has no {kind} forecast")));
+                return;
+            };
+            out.send(result(id, Value::Null));
+            if !out.send(event_msg(id, json!({"type": kind, "forecast": last}))) {
+                return;
+            }
+            while let Some(ev) = sub.recv().await {
+                if ev.data.get("entity_id").and_then(Value::as_str) != Some(entity_id.as_str()) {
+                    continue;
+                }
+                // Gone or no longer forecasting: `null`, as Home Assistant sends.
+                let now = forecast(&rw, &entity_id, &kind).await.unwrap_or(Value::Null);
+                if now != last {
+                    last = now;
+                    if !out.send(event_msg(id, json!({"type": kind, "forecast": last}))) {
+                        break;
+                    }
+                }
+            }
+        });
+        self.subs.insert(id, handle);
+    }
+}
+
+const FORECAST_TYPES: &[&str] = &["daily", "hourly", "twice_daily"];
+
+/// A weather entity's forecasts of one type (`daily`, `hourly` or `twice_daily`): its
+/// `forecast`, `forecast_hourly` or `forecast_twice_daily` attribute, as plugins' weather
+/// entities keep them, or else the answer of `weather.get_forecasts` (a Home Assistant
+/// server's, through the bridge, whose entities no longer carry them). `None` if neither has
+/// any.
+async fn forecast(rw: &runewatt_core::Runewatt, entity_id: &str, kind: &str) -> Option<Value> {
+    let attr = match kind {
+        "daily" => "forecast",
+        "hourly" => "forecast_hourly",
+        _ => "forecast_twice_daily",
+    };
+    let state = rw.states.get_str(entity_id)?;
+    if let Some(list) = state.attributes.get(attr).filter(|v| v.is_array()) {
+        return Some(list.clone());
+    }
+    if !rw.services.has_service("weather", "get_forecasts") {
+        return None;
+    }
+    let data = Map::from_iter([("type".to_owned(), json!(kind))]);
+    let target = Map::from_iter([("entity_id".to_owned(), json!(entity_id))]);
+    let answer =
+        rw.services.call("weather", "get_forecasts", data, Some(target), Context::new(), true).await.ok()??;
+    answer.get(entity_id)?.get("forecast").filter(|v| v.is_array()).cloned()
 }
 
 /// Entity registry, filtered to readable entities unless the token has `registry:read`.
