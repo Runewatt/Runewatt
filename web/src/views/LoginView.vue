@@ -183,17 +183,17 @@ async function connect() {
       <form v-if="how === 'password'" class="form" data-testid="sign-in" @submit.prevent="signIn">
         <label class="field">
           <span>{{ t('lg.server') }}</span>
-          <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required />
+          <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required :aria-describedby="error ? 'login-error' : undefined" />
         </label>
         <label class="field">
           <span>{{ t('lg.username') }}</span>
-          <input v-model="username" class="input" type="text" name="username" autocomplete="username webauthn" autocapitalize="none" spellcheck="false" />
+          <input v-model="username" class="input" type="text" name="username" autocomplete="username webauthn" autocapitalize="none" spellcheck="false" :aria-describedby="error ? 'login-error' : undefined" />
         </label>
         <label class="field">
           <span>{{ t('lg.password') }}</span>
-          <input v-model="password" class="input" type="password" name="password" autocomplete="current-password" />
+          <input v-model="password" class="input" type="password" name="password" autocomplete="current-password" :aria-describedby="error ? 'login-error' : undefined" />
         </label>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="error" id="login-error" class="error" role="alert">{{ error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.signing_in') : t('lg.sign_in') }}</button>
         <button v-if="passkeys" class="btn passkey" type="button" data-testid="passkey-sign-in" :disabled="busy !== null" @click="withPasskey">
           <Icon name="key" :size="16" />{{ busy === 'passkey' ? t('lg.passkey_waiting') : t('lg.passkey') }}
@@ -209,13 +209,13 @@ async function connect() {
       <form v-else class="form" data-testid="token-sign-in" @submit.prevent="connect">
         <label class="field">
           <span>{{ t('lg.server') }}</span>
-          <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required />
+          <input v-model="url" class="input" type="url" inputmode="url" autocomplete="url" required :aria-describedby="error ? 'login-error' : undefined" />
         </label>
         <label class="field">
           <span>{{ t('lg.token') }}</span>
-          <input v-model="token" class="input" type="password" autocomplete="off" :placeholder="t('lg.token_placeholder')" />
+          <input v-model="token" class="input" type="password" autocomplete="off" :placeholder="t('lg.token_placeholder')" :aria-describedby="error ? 'login-error' : undefined" />
         </label>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="error" id="login-error" class="error" role="alert">{{ error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="busy !== null">{{ busy === 'live' ? t('lg.connecting') : t(setupRequired ? 'setup.continue' : 'lg.connect') }}</button>
         <button class="link" type="button" data-testid="use-password" @click="switchTo('password')">{{ t('lg.use_password') }}</button>
       </form>

@@ -13,6 +13,7 @@ import { CARD_TYPES, type CardStyle, type CardType, type Dashboard, type Dashboa
 import { DENSITY, FONT_CHOICES, ICON_STYLES, MOTION, STATE_KEYS, contrast, fromAppTheme, normalizeHex, validateDashboardTheme } from '@/dashboards/theme'
 import { cardTitle } from '@/dashboards/model'
 import { aroundLink, locale, t as tr, type Key } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const hass = useHass()
 const app = useThemeStore()
@@ -279,7 +280,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
             <label class="field"><span>{{ tr('spe.description') }}</span><input class="input" :value="draft.description ?? ''" maxlength="120" @change="(e) => set((t) => (t.description = (e.target as HTMLInputElement).value || undefined))" /></label>
             <div class="field">
               <span id="te-scheme">{{ tr('te.built_for') }}</span>
-              <div class="seg" role="radiogroup" aria-labelledby="te-scheme">
+              <div class="seg" role="radiogroup" v-roving aria-labelledby="te-scheme">
                 <button v-for="s in ['light', 'dark'] as const" :key="s" type="button" role="radio" :aria-checked="draft.scheme === s" :class="{ on: draft.scheme === s }" @click="set((t) => (t.scheme = s))">{{ s === 'light' ? tr('ap.light') : tr('ap.dark') }}</button>
               </div>
             </div>
@@ -340,13 +341,13 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
 
           <details>
             <summary>{{ tr('te.layout') }}</summary>
-            <div class="seg" role="radiogroup" :aria-label="tr('te.density')">
+            <div class="seg" role="radiogroup" v-roving :aria-label="tr('te.density')">
               <button v-for="d in DENSITY" :key="d" type="button" role="radio" :aria-checked="(draft.spacing?.density ?? 'comfortable') === d" :class="{ on: (draft.spacing?.density ?? 'comfortable') === d }" @click="set((t) => (t.spacing = { density: d }))">{{ tr(`te.d.${d}`) }}</button>
             </div>
             <label class="field"><span>{{ tr('te.radius', { px: draft.radius?.m ?? 16 }) }}</span>
               <input class="range" type="range" min="0" max="40" :value="draft.radius?.m ?? 16" :style="{ '--pct': `${((draft.radius?.m ?? 16) / 40) * 100}%` }" @input="(e) => set((t) => { const m = Number((e.target as HTMLInputElement).value); t.radius = { s: Math.round(m / 2), m, l: Math.min(48, Math.round(m * 1.6)) } })" />
             </label>
-            <div class="seg" role="radiogroup" :aria-label="tr('te.elevation')">
+            <div class="seg" role="radiogroup" v-roving :aria-label="tr('te.elevation')">
               <button v-for="i in [0, 1, 2]" :key="i" type="button" role="radio" :aria-checked="(draft.effects?.elevation ?? 1) === i" :class="{ on: (draft.effects?.elevation ?? 1) === i }" @click="set((t) => (t.effects = { ...(t.effects ?? {}), elevation: i }))">{{ tr(`te.e.${i}` as Key) }}</button>
             </div>
           </details>
@@ -370,7 +371,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
             <label class="field"><span>{{ tr('te.blur', { px: cardStyle.blur ?? 0 }) }}</span>
               <input class="range" type="range" min="0" max="24" :value="cardStyle.blur ?? 0" :style="{ '--pct': `${((cardStyle.blur ?? 0) / 24) * 100}%` }" @input="(e) => setCard({ blur: Number((e.target as HTMLInputElement).value) || undefined })" />
             </label>
-            <div class="seg" role="radiogroup" :aria-label="tr('te.shadow')">
+            <div class="seg" role="radiogroup" v-roving :aria-label="tr('te.shadow')">
               <button v-for="s in ['none', 'soft', 'lifted', 'glow']" :key="s" type="button" role="radio" :aria-checked="shadowName === s" :class="{ on: shadowName === s }" @click="shadowPreset(s)">{{ tr(`te.sh.${s}` as Key) }}</button>
             </div>
             <button class="btn btn-small btn-ghost" type="button" @click="set((t) => { if (t.cards) delete t.cards[cardKey]; })">{{ cardKey === 'default' ? tr('te.reset_card') : tr('te.reset_type', { type: inline(cardTitle(cardKey)) }) }}</button>
@@ -378,7 +379,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
 
           <details open>
             <summary>{{ tr('cs.background') }}</summary>
-            <div class="seg" role="radiogroup" :aria-label="tr('cs.background')">
+            <div class="seg" role="radiogroup" v-roving :aria-label="tr('cs.background')">
               <button v-for="k in ['none', 'solid', 'gradient', 'image']" :key="k" type="button" role="radio" :aria-checked="bgKind === k" :class="{ on: bgKind === k }" :disabled="k === 'image' && !packImages.length" @click="setBgKind(k)">
                 {{ tr(`te.bg.${k}` as Key) }}
               </button>
@@ -408,10 +409,10 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
 
           <details>
             <summary>{{ tr('te.icons_motion') }}</summary>
-            <div class="seg" role="radiogroup" :aria-label="tr('te.icon_style')">
+            <div class="seg" role="radiogroup" v-roving :aria-label="tr('te.icon_style')">
               <button v-for="i in ICON_STYLES" :key="i" type="button" role="radio" :aria-checked="(draft.icons ?? 'outline') === i" :class="{ on: (draft.icons ?? 'outline') === i }" @click="set((t) => (t.icons = i))">{{ tr(`te.i.${i}`) }}</button>
             </div>
-            <div class="seg" role="radiogroup" :aria-label="tr('te.motion')">
+            <div class="seg" role="radiogroup" v-roving :aria-label="tr('te.motion')">
               <button v-for="m in MOTION" :key="m" type="button" role="radio" :aria-checked="(draft.motion ?? 'subtle') === m" :class="{ on: (draft.motion ?? 'subtle') === m }" @click="set((t) => (t.motion = m))">{{ tr(`te.m.${m}`) }}</button>
             </div>
             <label class="field"><span>{{ tr('te.glow', { pct: Math.round((draft.effects?.glow ?? 1) * 100) }) }}</span>

@@ -36,6 +36,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { aroundLink, common, locale, slotted, t as tr } from '@/i18n'
 import { stateWord } from '@/utils/entity'
+import { vRoving } from '@/composables/roving'
 
 const route = useRoute()
 const router = useRouter()
@@ -450,7 +451,7 @@ watch(() => route.params.id, load, { immediate: true })
       <div class="layout">
         <div class="main">
           <div class="viewbar">
-            <div class="tabs" role="tablist" :aria-label="tr('ed.view')">
+            <div class="tabs" role="tablist" v-roving :aria-label="tr('ed.view')">
               <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
               <button role="tab" type="button" class="tab" :aria-selected="view === 'text'" @click="view = 'text'"><Icon name="code" :size="16" />JSON</button>
             </div>
@@ -500,8 +501,8 @@ watch(() => route.params.id, load, { immediate: true })
           </template>
 
           <div v-else class="textview">
-            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" :aria-label="tr('aue.json')" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
-            <p v-if="textError" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
+            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" :aria-describedby="textError ? 'json-error' : undefined" :aria-label="tr('aue.json')" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
+            <p v-if="textError" id="json-error" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
             <ul v-if="problems.length" class="plist">
               <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
             </ul>
@@ -509,7 +510,7 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
 
         <aside class="side">
-          <div class="tabs small" role="tablist" :aria-label="tr('spe.panels')">
+          <div class="tabs small" role="tablist" v-roving :aria-label="tr('spe.panels')">
             <button role="tab" type="button" class="tab" :aria-selected="panel === 'check'" @click="panel = 'check'">
               {{ tr('ed.check') }}<span v-if="errors.length" class="badge">{{ errors.length }}</span>
             </button>

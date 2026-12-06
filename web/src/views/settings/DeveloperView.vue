@@ -10,6 +10,7 @@ import { useTokens } from '@/stores/tokens'
 import { MCP_TOOLS, areasOf, deref, fetchOpenApi, flattenOperations, matchesQuery, type FlatOperation, type OpenApiDoc } from '@/dev/openapi'
 import { SAMPLE_OPENAPI } from '@/dev/sampleOpenapi'
 import { slotted, t as tr } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const hass = useHass()
 const tokens = useTokens()
@@ -132,7 +133,7 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
         <h2>{{ tr('dx.title') }}</h2>
         <p class="hint">{{ tr('dx.intro') }}</p>
       </div>
-      <div class="tabs" role="tablist" :aria-label="tr('dx.reference')">
+      <div class="tabs" role="tablist" v-roving :aria-label="tr('dx.reference')">
         <button type="button" role="tab" class="tab" :aria-selected="tab === 'rest'" @click="tab = 'rest'"><Icon name="code" :size="18" />{{ tr('dx.rest') }}</button>
         <button type="button" role="tab" class="tab" :aria-selected="tab === 'ws'" @click="tab = 'ws'"><Icon name="bolt" :size="18" />WebSocket</button>
         <button type="button" role="tab" class="tab" :aria-selected="tab === 'mcp'" @click="tab = 'mcp'"><Icon name="robot" :size="18" />{{ tr('dx.mcp') }}</button>

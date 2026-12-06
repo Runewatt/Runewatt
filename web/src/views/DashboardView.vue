@@ -18,6 +18,7 @@ import { useUi } from '@/stores/ui'
 import { usePhone } from '@/composables/usePhone'
 import type { Card } from '@/dashboards/types'
 import { t } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const route = useRoute()
 const router = useRouter()
@@ -143,6 +144,15 @@ watch(menuOpen, (open) => {
   else document.removeEventListener('pointerdown', onPointerAway, true)
 })
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerAway, true))
+// Esc closes the menu and puts focus back on its button; Tab out of it closes it too.
+const menuButton = ref<HTMLButtonElement | null>(null)
+function closeMenu() {
+  menuOpen.value = false
+  menuButton.value?.focus()
+}
+function onMenuFocusOut(e: FocusEvent) {
+  if (menuOpen.value && menuWrap.value && !menuWrap.value.contains(e.relatedTarget as Node | null)) menuOpen.value = false
+}
 const takenIds = computed(() => dash.value?.sections.flatMap((s) => s.cards.map((c) => c.id)) ?? [])
 
 function saveCard(c: Card) {
@@ -202,14 +212,13 @@ function rename(ev: Event) {
     <DashboardCanvas v-if="dash" :dashboard="dash" :theme="theme" :editing="store.editing" :resolve-asset="store.resolveAsset" @edit-card="(section, card) => (cardSheet = { section, card })">
       <template #before>
         <nav class="bar" :aria-label="t('nav.dashboards')">
-          <div v-if="tabs.length" class="tabs" role="tablist">
+          <div v-if="tabs.length" class="tabs">
             <RouterLink
               v-for="d in tabs"
               :key="d.dashboard_id"
               :to="d.to"
               class="tab"
-              role="tab"
-              :aria-selected="d.dashboard_id === id"
+              :aria-current="d.dashboard_id === id ? 'page' : undefined"
               :class="{ on: d.dashboard_id === id }"
             >
               <Icon :name="iconOf(d.icon)" :size="16" />
@@ -223,10 +232,10 @@ function rename(ev: Event) {
               <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
               <button v-if="phone" class="icon-btn" type="button" :aria-label="t('db.edit_dash')" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
               <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> {{ t('db.edit') }}</button>
-              <div ref="menuWrap" class="menu-wrap">
-                <button class="icon-btn" type="button" :aria-label="t('db.more')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
+              <div ref="menuWrap" class="menu-wrap" @focusout="onMenuFocusOut">
+                <button ref="menuButton" class="icon-btn" type="button" :aria-label="t('db.more')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" /></button>
                 <template v-if="menuOpen">
-                  <div class="menu" role="menu" @keydown.esc="menuOpen = false">
+                  <div class="menu" role="menu" v-roving @keydown.esc="closeMenu">
                     <button v-if="phone" role="menuitem" type="button" @click="(menuOpen = false), openTheme()"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
                     <button role="menuitem" type="button" @click="(menuOpen = false), (shareSheet = true)"><Icon name="link" :size="16" /> {{ t('db.share') }}</button>
                     <button role="menuitem" type="button" @click="duplicate"><Icon name="copy" :size="16" /> {{ t('db.duplicate') }}</button>

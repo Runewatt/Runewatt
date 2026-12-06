@@ -2106,6 +2106,7 @@
   "tk.custom_b": "権限を一つずつ自分で選びます。",
   "tk.perms": "権限",
   "tk.add_pattern": "{title}：パターンを追加",
+  "tk.bad_pattern": "この権限ではそのパターンは使えません。例: {example}",
   "tk.remove": "{what} を削除",
   "tk.tag_high": "高リスク",
   "tk.tag_review": "要確認",

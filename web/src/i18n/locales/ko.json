@@ -2106,6 +2106,7 @@
   "tk.custom_b": "권한을 하나씩 직접 고르세요.",
   "tk.perms": "권한",
   "tk.add_pattern": "{title}: 패턴 추가",
+  "tk.bad_pattern": "이 권한에는 그 패턴을 쓸 수 없습니다. 예: {example}",
   "tk.remove": "{what} 제거",
   "tk.tag_high": "높은 위험",
   "tk.tag_review": "검토",

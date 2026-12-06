@@ -340,7 +340,7 @@ function save() {
         <template v-if="draft.type === 'value-text'">
           <label class="field">
             <span>{{ tr('cs.text') }}</span>
-            <textarea v-model="opt.template" class="input area" rows="3" maxlength="500" spellcheck="false"></textarea>
+            <textarea v-model="opt.template" class="input area" rows="3" maxlength="500" spellcheck="false" :aria-invalid="!!templateError" aria-describedby="cs-template-msg"></textarea>
           </label>
           <p class="hint">
             <template v-for="(p, i) in slotted(tr('cs.insert_hint'))" :key="i"
@@ -348,8 +348,8 @@ function save() {
               ><template v-else>{{ p.text }}</template></template
             >
           </p>
-          <p v-if="templateError" class="err" role="alert">{{ templateError }}</p>
-          <p v-else class="preview">“{{ templatePreview }}”</p>
+          <p v-if="templateError" id="cs-template-msg" class="err" role="alert">{{ templateError }}</p>
+          <p v-else id="cs-template-msg" class="preview">“{{ templatePreview }}”</p>
           <label class="field">
             <span>{{ tr('cs.size') }}</span>
             <select v-model="opt.size" class="input">

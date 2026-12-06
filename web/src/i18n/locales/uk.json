@@ -2310,6 +2310,7 @@
   "tk.custom_b": "Виберіть кожен дозвіл самі.",
   "tk.perms": "Дозволи",
   "tk.add_pattern": "{title}: додати шаблон",
+  "tk.bad_pattern": "Цей дозвіл не приймає такий шаблон. Наприклад: {example}",
   "tk.remove": "Вилучити {what}",
   "tk.tag_high": "Високий ризик",
   "tk.tag_review": "Перевірити",

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.24 (2026-12-05)
+
+- Tabs, choice buttons and the dashboard's More menu now work with the arrow keys. Tab goes into a group once, on the current choice, and the arrows (and Home and End) move inside it. This covers the editor views, plugin tabs, appearance choices, entity filters, theme editor options, helper kinds and token presets.
+- The thermostat's modes and the home-mode switcher only move with the arrows; Space or Enter chooses, so passing over Off or Away doesn't set it.
+- The More menu opens on its first item, Esc closes it and returns to its button, and tabbing out closes it.
+- Dashboard tabs are links, and the open one is marked as the current page. They no longer claim to be tabs.
+- When a field has a problem, its message is now read with it: automation step fields, the JSON boxes, a card's template and text, and sign-in. A step field's name is just its label again, not its label plus every message.
+- A token permission pattern that won't work now says so in words, with an example, not only with a red border.
+- Tests keep the arrow keys on every tab list, choice group and menu, and keep every field marked invalid saying why.
+
 ## v0.5.23 (2026-12-05)
 
 - Charts now say what they show. A screen reader hears each line's latest reading, low and high, and since when, on chart cards, the entity history and the Performance page. Before, it heard only "History of …" or nothing.

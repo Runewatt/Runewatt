@@ -9,6 +9,7 @@ import { useNow } from '@/composables/useNow'
 import { cap, domainOf, entityName, iconFor, isActive, relativeTime, stateLabel } from '@/utils/entity'
 import { fuzzyScore } from '@/utils/fuzzy'
 import { aroundLink, common, t } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const hass = useHass()
 const ui = useUi()
@@ -119,7 +120,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
         <span class="visually-hidden">{{ t('ent.search') }}</span>
         <input ref="search" v-model="q" class="sinput" type="search" :placeholder="t('ent.search_placeholder')" @keydown="onSearchKey" />
       </label>
-      <div class="chips" role="radiogroup" :aria-label="t('ent.filter')">
+      <div class="chips" role="radiogroup" v-roving :aria-label="t('ent.filter')">
         <button type="button" role="radio" class="chip" :aria-checked="domain === null" @click="domain = null">{{ t('ent.all') }} <span>{{ hass.entityList.length }}</span></button>
         <button v-for="[d, n] in domains" :key="d" type="button" role="radio" class="chip" :aria-checked="domain === d" @click="domain = domain === d ? null : d">
           {{ typeName(d) }} <span>{{ n }}</span>

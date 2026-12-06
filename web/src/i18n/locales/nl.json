@@ -2174,6 +2174,7 @@
   "tk.custom_b": "Kies elk recht zelf.",
   "tk.perms": "Rechten",
   "tk.add_pattern": "{title}: een patroon toevoegen",
+  "tk.bad_pattern": "Deze toestemming accepteert dat patroon niet. Bijvoorbeeld: {example}",
   "tk.remove": "{what} verwijderen",
   "tk.tag_high": "Hoog risico",
   "tk.tag_review": "Nakijken",

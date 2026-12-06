@@ -8,6 +8,7 @@ import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { stateLabel } from '@/utils/entity'
 import { locale, slotted, t as tr } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 import {
   GROUP_AGGREGATES,
   GROUP_TYPES,
@@ -151,7 +152,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
       <section class="card" :aria-label="tr('hp.make')">
         <h2>{{ tr('hp.make') }}<NewPip id="timers" /></h2>
         <p class="hint">{{ tr('hp.intro') }}</p>
-        <div class="kinds" role="radiogroup" :aria-label="tr('hp.kind')">
+        <div class="kinds" role="radiogroup" v-roving :aria-label="tr('hp.kind')">
           <button
             v-for="d in HELPER_DOMAINS"
             :key="d"

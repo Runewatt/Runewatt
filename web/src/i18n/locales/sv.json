@@ -2174,6 +2174,7 @@
   "tk.custom_b": "Välj varje behörighet själv.",
   "tk.perms": "Behörigheter",
   "tk.add_pattern": "{title}: lägg till ett mönster",
+  "tk.bad_pattern": "Den här behörigheten tar inte det mönstret. Till exempel: {example}",
   "tk.remove": "Ta bort {what}",
   "tk.tag_high": "Hög risk",
   "tk.tag_review": "Granska",

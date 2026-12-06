@@ -14,6 +14,7 @@ import type { ConsentDiff, GithubAccount, InstalledPlugin, PluginStatus, Registr
 import { capabilityInfo, riskOf } from '@/plugins/types'
 import { cap } from '@/utils/entity'
 import { aroundLink, locale, slotted, t, type Key } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const plugins = usePlugins()
 const hass = useHass()
@@ -227,7 +228,7 @@ async function saveConfig(config: Record<string, unknown>) {
         </p>
         <button class="btn btn-small" type="button" @click="plugins.refreshCatalog()">{{ t('gen.try_again') }}</button>
       </div>
-      <div class="tabs" role="tablist" :aria-label="t('nav.plugins')">
+      <div class="tabs" role="tablist" v-roving :aria-label="t('nav.plugins')">
         <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
           {{ t('pv.installed') }} <span class="count">{{ plugins.installed.length }}</span>
         </button>

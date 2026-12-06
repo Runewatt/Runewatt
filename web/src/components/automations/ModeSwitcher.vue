@@ -6,6 +6,7 @@ import type { IconName } from '@/components/icons'
 import { HOME_MODES, type HomeMode } from '@/automations/types'
 import { useAutomations } from '@/stores/automations'
 import { t, type Key } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const store = useAutomations()
 const ICONS: Record<HomeMode, IconName> = { home: 'home', away: 'external', night: 'moon', guests: 'sparkle', vacation: 'sun' }
@@ -13,7 +14,7 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
 </script>
 
 <template>
-  <div v-if="store.mode" class="modes" role="radiogroup" :aria-label="t('atc.home_mode')">
+  <div v-if="store.mode" class="modes" role="radiogroup" v-roving.manual :aria-label="t('atc.home_mode')">
     <span class="label">{{ t('atc.mode') }}</span>
     <button
       v-for="m in HOME_MODES"

@@ -6,6 +6,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { entityName, stateWord } from '@/utils/entity'
 import { num, t } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
 const hass = useHass()
@@ -183,7 +184,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
         <span class="target" :class="{ dim: !active }">{{ num(target, 1) }}°</span>
         <button class="icon-btn big" type="button" :disabled="!active" :aria-label="t('dt.raise_target')" @click="setTarget(target + step)"><Icon name="plus" /></button>
       </div>
-      <div class="modes" role="radiogroup" :aria-label="t('dt.mode', { name })">
+      <div class="modes" role="radiogroup" v-roving.manual :aria-label="t('dt.mode', { name })">
         <button
           v-for="m in modes"
           :key="m"

@@ -218,7 +218,7 @@ function toggleScreen(c: Condition, s: 'phone' | 'tablet' | 'desktop') {
     <template v-if="card.type === 'markdown'">
       <label class="field">
         <span>{{ tr('cs.text') }}</span>
-        <textarea :value="opt.text ?? ''" class="input area" rows="6" :maxlength="MAX_MARKDOWN_LEN" spellcheck="true" @input="(e) => setOpt('text', (e.target as HTMLTextAreaElement).value)"></textarea>
+        <textarea :value="opt.text ?? ''" class="input area" rows="6" :maxlength="MAX_MARKDOWN_LEN" spellcheck="true" :aria-invalid="!!markdownError" :aria-describedby="markdownError ? 'ce-markdown-err' : undefined" @input="(e) => setOpt('text', (e.target as HTMLTextAreaElement).value)"></textarea>
       </label>
       <p class="hint">
         <template v-for="(p, i) in slotted(tr('ce.md_hint'))" :key="i"
@@ -226,7 +226,7 @@ function toggleScreen(c: Condition, s: 'phone' | 'tablet' | 'desktop') {
           ><template v-else>{{ p.text }}</template></template
         >
       </p>
-      <p v-if="markdownError" class="err" role="alert">{{ markdownError }}</p>
+      <p v-if="markdownError" id="ce-markdown-err" class="err" role="alert">{{ markdownError }}</p>
     </template>
 
     <div v-if="card.type === 'logbook'" class="row2">

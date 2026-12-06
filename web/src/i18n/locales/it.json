@@ -2240,6 +2240,7 @@
   "tk.custom_b": "Scegli tu ogni permesso.",
   "tk.perms": "Permessi",
   "tk.add_pattern": "{title}: aggiungi un modello",
+  "tk.bad_pattern": "Questo permesso non accetta questo schema. Per esempio: {example}",
   "tk.remove": "Rimuovi {what}",
   "tk.tag_high": "Rischio alto",
   "tk.tag_review": "Da verificare",

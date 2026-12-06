@@ -2174,6 +2174,7 @@
   "tk.custom_b": "Velg hver tillatelse selv.",
   "tk.perms": "Tillatelser",
   "tk.add_pattern": "{title}: legg til et mønster",
+  "tk.bad_pattern": "Denne tillatelsen tar ikke det mønsteret. For eksempel: {example}",
   "tk.remove": "Fjern {what}",
   "tk.tag_high": "Høy risiko",
   "tk.tag_review": "Se over",

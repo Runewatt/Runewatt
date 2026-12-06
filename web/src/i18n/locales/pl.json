@@ -2310,6 +2310,7 @@
   "tk.custom_b": "Wybierz każde uprawnienie sam.",
   "tk.perms": "Uprawnienia",
   "tk.add_pattern": "{title}: dodaj wzorzec",
+  "tk.bad_pattern": "To uprawnienie nie przyjmuje takiego wzorca. Na przykład: {example}",
   "tk.remove": "Usuń {what}",
   "tk.tag_high": "Wysokie ryzyko",
   "tk.tag_review": "Do sprawdzenia",

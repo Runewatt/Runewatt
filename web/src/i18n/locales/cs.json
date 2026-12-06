@@ -2310,6 +2310,7 @@
   "tk.custom_b": "Vyberte každé oprávnění sami.",
   "tk.perms": "Oprávnění",
   "tk.add_pattern": "{title}: přidat vzor",
+  "tk.bad_pattern": "Toto oprávnění takový vzor nepřijímá. Například: {example}",
   "tk.remove": "Odebrat {what}",
   "tk.tag_high": "Vysoké riziko",
   "tk.tag_review": "Ke kontrole",

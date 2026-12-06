@@ -2,6 +2,7 @@
 // One trigger, condition or action: a sentence saying what it does, a form for its common
 // fields (or its JSON), and the problems the server found in it, right where they are.
 import { computed, ref, watch } from 'vue'
+import { describedBy, idPart } from '@/composables/describedBy'
 import Icon from '@/components/Icon.vue'
 import { t } from '@/i18n'
 import type { Block, Problem } from '@/automations/types'
@@ -130,6 +131,11 @@ function changeKind(k: string) {
 }
 
 const problemsHere = (f: FieldSpec) => props.problems.filter((p) => p.path === `${path.value}/${f.key.replace(/\./g, '/')}`)
+// Each field is named by its label alone (not the messages inside the label with it), and described by its help or
+// error and its problems, so a screen reader reads them when the field takes focus.
+const msgId = (f: FieldSpec, part: string) => `${uid}-${idPart(f.key)}-${part}`
+const fieldHelp = (f: FieldSpec) =>
+  describedBy(fieldError.value[f.key] ? msgId(f, 'err') : f.help && msgId(f, 'help'), ...problemsHere(f).map((_, i) => msgId(f, `p${i}`)))
 const shownFieldKeys = computed(() => new Set(fields.value.map((f) => `${path.value}/${f.key.replace(/\./g, '/')}`)))
 const otherProblems = computed(() => (showJson.value ? props.problems : props.problems.filter((p) => !shownFieldKeys.value.has(p.path))))
 </script>
@@ -165,11 +171,11 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
         </button>
       </div>
 
-      <div v-if="showJson" class="field">
+      <label v-if="showJson" class="field">
         <span>JSON</span>
-        <textarea class="input mono" :value="text" spellcheck="false" rows="8" :aria-invalid="!!textError" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
-        <small v-if="textError" class="bad-json">{{ t('ed.bad_json', { error: textError }) }}</small>
-      </div>
+        <textarea class="input mono" :value="text" spellcheck="false" rows="8" :aria-invalid="!!textError" :aria-describedby="textError ? `${uid}-json` : undefined" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
+        <small v-if="textError" :id="`${uid}-json`" class="bad-json">{{ t('ed.bad_json', { error: textError }) }}</small>
+      </label>
 
       <div v-else class="fields">
         <template v-for="f in fields" :key="f.key">
@@ -179,7 +185,7 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
           </label>
           <label v-else class="field" :class="{ wide: f.type === 'template' || f.type === 'json' }">
             <span>{{ t(f.label) }}</span>
-            <select v-if="f.type === 'select'" class="input" :value="value(f)" @change="onInput(f, ($event.target as HTMLSelectElement).value)">
+            <select v-if="f.type === 'select'" class="input" :aria-label="t(f.label)" :aria-describedby="fieldHelp(f)" :value="value(f)" @change="onInput(f, ($event.target as HTMLSelectElement).value)">
               <option v-for="o in f.options" :key="o" :value="o">{{ o ? optionLabel(o) : t('bc.any') }}</option>
             </select>
             <textarea
@@ -189,9 +195,10 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
               spellcheck="false"
               :value="value(f)"
               :aria-invalid="problemsHere(f).some((p) => p.severity === 'error')"
+              :aria-label="t(f.label)" :aria-describedby="fieldHelp(f)"
               @input="onInput(f, ($event.target as HTMLTextAreaElement).value)"
             ></textarea>
-            <textarea v-else-if="f.type === 'json'" class="input mono" rows="3" spellcheck="false" :value="jsonValue(f)" placeholder="{}" @input="onJsonField(f, ($event.target as HTMLTextAreaElement).value)"></textarea>
+            <textarea v-else-if="f.type === 'json'" class="input mono" rows="3" spellcheck="false" :value="jsonValue(f)" placeholder="{}" :aria-invalid="!!fieldError[f.key]" :aria-label="t(f.label)" :aria-describedby="fieldHelp(f)" @input="onJsonField(f, ($event.target as HTMLTextAreaElement).value)"></textarea>
             <input
               v-else
               class="input"
@@ -201,11 +208,12 @@ const otherProblems = computed(() => (showJson.value ? props.problems : props.pr
               :placeholder="f.placeholderKey ? t(f.placeholderKey) : f.placeholder"
               :value="value(f)"
               :aria-invalid="problemsHere(f).some((p) => p.severity === 'error')"
+              :aria-label="t(f.label)" :aria-describedby="fieldHelp(f)"
               @change="onInput(f, ($event.target as HTMLInputElement).value)"
             />
-            <small v-if="fieldError[f.key]" class="bad-json">{{ fieldError[f.key] }}</small>
-            <small v-else-if="f.help" class="help">{{ t(f.help) }}</small>
-            <small v-for="p in problemsHere(f)" :key="p.message" class="problem" :data-severity="p.severity" role="alert"><Icon name="alert" :size="14" />{{ p.message }}</small>
+            <small v-if="fieldError[f.key]" :id="msgId(f, 'err')" class="bad-json">{{ fieldError[f.key] }}</small>
+            <small v-else-if="f.help" :id="msgId(f, 'help')" class="help">{{ t(f.help) }}</small>
+            <small v-for="(p, i) in problemsHere(f)" :id="msgId(f, `p${i}`)" :key="p.message" class="problem" :data-severity="p.severity" role="alert"><Icon name="alert" :size="14" />{{ p.message }}</small>
           </label>
         </template>
       </div>

@@ -9,6 +9,7 @@ import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { useToasts } from '@/stores/toasts'
 import type { Theme } from '@/themes/schema'
 import { LANGUAGES, browserLocale, chooseLanguage, chosen, languageName, t, type Key } from '@/i18n'
+import { vRoving } from '@/composables/roving'
 
 const theme = useThemeStore()
 const toasts = useToasts()
@@ -101,7 +102,7 @@ const sample = JSON.stringify(
   <div class="appearance">
     <section class="mode-block" aria-labelledby="mode-h">
       <h2 id="mode-h" class="visually-hidden">{{ t('ap.light_or_dark') }}</h2>
-      <div class="mode" role="radiogroup" :aria-label="t('ap.light_or_dark')">
+      <div class="mode" role="radiogroup" v-roving :aria-label="t('ap.light_or_dark')">
         <span class="mode-thumb" :data-pos="theme.mode" aria-hidden="true"></span>
         <button
           v-for="m in MODES"
@@ -137,7 +138,7 @@ const sample = JSON.stringify(
               <span class="tname">{{ familyName(family) }}</span>
               <span class="tick" aria-hidden="true"><Icon name="check" :size="14" /></span>
             </button>
-            <div class="palettes" role="radiogroup" :aria-label="`${familyName(family)} — ${t('ap.palette')}`">
+            <div class="palettes" role="radiogroup" v-roving :aria-label="`${familyName(family)} — ${t('ap.palette')}`">
               <button v-for="palette in family.palettes" :key="palette.id" class="palette" type="button" role="radio"
                 :aria-label="palette.name" :title="`${palette.name}: ${theme.describe(palette) ?? ''}`" :aria-checked="palette.id === s.selected"
                 @click="choosePalette(palette.id, family.id)">
@@ -155,7 +156,7 @@ const sample = JSON.stringify(
         <h2 id="accent-h">{{ t('ap.accent') }}</h2>
         <p class="hint">{{ t('ap.accent_hint') }}</p>
       </div>
-      <div class="accents" role="radiogroup" :aria-label="t('ap.accent')">
+      <div class="accents" role="radiogroup" v-roving :aria-label="t('ap.accent')">
         <button type="button" role="radio" class="acc none" :aria-checked="!theme.accent" @click="theme.accent = null">{{ t('ap.theme_default') }}</button>
         <button
           v-for="c in ACCENTS"

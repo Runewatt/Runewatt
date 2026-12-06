@@ -2106,6 +2106,7 @@
   "tk.custom_b": "自己挑選每項權限。",
   "tk.perms": "權限",
   "tk.add_pattern": "{title}：加入模式",
+  "tk.bad_pattern": "此權限不接受該模式。例如：{example}",
   "tk.remove": "移除 {what}",
   "tk.tag_high": "高風險",
   "tk.tag_review": "需審查",

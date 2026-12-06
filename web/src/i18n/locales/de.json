@@ -2174,6 +2174,7 @@
   "tk.custom_b": "Wähle jede Berechtigung selbst.",
   "tk.perms": "Berechtigungen",
   "tk.add_pattern": "{title}: ein Muster hinzufügen",
+  "tk.bad_pattern": "Diese Berechtigung nimmt dieses Muster nicht an. Zum Beispiel: {example}",
   "tk.remove": "{what} entfernen",
   "tk.tag_high": "Hohes Risiko",
   "tk.tag_review": "Prüfen",

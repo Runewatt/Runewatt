@@ -9,6 +9,8 @@ import ScopeChip from './ScopeChip.vue'
 import { useHass } from '@/stores/hass'
 import { useTokens } from '@/stores/tokens'
 import { locale, t } from '@/i18n'
+import { vRoving } from '@/composables/roving'
+import { idPart } from '@/composables/describedBy'
 import {
   PRESETS,
   describeScope,
@@ -198,7 +200,7 @@ const RISK_TEXT = computed<Record<Risk, string>>(() => ({
 
         <section aria-labelledby="preset-h">
           <h3 id="preset-h">{{ t('tk.for_what') }}<NewPip id="agent-presets" /></h3>
-          <div class="presets" role="radiogroup" aria-labelledby="preset-h">
+          <div class="presets" role="radiogroup" v-roving aria-labelledby="preset-h">
             <button v-for="p in PRESETS" :key="p.id" type="button" role="radio" class="preset" :aria-checked="choice === p.id" @click="applyPreset(p.id)">
               <span class="pname">{{ p.name }}</span>
               <span class="pblurb">{{ p.blurb }}</span>
@@ -227,6 +229,7 @@ const RISK_TEXT = computed<Record<Risk, string>>(() => ({
                   :placeholder="placeholder(c)"
                   :aria-label="t('tk.add_pattern', { title: scopeTitle(c) })"
                   :aria-invalid="argInvalid(c)"
+                  :aria-describedby="argInvalid(c) ? `arg-err-${idPart(c.scope)}` : undefined"
                   @keydown.enter.prevent="addArg(c)"
                 />
                 <datalist :id="`sugg-${c.scope}`">
@@ -234,6 +237,7 @@ const RISK_TEXT = computed<Record<Risk, string>>(() => ({
                 </datalist>
                 <button class="btn btn-small" type="button" :disabled="!args[c.scope] || argInvalid(c)" @click="addArg(c)"><Icon name="plus" :size="16" />{{ t('ed.add') }}</button>
               </div>
+              <small v-if="argInvalid(c)" :id="`arg-err-${idPart(c.scope)}`" class="arg-err">{{ t('tk.bad_pattern', { example: placeholder(c) }) }}</small>
               <div v-if="valuesFor(c).length" class="chips">
                 <button v-for="s in valuesFor(c)" :key="s" type="button" class="chip-btn" :aria-label="t('tk.remove', { what: describeScope(s, catalog) })" @click="removeScope(s)">
                   <ScopeChip :scope="s" :catalog="catalog" /><Icon name="close" :size="14" />
@@ -392,6 +396,12 @@ h3 {
 }
 .input[aria-invalid='true'] {
   border-color: var(--danger);
+}
+.arg-err {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: var(--t-xs);
 }
 .perm-row {
   display: grid;

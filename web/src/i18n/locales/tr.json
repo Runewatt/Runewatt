@@ -2173,6 +2173,7 @@
   "tk.custom_b": "Her izni kendin seç.",
   "tk.perms": "İzinler",
   "tk.add_pattern": "{title}: bir desen ekle",
+  "tk.bad_pattern": "Bu izin o kalıbı kabul etmiyor. Örneğin: {example}",
   "tk.remove": "{what} kaldır",
   "tk.tag_high": "Yüksek risk",
   "tk.tag_review": "İncele",

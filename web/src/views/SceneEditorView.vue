@@ -16,6 +16,7 @@ import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { aroundLink, t as tr } from '@/i18n'
 import { stateWord } from '@/utils/entity'
+import { vRoving } from '@/composables/roving'
 
 const route = useRoute()
 const router = useRouter()
@@ -304,7 +305,7 @@ watch(() => route.params.id, load, { immediate: true })
       <div class="layout">
         <div class="main">
           <div class="viewbar">
-            <div class="tabs" role="tablist" :aria-label="tr('ed.view')">
+            <div class="tabs" role="tablist" v-roving :aria-label="tr('ed.view')">
               <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
               <button role="tab" type="button" class="tab" data-testid="scene-json" :aria-selected="view === 'text'" @click="view = 'text'"><Icon name="code" :size="16" />JSON</button>
             </div>
@@ -392,8 +393,8 @@ watch(() => route.params.id, load, { immediate: true })
           </template>
 
           <div v-else class="textview">
-            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" :aria-label="tr('se.json')" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
-            <p v-if="textError" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
+            <textarea class="input mono code" spellcheck="false" :value="text" :aria-invalid="!!textError" :aria-describedby="textError ? 'json-error' : undefined" :aria-label="tr('se.json')" @input="onText(($event.target as HTMLTextAreaElement).value)"></textarea>
+            <p v-if="textError" id="json-error" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
             <p class="help">{{ aroundLink(tr('se.json_hint'), 'code')[0] }}<code>{"state": "on", "brightness": 120}</code>{{ aroundLink(tr('se.json_hint'), 'code')[1] }}</p>
           </div>
         </div>

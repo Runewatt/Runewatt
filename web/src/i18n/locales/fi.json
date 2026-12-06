@@ -2174,6 +2174,7 @@
   "tk.custom_b": "Valitse jokainen oikeus itse.",
   "tk.perms": "Oikeudet",
   "tk.add_pattern": "{title}: lisää kuvio",
+  "tk.bad_pattern": "Tämä oikeus ei hyväksy tuota mallia. Esimerkiksi: {example}",
   "tk.remove": "Poista {what}",
   "tk.tag_high": "Suuri riski",
   "tk.tag_review": "Tarkista",

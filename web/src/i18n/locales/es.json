@@ -2240,6 +2240,7 @@
   "tk.custom_b": "Elige cada permiso tú mismo.",
   "tk.perms": "Permisos",
   "tk.add_pattern": "{title}: añadir un patrón",
+  "tk.bad_pattern": "Este permiso no admite ese patrón. Por ejemplo: {example}",
   "tk.remove": "Quitar {what}",
   "tk.tag_high": "Riesgo alto",
   "tk.tag_review": "Revisar",

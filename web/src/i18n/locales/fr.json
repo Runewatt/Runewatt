@@ -2240,6 +2240,7 @@
   "tk.custom_b": "Choisissez chaque autorisation vous-même.",
   "tk.perms": "Autorisations",
   "tk.add_pattern": "{title} : ajouter un motif",
+  "tk.bad_pattern": "Cette autorisation n’accepte pas ce motif. Par exemple : {example}",
   "tk.remove": "Retirer {what}",
   "tk.tag_high": "Risque élevé",
   "tk.tag_review": "À vérifier",
