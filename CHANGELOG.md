@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.16 (2026-12-05)
+
+- Plugin names, descriptions, settings forms and consent sheets follow the language picked in the web app, not only the server's: `runewatt/plugins/*` commands take a `language`, which the web app sends with each one (and the store refreshes when it changes). Without one, the server's language is used, as before. Entity names, service text and the server settings form still follow the server's language.
+
 ## v0.5.15 (2026-12-05)
 
 - An SFTP plugin (`plugins/sftp`) for backup copies on a NAS or any machine on your network with an SSH server. It has its own small SSH client (curve25519-sha256, `ssh-ed25519` host keys trusted on first use or pinned, `chacha20-poly1305@openssh.com`, strict key exchange, re-keys the server asks for) and signs in with an ed25519 key it makes, whose `authorized_keys` line it shows, or a password. Copies go up in 1 MiB parts as `name.part` and are renamed into place once complete; a dropped connection costs one reconnect.

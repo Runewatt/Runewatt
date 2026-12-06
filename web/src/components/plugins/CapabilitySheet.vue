@@ -203,7 +203,7 @@ function toggle(id: string, optional?: boolean) {
             </dd>
           </template>
           <template v-if="(plugin.languages?.length ?? 0) > 1">
-            <dt>{{ t('cps.languages') }}</dt>
+            <dt>{{ t('cps.languages') }}<NewPip id="plugins-your-language" /></dt>
             <dd>{{ languageNames(plugin.languages ?? []) }}</dd>
           </template>
         </dl>

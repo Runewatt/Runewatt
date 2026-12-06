@@ -365,6 +365,14 @@ async fn thermostat_plugin_end_to_end() {
     assert_eq!(p["name"], "Thermostat virtuel");
     assert_eq!(p["languages"], json!(["en", "de", "fr", "ja", "ko", "zh-Hans"]));
     assert_eq!(p["config_schema"]["properties"]["name"]["title"], "Nom de la pièce");
+    // A viewer who picked German in the browser sees German, whatever the server's language.
+    let list = c.ok(json!({"type": "runewatt/plugins/list", "language": "de-AT"})).await;
+    let p = list.as_array().unwrap().iter().find(|p| p["plugin_id"] == THERMO).unwrap();
+    assert_eq!(p["name"], "Virtuelles Thermostat");
+    assert_eq!(p["config_schema"]["properties"]["name"]["title"], "Raumname");
+    let found = c.ok(json!({"type": "runewatt/plugins/search", "query": "thermostat", "language": "de"})).await;
+    let entry = found.as_array().unwrap().iter().find(|p| p["id"] == THERMO).unwrap();
+    assert_eq!(entry["name"], "Virtuelles Thermostat");
     let t = c
         .ok(json!({"type": "frontend/get_translations", "language": "fr", "category": "entity", "integration": THERMO}))
         .await;

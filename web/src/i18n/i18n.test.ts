@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import en from './locales/en.json'
-import { LANGUAGES, chooseLanguage, chosen, common, languageChain, languageName, loadLanguage, locale, pickLanguage, t } from '.'
+import { LANGUAGES, chooseLanguage, chosen, common, languageChain, languageName, loadLanguage, locale, pickLanguage, readerLanguage, t } from '.'
 import { stateLabel } from '@/utils/entity'
 import type { HassEntity } from '@/ha/types'
 
@@ -35,6 +35,20 @@ describe('web app languages', () => {
   it('has the languages of the plugin common dictionary', () => {
     const dictionary = Object.keys(dictionaryFiles).map((p) => p.split('/').pop()!.replace('.json', ''))
     expect([...LANGUAGES].sort()).toEqual(dictionary.sort())
+  })
+
+  it('asks the server for plugin text in the language the person reads, even one the app lacks', () => {
+    vi.stubGlobal('navigator', { languages: ['ru-RU', 'de'] })
+    chooseLanguage('fr')
+    expect(readerLanguage.value).toBe('fr')
+    chooseLanguage('')
+    expect(locale.value).toBe('de')
+    expect(readerLanguage.value).toBe('ru-RU')
+    // The real browser again, read afresh for the tests after this one.
+    vi.unstubAllGlobals()
+    vi.stubGlobal('localStorage', fakeStorage())
+    chooseLanguage('fr')
+    chooseLanguage('')
   })
 
   it('translates only keys English has, with the same placeholders, none blank', () => {

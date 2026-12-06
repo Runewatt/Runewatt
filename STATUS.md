@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.5.15**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.5.16**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -61,9 +61,9 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 |---|---|
 | Translation files per language (`translations` in the manifest), checked at pack and install (`runewatt-pkg/src/i18n.rs`) | Implemented; unit tests. `rwp inspect` lists untranslated keys |
 | Common dictionary (`@common.*`, 21 languages since v0.4.39: Finnish, Greek and Ukrainian added) | Implemented; tests keep every language's keys, placeholders and plural forms in step with English |
-| Server: store, consent sheet and settings form in the server language; entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests. `plugins/virtual-thermostat` ships six languages |
+| Server: store, consent sheet and settings form in the viewer's language (`language` on `runewatt/plugins/*`, since v0.5.16; the server's when left out); entity names by `translation_key`; service text; HA `frontend/get_translations` (scope-filtered) | Implemented; unit tests, e2e test with the server in French and a viewer in German. `plugins/virtual-thermostat` ships six languages |
 | `runewatt:locale@0.1.0`: plugins read the language and translate their own messages (host, SDK `t!`, harness) | Implemented; host gate test, harness tests in six languages. The thermostat's range error uses it |
-| Web app translation: `web/src/i18n` (typed keys, fallback chain, plurals), a Language picker in Settings › Appearance, the dictionary's 21 languages | Started (v0.4.40): navigation, phone menu, connection status and Settings page names; v0.4.41: entity states, from the common dictionary; v0.4.42: the Appearance page. Other pages are English |
+| Web app translation: `web/src/i18n` (typed keys, fallback chain, plurals), a Language picker in Settings › Appearance, the dictionary's 21 languages | Implemented: every page, in all 21 languages (v0.4.40 to v0.4.112); `scripts/check-words.py` checks the English display text |
 | More dictionary languages (Hungarian, Romanian, Russian, Arabic, …) | Not started |
 
 **Dashboards: Lovelace parity**
@@ -186,8 +186,9 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      UDP; the agent is in the Runewatt image). Still to do: try it with real devices across two
      containers.
    - More languages in the common dictionary (21 since v0.4.39). The web app is translated into
-     all 21 (v0.4.40 to v0.4.112; docs/localization.md, "The web app"); text the server sends
-     still follows the server's language.
+     all 21 (v0.4.40 to v0.4.112; docs/localization.md, "The web app"), and plugin text follows
+     the browser's language since v0.5.16; entity names, service text and the server settings
+     form still follow the server's.
    - Reading HA backup archives isn't planned: the importer already reads the config folder
      inside one.
 

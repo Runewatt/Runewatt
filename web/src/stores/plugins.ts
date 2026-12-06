@@ -4,7 +4,7 @@ import { HassCommandError } from '@/ha/client'
 import type { CatalogStatus, ConsentDiff, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginProcess, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
-import { t } from '@/i18n'
+import { readerLanguage, t } from '@/i18n'
 
 export const usePlugins = defineStore('plugins', () => {
   const hass = useHass()
@@ -19,13 +19,20 @@ export const usePlugins = defineStore('plugins', () => {
   /** Newer releases of plugins installed from GitHub, by plugin id (admins only). */
   const githubUpdates = ref<Record<string, GithubUpdate>>({})
   let unsub: (() => Promise<void>) | null = null
+  let lastQuery: string | null = null
+
+  /** A plugins command with the language picked here, so names, descriptions, settings forms
+   *  and consent sheets come back in it rather than in the server's (docs/localization.md). */
+  function send<T>(msg: { type: string; [key: string]: unknown }): Promise<T> {
+    return hass.conn!.sendMessagePromise<T>({ ...msg, language: readerLanguage.value })
+  }
 
   async function refresh() {
     const c = hass.conn
     if (!c) return
     loading.value = true
     try {
-      installed.value = await c.sendMessagePromise<InstalledPlugin[]>({ type: 'runewatt/plugins/list' })
+      installed.value = await send<InstalledPlugin[]>({ type: 'runewatt/plugins/list' })
       supported.value = true
       catalog.value = await c.sendMessagePromise<CatalogStatus>({ type: 'runewatt/plugins/catalog_status' }).catch(() => null)
       await refreshProcess()
@@ -61,8 +68,9 @@ export const usePlugins = defineStore('plugins', () => {
   async function search(query = '') {
     const c = hass.conn
     if (!c || supported.value === false) return
+    lastQuery = query
     try {
-      results.value = await c.sendMessagePromise<RegistryPlugin[]>({ type: 'runewatt/plugins/search', query })
+      results.value = await send<RegistryPlugin[]>({ type: 'runewatt/plugins/search', query })
     } catch {
       results.value = []
     }
@@ -70,12 +78,11 @@ export const usePlugins = defineStore('plugins', () => {
 
   /** Real manifest (network listings are only catalog claims) and, for upgrades, the diff. */
   async function prepare(p: RegistryPlugin): Promise<{ plugin: RegistryPlugin; diff: ConsentDiff | null } | null> {
-    const c = hass.conn!
     try {
-      const full = p.listing_only ? await c.sendMessagePromise<RegistryPlugin>({ type: 'runewatt/plugins/inspect', ref: p.ref }) : p
+      const full = p.listing_only ? await send<RegistryPlugin>({ type: 'runewatt/plugins/inspect', ref: p.ref }) : p
       let plan: InstallPlan | null = null
       try {
-        plan = await c.sendMessagePromise<InstallPlan>({ type: 'runewatt/plugins/plan', ref: p.ref })
+        plan = await send<InstallPlan>({ type: 'runewatt/plugins/plan', ref: p.ref })
       } catch (e) {
         // Older servers (and demo mode) have no `plan`: fall back to the full request.
         if (!(e instanceof HassCommandError && e.code === 'unknown_command')) throw e
@@ -90,9 +97,8 @@ export const usePlugins = defineStore('plugins', () => {
 
   /** Look up a GitHub repository's latest release (or the release a link names). */
   async function fromGithub(source: string): Promise<RegistryPlugin | null> {
-    const c = hass.conn!
     try {
-      return await c.sendMessagePromise<RegistryPlugin>({ type: 'runewatt/plugins/from_github', source })
+      return await send<RegistryPlugin>({ type: 'runewatt/plugins/from_github', source })
     } catch (e) {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')
       return null
@@ -127,9 +133,8 @@ export const usePlugins = defineStore('plugins', () => {
   }
 
   async function install(p: RegistryPlugin, grants: string[], acceptChanges = false) {
-    const c = hass.conn!
     try {
-      const inst = await c.sendMessagePromise<InstalledPlugin>({
+      const inst = await send<InstalledPlugin>({
         type: 'runewatt/plugins/install',
         ref: p.ref,
         grants,
@@ -159,9 +164,8 @@ export const usePlugins = defineStore('plugins', () => {
   }
 
   async function setEnabled(p: InstalledPlugin, enabled: boolean) {
-    const c = hass.conn!
     try {
-      const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_enabled', plugin_id: p.plugin_id, enabled })
+      const next = await send<InstalledPlugin>({ type: 'runewatt/plugins/set_enabled', plugin_id: p.plugin_id, enabled })
       Object.assign(p, next)
       toasts.push(enabled ? t('ok.starting', { name: p.name }) : t('ok.stopped_name', { name: p.name }))
     } catch (e) {
@@ -170,9 +174,8 @@ export const usePlugins = defineStore('plugins', () => {
   }
 
   async function setGrants(p: InstalledPlugin, grants: string[]) {
-    const c = hass.conn!
     try {
-      const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_grants', plugin_id: p.plugin_id, grants })
+      const next = await send<InstalledPlugin>({ type: 'runewatt/plugins/set_grants', plugin_id: p.plugin_id, grants })
       Object.assign(p, next)
       toasts.push(t('ok.permissions', { name: p.name }), 'success')
     } catch (e) {
@@ -181,9 +184,8 @@ export const usePlugins = defineStore('plugins', () => {
   }
 
   async function setConfig(p: InstalledPlugin, config: Record<string, unknown>) {
-    const c = hass.conn!
     try {
-      const next = await c.sendMessagePromise<InstalledPlugin>({ type: 'runewatt/plugins/set_config', plugin_id: p.plugin_id, config })
+      const next = await send<InstalledPlugin>({ type: 'runewatt/plugins/set_config', plugin_id: p.plugin_id, config })
       Object.assign(p, next)
       toasts.push(t('ok.plugin_settings', { name: p.name }), 'success')
       return true
@@ -202,6 +204,13 @@ export const usePlugins = defineStore('plugins', () => {
       toasts.push(e instanceof Error ? e.message : String(e), 'error')
     }
   }
+
+  // Another language picked: show the plugins in it.
+  watch(readerLanguage, () => {
+    if (!hass.conn || supported.value !== true) return
+    void refresh()
+    if (lastQuery !== null) void search(lastQuery)
+  })
 
   watch(
     () => hass.conn,

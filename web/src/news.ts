@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugins-your-language', date: '2026-12-06', where: '/plugins', crumb: ['Plugins'],
+    title: 'Plugins in your language',
+    body: 'Plugin names, descriptions, settings and the permissions sheet now come in the language picked under Settings › Appearance, when the plugin has it, even if the server is set to another. Entity names still follow the server’s language.',
+  },
+  {
     id: 'sftp-backups', date: '2026-12-06', where: '/settings/backups', crumb: ['Settings', 'Backups'],
     title: 'Backups to a NAS over SFTP',
     body: 'There’s now a plugin for keeping copies on a NAS or any machine on your network with an SSH server. Install it, enter the address and an account, add the key line it shows to that account’s authorized_keys (or give a password), and choose “SFTP (a plugin)” under Copy each backup to. It checks the server’s host key every time, and copies are encrypted before they leave.',

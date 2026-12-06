@@ -11,7 +11,7 @@ import CardExtras from './CardExtras.vue'
 import { MAP_DOMAINS } from './map'
 import type { CodeCard } from '@/codecards/model'
 import { pageKey, type PluginPage } from '@/plugin-ui/types'
-import { aroundLink, common, locale, slotted, t as tr } from '@/i18n'
+import { aroundLink, common, locale, readerLanguage, slotted, t as tr } from '@/i18n'
 
 const props = defineProps<{ open: boolean; card: Card | null; takenIds: string[] }>()
 // The code shown in the live-values hint, by its slot in the translated sentence.
@@ -168,7 +168,7 @@ const codeCardsError = ref('')
 const pluginPages = ref<PluginPage[]>([])
 const pluginPagesError = ref('')
 async function loadPluginPages() {
-  try { pluginPages.value = (await hass.conn!.sendMessagePromise<PluginPage[]>({type:'runewatt/plugin_ui/list',language:locale.value})).filter(p => p.placements.includes('card')) }
+  try { pluginPages.value = (await hass.conn!.sendMessagePromise<PluginPage[]>({type:'runewatt/plugin_ui/list',language:readerLanguage.value})).filter(p => p.placements.includes('card')) }
   catch(e) { pluginPagesError.value = String(e) }
 }
 function choosePluginPage(key: string) {

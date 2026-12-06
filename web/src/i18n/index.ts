@@ -77,6 +77,11 @@ function browserLanguages(): readonly string[] {
 
 /** The language the app is shown in. */
 export const locale = computed(() => pickLanguage(chosen.value ? [chosen.value] : browserLanguages()))
+/**
+ * The language the person reads, for text the server translates (plugins, the common dictionary):
+ * the one picked, else the browser's first, even one the app itself doesn't have yet.
+ */
+export const readerLanguage = computed(() => chosen.value || browserLanguages()[0] || locale.value)
 /** The language the browser alone would pick. */
 export const browserLocale = computed(() => pickLanguage(browserLanguages()))
 

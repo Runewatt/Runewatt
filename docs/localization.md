@@ -1,15 +1,16 @@
 # Localizing plugins
 
 A plugin can ship its text in more than one language. Runewatt then shows the plugin in the
-language set in **Settings → Home → Units and region → Language** (`language` in the core
-config). That covers:
+language picked in the web app (**Settings → Appearance → Language**), and where the server
+speaks for itself, in the server's language set in **Settings → Home → Units and region →
+Language** (`language` in the core config). That covers:
 
 | Where | What gets translated |
 |---|---|
-| Plugin store, install and consent sheet, plugin page | Name, description, each capability's "why", settings titles, descriptions and choices |
-| Entities | Names of entities registered with a `translation_key` |
-| Services | Names and descriptions of the plugin's services |
-| Plugin pages | Page titles, text, button and form labels ([below](#plugin-pages)) |
+| Plugin store, install and consent sheet, installed plugins and their settings (viewer's language) | Name, description, each capability's "why", settings titles, descriptions and choices |
+| Entities (server's language) | Names of entities registered with a `translation_key` |
+| Services (server's language) | Names and descriptions of the plugin's services |
+| Plugin pages (viewer's language) | Page titles, text, button and form labels ([below](#plugin-pages)) |
 | HA clients (`frontend/get_translations`) | Entity names and states, service text, plugin titles, and the standard state names for every platform |
 | The plugin's own messages | Errors, notifications and other text it makes at run time, through `runewatt:locale` ([below](#translating-at-run-time)) |
 
@@ -333,7 +334,9 @@ A few habits keep the translations whole sentences:
 - More languages in the common dictionary (Hungarian, Romanian, Russian, Arabic, Hebrew, …).
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
   lay pages out right to left.
-- Text the server sends (the server settings form, plugin text, camera status) follows the
-  server's language, not the one picked in the browser. Plugin pages are the exception: they
-  follow the browser's. The demo house's names and the *What's new*
-  entries stay in English.
+- Some text the server sends (the server settings form, entity names, service text, camera
+  status) follows the server's language, not the one picked in the browser. The plugin store,
+  installed plugins, their settings and consent sheets and plugin pages follow the browser's:
+  the web app sends its language with each `runewatt/plugins/*` and `runewatt/plugin_ui/*`
+  command as `language`, and a client that sends none gets the server's. The demo house's
+  names and the *What's new* entries stay in English.

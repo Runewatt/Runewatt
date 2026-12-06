@@ -48,6 +48,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
+tokio::task_local! {
+    /// The language of the person a `runewatt/plugins/*` command answers: the web app sends the
+    /// one picked in the browser as `language` (docs/localization.md). Set for the command's run.
+    static VIEWER_LANGUAGE: String;
+}
+
 #[derive(Debug, Clone)]
 pub struct PluginOptions {
     /// Run plugins at all.
@@ -1030,7 +1036,7 @@ impl PluginSystem {
             c.signed,
             c.github.as_deref(),
             updated,
-            &self.bridge.language(),
+            &self.shown_language(),
         );
         if let Some(repo) = &c.github {
             out["ref"] = json!(format!("{}{repo}@{}", github::REF_PREFIX, v.version));
@@ -1350,7 +1356,7 @@ impl PluginSystem {
             listed,
             from.as_ref().map(|r| r.repo.as_str()),
             mtime_iso(&store),
-            &self.bridge.language(),
+            &self.shown_language(),
         );
         if let Some(r) = from {
             v["github"] = json!({"repo": r.repo, "tag": r.tag});
@@ -1455,6 +1461,12 @@ impl PluginSystem {
 
     pub fn installed(&self, id: &str) -> Result<Value, WsError> {
         self.installed_json(&self.entry(id)?)
+    }
+
+    /// The language plugin names, descriptions, settings forms and consent sheets are shown in:
+    /// the one the command came with ([`VIEWER_LANGUAGE`]), else the server's.
+    fn shown_language(&self) -> String {
+        VIEWER_LANGUAGE.try_with(Clone::clone).unwrap_or_else(|_| self.bridge.language())
     }
 
     /// Install (or upgrade) from a catalog and start it.
@@ -1628,11 +1640,11 @@ impl PluginSystem {
         let plan = self
             .with_installer_for(&c, |i| i.plan(bytes, Some(v.source.clone()), Some((&c.index, &id, &v))))
             .map_err(pkg_err)?;
-        // The consent sheet in the server's language; the plan already verified the bytes.
+        // The consent sheet in the viewer's language; the plan already verified the bytes.
         let catalog = Package::from_bytes(&plan.bytes, &PackageLimits::default())
             .map(|p| runewatt_pkg::i18n::Catalog::from_package(&p))
             .unwrap_or_default();
-        let shown = runewatt_pkg::i18n::localize_manifest(&plan.manifest, &catalog, &self.bridge.language());
+        let shown = runewatt_pkg::i18n::localize_manifest(&plan.manifest, &catalog, &self.shown_language());
         Ok(json!({
             "kind": plan.kind,
             "needs_consent": plan.consent_diff.as_ref().is_none_or(ConsentDiff::needs_consent),
@@ -1926,6 +1938,11 @@ fn strings(v: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The `language` a command's plugin text is shown in (the server's when it's left out).
+fn language_param() -> Value {
+    json!({"type": "string", "description": "BCP 47 language for plugin names, descriptions, settings and consent text"})
+}
+
 fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
@@ -1965,12 +1982,13 @@ pub fn plugin_routes(sys: Arc<PluginSystem>) -> Vec<RouteSpec> {
 impl WsExtension for PluginsExt {
     fn commands(&self) -> Vec<WsCommandSpec> {
         let id = json!({"plugin_id": {"type": "string"}});
-        let pref = json!({"ref": {"type": "string", "description": "catalog id, index entry or file path"}});
+        let pref = json!({"ref": {"type": "string", "description": "catalog id, index entry or file path"}, "language": language_param()});
         vec![
             WsCommandSpec::new("runewatt/plugins/logs", Need::Admin, "Recent plugin output (may contain sensitive information)"),
-            WsCommandSpec::new("runewatt/plugins/list", Need::PluginsRead, "Installed plugins with status, grants and resource use"),
+            WsCommandSpec::new("runewatt/plugins/list", Need::PluginsRead, "Installed plugins with status, grants and resource use")
+                .params(obj(json!({"language": language_param()}), &[])),
             WsCommandSpec::new("runewatt/plugins/search", Need::PluginsRead, "Search the plugin catalogs")
-                .params(obj(json!({"query": {"type": "string"}}), &[])),
+                .params(obj(json!({"query": {"type": "string"}, "language": language_param()}), &[])),
             WsCommandSpec::new("runewatt/plugins/inspect", Need::PluginsRead, "Manifest, trust tier and provenance of a package").params(obj(pref.clone(), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/plan", Need::PluginsRead, "What installing a package would change (consent diff)").params(obj(pref.clone(), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/catalog_status", Need::PluginsRead, "Network catalog freshness"),
@@ -1979,9 +1997,9 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/install", Need::PluginsManage, "Install or upgrade a plugin with the approved grants (non-admins may approve only capabilities their own scopes cover)")
                 .params(obj(json!({
                     "ref": {"type": "string"}, "grants": {"type": "array", "items": {"type": "string"}},
-                    "accept_changes": {"type": "boolean"}, "expected_sha256": {"type": "string"}}), &["ref"])),
+                    "accept_changes": {"type": "boolean"}, "expected_sha256": {"type": "string"}, "language": language_param()}), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/from_github", Need::Admin, "Look up a GitHub repository's release (owner/repo or a release link) and check its build attestation; returns the package with a ref for plan and install")
-                .params(obj(json!({"source": {"type": "string"}}), &["source"])),
+                .params(obj(json!({"source": {"type": "string"}, "language": language_param()}), &["source"])),
             WsCommandSpec::new("runewatt/plugins/github_account", Need::Admin, "Who Runewatt is signed in to GitHub as, for installing from private repositories (never the token)"),
             WsCommandSpec::new("runewatt/plugins/github_set_token", Need::Admin, "Sign in to GitHub with a token that can read the repositories' contents; checked with GitHub before it's kept")
                 .params(obj(json!({"token": {"type": "string"}}), &["token"])),
@@ -2040,82 +2058,94 @@ impl WsExtension for PluginsExt {
             return None;
         }
         let sys = self.0.clone();
+        let lang = req
+            .str("language")
+            .and_then(runewatt_pkg::i18n::normalize_language)
+            .unwrap_or_else(|| sys.bridge.language());
         Some(
-            async move {
-                // Access was checked against the declared scope (commands()) before dispatch.
-                let plugin_id =
-                    || req.str("plugin_id").map(str::to_owned).ok_or_else(|| WsError::invalid("plugin_id is required"));
-                let caller = Caller { scopes: req.scopes.clone(), is_admin: req.is_admin };
-                // Config (even with secrets masked) is for plugin managers, not plugins:read.
-                let view = |v: Value| view_for(&req.scopes, v);
-                match op.as_str() {
-                    "logs" => {
-                        let id = plugin_id()?;
-                        sys.installed(&id)?;
-                        Ok(sys.bridge.logs(&id))
+            VIEWER_LANGUAGE
+                .scope(lang, async move {
+                    // Access was checked against the declared scope (commands()) before dispatch.
+                    let plugin_id = || {
+                        req.str("plugin_id").map(str::to_owned).ok_or_else(|| WsError::invalid("plugin_id is required"))
+                    };
+                    let caller = Caller { scopes: req.scopes.clone(), is_admin: req.is_admin };
+                    // Config (even with secrets masked) is for plugin managers, not plugins:read.
+                    let view = |v: Value| view_for(&req.scopes, v);
+                    match op.as_str() {
+                        "logs" => {
+                            let id = plugin_id()?;
+                            sys.installed(&id)?;
+                            Ok(sys.bridge.logs(&id))
+                        }
+                        "list" => sys.list().map(|l| Value::from(l.into_iter().map(view).collect::<Vec<_>>())),
+                        "search" => Ok(Value::from(sys.search(req.str("query").unwrap_or("")).await)),
+                        "inspect" => {
+                            sys.inspect(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await
+                        }
+                        "plan" => sys.plan(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,
+                        "from_github" => {
+                            sys.from_github(req.str("source").ok_or_else(|| WsError::invalid("source is required"))?)
+                                .await
+                        }
+                        "github_account" => Ok(sys.github_account()),
+                        "github_updates" => Ok(sys.github_updates().await),
+                        "github_set_token" => {
+                            sys.github_set_token(req.str("token").ok_or_else(|| WsError::invalid("token is required"))?)
+                                .await
+                        }
+                        "github_sign_out" => sys.github_sign_out(),
+                        "registry_accounts" => registry::list(&sys.dir),
+                        "registry_set_credentials" | "registry_remove_credentials" => {
+                            let host = req.str("registry").ok_or_else(|| WsError::invalid("registry is required"))?;
+                            let credential = if op == "registry_set_credentials" {
+                                Some(registry::Credential {
+                                    username: req
+                                        .str("username")
+                                        .ok_or_else(|| WsError::invalid("username is required"))?
+                                        .to_owned(),
+                                    token: req
+                                        .str("token")
+                                        .ok_or_else(|| WsError::invalid("token is required"))?
+                                        .to_owned(),
+                                })
+                            } else {
+                                None
+                            };
+                            let _guard = sys.ops.lock().await;
+                            registry::save(&sys.dir, host, credential)
+                        }
+                        "catalog_status" => Ok(sys.catalog_status()),
+                        "worker" => Ok(sys.worker_status()),
+                        "refresh_catalog" => sys.refresh_catalog().await,
+                        "install" => {
+                            let r = req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?.to_owned();
+                            let accept = req.msg.get("accept_changes").and_then(Value::as_bool).unwrap_or(false);
+                            let expected = req.str("expected_sha256").map(str::to_owned);
+                            sys.install_as(&caller, &r, &strings(req.msg.get("grants")), accept, expected.as_deref())
+                                .await
+                        }
+                        "set_config" => {
+                            let config =
+                                req.msg.get("config").cloned().ok_or_else(|| WsError::invalid("config is required"))?;
+                            sys.set_config(&plugin_id()?, config).await
+                        }
+                        "uninstall" => sys.uninstall(&plugin_id()?).await.map(|()| Value::Null),
+                        "set_enabled" => {
+                            let enabled = req
+                                .msg
+                                .get("enabled")
+                                .and_then(Value::as_bool)
+                                .ok_or_else(|| WsError::invalid("enabled is required"))?;
+                            sys.set_enabled(&plugin_id()?, enabled).await
+                        }
+                        "set_grants" => {
+                            sys.set_grants_as(&caller, &plugin_id()?, &strings(req.msg.get("grants"))).await
+                        }
+                        _ => unreachable!(),
                     }
-                    "list" => sys.list().map(|l| Value::from(l.into_iter().map(view).collect::<Vec<_>>())),
-                    "search" => Ok(Value::from(sys.search(req.str("query").unwrap_or("")).await)),
-                    "inspect" => sys.inspect(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,
-                    "plan" => sys.plan(req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?).await,
-                    "from_github" => {
-                        sys.from_github(req.str("source").ok_or_else(|| WsError::invalid("source is required"))?).await
-                    }
-                    "github_account" => Ok(sys.github_account()),
-                    "github_updates" => Ok(sys.github_updates().await),
-                    "github_set_token" => {
-                        sys.github_set_token(req.str("token").ok_or_else(|| WsError::invalid("token is required"))?)
-                            .await
-                    }
-                    "github_sign_out" => sys.github_sign_out(),
-                    "registry_accounts" => registry::list(&sys.dir),
-                    "registry_set_credentials" | "registry_remove_credentials" => {
-                        let host = req.str("registry").ok_or_else(|| WsError::invalid("registry is required"))?;
-                        let credential = if op == "registry_set_credentials" {
-                            Some(registry::Credential {
-                                username: req
-                                    .str("username")
-                                    .ok_or_else(|| WsError::invalid("username is required"))?
-                                    .to_owned(),
-                                token: req
-                                    .str("token")
-                                    .ok_or_else(|| WsError::invalid("token is required"))?
-                                    .to_owned(),
-                            })
-                        } else {
-                            None
-                        };
-                        let _guard = sys.ops.lock().await;
-                        registry::save(&sys.dir, host, credential)
-                    }
-                    "catalog_status" => Ok(sys.catalog_status()),
-                    "worker" => Ok(sys.worker_status()),
-                    "refresh_catalog" => sys.refresh_catalog().await,
-                    "install" => {
-                        let r = req.str("ref").ok_or_else(|| WsError::invalid("ref is required"))?.to_owned();
-                        let accept = req.msg.get("accept_changes").and_then(Value::as_bool).unwrap_or(false);
-                        let expected = req.str("expected_sha256").map(str::to_owned);
-                        sys.install_as(&caller, &r, &strings(req.msg.get("grants")), accept, expected.as_deref()).await
-                    }
-                    "set_config" => {
-                        let config =
-                            req.msg.get("config").cloned().ok_or_else(|| WsError::invalid("config is required"))?;
-                        sys.set_config(&plugin_id()?, config).await
-                    }
-                    "uninstall" => sys.uninstall(&plugin_id()?).await.map(|()| Value::Null),
-                    "set_enabled" => {
-                        let enabled = req
-                            .msg
-                            .get("enabled")
-                            .and_then(Value::as_bool)
-                            .ok_or_else(|| WsError::invalid("enabled is required"))?;
-                        sys.set_enabled(&plugin_id()?, enabled).await
-                    }
-                    "set_grants" => sys.set_grants_as(&caller, &plugin_id()?, &strings(req.msg.get("grants"))).await,
-                    _ => unreachable!(),
-                }
-            }
-            .boxed(),
+                })
+                .boxed(),
         )
     }
 

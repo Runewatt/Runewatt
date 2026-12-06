@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useHass } from '@/stores/hass'
+import { readerLanguage } from '@/i18n'
 import type { RegistryPlugin, ThemePackSummary } from '@/plugins/types'
 const props = defineProps<{ themes: ThemePackSummary['themes']; source?: RegistryPlugin }>()
 const hass = useHass()
@@ -19,7 +20,7 @@ async function load() {
   observer?.disconnect()
   if (!hass.conn || !props.source) return
   try {
-    const p = await hass.conn.sendMessagePromise<RegistryPlugin>({ type: 'runewatt/plugins/inspect', ref: props.source.ref })
+    const p = await hass.conn.sendMessagePromise<RegistryPlugin>({ type: 'runewatt/plugins/inspect', ref: props.source.ref, language: readerLanguage.value })
     loaded.value = p.theme_pack?.themes ?? []
     if (!loaded.value.length) status.value = 'No preview in this package.'
   } catch { status.value = 'Preview unavailable.' }
