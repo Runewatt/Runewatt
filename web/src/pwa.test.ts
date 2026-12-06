@@ -154,6 +154,13 @@ describe('the service worker', () => {
     expect(await w.get('/dashboards/home', { mode: 'navigate' })).toBe('200 kept /')
   })
 
+  it('reports its own build files, including a subpath deployment', () => {
+    const w = worker(['assets/current.js'], 'https://example.github.io/Runewatt/')
+    const postMessage = vi.fn()
+    w.listeners.message!({data:'build-files', ports:[{postMessage}]})
+    expect(postMessage).toHaveBeenCalledWith(['https://example.github.io/Runewatt/assets/current.js'])
+  })
+
   it('never answers the API, sign-in, changes, other sites or files it doesn’t know', async () => {
     const w = worker(['assets/a.js'])
     await w.lifecycle('install')
@@ -294,6 +301,7 @@ async function caches_(w: ReturnType<typeof worker>, name: string) {
 
 describe('Runewatt as an app', () => {
   afterEach(() => {
+    document.querySelectorAll('script[data-update-test]').forEach(s => s.remove())
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     vi.resetModules()
@@ -334,10 +342,22 @@ describe('Runewatt as an app', () => {
     expect(app.installed).toBe(true)
   })
 
-  it('offers a new release that’s waiting, and switches to it on Reload', async () => {
+  it.each([false, true])('offers a reload only when the waiting build differs (already loaded: %s)', async (alreadyLoaded) => {
     const mod = await fresh()
     const { useToasts } = await import('@/stores/toasts')
-    const waiting = { postMessage: vi.fn(), state: 'installed' }
+    const entry = document.createElement('script')
+    entry.type = 'module'
+    entry.src = '/assets/current.js'
+    entry.dataset.updateTest = ''
+    document.head.append(entry)
+    class Channel {
+      port1 = { onmessage: null as null | ((e: {data: string[]}) => void), close() {} }
+      port2 = { postMessage: (data: string[]) => this.port1.onmessage?.({data}), close() {} }
+    }
+    vi.stubGlobal('MessageChannel', Channel)
+    const waiting = { postMessage: vi.fn((message: string, ports?: Channel['port2'][]) => {
+      if (message === 'build-files') ports?.[0]?.postMessage([alreadyLoaded ? entry.src : new URL('/assets/new.js', entry.src).href])
+    }), state: 'installed' }
     const reg = { waiting, installing: null, addEventListener: vi.fn(), update: vi.fn(async () => {}) }
     const container = { controller: {}, register: vi.fn(async () => reg), addEventListener: vi.fn() }
     vi.stubGlobal('navigator', { ...navigator, serviceWorker: container })
@@ -349,7 +369,12 @@ describe('Runewatt as an app', () => {
       vi.useRealTimers()
     }
     expect(container.register).toHaveBeenCalledWith('/sw.js', { scope: '/' })
-    expect(mod.app.updateReady).toBe(true)
+    await vi.waitFor(() => expect(mod.app.updateReady).toBe(!alreadyLoaded))
+    if (alreadyLoaded) {
+      expect(useToasts().items).toHaveLength(0)
+      expect(waiting.postMessage).not.toHaveBeenCalledWith('switch')
+      return
+    }
     const toast = useToasts().items.at(-1)!
     expect(toast.message).toMatch(/new version/)
     toast.action!.run()

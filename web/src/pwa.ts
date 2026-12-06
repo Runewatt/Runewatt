@@ -54,8 +54,31 @@ export function useNewRelease() {
   waiting.postMessage('switch')
 }
 
-function offerUpdate(w: ServiceWorker) {
+/** Compare the waiting cache with the actual entry script already running in this tab.
+ * Navigation is network-first, so the page can be newer than its controlling worker.
+ * Unknown/old workers must not produce an unverified update claim.
+ */
+async function containsCurrentPage(w: ServiceWorker): Promise<boolean | null> {
+  const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src
+  if (!entry) return null
+  return new Promise(resolve => {
+    const channel = new MessageChannel()
+    const finish = (result: boolean | null) => {
+      clearTimeout(timeout)
+      channel.port1.close()
+      channel.port2.close()
+      resolve(result)
+    }
+    const timeout = setTimeout(() => finish(null), 2000)
+    channel.port1.onmessage = event => finish(Array.isArray(event.data) && event.data.every((f: unknown) => typeof f === 'string') ? event.data.includes(entry) : null)
+    try { w.postMessage('build-files', [channel.port2]) } catch { finish(null) }
+  })
+}
+
+async function offerUpdate(w: ServiceWorker) {
   waiting = w
+  const current = await containsCurrentPage(w)
+  if (waiting !== w || w.state !== 'installed' || current !== false) return
   if (app.updateReady) return
   app.updateReady = true
   useToasts().push(t('dv.ready'), 'info', { label: t('dv.reload'), run: useNewRelease }, 60_000)
@@ -64,7 +87,7 @@ function offerUpdate(w: ServiceWorker) {
 function watch(reg: ServiceWorkerRegistration) {
   // Only an update: the first install has no page to replace.
   const consider = (w: ServiceWorker | null) => {
-    if (w && navigator.serviceWorker.controller) offerUpdate(w)
+    if (w && navigator.serviceWorker.controller) void offerUpdate(w)
   }
   consider(reg.waiting)
   reg.addEventListener('updatefound', () => {

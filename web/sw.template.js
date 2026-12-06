@@ -110,6 +110,7 @@ self.addEventListener('notificationclick', (event) => {
 })
 
 self.addEventListener('message', (event) => {
+  if (event.data === 'build-files') event.ports?.[0]?.postMessage(FILES.map((f) => new URL(BASE + f, self.location.href).href))
   if (event.data === 'switch') self.skipWaiting()
   if (event.data === 'seen') event.waitUntil?.(badge(0))
 })

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.9 (2026-12-05)
+
+- The app offers to reload for a new version only when the waiting build is really different from the page that's running. The service worker reports its build files, so a page that's already newer than its worker no longer gets a stale "new version" toast.
+
 ## v0.5.8 (2026-12-05)
 
 - Plugins built for the async contract (`runewatt:plugin@0.3.0-draft`) load without a setting: the manifest picks the contract and linking checks the component implements it. The **Experimental async plugins** setting is retired, and a saved "off" is ignored; embedders can still turn draft support off in the host policy.
