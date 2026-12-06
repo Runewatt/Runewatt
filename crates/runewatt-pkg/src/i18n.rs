@@ -14,6 +14,7 @@
 //! Lookup for a language walks a chain: `fr-CA`, then `fr`, then `en`, then the manifest.
 //! Placeholders are `{name}`; plural objects choose a form with the `count` argument.
 
+use crate::plugin_ui::{Component, UiPage};
 use crate::{Error, Manifest, Package, Result};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -46,7 +47,8 @@ pub const MAX_ARG_VALUE_BYTES: usize = 1024;
 pub const MAX_KEY_BYTES: usize = 256;
 
 /// Top-level sections a plugin translation file may have.
-pub const SECTIONS: &[&str] = &["name", "description", "capabilities", "config", "entity", "services", "messages"];
+pub const SECTIONS: &[&str] =
+    &["name", "description", "capabilities", "config", "entity", "services", "messages", "ui_pages"];
 
 const PLURAL_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other"];
 
@@ -446,6 +448,9 @@ impl Catalog {
                 }
             }
         }
+        for (path, text) in page_texts(m) {
+            add(path, &text);
+        }
         if let Some(en) = self.files.get(BASE_LANGUAGE) {
             walk(en, &mut Vec::new(), &mut |path, leaf| {
                 if !leaf.as_str().is_some_and(|t| t.starts_with(COMMON_PREFIX)) {
@@ -531,6 +536,115 @@ pub fn localize_manifest(m: &Manifest, cat: &Catalog, lang: &str) -> Manifest {
     out
 }
 
+/// The most a page's components may serialize to; the web app refuses larger pages.
+const MAX_PAGE_COMPONENT_BYTES: usize = 64 * 1024;
+
+/// A declarative plugin page (docs/plugin-ui.md) as shown to someone reading `lang`: its
+/// title and each component's text, label and field labels from the translation files'
+/// `ui_pages` section, `@common.` references resolved. Service names, data and layout are
+/// never translated. If translated text would make the page too large to show, the
+/// components stay in the manifest's language.
+pub fn localize_page(page: &UiPage, cat: &Catalog, lang: &str) -> UiPage {
+    let mut out = page.clone();
+    let tr = |index: usize, rest: &[&str], fallback: &str| {
+        let index = index.to_string();
+        let mut path = vec!["ui_pages", page.id.as_str(), "components", index.as_str()];
+        path.extend_from_slice(rest);
+        cat.text(lang, &path, Some(fallback), &[]).unwrap_or_else(|| fallback.to_string())
+    };
+    out.title = cat.text(lang, &["ui_pages", &page.id, "title"], Some(&page.title), &[]).unwrap_or_default();
+    for (i, c) in out.components.iter_mut().enumerate() {
+        match c {
+            Component::Text { text } => *text = tr(i, &["text"], text),
+            Component::Button { label, .. } => *label = tr(i, &["label"], label),
+            Component::Form { label, fields, .. } => {
+                *label = tr(i, &["label"], label);
+                for f in fields {
+                    f.label = tr(i, &["fields", &f.name], &f.label);
+                }
+            }
+            Component::Gallery { .. } => {}
+        }
+    }
+    if serde_json::to_vec(&out.components).map_or(true, |b| b.len() > MAX_PAGE_COMPONENT_BYTES) {
+        out.components = page.components.clone();
+    }
+    out
+}
+
+/// Every translatable string in the manifest's declarative pages, by translation path.
+fn page_texts(m: &Manifest) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for p in &m.ui_pages {
+        out.push((format!("ui_pages.{}.title", p.id), p.title.clone()));
+        for (i, c) in p.components.iter().enumerate() {
+            let at = format!("ui_pages.{}.components.{i}", p.id);
+            match c {
+                Component::Text { text } => out.push((format!("{at}.text"), text.clone())),
+                Component::Button { label, .. } => out.push((format!("{at}.label"), label.clone())),
+                Component::Form { label, fields, .. } => {
+                    out.push((format!("{at}.label"), label.clone()));
+                    for f in fields {
+                        out.push((format!("{at}.fields.{}", f.name), f.label.clone()));
+                    }
+                }
+                Component::Gallery { .. } => {}
+            }
+        }
+    }
+    out
+}
+
+/// A translated page title or label: one line, at most `max` UTF-16 units (what the web
+/// app measures).
+fn short_text(v: &Value, max: usize, at: &str) -> std::result::Result<(), String> {
+    match v.as_str() {
+        Some(s) if !s.trim().is_empty() && !s.contains('\n') && s.encode_utf16().count() <= max => Ok(()),
+        _ => Err(format!("{at} must be one non-empty line of at most {max} characters")),
+    }
+}
+
+fn check_ui_pages(m: &Manifest, section: &Value) -> std::result::Result<(), String> {
+    for (id, p) in section.as_object().ok_or("ui_pages must be an object")? {
+        let page = m.ui_pages.iter().find(|x| &x.id == id).ok_or(format!("ui_pages.{id}: not a page in ui_pages"))?;
+        for (key, v) in p.as_object().ok_or(format!("ui_pages.{id} must be an object"))? {
+            match key.as_str() {
+                "title" => short_text(v, 80, &format!("ui_pages.{id}.title"))?,
+                "components" => {
+                    for (i, c) in v.as_object().ok_or(format!("ui_pages.{id}.components must be an object"))? {
+                        let component = i
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| n.to_string() == *i)
+                            .and_then(|n| page.components.get(n))
+                            .ok_or(format!("ui_pages.{id}.components.{i}: no component at that index"))?;
+                        for (k, t) in c.as_object().ok_or(format!("ui_pages.{id}.components.{i} must be an object"))? {
+                            let at = format!("ui_pages.{id}.components.{i}.{k}");
+                            match (component, k.as_str()) {
+                                (Component::Text { .. }, "text") if t.is_string() => {}
+                                (Component::Button { .. } | Component::Form { .. }, "label") => {
+                                    short_text(t, 160, &at)?;
+                                }
+                                (Component::Form { fields, .. }, "fields") => {
+                                    for (name, label) in t.as_object().ok_or(format!("{at} must be an object"))? {
+                                        if !fields.iter().any(|f| &f.name == name) {
+                                            return Err(format!("{at}.{name}: not a field of this form"));
+                                        }
+                                        short_text(label, 160, &format!("{at}.{name}"))?;
+                                    }
+                                }
+                                _ => return Err(format!("{at}: not text this component has")),
+                            }
+                        }
+                    }
+                }
+                other => return Err(format!("ui_pages.{id}.{other}: expected title or components")),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Check every translation file a package ships. `strict` (packing) also refuses
 /// `@common.` references this build doesn't know; installs accept them (the plugin may be
 /// newer than the server) and show the humanized key until the server catches up.
@@ -572,6 +686,7 @@ fn manifest_texts(m: &Manifest) -> Vec<(String, String)> {
             }
         }
     }
+    out.extend(page_texts(m));
     out
 }
 
@@ -633,6 +748,7 @@ fn check_file(m: &Manifest, v: &Value, strict: bool) -> std::result::Result<(), 
                     return Err(format!("{k} must be an object"));
                 }
             }
+            "ui_pages" => check_ui_pages(m, child)?,
             other => return Err(format!("unknown section {other:?} (expected {})", SECTIONS.join(", "))),
         }
     }
@@ -942,5 +1058,86 @@ mod tests {
         check(unknown, false).unwrap();
         let deep = json!({"messages": {"a": {"b": {"c": {"d": {"e": {"f": "too deep"}}}}}}});
         assert!(check(deep, true).is_err());
+    }
+
+    fn page_manifest() -> Manifest {
+        let mut v = serde_json::to_value(manifest()).unwrap();
+        v["ui_pages"] = json!([{
+            "id": "panel", "title": "Panel", "icon": "mdi:tune", "placements": ["page"], "services": ["demo.run"],
+            "components": [
+                {"type": "text", "text": "Hello"},
+                {"type": "button", "label": "Run", "service": "demo.run"},
+                {"type": "form", "label": "Set", "service": "demo.run",
+                 "fields": [{"name": "level", "label": "@common.config.host", "kind": "text"}]}
+            ]
+        }]);
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn localizes_plugin_pages() {
+        let m = page_manifest();
+        let fr = json!({"ui_pages": {"panel": {"title": "Panneau", "components": {
+            "0": {"text": "Bonjour"}, "2": {"label": "Régler"}
+        }}}});
+        let files = BTreeMap::from([("translations/fr.json".to_string(), serde_json::to_vec(&fr).unwrap())]);
+        check_package(&m, &files, true).unwrap();
+        let cat = Catalog::from_files(BTreeMap::from([("fr".to_string(), fr)]));
+        let page = localize_page(&m.ui_pages[0], &cat, "fr-CA");
+        assert_eq!(page.title, "Panneau");
+        let Component::Text { text } = &page.components[0] else { panic!() };
+        assert_eq!(text, "Bonjour");
+        // Left out: the manifest's text. A common reference: the dictionary's French.
+        let Component::Button { label, service, .. } = &page.components[1] else { panic!() };
+        assert_eq!((label.as_str(), service.as_str()), ("Run", "demo.run"));
+        let Component::Form { label, fields, .. } = &page.components[2] else { panic!() };
+        assert_eq!(label, "Régler");
+        assert_eq!(fields[0].label, render(&json!("@common.config.host"), "fr", &[]));
+        assert_ne!(fields[0].label, "@common.config.host");
+        assert_eq!(localize_page(&m.ui_pages[0], &cat, "de").title, "Panel");
+        assert!(cat.missing(&m, "fr").contains(&"ui_pages.panel.components.1.label".to_string()));
+        assert!(!cat.missing(&m, "fr").contains(&"ui_pages.panel.title".to_string()));
+
+        // Text that would make the page too large to show leaves the components untranslated.
+        let mut big = m.ui_pages[0].clone();
+        big.components = vec![big.components[0].clone(); 32];
+        let mut tr = Map::new();
+        for i in 0..32 {
+            tr.insert(i.to_string(), json!({"text": "é".repeat(MAX_STRING_CHARS)}));
+        }
+        let cat = Catalog::from_files(BTreeMap::from([(
+            "fr".to_string(),
+            json!({"ui_pages": {"panel": {"title": "Grand", "components": tr}}}),
+        )]));
+        let shown = localize_page(&big, &cat, "fr");
+        assert_eq!(shown.title, "Grand");
+        assert_eq!(shown.components, big.components);
+    }
+
+    #[test]
+    fn checks_page_translations() {
+        let m = page_manifest();
+        let check = |v: Value| {
+            let files = BTreeMap::from([("translations/fr.json".to_string(), serde_json::to_vec(&v).unwrap())]);
+            check_package(&m, &files, true)
+        };
+        check(json!({"ui_pages": {"panel": {"components": {"2": {"fields": {"level": "Niveau"}}}}}})).unwrap();
+        for bad in [
+            json!({"ui_pages": {"other": {"title": "x"}}}),
+            json!({"ui_pages": {"panel": {"subtitle": "x"}}}),
+            json!({"ui_pages": {"panel": {"title": ""}}}),
+            json!({"ui_pages": {"panel": {"title": "x".repeat(81)}}}),
+            json!({"ui_pages": {"panel": {"title": "two\nlines"}}}),
+            json!({"ui_pages": {"panel": {"components": {"3": {"text": "x"}}}}}),
+            json!({"ui_pages": {"panel": {"components": {"01": {"label": "x"}}}}}),
+            json!({"ui_pages": {"panel": {"components": {"+1": {"label": "x"}}}}}),
+            json!({"ui_pages": {"panel": {"components": {"0": {"label": "text has no label"}}}}}),
+            json!({"ui_pages": {"panel": {"components": {"1": {"text": "a button has no text"}}}}}),
+            json!({"ui_pages": {"panel": {"components": {"1": {"label": "x".repeat(161)}}}}}),
+            json!({"ui_pages": {"panel": {"components": {"0": {"text": {"one": "a", "other": "b"}}}}}}),
+            json!({"ui_pages": {"panel": {"components": {"2": {"fields": {"nope": "x"}}}}}}),
+        ] {
+            assert!(check(bad.clone()).is_err(), "{bad}");
+        }
     }
 }

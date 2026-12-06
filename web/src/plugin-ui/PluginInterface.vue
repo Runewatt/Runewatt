@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHass } from '@/stores/hass'
-import { t } from '@/i18n'
+import { locale, t } from '@/i18n'
 import type { PluginUi, UiEntity } from '../../../sdk/ui'
 import { pageLocation, type PageBundle } from './types'
 import { validPage } from './validation'
@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{pluginId:string;pageId:string;entityId?:
 const hass=useHass(), router=useRouter(), bundle=ref<PageBundle>(), error=ref(''), generation=ref(0)
 let active=true, inflight=0, heartbeat:ReturnType<typeof setTimeout>|undefined
 const why=(e:unknown)=>e instanceof Error?e.message:String(e)
-const binding=()=>({plugin_id:props.pluginId,page_id:props.pageId,entity_id:props.entityId??null,placement:props.placement,digest:bundle.value?.page.digest})
+const binding=()=>({plugin_id:props.pluginId,page_id:props.pageId,entity_id:props.entityId??null,placement:props.placement,digest:bundle.value?.page.digest,language:locale.value})
 async function command(op:string,args:Record<string,unknown>={}) {
   if (!active || !hass.conn || hass.mode==='share') throw new Error(t('pu.sign_in'))
   const epoch=generation.value
@@ -48,7 +48,7 @@ async function button(service:string,data:Record<string,unknown>,label:string){
 }
 onMounted(()=>void load())
 onBeforeUnmount(()=>{active=false;generation.value++;clearTimeout(heartbeat)})
-watch(()=>[props.pluginId,props.pageId,props.entityId,props.placement,hass.conn],()=>void load())
+watch(()=>[props.pluginId,props.pageId,props.entityId,props.placement,hass.conn,locale.value],()=>void load())
 </script>
 <template><section class="plugin-interface">
   <p v-if="error" role="alert">{{error}} <button class="btn" @click="load">{{t('pu.reload')}}</button></p>

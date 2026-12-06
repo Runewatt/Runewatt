@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.12 (2026-12-05)
+
+- Plugins can translate their pages: titles, text, and button and form labels go in a `ui_pages` section of the plugin's translation files, checked against the manifest by `rwp pack`. Each reader sees plugin pages and plugin names in the language picked in their browser, and open pages reload when it changes (docs/localization.md#plugin-pages).
+- The Samsung TV plugin (0.2.1) ships its Frame gallery title in all 21 app languages.
+
 ## v0.5.11 (2026-12-05)
 
 - Plugin pages, plugin cards, the Frame gallery, Settings › Performance and plugin dashboard suggestions are now translated into all 21 app languages. Performance figures use the app language's number and percent formats.

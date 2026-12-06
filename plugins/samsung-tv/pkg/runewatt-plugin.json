@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.samsung_tv",
   "name": "Samsung TV (local)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -106,5 +106,27 @@
         }
       ]
     }
-  ]
+  ],
+  "translations": {
+    "cs": "translations/cs.json",
+    "da": "translations/da.json",
+    "de": "translations/de.json",
+    "el": "translations/el.json",
+    "es": "translations/es.json",
+    "fi": "translations/fi.json",
+    "fr": "translations/fr.json",
+    "it": "translations/it.json",
+    "ja": "translations/ja.json",
+    "ko": "translations/ko.json",
+    "nb": "translations/nb.json",
+    "nl": "translations/nl.json",
+    "pl": "translations/pl.json",
+    "pt-PT": "translations/pt-PT.json",
+    "pt": "translations/pt.json",
+    "sv": "translations/sv.json",
+    "tr": "translations/tr.json",
+    "uk": "translations/uk.json",
+    "zh-Hans": "translations/zh-Hans.json",
+    "zh-Hant": "translations/zh-Hant.json"
+  }
 }

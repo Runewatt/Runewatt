@@ -2,6 +2,7 @@
 //! owned targets, the page's exact action list and the viewer's normal service scopes.
 use super::*;
 use runewatt_core::Runewatt;
+use runewatt_pkg::i18n::{self, Catalog};
 use runewatt_pkg::plugin_ui::UiPage;
 use std::collections::BTreeMap;
 
@@ -106,10 +107,17 @@ impl PluginUi {
         }
         Ok(())
     }
-    fn summary(&self, pkg: &Package, page: &UiPage, entity: Option<&str>) -> Value {
-        let mut v = serde_json::to_value(page).unwrap();
-        v["plugin_id"] = json!(pkg.manifest().id);
-        v["plugin_name"] = json!(pkg.manifest().name);
+    /// The viewer's language (the web app sends its own), else the server's.
+    fn language(&self, req: &WsRequest) -> String {
+        req.str("language").and_then(i18n::normalize_language).unwrap_or_else(|| self.sys.bridge.language())
+    }
+    /// A page as the viewer reads it: title, labels and text from the plugin's translation
+    /// files (docs/localization.md). Services, consent and checks use the manifest's page.
+    fn summary(&self, pkg: &Package, cat: &Catalog, lang: &str, page: &UiPage, entity: Option<&str>) -> Value {
+        let m = pkg.manifest();
+        let mut v = serde_json::to_value(i18n::localize_page(page, cat, lang)).unwrap();
+        v["plugin_id"] = json!(m.id);
+        v["plugin_name"] = json!(cat.text(lang, &["name"], Some(&m.name), &[]).unwrap_or_else(|| m.name.clone()));
         v["digest"] = json!(pkg.digest());
         v["entity_id"] = json!(entity);
         v
@@ -123,18 +131,20 @@ impl PluginUi {
             reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
         )]
         let lock = self.sys.with_installer(|i| i.lockfile()).map_err(pkg_err)?;
+        let lang = self.language(req);
         let mut pages = vec![];
         for id in lock.plugins.keys() {
             let Ok(pkg) = self.package(id) else { continue };
+            let cat = Catalog::from_package(&pkg);
             for p in &pkg.manifest().ui_pages {
                 if p.entity_domains.is_empty() {
                     if self.target(req, id, p, None).is_ok() {
-                        pages.push(self.summary(&pkg, p, None));
+                        pages.push(self.summary(&pkg, &cat, &lang, p, None));
                     }
                 } else {
                     for entity in self.sys.bridge.entities_of(id) {
                         if self.target(req, id, p, Some(entity.as_str())).is_ok() {
-                            pages.push(self.summary(&pkg, p, Some(entity.as_str())));
+                            pages.push(self.summary(&pkg, &cat, &lang, p, Some(entity.as_str())));
                         }
                     }
                 }
@@ -146,7 +156,7 @@ impl PluginUi {
         if op == "list" {
             return self.list(&req);
         }
-        for key in ["plugin_id", "page_id", "placement", "digest"] {
+        for key in ["plugin_id", "page_id", "placement", "digest", "language"] {
             if req.msg.get(key).is_some_and(|v| !v.is_string()) {
                 return Err(WsError::invalid(format!("{key} must be a string")));
             }
@@ -172,7 +182,10 @@ impl PluginUi {
             return Err(WsError::new("stale_interface", "Plugin updated. Reopen its interface."));
         }
         match op {
-            "open" => Ok(json!({"page":self.summary(&pkg,page,entity)})),
+            "open" => {
+                let cat = Catalog::from_package(&pkg);
+                Ok(json!({"page": self.summary(&pkg, &cat, &self.language(&req), page, entity)}))
+            }
             "entities" => {
                 let states: Vec<_> = self
                     .sys

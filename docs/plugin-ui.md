@@ -25,6 +25,10 @@ No browser-specific network sandbox is needed for plugin UI code because none ru
 }
 ```
 
+Page titles, text, and button and form labels can be translated in the plugin's
+translation files (`ui_pages` in [localization.md](localization.md#plugin-pages)); each
+reader sees the page in their browser's language.
+
 Services must be exact names in the plugin's namespace or its declared entity
 domains. Device pages are bound to one readable entity owned by the plugin.
 `requires_attribute` optionally requires a true boolean attribute on that entity.

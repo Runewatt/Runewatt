@@ -9,6 +9,7 @@ config). That covers:
 | Plugin store, install and consent sheet, plugin page | Name, description, each capability's "why", settings titles, descriptions and choices |
 | Entities | Names of entities registered with a `translation_key` |
 | Services | Names and descriptions of the plugin's services |
+| Plugin pages | Page titles, text, button and form labels ([below](#plugin-pages)) |
 | HA clients (`frontend/get_translations`) | Entity names and states, service text, plugin titles, and the standard state names for every platform |
 | The plugin's own messages | Errors, notifications and other text it makes at run time, through `runewatt:locale` ([below](#translating-at-run-time)) |
 
@@ -70,6 +71,10 @@ Each file is an object with any of these sections, all optional:
   "messages": {
     // free-form text the plugin translates at run time (see "Translating at run time")
     "filter_due": { "one": "Filtre à changer dans {count} jour.", "other": "Filtre à changer dans {count} jours." }
+  },
+  "ui_pages": {
+    // <page id>.title, and components.<index> for each component's text (see "Plugin pages")
+    "controls": { "title": "Commandes", "components": { "1": { "label": "Actualiser" } } }
   }
 }
 ```
@@ -104,6 +109,50 @@ An explicit `.name(…)` wins over the translation, as in Home Assistant. The na
 when the entity registers, so after changing the server language, restart the plugin (or the
 server) to rename existing entities. HA clients that call `frontend/get_translations` follow
 the language change right away.
+
+### Plugin pages
+
+A [declarative page](plugin-ui.md) is translated under `ui_pages.<page id>`: its `title`,
+and in `components`, keyed by the component's position in the manifest (from `"0"`), a text
+component's `text`, a button's `label`, or a form's `label` plus `fields.<field name>` for
+each field's label. For this manifest:
+
+```json
+"ui_pages": [{
+  "id": "controls", "title": "Device controls", "icon": "mdi:remote", "placements": ["page"],
+  "services": ["my_plugin.refresh", "my_plugin.set_level"],
+  "components": [
+    {"type": "text", "text": "Refresh this device’s information."},
+    {"type": "button", "label": "Refresh device", "service": "my_plugin.refresh"},
+    {"type": "form", "label": "Set level", "service": "my_plugin.set_level",
+     "fields": [{"name": "level", "label": "Level", "kind": "number"}]}
+  ]
+}]
+```
+
+a German file could say:
+
+```json
+"ui_pages": {
+  "controls": {
+    "title": "Gerätesteuerung",
+    "components": {
+      "0": { "text": "Die Angaben dieses Geräts neu laden." },
+      "1": { "label": "Gerät aktualisieren" },
+      "2": { "label": "Stufe einstellen", "fields": { "level": "Stufe" } }
+    }
+  }
+}
+```
+
+Each reader sees the page in the language picked in their browser, and the page reloads when
+they change it. Titles and labels are one line (80 characters for a title, 160 for a label);
+plurals aren't allowed here. Service names, data and the page's layout come from the manifest
+and are never translated, and the consent sheet's list of what a page can do always shows the
+manifest's page. `rwp pack` refuses an entry for a page, component index, field or kind of
+text the manifest doesn't have, so reordering components means updating the translations
+(`rwp inspect` lists what each language is missing). Translated text that would make a page
+larger than the 64 KiB a page may be shows that page's components in the manifest's language.
 
 ### Plurals and placeholders
 
@@ -285,5 +334,6 @@ A few habits keep the translations whole sentences:
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
   lay pages out right to left.
 - Text the server sends (the server settings form, plugin text, camera status) follows the
-  server's language, not the one picked in the browser. The demo house's names and the *What's new*
+  server's language, not the one picked in the browser. Plugin pages are the exception: they
+  follow the browser's. The demo house's names and the *What's new*
   entries stay in English.

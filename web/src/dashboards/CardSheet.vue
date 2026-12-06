@@ -168,7 +168,7 @@ const codeCardsError = ref('')
 const pluginPages = ref<PluginPage[]>([])
 const pluginPagesError = ref('')
 async function loadPluginPages() {
-  try { pluginPages.value = (await hass.conn!.sendMessagePromise<PluginPage[]>({type:'runewatt/plugin_ui/list'})).filter(p => p.placements.includes('card')) }
+  try { pluginPages.value = (await hass.conn!.sendMessagePromise<PluginPage[]>({type:'runewatt/plugin_ui/list',language:locale.value})).filter(p => p.placements.includes('card')) }
   catch(e) { pluginPagesError.value = String(e) }
 }
 function choosePluginPage(key: string) {
