@@ -1,0 +1,123 @@
+/* Forced colors: Windows contrast themes and other modes that swap every color for a few system ones and drop
+   backgrounds, gradients and shadows. Anything that showed an edge, a choice or a state by color alone gets a border,
+   an outline or a system color here, so it still shows. Uses only system colors (Canvas, CanvasText, Highlight,
+   HighlightText, ButtonText, GrayText), which follow the person's chosen contrast theme. */
+@media (forced-colors: active) {
+  /* Each color here is !important: a component's own (scoped, so more specific) colors would otherwise win, and
+     with forced-color-adjust: none they would show. */
+
+  /* Focus is always an outline: some parts draw their own focus ring as a shadow, which forced colors removes. */
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  .input:focus {
+    outline: 2px solid Highlight !important;
+  }
+
+  /* Surfaces: a card's edge was its background against the page. */
+  .tile,
+  .dcard,
+  .card,
+  .panel,
+  .menu,
+  .pill,
+  .chip,
+  .timeline,
+  dialog {
+    border: 1px solid CanvasText !important;
+  }
+  .btn,
+  .icon-btn {
+    border: 1px solid ButtonText !important;
+  }
+  .btn:disabled,
+  .icon-btn:disabled {
+    border-color: GrayText !important;
+    color: GrayText !important;
+  }
+
+  /* The current choice (a tab, a radio button, a pressed button, the open page) in the selection colors. */
+  [role='tab'][aria-selected='true'],
+  [role='radio'][aria-checked='true'],
+  [role='option'][aria-selected='true'],
+  [aria-pressed='true']:not(.dcard),
+  [aria-current='page'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+    border-color: Highlight !important;
+  }
+  :is([role='tab'][aria-selected='true'], [role='radio'][aria-checked='true'], [role='option'][aria-selected='true'], [aria-pressed='true']:not(.dcard), [aria-current='page']) * {
+    color: HighlightText !important;
+  }
+
+  /* Switches: the track gets an edge and the knob the text color; on, the track fills with the selection color. */
+  [role='switch']:not(input):not(.tile-main),
+  input[role='switch'] + .track,
+  .tile-main[role='switch'] .knob,
+  .toggle .switch {
+    forced-color-adjust: none;
+    background: Canvas !important;
+    border: 1px solid CanvasText !important;
+  }
+  [role='switch']:not(input):not(.tile-main) > span,
+  input[role='switch'] + .track .thumb,
+  .tile-main[role='switch'] .knob > span,
+  .toggle .switch .thumb {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+  [role='switch'][aria-checked='true']:not(input):not(.tile-main),
+  input[role='switch']:checked + .track,
+  .tile-main[role='switch'][aria-checked='true'] .knob,
+  .toggle.on .switch {
+    background: Highlight !important;
+    border-color: Highlight !important;
+  }
+  [role='switch'][aria-checked='true']:not(input):not(.tile-main) > span,
+  input[role='switch']:checked + .track .thumb,
+  .tile-main[role='switch'][aria-checked='true'] .knob > span,
+  .toggle.on .switch .thumb {
+    background: HighlightText !important;
+  }
+  [role='switch']:disabled,
+  input[role='switch']:disabled + .track {
+    border-color: GrayText !important;
+  }
+  [role='switch']:disabled > span,
+  input[role='switch']:disabled + .track .thumb {
+    background: GrayText !important;
+  }
+
+  /* Sliders: the filled part of the track was a gradient, which forced colors drops. */
+  .range {
+    forced-color-adjust: none;
+  }
+  .range::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, Highlight var(--pct), GrayText var(--pct)) !important;
+  }
+  .range::-moz-range-track {
+    background: linear-gradient(to right, Highlight var(--pct), GrayText var(--pct)) !important;
+  }
+  .range::-webkit-slider-thumb {
+    background: Canvas !important;
+    border-color: CanvasText !important;
+  }
+  .range::-moz-range-thumb {
+    background: Canvas !important;
+    border-color: CanvasText !important;
+  }
+
+  /* Charts keep their own colors, so each line still matches its legend. */
+  .plot,
+  .spark svg,
+  .swatch {
+    forced-color-adjust: none;
+  }
+  /* An entity's state timeline: the "on" stretches were a colored background. */
+  .timeline .seg.on {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+}

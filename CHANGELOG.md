@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.25 (2026-12-05)
+
+- Runewatt now works with Windows contrast themes and other forced-colors modes. Cards, buttons and tiles keep their edges, and focus is always a visible outline. The current tab, choice and page show in your theme's selection color. Switches show on and off, sliders show how far they're set, and charts keep their own colors so each line matches its legend.
+- A test keeps the contrast-theme styles loaded, keeps them to your theme's colors, and checks that every switch is one they draw.
+
 ## v0.5.24 (2026-12-05)
 
 - Tabs, choice buttons and the dashboard's More menu now work with the arrow keys. Tab goes into a group once, on the current choice, and the arrows (and Home and End) move inside it. This covers the editor views, plugin tabs, appearance choices, entity filters, theme editor options, helper kinds and token presets.
