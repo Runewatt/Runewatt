@@ -137,6 +137,8 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
         class="dial"
         :class="{ dragging, off: !active }"
         viewBox="0 0 200 200"
+        role="group"
+        :aria-label="name"
         @pointerdown="onDown"
         @pointermove="onMove"
         @pointerup="onUp"

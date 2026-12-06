@@ -3100,5 +3100,15 @@
   },
   "lbc.none": {
     "other": "過去 {count} 時間に何も起きていません。"
+  },
+  "ch.summary": "現在 {now}、最低 {lo}、最高 {hi}、{since} から",
+  "ch.named": "{name}：{summary}",
+  "ch.show_table": "表で表示",
+  "ch.time": "時刻",
+  "ch.state": "状態",
+  "ch.caption_hourly": "1 時間ごとの平均",
+  "ch.caption_averages": "期間ごとの平均",
+  "ch.last_hours": {
+    "other": "過去 {count} 時間"
   }
 }

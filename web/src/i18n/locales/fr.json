@@ -3266,5 +3266,17 @@
   "lbc.none": {
     "one": "Rien ne s’est passé au cours de la dernière heure.",
     "other": "Rien ne s’est passé au cours des {count} dernières heures."
+  },
+  "ch.summary": "Actuellement {now}, min. {lo}, max. {hi}, depuis {since}",
+  "ch.named": "{name} : {summary}",
+  "ch.show_table": "Afficher sous forme de tableau",
+  "ch.time": "Heure",
+  "ch.state": "État",
+  "ch.caption_hourly": "Moyenne par heure",
+  "ch.caption_averages": "Moyenne par période",
+  "ch.last_hours": {
+    "one": "Dernière {count} heure",
+    "many": "Dernières {count} heures",
+    "other": "Dernières {count} heures"
   }
 }

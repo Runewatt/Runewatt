@@ -4,6 +4,8 @@ import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
 import { entityName } from '@/utils/entity'
 import { t as tr } from '@/i18n'
+import ChartTable from '@/components/ChartTable.vue'
+import { chartSummary, type Series } from '@/utils/chartText'
 
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
@@ -78,12 +80,21 @@ const paths = computed(() => {
   })
 })
 const unitOf = (id: string) => String(hass.entities[id]?.attributes.unit_of_measurement ?? '')
+const nameOf = (id: string) => (hass.entities[id] ? entityName(hass.entities[id]!) : id)
+const span = computed(() => hours.value * 3600_000)
+// Re-read on each new reading, so the words and the table follow the live line.
+const until = computed(() => Math.max(Date.now(), ...Object.values(series.value).map((s) => s[s.length - 1]?.t ?? 0)))
+const shown = computed<Series[]>(() => ids.value.map((id) => ({ name: nameOf(id), unit: unitOf(id), points: (series.value[id] ?? []).filter((p) => p.t >= until.value - span.value) })))
+const label = computed(() => {
+  const words = chartSummary(shown.value, span.value)
+  return words ? `${tr('dt.chart_label', { names: ids.value.map(nameOf).join(', ') })}. ${words}` : tr('dt.chart_label', { names: ids.value.map(nameOf).join(', ') })
+})
 </script>
 
 <template>
   <div class="dcard chart">
-    <span class="dcard-title">{{ card.title || `Last ${hours} hours` }}</span>
-    <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="plot" role="img" :aria-label="tr('dt.chart_label', { names: ids.map((id) => (hass.entities[id] ? entityName(hass.entities[id]!) : id)).join(', ') })">
+    <span class="dcard-title">{{ card.title || tr('ch.last_hours', { count: hours }) }}</span>
+    <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="plot" role="img" :aria-label="label">
       <template v-for="p in paths" :key="p.id">
         <template v-if="style === 'bar'">
           <rect v-for="(b, j) in p.bars" :key="j" :x="b.x" :y="b.y" :width="b.w" :height="b.h" :fill="p.color" rx="1.5" />
@@ -94,6 +105,7 @@ const unitOf = (id: string) => String(hass.entities[id]?.attributes.unit_of_meas
         </template>
       </template>
     </svg>
+    <ChartTable hidden :series="shown" :from="until - span" :to="until" :rows="Math.min(24, Math.max(6, hours))" :caption="tr('ch.caption_averages')" />
     <ul class="legend">
       <li v-for="p in paths" :key="p.id">
         <span class="swatch" :style="{ background: p.color }"></span>

@@ -3266,5 +3266,17 @@
   "lbc.none": {
     "one": "Non è successo nulla nell’ultima ora.",
     "other": "Non è successo nulla nelle ultime {count} ore."
+  },
+  "ch.summary": "Ora {now}, minimo {lo}, massimo {hi}, da {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Mostra come tabella",
+  "ch.time": "Orario",
+  "ch.state": "Stato",
+  "ch.caption_hourly": "Media per ogni ora",
+  "ch.caption_averages": "Media per ogni periodo",
+  "ch.last_hours": {
+    "one": "Ultima {count} ora",
+    "many": "Ultime {count} ore",
+    "other": "Ultime {count} ore"
   }
 }

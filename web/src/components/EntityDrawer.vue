@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import Sheet from './Sheet.vue'
 import Icon from './Icon.vue'
 import Sparkline from './Sparkline.vue'
+import ChartTable from './ChartTable.vue'
 import EntityCard from './cards/EntityCard.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
@@ -15,6 +16,7 @@ import { useNow } from '@/composables/useNow'
 import { domainOf, entityName, iconFor, relativeTime, stateLabel } from '@/utils/entity'
 import { changedBy, type ActivityEntry } from '@/tokens/activity'
 import { rtf } from '@/utils/time'
+import { chartTime } from '@/utils/chartText'
 import { t } from '@/i18n'
 
 const hass = useHass()
@@ -122,7 +124,8 @@ async function copyId() {
 
       <section v-if="numeric" class="block">
         <h3>{{ t('dr.last_24h') }}</h3>
-        <Sparkline :points="points" :height="120" color="var(--accent)" show-axis :unit="String(entity.attributes.unit_of_measurement ?? '')" />
+        <Sparkline :points="points" :height="120" color="var(--accent)" show-axis :unit="String(entity.attributes.unit_of_measurement ?? '')" :label="t('dr.last_24h')" />
+        <ChartTable :series="[{ name: entityName(entity), unit: String(entity.attributes.unit_of_measurement ?? ''), points }]" :from="now - 86_400_000" :to="now" :caption="t('ch.caption_hourly')" />
       </section>
       <section v-else-if="segments.length" class="block">
         <h3>{{ t('dr.last_24h') }}</h3>
@@ -130,6 +133,13 @@ async function copyId() {
           <span v-for="(s, i) in segments" :key="i" class="seg" :class="{ on: activeStates.has(s.v) }" :style="{ left: `${s.left}%`, width: `${s.width}%` }" :title="s.v"></span>
         </div>
         <div class="tl-labels"><span>{{ rtf('short').format(-24, 'hour') }}</span><span>{{ t('dr.now') }}</span></div>
+        <details class="changes">
+          <summary>{{ t('ch.show_table') }}</summary>
+          <table>
+            <thead><tr><th scope="col">{{ t('ch.time') }}</th><th scope="col">{{ t('ch.state') }}</th></tr></thead>
+            <tbody><tr v-for="p in timeline" :key="p.t"><th scope="row">{{ chartTime(p.t, 86_400_000) }}</th><td>{{ stateLabel({ ...entity, state: p.v }) }}</td></tr></tbody>
+          </table>
+        </details>
       </section>
 
       <section class="block">
@@ -231,6 +241,28 @@ async function copyId() {
 }
 .seg.on {
   background: var(--on);
+}
+.changes {
+  margin-top: 10px;
+}
+.changes summary {
+  cursor: pointer;
+  font-size: var(--t-s);
+  color: var(--ink-muted);
+  width: fit-content;
+}
+.changes table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: var(--t-s);
+}
+.changes th,
+.changes td {
+  padding: 4px 8px;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
 }
 .tl-labels {
   display: flex;

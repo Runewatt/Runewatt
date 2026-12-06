@@ -3191,5 +3191,16 @@
   "lbc.none": {
     "one": "Ingenting skjedde den siste timen.",
     "other": "Ingenting skjedde de siste {count} timene."
+  },
+  "ch.summary": "Nå {now}, lavest {lo}, høyest {hi}, siden {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Vis som tabell",
+  "ch.time": "Tidspunkt",
+  "ch.state": "Tilstand",
+  "ch.caption_hourly": "Gjennomsnitt per time",
+  "ch.caption_averages": "Gjennomsnitt per periode",
+  "ch.last_hours": {
+    "one": "Siste {count} time",
+    "other": "Siste {count} timer"
   }
 }

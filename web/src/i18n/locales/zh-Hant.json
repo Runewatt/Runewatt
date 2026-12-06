@@ -3100,5 +3100,15 @@
   },
   "lbc.none": {
     "other": "過去 {count} 小時內什麼都沒發生。"
+  },
+  "ch.summary": "目前 {now}，最低 {lo}，最高 {hi}，自 {since} 起",
+  "ch.named": "{name}：{summary}",
+  "ch.show_table": "以表格顯示",
+  "ch.time": "時間",
+  "ch.state": "狀態",
+  "ch.caption_hourly": "每小時平均值",
+  "ch.caption_averages": "每個時段的平均值",
+  "ch.last_hours": {
+    "other": "過去 {count} 小時"
   }
 }

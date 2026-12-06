@@ -3373,5 +3373,18 @@
     "few": "Za poslední {count} hodiny se nic nestalo.",
     "many": "Za posledních {count} hodiny se nic nestalo.",
     "other": "Za posledních {count} hodin se nic nestalo."
+  },
+  "ch.summary": "Nyní {now}, minimum {lo}, maximum {hi}, od {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Zobrazit jako tabulku",
+  "ch.time": "Čas",
+  "ch.state": "Stav",
+  "ch.caption_hourly": "Průměr za každou hodinu",
+  "ch.caption_averages": "Průměr za každé období",
+  "ch.last_hours": {
+    "one": "Poslední {count} hodina",
+    "few": "Poslední {count} hodiny",
+    "many": "Posledních {count} hodiny",
+    "other": "Posledních {count} hodin"
   }
 }

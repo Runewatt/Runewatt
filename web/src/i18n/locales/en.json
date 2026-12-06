@@ -3263,5 +3263,16 @@
   "lbc.none": {
     "one": "Nothing happened in the last hour.",
     "other": "Nothing happened in the last {count} hours."
+  },
+  "ch.summary": "Now {now}, low {lo}, high {hi}, since {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Show as table",
+  "ch.time": "Time",
+  "ch.state": "State",
+  "ch.caption_hourly": "Average for each hour",
+  "ch.caption_averages": "Average for each period",
+  "ch.last_hours": {
+    "one": "Last {count} hour",
+    "other": "Last {count} hours"
   }
 }

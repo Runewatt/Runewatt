@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { locale, t as tr } from '@/i18n'
+import { seriesSummary } from '@/utils/chartText'
 
 const props = withDefaults(
-  defineProps<{ points: { t: number; v: number }[]; height?: number; color?: string; showAxis?: boolean; unit?: string }>(),
+  defineProps<{ points: { t: number; v: number }[]; height?: number; color?: string; showAxis?: boolean; unit?: string; label?: string }>(),
   { height: 44, color: 'var(--accent)', showAxis: false, unit: '' },
 )
 
@@ -34,13 +35,18 @@ const geom = computed(() => {
   return { line, area, lo, hi, lastX: x(last.t), lastY: y(last.v), t0, t1 }
 })
 
+const summary = computed(() => {
+  const words = seriesSummary(props.points, props.unit)
+  return props.label ? tr('ch.named', { name: props.label, summary: words }) : words
+})
+
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString(locale.value, { hour: 'numeric', minute: '2-digit' })
 const fmt = (v: number) => v.toLocaleString(locale.value, { maximumFractionDigits: 1 })
 </script>
 
 <template>
   <div class="spark" :class="{ axis: showAxis }">
-    <svg v-if="geom" :viewBox="`0 0 ${W} ${height}`" preserveAspectRatio="none" :height="height" aria-hidden="true">
+    <svg v-if="geom" :viewBox="`0 0 ${W} ${height}`" preserveAspectRatio="none" :height="height" role="img" :aria-label="summary">
       <defs>
         <linearGradient :id="gid" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" :stop-color="color" stop-opacity="0.28" />

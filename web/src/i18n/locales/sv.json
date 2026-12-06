@@ -3191,5 +3191,16 @@
   "lbc.none": {
     "one": "Inget hände den senaste timmen.",
     "other": "Inget hände de senaste {count} timmarna."
+  },
+  "ch.summary": "Nu {now}, lägst {lo}, högst {hi}, sedan {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Visa som tabell",
+  "ch.time": "Tid",
+  "ch.state": "Läge",
+  "ch.caption_hourly": "Medelvärde per timme",
+  "ch.caption_averages": "Medelvärde per period",
+  "ch.last_hours": {
+    "one": "Senaste {count} timmen",
+    "other": "Senaste {count} timmarna"
   }
 }

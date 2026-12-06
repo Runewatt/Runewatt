@@ -3191,5 +3191,16 @@
   "lbc.none": {
     "one": "Δεν συνέβη τίποτα την τελευταία ώρα.",
     "other": "Δεν συνέβη τίποτα τις τελευταίες {count} ώρες."
+  },
+  "ch.summary": "Τώρα {now}, ελάχιστο {lo}, μέγιστο {hi}, από {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Εμφάνιση ως πίνακας",
+  "ch.time": "Ώρα",
+  "ch.state": "Κατάσταση",
+  "ch.caption_hourly": "Μέσος όρος ανά ώρα",
+  "ch.caption_averages": "Μέσος όρος ανά περίοδο",
+  "ch.last_hours": {
+    "one": "Τελευταία {count} ώρα",
+    "other": "Τελευταίες {count} ώρες"
   }
 }

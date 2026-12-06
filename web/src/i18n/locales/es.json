@@ -3266,5 +3266,17 @@
   "lbc.none": {
     "one": "No ha pasado nada en la última hora.",
     "other": "No ha pasado nada en las últimas {count} horas."
+  },
+  "ch.summary": "Ahora {now}, mínimo {lo}, máximo {hi}, desde {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Ver como tabla",
+  "ch.time": "Hora",
+  "ch.state": "Estado",
+  "ch.caption_hourly": "Media de cada hora",
+  "ch.caption_averages": "Media de cada periodo",
+  "ch.last_hours": {
+    "one": "Última {count} hora",
+    "many": "Últimas {count} horas",
+    "other": "Últimas {count} horas"
   }
 }

@@ -3191,5 +3191,16 @@
   "lbc.none": {
     "one": "Viimeisen tunnin aikana ei tapahtunut mitään.",
     "other": "Viimeisten {count} tunnin aikana ei tapahtunut mitään."
+  },
+  "ch.summary": "Nyt {now}, alin {lo}, ylin {hi}, alkaen {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Näytä taulukkona",
+  "ch.time": "Aika",
+  "ch.state": "Tila",
+  "ch.caption_hourly": "Keskiarvo tunneittain",
+  "ch.caption_averages": "Keskiarvo jaksoittain",
+  "ch.last_hours": {
+    "one": "Viimeinen {count} tunti",
+    "other": "Viimeiset {count} tuntia"
   }
 }

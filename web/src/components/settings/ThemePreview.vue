@@ -22,7 +22,7 @@ const vars = computed(() => themeVars(props.theme))
         <span class="pv-line short"></span>
       </div>
       <div class="pv-tile">
-        <svg viewBox="0 0 40 40" class="pv-dial">
+        <svg viewBox="0 0 40 40" class="pv-dial" aria-hidden="true">
           <path d="M8 31a15 15 0 1 1 24 0" class="track" />
           <path d="M8 31a15 15 0 0 1 17-23" class="heat" />
         </svg>

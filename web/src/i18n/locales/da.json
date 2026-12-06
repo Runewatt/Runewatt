@@ -3191,5 +3191,16 @@
   "lbc.none": {
     "one": "Der skete intet i den seneste time.",
     "other": "Der skete intet i de seneste {count} timer."
+  },
+  "ch.summary": "Nu {now}, lavest {lo}, højest {hi}, siden {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Vis som tabel",
+  "ch.time": "Tidspunkt",
+  "ch.state": "Tilstand",
+  "ch.caption_hourly": "Gennemsnit for hver time",
+  "ch.caption_averages": "Gennemsnit for hver periode",
+  "ch.last_hours": {
+    "one": "Seneste {count} time",
+    "other": "Seneste {count} timer"
   }
 }

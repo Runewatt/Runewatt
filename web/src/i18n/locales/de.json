@@ -3191,5 +3191,16 @@
   "lbc.none": {
     "one": "In der letzten Stunde ist nichts passiert.",
     "other": "In den letzten {count} Stunden ist nichts passiert."
+  },
+  "ch.summary": "Jetzt {now}, Tief {lo}, Hoch {hi}, seit {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Als Tabelle anzeigen",
+  "ch.time": "Zeit",
+  "ch.state": "Zustand",
+  "ch.caption_hourly": "Durchschnitt je Stunde",
+  "ch.caption_averages": "Durchschnitt je Zeitraum",
+  "ch.last_hours": {
+    "one": "Letzte {count} Stunde",
+    "other": "Letzte {count} Stunden"
   }
 }

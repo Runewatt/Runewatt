@@ -3373,5 +3373,18 @@
     "few": "W ostatnich {count} godzinach nic się nie stało.",
     "many": "W ostatnich {count} godzinach nic się nie stało.",
     "other": "W ostatnich {count} godzinach nic się nie stało."
+  },
+  "ch.summary": "Teraz {now}, minimum {lo}, maksimum {hi}, od {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Pokaż jako tabelę",
+  "ch.time": "Czas",
+  "ch.state": "Stan",
+  "ch.caption_hourly": "Średnia z każdej godziny",
+  "ch.caption_averages": "Średnia z każdego okresu",
+  "ch.last_hours": {
+    "one": "Ostatnia {count} godzina",
+    "few": "Ostatnie {count} godziny",
+    "many": "Ostatnie {count} godzin",
+    "other": "Ostatnie {count} godziny"
   }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.23 (2026-12-05)
+
+- Charts now say what they show. A screen reader hears each line's latest reading, low and high, and since when, on chart cards, the entity history and the Performance page. Before, it heard only "History of …" or nothing.
+- An entity's history has a Show as table link: the last 24 hours as hourly averages, or each state change with its time. Chart cards keep the same table for screen readers.
+- The climate dial is a named group around its slider, and a chart card with no title is titled in your language ("Last 24 hours"), not always English.
+- A test fails if a drawing is neither labeled nor hidden from screen readers.
+
 ## v0.5.22 (2026-12-05)
 
 - Opening a page now moves keyboard focus to it, and a screen reader says which page opened. Before, focus stayed on a menu link that was gone and nothing was said. Between settings pages, focus goes to the page that changed, not back to the top of the settings menu.

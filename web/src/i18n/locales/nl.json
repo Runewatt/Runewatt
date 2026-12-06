@@ -3191,5 +3191,16 @@
   "lbc.none": {
     "one": "Er is het afgelopen uur niets gebeurd.",
     "other": "Er is de afgelopen {count} uur niets gebeurd."
+  },
+  "ch.summary": "Nu {now}, laagste {lo}, hoogste {hi}, sinds {since}",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Als tabel tonen",
+  "ch.time": "Tijd",
+  "ch.state": "Status",
+  "ch.caption_hourly": "Gemiddelde per uur",
+  "ch.caption_averages": "Gemiddelde per periode",
+  "ch.last_hours": {
+    "one": "Afgelopen {count} uur",
+    "other": "Afgelopen {count} uur"
   }
 }

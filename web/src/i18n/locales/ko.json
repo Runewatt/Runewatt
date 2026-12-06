@@ -3100,5 +3100,15 @@
   },
   "lbc.none": {
     "other": "지난 {count}시간 동안 아무 일도 없었습니다."
+  },
+  "ch.summary": "현재 {now}, 최저 {lo}, 최고 {hi}, {since}부터",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "표로 보기",
+  "ch.time": "시간",
+  "ch.state": "상태",
+  "ch.caption_hourly": "시간별 평균",
+  "ch.caption_averages": "구간별 평균",
+  "ch.last_hours": {
+    "other": "최근 {count}시간"
   }
 }

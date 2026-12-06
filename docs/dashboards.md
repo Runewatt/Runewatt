@@ -103,7 +103,7 @@ The older cards got options too:
 
 - `list`: `filter` (active, inactive, unavailable) and an `empty` message, which together cover
   Lovelace's entity-filter card.
-- `chart`: `style` line, area or bar. Bars are hourly averages.
+- `chart`: `style` line, area or bar. Bars are hourly averages. A screen reader hears each line's latest reading, low and high, and can read the averages as a table.
 - `image`: `entities` (≤6) shown as badges over the picture, like a picture-glance card.
 
 Options are typed per card type. An option a type doesn't take is refused, not ignored.

@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import { locale, num, t } from '@/i18n'
+import { seriesSummary } from '@/utils/chartText'
 
 interface Sample {
   seq: number; at: number; process_cpu: number | null; process_memory: number | null
@@ -38,6 +39,13 @@ function line(kind: 'cpu' | 'memory', source: 'process' | 'container') {
     return [`${600 - ((latest.value?.at ?? s.at) - s.at) / 1000},${120 - Math.min(100, Math.max(0, value)) * 1.2}`]
   }).join(' ')
 }
+function summary(kind: 'cpu' | 'memory') {
+  const pts = samples.value.flatMap((s) => {
+    const n = kind === 'cpu' ? s.process_cpu : s.process_memory
+    return n == null ? [] : [{ t: s.at, v: kind === 'cpu' ? n : n / 1048576 }]
+  })
+  return seriesSummary(pts, kind === 'cpu' ? '%' : 'MiB')
+}
 </script>
 <template>
   <div class="performance">
@@ -48,7 +56,7 @@ function line(kind: 'cpu' | 'memory', source: 'process' | 'container') {
       <div class="legend"><span class="process">{{ t('pf.process') }}</span><span v-if="latest.container_memory !== null" class="container">{{ t('pf.container') }}</span></div>
       <section v-for="kind in ['cpu', 'memory'] as const" :key="kind" class="chart">
         <div class="heading"><h2>{{ kind === 'cpu' ? t('pf.cpu') : t('pf.memory') }}</h2><strong>{{ kind === 'cpu' ? percent(latest.process_cpu) : bytes(latest.process_memory) }}</strong></div>
-        <svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img" :aria-label="kind === 'cpu' ? t('pf.chart_cpu') : t('pf.chart_memory')">
+        <svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img" :aria-label="`${kind === 'cpu' ? t('pf.chart_cpu') : t('pf.chart_memory')}. ${summary(kind)}`">
           <path d="M0 30H600 M0 60H600 M0 90H600" class="grid" />
           <polyline :points="line(kind, 'container')" class="container" />
           <polyline :points="line(kind, 'process')" class="process" />

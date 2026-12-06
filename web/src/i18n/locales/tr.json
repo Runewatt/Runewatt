@@ -3187,5 +3187,16 @@
   },
   "lbc.none": {
     "other": "Son {count} saatte hiçbir şey olmadı."
+  },
+  "ch.summary": "Şu an {now}, en düşük {lo}, en yüksek {hi}, {since} itibarıyla",
+  "ch.named": "{name}: {summary}",
+  "ch.show_table": "Tablo olarak göster",
+  "ch.time": "Zaman",
+  "ch.state": "Durum",
+  "ch.caption_hourly": "Saatlik ortalama",
+  "ch.caption_averages": "Dönem başına ortalama",
+  "ch.last_hours": {
+    "one": "Son {count} saat",
+    "other": "Son {count} saat"
   }
 }
