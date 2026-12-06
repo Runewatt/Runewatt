@@ -1,0 +1,74 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.google_drive",
+  "name": "Google Drive",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Keeps copies of your backups in Google Drive, in a folder it makes, signed in with a Google OAuth client of your own that can see only what it made. Backups are encrypted before they leave, and the backup key never goes with them.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "google_drive"
+  ],
+  "extensions": [
+    "runewatt:backup@0.1.0"
+  ],
+  "capabilities": [
+    {
+      "capability": "backups:store",
+      "reason": "Keeps copies of your backups in your Google Drive."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Signs in to Google and sends backups to Google Drive and brings them back.",
+      "optional": false
+    }
+  ],
+  "network": {
+    "allow": [
+      "oauth2.googleapis.com",
+      "www.googleapis.com"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "client_id",
+      "client_secret"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Client ID",
+        "description": "In a Google Cloud project (console.cloud.google.com), turn on the Google Drive API, set the OAuth consent screen's publishing status to In production, and create an OAuth client ID of type TVs and Limited Input devices. Copy its client ID."
+      },
+      "client_secret": {
+        "type": "string",
+        "title": "Client secret",
+        "format": "password",
+        "description": "From the same client."
+      },
+      "folder": {
+        "type": "string",
+        "title": "Folder",
+        "description": "The name of the folder made for the copies in My Drive (Runewatt backups unless set). Copies there beyond the number kept are deleted."
+      },
+      "refresh_token": {
+        "type": "string",
+        "title": "Refresh token (instead of signing in)",
+        "format": "password"
+      }
+    }
+  },
+  "keywords": [
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

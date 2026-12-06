@@ -49,6 +49,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 34 | BACnet building controllers | `bacnet` | **functional** (5 tests) | BACnet/IP on UDP 47808 (Who-Is/I-Am, ReadProperty and ReadPropertyMultiple, WriteProperty with a priority, SubscribeCOV), MS/TP devices through BACnet routers | needs `runewatt:udp` |
 | 35 | Dropbox (backup copies) | `dropbox` | **functional** (4 tests) | cloud HTTPS (Dropbox API v2, your own app's OAuth refresh token; upload sessions and ranged downloads, 1 MiB a part) | needs `runewatt:backup` (+ `network:http`) |
 | 36 | OneDrive (backup copies) | `onedrive` | **functional** (6 tests) | cloud HTTPS (Microsoft Graph app folder, your own app registration's device code sign-in and rotating refresh tokens; upload sessions of 960 KiB parts and ranged downloads from pre-authorized addresses) | needs `runewatt:backup` (+ `network:http`) |
+| 37 | Google Drive (backup copies) | `google-drive` | **functional** (5 tests) | cloud HTTPS (Drive API v3 with the `drive.file` scope, your own OAuth client's device flow sign-in; resumable uploads of 1 MiB parts and ranged `alt=media` downloads, in a folder it makes) | needs `runewatt:backup` (+ `network:http`) |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).

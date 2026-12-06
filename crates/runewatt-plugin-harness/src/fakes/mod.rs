@@ -9,6 +9,7 @@ pub mod caseta;
 pub mod dropbox;
 pub mod ecobee;
 pub mod esphome;
+pub mod google_drive;
 pub mod govee;
 pub mod heos;
 pub mod homekit;

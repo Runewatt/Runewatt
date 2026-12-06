@@ -485,6 +485,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "google-drive"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+]
+
+[[package]]
 name = "govee"
 version = "0.1.0"
 dependencies = [

@@ -8,7 +8,7 @@ members = [
     # Contract fixtures: the previous version (N-1) and the experimental async draft
     "compat-v0-1", "async-hello", "async-lan",
     # Integrations (cloud: network:http; LAN: runewatt:lan@0.1.0, runewatt:udp@0.1.0, runewatt:ble@0.1.0, runewatt:serial@0.1.0)
-    "alexa", "awair", "bacnet", "ble-formats", "ble-sensors", "bravia", "bthome", "dropbox", "ecobee", "esphome", "govee", "heos", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "knx", "lifx", "lutron",
+    "alexa", "awair", "bacnet", "ble-formats", "ble-sensors", "bravia", "bthome", "dropbox", "ecobee", "esphome", "google-drive", "govee", "heos", "homekit", "homekit-bridge", "hue", "iaqualink", "jvc-projector", "knx", "lifx", "lutron",
     "matter", "modbus", "mqtt", "musiccast", "nanoleaf", "onedrive", "onvif", "powerview", "roku", "rtsp-camera", "samsung-smartthings", "samsung-tv", "shelly", "sofabaton", "sonos", "switchbot", "tuya", "unifi", "webos", "wiz", "wled", "yeelight", "zwave-js",
 ]
 

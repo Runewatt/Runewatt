@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.14 (2026-12-05)
+
+- A Google Drive plugin (`plugins/google-drive`) for off-site backup copies. It signs in with your own Google OAuth client (type "TVs and Limited Input devices") and a code entered at google.com/device, keeps copies in a folder it makes with the `drive.file` scope only, and moves them in 1 MiB resumable parts. Tested against a fake Drive in the plugin harness.
+
 ## v0.5.13 (2026-12-05)
 
 - A OneDrive plugin for off-site backup copies (`plugins/onedrive`). It signs in with a Microsoft app registration of your own through a code entered at microsoft.com/devicelogin, keeps Microsoft's replacement refresh tokens, and can reach only its app folder. Backups go up in upload-session parts of 960 KiB and come back in ranged parts, and the sign-in is never sent to the upload and download addresses. It's in the bundled plugin catalog.

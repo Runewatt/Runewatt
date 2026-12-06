@@ -12,6 +12,7 @@ mod contract;
 mod dropbox;
 mod ecobee;
 mod esphome;
+mod google_drive;
 mod govee;
 mod hello;
 mod heos;
