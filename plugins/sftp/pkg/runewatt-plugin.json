@@ -1,0 +1,81 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.sftp",
+  "name": "SFTP",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Keeps copies of your backups on a NAS or another machine on your network, over SFTP (SSH). Backups are encrypted before they leave, and the backup key never goes with them.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "sftp"
+  ],
+  "extensions": [
+    "runewatt:backup@0.1.0",
+    "runewatt:lan@0.1.0"
+  ],
+  "capabilities": [
+    {
+      "capability": "backups:store",
+      "reason": "Keeps copies of your backups on your server."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:{config.port}",
+      "reason": "Connects to the SSH server at the address and port you enter."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host",
+      "user"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Server address",
+        "description": "The NAS or machine running an SSH server, on your network (192.168.1.20 or nas.local)."
+      },
+      "port": {
+        "type": "integer",
+        "title": "Port",
+        "default": 22,
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "user": {
+        "type": "string",
+        "title": "Account",
+        "description": "The account on the server to sign in as. The plugin signs in with a key of its own: the first start shows the line to add to that account's ~/.ssh/authorized_keys."
+      },
+      "password": {
+        "type": "string",
+        "title": "Password (instead of the key)",
+        "format": "password"
+      },
+      "folder": {
+        "type": "string",
+        "title": "Folder",
+        "default": "runewatt-backups",
+        "description": "Where the copies go, relative to the account's home folder or starting with /. Made if it's missing. Copies there beyond the number kept are deleted."
+      },
+      "host_key": {
+        "type": "string",
+        "title": "Host key",
+        "description": "The server's ed25519 host key fingerprint (SHA256:…, from ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). Left empty, the key seen on the first connection is trusted and checked every time after."
+      }
+    }
+  },
+  "keywords": [
+    "nas",
+    "backup"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 64
+  }
+}

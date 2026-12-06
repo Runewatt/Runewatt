@@ -37,6 +37,7 @@ mod powerview;
 mod roku;
 mod rtsp_camera;
 mod samsung_tv;
+mod sftp;
 mod shelly;
 mod smartthings;
 mod sofabaton;

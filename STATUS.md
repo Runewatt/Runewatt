@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.5.14**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.5.15**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -38,7 +38,7 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 | `runewatt:udp@0.1.0` (`wit/udp/v0.1.0`, same session as runewatt:lan) | Implemented (v0.3.74); rules covered by `runewatt-lan` unit tests against fake devices. **Not independently reviewed, not tried on a real network.** |
 | `runewatt:ble@0.1.0` (`wit/ble/v0.1.0`, `crates/runewatt-ble`, same session as runewatt:lan) | Implemented (v0.3.80); grants covered by `runewatt-lan` unit tests against fake devices. The BlueZ backend compiles but **has never run against a real adapter**. **Not independently reviewed.** |
 | `runewatt:serial@0.1.0` (`wit/serial/v0.1.0`, `crates/runewatt-serial`, same session as runewatt:lan) | Implemented (v0.3.132); grants, port ownership and the radio sticks covered by `runewatt-lan` unit tests against fake ports. The `serial2` backend compiles for Linux, Windows and macOS but **has never opened a real port**. No plugin uses it yet. **Not independently reviewed.** |
-| `runewatt:backup@0.1.0` (`wit/backup/v0.1.0`, `backups:store`) | Implemented (v0.4.36 extension, SDK and harness; v0.4.37 server): plugins with the grant are offered as a place for off-site copies; transfers per part, checked in `backup_store.rs` unit tests and an integration test against `plugins/backup-fixture`. v0.4.38: a **Dropbox** plugin (`plugins/dropbox`, your own app's refresh token), tested against a fake Dropbox in the harness. v0.5.13: a **OneDrive** plugin (`plugins/onedrive`, your own app registration, device code sign-in), tested against a fake OneDrive in the harness. v0.5.14: a **Google Drive** plugin (`plugins/google-drive`, your own OAuth client, device flow, `drive.file` only), tested against a fake Drive. None tried against the real service. None yet for SFTP. |
+| `runewatt:backup@0.1.0` (`wit/backup/v0.1.0`, `backups:store`) | Implemented (v0.4.36 extension, SDK and harness; v0.4.37 server): plugins with the grant are offered as a place for off-site copies; transfers per part, checked in `backup_store.rs` unit tests and an integration test against `plugins/backup-fixture`. v0.4.38: a **Dropbox** plugin (`plugins/dropbox`, your own app's refresh token), tested against a fake Dropbox in the harness. v0.5.13: a **OneDrive** plugin (`plugins/onedrive`, your own app registration, device code sign-in), tested against a fake OneDrive in the harness. v0.5.14: a **Google Drive** plugin (`plugins/google-drive`, your own OAuth client, device flow, `drive.file` only), tested against a fake Drive. None tried against the real service. v0.5.15: an **SFTP** plugin (`plugins/sftp`) with its own SSH client (curve25519, ed25519 host keys, chacha20-poly1305, strict key exchange; its own ed25519 sign-in key or a password), tested against a fake SSH server that was itself checked against the OpenSSH 9.9 `sftp` client. |
 | About 40 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
 | `crates/runewatt-plugin-harness` | All tests pass |
 | Declarative plugin interfaces (`ui_pages`, `crates/runewatt-pkg/src/plugin_ui.rs`, `web/src/plugin-ui`, docs/plugin-ui.md) and the Samsung Frame gallery (docs/frame-gallery.md) | Implemented (v0.5.10); package, server integration and web tests, and Chromium checks against hostile definitions and the demo gallery. **Not tried on a physical Frame TV.** Runewatt's own text on these pages, the Performance page and plugin dashboard suggestions is translated into every app language (v0.5.11), and plugins translate their pages' titles, text and labels in their translation files, shown in the reader's browser language (v0.5.12) |
@@ -173,8 +173,8 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      and say in Settings why it isn't used when it isn't.
 4. **Smaller open items:**
    - Backup destinations from plugins: the interface and server side are done (v0.4.36,
-     v0.4.37), and Dropbox (v0.4.38), OneDrive (v0.5.13) and Google Drive (v0.5.14) have plugins. SFTP could follow
-     the same way; signing in to a cloud service from the web app (an OAuth redirect to the
+     v0.4.37), and Dropbox (v0.4.38), OneDrive (v0.5.13), Google Drive (v0.5.14) and SFTP (v0.5.15) have plugins.
+     Signing in to a cloud service from the web app (an OAuth redirect to the
      plugin) would save pasting a code.
    - For AI agents: done in v0.4.35. An MCP `run_api` call that would touch more than 10
      entities, or any lock, alarm, cover or token, returns a preview and a one-time code to

@@ -31,10 +31,15 @@ export interface NewThing {
 }
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
-export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'google-drive-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
+export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'sftp-backups', date: '2026-12-06', where: '/settings/backups', crumb: ['Settings', 'Backups'],
+    title: 'Backups to a NAS over SFTP',
+    body: 'There’s now a plugin for keeping copies on a NAS or any machine on your network with an SSH server. Install it, enter the address and an account, add the key line it shows to that account’s authorized_keys (or give a password), and choose “SFTP (a plugin)” under Copy each backup to. It checks the server’s host key every time, and copies are encrypted before they leave.',
+  },
   {
     id: 'google-drive-backups', date: '2026-12-06', where: '/settings/backups', crumb: ['Settings', 'Backups'],
     title: 'Backups to Google Drive',

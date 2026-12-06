@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.15 (2026-12-05)
+
+- An SFTP plugin (`plugins/sftp`) for backup copies on a NAS or any machine on your network with an SSH server. It has its own small SSH client (curve25519-sha256, `ssh-ed25519` host keys trusted on first use or pinned, `chacha20-poly1305@openssh.com`, strict key exchange, re-keys the server asks for) and signs in with an ed25519 key it makes, whose `authorized_keys` line it shows, or a password. Copies go up in 1 MiB parts as `name.part` and are renamed into place once complete; a dropped connection costs one reconnect.
+- The plugin harness has a fake SSH server with SFTP, checked against the OpenSSH 9.9 `sftp` client, including a re-key mid-transfer.
+
 ## v0.5.14 (2026-12-05)
 
 - A Google Drive plugin (`plugins/google-drive`) for off-site backup copies. It signs in with your own Google OAuth client (type "TVs and Limited Input devices") and a code entered at google.com/device, keeps copies in a folder it makes with the `drive.file` scope only, and moves them in 1 MiB resumable parts. Tested against a fake Drive in the plugin harness.

@@ -473,6 +473,7 @@ impl Builder {
             plugin: None,
             imports,
             crashed: None,
+            init_failed: false,
             timer_errors: vec![],
             backup_seq: 0,
         };
@@ -490,6 +491,9 @@ pub struct Harness {
     imports: Vec<String>,
     /// Set when a call trapped (panic, fuel, OOM). Use `restart()`.
     pub crashed: Option<String>,
+    /// The last `init` answered an error: the server holds no running instance then, so a
+    /// config change starts a fresh one instead of offering it to `on-config-changed`.
+    init_failed: bool,
     /// Errors returned by on-timer handlers during `advance`.
     pub timer_errors: Vec<String>,
     backup_seq: u64,
@@ -606,7 +610,9 @@ impl Harness {
     /// lifecycle.init with the builder's config.
     pub fn init(&mut self) -> Result<(), String> {
         let cfg = self.store.data().config.to_string();
-        self.guard(|p, s| p.runewatt_plugin_lifecycle().call_init(s, &cfg))
+        let r = self.guard(|p, s| p.runewatt_plugin_lifecycle().call_init(s, &cfg));
+        self.init_failed = r.is_err();
+        r
     }
 
     pub fn shutdown(&mut self) {
@@ -646,6 +652,9 @@ impl Harness {
         runewatt_plugin_host::manager::validate_config(st.manifest.config_schema.as_ref(), &config)
             .map_err(|e| format!("config rejected: {e}"))?;
         self.store.data_mut().config = config.clone();
+        if self.init_failed {
+            return self.restart().map(|()| false);
+        }
         let text = config.to_string();
         match self.guard_typed(|p, s| p.runewatt_plugin_handlers().call_on_config_changed(s, &text)) {
             Ok(()) => Ok(true),

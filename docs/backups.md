@@ -79,9 +79,11 @@ After each backup, Runewatt can copy it to storage away from this machine:
   ([plugins/dropbox](../plugins/dropbox/README.md)), which signs in with a Dropbox app of your
   own, and one for **OneDrive** ([plugins/onedrive](../plugins/onedrive/README.md)), which
   signs in with a Microsoft app registration of your own and a code entered at
-  microsoft.com/devicelogin, and one for **Google Drive**
+  microsoft.com/devicelogin, one for **Google Drive**
   ([plugins/google-drive](../plugins/google-drive/README.md)), which signs in with a Google OAuth
-  client of your own and a code entered at google.com/device. Writing one: [plugins.md](plugins.md#backup-storage-runewattbackup).
+  client of your own and a code entered at google.com/device, and one for **SFTP**
+  ([plugins/sftp](../plugins/sftp/README.md)), for a NAS or any machine on your network with an
+  SSH server: it signs in with a key of its own that you add to `authorized_keys`. Writing one: [plugins.md](plugins.md#backup-storage-runewattbackup).
 
 The address starts with `https://`. Plain `http://` sends the password in the clear, so it's
 taken only for storage on your own network: an address like `192.168.1.10`, or a name like
@@ -194,7 +196,8 @@ All need an admin token. Downloads and uploads aren't offered to agents over MCP
 
 ## Not yet
 
-- A plugin for SFTP (there are ones for Dropbox, OneDrive and Google Drive). Off-site copies can go
-  to any plugin that implements [`runewatt:backup`](plugins.md#backup-storage-runewattbackup).
+- Plugins for other places (there are ones for Dropbox, OneDrive, Google Drive and SFTP). Off-site
+  copies can go to any plugin that implements [`runewatt:backup`](plugins.md#backup-storage-runewattbackup).
+- SFTP to servers with only RSA or ECDSA host keys, or without `chacha20-poly1305@openssh.com`.
 - S3 backups over 5 GiB (multipart uploads).
 - Off-site copies from the command line.

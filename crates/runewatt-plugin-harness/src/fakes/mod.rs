@@ -28,6 +28,7 @@ pub mod onvif;
 pub mod powerview;
 pub mod roku;
 pub mod samsung;
+pub mod sftp;
 pub mod shelly;
 pub mod smartthings;
 pub mod sofabaton;

@@ -47,6 +47,7 @@
     "dev.runewatt.examples.theme_neon_arcade",
     "dev.runewatt.examples.theme_linen",
     "dev.runewatt.examples.onedrive",
-    "dev.runewatt.examples.google_drive"
+    "dev.runewatt.examples.google_drive",
+    "dev.runewatt.examples.sftp"
   ]
 }

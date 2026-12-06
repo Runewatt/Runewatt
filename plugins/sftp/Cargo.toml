@@ -1,0 +1,18 @@
+[package]
+name = "sftp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+runewatt-plugin-sdk.workspace = true
+sha2.workspace = true
+getrandom.workspace = true
+x25519-dalek.workspace = true
+ed25519-dalek.workspace = true
+chacha20.workspace = true
+poly1305.workspace = true

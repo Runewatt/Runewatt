@@ -22,7 +22,7 @@ PLUGINS=(
   compat-v0-1 async-hello async-lan
   # Integrations
   alexa awair bacnet ble-sensors bravia bthome dropbox ecobee esphome google-drive govee heos homekit homekit-bridge hue iaqualink jvc-projector knx lifx lutron
-  matter modbus mqtt musiccast nanoleaf onedrive onvif powerview roku rtsp-camera samsung-smartthings samsung-tv shelly sofabaton sonos switchbot tuya unifi webos wiz wled yeelight zwave-js
+  matter modbus mqtt musiccast nanoleaf onedrive onvif powerview roku rtsp-camera samsung-smartthings samsung-tv sftp shelly sofabaton sonos switchbot tuya unifi webos wiz wled yeelight zwave-js
 )
 THEMES=(neon-arcade linen)
 
