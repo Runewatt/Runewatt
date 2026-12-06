@@ -88,7 +88,8 @@ pub struct HostPolicy {
     /// How plugin code is executed. See [`EngineKind`].
     pub engine: EngineKind,
     /// Run plugins built for the experimental async contract (`runewatt:plugin@0.3.0-draft`,
-    /// WASI 0.3 component-model async) on a separate engine. Off by default.
+    /// WASI 0.3 component-model async) on a separate engine. On by default; embedders
+    /// may explicitly disable it. The component must implement the declared contract.
     pub experimental_async: bool,
     /// Async plugins: how much fuel each instance gets per second of wall time (they run
     /// continuously, so the budget is a rate rather than a per-call allowance).
@@ -182,7 +183,7 @@ impl Default for HostPolicy {
             max_consecutive_failures: 8,
             mailbox: 256,
             engine: EngineKind::Cranelift,
-            experimental_async: false,
+            experimental_async: true,
             async_fuel_per_sec: 1_000_000_000,
             module_limits: ShapeLimits::default(),
             lan_self_ips: None,

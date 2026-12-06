@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.8 (2026-12-05)
+
+- Plugins built for the async contract (`runewatt:plugin@0.3.0-draft`) load without a setting: the manifest picks the contract and linking checks the component implements it. The **Experimental async plugins** setting is retired, and a saved "off" is ignored; embedders can still turn draft support off in the host policy.
+
 ## v0.5.7 (2026-12-03)
 
 Includes the settings, plugin management, and radio security improvements prepared for 0.5.6. Updates the radio integration regression test for browser-bound admin sessions; the obsolete anonymous-link expectation blocked the previous release.

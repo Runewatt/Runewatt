@@ -14,10 +14,10 @@ Decisions behind the current contract are in [plugin-api.md](plugin-api.md).
 |---|---|
 | Draft contract `runewatt:plugin@0.3.0-draft` | [`wit/experimental/v0.3.0-draft`](../wit/experimental/v0.3.0-draft/runewatt-plugin.wit) |
 | Draft LAN extension `runewatt:lan@0.2.0-draft` | [`wit/lan/experimental/v0.2.0-draft`](../wit/lan/experimental/v0.2.0-draft/runewatt-lan.wit) |
-| Host | `crates/runewatt-plugin-host/src/draft_v0_3.rs` and `lan_draft.rs`, behind the **Experimental async plugins** setting |
+| Host | `crates/runewatt-plugin-host/src/draft_v0_3.rs` and `lan_draft.rs`, enabled by default and selected by the plugin contract |
 | Guest SDK | `runewatt-plugin-sdk-experimental` (`sdk/experimental`, wit-bindgen 0.63 async), with an async `lan` module |
 | Examples | `plugins/async-hello` (run loop, concurrent calls, relaying to another service, live reconfigure), `plugins/async-lan` (a LAN line server and device client) |
-| Tests | `crates/runewatt-plugin-host/tests/sandbox.rs`: `experimental_async_*` (setting gate, concurrency, context propagation, async LAN); `stable_engine_has_no_component_async` in `manager.rs`; `crates/runewatt-plugin-harness/tests/plugins/hosted.rs` |
+| Tests | `crates/runewatt-plugin-host/tests/sandbox.rs`: `experimental_async_*` (embedder restriction, default support, concurrency, context propagation, async LAN); `stable_engine_has_no_component_async` in `manager.rs`; `crates/runewatt-plugin-harness/tests/plugins/hosted.rs` |
 
 ### The draft contract
 
@@ -75,10 +75,11 @@ machinery. A draft plugin that needs periodic work writes a loop.
 
 ### Version gate
 
-`ApiVersion::select` accepts the exact string `0.3.0-draft`, and only when the setting is
-on. Server catalogs and the installer follow the setting. `rwp` and CLI installs accept
-the draft because installing is not running. A draft plugin installed while the setting
-is off shows as unsupported rather than failing silently.
+`ApiVersion::select` accepts the exact string `0.3.0-draft` by default. Catalogs,
+installation and execution use the same host policy. Component linking checks the
+actual imports and exports against the declared contract; it never silently falls
+back to another runtime. The old server toggle is retired, including saved false
+values. Embedders may still disable draft support explicitly through host policy.
 
 ## Phases
 
@@ -182,6 +183,6 @@ stops calling. That is one reason it lives in the draft and is not frozen yet.
 - **Fuel accounting across tasks.** One store's fuel is shared by all of a plugin's
   tasks. A busy service call can starve the `run` loop. This is acceptable because it is
   one plugin hurting only itself, but it should show in the plugin's stats.
-- **Draft plugins in the wild.** The setting's help text says draft plugins may stop
-  loading after an update. The exact-match version gate guarantees a stale draft plugin
+- **Draft plugins in the wild.** Draft plugins may stop loading after an update;
+  automatic support does not freeze the contract. The exact-match version gate ensures an incompatible draft plugin
   fails at install or load with a clear message, never at runtime.

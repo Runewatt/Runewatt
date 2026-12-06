@@ -407,13 +407,25 @@ async fn previous_contract_still_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn experimental_async_needs_the_setting() {
-    let (_bridge, mgr) = setup();
+async fn experimental_async_can_be_disabled_by_embedder() {
+    let mgr = manager(MemoryBridge::new(), HostPolicy { experimental_async: false, ..test_policy() });
     match mgr.load(&package("async-hello"), &[], json!({})).await {
         Err(HostError::ExperimentalOff(api)) => assert_eq!(api, "0.3.0-draft"),
         other => panic!("expected ExperimentalOff, got {other:?}"),
     }
     assert_eq!(mgr.status(ASYNC), None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn experimental_async_requires_matching_component_exports() {
+    let (_bridge, mgr) = setup();
+    let stable = package("compat-v0-1");
+    let mut manifest = stable.manifest().clone();
+    manifest.api = "0.3.0-draft".parse().unwrap();
+    let mismatched = Package::build(manifest, stable.files().clone()).unwrap();
+    let error = mgr.load(&mismatched, &[], json!({})).await.unwrap_err();
+    assert!(matches!(error, HostError::Link(_)), "{error:?}");
+    assert_eq!(mgr.status(&mismatched.manifest().id), None);
 }
 
 /// The draft async contract: the plugin's own `run` loop drives a sensor (no timers), slow
@@ -422,7 +434,8 @@ async fn experimental_async_needs_the_setting() {
 async fn experimental_async_plugin_runs_tasks_concurrently() {
     let _ = tracing_subscriber::fmt().with_env_filter("warn,runewatt_plugin_host=info").with_test_writer().try_init();
     let bridge = MemoryBridge::new();
-    let policy = HostPolicy { experimental_async: true, max_inflight_calls: 4, ..test_policy() };
+    let policy = HostPolicy { max_inflight_calls: 4, ..test_policy() };
+    assert!(policy.experimental_async, "async implementations load without opting in");
     let mgr = manager(bridge.clone(), policy);
     mgr.load(&package("async-hello"), &[], json!({})).await.unwrap();
     assert_eq!(mgr.status(ASYNC), Some(PluginStatus::Running));

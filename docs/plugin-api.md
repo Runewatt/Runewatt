@@ -3,7 +3,7 @@
 This records why `runewatt:plugin@0.2.0` looks the way it does, the rules for changing it,
 and what is still open. The reference for what each call does is the WIT itself
 ([`wit/v0.2.0/runewatt-plugin.wit`](../wit/v0.2.0/runewatt-plugin.wit)) and
-[plugins.md](plugins.md). The async track (a working draft behind a setting) and what must
+[plugins.md](plugins.md). The async track (a working draft selected automatically) and what must
 hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 
 ## Versions in the tree
@@ -17,16 +17,13 @@ hold before it is frozen are in [wasi-0.3-plan.md](wasi-0.3-plan.md).
 | `runewatt:ble@0.1.0` | current extension | Bluetooth LE plugins (`ble-sensors`, `bthome`, `switchbot`) |
 | `runewatt:serial@0.1.0` | current extension | plugins for devices on the host's serial ports (SDK `serial` module) |
 | `runewatt:locale@0.1.0` | current extension | plugins that follow the home's language and regional settings (`virtual-thermostat`) |
-| `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | opt-in async plugins (`sdk/experimental`, `plugins/async-hello`) |
+| `runewatt:plugin@0.3.0-draft` | experimental, changes without notice | async implementations (`sdk/experimental`, `plugins/async-hello`) |
 | `runewatt:lan@0.2.0-draft` | experimental, changes without notice | async LAN for draft plugins (`plugins/async-lan`) |
 
 Every extension is import-only and self-contained, so it combines with any core version and
 versions on its own. [wit/README.md](../wit/README.md) lists each one's capabilities.
 
-The host accepts `>=0.1.0, <0.3.0`. When the server setting **Experimental async plugins**
-(`plugin_experimental_async`) is on, it also accepts exactly `0.3.0-draft`. No other
-pre-release version is accepted. `rwp` and CLI installs accept the draft as well, because
-installing a package is not running it.
+The host accepts stable APIs 0.1 and 0.2 and the exact async contract `0.3.0-draft` by default. There is no async setting: the manifest selects the contract, and component linking verifies that the plugin actually implements it. Stable plugins keep their separate synchronous engine. Other prereleases are rejected; a mismatched component fails to load rather than falling back. Embedders can still restrict supported contracts through host policy.
 
 ## Why 0.2 instead of growing 0.1
 

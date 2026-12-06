@@ -80,9 +80,7 @@ pub enum HostError {
     NotLoaded(String),
     #[error("unsupported plugin API {0} (host supports {SUPPORTED_API})")]
     UnsupportedApi(String),
-    #[error(
-        "plugin API {0} is the experimental async contract: turn on \"Experimental async plugins\" in Settings > Plugins to run it"
-    )]
+    #[error("plugin API {0} is disabled by this host's embedding policy")]
     ExperimentalOff(String),
     #[error("invalid config: {0}")]
     Config(String),
@@ -1757,7 +1755,7 @@ mod tests {
         for no in ["0.0.9", "0.3.0", "1.0.0", "0.2.0-rc.1"] {
             assert!(!stable.matches(&v(no)) && !all.matches(&v(no)), "{no}");
         }
-        // The draft only when opted in, and never through a stable requirement.
+        // The draft when supported (the default policy), and never through a stable requirement.
         assert!(!stable.matches(&v(EXPERIMENTAL_API)));
         assert!(all.matches(&v(EXPERIMENTAL_API)));
         assert!(!"^0.3".parse::<semver::VersionReq>().unwrap().matches(&v(EXPERIMENTAL_API)));
@@ -1775,7 +1773,7 @@ mod tests {
     }
 
     /// The stable engine must refuse component-model async outright (wasmtime enables it by
-    /// default), so a plugin can't reach async machinery without the experimental setting.
+    /// default), so a plugin can't reach async machinery without declaring and implementing the async contract.
     #[test]
     fn stable_engine_has_no_component_async() {
         // An async-lifted export: `(canon lift ... async)` needs CM async.

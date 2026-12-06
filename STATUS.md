@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.4.112**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.5.8**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -50,7 +50,7 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 |---|---|
 | `runewatt:plugin@0.2.0` (WIT, host `v0_2.rs`, SDK 0.2, harness, all plugins migrated) | Implemented; workspace and harness tests pass. Decisions in `docs/plugin-api.md` |
 | 0.1 still loads (N-1) | `plugins/compat-v0-1` plus host test `previous_contract_still_runs` |
-| `runewatt:plugin@0.3.0-draft` async prototype (host `draft_v0_3.rs`, `sdk/experimental`, `plugins/async-hello`) | Works end to end behind the experimental setting: concurrent calls, run loop, live reconfigure, context propagation across overlapping calls (`call-scope`). Plan: `docs/wasi-0.3-plan.md` |
+| `runewatt:plugin@0.3.0-draft` async prototype (host `draft_v0_3.rs`, `sdk/experimental`, `plugins/async-hello`) | Works end to end, loaded without a setting since v0.5.8 (the manifest's `api` selects it; embedders can turn it off): concurrent calls, run loop, live reconfigure, context propagation across overlapping calls (`call-scope`). Plan: `docs/wasi-0.3-plan.md` |
 | `runewatt:lan@0.2.0-draft` async LAN (host `lan_draft.rs`, SDK `lan`, `plugins/async-lan`) | Works on the fake network; reads and accepts wait without holding the plugin's LAN session. **Not tried on a real device yet.** Connect/HTTP/discovery still hold the session |
 | Harness hosted mode (`runewatt_harness::Hosted`) | Runs 0.1 and draft plugins in the production host; the contract test loads every non-0.2 plugin this way. The deterministic harness (virtual clock, fake devices) stays 0.2-only |
 

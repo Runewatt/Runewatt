@@ -495,21 +495,6 @@
       "saved": false
     },
     {
-      "key": "plugin_experimental_async",
-      "page": "plugins",
-      "section": "Runtime",
-      "label": "Experimental async plugins",
-      "help": "Install and run plugins built for the draft runewatt:plugin@0.3.0-draft API (WASI 0.3 async). The draft changes without notice, so these plugins can stop loading after a Runewatt update.",
-      "unit": null,
-      "kind": {
-        "type": "bool"
-      },
-      "applies": "restart",
-      "value": false,
-      "default": false,
-      "saved": false
-    },
-    {
       "key": "plugin_isolation",
       "page": "plugins",
       "section": "Runtime",

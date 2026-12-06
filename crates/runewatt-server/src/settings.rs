@@ -543,9 +543,6 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(match o.plugins.policy.engine { EngineKind::Cranelift => "cranelift", EngineKind::Pulley => "pulley" }),
             |o, v| o.plugins.policy.engine = text(v).parse().unwrap_or_default())
             .at("plugins", "Runtime").help("How plugin code runs. Pulley is slower but never turns plugin input into native code, an extra layer against compiler bugs."),
-        Spec::server("plugin_experimental_async", "Experimental async plugins", Kind::Bool,
-            |o| json!(o.plugins.policy.experimental_async), |o, v| o.plugins.policy.experimental_async = v.as_bool().unwrap_or(false))
-            .at("plugins", "Runtime").help("Install and run plugins built for the draft runewatt:plugin@0.3.0-draft API (WASI 0.3 async). The draft changes without notice, so these plugins can stop loading after a Runewatt update."),
         Spec::server("plugin_isolation", "Separate plugin process", Kind::Bool,
             |o| json!(o.plugins.isolation), |o, v| o.plugins.isolation = v.as_bool().unwrap_or(false))
             .at("plugins", "Runtime").help("Linux only, experimental. Plugins run in a process of their own that can't open files, reach the network or start programs, under a memory cap where Runewatt's cgroup is delegated to it. A plugin that breaks out of its sandbox is still stuck there. The Plugins page shows how it's doing."),
@@ -1372,11 +1369,13 @@ mod tests {
     fn unknown_or_invalid_saved_settings_are_dropped() {
         let dir = tmp();
         let store = runewatt_core::storage::Store::new(Some(dir.path()), STORE_KEY, 1, 1).unwrap();
-        store.save(&json!({"max_entities": 42, "from_the_future": true, "max_timers": -3})).unwrap();
+        store.save(&json!({"max_entities": 42, "from_the_future": true, "max_timers": -3, "plugin_experimental_async": false})).unwrap();
         let (_, boot) =
             Settings::load(dir.path(), ServerOptions { config_dir: dir.path().into(), ..Default::default() });
         assert_eq!(boot.plugins.policy.max_entities, 42);
         assert_eq!(boot.plugins.policy.max_timers, 64);
+        assert!(boot.plugins.policy.experimental_async, "retired toggle must not disable automatic async support");
+        assert!(spec("plugin_experimental_async").is_none());
     }
 
     /// Saved settings that can't be read (here a folder where the file should be: a disk or

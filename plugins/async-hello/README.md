@@ -20,7 +20,7 @@ built with `runewatt-plugin-sdk-experimental` (`sdk/experimental`).
   the plugin owns or may read.
 - `on_config_changed` accepts any config without a restart.
 
-Runewatt loads it only when **Settings → Plugins → Experimental async plugins** is on. The
+Runewatt loads it without a setting (the manifest's `api` selects the async contract). The
 draft changes without notice. `crates/runewatt-plugin-host/tests/sandbox.rs`
 (`experimental_async_*`) and `crates/runewatt-plugin-harness/tests/plugins/hosted.rs` (hosted mode)
 are its tests. See

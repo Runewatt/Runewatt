@@ -94,8 +94,8 @@ A draft of the WASI 0.3 contract lives in
 [`wit/experimental/v0.3.0-draft`](../wit/experimental/v0.3.0-draft/runewatt-plugin.wit). In it,
 `services.call`, `http.fetch` and `timers.sleep` are `async`, `events.subscribe` returns a
 `stream<event>`, and the plugin exports a long-running `lifecycle.run` and async
-handlers that the host runs concurrently. The host loads such plugins only when
-**Settings → Plugins → Experimental async plugins** is on. Their CPU budget is a rate
+handlers that the host runs concurrently. The host loads such plugins without a setting: the
+manifest's `api` picks the contract and loading checks the component implements it. Their CPU budget is a rate
 (**Work per second (async plugins)**), not a per-call allowance. Write them with
 `runewatt-plugin-sdk-experimental` (`sdk/experimental`):
 
