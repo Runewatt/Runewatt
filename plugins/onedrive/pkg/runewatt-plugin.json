@@ -1,0 +1,76 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.onedrive",
+  "name": "OneDrive",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "description": "Keeps copies of your backups in OneDrive, in the folder of a Microsoft app of your own under Apps. Backups are encrypted before they leave, and the backup key never goes with them.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "onedrive"
+  ],
+  "extensions": [
+    "runewatt:backup@0.1.0"
+  ],
+  "capabilities": [
+    {
+      "capability": "backups:store",
+      "reason": "Keeps copies of your backups in your OneDrive."
+    },
+    {
+      "capability": "network:http",
+      "reason": "Signs in to Microsoft and sends backups to OneDrive and brings them back.",
+      "optional": false
+    }
+  ],
+  "network": {
+    "allow": [
+      "login.microsoftonline.com",
+      "graph.microsoft.com",
+      "api.onedrive.com",
+      "*.1drv.com",
+      "*.microsoftpersonalcontent.com",
+      "*.sharepoint.com"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "client_id"
+    ],
+    "properties": {
+      "client_id": {
+        "type": "string",
+        "title": "Application (client) ID",
+        "description": "Register an app at entra.microsoft.com (App registrations, New registration) for personal Microsoft accounts, turn on Allow public client flows under Authentication, add the Microsoft Graph permission Files.ReadWrite.AppFolder, then copy its Application (client) ID."
+      },
+      "tenant": {
+        "type": "string",
+        "title": "Tenant",
+        "description": "common (the default) for any account, consumers for personal accounts only, or your organization's domain or directory ID."
+      },
+      "folder": {
+        "type": "string",
+        "title": "Folder",
+        "description": "A folder inside the app's folder, if you like. Copies there beyond the number kept are deleted."
+      },
+      "refresh_token": {
+        "type": "string",
+        "title": "Refresh token (instead of signing in)",
+        "format": "password"
+      }
+    }
+  },
+  "keywords": [
+    "cloud"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

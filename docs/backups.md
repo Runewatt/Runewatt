@@ -77,7 +77,9 @@ After each backup, Runewatt can copy it to storage away from this machine:
   listed too, as "Dropbox (a plugin)", say. It needs none of the address, user name or password
   settings here (it has its own), only how many to keep. There's one for **Dropbox**
   ([plugins/dropbox](../plugins/dropbox/README.md)), which signs in with a Dropbox app of your
-  own. Writing one: [plugins.md](plugins.md#backup-storage-runewattbackup).
+  own, and one for **OneDrive** ([plugins/onedrive](../plugins/onedrive/README.md)), which
+  signs in with a Microsoft app registration of your own and a code entered at
+  microsoft.com/devicelogin. Writing one: [plugins.md](plugins.md#backup-storage-runewattbackup).
 
 The address starts with `https://`. Plain `http://` sends the password in the clear, so it's
 taken only for storage on your own network: an address like `192.168.1.10`, or a name like
@@ -190,7 +192,7 @@ All need an admin token. Downloads and uploads aren't offered to agents over MCP
 
 ## Not yet
 
-- Plugins for SFTP, Google Drive or OneDrive (there is one for Dropbox). Off-site copies can go
+- Plugins for SFTP or Google Drive (there are ones for Dropbox and OneDrive). Off-site copies can go
   to any plugin that implements [`runewatt:backup`](plugins.md#backup-storage-runewattbackup).
 - S3 backups over 5 GiB (multipart uploads).
 - Off-site copies from the command line.

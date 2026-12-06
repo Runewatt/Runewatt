@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.13 (2026-12-05)
+
+- A OneDrive plugin for off-site backup copies (`plugins/onedrive`). It signs in with a Microsoft app registration of your own through a code entered at microsoft.com/devicelogin, keeps Microsoft's replacement refresh tokens, and can reach only its app folder. Backups go up in upload-session parts of 960 KiB and come back in ranged parts, and the sign-in is never sent to the upload and download addresses. It's in the bundled plugin catalog.
+- The trust anchors Runewatt ships for its plugin catalogs are kept in step with each release, so a first-party plugin added later verifies on servers set up earlier.
+
 ## v0.5.12 (2026-12-05)
 
 - Plugins can translate their pages: titles, text, and button and form labels go in a `ui_pages` section of the plugin's translation files, checked against the manifest by `rwp pack`. Each reader sees plugin pages and plugin names in the language picked in their browser, and open pages reload when it changes (docs/localization.md#plugin-pages).

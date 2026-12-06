@@ -30,6 +30,7 @@ mod modbus;
 mod mqtt;
 mod musiccast;
 mod nanoleaf;
+mod onedrive;
 mod onvif;
 mod powerview;
 mod roku;
