@@ -8,6 +8,7 @@ import { newId, validateDashboard } from './model'
 import type { Dashboard } from './types'
 import DashboardCanvas from './DashboardCanvas.vue'
 import Sheet from '@/components/Sheet.vue'
+import { t } from '@/i18n'
 const emit = defineEmits<{ created: [id: string] }>()
 const hass = useHass()
 const plugins = usePlugins()
@@ -43,20 +44,20 @@ async function accept() {
 </script>
 <template>
   <section class="suggestions">
-    <h3>Suggested by your plugins</h3>
-    <p>Preview a page built from discovered devices. Nothing is added until you choose Add dashboard.</p>
-    <p v-if="!visible.length">No new suggestions yet. Connect a plugin that offers a dashboard to see it here.</p>
+    <h3>{{ t('ps.title') }}</h3>
+    <p>{{ t('ps.sub') }}</p>
+    <p v-if="!visible.length">{{ t('ps.none') }}</p>
     <article v-for="p in visible" :key="p.key">
-      <div><strong>{{ p.dashboard.title }}</strong><p>{{ p.name }} · {{ p.dashboard.sections.reduce((n, s) => n + s.cards.length, 0) }} devices</p></div>
-      <button class="btn btn-small" type="button" @click="preview = p">Preview</button>
-      <button class="btn btn-small btn-ghost" type="button" @click="dismiss(p.key)">Dismiss</button>
+      <div><strong>{{ p.dashboard.title }}</strong><p>{{ p.name }} · {{ t('ps.devices', { count: p.dashboard.sections.reduce((n, s) => n + s.cards.length, 0) }) }}</p></div>
+      <button class="btn btn-small" type="button" @click="preview = p">{{ t('ps.preview') }}</button>
+      <button class="btn btn-small btn-ghost" type="button" @click="dismiss(p.key)">{{ t('ps.dismiss') }}</button>
     </article>
-    <button v-if="dismissed.length" type="button" class="btn btn-small btn-ghost" @click="showDismissed = !showDismissed">{{ showDismissed ? 'Hide dismissed' : 'Show dismissed' }}</button>
+    <button v-if="dismissed.length" type="button" class="btn btn-small btn-ghost" @click="showDismissed = !showDismissed">{{ showDismissed ? t('ps.hide_dismissed') : t('ps.show_dismissed') }}</button>
     <Sheet :open="!!preview" labelledby="suggestion-title" width="1100px" @close="preview = null">
       <div v-if="preview" class="review">
-        <header><div><h2 id="suggestion-title">{{ preview.dashboard.title }}</h2><p>Suggested by {{ preview.name }}. Preview controls are disabled.</p></div><button class="btn btn-small" type="button" @click="preview = null">Close</button></header>
+        <header><div><h2 id="suggestion-title">{{ preview.dashboard.title }}</h2><p>{{ t('ps.suggested_by', { plugin: preview.name }) }}</p></div><button class="btn btn-small" type="button" @click="preview = null">{{ t('ps.close') }}</button></header>
         <div inert class="canvas"><DashboardCanvas :dashboard="preview.dashboard" :theme="null" preview /></div>
-        <footer><p>You can edit every card after adding it. Existing dashboards stay as they are.</p><button class="btn btn-primary" type="button" :disabled="busy" @click="accept">Add dashboard</button></footer>
+        <footer><p>{{ t('ps.footer') }}</p><button class="btn btn-primary" type="button" :disabled="busy" @click="accept">{{ t('ps.add') }}</button></footer>
       </div>
     </Sheet>
   </section>

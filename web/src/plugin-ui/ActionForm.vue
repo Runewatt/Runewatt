@@ -2,12 +2,13 @@
 import { reactive, ref } from 'vue'
 import type { PluginUi } from '../../../sdk/ui'
 import type { UiComponent } from './types'
+import { t } from '@/i18n'
 const props=defineProps<{definition:Extract<UiComponent,{type:'form'}>;api:PluginUi}>()
 const values=reactive<Record<string,unknown>>(Object.create(null)), busy=ref(false), message=ref('')
 async function submit(){
- if(busy.value || !confirm(`${props.definition.label} — allow ${props.definition.service} on the selected device?`))return
+ if(busy.value || !confirm(t('pu.confirm',{label:props.definition.label,service:props.definition.service})))return
  busy.value=true;message.value=''
- try{const data:Record<string,unknown>=Object.create(null);for(const f of props.definition.fields){const value=values[f.name];data[f.name]=f.kind==='boolean'?!!value:f.kind==='number'?Number(value):String(value??'').slice(0,1024);if(f.kind==='number'&&!Number.isFinite(data[f.name]))throw new Error('Enter a valid number')};await props.api.call(props.definition.service,data);message.value='Done'}catch(e){message.value=String(e)}finally{busy.value=false}
+ try{const data:Record<string,unknown>=Object.create(null);for(const f of props.definition.fields){const value=values[f.name];data[f.name]=f.kind==='boolean'?!!value:f.kind==='number'?Number(value):String(value??'').slice(0,1024);if(f.kind==='number'&&!Number.isFinite(data[f.name]))throw new Error(t('pu.bad_number'))};await props.api.call(props.definition.service,data);message.value=t('pu.done')}catch(e){message.value=String(e)}finally{busy.value=false}
 }
 </script>
 <template><form class="action-form" @submit.prevent="submit"><h2>{{definition.label}}</h2><label v-for="field in definition.fields" :key="field.name">{{field.label}}<input v-if="field.kind==='boolean'" v-model="values[field.name]" type="checkbox" :disabled="busy"/><input v-else v-model="values[field.name]" class="input" :type="field.kind==='number'?'number':'text'" maxlength="1024" :disabled="busy" autocomplete="off" /></label><button class="btn" :disabled="busy">{{definition.label}}</button><p role="status">{{message}}</p></form></template>

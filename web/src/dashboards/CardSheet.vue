@@ -361,8 +361,8 @@ function save() {
         </template>
 
         <template v-if="draft.type === 'plugin'">
-          <label class="field"><span>Plugin interface</span><select class="input" :value="`${opt.plugin_id ?? ''}/${opt.page_id ?? ''}/${draft.entity ?? ''}`" @change="choosePluginPage(($event.target as HTMLSelectElement).value)"><option value="//" disabled>Choose a plugin card</option><option v-for="p in pluginPages" :key="pageKey(p)" :value="pageKey(p)">{{ p.title }} · {{ p.entity_id ? hass.entities[p.entity_id]?.attributes.friendly_name ?? p.entity_id : p.plugin_name }}</option></select></label>
-          <p v-if="pluginPagesError" role="alert">{{ pluginPagesError }}</p><p v-else-if="!pluginPages.length" class="hint">No enabled plugins provide dashboard cards.</p>
+          <label class="field"><span>{{ tr('pu.card_field') }}</span><select class="input" :value="`${opt.plugin_id ?? ''}/${opt.page_id ?? ''}/${draft.entity ?? ''}`" @change="choosePluginPage(($event.target as HTMLSelectElement).value)"><option value="//" disabled>{{ tr('pu.card_choose') }}</option><option v-for="p in pluginPages" :key="pageKey(p)" :value="pageKey(p)">{{ p.title }} · {{ p.entity_id ? hass.entities[p.entity_id]?.attributes.friendly_name ?? p.entity_id : p.plugin_name }}</option></select></label>
+          <p v-if="pluginPagesError" role="alert">{{ pluginPagesError }}</p><p v-else-if="!pluginPages.length" class="hint">{{ tr('pu.card_none') }}</p>
         </template>
         <template v-if="draft.type === 'code'">
           <label class="field">

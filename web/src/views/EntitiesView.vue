@@ -16,9 +16,9 @@ const plugins = usePlugins()
 const registryById = computed(() => new Map(hass.registry.map((r) => [r.entity_id, r])))
 function origin(id: string) {
   const platform = registryById.value.get(id)?.platform
-  if (platform === 'runewatt') return id === 'sun.sun' ? 'Runewatt · Sun position' : 'Runewatt · Built-in'
+  if (platform === 'runewatt') return id === 'sun.sun' ? t('pu.src_sun') : t('pu.src_builtin')
   if (platform === 'ha_bridge') return 'Home Assistant'
-  if (!platform) return 'Source not reported'
+  if (!platform) return t('pu.src_unknown')
   return plugins.installed.find((p) => p.id === platform)?.name ?? cap(platform.replace(/_/g, ' '))
 }
 onMounted(() => { void plugins.refresh() })

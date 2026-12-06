@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useHass } from '@/stores/hass'
+import { t } from '@/i18n'
 import type { PluginUi, UiEntity } from '../../../sdk/ui'
 import { pageLocation, type PageBundle } from './types'
 import { validPage } from './validation'
@@ -13,19 +14,19 @@ let active=true, inflight=0, heartbeat:ReturnType<typeof setTimeout>|undefined
 const why=(e:unknown)=>e instanceof Error?e.message:String(e)
 const binding=()=>({plugin_id:props.pluginId,page_id:props.pageId,entity_id:props.entityId??null,placement:props.placement,digest:bundle.value?.page.digest})
 async function command(op:string,args:Record<string,unknown>={}) {
-  if (!active || !hass.conn || hass.mode==='share') throw new Error('Sign in to use this interface')
+  if (!active || !hass.conn || hass.mode==='share') throw new Error(t('pu.sign_in'))
   const epoch=generation.value
   const result=await hass.conn.sendMessagePromise({type:`runewatt/plugin_ui/${op}`,...args,...binding()})
-  if(!active || epoch!==generation.value) throw new Error('Interface closed')
+  if(!active || epoch!==generation.value) throw new Error(t('pu.closed'))
   return result
 }
 const api:PluginUi={
   get context(){return {pluginId:props.pluginId,pageId:props.pageId,entityId:props.entityId??null,placement:props.placement,demo:hass.mode==='demo'}},
   async entities(){return await command('entities') as UiEntity[]},
   async call<T>(service:string,data:Record<string,unknown>={}) {
-    if(error.value || !bundle.value?.page.services.includes(service)) throw new Error('Action unavailable')
-    if(inflight>=4) throw new Error('Interface is busy')
-    if(new TextEncoder().encode(JSON.stringify(data)).length>48*1024) throw new Error('Request too large')
+    if(error.value || !bundle.value?.page.services.includes(service)) throw new Error(t('pu.unavailable'))
+    if(inflight>=4) throw new Error(t('pu.busy'))
+    if(new TextEncoder().encode(JSON.stringify(data)).length>48*1024) throw new Error(t('pu.too_large'))
     inflight++
     try {return await command('call',{service,data,confirmed:true}) as T} finally {inflight--}
   },
@@ -38,11 +39,11 @@ async function check(epoch:number){
 }
 async function load(){
   clearTimeout(heartbeat);const epoch=++generation.value;bundle.value=undefined;error.value=''
-  try {const result=await command('open') as PageBundle;if(!validPage(result.page)) throw new Error('Unsupported or invalid plugin interface');bundle.value=result;heartbeat=setTimeout(()=>void check(epoch),5000)}
+  try {const result=await command('open') as PageBundle;if(!validPage(result.page)) throw new Error(t('pu.invalid'));bundle.value=result;heartbeat=setTimeout(()=>void check(epoch),5000)}
   catch(e){if(epoch===generation.value) error.value=why(e)}
 }
 async function button(service:string,data:Record<string,unknown>,label:string){
-  if(!confirm(`${label} — allow ${service} on the selected device?`)) return
+  if(!confirm(t('pu.confirm',{label,service}))) return
   try{await api.call(service,data)}catch(e){error.value=why(e)}
 }
 onMounted(()=>void load())
@@ -50,15 +51,15 @@ onBeforeUnmount(()=>{active=false;generation.value++;clearTimeout(heartbeat)})
 watch(()=>[props.pluginId,props.pageId,props.entityId,props.placement,hass.conn],()=>void load())
 </script>
 <template><section class="plugin-interface">
-  <p v-if="error" role="alert">{{error}} <button class="btn" @click="load">Reload interface</button></p>
+  <p v-if="error" role="alert">{{error}} <button class="btn" @click="load">{{t('pu.reload')}}</button></p>
   <template v-else-if="bundle">
-    <p class="provider">Provided by {{bundle.page.plugin_name}}</p>
+    <p class="provider">{{t('pu.provided_by',{plugin:bundle.page.plugin_name})}}</p>
     <template v-for="(component,index) in bundle.page.components" :key="`${generation}:${index}`">
       <p v-if="component.type==='text'" class="text">{{component.text}}</p>
       <button v-else-if="component.type==='button'" class="btn" @click="button(component.service,component.data,component.label)">{{component.label}}</button>
       <ActionForm v-else-if="component.type==='form'" :definition="component" :api="api" />
       <Gallery v-else-if="component.type==='gallery'" :definition="component" :api="api" />
     </template>
-  </template><p v-else role="status">Opening plugin interface…</p>
+  </template><p v-else role="status">{{t('pu.opening')}}</p>
 </section></template>
 <style scoped>.plugin-interface{width:100%;min-width:0;overflow:auto}.provider{padding:8px 16px;color:var(--ink-muted);font-size:var(--t-s)}.text{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px}</style>

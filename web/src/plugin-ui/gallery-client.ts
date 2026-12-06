@@ -1,4 +1,5 @@
 import { checkImage } from './images'
+import { t } from '@/i18n'
 import { readJob, type PluginUi } from '../../../sdk/ui'
 
 export interface Artwork { content_id: string; category_id?: string; image_date?: string; width?: number; height?: number }
@@ -28,7 +29,7 @@ export class GalleryClient {
     for (let offset = 0; offset < bytes.length; offset += 24 * 1024) {
       const chunk = bytes.subarray(offset, offset + 24 * 1024)
       const ack = await this.call<{ offset: number }>('art_upload_chunk', { upload_id, offset, bytes: encode(chunk) })
-      if (ack.offset !== offset + chunk.length) throw new Error('Photo transfer was interrupted')
+      if (ack.offset !== offset + chunk.length) throw new Error(t('fg.interrupted'))
       progress(Math.round(ack.offset / bytes.length * 100))
     }
     const d = new Date()
@@ -41,7 +42,7 @@ export class GalleryClient {
 
 /** Re-encode locally: strip EXIF/GPS and bound the TV transfer without cropping the photo. */
 export async function preparePhoto(file: File): Promise<Uint8Array> {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP photo under 25 MB.')
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024) throw new Error(t('fg.bad_file'))
   checkImage(new Uint8Array(await file.arrayBuffer()),25*1024*1024)
   const bitmap = await createImageBitmap(file)
   try {
@@ -50,7 +51,7 @@ export async function preparePhoto(file: File): Promise<Uint8Array> {
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('This browser cannot prepare photos.')
+    if (!ctx) throw new Error(t('fg.no_canvas'))
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
@@ -58,6 +59,6 @@ export async function preparePhoto(file: File): Promise<Uint8Array> {
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
       if (blob && blob.size <= 2 * 1024 * 1024) return new Uint8Array(await blob.arrayBuffer())
     }
-    throw new Error('This photo is too detailed to fit. Try a smaller image.')
+    throw new Error(t('fg.too_detailed'))
   } finally { bitmap.close() }
 }

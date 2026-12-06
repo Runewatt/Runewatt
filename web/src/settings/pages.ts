@@ -33,7 +33,7 @@ export function useSettingsPages() {
       : [
           {
             title: 'Runewatt',
-            pages: [{ id: 'performance', to: '/settings/performance', label: t('settings.page.performance'), blurb: 'Server and container CPU and memory over the last ten minutes.', icon: 'gauge' as IconName }, ...store.view.pages.map((p) => ({ id: p.id, to: `/settings/${p.id}`, label: p.label, blurb: p.blurb, icon: ICONS[p.id] ?? 'sliders', body: 'server' as const }))],
+            pages: [{ id: 'performance', to: '/settings/performance', label: t('settings.page.performance'), blurb: t('pf.blurb'), icon: 'gauge' as IconName }, ...store.view.pages.map((p) => ({ id: p.id, to: `/settings/${p.id}`, label: p.label, blurb: p.blurb, icon: ICONS[p.id] ?? 'sliders', body: 'server' as const }))],
           },
         ]),
     {

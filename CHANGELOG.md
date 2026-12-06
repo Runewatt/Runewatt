@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.11 (2026-12-05)
+
+- Plugin pages, plugin cards, the Frame gallery, Settings › Performance and plugin dashboard suggestions are now translated into all 21 app languages. Performance figures use the app language's number and percent formats.
+
 ## v0.5.10 (2026-12-05)
 
 - Declarative plugin interfaces: a plugin's signed manifest can describe pages, device sections and dashboard cards made of text, confirmed buttons, forms and a host-owned photo gallery. Runewatt renders them with its own components; plugins can't supply HTML, CSS, JavaScript or URLs, and the server rechecks the plugin, its digest, the entity, the viewer and the service on every action. New interfaces need consent on install or update. See docs/plugin-ui.md and the security review in docs/reviews/plugin-ui-security.md.

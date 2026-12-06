@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import type { ThemeEntry } from './types'
 import ThemeSwatch from './ThemeSwatch.vue'
 import { useDashboards } from './store'
+import { t } from '@/i18n'
 const props = defineProps<{ entries: ThemeEntry[]; current?: string | null }>()
 const emit = defineEmits<{ pick: [ref: string] }>()
 const store = useDashboards()
@@ -18,7 +19,7 @@ function pick(t: ThemeEntry) { preview.value = t.ref; emit('pick', t.ref) }
       <strong>{{ selected.theme.family ?? selected.theme.name }}</strong>
       <span>{{ selected.theme.variant ?? selected.theme.name }}</span>
     </button>
-    <div v-if="entries.length > 1" class="swatches" aria-label="Palette">
+    <div v-if="entries.length > 1" class="swatches" :aria-label="t('ps.palette')">
       <button v-for="t in entries" :key="t.ref" type="button" :title="t.theme.variant ?? t.theme.name" :aria-label="t.theme.variant ?? t.theme.name" :aria-pressed="current === t.ref" @click="pick(t)">
         <span v-for="key in ['bg', 'ink', 'accent']" :key="key" :style="{ background: t.theme.palette[key] }" />
       </button>

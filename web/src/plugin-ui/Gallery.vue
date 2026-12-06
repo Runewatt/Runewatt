@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import GalleryGrid from './GalleryGrid.vue'
+import { t } from '@/i18n'
 import { previewUrl } from './images'
 import type { PluginUi, UiEntity } from '../../../sdk/ui'
 import type { GalleryComponent } from './types'
@@ -75,47 +76,47 @@ async function load(c: GalleryClient) {
   const generation = epoch
   const result = await c.request<{ items: Artwork[] }>('list')
   if (generation !== epoch) return
-  if (!Array.isArray(result.items) || result.items.length > 10000) throw new Error('Invalid or oversized gallery')
+  if (!Array.isArray(result.items) || result.items.length > 10000) throw new Error(t('fg.bad_list'))
   const ids = new Set<string>()
   photos.value = result.items.filter(p => p && typeof p.content_id === 'string' && p.content_id.length <= 256 && !['__proto__','constructor','prototype'].includes(p.content_id) && !ids.has(p.content_id) && !!ids.add(p.content_id)).map(p => ({content_id:p.content_id,image_date:typeof p.image_date === 'string' ? p.image_date.slice(0,80) : undefined}))
 
 }
 async function refresh() {
-  if (!confirm('Load photos and status from this device using the plugin’s gallery services?')) return
+  if (!confirm(t('fg.confirm_load'))) return
   failedPreviews.value = new Set()
   const generation = epoch
-  await perform('Reading photos from the TV…', async c => {
+  await perform(t('fg.reading'), async c => {
     await load(c)
     try {
       const status = await c.request<{ value?: string; status?: string }>('status')
       artMode.value = (status.value ?? status.status) === 'on'
       const artwork = await c.request<{ content_id?: string }>('current')
       current.value = artwork.content_id ?? ''
-    } catch (e) { if (generation === epoch) notice.value = `Photos loaded; current TV status is unavailable. ${message(e)}` }
+    } catch (e) { if (generation === epoch) notice.value = t('fg.status_unavailable', { error: message(e) }) }
   })
   if (compact && generation === epoch) visible([current.value || photos.value[0]?.content_id || ''].filter(Boolean))
 }
 async function show(photo: Artwork) {
-  if (!confirm('Display this photo on the selected device?')) return
-  await perform('Displaying photo…', async c => {
+  if (!confirm(t('fg.confirm_show'))) return
+  await perform(t('fg.showing'), async c => {
     const result = await c.request('show', { content_id: photo.content_id })
-    if (result.confirmed === false) notice.value = 'Sent to the TV. This model did not confirm the change.'
-    else { current.value = photo.content_id; notice.value = 'Photo selected on the TV.' }
+    if (result.confirmed === false) notice.value = t('fg.sent_unconfirmed')
+    else { current.value = photo.content_id; notice.value = t('fg.selected') }
   })
 }
 async function setMode(on: boolean) {
-  if (!confirm(on ? 'Enable Art Mode?' : 'Leave Art Mode?')) return
-  await perform(on ? 'Starting Art Mode…' : 'Leaving Art Mode…', async c => {
+  if (!confirm(on ? t('fg.confirm_art_on') : t('fg.confirm_art_off'))) return
+  await perform(on ? t('fg.art_starting') : t('fg.art_leaving'), async c => {
     await c.request('mode', { on })
     const status = await c.request<{ value?: string; status?: string }>('status')
     artMode.value = (status.value ?? status.status) === 'on'
   })
 }
 async function slideshow(stop = false) {
-  if (!confirm(stop ? 'Stop the slideshow?' : 'Start a slideshow?')) return
-  await perform(stop ? 'Stopping slideshow…' : 'Starting slideshow…', async c => {
+  if (!confirm(stop ? t('fg.confirm_slide_stop') : t('fg.confirm_slide_start'))) return
+  await perform(stop ? t('fg.slide_stopping') : t('fg.slide_starting'), async c => {
     await c.request('slideshow', { minutes: stop ? 0 : minutes.value, shuffle: shuffle.value })
-    notice.value = stop ? 'Slideshow stopped.' : 'The TV will rotate through My Photos. It keeps running when you close Runewatt.'
+    notice.value = stop ? t('fg.slide_stopped') : t('fg.slide_started')
   })
 }
 async function upload(event: Event) {
@@ -123,23 +124,23 @@ async function upload(event: Event) {
   const files = [...(input.files ?? [])]
   input.value = ''
   if (!files.length) return
-  if (files.length > 20) { error.value = 'Choose up to 20 photos at once.'; return }
-  if (!confirm(`Upload ${files.length} photo(s) to this device?`)) return
+  if (files.length > 20) { error.value = t('fg.too_many'); return }
+  if (!confirm(t('fg.confirm_upload', { count: files.length }))) return
   const generation=epoch
-  await perform('Preparing photos…', async c => {
+  await perform(t('fg.preparing'), async c => {
     let added = 0
     for (const file of files) {
-      task.value = `Preparing ${file.name}…`
+      task.value = t('fg.preparing_file', { name: file.name })
       const bytes = await preparePhoto(file)
       controller.signal.throwIfAborted()
-      const result = await c.upload(bytes, percent => { task.value = percent === 100 ? `Sending ${file.name} to the TV…` : `${file.name} · ${percent}% sent to Runewatt` })
-      if (typeof result.content_id !== 'string' || !result.content_id) throw new Error('The TV did not confirm the uploaded photo. Refresh before retrying to avoid duplicates.')
-      if (['__proto__','constructor','prototype'].includes(result.content_id) || result.content_id.length>256) throw new Error('Invalid image ID')
+      const result = await c.upload(bytes, percent => { task.value = percent === 100 ? t('fg.sending_file', { name: file.name }) : t('fg.progress', { name: file.name, percent }) })
+      if (typeof result.content_id !== 'string' || !result.content_id) throw new Error(t('fg.unconfirmed_upload'))
+      if (['__proto__','constructor','prototype'].includes(result.content_id) || result.content_id.length>256) throw new Error(t('fg.bad_id'))
       const url=await previewUrl(bytes,'image/jpeg')
       if(controller.signal.aborted || generation!==epoch){URL.revokeObjectURL(url);return}
       savePreview(result.content_id,url)
       added++
-      notice.value = `${added} ${added === 1 ? 'photo' : 'photos'} added to the TV.`
+      notice.value = t('fg.added', { count: added })
     }
     await load(c)
   })
@@ -176,34 +177,34 @@ onBeforeUnmount(() => { clear(); controller.abort(); client = undefined })
 <template>
   <section v-if="compact" class="rw-panel compact">
     <h2>{{ entity ? entityName(entity) : 'Frame' }}</h2>
-    <img v-if="previews[current]" :src="previews[current]" alt="Selected artwork" />
+    <img v-if="previews[current]" :src="previews[current]" :alt="t('fg.selected_alt')" />
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else>{{ task || (artMode ? 'Art Mode on' : 'Art Mode off') }}</p>
-    <div class="actions"><button class="btn" :disabled="!!task" @click="refresh">Load photos</button><button class="btn" @click="runewatt.openPage()">Open gallery</button><button class="btn" :disabled="!!task" @click="setMode(!artMode)">{{ artMode ? 'Return to TV' : 'Show art' }}</button></div>
+    <p v-else>{{ task || (artMode ? t('fg.art_on') : t('fg.art_off')) }}</p>
+    <div class="actions"><button class="btn" :disabled="!!task" @click="refresh">{{ t('fg.load') }}</button><button class="btn" @click="runewatt.openPage()">{{ t('fg.open') }}</button><button class="btn" :disabled="!!task" @click="setMode(!artMode)">{{ artMode ? t('fg.return_tv') : t('fg.show_art') }}</button></div>
   </section>
   <main v-else class="frame-gallery">
     <header class="heading">
-      <div><p class="eyebrow">PHOTO GALLERY</p><h1>{{ entity ? entityName(entity) : 'Frame TV' }}</h1><p class="muted">Your photos, on your TV. Transfers stay on your local network.</p></div>
+      <div><p class="eyebrow">{{ t('fg.eyebrow') }}</p><h1>{{ entity ? entityName(entity) : 'Frame TV' }}</h1><p class="muted">{{ t('fg.tagline') }}</p></div>
       <div v-if="available" class="actions">
-        <button class="btn" :disabled="!!task" @click="refresh">Refresh</button>
-        <button class="btn btn-primary" :disabled="!!task" @click="fileInput?.click()">Add photos</button>
+        <button class="btn" :disabled="!!task" @click="refresh">{{ t('fg.refresh') }}</button>
+        <button class="btn btn-primary" :disabled="!!task" @click="fileInput?.click()">{{ t('fg.add') }}</button>
         <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="upload" />
       </div>
     </header>
-    <p v-if="!available" class="panel">This device is unavailable.</p>
+    <p v-if="!available" class="panel">{{ t('fg.device_unavailable') }}</p>
     <template v-else>
-      <p v-if="demo" class="muted">Demo gallery — uploads stay in this browser session and never reach a TV.</p>
-      <section class="controls panel" aria-label="TV controls">
-        <div><h2>Art Mode <span class="muted">{{ artMode === null ? 'Status unknown' : artMode ? 'On' : 'Off' }}</span></h2><div class="actions"><button class="btn" :disabled="!!task" @click="setMode(true)">Show art</button><button class="btn" :disabled="!!task" @click="setMode(false)">Return to TV</button></div></div>
-        <div><h2>Slideshow</h2><div class="actions"><label>Change every <select v-model="minutes" class="input" :disabled="!!task"><option v-for="n in [3,5,10,15,30,60,120,360,720,1440]" :key="n" :value="n">{{ n < 60 ? `${n} minutes` : n === 60 ? '1 hour' : `${n / 60} hours` }}</option></select></label><label><input v-model="shuffle" type="checkbox" :disabled="!!task" /> Shuffle</label><button class="btn" :disabled="!!task || !photos.length" @click="slideshow()">Start</button><button class="btn" :disabled="!!task" @click="slideshow(true)">Stop</button></div></div>
+      <p v-if="demo" class="muted">{{ t('fg.demo') }}</p>
+      <section class="controls panel" :aria-label="t('fg.controls')">
+        <div><h2>{{ t('fg.art_mode') }} <span class="muted">{{ artMode === null ? t('fg.status_unknown') : artMode ? t('fg.on') : t('fg.off') }}</span></h2><div class="actions"><button class="btn" :disabled="!!task" @click="setMode(true)">{{ t('fg.show_art') }}</button><button class="btn" :disabled="!!task" @click="setMode(false)">{{ t('fg.return_tv') }}</button></div></div>
+        <div><h2>{{ t('fg.slideshow') }}</h2><div class="actions"><label>{{ t('fg.change_every') }} <select v-model="minutes" class="input" :disabled="!!task"><option v-for="n in [3,5,10,15,30,60,120,360,720,1440]" :key="n" :value="n">{{ n < 60 ? t('fg.minutes', { count: n }) : t('fg.hours', { count: n / 60 }) }}</option></select></label><label><input v-model="shuffle" type="checkbox" :disabled="!!task" /> {{ t('fg.shuffle') }}</label><button class="btn" :disabled="!!task || !photos.length" @click="slideshow()">{{ t('fg.start') }}</button><button class="btn" :disabled="!!task" @click="slideshow(true)">{{ t('fg.stop') }}</button></div></div>
       </section>
       <div class="feedback" aria-live="polite"><p v-if="task" role="status">{{ task }}</p><p v-else-if="notice">{{ notice }}</p><p v-if="error" role="alert" class="error">{{ error }}</p></div>
-      <div v-if="error" class="actions"><button class="btn" :disabled="!!task" @click="perform('Starting pairing…', async c => { if (!confirm('Start pairing with this device?')) return; await c.call('pair', {}); notice = 'Accept Runewatt on the TV, then refresh the gallery.' })">Pair with this TV</button></div>
-      <div class="library-heading"><h2>My photos <span class="muted">{{ photos.length }}</span></h2><input v-model="search" class="input" type="search" placeholder="Find a photo by ID or date" aria-label="Find a photo" /></div>
+      <div v-if="error" class="actions"><button class="btn" :disabled="!!task" @click="perform(t('fg.pairing'), async c => { if (!confirm(t('fg.confirm_pair'))) return; await c.call('pair', {}); notice = t('fg.pair_next') })">{{ t('fg.pair') }}</button></div>
+      <div class="library-heading"><h2>{{ t('fg.my_photos') }} <span class="muted">{{ photos.length }}</span></h2><input v-model="search" class="input" type="search" :placeholder="t('fg.find')" :aria-label="t('fg.find_label')" /></div>
       <GalleryGrid :photos="filtered" :previews="previews" :failed="failedPreviews" :current="current" :busy="!!task" @show="show" @visible="visible" />
-      <p v-if="!photos.length && !task && !error" class="empty panel">Add your first photo. Runewatt prepares a JPEG for the Frame and removes location metadata before sending it.</p>
-      <p v-else-if="!filtered.length && photos.length" class="muted">No matching photos.</p>
-      <p class="muted footnote">JPEG, PNG and WebP · up to 25 MB each. Photos are resized to fit 4K without cropping. Uploads and controls use the selected device’s plugin.</p>
+      <p v-if="!photos.length && !task && !error" class="empty panel">{{ t('fg.empty') }}</p>
+      <p v-else-if="!filtered.length && photos.length" class="muted">{{ t('fg.no_match') }}</p>
+      <p class="muted footnote">{{ t('fg.footnote') }}</p>
     </template>
   </main>
 </template>
@@ -213,7 +214,7 @@ onBeforeUnmount(() => { clear(); controller.abort(); client = undefined })
 .frame-gallery { padding: clamp(16px, 3vw, 40px); padding-bottom: 48px; max-width: 1600px; margin: auto; }
 .heading,.actions,.library-heading,.caption { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .heading,.library-heading,.caption { justify-content:space-between; }.heading { margin-bottom:24px; }
-.eyebrow { color:var(--ink-muted); font-size:var(--t-s); letter-spacing:.1em; }h1 { margin:4px 0 8px; }h2 { font-size:var(--t-l); margin-bottom:12px; }h2 span { font-size:var(--t-s); font-weight:normal; margin-left:8px; }
+.eyebrow { color:var(--ink-muted); font-size:var(--t-s); letter-spacing:.1em; text-transform:uppercase; }h1 { margin:4px 0 8px; }h2 { font-size:var(--t-l); margin-bottom:12px; }h2 span { font-size:var(--t-s); font-weight:normal; margin-left:8px; }
 .muted,small { color:var(--ink-muted); }.panel,.photo { border:1px solid var(--line); border-radius:var(--radius-l); background:var(--surface); }
 .panel { padding:20px; }.controls { display:flex; gap:36px; flex-wrap:wrap; }.actions label { display:flex; align-items:center; gap:8px; }
 .feedback { min-height:44px; padding:12px 0; }.error { color:var(--danger, var(--ink)); }.library-heading { margin:20px 0 16px; }.library-heading h2 { margin:0; }
