@@ -2,6 +2,7 @@ import { watch } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { locale } from '@/i18n'
 import { routeTitle } from '@/routeTitle'
+import { focusOnNavigate } from '@/composables/routeFocus'
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -56,4 +57,5 @@ function setDocumentTitle() {
   document.title = title ? `${title} · Runewatt` : 'Runewatt'
 }
 router.afterEach(setDocumentTitle)
+focusOnNavigate(router)
 watch(locale, setDocumentTitle)

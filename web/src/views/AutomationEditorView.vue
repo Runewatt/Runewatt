@@ -380,6 +380,7 @@ watch(() => route.params.id, load, { immediate: true })
     </datalist>
 
     <RouterLink to="/automations" class="back"><Icon name="chevron" :size="16" class="flip" />{{ tr('nav.automations') }}</RouterLink>
+    <h1 class="visually-hidden">{{ doc.alias || tr('rt.automation') }}</h1>
 
     <div v-if="loadError" class="unsupported" role="alert">
       <Icon name="alert" :size="26" />
@@ -447,7 +448,7 @@ watch(() => route.params.id, load, { immediate: true })
       </div>
 
       <div class="layout">
-        <main class="main">
+        <div class="main">
           <div class="viewbar">
             <div class="tabs" role="tablist" :aria-label="tr('ed.view')">
               <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
@@ -505,7 +506,7 @@ watch(() => route.params.id, load, { immediate: true })
               <li v-for="p in problems" :key="p.path + p.message" :data-severity="p.severity"><code>{{ p.path || '/' }}</code> {{ p.message }}</li>
             </ul>
           </div>
-        </main>
+        </div>
 
         <aside class="side">
           <div class="tabs small" role="tablist" :aria-label="tr('spe.panels')">

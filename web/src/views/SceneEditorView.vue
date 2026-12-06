@@ -268,6 +268,7 @@ watch(() => route.params.id, load, { immediate: true })
     </datalist>
 
     <RouterLink to="/scenes" class="back"><Icon name="chevron" :size="16" class="flip" />{{ tr('nav.scenes') }}</RouterLink>
+    <h1 class="visually-hidden">{{ doc.name || tr('rt.scene') }}</h1>
 
     <div v-if="loadError" class="unsupported" role="alert">
       <Icon name="alert" :size="26" />
@@ -301,7 +302,7 @@ watch(() => route.params.id, load, { immediate: true })
       </header>
 
       <div class="layout">
-        <main class="main">
+        <div class="main">
           <div class="viewbar">
             <div class="tabs" role="tablist" :aria-label="tr('ed.view')">
               <button role="tab" type="button" class="tab" :aria-selected="view === 'visual'" @click="view = 'visual'"><Icon name="list" :size="16" />{{ tr('ed.visual') }}</button>
@@ -395,7 +396,7 @@ watch(() => route.params.id, load, { immediate: true })
             <p v-if="textError" class="bad">{{ tr('ed.bad_json', { error: textError }) }}</p>
             <p class="help">{{ aroundLink(tr('se.json_hint'), 'code')[0] }}<code>{"state": "on", "brightness": 120}</code>{{ aroundLink(tr('se.json_hint'), 'code')[1] }}</p>
           </div>
-        </main>
+        </div>
 
         <aside class="side">
           <section class="card">

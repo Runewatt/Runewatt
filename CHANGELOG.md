@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.22 (2026-12-05)
+
+- Opening a page now moves keyboard focus to it, and a screen reader says which page opened. Before, focus stayed on a menu link that was gone and nothing was said. Between settings pages, focus goes to the page that changed, not back to the top of the settings menu.
+- The automation, script and scene editors have a heading with the item's name, so a screen reader can jump to it.
+- There's one main landmark per page; the editors, the settings pages and the Frame TV gallery no longer put a second one inside it.
+- Tests keep focus and the announcement working, keep one main landmark, and keep a heading on every page.
+
 ## v0.5.21 (2026-12-05)
 
 - What a screen reader announces is now in your language everywhere, including the climate dial, picture card badges (which also read the state as shown, not its raw value), the plugin logs, token buttons and theme previews.

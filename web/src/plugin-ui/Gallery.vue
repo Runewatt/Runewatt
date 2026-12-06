@@ -182,7 +182,7 @@ onBeforeUnmount(() => { clear(); controller.abort(); client = undefined })
     <p v-else>{{ task || (artMode ? t('fg.art_on') : t('fg.art_off')) }}</p>
     <div class="actions"><button class="btn" :disabled="!!task" @click="refresh">{{ t('fg.load') }}</button><button class="btn" @click="runewatt.openPage()">{{ t('fg.open') }}</button><button class="btn" :disabled="!!task" @click="setMode(!artMode)">{{ artMode ? t('fg.return_tv') : t('fg.show_art') }}</button></div>
   </section>
-  <main v-else class="frame-gallery">
+  <section v-else class="frame-gallery">
     <header class="heading">
       <div><p class="eyebrow">{{ t('fg.eyebrow') }}</p><h1>{{ entity ? entityName(entity) : 'Frame TV' }}</h1><p class="muted">{{ t('fg.tagline') }}</p></div>
       <div v-if="available" class="actions">
@@ -206,7 +206,7 @@ onBeforeUnmount(() => { clear(); controller.abort(); client = undefined })
       <p v-else-if="!filtered.length && photos.length" class="muted">{{ t('fg.no_match') }}</p>
       <p class="muted footnote">{{ t('fg.footnote') }}</p>
     </template>
-  </main>
+  </section>
 </template>
 
 <style scoped>

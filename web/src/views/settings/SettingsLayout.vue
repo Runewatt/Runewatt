@@ -195,7 +195,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
       </div>
     </aside>
 
-    <main ref="content" class="main" tabindex="0" :aria-label="current?.label ?? t('nav.settings')">
+    <div ref="content" class="main" role="region" tabindex="0" data-route-focus :aria-label="current?.label ?? t('nav.settings')">
       <div v-if="searching" ref="results" class="results" aria-live="polite">
         <div v-for="p in allPages" :key="p.id" class="found-page" :data-page="p.id" :data-label="p.label" :data-blurb="p.blurb" data-found="true">
           <button type="button" class="found-head" @click="open(p)">
@@ -220,7 +220,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
         </header>
         <RouterView />
       </template>
-    </main>
+    </div>
   </div>
 </template>
 
