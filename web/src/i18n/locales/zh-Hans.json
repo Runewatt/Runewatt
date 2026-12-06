@@ -472,6 +472,8 @@
   "dc.hidden_now": "当前隐藏",
   "dc.move": "移动{card}",
   "dc.drag": "拖动以移动",
+  "dc.drag_keys": "拖动或使用方向键移动",
+  "dc.moved": "{card}：{section} 中第 {position} 个，共 {count} 个",
   "dc.narrower": "变窄：{card}",
   "dc.wider": "变宽：{card}",
   "dc.taller": "变高：{card}",

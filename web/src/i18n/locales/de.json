@@ -479,6 +479,8 @@
   "dc.hidden_now": "Gerade ausgeblendet",
   "dc.move": "{card} verschieben",
   "dc.drag": "Zum Verschieben ziehen",
+  "dc.drag_keys": "Zum Verschieben ziehen oder die Pfeiltasten verwenden",
+  "dc.moved": "{card}: {position} von {count} in {section}",
   "dc.narrower": "Schmaler: {card}",
   "dc.wider": "Breiter: {card}",
   "dc.taller": "Höher: {card}",

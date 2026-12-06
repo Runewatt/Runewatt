@@ -493,6 +493,8 @@
   "dc.hidden_now": "Зараз прихована",
   "dc.move": "Перемістити: {card}",
   "dc.drag": "Перетягніть, щоб перемістити",
+  "dc.drag_keys": "Перетягніть, щоб перемістити, або скористайтеся стрілками",
+  "dc.moved": "{card}: {position} з {count} у розділі {section}",
   "dc.narrower": "Вужча: {card}",
   "dc.wider": "Ширша: {card}",
   "dc.taller": "Вища: {card}",

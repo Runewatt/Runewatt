@@ -484,6 +484,8 @@
   "dc.hidden_now": "Nascosta ora",
   "dc.move": "Sposta {card}",
   "dc.drag": "Trascina per spostare",
+  "dc.drag_keys": "Trascina per spostare, o usa i tasti freccia",
+  "dc.moved": "{card}: {position} di {count} in {section}",
   "dc.narrower": "Più stretta: {card}",
   "dc.wider": "Più larga: {card}",
   "dc.taller": "Più alta: {card}",

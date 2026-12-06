@@ -432,7 +432,8 @@ The polyglot case installs, but the re-encode strips its payload.
   - a switcher with tabs and a new-dashboard sheet (blank, copy of Home, or a template)
   - Theme, Edit, and a more-menu with duplicate, export, and delete (or reset for Home)
 - **Editor**:
-  - drag cards by their grip to move them
+  - drag cards by their grip to move them, or focus the grip and use the arrow keys (Home and End
+    go to either end of the section; a screen reader hears where the card landed)
   - ± buttons for width and height, shown on hover or focus and always on touch
   - per-card settings sheet with an entity picker, live template preview, card colors and actions,
     per-type options, tap and hold, and visibility rules (state, number, screen size, time of day;

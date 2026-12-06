@@ -338,6 +338,29 @@ export const useDashboards = defineStore('dashboards', () => {
       b.cards.splice(at, 0, c!)
     })
   }
+  /**
+   * Move a card one place (`step` ±1), or to the start or end of its section (±Infinity),
+   * from the keyboard. One place past either end of a section moves it into the next
+   * section along. Returns where it ended up, or null if it didn't move.
+   */
+  function stepCard(sectionId: string, cardId: string, step: number): { section: Section; index: number } | null {
+    const d = draft.value
+    const si = d?.sections.findIndex((s) => s.id === sectionId) ?? -1
+    const i = si < 0 ? -1 : d!.sections[si]!.cards.findIndex((c) => c.id === cardId)
+    if (!d || i < 0) return null
+    const n = d.sections[si]!.cards.length
+    let to = si
+    let at = step === -Infinity ? 0 : step === Infinity ? n - 1 : i + step
+    if (at < 0 && si > 0) [to, at] = [si - 1, d.sections[si - 1]!.cards.length]
+    else if (at >= n && si < d.sections.length - 1) [to, at] = [si + 1, 0]
+    at = Math.max(0, Math.min(at, to === si ? n - 1 : d.sections[to]!.cards.length))
+    if (to === si && at === i) return null
+    mutate((x) => {
+      const [c] = x.sections[si]!.cards.splice(i, 1)
+      x.sections[to]!.cards.splice(at, 0, c!)
+    })
+    return { section: draft.value!.sections[to]!, index: at }
+  }
   function resizeCard(sectionId: string, cardId: string, dw: number, dh: number) {
     mutate((d) => {
       const c = d.sections.find((s) => s.id === sectionId)?.cards.find((x) => x.id === cardId)
@@ -488,7 +511,7 @@ export const useDashboards = defineStore('dashboards', () => {
     canRedo: computed(() => redoStack.value.length > 0),
     refreshList, refreshThemes, open, themeFor, resolveAsset, saveTheme, deleteTheme,
     beginEdit, cancelEdit, mutate, undo, redo, addSection, updateSection, moveSection, removeSection,
-    upsertCard, removeCard, moveCard, resizeCard, setTheme, saveDraft,
+    upsertCard, removeCard, moveCard, stepCard, resizeCard, setTheme, saveDraft,
     create, saveNew, duplicate, remove, adopt, exportDoc, importDoc,
   }
 })

@@ -478,6 +478,8 @@
   "dc.hidden_now": "Şu an gizli",
   "dc.move": "{card} kartını taşı",
   "dc.drag": "Taşımak için sürükleyin",
+  "dc.drag_keys": "Taşımak için sürükleyin veya ok tuşlarını kullanın",
+  "dc.moved": "{card}: {section} içinde {count} kartın {position}.",
   "dc.narrower": "Daha dar: {card}",
   "dc.wider": "Daha geniş: {card}",
   "dc.taller": "Daha uzun: {card}",

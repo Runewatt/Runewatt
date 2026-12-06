@@ -472,6 +472,8 @@
   "dc.hidden_now": "지금은 숨김",
   "dc.move": "{card} 이동",
   "dc.drag": "끌어서 이동",
+  "dc.drag_keys": "끌거나 화살표 키로 이동",
+  "dc.moved": "{card}: {section}의 {count}개 중 {position}번째",
   "dc.narrower": "좁게: {card}",
   "dc.wider": "넓게: {card}",
   "dc.taller": "높게: {card}",

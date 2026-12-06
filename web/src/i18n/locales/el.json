@@ -479,6 +479,8 @@
   "dc.hidden_now": "Κρυφή τώρα",
   "dc.move": "Μετακίνηση: {card}",
   "dc.drag": "Σύρετε για μετακίνηση",
+  "dc.drag_keys": "Σύρετε για μετακίνηση ή χρησιμοποιήστε τα βελάκια",
+  "dc.moved": "{card}: {position} από {count} στην ενότητα {section}",
   "dc.narrower": "Στενότερη: {card}",
   "dc.wider": "Φαρδύτερη: {card}",
   "dc.taller": "Ψηλότερη: {card}",

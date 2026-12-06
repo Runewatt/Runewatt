@@ -479,6 +479,8 @@
   "dc.hidden_now": "Piilotettu nyt",
   "dc.move": "Siirrä: {card}",
   "dc.drag": "Siirrä vetämällä",
+  "dc.drag_keys": "Siirrä vetämällä tai nuolinäppäimillä",
+  "dc.moved": "{card}: {position}/{count} osiossa {section}",
   "dc.narrower": "Kapeampi: {card}",
   "dc.wider": "Leveämpi: {card}",
   "dc.taller": "Korkeampi: {card}",

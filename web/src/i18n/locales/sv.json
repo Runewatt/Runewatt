@@ -479,6 +479,8 @@
   "dc.hidden_now": "Dold nu",
   "dc.move": "Flytta {card}",
   "dc.drag": "Dra för att flytta",
+  "dc.drag_keys": "Dra för att flytta, eller använd piltangenterna",
+  "dc.moved": "{card}: {position} av {count} i {section}",
   "dc.narrower": "Smalare: {card}",
   "dc.wider": "Bredare: {card}",
   "dc.taller": "Högre: {card}",

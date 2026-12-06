@@ -484,6 +484,8 @@
   "dc.hidden_now": "Oculto agora",
   "dc.move": "Mover {card}",
   "dc.drag": "Arraste para mover",
+  "dc.drag_keys": "Arraste para mover ou use as setas",
+  "dc.moved": "{card}: {position} de {count} em {section}",
   "dc.narrower": "Mais estreito: {card}",
   "dc.wider": "Mais largo: {card}",
   "dc.taller": "Mais alto: {card}",

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.20 (2026-12-05)
+
+- Move dashboard cards from the keyboard: while editing, focus a card's grip and use the arrow keys to move it one place, or Home and End to go to either end of its section. Past the end of a section it moves into the next one.
+- A screen reader hears where the card landed, like "Notes: 2 of 4 in Kitchen", and focus stays on the card's grip.
+
 ## v0.5.19 (2026-12-05)
 
 - Screen readers read what a dashboard card shows: a card you tap is a button named by its name and value, it says what a tap and a hold do in your language, and a toggle card says whether it's on.

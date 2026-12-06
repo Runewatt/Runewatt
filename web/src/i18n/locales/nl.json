@@ -479,6 +479,8 @@
   "dc.hidden_now": "Nu verborgen",
   "dc.move": "{card} verplaatsen",
   "dc.drag": "Sleep om te verplaatsen",
+  "dc.drag_keys": "Sleep om te verplaatsen, of gebruik de pijltjestoetsen",
+  "dc.moved": "{card}: {position} van {count} in {section}",
   "dc.narrower": "Smaller: {card}",
   "dc.wider": "Breder: {card}",
   "dc.taller": "Hoger: {card}",

@@ -493,6 +493,8 @@
   "dc.hidden_now": "Teraz ukryta",
   "dc.move": "Przenieś: {card}",
   "dc.drag": "Przeciągnij, aby przenieść",
+  "dc.drag_keys": "Przeciągnij, aby przenieść, lub użyj strzałek",
+  "dc.moved": "{card}: {position} z {count} w sekcji {section}",
   "dc.narrower": "Węższa: {card}",
   "dc.wider": "Szersza: {card}",
   "dc.taller": "Wyższa: {card}",

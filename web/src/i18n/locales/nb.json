@@ -479,6 +479,8 @@
   "dc.hidden_now": "Skjult nå",
   "dc.move": "Flytt {card}",
   "dc.drag": "Dra for å flytte",
+  "dc.drag_keys": "Dra for å flytte, eller bruk piltastene",
+  "dc.moved": "{card}: {position} av {count} i {section}",
   "dc.narrower": "Smalere: {card}",
   "dc.wider": "Bredere: {card}",
   "dc.taller": "Høyere: {card}",

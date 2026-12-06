@@ -514,6 +514,8 @@
   "dc.hidden_now": "Hidden now",
   "dc.move": "Move {card}",
   "dc.drag": "Drag to move",
+  "dc.drag_keys": "Drag to move, or use the arrow keys",
+  "dc.moved": "{card}: {position} of {count} in {section}",
   "dc.narrower": "Narrower: {card}",
   "dc.wider": "Wider: {card}",
   "dc.taller": "Taller: {card}",

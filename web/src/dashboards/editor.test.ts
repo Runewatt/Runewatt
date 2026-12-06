@@ -51,6 +51,30 @@ describe('dashboard editor', () => {
     expect(s.current).toEqual(dash())
   })
 
+  it('moves a card from the keyboard, one place at a time and across sections', () => {
+    const s = useDashboards()
+    s.stored = dash()
+    s.beginEdit()
+    const ids = () => s.draft!.sections.map((x) => x.cards.map((c) => c.id))
+    expect(s.stepCard('a', 'c1', 1)).toMatchObject({ section: { id: 'a' }, index: 1 })
+    expect(ids()).toEqual([['c2', 'c1'], []])
+    // Past the end of a section, into the start of the next one.
+    expect(s.stepCard('a', 'c1', 1)).toMatchObject({ section: { id: 'b' }, index: 0 })
+    expect(ids()).toEqual([['c2'], ['c1']])
+    // Nowhere further to go: nothing changes, and no undo step is recorded.
+    expect(s.stepCard('b', 'c1', 1)).toBeNull()
+    expect(s.stepCard('a', 'c2', -Infinity)).toBeNull()
+    s.undo()
+    expect(ids()).toEqual([['c2', 'c1'], []])
+    s.redo()
+    // Back before the start of a section, onto the end of the one before.
+    expect(s.stepCard('b', 'c1', -1)).toMatchObject({ section: { id: 'a' }, index: 1 })
+    expect(s.stepCard('a', 'c1', -Infinity)).toMatchObject({ index: 0 })
+    expect(ids()).toEqual([['c1', 'c2'], []])
+    s.undo()
+    expect(ids()).toEqual([['c2', 'c1'], []])
+  })
+
   it('sets and clears the dashboard theme as an undoable step', () => {
     const s = useDashboards()
     s.stored = dash()

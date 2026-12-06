@@ -39,7 +39,7 @@ const props = defineProps<{
   areaName?: string
   dragging?: boolean
 }>()
-const emit = defineEmits<{ settings: []; remove: []; resize: [dw: number, dh: number]; dragstart: [ev: DragEvent]; dragend: [] }>()
+const emit = defineEmits<{ settings: []; remove: []; resize: [dw: number, dh: number]; dragstart: [ev: DragEvent]; dragend: []; step: [step: number] }>()
 const hass = useHass()
 
 const BY_TYPE: Record<Exclude<CardType, 'tile'>, Component> = {
@@ -73,6 +73,14 @@ const w = computed(() => Math.min(props.card.w ?? 1, props.cols))
 const h = computed(() => props.card.h ?? 1)
 const vars = computed(() => (props.compiled ? props.compiled.card(props.card.type, props.card.theme_overrides) : {}))
 const entity = computed(() => (props.card.entity ? hass.entities[props.card.entity] : undefined))
+// The grip moves the card from the keyboard too: arrows one place, Home and End to either end.
+const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Home: -Infinity, End: Infinity }
+function gripKey(ev: KeyboardEvent) {
+  const step = STEPS[ev.key]
+  if (step === undefined || ev.altKey || ev.ctrlKey || ev.metaKey) return
+  ev.preventDefault()
+  emit('step', step)
+}
 const label = computed(() => props.card.title || (entity.value?.attributes.friendly_name as string | undefined) || props.card.entity || cardTitle(props.card.type))
 </script>
 
@@ -104,7 +112,9 @@ const label = computed(() => props.card.title || (entity.value?.attributes.frien
           type="button"
           draggable="true"
           :aria-label="t('dc.move', { card: label })"
-          :title="t('dc.drag')"
+          :title="t('dc.drag_keys')"
+          aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End"
+          @keydown="gripKey"
           @dragstart="(e) => emit('dragstart', e)"
           @dragend="emit('dragend')"
         >

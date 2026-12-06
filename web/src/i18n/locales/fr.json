@@ -484,6 +484,8 @@
   "dc.hidden_now": "Masquée pour l’instant",
   "dc.move": "Déplacer {card}",
   "dc.drag": "Faire glisser pour déplacer",
+  "dc.drag_keys": "Faites glisser pour déplacer, ou utilisez les flèches",
+  "dc.moved": "{card} : {position} sur {count} dans {section}",
   "dc.narrower": "Plus étroite : {card}",
   "dc.wider": "Plus large : {card}",
   "dc.taller": "Plus haute : {card}",

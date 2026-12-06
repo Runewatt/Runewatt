@@ -472,6 +472,8 @@
   "dc.hidden_now": "現在は非表示",
   "dc.move": "{card} を移動",
   "dc.drag": "ドラッグして移動",
+  "dc.drag_keys": "ドラッグまたは矢印キーで移動",
+  "dc.moved": "{card}: {section} の {count} 件中 {position} 番目",
   "dc.narrower": "幅を狭く: {card}",
   "dc.wider": "幅を広く: {card}",
   "dc.taller": "高く: {card}",

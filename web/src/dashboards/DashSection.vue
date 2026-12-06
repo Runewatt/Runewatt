@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { Card, Section } from './types'
 import { compileSectionOverride, type CompiledTheme } from './theme'
 import type { DashboardTheme } from './types'
 import DashCard from './DashCard.vue'
-import { allHold, describeConditions, sectionNote } from './model'
+import { allHold, cardTitle, describeConditions, sectionNote } from './model'
 import { ICONS, type IconName } from '@/components/icons'
 import EntityBadges from './EntityBadges.vue'
 import { useConditionContext } from './useVisibility'
 import { useHass } from '@/stores/hass'
 import { useDashboards } from './store'
 import { t } from '@/i18n'
+import { announce } from '@/composables/announce'
 
 const props = defineProps<{
   section: Section
@@ -95,6 +96,16 @@ function onDrop2(ev: DragEvent) {
   store.moveCard(section, card, props.section.id, at ?? undefined)
 }
 
+// From the keyboard: move, say where it went, and keep the grip focused (it may be in another section now).
+async function step(card: Card, by: number) {
+  const where = store.stepCard(props.section.id, card.id, by)
+  if (!where) return
+  const name = card.title || (card.entity && (hass.entities[card.entity]?.attributes.friendly_name as string | undefined)) || card.entity || cardTitle(card.type)
+  announce(t('dc.moved', { card: name, position: where.index + 1, count: where.section.cards.length, section: where.section.title || t('ds.section') }))
+  await nextTick()
+  document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(card.id)}"] .grip`)?.focus()
+}
+
 function rename(ev: Event) {
   store.updateSection(props.section.id, { title: (ev.target as HTMLInputElement).value.slice(0, 60) })
 }
@@ -158,6 +169,7 @@ function rename(ev: Event) {
           @resize="(dw, dh) => store.resizeCard(section.id, c.id, dw, dh)"
           @dragstart="(e) => onDragStart(c, e)"
           @dragend="(dragId = null), emit('drag', null)"
+          @step="(by) => step(c, by)"
         />
       </template>
       <div v-if="editing && dropAt === section.cards.length" class="drop-mark" aria-hidden="true"></div>

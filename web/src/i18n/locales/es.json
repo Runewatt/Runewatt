@@ -484,6 +484,8 @@
   "dc.hidden_now": "Oculta ahora",
   "dc.move": "Mover {card}",
   "dc.drag": "Arrastra para mover",
+  "dc.drag_keys": "Arrastra para mover o usa las teclas de flecha",
+  "dc.moved": "{card}: {position} de {count} en {section}",
   "dc.narrower": "Más estrecha: {card}",
   "dc.wider": "Más ancha: {card}",
   "dc.taller": "Más alta: {card}",

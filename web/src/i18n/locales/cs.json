@@ -493,6 +493,8 @@
   "dc.hidden_now": "Teď skrytá",
   "dc.move": "Přesunout: {card}",
   "dc.drag": "Přetažením přesunete",
+  "dc.drag_keys": "Přesuňte přetažením nebo šipkami",
+  "dc.moved": "{card}: {position} z {count} v sekci {section}",
   "dc.narrower": "Užší: {card}",
   "dc.wider": "Širší: {card}",
   "dc.taller": "Vyšší: {card}",
