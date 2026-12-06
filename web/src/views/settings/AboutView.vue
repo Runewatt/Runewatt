@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NewPip from '@/components/NewPip.vue'
 import { ref } from 'vue'
 import RuneLogo from '@/components/RuneLogo.vue'
 import { useHass } from '@/stores/hass'
@@ -11,13 +12,13 @@ const replay = ref(0)
 </script>
 
 <template>
-  <section class="about" :aria-label="t('settings.page.about')">
+  <section class="about">
     <div class="identity">
       <button class="logo-replay" type="button" :aria-label="t('ab.replay_logo')" :title="t('ab.replay_logo')" @click="replay++">
         <RuneLogo :key="replay" :animate="replay > 0" />
       </button>
       <div class="version">
-      <span class="version-label">{{ t('ab.app_version') }}</span>
+      <span class="version-label">{{ t('ab.app_version') }}<NewPip id="accessibility" /></span>
       <strong data-testid="app-version">{{ appVersion }}</strong>
       </div>
     </div>

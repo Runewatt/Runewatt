@@ -110,7 +110,7 @@ async function reject() {
 <template>
   <Sheet :open="!!id" labelledby="review-title" width="620px" @close="emit('close')">
     <div class="review">
-      <header class="top">
+      <div class="top">
         <div>
           <p class="eyebrow">{{ isChange ? t('rv.change') : t('rv.new') }}</p>
           <h2 id="review-title">{{ reviewed?.alias || id }}</h2>
@@ -122,7 +122,7 @@ async function reject() {
           </p>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
-      </header>
+      </div>
 
       <p v-if="error" class="err" role="alert"><Icon name="alert" :size="16" />{{ error }}</p>
       <p v-if="!detail && !error" class="muted">{{ t('gen.loading') }}</p>

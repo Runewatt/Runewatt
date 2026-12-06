@@ -232,7 +232,7 @@ function play() {
 
 <template>
   <div class="voice">
-    <section v-if="!live" class="card" :aria-label="tr('settings.page.voice')">
+    <section v-if="!live" class="card">
       <p class="hint" data-testid="voice-demo">{{ tr('vo.demo') }}</p>
     </section>
 

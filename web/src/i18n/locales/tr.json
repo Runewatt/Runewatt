@@ -2864,6 +2864,7 @@
   "cp.live": "Canlı",
   "cp.snapshots": "Anlık görüntüler",
   "cp.live_label": "{name}, canlı",
+  "cp.picture_label": "{name}, son görüntü",
   "cp.no_picture": "{name} şu anda görüntü vermiyor",
   "cp.tap_live": "Canlı izlemek için dokun",
   "cp.streamed": "Runewatt bağlantısı üzerinden aktarılıyor",

@@ -120,13 +120,32 @@ Cards by domain: light (toggle + brightness slider, glow), switch (toggle knob),
 group), cover (animated slats + open/stop/close), media player (generated art, live progress,
 transport, volume), lock (tap to lock, **tap twice within 3 s to unlock**), generic fallback.
 
-Accessibility: every control is a real button/input/slider with an accessible name; the dial knob is
-`role=slider` with arrow/Page/Home/End keys; sheets trap focus, close on Escape and restore focus;
-palette is a combobox/listbox with `aria-activedescendant`; toasts are `aria-live`; visible focus
-rings everywhere; `prefers-reduced-motion` disables animation; built-in themes pass WCAG AA text
-contrast (validated in tests). Keyboard: `Ctrl/⌘+K` command palette (a sentence of three words or
-more is offered first as Say, to the conversation agent; docs/voice.md), `/` search on Entities,
-arrows + Enter in lists.
+Accessibility (tested on every build): `web/src/a11y.test.ts` opens the demo house and runs axe,
+the engine behind browsers' accessibility checkers, over every page, every Settings page, an
+automation, script and scene editor and an open entity drawer; any rule it can check without a real
+browser (names and labels, ARIA, landmarks, headings, lists, tables, duplicate ids) fails the build.
+Color contrast needs real rendering, so `themes/themes.test.ts` checks every built-in theme against
+WCAG AA instead. Smaller tests keep each part honest across all `.vue` files.
+
+- Names: every control is a real button, link, input or slider with a name, tap areas included
+  (`TapSurface`); no hard-coded English labels (`i18n/hardcoded.test.ts`).
+- Moving around: a skip link, one `<main>`, an `<h1>` on every page. Changing page moves focus to
+  the new page (or a Settings page's content) and announces its name (`composables/routeFocus.ts`).
+- Arrow keys: `v-roving` (`composables/roving.ts`) on every tab list, radio group and menu. Tab
+  enters once and the arrows, Home and End move between items. Thermostat and home modes use
+  `v-roving.manual`, so passing over Away doesn't set it. The dial knob is `role=slider` with
+  arrow, Page, Home and End keys. Dashboard cards move with the keyboard in edit mode. The palette
+  is a combobox with `aria-activedescendant`.
+- Charts: each chart is a labeled picture with a one-sentence summary, and history comes with a
+  "Show as table" view (`utils/chartText.ts`, `ChartTable.vue`); every `<svg>` is hidden or named.
+- Forms: a field marked invalid points at its message with `aria-describedby`.
+- Sheets trap focus, close on Escape and give focus back; toasts are `aria-live`.
+- Seeing: focus rings everywhere; `prefers-reduced-motion` stops animation; Windows contrast themes
+  and other forced-colors modes get edges, system colors for focus and choices, and drawn switches
+  and sliders (`styles/forced-colors.css`).
+
+Keyboard: `Ctrl/⌘+K` command palette (a sentence of three words or more is offered first as Say, to
+the conversation agent; docs/voice.md), `/` search on Entities, arrows + Enter in lists.
 
 Navigation: wider than 760 px, the side rail (`NavRail.vue`). On phones, a top app bar
 (`PhoneNav.vue`) holds the menu button, the Runewatt mark (it becomes the page's name once the

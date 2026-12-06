@@ -217,8 +217,8 @@ watch(() => entity.value?.state, (s, old) => {
   <div class="cam" :class="fit">
     <video v-show="how === 'webrtc'" ref="video" muted playsinline autoplay :aria-label="t('cp.live_label', { name })" @playing="hasVideo = true" />
     <canvas v-show="how === 'stream' && hasVideo" ref="canvas" role="img" :aria-label="t('cp.live_label', { name })" />
-    <img v-if="how === 'snapshot' && snapshot" :src="snapshot" :alt="name" />
-    <img v-else-if="how === 'picture' && picture" :src="picture" :alt="name" />
+    <img v-if="how === 'snapshot' && snapshot" :src="snapshot" :alt="t('cp.picture_label', { name })" />
+    <img v-else-if="how === 'picture' && picture" :src="picture" :alt="t('cp.picture_label', { name })" />
     <div v-if="how === 'picture' && !picture" class="note"><Icon name="camera" :size="26" /><span>{{ t('cp.no_picture', { name }) }}</span></div>
     <div v-else-if="how === 'snapshot' && noSnapshots && !live" class="note"><Icon name="play" :size="26" /><span>{{ t('cp.tap_live') }}</span></div>
     <div v-else-if="message" class="note" :class="{ bad: problem || status.state === 'retrying' }" role="status">

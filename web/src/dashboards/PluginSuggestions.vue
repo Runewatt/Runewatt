@@ -55,7 +55,7 @@ async function accept() {
     <button v-if="dismissed.length" type="button" class="btn btn-small btn-ghost" @click="showDismissed = !showDismissed">{{ showDismissed ? t('ps.hide_dismissed') : t('ps.show_dismissed') }}</button>
     <Sheet :open="!!preview" labelledby="suggestion-title" width="1100px" @close="preview = null">
       <div v-if="preview" class="review">
-        <header><div><h2 id="suggestion-title">{{ preview.dashboard.title }}</h2><p>{{ t('ps.suggested_by', { plugin: preview.name }) }}</p></div><button class="btn btn-small" type="button" @click="preview = null">{{ t('ps.close') }}</button></header>
+        <div class="sheet-header"><div><h2 id="suggestion-title">{{ preview.dashboard.title }}</h2><p>{{ t('ps.suggested_by', { plugin: preview.name }) }}</p></div><button class="btn btn-small" type="button" @click="preview = null">{{ t('ps.close') }}</button></div>
         <div inert class="canvas"><DashboardCanvas :dashboard="preview.dashboard" :theme="null" preview /></div>
         <footer><p>{{ t('ps.footer') }}</p><button class="btn btn-primary" type="button" :disabled="busy" @click="accept">{{ t('ps.add') }}</button></footer>
       </div>
@@ -65,9 +65,9 @@ async function accept() {
 <style scoped>
 .suggestions { display: grid; gap: 12px; }
 p { color: var(--ink-muted); font-size: var(--t-s); }
-article, header, footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+article, .sheet-header, footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 article { padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-m); }
-article > div, header > div, footer > p { flex: 1; }
+article > div, .sheet-header > div, footer > p { flex: 1; }
 .review { padding: 24px; display: grid; gap: 24px; }
 .canvas { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; }
 </style>

@@ -137,7 +137,7 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
 
   <NfcTagsCard />
 
-  <section class="card" :aria-label="t('dv.notes')" data-testid="notifications">
+  <section class="card" data-testid="notifications">
     <h2><Icon name="alert" :size="18" />{{ t('dv.notes') }}<NewPip id="notifications" /><NewPip id="notification-buttons" /><NewPip id="app-badge" /></h2>
     <p class="hint">
       <template v-for="(part, i) in slotted(t('dv.notes_p'))" :key="i"

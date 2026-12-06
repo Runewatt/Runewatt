@@ -3021,6 +3021,7 @@
   "cp.live": "Na żywo",
   "cp.snapshots": "Zdjęcia",
   "cp.live_label": "{name}, na żywo",
+  "cp.picture_label": "{name}, ostatnie zdjęcie",
   "cp.no_picture": "{name} nie ma teraz obrazu",
   "cp.tap_live": "Stuknij, aby oglądać na żywo",
   "cp.streamed": "Przesyłane przez połączenie z Runewatt",

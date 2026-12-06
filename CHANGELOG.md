@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.26 (2026-12-05)
+
+- An automated accessibility check: every page, every Settings page, an automation, script and scene editor and an open entity drawer are run through axe in the demo house on each build, and any problem it can find fails the build.
+- Fixed what it found: a sheet's heading no longer counts as a second page banner while the sheet is open; the energy chart's bars are named and reachable by a screen reader; the media card's progress bar has a name; a camera picture is described rather than repeating the card's name; the license list's project links are no longer hidden inside each row's toggle; settings sections no longer share a name with their page; the theme editor's list of themes and its import field are named; heading levels in the scene and theme editors run in order.
+- docs/ui.md describes what Runewatt does for screen readers, the keyboard and contrast themes, and how it's tested.
+- What's new: Better with a screen reader and the keyboard.
+
 ## v0.5.25 (2026-12-05)
 
 - Runewatt now works with Windows contrast themes and other forced-colors modes. Cards, buttons and tiles keep their edges, and focus is always a visible outline. The current tab, choice and page show in your theme's selection color. Switches show on and off, sliders show how far they're set, and charts keep their own colors so each line matches its legend.

@@ -28,7 +28,7 @@ it('filters by component and license, expands bundled notices, and handles no ma
   details.dispatchEvent(new Event('toggle'))
   await nextTick()
   expect(details.querySelector('pre')?.textContent).toContain('Permission is hereby granted')
-  expect(details.querySelector<HTMLAnchorElement>('.references a')?.href).toBe('https://spdx.org/licenses/MIT.html')
+  expect(details.querySelector<HTMLAnchorElement>('.references a:not(.homepage)')?.href).toBe('https://spdx.org/licenses/MIT.html')
   search.value = 'no-such-package-123'
   search.dispatchEvent(new Event('input'))
   await nextTick()

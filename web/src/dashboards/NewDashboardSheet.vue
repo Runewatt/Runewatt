@@ -49,10 +49,10 @@ async function onFile(ev: Event) {
 <template>
   <Sheet :open="open" labelledby="nd-title" width="560px" @close="emit('close')">
     <div class="sheet">
-      <header>
+      <div class="sheet-header">
         <h2 id="nd-title">{{ tr('nav.new_dashboard') }}</h2>
         <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
-      </header>
+      </div>
       <form class="blank" @submit.prevent="blank">
         <label class="field">
           <span>{{ tr('nd.name') }}</span>
@@ -92,7 +92,7 @@ async function onFile(ev: Event) {
   gap: 14px;
   padding: 24px;
 }
-header {
+.sheet-header {
   display: flex;
   justify-content: space-between;
   align-items: center;

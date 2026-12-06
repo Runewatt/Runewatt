@@ -249,12 +249,12 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
         <button class="btn btn-small" type="button" @click="startFromApp"><Icon name="plus" :size="16" /> {{ tr('te.new_from_app') }}</button>
         <button class="btn btn-small btn-ghost" type="button" @click="fileInput?.click()"><Icon name="upload" :size="16" /> {{ tr('te.import') }}</button>
         <RouterLink class="btn btn-small btn-ghost" to="/plugins?browse=theme"><Icon name="package" :size="16" /> {{ tr('te.packs') }}</RouterLink>
-        <input ref="fileInput" type="file" accept="application/json,.json" class="visually-hidden" @change="importTheme" />
+        <input ref="fileInput" type="file" accept="application/json,.json" class="visually-hidden" tabindex="-1" :aria-label="tr('te.import')" @change="importTheme" />
       </div>
     </header>
 
-    <div class="shelf" role="list" :aria-label="tr('te.themes')">
-      <button v-for="t in store.themes" :key="t.ref" role="listitem" class="shelf-item" :class="{ on: source?.ref === t.ref }" type="button" @click="select(t)">
+    <div class="shelf" role="group" :aria-label="tr('te.themes')">
+      <button v-for="t in store.themes" :key="t.ref" class="shelf-item" :class="{ on: source?.ref === t.ref }" :aria-current="source?.ref === t.ref ? 'true' : undefined" type="button" @click="select(t)">
         <ThemeSwatch :theme="t.theme" :image="imageFor(t)" />
         <span class="sn">{{ t.theme.name }}</span>
         <span class="ss">{{ t.source === 'pack' ? t.pack_name : tr('te.yours') }}</span>
@@ -268,6 +268,7 @@ const imageFor = (t: ThemeEntry) => (t.theme.background?.kind === 'image' ? stor
 
     <div v-if="draft" class="workspace">
       <aside class="panel" :aria-label="tr('te.settings')">
+        <h2 class="visually-hidden">{{ tr('te.settings') }}</h2>
         <div v-if="readonly" class="ro">
           <Icon name="shield" :size="18" />
           <span>{{ aroundLink(tr('te.from_pack'), 'pack')[0] }}<strong>{{ source?.pack_name }}</strong>{{ aroundLink(tr('te.from_pack'), 'pack')[1] }}</span>

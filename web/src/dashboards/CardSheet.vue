@@ -242,10 +242,10 @@ function save() {
 <template>
   <Sheet :open="open" labelledby="card-sheet-title" width="560px" @close="emit('close')">
     <div class="sheet">
-      <header>
+      <div class="sheet-header">
         <h2 id="card-sheet-title">{{ card ? tr('cs.edit') : step === 'type' ? tr('cs.add') : newTitle(draft!.type) }}</h2>
         <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
-      </header>
+      </div>
 
       <div v-if="step === 'type'" class="types">
         <button v-for="t in CARD_TYPES" :key="t" class="type" type="button" @click="pickType(t)">
@@ -452,7 +452,7 @@ function save() {
   gap: 16px;
   padding: 24px;
 }
-header {
+.sheet-header {
   display: flex;
   justify-content: space-between;
   align-items: center;

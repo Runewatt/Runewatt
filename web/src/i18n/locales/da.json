@@ -2865,6 +2865,7 @@
   "cp.live": "Live",
   "cp.snapshots": "Stillbilleder",
   "cp.live_label": "{name}, live",
+  "cp.picture_label": "{name}, seneste billede",
   "cp.no_picture": "{name} har intet billede lige nu",
   "cp.tap_live": "Tryk for at se live",
   "cp.streamed": "Streamet over forbindelsen til Runewatt",

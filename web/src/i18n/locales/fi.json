@@ -2865,6 +2865,7 @@
   "cp.live": "Suora",
   "cp.snapshots": "Tilannekuvat",
   "cp.live_label": "{name}, suora",
+  "cp.picture_label": "{name}, viimeisin kuva",
   "cp.no_picture": "Kohteella {name} ei ole juuri nyt kuvaa",
   "cp.tap_live": "Napauta katsoaksesi suorana",
   "cp.streamed": "Suoratoistetaan Runewatt-yhteyden kautta",

@@ -316,7 +316,7 @@ watch(() => route.params.id, load, { immediate: true })
 
           <template v-if="view === 'visual'">
             <section class="card">
-              <h3>{{ tr('se.entities') }}</h3>
+              <h2>{{ tr('se.entities') }}</h2>
               <ul v-if="rows.length" class="rows">
                 <li v-for="[eid, v] in rows" :key="eid" class="row" :data-entity="eid">
                   <div class="who">
@@ -401,7 +401,7 @@ watch(() => route.params.id, load, { immediate: true })
 
         <aside class="side">
           <section class="card">
-            <h3>{{ tr('ed.check') }}<span v-if="errors.length" class="badge">{{ errors.length }}</span></h3>
+            <h2>{{ tr('ed.check') }}<span v-if="errors.length" class="badge">{{ errors.length }}</span></h2>
             <p v-if="!errors.length" class="ok"><Icon name="check" :size="18" />{{ warnings.length ? tr('ed.ok_warnings') : tr('ed.ok') }}</p>
             <p v-else class="bad-line"><Icon name="alert" :size="18" />{{ tr(detail ? 'ed.to_fix_live' : 'ed.to_fix', { count: errors.length }) }}</p>
             <ul v-if="problems.length" class="plist">
@@ -410,7 +410,7 @@ watch(() => route.params.id, load, { immediate: true })
                 <span>{{ p.message }}</span>
               </li>
             </ul>
-            <h3><Icon name="shield" :size="16" />{{ tr('ed.it_needs') }}</h3>
+            <h2><Icon name="shield" :size="16" />{{ tr('ed.it_needs') }}</h2>
             <p class="help">{{ tr('se.needs_hint') }}</p>
             <div class="chips">
               <ScopeChip v-for="s in scopes" :key="s" :scope="s" />
@@ -558,7 +558,7 @@ watch(() => route.params.id, load, { immediate: true })
   -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
 }
-.card h3 {
+.card h2 {
   display: flex;
   align-items: center;
   gap: 8px;

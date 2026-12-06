@@ -2865,6 +2865,7 @@
   "cp.live": "Live",
   "cp.snapshots": "Snapshots",
   "cp.live_label": "{name}, live",
+  "cp.picture_label": "{name}, laatste beeld",
   "cp.no_picture": "{name} heeft nu geen beeld",
   "cp.tap_live": "Tik om live te kijken",
   "cp.streamed": "Gestreamd via de verbinding met Runewatt",

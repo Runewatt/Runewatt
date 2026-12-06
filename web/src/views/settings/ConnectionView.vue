@@ -17,7 +17,7 @@ const STATUS: Record<ConnectionStatus, Key> = {
 </script>
 
 <template>
-  <section class="block" aria-labelledby="conn-h">
+  <section class="block">
     <h2 id="conn-h">{{ t('settings.page.connection') }}</h2>
     <dl class="kv">
       <dt>{{ t('nav.home') }}</dt>

@@ -41,11 +41,11 @@ function go(n: NewThing) {
 <template>
   <Sheet :open="newsTray" labelledby="news-title" width="540px" @close="close">
     <div class="tray" data-testid="news-tray">
-      <header class="top">
+      <div class="top">
         <h2 id="news-title">{{ notesTitle }}</h2>
         <span v-if="unseen.length" class="count">{{ t('nt.to_see', { count: unseen.length }) }}</span>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="close"><Icon name="close" /></button>
-      </header>
+      </div>
 
       <div class="body">
         <ul v-if="unseen.length" class="rows">

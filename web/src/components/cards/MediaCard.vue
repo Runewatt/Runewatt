@@ -74,7 +74,7 @@ const call = (svc: string, optimisticState?: string) =>
       <template v-if="!idle">
         <p class="title">{{ a.media_title ?? t('dt.unknown_track') }}</p>
         <p class="artist">{{ a.media_artist }}</p>
-        <div class="progress" role="progressbar" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="t('dt.position', { pos: fmt(position), total: fmt(duration) })">
+        <div class="progress" role="progressbar" :aria-label="t('cs.position')" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="t('dt.position', { pos: fmt(position), total: fmt(duration) })">
           <span :style="{ width: `${progress}%` }"></span>
         </div>
         <div class="times"><span>{{ fmt(position) }}</span><span>{{ fmt(duration) }}</span></div>

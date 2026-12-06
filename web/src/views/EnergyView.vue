@@ -385,8 +385,8 @@ const meterFields = computed(() => [
           <li class="unit">kWh</li>
         </ul>
         <div v-if="!asTable" ref="plotEl" class="plot" @mouseleave="hover = null">
-          <svg :viewBox="`0 0 ${chart.W} ${H}`" role="img" :aria-label="tr(kind === 'day' ? 'eg.by_hour' : kind === 'year' ? 'eg.by_month' : 'eg.by_day', { title })">
-            <g class="grid">
+          <svg :viewBox="`0 0 ${chart.W} ${H}`" role="group" :aria-label="tr(kind === 'day' ? 'eg.by_hour' : kind === 'year' ? 'eg.by_month' : 'eg.by_day', { title })">
+            <g class="grid" aria-hidden="true">
               <g v-for="t in chart.ticks" :key="t.y">
                 <line :x1="LEFT" :x2="chart.W" :y1="t.y" :y2="t.y" />
                 <text :x="LEFT - 6" :y="t.y + 4" text-anchor="end">{{ t.label }}</text>
@@ -394,8 +394,8 @@ const meterFields = computed(() => [
             </g>
             <g v-for="b in chart.bars" :key="b.i" class="col" :class="{ dim: hover != null && hover !== b.i }">
               <rect v-for="s in b.segs" :key="s.key" :class="`c-${s.key}`" :x="b.x" :y="s.y" :width="chart.bw" :height="s.h" rx="2" />
-              <text v-if="b.i % chart.every === 0" class="xl" :x="b.x + chart.bw / 2" :y="H - 6" text-anchor="middle">{{ b.label }}</text>
-              <rect class="hit" :x="b.x - (b.band - chart.bw) / 2" :y="0" :width="b.band" :height="H" tabindex="0" :aria-label="b.label" @mouseenter="hover = b.i" @focus="hover = b.i" @blur="hover = null" />
+              <text v-if="b.i % chart.every === 0" class="xl" aria-hidden="true" :x="b.x + chart.bw / 2" :y="H - 6" text-anchor="middle">{{ b.label }}</text>
+              <rect class="hit" :x="b.x - (b.band - chart.bw) / 2" :y="0" :width="b.band" :height="H" tabindex="0" role="img" :aria-label="b.label" @mouseenter="hover = b.i" @focus="hover = b.i" @blur="hover = null" />
             </g>
             <line class="zero" :x1="LEFT" :x2="chart.W" :y1="chart.zero" :y2="chart.zero" />
           </svg>

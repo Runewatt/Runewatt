@@ -81,7 +81,7 @@ async function remove(a: AreaRegistryEntry) {
       </form>
     </section>
 
-    <section class="card" :aria-label="t('settings.page.areas')">
+    <section class="card">
       <h2>{{ t('settings.page.areas') }}</h2>
       <p v-if="!sorted.length" class="hint">{{ t('ar.none') }}</p>
       <ul v-else class="list">

@@ -2900,6 +2900,7 @@
   "cp.live": "Live",
   "cp.snapshots": "Snapshots",
   "cp.live_label": "{name}, live",
+  "cp.picture_label": "{name}, latest picture",
   "cp.no_picture": "{name} has no picture right now",
   "cp.tap_live": "Tap to watch live",
   "cp.streamed": "Streamed over the connection to Runewatt",

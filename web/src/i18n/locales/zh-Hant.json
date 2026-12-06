@@ -2787,6 +2787,7 @@
   "cp.live": "即時",
   "cp.snapshots": "快照",
   "cp.live_label": "{name}，即時",
+  "cp.picture_label": "{name}，最新畫面",
   "cp.no_picture": "{name} 目前沒有畫面",
   "cp.tap_live": "點一下以觀看即時影像",
   "cp.streamed": "透過與 Runewatt 的連線串流",

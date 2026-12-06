@@ -35,10 +35,10 @@ const imageOf = (t: (typeof store.themes)[number]) => (t.theme.background?.kind 
 <template>
   <Sheet :open="open" labelledby="tp-title" width="560px" @close="emit('close')">
     <div class="sheet">
-      <header>
+      <div class="sheet-header">
         <h2 id="tp-title">{{ tr('tp.title') }}</h2>
         <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
-      </header>
+      </div>
       <p class="lead">{{ tr('tp.lead') }}</p>
       <div class="grid">
         <button class="opt" :class="{ on: !current }" type="button" @click="emit('pick', null)">
@@ -83,7 +83,7 @@ const imageOf = (t: (typeof store.themes)[number]) => (t.theme.background?.kind 
   gap: 14px;
   padding: 24px;
 }
-header {
+.sheet-header {
   display: flex;
   justify-content: space-between;
   align-items: center;

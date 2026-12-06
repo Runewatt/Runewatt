@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'accessibility', date: '2026-12-06', where: '/settings/about', crumb: ['Settings', 'About'],
+    title: 'Better with a screen reader and the keyboard',
+    body: 'Every control now has a name, and changing page announces the new one and moves focus there. Charts have a one-line summary and a table to show instead. Tabs, choices and menus take the arrow keys, and dashboard cards move with them in edit mode. A field with a problem says why. Windows contrast themes keep focus, choices and switches visible.',
+  },
+  {
     id: 'plugins-your-language', date: '2026-12-06', where: '/plugins', crumb: ['Plugins'],
     title: 'Plugins in your language',
     body: 'Plugin names, descriptions, settings and the permissions sheet now come in the language picked under Settings › Appearance, when the plugin has it, even if the server is set to another. Entity names still follow the server’s language.',

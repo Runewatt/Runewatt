@@ -120,10 +120,10 @@ function describe(t: { scopes: string[]; pin?: boolean }): string {
 <template>
   <Sheet :open="open" labelledby="share-title" width="520px" @close="emit('close')">
     <div class="sheet">
-      <header>
+      <div class="sheet-header">
         <h2 id="share-title">{{ tr('ss.title', { title }) }}</h2>
         <button class="icon-btn" type="button" :aria-label="tr('dr.close')" @click="emit('close')"><Icon name="close" /></button>
-      </header>
+      </div>
 
       <p v-if="generated" class="note">
         <Icon name="alert" :size="18" />
@@ -222,7 +222,7 @@ function describe(t: { scopes: string[]; pin?: boolean }): string {
   gap: 16px;
   padding: 24px;
 }
-header {
+.sheet-header {
   display: flex;
   justify-content: space-between;
   align-items: center;

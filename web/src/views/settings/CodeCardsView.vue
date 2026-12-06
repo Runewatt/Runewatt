@@ -179,7 +179,7 @@ onMounted(() => {
 
 <template>
   <div class="codecards">
-    <section v-if="!live" class="card" :aria-label="tr('settings.page.code_cards')">
+    <section v-if="!live" class="card">
       <p class="hint" data-testid="code-cards-demo">{{ tr('cc.demo') }}</p>
     </section>
 

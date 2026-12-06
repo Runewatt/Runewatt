@@ -2787,6 +2787,7 @@
   "cp.live": "直播",
   "cp.snapshots": "快照",
   "cp.live_label": "{name}，直播",
+  "cp.picture_label": "{name}，最新画面",
   "cp.no_picture": "{name} 目前没有画面",
   "cp.tap_live": "点按以观看直播",
   "cp.streamed": "通过与 Runewatt 的连接传输",

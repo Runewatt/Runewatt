@@ -2865,6 +2865,7 @@
   "cp.live": "Ζωντανά",
   "cp.snapshots": "Στιγμιότυπα",
   "cp.live_label": "{name}, ζωντανά",
+  "cp.picture_label": "{name}, τελευταία εικόνα",
   "cp.no_picture": "Το {name} δεν έχει εικόνα αυτή τη στιγμή",
   "cp.tap_live": "Πατήστε για ζωντανή προβολή",
   "cp.streamed": "Μεταδίδεται μέσω της σύνδεσης με το Runewatt",

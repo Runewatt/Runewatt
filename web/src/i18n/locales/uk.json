@@ -3021,6 +3021,7 @@
   "cp.live": "Наживо",
   "cp.snapshots": "Знімки",
   "cp.live_label": "{name}, наживо",
+  "cp.picture_label": "{name}, останній знімок",
   "cp.no_picture": "{name} зараз не має зображення",
   "cp.tap_live": "Торкніться, щоб дивитися наживо",
   "cp.streamed": "Передається через з’єднання з Runewatt",

@@ -2787,6 +2787,7 @@
   "cp.live": "ライブ",
   "cp.snapshots": "スナップショット",
   "cp.live_label": "{name}、ライブ",
+  "cp.picture_label": "{name}、最新の画像",
   "cp.no_picture": "{name} は現在画像がありません",
   "cp.tap_live": "タップしてライブで見る",
   "cp.streamed": "Runewatt への接続でストリーミング",

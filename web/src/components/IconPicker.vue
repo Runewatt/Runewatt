@@ -98,7 +98,7 @@ function sample() {
   </button>
   <Sheet :open="open" :labelledby="titleId" width="620px" @close="open = false">
     <div class="picker">
-      <header><h2 :id="titleId">{{ t('ip.choose') }}</h2><button type="button" class="icon-btn" :aria-label="t('ip.close')" @click="open = false"><Icon name="close" /></button></header>
+      <div class="sheet-header"><h2 :id="titleId">{{ t('ip.choose') }}</h2><button type="button" class="icon-btn" :aria-label="t('ip.close')" @click="open = false"><Icon name="close" /></button></div>
       <input v-model="query" class="input search" type="search" :aria-label="t('ip.search')" :placeholder="t('ip.search_ph')" autocomplete="off" data-1p-ignore data-autofocus />
       <div class="set-tabs" role="group" :aria-label="t('ip.sets')"><button v-for="s in catalog" :key="s.namespace" type="button" :aria-pressed="namespace === s.namespace" @click="namespace = s.namespace">{{ s.name }} <small>{{ s.namespace }}:</small></button></div>
       <p class="meta" role="status">{{ loading ? t('ip.loading') : t('ip.count', { count: matches.length, n: matches.length.toLocaleString(locale) }) }}</p>
@@ -127,7 +127,7 @@ function sample() {
 .icon-choice { display: flex; gap: 10px; align-items: center; text-align: left; min-width: 0; }
 .icon-choice span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker { padding: 20px; display: grid; gap: 12px; min-width: 0; }
-header, footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sheet-header, footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 h2, h3, p { margin: 0; }
 .set-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
 .set-tabs button { padding: 7px 10px; border-radius: var(--radius-s); white-space: nowrap; border: 1px solid var(--control-line); }

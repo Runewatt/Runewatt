@@ -162,13 +162,13 @@ const RISK_TEXT = computed<Record<Risk, string>>(() => ({
 <template>
   <Sheet :open="open" labelledby="tb-title" width="620px" @close="emit('close')">
     <div class="tb">
-      <header class="top">
+      <div class="top">
         <div>
           <h2 id="tb-title">{{ result ? t('tk.new_title') : t('tk.create_title') }}</h2>
           <p class="sub">{{ result ? result.record.name : t('tk.create_sub') }}</p>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
-      </header>
+      </div>
 
       <!-- One-time reveal -->
       <template v-if="result">

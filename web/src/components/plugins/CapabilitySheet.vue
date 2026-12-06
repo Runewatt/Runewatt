@@ -82,13 +82,13 @@ function toggle(id: string, optional?: boolean) {
 <template>
   <Sheet :open="!!plugin" labelledby="cap-title" width="560px" @close="emit('close')">
     <div v-if="plugin" class="cap">
-      <header class="top">
+      <div class="top">
         <div>
           <h2 id="cap-title">{{ t(mode === 'install' ? 'cps.install_q' : 'cps.perms_of', { name: plugin.name }) }}</h2>
           <p class="sub">{{ t('cps.sub', { publisher: plugin.publisher, version: plugin.version, size: mb(plugin.size_bytes) }) }}</p>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="emit('close')"><Icon name="close" /></button>
-      </header>
+      </div>
 
       <p class="summary">{{ plugin.summary }}</p>
 

@@ -3021,6 +3021,7 @@
   "cp.live": "Živě",
   "cp.snapshots": "Snímky",
   "cp.live_label": "{name}, živě",
+  "cp.picture_label": "{name}, poslední snímek",
   "cp.no_picture": "{name} teď nemá obrázek",
   "cp.tap_live": "Klepněte pro živé sledování",
   "cp.streamed": "Přenášeno přes spojení s Runewattem",

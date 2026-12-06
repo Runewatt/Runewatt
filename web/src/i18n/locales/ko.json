@@ -2787,6 +2787,7 @@
   "cp.live": "실시간",
   "cp.snapshots": "스냅샷",
   "cp.live_label": "{name}, 실시간",
+  "cp.picture_label": "{name}, 최근 사진",
   "cp.no_picture": "{name}에 지금 표시할 사진이 없습니다",
   "cp.tap_live": "탭하여 실시간 보기",
   "cp.streamed": "Runewatt 연결을 통해 스트리밍",

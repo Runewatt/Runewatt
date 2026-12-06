@@ -2940,6 +2940,7 @@
   "cp.live": "Em direto",
   "cp.snapshots": "Instantâneos",
   "cp.live_label": "{name}, em direto",
+  "cp.picture_label": "{name}, imagem mais recente",
   "cp.no_picture": "{name} está sem imagem neste momento",
   "cp.tap_live": "Toque para ver em direto",
   "cp.streamed": "Transmitido pela ligação ao Runewatt",

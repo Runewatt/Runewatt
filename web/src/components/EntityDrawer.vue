@@ -99,14 +99,14 @@ async function copyId() {
 <template>
   <Sheet :open="!!entity" labelledby="drawer-title" @close="ui.closeEntity()">
     <div v-if="entity" class="drawer">
-      <header class="top">
+      <div class="top">
         <span class="ic"><Icon :name="iconFor(entity)" :size="22" /></span>
         <div class="titles">
           <h2 id="drawer-title">{{ entityName(entity, area) }}</h2>
           <p class="sub">{{ area ?? t('dr.no_area') }}</p>
         </div>
         <button class="icon-btn" type="button" :aria-label="t('dr.close')" @click="ui.closeEntity()"><Icon name="close" /></button>
-      </header>
+      </div>
 
       <div class="state">
         <span class="big">{{ stateLabel(entity) }}</span>

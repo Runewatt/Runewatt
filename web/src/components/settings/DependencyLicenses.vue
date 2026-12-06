@@ -59,12 +59,12 @@ onMounted(load)
         <li v-for="p in filtered" :key="p.id" class="package" data-testid="dependency">
           <details @toggle="toggle(p.id, $event)">
             <summary>
-              <span class="package-heading"><a v-if="safeUrl(p.url)" :href="safeUrl(p.url)" target="_blank" rel="noopener noreferrer" @click.stop>{{ p.name }}</a><strong v-else>{{ p.name }}</strong><span class="version">{{ p.version }}</span></span>
+              <span class="package-heading"><strong>{{ p.name }}</strong><span class="version">{{ p.version }}</span></span>
               <span class="license" :title="t('ab.dep_license')">{{ p.license }}</span>
             </summary>
             <div v-if="expanded.has(p.id)" class="license-body">
               <span class="origin">{{ p.groups.map(id => groups.find(g => g.id === id)?.label).join(' · ') }}</span>
-              <div class="references"><a v-for="r in references(p.license)" :key="r.name" :href="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }} ↗</a></div>
+              <div class="references"><a v-if="safeUrl(p.url)" class="homepage" :href="safeUrl(p.url)" target="_blank" rel="noopener noreferrer">{{ p.name }} ↗</a><a v-for="r in references(p.license)" :key="r.name" :href="r.url" target="_blank" rel="noopener noreferrer">{{ r.name }} ↗</a></div>
               <pre v-for="id in p.texts" :key="id">{{ inventory.texts[id] }}</pre>
               <p v-if="!p.texts.length" class="hint">{{ t('ab.dep_no_text') }}</p>
             </div>
