@@ -3,7 +3,7 @@
 // setting needs no web code.
 
 import { formatCoordinates, parseCoordinates } from './coordinates'
-import { common, t as tr } from '@/i18n'
+import { common, t as tr, tOr } from '@/i18n'
 
 export type SettingKind =
   | { type: 'bool' }
@@ -60,6 +60,31 @@ export interface SettingsView {
   /** Keys changed since Runewatt started that only apply after a restart. */
   restart_pending: string[]
   startup: StartupValue[]
+}
+
+/** A key part made from English text ("Off-site copies" → "off_site_copies"). */
+export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+
+/**
+ * The server writes its settings in English; this is the same view in the app's language. Each piece is looked up by
+ * its key (`sset.<key>`, `sset.<key>.help`, `sset.<key>.<choice>`, `spage.<id>`, `spage.<id>.blurb`,
+ * `ssec.<section>`, `sstart.<flag>`, `sval.<value>`) and keeps the server's text when there's no translation, as
+ * for a choice a plugin adds.
+ */
+export function localize(view: SettingsView): SettingsView {
+  return {
+    ...view,
+    // Tolerates a partial view (an older server's, or a test's).
+    pages: view.pages?.map((p) => ({ ...p, label: tOr(`spage.${p.id}`, p.label), blurb: tOr(`spage.${p.id}.blurb`, p.blurb) })),
+    settings: view.settings?.map((s) => ({
+      ...s,
+      section: s.section && tOr(`ssec.${slug(s.section)}`, s.section),
+      label: tOr(`sset.${s.key}`, s.label),
+      help: s.help && tOr(`sset.${s.key}.help`, s.help),
+      kind: s.kind?.type === 'choice' ? { ...s.kind, choices: s.kind.choices.map((c) => ({ ...c, label: tOr(`sset.${s.key}.${c.value}`, c.label) })) } : s.kind,
+    })),
+    startup: view.startup?.map((u) => ({ ...u, label: tOr(`sstart.${slug(u.flag ?? '')}`, u.label), value: typeof u.value === 'string' ? tOr(`sval.${slug(u.value)}`, u.value) : u.value })),
+  }
 }
 
 /** Settings of one page, grouped by section in declaration order. */

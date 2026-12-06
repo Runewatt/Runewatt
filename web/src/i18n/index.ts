@@ -126,6 +126,18 @@ export function t(key: Key, args?: Record<string, string | number>): string {
   return key
 }
 
+/**
+ * The text for a key made at run time (from something the server sent), or `fallback` when no language has it:
+ * text the server writes in English, translated here a piece at a time.
+ */
+export function tOr(key: string, fallback: string, args?: Record<string, string | number>): string {
+  for (const l of [...languageChain(locale.value), 'en']) {
+    const msg = loaded[l]?.[key]
+    if (msg !== undefined) return render(l, msg, args)
+  }
+  return fallback
+}
+
 /** A number in the app's language ("21.5", "21,5"), with exactly `digits` decimals when given. */
 export function num(x: number, digits?: number): string {
   return x.toLocaleString(locale.value, digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits })

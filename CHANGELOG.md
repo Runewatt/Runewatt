@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.28 (2026-12-05)
+
+- The server settings can now be translated in the web app: their pages, sections, labels, help, choices and startup values are looked up by key and keep the server's English where there's no translation yet, as for a choice a plugin adds. English keys for all of them, and a test that keeps them word for word with the server's own text.
+- The "Applying settings" message is translatable.
+
 ## v0.5.27 (2026-12-05)
 
 - docs/home-assistant-comparison.md brought up to Home Assistant 2026.12 and Runewatt v0.5: a new "Running a whole house" table of the services each needs, Translation and Accessibility rows, code cards, the new backup destinations, four review rounds, Home Assistant's Marketplace and Link, and a longer list of what would close the gaps.

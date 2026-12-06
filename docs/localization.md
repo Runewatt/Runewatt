@@ -295,6 +295,17 @@ cards’ default names, the chart card’s screen reader label, the script run f
 map card’s distances and directions, decimal numbers on thermostats and in theme checks, the message
 when a change can’t be made offline, and the states of things on tiles and lists.
 
+**The server settings** (Settings › Home, Network, Plugins and the other server pages) are declared
+once, in English, in `crates/runewatt-server/src/settings.rs`, and the server sends them as they are.
+The app translates them by key: `sset.<key>` for a setting's label, `sset.<key>.help` for its help,
+`sset.<key>.<value>` for a choice, `spage.<id>` and `spage.<id>.blurb` for a page, `ssec.<section>`
+for a section (the English title in lower case, `off_site_copies`), `sstart.<flag>` and `sval.<value>`
+for what was set at startup (`localize()` in `web/src/settings/model.ts`). Text with no key, such as
+a choice a plugin adds, shows as the server sent it. `en.json` keeps a copy of the English, and a
+test (`web/src/settings/localize.test.ts`) compares it word for word with the server's own view in
+`web/src/settings/demo-settings.json`, which a Rust test rewrites when a setting changes. So adding
+or rewording a setting means adding or changing its English keys, and the test lists them.
+
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
 *Away* is translated once for plugins and the app alike. The app bundles the dictionary from
@@ -336,8 +347,9 @@ A few habits keep the translations whole sentences:
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
   lay pages out right to left. Hungarian, Romanian and Russian are in the dictionary
   (v0.5.17) but not yet in the web app, which reads English for them.
-- Some text the server sends (the server settings form, entity names, service text, camera
-  status) follows the server's language, not the one picked in the browser. The plugin store,
+- Some text the server sends (entity names, service text, camera status, and the messages when a
+  server setting is refused) follows the server's language, not the one picked in the browser.
+  The server settings themselves are translated in the app, by key (above). The plugin store,
   installed plugins, their settings and consent sheets and plugin pages follow the browser's:
   the web app sends its language with each `runewatt/plugins/*` and `runewatt/plugin_ui/*`
   command as `language`, and a client that sends none gets the server's. The demo house's

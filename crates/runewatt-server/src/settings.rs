@@ -8,7 +8,9 @@
 //! Every setting is declared once, in [`specs`]: the page and section it shows in, the values
 //! it takes, how it reads and writes the server options, and when a change takes effect. The
 //! web Settings pages are built from these declarations (`runewatt/settings/get`), so adding a
-//! setting needs no web code, and the settings search finds it by its label and help.
+//! setting needs no web code beyond its English text in `web/src/i18n/locales/en.json`, which the
+//! app translates by key (docs/localization.md, "The web app"; a web test lists what's missing).
+//! The settings search finds it by its label and help.
 
 use crate::ServerOptions;
 use crate::ha_bridge::HaBridge;
