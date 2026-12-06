@@ -88,6 +88,20 @@ export function localize(view: SettingsView): SettingsView {
 }
 
 /** Settings of one page, grouped by section in declaration order. */
+/**
+ * Why the server refused a change, in the app's language: by its `srv.err.<key>`, with the app's own
+ * label for the setting it's about (`setting` among the placeholders). The server's English when
+ * the app has no text for the key, as from a newer server.
+ */
+export function refusalText(e: unknown): string {
+  if (!(e instanceof Error)) return String(e)
+  const { translationKey: key, placeholders: p = {} } = e as Error & { translationKey?: string; placeholders?: Record<string, string | number> }
+  const why = key ? tOr(key, '', p) : ''
+  if (!why) return e.message
+  if (p.setting === undefined) return why
+  return tr('srv.err.field', { label: tOr(`sset.${p.setting}`, String(p.label ?? p.setting)), why })
+}
+
 export function sections(view: SettingsView, page: string): { title: string; settings: Setting[] }[] {
   const out: { title: string; settings: Setting[] }[] = []
   for (const s of view.settings) {

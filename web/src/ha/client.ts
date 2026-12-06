@@ -24,9 +24,14 @@ export type ConnectionStatus =
 
 export class HassCommandError extends Error {
   readonly code: string
+  /** A key the app can translate the message by, and the values for its placeholders. */
+  readonly translationKey?: string
+  readonly placeholders: Record<string, string | number>
   constructor(err: HassError) {
     super(err.message)
     this.code = err.code
+    this.translationKey = err.translation_key
+    this.placeholders = err.translation_placeholders ?? {}
     this.name = 'HassCommandError'
   }
 }

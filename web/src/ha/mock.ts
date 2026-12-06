@@ -645,7 +645,8 @@ class MockServer {
   // ---------- protocol ----------
   handle(sock: MockSocket, msg: Cmd) {
     const ok = (result: unknown = null) => sock.push({ id: msg.id, type: 'result', success: true, result })
-    const fail = (code: string, message: string) => sock.push({ id: msg.id, type: 'result', success: false, error: { code, message } })
+    const fail = (code: string, message: string, extra?: { translation_key: string; translation_placeholders: Record<string, string | number> }) =>
+      sock.push({ id: msg.id, type: 'result', success: false, error: { code, message, ...extra } })
     try {
       if (msg.type.startsWith('runewatt/plugin_ui/')) {
         void this.pluginUi.handle(msg).then(ok, e => fail('not_allowed', String(e)))
@@ -985,6 +986,8 @@ class MockServer {
           return fail('unknown_command', `Unknown command: ${msg.type}`)
       }
     } catch (e) {
+      if (e instanceof SettingsError && e.translation)
+        return fail(e.code, e.message, { translation_key: e.translation.key, translation_placeholders: e.translation.placeholders ?? {} })
       if (e instanceof ServiceError || e instanceof SettingsError || e instanceof RegistryError || e instanceof ScriptsError || e instanceof ScenesError || e instanceof AccountsError)
         return fail(e.code, e.message)
       return fail('unknown_error', e instanceof Error ? e.message : String(e))

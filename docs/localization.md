@@ -306,6 +306,14 @@ test (`web/src/settings/localize.test.ts`) compares it word for word with the se
 `web/src/settings/demo-settings.json`, which a Rust test rewrites when a setting changes. So adding
 or rewording a setting means adding or changing its English keys, and the test lists them.
 
+When the server refuses a change (*Entities per plugin: must be from 1 to 10000*), its error carries
+a `translation_key` and `translation_placeholders`, as Home Assistant's errors do. The key is
+`srv.err.<reason>`, and a refusal about one setting names it in the placeholders (`setting`), so the
+app shows its own label in front (`refusalText()` in `web/src/settings/model.ts`). The reasons and
+their English are listed once, in `REFUSALS` in `settings.rs`. A Rust test copies them to
+`web/src/settings/refusals.json`, and a web test checks `en.json` against that copy. A reason the app
+doesn't know yet, from a newer server, shows in the server's English.
+
 Words the common dictionary already has come from it, not from the app's files:
 `common('state.locked')` reads the dictionary in the app's language, so a state like *Locked* or
 *Away* is translated once for plugins and the app alike. The app bundles the dictionary from
@@ -347,9 +355,10 @@ A few habits keep the translations whole sentences:
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
   lay pages out right to left. Hungarian, Romanian and Russian are in the dictionary
   (v0.5.17) but not yet in the web app, which reads English for them.
-- Some text the server sends (entity names, service text, camera status, and the messages when a
-  server setting is refused) follows the server's language, not the one picked in the browser.
-  The server settings themselves are translated in the app, by key, into all 21 languages (above). The plugin store,
+- Some text the server sends (entity names, service text and camera status) follows the
+  server's language, not the one picked in the browser. The server settings themselves, and
+  the messages when a change to one is refused, are translated in the app, by key, into all 21
+  languages (above). The plugin store,
   installed plugins, their settings and consent sheets and plugin pages follow the browser's:
   the web app sends its language with each `runewatt/plugins/*` and `runewatt/plugin_ui/*`
   command as `language`, and a client that sends none gets the server's. The demo house's

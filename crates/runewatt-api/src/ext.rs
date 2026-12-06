@@ -163,11 +163,19 @@ impl WsRequest {
 pub struct WsError {
     pub code: &'static str,
     pub message: String,
+    /// A key a client can translate `message` by, with the values for its `{placeholders}`
+    /// (sent as `translation_key` and `translation_placeholders`, as Home Assistant does).
+    pub translation: Option<Box<(String, serde_json::Map<String, Value>)>>,
 }
 
 impl WsError {
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self { code, message: message.into(), translation: None }
+    }
+    /// The same error with a key a client can translate it by.
+    pub fn translated(mut self, key: impl Into<String>, placeholders: serde_json::Map<String, Value>) -> Self {
+        self.translation = Some(Box::new((key.into(), placeholders)));
+        self
     }
     pub fn unauthorized() -> Self {
         Self::new("unauthorized", "Unauthorized")

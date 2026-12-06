@@ -189,6 +189,16 @@ fn error(id: Option<u64>, code: &str, message: impl Into<String>) -> Value {
     json!({"id": id, "type": "result", "success": false, "error": {"code": code, "message": message.into()}})
 }
 
+/// An extension's error, with its translation key when it has one.
+fn ext_error(id: u64, e: crate::ext::WsError) -> Value {
+    let mut v = error(Some(id), e.code, e.message);
+    if let Some((key, placeholders)) = e.translation.map(|t| *t) {
+        v["error"]["translation_key"] = json!(key);
+        v["error"]["translation_placeholders"] = Value::Object(placeholders);
+    }
+    v
+}
+
 fn event_msg(id: u64, event: Value) -> Value {
     json!({"id": id, "type": "event", "event": event})
 }
@@ -675,7 +685,7 @@ impl Connection {
                         self.subs.insert(id, starter(sink));
                     }
                     Err(e) => {
-                        self.out.send(error(Some(id), e.code, e.message));
+                        self.out.send(ext_error(id, e));
                     }
                 }
                 return;
@@ -685,7 +695,7 @@ impl Connection {
                 tokio::spawn(async move {
                     out.send(match fut.await {
                         Ok(v) => result(id, v),
-                        Err(e) => error(Some(id), e.code, e.message),
+                        Err(e) => ext_error(id, e),
                     });
                 });
                 return;
@@ -1155,6 +1165,23 @@ mod outbox_tests {
         assert_eq!(refused.load(Ordering::Relaxed), 0, "no sender may be told the client is too slow");
         assert_eq!(written, PRODUCERS * PER_PRODUCER);
         assert_eq!(budget.used(), 0, "every reserved byte is released exactly once");
+    }
+
+    /// An extension's error carries its translation key, as HA's errors do, and only then.
+    #[test]
+    fn extension_errors_carry_their_translation_key() {
+        let args = Map::from_iter([("max".to_owned(), json!(64))]);
+        let v = ext_error(
+            7,
+            crate::ext::WsError::invalid("Hosts: at most 64 hosts").translated("srv.err.too_many_hosts", args),
+        );
+        assert_eq!(
+            v["error"],
+            json!({"code": "invalid_format", "message": "Hosts: at most 64 hosts",
+                   "translation_key": "srv.err.too_many_hosts", "translation_placeholders": {"max": 64}})
+        );
+        let plain = ext_error(8, crate::ext::WsError::invalid("nope"));
+        assert_eq!(plain["error"], json!({"code": "invalid_format", "message": "nope"}));
     }
 
     #[test]

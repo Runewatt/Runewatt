@@ -148,7 +148,8 @@ Assistant's registration body and answers `201` with `webhook_id`. Everything el
 | `fire_event` | `event_type`, `event_data` | `{}`, or `401` |
 | `scan_tag` | `tag_id` | `{}` |
 
-Errors are `{"success": false, "error": {"code", "message"}}`. WebSocket:
+Errors are `{"success": false, "error": {"code", "message"}}`, plus `translation_key` and
+`translation_placeholders` when the message can be translated (as from `runewatt/settings/update`). WebSocket:
 `runewatt/mobile_app/list` (yours, or everyone's for an admin, with each phone's `notify`
 action), `runewatt/mobile_app/remove` `{webhook_id}`,
 `mobile_app/push_notification_channel` `{webhook_id, support_confirm}` (a subscription; only for

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.30 (2026-12-05)
+
+- When the server refuses a settings change, the message now reads in the language picked in the web app, with the app's own label for the setting. WebSocket errors from extensions can carry `translation_key` and `translation_placeholders`, as Home Assistant's do; `runewatt/settings/update` sends `srv.err.<reason>` keys. The reasons and their English are listed once in `settings.rs`, and a test keeps the web app's copy in step. A reason the app doesn't know shows in the server's English.
+
 ## v0.5.29 (2026-12-05)
 
 - The server settings pages (Home, Network, Plugins, Limits, Server, Home Assistant, Backups and Radios) are translated into all 21 languages of the web app: page names and blurbs, section titles, each setting's label, help and choices, and the startup values. Text a plugin adds still shows as the server sent it.

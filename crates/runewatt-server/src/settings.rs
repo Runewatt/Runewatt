@@ -31,6 +31,112 @@ const STORE_KEY: &str = "runewatt.settings";
 /// Longest address a setting takes.
 const URL_MAX: usize = 256;
 
+/// Why a change was refused: a key the web app translates it by (`srv.err.<key>`, its
+/// `{placeholders}` filled from `args`) and, through [`Refusal::text`], the English. A refusal
+/// about one setting names it in `args`: `setting` (the key) and `label` (in English), which the
+/// app swaps for its own label.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refusal {
+    pub key: &'static str,
+    pub args: Map<String, Value>,
+}
+
+/// Each refusal's English, by key. `web/src/settings/refusals.json` is a copy (a test below
+/// rewrites it), which the web app's `en.json` must match word for word.
+const REFUSALS: &[(&str, &str)] = &[
+    ("field", "{label}: {why}"),
+    ("on_off", "expected on or off"),
+    ("range", "must be from {min} to {max}"),
+    ("whole_number", "expected a whole number"),
+    ("number", "expected a number"),
+    ("text", "expected text"),
+    ("empty", "can't be empty"),
+    ("too_short", "is too short"),
+    ("too_long", "at most {max} characters"),
+    ("control", "control characters aren't allowed"),
+    ("http", "must start with http:// or https://"),
+    ("one_of", "one of {list}"),
+    ("ip", "expected an IP address"),
+    ("not_ip", "{value} isn't an IP address"),
+    ("ip_list", "expected a list of IP addresses"),
+    ("too_many_addresses", "at most {max} addresses"),
+    ("net_list", "expected a list of IP addresses or networks"),
+    ("not_net", "{value} isn't an IP address or a network such as 172.18.0.0/16"),
+    ("host_list", "expected a list of host names or IP addresses"),
+    ("not_host", "{value} isn't a host name or IP address"),
+    ("too_many_hosts", "at most {max} hosts"),
+    ("coordinates", "paste coordinates such as 52.37313, 4.89031, or a link from a map"),
+    ("url_list", "expected a list of addresses"),
+    ("not_url", "{value} isn't an http:// or https:// address"),
+    ("list", "expected a list"),
+    ("entry", "each entry at most {max} characters, no control characters"),
+    ("too_many_entries", "at most {max} entries"),
+    ("spaces", "spaces and control characters aren't allowed"),
+    ("time_zone", "{value} isn't a time zone name such as Europe/Amsterdam"),
+    ("currency", "three letters, such as EUR"),
+    ("country", "two letters, such as NL"),
+    ("language", "a code such as en or pt-BR"),
+    ("demo_disabled", "Demo is disabled in this deployment"),
+    ("unknown", "unknown setting {key}"),
+    (
+        "unreadable",
+        "the saved settings couldn't be read when Runewatt started, so nothing is saved over them; see the log, then restart",
+    ),
+    ("saving", "saving settings: {error}"),
+    ("restart_wait", "Longest wait between restarts can't be shorter than the first restart"),
+    ("state_memory", "State memory for all plugins can't be less than for one plugin"),
+    ("mqtt_password", "The MQTT broker's password needs 8 characters or more"),
+    ("mqtt_user", "The MQTT broker needs a user name"),
+    ("lan_agent", "LAN agent: {error}"),
+    ("catalog_url", "Give the catalog an address, or clear its name"),
+    ("catalog_https", "The catalog address must start with https://"),
+    ("catalog_name", "Give the catalog a name (its signing key is scoped to it)"),
+];
+
+impl Refusal {
+    fn new(key: &'static str) -> Self {
+        Self { key, args: Map::new() }
+    }
+    fn with(mut self, name: &str, v: impl Into<Value>) -> Self {
+        self.args.insert(name.to_owned(), v.into());
+        self
+    }
+    /// A refusal about the setting `key`, which leads the message.
+    fn about(self, key: &'static str) -> Self {
+        let label = spec(key).map_or(key, |s| s.label);
+        self.with("setting", key).with("label", label)
+    }
+    /// The message in English.
+    pub fn text(&self) -> String {
+        let fill = |key: &str, args: &Map<String, Value>| {
+            let mut t = REFUSALS.iter().find(|(k, _)| *k == key).map_or(key, |(_, t)| t).to_owned();
+            for (name, v) in args {
+                t = t.replace(&format!("{{{name}}}"), &v.as_str().map_or_else(|| v.to_string(), str::to_owned));
+            }
+            t
+        };
+        let why = fill(self.key, &self.args);
+        match self.args.get("label") {
+            Some(label) => {
+                fill("field", &Map::from_iter([("label".into(), label.clone()), ("why".into(), why.into())]))
+            }
+            None => why,
+        }
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text())
+    }
+}
+
+impl From<Refusal> for WsError {
+    fn from(r: Refusal) -> Self {
+        WsError::invalid(r.text()).translated(format!("srv.err.{}", r.key), r.args)
+    }
+}
+
 /// When a change takes effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Applies {
@@ -198,36 +304,36 @@ impl Spec {
     }
 
     /// Check a value from the web and put it in its stored form (trimmed, deduplicated).
-    fn check(&self, v: &Value) -> Result<Value, String> {
-        let bad = |why: &str| format!("{}: {why}", self.label);
+    fn check(&self, v: &Value) -> Result<Value, Refusal> {
+        let bad = |key: &'static str| Refusal::new(key).about(self.key);
         match &self.kind {
-            Kind::Bool => v.as_bool().map(Value::from).ok_or_else(|| bad("expected on or off")),
+            Kind::Bool => v.as_bool().map(Value::from).ok_or_else(|| bad("on_off")),
             Kind::Int { min, max } => {
                 match v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64)) {
                     Some(n) if (*min..=*max).contains(&n) => Ok(json!(n)),
-                    Some(_) => Err(bad(&format!("must be from {min} to {max}"))),
-                    None => Err(bad("expected a whole number")),
+                    Some(_) => Err(bad("range").with("min", min.to_string()).with("max", max.to_string())),
+                    None => Err(bad("whole_number")),
                 }
             }
             Kind::Float { min, max } => match v.as_f64() {
                 Some(n) if n.is_finite() && (*min..=*max).contains(&n) => Ok(json!(n)),
-                Some(_) => Err(bad(&format!("must be from {min} to {max}"))),
-                None => Err(bad("expected a number")),
+                Some(_) => Err(bad("range").with("min", min.to_string()).with("max", max.to_string())),
+                None => Err(bad("number")),
             },
             Kind::Text { min_len, max_len, format } => {
-                let Some(s) = v.as_str().map(str::trim) else { return Err(bad("expected text")) };
+                let Some(s) = v.as_str().map(str::trim) else { return Err(bad("text")) };
                 let n = s.chars().count();
                 if n < *min_len {
-                    return Err(bad(if *min_len == 1 { "can't be empty" } else { "is too short" }));
+                    return Err(bad(if *min_len == 1 { "empty" } else { "too_short" }));
                 }
                 if n > *max_len {
-                    return Err(bad(&format!("at most {max_len} characters")));
+                    return Err(bad("too_long").with("max", *max_len));
                 }
                 if s.chars().any(char::is_control) {
-                    return Err(bad("control characters aren't allowed"));
+                    return Err(bad("control"));
                 }
                 if *format == Some("url") && !s.is_empty() && !(s.starts_with("https://") || s.starts_with("http://")) {
-                    return Err(bad("must start with http:// or https://"));
+                    return Err(bad("http"));
                 }
                 Ok(json!(s))
             }
@@ -237,43 +343,43 @@ impl Spec {
                 Some(s) if self.plugin_choices.is_some() && s.strip_prefix("plugin:").is_some_and(plugin_id_like) => {
                     Ok(json!(s))
                 }
-                _ => Err(bad(&format!("one of {}", c.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")))),
+                _ => Err(bad("one_of").with("list", c.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", "))),
             },
             Kind::Ip => match v.as_str().map(str::trim) {
                 Some("") => Ok(json!("")),
                 Some(s) => s
                     .parse::<IpAddr>()
                     .map(|ip| json!(ip.to_string()))
-                    .map_err(|_| bad(&format!("{s:?} isn't an IP address"))),
-                None => Err(bad("expected an IP address")),
+                    .map_err(|_| bad("not_ip").with("value", format!("{s:?}"))),
+                None => Err(bad("ip")),
             },
             Kind::IpList => {
-                let items = lines(v).ok_or_else(|| bad("expected a list of IP addresses"))?;
+                let items = lines(v).ok_or_else(|| bad("ip_list"))?;
                 let mut out = Vec::new();
                 for s in items {
-                    let ip: IpAddr = s.parse().map_err(|_| bad(&format!("{s:?} isn't an IP address")))?;
+                    let ip: IpAddr = s.parse().map_err(|_| bad("not_ip").with("value", format!("{s:?}")))?;
                     push_unique(&mut out, ip.to_string());
                 }
                 if out.len() > 64 {
-                    return Err(bad("at most 64 addresses"));
+                    return Err(bad("too_many_addresses").with("max", 64));
                 }
                 Ok(json!(out))
             }
             Kind::NetList => {
-                let items = lines(v).ok_or_else(|| bad("expected a list of IP addresses or networks"))?;
+                let items = lines(v).ok_or_else(|| bad("net_list"))?;
                 let mut out = Vec::new();
                 for s in items {
                     let net = runewatt_api::proxy::Net::parse(&s)
-                        .ok_or_else(|| bad(&format!("{s:?} isn't an IP address or a network such as 172.18.0.0/16")))?;
+                        .ok_or_else(|| bad("not_net").with("value", format!("{s:?}")))?;
                     push_unique(&mut out, net.to_string());
                 }
                 if out.len() > 32 {
-                    return Err(bad("at most 32 addresses"));
+                    return Err(bad("too_many_addresses").with("max", 32));
                 }
                 Ok(json!(out))
             }
             Kind::HostList => {
-                let items = lines(v).ok_or_else(|| bad("expected a list of host names or IP addresses"))?;
+                let items = lines(v).ok_or_else(|| bad("host_list"))?;
                 let mut out = Vec::new();
                 for s in items {
                     let ok = s.parse::<IpAddr>().is_ok()
@@ -284,12 +390,12 @@ impl Spec {
                                     && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
                             }));
                     if !ok {
-                        return Err(bad(&format!("{s:?} isn't a host name or IP address")));
+                        return Err(bad("not_host").with("value", format!("{s:?}")));
                     }
                     push_unique(&mut out, s.to_ascii_lowercase());
                 }
                 if out.len() > 64 {
-                    return Err(bad("at most 64 hosts"));
+                    return Err(bad("too_many_hosts").with("max", 64));
                 }
                 Ok(json!(out))
             }
@@ -305,48 +411,47 @@ impl Spec {
                     },
                     _ => None,
                 };
-                let (lat, lon) =
-                    pair.ok_or_else(|| bad("paste coordinates such as 52.37313, 4.89031, or a link from a map"))?;
+                let (lat, lon) = pair.ok_or_else(|| bad("coordinates"))?;
                 Ok(json!(crate::coordinates::format(lat, lon)))
             }
             Kind::UrlList { max_items } => {
-                let items = lines(v).ok_or_else(|| bad("expected a list of addresses"))?;
+                let items = lines(v).ok_or_else(|| bad("url_list"))?;
                 let mut out = Vec::new();
                 for s in items {
                     let ok = s.chars().count() <= URL_MAX
                         && (s.starts_with("http://") || s.starts_with("https://"))
                         && runewatt_api::login::origin(&s).is_some();
                     if !ok {
-                        return Err(bad(&format!("{s:?} isn't an http:// or https:// address")));
+                        return Err(bad("not_url").with("value", format!("{s:?}")));
                     }
                     push_unique(&mut out, s.trim_end_matches('/').to_string());
                 }
                 if out.len() > *max_items {
-                    return Err(bad(&format!("at most {max_items} addresses")));
+                    return Err(bad("too_many_addresses").with("max", *max_items));
                 }
                 Ok(json!(out))
             }
             Kind::Lines { max_items, max_len } => {
-                let items = lines(v).ok_or_else(|| bad("expected a list"))?;
+                let items = lines(v).ok_or_else(|| bad("list"))?;
                 let mut out = Vec::new();
                 for s in items {
                     if s.chars().count() > *max_len || s.chars().any(char::is_control) {
-                        return Err(bad(&format!("each entry at most {max_len} characters, no control characters")));
+                        return Err(bad("entry").with("max", *max_len));
                     }
                     push_unique(&mut out, s);
                 }
                 if out.len() > *max_items {
-                    return Err(bad(&format!("at most {max_items} entries")));
+                    return Err(bad("too_many_entries").with("max", *max_items));
                 }
                 Ok(json!(out))
             }
             Kind::Secret { max_len } => {
-                let Some(s) = v.as_str().map(str::trim) else { return Err(bad("expected text")) };
+                let Some(s) = v.as_str().map(str::trim) else { return Err(bad("text")) };
                 if s.chars().count() > *max_len {
-                    return Err(bad(&format!("at most {max_len} characters")));
+                    return Err(bad("too_long").with("max", *max_len));
                 }
                 if s.chars().any(|c| c.is_control() || c.is_whitespace()) {
-                    return Err(bad("spaces and control characters aren't allowed"));
+                    return Err(bad("spaces"));
                 }
                 Ok(json!(s))
             }
@@ -956,16 +1061,16 @@ impl Settings {
     /// Check and apply `changes` (`key: value`, `null` resets one). Server settings are saved
     /// to `runewatt.settings`; home settings are written to `core` (the caller saves and
     /// announces it). Nothing changes if any value is refused.
-    pub fn update(&self, changes: &Map<String, Value>, core: &mut CoreConfig) -> Result<Changed, String> {
+    pub fn update(&self, changes: &Map<String, Value>, core: &mut CoreConfig) -> Result<Changed, Refusal> {
         let mut saved = self.saved.lock();
         let mut next = saved.clone();
         let mut next_core = core.clone();
         let mut changed = Changed::default();
         for (k, v) in changes {
             if k == "demo" && !self.flags.demo {
-                return Err("Demo is disabled in this deployment".into());
+                return Err(Refusal::new("demo_disabled"));
             }
-            let s = spec(k).ok_or_else(|| format!("unknown setting {k:?}"))?;
+            let s = spec(k).ok_or_else(|| Refusal::new("unknown").with("key", format!("{k:?}")))?;
             match s.target {
                 Target::Server(..) => {
                     let v = if v.is_null() { Value::Null } else { s.check(v)? };
@@ -995,12 +1100,12 @@ impl Settings {
             .any(|s| matches!(s.target, Target::Server(get, _) if get(&before) != get(&after)));
         changed.bridge = before.ha != after.ha;
         if *saved != next && self.unreadable {
-            return Err("the saved settings couldn't be read when Runewatt started, so nothing is saved over them; see the log, then restart".into());
+            return Err(Refusal::new("unreadable"));
         }
         if *saved != next
             && let Some(store) = runewatt_core::storage::Store::new(self.dir.as_deref(), STORE_KEY, 1, 1)
         {
-            store.save(&next).map_err(|e| format!("saving settings: {e}"))?;
+            store.save(&next).map_err(|e| Refusal::new("saving").with("error", e.to_string()))?;
         }
         *saved = next;
         if changed.core {
@@ -1028,53 +1133,53 @@ fn overlay(flags: &ServerOptions, saved: &Map<String, Value>) -> ServerOptions {
 }
 
 /// Rules that involve more than one setting.
-fn validate(o: &ServerOptions) -> Result<(), String> {
+fn validate(o: &ServerOptions) -> Result<(), Refusal> {
     let p = &o.plugins.policy;
     if p.restart_max < p.restart_base {
-        return Err("Longest wait between restarts can't be shorter than the first restart".into());
+        return Err(Refusal::new("restart_wait"));
     }
     if p.max_state_bytes_global < p.max_state_bytes_total {
-        return Err("State memory for all plugins can't be less than for one plugin".into());
+        return Err(Refusal::new("state_memory"));
     }
     if !o.mqtt.password.is_empty() && o.mqtt.password.len() < 8 {
-        return Err("The MQTT broker's password needs 8 characters or more".into());
+        return Err(Refusal::new("mqtt_password"));
     }
     if o.mqtt.username.trim().is_empty() {
-        return Err("The MQTT broker needs a user name".into());
+        return Err(Refusal::new("mqtt_user"));
     }
     if let Some(a) = &p.lan_agent {
-        runewatt_lan::AgentAddr::parse(a).map_err(|e| format!("LAN agent: {e}"))?;
+        runewatt_lan::AgentAddr::parse(a).map_err(|e| Refusal::new("lan_agent").with("error", e))?;
     }
     if let Some(r) = &o.plugins.remote_index {
         if r.url.is_empty() {
-            return Err("Give the catalog an address, or clear its name".into());
+            return Err(Refusal::new("catalog_url"));
         }
         if !r.url.starts_with("https://") {
-            return Err("The catalog address must start with https://".into());
+            return Err(Refusal::new("catalog_https"));
         }
         if r.name.is_empty() {
-            return Err("Give the catalog a name (its signing key is scoped to it)".into());
+            return Err(Refusal::new("catalog_name"));
         }
     }
     Ok(())
 }
 
-fn check_core(c: &CoreConfig) -> Result<(), String> {
+fn check_core(c: &CoreConfig) -> Result<(), Refusal> {
     let tz_ok = c.time_zone == "UTC"
         || c.time_zone
             .split('/')
             .all(|p| !p.is_empty() && p.chars().all(|ch| ch.is_ascii_alphanumeric() || "_-+".contains(ch)));
     if !tz_ok {
-        return Err(format!("Time zone: {:?} isn't a time zone name such as Europe/Amsterdam", c.time_zone));
+        return Err(Refusal::new("time_zone").about("time_zone").with("value", format!("{:?}", c.time_zone)));
     }
     if !c.currency.chars().all(|ch| ch.is_ascii_uppercase()) {
-        return Err("Currency: three letters, such as EUR".into());
+        return Err(Refusal::new("currency").about("currency"));
     }
     if c.country.as_ref().is_some_and(|k| k.len() != 2 || !k.chars().all(|ch| ch.is_ascii_uppercase())) {
-        return Err("Country: two letters, such as NL".into());
+        return Err(Refusal::new("country").about("country"));
     }
     if !c.language.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') {
-        return Err("Language: a code such as en or pt-BR".into());
+        return Err(Refusal::new("language").about("language"));
     }
     Ok(())
 }
@@ -1144,7 +1249,7 @@ impl WsExtension for SettingsExt {
                     let changed = {
                         let mut config = runewatt.config.write();
                         let mut core = config.clone();
-                        let changed = settings.update(changes, &mut core).map_err(WsError::invalid)?;
+                        let changed = settings.update(changes, &mut core).map_err(WsError::from)?;
                         if changed.core {
                             core.save(runewatt.config_dir.as_deref())
                                 .map_err(|e| WsError::new("unknown_error", e.to_string()))?;
@@ -1345,7 +1450,8 @@ mod tests {
         assert_eq!((core.latitude, core.longitude), (-33.8688, 151.2093));
 
         let e = s.update(json!({"coordinates": "my house"}).as_object().unwrap(), &mut core).unwrap_err();
-        assert!(e.contains("Coordinates: paste coordinates"), "{e}");
+        assert!(e.text().contains("Coordinates: paste coordinates"), "{e}");
+        assert_eq!((e.key, e.args["setting"].as_str()), ("coordinates", Some("coordinates")));
         assert_eq!((core.latitude, core.longitude), (-33.8688, 151.2093));
         s.update(json!({"coordinates": null}).as_object().unwrap(), &mut core).unwrap();
         let home = CoreConfig::default();
@@ -1393,7 +1499,7 @@ mod tests {
         assert_eq!(boot.plugins.policy.max_entities, flags().plugins.policy.max_entities);
         let mut core = CoreConfig::default();
         let e = s.update(json!({"max_entities": 42}).as_object().unwrap(), &mut core).unwrap_err();
-        assert!(e.contains("couldn't be read"), "{e}");
+        assert!(e.text().contains("couldn't be read"), "{e}");
         assert!(file.is_dir());
 
         std::fs::remove_dir(&file).unwrap();
@@ -1401,6 +1507,46 @@ mod tests {
         let (s, _) = Settings::load(dir.path(), flags());
         s.update(json!({"max_entities": 42}).as_object().unwrap(), &mut core).unwrap();
         assert_eq!(Settings::load(dir.path(), flags()).1.plugins.policy.max_entities, 42);
+    }
+
+    /// Every refusal the code makes has its English, so the app has a key to translate it by.
+    #[test]
+    fn every_refusal_has_its_english() {
+        let src = include_str!("settings.rs");
+        let keys: Vec<&str> = REFUSALS.iter().map(|(k, _)| *k).collect();
+        let mut used = 0;
+        for pat in ["Refusal::new(\"", "bad(\""] {
+            for (i, _) in src.match_indices(pat) {
+                let rest = &src[i + pat.len()..];
+                let key = &rest[..rest.find('"').unwrap()];
+                assert!(keys.contains(&key), "no English for refusal {key:?}");
+                used += 1;
+            }
+        }
+        assert!(used > 40, "found {used}");
+        let mut sorted = keys.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), keys.len(), "a key is listed twice");
+        let e = Refusal::new("range").about("max_entities").with("min", "1").with("max", "10");
+        assert_eq!(e.text(), format!("{}: must be from 1 to 10", spec("max_entities").unwrap().label));
+        let w = WsError::from(e);
+        assert_eq!(w.translation.unwrap().0, "srv.err.range");
+        assert_eq!(w.message, format!("{}: must be from 1 to 10", spec("max_entities").unwrap().label));
+    }
+
+    /// The web app translates refusals by key: `web/src/settings/refusals.json` is [`REFUSALS`],
+    /// which `en.json` must match. Rewritten (and the test fails once) when it drifts.
+    #[test]
+    fn web_refusals_are_current() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/settings/refusals.json");
+        let map: Map<String, Value> = REFUSALS.iter().map(|(k, t)| ((*k).to_owned(), json!(t))).collect();
+        let text = serde_json::to_string_pretty(&map).unwrap() + "\n";
+        let old = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+        if old != text {
+            std::fs::write(&path, &text).unwrap();
+            panic!("{} was out of date and has been rewritten; check it in", path.display());
+        }
     }
 
     /// The web app's demo mode shows the real settings: `web/src/settings/demo-settings.json`

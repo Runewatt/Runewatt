@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
 import type { HassConfig } from '@/ha/types'
-import { localize, type SettingValue, type SettingsView } from '@/settings/model'
+import { localize, refusalText, type SettingValue, type SettingsView } from '@/settings/model'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 import { t } from '@/i18n'
@@ -48,7 +48,7 @@ export const useServerSettings = defineStore('serverSettings', () => {
       }
       return null
     } catch (e) {
-      return e instanceof Error ? e.message : String(e)
+      return refusalText(e)
     } finally {
       keys.forEach((k) => saving.value.delete(k))
     }

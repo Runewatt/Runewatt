@@ -38,7 +38,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'settings-your-language', date: '2026-12-06', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Server settings in your language',
-    body: 'The server’s settings pages, from Home and Network to Limits and Backups, now read in the language picked under Settings › Appearance, with their help text and choices.',
+    body: 'The server’s settings pages, from Home and Network to Limits and Backups, now read in the language picked under Settings › Appearance, with their help text, their choices and the reason when a change is refused.',
   },
   {
     id: 'accessibility', date: '2026-12-06', where: '/settings/about', crumb: ['Settings', 'About'],

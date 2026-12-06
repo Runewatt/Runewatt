@@ -123,6 +123,9 @@ export interface StateChangedData {
 export interface HassError {
   code: string
   message: string
+  /** A key to translate `message` by, with the values for its `{placeholders}` (as HA sends them). */
+  translation_key?: string
+  translation_placeholders?: Record<string, string | number>
 }
 
 // ---- Wire messages ----

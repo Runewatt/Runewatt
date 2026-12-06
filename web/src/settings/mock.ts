@@ -10,6 +10,10 @@ const base = demo as unknown as SettingsView
 
 export class SettingsError extends Error {
   readonly code = 'invalid_format'
+  /** As the server sends it: `srv.err.<key>` and its placeholders. */
+  constructor(message: string, readonly translation?: { key: string; placeholders?: Record<string, string | number> }) {
+    super(message)
+  }
 }
 
 export class SettingsMock {
@@ -54,7 +58,7 @@ export class SettingsMock {
     const next = { ...this.saved }
     for (const [k, v] of Object.entries(changes)) {
       const s = base.settings.find((x) => x.key === k)
-      if (!s) throw new SettingsError(`unknown setting "${k}"`)
+      if (!s) throw new SettingsError(`unknown setting "${k}"`, { key: 'srv.err.unknown', placeholders: { key: `"${k}"` } })
       if (v === null) {
         delete next[k]
         continue
@@ -66,8 +70,8 @@ export class SettingsMock {
       else next[k] = r.value
     }
     const n = (k: string) => Number(next[k] ?? base.settings.find((s) => s.key === k)?.default)
-    if (n('restart_max_s') < n('restart_base_s')) throw new SettingsError("Longest wait between restarts can't be shorter than the first restart")
-    if (n('max_state_global_mb') < n('max_state_mb')) throw new SettingsError("State memory for all plugins can't be less than for one plugin")
+    if (n('restart_max_s') < n('restart_base_s')) throw new SettingsError("Longest wait between restarts can't be shorter than the first restart", { key: 'srv.err.restart_wait' })
+    if (n('max_state_global_mb') < n('max_state_mb')) throw new SettingsError("State memory for all plugins can't be less than for one plugin", { key: 'srv.err.state_memory' })
     this.saved = next
     this.applyHome()
     return this.view()
