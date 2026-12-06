@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.27 (2026-12-05)
+
+- docs/home-assistant-comparison.md brought up to Home Assistant 2026.12 and Runewatt v0.5: a new "Running a whole house" table of the services each needs, Translation and Accessibility rows, code cards, the new backup destinations, four review rounds, Home Assistant's Marketplace and Link, and a longer list of what would close the gaps.
+
 ## v0.5.26 (2026-12-05)
 
 - An automated accessibility check: every page, every Settings page, an automation, script and scene editor and an open entity drawer are run through axe in the demo house on each build, and any problem it can find fails the build.
