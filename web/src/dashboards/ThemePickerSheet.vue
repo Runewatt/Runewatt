@@ -47,7 +47,7 @@ const imageOf = (t: (typeof store.themes)[number]) => (t.theme.background?.kind 
           <span class="src">{{ tr('tp.follow_sub', { page: tr('settings.page.appearance') }) }}</span>
         </button>
       </div>
-      <h3>App themes and palettes</h3>
+      <h3>{{ tr('tp.app_themes') }}</h3>
       <div class="grid">
         <button v-for="t in appThemes" :key="t.ref" class="opt" :class="{ on: current === t.ref }" type="button" @click="emit('pick', t.ref)">
           <ThemeSwatch :theme="t.theme" /><span class="name">{{ t.name }}</span>

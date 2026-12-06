@@ -189,16 +189,16 @@ function toggle(id: string, optional?: boolean) {
               <span v-if="consent.allow_insecure_http" class="pill pill-danger">{{ t('cps.insecure') }}</span>
             </dd>
           </template>
-          <dt>Requested limits</dt>
+          <dt>{{ t('cps.req_limits') }}</dt>
           <dd>{{ t('cps.limits_v', { mem: consent.memory_mb.toLocaleString(locale), storage: (Math.round((consent.storage_kb / 1024) * 10) / 10).toLocaleString(locale) }) }}</dd>
           <template v-if="consent.memory_mb > 64 || consent.storage_kb > 16384">
-            <dt>Large request</dt><dd class="pill pill-warn">This plugin requests more than 64 MiB memory or 16 MiB storage. Review whether its purpose needs these resources.</dd>
+            <dt>{{ t('cps.large') }}</dt><dd class="pill pill-warn">{{ t('cps.large_p') }}</dd>
           </template>
-          <template v-if="consent.ui_pages?.length"><dt>Interfaces</dt><dd><section v-for="p in consent.ui_pages" :key="p.title"><strong>{{p.title}}</strong><p>Can read this plugin’s entities that you can access.</p><p>Actions you can authorize:</p><ul><li v-for="service in p.services" :key="service"><code>{{service}}</code></li></ul></section><p class="hint">Runewatt renders these interfaces. Plugins cannot supply browser scripts or external content. Device actions require interaction; uploads require choosing files and confirmation. Network access remains governed by the plugin permissions above.</p></dd></template>
+          <template v-if="consent.ui_pages?.length"><dt>{{ t('cps.interfaces') }}</dt><dd><section v-for="p in consent.ui_pages" :key="p.title"><strong>{{p.title}}</strong><p>{{ t('cps.ui_reads') }}</p><p>{{ t('cps.ui_actions') }}</p><ul><li v-for="service in p.services" :key="service"><code>{{service}}</code></li></ul></section><p class="hint">{{ t('cps.ui_note') }}</p></dd></template>
           <template v-if="consent.config_fields?.length">
-            <dt>Plugin configuration</dt>
+            <dt>{{ t('cps.config') }}</dt>
             <dd>
-              <span class="scope-note">Values you provide to this plugin, not access to your Runewatt account password.</span>
+              <span class="scope-note">{{ t('cps.config_note') }}</span>
               <span v-for="f in consent.config_fields" :key="f.name" class="pill">{{ f.title || f.name }}<template v-if="f.required"> {{ t('cps.required_tag') }}</template></span>
             </dd>
           </template>

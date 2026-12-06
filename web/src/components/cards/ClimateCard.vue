@@ -150,7 +150,7 @@ const modeIcon = (m: string) => (m === 'heat' ? 'flame' : m === 'cool' ? 'snow' 
           class="knob"
           role="slider"
           tabindex="0"
-          :aria-label="`${name} target temperature`"
+          :aria-label="t('dt.target_temp', { name })"
           :aria-valuemin="min"
           :aria-valuemax="max"
           :aria-valuenow="target"

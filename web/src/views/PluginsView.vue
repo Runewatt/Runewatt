@@ -231,8 +231,8 @@ async function saveConfig(config: Record<string, unknown>) {
         <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
           {{ t('pv.installed') }} <span class="count">{{ plugins.installed.length }}</span>
         </button>
-        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">Plugins</button>
-        <button role="tab" type="button" class="tab" :aria-selected="tab === 'themes'" aria-controls="panel-browse" id="tab-themes" @click="tab = 'themes'">Themes</button>
+        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">{{ t('nav.plugins') }}</button>
+        <button role="tab" type="button" class="tab" :aria-selected="tab === 'themes'" aria-controls="panel-browse" id="tab-themes" @click="tab = 'themes'">{{ t('pv.themes') }}</button>
       </div>
 
       <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
@@ -312,8 +312,8 @@ async function saveConfig(config: Record<string, unknown>) {
               </div>
             </div>
             <div class="actions">
-              <RouterLink v-if="!isTheme(p)" class="btn btn-small entity-count" :to="{ path: '/entities', query: { plugin: p.id } }"><strong>{{ p.entities }}</strong> entities <Icon name="chevron" :size="16" /></RouterLink>
-              <button v-if="!isTheme(p)" class="btn btn-small" type="button" @click="openLogs(p)">Logs</button>
+              <RouterLink v-if="!isTheme(p)" class="btn btn-small entity-count" :to="{ path: '/entities', query: { plugin: p.id } }">{{ t('pv.n_entities', { count: p.entities, n: p.entities.toLocaleString(locale) }) }} <Icon name="chevron" :size="16" /></RouterLink>
+              <button v-if="!isTheme(p)" class="btn btn-small" type="button" @click="openLogs(p)">{{ t('pv.logs') }}</button>
               <button
                 v-if="plugins.githubUpdates[p.id] && p.status !== 'invalid'"
                 class="btn btn-small btn-primary"
@@ -378,7 +378,7 @@ async function saveConfig(config: Record<string, unknown>) {
           <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
             <div class="entry-head">
               <span v-if="isTheme(p)" class="cat theme-badge"><Icon name="brush" :size="13" /> {{ t('pv.theme') }}</span>
-              <span v-else class="cat">{{ p.category === 'utility' ? 'Integration' : cap(p.category) }}</span>
+              <span v-else class="cat">{{ p.category === 'utility' ? t('pv.integration') : cap(p.category) }}</span>
               <ProvenanceBlock :provenance="p.provenance" compact />
             </div>
             <h2 class="pname">{{ p.name }}</h2>
@@ -403,11 +403,11 @@ async function saveConfig(config: Record<string, unknown>) {
 
     <Sheet :open="!!logPlugin" labelledby="plugin-log-title" width="850px" @close="logPlugin = null">
       <section class="plugin-logs">
-        <div class="log-head"><h2 id="plugin-log-title">{{ logPlugin?.name }} logs</h2><button type="button" class="icon-btn" aria-label="Close logs" @click="logPlugin = null"><Icon name="close" /></button></div>
-        <p class="meta">Latest 200 messages from this server session. Plugin output may contain private information.</p>
-        <button class="btn btn-small" type="button" :disabled="logBusy" @click="refreshLogs()">Refresh</button>
+        <div class="log-head"><h2 id="plugin-log-title">{{ t('pv.logs_h', { name: logPlugin?.name ?? '' }) }}</h2><button type="button" class="icon-btn" :aria-label="t('pv.close_logs')" @click="logPlugin = null"><Icon name="close" /></button></div>
+        <p class="meta">{{ t('pv.logs_note') }}</p>
+        <button class="btn btn-small" type="button" :disabled="logBusy" @click="refreshLogs()">{{ t('pv.refresh') }}</button>
         <p v-if="logError" role="alert">{{ logError }}</p>
-        <p v-else-if="!logLines.length">{{ logBusy ? 'Reading logs...' : 'No messages yet.' }}</p>
+        <p v-else-if="!logLines.length">{{ logBusy ? t('pv.reading_logs') : t('pv.no_logs') }}</p>
         <pre v-for="(line, i) in logLines" :key="i">{{ line.time }} [{{ line.level }}] {{ line.message }}</pre>
       </section>
     </Sheet>

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useHass } from '@/stores/hass'
 import Icon from '@/components/Icon.vue'
+import { slotted, t } from '@/i18n'
 
 type Account = { registry: string; username: string }
 const hass = useHass()
@@ -24,9 +25,9 @@ async function change(remove?: string) {
       : { type: 'runewatt/plugins/registry_set_credentials', registry: registry.value.trim(), username: username.value.trim(), token: token.value })
     token.value = ''
     reveal.value = false
-    notice.value = remove ? 'Credentials removed.' : 'Credentials saved. They will be checked when downloading a plugin.'
+    notice.value = t(remove ? 'rg.removed' : 'rg.saved')
   } catch {
-    error.value = 'Could not save registry credentials. Check the host, username and token, and your connection.'
+    error.value = t('rg.save_failed')
   } finally {
     busy.value = false
   }
@@ -35,32 +36,37 @@ onMounted(async () => {
   try {
     accounts.value = await hass.conn!.sendMessagePromise<Account[]>({ type: 'runewatt/plugins/registry_accounts' })
   } catch {
-    error.value = 'Could not load registry accounts.'
+    error.value = t('rg.load_failed')
   }
 })
 </script>
 
 <template>
   <details class="registries">
-    <summary>Private plugin registries</summary>
-    <p>For catalog plugins hosted in a private registry. Credentials are shared by this server, kept out of backups, and never shown again.</p>
+    <summary>{{ t('rg.h') }}</summary>
+    <p>{{ t('rg.p') }}</p>
     <ul v-if="accounts.length">
       <li v-for="a in accounts" :key="a.registry">
         <span><strong>{{ a.registry }}</strong> · {{ a.username }}</span>
-        <button type="button" class="btn btn-small" :disabled="busy" @click="change(a.registry)">Remove</button>
+        <button type="button" class="btn btn-small" :disabled="busy" @click="change(a.registry)">{{ t('rg.remove') }}</button>
       </li>
     </ul>
     <form @submit.prevent="change()">
-      <label>Registry host<input v-model="registry" placeholder="ghcr.io" required maxlength="253" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-      <label>Username<input v-model="username" required maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-      <label>Access token
+      <label>{{ t('rg.host') }}<input v-model="registry" placeholder="ghcr.io" required maxlength="253" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+      <label>{{ t('rg.user') }}<input v-model="username" required maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
+      <label>{{ t('rg.token') }}
         <span class="secret">
           <input v-model="token" :type="reveal ? 'text' : 'password'" required maxlength="4096" autocomplete="off" data-1p-ignore spellcheck="false" />
-          <button type="button" class="btn btn-small" :aria-label="reveal ? 'Hide token' : 'Reveal token'" :aria-pressed="reveal" @click="reveal = !reveal"><Icon :name="reveal ? 'eye-off' : 'eye'" :size="18" /></button>
+          <button type="button" class="btn btn-small" :aria-label="t(reveal ? 'rg.hide' : 'rg.reveal')" :aria-pressed="reveal" @click="reveal = !reveal"><Icon :name="reveal ? 'eye-off' : 'eye'" :size="18" /></button>
         </span>
       </label>
-      <p>For ghcr.io, use your GitHub username and a <a href="https://github.com/settings/tokens/new?scopes=read:packages" target="_blank" rel="noopener noreferrer">classic personal access token</a> with <code>read:packages</code> and access to the package.</p>
-      <button class="btn btn-small" type="submit" :disabled="busy || !token || !username.trim()">{{ busy ? 'Saving…' : 'Save credentials' }}</button>
+      <p>
+        <template v-for="(s, i) in slotted(t('rg.hint'))" :key="i"
+          ><a v-if="s.slot === 'link'" href="https://github.com/settings/tokens/new?scopes=read:packages" target="_blank" rel="noopener noreferrer">{{ t('rg.link') }}</a
+          ><code v-else-if="s.slot === 'scope'">read:packages</code><template v-else>{{ s.text }}</template></template
+        >
+      </p>
+      <button class="btn btn-small" type="submit" :disabled="busy || !token || !username.trim()">{{ busy ? t('rg.saving') : t('rg.save') }}</button>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>

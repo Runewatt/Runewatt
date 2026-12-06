@@ -6,8 +6,9 @@ import { loadMdi, sets } from '@/icons/catalog'
 import { useIconSets } from '@/stores/iconSets'
 import { useAccounts } from '@/stores/accounts'
 import { useHass } from '@/stores/hass'
+import { locale, t } from '@/i18n'
 
-const props = withDefaults(defineProps<{ modelValue?: string | null; label?: string; disabled?: boolean }>(), { label: 'Choose an icon' })
+const props = withDefaults(defineProps<{ modelValue?: string | null; label?: string; disabled?: boolean }>(), { label: undefined })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const store = useIconSets()
 const accounts = useAccounts()
@@ -54,7 +55,7 @@ async function show() {
   if (!catalog.value.some(s => s.namespace === namespace.value)) namespace.value = 'mdi'
   loading.value = true
   try { await Promise.all([loadMdi(), store.refresh()]) }
-  catch { error.value = 'The bundled icon set could not load. Close and reopen the picker to retry.' }
+  catch { error.value = t('ip.load_failed') }
   finally { loading.value = false }
 }
 function choose(id: string) { emit('update:modelValue', id); open.value = false }
@@ -76,7 +77,7 @@ async function upload(event: Event) {
   if (!file) return
   busy.value = true; error.value = ''
   try {
-    if (file.size > 500_000) throw Error('Choose a JSON icon set under 500 KB.')
+    if (file.size > 500_000) throw Error(t('ip.too_big'))
     const value = JSON.parse(await file.text())
     if (importNamespace.value.trim()) value.namespace = importNamespace.value.trim()
     namespace.value = await store.upload(value)
@@ -92,31 +93,31 @@ function sample() {
 </script>
 
 <template>
-  <button type="button" class="icon-choice input" :disabled="disabled" :aria-label="label" aria-haspopup="dialog" @click="show">
-    <Icon :name="modelValue || 'mdi:shape-outline'" :size="24" /><span>{{ modelValue || 'Choose an icon' }}</span><Icon name="chevron" :size="14" />
+  <button type="button" class="icon-choice input" :disabled="disabled" :aria-label="label ?? t('ip.choose')" aria-haspopup="dialog" @click="show">
+    <Icon :name="modelValue || 'mdi:shape-outline'" :size="24" /><span>{{ modelValue || t('ip.choose') }}</span><Icon name="chevron" :size="14" />
   </button>
   <Sheet :open="open" :labelledby="titleId" width="620px" @close="open = false">
     <div class="picker">
-      <header><h2 :id="titleId">Choose an icon</h2><button type="button" class="icon-btn" aria-label="Close icon picker" @click="open = false"><Icon name="close" /></button></header>
-      <input v-model="query" class="input search" type="search" aria-label="Search icons" placeholder="Search icons — bed, kitchen, light…" autocomplete="off" data-1p-ignore data-autofocus />
-      <div class="set-tabs" aria-label="Icon sets"><button v-for="s in catalog" :key="s.namespace" type="button" :aria-pressed="namespace === s.namespace" @click="namespace = s.namespace">{{ s.name }} <small>{{ s.namespace }}:</small></button></div>
-      <p class="meta" role="status">{{ loading ? 'Loading bundled icons…' : `${matches.length.toLocaleString()} icons` }}</p>
-      <div ref="grid" class="icon-grid" role="group" aria-label="Icons" @scroll="scroll = ($event.target as HTMLElement).scrollTop" @keydown="keys">
+      <header><h2 :id="titleId">{{ t('ip.choose') }}</h2><button type="button" class="icon-btn" :aria-label="t('ip.close')" @click="open = false"><Icon name="close" /></button></header>
+      <input v-model="query" class="input search" type="search" :aria-label="t('ip.search')" :placeholder="t('ip.search_ph')" autocomplete="off" data-1p-ignore data-autofocus />
+      <div class="set-tabs" role="group" :aria-label="t('ip.sets')"><button v-for="s in catalog" :key="s.namespace" type="button" :aria-pressed="namespace === s.namespace" @click="namespace = s.namespace">{{ s.name }} <small>{{ s.namespace }}:</small></button></div>
+      <p class="meta" role="status">{{ loading ? t('ip.loading') : t('ip.count', { count: matches.length, n: matches.length.toLocaleString(locale) }) }}</p>
+      <div ref="grid" class="icon-grid" role="group" :aria-label="t('ip.icons')" @scroll="scroll = ($event.target as HTMLElement).scrollTop" @keydown="keys">
         <div :style="{ height: `${rows * rowHeight}px`, position: 'relative' }">
           <div class="visible-icons" :style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, top: `${firstRow * rowHeight}px` }">
             <button v-for="(icon, i) in visible" :key="icon.id" type="button" :data-index="firstRow * columns + i" :aria-label="icon.id" :aria-pressed="modelValue === icon.id" :title="icon.id" @click="choose(icon.id)"><Icon :name="icon.id" :size="28" /><span>{{ icon.name }}</span></button>
           </div>
         </div>
-        <p v-if="!loading && !matches.length" class="empty">No matching icons. Try another name or set.</p>
+        <p v-if="!loading && !matches.length" class="empty">{{ t('ip.none') }}</p>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <footer><button type="button" class="btn btn-ghost" @click="choose('')">Use default</button><button v-if="canImport" type="button" class="btn" :aria-expanded="importing" @click="importing = !importing">Upload icon set</button></footer>
+      <footer><button type="button" class="btn btn-ghost" @click="choose('')">{{ t('ip.default') }}</button><button v-if="canImport" type="button" class="btn" :aria-expanded="importing" @click="importing = !importing">{{ t('ip.upload') }}</button></footer>
       <section v-if="importing && canImport" class="import">
-        <h3>Share an icon set</h3><p>Available to everyone on this server. Use a unique namespace; mdi: and rune: are reserved.</p>
-        <label class="field"><span>Namespace</span><input v-model="importNamespace" class="input" placeholder="garden (or use the file’s namespace)" maxlength="48" spellcheck="false" /></label>
-        <p>JSON with named 24×24 SVG paths and optional search keywords. No scripts, images or external resources.</p>
-        <button type="button" class="btn btn-small" @click="sample">Download example</button>
-        <label class="field"><span>{{ busy ? 'Uploading…' : 'Choose icon-set JSON' }}</span><input type="file" accept=".json,application/json" :disabled="busy" @change="upload" /></label>
+        <h3>{{ t('ip.share_h') }}</h3><p>{{ t('ip.share_p') }}</p>
+        <label class="field"><span>{{ t('ip.namespace') }}</span><input v-model="importNamespace" class="input" :placeholder="t('ip.namespace_ph')" maxlength="48" spellcheck="false" /></label>
+        <p>{{ t('ip.format') }}</p>
+        <button type="button" class="btn btn-small" @click="sample">{{ t('ip.example') }}</button>
+        <label class="field"><span>{{ busy ? t('ip.uploading') : t('ip.choose_file') }}</span><input type="file" accept=".json,application/json" :disabled="busy" @change="upload" /></label>
       </section>
     </div>
   </Sheet>

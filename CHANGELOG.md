@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.21 (2026-12-05)
+
+- What a screen reader announces is now in your language everywhere, including the climate dial, picture card badges (which also read the state as shown, not its raw value), the plugin logs, token buttons and theme previews.
+- The icon picker, private plugin registries, plugin logs, the permissions sheet's limits and interfaces, the theme-pack preview, and a few buttons and empty messages were still English in every language; they're translated now.
+- A test fails if an English label is written straight into a page again.
+
 ## v0.5.20 (2026-12-05)
 
 - Move dashboard cards from the keyboard: while editing, focus a card's grip and use the arrow keys to move it one place, or Home and End to go to either end of its section. Past the end of a section it moves into the next one.

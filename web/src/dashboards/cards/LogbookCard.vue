@@ -109,7 +109,7 @@ const rows = computed(() =>
         <time class="when" :datetime="new Date(r.t).toISOString()">{{ relativeTime(new Date(r.t).toISOString(), tick) }}</time>
       </li>
     </ol>
-    <p v-else class="dcard-state">Nothing happened in the last {{ hours }} hours.</p>
+    <p v-else class="dcard-state">{{ t('lbc.none', { count: hours }) }}</p>
   </div>
 </template>
 

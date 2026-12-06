@@ -219,7 +219,7 @@ function rename(ev: Event) {
           </div>
           <Teleport to="#appbar-actions" defer :disabled="!phone || !!shared">
             <div v-if="canEdit && !store.editing" class="acts">
-              <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="newSheet = true">Suggestions</button>
+              <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="newSheet = true">{{ t('db.suggestions') }}</button>
               <button v-if="!phone" class="btn btn-small btn-ghost" type="button" @click="openTheme"><Icon name="brush" :size="16" /> {{ t('db.theme') }}</button>
               <button v-if="phone" class="icon-btn" type="button" :aria-label="t('db.edit_dash')" @click="store.beginEdit()"><Icon name="edit" :size="20" /></button>
               <button v-else class="btn btn-small" type="button" @click="store.beginEdit()"><Icon name="edit" :size="16" /> {{ t('db.edit') }}</button>

@@ -112,7 +112,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
       <p class="sub">{{ t('ent.sub', { count: plugin ? rows.length : hass.entityList.length }) }}<span class="keys"> {{ keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
     </header>
 
-    <p v-if="plugin" class="sub">Plugin: {{ plugin }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">Show all entities</button></p>
+    <p v-if="plugin" class="sub">{{ t('ent.plugin', { name: plugin }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">{{ t('ent.show_all') }}</button></p>
     <div class="tools">
       <label class="searchbox">
         <Icon name="search" :size="18" />

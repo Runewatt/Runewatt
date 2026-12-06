@@ -5,7 +5,8 @@ import CameraPlayer from '@/components/CameraPlayer.vue'
 import { safePicture } from '@/camera/stream'
 import type { Card } from '../types'
 import { useHass } from '@/stores/hass'
-import { domainOf, entityName, iconFor, isActive } from '@/utils/entity'
+import { domainOf, entityName, iconFor, isActive, stateLabel } from '@/utils/entity'
+import { t } from '@/i18n'
 import { useUi } from '@/stores/ui'
 
 const props = defineProps<{ card: Card }>()
@@ -27,7 +28,7 @@ const camera = computed(() => !!props.card.entity && domainOf(props.card.entity)
     <img v-else-if="src" :src="src" :alt="card.title || (e ? entityName(e) : '')" :style="{ objectFit: card.options?.fit ?? 'cover' }" />
     <div v-else class="ph">
       <Icon name="image" :size="28" />
-      <span>{{ e ? `${entityName(e)} has no picture right now` : `${card.entity} isn’t available` }}</span>
+      <span>{{ e ? t('img.no_picture', { name: entityName(e) }) : t('cm.unavailable', { name: card.entity ?? '' }) }}</span>
     </div>
     <div class="foot">
       <span class="cap">{{ card.title || (e ? entityName(e) : card.entity) }}</span>
@@ -38,7 +39,7 @@ const camera = computed(() => !!props.card.entity && domainOf(props.card.entity)
           type="button"
           class="b"
           :class="{ on: b.e && isActive(b.e) }"
-          :aria-label="b.e ? `${entityName(b.e)}: ${b.e.state}` : b.id"
+          :aria-label="b.e ? `${entityName(b.e)}: ${stateLabel(b.e)}` : t('cm.unavailable', { name: b.id })"
           @click.stop="ui.openEntity(b.id)"
         >
           <Icon :name="b.e ? iconFor(b.e) : 'alert'" :size="16" />
