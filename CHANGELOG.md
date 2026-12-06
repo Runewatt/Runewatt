@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.19 (2026-12-05)
+
+- Screen readers read what a dashboard card shows: a card you tap is a button named by its name and value, it says what a tap and a hold do in your language, and a toggle card says whether it's on.
+- A card with buttons of its own, like a picture card with badges, gets a separate button for the keyboard, so its badges aren't buried inside another button.
+
 ## v0.5.18 (2026-12-05)
 
 - The weather card shows forecasts for Home Assistant weather entities too: it subscribes with the new WebSocket command `weather/subscribe_forecast`, which reads a weather entity's forecast attributes or asks `weather.get_forecasts`, and sends the forecast again whenever it changes.

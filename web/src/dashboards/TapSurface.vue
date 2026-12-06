@@ -1,17 +1,24 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUpdated, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Card, CardAction, TapAction } from './types'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
 import { domainOf } from '@/utils/entity'
-import { defaultTap } from './model'
+import { cardTitle, defaultTap } from './model'
+import { useDashboards } from './store'
+import { t as tr } from '@/i18n'
 import ConfirmActionSheet from './ConfirmActionSheet.vue'
 
 // Wraps a card that takes tap_action / hold_action. Hold is a 500 ms press (or the context-menu
 // key / Shift+Enter on a keyboard). Service calls confirm first when the action says so; the
 // confirmation is drawn in the app theme.
+//
+// For screen readers the card itself is the button, named by what it shows (its name and value),
+// with what a tap and a hold do as its description. A card with controls of its own (an image
+// card's badges) can't be one button: it gets a separate button, named by the card, for the
+// keyboard and screen readers.
 const props = defineProps<{ card: Card }>()
 const hass = useHass()
 const ui = useUi()
@@ -23,31 +30,57 @@ const tap = computed<TapAction>(() => props.card.tap_action ?? defaultTap(props.
 const hold = computed<TapAction | null>(() => props.card.hold_action ?? null)
 const active = computed(() => tap.value.action !== 'none' || !!hold.value)
 
+const dashboards = useDashboards()
 function describe(t: TapAction): string {
   switch (t.action) {
     case 'toggle':
-      return 'toggle'
+      return tr('tap.toggle')
     case 'more-info':
-      return 'show details'
-    case 'navigate':
-      return `open ${t.dashboard}`
+      return tr('tap.details')
+    case 'navigate': {
+      const title = t.dashboard === 'home' ? tr('nav.home') : dashboards.list.find((d) => d.dashboard_id === t.dashboard)?.title
+      return title ? tr('tap.open', { dashboard: title }) : tr('tap.open_other')
+    }
     case 'call':
       return t.call.label
     default:
       return ''
   }
 }
-const label = computed(() => {
+/** What a tap and a hold do, read after the card's name. */
+const hint = computed(() => {
   const parts = [describe(tap.value)]
-  if (hold.value) parts.push(`hold to ${describe(hold.value)}`)
-  return parts.filter(Boolean).join(', ')
+  if (hold.value) parts.push(tr('tap.hold', { action: describe(hold.value) }))
+  return parts.filter(Boolean).join('. ')
 })
+const hintId = useId()
+const name = computed(() => {
+  const c = props.card
+  const e = c.entity ? hass.entities[c.entity] : undefined
+  return c.title || (e?.attributes.friendly_name as string | undefined) || c.entity || cardTitle(c.type)
+})
+/** A toggle tap on something that's on or off says which, as a toggle button does. */
+const pressed = computed(() => {
+  const id = props.card.entity
+  if (tap.value.action !== 'toggle' || !id) return undefined
+  const state = hass.entities[id]?.state
+  return state === 'on' ? 'true' : state === 'off' ? 'false' : undefined
+})
+const root = ref<HTMLElement | null>(null)
+/** The card has focusable controls of its own, which a button can't hold. */
+const nested = ref(false)
+function look() {
+  const el = root.value
+  nested.value = !!el?.querySelector(':scope > :not(.hit) :is(button, a[href], input, select, textarea, [tabindex])')
+}
+onMounted(look)
+onUpdated(look)
 
 async function call(a: CardAction) {
   const [domain, service] = a.service.split('.') as [string, string]
   try {
     await hass.callService(domain, service, a.data, { entity_id: a.target.entity_id })
-    toasts.push(`${a.label}: done`, 'success')
+    toasts.push(tr('tap.done', { action: a.label }), 'success')
   } catch {
     /* toast shown by the store */
   }
@@ -127,19 +160,32 @@ onBeforeUnmount(clear)
 <template>
   <div
     v-if="active"
+    ref="root"
     class="tap"
-    role="button"
-    tabindex="0"
-    :aria-label="label ? `${card.title || card.entity || card.type}: ${label}` : undefined"
+    :role="nested ? undefined : 'button'"
+    :tabindex="nested ? undefined : 0"
+    :aria-describedby="nested ? undefined : hintId"
+    :aria-pressed="nested ? undefined : pressed"
     @pointerdown="down"
     @pointerup="up"
     @pointerleave="up"
     @pointercancel="up"
     @click="click"
-    @keydown="key"
+    @keydown="nested ? undefined : key($event)"
     @contextmenu="menu"
   >
     <slot />
+    <button
+      v-if="nested"
+      class="hit"
+      type="button"
+      :aria-label="name"
+      :aria-describedby="hintId"
+      :aria-pressed="pressed"
+      @click.stop="click"
+      @keydown="key"
+    ></button>
+    <span :id="hintId" class="visually-hidden" aria-hidden="true">{{ hint }}</span>
     <ConfirmActionSheet :action="pending" @close="pending = null" @confirm="(a) => ((pending = null), call(a))" />
   </div>
   <slot v-else />
@@ -161,8 +207,30 @@ onBeforeUnmount(clear)
 .tap:active {
   transform: scale(0.985);
 }
-.tap:focus-visible {
+.tap:focus-visible,
+.tap:has(> .hit:focus-visible) {
   outline: 2px solid var(--focus, var(--accent));
   outline-offset: 2px;
+}
+.tap {
+  position: relative;
+}
+/* For the keyboard and screen readers only: a pointer reaches the card, and its controls, as before. */
+.hit {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.hit:focus-visible {
+  outline: none;
+}
+.tap > .visually-hidden {
+  flex: none;
 }
 </style>
