@@ -17,7 +17,7 @@
 
 export const CARD_TYPES = [
   'tile', 'toggle', 'slider', 'gauge', 'chart', 'list', 'button-row', 'value-text', 'image',
-  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'code',
+  'glance', 'button', 'area', 'weather', 'markdown', 'logbook', 'statistic', 'alarm-panel', 'clock', 'map', 'code', 'plugin',
 ] as const
 export type CardType = (typeof CARD_TYPES)[number]
 
@@ -51,6 +51,9 @@ export interface DashboardTheme {
   id: string
   name: string
   description?: string
+  /** Related palettes share a family, retaining individual saved references. */
+  family?: string
+  variant?: string
   scheme: 'light' | 'dark'
   palette: Record<string, string>
   radius?: { s?: number; m?: number; l?: number }
@@ -159,6 +162,8 @@ export interface CardOptions {
   /** code: the code card's id, and what it's handed (docs/code-cards.md) */
   card?: string
   config?: Record<string, unknown>
+  plugin_id?: string
+  page_id?: string
 }
 
 export interface Card {

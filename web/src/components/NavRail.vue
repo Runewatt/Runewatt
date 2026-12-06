@@ -20,6 +20,7 @@ const links: { to: string; label: Key; icon: IconName }[] = [
   { to: '/scripts', label: 'nav.scripts', icon: 'code' },
   { to: '/scenes', label: 'nav.scenes', icon: 'sparkle' },
   { to: '/plugins', label: 'nav.plugins', icon: 'package' },
+  { to: '/plugin-pages', label: 'plugin_ui.pages', icon: 'grid' },
 ]
 
 const { text: statusText } = useConnectionStatus()
@@ -216,25 +217,13 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   border-radius: 50%;
   background: var(--ink-faint);
 }
-.status[data-status='connected'] .status strong { font-size: var(--t-xs); }
-.status-icon { position: relative; display: grid; place-items: center; width: 48px; height: 30px; }
-.status.active .status-icon { color: var(--selection); background: var(--selection-soft); border-radius: 99px; }
-.status-dot {
-  position: absolute; right: 3px; bottom: 2px;
+/* Connection state is steady; it is not an unread notification. */
+.status[data-status='connected'] .status-dot {
   background: var(--on);
-  box-shadow: 0 0 0 3px var(--on-soft);
 }
 .status[data-status='reconnecting'] .status-dot,
-.status[data-status='connecting'] .status strong { font-size: var(--t-xs); }
-.status-icon { position: relative; display: grid; place-items: center; width: 48px; height: 30px; }
-.status.active .status-icon { color: var(--selection); background: var(--selection-soft); border-radius: 99px; }
-.status-dot {
-  position: absolute; right: 3px; bottom: 2px;
+.status[data-status='connecting'] .status-dot {
   background: var(--warn);
-  animation: blink 1s infinite alternate;
-}
-@keyframes blink {
-  to { opacity: 0.3; }
 }
 
 /* Phones use the app bar and its menu (PhoneNav.vue) instead. */

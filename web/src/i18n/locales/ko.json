@@ -2872,5 +2872,11 @@
   "mp.within": "오차 {distance} 이내",
   "mp.no_exact": "정확한 위치 없음",
   "hx.offline_change": "지금은 {home}에 연결할 수 없습니다. 연결이 돌아오면 다시 시도하세요.",
-  "hx.builtin_id": "\"{id}\"은(는) 기본 제공 테마의 ID입니다. 다른 ID를 고르세요."
+  "hx.builtin_id": "\"{id}\"은(는) 기본 제공 테마의 ID입니다. 다른 ID를 고르세요.",
+  "settings.page.performance": "성능",
+  "frame.title": "Frame 갤러리",
+  "plugin_ui.page": "플러그인 페이지",
+  "plugin_ui.pages": "플러그인 페이지",
+  "ct.plugin": "플러그인 카드",
+  "ctb.plugin": "설치된 플러그인이 제공하는 대화형 카드입니다."
 }

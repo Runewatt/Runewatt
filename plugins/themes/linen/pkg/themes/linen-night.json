@@ -37,8 +37,8 @@
   },
   "spacing": {
     "density": "compact",
-    "gap": 10,
-    "padding": 14
+    "gap": 18,
+    "padding": 22
   },
   "effects": {
     "glow": 0.5,
@@ -51,6 +51,17 @@
       "border": "#3a362f",
       "border_width": 1,
       "shadow": []
+    },
+    "markdown": {
+      "surface": "#1b1a17",
+      "border_width": 0,
+      "radius": 0
+    },
+    "clock": {
+      "surface": "#2d2a25",
+      "border": "#3a362f",
+      "border_width": 1,
+      "radius": 24
     }
   },
   "states": {
@@ -67,5 +78,7 @@
     "color": "#1b1a17"
   },
   "icons": "outline",
-  "motion": "subtle"
+  "motion": "subtle",
+  "family": "Linen",
+  "variant": "Evening"
 }

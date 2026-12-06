@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.iaqualink",
   "name": "Jandy iAqualink",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "description": "Jandy/Zodiac iAqualink pool and spa controllers via the iAqualink cloud: temperatures, pumps, heaters with set points, and auxiliary circuits (lights, cleaners, features).",
   "authors": [
@@ -71,5 +71,40 @@
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
+  },
+  "dashboard_suggestion": {
+    "title": "Pool",
+    "icon": "mdi:pool",
+    "sections": [
+      {
+        "title": "Pool & spa",
+        "icon": "mdi:hot-tub",
+        "domains": [
+          "climate"
+        ]
+      },
+      {
+        "title": "Lighting",
+        "icon": "mdi:lightbulb-group",
+        "domains": [
+          "light"
+        ]
+      },
+      {
+        "title": "Pumps & water features",
+        "icon": "mdi:waves",
+        "domains": [
+          "switch"
+        ]
+      },
+      {
+        "title": "Water & equipment",
+        "icon": "mdi:water-thermometer",
+        "domains": [
+          "sensor",
+          "binary_sensor"
+        ]
+      }
+    ]
   }
 }

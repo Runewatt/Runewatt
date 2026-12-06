@@ -31,7 +31,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     // The plugin common dictionary is outside web/; the app reads its state words from it.
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../crates/runewatt-pkg/locales/common'] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../crates/runewatt-pkg/locales/common', '../plugins', '../sdk/ui'] },
     proxy: {
       '/api/websocket': { target: backend, ws: true, changeOrigin: true },
       '/api': { target: backend, changeOrigin: true },

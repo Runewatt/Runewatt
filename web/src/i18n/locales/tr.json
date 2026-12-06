@@ -2954,5 +2954,11 @@
   "mp.within": "{distance} hassasiyetle",
   "mp.no_exact": "tam konum yok",
   "hx.offline_change": "{home} şu anda erişilemiyor. Bağlantı geri geldiğinde tekrar dene.",
-  "hx.builtin_id": "\"{id}\" yerleşik bir temanın kimliği. Başka bir kimlik seç."
+  "hx.builtin_id": "\"{id}\" yerleşik bir temanın kimliği. Başka bir kimlik seç.",
+  "settings.page.performance": "Performans",
+  "frame.title": "Frame galerisi",
+  "plugin_ui.page": "Eklenti sayfası",
+  "plugin_ui.pages": "Eklenti sayfaları",
+  "ct.plugin": "Eklenti kartı",
+  "ctb.plugin": "Yüklü bir eklentinin sağladığı etkileşimli kart."
 }

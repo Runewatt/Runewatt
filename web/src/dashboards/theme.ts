@@ -297,7 +297,7 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (size > MAX_THEME_BYTES) return { ok: false, errors: [`theme: ${tr('vx.too_big', { size: MAX_THEME_BYTES >> 10 })}`] }
   const o = v.obj('theme', input)
   if (!o) return { ok: false, errors: v.errors }
-  v.only('theme', o, ['format', 'id', 'name', 'description', 'scheme', 'palette', 'radius', 'type', 'spacing', 'effects', 'cards', 'states', 'background', 'icons', 'motion'])
+  v.only('theme', o, ['format', 'id', 'name', 'description', 'family', 'variant', 'scheme', 'palette', 'radius', 'type', 'spacing', 'effects', 'cards', 'states', 'background', 'icons', 'motion'])
   const out: Obj = {}
   if (o.format === 1) out.format = 1
   else v.bad('format', 'vx.must_be', { value: 1 })
@@ -308,6 +308,9 @@ export function validateDashboardTheme(input: unknown, packFiles: string[] | nul
   if (o.description !== undefined) {
     const d = v.text('description', o.description, 0, 120)
     if (d !== null) out.description = d
+  }
+  for (const key of ['family', 'variant']) {
+    if (o[key] !== undefined) { const value = v.text(key, o[key], 1, 48); if (value !== null) out[key] = value }
   }
   const scheme = v.choice('scheme', o.scheme, ['light', 'dark'] as const)
   if (scheme) out.scheme = scheme

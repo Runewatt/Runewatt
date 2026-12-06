@@ -4,7 +4,8 @@ import { HassCommandError } from '@/ha/client'
 import { useHass } from '@/stores/hass'
 import { useToasts } from '@/stores/toasts'
 import { generateHome, newId, slugify, validateDashboard } from './model'
-import { validateDashboardTheme } from './theme'
+import { BUILTIN_THEMES } from '@/themes/builtin'
+import { validateDashboardTheme, fromAppTheme } from './theme'
 import { t as tr } from '@/i18n'
 import type { AssetPayload, Card, Dashboard, DashboardExport, DashboardSummary, DashboardTheme, Section, TemplateEntry, ThemeEntry } from './types'
 
@@ -38,7 +39,10 @@ export const useDashboards = defineStore('dashboards', () => {
   const templates = ref<TemplateEntry[]>([])
   const loading = ref(false)
   const assets = reactive(new Map<string, string>())
-  const pendingAssets = new Set<string>()
+  const pendingAssets = new Map<string, Promise<void>>()
+  const opened = new Map<string, Dashboard>()
+  let openSequence = 0
+  let assetEpoch = 0
 
   const editing = ref(false)
   const draft = ref<Dashboard | null>(null)
@@ -129,24 +133,36 @@ export const useDashboards = defineStore('dashboards', () => {
   }
 
   async function open(id: string) {
+    const sequence = ++openSequence
+    if (opened.has(id)) stored.value = opened.get(id)!
     if (editing.value && draft.value?.id !== id) cancelEdit()
     if (hass.offline) return openKept(id)
     loading.value = true
     try {
       if (supported.value === null || listKept) await refreshList()
       if (supported.value === false) {
+        if (sequence !== openSequence) return
         stored.value = { ...generatedHome.value }
         return
       }
-      stored.value = await send<Dashboard>({ type: 'runewatt/dashboards/get', dashboard_id: id })
-      remember(stored.value)
-      void refreshThemes()
+      const next = await send<Dashboard>({ type: 'runewatt/dashboards/get', dashboard_id: id })
+      if (next.theme && !next.theme.startsWith('app:') && !themeFor(next)) await refreshThemes()
+      const refs = JSON.stringify([themeFor(next), next.theme_overrides]).match(/asset:[0-9a-f]{64}/g) ?? []
+      for (const ref of new Set(refs)) resolveAsset(ref)
+      await Promise.all(refs.map((ref) => pendingAssets.get(ref.slice(6))))
+      if (sequence !== openSequence) return
+      opened.set(id, next)
+      if (opened.size > MAX_KEPT) opened.delete(opened.keys().next().value!)
+      stored.value = next
+      remember(next)
+      if (!themes.value.length) void refreshThemes()
     } catch (e) {
+      if (sequence !== openSequence) return
       if (e instanceof HassCommandError && e.code === 'not_found') stored.value = null
       else toasts.push(msgOf(e), 'error')
       throw e
     } finally {
-      loading.value = false
+      if (sequence === openSequence) loading.value = false
     }
   }
 
@@ -154,6 +170,10 @@ export const useDashboards = defineStore('dashboards', () => {
 
   function themeFor(d: Dashboard | null): DashboardTheme | null {
     if (!d?.theme) return null
+    if (d.theme.startsWith('app:')) {
+      const app = BUILTIN_THEMES.find((t) => t.id === d.theme!.slice(4))
+      return app ? fromAppTheme(app) : null
+    }
     return themes.value.find((t) => t.ref === d.theme)?.theme ?? null
   }
 
@@ -166,18 +186,22 @@ export const useDashboards = defineStore('dashboards', () => {
     // Offline: pictures come back with the connection (the conn watcher doesn't reset it then).
     if (!hass.conn || hass.offline) return null
     if (!pendingAssets.has(id)) {
-      pendingAssets.add(id)
-      send<AssetPayload>({ type: 'runewatt/dashboards/asset', asset_id: id })
-        .then((p) => {
+      const epoch = assetEpoch
+      const pending = send<AssetPayload>({ type: 'runewatt/dashboards/asset', asset_id: id })
+        .then(async (p) => {
           // Only the two types the server encodes; never trust a type from elsewhere.
           const type = p.content_type === 'image/png' ? 'image/png' : 'image/jpeg'
           const bin = atob(p.data)
           const bytes = new Uint8Array(bin.length)
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-          assets.set(id, URL.createObjectURL(new Blob([bytes], { type })))
+          const url = URL.createObjectURL(new Blob([bytes], { type }))
+          if (typeof Image !== 'undefined') { const image = new Image(); image.src = url; if (typeof image.decode === 'function') await image.decode().catch(() => {}) }
+          if (epoch !== assetEpoch) { URL.revokeObjectURL(url); return }
+          assets.set(id, url)
         })
         .catch(() => {})
-        .finally(() => pendingAssets.delete(id))
+        .finally(() => { if (epoch === assetEpoch) pendingAssets.delete(id) })
+      pendingAssets.set(id, pending)
     }
     return null
   }
@@ -340,6 +364,7 @@ export const useDashboards = defineStore('dashboards', () => {
     try {
       const saved = await send<Dashboard>({ type: 'runewatt/dashboards/save', dashboard: draft.value })
       stored.value = saved
+      opened.set(saved.id, saved)
       cancelEdit()
       await refreshList()
       toasts.push(tr('ok.saved_named', { name: saved.title }), 'success')
@@ -387,6 +412,7 @@ export const useDashboards = defineStore('dashboards', () => {
   async function remove(id: string) {
     try {
       await send({ type: 'runewatt/dashboards/delete', dashboard_id: id })
+      opened.delete(id)
       await refreshList()
       return true
     } catch (e) {
@@ -445,10 +471,14 @@ export const useDashboards = defineStore('dashboards', () => {
       stored.value = null
       list.value = []
       themes.value = []
+      opened.clear()
+      ++openSequence
       templates.value = []
       cancelEdit()
       for (const url of assets.values()) URL.revokeObjectURL(url)
       assets.clear()
+      ++assetEpoch
+      pendingAssets.clear()
     },
   )
 

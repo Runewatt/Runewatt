@@ -3001,8 +3001,14 @@
   "setup.continue": "Continue account setup",
   "setup.sign_out": "Sign out",
   "nt.first_steps": "First steps",
-  "nt.steps_count": {"one": "{count} first step", "other": "{count} first steps"},
-  "nt.steps_marked": {"one": "Marked {count} note seen", "other": "Marked {count} notes seen"},
+  "nt.steps_count": {
+    "one": "{count} first step",
+    "other": "{count} first steps"
+  },
+  "nt.steps_marked": {
+    "one": "Marked {count} note seen",
+    "other": "Marked {count} notes seen"
+  },
   "nt.steps_seen": "You have seen all your first steps and updates.",
   "nt.steps_point_out": "Point out first steps",
   "nt.steps_stop_pointing": "Stop pointing out first steps",
@@ -3021,5 +3027,11 @@
   "lp.saved_map": "Home location saved.",
   "lp.map_failed": "The bundled map could not open. You can still enter coordinates below.",
   "lp.zoom_in": "Zoom in",
-  "lp.zoom_out": "Zoom out"
+  "lp.zoom_out": "Zoom out",
+  "settings.page.performance": "Performance",
+  "frame.title": "Frame gallery",
+  "plugin_ui.page": "Plugin page",
+  "plugin_ui.pages": "Plugin pages",
+  "ct.plugin": "Plugin card",
+  "ctb.plugin": "An interactive card provided by an installed plugin."
 }

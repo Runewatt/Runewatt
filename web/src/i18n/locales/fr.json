@@ -3030,5 +3030,11 @@
   "mp.within": "à {distance} près",
   "mp.no_exact": "pas de position exacte",
   "hx.offline_change": "Impossible de joindre {home} pour le moment. Réessayez quand la connexion sera revenue.",
-  "hx.builtin_id": "« {id} » est l’identifiant d’un thème intégré. Choisissez-en un autre."
+  "hx.builtin_id": "« {id} » est l’identifiant d’un thème intégré. Choisissez-en un autre.",
+  "settings.page.performance": "Performances",
+  "frame.title": "Galerie Frame",
+  "plugin_ui.page": "Page de plugin",
+  "plugin_ui.pages": "Pages de plugins",
+  "ct.plugin": "Carte de plugin",
+  "ctb.plugin": "Une carte interactive fournie par un plugin installé."
 }

@@ -54,6 +54,7 @@ export type TrustTier = 'verified' | 'repo' | 'signed' | 'community' | 'sideload
 
 /** What the user consents to besides capabilities. */
 export interface Consent {
+  ui_pages?: {title:string;placements:string[];services:string[]}[]
   /** Service / event namespaces the plugin owns. */
   domains: string[]
   /** Entity types it creates; sensitive ones (locks, alarms, covers, cameras...) are flagged. */
@@ -191,7 +192,14 @@ export function trustTier(p: Provenance): TrustTier {
   return 'sideloaded'
 }
 
+export interface DashboardSuggestion {
+  title: string
+  icon: string
+  sections: { title: string; icon: string; domains?: string[]; keywords?: string[] }[]
+}
+
 export interface RegistryPlugin {
+  dashboard_suggestion?: DashboardSuggestion | null
   tags?: string[]
   /** OCI-style reference, e.g. "ghcr.io/acme/runewatt-hue:1.4.0" */
   ref: string
@@ -223,7 +231,7 @@ export interface RegistryPlugin {
 }
 
 export interface ThemePackSummary {
-  themes: { id: string; name: string; scheme: 'light' | 'dark'; palette?: Record<string, string> }[]
+  themes: { id: string; name: string; scheme: 'light' | 'dark'; family?: string | null; variant?: string | null; palette?: Record<string, string> }[]
   templates: { id: string; title: string }[]
   /** Services the templates' buttons call; sensitive ones always ask for confirmation. */
   actions: { service: string; sensitive: boolean }[]

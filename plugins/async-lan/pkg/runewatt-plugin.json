@@ -2,9 +2,9 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.async_lan",
   "name": "Async LAN (experimental fixture)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.3.0-draft",
-  "description": "Test fixture for the draft async LAN extension: a line server and a device client that wait without blocking each other. Needs \"Experimental async plugins\" turned on.",
+  "description": "Test fixture for the draft async LAN extension: a line server and a device client that wait without blocking each other.",
   "authors": [
     "Runewatt contributors"
   ],

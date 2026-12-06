@@ -13,6 +13,7 @@ export const router = createRouter({
     { path: '/dashboards/themes', name: 'dashboard-themes', component: () => import('./views/ThemeEditorView.vue'), meta: { title: 'Dashboard themes' } },
     { path: '/energy', name: 'energy', component: () => import('./views/EnergyView.vue'), meta: { title: 'Energy' } },
     { path: '/entities', name: 'entities', component: () => import('./views/EntitiesView.vue'), meta: { title: 'Entities', offline: true } },
+    { path: '/plugin-pages/:plugin/:page', name: 'plugin-page', component: () => import('./views/PluginPageView.vue'), meta: { title: 'Plugin page' } },
     { path: '/automations', name: 'automations', component: () => import('./views/AutomationsView.vue'), meta: { title: 'Automations' } },
     { path: '/automations/:id', name: 'automation', component: () => import('./views/AutomationEditorView.vue'), meta: { title: 'Automation' } },
     { path: '/scripts', name: 'scripts', component: () => import('./views/ScriptsView.vue'), meta: { title: 'Scripts' } },
@@ -24,11 +25,13 @@ export const router = createRouter({
     // An NFC tag's page: the address a tag written in Settings › This device holds.
     { path: '/tag/:id', name: 'tag', component: () => import('./views/TagView.vue'), meta: { title: 'Tag' } },
     { path: '/plugins', name: 'plugins', component: () => import('./views/PluginsView.vue'), meta: { title: 'Plugins' } },
+    { path: '/plugin-pages', name: 'plugin-pages', component: () => import('./views/PluginPagesView.vue'), meta: { title: 'Plugin pages' } },
     {
       path: '/settings',
       component: () => import('./views/settings/SettingsLayout.vue'),
       children: [
         { path: '', name: 'settings', component: () => import('./views/settings/AppearanceView.vue'), meta: { title: 'Appearance' } },
+        { path: 'performance', name: 'performance', component: () => import('./views/settings/PerformanceView.vue'), meta: { title: 'Performance' } },
         { path: 'device', name: 'device', component: () => import('./views/settings/DeviceView.vue'), meta: { title: 'This device' } },
         { path: 'accounts', name: 'accounts', component: () => import('./views/settings/AccountsView.vue'), meta: { title: 'Accounts' } },
         { path: 'tokens', name: 'tokens', component: () => import('./views/settings/TokensView.vue'), meta: { title: 'Access tokens' } },

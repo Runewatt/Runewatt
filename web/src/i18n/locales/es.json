@@ -3030,5 +3030,11 @@
   "mp.within": "con una precisión de {distance}",
   "mp.no_exact": "sin ubicación exacta",
   "hx.offline_change": "Ahora no se puede conectar con {home}. Vuelve a intentarlo cuando vuelva la conexión.",
-  "hx.builtin_id": "«{id}» es el id de un tema integrado. Elige otro id."
+  "hx.builtin_id": "«{id}» es el id de un tema integrado. Elige otro id.",
+  "settings.page.performance": "Rendimiento",
+  "frame.title": "Galería de Frame",
+  "plugin_ui.page": "Página de plugin",
+  "plugin_ui.pages": "Páginas de plugins",
+  "ct.plugin": "Tarjeta de plugin",
+  "ctb.plugin": "Una tarjeta interactiva de un plugin instalado."
 }

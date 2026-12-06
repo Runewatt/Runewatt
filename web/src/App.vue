@@ -114,10 +114,8 @@ function onKey(e: KeyboardEvent) {
       <ConnectionBanner />
       <LocationNudge />
       <RouterView v-slot="{ Component, route }">
-        <Transition name="page" mode="out-in">
-          <!-- Offline, only pages that work from the last-known state open; the rest say they need the connection. -->
-          <component :is="hass.offline && !route.meta.offline ? OfflinePage : Component" />
-        </Transition>
+        <!-- Offline, only pages that work from the last-known state open; the rest say they need the connection. -->
+        <component :is="hass.offline && !route.meta.offline ? OfflinePage : Component" />
       </RouterView>
     </main>
     <DemoStrip />
@@ -187,19 +185,6 @@ function onKey(e: KeyboardEvent) {
 }
 .skip:focus {
   top: 12px;
-}
-.page-enter-active,
-.page-leave-active {
-  transition:
-    opacity 180ms var(--ease-out),
-    transform 220ms var(--ease-out);
-}
-.page-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-.page-leave-to {
-  opacity: 0;
 }
 @media (max-width: 760px) {
   .shell {

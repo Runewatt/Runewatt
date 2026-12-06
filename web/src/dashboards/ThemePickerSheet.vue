@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import { BUILTIN_THEMES } from '@/themes/builtin'
+import { fromAppTheme } from './theme'
+import { themeFamilies } from '@/themes/families'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import Sheet from '@/components/Sheet.vue'
 import Icon from '@/components/Icon.vue'
 import ThemeSwatch from './ThemeSwatch.vue'
+import ThemeFamilyChoice from './ThemeFamilyChoice.vue'
 import { useDashboards } from './store'
 import { t as tr } from '@/i18n'
 
 defineProps<{ open: boolean; current: string | null | undefined }>()
 const emit = defineEmits<{ close: []; pick: [ref: string | null] }>()
 const store = useDashboards()
+const appThemes = themeFamilies(BUILTIN_THEMES).flatMap(f => f.palettes.map(t => ({ ref: `app:${t.id}`, name: f.palettes.length > 1 ? `${f.id.startsWith('classic-') ? 'Classic' : f.palettes[0]!.name} · ${t.name}` : t.name, theme: fromAppTheme(t) })))
 const groups = computed(() => {
   const user = store.themes.filter((t) => t.source === 'user')
   const packs = new Map<string, typeof store.themes>()
@@ -19,6 +24,11 @@ const groups = computed(() => {
   }
   return { user, packs: [...packs] }
 })
+function families(entries: typeof store.themes) {
+  const grouped = new Map<string, typeof store.themes>()
+  for (const t of entries) { const key = `${t.pack_id}/${t.theme.family ?? t.ref}`; grouped.set(key, [...(grouped.get(key) ?? []), t]) }
+  return [...grouped.values()]
+}
 const imageOf = (t: (typeof store.themes)[number]) => (t.theme.background?.kind === 'image' ? store.resolveAsset(t.theme.background.asset) : null)
 </script>
 
@@ -37,14 +47,16 @@ const imageOf = (t: (typeof store.themes)[number]) => (t.theme.background?.kind 
           <span class="src">{{ tr('tp.follow_sub', { page: tr('settings.page.appearance') }) }}</span>
         </button>
       </div>
+      <h3>App themes and palettes</h3>
+      <div class="grid">
+        <button v-for="t in appThemes" :key="t.ref" class="opt" :class="{ on: current === t.ref }" type="button" @click="emit('pick', t.ref)">
+          <ThemeSwatch :theme="t.theme" /><span class="name">{{ t.name }}</span>
+        </button>
+      </div>
       <template v-for="[name, list] in groups.packs" :key="name">
         <h3>{{ name }} <span>{{ tr('tp.pack') }}</span></h3>
         <div class="grid">
-          <button v-for="t in list" :key="t.ref" class="opt" :class="{ on: current === t.ref }" type="button" @click="emit('pick', t.ref)">
-            <ThemeSwatch :theme="t.theme" :image="imageOf(t)" />
-            <span class="name">{{ t.theme.name }}</span>
-            <span class="src">{{ t.theme.description ?? (t.theme.scheme === 'dark' ? tr('ap.dark') : tr('ap.light')) }}</span>
-          </button>
+          <ThemeFamilyChoice v-for="family in families(list)" :key="family[0]!.ref" :entries="family" :current="current" @pick="emit('pick', $event)" />
         </div>
       </template>
       <template v-if="groups.user.length">

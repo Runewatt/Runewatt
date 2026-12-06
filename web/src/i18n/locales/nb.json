@@ -2955,5 +2955,11 @@
   "mp.within": "med en nøyaktighet på {distance}",
   "mp.no_exact": "ingen nøyaktig posisjon",
   "hx.offline_change": "Får ikke kontakt med {home} akkurat nå. Prøv igjen når forbindelsen er tilbake.",
-  "hx.builtin_id": "«{id}» er ID-en til et innebygd tema. Velg en annen ID."
+  "hx.builtin_id": "«{id}» er ID-en til et innebygd tema. Velg en annen ID.",
+  "settings.page.performance": "Ytelse",
+  "frame.title": "Frame-galleri",
+  "plugin_ui.page": "Utvidelsesside",
+  "plugin_ui.pages": "Utvidelsessider",
+  "ct.plugin": "Utvidelseskort",
+  "ctb.plugin": "Et interaktivt kort fra en installert utvidelse."
 }

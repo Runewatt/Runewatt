@@ -15,6 +15,7 @@ use runewatt_plugin_sdk::services::{ResponseSupport, ServiceDef};
 use runewatt_plugin_sdk::util::base64_encode;
 use runewatt_plugin_sdk::ws::{Message, WebSocket};
 use serde::Deserialize;
+mod art;
 
 const NAME: &str = "Runewatt";
 const IO: Duration = Duration::from_secs(5);
@@ -28,6 +29,8 @@ const INPUTS: &[(&str, &str)] =
 #[derive(Deserialize)]
 struct Cfg {
     host: String,
+    #[serde(default)]
+    frame_art: bool,
     #[serde(default)]
     mac: Option<String>,
     #[serde(default = "default_poll")]
@@ -46,6 +49,7 @@ enum Pairing {
 }
 
 struct Tv {
+    art: art::Art,
     cfg: Cfg,
     entity: Entity,
     model: String,
@@ -158,7 +162,7 @@ impl Tv {
         let state = if self.power == "on" { "on" } else { "off" };
         self.entity.set(
             state,
-            json!({ "device_class": "tv", "source_list": sources, "power_state": self.power, "model": self.model }),
+            json!({ "device_class": "tv", "source_list": sources, "power_state": self.power, "model": self.model, "frame_art": self.cfg.frame_art }),
         )?;
         Ok(())
     }
@@ -261,8 +265,26 @@ impl Plugin for Tv {
         ] {
             ServiceDef::new("samsung_tv", svc).description(desc).response(ResponseSupport::Optional).register()?;
         }
+        if cfg.frame_art {
+            for svc in ["art_request", "art_job", "art_upload_begin", "art_upload_chunk"] {
+                ServiceDef::new("samsung_tv", svc)
+                    .description("Frame gallery operation; target exactly one TV. Photos remain local.")
+                    .schema(json!({"type":"object","properties":{"bytes":{"type":"string","writeOnly":true}}}))
+                    .response(ResponseSupport::Only)
+                    .register()?;
+            }
+        }
         timers::every("poll", Duration::from_secs(cfg.poll_seconds.max(5)))?;
-        let mut me = Tv { cfg, entity, model, wifi_mac, apps: vec![], pairing: Pairing::Idle, power: "off".into() };
+        let mut me = Tv {
+            cfg,
+            entity,
+            model,
+            wifi_mac,
+            apps: vec![],
+            pairing: Pairing::Idle,
+            power: "off".into(),
+            art: art::Art::default(),
+        };
         me.refresh()?;
         if storage::get_string("token")?.is_none() {
             warn!("not paired: call samsung_tv.pair and accept the prompt on the TV");
@@ -271,13 +293,28 @@ impl Plugin for Tv {
     }
 
     fn on_timer(&mut self, timer: &str) -> Result<()> {
+        if timer == art::TIMER {
+            return self.art.tick(&self.cfg.host);
+        }
         if timer == PAIRING_TIMER {
             return self.step_pairing();
+        }
+        if self.art.busy() {
+            return Ok(());
         }
         self.refresh()
     }
 
     fn on_service_call(&mut self, call: ServiceCall) -> Result<Option<Value>> {
+        if call.domain == "samsung_tv" && call.service.starts_with("art_") {
+            if !self.cfg.frame_art {
+                bail!("Enable Frame Art Mode in this TV plugin's settings first")
+            }
+            if call.entity_ids.as_slice() != [self.entity.id.as_str()] {
+                bail!("Choose exactly one Frame TV")
+            }
+            return self.art.call(&call).map(Some);
+        }
         match (call.domain.as_str(), call.service.as_str()) {
             ("samsung_tv", "pair") => return self.start_pairing().map(Some),
             ("samsung_tv", "send_key") => self.keys(&[call.str("key").ok_or("send_key needs key")?])?,

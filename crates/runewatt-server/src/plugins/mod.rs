@@ -24,6 +24,7 @@ mod official;
 pub mod registry;
 pub mod storage;
 pub mod translations;
+pub mod ui;
 
 use crate::entity_services::EntityServiceRouter;
 use anyhow::{Context as _, Result};
@@ -166,9 +167,9 @@ struct RemoteState {
     problem: Option<String>,
 }
 
-/// Contract versions this server installs and loads. Draft (experimental) versions only
-/// when "Experimental async plugins" is on; the CLI, a developer tool, always accepts them
-/// (loading still checks the setting).
+/// Contract versions this server installs and loads. Draft (experimental) versions unless
+/// the host policy turns them off; the CLI, a developer tool, always accepts them (loading
+/// still checks the policy).
 fn supported_api(experimental: bool) -> semver::VersionReq {
     runewatt_plugin_host::supported_api(experimental)
 }
@@ -248,6 +249,7 @@ fn consent_json(m: &Manifest) -> Value {
         "memory_mb": m.limits.memory_mb,
         "storage_kb": m.limits.storage_kb,
         "config_fields": m.config_schema.as_ref().map(runewatt_pkg::config_schema::fields).unwrap_or_default(),
+        "ui_pages": m.ui_pages.iter().map(|p| json!({"title":p.title,"placements":p.placements,"services":p.services})).collect::<Vec<_>>(),
     })
 }
 
@@ -387,11 +389,11 @@ fn registry_json(
             Ok(s) => json!({
                 "themes": s.themes.iter().map(|(id, name, scheme)| {
                     // summary() has validated these theme documents, including their colors.
-                    let palette = m.themes.iter().filter_map(|path| pkg.files().get(path))
+                    let theme = m.themes.iter().filter_map(|path| pkg.files().get(path))
                         .filter_map(|bytes| serde_json::from_slice::<Value>(bytes).ok())
                         .find(|t| t["id"].as_str() == Some(id.as_str()))
-                        .map(|t| t["palette"].clone()).unwrap_or(Value::Null);
-                    json!({"id": id, "name": name, "scheme": scheme, "palette": palette})
+                        .unwrap_or(Value::Null);
+                    json!({"id": id, "name": name, "scheme": scheme, "palette": theme["palette"], "family": theme["family"], "variant": theme["variant"]})
                 }).collect::<Vec<_>>(),
                 "templates": s.templates.iter().map(|(id, title)| json!({"id": id, "title": title})).collect::<Vec<_>>(),
                 "actions": s.actions.iter().map(|(svc, sensitive)| json!({"service": svc, "sensitive": sensitive})).collect::<Vec<_>>(),
@@ -416,6 +418,7 @@ fn registry_json(
         "capabilities": caps,
         "consent": consent_json(m),
         "config_schema": m.config_schema,
+        "dashboard_suggestion": m.dashboard_suggestion,
         "provenance": Value::Object(prov),
         "size_bytes": size,
         "updated": updated,

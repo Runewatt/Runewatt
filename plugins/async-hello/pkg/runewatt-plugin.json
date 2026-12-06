@@ -2,9 +2,9 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.async_hello",
   "name": "Async Hello (experimental)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.3.0-draft",
-  "description": "Experimental example for the draft async plugin API: a tick loop, overlapping service calls and relaying to notify. Needs \"Experimental async plugins\" turned on.",
+  "description": "Experimental example for the draft async plugin API: a tick loop, overlapping service calls and relaying to notify.",
   "authors": [
     "Runewatt contributors"
   ],

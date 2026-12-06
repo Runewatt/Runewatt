@@ -252,6 +252,12 @@ pub struct Manifest {
     /// JSON Schema for the user config.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_schema: Option<serde_json::Value>,
+    /// An opt-in dashboard proposal, populated only from this plugin's discovered entities.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dashboard_suggestion: Option<DashboardSuggestion>,
+    /// Sandboxed interfaces shipped and signed with this plugin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ui_pages: Vec<crate::plugin_ui::UiPage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// language -> path of a translations JSON file.
@@ -267,6 +273,25 @@ pub struct Manifest {
     /// and signatures. Filled in by `rwp pack`.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DashboardSuggestion {
+    pub title: String,
+    pub icon: String,
+    pub sections: Vec<DashboardSuggestionSection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DashboardSuggestionSection {
+    pub title: String,
+    pub icon: String,
+    #[serde(default)]
+    pub domains: Vec<String>,
+    #[serde(default)]
+    pub keywords: Vec<String>,
 }
 
 fn default_entry() -> String {
@@ -387,6 +412,7 @@ impl Manifest {
 
     /// Structural validation (does not check file digests; see `Package`).
     pub fn validate(&self) -> Result<()> {
+        crate::plugin_ui::validate(self)?;
         let err = |m: String| Err(Error::Manifest(m));
         if self.manifest_version != MANIFEST_VERSION {
             return err(format!("unsupported manifest_version {}", self.manifest_version));
@@ -399,6 +425,27 @@ impl Manifest {
         }
         if self.description.len() > 2000 {
             return err("description too long".into());
+        }
+        if let Some(s) = &self.dashboard_suggestion {
+            let text = |s: &str| !s.trim().is_empty() && s.len() <= 60 && !s.chars().any(char::is_control);
+            if self.is_theme_pack()
+                || !text(&s.title)
+                || !crate::dashboard::valid_icon(&s.icon)
+                || s.sections.is_empty()
+                || s.sections.len() > 12
+                || s.sections.iter().any(|g| {
+                    !text(&g.title)
+                        || !crate::dashboard::valid_icon(&g.icon)
+                        || g.domains.len() > 32
+                        || g.domains.iter().any(|d| !self.entity_domains.contains(d))
+                        || g.keywords.len() > 16
+                        || g.keywords.iter().any(|k| !text(k))
+                })
+            {
+                return err(
+                    "invalid dashboard_suggestion: bounded titles, icons and owned entity domains required".into()
+                );
+            }
         }
         if self.is_theme_pack() {
             crate::theme_pack::validate_manifest(self).map_err(Error::Manifest)?;
@@ -545,6 +592,23 @@ mod tests {
     #[test]
     fn minimal_ok() {
         Manifest::from_slice(base().to_string().as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn dashboard_proposals_are_bounded_and_only_select_owned_domains() {
+        let plain = Manifest::from_slice(base().to_string().as_bytes()).unwrap();
+        assert!(serde_json::to_value(plain).unwrap().get("dashboard_suggestion").is_none());
+        let mut m = base();
+        m["entity_domains"] = serde_json::json!(["climate"]);
+        m["dashboard_suggestion"] = serde_json::json!({"title": "Pool", "icon": "mdi:pool", "sections": [
+            {"title": "Pool & spa", "icon": "mdi:hot-tub", "domains": ["climate"]}
+        ]});
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_ok());
+        m["dashboard_suggestion"]["sections"][0]["domains"] = serde_json::json!(["lock"]);
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
+        m["dashboard_suggestion"]["sections"][0]["domains"] = serde_json::json!(["climate"]);
+        m["dashboard_suggestion"]["title"] = serde_json::json!("x".repeat(61));
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
     }
 
     #[test]

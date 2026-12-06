@@ -25,6 +25,7 @@ import AlarmPanelCard from './cards/AlarmPanelCard.vue'
 import ClockCard from './cards/ClockCard.vue'
 import MapCard from './cards/MapCard.vue'
 import CodeCard from './cards/CodeCard.vue'
+import PluginCard from './cards/PluginCard.vue'
 import TapSurface from './TapSurface.vue'
 import { TAP_TYPES, allHold, cardTitle, describeConditions } from './model'
 import { t } from '@/i18n'
@@ -61,6 +62,7 @@ const BY_TYPE: Record<Exclude<CardType, 'tile'>, Component> = {
   clock: ClockCard,
   map: MapCard,
   code: CodeCard,
+  plugin: PluginCard,
 }
 // Area cards place their own tap surface (their light chip stays a separate control).
 const wrapsTap = computed(() => TAP_TYPES.includes(props.card.type) && props.card.type !== 'area')

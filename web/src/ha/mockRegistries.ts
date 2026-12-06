@@ -68,7 +68,7 @@ export class RegistriesMock {
     for (const s of DEMO_SEEDS) {
       this.entries.set(s.entity_id, {
         entity_id: s.entity_id,
-        platform: 'demo',
+        platform: s.entity_id.startsWith('light.') ? 'hue' : s.entity_id.startsWith('weather.') ? 'open_meteo' : 'demo',
         unique_id: s.entity_id,
         name: null,
         icon: null,

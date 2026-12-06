@@ -414,6 +414,18 @@
        "w": 4,
        "h": 1,
        "entity": "media_player.living_room_speaker"
+      },
+      {
+       "id": "frame",
+       "type": "plugin",
+       "w": 2,
+       "h": 2,
+       "title": "Frame gallery",
+       "entity": "media_player.living_room_frame",
+       "options": {
+        "plugin_id": "dev.runewatt.examples.samsung_tv",
+        "page_id": "gallery"
+       }
       }
      ]
     },

@@ -31,6 +31,8 @@ pub struct ConsentProfile {
     pub memory_mb: u32,
     #[serde(default)]
     pub storage_kb: u32,
+    #[serde(default)]
+    pub ui_access: Vec<String>,
 }
 
 impl ConsentProfile {
@@ -47,6 +49,7 @@ impl ConsentProfile {
             entity_domains: sorted(manifest.entity_domains.clone()),
             memory_mb: manifest.limits.memory_mb,
             storage_kb: manifest.limits.storage_kb,
+            ui_access: sorted(crate::plugin_ui::consent(manifest)),
         }
     }
 
@@ -73,6 +76,7 @@ impl ConsentProfile {
             .cloned()
             .collect();
         ConsentDiff {
+            ui_access_added: added(&self.ui_access, &n.ui_access),
             new_capabilities,
             removed_capabilities: added(&n.requested_capabilities, &self.requested_capabilities),
             network_allow_added: added(&self.network_allow, &n.network_allow),
@@ -114,6 +118,8 @@ pub struct CapabilityChange {
 /// UI. [`ConsentDiff::needs_consent`] is false only when nothing widened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsentDiff {
+    #[serde(default)]
+    pub ui_access_added: Vec<String>,
     pub new_capabilities: Vec<CapabilityChange>,
     /// No longer requested (informational; grants for them are dropped).
     pub removed_capabilities: Vec<String>,
@@ -143,7 +149,8 @@ impl ConsentDiff {
     /// True if anything widened (new capabilities, hosts, plain HTTP, domains,
     /// entity domains, or larger limits).
     pub fn needs_consent(&self) -> bool {
-        !self.new_capabilities.is_empty()
+        !self.ui_access_added.is_empty()
+            || !self.new_capabilities.is_empty()
             || !self.network_allow_added.is_empty()
             || self.insecure_http_enabled
             || !self.domains_added.is_empty()
@@ -162,6 +169,7 @@ impl ConsentDiff {
             r = Risk::High;
         }
         if !self.network_allow_added.is_empty()
+            || !self.ui_access_added.is_empty()
             || !self.domains_added.is_empty()
             || !self.entity_domains_added.is_empty()
         {
@@ -173,6 +181,9 @@ impl ConsentDiff {
     /// One line per change, for logs and CLI prompts.
     pub fn summary(&self) -> Vec<String> {
         let mut out = Vec::new();
+        if !self.ui_access_added.is_empty() {
+            out.push(format!("plugin interfaces: {}", self.ui_access_added.join(", ")));
+        }
         for c in &self.new_capabilities {
             out.push(format!("new capability {} ({:?})", c.capability, c.risk));
         }

@@ -39,6 +39,7 @@ const places: { to: string; label: Key; icon: IconName }[] = [
   { to: '/scripts', label: 'nav.scripts', icon: 'code' },
   { to: '/scenes', label: 'nav.scenes', icon: 'sparkle' },
   { to: '/plugins', label: 'nav.plugins', icon: 'package' },
+  { to: '/plugin-pages', label: 'plugin_ui.pages', icon: 'grid' },
 ]
 
 const guest = computed(() => hass.mode === 'share')

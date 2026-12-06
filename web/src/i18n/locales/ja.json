@@ -2872,5 +2872,11 @@
   "mp.within": "誤差 {distance} 以内",
   "mp.no_exact": "正確な位置なし",
   "hx.offline_change": "今は {home} に接続できません。接続が戻ったらもう一度お試しください。",
-  "hx.builtin_id": "「{id}」は組み込みテーマの ID です。別の ID を選んでください。"
+  "hx.builtin_id": "「{id}」は組み込みテーマの ID です。別の ID を選んでください。",
+  "settings.page.performance": "パフォーマンス",
+  "frame.title": "Frame ギャラリー",
+  "plugin_ui.page": "プラグインのページ",
+  "plugin_ui.pages": "プラグインのページ一覧",
+  "ct.plugin": "プラグインカード",
+  "ctb.plugin": "インストール済みのプラグインが提供するインタラクティブなカード。"
 }

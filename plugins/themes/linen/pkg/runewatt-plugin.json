@@ -3,9 +3,9 @@
   "kind": "theme",
   "id": "dev.runewatt.examples.theme_linen",
   "name": "Linen",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": "0.1.0",
-  "description": "A minimal light theme with a matching dark variant, and a Morning glance dashboard.",
+  "description": "An editorial home dashboard with Daylight and Evening palettes, serif headings, live room controls and a complete Morning glance layout.",
   "authors": [
     "Runewatt contributors"
   ],

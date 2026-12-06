@@ -3121,5 +3121,11 @@
   "mp.within": "s přesností na {distance}",
   "mp.no_exact": "bez přesné polohy",
   "hx.offline_change": "{home} teď není dostupný. Zkuste to znovu, až se spojení obnoví.",
-  "hx.builtin_id": "„{id}“ je ID vestavěného motivu. Zvolte jiné ID."
+  "hx.builtin_id": "„{id}“ je ID vestavěného motivu. Zvolte jiné ID.",
+  "settings.page.performance": "Výkon",
+  "frame.title": "Galerie Frame",
+  "plugin_ui.page": "Stránka pluginu",
+  "plugin_ui.pages": "Stránky pluginů",
+  "ct.plugin": "Karta pluginu",
+  "ctb.plugin": "Interaktivní karta z nainstalovaného pluginu."
 }

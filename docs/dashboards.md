@@ -461,3 +461,45 @@ The polyglot case installs, but the re-encode strips its payload.
 Overview, Rooms, Wall tablet, Only when it matters, History & stats, and Styling.
 `web/scripts/showcase_screenshots.py` captures them as `web/screenshots/showcase-*.png`, in dark
 and light, wide, tablet and phone, and in the editor.
+
+
+## Plugin suggestions and palette choices
+
+Plugins can declare `dashboard_suggestion` in their signed manifest: a `title`, an `icon`,
+and up to 12 `sections`, each with a title, icon, optional `domains` and optional `keywords`.
+Domains must be among the plugin's declared entity domains. Keywords match entity IDs and
+names; when both filters are given, both must match. For example:
+
+```json
+"dashboard_suggestion": {
+  "title": "Pool",
+  "icon": "mdi:pool",
+  "sections": [
+    {"title": "Pool & spa", "icon": "mdi:hot-tub", "domains": ["climate"]},
+    {"title": "Lighting", "icon": "mdi:lightbulb-group", "keywords": ["light"]}
+  ]
+}
+```
+
+Home → Suggestions (also New dashboard) builds a proposal from existing, visible entities
+whose registry platform is that plugin. It never resolves another plugin's devices.
+Each entity appears once; unmatched devices get an Other devices section. No dashboard
+is written until Add dashboard. The preview is inert, and acceptance uses the ordinary
+validated dashboard save API. Dismissals are kept in this browser's server-specific cached
+state and can be shown again. Existing dashboards are never updated by a new proposal.
+The usual 300-card/60-card-per-section bounds apply to large discoveries.
+
+A dashboard can pin any bundled app palette with `app:<palette-id>` or omit its theme to
+follow the app. Fixed choices retain the app style's fonts, glass and backdrop. A dashboard
+theme may declare `family` and `variant` (1–48 characters each); palettes in the same pack
+and family appear as swatches on one style card, while each keeps its stable theme ID.
+Neon and Linen demonstrate this in the bundled theme packs.
+
+## Performance
+
+Settings → Performance is admin-only. It keeps up to 300 CPU/memory samples in RAM, taken
+every two seconds, and reads incremental results using a sequence cursor. Process CPU is
+normalized to available CPU capacity; Linux cgroup v2 adds group-wide CPU and memory,
+including child processes, and reads the group's CPU quota and memory limit. Host values
+are labeled separately. Unsupported group metrics remain unavailable. No telemetry leaves
+the server, and history resets when the service is reapplied or restarted.

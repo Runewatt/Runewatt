@@ -30,6 +30,7 @@ pub mod manifest;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod package;
+pub mod plugin_ui;
 pub mod provenance;
 pub mod serial;
 pub mod sign;

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.10 (2026-12-05)
+
+- Declarative plugin interfaces: a plugin's signed manifest can describe pages, device sections and dashboard cards made of text, confirmed buttons, forms and a host-owned photo gallery. Runewatt renders them with its own components; plugins can't supply HTML, CSS, JavaScript or URLs, and the server rechecks the plugin, its digest, the entity, the viewer and the service on every action. New interfaces need consent on install or update. See docs/plugin-ui.md and the security review in docs/reviews/plugin-ui-security.md.
+- Samsung TV (local) 0.2.0: a Frame gallery for Art Mode. Browse My Photos, preview thumbnails, upload photos (re-encoded in the browser without EXIF or location), show one, switch Art Mode and run the slideshow. Uploads use a reviewed non-privileged port range on the configured TV only, and write-only service fields keep photo bytes out of events and activity. See docs/frame-gallery.md; the demo house has one.
+- A Plugin pages list in the navigation, a Plugin card for dashboards, and plugin sections in a device's details.
+- Dashboard suggestions from plugins: a plugin can propose a dashboard built from its own discovered entities (iAqualink 0.1.1 proposes a pool page). Preview it under New dashboard; nothing is saved until Add dashboard.
+- Theme families: a theme can name its `family` and `variant`, and the theme picker shows a family as one choice with a swatch per palette (the Linen and Neon Arcade packs use it, and their Morning glance and Game night templates are fuller).
+- Settings › Performance: the Runewatt process's CPU and memory, and its container's or service group's, over the last ten minutes.
+- The Entities page shows where each entity comes from (a plugin, Home Assistant or Runewatt itself) and finds entities by it.
+- Pages switch without the fade, the page width no longer jumps when a scrollbar appears, and the connection dot in the navigation is steady rather than blinking.
+- async-hello and async-lan 0.1.1 no longer tell you to turn on the retired async setting.
+
 ## v0.5.9 (2026-12-05)
 
 - The app offers to reload for a new version only when the waiting build is really different from the page that's running. The service worker reports its build files, so a page that's already newer than its worker no longer gets a stale "new version" toast.

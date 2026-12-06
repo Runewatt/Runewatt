@@ -1,0 +1,210 @@
+//! Declarative plugin interfaces. No plugin code is executed in the browser.
+use crate::{Error, Manifest, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiPage {
+    pub id: String,
+    pub title: String,
+    pub icon: String,
+    pub components: Vec<Component>,
+    /// page, entity, card; an entity-bound page requires an explicitly selected owned entity.
+    pub placements: Vec<String>,
+    #[serde(default)]
+    pub entity_domains: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_attribute: Option<String>,
+    /// Exact service names, restricted to the plugin's own namespaces/entity domains.
+    #[serde(default)]
+    pub services: Vec<String>,
+}
+pub fn slug(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+pub fn validate(m: &Manifest) -> Result<()> {
+    let fail = || {
+        Error::Manifest(
+            "invalid ui_pages: bounded unique pages, bundled ui/ files and explicit owned service names required"
+                .into(),
+        )
+    };
+    if m.ui_pages.len() > 16 || (m.is_theme_pack() && !m.ui_pages.is_empty()) {
+        return Err(fail());
+    }
+    let mut ids = BTreeSet::new();
+    for p in &m.ui_pages {
+        if !slug(&p.id)
+            || !ids.insert(&p.id)
+            || p.title.trim().is_empty()
+            || p.title.len() > 80
+            || p.title.chars().any(char::is_control)
+            || !crate::dashboard::valid_icon(&p.icon)
+            || p.placements.is_empty()
+            || p.placements.len() > 3
+            || p.placements.iter().any(|s| !["page", "entity", "card"].contains(&s.as_str()))
+            || p.entity_domains.iter().any(|s| !m.entity_domains.contains(s))
+            || (p.placements.iter().any(|s| s == "entity") && p.entity_domains.is_empty())
+            || p.requires_attribute.as_ref().is_some_and(|s| !slug(s) || p.entity_domains.is_empty())
+            || p.services.len() > 64
+            || p.services.iter().any(|s| {
+                s.split_once('.').is_none_or(|(d, svc)| {
+                    !slug(d) || !slug(svc) || (!m.domains.contains(&d.into()) && !m.entity_domains.contains(&d.into()))
+                })
+            })
+        {
+            return Err(fail());
+        }
+        if p.components.is_empty()
+            || p.components.len() > 32
+            || p.components.iter().filter(|c| matches!(c, Component::Gallery { .. })).count() > 1
+            || serde_json::to_vec(&p.components).map_err(|_| fail())?.len() > 64 * 1024
+        {
+            return Err(fail());
+        }
+        for c in &p.components {
+            c.validate(p)?;
+        }
+    }
+    Ok(())
+}
+pub fn check_files(m: &Manifest, _files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    validate(m)
+}
+pub fn consent(m: &Manifest) -> Vec<String> {
+    m.ui_pages
+        .iter()
+        .flat_map(|p| {
+            std::iter::once(format!("{}:declarative-v1:{}", p.id, serde_json::to_string(&p.components).unwrap()))
+                .chain(p.services.iter().map(|s| format!("{}:call:{s}", p.id)))
+                .chain(std::iter::once(format!("{}:binding:{}", p.id, {
+                    let mut domains = p.entity_domains.clone();
+                    domains.sort();
+                    domains.dedup();
+                    let mut placements = p.placements.clone();
+                    placements.sort();
+                    placements.dedup();
+                    serde_json::json!([domains, p.requires_attribute, placements])
+                })))
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Component {
+    Text {
+        text: String,
+    },
+    Button {
+        label: String,
+        service: String,
+        #[serde(default)]
+        data: BTreeMap<String, serde_json::Value>,
+    },
+    Form {
+        label: String,
+        service: String,
+        fields: Vec<Field>,
+    },
+    Gallery {
+        request: String,
+        job: String,
+        upload_begin: String,
+        upload_chunk: String,
+        pair: String,
+    },
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Field {
+    pub name: String,
+    pub label: String,
+    pub kind: FieldKind,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldKind {
+    Text,
+    Number,
+    Boolean,
+}
+impl Component {
+    fn validate(&self, p: &UiPage) -> Result<()> {
+        let fail = || Error::Manifest("invalid declarative interface component".into());
+        let label = |s: &str| !s.trim().is_empty() && s.len() <= 160 && !s.chars().any(char::is_control);
+        let service = |s: &String| p.services.contains(s);
+        let target = |s: &str| {
+            ["entity_id", "area_id", "device_id", "floor_id", "label_id", "__proto__", "constructor", "prototype"]
+                .contains(&s)
+        };
+        let valid = match self {
+            Self::Text { text } => text.len() <= 4096,
+            Self::Button { label: l, service: s, data } => {
+                label(l)
+                    && service(s)
+                    && data.len() <= 16
+                    && data.iter().all(|(k, v)| {
+                        slug(k)
+                            && !target(k)
+                            && (v.is_boolean() || v.is_number() || v.as_str().is_some_and(|s| s.len() <= 1024))
+                    })
+            }
+            Self::Form { label: l, service: s, fields } => {
+                label(l) && service(s) && !fields.is_empty() && fields.len() <= 16 && {
+                    let mut names = BTreeSet::new();
+                    fields.iter().all(|f| slug(&f.name) && !target(&f.name) && label(&f.label) && names.insert(&f.name))
+                }
+            }
+            Self::Gallery { request, job, upload_begin, upload_chunk, pair } => {
+                !p.entity_domains.is_empty()
+                    && [request, job, upload_begin, upload_chunk, pair].into_iter().all(service)
+            }
+        };
+        if valid { Ok(()) } else { Err(fail()) }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn m() -> Manifest {
+        serde_json::from_str(include_str!("../../../plugins/samsung-tv/pkg/runewatt-plugin.json")).unwrap()
+    }
+    #[test]
+    fn rejects_executable_and_unknown_components() {
+        let m = m();
+        assert!(validate(&m).is_ok());
+        for field in ["html", "script", "style", "url", "onload"] {
+            let mut v = serde_json::to_value(&m).unwrap();
+            v["ui_pages"][0][field] = serde_json::json!("attack");
+            assert!(serde_json::from_value::<Manifest>(v).is_err());
+        }
+        for kind in ["iframe", "html", "script", "image"] {
+            let mut v = serde_json::to_value(&m).unwrap();
+            v["ui_pages"][0]["components"] = serde_json::json!([{"type":kind}]);
+            assert!(serde_json::from_value::<Manifest>(v).is_err());
+        }
+    }
+    #[test]
+    fn bounds_and_permissions() {
+        let mut m = m();
+        let c = m.ui_pages[0].components[0].clone();
+        m.ui_pages[0].components = vec![c; 33];
+        assert!(validate(&m).is_err());
+        m.ui_pages[0].components =
+            vec![Component::Button { label: "Run".into(), service: "system.restart".into(), data: BTreeMap::new() }];
+        assert!(validate(&m).is_err());
+    }
+    #[test]
+    fn changed_interface_requires_consent() {
+        use crate::consent::ConsentProfile;
+        let mut m = m();
+        let old = ConsentProfile::from_manifest(&m, &[]);
+        assert!(!old.diff(&m).needs_consent());
+        m.ui_pages[0].components.push(Component::Text { text: "Changed".into() });
+        assert!(old.diff(&m).needs_consent());
+    }
+}

@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 anyhow = "1.0.105"
 async-trait = "0.1"
 base64 = "0.22"

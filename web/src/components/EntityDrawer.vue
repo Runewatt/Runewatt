@@ -6,6 +6,7 @@ import Sparkline from './Sparkline.vue'
 import EntityCard from './cards/EntityCard.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
+import EntityPages from '@/plugin-ui/EntityPages.vue'
 import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useToasts } from '@/stores/toasts'
@@ -117,6 +118,7 @@ async function copyId() {
       <div v-if="showCard" class="control">
         <EntityCard :entity="entity" :area-name="area" />
       </div>
+      <EntityPages :entity-id="entity.entity_id" @open="ui.closeEntity()" />
 
       <section v-if="numeric" class="block">
         <h3>{{ t('dr.last_24h') }}</h3>

@@ -30,6 +30,8 @@ COPY web/ ./
 COPY Cargo.toml /src/Cargo.toml
 # The plugin common dictionary, which the web app reads its state words from (docs/localization.md).
 COPY crates/runewatt-pkg/locales/common /src/crates/runewatt-pkg/locales/common
+COPY plugins/ /src/plugins/
+COPY sdk/ui/ /src/sdk/ui/
 # Only the bundle. Type checking and tests need fixtures from the rest of the repository and
 # belong in CI, not in the image build.
 RUN npx vite build

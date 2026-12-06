@@ -405,3 +405,6 @@ textarea.input {
   font-stretch: 94%;
   font-variant-numeric: tabular-nums;
 }
+
+/* Reserve viewport scrollbar width when switching between short and long pages. */
+html { scrollbar-gutter: stable; }

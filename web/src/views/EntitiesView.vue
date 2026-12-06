@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import { useHass } from '@/stores/hass'
+import { usePlugins } from '@/stores/plugins'
 import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
 import { cap, domainOf, entityName, iconFor, isActive, relativeTime, stateLabel } from '@/utils/entity'
@@ -11,6 +12,16 @@ import { aroundLink, common, t } from '@/i18n'
 
 const hass = useHass()
 const ui = useUi()
+const plugins = usePlugins()
+const registryById = computed(() => new Map(hass.registry.map((r) => [r.entity_id, r])))
+function origin(id: string) {
+  const platform = registryById.value.get(id)?.platform
+  if (platform === 'runewatt') return id === 'sun.sun' ? 'Runewatt · Sun position' : 'Runewatt · Built-in'
+  if (platform === 'ha_bridge') return 'Home Assistant'
+  if (!platform) return 'Source not reported'
+  return plugins.installed.find((p) => p.id === platform)?.name ?? cap(platform.replace(/_/g, ' '))
+}
+onMounted(() => { void plugins.refresh() })
 const now = useNow(30_000)
 const route = useRoute()
 const router = useRouter()
@@ -32,11 +43,11 @@ const rows = computed(() => {
   const base = hass.entityList.filter((e) => belongs(e.entity_id) && (!domain.value || domainOf(e.entity_id) === domain.value))
   const withText = base.map((e) => {
     const area = hass.areaName(e.entity_id)
-    return { e, area, name: entityName(e, area) }
+    return { e, area, name: registryById.value.get(e.entity_id)?.name || registryById.value.get(e.entity_id)?.original_name || entityName(e, area) }
   })
   if (!q.value.trim()) return withText
   return withText
-    .map((r) => ({ r, s: fuzzyScore(q.value, `${r.name} ${r.area ?? ''} ${r.e.entity_id} ${stateLabel(r.e)}`) }))
+    .map((r) => ({ r, s: fuzzyScore(q.value, `${r.name} ${r.area ?? ''} ${r.e.entity_id} ${stateLabel(r.e)} ${origin(r.e.entity_id)}`) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.r)
@@ -133,6 +144,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
         <span class="who">
           <span class="name">{{ r.name }}</span>
           <span class="eid">{{ r.e.entity_id }}</span>
+          <span class="source">{{ origin(r.e.entity_id) }}</span>
         </span>
         <span class="area">{{ r.area ?? '' }}</span>
         <span class="state num">{{ stateLabel(r.e) }}</span>
@@ -158,6 +170,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
 </template>
 
 <style scoped>
+.source { font-size: var(--t-xs); color: var(--ink-muted); }
 .page {
   max-width: 1100px;
 }

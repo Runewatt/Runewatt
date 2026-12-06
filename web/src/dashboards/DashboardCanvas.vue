@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { BUILTIN_THEMES } from '@/themes/builtin'
+import { themeVars } from '@/themes/apply'
 import { computed } from 'vue'
 import { useThemeStore } from '@/stores/theme'
 import type { Card, Dashboard, DashboardTheme } from './types'
@@ -16,12 +18,22 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ editCard: [sectionId: string, card: Card | null] }>()
 const app = useThemeStore()
+const fixedApp = computed(() => BUILTIN_THEMES.find((t) => props.dashboard.theme === `app:${t.id}`))
 
 // With no dashboard theme, overrides (dashboard, section, card) cascade on the app theme.
 const base = computed<DashboardTheme | null>(() => props.theme ?? fromAppTheme(app.active as unknown as Parameters<typeof fromAppTheme>[0]))
 const compiled = computed(() => (base.value ? compileTheme(base.value, props.resolveAsset ?? (() => null), props.dashboard.theme_overrides) : null))
 /** Variables for the scope: none when following the app theme without overrides (just inherit). */
-const scopeVars = computed(() => (props.theme || props.dashboard.theme_overrides ? (compiled.value?.vars ?? {}) : {}))
+const scopeVars = computed(() => {
+  const vars = { ...(props.theme || props.dashboard.theme_overrides ? (compiled.value?.vars ?? {}) : {}), ...(fixedApp.value ? themeVars(fixedApp.value) : {}) }
+  if (fixedApp.value && props.dashboard.theme_overrides?.palette) {
+    for (const key of Object.keys(props.dashboard.theme_overrides.palette)) {
+      const value = compiled.value?.vars[`--${key}`]
+      if (value) vars[`--${key}`] = value
+    }
+  }
+  return vars
+})
 const hasImage = computed(() => !!scopeVars.value['--dash-bg-image'])
 const dashCols = computed(() => Math.max(1, Math.min(4, props.dashboard.columns ?? 1)))
 defineExpose({ compiled })
@@ -38,7 +50,7 @@ defineExpose({ compiled })
     :data-density="compiled?.density"
     data-dashboard-scope
   >
-    <div v-if="theme || dashboard.theme_overrides" class="bg" :class="{ image: hasImage }" aria-hidden="true"></div>
+    <div v-if="theme || dashboard.theme_overrides" class="bg" :class="{ image: hasImage, app: !!fixedApp && !dashboard.theme_overrides?.background }" aria-hidden="true"></div>
     <div class="body" :class="{ multi: dashCols > 1 }" :style="{ '--dash-cols-max': dashCols }">
       <slot name="before" />
       <EntityBadges v-if="dashboard.badges?.length" :ids="dashboard.badges" class="dash-badges" />
@@ -82,6 +94,7 @@ defineExpose({ compiled })
   pointer-events: none;
   background: var(--dash-bg);
 }
+.bg.app { background-color: var(--bg); background-image: var(--page-art); background-size: var(--page-art-size); }
 .preview .bg {
   position: absolute;
   inset: 0;

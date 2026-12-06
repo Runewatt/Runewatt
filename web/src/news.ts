@@ -36,6 +36,21 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-pages', date: '2026-12-05', where: '/plugin-pages', crumb: ['Plugin pages'],
+    title: 'Pages and cards from plugins',
+    body: 'A plugin can now offer its own controls: a page, a section in a device’s details or a dashboard card. Runewatt draws them itself and asks before any change. The Samsung TV plugin uses it for a Frame gallery: browse your photos, upload new ones and show them in Art Mode.',
+  },
+  {
+    id: 'performance', date: '2026-12-05', where: '/settings/performance', crumb: ['Settings', 'Performance'],
+    title: 'How hard Runewatt is working',
+    body: 'Settings › Performance charts the CPU and memory Runewatt uses, and its container’s, over the last ten minutes.',
+  },
+  {
+    id: 'plugin-dashboards', date: '2026-12-05', where: '/plugins', crumb: ['Plugins'],
+    title: 'Dashboards suggested by plugins',
+    body: 'A plugin can propose a dashboard built from the devices it found, starting with iAqualink’s pool page. Preview it under New dashboard; nothing is added until you choose Add dashboard. Theme packs with several palettes now show as one choice with a swatch for each.',
+  },
+  {
     id: 'home-map-picker', date: '2026-12-02', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Pick your home on a map',
     body: 'Zoom in, place a pin and adjust it before saving. You can still paste coordinates or use this device’s location.',

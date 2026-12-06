@@ -6,6 +6,32 @@
   "theme": "pack:dev.runewatt.examples.theme_neon_arcade/neon-arcade",
   "sections": [
     {
+      "id": "headline",
+      "title": "AFTER HOURS",
+      "icon": "mdi:weather-night",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "welcome",
+          "type": "markdown",
+          "w": 4,
+          "options": {
+            "text": "# Your evening, on cue.\nLights low. Music on. Make this room yours.\n\n**NEON / HOME CONTROL**"
+          }
+        },
+        {
+          "id": "clock",
+          "type": "clock",
+          "w": 2,
+          "options": {
+            "style": "digital",
+            "date": true
+          }
+        }
+      ]
+    },
+    {
       "id": "vibe",
       "title": "Set the vibe",
       "columns": 6,
@@ -13,7 +39,7 @@
         {
           "id": "party",
           "type": "button-row",
-          "w": 4,
+          "w": 6,
           "title": "Lights",
           "actions": [
             {
@@ -71,7 +97,7 @@
         {
           "id": "temp",
           "type": "value-text",
-          "w": 2,
+          "w": 6,
           "options": {
             "template": "{{ state(sensor.living_room_temperature) | round(1) }}\u00b0 in here",
             "size": "l"
@@ -87,8 +113,9 @@
         {
           "id": "speaker",
           "type": "tile",
-          "w": 2,
-          "entity": "media_player.living_room_speaker"
+          "w": 6,
+          "entity": "media_player.living_room_speaker",
+          "h": 2
         },
         {
           "id": "ceiling",
@@ -130,6 +157,49 @@
           }
         }
       ]
+    },
+    {
+      "id": "comfort",
+      "title": "Comfort & atmosphere",
+      "icon": "mdi:thermostat",
+      "span": 2,
+      "columns": 6,
+      "cards": [
+        {
+          "id": "climate",
+          "type": "tile",
+          "entity": "climate.living_room",
+          "w": 3
+        },
+        {
+          "id": "weather",
+          "type": "weather",
+          "entity": "weather.home",
+          "w": 3,
+          "options": {
+            "forecast": "daily",
+            "days": 3
+          }
+        },
+        {
+          "id": "history",
+          "type": "chart",
+          "title": "The room, through the evening",
+          "entities": [
+            "sensor.living_room_temperature"
+          ],
+          "w": 6,
+          "options": {
+            "hours": 12,
+            "style": "line"
+          }
+        }
+      ]
     }
+  ],
+  "columns": 2,
+  "badges": [
+    "sensor.home_power",
+    "sensor.living_room_temperature"
   ]
 }

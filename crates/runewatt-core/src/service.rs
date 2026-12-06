@@ -269,9 +269,17 @@ impl ServiceRegistry {
         }
         let entity_ids = self.resolve_targets(&domain, &data)?;
 
+        // Binary uploads and other write-only fields belong only to the recipient,
+        // never to activity history, automation listeners or event subscribers.
+        let mut public_data = data.clone();
+        for (key, field) in &reg.desc.fields {
+            if field.get("writeOnly").and_then(Value::as_bool) == Some(true) {
+                public_data.remove(key);
+            }
+        }
         let mut event = crate::event::Event::new(
             CALL_SERVICE,
-            json!({"domain": domain, "service": service, "service_data": Value::Object(data.clone())}),
+            json!({"domain": domain, "service": service, "service_data": Value::Object(public_data)}),
             context.clone(),
         );
         // Subscribers are filtered on what the call really touches, not on what it names.
@@ -367,6 +375,32 @@ mod tests {
     use super::*;
     use crate::Runewatt;
     use crate::registry::{DeviceInfo, EntityRegistration};
+
+    #[tokio::test]
+    async fn write_only_upload_bytes_reach_handler_but_not_event_subscribers() {
+        let h = Runewatt::new_in_memory();
+        let mut events = h.bus.subscribe(Some(CALL_SERVICE));
+        h.services
+            .register_fn(
+                "frame",
+                "upload",
+                ServiceDescription {
+                    fields: json!({"bytes":{"writeOnly":true}}).as_object().unwrap().clone(),
+                    supports_response: SupportsResponse::Only,
+                    ..Default::default()
+                },
+                |call: ServiceCall| async move {
+                    assert_eq!(call.data["bytes"], "private-photo");
+                    Ok(Some(json!({"received":true})))
+                },
+            )
+            .unwrap();
+        let data = json!({"bytes":"private-photo","offset":24}).as_object().unwrap().clone();
+        h.services.call("frame", "upload", data, None, Context::new(), true).await.unwrap();
+        let event = events.recv().await.unwrap();
+        assert!(event.data["service_data"].get("bytes").is_none());
+        assert_eq!(event.data["service_data"]["offset"], 24);
+    }
 
     #[tokio::test]
     async fn call_and_target_expansion() {

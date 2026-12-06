@@ -2955,5 +2955,11 @@
   "mp.within": "{distance} tarkkuudella",
   "mp.no_exact": "ei tarkkaa sijaintia",
   "hx.offline_change": "{home} ei ole juuri nyt tavoitettavissa. Yritä uudelleen, kun yhteys palaa.",
-  "hx.builtin_id": "”{id}” on sisäänrakennetun teeman tunnus. Valitse toinen tunnus."
+  "hx.builtin_id": "”{id}” on sisäänrakennetun teeman tunnus. Valitse toinen tunnus.",
+  "settings.page.performance": "Suorituskyky",
+  "frame.title": "Frame-galleria",
+  "plugin_ui.page": "Laajennuksen sivu",
+  "plugin_ui.pages": "Laajennusten sivut",
+  "ct.plugin": "Laajennuksen kortti",
+  "ctb.plugin": "Asennetun laajennuksen tarjoama vuorovaikutteinen kortti."
 }

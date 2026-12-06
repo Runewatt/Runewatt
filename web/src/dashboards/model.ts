@@ -60,6 +60,7 @@ export const OPTION_KEYS: Record<CardType, string[]> = {
   clock: ['style', 'seconds', 'date', 'time_zone'],
   map: [],
   code: ['card', 'config'],
+  plugin: ['plugin_id', 'page_id'],
 }
 
 export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: IconName; needs: 'entity' | 'entities' | 'actions' | 'template' | 'none' }> = {
@@ -83,6 +84,7 @@ export const CARD_INFO: Record<CardType, { title: string; blurb: string; icon: I
   clock: { title: 'Clock', blurb: 'The time and date here or in another time zone.', icon: 'clock', needs: 'none' },
   map: { title: 'Map', blurb: 'Where people and phones are, around your zones. No map service sees it.', icon: 'map', needs: 'entities' },
   code: { title: 'Code card', blurb: 'A card written in JavaScript, sandboxed, that sees only what it declares.', icon: 'code', needs: 'none' },
+  plugin: { title: 'Plugin card', blurb: 'An interactive card provided by an installed plugin.', icon: 'package', needs: 'none' },
 }
 
 /** A card type's name in the app's language ("Device tile"). */
@@ -111,6 +113,7 @@ export const validIconName = (s: unknown): s is string => typeof s === 'string' 
 
 export function validThemeRef(s: unknown): s is string {
   if (typeof s !== 'string') return false
+  if (s.startsWith('app:')) return /^app:[a-z0-9][a-z0-9-]{1,40}$/.test(s)
   if (s.startsWith('user:')) return /^user:[a-z0-9][a-z0-9-]{1,40}$/.test(s)
   const m = /^pack:([a-z0-9._-]{3,128})\/([a-z0-9][a-z0-9-]{1,40})$/.exec(s)
   return !!m && m[1]!.split('.').length >= 2
@@ -551,6 +554,10 @@ function checkOptions(v: V, path: string, o: Card) {
       if (op.config !== undefined && !(isObj(op.config) && new TextEncoder().encode(JSON.stringify(op.config)).length <= MAX_CODE_CONFIG))
         v.bad(`${path}.config`, 'dz.config', { size: MAX_CODE_CONFIG >> 10 })
       break
+    case 'plugin':
+      if (typeof op.plugin_id !== 'string' || op.plugin_id.length > 128 || !/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/.test(op.plugin_id)) v.bad(`${path}.plugin_id`, 'vx.required')
+      if (typeof op.page_id !== 'string' || !/^[a-z0-9_-]{1,64}$/.test(op.page_id)) v.bad(`${path}.page_id`, 'vx.required')
+      break
     case 'logbook':
       int('hours', 1, 168)
       int('limit', 3, 50)
@@ -619,6 +626,7 @@ function checkCard(v: V, path: string, c: unknown, ids: Set<string>) {
   checkOptions(v, `${path}.options`, o)
   if (o.type === 'area' && o.options?.area === undefined) v.bad(`${path}.options.area`, 'vx.required')
   if (o.type === 'code' && o.options?.card === undefined) v.bad(`${path}.options.card`, 'vx.required')
+  if (o.type === 'plugin' && (!o.options?.plugin_id || !o.options?.page_id)) v.bad(`${path}.options`, 'vx.required')
   if (o.type === 'markdown') {
     if (typeof o.options?.text !== 'string') v.bad(`${path}.options.text`, 'vx.required')
     else {
@@ -799,7 +807,7 @@ export function defaultSize(type: CardType, entity?: string): { w: number; h: nu
   if (type === 'list') return { w: 1, h: 2 }
   if (type === 'logbook') return { w: 2, h: 2 }
   if (type === 'alarm-panel') return { w: 2, h: 3 }
-  if (type === 'map' || type === 'code') return { w: 2, h: 2 }
+  if (type === 'map' || type === 'code' || type === 'plugin') return { w: 2, h: 2 }
   return { w: 1, h: 1 }
 }
 

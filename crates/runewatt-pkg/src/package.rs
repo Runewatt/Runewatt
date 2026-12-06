@@ -151,6 +151,7 @@ impl Package {
         let manifest_bytes = manifest_bytes.ok_or_else(|| Error::Package(format!("missing {MANIFEST_FILE}")))?;
         let manifest = Manifest::from_slice(&manifest_bytes)?;
         verify_files(&manifest, &files)?;
+        crate::plugin_ui::check_files(&manifest, &files)?;
         // Lenient about common-dictionary keys: the plugin may be newer than this server.
         crate::i18n::check_package(&manifest, &files, false)?;
         let signatures = sig_files
@@ -171,6 +172,7 @@ impl Package {
         manifest.files = files.iter().map(|(k, v)| (k.clone(), sha256_digest(v))).collect();
         manifest.validate()?;
         verify_files(&manifest, &files)?;
+        crate::plugin_ui::check_files(&manifest, &files)?;
         crate::i18n::check_package(&manifest, &files, true)?;
         let mut manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
         manifest_bytes.push(b'\n');

@@ -2872,5 +2872,11 @@
   "mp.within": "误差 {distance} 以内",
   "mp.no_exact": "无确切位置",
   "hx.offline_change": "现在无法连接 {home}。连接恢复后再试一次。",
-  "hx.builtin_id": "“{id}”是内置主题的 ID。请换一个 ID。"
+  "hx.builtin_id": "“{id}”是内置主题的 ID。请换一个 ID。",
+  "settings.page.performance": "性能",
+  "frame.title": "Frame 图库",
+  "plugin_ui.page": "插件页面",
+  "plugin_ui.pages": "插件页面",
+  "ct.plugin": "插件卡片",
+  "ctb.plugin": "由已安装插件提供的交互式卡片。"
 }

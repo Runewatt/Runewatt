@@ -518,3 +518,135 @@ async fn radio_pages_require_a_browser_bound_admin_session() {
         assert!(m["error"]["message"].as_str().unwrap().contains("/session over HTTPS"), "{m}");
     }
 }
+
+#[tokio::test]
+async fn performance_history_uses_a_cursor_and_bounds_samples() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut ws = connect(&server, server.initial_token.as_deref().unwrap()).await;
+    let mut samples = Vec::new();
+    for id in 1..=20 {
+        send(&mut ws, json!({"id": id, "type": "runewatt/performance"})).await;
+        let (r, _) = recv_until(&mut ws, id, "result").await;
+        assert_eq!(r["success"], true, "{r}");
+        samples = r["result"]["samples"].as_array().unwrap().clone();
+        if !samples.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!samples.is_empty());
+    assert!(samples.len() <= 300);
+    let last = samples.last().unwrap()["seq"].as_u64().unwrap();
+    assert!(samples.last().unwrap()["host_memory_total"].as_u64().unwrap() > 0);
+    send(&mut ws, json!({"id": 21, "type": "runewatt/performance", "after": last})).await;
+    let (r, _) = recv_until(&mut ws, 21, "result").await;
+    assert!(r["result"]["samples"].as_array().unwrap().iter().all(|s| s["seq"].as_u64().unwrap() > last));
+    send(&mut ws, json!({"id": 22, "type": "runewatt/performance", "after": u64::MAX})).await;
+    let (r, _) = recv_until(&mut ws, 22, "result").await;
+    assert_eq!(r["result"]["reset"], true);
+    assert!(!r["result"]["samples"].as_array().unwrap().is_empty());
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn plugin_ui_pins_signed_files_and_rejects_stale_foreign_and_disabled_requests() {
+    use runewatt_pkg::{Manifest, Package, SecretKeyFile};
+    use runewatt_server::plugins::{self, Grants};
+    use std::collections::BTreeMap;
+    let dir = tempfile::tempdir().unwrap();
+    let key = SecretKeyFile::generate();
+    let public = dir.path().join("test.pub.json");
+    std::fs::write(&public, serde_json::to_vec(&key.trusted_key("UI test", vec!["dev.test.*".into()])).unwrap())
+        .unwrap();
+    plugins::cli_trust_add(dir.path(), &public).unwrap();
+    let manifest: Manifest = serde_json::from_value(json!({
+        "manifest_version":1,"id":"dev.test.ui","name":"UI test","version":"0.1.0","api":"0.2.0",
+        "entry":"plugin.wasm","domains":["uitest"],
+        "ui_pages":[{"id":"main","title":"Test page","icon":"rune:grid","components":[{"type":"text","text":"Signed page"}],"placements":["page"],"services":["uitest.run"]}]
+    })).unwrap();
+    let mut files = BTreeMap::new();
+    files.insert("plugin.wasm".into(), vec![0, 97, 115, 109, 13, 0, 1, 0]);
+    let mut pkg = Package::build(manifest, files).unwrap();
+    pkg.add_signature(key.sign(&pkg).unwrap());
+    let path = dir.path().join("test.rwp");
+    pkg.write_file(&path).unwrap();
+    plugins::cli_install(dir.path(), &path, Grants::All, false, None).unwrap();
+    let server = start(&dir).await;
+    let mut ws = connect(&server, server.initial_token.as_deref().unwrap()).await;
+    let shell = reqwest::get(format!("http://{}/api/plugin_ui/frame", server.local_addr)).await.unwrap();
+    assert_eq!(shell.status(), 410);
+    let base =
+        json!({"plugin_id":"dev.test.ui","page_id":"main","placement":"page","digest":pkg.digest(),"confirmed":true});
+    for (id, op, extra, success) in [
+        (1, "open", json!({}), true),
+        (2, "entities", json!({"digest":"old"}), false),
+        (3, "call", json!({"service":"system.restart"}), false),
+        (4, "call", json!({"service":"uitest.run","data":{"entity_id":"light.kitchen"}}), false),
+        (5, "open", json!({"entity_id":"light.kitchen"}), false),
+        (6, "call", json!({"service":"uitest.run","confirmed":false}), false),
+    ] {
+        let mut msg = base.clone();
+        msg["id"] = json!(id);
+        msg["type"] = json!(format!("runewatt/plugin_ui/{op}"));
+        for (k, v) in extra.as_object().unwrap() {
+            msg[k] = v.clone();
+        }
+        send(&mut ws, msg).await;
+        let (result, _) = recv_until(&mut ws, id, "result").await;
+        assert_eq!(result["success"], success, "{result}");
+        if id == 1 {
+            assert_eq!(result["result"]["page"]["components"][0]["text"], "Signed page");
+            assert!(result["result"].get("script").is_none());
+        }
+    }
+    for (index, data) in [json!(null), json!([]), json!("not an object"), json!({"payload":"x".repeat(49 * 1024)})]
+        .into_iter()
+        .enumerate()
+    {
+        let mut msg = base.clone();
+        msg["id"] = json!(20 + index);
+        msg["type"] = json!("runewatt/plugin_ui/call");
+        msg["service"] = json!("uitest.run");
+        msg["data"] = data;
+        send(&mut ws, msg).await;
+        let (result, _) = recv_until(&mut ws, 20 + index as u64, "result").await;
+        assert_eq!(result["error"]["code"], "invalid_format", "{result}");
+    }
+    for (index, key) in ["entity_id", "placement", "digest", "page_id", "plugin_id"].into_iter().enumerate() {
+        let mut msg = base.clone();
+        msg["id"] = json!(24 + index);
+        msg["type"] = json!("runewatt/plugin_ui/open");
+        msg[key] = json!([]);
+        send(&mut ws, msg).await;
+        let (result, _) = recv_until(&mut ws, 24 + index as u64, "result").await;
+        assert_eq!(result["error"]["code"], "invalid_format", "{result}");
+    }
+    let owner_id = server.auth.users().into_iter().find(|u| u.is_owner).unwrap().id;
+    let scopes = runewatt_api::scope::ScopeSet::parse_all(&["states:read:light.*"]).unwrap();
+    let (_, token) = server
+        .auth
+        .create_token_with(&owner_id, "Limited UI viewer", &scopes, runewatt_api::auth::TokenKind::User, None)
+        .unwrap();
+    let mut limited = connect(&server, &token).await;
+    let mut msg = base.clone();
+    msg["id"] = json!(21);
+    msg["type"] = json!("runewatt/plugin_ui/open");
+    send(&mut limited, msg).await;
+    let (result, _) = recv_until(&mut limited, 21, "result").await;
+    assert_eq!(result["success"], false, "{result}");
+    send(&mut limited, json!({"id":22,"type":"runewatt/plugin_ui/list"})).await;
+    let (result, _) = recv_until(&mut limited, 22, "result").await;
+    assert_eq!(result["result"], json!([]), "{result}");
+    send(&mut ws, json!({"id":30,"type":"runewatt/plugins/set_enabled","plugin_id":"dev.test.ui","enabled":false}))
+        .await;
+    let (disabled, _) = recv_until(&mut ws, 30, "result").await;
+    assert_eq!(disabled["success"], true, "{disabled}");
+    let mut msg = base;
+    msg["id"] = json!(31);
+    msg["type"] = json!("runewatt/plugin_ui/open");
+    send(&mut ws, msg).await;
+    let (result, _) = recv_until(&mut ws, 31, "result").await;
+    assert_eq!(result["success"], false, "{result}");
+    server.shutdown().await.unwrap();
+}

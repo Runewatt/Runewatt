@@ -194,6 +194,7 @@ function toggle(id: string, optional?: boolean) {
           <template v-if="consent.memory_mb > 64 || consent.storage_kb > 16384">
             <dt>Large request</dt><dd class="pill pill-warn">This plugin requests more than 64 MiB memory or 16 MiB storage. Review whether its purpose needs these resources.</dd>
           </template>
+          <template v-if="consent.ui_pages?.length"><dt>Interfaces</dt><dd><section v-for="p in consent.ui_pages" :key="p.title"><strong>{{p.title}}</strong><p>Can read this plugin’s entities that you can access.</p><p>Actions you can authorize:</p><ul><li v-for="service in p.services" :key="service"><code>{{service}}</code></li></ul></section><p class="hint">Runewatt renders these interfaces. Plugins cannot supply browser scripts or external content. Device actions require interaction; uploads require choosing files and confirmation. Network access remains governed by the plugin permissions above.</p></dd></template>
           <template v-if="consent.config_fields?.length">
             <dt>Plugin configuration</dt>
             <dd>

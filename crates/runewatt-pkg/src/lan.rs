@@ -20,7 +20,8 @@
 //!
 //! `<target>` is `{config.<key>}` (the host or list of hosts the user typed into
 //! that config field), `{discovered}` (addresses this plugin's own discovery calls
-//! returned) or a CIDR (`192.168.1.0/24`). `<port>` is a number, `{config.<key>}`
+//! returned) or a CIDR (`192.168.1.0/24`). `<port>` is a number, an explicit
+//! non-privileged range (`1024-65535`, for device-negotiated transfers), `{config.<key>}`
 //! or `{discovered}`: only the port a discovery answer advertised for that same
 //! address, so it requires a `{discovered}` target.
 //!
@@ -68,6 +69,8 @@ pub enum LanTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LanPort {
     Fixed(u16),
+    /// Explicit non-privileged port range for device-negotiated transfers.
+    Range(u16, u16),
     Config(String),
     Discovered,
 }
@@ -153,6 +156,13 @@ impl LanPort {
         if s == "{discovered}" {
             return Ok(LanPort::Discovered);
         }
+        if let Some((lo, hi)) = s.split_once('-') {
+            let (lo, hi) = (lo.parse::<u16>(), hi.parse::<u16>());
+            return match (lo, hi) {
+                (Ok(lo), Ok(hi)) if lo >= 1024 && lo < hi => Ok(LanPort::Range(lo, hi)),
+                _ => Err(format!("bad non-privileged port range {s:?}")),
+            };
+        }
         match s.parse::<u16>() {
             Ok(p) if p != 0 => Ok(LanPort::Fixed(p)),
             _ => Err(format!("bad port {s:?}")),
@@ -163,6 +173,7 @@ impl LanPort {
     pub fn matches(&self, port: u16, host: &str, config: &Value, discovered_ports: &[(String, u16)]) -> bool {
         match self {
             LanPort::Fixed(p) => *p == port,
+            LanPort::Range(lo, hi) => (*lo..=*hi).contains(&port),
             LanPort::Config(k) => config.get(k).and_then(Value::as_u64) == Some(port as u64),
             LanPort::Discovered => discovered_ports.iter().any(|(h, p)| *p == port && h.eq_ignore_ascii_case(host)),
         }
@@ -321,6 +332,7 @@ impl LanPort {
     fn describe(&self) -> String {
         match self {
             LanPort::Fixed(p) => format!("port {p}"),
+            LanPort::Range(lo, hi) => format!("ports {lo}–{hi} (device-negotiated transfers)"),
             LanPort::Config(k) => format!("the port you enter in `{k}`"),
             LanPort::Discovered => "the port the device advertises".into(),
         }
@@ -341,6 +353,7 @@ impl fmt::Display for LanPort {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LanPort::Fixed(p) => write!(f, "{p}"),
+            LanPort::Range(lo, hi) => write!(f, "{lo}-{hi}"),
             LanPort::Config(k) => write!(f, "{{config.{k}}}"),
             LanPort::Discovered => write!(f, "{{discovered}}"),
         }
@@ -496,5 +509,20 @@ mod tests {
         assert_eq!(p("lan:udp:10.0.0.0/8:1").unwrap().risk(), Risk::High);
         assert_eq!(p("lan:udp:{discovered}:38899").unwrap().risk(), Risk::Review);
         assert_eq!(p("lan:udp-broadcast:38899").unwrap().risk(), Risk::Low);
+    }
+    #[test]
+    fn negotiated_transfer_range_is_explicit_and_excludes_privileged_ports() {
+        let cap = LanCapability::parse("tcp:{config.host}:1024-65535").unwrap();
+        assert_eq!(cap.to_string(), "lan:tcp:{config.host}:1024-65535");
+        let LanCapability::Tcp(target, port) = cap else {
+            panic!("expected TCP");
+        };
+        let cfg = serde_json::json!({"host":"192.168.1.5"});
+        assert!(port.matches(54321, "192.168.1.5", &cfg, &[]));
+        assert!(!port.matches(22, "192.168.1.5", &cfg, &[]));
+        assert_eq!(target, LanTarget::Config("host".into()));
+        for invalid in ["1-65535", "1024-65536", "9000-8000", "1024-1024"] {
+            assert!(LanCapability::parse(&format!("tcp:{{config.host}}:{invalid}")).is_err());
+        }
     }
 }

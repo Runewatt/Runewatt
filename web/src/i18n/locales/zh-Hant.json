@@ -2872,5 +2872,11 @@
   "mp.within": "誤差 {distance} 以內",
   "mp.no_exact": "無確切位置",
   "hx.offline_change": "現在無法連線到 {home}。連線恢復後再試一次。",
-  "hx.builtin_id": "「{id}」是內建主題的 ID。請換一個 ID。"
+  "hx.builtin_id": "「{id}」是內建主題的 ID。請換一個 ID。",
+  "settings.page.performance": "效能",
+  "frame.title": "Frame 圖庫",
+  "plugin_ui.page": "外掛程式頁面",
+  "plugin_ui.pages": "外掛程式頁面",
+  "ct.plugin": "外掛程式卡片",
+  "ctb.plugin": "由已安裝的外掛程式提供的互動式卡片。"
 }

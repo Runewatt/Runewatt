@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.5.9**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.5.10**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -41,6 +41,7 @@ fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
 | `runewatt:backup@0.1.0` (`wit/backup/v0.1.0`, `backups:store`) | Implemented (v0.4.36 extension, SDK and harness; v0.4.37 server): plugins with the grant are offered as a place for off-site copies; transfers per part, checked in `backup_store.rs` unit tests and an integration test against `plugins/backup-fixture`. v0.4.38: a **Dropbox** plugin (`plugins/dropbox`, your own app's refresh token), tested against a fake Dropbox in the harness. None yet for Google Drive, OneDrive or SFTP. |
 | About 40 integration plugins + `hello` | Build, pack and pass their harness tests against fakes. **Most not tried on real devices** (status per plugin in `docs/integrations.md`) |
 | `crates/runewatt-plugin-harness` | All tests pass |
+| Declarative plugin interfaces (`ui_pages`, `crates/runewatt-pkg/src/plugin_ui.rs`, `web/src/plugin-ui`, docs/plugin-ui.md) and the Samsung Frame gallery (docs/frame-gallery.md) | Implemented (v0.5.10); package, server integration and web tests, and Chromium checks against hostile definitions and the demo gallery. **Not tried on a physical Frame TV.** The new pages' own text is English so far |
 | LAN agent sidecar, interface pinning (`docs/lan-deployment.md` option C) | Built (v0.4.43 to v0.4.47): agent in the Runewatt image, every `runewatt:lan` operation, the LAN agent setting; not yet tried with real devices |
 | Web settings (`runewatt/settings/*`, Settings pages with search; flags are starting values) | Implemented; Rust and web unit tests. **Not yet looked at in a browser against a live server** |
 

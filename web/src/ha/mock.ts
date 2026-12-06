@@ -19,6 +19,7 @@ import { SettingsError, SettingsMock } from '@/settings/mock'
 import { BackupsMock } from './mockBackups'
 import { EnergyMock } from '@/energy/mock'
 import { AccountsError, AccountsMock } from './mockAccounts'
+import { PluginUiDemo } from '@/plugin-ui/demo'
 
 /** The demo's Zigbee stick (Settings › Radios). */
 const STICK = '/host/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_ce8aa0b1ad4bed11-if00-port0'
@@ -128,6 +129,7 @@ class MockServer {
   backups = new BackupsMock()
   energy = new EnergyMock(() => [...this.entities.values()])
   accounts = new AccountsMock()
+  pluginUi = new PluginUiDemo(() => [...this.entities.values()])
   registries = new RegistriesMock(this)
   scripts = new ScriptsMock({
     engine: this.automations,
@@ -645,6 +647,10 @@ class MockServer {
     const ok = (result: unknown = null) => sock.push({ id: msg.id, type: 'result', success: true, result })
     const fail = (code: string, message: string) => sock.push({ id: msg.id, type: 'result', success: false, error: { code, message } })
     try {
+      if (msg.type.startsWith('runewatt/plugin_ui/')) {
+        void this.pluginUi.handle(msg).then(ok, e => fail('not_allowed', String(e)))
+        return
+      }
       switch (msg.type) {
         case 'ping': return sock.push({ id: msg.id, type: 'pong' })
         case 'supported_features': return ok()
@@ -690,6 +696,16 @@ class MockServer {
           return ok(out)
         }
         // ---- Runewatt plugin API (proposed) ----
+        case 'runewatt/performance': {
+          const last = Math.floor(Date.now() / 2000)
+          const after = Number(msg.after ?? 0)
+          return ok({ reset: after > last, samples: Array.from({ length: 300 }, (_, i) => {
+            const seq = last - 299 + i
+            return { seq, at: seq * 2000, process_cpu: 8 + 4 * Math.sin(seq / 9), container_cpu: 16 + 7 * Math.sin(seq / 9), host_cpu: 24,
+              process_memory: (180 + 12 * Math.sin(seq / 30)) * 1048576, container_memory: (340 + 22 * Math.sin(seq / 30)) * 1048576,
+              container_memory_limit: 1073741824, host_memory: 4294967296, host_memory_total: 8589934592, cpu_capacity: 2 }
+          }).filter(s => after > last || s.seq > after) })
+        }
         case 'runewatt/plugins/list': return ok(this.plugins)
         case 'runewatt/plugins/search': {
           const q = String(msg.query ?? '').toLowerCase()

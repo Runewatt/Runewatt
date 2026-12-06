@@ -37,8 +37,8 @@
   },
   "spacing": {
     "density": "comfortable",
-    "gap": 14,
-    "padding": 18
+    "gap": 18,
+    "padding": 22
   },
   "effects": {
     "glow": 1.6,
@@ -85,6 +85,17 @@
       "ink": "#031a1f",
       "ink_muted": "#0a3d47",
       "border": "#ffffff50"
+    },
+    "markdown": {
+      "surface": "#140a2b",
+      "border_width": 0,
+      "radius": 0
+    },
+    "clock": {
+      "surface": "#2a1856",
+      "border": "#3d2672",
+      "border_width": 1,
+      "radius": 24
     }
   },
   "states": {
@@ -103,5 +114,7 @@
     "dim": 0.55
   },
   "icons": "duotone",
-  "motion": "lively"
+  "motion": "lively",
+  "family": "Neon",
+  "variant": "Arcade"
 }

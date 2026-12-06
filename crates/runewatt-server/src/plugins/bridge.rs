@@ -283,6 +283,9 @@ fn fields_from_schema(schema: Option<&Value>) -> Map<String, Value> {
                 f.insert("description".into(), d.clone());
             }
             f.insert("required".into(), json!(required.contains(&k.as_str())));
+            if p.get("writeOnly").and_then(Value::as_bool) == Some(true) {
+                f.insert("writeOnly".into(), json!(true));
+            }
             f.insert("selector".into(), selector);
             out.insert(k.clone(), Value::Object(f));
         }

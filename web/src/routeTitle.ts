@@ -9,6 +9,8 @@ export const ROUTE_TITLES: Record<string, Key> = {
   'Dashboard themes': 'te.title',
   Energy: 'nav.energy',
   Entities: 'nav.entities',
+  'Plugin page': 'plugin_ui.page',
+  'Plugin pages': 'plugin_ui.pages',
   Automations: 'nav.automations',
   Automation: 'rt.automation',
   Scripts: 'nav.scripts',
@@ -29,6 +31,7 @@ export const ROUTE_TITLES: Record<string, Key> = {
   Helpers: 'settings.page.helpers',
   Connection: 'settings.page.connection',
   About: 'settings.page.about',
+  Performance: 'settings.page.performance',
   Settings: 'nav.settings',
 }
 

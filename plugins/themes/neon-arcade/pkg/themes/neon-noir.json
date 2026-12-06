@@ -54,6 +54,17 @@
           "color": "#22e4ff26"
         }
       ]
+    },
+    "markdown": {
+      "surface": "#140a2b",
+      "border_width": 0,
+      "radius": 0
+    },
+    "clock": {
+      "surface": "#2a1856",
+      "border": "#3d2672",
+      "border_width": 1,
+      "radius": 24
     }
   },
   "states": {
@@ -84,5 +95,11 @@
     ]
   },
   "icons": "outline",
-  "motion": "subtle"
+  "motion": "subtle",
+  "family": "Neon",
+  "variant": "Noir",
+  "spacing": {
+    "gap": 18,
+    "padding": 22
+  }
 }

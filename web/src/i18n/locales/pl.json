@@ -3121,5 +3121,11 @@
   "mp.within": "z dokładnością do {distance}",
   "mp.no_exact": "brak dokładnej lokalizacji",
   "hx.offline_change": "Nie można teraz połączyć się z {home}. Spróbuj ponownie, gdy połączenie wróci.",
-  "hx.builtin_id": "„{id}” to identyfikator wbudowanego motywu. Wybierz inny."
+  "hx.builtin_id": "„{id}” to identyfikator wbudowanego motywu. Wybierz inny.",
+  "settings.page.performance": "Wydajność",
+  "frame.title": "Galeria Frame",
+  "plugin_ui.page": "Strona wtyczki",
+  "plugin_ui.pages": "Strony wtyczek",
+  "ct.plugin": "Karta wtyczki",
+  "ctb.plugin": "Interaktywna karta dostarczana przez zainstalowaną wtyczkę."
 }

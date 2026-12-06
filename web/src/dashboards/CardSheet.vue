@@ -10,6 +10,7 @@ import { contrast, normalizeHex } from './theme'
 import CardExtras from './CardExtras.vue'
 import { MAP_DOMAINS } from './map'
 import type { CodeCard } from '@/codecards/model'
+import { pageKey, type PluginPage } from '@/plugin-ui/types'
 import { aroundLink, common, locale, slotted, t as tr } from '@/i18n'
 
 const props = defineProps<{ open: boolean; card: Card | null; takenIds: string[] }>()
@@ -164,6 +165,19 @@ const styleContrast = computed(() => {
 // ---- code cards: the stored ones to pick from, and the config handed to one ----
 const codeCards = ref<CodeCard[] | null>(null)
 const codeCardsError = ref('')
+const pluginPages = ref<PluginPage[]>([])
+const pluginPagesError = ref('')
+async function loadPluginPages() {
+  try { pluginPages.value = (await hass.conn!.sendMessagePromise<PluginPage[]>({type:'runewatt/plugin_ui/list'})).filter(p => p.placements.includes('card')) }
+  catch(e) { pluginPagesError.value = String(e) }
+}
+function choosePluginPage(key: string) {
+  const p = pluginPages.value.find(p => pageKey(p) === key)
+  if (!p || !draft.value) return
+  draft.value.options = {plugin_id:p.plugin_id,page_id:p.id}
+  draft.value.entity = p.entity_id ?? undefined
+  draft.value.title = p.title
+}
 async function loadCodeCards() {
   if (codeCards.value || hass.mode !== 'live' || !hass.conn) return
   try {
@@ -176,6 +190,7 @@ watch(
   () => draft.value?.type,
   (t) => {
     if (t === 'code') void loadCodeCards()
+    if (t === 'plugin') void loadPluginPages()
   },
   { immediate: true },
 )
@@ -345,6 +360,10 @@ function save() {
           </label>
         </template>
 
+        <template v-if="draft.type === 'plugin'">
+          <label class="field"><span>Plugin interface</span><select class="input" :value="`${opt.plugin_id ?? ''}/${opt.page_id ?? ''}/${draft.entity ?? ''}`" @change="choosePluginPage(($event.target as HTMLSelectElement).value)"><option value="//" disabled>Choose a plugin card</option><option v-for="p in pluginPages" :key="pageKey(p)" :value="pageKey(p)">{{ p.title }} · {{ p.entity_id ? hass.entities[p.entity_id]?.attributes.friendly_name ?? p.entity_id : p.plugin_name }}</option></select></label>
+          <p v-if="pluginPagesError" role="alert">{{ pluginPagesError }}</p><p v-else-if="!pluginPages.length" class="hint">No enabled plugins provide dashboard cards.</p>
+        </template>
         <template v-if="draft.type === 'code'">
           <label class="field">
             <span>{{ tr('ct.code') }}</span>

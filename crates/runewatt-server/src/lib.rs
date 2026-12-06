@@ -23,6 +23,7 @@ pub mod mobile_app;
 pub mod mqtt_broker;
 pub mod notify;
 pub mod offsite;
+pub mod performance;
 pub mod person;
 pub mod pipelines;
 pub mod plugins;
@@ -414,6 +415,11 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     extra_routes.extend(backups::routes(backups.clone()));
     extra_routes.extend(radio_ui::routes(zigbee.clone(), zwave.clone()));
     extra_routes.extend(code_cards::frame_routes());
+    extra_routes.extend(plugins::ui::routes());
+    if let Some(p) = &plugins {
+        state =
+            state.with_extension(Arc::new(plugins::ui::UiExt(plugins::ui::PluginUi::new(p.clone(), runewatt.clone()))));
+    }
     state = state.with_extension(Arc::new(settings::SettingsExt {
         settings: settings.clone(),
         auth: auth.clone(),
@@ -421,6 +427,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         plugins: plugins.clone(),
         bridge: Some(bridge.clone()),
     }));
+    state = state.with_extension(performance::Performance::start());
     state = state.with_extension(Arc::new(icons::IconsExt::new(&opts.config_dir)));
     // Dashboards, dashboard themes and theme packs (`runewatt/dashboards/*`).
     let dash = dashboards::DashboardSystem::load(&opts.config_dir, plugins.clone());

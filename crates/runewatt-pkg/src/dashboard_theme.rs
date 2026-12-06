@@ -73,6 +73,7 @@ pub const CARD_TYPES: &[&str] = &[
     "clock",
     "map",
     "code",
+    "plugin",
 ];
 pub const ICON_STYLES: &[&str] = &["outline", "filled", "duotone"];
 pub const MOTION: &[&str] = &["none", "subtle", "lively"];
@@ -505,6 +506,8 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
             "id",
             "name",
             "description",
+            "family",
+            "variant",
             "scheme",
             "palette",
             "radius",
@@ -533,6 +536,13 @@ pub fn validate_theme(input: &Value, pack_files: Option<&[String]>) -> Checked {
     }
     if let Some(n) = v.text("name", o.get("name").unwrap_or(&Value::Null), 1, 48) {
         out.insert("name".into(), n.into());
+    }
+    for key in ["family", "variant"] {
+        if let Some(value) = o.get(key)
+            && let Some(text) = v.text(key, value, 1, 48)
+        {
+            out.insert(key.into(), text.into());
+        }
     }
     if let Some(d) = o.get("description")
         && let Some(d) = v.text("description", d, 0, 120)

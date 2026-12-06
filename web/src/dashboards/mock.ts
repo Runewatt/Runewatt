@@ -72,7 +72,7 @@ export function demoPackRegistry(): RegistryPlugin[] {
       kind: 'theme',
       capabilities: [],
       theme_pack: {
-        themes: themes.map((t) => ({ id: t.id, name: t.name, scheme: t.scheme, palette: t.palette })),
+        themes: themes.map((t) => ({ id: t.id, name: t.name, scheme: t.scheme, palette: t.palette, family: t.family, variant: t.variant })),
         templates,
         actions: actions.filter((a, i) => actions.findIndex((b) => b.service === a.service) === i),
         images: p.images.length,

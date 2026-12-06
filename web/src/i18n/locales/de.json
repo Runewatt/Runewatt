@@ -2955,5 +2955,11 @@
   "mp.within": "auf {distance} genau",
   "mp.no_exact": "kein genauer Standort",
   "hx.offline_change": "{home} ist gerade nicht erreichbar. Versuch es wieder, wenn die Verbindung zurück ist.",
-  "hx.builtin_id": "„{id}“ ist die ID eines eingebauten Themes. Wähle eine andere ID."
+  "hx.builtin_id": "„{id}“ ist die ID eines eingebauten Themes. Wähle eine andere ID.",
+  "settings.page.performance": "Leistung",
+  "frame.title": "Frame-Galerie",
+  "plugin_ui.page": "Plugin-Seite",
+  "plugin_ui.pages": "Plugin-Seiten",
+  "ct.plugin": "Plugin-Karte",
+  "ctb.plugin": "Eine interaktive Karte von einem installierten Plugin."
 }

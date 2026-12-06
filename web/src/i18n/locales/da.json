@@ -2955,5 +2955,11 @@
   "mp.within": "med en nøjagtighed på {distance}",
   "mp.no_exact": "ingen præcis placering",
   "hx.offline_change": "Kan ikke nå {home} lige nu. Prøv igen, når forbindelsen er tilbage.",
-  "hx.builtin_id": "“{id}” er id’et på et indbygget tema. Vælg et andet id."
+  "hx.builtin_id": "“{id}” er id’et på et indbygget tema. Vælg et andet id.",
+  "settings.page.performance": "Ydeevne",
+  "frame.title": "Frame-galleri",
+  "plugin_ui.page": "Plugin-side",
+  "plugin_ui.pages": "Plugin-sider",
+  "ct.plugin": "Plugin-kort",
+  "ctb.plugin": "Et interaktivt kort fra et installeret plugin."
 }

@@ -2,10 +2,10 @@
   "manifest_version": 1,
   "kind": "theme",
   "id": "dev.runewatt.examples.theme_neon_arcade",
-  "name": "Neon Arcade",
-  "version": "1.0.0",
+  "name": "Neon",
+  "version": "1.0.1",
   "api": "0.1.0",
-  "description": "Two bold dark themes (an image-backed synthwave sunset and a midnight gradient) plus a Game night dashboard.",
+  "description": "A cinematic dashboard with Arcade and Noir palettes, vivid lighting controls, media, climate and a complete Game night layout.",
   "authors": [
     "Runewatt contributors"
   ],

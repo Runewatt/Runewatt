@@ -1,6 +1,7 @@
 import type { AreaRegistryEntry, HassAttributes, HassConfig, HassServices } from './types'
 import { publicUrl } from '@/utils/demoSite'
 import { sunState } from './sun'
+import { pluginDemoSeeds } from '@/plugin-ui/demo'
 
 export interface Seed {
   entity_id: string
@@ -67,6 +68,7 @@ const light = (name: string, extra: HassAttributes = {}): HassAttributes => ({
 })
 
 export const DEMO_SEEDS: Seed[] = [
+  ...pluginDemoSeeds,
   // Living room
   { entity_id: 'light.living_room_ceiling', state: 'on', area: 'living_room', attributes: light('Ceiling', { brightness: 204, color_mode: 'color_temp', color_temp_kelvin: 2700, rgb_color: [255, 167, 87] }) },
   { entity_id: 'light.living_room_lamp', state: 'on', area: 'living_room', attributes: light('Reading lamp', { brightness: 140, color_mode: 'hs', hs_color: [18, 62], rgb_color: [255, 142, 97] }) },

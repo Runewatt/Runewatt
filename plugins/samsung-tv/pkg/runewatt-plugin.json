@@ -2,12 +2,12 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.samsung_tv",
   "name": "Samsung TV (local)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
   ],
-  "description": "Samsung Tizen TVs (2016+) controlled locally: power (Wake-on-LAN on), volume, mute, playback keys, inputs and installed apps, any remote key. Pairs by accepting a prompt on the TV.",
+  "description": "Samsung Tizen TVs controlled locally, with pairing, power, volume, inputs and apps. Frame TVs also offer a photo gallery, JPEG uploads, Art Mode and slideshows. Enable Frame Art Mode in configuration.",
   "authors": [
     "Runewatt contributors"
   ],
@@ -31,6 +31,10 @@
     {
       "capability": "lan:wol:{config.mac}",
       "reason": "Turns the TV on by sending a Wake-on-LAN packet to the MAC address you entered."
+    },
+    {
+      "capability": "lan:tcp:{config.host}:1024-65535",
+      "reason": "Frame photo uploads and thumbnails use a transfer port selected by the TV. Connections are restricted to the TV address you enter; needed only for the Frame gallery."
     }
   ],
   "config_schema": {
@@ -52,15 +56,55 @@
         "type": "integer",
         "default": 10,
         "minimum": 5
+      },
+      "frame_art": {
+        "type": "boolean",
+        "title": "Frame Art Mode (Frame TV only)",
+        "default": false
       }
     }
   },
   "keywords": [
     "media",
-    "local network"
+    "local network",
+    "photos",
+    "Samsung Frame"
   ],
   "limits": {
     "memory_mb": 32,
     "storage_kb": 1024
-  }
+  },
+  "ui_pages": [
+    {
+      "id": "gallery",
+      "title": "Frame gallery",
+      "icon": "mdi:image-multiple",
+      "placements": [
+        "page",
+        "entity",
+        "card"
+      ],
+      "entity_domains": [
+        "media_player"
+      ],
+      "requires_attribute": "frame_art",
+      "services": [
+        "samsung_tv.pair",
+        "samsung_tv.art_request",
+        "samsung_tv.art_job",
+        "samsung_tv.art_upload_begin",
+        "samsung_tv.art_upload_chunk"
+      ],
+      "components": [
+        {
+          "type": "gallery",
+          "request": "samsung_tv.art_request",
+          "job": "samsung_tv.art_job",
+          "upload_begin": "samsung_tv.art_upload_begin",
+          "upload_chunk": "samsung_tv.art_upload_chunk",
+          "pair": "samsung_tv.pair"
+        }
+      ]
+    }
+  ]
 }

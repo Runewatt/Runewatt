@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import Sheet from '@/components/Sheet.vue'
+import PluginSuggestions from './PluginSuggestions.vue'
 import Icon from '@/components/Icon.vue'
 import type { TemplateEntry } from './types'
 import { useDashboards } from './store'
@@ -59,6 +60,7 @@ async function onFile(ev: Event) {
         </label>
         <button class="btn btn-primary" type="submit" :disabled="!title.trim() || busy">{{ tr('nd.create') }}</button>
       </form>
+      <PluginSuggestions v-if="open" @created="emit('created', $event)" />
       <h3>{{ tr('nd.from_template') }}</h3>
       <p v-if="!store.templates.length" class="muted">
         {{ tr('nd.no_templates') }}

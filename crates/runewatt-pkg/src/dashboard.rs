@@ -80,6 +80,7 @@ fn option_keys(ty: &str) -> &'static [&'static str] {
         "alarm-panel" => &["modes"],
         "clock" => &["style", "seconds", "date", "time_zone"],
         "code" => &["card", "config"],
+        "plugin" => &["plugin_id", "page_id"],
         _ => &[],
     }
 }
@@ -169,6 +170,9 @@ fn valid_service(s: &str) -> bool {
 
 /// Theme reference: `pack:<package id>/<theme id>` or `user:<theme id>`.
 pub fn valid_theme_ref(s: &str) -> bool {
+    if let Some(id) = s.strip_prefix("app:") {
+        return crate::dashboard_theme::valid_theme_id(id);
+    }
     if let Some(id) = s.strip_prefix("user:") {
         return crate::dashboard_theme::valid_theme_id(id);
     }
@@ -408,7 +412,7 @@ fn action(v: &mut V, path: &str, val: &Value) -> Option<Value> {
     Some(Value::Object(m))
 }
 
-fn valid_icon(s: &str) -> bool {
+pub(crate) fn valid_icon(s: &str) -> bool {
     slug(s, 32) || s.split_once(':').is_some_and(|(namespace, name)| slug(namespace, 48) && slug(name, 128))
 }
 
@@ -871,6 +875,22 @@ fn card(v: &mut V, path: &str, val: &Value) -> Option<Value> {
                     om.insert("modes".into(), m.clone());
                 } else {
                     v.err(&format!("{op}.modes"), "must list home, away, night and/or vacation");
+                }
+            }
+        }
+        "plugin" => {
+            for key in ["plugin_id", "page_id"] {
+                match opts.get(key).and_then(Value::as_str) {
+                    Some(s)
+                        if if key == "page_id" {
+                            crate::plugin_ui::slug(s)
+                        } else {
+                            s.len() <= 128 && s.split('.').count() >= 2 && s.split('.').all(crate::plugin_ui::slug)
+                        } =>
+                    {
+                        om.insert(key.into(), s.into());
+                    }
+                    _ => v.err(&format!("{op}.{key}"), "a valid plugin/page id is required"),
                 }
             }
         }
