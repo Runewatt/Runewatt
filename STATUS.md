@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.5.28**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.5.29**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -187,8 +187,8 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      containers.
    - More languages in the common dictionary (24 since v0.5.17). The web app is translated into
      21 of them (v0.4.40 to v0.4.112; docs/localization.md, "The web app"), and plugin text follows
-     the browser's language since v0.5.16; entity names, service text and the server settings
-     form still follow the server's.
+     the browser's language since v0.5.16, and the server settings form since v0.5.29; entity
+     names and service text still follow the server's.
    - Reading HA backup archives isn't planned: the importer already reads the config folder
      inside one.
 

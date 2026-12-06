@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.29 (2026-12-05)
+
+- The server settings pages (Home, Network, Plugins, Limits, Server, Home Assistant, Backups and Radios) are translated into all 21 languages of the web app: page names and blurbs, section titles, each setting's label, help and choices, and the startup values. Text a plugin adds still shows as the server sent it.
+- A "New in Runewatt" entry and a pip on the first section of each server settings page.
+
 ## v0.5.28 (2026-12-05)
 
 - The server settings can now be translated in the web app: their pages, sections, labels, help, choices and startup values are looked up by key and keep the server's English where there's no translation yet, as for a choice a plugin adds. English keys for all of them, and a test that keeps them word for word with the server's own text.

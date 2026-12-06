@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 import BackupsPanel from '@/components/settings/BackupsPanel.vue'
 import HaBridgeStatus from '@/components/settings/HaBridgeStatus.vue'
 import HaImportPanel from '@/components/settings/HaImportPanel.vue'
@@ -38,8 +39,8 @@ const pendingHere = computed(() => groups.value.flatMap((g) => g.settings).filte
       <BackupsPanel v-if="page === 'backups'" />
       <LocationPanel v-if="page === 'home'" />
       <RadiosPanel v-if="page === 'radios'" />
-      <section v-for="g in groups" :key="g.title" class="card" :aria-label="g.title">
-        <h2>{{ g.title }}</h2>
+      <section v-for="(g, i) in groups" :key="g.title" class="card" :aria-label="g.title">
+        <h2>{{ g.title }}<NewPip v-if="i === 0" id="settings-your-language" /></h2>
         <SettingField v-for="s in g.settings" :key="s.key" :setting="s" :pending="pending.has(s.key)" />
       </section>
       <HaImportPanel v-if="page === 'homeassistant'" />

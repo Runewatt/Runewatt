@@ -349,7 +349,7 @@ A few habits keep the translations whole sentences:
   (v0.5.17) but not yet in the web app, which reads English for them.
 - Some text the server sends (entity names, service text, camera status, and the messages when a
   server setting is refused) follows the server's language, not the one picked in the browser.
-  The server settings themselves are translated in the app, by key (above). The plugin store,
+  The server settings themselves are translated in the app, by key, into all 21 languages (above). The plugin store,
   installed plugins, their settings and consent sheets and plugin pages follow the browser's:
   the web app sends its language with each `runewatt/plugins/*` and `runewatt/plugin_ui/*`
   command as `language`, and a client that sends none gets the server's. The demo house's
