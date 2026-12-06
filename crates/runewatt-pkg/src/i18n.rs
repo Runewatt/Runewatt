@@ -54,8 +54,8 @@ const PLURAL_CATEGORIES: &[&str] = &["zero", "one", "two", "few", "many", "other
 
 /// Languages the common dictionary ships in.
 pub const COMMON_LANGUAGES: &[&str] = &[
-    "en", "cs", "da", "de", "el", "es", "fi", "fr", "it", "ja", "ko", "nb", "nl", "pl", "pt", "pt-PT", "sv", "tr",
-    "uk", "zh-Hans", "zh-Hant",
+    "en", "cs", "da", "de", "el", "es", "fi", "fr", "hu", "it", "ja", "ko", "nb", "nl", "pl", "pt", "pt-PT", "ro",
+    "ru", "sv", "tr", "uk", "zh-Hans", "zh-Hant",
 ];
 
 fn common_source(lang: &str) -> Option<&'static str> {
@@ -68,6 +68,7 @@ fn common_source(lang: &str) -> Option<&'static str> {
         "es" => Some(include_str!("../locales/common/es.json")),
         "fi" => Some(include_str!("../locales/common/fi.json")),
         "fr" => Some(include_str!("../locales/common/fr.json")),
+        "hu" => Some(include_str!("../locales/common/hu.json")),
         "it" => Some(include_str!("../locales/common/it.json")),
         "ja" => Some(include_str!("../locales/common/ja.json")),
         "ko" => Some(include_str!("../locales/common/ko.json")),
@@ -76,6 +77,8 @@ fn common_source(lang: &str) -> Option<&'static str> {
         "pl" => Some(include_str!("../locales/common/pl.json")),
         "pt" => Some(include_str!("../locales/common/pt.json")),
         "pt-PT" => Some(include_str!("../locales/common/pt-PT.json")),
+        "ro" => Some(include_str!("../locales/common/ro.json")),
+        "ru" => Some(include_str!("../locales/common/ru.json")),
         "sv" => Some(include_str!("../locales/common/sv.json")),
         "tr" => Some(include_str!("../locales/common/tr.json")),
         "uk" => Some(include_str!("../locales/common/uk.json")),
@@ -233,6 +236,17 @@ pub fn plural_category(lang: &str, n: f64) -> &'static str {
                 "few"
             } else if (11..=99).contains(&m) {
                 "many"
+            } else {
+                "other"
+            }
+        }
+        // Romanian (and Moldovan): 1 is singular; 0, fractions and 2 to 19 (also 101 to 119, …)
+        // take "few"; 20 and up otherwise take "other", with "de": "20 de minute".
+        "ro" | "mo" => {
+            if int && i == 1 {
+                "one"
+            } else if !int || i == 0 || (1..=19).contains(&(i % 100)) {
+                "few"
             } else {
                 "other"
             }
@@ -836,6 +850,8 @@ mod tests {
         assert_eq!(pl, ["one", "few", "many", "many", "few", "many"]);
         let cs: Vec<_> = [1.0, 3.0, 5.0, 1.5].map(|n| plural_category("cs", n)).into();
         assert_eq!(cs, ["one", "few", "other", "many"]);
+        let ro: Vec<_> = [0.0, 1.0, 2.0, 19.0, 20.0, 101.0, 120.0, 1.5].map(|n| plural_category("ro", n)).into();
+        assert_eq!(ro, ["few", "one", "few", "few", "other", "few", "other", "few"]);
         let ar: Vec<_> = [0.0, 1.0, 2.0, 5.0, 11.0, 100.0, 103.0].map(|n| plural_category("ar", n)).into();
         assert_eq!(ar, ["zero", "one", "two", "few", "many", "other", "few"]);
     }
@@ -899,7 +915,9 @@ mod tests {
     fn rendering() {
         assert_eq!(render(&json!("@common.state.on"), "fr-CA", &[]), "Allumé");
         // A language the dictionary doesn't have reads English.
-        assert_eq!(render(&json!("@common.state.on"), "hu", &[]), "On");
+        assert_eq!(render(&json!("@common.state.on"), "vi", &[]), "On");
+        assert_eq!(render(&json!("@common.state.on"), "hu", &[]), "Be");
+        assert_eq!(render(&json!("@common.state.locked"), "ru-BY", &[]), "Заперто");
         assert_eq!(render(&json!("@common.state.on"), "fi", &[]), "Päällä");
         assert_eq!(render(&json!("@common.state.locked"), "el-CY", &[]), "Κλειδωμένο");
         assert_eq!(render(&json!("@common.state.on"), "sv-FI", &[]), "På");
@@ -909,6 +927,11 @@ mod tests {
         assert_eq!(render(&json!("@common.state.locked"), "nn", &[]), "Låst");
         assert_eq!(render(&json!("@common.state.on"), "tr", &[]), "Açık");
         let minutes = |lang: &str, n: &str| render(&json!("@common.time.minutes"), lang, &[("count", n)]);
+        let ru = [1, 3, 5, 11, 21, 22].map(|n| minutes("ru", &n.to_string()));
+        assert_eq!(ru, ["1 минута", "3 минуты", "5 минут", "11 минут", "21 минута", "22 минуты"]);
+        let ro = [1, 2, 20, 101].map(|n| minutes("ro-MD", &n.to_string()));
+        assert_eq!(ro, ["1 minut", "2 minute", "20 de minute", "101 minute"]);
+        assert_eq!(minutes("hu", "5"), "5 perc");
         assert_eq!([minutes("pl", "1"), minutes("pl", "3"), minutes("pl", "5")], ["1 minuta", "3 minuty", "5 minut"]);
         assert_eq!([minutes("cs", "1"), minutes("cs", "3"), minutes("cs", "5")], ["1 minuta", "3 minuty", "5 minut"]);
         let uk = [1, 3, 5, 11, 21, 22].map(|n| minutes("uk", &n.to_string()));

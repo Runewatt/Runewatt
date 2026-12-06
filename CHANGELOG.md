@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.17 (2026-12-05)
+
+- Hungarian, Romanian and Russian in the plugin common dictionary (24 languages): a plugin that points at `@common.*` entries reads in them with nothing more to do, for a server set to one of them and for anyone whose browser is. Romanian gets its plural rule (`one`, `few` for 0 and 2 to 19, `other` with "de": "20 de minute"). The web app itself isn't in these three yet and reads English for them.
+
 ## v0.5.16 (2026-12-05)
 
 - Plugin names, descriptions, settings forms and consent sheets follow the language picked in the web app, not only the server's: `runewatt/plugins/*` commands take a `language`, which the web app sends with each one (and the store refreshes when it changes). Without one, the server's language is used, as before. Entity names, service text and the server settings form still follow the server's language.

@@ -19,8 +19,9 @@ The server also ships a **common dictionary**: a few hundred phrases every integ
 *Polling interval*, and messages like *Can't reach {host}.*), already translated. Point at
 an entry instead of writing the text, and the plugin is translated into every language the
 dictionary has: today English, Czech, Danish, German, Greek, Spanish, Finnish, French,
-Italian, Japanese, Korean, Norwegian (Bokmål), Dutch, Polish, Portuguese (Brazilian and
-European), Swedish, Turkish, Ukrainian, and Simplified and Traditional Chinese.
+Hungarian, Italian, Japanese, Korean, Norwegian (Bokmål), Dutch, Polish, Portuguese (Brazilian
+and European), Romanian, Russian, Swedish, Turkish, Ukrainian, and Simplified and Traditional
+Chinese.
 
 ## Shipping translations
 
@@ -160,8 +161,8 @@ larger than the 64 KiB a page may be shows that page's components in the manifes
 `{name}` in a string is replaced by the argument of that name. A string can be an object of
 plural forms instead (`zero`, `one`, `two`, `few`, `many`, `other`); the `count` argument
 picks one by the language's plural rules. `other` is required, and is the fallback for a
-form the file leaves out. French, Portuguese, Russian, Ukrainian, Polish, Czech, Arabic and
-the other languages with unusual rules are covered; languages with no plural forms
+form the file leaves out. French, Portuguese, Romanian, Russian, Ukrainian, Polish, Czech,
+Arabic and the other languages with unusual rules are covered; languages with no plural forms
 (Japanese, Chinese, Korean, …) always use `other`.
 
 ## The common dictionary
@@ -331,9 +332,10 @@ A few habits keep the translations whole sentences:
 
 ## Not yet
 
-- More languages in the common dictionary (Hungarian, Romanian, Russian, Arabic, Hebrew, …).
+- More languages in the common dictionary (Arabic, Hebrew, Bulgarian, Vietnamese, …).
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
-  lay pages out right to left.
+  lay pages out right to left. Hungarian, Romanian and Russian are in the dictionary
+  (v0.5.17) but not yet in the web app, which reads English for them.
 - Some text the server sends (the server settings form, entity names, service text, camera
   status) follows the server's language, not the one picked in the browser. The plugin store,
   installed plugins, their settings and consent sheets and plugin pages follow the browser's:

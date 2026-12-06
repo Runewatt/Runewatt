@@ -82,8 +82,9 @@ fn entity_names_follow_the_server_language() {
         ("sv", "Den Temperatur"),
         ("pl", "Den Temperatura"),
         ("fi", "Den Lämpötila"),
+        ("hu", "Den Hőmérséklet"),
         // Not in the common dictionary: English.
-        ("hu", "Den Temperature"),
+        ("vi", "Den Temperature"),
     ] {
         let mut h = Harness::new("virtual-thermostat").config(json!({"name": "Den"})).language(lang).build().unwrap();
         h.init().unwrap();

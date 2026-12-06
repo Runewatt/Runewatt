@@ -34,7 +34,10 @@ describe('web app languages', () => {
 
   it('has the languages of the plugin common dictionary', () => {
     const dictionary = Object.keys(dictionaryFiles).map((p) => p.split('/').pop()!.replace('.json', ''))
-    expect([...LANGUAGES].sort()).toEqual(dictionary.sort())
+    // In the dictionary (for plugins and the server) but not translated here yet: the app reads
+    // English for them, and still asks the server for plugin text in them (readerLanguage).
+    const notYet = ['hu', 'ro', 'ru']
+    expect([...LANGUAGES, ...notYet].sort()).toEqual(dictionary.sort())
   })
 
   it('asks the server for plugin text in the language the person reads, even one the app lacks', () => {
