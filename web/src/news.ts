@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-tabs', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
+    title: 'Plugins and themes, each on their own tab, with search',
+    body: 'Installed plugins and installed theme packs now have a tab each, and Browse holds the catalog of both. A search box finds what you have installed by name, publisher or tag, and searches the catalog when you browse. Each plugin’s Settings button comes first. Plugin pages appear in the menu only once a plugin you have installed has one.',
+  },
+  {
     id: 'plugin-retrying', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
     title: 'A plugin that can’t reach its service waits, not crashes',
     body: 'When a plugin can’t start because the network is down or a device or cloud service doesn’t answer, it now shows Retrying with the reason, and tries again on its own until it gets through. It’s no longer counted as a crash or turned off after a few tries. Try now starts it straight away.',

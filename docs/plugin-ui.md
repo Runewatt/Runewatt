@@ -29,6 +29,10 @@ Page titles, text, and button and form labels can be translated in the plugin's
 translation files (`ui_pages` in [localization.md](localization.md#plugin-pages)); each
 reader sees the page in their browser's language.
 
+Placements say where a page shows: `page` lists it under **Plugin pages** (in the app's menu,
+which shows that place only once an installed plugin has such a page), `entity` on the device's
+own page, and `card` as a dashboard card.
+
 Services must be exact names in the plugin's namespace or its declared entity
 domains. Device pages are bound to one readable entity owned by the plugin.
 `requires_attribute` optionally requires a true boolean attribute on that entity.

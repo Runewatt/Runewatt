@@ -3,16 +3,16 @@ import Icon from './Icon.vue'
 import ApplySettings from './ApplySettings.vue'
 import NewPip from './NewPip.vue'
 import type { IconName } from './icons'
-import { useHass } from '@/stores/hass'
+import { computed } from 'vue'
 import { useUi } from '@/stores/ui'
-import { useConnectionStatus } from '@/composables/useConnectionStatus'
+import { usePluginPages } from '@/plugin-ui/pageList'
 import { newsTray, newUnder, unseen, notesCount, notesTitle } from '@/news'
 import { t, type Key } from '@/i18n'
 
-const hass = useHass()
 const ui = useUi()
+const pluginPages = usePluginPages()
 
-const links: { to: string; label: Key; icon: IconName }[] = [
+const places: { to: string; label: Key; icon: IconName }[] = [
   { to: '/', label: 'nav.home', icon: 'home' },
   { to: '/energy', label: 'nav.energy', icon: 'leaf' },
   { to: '/entities', label: 'nav.entities', icon: 'list' },
@@ -20,10 +20,10 @@ const links: { to: string; label: Key; icon: IconName }[] = [
   { to: '/scripts', label: 'nav.scripts', icon: 'code' },
   { to: '/scenes', label: 'nav.scenes', icon: 'sparkle' },
   { to: '/plugins', label: 'nav.plugins', icon: 'package' },
-  { to: '/plugin-pages', label: 'plugin_ui.pages', icon: 'grid' },
+  { to: '/plugin-pages', label: 'plugin_ui.pages_short', icon: 'grid' },
 ]
-
-const { text: statusText } = useConnectionStatus()
+// Plugin pages only once a plugin has one.
+const links = computed(() => places.filter((l) => l.to !== '/plugin-pages' || pluginPages.pages.length > 0))
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 </script>
 
@@ -54,9 +54,9 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
         <span class="kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</span>
         <span class="visually-hidden">{{ t('nav.quick_actions') }}</span>
       </button>
-      <RouterLink to="/settings" class="status" active-class="active" :data-status="hass.status" :title="statusText">
-        <span class="status-icon"><Icon name="sliders" :size="22" /><span class="status-dot" aria-hidden="true"></span></span>
-        <strong>{{ t('nav.settings') }}</strong><span class="status-text">{{ statusText }}</span>
+      <RouterLink to="/settings" class="link" active-class="active">
+        <span class="link-icon"><Icon name="sliders" :size="22" /></span>
+        <span class="link-label">{{ t('nav.settings') }}</span>
       </RouterLink>
     </div>
   </nav>
@@ -100,6 +100,12 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   font-weight: 700;
   border-radius: var(--radius-m);
 }
+.link-label {
+  max-width: 100%;
+  text-align: center;
+  line-height: 1.2;
+  hyphens: auto;
+}
 .link-icon {
   display: grid;
   place-items: center;
@@ -133,7 +139,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   padding: 6px 2px;
   border-radius: var(--radius-m);
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  hyphens: auto;
   font-size: var(--t-xs);
   font-weight: 700;
   cursor: pointer;
@@ -194,38 +200,6 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
   border-radius: 6px;
   padding: 1px 6px;
 }
-.status {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  font-size: 0.7rem;
-  color: var(--ink-muted);
-  text-align: center;
-  max-width: 80px;
-  text-decoration: none;
-  padding: 8px;
-  border-radius: var(--radius-m);
-}
-.status:hover { background: var(--surface-2); color: var(--ink); }
-.status strong { font-size: var(--t-xs); }
-.status-icon { position: relative; display: grid; place-items: center; width: 48px; height: 30px; }
-.status.active .status-icon { color: var(--selection); background: var(--selection-soft); border-radius: 99px; }
-.status-dot {
-  position: absolute; right: 3px; bottom: 2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink-faint);
-}
-/* Connection state is steady; it is not an unread notification. */
-.status[data-status='connected'] .status-dot {
-  background: var(--on);
-}
-.status[data-status='reconnecting'] .status-dot,
-.status[data-status='connecting'] .status-dot {
-  background: var(--warn);
-}
-
 /* Phones use the app bar and its menu (PhoneNav.vue) instead. */
 @media (max-width: 760px) {
   .rail {

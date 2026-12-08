@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.32 (2026-12-05)
+
+- The plugins page has a tab each for installed plugins and installed theme packs, and a Browse tab for the catalog of both, with Plugins and Themes chips.
+- A search box next to the tabs finds installed plugins and theme packs by name, publisher, tag or summary, and searches the catalog when browsing.
+- A plugin's Settings (or Permissions) button comes first in its row.
+- Plugin pages appear in the menu (as Pages in the side rail) only once an installed plugin has a page, and the Plugin pages view is restyled to match the rest of the app.
+- The Settings button in the side rail no longer shows a connection dot and status line, and the phone menu no longer shows Connected. Losing the connection is still shown by the offline banner and page.
+- Theme cards no longer show a "Theme" tag beside their Theme badge.
+
 ## v0.5.31 (2026-12-05)
 
 - A plugin whose start-up fails with an error, such as a cloud service that didn't answer, is no longer treated as a crash. It shows as Retrying with the error and tries again on its own with backoff (up to five minutes), for as long as it takes. It is never disabled for this, and no crash is counted. A trap or timeout during start-up is still a crash.

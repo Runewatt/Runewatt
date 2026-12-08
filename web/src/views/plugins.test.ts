@@ -24,7 +24,7 @@ afterEach(() => {
 })
 
 describe('plugins page', () => {
-  it('keeps CPU percentages proportional, links entities, and separates theme browsing', async () => {
+  it('keeps CPU percentages proportional, links entities, and separates themes', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')
     document.body.appendChild(el)
@@ -40,12 +40,44 @@ describe('plugins page', () => {
     await wait(30)
     expect([...el.querySelectorAll<HTMLElement>('.meter .bar > span')].some((s) => s.style.width === '48%')).toBe(true)
     expect(el.querySelector<HTMLAnchorElement>('.entity-count')?.getAttribute('href')).toContain('plugin=')
+    // Installed theme packs have their own tab.
+    const names = () => [...el.querySelectorAll('.installed .inst .pname')].map((h) => h.textContent)
+    const themes = plugins.installed.filter((p) => p.kind === 'theme' || p.category === 'theme').map((p) => p.name)
+    expect(themes.length).toBeGreaterThan(0)
+    expect(names().some((n) => themes.includes(n!))).toBe(false)
     el.querySelector<HTMLButtonElement>('#tab-themes')!.click()
     await wait(30)
-    expect([...el.querySelectorAll('.catalog .entry')].every((e) => e.classList.contains('theme'))).toBe(true)
+    expect(names()).toEqual(themes)
+    // Browsing the catalog: plugins, or theme packs.
     el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
     await wait(30)
     expect(el.querySelector('.catalog .entry.theme')).toBeNull()
+    el.querySelector<HTMLButtonElement>('[data-testid="browse-themes"]')!.click()
+    await wait(30)
+    expect([...el.querySelectorAll('.catalog .entry')].every((e) => e.classList.contains('theme'))).toBe(true)
+  })
+
+  it('searches what is installed', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' })
+    app.use(createPinia()).use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    await until(() => el.querySelectorAll('.installed .inst').length > 1)
+    const box = el.querySelector<HTMLInputElement>('[data-testid="plugin-search"]')!
+    box.value = 'hue'
+    box.dispatchEvent(new Event('input'))
+    await wait(30)
+    expect([...el.querySelectorAll('.installed .inst .pname')].map((h) => h.textContent)).toEqual(['Philips Hue'])
+    box.value = 'nothing like this'
+    box.dispatchEvent(new Event('input'))
+    await wait(30)
+    expect(el.querySelector('.installed .inst')).toBeNull()
+    await until(() => !!el.querySelector('.installed .none'))
+    expect(el.querySelector('.installed .none')!.textContent).toContain('Nothing installed matches')
   })
 
   it('shows how the separate plugin process is doing', async () => {

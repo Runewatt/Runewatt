@@ -14,7 +14,7 @@ import { useHass } from '@/stores/hass'
 import { useUi } from '@/stores/ui'
 import { useDashboards } from '@/dashboards/store'
 import { useSettingsPages } from '@/settings/pages'
-import { useConnectionStatus } from '@/composables/useConnectionStatus'
+import { usePluginPages } from '@/plugin-ui/pageList'
 import { useAppThemeVars } from '@/themes/appVars'
 import { sharePath } from '@/share/link'
 import { newOn, newsTray, newUnder, unseen, notesTitle } from '@/news'
@@ -26,13 +26,13 @@ const hass = useHass()
 const ui = useUi()
 const dashboards = useDashboards()
 const { groups: settingsGroups, pages: settingsPages, refresh: refreshSettings } = useSettingsPages()
-const { status, text: statusText } = useConnectionStatus()
+const pluginPages = usePluginPages()
 const appVars = useAppThemeVars()
 
 const burger = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 
-const places: { to: string; label: Key; icon: IconName }[] = [
+const allPlaces: { to: string; label: Key; icon: IconName }[] = [
   { to: '/energy', label: 'nav.energy', icon: 'leaf' },
   { to: '/entities', label: 'nav.entities', icon: 'list' },
   { to: '/automations', label: 'nav.automations', icon: 'bolt' },
@@ -41,6 +41,8 @@ const places: { to: string; label: Key; icon: IconName }[] = [
   { to: '/plugins', label: 'nav.plugins', icon: 'package' },
   { to: '/plugin-pages', label: 'plugin_ui.pages', icon: 'grid' },
 ]
+// Plugin pages only once a plugin has one.
+const places = computed(() => allPlaces.filter((p) => p.to !== '/plugin-pages' || pluginPages.pages.length > 0))
 
 const guest = computed(() => hass.mode === 'share')
 const dashId = computed(() => {
@@ -242,10 +244,8 @@ function onTouchEnd(e: TouchEvent) {
             <p v-else class="shared-note">{{ t('nav.shared') }}</p>
           </nav>
 
-          <div class="foot" :data-status="status" role="status">
-            <span class="dot" aria-hidden="true"></span>
-            <span>{{ statusText }}</span>
-            <span v-if="server" class="server">{{ server }}</span>
+          <div v-if="server" class="foot">
+            <span class="server">{{ server }}</span>
           </div>
         </div>
       </div>
@@ -476,26 +476,10 @@ ul {
   color: var(--ink-muted);
 }
 .server {
-  margin-left: auto;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink-faint);
-  flex: none;
-}
-.foot[data-status='connected'] .dot {
-  background: var(--on);
-  box-shadow: 0 0 0 3px var(--on-soft);
-}
-.foot[data-status='reconnecting'] .dot,
-.foot[data-status='connecting'] .dot {
-  background: var(--warn);
 }
 .menu-enter-active,
 .menu-leave-active {

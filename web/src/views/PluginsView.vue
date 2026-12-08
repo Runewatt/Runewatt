@@ -19,12 +19,30 @@ import { vRoving } from '@/composables/roving'
 const plugins = usePlugins()
 const hass = useHass()
 const route = useRoute()
-// ?browse=theme opens the catalog on theme packs (linked from the dashboard theme picker).
-const tab = ref<'installed' | 'browse' | 'themes'>(route.query.browse === 'theme' ? 'themes' : route.query.browse ? 'browse' : 'installed')
-const onlyThemes = computed(() => tab.value === 'themes')
+// Installed plugins, installed theme packs, and the catalog to browse for more of either.
+// ?browse opens the catalog, and ?browse=theme opens it on theme packs (the dashboard theme picker links there).
+const tab = ref<'installed' | 'themes' | 'browse'>(route.query.browse ? 'browse' : 'installed')
+const kind = ref<'plugins' | 'themes'>(route.query.browse === 'theme' ? 'themes' : 'plugins')
+const onlyThemes = computed(() => kind.value === 'themes')
 const isTheme = (p: RegistryPlugin) => p.kind === 'theme' || p.category === 'theme'
 const shown = computed(() => (onlyThemes.value ? plugins.results.filter(isTheme) : plugins.results.filter((p) => !isTheme(p))))
 const q = ref('')
+/** Installed plugins and theme packs matching the search: name, publisher, tags and summary. */
+const matches = (p: InstalledPlugin) => {
+  const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const hay = [p.name, p.id, p.publisher, p.summary, p.category, ...(p.tags ?? [])].join(' ').toLowerCase()
+  return words.every((w) => hay.includes(w))
+}
+const installedPlugins = computed(() => plugins.installed.filter((p) => !isTheme(p)))
+const installedThemes = computed(() => plugins.installed.filter(isTheme))
+const listed = computed(() => (tab.value === 'themes' ? installedThemes.value : installedPlugins.value).filter(matches))
+/** A tag on a card searches for it in the catalog, among plugins or theme packs like it. */
+function searchTag(tag: string, p: RegistryPlugin) {
+  q.value = tag
+  kind.value = isTheme(p) ? 'themes' : 'plugins'
+  tab.value = 'browse'
+}
 const logPlugin = ref<InstalledPlugin | null>(null)
 const logLines = ref<{ time: string; level: string; message: string }[]>([])
 const logError = ref('')
@@ -41,7 +59,7 @@ async function refreshLogs() {
 }
 function openLogs(p: InstalledPlugin) { logPlugin.value = p; logLines.value = []; void refreshLogs() }
 const capsFor = (p: RegistryPlugin) => [...new Map(p.capabilities.map((c) => [capabilityInfo(c.id).title, c])).values()]
-const tagsFor = (p: RegistryPlugin) => [...new Set(p.tags ?? [p.category])].filter((x) => x !== 'utility').slice(0, 6)
+const tagsFor = (p: RegistryPlugin) => [...new Set(p.tags ?? [p.category])].filter((x) => x !== 'utility' && x !== 'theme').slice(0, 6)
 
 const sheet = ref<{ plugin: RegistryPlugin | InstalledPlugin; mode: 'install' | 'edit'; diff?: ConsentDiff | null } | null>(null)
 
@@ -190,7 +208,7 @@ async function confirm(grants: string[]) {
   if (mode === 'install') {
     if (await plugins.install(plugin, grants, !!diff)) {
       sheet.value = null
-      tab.value = 'installed'
+      tab.value = isTheme(plugin) ? 'themes' : 'installed'
       if ((plugin as RegistryPlugin).github) repo.value = ''
     }
   } else {
@@ -229,16 +247,25 @@ async function saveConfig(config: Record<string, unknown>) {
         </p>
         <button class="btn btn-small" type="button" @click="plugins.refreshCatalog()">{{ t('gen.try_again') }}</button>
       </div>
-      <div class="tabs" role="tablist" v-roving :aria-label="t('nav.plugins')">
-        <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
-          {{ t('pv.installed') }} <span class="count">{{ plugins.installed.length }}</span>
-        </button>
-        <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'">{{ t('nav.plugins') }}</button>
-        <button role="tab" type="button" class="tab" :aria-selected="tab === 'themes'" aria-controls="panel-browse" id="tab-themes" @click="tab = 'themes'">{{ t('pv.themes') }}</button>
+      <div class="bar-row">
+        <div class="tabs" role="tablist" v-roving :aria-label="t('nav.plugins')">
+          <button role="tab" type="button" class="tab" :aria-selected="tab === 'installed'" aria-controls="panel-installed" id="tab-installed" @click="tab = 'installed'">
+            {{ t('nav.plugins') }} <span class="count">{{ installedPlugins.length }}</span>
+          </button>
+          <button role="tab" type="button" class="tab" :aria-selected="tab === 'themes'" aria-controls="panel-installed" id="tab-themes" @click="tab = 'themes'">
+            {{ t('pv.themes') }} <span class="count">{{ installedThemes.length }}</span><NewPip id="plugin-tabs" />
+          </button>
+          <button role="tab" type="button" class="tab" :aria-selected="tab === 'browse'" aria-controls="panel-browse" id="tab-browse" @click="tab = 'browse'"><Icon name="search" :size="16" />{{ t('pv.browse') }}</button>
+        </div>
+        <label class="searchbox">
+          <Icon name="search" :size="18" />
+          <span class="visually-hidden">{{ t('pv.search') }}</span>
+          <input v-model="q" type="search" class="sinput" data-testid="plugin-search" :placeholder="t('pv.search_ph')" />
+        </label>
       </div>
 
-      <section v-show="tab === 'installed'" id="panel-installed" role="tabpanel" aria-labelledby="tab-installed">
-        <div v-if="proc?.enabled" class="process" data-testid="plugin-process">
+      <section v-show="tab !== 'browse'" id="panel-installed" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-installed'">
+        <div v-if="proc?.enabled && tab === 'installed'" class="process" data-testid="plugin-process">
           <Icon name="shield" :size="20" />
           <div class="process-body">
             <h2>{{ t('pv.proc_h') }} <NewPip id="plugin-process" /></h2>
@@ -272,11 +299,11 @@ async function saveConfig(config: Record<string, unknown>) {
           </div>
         </div>
         <ul class="installed">
-          <li v-for="p in plugins.installed" :key="p.plugin_id" class="inst" :data-status="p.status">
+          <li v-for="p in listed" :key="p.plugin_id" class="inst" :data-status="p.status">
             <div class="inst-main">
               <div class="inst-head">
                 <h2 class="pname">{{ p.name }}</h2>
-            <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="q = tag; tab = isTheme(p) ? 'themes' : 'browse'">{{ cap(tag) }}</button></div>
+                <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
                 <span class="pill" :class="statusClass(p.status)"><span class="dot" aria-hidden="true"></span>{{ statusText(p.status) }}</span>
                 <ProvenanceBlock :provenance="p.provenance" compact />
               </div>
@@ -315,6 +342,7 @@ async function saveConfig(config: Record<string, unknown>) {
               </div>
             </div>
             <div class="actions">
+              <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon :name="p.config_schema?.properties ? 'sliders' : 'shield'" :size="16" />{{ t(p.config_schema?.properties ? 'nav.settings' : 'pv.permissions') }}</button>
               <RouterLink v-if="!isTheme(p)" class="btn btn-small entity-count" :to="{ path: '/entities', query: { plugin: p.id } }">{{ t('pv.n_entities', { count: p.entities, n: p.entities.toLocaleString(locale) }) }} <Icon name="chevron" :size="16" /></RouterLink>
               <button v-if="!isTheme(p)" class="btn btn-small" type="button" @click="openLogs(p)">{{ t('pv.logs') }}</button>
               <button
@@ -331,22 +359,26 @@ async function saveConfig(config: Record<string, unknown>) {
               <button v-else-if="p.status === 'crashed' || p.status === 'retrying'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
               <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
               <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ t(isTheme(p) ? 'hh.turn_off' : 'sp.stop') }}</button>
-              <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon name="shield" :size="16" />{{ t(p.config_schema?.properties ? 'nav.settings' : 'pv.permissions') }}</button>
               <button v-if="p.status !== 'invalid'" class="btn btn-small btn-ghost" type="button" :aria-label="t('pv.remove_named', { name: p.name })" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
             </div>
           </li>
-          <li v-if="!plugins.installed.length && !plugins.loading" class="none">
-            {{ noneParts[0] }}<button class="link" type="button" @click="tab = 'browse'">{{ t('pv.browse_catalog') }}</button>{{ noneParts[1] }}
-          </li>
+          <template v-if="!listed.length && !plugins.loading">
+            <li v-if="q.trim()" class="none">{{ t('pv.no_match_installed', { q: q.trim() }) }}</li>
+            <li v-else-if="tab === 'themes'" class="none">
+              {{ t('pv.no_themes') }} <button class="link" type="button" @click="kind = 'themes'; tab = 'browse'">{{ t('pv.browse_themes') }}</button>
+            </li>
+            <li v-else class="none">
+              {{ noneParts[0] }}<button class="link" type="button" @click="kind = 'plugins'; tab = 'browse'">{{ t('pv.browse_catalog') }}</button>{{ noneParts[1] }}
+            </li>
+          </template>
         </ul>
       </section>
 
-      <section v-show="tab !== 'installed'" id="panel-browse" role="tabpanel" :aria-labelledby="tab === 'themes' ? 'tab-themes' : 'tab-browse'">
-        <label class="searchbox">
-          <Icon name="search" :size="18" />
-          <span class="visually-hidden">{{ t('pv.search') }}</span>
-          <input v-model="q" type="search" class="sinput" :placeholder="t('pv.search_ph')" />
-        </label>
+      <section v-show="tab === 'browse'" id="panel-browse" role="tabpanel" aria-labelledby="tab-browse">
+        <div class="filters" role="group" :aria-label="t('pv.browse')">
+          <button type="button" class="fchip" data-testid="browse-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }}</button>
+          <button type="button" class="fchip" data-testid="browse-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }}</button>
+        </div>
 
         <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
           <label class="gh-label" for="gh-repo"><Icon name="package" :size="16" /> {{ t('pv.gh_label') }}<NewPip id="from-github" /></label>
@@ -385,7 +417,7 @@ async function saveConfig(config: Record<string, unknown>) {
               <ProvenanceBlock :provenance="p.provenance" compact />
             </div>
             <h2 class="pname">{{ p.name }}</h2>
-            <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="q = tag; tab = isTheme(p) ? 'themes' : 'browse'">{{ cap(tag) }}</button></div>
+            <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
             <p class="psum">{{ p.summary }}</p>
             <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</template></p>
             <ThemePackPreview v-if="isTheme(p)" :themes="p.theme_pack?.themes ?? []" :source="p" />
@@ -520,11 +552,17 @@ async function saveConfig(config: Record<string, unknown>) {
   margin-top: 6px;
   max-width: 60ch;
 }
+.bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin: 26px 0 18px;
+}
 .tabs {
   display: inline-flex;
   gap: 4px;
   padding: 4px;
-  margin: 26px 0 18px;
   border-radius: 99px;
   background: var(--surface);
   backdrop-filter: var(--surface-filter);
@@ -684,15 +722,17 @@ async function saveConfig(config: Record<string, unknown>) {
   -webkit-backdrop-filter: var(--surface-filter);
   border: 1.5px solid var(--line);
   color: var(--ink-muted);
-  max-width: 560px;
-  margin-bottom: 18px;
+  flex: 1 1 260px;
+  max-width: 420px;
+  margin-left: auto;
 }
 .searchbox:focus-within {
   border-color: var(--accent);
 }
 .sinput {
   flex: 1;
-  min-height: 50px;
+  min-width: 0;
+  min-height: 48px;
   border: 0;
   background: transparent;
   outline: none;
@@ -851,7 +891,7 @@ async function saveConfig(config: Record<string, unknown>) {
 .filters {
   display: flex;
   gap: 6px;
-  margin: -6px 0 18px;
+  margin: 0 0 18px;
 }
 .fchip {
   display: inline-flex;
