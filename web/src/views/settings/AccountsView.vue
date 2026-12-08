@@ -275,11 +275,14 @@ async function removePerson() {
     <section v-if="accounts.me" class="card" :aria-label="tr('ac.yours')">
       <h2><Icon name="key" :size="18" />{{ tr('ac.yours') }}</h2>
       <p class="who">
-        <strong>{{ accounts.me.name }}</strong>
-        <template v-if="mine?.username"
-          ><template v-for="(part, i) in slotted(tr('ac.signed_in_as'))" :key="i"
-            ><code v-if="part.slot">{{ mine.username }}</code><template v-else>{{ part.text }}</template></template
-          ></template
+        <!-- One flex item, so the gap doesn't land before the comma of "…, signed in as". -->
+        <span
+          ><strong>{{ accounts.me.name }}</strong
+          ><template v-if="mine?.username"
+            ><template v-for="(part, i) in slotted(tr('ac.signed_in_as'))" :key="i"
+              ><code v-if="part.slot">{{ mine.username }}</code><template v-else>{{ part.text }}</template></template
+            ></template
+          ></span
         >
         <span v-if="accounts.me.is_owner" class="pill">{{ tr('ac.owner') }}</span>
         <span v-else-if="accounts.me.is_admin" class="pill">{{ tr('ac.admin') }}</span>
@@ -393,12 +396,12 @@ async function removePerson() {
     <section v-if="accounts.canManage && persons.supported" class="card" :aria-label="tr('ac.whos_home')" data-testid="persons">
       <div class="head">
         <h2><Icon name="home" :size="18" />{{ tr('ac.whos_home') }}<NewPip id="people" /></h2>
-        <button class="btn btn-ghost" type="button" data-testid="add-someone" @click="openPerson()"><Icon name="plus" :size="16" />{{ tr('ac.no_account') }}</button>
+        <button class="btn" type="button" data-testid="add-someone" @click="openPerson()"><Icon name="plus" :size="16" />{{ tr('ac.no_account') }}</button>
       </div>
       <p class="hint">
         <template v-for="(part, i) in slotted(tr('ac.persons_hint'))" :key="i"
           ><code v-if="part.slot">zone.home</code><template v-else>{{ part.text }}</template></template
-        >
+        >{{ ' ' }}
         <a :href="PEOPLE_DOCS" target="_blank" rel="noopener">{{ tr('ac.how') }}</a>
       </p>
       <p class="hint" data-testid="map-hint">
@@ -648,6 +651,7 @@ h3 {
 }
 .name small {
   color: var(--ink-muted);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }

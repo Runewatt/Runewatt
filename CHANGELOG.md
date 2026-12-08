@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.33 (2026-12-05)
+
+- Phones: short pages start right under the app bar instead of halfway down the screen.
+- Missing spaces before links on Entities, This device and Accounts are back, and "Sam Rivera , signed in as" lost its stray space.
+- Plugins: the tabs fit a 360-pixel phone, catalog cards no longer repeat their category as a tag, Install from GitHub and Private plugin registries sit side by side at one width, and the remove button matches the others at the end of the row.
+- Energy: device bars all start and end at the same place, phones put the bar under the name instead of squashing it, and the tiles stay two to a row.
+- Icon pickers show a readable name ("Door open") instead of "mdi:door-open", and fit in the Helpers form. Helper type cards no longer stretch.
+- Device trackers, people, zones, the sun, scripts and other helper and device types get their own default icons instead of a dot. The ⋯ menu icon is easier to see.
+- Settings: access token columns line up from row to row, number fields keep one width whatever their unit, and the Access tokens, API and MCP and Connection titles match the other settings pages. Connection gets its description.
+- Phone app rows wrap their buttons under the phone on narrow screens, with a phone icon in the heading. License names wrap between words, and the developer filter chips have a gap before their counts.
+- The automations mode switcher no longer looks pinched when it wraps, script rows hide the entity id on phones, and theme contrast checks no longer read "Text on accent on accent".
+
 ## v0.5.32 (2026-12-05)
 
 - The plugins page has a tab each for installed plugins and installed theme packs, and a Browse tab for the catalog of both, with Plugins and Themes chips.

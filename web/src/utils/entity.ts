@@ -143,6 +143,33 @@ function defaultIconFor(e: HassEntity): IconName {
       if (dc === 'power' || dc === 'energy') return 'mdi:lightning-bolt'
       if (dc === 'carbon_dioxide') return 'mdi:leaf'
       return 'mdi:gauge'
+    case 'device_tracker': return e.attributes.source_type === 'router' ? 'mdi:lan-connect' : 'mdi:cellphone'
+    case 'person': return 'mdi:account'
+    case 'zone': return 'mdi:map-marker-radius'
+    case 'sun': return e.state === 'below_horizon' ? 'mdi:weather-night' : 'mdi:white-balance-sunny'
+    case 'script': return 'mdi:script-text'
+    case 'automation': return 'mdi:robot'
+    case 'select':
+    case 'input_select': return 'mdi:format-list-bulleted'
+    case 'number':
+    case 'input_number': return 'mdi:ray-vertex'
+    case 'input_boolean': return 'mdi:toggle-switch'
+    case 'input_text':
+    case 'text': return 'mdi:form-textbox'
+    case 'button':
+    case 'input_button': return 'mdi:gesture-tap-button'
+    case 'timer': return 'mdi:timer-outline'
+    case 'counter': return 'mdi:counter'
+    case 'vacuum': return 'mdi:robot-vacuum'
+    case 'humidifier': return 'mdi:air-humidifier'
+    case 'water_heater': return 'mdi:water-boiler'
+    case 'siren': return 'mdi:bullhorn'
+    case 'update': return 'mdi:package-up'
+    case 'event': return 'mdi:bell-ring'
+    case 'image': return 'mdi:image'
+    case 'calendar': return 'mdi:calendar'
+    case 'todo': return 'mdi:clipboard-list'
+    case 'valve': return 'mdi:valve'
     default:
       return 'mdi:circle-small'
   }

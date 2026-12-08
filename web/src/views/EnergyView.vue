@@ -605,7 +605,7 @@ const meterFields = computed(() => [
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, calc(50% - 5px)), 1fr));
   gap: 10px;
 }
 .tile {
@@ -766,9 +766,21 @@ th:first-child {
 }
 .devices li {
   display: grid;
-  grid-template-columns: minmax(8ch, 14rem) 1fr auto;
+  /* A fixed value column, so every bar starts and ends at the same place. */
+  grid-template-columns: minmax(8ch, 14rem) 1fr 11ch;
   align-items: center;
   gap: 12px;
+}
+@media (max-width: 560px) {
+  /* Name and amount on one line, the bar under them at full width. */
+  .devices li {
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+  }
+  .devices li .dbar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 .dbar {
   height: 10px;
@@ -786,6 +798,8 @@ th:first-child {
   background: var(--ink-faint, var(--ink-muted));
 }
 .dval {
+  text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
   font-size: var(--t-s);

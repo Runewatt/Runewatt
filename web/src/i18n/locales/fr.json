@@ -823,6 +823,7 @@
   "te.l.alarm": "Alarme",
   "te.l.motion": "Mouvement",
   "te.ratio": "{fg} sur {bg} : {ratio}:1",
+  "te.ratio_named": "{fg} : {ratio}:1",
   "te.needs": "il faut {min}:1",
   "te.states": "États des appareils",
   "te.type": "Typographie",

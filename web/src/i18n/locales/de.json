@@ -808,6 +808,7 @@
   "te.l.alarm": "Alarm",
   "te.l.motion": "Bewegung",
   "te.ratio": "{fg} auf {bg}: {ratio}:1",
+  "te.ratio_named": "{fg}: {ratio}:1",
   "te.needs": "braucht {min}:1",
   "te.states": "Gerätezustände",
   "te.type": "Schrift",

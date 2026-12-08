@@ -94,7 +94,7 @@ summary::-webkit-details-marker { display: none; }
 summary::before { content: '▸'; color: var(--ink-muted); }
 details[open] > summary::before { content: '▾'; }
 summary:hover { background: var(--surface-2); }
-.license { color: var(--link); overflow-wrap: anywhere; text-align: right; }
+.license { color: var(--link); overflow-wrap: break-word; text-align: right; }
 
 .license-body { display: grid; gap: 12px; padding: 8px 0; }
 .references { display: flex; flex-wrap: wrap; gap: 8px 16px; }

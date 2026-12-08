@@ -41,6 +41,13 @@ const LABELS: Record<HomeMode, Key> = { home: 'ce.mode_home', away: 'ce.mode_awa
   background: var(--surface);
   border: var(--outline);
 }
+/* Wrapped onto two rows, a pill shape looks pinched. */
+@media (max-width: 560px) {
+  .modes {
+    display: flex;
+    border-radius: var(--radius-m);
+  }
+}
 .label {
   padding: 0 10px 0 12px;
   font-size: var(--t-xs);

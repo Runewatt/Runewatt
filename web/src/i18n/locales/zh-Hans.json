@@ -791,6 +791,7 @@
   "te.l.alarm": "警报",
   "te.l.motion": "移动",
   "te.ratio": "{bg}上的{fg}：{ratio}:1",
+  "te.ratio_named": "{fg}：{ratio}:1",
   "te.needs": "需要 {min}:1",
   "te.states": "设备状态",
   "te.type": "字体",

@@ -808,6 +808,7 @@
   "te.l.alarm": "Συναγερμός",
   "te.l.motion": "Κίνηση",
   "te.ratio": "{fg} σε {bg}: {ratio}:1",
+  "te.ratio_named": "{fg}: {ratio}:1",
   "te.needs": "χρειάζεται {min}:1",
   "te.states": "Καταστάσεις συσκευών",
   "te.type": "Γραμματοσειρές",

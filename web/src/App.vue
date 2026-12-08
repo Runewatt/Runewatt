@@ -189,6 +189,8 @@ function onKey(e: KeyboardEvent) {
 @media (max-width: 760px) {
   .shell {
     grid-template-columns: 1fr;
+    /* Rows take their content's height, so a short page starts under the app bar instead of halfway down. */
+    align-content: start;
   }
   .main {
     padding-top: 12px;

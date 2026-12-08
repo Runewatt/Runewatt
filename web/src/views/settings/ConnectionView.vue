@@ -18,7 +18,6 @@ const STATUS: Record<ConnectionStatus, Key> = {
 
 <template>
   <section class="block">
-    <h2 id="conn-h">{{ t('settings.page.connection') }}</h2>
     <dl class="kv">
       <dt>{{ t('nav.home') }}</dt>
       <dd>{{ hass.config?.location_name ?? '–' }}</dd>
@@ -38,9 +37,6 @@ const STATUS: Record<ConnectionStatus, Key> = {
   display: grid;
   gap: 16px;
   max-width: 640px;
-}
-.block h2 {
-  font-size: var(--t-xl);
 }
 .kv {
   display: grid;

@@ -85,6 +85,11 @@ async function upload(event: Event) {
   } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
   finally { busy.value = false; input.value = '' }
 }
+/** "mdi:door-open" reads as "Door open". */
+const iconLabel = (name: string) => {
+  const s = (name.split(':').pop() ?? name).replace(/[-_]+/g, ' ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
 function sample() {
   const data = { namespace: 'garden', name: 'Garden', icons: { leaf: { path: 'M4 20C4 8 12 4 20 4C20 12 16 20 4 20Z', keywords: ['plant', 'outdoors'] } } }
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
@@ -94,7 +99,7 @@ function sample() {
 
 <template>
   <button type="button" class="icon-choice input" :disabled="disabled" :aria-label="label ?? t('ip.choose')" aria-haspopup="dialog" @click="show">
-    <Icon :name="modelValue || 'mdi:shape-outline'" :size="24" /><span>{{ modelValue || t('ip.choose') }}</span><Icon name="chevron" :size="14" />
+    <Icon :name="modelValue || 'mdi:shape-outline'" :size="24" /><span :title="modelValue || undefined">{{ modelValue ? iconLabel(modelValue) : t('ip.choose') }}</span><Icon name="chevron" :size="14" />
   </button>
   <Sheet :open="open" :labelledby="titleId" width="620px" @close="open = false">
     <div class="picker">

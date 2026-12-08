@@ -86,7 +86,7 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
     <p class="hint" data-testid="share-hint">
       <template v-for="(part, i) in slotted(t('dv.share_p'))" :key="i"
         ><code v-if="part.slot">mobile_app.share</code><template v-else>{{ part.text }}</template></template
-      >
+      >{{ ' ' }}
       <a :href="SHARE_DOCS" target="_blank" rel="noopener">{{ t('dv.share_link') }}</a>
     </p>
 
@@ -181,9 +181,9 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
   </section>
 
   <section v-if="phones.supported" class="card" :aria-label="t('dv.phones')" data-testid="phones">
-    <h2><Icon name="monitor" :size="18" />{{ t('dv.phones') }}<NewPip id="phone-apps" /></h2>
+    <h2><Icon name="mdi:cellphone" :size="18" />{{ t('dv.phones') }}<NewPip id="phone-apps" /></h2>
     <p class="hint">
-      {{ t('dv.phones_p1') }}<NewPip id="phone-notifications" /> {{ t('dv.phones_p2') }}<NewPip id="phone-app-screens" />
+      {{ t('dv.phones_p1') }}<NewPip id="phone-notifications" /> {{ t('dv.phones_p2') }}<NewPip id="phone-app-screens" />{{ ' ' }}
       <a :href="MOBILE_APP_DOCS" target="_blank" rel="noopener">{{ t('dv.add_phone') }}</a>
     </p>
     <p v-if="!phones.phones.length" class="hint" data-testid="no-phones">{{ t('dv.no_phones') }}</p>
@@ -279,6 +279,7 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
 }
 .devices li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px 0;
@@ -287,8 +288,9 @@ const remove = (d: PushDevice) => act(() => notes.remove(d), t('dv.off', { name:
 .who {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: 1;
+  gap: 4px 8px;
+  /* On a narrow screen the buttons go under the phone instead of squeezing it. */
+  flex: 1 1 16rem;
   flex-wrap: wrap;
 }
 .chip {

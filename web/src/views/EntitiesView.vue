@@ -110,7 +110,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
   <div class="page">
     <header class="head">
       <h1>{{ t('nav.entities') }}</h1>
-      <p class="sub">{{ t('ent.sub', { count: plugin ? rows.length : hass.entityList.length }) }}<span class="keys"> {{ keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
+      <p class="sub">{{ t('ent.sub', { count: plugin ? rows.length : hass.entityList.length }) }}<span class="keys">{{ ' ' + keys[0] }}<kbd>/</kbd>{{ keys[1] }}</span></p>
     </header>
 
     <p v-if="plugin" class="sub">{{ t('ent.plugin', { name: plugin }) }} <button type="button" class="link" @click="router.replace({ query: { ...route.query, plugin: undefined } })">{{ t('ent.show_all') }}</button></p>

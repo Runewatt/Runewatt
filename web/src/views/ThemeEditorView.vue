@@ -87,7 +87,10 @@ const fixed1 = (n: number) => n.toLocaleString(locale.value, { minimumFractionDi
 const inline = (s: string) => (locale.value === 'en' ? s.toLowerCase() : s)
 const ratioText = (fg: string, bg: string) => {
   const r = ratio(fg, bg)
-  return tr('te.ratio', { fg: label(fg), bg: inline(label(bg)), ratio: r === null ? '' : fixed1(r) })
+  const n = r === null ? '' : fixed1(r)
+  // "Text on accent" already says what it sits on.
+  if (fg === 'accent-ink') return tr('te.ratio_named', { fg: label(fg), ratio: n })
+  return tr('te.ratio', { fg: label(fg), bg: inline(label(bg)), ratio: n })
 }
 function setPalette(k: string, v: string) {
   const c = normalizeHex(v, false)

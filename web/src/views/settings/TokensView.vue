@@ -201,6 +201,10 @@ async function revoke(id: string) {
 h2 {
   font-size: var(--t-xl);
 }
+/* The page title, the same size as other settings pages' titles. */
+.intro-copy h2 {
+  font-size: var(--t-2xl, 1.6rem);
+}
 .hint {
   color: var(--ink-muted);
   font-size: var(--t-s);
@@ -324,7 +328,8 @@ code {
 .facts {
   grid-area: facts;
   display: grid;
-  grid-template-columns: repeat(3, auto);
+  /* The same columns on every row, so Last used, Created and Expires line up down the list. */
+  grid-template-columns: repeat(3, 8.5rem);
   gap: 4px 22px;
   margin: 0;
   font-size: var(--t-s);
@@ -368,11 +373,15 @@ code {
   font-size: var(--t-s);
   color: var(--ink-muted);
 }
-@media (max-width: 900px) {
+@media (max-width: 1200px) {
   .tok,
   .tok.confirming {
     grid-template-columns: 1fr;
     grid-template-areas: 'main' 'facts' 'actions' 'activity';
+  }
+  .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 34rem;
   }
   .actions {
     justify-content: flex-start;

@@ -238,7 +238,8 @@ const describedBy = computed(() => [props.setting.help && `${id.value}-help`, er
   align-items: center;
   gap: 8px;
 }
-.with-unit > .input { min-width: 0; flex: 1; }
+/* The input keeps one width whatever its unit says, so fields line up down the page. */
+.with-unit > .input { min-width: 0; flex: 0 1 14rem; }
 .with-unit > button { flex-shrink: 0; }
 .unit {
   color: var(--ink-muted);

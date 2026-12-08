@@ -367,6 +367,10 @@ const callExample = `{"jsonrpc":"2.0","id":3,"method":"tools/call",
 h2 {
   font-size: var(--t-xl);
 }
+/* The page title, the same size as other settings pages' titles. */
+.intro-copy h2 {
+  font-size: var(--t-2xl, 1.6rem);
+}
 h3 {
   font-size: var(--t-l);
 }
@@ -481,6 +485,7 @@ code {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   min-height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-s);

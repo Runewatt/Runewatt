@@ -842,6 +842,7 @@
   "te.l.alarm": "Тривога",
   "te.l.motion": "Рух",
   "te.ratio": "{fg} на {bg}: {ratio}:1",
+  "te.ratio_named": "{fg}: {ratio}:1",
   "te.needs": "потрібно {min}:1",
   "te.states": "Стани пристроїв",
   "te.type": "Шрифти",

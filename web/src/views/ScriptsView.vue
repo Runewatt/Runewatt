@@ -93,7 +93,7 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
               <span v-if="s.config.description" class="desc">{{ s.config.description }}</span>
             </button>
             <span v-if="store.running(s)" class="pill pill-accent">{{ t('ls.running') }}</span>
-            <span v-else class="pill">{{ s.entity_id }}</span>
+            <span v-else class="pill id">{{ s.entity_id }}</span>
             <span class="when" :title="s.last_triggered ? new Date(s.last_triggered).toLocaleString(locale) : ''">{{ s.last_triggered ? t('ls.ran', { when: ago(s.last_triggered) }) : t('ls.not_run') }}</span>
           </div>
           <RunForm v-if="asking === s.id" :doc="s.config" class="ask" @run="runWith(s, $event)" @cancel="asking = null" />
@@ -216,7 +216,8 @@ async function runWith(s: ScriptSummary, data: Record<string, unknown>) {
   .row {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .when {
+  .when,
+  .pill.id {
     display: none;
   }
 }

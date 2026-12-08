@@ -59,7 +59,9 @@ async function refreshLogs() {
 }
 function openLogs(p: InstalledPlugin) { logPlugin.value = p; logLines.value = []; void refreshLogs() }
 const capsFor = (p: RegistryPlugin) => [...new Map(p.capabilities.map((c) => [capabilityInfo(c.id).title, c])).values()]
-const tagsFor = (p: RegistryPlugin) => [...new Set(p.tags ?? [p.category])].filter((x) => x !== 'utility' && x !== 'theme').slice(0, 6)
+/** A card's tags, without the ones it already says: in the catalog the category is the card's eyebrow. */
+const tagsFor = (p: RegistryPlugin, catalog = false) =>
+  [...new Set(p.tags ?? [p.category])].filter((x) => x !== 'utility' && x !== 'theme' && !(catalog && x === p.category)).slice(0, 6)
 
 const sheet = ref<{ plugin: RegistryPlugin | InstalledPlugin; mode: 'install' | 'edit'; diff?: ConsentDiff | null } | null>(null)
 
@@ -359,7 +361,7 @@ async function saveConfig(config: Record<string, unknown>) {
               <button v-else-if="p.status === 'crashed' || p.status === 'retrying'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
               <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
               <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ t(isTheme(p) ? 'hh.turn_off' : 'sp.stop') }}</button>
-              <button v-if="p.status !== 'invalid'" class="btn btn-small btn-ghost" type="button" :aria-label="t('pv.remove_named', { name: p.name })" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
+              <button v-if="p.status !== 'invalid'" class="btn btn-small remove" type="button" :aria-label="t('pv.remove_named', { name: p.name })" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" /></button>
             </div>
           </li>
           <template v-if="!listed.length && !plugins.loading">
@@ -380,6 +382,7 @@ async function saveConfig(config: Record<string, unknown>) {
           <button type="button" class="fchip" data-testid="browse-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }}</button>
         </div>
 
+        <div class="sources">
         <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
           <label class="gh-label" for="gh-repo"><Icon name="package" :size="16" /> {{ t('pv.gh_label') }}<NewPip id="from-github" /></label>
           <p class="gh-hint">{{ t('pv.gh_hint') }}</p>
@@ -409,6 +412,7 @@ async function saveConfig(config: Record<string, unknown>) {
           </div>
         </form>
         <RegistryAccounts v-if="account" />
+        </div>
         <ul class="catalog">
           <li v-for="p in shown" :key="p.ref" class="entry" :class="{ theme: isTheme(p) }">
             <div class="entry-head">
@@ -417,7 +421,7 @@ async function saveConfig(config: Record<string, unknown>) {
               <ProvenanceBlock :provenance="p.provenance" compact />
             </div>
             <h2 class="pname">{{ p.name }}</h2>
-            <div class="caps"><button v-for="tag in tagsFor(p)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
+            <div v-if="tagsFor(p, true).length" class="caps"><button v-for="tag in tagsFor(p, true)" :key="tag" type="button" class="pill" @click="searchTag(tag, p)">{{ cap(tag) }}</button></div>
             <p class="psum">{{ p.summary }}</p>
             <p class="meta">{{ p.publisher }}, v{{ p.version }}<template v-if="p.installs">{{ t('pv.homes', { count: p.installs, n: p.installs.toLocaleString(locale) }) }}</template></p>
             <ThemePackPreview v-if="isTheme(p)" :themes="p.theme_pack?.themes ?? []" :source="p" />
@@ -702,6 +706,10 @@ async function saveConfig(config: Record<string, unknown>) {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Remove sits apart, at the row's end. */
+.actions .remove {
+  margin-left: auto;
+}
 .none {
   padding: 24px 4px;
   color: var(--ink-muted);
@@ -738,9 +746,21 @@ async function saveConfig(config: Record<string, unknown>) {
   outline: none;
   color: var(--ink);
 }
-.gh {
-  max-width: 560px;
+.sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 14px;
   margin: 0 0 22px;
+}
+.sources :deep(.registries) {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+.gh {
+  margin: 0;
   padding: 14px 16px;
   border-radius: var(--radius-m);
   background: var(--surface);
@@ -885,6 +905,19 @@ async function saveConfig(config: Record<string, unknown>) {
 @media (max-width: 760px) {
   .inst {
     grid-template-columns: 1fr;
+  }
+  .tabs {
+    display: flex;
+    width: 100%;
+  }
+  .tab {
+    flex: 1;
+    justify-content: center;
+    padding: 0 8px;
+  }
+  .searchbox {
+    max-width: none;
+    margin-left: 0;
   }
 }
 

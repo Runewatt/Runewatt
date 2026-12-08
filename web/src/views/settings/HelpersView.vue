@@ -353,6 +353,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
 }
 .kind {
   display: grid;
+  align-content: start;
   gap: 2px;
   text-align: left;
   padding: 10px 12px;
@@ -370,7 +371,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
 }
 .form {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 12px;
 }
 .wide {
