@@ -16,7 +16,7 @@
 
 use crate::bridge::{self as b, BridgeError};
 use crate::host_call::{CallScope, Link};
-use crate::manager::{Actor, CallError, Outcome, describe_error, new_store};
+use crate::manager::{Actor, CallError, Outcome, StartError, describe_error, new_store};
 use crate::runtime::{Msg, PluginState, Shared};
 use crate::v0_2::{call_to, error_from, event_to, http_resp_to, now_ms, outgoing_from, service_desc_from};
 use futures::StreamExt;
@@ -250,12 +250,7 @@ pub(crate) async fn run_instance(
     // Drop a stale abort request aimed at the previous instance.
     let _ = tokio::time::timeout(Duration::ZERO, sh.abort.notified()).await;
     sh.consecutive_timeouts.store(0, Relaxed);
-    let fail = |ready: &mut Option<oneshot::Sender<Result<(), String>>>, e: String| {
-        if let Some(r) = ready.take() {
-            let _ = r.send(Err(e.clone()));
-        }
-        Outcome::Crashed(e, None)
-    };
+    let fail = |ready: &mut Option<oneshot::Sender<Result<(), String>>>, e: String| StartError::Crashed(e).fail(ready);
 
     let per_tick = (sh.policy.async_fuel_per_sec / (1000 / REFUEL_TICK.as_millis() as u64)).max(1);
     // No actor-side timers in this world: the store's link keeps the server side alive.
@@ -294,10 +289,8 @@ pub(crate) async fn run_instance(
             }
         }
         .await;
-        match settle(acc, &sh, started, init) {
-            Ok(()) => {}
-            Err(CallError::Plugin(m)) => return fail(ready, format!("init failed: {m}")),
-            Err(CallError::Crash(m)) => return fail(ready, format!("init crashed: {m}")),
+        if let Err(e) = settle(acc, &sh, started, init) {
+            return StartError::from_init(e).fail(ready);
         }
         actor.announce_running(ready).await;
 

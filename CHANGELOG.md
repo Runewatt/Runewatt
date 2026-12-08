@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.31 (2026-12-05)
+
+- A plugin whose start-up fails with an error, such as a cloud service that didn't answer, is no longer treated as a crash. It shows as Retrying with the error and tries again on its own with backoff (up to five minutes), for as long as it takes. It is never disabled for this, and no crash is counted. A trap or timeout during start-up is still a crash.
+- The plugins page has a Try now button for a plugin that is retrying.
+
 ## v0.5.30 (2026-12-05)
 
 - When the server refuses a settings change, the message now reads in the language picked in the web app, with the app's own label for the setting. WebSocket errors from extensions can carry `translation_key` and `translation_placeholders`, as Home Assistant's do; `runewatt/settings/update` sends `srv.err.<reason>` keys. The reasons and their English are listed once in `settings.rs`, and a test keeps the web app's copy in step. A reason the app doesn't know shows in the server's English.

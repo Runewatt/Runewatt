@@ -312,26 +312,44 @@ async fn hard_attacks_are_contained_and_plugin_restarts() {
     assert!(bridge.stopped().iter().all(|(p, _)| p == EVIL));
 }
 
+/// An error `init` returns (the network is down) is the plugin's answer, not a crash: it waits
+/// and tries again, past `max_consecutive_failures`, without counting crashes or disabling it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn init_failures_back_off_then_disable() {
+async fn init_errors_wait_and_retry_without_crashing() {
     let (_bridge, mgr) = setup();
     let err = mgr.load(&package("malicious-test"), &[], json!({"fail_init": true})).await.unwrap_err();
     assert!(matches!(err, HostError::Start(ref m) if m.contains("init failure requested")), "{err}");
     let start = Instant::now();
     loop {
         match mgr.status(EVIL).unwrap() {
-            PluginStatus::Disabled { error } => {
-                assert!(error.contains("init failure requested"));
+            PluginStatus::Waiting { attempt, last_error, .. } if attempt > 7 => {
+                assert!(last_error.contains("init failure requested"), "{last_error}");
                 break;
             }
-            s => assert!(start.elapsed() < Duration::from_secs(10), "stuck in {s:?}"),
+            PluginStatus::Waiting { .. } | PluginStatus::Starting => {}
+            s => panic!("an init error must not read as {s:?}"),
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(start.elapsed() < Duration::from_secs(10), "never retried past max_consecutive_failures");
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    assert_eq!(mgr.stats(EVIL).unwrap().crashes, 0, "an init error isn't a crash");
     mgr.unload(EVIL).await.unwrap();
+}
 
+/// A trap in `init` (here, running out of fuel) is a crash: counted, and restarted with backoff
+/// towards `Disabled`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn init_crashes_count_as_crashes() {
+    let (_bridge, mgr) = setup();
     let err = mgr.load(&package("malicious-test"), &[], json!({"spin_in_init": true})).await.unwrap_err();
     assert!(matches!(err, HostError::Start(ref m) if m.contains("out of fuel")), "{err}");
+    let start = Instant::now();
+    while mgr.stats(EVIL).unwrap().crashes == 0 {
+        assert!(start.elapsed() < Duration::from_secs(10), "the crash was never counted");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let s = mgr.status(EVIL).unwrap();
+    assert!(!matches!(s, PluginStatus::Waiting { .. }), "a trap in init is a crash, not a wait: {s:?}");
     mgr.unload_all().await;
     assert!(mgr.list().is_empty());
 }

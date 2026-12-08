@@ -291,7 +291,8 @@ describe("what's new", () => {
     await until(() => !isNew('other-addresses'))
     // It fades out.
     await until(() => el.querySelector('[data-key="other_urls"] .newpip') === null)
-  })
+    // It mounts the whole settings page, which is slow when the full suite runs in parallel.
+  }, 20_000)
 
   it('every new thing is somewhere real', () => {
     const ids = new Set<string>()

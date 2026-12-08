@@ -18,7 +18,7 @@ use super::messages::{ExportKind, ExportResult};
 use super::server::{Inbound, RemoteInstance, WorkerPlan};
 use crate::bridge::{BridgeError, Context, in_call_context};
 use crate::host_call::{HostCall, HostReply};
-use crate::manager::{Actor, CallError, Interrupted, Outcome, Reply, settle, with_output_tail};
+use crate::manager::{Actor, CallError, Interrupted, Outcome, Reply, StartError, settle, with_output_tail};
 use crate::runtime::{Msg, Shared};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -82,15 +82,9 @@ pub(crate) async fn run_instance(
     // Drop a stale abort request aimed at the previous instance.
     let _ = tokio::time::timeout(Duration::ZERO, sh.abort.notified()).await;
     sh.consecutive_timeouts.store(0, Relaxed);
-    let fail = |ready: &mut Ready, e: String| {
-        if let Some(r) = ready.take() {
-            let _ = r.send(Err(e.clone()));
-        }
-        Outcome::Crashed(e, None)
-    };
     let inst = match RemoteInstance::new(plan, sh.clone()).await {
         Ok(i) => i,
-        Err(e) => return fail(ready, e),
+        Err(e) => return StartError::Crashed(e).fail(ready),
     };
     let config = sh.config_json.lock().unwrap().clone();
     actor.sync_lan_config(&config).await;
@@ -103,7 +97,7 @@ pub(crate) async fn run_instance(
         host_calls: JoinSet::new(),
     };
     if let Err(e) = run.init(config).await {
-        return fail(ready, e);
+        return e.fail(ready);
     }
     actor.announce_running(ready).await;
     let outcome = run.serve(actor, rx).await;
@@ -114,12 +108,12 @@ pub(crate) async fn run_instance(
 
 impl Run {
     /// `init`, serving its host calls, with the init deadline. `Err`: why it failed.
-    async fn init(&mut self, config: String) -> Result<(), String> {
+    async fn init(&mut self, config: String) -> Result<(), StartError> {
         let started = Instant::now();
         let req = match self.inst.conn.call_export(self.inst.id, ExportKind::Init { config }) {
             Ok(Ok(req)) => req,
-            Ok(Err(e)) => return Err(format!("init failed: {e}")),
-            Err(e) => return Err(e),
+            Ok(Err(e)) => return Err(StartError::Refused(format!("init failed: {e}"))),
+            Err(e) => return Err(StartError::Crashed(e)),
         };
         let deadline = tokio::time::Instant::from_std(started + self.sh.policy.init_timeout);
         let r = loop {
@@ -145,11 +139,7 @@ impl Run {
                 Some(_) = self.host_calls.join_next(), if !self.host_calls.is_empty() => {}
             }
         };
-        match settle(r, &self.sh, started) {
-            Ok(()) => Ok(()),
-            Err(CallError::Plugin(m)) => Err(format!("init failed: {m}")),
-            Err(CallError::Crash(m)) => Err(format!("init crashed: {m}")),
-        }
+        settle(r, &self.sh, started).map_err(StartError::from_init)
     }
 
     async fn serve(&mut self, actor: &Actor, rx: &mut mpsc::Receiver<Msg>) -> Outcome {

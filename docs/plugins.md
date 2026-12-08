@@ -217,6 +217,7 @@ the index's claim).
 | Log forging / flooding | 20 lines/s per plugin (burst 200, drops counted); control characters escaped |
 | Stack overflow | wasm stack cap; guest shadow-stack overflow traps as OOB access |
 | Crash | instance discarded, entities → `unavailable`, restart with exponential backoff; `Disabled` after N consecutive failures |
+| A service that can't be reached at start-up | `init` returning an error (for example a cloud API that didn't answer) is not a crash: no crash is counted, the plugin shows as **Retrying** with the error, and it tries again with exponential backoff (up to 5 min) for as long as it keeps failing. It is never disabled for this. A trap or timeout inside `init` is still a crash |
 | Flooding | caps on entities (500), timers (and min interval), subscriptions, storage (per-key overhead charged), description strings, JSON size, state length, log length, HTTP bodies/headers; bounded mailboxes drop events for slow plugins |
 | Event spoofing | core event types can't be fired via own domains; core namespaces, entity platforms and well-known integration domains (`tag`, `zha`, `mqtt`, …) are refused as plugin domains at pack, install and load |
 | SSRF | no redirects; public addresses only (one strict check shared with the package fetcher, enforced in the resolver at connect time), including embedded-IPv4 forms (NAT64, 6to4, IPv4-compatible); environment proxies ignored |

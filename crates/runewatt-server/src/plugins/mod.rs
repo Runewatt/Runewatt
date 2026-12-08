@@ -1292,6 +1292,8 @@ impl PluginSystem {
             Some(PluginStatus::Running) => ("running", None),
             Some(PluginStatus::Starting) => ("starting", None),
             Some(PluginStatus::Restarting { last_error, .. }) => ("crashed", Some(last_error)),
+            // `init` said no (the network is down, a device doesn't answer): not a crash.
+            Some(PluginStatus::Waiting { last_error, .. }) => ("retrying", Some(last_error)),
             Some(PluginStatus::Disabled { error }) => ("crashed", Some(error)),
             Some(PluginStatus::Stopped) => ("stopped", None),
             None => match self.load_errors.lock().get(id) {

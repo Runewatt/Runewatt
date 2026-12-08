@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'plugin-retrying', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
+    title: 'A plugin that can’t reach its service waits, not crashes',
+    body: 'When a plugin can’t start because the network is down or a device or cloud service doesn’t answer, it now shows Retrying with the reason, and tries again on its own until it gets through. It’s no longer counted as a crash or turned off after a few tries. Try now starts it straight away.',
+  },
+  {
     id: 'settings-your-language', date: '2026-12-06', where: '/settings/home', crumb: ['Settings', 'Home'],
     title: 'Server settings in your language',
     body: 'The server’s settings pages, from Home and Network to Limits and Backups, now read in the language picked under Settings › Appearance, with their help text, their choices and the reason when a change is refused.',

@@ -121,6 +121,7 @@ const TIER_LABEL: Record<WorkerTier, Key> = { trusted: 'pv.t_trusted', community
 const STATUS: Record<PluginStatus, Key> = {
   running: 'pv.s_running',
   starting: 'pv.s_starting',
+  retrying: 'pv.s_retrying',
   stopped: 'pv.s_stopped',
   crashed: 'pv.s_crashed',
   disabled: 'pv.s_disabled',
@@ -179,7 +180,7 @@ const noneParts = computed(() => aroundLink(t('pv.none')))
 const tokenHint = computed(() => slotted(t('pv.gh_token_hint')))
 const signedIn = computed(() => slotted(t('pv.gh_signed')))
 const whoVersion = (p: { publisher: string; version: string }) => t('pv.who', { publisher: p.publisher, version: p.version })
-const statusClass = (s: string) => (s === 'running' || s === 'active' ? 'pill-on' : s === 'crashed' || s === 'invalid' ? 'pill-danger' : s === 'starting' ? 'pill-warn' : '')
+const statusClass = (s: string) => (s === 'running' || s === 'active' ? 'pill-on' : s === 'crashed' || s === 'invalid' ? 'pill-danger' : s === 'starting' || s === 'retrying' ? 'pill-warn' : '')
 const highRisk = (p: RegistryPlugin) =>
   p.capabilities.some((c) => riskOf(c) === 'high') || !!p.consent?.entity_domains.some((d) => d.sensitive)
 
@@ -296,6 +297,7 @@ async function saveConfig(config: Record<string, unknown>) {
                 }}<NewPip id="github-updates" />
               </p>
               <p v-if="(p.status === 'crashed' || p.status === 'invalid') && p.last_error" class="err" role="alert"><Icon name="alert" :size="16" />{{ p.last_error }}</p>
+              <p v-if="p.status === 'retrying'" class="err warn" role="status"><Icon name="clock" :size="16" />{{ t('pv.retrying', { error: p.last_error ?? '' }) }}<NewPip id="plugin-retrying" /></p>
               <p v-if="p.status === 'invalid'" class="meta">{{ t('pv.invalid_hint') }}</p>
               <p v-for="w in p.warnings ?? []" :key="w" class="err warn" role="alert"><Icon name="alert" :size="16" />{{ w }}</p>
             </div>
@@ -326,7 +328,7 @@ async function saveConfig(config: Record<string, unknown>) {
                 <Icon name="download" :size="16" />{{ updating === p.id ? t('atc.looking') : t('pv.update_to', { version: plugins.githubUpdates[p.id]!.latest }) }}
               </button>
               <button v-if="p.status === 'invalid'" class="btn btn-small btn-primary" type="button" @click="plugins.uninstall(p)"><Icon name="trash" :size="16" />{{ t('ap.remove') }}</button>
-              <button v-else-if="p.status === 'crashed'" class="btn btn-small btn-primary" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t('pv.restart') }}</button>
+              <button v-else-if="p.status === 'crashed' || p.status === 'retrying'" class="btn btn-small" :class="{ 'btn-primary': p.status === 'crashed' }" type="button" @click="plugins.setEnabled(p, true)"><Icon name="restart" :size="16" />{{ t(p.status === 'retrying' ? 'pv.try_now' : 'pv.restart') }}</button>
               <button v-else-if="p.status === 'disabled' || p.status === 'stopped'" class="btn btn-small" type="button" @click="plugins.setEnabled(p, true)"><Icon name="play" :size="14" filled />{{ t('pv.start') }}</button>
               <button v-else class="btn btn-small" type="button" :disabled="p.status === 'starting'" @click="plugins.setEnabled(p, false)"><Icon name="stop" :size="14" />{{ t(isTheme(p) ? 'hh.turn_off' : 'sp.stop') }}</button>
               <button v-if="p.status !== 'invalid' && !isTheme(p)" class="btn btn-small" type="button" @click="sheet = { plugin: p, mode: 'edit' }"><Icon name="shield" :size="16" />{{ t(p.config_schema?.properties ? 'nav.settings' : 'pv.permissions') }}</button>
@@ -571,6 +573,9 @@ async function saveConfig(config: Record<string, unknown>) {
 .inst[data-status='crashed'],
 .inst[data-status='invalid'] {
   box-shadow: inset 4px 0 0 var(--danger);
+}
+.inst[data-status='retrying'] {
+  box-shadow: inset 4px 0 0 var(--warn);
 }
 .inst-head {
   display: flex;

@@ -7,6 +7,10 @@
 //! limit or times out, the instance is discarded, the bridge is told
 //! (`plugin_stopped(Failed)`), and the actor restarts it with exponential
 //! backoff. After `max_consecutive_failures` it is `Disabled` until reloaded.
+//!
+//! An error *returned* from `init` (the network is down, a device doesn't answer) is the
+//! plugin's answer, not a crash: the plugin is `Waiting`, and `init` is tried again with the
+//! same backoff until it succeeds or the plugin is stopped. It's never disabled for that.
 
 use crate::bridge::*;
 use crate::host_call::Link;
@@ -108,6 +112,8 @@ pub enum PluginStatus {
     Starting,
     Running,
     Restarting { attempt: u32, last_error: String, retry_in_ms: u64 },
+    /// `init` returned an error (not a crash): it's tried again in `retry_in_ms`.
+    Waiting { attempt: u32, last_error: String, retry_in_ms: u64 },
     Disabled { error: String },
     Stopped,
 }
@@ -503,7 +509,8 @@ impl PluginManager {
 
     /// Load and start a plugin. Returns once the first `init` has completed.
     /// If `init` fails or traps, the error is returned and the plugin stays
-    /// registered in `Restarting`/`Disabled` state (visible in the UI).
+    /// registered in `Waiting` (an error `init` returned), `Restarting` or `Disabled`
+    /// state (visible in the UI).
     pub async fn load(&self, pkg: &Package, approved: &[String], config: Value) -> Result<(), HostError> {
         self.load_in(pkg, approved, config, crate::ipc::WorkerTier::Sideloaded).await
     }
@@ -1400,6 +1407,9 @@ pub(crate) enum Outcome {
     /// The instance died. If it died serving a call, the caller is answered
     /// only after the bridge and status reflect the crash (no stale "Running").
     Crashed(String, Option<Reply>),
+    /// `init` returned an error: the plugin's answer, not a crash. Tried again with backoff,
+    /// never disabled for it, and not counted in the crash stats.
+    InitFailed(String),
     /// The plugin worker went away while this plugin was idle: not its failure. It starts
     /// again (in a new worker, after the worker's backoff) without counting a crash.
     WorkerLost(String),
@@ -1412,13 +1422,47 @@ enum Wait {
     Stop,
 }
 
+/// Why an instance never got going: `init` returned an error (`Refused`), or the instance
+/// crashed on the way (trapped, ran out of fuel, missed the init deadline, its worker died).
+pub(crate) enum StartError {
+    Refused(String),
+    Crashed(String),
+}
+
+impl From<String> for StartError {
+    fn from(m: String) -> Self {
+        Self::Crashed(m)
+    }
+}
+
+impl StartError {
+    pub(crate) fn from_init(e: CallError) -> Self {
+        match e {
+            CallError::Plugin(m) => Self::Refused(format!("init failed: {m}")),
+            CallError::Crash(m) => Self::Crashed(format!("init crashed: {m}")),
+        }
+    }
+
+    /// Answer `load()` with the error, and say what the actor does next.
+    pub(crate) fn fail(self, ready: &mut Option<oneshot::Sender<Result<(), String>>>) -> Outcome {
+        let (Self::Refused(m) | Self::Crashed(m)) = &self;
+        if let Some(r) = ready.take() {
+            let _ = r.send(Err(m.clone()));
+        }
+        match self {
+            Self::Refused(m) => Outcome::InitFailed(m),
+            Self::Crashed(m) => Outcome::Crashed(m, None),
+        }
+    }
+}
+
 impl Actor {
     pub(crate) fn set(&self, s: PluginStatus) {
         tracing::debug!(plugin = %self.shared.id, status = ?s, "plugin status");
         *self.status.lock().unwrap() = s;
     }
 
-    async fn start(&self) -> Result<Live, String> {
+    async fn start(&self) -> Result<Live, StartError> {
         // Drop a stale abort request aimed at the previous instance.
         let _ = tokio::time::timeout(Duration::ZERO, self.shared.abort.notified()).await;
         self.shared.consecutive_timeouts.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -1429,11 +1473,8 @@ impl Actor {
         let config = self.shared.config_json.lock().unwrap().clone();
         // The LAN allowlist includes hosts named in config fields, so track reconfigures.
         self.sync_lan_config(&config).await;
-        match inst.init(&config, self.shared.policy.init_timeout).await {
-            Ok(()) => Ok(inst),
-            Err(CallError::Plugin(m)) => Err(format!("init failed: {m}")),
-            Err(CallError::Crash(m)) => Err(format!("init crashed: {m}")),
-        }
+        inst.init(&config, self.shared.policy.init_timeout).await.map_err(StartError::from_init)?;
+        Ok(inst)
     }
 
     /// Point the LAN session's config-derived allowlist at the current config.
@@ -1465,6 +1506,8 @@ impl Actor {
         let policy = self.shared.policy.clone();
         let mut ready = Some(ready);
         let mut failures: u32 = 0;
+        // `init` errors in a row (the plugin's answer, not crashes): they set the backoff.
+        let mut refusals: u32 = 0;
         loop {
             self.set(PluginStatus::Starting);
             let started = Instant::now();
@@ -1474,12 +1517,7 @@ impl Actor {
                 crate::ipc::run_async(&self, plan, &mut rx, &mut ready).await
             } else {
                 match self.start().await {
-                    Err(e) => {
-                        if let Some(r) = ready.take() {
-                            let _ = r.send(Err(e.clone()));
-                        }
-                        Outcome::Crashed(e, None)
-                    }
+                    Err(e) => e.fail(&mut ready),
                     Ok(mut inst) => {
                         self.announce_running(&mut ready).await;
                         self.serve(&mut inst, &mut rx).await
@@ -1491,7 +1529,26 @@ impl Actor {
             if let Some(lan) = self.shared.lan.clone() {
                 let _ = tokio::task::spawn_blocking(move || crate::runtime::lock_lan(&lan).close_all()).await;
             }
+            if !matches!(outcome, Outcome::InitFailed(_)) {
+                refusals = 0;
+            }
             match outcome {
+                Outcome::InitFailed(err) => {
+                    tracing::warn!(plugin = %id, "plugin didn't start: {err}; trying again (not a crash)");
+                    self.shared.stats.mem_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
+                    bridge.plugin_stopped(&id, StopReason::Failed(err.clone())).await;
+                    refusals += 1;
+                    let backoff =
+                        policy.restart_base.saturating_mul(1u32 << (refusals - 1).min(16)).min(policy.restart_max);
+                    self.set(PluginStatus::Waiting {
+                        attempt: refusals,
+                        last_error: err,
+                        retry_in_ms: backoff.as_millis() as u64,
+                    });
+                    if let Wait::Stop = self.wait(&mut rx, Some(backoff)).await {
+                        return self.set(PluginStatus::Stopped);
+                    }
+                }
                 Outcome::Stop(ack) => {
                     bridge.plugin_stopped(&id, StopReason::Requested).await;
                     self.set(PluginStatus::Stopped);

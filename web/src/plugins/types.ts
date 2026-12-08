@@ -243,7 +243,8 @@ export interface ThemePackSummary {
  * `invalid`: the installed package can no longer be loaded (e.g. refused by stricter validation
  * after an upgrade). `active`: an enabled theme pack (nothing runs).
  */
-export type PluginStatus = 'running' | 'starting' | 'stopped' | 'crashed' | 'disabled' | 'invalid' | 'active'
+/** `retrying`: the plugin's start-up said no (the network is down, a device doesn't answer); it tries again on its own. */
+export type PluginStatus = 'running' | 'starting' | 'retrying' | 'stopped' | 'crashed' | 'disabled' | 'invalid' | 'active'
 
 export interface PluginResources {
   cpu_pct: number
