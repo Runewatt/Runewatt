@@ -111,10 +111,20 @@ impl From<crate::ipc::LoadError> for HostError {
 pub enum PluginStatus {
     Starting,
     Running,
-    Restarting { attempt: u32, last_error: String, retry_in_ms: u64 },
+    Restarting {
+        attempt: u32,
+        last_error: String,
+        retry_in_ms: u64,
+    },
     /// `init` returned an error (not a crash): it's tried again in `retry_in_ms`.
-    Waiting { attempt: u32, last_error: String, retry_in_ms: u64 },
-    Disabled { error: String },
+    Waiting {
+        attempt: u32,
+        last_error: String,
+        retry_in_ms: u64,
+    },
+    Disabled {
+        error: String,
+    },
     Stopped,
 }
 

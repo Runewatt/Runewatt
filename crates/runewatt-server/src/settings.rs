@@ -1540,7 +1540,8 @@ mod tests {
     #[test]
     fn web_refusals_are_current() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/settings/refusals.json");
-        let map: Map<String, Value> = REFUSALS.iter().map(|(k, t)| ((*k).to_owned(), json!(t))).collect();
+        // Sorted whatever serde_json's features are (`preserve_order` comes and goes with the build).
+        let map: std::collections::BTreeMap<&str, &str> = REFUSALS.iter().copied().collect();
         let text = serde_json::to_string_pretty(&map).unwrap() + "\n";
         let old = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
         if old != text {
