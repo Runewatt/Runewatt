@@ -609,6 +609,7 @@ mod tests {
             capabilities: caps.iter().map(ToString::to_string).collect(),
             yanked: false,
             attestation: None,
+            discovery: None,
         }
     }
 

@@ -412,6 +412,7 @@ fn entry_version(pkg: &Package, bytes: &[u8], source: Source) -> IndexVersion {
         capabilities: m.capabilities.iter().map(|c| c.capability.clone()).collect(),
         yanked: false,
         attestation: None,
+        discovery: m.discovery.clone(),
     }
 }
 

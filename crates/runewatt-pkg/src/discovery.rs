@@ -1,0 +1,331 @@
+//! A plugin's `discovery` section: what its devices look like when they announce themselves,
+//! so the server can say "this plugin is for something on your network" before the plugin is
+//! installed (docs/plugins.md, "Discovery").
+//!
+//! It is data, never code: the server does the listening itself (a few mDNS and SSDP
+//! searches, the USB devices it already lists, Bluetooth advertisements it already hears) and
+//! compares what it heard with these patterns, from the catalog it already has. Nothing is
+//! sent to the plugin, nothing of the plugin runs, so nothing needs consent. Patterns are
+//! case-insensitive globs where `*` is the only wildcard.
+
+use serde::{Deserialize, Serialize};
+
+use crate::util::glob_match;
+
+/// The most patterns of each kind.
+pub const MAX_PER_KIND: usize = 16;
+/// The longest glob.
+const MAX_GLOB: usize = 128;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Discovery {
+    /// mDNS service types, with an optional instance-name pattern.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mdns: Vec<MdnsMatch>,
+    /// SSDP search targets, with optional patterns for the device description's fields.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ssdp: Vec<SsdpMatch>,
+    /// USB devices, by vendor and product id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub usb: Vec<UsbMatch>,
+    /// Bluetooth LE advertisements.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ble: Vec<BleMatch>,
+}
+
+/// `"_hue._tcp.local."`, or `{ "type": "_hap._tcp.local.", "name": "Ecobee*" }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MdnsMatch {
+    Type(String),
+    Pattern {
+        #[serde(rename = "type")]
+        service_type: String,
+        /// The instance name (`Philips Hue - 1A2B3C`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SsdpMatch {
+    /// The search target sent, and matched against the answer's `ST`.
+    pub st: String,
+    /// The device description's `manufacturer`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<String>,
+    /// The device description's `modelName`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The answer's `SERVER` header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsbMatch {
+    /// Four hex digits.
+    pub vid: String,
+    /// Four hex digits; any product of the vendor when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<String>,
+    /// The device's product or manufacturer string, for vendors whose ids are shared (USB
+    /// serial chips sold in many sticks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BleMatch {
+    /// An advertised service UUID (`fcd2`, or the full form).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_uuid: Option<String>,
+    /// A company id in the manufacturer data (`0x0969`, or a number).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer_id: Option<u16>,
+    /// The advertised local name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+fn valid_glob(g: &str) -> bool {
+    !g.trim().is_empty() && g.len() <= MAX_GLOB && !g.chars().any(char::is_control) && g != "*"
+}
+
+fn hex4(s: &str) -> Option<u16> {
+    (s.len() == 4 && s.chars().all(|c| c.is_ascii_hexdigit())).then(|| u16::from_str_radix(s, 16).ok()).flatten()
+}
+
+/// Case-insensitive glob; an absent pattern matches anything.
+fn like(pattern: Option<&str>, text: Option<&str>) -> bool {
+    match pattern {
+        None => true,
+        Some(p) => text.is_some_and(|t| glob_match(&p.to_lowercase(), &t.to_lowercase())),
+    }
+}
+
+impl MdnsMatch {
+    pub fn service_type(&self) -> &str {
+        match self {
+            MdnsMatch::Type(t) | MdnsMatch::Pattern { service_type: t, .. } => t,
+        }
+    }
+
+    fn name(&self) -> Option<&str> {
+        match self {
+            MdnsMatch::Type(_) => None,
+            MdnsMatch::Pattern { name, .. } => name.as_deref(),
+        }
+    }
+
+    /// An instance of `service_type` called `instance` was announced.
+    pub fn matches(&self, service_type: &str, instance: &str) -> bool {
+        self.service_type().eq_ignore_ascii_case(service_type) && like(self.name(), Some(instance))
+    }
+}
+
+/// What an SSDP answer, and the device description it points at, said.
+#[derive(Debug, Clone, Default)]
+pub struct SsdpSeen<'a> {
+    pub st: &'a str,
+    pub server: Option<&'a str>,
+    pub manufacturer: Option<&'a str>,
+    pub model: Option<&'a str>,
+}
+
+impl SsdpMatch {
+    pub fn matches(&self, seen: &SsdpSeen<'_>) -> bool {
+        self.st.eq_ignore_ascii_case(seen.st)
+            && like(self.manufacturer.as_deref(), seen.manufacturer)
+            && like(self.model.as_deref(), seen.model)
+            && like(self.server.as_deref(), seen.server)
+    }
+
+    /// Whether the device description has to be fetched to decide.
+    pub fn needs_description(&self) -> bool {
+        self.manufacturer.is_some() || self.model.is_some()
+    }
+}
+
+impl UsbMatch {
+    /// A USB device with these ids, and its product and manufacturer strings.
+    pub fn matches(&self, vid: u16, pid: u16, product: Option<&str>, manufacturer: Option<&str>) -> bool {
+        hex4(&self.vid) == Some(vid)
+            && self.pid.as_deref().is_none_or(|p| hex4(p) == Some(pid))
+            && (self.description.is_none()
+                || like(self.description.as_deref(), product)
+                || like(self.description.as_deref(), manufacturer))
+    }
+}
+
+/// What a Bluetooth advertisement said.
+#[derive(Debug, Clone, Default)]
+pub struct BleSeen<'a> {
+    /// Full lowercase UUIDs ([`crate::ble::full_uuid`]).
+    pub service_uuids: &'a [String],
+    pub manufacturer_ids: &'a [u16],
+    pub name: Option<&'a str>,
+}
+
+impl BleMatch {
+    pub fn matches(&self, seen: &BleSeen<'_>) -> bool {
+        self.service_uuid
+            .as_deref()
+            .and_then(crate::ble::full_uuid)
+            .is_none_or(|u| seen.service_uuids.iter().any(|s| s.eq_ignore_ascii_case(&u)))
+            && self.manufacturer_id.is_none_or(|m| seen.manufacturer_ids.contains(&m))
+            && like(self.name.as_deref(), seen.name)
+    }
+}
+
+impl Discovery {
+    pub fn is_empty(&self) -> bool {
+        self.mdns.is_empty() && self.ssdp.is_empty() && self.usb.is_empty() && self.ble.is_empty()
+    }
+
+    /// Bounded, well-formed patterns, each narrow enough to say something.
+    pub fn validate(&self) -> Result<(), String> {
+        for (kind, n) in
+            [("mdns", self.mdns.len()), ("ssdp", self.ssdp.len()), ("usb", self.usb.len()), ("ble", self.ble.len())]
+        {
+            if n > MAX_PER_KIND {
+                return Err(format!("discovery.{kind}: at most {MAX_PER_KIND} patterns"));
+            }
+        }
+        let glob = |field: &str, g: &Option<String>| match g {
+            Some(g) if !valid_glob(g) => {
+                Err(format!("discovery: {field} {g:?} must be a pattern of 1..={MAX_GLOB} characters, not just *"))
+            }
+            _ => Ok(()),
+        };
+        for m in &self.mdns {
+            if !crate::lan::valid_service_type(m.service_type()) {
+                return Err(format!(
+                    "discovery.mdns: {:?} is not a service type like _hue._tcp.local.",
+                    m.service_type()
+                ));
+            }
+            glob("mdns name", &m.name().map(str::to_owned))?;
+        }
+        for m in &self.ssdp {
+            if !crate::lan::valid_ssdp_target(&m.st) || m.st == "ssdp:all" {
+                return Err(format!("discovery.ssdp: {:?} is not a search target (and ssdp:all is too broad)", m.st));
+            }
+            glob("ssdp manufacturer", &m.manufacturer)?;
+            glob("ssdp model", &m.model)?;
+            glob("ssdp server", &m.server)?;
+        }
+        for m in &self.usb {
+            if hex4(&m.vid).is_none() || m.pid.as_deref().is_some_and(|p| hex4(p).is_none()) {
+                return Err(format!("discovery.usb: vid and pid are 4 hex digits ({:?})", m.vid));
+            }
+            glob("usb description", &m.description)?;
+        }
+        for m in &self.ble {
+            if m.service_uuid.is_none() && m.manufacturer_id.is_none() && m.name.is_none() {
+                return Err("discovery.ble: each pattern needs a service_uuid, manufacturer_id or name".into());
+            }
+            if m.service_uuid.as_deref().is_some_and(|u| crate::ble::full_uuid(u).is_none()) {
+                return Err(format!(
+                    "discovery.ble: {:?} is not a UUID",
+                    m.service_uuid.as_deref().unwrap_or_default()
+                ));
+            }
+            glob("ble name", &m.name)?;
+        }
+        Ok(())
+    }
+}
+
+/// For catalogs: a `discovery` block from a newer format, or one that fails
+/// [`Discovery::validate`], reads as none instead of refusing the catalog.
+pub fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Discovery>, D::Error> {
+    let v = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(v.and_then(|v| serde_json::from_value::<Discovery>(v).ok()).filter(|d| d.validate().is_ok() && !d.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(v: serde_json::Value) -> Discovery {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn reads_both_mdns_forms_and_matches_without_case() {
+        let d = parse(serde_json::json!({
+            "mdns": ["_hue._tcp.local.", {"type": "_hap._tcp.local.", "name": "ecobee*"}],
+        }));
+        d.validate().unwrap();
+        assert!(d.mdns[0].matches("_HUE._tcp.local.", "Philips Hue - 1A2B3C"));
+        assert!(d.mdns[1].matches("_hap._tcp.local.", "Ecobee3 lite"));
+        assert!(!d.mdns[1].matches("_hap._tcp.local.", "Eve Energy"));
+        assert!(!d.mdns[0].matches("_hap._tcp.local.", "Philips Hue"));
+        // Written back as it came.
+        assert_eq!(serde_json::to_value(&d).unwrap()["mdns"][0], "_hue._tcp.local.");
+    }
+
+    #[test]
+    fn ssdp_usb_and_ble_patterns() {
+        let d = parse(serde_json::json!({
+            "ssdp": [{"st": "urn:schemas-upnp-org:device:ZonePlayer:1"}, {"st": "upnp:rootdevice", "manufacturer": "Signify*", "model": "*bridge*"}],
+            "usb": [{"vid": "10C4", "pid": "ea60", "description": "*zigbee*"}, {"vid": "0658"}],
+            "ble": [{"service_uuid": "fcd2"}, {"manufacturer_id": 2409, "name": "WoHand*"}],
+        }));
+        d.validate().unwrap();
+        let sonos = SsdpSeen { st: "urn:schemas-upnp-org:device:ZonePlayer:1", ..Default::default() };
+        assert!(d.ssdp[0].matches(&sonos) && !d.ssdp[0].needs_description());
+        let hue = SsdpSeen {
+            st: "upnp:rootdevice",
+            manufacturer: Some("Signify"),
+            model: Some("Philips hue bridge 2015"),
+            server: None,
+        };
+        assert!(d.ssdp[1].matches(&hue) && d.ssdp[1].needs_description());
+        assert!(!d.ssdp[1].matches(&SsdpSeen { st: "upnp:rootdevice", ..Default::default() }));
+        assert!(d.usb[0].matches(0x10c4, 0xea60, Some("Sonoff Zigbee 3.0 USB Dongle Plus"), None));
+        assert!(!d.usb[0].matches(0x10c4, 0xea60, Some("CP2102 USB to UART"), Some("Silicon Labs")));
+        assert!(d.usb[1].matches(0x0658, 0x0200, None, None));
+        let uuids = [crate::ble::full_uuid("fcd2").unwrap()];
+        assert!(d.ble[0].matches(&BleSeen { service_uuids: &uuids, ..Default::default() }));
+        assert!(d.ble[1].matches(&BleSeen { manufacturer_ids: &[2409], name: Some("WoHand"), ..Default::default() }));
+        assert!(!d.ble[1].matches(&BleSeen { manufacturer_ids: &[2409], name: Some("Other"), ..Default::default() }));
+    }
+
+    #[test]
+    fn refuses_broad_or_malformed_patterns() {
+        let bad = [
+            serde_json::json!({"mdns": ["hue"]}),
+            serde_json::json!({"mdns": [{"type": "_hue._tcp.local.", "name": "*"}]}),
+            serde_json::json!({"ssdp": [{"st": "ssdp:all"}]}),
+            serde_json::json!({"usb": [{"vid": "10c"}]}),
+            serde_json::json!({"usb": [{"vid": "10c4", "pid": "zzzz"}]}),
+            serde_json::json!({"ble": [{}]}),
+            serde_json::json!({"ble": [{"service_uuid": "nope"}]}),
+            serde_json::json!({"mdns": vec!["_hue._tcp.local."; MAX_PER_KIND + 1]}),
+        ];
+        for b in bad {
+            assert!(parse(b.clone()).validate().is_err(), "{b}");
+        }
+        assert!(serde_json::from_value::<Discovery>(serde_json::json!({"dhcp": []})).is_err());
+    }
+
+    #[test]
+    fn catalogs_drop_blocks_they_cannot_use() {
+        #[derive(Deserialize)]
+        struct V {
+            #[serde(default, deserialize_with = "lenient")]
+            discovery: Option<Discovery>,
+        }
+        let read = |v: serde_json::Value| serde_json::from_value::<V>(v).unwrap().discovery;
+        assert!(read(serde_json::json!({})).is_none());
+        assert!(read(serde_json::json!({"discovery": {"dhcp": [{"hostname": "hue*"}]}})).is_none());
+        assert!(read(serde_json::json!({"discovery": {"ssdp": [{"st": "ssdp:all"}]}})).is_none());
+        assert!(read(serde_json::json!({"discovery": {"mdns": ["_hue._tcp.local."]}})).is_some());
+    }
+}

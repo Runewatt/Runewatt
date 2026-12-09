@@ -269,6 +269,10 @@ pub struct Manifest {
     /// Theme packs: dashboard template files (`templates/*.json`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<String>,
+    /// What the plugin's devices look like when they announce themselves (mDNS, SSDP, USB,
+    /// Bluetooth), so the server can point at it before it is installed. Data only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<crate::discovery::Discovery>,
     /// path -> `sha256:<hex>` for every file in the package except the manifest
     /// and signatures. Filled in by `rwp pack`.
     #[serde(default)]
@@ -447,6 +451,12 @@ impl Manifest {
                 );
             }
         }
+        if let Some(d) = &self.discovery {
+            if self.is_theme_pack() {
+                return err("theme packs have no devices to discover".into());
+            }
+            d.validate().map_err(Error::Manifest)?;
+        }
         if self.is_theme_pack() {
             crate::theme_pack::validate_manifest(self).map_err(Error::Manifest)?;
             for (path, digest) in &self.files {
@@ -592,6 +602,20 @@ mod tests {
     #[test]
     fn minimal_ok() {
         Manifest::from_slice(base().to_string().as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn discovery_is_checked_and_only_for_plugins() {
+        let plain = Manifest::from_slice(base().to_string().as_bytes()).unwrap();
+        assert!(serde_json::to_value(plain).unwrap().get("discovery").is_none());
+        let mut m = base();
+        m["discovery"] = serde_json::json!({"mdns": ["_hue._tcp.local."]});
+        assert_eq!(Manifest::from_slice(m.to_string().as_bytes()).unwrap().discovery.unwrap().mdns.len(), 1);
+        m["discovery"] = serde_json::json!({"ssdp": [{"st": "ssdp:all"}]});
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
+        m["discovery"] = serde_json::json!({"mdns": ["_hue._tcp.local."]});
+        m["kind"] = "theme".into();
+        assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
     }
 
     #[test]

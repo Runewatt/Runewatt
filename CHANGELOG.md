@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.0 (2026-12-08)
+
+- Plugins can describe what their devices look like when they announce themselves on the network: mDNS service types, SSDP search targets, USB ids and Bluetooth advertisements, with optional name patterns. This goes in a new `discovery` section of the manifest. The section is data only, it is checked when the package is read, and the catalog carries it. It is the first step toward pointing people at plugins for devices already on their network, without running any plugin. See docs/plugins.md, "Discovery".
+
 ## v0.5.36 (2026-12-05)
 
 - Plugin entity names follow the language picked in the browser. An entity a plugin names by `translation_key` (and nobody has renamed) was named in the server's language when it registered. The web app now asks for the plugin's entity names in both languages, and where the friendly name is, or ends in, the server's, shows the browser's instead, on every page.

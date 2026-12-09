@@ -610,6 +610,43 @@ Validation is strict (`deny_unknown_fields`): reserved domains are refused,
 every capability must parse and have a reason, `network.allow` requires
 `network:http` (and vice versa), host patterns can't contain schemes/ports.
 
+### Discovery
+
+`discovery` says what the plugin's devices look like when they announce themselves, so the
+server can tell someone "this plugin is for something on your network" before anything is
+installed. It is data, never code: the server does the listening itself and compares what it
+heard with these patterns, taken from the catalog it already has. No plugin runs and nothing
+is sent anywhere, so nothing needs consent.
+
+```jsonc
+"discovery": {
+  "mdns": ["_hue._tcp.local.", { "type": "_hap._tcp.local.", "name": "ecobee*" }],
+  "ssdp": [{ "st": "urn:schemas-upnp-org:device:ZonePlayer:1" },
+           { "st": "upnp:rootdevice", "manufacturer": "Signify*", "model": "*bridge*" }],
+  "usb":  [{ "vid": "10c4", "pid": "ea60", "description": "*zigbee*" }],
+  "ble":  [{ "service_uuid": "fcd2" }, { "manufacturer_id": 2409, "name": "WoHand*" }]
+}
+```
+
+- **mdns:** a service type, optionally with a pattern for the instance name.
+- **ssdp:** a search target (`ST`). It can also have patterns for the device description's
+  `manufacturer` and `modelName` (`model`), and for the answer's `SERVER` header (`server`).
+  `ssdp:all` is refused.
+- **usb:** the vendor id, plus optionally the product id (4 hex digits each), and a pattern for
+  the product or manufacturer string. The string pattern is for ids shared by many sticks, such
+  as USB serial chips.
+- **ble:** a service UUID, a company id from the manufacturer data, and/or a pattern for the
+  local name. Each entry needs at least one of the three.
+
+Patterns are case-insensitive, with `*` as the only wildcard, and a bare `*` is refused. Each
+kind takes at most 16 entries. Theme packs can't have a `discovery` section. The catalog
+carries the block in each version (`IndexVersion.discovery`, filled in when `rwp` builds the
+catalog). A server ignores a block it can't read or won't accept instead of rejecting the
+catalog. Servers older than v0.6.0 refuse manifests that have the field.
+
+Since v0.6.0 the patterns are checked and carried in the catalog, but the server doesn't
+listen for them yet.
+
 ### Archive rules
 
 - Relative `/`-separated paths only; no `..`, empty segments, backslashes,

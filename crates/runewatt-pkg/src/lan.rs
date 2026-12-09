@@ -96,7 +96,7 @@ pub fn valid_listener_name(n: &str) -> bool {
         && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
-fn valid_ssdp_target(st: &str) -> bool {
+pub(crate) fn valid_ssdp_target(st: &str) -> bool {
     !st.is_empty() && st.len() <= 255 && st.bytes().all(|b| b.is_ascii_graphic())
 }
 

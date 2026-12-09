@@ -156,6 +156,11 @@ pub struct IndexVersion {
     /// `https` URL). Informational; the bundle itself is verified locally.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attestation: Option<Source>,
+    /// The manifest's `discovery` patterns, so the server can match what it hears on the
+    /// network against plugins nobody has installed yet. A block this server can't read or
+    /// won't accept is dropped rather than failing the whole catalog.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::discovery::lenient")]
+    pub discovery: Option<crate::discovery::Discovery>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
