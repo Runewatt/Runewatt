@@ -3584,5 +3584,15 @@
   "pn.dismiss": "Ignorar",
   "pn.dismiss_one": "Ignorar {title}",
   "pn.dismiss_all": "Ignorar todas",
-  "pn.none": "Sem notificações."
+  "pn.none": "Sem notificações.",
+  "ak.t.notification": "Uma notificação na app muda",
+  "ak.f.notification_id": "ID da notificação",
+  "ak.p.any_notification": "qualquer notificação",
+  "ak.f.update_type": "Alterações",
+  "ak.h.update_types": "added, updated ou removed, separados por vírgulas. Vazio: qualquer alteração.",
+  "as.t_note": "Quando a notificação {id} for {how}",
+  "as.t_note_any": "Quando uma notificação for {how}",
+  "as.n_added": "mostrada",
+  "as.n_updated": "substituída",
+  "as.n_removed": "ignorada"
 }

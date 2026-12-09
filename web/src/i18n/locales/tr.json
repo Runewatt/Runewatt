@@ -3504,5 +3504,15 @@
   "pn.dismiss": "Kapat",
   "pn.dismiss_one": "{title} bildirimini kapat",
   "pn.dismiss_all": "Tümünü kapat",
-  "pn.none": "Bildirim yok."
+  "pn.none": "Bildirim yok.",
+  "ak.t.notification": "Uygulamadaki bir bildirim değişir",
+  "ak.f.notification_id": "Bildirim kimliği",
+  "ak.p.any_notification": "herhangi bir bildirim",
+  "ak.f.update_type": "Değişiklikler",
+  "ak.h.update_types": "added, updated veya removed, virgülle ayrılmış. Boşsa her değişiklik.",
+  "as.t_note": "{id} bildirimi {how} zaman",
+  "as.t_note_any": "Bir bildirim {how} zaman",
+  "as.n_added": "gösterildiği",
+  "as.n_updated": "değiştirildiği",
+  "as.n_removed": "kapatıldığı"
 }

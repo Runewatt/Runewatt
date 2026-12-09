@@ -3508,5 +3508,15 @@
   "pn.dismiss": "Avvisa",
   "pn.dismiss_one": "Avvisa {title}",
   "pn.dismiss_all": "Avvisa alla",
-  "pn.none": "Inga aviseringar."
+  "pn.none": "Inga aviseringar.",
+  "ak.t.notification": "En avisering i appen ändras",
+  "ak.f.notification_id": "Aviserings-ID",
+  "ak.p.any_notification": "vilken avisering som helst",
+  "ak.f.update_type": "Ändringar",
+  "ak.h.update_types": "added, updated eller removed, kommaseparerade. Tomt: varje ändring.",
+  "as.t_note": "När avisering {id} {how}",
+  "as.t_note_any": "När en avisering {how}",
+  "as.n_added": "visas",
+  "as.n_updated": "ersätts",
+  "as.n_removed": "avvisas"
 }

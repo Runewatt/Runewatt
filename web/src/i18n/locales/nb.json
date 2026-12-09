@@ -3508,5 +3508,15 @@
   "pn.dismiss": "Avvis",
   "pn.dismiss_one": "Avvis {title}",
   "pn.dismiss_all": "Avvis alle",
-  "pn.none": "Ingen varsler."
+  "pn.none": "Ingen varsler.",
+  "ak.t.notification": "Et varsel i appen endres",
+  "ak.f.notification_id": "Varsel-ID",
+  "ak.p.any_notification": "hvilket som helst varsel",
+  "ak.f.update_type": "Endringer",
+  "ak.h.update_types": "added, updated eller removed, kommaseparert. Tomt: enhver endring.",
+  "as.t_note": "Når varsel {id} blir {how}",
+  "as.t_note_any": "Når et varsel blir {how}",
+  "as.n_added": "vist",
+  "as.n_updated": "erstattet",
+  "as.n_removed": "avvist"
 }

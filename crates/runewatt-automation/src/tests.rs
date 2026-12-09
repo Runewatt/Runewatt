@@ -336,6 +336,48 @@ async fn tag_triggers_fire_on_their_tags_from_their_devices() {
     assert!(problems.iter().any(|p| p.severity == Severity::Error && p.message.contains("tag_id")), "{problems:#?}");
 }
 
+/// Home Assistant's `persistent_notification` trigger: its notification (or any), for its kinds
+/// of change (or any), with `trigger.notification` and `trigger.update_type`.
+#[tokio::test(start_paused = true)]
+async fn persistent_notification_triggers_fire_on_their_changes() {
+    let (h, _) = house();
+    let e = engine(&h);
+    e.set(auto(json!({"id": "notes", "alias": "Notes",
+        "triggers": [{"trigger": "persistent_notification", "notification_id": "freezer", "update_type": ["removed"]}],
+        "actions": [{"event": "seen", "event_data": {"what": "{{ trigger.notification.message }}", "how": "{{ trigger.update_type }}", "platform": "{{ trigger.platform }}"}}]})), true);
+    let mut seen = h.bus.subscribe(Some("seen"));
+    let note = |id: &str, msg: &str| json!({"notification_id": id, "title": null, "message": msg, "created_at": "2026-12-09T00:00:00Z"});
+    let fire = |update: &str, n: Value| {
+        h.bus.fire(
+            crate::triggers::PERSISTENT_NOTIFICATION,
+            json!({"update_type": update, "notification": n}),
+            Context::new(),
+        )
+    };
+    fire("added", note("freezer", "Freezer open"));
+    fire("removed", note("oven", "Oven on"));
+    fire("removed", note("freezer", "Freezer open"));
+    until("the run", || e.traces("notes").unwrap().first().is_some_and(|t| t["outcome"] == "finished")).await;
+    assert_eq!(e.traces("notes").unwrap().len(), 1, "only the freezer's dismissal matches");
+    assert_eq!(
+        seen.try_recv().unwrap().data,
+        json!({"what": "Freezer open", "how": "removed", "platform": "persistent_notification"})
+    );
+
+    // Without either, any change to any notification.
+    e.set(
+        auto(json!({"id": "any", "alias": "Any",
+        "triggers": [{"trigger": "persistent_notification"}], "actions": [{"event": "seen"}]})),
+        true,
+    );
+    fire("updated", note("oven", "Oven still on"));
+    until("the second run", || e.traces("any").unwrap().first().is_some_and(|t| t["outcome"] == "finished")).await;
+
+    let (_, problems) = parse(&json!({"id": "x", "alias": "x",
+        "triggers": [{"trigger": "persistent_notification", "update_type": "dismissed"}], "actions": [{"event": "x"}]}));
+    assert!(problems.iter().any(|p| p.severity == Severity::Error && p.message.contains("dismissed")), "{problems:#?}");
+}
+
 /// Home Assistant's `conversation` trigger: a sentence that matches a command starts the
 /// automation, with its wildcard slots, and `set_conversation_response` is the answer.
 #[tokio::test(start_paused = true)]

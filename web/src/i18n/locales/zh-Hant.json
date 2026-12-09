@@ -3415,5 +3415,15 @@
   "pn.dismiss": "關閉",
   "pn.dismiss_one": "關閉「{title}」",
   "pn.dismiss_all": "全部關閉",
-  "pn.none": "沒有通知。"
+  "pn.none": "沒有通知。",
+  "ak.t.notification": "App 中的通知變更",
+  "ak.f.notification_id": "通知 ID",
+  "ak.p.any_notification": "任何通知",
+  "ak.f.update_type": "變更",
+  "ak.h.update_types": "added、updated 或 removed，以逗號分隔。留空表示任何變更。",
+  "as.t_note": "當通知 {id} 被{how}時",
+  "as.t_note_any": "當通知被{how}時",
+  "as.n_added": "顯示",
+  "as.n_updated": "取代",
+  "as.n_removed": "關閉"
 }

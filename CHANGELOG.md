@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.8 (2026-12-09)
+
+- The `persistent_notification` trigger, as Home Assistant has it: an automation starts when a notification in the app is shown, replaced or dismissed, for one `notification_id` or any, and for the kinds of change named in `update_type` (`added`, `updated`, `removed`) or any. The run sees `trigger.notification` and `trigger.update_type`. It works in `wait_for_trigger` too, and the editor has it as **A notification in the app changes**.
+
 ## v0.6.7 (2026-12-09)
 
 - Notifications that stay in the app until someone dismisses them: Home Assistant's `persistent_notification.create`, `dismiss` and `dismiss_all` actions. The web app shows them under a bell in the menu, newest first, with their Markdown, Dismiss on each and Dismiss all. Unlike Home Assistant, Runewatt keeps them across restarts (the newest 200). Home Assistant's apps see them through `persistent_notification/subscribe` (and `persistent_notification/get` for older apps), a share link doesn't, and each change fires `persistent_notifications_updated`. The demo starts with one.

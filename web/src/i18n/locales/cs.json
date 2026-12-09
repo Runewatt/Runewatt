@@ -3694,5 +3694,15 @@
   "pn.dismiss": "Zavřít",
   "pn.dismiss_one": "Zavřít {title}",
   "pn.dismiss_all": "Zavřít vše",
-  "pn.none": "Žádná oznámení."
+  "pn.none": "Žádná oznámení.",
+  "ak.t.notification": "Změní se oznámení v aplikaci",
+  "ak.f.notification_id": "ID oznámení",
+  "ak.p.any_notification": "jakékoli oznámení",
+  "ak.f.update_type": "Změny",
+  "ak.h.update_types": "added, updated nebo removed, oddělené čárkou. Prázdné = jakákoli změna.",
+  "as.t_note": "Když je oznámení {id} {how}",
+  "as.t_note_any": "Když je oznámení {how}",
+  "as.n_added": "zobrazeno",
+  "as.n_updated": "nahrazeno",
+  "as.n_removed": "zavřeno"
 }

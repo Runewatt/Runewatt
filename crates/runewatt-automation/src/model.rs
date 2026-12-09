@@ -202,6 +202,13 @@ pub enum TriggerKind {
         tag_ids: Vec<String>,
         device_ids: Vec<String>,
     },
+    /// A notification in the app added, updated or removed (`persistent_notification.*`): the one
+    /// with `notification_id` (any when `None`), for any of `update_types` (any when empty), as
+    /// Home Assistant's `persistent_notification` trigger.
+    PersistentNotification {
+        notification_id: Option<String>,
+        update_types: Vec<String>,
+    },
     /// A sentence said to the conversation agent that matches one of `commands` (sentence
     /// templates, docs/voice.md), as Home Assistant's `conversation` trigger.
     Conversation {
@@ -781,7 +788,10 @@ fn sun_spec(p: &mut P<'_>, v: &Value, path: &str) -> Option<SunEvent> {
     }
 }
 
-const TRIGGER_TYPES: &str = "state, numeric_state, time, time_pattern, sun, event, tag, conversation, template, webhook, mode, zone, calendar, device";
+const TRIGGER_TYPES: &str = "state, numeric_state, time, time_pattern, sun, event, tag, conversation, persistent_notification, template, webhook, mode, zone, calendar, device";
+/// What can happen to a notification in the app, for `persistent_notification` triggers.
+/// `current` is what Home Assistant's apps are sent when they connect; it never starts one.
+pub const NOTIFICATION_UPDATES: &[&str] = &["added", "removed", "updated", "current"];
 
 /// Device triggers: `type` → the state it changes to (by the entity's domain); `None` = any change.
 pub const DEVICE_TRIGGER_TYPES: &[&str] =
@@ -886,6 +896,7 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
         "event" => "event",
         "tag" => "tag",
         "conversation" => "conversation",
+        "persistent_notification" => "persistent_notification",
         "template" => "template",
         "webhook" => "webhook",
         "zone" => "zone",
@@ -1177,6 +1188,28 @@ fn parse_trigger(p: &mut P<'_>, v: &Value, path: &str, index: usize) -> Option<T
                 }
             }
             TriggerKind::Conversation { commands }
+        }
+        "persistent_notification" => {
+            p.unknown_keys(m, path, &k(&["notification_id", "update_type"]));
+            let notification_id = match m.get("notification_id") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) if s.trim().is_empty() => None,
+                Some(Value::String(s)) => Some(s.trim().to_owned()),
+                Some(_) => {
+                    p.err(&format!("{path}/notification_id"), "notification_id must be text");
+                    None
+                }
+            };
+            let update_types = strings(m.get("update_type"));
+            for (i, u) in update_types.iter().enumerate() {
+                if !NOTIFICATION_UPDATES.contains(&u.as_str()) {
+                    p.err(
+                        &format!("{path}/update_type/{i}"),
+                        format!("{u:?} isn't one of {}", NOTIFICATION_UPDATES.join(", ")),
+                    );
+                }
+            }
+            TriggerKind::PersistentNotification { notification_id, update_types }
         }
         "tag" => {
             p.unknown_keys(m, path, &k(&["tag_id", "device_id"]));
@@ -1483,11 +1516,12 @@ fn parse_action(p: &mut P<'_>, v: &Value, path: &str, depth: usize) -> Option<Ac
                     | TriggerKind::NumericState { .. }
                     | TriggerKind::Event { .. }
                     | TriggerKind::Tag { .. }
+                    | TriggerKind::PersistentNotification { .. }
                     | TriggerKind::Zone { .. }
             ) {
                 p.err(
                     &format!("{path}/wait_for_trigger/{i}"),
-                    "wait_for_trigger supports state, numeric_state, event, tag, zone, device and mode triggers",
+                    "wait_for_trigger supports state, numeric_state, event, tag, persistent_notification, zone, device and mode triggers",
                 );
             }
         }

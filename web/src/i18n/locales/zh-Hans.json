@@ -3415,5 +3415,15 @@
   "pn.dismiss": "关闭",
   "pn.dismiss_one": "关闭“{title}”",
   "pn.dismiss_all": "全部关闭",
-  "pn.none": "没有通知。"
+  "pn.none": "没有通知。",
+  "ak.t.notification": "应用中的通知发生变化",
+  "ak.f.notification_id": "通知 ID",
+  "ak.p.any_notification": "任意通知",
+  "ak.f.update_type": "变化",
+  "ak.h.update_types": "added、updated 或 removed，用逗号分隔。留空表示任何变化。",
+  "as.t_note": "当通知 {id} 被{how}时",
+  "as.t_note_any": "当通知被{how}时",
+  "as.n_added": "显示",
+  "as.n_updated": "替换",
+  "as.n_removed": "关闭"
 }

@@ -3508,5 +3508,15 @@
   "pn.dismiss": "Sluiten",
   "pn.dismiss_one": "{title} sluiten",
   "pn.dismiss_all": "Alles sluiten",
-  "pn.none": "Geen meldingen."
+  "pn.none": "Geen meldingen.",
+  "ak.t.notification": "Een melding in de app verandert",
+  "ak.f.notification_id": "Meldings-ID",
+  "ak.p.any_notification": "elke melding",
+  "ak.f.update_type": "Wijzigingen",
+  "ak.h.update_types": "added, updated of removed, gescheiden door komma’s. Leeg: elke wijziging.",
+  "as.t_note": "Als melding {id} wordt {how}",
+  "as.t_note_any": "Als een melding wordt {how}",
+  "as.n_added": "getoond",
+  "as.n_updated": "vervangen",
+  "as.n_removed": "gesloten"
 }

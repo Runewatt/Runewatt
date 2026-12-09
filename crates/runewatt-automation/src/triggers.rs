@@ -89,6 +89,9 @@ pub fn change_vars(ch: &Change) -> Map<String, Value> {
 
 /// The event an NFC tag's scan fires (Home Assistant's), which `tag` triggers watch.
 pub const TAG_SCANNED: &str = "tag_scanned";
+/// The event each change to a notification in the app fires, `{update_type, notification}`,
+/// which `persistent_notification` triggers watch.
+pub const PERSISTENT_NOTIFICATION: &str = "runewatt_persistent_notification";
 
 pub fn kind_name(k: &TriggerKind) -> &'static str {
     match k {
@@ -100,6 +103,7 @@ pub fn kind_name(k: &TriggerKind) -> &'static str {
         TriggerKind::Event { .. } => "event",
         TriggerKind::Tag { .. } => "tag",
         TriggerKind::Conversation { .. } => "conversation",
+        TriggerKind::PersistentNotification { .. } => "persistent_notification",
         TriggerKind::Template { .. } => "template",
         TriggerKind::Webhook { .. } => "webhook",
         TriggerKind::Zone { .. } => "zone",
@@ -267,6 +271,26 @@ pub fn match_event(t: &Trigger, index: usize, ev: &Event, change: Option<&Change
             info.vars.insert("event".into(), serde_json::json!({"event_type": ev.event_type, "data": ev.data, "time_fired": ev.time_fired, "context": ev.context}));
             Some(Hit { info, hold: None })
         }
+        TriggerKind::PersistentNotification { notification_id, update_types } => {
+            if ev.event_type != PERSISTENT_NOTIFICATION {
+                return None;
+            }
+            let update = ev.data.get("update_type").and_then(Value::as_str)?;
+            let note = ev.data.get("notification")?;
+            let id = note.get("notification_id").and_then(Value::as_str)?;
+            if notification_id.as_deref().is_some_and(|want| want != id)
+                || !(update_types.is_empty() || update_types.iter().any(|u| u == update))
+            {
+                return None;
+            }
+            let mut info = base(t, index, format!("notification {id} {update}"));
+            info.event_type = Some(ev.event_type.clone());
+            info.context = Some(ev.context.clone());
+            // As Home Assistant's: trigger.update_type and trigger.notification.
+            info.vars.insert("update_type".into(), Value::String(update.to_owned()));
+            info.vars.insert("notification".into(), note.clone());
+            Some(Hit { info, hold: None })
+        }
         _ => None,
     }
 }
@@ -329,6 +353,29 @@ pub fn simulated(
             info.vars.insert("tag_id".into(), Value::String(tag.clone()));
             info.vars.insert("device_id".into(), Value::Null);
             info.vars.insert("event".into(), serde_json::json!({"event_type": TAG_SCANNED, "data": {"tag_id": tag}}));
+        }
+        TriggerKind::PersistentNotification { notification_id, update_types } => {
+            let given = event_data.and_then(|d| d.get("notification")).cloned();
+            let id = given
+                .as_ref()
+                .and_then(|n| n.get("notification_id"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| notification_id.clone())
+                .unwrap_or_else(|| "simulated".into());
+            let update = event_data
+                .and_then(|d| d.get("update_type"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| update_types.first().cloned())
+                .unwrap_or_else(|| "added".into());
+            info.event_type = Some(PERSISTENT_NOTIFICATION.into());
+            info.description = format!("notification {id} {update} (simulated)");
+            info.vars.insert("update_type".into(), Value::String(update));
+            info.vars.insert(
+                "notification".into(),
+                given.unwrap_or_else(|| serde_json::json!({"notification_id": id, "title": null, "message": ""})),
+            );
         }
         TriggerKind::Conversation { commands } => {
             let sentence = event_data.and_then(|d| d.get("sentence")).and_then(Value::as_str).map(str::to_owned);

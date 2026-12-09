@@ -156,6 +156,13 @@ export const TRIGGER_KINDS: KindSpec[] = [
       },
     ],
   },
+  {
+    kind: 'persistent_notification', label: 'ak.t.notification', icon: 'bell', news: 'notes-in-app', blank: () => ({ trigger: 'persistent_notification', update_type: ['added'] }),
+    fields: [
+      { key: 'notification_id', label: 'ak.f.notification_id', type: 'text', placeholderKey: 'ak.p.any_notification' },
+      { key: 'update_type', label: 'ak.f.update_type', type: 'list', placeholder: 'added, removed', help: 'ak.h.update_types' },
+    ],
+  },
 ]
 
 export const CONDITION_KINDS: KindSpec[] = [
@@ -433,6 +440,8 @@ function weekdays(v: unknown): string {
   return andList(toList(v).split(', ').filter(Boolean).map((d) => (DAYS.includes(d) ? f.format(new Date(2024, 0, 1 + DAYS.indexOf(d))) : d)))
 }
 
+const NOTE_WORDS: Record<string, Key> = { added: 'as.n_added', updated: 'as.n_updated', removed: 'as.n_removed' }
+
 export function describeTrigger(b: Block, name: NameOf): string {
   const dur = forPart(b.for)
   switch (kindOf('triggers', b)) {
@@ -468,6 +477,11 @@ export function describeTrigger(b: Block, name: NameOf): string {
     case 'conversation': {
       const said = toList(b.command).split(', ').filter(Boolean)
       return said.length ? say('as.t_says', { said: orList(said.map(quote)) }) : t('as.t_says_any')
+    }
+    case 'persistent_notification': {
+      const kinds = toList(b.update_type).split(', ').filter(Boolean)
+      const how = orList((kinds.length ? kinds : ['added', 'updated', 'removed']).map((k) => word(NOTE_WORDS, k)))
+      return b.notification_id ? say('as.t_note', { id: quote(String(b.notification_id)), how }) : say('as.t_note_any', { how })
     }
     default: return say('as.t_other', { kind: kindOf('triggers', b) || t('as.something') })
   }

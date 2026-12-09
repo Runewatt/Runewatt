@@ -3508,5 +3508,15 @@
   "pn.dismiss": "Schließen",
   "pn.dismiss_one": "{title} schließen",
   "pn.dismiss_all": "Alle schließen",
-  "pn.none": "Keine Benachrichtigungen."
+  "pn.none": "Keine Benachrichtigungen.",
+  "ak.t.notification": "Eine Benachrichtigung in der App ändert sich",
+  "ak.f.notification_id": "Benachrichtigungs-ID",
+  "ak.p.any_notification": "jede Benachrichtigung",
+  "ak.f.update_type": "Änderungen",
+  "ak.h.update_types": "added, updated oder removed, durch Kommas getrennt. Leer: jede Änderung.",
+  "as.t_note": "Wenn Benachrichtigung {id} {how} wird",
+  "as.t_note_any": "Wenn eine Benachrichtigung {how} wird",
+  "as.n_added": "angezeigt",
+  "as.n_updated": "ersetzt",
+  "as.n_removed": "geschlossen"
 }

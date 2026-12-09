@@ -168,6 +168,21 @@ Unlike Home Assistant, Runewatt keeps them across restarts (in
 `<config>/.storage/runewatt.persistent_notifications`). It keeps the newest 200: past that, the
 oldest goes.
 
+A **`persistent_notification`** trigger starts an automation when one is shown, replaced or
+dismissed (docs/automations.md#triggers). Say, turn the freezer's warning light off once
+someone has dismissed its notification:
+
+```yaml
+triggers:
+  - trigger: persistent_notification
+    notification_id: freezer_open
+    update_type: removed
+actions:
+  - action: light.turn_off
+    target:
+      entity_id: light.freezer_warning
+```
+
 Home Assistant's apps show them too: they subscribe with
 `persistent_notification/subscribe`, which sends what's there now (`current`), then each change
 (`added`, `updated`, `removed`). `persistent_notification/get` lists them for older apps. A

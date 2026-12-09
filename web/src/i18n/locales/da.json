@@ -3508,5 +3508,15 @@
   "pn.dismiss": "Afvis",
   "pn.dismiss_one": "Afvis {title}",
   "pn.dismiss_all": "Afvis alle",
-  "pn.none": "Ingen notifikationer."
+  "pn.none": "Ingen notifikationer.",
+  "ak.t.notification": "En notifikation i appen ændres",
+  "ak.f.notification_id": "Notifikations-id",
+  "ak.p.any_notification": "enhver notifikation",
+  "ak.f.update_type": "Ændringer",
+  "ak.h.update_types": "added, updated eller removed, kommasepareret. Enhver ændring, hvis tom.",
+  "as.t_note": "Når notifikation {id} bliver {how}",
+  "as.t_note_any": "Når en notifikation bliver {how}",
+  "as.n_added": "vist",
+  "as.n_updated": "erstattet",
+  "as.n_removed": "afvist"
 }

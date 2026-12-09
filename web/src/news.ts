@@ -38,7 +38,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'notes-in-app', date: '2026-12-09', where: '/automations', crumb: ['Automations'],
     title: 'Notifications that stay until dismissed',
-    body: 'Automations and scripts can now show a notification in the app with the Show a notification action (persistent_notification.create). It stays under the bell in the menu, on every device, until someone dismisses it, and survives the server restarting. Give it an id to replace it or dismiss it from an automation later.',
+    body: 'Automations and scripts can now show a notification in the app with the Show a notification action (persistent_notification.create). It stays under the bell in the menu, on every device, until someone dismisses it, and survives the server restarting. Give it an id to replace it or dismiss it from an automation later. The trigger A notification in the app changes starts an automation when one is shown, replaced or dismissed.',
   },
   {
     id: 'found-nearby', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],

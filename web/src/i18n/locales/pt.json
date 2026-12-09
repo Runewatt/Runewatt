@@ -3584,5 +3584,15 @@
   "pn.dismiss": "Dispensar",
   "pn.dismiss_one": "Dispensar {title}",
   "pn.dismiss_all": "Dispensar todas",
-  "pn.none": "Nenhuma notificação."
+  "pn.none": "Nenhuma notificação.",
+  "ak.t.notification": "Uma notificação no app muda",
+  "ak.f.notification_id": "ID da notificação",
+  "ak.p.any_notification": "qualquer notificação",
+  "ak.f.update_type": "Mudanças",
+  "ak.h.update_types": "added, updated ou removed, separados por vírgula. Vazio: qualquer mudança.",
+  "as.t_note": "Quando a notificação {id} for {how}",
+  "as.t_note_any": "Quando uma notificação for {how}",
+  "as.n_added": "exibida",
+  "as.n_updated": "substituída",
+  "as.n_removed": "dispensada"
 }

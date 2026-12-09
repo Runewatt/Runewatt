@@ -246,6 +246,10 @@ impl Engine {
                     .push(format!("Trigger {} (webhook) isn't replayed: history doesn't record webhook calls.", i + 1)),
                 TriggerKind::Tag { .. } => notes
                     .push(format!("Trigger {} (tag) isn't replayed: history records states, not tag scans.", i + 1)),
+                TriggerKind::PersistentNotification { .. } => notes.push(format!(
+                    "Trigger {} (persistent_notification) isn't replayed: history records states, not notifications.",
+                    i + 1
+                )),
                 TriggerKind::Conversation { .. } => notes.push(format!(
                     "Trigger {} (conversation) isn't replayed: history records states, not sentences.",
                     i + 1
@@ -371,7 +375,10 @@ impl Engine {
                     || triggers::still_holds(&auto.triggers[p.index], p.value.as_deref(), &ch)
             });
             for (i, t) in auto.triggers.iter().enumerate() {
-                if matches!(t.kind, TriggerKind::Event { .. } | TriggerKind::Tag { .. }) {
+                if matches!(
+                    t.kind,
+                    TriggerKind::Event { .. } | TriggerKind::Tag { .. } | TriggerKind::PersistentNotification { .. }
+                ) {
                     continue;
                 }
                 let hit = {

@@ -3508,5 +3508,15 @@
   "pn.dismiss": "Hylkää",
   "pn.dismiss_one": "Hylkää {title}",
   "pn.dismiss_all": "Hylkää kaikki",
-  "pn.none": "Ei ilmoituksia."
+  "pn.none": "Ei ilmoituksia.",
+  "ak.t.notification": "Sovelluksen ilmoitus muuttuu",
+  "ak.f.notification_id": "Ilmoituksen tunnus",
+  "ak.p.any_notification": "mikä tahansa ilmoitus",
+  "ak.f.update_type": "Muutokset",
+  "ak.h.update_types": "added, updated tai removed pilkuilla erotettuina. Tyhjä: mikä tahansa muutos.",
+  "as.t_note": "Kun ilmoitus {id} {how}",
+  "as.t_note_any": "Kun ilmoitus {how}",
+  "as.n_added": "näytetään",
+  "as.n_updated": "korvataan",
+  "as.n_removed": "hylätään"
 }

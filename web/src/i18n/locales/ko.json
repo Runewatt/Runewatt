@@ -3415,5 +3415,15 @@
   "pn.dismiss": "닫기",
   "pn.dismiss_one": "{title} 닫기",
   "pn.dismiss_all": "모두 닫기",
-  "pn.none": "알림이 없습니다."
+  "pn.none": "알림이 없습니다.",
+  "ak.t.notification": "앱의 알림이 바뀔 때",
+  "ak.f.notification_id": "알림 ID",
+  "ak.p.any_notification": "모든 알림",
+  "ak.f.update_type": "변경",
+  "ak.h.update_types": "added, updated, removed를 쉼표로 구분. 비우면 모든 변경.",
+  "as.t_note": "알림 {id}이(가) {how} 때",
+  "as.t_note_any": "알림이 {how} 때",
+  "as.n_added": "표시될",
+  "as.n_updated": "교체될",
+  "as.n_removed": "닫힐"
 }

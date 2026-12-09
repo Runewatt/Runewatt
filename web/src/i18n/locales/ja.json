@@ -3415,5 +3415,15 @@
   "pn.dismiss": "閉じる",
   "pn.dismiss_one": "{title} を閉じる",
   "pn.dismiss_all": "すべて閉じる",
-  "pn.none": "通知はありません。"
+  "pn.none": "通知はありません。",
+  "ak.t.notification": "アプリの通知が変わったとき",
+  "ak.f.notification_id": "通知 ID",
+  "ak.p.any_notification": "すべての通知",
+  "ak.f.update_type": "変化",
+  "ak.h.update_types": "added、updated、removed をカンマ区切りで。空欄なら変化すべて。",
+  "as.t_note": "通知 {id} が{how}とき",
+  "as.t_note_any": "通知が{how}とき",
+  "as.n_added": "表示された",
+  "as.n_updated": "置き換えられた",
+  "as.n_removed": "閉じられた"
 }

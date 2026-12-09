@@ -99,7 +99,7 @@ Assistant.
 
 | Feature | HA | Runewatt |
 |---|---|---|
-| Triggers | state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar, device, mqtt, tag, geo_location, homeassistant, conversation, persistent_notification… | 🟡 state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar (sees only the current event), device, tag, conversation, plus Runewatt's `mode`. Unsupported ones are reported when you save. |
+| Triggers | state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar, device, mqtt, tag, geo_location, homeassistant, conversation, persistent_notification… | 🟡 state, numeric_state, time, time_pattern, sun, event, template, webhook, zone, calendar (sees only the current event), device, tag, conversation, persistent_notification, plus Runewatt's `mode`. Unsupported ones are reported when you save. |
 | Conditions | All of the above kinds | ✅ state, numeric_state, time, sun, trigger, template, zone, device, and/or/not, plus mode. |
 | Actions | Everything, including scripts and helpers | 🟡 Service calls (scripts included), delay, waits, variables, choose, if, repeat, event, scene, device, parallel, stop. |
 | Run modes | single, restart, queued, parallel | ✅ |

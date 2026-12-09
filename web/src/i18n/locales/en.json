@@ -3580,5 +3580,15 @@
   "pn.dismiss": "Dismiss",
   "pn.dismiss_one": "Dismiss {title}",
   "pn.dismiss_all": "Dismiss all",
-  "pn.none": "No notifications."
+  "pn.none": "No notifications.",
+  "ak.t.notification": "A notification in the app changes",
+  "ak.f.notification_id": "Notification id",
+  "ak.p.any_notification": "any notification",
+  "ak.f.update_type": "Changes",
+  "ak.h.update_types": "added, updated or removed, comma-separated. Any change when left empty.",
+  "as.t_note": "When notification {id} is {how}",
+  "as.t_note_any": "When a notification is {how}",
+  "as.n_added": "shown",
+  "as.n_updated": "replaced",
+  "as.n_removed": "dismissed"
 }

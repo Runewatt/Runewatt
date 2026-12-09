@@ -3508,5 +3508,15 @@
   "pn.dismiss": "Απόρριψη",
   "pn.dismiss_one": "Απόρριψη: {title}",
   "pn.dismiss_all": "Απόρριψη όλων",
-  "pn.none": "Δεν υπάρχουν ειδοποιήσεις."
+  "pn.none": "Δεν υπάρχουν ειδοποιήσεις.",
+  "ak.t.notification": "Μια ειδοποίηση στην εφαρμογή αλλάζει",
+  "ak.f.notification_id": "Αναγνωριστικό ειδοποίησης",
+  "ak.p.any_notification": "οποιαδήποτε ειδοποίηση",
+  "ak.f.update_type": "Αλλαγές",
+  "ak.h.update_types": "added, updated ή removed, χωρισμένα με κόμμα. Κενό: οποιαδήποτε αλλαγή.",
+  "as.t_note": "Όταν η ειδοποίηση {id} {how}",
+  "as.t_note_any": "Όταν μια ειδοποίηση {how}",
+  "as.n_added": "εμφανίζεται",
+  "as.n_updated": "αντικαθίσταται",
+  "as.n_removed": "απορρίπτεται"
 }

@@ -3694,5 +3694,15 @@
   "pn.dismiss": "Закрити",
   "pn.dismiss_one": "Закрити: {title}",
   "pn.dismiss_all": "Закрити всі",
-  "pn.none": "Сповіщень немає."
+  "pn.none": "Сповіщень немає.",
+  "ak.t.notification": "Змінюється сповіщення в застосунку",
+  "ak.f.notification_id": "ID сповіщення",
+  "ak.p.any_notification": "будь-яке сповіщення",
+  "ak.f.update_type": "Зміни",
+  "ak.h.update_types": "added, updated або removed через кому. Порожньо: будь-яка зміна.",
+  "as.t_note": "Коли сповіщення {id} {how}",
+  "as.t_note_any": "Коли сповіщення {how}",
+  "as.n_added": "показано",
+  "as.n_updated": "замінено",
+  "as.n_removed": "закрито"
 }

@@ -3584,5 +3584,15 @@
   "pn.dismiss": "Descartar",
   "pn.dismiss_one": "Descartar {title}",
   "pn.dismiss_all": "Descartar todas",
-  "pn.none": "No hay notificaciones."
+  "pn.none": "No hay notificaciones.",
+  "ak.t.notification": "Cambia una notificación en la app",
+  "ak.f.notification_id": "ID de la notificación",
+  "ak.p.any_notification": "cualquier notificación",
+  "ak.f.update_type": "Cambios",
+  "ak.h.update_types": "added, updated o removed, separados por comas. Vacío: cualquier cambio.",
+  "as.t_note": "Cuando la notificación {id} se {how}",
+  "as.t_note_any": "Cuando una notificación se {how}",
+  "as.n_added": "muestra",
+  "as.n_updated": "reemplaza",
+  "as.n_removed": "descarta"
 }

@@ -43,6 +43,8 @@ group('plain sentences', () => {
     expect(describeTrigger({ trigger: 'device', device_id: 'd1', entity_id: 'light.porch', type: 'turned_off', for: 60 }, name)).toBe('When Porch light turns off for 1 min')
     expect(describeTrigger({ trigger: 'tag', tag_id: ['kitchen', 'hall'] }, name)).toBe('When tag “kitchen” or “hall” is scanned')
     expect(describeTrigger({ trigger: 'tag', tag_id: 'kitchen', device_id: 'phone_1' }, name)).toBe('When tag “kitchen” is scanned by the chosen device')
+    expect(describeTrigger({ trigger: 'persistent_notification', notification_id: 'freezer', update_type: ['removed'] }, name)).toBe('When notification “freezer” is dismissed')
+    expect(describeTrigger({ trigger: 'persistent_notification' }, name)).toBe('When a notification is shown, replaced, or dismissed')
     expect(describeTrigger({ trigger: 'conversation', command: ['good night', "[it's] party time"] }, name)).toBe("When someone says “good night” or “[it's] party time”")
     expect(describeTrigger({ trigger: 'conversation', command: 'good night' }, name)).toBe('When someone says “good night”')
   })

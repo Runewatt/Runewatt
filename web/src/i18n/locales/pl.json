@@ -3694,5 +3694,15 @@
   "pn.dismiss": "Odrzuć",
   "pn.dismiss_one": "Odrzuć: {title}",
   "pn.dismiss_all": "Odrzuć wszystkie",
-  "pn.none": "Brak powiadomień."
+  "pn.none": "Brak powiadomień.",
+  "ak.t.notification": "Zmienia się powiadomienie w aplikacji",
+  "ak.f.notification_id": "ID powiadomienia",
+  "ak.p.any_notification": "dowolne powiadomienie",
+  "ak.f.update_type": "Zmiany",
+  "ak.h.update_types": "added, updated lub removed, rozdzielone przecinkami. Puste: każda zmiana.",
+  "as.t_note": "Gdy powiadomienie {id} zostanie {how}",
+  "as.t_note_any": "Gdy powiadomienie zostanie {how}",
+  "as.n_added": "pokazane",
+  "as.n_updated": "zastąpione",
+  "as.n_removed": "odrzucone"
 }

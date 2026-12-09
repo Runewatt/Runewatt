@@ -32,7 +32,7 @@ pub const DOMAIN: &str = "persistent_notification";
 pub const UPDATED_EVENT: &str = "persistent_notifications_updated";
 /// `{update_type, notification}` for each one added, updated or removed: what
 /// `persistent_notification` triggers watch.
-pub const CHANGE_EVENT: &str = "runewatt_persistent_notification";
+pub const CHANGE_EVENT: &str = runewatt_automation::triggers::PERSISTENT_NOTIFICATION;
 
 const STORE_KEY: &str = "runewatt.persistent_notifications";
 /// The most kept at once: past this, the oldest goes when a new one comes.
