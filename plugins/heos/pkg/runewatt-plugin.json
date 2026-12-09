@@ -33,6 +33,13 @@
       "reason": "Controls the HEOS players through the addresses you entered."
     }
   ],
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "urn:schemas-denon-com:device:ACT-Denon:1"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

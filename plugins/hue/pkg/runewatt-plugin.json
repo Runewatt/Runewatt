@@ -33,6 +33,11 @@
       "reason": "Talks to the Hue Bridge that was found by discovery."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_hue._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

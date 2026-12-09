@@ -33,6 +33,11 @@
       "reason": "Pairs with and controls the panels at the addresses you entered."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_nanoleafapi._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

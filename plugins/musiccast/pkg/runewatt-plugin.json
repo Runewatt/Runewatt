@@ -33,6 +33,14 @@
       "reason": "Controls the MusicCast devices at the addresses you entered."
     }
   ],
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "urn:schemas-upnp-org:device:MediaRenderer:1",
+        "manufacturer": "Yamaha*"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

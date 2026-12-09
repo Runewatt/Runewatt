@@ -668,6 +668,14 @@ the catalog plugins for devices it found that aren't installed yet, each with th
 Review button that opens the usual install review. **Look again** scans now. An installed
 plugin's card says which of its devices were found. Turning the setting off hides the section.
 
+**The bundled plugins (v0.6.3).** These describe their devices: Hue, ESPHome, Shelly, WLED,
+Nanoleaf, HomeKit, Awair, Lutron, PowerView and MQTT by mDNS; Sonos, HEOS, MusicCast, Roku,
+webOS, Bravia and Samsung TV by SSDP; BTHome, SwitchBot and the Bluetooth sensors plugin by
+Bluetooth (the last with exactly the advertisements its grants let it hear). Plugins that find
+devices with a protocol of their own (LIFX, WiZ, Yeelight, Govee's LAN lights, Tuya) or talk to
+a cloud or a server you run don't have one. A test checks every bundled manifest, so a bad
+pattern fails CI.
+
 ### Archive rules
 
 - Relative `/`-separated paths only; no `..`, empty segments, backslashes,

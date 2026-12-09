@@ -37,6 +37,13 @@
       "reason": "Frame photo uploads and thumbnails use a transfer port selected by the TV. Connections are restricted to the TV address you enter; needed only for the Frame gallery."
     }
   ],
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "urn:samsung.com:device:RemoteControlReceiver:1"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "required": [

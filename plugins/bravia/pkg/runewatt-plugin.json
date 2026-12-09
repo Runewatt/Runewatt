@@ -33,6 +33,13 @@
       "reason": "Controls the TVs at the addresses you entered."
     }
   ],
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "urn:schemas-sony-com:service:ScalarWebAPI:1"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

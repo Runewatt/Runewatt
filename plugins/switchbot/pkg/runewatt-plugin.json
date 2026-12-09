@@ -37,6 +37,16 @@
       "reason": "Connects to the SwitchBot Bots and Curtains it heard, to send them your commands."
     }
   ],
+  "discovery": {
+    "ble": [
+      {
+        "service_uuid": "fd3d"
+      },
+      {
+        "service_uuid": "0d00"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

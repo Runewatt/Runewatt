@@ -45,6 +45,15 @@
       "reason": "Hears changes and button presses from the Shelly devices at the addresses you entered as they happen."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_shelly._tcp.local.",
+      {
+        "type": "_http._tcp.local.",
+        "name": "shelly*"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

@@ -33,6 +33,13 @@
       "reason": "Controls the Roku devices at the addresses you entered."
     }
   ],
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "roku:ecp"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

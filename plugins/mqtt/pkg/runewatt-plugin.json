@@ -37,6 +37,11 @@
       "reason": "Connects to your MQTT broker over TLS, if you turn TLS on."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_mqtt._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

@@ -33,6 +33,14 @@
       "reason": "Reads the Awair monitors at the addresses you entered."
     }
   ],
+  "discovery": {
+    "mdns": [
+      {
+        "type": "_http._tcp.local.",
+        "name": "awair*"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.3 (2026-12-09)
+
+- Twenty bundled plugins now describe their devices, so Runewatt can suggest them when it finds one. Found by mDNS: Hue, ESPHome, Shelly, WLED, Nanoleaf, HomeKit, Awair, Lutron, PowerView and MQTT brokers. Found by SSDP: Sonos, HEOS, MusicCast, Roku, webOS, Bravia and Samsung TV. Found by Bluetooth: BTHome, SwitchBot and the Bluetooth sensors plugin. Plugins that find devices with a protocol of their own (LIFX, WiZ, Yeelight, Govee's LAN lights, Tuya) aren't suggested yet. A new test checks every bundled manifest.
+
 ## v0.6.2 (2026-12-09)
 
 - Plugins › Browse has a new **Found on your network** section. It lists catalog plugins for the devices Runewatt found on your network, over USB or by Bluetooth, that you haven't installed yet. Each one shows the devices it was found for and a Review button that opens the usual install review. **Look again** scans now. Installed plugins' cards now say which of their devices were found. Turning off **Suggest plugins for your devices** hides the section. A What's new entry points it out.

@@ -78,6 +78,52 @@
       "reason": "Hears SensorPush HT.w, HTP.xw and TC.x thermometers."
     }
   ],
+  "discovery": {
+    "ble": [
+      {
+        "service_uuid": "fe95"
+      },
+      {
+        "service_uuid": "fdcd"
+      },
+      {
+        "manufacturer_id": 60552
+      },
+      {
+        "manufacturer_id": 34817
+      },
+      {
+        "name": "GVH5*"
+      },
+      {
+        "name": "sps*"
+      },
+      {
+        "name": "tps*"
+      },
+      {
+        "name": "ITH-*"
+      },
+      {
+        "name": "IBS-P02B*"
+      },
+      {
+        "name": "iBBQ*"
+      },
+      {
+        "name": "xBBQ*"
+      },
+      {
+        "name": "ThermoBeacon*"
+      },
+      {
+        "service_uuid": "ef090000-11d6-42ba-93b8-9dd7ec090aa9"
+      },
+      {
+        "service_uuid": "ef090000-11d6-42ba-93b8-9dd7ec090ab0"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

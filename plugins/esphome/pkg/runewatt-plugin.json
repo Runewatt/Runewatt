@@ -42,6 +42,11 @@
       "reason": "Talks to the ESPHome devices you list."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_esphomelib._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

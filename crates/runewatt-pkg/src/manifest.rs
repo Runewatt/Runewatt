@@ -618,6 +618,21 @@ mod tests {
         assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
     }
 
+    /// The bundled plugins' manifests, discovery blocks included, pass the checks a package gets.
+    #[test]
+    fn bundled_plugin_manifests_are_valid() {
+        let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let list: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(plugins.join("release-plugins.json")).unwrap()).unwrap();
+        let mut discovering = 0;
+        for name in list["integrations"].as_array().unwrap() {
+            let path = plugins.join(name.as_str().unwrap()).join("pkg/runewatt-plugin.json");
+            let m = Manifest::from_slice(&std::fs::read(&path).unwrap()).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+            discovering += usize::from(m.discovery.is_some_and(|d| !d.is_empty()));
+        }
+        assert!(discovering >= 20, "{discovering} bundled plugins describe their devices");
+    }
+
     #[test]
     fn dashboard_proposals_are_bounded_and_only_select_owned_domains() {
         let plain = Manifest::from_slice(base().to_string().as_bytes()).unwrap();

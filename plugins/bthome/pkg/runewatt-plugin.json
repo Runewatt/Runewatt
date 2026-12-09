@@ -26,6 +26,13 @@
       "reason": "Hears the readings BTHome sensors announce, and no other Bluetooth devices."
     }
   ],
+  "discovery": {
+    "ble": [
+      {
+        "service_uuid": "fcd2"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

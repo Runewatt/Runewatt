@@ -36,6 +36,11 @@
       "reason": "Talks to the HomeKit accessories it found, on the port each one advertises."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_hap._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

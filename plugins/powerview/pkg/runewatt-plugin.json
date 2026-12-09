@@ -25,6 +25,12 @@
       "reason": "Controls shades through the PowerView hub/gateway's local HTTP API at the address you enter (plain HTTP on port 80)."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_powerview._tcp.local.",
+      "_powerview-g3._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "required": [

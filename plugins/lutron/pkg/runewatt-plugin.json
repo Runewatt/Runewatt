@@ -33,6 +33,11 @@
       "reason": "The encrypted control connection to your Smart Bridge (LEAP)."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_lutron._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "required": [

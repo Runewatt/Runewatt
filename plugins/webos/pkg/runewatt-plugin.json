@@ -45,6 +45,13 @@
       "reason": "Turns the TV on with a Wake-on-LAN packet."
     }
   ],
+  "discovery": {
+    "ssdp": [
+      {
+        "st": "urn:lge-com:service:webos-second-screen:1"
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,
