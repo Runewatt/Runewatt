@@ -3499,5 +3499,14 @@
   "ch.last_hours": {
     "one": "Afgelopen {count} uur",
     "other": "Afgelopen {count} uur"
-  }
+  },
+  "pn.title": "Meldingen",
+  "pn.count": {
+    "one": "{count} melding",
+    "other": "{count} meldingen"
+  },
+  "pn.dismiss": "Sluiten",
+  "pn.dismiss_one": "{title} sluiten",
+  "pn.dismiss_all": "Alles sluiten",
+  "pn.none": "Geen meldingen."
 }

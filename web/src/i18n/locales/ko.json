@@ -3407,5 +3407,13 @@
   "ch.caption_averages": "구간별 평균",
   "ch.last_hours": {
     "other": "최근 {count}시간"
-  }
+  },
+  "pn.title": "알림",
+  "pn.count": {
+    "other": "알림 {count}개"
+  },
+  "pn.dismiss": "닫기",
+  "pn.dismiss_one": "{title} 닫기",
+  "pn.dismiss_all": "모두 닫기",
+  "pn.none": "알림이 없습니다."
 }

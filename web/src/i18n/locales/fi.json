@@ -3499,5 +3499,14 @@
   "ch.last_hours": {
     "one": "Viimeinen {count} tunti",
     "other": "Viimeiset {count} tuntia"
-  }
+  },
+  "pn.title": "Ilmoitukset",
+  "pn.count": {
+    "one": "{count} ilmoitus",
+    "other": "{count} ilmoitusta"
+  },
+  "pn.dismiss": "Hylkää",
+  "pn.dismiss_one": "Hylkää {title}",
+  "pn.dismiss_all": "Hylkää kaikki",
+  "pn.none": "Ei ilmoituksia."
 }

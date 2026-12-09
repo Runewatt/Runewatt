@@ -65,7 +65,9 @@ server; not for share links; 100 keys of up to 64 KiB each), `call_service`
 `config/entity_registry/list|get|list_for_display|update|remove`,
 `config/device_registry/list|update`, `config/area_registry/list|create|update|delete`,
 `config/auth/*` and `auth/long_lived_access_token` (accounts and tokens, docs/accounts.md),
-`person/*`, `render_template`, `subscribe_trigger`, `execute_script`, and from server extensions
+`person/*`, `render_template`, `subscribe_trigger`, `execute_script`,
+`persistent_notification/subscribe` and `persistent_notification/get` (docs/notifications.md),
+and from server extensions
 `history/history_during_period`, `recorder/*` statistics (docs/statistics.md) and `energy/*`
 (docs/energy.md).
 Error codes used: `invalid_format`, `id_reuse`, `not_found`, `unknown_command`, `unauthorized`,

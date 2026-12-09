@@ -3571,5 +3571,14 @@
   "ch.last_hours": {
     "one": "Last {count} hour",
     "other": "Last {count} hours"
-  }
+  },
+  "pn.title": "Notifications",
+  "pn.count": {
+    "one": "{count} notification",
+    "other": "{count} notifications"
+  },
+  "pn.dismiss": "Dismiss",
+  "pn.dismiss_one": "Dismiss {title}",
+  "pn.dismiss_all": "Dismiss all",
+  "pn.none": "No notifications."
 }

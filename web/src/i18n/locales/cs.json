@@ -3683,5 +3683,16 @@
     "few": "Poslední {count} hodiny",
     "many": "Posledních {count} hodiny",
     "other": "Posledních {count} hodin"
-  }
+  },
+  "pn.title": "Oznámení",
+  "pn.count": {
+    "one": "{count} oznámení",
+    "few": "{count} oznámení",
+    "many": "{count} oznámení",
+    "other": "{count} oznámení"
+  },
+  "pn.dismiss": "Zavřít",
+  "pn.dismiss_one": "Zavřít {title}",
+  "pn.dismiss_all": "Zavřít vše",
+  "pn.none": "Žádná oznámení."
 }

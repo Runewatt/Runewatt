@@ -31,7 +31,7 @@ those in one click.
 | Users and login | ✅ | Accounts for everyone, admins and members, HA's login flow, passkeys (docs/accounts.md). |
 | Mobile apps, push, location | 🟡 | Home Assistant's phone apps register, report sensors and location, and get notifications; people follow their phones (docs/mobile-app.md, docs/people.md). |
 | Voice (Assist) | 🟡 | Built (docs/voice.md): a local conversation agent, with HA's `conversation.process`, `POST /api/conversation/process`, WebSocket commands and `conversation` trigger; Wyoming speech services, pipelines (`assist_pipeline/*`), `tts.speak`, Wyoming voice satellites with timers, and push-to-talk in the web app, independently reviewed (docs/reviews/v0.4-review-voice.md). English only; no language-model agent. Siri through the HomeKit bridge is untested on a real iPhone. |
-| Notifications | 🟡 | `notify` to the installed web app and Home Assistant's phone apps (docs/notifications.md). No persistent notifications. |
+| Notifications | 🟡 | `notify` to the installed web app and Home Assistant's phone apps (docs/notifications.md), and persistent notifications in the app, kept across restarts. |
 | Backups | ✅ | Daily, encrypted, copied off-site to S3-compatible storage or WebDAV, or through plugins to Dropbox, OneDrive, Google Drive or SFTP, restored from the web app (docs/backups.md). |
 | Translation | 🟡 | The web app in 21 languages. Plugins translate their own text into the reader's language and share a 24-language dictionary of common phrases (docs/localization.md). HA has many more community languages. |
 | Accessibility | 🟡 | Every page is checked with axe on each build; screen-reader names, focus on navigation, charts as text and tables, arrow keys in groups, forced-colors support (docs/ui.md). Not yet tried by screen-reader users. |
@@ -184,7 +184,7 @@ What was built: see docs/cameras.md.
 | Several people with their own accounts | ✅ | ✅ Admins and members (docs/accounts.md). |
 | Companion apps (iOS, Android), location, sensors, push | ✅ | 🟡 Registration, sensors, location, widgets and notifications (docs/mobile-app.md). No encryption, camera or Assist. |
 | Voice (Assist, wake word, local STT/TTS) | ✅ | 🟡 A local agent, Wyoming speech services and satellites (wake words heard on the satellite), timers, push-to-talk and HA's voice API (docs/voice.md). English only, no language-model agent, no wake word on the server. |
-| Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md); `notify.mobile_app_<phone>` to the phone apps. No persistent notifications. |
+| Notifications (`notify`, persistent) | ✅ | 🟡 `notify.runewatt` sends Web Push to the installed web app (docs/notifications.md); `notify.mobile_app_<phone>` to the phone apps. `persistent_notification.*` shows notifications in the app until dismissed. |
 
 ### Running it
 

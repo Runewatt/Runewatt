@@ -3,7 +3,7 @@
 // is identical in demo mode and against a real backend.
 
 import { diffEntities } from './entities'
-import { DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
+import { DEMO_CONFIG, DEMO_NOTE, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
@@ -29,6 +29,14 @@ type Sub =
   | { kind: 'entities'; ids?: string[] }
   | { kind: 'events'; eventType?: string }
   | { kind: 'plugins' }
+  | { kind: 'notes' }
+
+interface Note {
+  notification_id: string
+  title: string | null
+  message: string
+  created_at: string
+}
 
 interface Cmd {
   id: number
@@ -80,6 +88,7 @@ class MockServer {
   history = new Map<string, { s: string; lu: number }[]>()
   sockets = new Set<MockSocket>()
   plugins: InstalledPlugin[] = initialInstalled()
+  notes: Note[] = [{ ...DEMO_NOTE, created_at: new Date(Date.now() - 12 * 60_000).toISOString() }]
   /** Releases looked up with "Install from GitHub". */
   githubFound: RegistryPlugin[] = []
   /** Demo "Install from GitHub" sign-in (never a real token). */
@@ -504,7 +513,37 @@ class MockServer {
     this.setState(id, 'off', { brightness: null, color_mode: null }, ctx)
   }
 
+  /** persistent_notification: the list changed, so tell every app showing it. */
+  private notesChanged(type: 'added' | 'updated' | 'removed', notes: Note[]) {
+    if (!notes.length) return
+    const notifications = Object.fromEntries(notes.map((n) => [n.notification_id, n]))
+    for (const sock of this.sockets) for (const [id, sub] of sock.subs) if (sub.kind === 'notes') sock.push({ id, type: 'event', event: { type, notifications } })
+  }
+
+  private noteService(service: string, data: Record<string, unknown>) {
+    if (service === 'create') {
+      if (data.message === undefined || data.message === null || data.message === '') throw new ServiceError('invalid_format', 'message is required')
+      const id = String(data.notification_id || rid())
+      const was = this.notes.findIndex((n) => n.notification_id === id)
+      if (was >= 0) this.notes.splice(was, 1)
+      const note: Note = { notification_id: id, title: data.title ? String(data.title) : null, message: String(data.message), created_at: now() }
+      this.notes.push(note)
+      this.notesChanged(was >= 0 ? 'updated' : 'added', [note])
+    } else if (service === 'dismiss') {
+      const id = String(data.notification_id ?? '')
+      this.notesChanged('removed', this.notes.filter((n) => n.notification_id === id))
+      this.notes = this.notes.filter((n) => n.notification_id !== id)
+    } else {
+      this.notesChanged('removed', this.notes)
+      this.notes = []
+    }
+  }
+
   callService(domain: string, service: string, data: Record<string, unknown>, target: Record<string, unknown> | undefined): HassContext {
+    if (domain === 'persistent_notification' && DEMO_SERVICES[domain]?.[service]) {
+      this.noteService(service, data)
+      return { id: rid(), parent_id: null, user_id: 'demo-user' }
+    }
     if (domain === 'script') {
       this.scripts.call(service, data, [...asArray(target?.entity_id), ...asArray(data.entity_id)])
       return { id: rid(), parent_id: null, user_id: 'demo-user' }
@@ -828,6 +867,10 @@ class MockServer {
         case 'runewatt/plugins/subscribe':
           sock.subs.set(msg.id, { kind: 'plugins' })
           return ok()
+        case 'persistent_notification/subscribe':
+          sock.subs.set(msg.id, { kind: 'notes' })
+          ok()
+          return sock.push({ id: msg.id, type: 'event', event: { type: 'current', notifications: Object.fromEntries(this.notes.map((n) => [n.notification_id, n])) } })
         case 'runewatt/tokens/scopes': return ok(mockScopes())
         case 'runewatt/tokens/list': return ok(this.tokens)
         case 'runewatt/activity/list': return ok(mockActivity(this.tokens, msg.token_id as string | undefined))

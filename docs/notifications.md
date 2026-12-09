@@ -138,6 +138,42 @@ stops anyone else from firing the event:
 The tap goes to `POST /api/runewatt/push/action`, which takes `{"answer", "action"}` and answers
 204, or 403 when it's turned down.
 
+## Notifications in the app
+
+For something that should wait until someone has seen to it, the **`persistent_notification`**
+actions show a notification in the Runewatt app itself, as Home Assistant's do. It stays under
+the bell in the menu, on every device and for every account, until someone dismisses it.
+Nothing is pushed to phones for it: send `notify.runewatt` as well for that.
+
+```yaml
+action: persistent_notification.create
+data:
+  title: Freezer
+  message: The freezer door has been open for **10 minutes**.
+  notification_id: freezer_open
+```
+
+- **`message`** (required): Markdown, at most 10000 characters. Headings, lists, quotes, bold,
+  italic and code are shown; links and images are shown as their text.
+- **`title`**: at most 200 characters.
+- **`notification_id`**: a new notification with the same id replaces the old one, so a check
+  that runs every few minutes keeps one notification up to date rather than piling them up.
+  Without one, each gets an id of its own.
+
+**`persistent_notification.dismiss`** with the `notification_id` takes one away, from an
+automation once the freezer is shut, say, and **`persistent_notification.dismiss_all`** takes
+them all. The bell's tray has **Dismiss** on each and **Dismiss all**.
+
+Unlike Home Assistant, Runewatt keeps them across restarts (in
+`<config>/.storage/runewatt.persistent_notifications`). It keeps the newest 200: past that, the
+oldest goes.
+
+Home Assistant's apps show them too: they subscribe with
+`persistent_notification/subscribe`, which sends what's there now (`current`), then each change
+(`added`, `updated`, `removed`). `persistent_notification/get` lists them for older apps. A
+share link doesn't see them. Each change also fires `persistent_notifications_updated`, without
+data, as Home Assistant once did.
+
 ## How it works
 
 - Turning notifications on subscribes the browser to its maker's push service (Google for

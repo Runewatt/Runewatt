@@ -3499,5 +3499,14 @@
   "ch.last_hours": {
     "one": "Τελευταία {count} ώρα",
     "other": "Τελευταίες {count} ώρες"
-  }
+  },
+  "pn.title": "Ειδοποιήσεις",
+  "pn.count": {
+    "one": "{count} ειδοποίηση",
+    "other": "{count} ειδοποιήσεις"
+  },
+  "pn.dismiss": "Απόρριψη",
+  "pn.dismiss_one": "Απόρριψη: {title}",
+  "pn.dismiss_all": "Απόρριψη όλων",
+  "pn.none": "Δεν υπάρχουν ειδοποιήσεις."
 }

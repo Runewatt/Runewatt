@@ -3499,5 +3499,14 @@
   "ch.last_hours": {
     "one": "Seneste {count} time",
     "other": "Seneste {count} timer"
-  }
+  },
+  "pn.title": "Notifikationer",
+  "pn.count": {
+    "one": "{count} notifikation",
+    "other": "{count} notifikationer"
+  },
+  "pn.dismiss": "Afvis",
+  "pn.dismiss_one": "Afvis {title}",
+  "pn.dismiss_all": "Afvis alle",
+  "pn.none": "Ingen notifikationer."
 }

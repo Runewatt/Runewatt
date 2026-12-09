@@ -199,6 +199,26 @@ export const DEMO_SERVICES: HassServices = {
     decrement: { name: 'Decrement', fields: {}, ...target },
     reset: { name: 'Reset', fields: {}, ...target },
   },
+  persistent_notification: {
+    create: {
+      name: 'Show a notification',
+      description: 'Show a notification in the Runewatt app that stays until someone dismisses it.',
+      fields: {
+        message: { required: true, selector: { text: { multiline: true } }, description: 'What it says, in Markdown' },
+        title: { selector: { text: {} }, description: 'Its heading' },
+        notification_id: { selector: { text: {} }, description: 'Name it to replace it later, or dismiss it from an automation' },
+      },
+    },
+    dismiss: { name: 'Dismiss a notification', fields: { notification_id: { required: true, selector: { text: {} } } } },
+    dismiss_all: { name: 'Dismiss all notifications', fields: {} },
+  },
+}
+
+/** The notification the demo starts with (persistent_notification). */
+export const DEMO_NOTE = {
+  notification_id: 'demo_dryer',
+  title: 'The dryer is done',
+  message: 'Notifications like this one stay until someone dismisses them. Automations show them with **persistent_notification.create**.',
 }
 
 export const PLAYLIST = [

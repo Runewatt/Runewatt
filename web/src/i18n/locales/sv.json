@@ -3499,5 +3499,14 @@
   "ch.last_hours": {
     "one": "Senaste {count} timmen",
     "other": "Senaste {count} timmarna"
-  }
+  },
+  "pn.title": "Aviseringar",
+  "pn.count": {
+    "one": "{count} avisering",
+    "other": "{count} aviseringar"
+  },
+  "pn.dismiss": "Avvisa",
+  "pn.dismiss_one": "Avvisa {title}",
+  "pn.dismiss_all": "Avvisa alla",
+  "pn.none": "Inga aviseringar."
 }

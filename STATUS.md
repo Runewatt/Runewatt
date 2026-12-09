@@ -1,6 +1,6 @@
 # Runewatt: status (2026-11-30)
 
-Runewatt is at **v0.6.6**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
+Runewatt is at **v0.6.7**. Each change ships as its own patch release: [CHANGELOG.md](CHANGELOG.md)
 has every one, and [docs/releasing.md](docs/releasing.md) says how a release is cut. v0.4.0
 marks the v0.4 security gate passing: three independent reviews of v0.3.158, and every finding
 fixed or accepted ([docs/reviews/v0.4-review.md](docs/reviews/v0.4-review.md)).
@@ -167,6 +167,9 @@ How it works: [docs/process-isolation.md](docs/process-isolation.md). The user's
      over the WebSocket, v0.4.30; the button in quick actions, v0.4.31. Step 8: the independent
      review, all eleven findings fixed, v0.4.32; the user guide, v0.4.33. Voice is done;
      the list of what voice can use in Settings › Voice, v0.4.34.
+   - **Persistent notifications:** `persistent_notification.create`, `dismiss` and
+     `dismiss_all`, HA's subscription, and the bell and its tray in the web app, kept across
+     restarts, v0.6.7 (docs/notifications.md, "Notifications in the app").
    - **Remote access stays bring-your-own** (Tailscale, Cloudflare Tunnel, Pangolin;
      docs/remote-access.md): no relay or subscription is planned.
    - **Hardware video decoding** isn't needed while the server relays cameras untouched. If

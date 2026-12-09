@@ -8,9 +8,11 @@ import { useUi } from '@/stores/ui'
 import { usePluginPages } from '@/plugin-ui/pageList'
 import { newsTray, newUnder, unseen, notesCount, notesTitle } from '@/news'
 import { t, type Key } from '@/i18n'
+import { usePersistentNotes } from '@/stores/persistentNotes'
 
 const ui = useUi()
 const pluginPages = usePluginPages()
+const notes = usePersistentNotes()
 
 const places: { to: string; label: Key; icon: IconName }[] = [
   { to: '/', label: 'nav.home', icon: 'home' },
@@ -45,6 +47,10 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
     </ul>
     <div class="foot">
       <ApplySettings />
+      <button v-if="notes.list.length" class="news-btn" type="button" data-testid="notes-open" :aria-label="t('pn.count', { count: notes.list.length })" :title="t('pn.count', { count: notes.list.length })" @click="notes.open = true">
+        <span class="news-icon" aria-hidden="true"><Icon name="bell" :size="22" /><span class="news-count">{{ notes.list.length }}</span></span>
+        <span>{{ t('pn.title') }}<NewPip id="notes-in-app" /></span>
+      </button>
       <button v-if="unseen.length" class="news-btn" type="button" data-testid="news-open" :aria-label="notesCount" :title="notesCount" @click="newsTray = true">
         <span class="news-icon" aria-hidden="true"><Icon name="sparkle" :size="22" /><span class="news-count">{{ unseen.length }}</span></span>
         <span>{{ notesTitle }}</span>

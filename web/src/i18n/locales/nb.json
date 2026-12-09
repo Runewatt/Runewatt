@@ -3499,5 +3499,14 @@
   "ch.last_hours": {
     "one": "Siste {count} time",
     "other": "Siste {count} timer"
-  }
+  },
+  "pn.title": "Varsler",
+  "pn.count": {
+    "one": "{count} varsel",
+    "other": "{count} varsler"
+  },
+  "pn.dismiss": "Avvis",
+  "pn.dismiss_one": "Avvis {title}",
+  "pn.dismiss_all": "Avvis alle",
+  "pn.none": "Ingen varsler."
 }

@@ -3407,5 +3407,13 @@
   "ch.caption_averages": "期間ごとの平均",
   "ch.last_hours": {
     "other": "過去 {count} 時間"
-  }
+  },
+  "pn.title": "通知",
+  "pn.count": {
+    "other": "{count} 件の通知"
+  },
+  "pn.dismiss": "閉じる",
+  "pn.dismiss_one": "{title} を閉じる",
+  "pn.dismiss_all": "すべて閉じる",
+  "pn.none": "通知はありません。"
 }

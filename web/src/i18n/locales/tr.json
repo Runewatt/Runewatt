@@ -3495,5 +3495,14 @@
   "ch.last_hours": {
     "one": "Son {count} saat",
     "other": "Son {count} saat"
-  }
+  },
+  "pn.title": "Bildirimler",
+  "pn.count": {
+    "one": "{count} bildirim",
+    "other": "{count} bildirim"
+  },
+  "pn.dismiss": "Kapat",
+  "pn.dismiss_one": "{title} bildirimini kapat",
+  "pn.dismiss_all": "Tümünü kapat",
+  "pn.none": "Bildirim yok."
 }

@@ -542,6 +542,48 @@ async fn account_settings_follow_the_account_but_a_link_cant_touch_them() {
     server.shutdown().await.unwrap();
 }
 
+/// Notifications in the app (persistent_notification) reach an account's apps as they change,
+/// but a share link sees none of them (docs/notifications.md).
+#[tokio::test]
+async fn notifications_in_the_app_reach_accounts_but_not_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(&dir).await;
+    let mut admin = connect(&server, server.initial_token.as_ref().unwrap()).await;
+    let r = call(&mut admin, 1, json!({"type": "persistent_notification/subscribe"})).await;
+    assert_eq!(r["success"], true, "{r}");
+    let m = recv(&mut admin).await;
+    assert_eq!(m["event"], json!({"type": "current", "notifications": {}}), "{m}");
+
+    let create = json!({"id": 2, "type": "call_service", "domain": "persistent_notification", "service": "create",
+        "service_data": {"message": "Freezer open", "title": "Kitchen", "notification_id": "freezer"}});
+    admin.send(Message::Text(create.to_string().into())).await.unwrap();
+    let (mut done, mut event) = (false, Value::Null);
+    while !done || event.is_null() {
+        let m = recv(&mut admin).await;
+        if m["id"] == 2 && m["type"] == "result" {
+            assert_eq!(m["success"], true, "{m}");
+            done = true;
+        } else if m["id"] == 1 && m["type"] == "event" {
+            event = m["event"].clone();
+        }
+    }
+    assert_eq!(event["type"], "added", "{event}");
+    assert_eq!(event["notifications"]["freezer"]["message"], "Freezer open", "{event}");
+    assert_eq!(event["notifications"]["freezer"]["title"], "Kitchen", "{event}");
+
+    let r = call(&mut admin, 3, json!({"type": "persistent_notification/get"})).await;
+    assert_eq!(r["result"][0]["notification_id"], "freezer", "{r}");
+
+    save(&mut admin, 4, guest_dashboard(true)).await;
+    let (link, _) = share(&mut admin, 5, "dashboard:guest", None).await;
+    let mut g = connect(&server, &link).await;
+    let r = call(&mut g, 1, json!({"type": "persistent_notification/subscribe"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    let r = call(&mut g, 2, json!({"type": "persistent_notification/get"})).await;
+    assert_eq!(r["success"], false, "{r}");
+    server.shutdown().await.unwrap();
+}
+
 /// Only an admin writes code cards; a narrower token that can write dashboards can't, and a
 /// share link can't read them (docs/code-cards.md).
 #[tokio::test]

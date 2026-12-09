@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'notes-in-app', date: '2026-12-09', where: '/automations', crumb: ['Automations'],
+    title: 'Notifications that stay until dismissed',
+    body: 'Automations and scripts can now show a notification in the app with the Show a notification action (persistent_notification.create). It stays under the bell in the menu, on every device, until someone dismisses it, and survives the server restarting. Give it an id to replace it or dismiss it from an automation later.',
+  },
+  {
     id: 'found-nearby', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],
     title: 'Plugins for what’s on your network',
     body: 'Runewatt now listens for devices announcing themselves on your network, and looks at what’s plugged into its USB ports. Browse shows the catalog plugins for what it found, and an installed plugin’s card names the devices it’s for. Only Runewatt listens: no plugin runs and nothing leaves your network. Turn it off under Settings › Network › Finding devices.',

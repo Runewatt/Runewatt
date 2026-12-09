@@ -3407,5 +3407,13 @@
   "ch.caption_averages": "每個時段的平均值",
   "ch.last_hours": {
     "other": "過去 {count} 小時"
-  }
+  },
+  "pn.title": "通知",
+  "pn.count": {
+    "other": "{count} 則通知"
+  },
+  "pn.dismiss": "關閉",
+  "pn.dismiss_one": "關閉「{title}」",
+  "pn.dismiss_all": "全部關閉",
+  "pn.none": "沒有通知。"
 }

@@ -15,6 +15,7 @@ import ConnectionBanner from '@/components/ConnectionBanner.vue'
 import DemoStrip from '@/components/DemoStrip.vue'
 import LocationNudge from '@/components/LocationNudge.vue'
 import NewsTray from '@/components/NewsTray.vue'
+import NotesTray from '@/components/NotesTray.vue'
 import OfflinePage from '@/components/OfflinePage.vue'
 import LoginView from '@/views/LoginView.vue'
 import SetupView from '@/views/SetupView.vue'
@@ -122,6 +123,7 @@ function onKey(e: KeyboardEvent) {
     <EntityDrawer />
     <CommandPalette />
     <NewsTray />
+    <NotesTray />
   </div>
   <ToastHost />
 </template>

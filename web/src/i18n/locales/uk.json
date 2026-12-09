@@ -3683,5 +3683,16 @@
     "few": "Останні {count} години",
     "many": "Останні {count} годин",
     "other": "Останні {count} години"
-  }
+  },
+  "pn.title": "Сповіщення",
+  "pn.count": {
+    "one": "{count} сповіщення",
+    "few": "{count} сповіщення",
+    "many": "{count} сповіщень",
+    "other": "{count} сповіщення"
+  },
+  "pn.dismiss": "Закрити",
+  "pn.dismiss_one": "Закрити: {title}",
+  "pn.dismiss_all": "Закрити всі",
+  "pn.none": "Сповіщень немає."
 }

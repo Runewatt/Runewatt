@@ -3575,5 +3575,14 @@
     "one": "Última {count} hora",
     "many": "Últimas {count} horas",
     "other": "Últimas {count} horas"
-  }
+  },
+  "pn.title": "Notificaciones",
+  "pn.count": {
+    "one": "{count} notificación",
+    "other": "{count} notificaciones"
+  },
+  "pn.dismiss": "Descartar",
+  "pn.dismiss_one": "Descartar {title}",
+  "pn.dismiss_all": "Descartar todas",
+  "pn.none": "No hay notificaciones."
 }

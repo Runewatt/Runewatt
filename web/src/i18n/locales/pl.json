@@ -3683,5 +3683,16 @@
     "few": "Ostatnie {count} godziny",
     "many": "Ostatnie {count} godzin",
     "other": "Ostatnie {count} godziny"
-  }
+  },
+  "pn.title": "Powiadomienia",
+  "pn.count": {
+    "one": "{count} powiadomienie",
+    "few": "{count} powiadomienia",
+    "many": "{count} powiadomień",
+    "other": "{count} powiadomienia"
+  },
+  "pn.dismiss": "Odrzuć",
+  "pn.dismiss_one": "Odrzuć: {title}",
+  "pn.dismiss_all": "Odrzuć wszystkie",
+  "pn.none": "Brak powiadomień."
 }

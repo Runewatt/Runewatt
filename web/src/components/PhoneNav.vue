@@ -18,12 +18,14 @@ import { usePluginPages } from '@/plugin-ui/pageList'
 import { useAppThemeVars } from '@/themes/appVars'
 import { sharePath } from '@/share/link'
 import { newOn, newsTray, newUnder, unseen, notesTitle } from '@/news'
+import { usePersistentNotes } from '@/stores/persistentNotes'
 import { t, type Key } from '@/i18n'
 
 const route = useRoute()
 const router = useRouter()
 const hass = useHass()
 const ui = useUi()
+const notes = usePersistentNotes()
 const dashboards = useDashboards()
 const { groups: settingsGroups, pages: settingsPages, refresh: refreshSettings } = useSettingsPages()
 const pluginPages = usePluginPages()
@@ -167,6 +169,9 @@ function onTouchEnd(e: TouchEvent) {
     </div>
     <ApplySettings v-if="!guest" />
     <div id="appbar-actions" class="actions"></div>
+    <button v-if="!guest && notes.list.length" class="bar-btn bell" type="button" data-testid="notes-open-phone" :aria-label="t('pn.count', { count: notes.list.length })" @click="notes.open = true">
+      <Icon name="bell" :size="20" /><span class="bell-count" aria-hidden="true">{{ notes.list.length }}</span>
+    </button>
     <button v-if="!guest" class="bar-btn" type="button" :aria-label="t('nav.search_button')" @click="search">
       <Icon name="search" :size="20" />
     </button>
@@ -287,6 +292,23 @@ function onTouchEnd(e: TouchEvent) {
 }
 .bar-btn:active {
   background: var(--surface-2);
+}
+.bell {
+  position: relative;
+}
+.bell-count {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 99px;
+  background: var(--notice);
+  color: var(--notice-ink);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
 }
 @media (hover: hover) {
   .bar-btn:hover {

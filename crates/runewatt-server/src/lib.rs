@@ -24,6 +24,7 @@ pub mod mqtt_broker;
 pub mod notify;
 pub mod offsite;
 pub mod performance;
+pub mod persistent_notification;
 pub mod person;
 pub mod pipelines;
 pub mod plugins;
@@ -360,6 +361,10 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     notifier.register();
     extra_routes.extend(notify::routes(notifier.clone()));
     state = state.with_extension(Arc::new(notify::NotifyExt(notifier)));
+    // Notifications that stay in the web app until dismissed: persistent_notification.*.
+    let notes = persistent_notification::Notes::load(runewatt.clone(), Some(&opts.config_dir));
+    notes.register();
+    state = state.with_extension(Arc::new(persistent_notification::NotesExt(notes)));
     // Bridge mode: Home Assistant's entities, mirrored (does nothing until turned on).
     let bridge = ha_bridge::HaBridge::new(runewatt.clone(), router.clone(), Some(opts.config_dir.clone()));
     bridge.configure(opts.ha.clone());

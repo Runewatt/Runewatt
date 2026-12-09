@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.7 (2026-12-09)
+
+- Notifications that stay in the app until someone dismisses them: Home Assistant's `persistent_notification.create`, `dismiss` and `dismiss_all` actions. The web app shows them under a bell in the menu, newest first, with their Markdown, Dismiss on each and Dismiss all. Unlike Home Assistant, Runewatt keeps them across restarts (the newest 200). Home Assistant's apps see them through `persistent_notification/subscribe` (and `persistent_notification/get` for older apps), a share link doesn't, and each change fires `persistent_notifications_updated`. The demo starts with one.
+
 ## v0.6.6 (2026-12-09)
 
 - The Z-Wave JS plugin is now suggested when a Z-Wave JS Server (Z-Wave JS UI, or the Home Assistant add-on) announces itself on your network.
