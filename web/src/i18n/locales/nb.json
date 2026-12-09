@@ -3450,6 +3450,8 @@
   "tpp.loading": "Laster inn forhåndsvisning…",
   "tpp.none": "Ingen forhåndsvisning i denne pakken.",
   "tpp.unavailable": "Forhåndsvisningen er ikke tilgjengelig.",
+  "tpp.prev": "Forrige tema",
+  "tpp.next": "Neste tema",
   "cps.req_limits": "Forespurte grenser",
   "cps.large": "Stor forespørsel",
   "cps.large_p": "Dette programtillegget ber om mer enn 64 MiB minne eller 16 MiB lagring. Sjekk at det trenger så mye.",

@@ -3450,6 +3450,8 @@
   "tpp.loading": "Indlæser forhåndsvisning…",
   "tpp.none": "Ingen forhåndsvisning i denne pakke.",
   "tpp.unavailable": "Forhåndsvisningen er ikke tilgængelig.",
+  "tpp.prev": "Forrige tema",
+  "tpp.next": "Næste tema",
   "cps.req_limits": "Anmodede grænser",
   "cps.large": "Stor anmodning",
   "cps.large_p": "Dette plugin beder om mere end 64 MiB hukommelse eller 16 MiB lager. Tjek, at det har brug for så meget.",

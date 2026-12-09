@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'theme-previews', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
+    title: 'Theme previews side by side',
+    body: 'A theme pack’s previews now sit side by side across its card, rather than stacked in a narrow column. When there are more than fit, scroll or swipe along them, or use the arrows at either end.',
+  },
+  {
     id: 'plugin-tabs', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
     title: 'Plugins and themes, each on their own tab, with search',
     body: 'Installed plugins and installed theme packs now have a tab each, and Browse holds the catalog of both. A search box finds what you have installed by name, publisher or tag, and searches the catalog when you browse. Each plugin’s Settings button comes first. Plugin pages appear in the menu only once a plugin you have installed has one.',

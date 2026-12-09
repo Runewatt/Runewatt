@@ -3450,6 +3450,8 @@
   "tpp.loading": "Vorschau wird geladen …",
   "tpp.none": "Keine Vorschau in diesem Paket.",
   "tpp.unavailable": "Die Vorschau ist nicht verfügbar.",
+  "tpp.prev": "Vorheriges Theme",
+  "tpp.next": "Nächstes Theme",
   "cps.req_limits": "Angeforderte Grenzen",
   "cps.large": "Große Anforderung",
   "cps.large_p": "Dieses Plugin fordert mehr als 64 MiB Speicher oder 16 MiB Ablage an. Prüfen Sie, ob es so viel braucht.",

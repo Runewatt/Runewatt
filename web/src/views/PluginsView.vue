@@ -301,7 +301,7 @@ async function saveConfig(config: Record<string, unknown>) {
           </div>
         </div>
         <ul class="installed">
-          <li v-for="p in listed" :key="p.plugin_id" class="inst" :data-status="p.status">
+          <li v-for="p in listed" :key="p.plugin_id" class="inst" :class="{ theme: isTheme(p) }" :data-status="p.status">
             <div class="inst-main">
               <div class="inst-head">
                 <h2 class="pname">{{ p.name }}</h2>
@@ -317,7 +317,7 @@ async function saveConfig(config: Record<string, unknown>) {
                     templates: p.theme_pack?.templates.length ? t('pv.n_templates', { count: p.theme_pack.templates.length }) : '',
                   })
                 }}
-                <RouterLink to="/dashboards/themes" class="link">{{ t('pv.open_themes') }}</RouterLink>
+                <RouterLink to="/dashboards/themes" class="link">{{ t('pv.open_themes') }}</RouterLink><NewPip id="theme-previews" />
               </p>
               <p v-else class="meta">{{ whoVersion(p) }} {{ t('pv.plugin_meta', { count: p.entities, granted: p.grants.length, total: p.capabilities.length }) }}</p>
               <p v-if="plugins.githubUpdates[p.id]" class="meta upd" data-testid="github-update">
@@ -611,6 +611,10 @@ async function saveConfig(config: Record<string, unknown>) {
   backdrop-filter: var(--surface-filter);
   -webkit-backdrop-filter: var(--surface-filter);
   border: var(--outline);
+}
+/* A theme pack's previews take the card's whole width, side by side under its name, rather than a column beside it. */
+.inst.theme {
+  grid-template-columns: minmax(0, 1fr);
 }
 .inst[data-status='crashed'],
 .inst[data-status='invalid'] {

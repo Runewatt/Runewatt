@@ -3362,6 +3362,8 @@
   "tpp.loading": "正在加载预览…",
   "tpp.none": "此软件包没有预览。",
   "tpp.unavailable": "预览不可用。",
+  "tpp.prev": "上一个主题",
+  "tpp.next": "下一个主题",
   "cps.req_limits": "请求的上限",
   "cps.large": "请求较大",
   "cps.large_p": "此插件请求超过 64 MiB 内存或 16 MiB 存储空间。请确认它确实需要这么多。",

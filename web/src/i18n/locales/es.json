@@ -3525,6 +3525,8 @@
   "tpp.loading": "Cargando vista previa…",
   "tpp.none": "Este paquete no tiene vista previa.",
   "tpp.unavailable": "La vista previa no está disponible.",
+  "tpp.prev": "Tema anterior",
+  "tpp.next": "Tema siguiente",
   "cps.req_limits": "Límites solicitados",
   "cps.large": "Solicitud grande",
   "cps.large_p": "Este plugin pide más de 64 MiB de memoria o 16 MiB de almacenamiento. Comprueba que lo necesita.",

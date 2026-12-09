@@ -3626,6 +3626,8 @@
   "tpp.loading": "Načítání náhledu…",
   "tpp.none": "Tento balíček nemá náhled.",
   "tpp.unavailable": "Náhled není k dispozici.",
+  "tpp.prev": "Předchozí motiv",
+  "tpp.next": "Další motiv",
   "cps.req_limits": "Požadované limity",
   "cps.large": "Velký požadavek",
   "cps.large_p": "Tento plugin žádá víc než 64 MiB paměti nebo 16 MiB úložiště. Ověřte, že to k své činnosti potřebuje.",

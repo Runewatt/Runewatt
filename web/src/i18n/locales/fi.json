@@ -3450,6 +3450,8 @@
   "tpp.loading": "Ladataan esikatselua…",
   "tpp.none": "Tässä paketissa ei ole esikatselua.",
   "tpp.unavailable": "Esikatselu ei ole saatavilla.",
+  "tpp.prev": "Edellinen teema",
+  "tpp.next": "Seuraava teema",
   "cps.req_limits": "Pyydetyt rajat",
   "cps.large": "Suuri pyyntö",
   "cps.large_p": "Tämä laajennus pyytää yli 64 MiB muistia tai 16 MiB tallennustilaa. Tarkista, että se tarvitsee niin paljon.",

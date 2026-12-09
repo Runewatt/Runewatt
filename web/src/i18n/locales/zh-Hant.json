@@ -3362,6 +3362,8 @@
   "tpp.loading": "正在載入預覽…",
   "tpp.none": "此套件沒有預覽。",
   "tpp.unavailable": "預覽無法使用。",
+  "tpp.prev": "上一個主題",
+  "tpp.next": "下一個主題",
   "cps.req_limits": "要求的上限",
   "cps.large": "要求較大",
   "cps.large_p": "此外掛要求超過 64 MiB 記憶體或 16 MiB 儲存空間。請確認它確實需要這麼多。",

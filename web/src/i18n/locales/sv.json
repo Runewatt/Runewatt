@@ -3450,6 +3450,8 @@
   "tpp.loading": "Läser in förhandsvisning…",
   "tpp.none": "Ingen förhandsvisning i det här paketet.",
   "tpp.unavailable": "Förhandsvisningen är inte tillgänglig.",
+  "tpp.prev": "Föregående tema",
+  "tpp.next": "Nästa tema",
   "cps.req_limits": "Begärda gränser",
   "cps.large": "Stor begäran",
   "cps.large_p": "Det här tillägget begär mer än 64 MiB minne eller 16 MiB lagring. Kontrollera att det behöver så mycket.",

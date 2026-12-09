@@ -3525,6 +3525,8 @@
   "tpp.loading": "A carregar a pré-visualização…",
   "tpp.none": "Este pacote não tem pré-visualização.",
   "tpp.unavailable": "A pré-visualização não está disponível.",
+  "tpp.prev": "Tema anterior",
+  "tpp.next": "Tema seguinte",
   "cps.req_limits": "Limites pedidos",
   "cps.large": "Pedido grande",
   "cps.large_p": "Este plugin pede mais de 64 MiB de memória ou 16 MiB de armazenamento. Verifique se precisa disso.",

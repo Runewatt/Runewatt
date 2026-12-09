@@ -3522,6 +3522,8 @@
   "tpp.loading": "Loading preview…",
   "tpp.none": "No preview in this package.",
   "tpp.unavailable": "The preview isn’t available.",
+  "tpp.prev": "Previous theme",
+  "tpp.next": "Next theme",
   "cps.req_limits": "Requested limits",
   "cps.large": "Large request",
   "cps.large_p": "This plugin asks for more than 64 MiB of memory or 16 MiB of storage. Check that what it does needs that much.",

@@ -3450,6 +3450,8 @@
   "tpp.loading": "Voorbeeld laden…",
   "tpp.none": "Geen voorbeeld in dit pakket.",
   "tpp.unavailable": "Het voorbeeld is niet beschikbaar.",
+  "tpp.prev": "Vorig thema",
+  "tpp.next": "Volgend thema",
   "cps.req_limits": "Gevraagde limieten",
   "cps.large": "Grote aanvraag",
   "cps.large_p": "Deze plug-in vraagt meer dan 64 MiB geheugen of 16 MiB opslag. Controleer of dat nodig is.",

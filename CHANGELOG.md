@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.35 (2026-12-08)
+
+- Plugins: a theme pack's previews sit side by side across its card instead of stacked in a narrow column beside it. When there are more than fit, scroll or swipe along them, or use the arrows at either end; each preview snaps into place.
+
 ## v0.5.34 (2026-12-05)
 
 - The Zigbee2MQTT and Z-Wave JS UI pages (Settings › Radios) work again. Since v0.5.6 they reloaded over and over or broke partway, because the scripts they load on demand were refused: the page runs sandboxed, and those loads, and every request in browsers that block cookies from other sites (Safari), came without the page's cookie. Now the program's static files load for any live link, and the page's own requests are let in by the proof only it holds. The page itself still needs the cookie, and everything else needs the proof.

@@ -3626,6 +3626,8 @@
   "tpp.loading": "Wczytywanie podglądu…",
   "tpp.none": "Ten pakiet nie ma podglądu.",
   "tpp.unavailable": "Podgląd jest niedostępny.",
+  "tpp.prev": "Poprzedni motyw",
+  "tpp.next": "Następny motyw",
   "cps.req_limits": "Żądane limity",
   "cps.large": "Duże żądanie",
   "cps.large_p": "Ta wtyczka żąda ponad 64 MiB pamięci lub 16 MiB miejsca. Sprawdź, czy tyle potrzebuje.",

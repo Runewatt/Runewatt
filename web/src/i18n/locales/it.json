@@ -3525,6 +3525,8 @@
   "tpp.loading": "Caricamento dell’anteprima…",
   "tpp.none": "Nessuna anteprima in questo pacchetto.",
   "tpp.unavailable": "L’anteprima non è disponibile.",
+  "tpp.prev": "Tema precedente",
+  "tpp.next": "Tema successivo",
   "cps.req_limits": "Limiti richiesti",
   "cps.large": "Richiesta elevata",
   "cps.large_p": "Questo plugin chiede più di 64 MiB di memoria o 16 MiB di spazio. Verifica che gli servano davvero.",

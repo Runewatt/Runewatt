@@ -3449,6 +3449,8 @@
   "tpp.loading": "Önizleme yükleniyor…",
   "tpp.none": "Bu pakette önizleme yok.",
   "tpp.unavailable": "Önizleme kullanılamıyor.",
+  "tpp.prev": "Önceki tema",
+  "tpp.next": "Sonraki tema",
   "cps.req_limits": "İstenen sınırlar",
   "cps.large": "Büyük istek",
   "cps.large_p": "Bu eklenti 64 MiB’tan fazla bellek veya 16 MiB’tan fazla depolama istiyor. Bu kadarına ihtiyacı olduğunu denetleyin.",

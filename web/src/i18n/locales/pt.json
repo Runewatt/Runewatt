@@ -3525,6 +3525,8 @@
   "tpp.loading": "Carregando prévia…",
   "tpp.none": "Este pacote não tem prévia.",
   "tpp.unavailable": "A prévia não está disponível.",
+  "tpp.prev": "Tema anterior",
+  "tpp.next": "Próximo tema",
   "cps.req_limits": "Limites solicitados",
   "cps.large": "Solicitação grande",
   "cps.large_p": "Este plugin pede mais de 64 MiB de memória ou 16 MiB de armazenamento. Verifique se ele precisa disso.",

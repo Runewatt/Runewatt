@@ -3362,6 +3362,8 @@
   "tpp.loading": "미리보기를 불러오는 중…",
   "tpp.none": "이 패키지에는 미리보기가 없습니다.",
   "tpp.unavailable": "미리보기를 사용할 수 없습니다.",
+  "tpp.prev": "이전 테마",
+  "tpp.next": "다음 테마",
   "cps.req_limits": "요청된 한도",
   "cps.large": "큰 요청",
   "cps.large_p": "이 플러그인은 64MiB 이상의 메모리 또는 16MiB 이상의 저장 공간을 요청합니다. 정말 필요한지 확인하세요.",

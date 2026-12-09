@@ -3525,6 +3525,8 @@
   "tpp.loading": "Chargement de l’aperçu…",
   "tpp.none": "Aucun aperçu dans ce paquet.",
   "tpp.unavailable": "L’aperçu n’est pas disponible.",
+  "tpp.prev": "Thème précédent",
+  "tpp.next": "Thème suivant",
   "cps.req_limits": "Limites demandées",
   "cps.large": "Demande importante",
   "cps.large_p": "Ce plugin demande plus de 64 Mio de mémoire ou 16 Mio de stockage. Vérifiez qu’il en a besoin.",
