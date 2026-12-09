@@ -57,6 +57,30 @@ describe('plugins page', () => {
     expect([...el.querySelectorAll('.catalog .entry')].every((e) => e.classList.contains('theme'))).toBe(true)
   })
 
+  it('names the devices found on the network, and suggests catalog plugins for the rest', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp({ template: '<RouterView />' })
+    app.use(createPinia()).use(router)
+    await useHass().connectDemo()
+    await router.push('/plugins')
+    app.mount(el)
+    await until(() => !!el.querySelector('[data-testid="found-devices"]'))
+    const lines = [...el.querySelectorAll('[data-testid="found-devices"]')].map((p) => p.textContent)
+    expect(lines.some((l) => l!.includes('Hue Bridge - 1A2B3C'))).toBe(true)
+    el.querySelector<HTMLButtonElement>('#tab-browse')!.click()
+    await wait(30)
+    const found = el.querySelector('[data-testid="found-nearby"]')!
+    // Installed plugins aren't suggested again.
+    expect([...found.querySelectorAll('.found-item b')].map((b) => b.textContent)).toEqual(['Everything bridge'])
+    expect(found.textContent).toContain('Mosquitto on nas')
+    // Turned off on the server: no section.
+    usePlugins().discovered = { enabled: false, scanning: false, scanned_at: null, found: [] }
+    await wait(30)
+    expect(el.querySelector('[data-testid="found-nearby"]')).toBeNull()
+  })
+
   it('searches what is installed', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/plugins', component: PluginsView }] })
     const el = document.createElement('div')

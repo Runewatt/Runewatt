@@ -7,7 +7,7 @@ import { DEMO_CONFIG, DEMO_SEEDS, DEMO_SERVICES, PLAYLIST } from './mockData'
 import { RegistriesMock, RegistryError } from './mockRegistries'
 import type { HassAttributes, HassContext, HassEntity, SocketLike } from './types'
 import { inHomeUnits, nativeUnit, toNative, type TempUnit } from '@/utils/units'
-import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, initialInstalled, mockGithubPlugin } from '@/plugins/mockRegistry'
+import { MOCK_GITHUB_LATEST, MOCK_REGISTRY, initialInstalled, mockDiscovered, mockGithubPlugin } from '@/plugins/mockRegistry'
 import type { InstalledPlugin, RegistryPlugin } from '@/plugins/types'
 import { initialTokens, mockActivity, mockCreate, mockScopes } from '@/tokens/mockTokens'
 import { DashboardsMock } from '@/dashboards/mock'
@@ -820,6 +820,9 @@ class MockServer {
         }
         case 'runewatt/plugins/worker':
           return ok(mockPluginProcess())
+        case 'runewatt/plugins/discovered':
+        case 'runewatt/plugins/discover':
+          return ok(mockDiscovered(this.plugins.map((p) => p.id)))
         case 'runewatt/plugins/catalog_status':
           return ok({ configured: true, name: 'demo', fresh: true, stale: false, signer: 'Demo catalog key', plugins: MOCK_REGISTRY.length, problem: null })
         case 'runewatt/plugins/subscribe':

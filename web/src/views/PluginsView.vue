@@ -10,7 +10,7 @@ import ThemePackPreview from '@/components/plugins/ThemePackPreview.vue'
 import RegistryAccounts from '@/components/plugins/RegistryAccounts.vue'
 import { usePlugins } from '@/stores/plugins'
 import { useHass } from '@/stores/hass'
-import type { ConsentDiff, GithubAccount, InstalledPlugin, PluginStatus, RegistryPlugin, WorkerStatus, WorkerTier } from '@/plugins/types'
+import type { ConsentDiff, FoundPlugin, GithubAccount, InstalledPlugin, PluginStatus, RegistryPlugin, WorkerStatus, WorkerTier } from '@/plugins/types'
 import { capabilityInfo, riskOf } from '@/plugins/types'
 import { cap } from '@/utils/entity'
 import { aroundLink, locale, slotted, t, type Key } from '@/i18n'
@@ -195,6 +195,20 @@ watch(q, (v) => {
 })
 
 const installedIds = computed(() => new Set(plugins.installed.map((p) => p.id)))
+/** Devices Runewatt heard on the network or found plugged in, for catalog plugins not installed yet. */
+const foundNew = computed(() => (plugins.discovered?.found ?? []).filter((f) => !installedIds.value.has(f.plugin_id)))
+const foundFor = (id: string) => plugins.discovered?.found.find((f) => f.plugin_id === id)
+const deviceList = (f: FoundPlugin) => f.devices.map((d) => d.label).join(', ')
+/** Review a found plugin's install, from the whole catalog whatever the search says. */
+async function reviewFound(f: FoundPlugin) {
+  let p = plugins.results.find((r) => r.id === f.plugin_id)
+  if (!p) {
+    q.value = ''
+    await plugins.search('')
+    p = plugins.results.find((r) => r.id === f.plugin_id)
+  }
+  if (p) await openInstall(p)
+}
 const mb = (b: number) => (b / 1024 / 1024).toLocaleString(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const noneParts = computed(() => aroundLink(t('pv.none')))
 const tokenHint = computed(() => slotted(t('pv.gh_token_hint')))
@@ -320,6 +334,9 @@ async function saveConfig(config: Record<string, unknown>) {
                 <RouterLink to="/dashboards/themes" class="link">{{ t('pv.open_themes') }}</RouterLink><NewPip id="theme-previews" />
               </p>
               <p v-else class="meta">{{ whoVersion(p) }} {{ t('pv.plugin_meta', { count: p.entities, granted: p.grants.length, total: p.capabilities.length }) }}</p>
+              <p v-if="foundFor(p.id)" class="meta found-on" data-testid="found-devices">
+                <Icon name="search" :size="16" />{{ t('pv.found_n', { count: foundFor(p.id)!.devices.length, devices: deviceList(foundFor(p.id)!) }) }}<NewPip id="found-nearby" />
+              </p>
               <p v-if="plugins.githubUpdates[p.id]" class="meta upd" data-testid="github-update">
                 <Icon name="package" :size="16" />{{
                   t('pv.gh_update', { latest: plugins.githubUpdates[p.id]!.latest, repo: plugins.githubUpdates[p.id]!.repo, installed: plugins.githubUpdates[p.id]!.installed })
@@ -381,6 +398,26 @@ async function saveConfig(config: Record<string, unknown>) {
           <button type="button" class="fchip" data-testid="browse-plugins" :aria-pressed="kind === 'plugins'" @click="kind = 'plugins'"><Icon name="package" :size="15" />{{ t('nav.plugins') }}</button>
           <button type="button" class="fchip" data-testid="browse-themes" :aria-pressed="kind === 'themes'" @click="kind = 'themes'"><Icon name="brush" :size="15" />{{ t('pv.themes') }}</button>
         </div>
+
+        <section v-if="!onlyThemes && plugins.discovered?.enabled" class="found" data-testid="found-nearby" aria-labelledby="found-h">
+          <div class="found-head">
+            <h2 id="found-h"><Icon name="search" :size="18" /> {{ t('pv.found_h') }}<NewPip id="found-nearby" /></h2>
+            <button class="btn btn-small" type="button" :disabled="plugins.discovering" @click="plugins.discover()">
+              <Icon name="restart" :size="16" />{{ plugins.discovering ? t('pv.found_looking') : t('pv.found_again') }}
+            </button>
+          </div>
+          <p class="found-hint">{{ t('pv.found_hint') }}</p>
+          <ul v-if="foundNew.length" class="found-list">
+            <li v-for="f in foundNew" :key="f.plugin_id" class="found-item">
+              <div class="found-text">
+                <b>{{ f.name }}</b>
+                <span class="meta">{{ deviceList(f) }}</span>
+              </div>
+              <button class="btn btn-small btn-primary" type="button" @click="reviewFound(f)">{{ t('pv.review') }}</button>
+            </li>
+          </ul>
+          <p v-else class="meta">{{ t(plugins.discovered.scanned_at ? 'pv.found_none' : 'pv.found_not_yet') }}</p>
+        </section>
 
         <div class="sources">
         <form class="gh" data-testid="from-github" @submit.prevent="fromGithub">
@@ -749,6 +786,63 @@ async function saveConfig(config: Record<string, unknown>) {
   background: transparent;
   outline: none;
   color: var(--ink);
+}
+.found {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
+  border: 1.5px solid var(--line);
+}
+.found-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.found-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--t-m);
+}
+.found-hint {
+  margin: 4px 0 10px;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.found-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.found-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+}
+.found-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.found-text .meta {
+  overflow-wrap: anywhere;
+}
+.found-on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .sources {
   display: grid;

@@ -663,6 +663,11 @@ scans now, at most once a minute, and returns the same. Both need plugin managem
 The **Suggest plugins for your devices** setting (Settings › Network › Finding devices) turns
 scanning off and forgets what was found.
 
+**In the web app (v0.6.2).** Plugins › Browse has a **Found on your network** section listing
+the catalog plugins for devices it found that aren't installed yet, each with the devices and a
+Review button that opens the usual install review. **Look again** scans now. An installed
+plugin's card says which of its devices were found. Turning the setting off hides the section.
+
 ### Archive rules
 
 - Relative `/`-separated paths only; no `..`, empty segments, backslashes,

@@ -157,6 +157,29 @@ export interface CatalogStatus {
   problem: string | null
 }
 
+/** A device Runewatt heard that a catalog plugin is for (`runewatt/plugins/discovered`). */
+export interface FoundDevice {
+  via: 'mdns' | 'ssdp' | 'usb' | 'ble'
+  /** What the device calls itself (its own text). */
+  label: string
+  address?: string
+}
+
+export interface FoundPlugin {
+  plugin_id: string
+  name: string
+  installed: boolean
+  devices: FoundDevice[]
+}
+
+export interface Discovered {
+  enabled: boolean
+  scanning: boolean
+  /** Unix seconds of the last scan; null before the first. */
+  scanned_at: number | null
+  found: FoundPlugin[]
+}
+
 export interface Provenance {
   /** Trust tier; absent on old servers (derive with `trustTier`). */
   tier?: TrustTier

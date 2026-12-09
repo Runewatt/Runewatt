@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { HassCommandError } from '@/ha/client'
-import type { CatalogStatus, ConsentDiff, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginProcess, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
+import type { CatalogStatus, ConsentDiff, Discovered, GithubAccount, GithubUpdate, InstallPlan, InstalledPlugin, PluginProcess, PluginStatsEvent, RegistryPlugin } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 import { readerLanguage, t } from '@/i18n'
@@ -18,6 +18,10 @@ export const usePlugins = defineStore('plugins', () => {
   const process = ref<PluginProcess | null>(null)
   /** Newer releases of plugins installed from GitHub, by plugin id (admins only). */
   const githubUpdates = ref<Record<string, GithubUpdate>>({})
+  /** Devices heard on the network that catalog plugins are for; null on servers without it, or
+   *  for people who can't manage plugins. */
+  const discovered = ref<Discovered | null>(null)
+  const discovering = ref(false)
   let unsub: (() => Promise<void>) | null = null
   let lastQuery: string | null = null
 
@@ -41,6 +45,10 @@ export const usePlugins = defineStore('plugins', () => {
         .sendMessagePromise<Record<string, GithubUpdate>>({ type: 'runewatt/plugins/github_updates' })
         .then((u) => (githubUpdates.value = u ?? {}))
         .catch(() => (githubUpdates.value = {}))
+      void c
+        .sendMessagePromise<Discovered>({ type: 'runewatt/plugins/discovered' })
+        .then((d) => (discovered.value = d ?? null))
+        .catch(() => (discovered.value = null))
       if (!unsub) {
         unsub = await c.subscribeMessage<PluginStatsEvent>((ev) => {
           const p = installed.value.find((x) => x.plugin_id === ev.plugin_id)
@@ -195,6 +203,20 @@ export const usePlugins = defineStore('plugins', () => {
     }
   }
 
+  /** Listen for devices again now (the server waits a minute between scans). */
+  async function discover() {
+    const c = hass.conn
+    if (!c || discovering.value) return
+    discovering.value = true
+    try {
+      discovered.value = await c.sendMessagePromise<Discovered>({ type: 'runewatt/plugins/discover' })
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+    } finally {
+      discovering.value = false
+    }
+  }
+
   async function refreshCatalog() {
     const c = hass.conn!
     try {
@@ -218,9 +240,10 @@ export const usePlugins = defineStore('plugins', () => {
       unsub = null
       installed.value = []
       results.value = []
+      discovered.value = null
       supported.value = null
     },
   )
 
-  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
+  return { installed, results, supported, loading, catalog, process, refreshProcess, githubUpdates, discovered, discovering, discover, refresh, search, prepare, fromGithub, githubAccount, githubSignIn, githubSignOut, install, uninstall, setEnabled, setGrants, setConfig, refreshCatalog }
 })

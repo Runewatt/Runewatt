@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.2 (2026-12-09)
+
+- Plugins › Browse has a new **Found on your network** section. It lists catalog plugins for the devices Runewatt found on your network, over USB or by Bluetooth, that you haven't installed yet. Each one shows the devices it was found for and a Review button that opens the usual install review. **Look again** scans now. Installed plugins' cards now say which of their devices were found. Turning off **Suggest plugins for your devices** hides the section. A What's new entry points it out.
+
 ## v0.6.1 (2026-12-09)
 
 - Runewatt looks for devices that catalog plugins are for. About 45 seconds after start, and then every half hour, it browses the mDNS service types and sends the SSDP searches that plugins' `discovery` sections name, lists the USB serial devices plugged in, and reads Bluetooth advertisements it already hears. It never starts a Bluetooth scan itself. It matches what it heard against each plugin's newest release. Where a pattern is about the maker or model, it fetches the device description only from the device that answered. No plugin runs and nothing leaves the network. Results come from the new `runewatt/plugins/discovered` command, and `runewatt/plugins/discover` scans on demand. The new **Suggest plugins for your devices** setting (Settings › Network › Finding devices) turns it off.

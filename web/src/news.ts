@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'found-nearby', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Browse'],
+    title: 'Plugins for what’s on your network',
+    body: 'Runewatt now listens for devices announcing themselves on your network, and looks at what’s plugged into its USB ports. Browse shows the catalog plugins for what it found, and an installed plugin’s card names the devices it’s for. Only Runewatt listens: no plugin runs and nothing leaves your network. Turn it off under Settings › Network › Finding devices.',
+  },
+  {
     id: 'names-your-language', date: '2026-12-09', where: '/settings', crumb: ['Settings', 'Appearance'],
     title: 'Plugin entity names in your language',
     body: 'Names a plugin gives its entities, such as Temperature or Battery, now read in the language picked here, when the plugin has it, even if the server is set to another. Names you have given entities yourself stay as you wrote them.',

@@ -1,4 +1,4 @@
-import type { InstalledPlugin, RegistryPlugin } from './types'
+import type { Discovered, FoundPlugin, InstalledPlugin, RegistryPlugin } from './types'
 import { demoPackRegistry } from '@/dashboards/mock'
 
 // Demo-mode catalog. Trust tiers are shown the way the real server reports them: "Verified
@@ -132,4 +132,14 @@ export function mockGithubPlugin(owner: string, name: string, version = MOCK_GIT
     consent: { domains: [name.replace(/\W/g, '_')], entity_domains: [{ domain: 'switch', sensitive: false }], network_allow: [], allow_insecure_http: false, memory_mb: 16, storage_kb: 64 },
     github: { repo, tag: `v${version}`, file: `${name}-${version}.rwp` },
   }
+}
+
+/** Demo mode's devices found on the network: the Hue Bridge (installed) and a Zigbee stick. */
+export function mockDiscovered(installed: string[]): Discovered {
+  const found: FoundPlugin[] = [
+    { plugin_id: 'hue', name: 'Philips Hue', installed: false, devices: [{ via: 'mdns', label: 'Hue Bridge - 1A2B3C', address: '192.168.1.20' }] },
+    { plugin_id: 'zigbee', name: 'Zigbee coordinator', installed: false, devices: [{ via: 'usb', label: 'Sonoff Zigbee 3.0 USB Dongle Plus', address: '/dev/ttyUSB0' }] },
+    { plugin_id: 'everything_bridge', name: 'Everything bridge', installed: false, devices: [{ via: 'mdns', label: 'Mosquitto on nas', address: '192.168.1.5' }] },
+  ]
+  return { enabled: true, scanning: false, scanned_at: Math.floor(Date.now() / 1000) - 600, found: found.map((f) => ({ ...f, installed: installed.includes(f.plugin_id) })) }
 }
