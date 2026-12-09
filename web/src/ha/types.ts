@@ -99,6 +99,8 @@ export interface EntityRegistryDisplayEntry {
   ec?: number // entity_category index
   hb?: boolean // hidden
   pl?: string // platform
+  tk?: string // translation_key
+  hn?: boolean // has_entity_name
 }
 
 export interface EntityRegistryDisplay {

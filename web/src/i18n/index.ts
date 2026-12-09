@@ -70,9 +70,14 @@ export function pickLanguage(wanted: readonly string[]): string {
 
 function browserLanguages(): readonly string[] {
   if (typeof navigator === 'undefined') return []
-  const list: readonly unknown[] = navigator.languages?.length ? navigator.languages : [navigator.language]
-  // A stand-in navigator (a test's, or an old webview's) can leave these undefined.
-  return list.filter((l): l is string => typeof l === 'string' && !!l)
+  // A stand-in navigator (a test's, or an old webview's) can leave these undefined, or throw
+  // when they're read from it.
+  try {
+    const list: readonly unknown[] = navigator.languages?.length ? navigator.languages : [navigator.language]
+    return list.filter((l): l is string => typeof l === 'string' && !!l)
+  } catch {
+    return []
+  }
 }
 
 /** The language the app is shown in. */

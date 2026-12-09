@@ -110,7 +110,10 @@ EntityDescription::new("sensor", format!("{slug}_temperature"))
 An explicit `.name(…)` wins over the translation, as in Home Assistant. The name is resolved
 when the entity registers, so after changing the server language, restart the plugin (or the
 server) to rename existing entities. HA clients that call `frontend/get_translations` follow
-the language change right away.
+the language change right away, and so does Runewatt's web app (v0.5.36): for each entity with
+a `translation_key` and no name someone gave it, it asks for the plugin's entity names in the
+server's language and in the one picked in the browser, and where the friendly name is (or
+ends in) the server's, shows the browser's instead (web/src/ha/entityNames.ts).
 
 ### Plugin pages
 
@@ -355,8 +358,8 @@ A few habits keep the translations whole sentences:
   Right-to-left ones need nothing special in the dictionary, but the web app would need to
   lay pages out right to left. Hungarian, Romanian and Russian are in the dictionary
   (v0.5.17) but not yet in the web app, which reads English for them.
-- Some text the server sends (entity names, service text and camera status) follows the
-  server's language, not the one picked in the browser. The server settings themselves, and
+- Some text the server sends (service text and camera status) follows the server's language,
+  not the one picked in the browser. Plugin entity names follow the browser's (v0.5.36). The server settings themselves, and
   the messages when a change to one is refused, are translated in the app, by key, into all 21
   languages (above). The plugin store,
   installed plugins, their settings and consent sheets and plugin pages follow the browser's:

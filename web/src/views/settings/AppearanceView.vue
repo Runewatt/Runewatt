@@ -181,7 +181,7 @@ const sample = JSON.stringify(
         <option value="">{{ t('language.browser') }} ({{ languageName(browserLocale) }})</option>
         <option v-for="l in LANGUAGES" :key="l" :value="l" :lang="l">{{ languageName(l) }}</option>
       </select>
-      <p class="hint">{{ t('language.note') }}</p>
+      <p class="hint">{{ t('language.note') }}<NewPip id="names-your-language" /></p>
     </section>
 
     <section class="io" aria-labelledby="io-h">

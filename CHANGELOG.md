@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.36 (2026-12-05)
+
+- Plugin entity names follow the language picked in the browser. An entity a plugin names by `translation_key` (and nobody has renamed) was named in the server's language when it registered. The web app now asks for the plugin's entity names in both languages, and where the friendly name is, or ends in, the server's, shows the browser's instead, on every page.
+- The browser-language lookup tolerates a stand-in `navigator` that throws when read.
+
 ## v0.5.35 (2026-12-08)
 
 - Plugins: a theme pack's previews sit side by side across its card instead of stacked in a narrow column beside it. When there are more than fit, scroll or swipe along them, or use the arrows at either end; each preview snaps into place.

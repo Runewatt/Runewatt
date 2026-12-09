@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'names-your-language', date: '2026-12-09', where: '/settings', crumb: ['Settings', 'Appearance'],
+    title: 'Plugin entity names in your language',
+    body: 'Names a plugin gives its entities, such as Temperature or Battery, now read in the language picked here, when the plugin has it, even if the server is set to another. Names you have given entities yourself stay as you wrote them.',
+  },
+  {
     id: 'theme-previews', date: '2026-12-08', where: '/plugins', crumb: ['Plugins'],
     title: 'Theme previews side by side',
     body: 'A theme pack’s previews now sit side by side across its card, rather than stacked in a narrow column. When there are more than fit, scroll or swipe along them, or use the arrows at either end.',

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { HassCommandError, HassConnection, websocketUrl, type ConnectionStatus } from '@/ha/client'
 import { applyEntitiesMessage } from '@/ha/entities'
 import { mockSocketFactory } from '@/ha/mock'
@@ -24,7 +24,8 @@ import { clientIdFor, refresh as refreshTokens, revoke, signIn as signInFlow, si
 import { frame, type OpenMic } from '@/voice/listen'
 import { useToasts } from './toasts'
 import { useUi } from './ui'
-import { t as tr } from '@/i18n'
+import { readerLanguage, t as tr } from '@/i18n'
+import { loadNameSwaps, nameSwaps, swapName, type Nameable } from '@/ha/entityNames'
 
 interface Session {
   mode: 'demo' | 'live' | 'share'
@@ -110,14 +111,42 @@ export const useHass = defineStore('hass', () => {
   /** Entities with optimistic overrides merged in. */
   const entities = computed<HassEntities>(() => {
     const o = optimistic.value
-    if (Object.keys(o).length === 0) return raw.value
+    const swaps = nameSwaps.value
+    if (Object.keys(o).length === 0 && swaps.size === 0) return raw.value
     const merged: HassEntities = { ...raw.value }
     for (const [id, ov] of Object.entries(o)) {
       const base = merged[id]
       if (!base) continue
       merged[id] = { ...base, state: ov.state, attributes: ov.attributes ? { ...base.attributes, ...ov.attributes } : base.attributes }
     }
+    // Plugin entities' names in the reader's language, where the server named them in its own.
+    for (const id of swaps.keys()) {
+      const base = merged[id]
+      const name = base?.attributes.friendly_name
+      if (!base || typeof name !== 'string') continue
+      const swapped = swapName(id, name)
+      if (swapped !== name) merged[id] = { ...base, attributes: { ...base.attributes, friendly_name: swapped } }
+    }
     return merged
+  })
+
+  /** Registry entries a plugin named by translation key, for [`nameSwaps`]. */
+  const nameables = shallowRef<Nameable[]>([])
+  let swapEpoch = 0
+  watch([nameables, readerLanguage], async ([list, language]) => {
+    const n = ++swapEpoch
+    const c = conn.value
+    if (!c || !list.length) {
+      nameSwaps.value = new Map()
+      return
+    }
+    try {
+      const swaps = await loadNameSwaps((m) => c.sendMessagePromise(m), list, language)
+      if (n === swapEpoch) nameSwaps.value = swaps
+    } catch {
+      // A server without plugin translations: names stay as it gave them.
+      if (n === swapEpoch) nameSwaps.value = new Map()
+    }
   })
 
   const entityList = computed(() => Object.values(entities.value).sort((a, b) => a.entity_id.localeCompare(b.entity_id)))
@@ -239,6 +268,12 @@ export const useHass = defineStore('hass', () => {
       entityArea.value = map
       hiddenEntities.value = hidden
       registry.value = full
+      const named = reg.entities
+        .filter((en) => en.tk && en.pl && !en.en)
+        .map((en) => ({ entity_id: en.ei, platform: en.pl, translation_key: en.tk }))
+      // Only a change asks the server again.
+      if (named.length !== nameables.value.length || named.some((x, i) => x.entity_id !== nameables.value[i]?.entity_id || x.translation_key !== nameables.value[i]?.translation_key))
+        nameables.value = named
       scheduleSave()
     } catch {
       areas.value = []
