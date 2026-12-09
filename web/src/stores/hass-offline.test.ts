@@ -235,13 +235,15 @@ describe('the last-known state', () => {
     await wait(() => (kept()?.extras.dashboards as { byId?: Record<string, unknown> } | undefined)?.byId?.home)
     await hass.disconnect()
 
-    // The app opened again, away from home.
-    setActivePinia(createPinia())
+    // The app opened again, away from home. The new pinia is passed in: an action of the old
+    // stores still finishing (a save) makes the old one active again.
+    const pinia = createPinia()
+    setActivePinia(pinia)
     reachable = false
-    hass = useHass()
+    hass = useHass(pinia)
     expect(await hass.resume()).toBe(true)
     expect(hass.offline).toBe(true)
-    dashboards = useDashboards()
+    dashboards = useDashboards(pinia)
     await dashboards.open('home')
     expect(dashboards.stored).toEqual(JSON.parse(JSON.stringify(home)))
     expect(dashboards.current).not.toBeNull()

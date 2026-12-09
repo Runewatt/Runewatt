@@ -630,7 +630,7 @@ mod tests {
             let m = Manifest::from_slice(&std::fs::read(&path).unwrap()).unwrap_or_else(|e| panic!("{path:?}: {e}"));
             discovering += usize::from(m.discovery.is_some_and(|d| !d.is_empty()));
         }
-        assert!(discovering >= 28, "{discovering} bundled plugins describe their devices");
+        assert!(discovering >= 29, "{discovering} bundled plugins describe their devices");
     }
 
     #[test]

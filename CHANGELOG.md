@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.6 (2026-12-09)
+
+- The Z-Wave JS plugin is now suggested when a Z-Wave JS Server (Z-Wave JS UI, or the Home Assistant add-on) announces itself on your network.
+- Fixed a web test that sometimes failed because a finishing save from an earlier session's stores made them current again.
+
 ## v0.6.5 (2026-12-09)
 
 - Bluetooth devices are now found even when no Bluetooth plugin is running. If the plugins' shared Bluetooth scanner isn't on, a discovery scan now runs its own 8-second Bluetooth scan alongside the network searches, then stops it. BlueZ keeps a separate session for each client, so the plugins' scanner isn't affected. Before, BTHome, SwitchBot and the Bluetooth sensors plugin could only be suggested once a Bluetooth plugin was already listening.

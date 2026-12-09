@@ -32,6 +32,11 @@
       "reason": "Talks to your Z-Wave JS server over its WebSocket API."
     }
   ],
+  "discovery": {
+    "mdns": [
+      "_zwave-js-server._tcp.local."
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

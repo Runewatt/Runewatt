@@ -688,7 +688,8 @@ plugin's card says which of its devices were found. Turning the setting off hide
 Nanoleaf, HomeKit, Awair, Lutron, PowerView and MQTT by mDNS; Sonos, HEOS, MusicCast, Roku,
 webOS, Bravia and Samsung TV by SSDP; BTHome, SwitchBot and the Bluetooth sensors plugin by
 Bluetooth (the last with exactly the advertisements its grants let it hear). Plugins that talk to
-a cloud or a server you run don't have one. Since v0.6.4, LIFX, WiZ, Yeelight, Govee, Tuya,
+a cloud or a server you run don't have one, except Z-Wave JS, which looks for Z-Wave JS Server's
+own `_zwave-js-server._tcp` announcement (v0.6.6). Since v0.6.4, LIFX, WiZ, Yeelight, Govee, Tuya,
 ONVIF, KNX and BACnet name their probe. A test checks every bundled manifest, so a bad
 pattern fails CI.
 
