@@ -23,7 +23,8 @@ export const usePluginPages = defineStore('pluginPages', () => {
     try {
       const list = await hass.conn.sendMessagePromise<PluginPage[]>({ type: 'runewatt/plugin_ui/list', language: readerLanguage.value })
       if (n !== epoch) return
-      all.value = list
+      // A server (or test double) with nothing to say gives no list: that's no pages, not a broken menu.
+      all.value = Array.isArray(list) ? list : []
       error.value = ''
     } catch (e) {
       // Older servers have no plugin interfaces.

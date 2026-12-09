@@ -546,7 +546,7 @@ async fn authorized_proxy(
     let cookie = crate::radio_ui_access::cookie(req.headers());
     let radio = p.get("radio").map(String::as_str).unwrap_or_default();
     let ticket = p.get("ticket").map(String::as_str).unwrap_or_default();
-    let Some(csrf) = access.valid(&auth, radio, ticket, &cookie) else {
+    let Some(grant) = access.check(&auth, radio, ticket, &cookie) else {
         return (
             StatusCode::UNAUTHORIZED,
             [(header::CACHE_CONTROL, "no-store")],
@@ -554,14 +554,26 @@ async fn authorized_proxy(
         )
             .into_response();
     };
-    if !crate::radio_ui_access::permitted(req.method(), req.headers(), req.uri().path(), &csrf) {
-        return StatusCode::FORBIDDEN.into_response();
+    if !crate::radio_ui_access::permitted(req.method(), req.headers(), req.uri().path(), &grant.csrf, grant.cookie) {
+        return if grant.cookie {
+            StatusCode::FORBIDDEN.into_response()
+        } else {
+            (
+                StatusCode::UNAUTHORIZED,
+                [(header::CACHE_CONTROL, "no-store")],
+                "Sign in as an admin and reopen this page from Settings > Radios.",
+            )
+                .into_response()
+        };
     }
+    // Only what has the cookie or the proof is answered with the proof: a static file asked
+    // for with neither gets a page without it, should the program answer with one.
+    let shown = grant.cookie || crate::radio_ui_access::proved(req.headers(), &grant.csrf);
     let bound: Finder = Arc::new(move |radio, ticket| {
-        access.valid(&auth, radio, ticket, &cookie)?;
+        access.check(&auth, radio, ticket, &cookie)?;
         find(radio, ticket)
     });
-    proxy_bound(bound, p, req, Some(csrf)).await
+    proxy_bound(bound, p, req, shown.then_some(grant.csrf)).await
 }
 
 #[cfg(test)]
