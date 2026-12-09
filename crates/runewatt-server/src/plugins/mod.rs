@@ -18,6 +18,7 @@
 pub mod backup_store;
 pub mod bridge;
 mod bundled;
+pub mod discovery;
 pub mod github;
 pub mod http;
 mod official;
@@ -83,6 +84,8 @@ pub struct PluginOptions {
     /// Run plugins in a separate, locked-down worker process (Linux only;
     /// docs/process-isolation.md). Applies when Runewatt starts.
     pub isolation: bool,
+    /// Listen for devices that catalog plugins are for ([`discovery`]).
+    pub discovery: bool,
 }
 
 /// A network catalog. Its signature must come from a key in `plugins/index-trust/` scoped
@@ -112,6 +115,7 @@ impl Default for PluginOptions {
             serial_reserved: Default::default(),
             github_api: github::API.into(),
             isolation: false,
+            discovery: true,
         }
     }
 }
@@ -491,6 +495,8 @@ pub struct PluginSystem {
     /// Each GitHub repository's latest release tag (if it has one), by lowercased `owner/repo`,
     /// and when GitHub was asked.
     github_latest: Mutex<HashMap<String, (Instant, Option<String>)>>,
+    /// Devices heard on the network that catalog plugins are for.
+    discovery: discovery::Scanner,
 }
 
 /// Verified theme packs, reused until the lockfile, trust store, package store or the set of
@@ -566,6 +572,7 @@ impl PluginSystem {
             manager = manager.with_reserved_serial_ports(r.clone());
         }
         let (stats_tx, _) = broadcast::channel(256);
+        let discovery = discovery::Scanner::new(opts.discovery);
         let me = Arc::new(Self {
             dir,
             opts,
@@ -582,6 +589,7 @@ impl PluginSystem {
             theme_verifications: std::sync::atomic::AtomicU64::new(0),
             github: Mutex::new(HashMap::new()),
             github_latest: Mutex::new(HashMap::new()),
+            discovery,
         });
         #[allow(
             clippy::redundant_closure_for_method_calls,
@@ -616,6 +624,16 @@ impl PluginSystem {
                 }
             });
         }
+        let weak = Arc::downgrade(&me);
+        tokio::spawn(async move {
+            tokio::time::sleep(discovery::FIRST_SCAN).await;
+            let mut tick = tokio::time::interval(discovery::EVERY);
+            loop {
+                tick.tick().await;
+                let Some(me) = weak.upgrade() else { break };
+                me.discover().await;
+            }
+        });
         let weak = Arc::downgrade(&me);
         let interval = me.opts.stats_interval;
         let task = tokio::spawn(async move {
@@ -899,6 +917,28 @@ impl PluginSystem {
             "supported": cfg!(target_os = "linux"),
             "workers": self.manager.worker_status(),
         })
+    }
+
+    /// Listen for devices catalog plugins are for, unless that was done in the last minute.
+    pub async fn discover(&self) {
+        let patterns = || discovery::patterns(self.catalogs().iter().map(|c| &c.index));
+        self.discovery.scan(patterns, unix_now()).await;
+    }
+
+    /// What the last scan found, and for which plugins (installed or not).
+    pub fn discovered(&self) -> Value {
+        #[allow(
+            clippy::redundant_closure_for_method_calls,
+            reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
+        )]
+        let installed =
+            self.with_installer(|i| i.lockfile()).map(|l| l.plugins.into_keys().collect()).unwrap_or_default();
+        self.discovery.view(&installed)
+    }
+
+    /// The `network_discovery` setting.
+    pub fn set_discovery(&self, on: bool) {
+        self.discovery.set_enabled(on);
     }
 
     pub fn catalog_status(&self) -> Value {
@@ -1995,6 +2035,8 @@ impl WsExtension for PluginsExt {
             WsCommandSpec::new("runewatt/plugins/inspect", Need::PluginsRead, "Manifest, trust tier and provenance of a package").params(obj(pref.clone(), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/plan", Need::PluginsRead, "What installing a package would change (consent diff)").params(obj(pref.clone(), &["ref"])),
             WsCommandSpec::new("runewatt/plugins/catalog_status", Need::PluginsRead, "Network catalog freshness"),
+            WsCommandSpec::new("runewatt/plugins/discovered", Need::PluginsManage, "Devices heard on the network or plugged in that catalog plugins are for, from the last scan"),
+            WsCommandSpec::new("runewatt/plugins/discover", Need::PluginsManage, "Listen for such devices now (a few seconds; at most once a minute) and return what was found"),
             WsCommandSpec::new("runewatt/plugins/worker", Need::PluginsRead, "The separate plugin process: whether it's on, its lockdown, memory and restarts"),
             WsCommandSpec::new("runewatt/plugins/refresh_catalog", Need::PluginsManage, "Refresh the network catalog now"),
             WsCommandSpec::new("runewatt/plugins/install", Need::PluginsManage, "Install or upgrade a plugin with the approved grants (non-admins may approve only capabilities their own scopes cover)")
@@ -2054,6 +2096,8 @@ impl WsExtension for PluginsExt {
                 | "set_grants"
                 | "set_config"
                 | "catalog_status"
+                | "discovered"
+                | "discover"
                 | "worker"
                 | "logs"
                 | "refresh_catalog"
@@ -2119,6 +2163,11 @@ impl WsExtension for PluginsExt {
                             registry::save(&sys.dir, host, credential)
                         }
                         "catalog_status" => Ok(sys.catalog_status()),
+                        "discovered" => Ok(sys.discovered()),
+                        "discover" => {
+                            sys.discover().await;
+                            Ok(sys.discovered())
+                        }
                         "worker" => Ok(sys.worker_status()),
                         "refresh_catalog" => sys.refresh_catalog().await,
                         "install" => {

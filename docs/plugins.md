@@ -644,8 +644,24 @@ carries the block in each version (`IndexVersion.discovery`, filled in when `rwp
 catalog). A server ignores a block it can't read or won't accept instead of rejecting the
 catalog. Servers older than v0.6.0 refuse manifests that have the field.
 
-Since v0.6.0 the patterns are checked and carried in the catalog, but the server doesn't
-listen for them yet.
+**What the server does with them (v0.6.1).** About 45 seconds after start, and then every half
+hour, the server takes the patterns from each catalog plugin's newest release and:
+
+- browses each mDNS service type they name for 3 seconds, at most 48 types;
+- sends one SSDP search per target, waiting 2 seconds, at most 16 targets. For patterns about
+  `manufacturer` or `model` it then fetches the device description from the answer's
+  `LOCATION`. It does this only over plain http, only from the address that answered,
+  without following redirects, and reads at most 64 KiB;
+- lists the USB serial devices plugged in;
+- reads the Bluetooth advertisements already heard. It never starts a Bluetooth scan itself,
+  because BlueZ keeps scanning until Runewatt stops, so Bluetooth patterns match only while a
+  Bluetooth plugin is running.
+
+`runewatt/plugins/discovered` returns the last scan's results: for each plugin, its devices with
+how each was heard, its name as the device gave it, and its address. `runewatt/plugins/discover`
+scans now, at most once a minute, and returns the same. Both need plugin management rights.
+The **Suggest plugins for your devices** setting (Settings › Network › Finding devices) turns
+scanning off and forgets what was found.
 
 ### Archive rules
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1 (2026-12-09)
+
+- Runewatt looks for devices that catalog plugins are for. About 45 seconds after start, and then every half hour, it browses the mDNS service types and sends the SSDP searches that plugins' `discovery` sections name, lists the USB serial devices plugged in, and reads Bluetooth advertisements it already hears. It never starts a Bluetooth scan itself. It matches what it heard against each plugin's newest release. Where a pattern is about the maker or model, it fetches the device description only from the device that answered. No plugin runs and nothing leaves the network. Results come from the new `runewatt/plugins/discovered` command, and `runewatt/plugins/discover` scans on demand. The new **Suggest plugins for your devices** setting (Settings › Network › Finding devices) turns it off.
+
 ## v0.6.0 (2026-12-08)
 
 - Plugins can describe what their devices look like when they announce themselves on the network: mDNS service types, SSDP search targets, USB ids and Bluetooth advertisements, with optional name patterns. This goes in a new `discovery` section of the manifest. The section is data only, it is checked when the package is read, and the catalog carries it. It is the first step toward pointing people at plugins for devices already on their network, without running any plugin. See docs/plugins.md, "Discovery".

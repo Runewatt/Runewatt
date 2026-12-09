@@ -57,6 +57,14 @@ fn hub() -> &'static Hub {
     HUB.get_or_init(|| Hub { state: Mutex::new(HubState::default()) })
 }
 
+/// The latest advertisement from each device the scanner hears, without starting it: empty
+/// unless a plugin is already listening. For discovery, which must not turn Bluetooth
+/// scanning on by itself (BlueZ scans on until Runewatt stops).
+pub fn heard() -> Vec<Advertisement> {
+    let st = hub().state.lock().unwrap();
+    if st.running { st.latest.values().cloned().collect() } else { vec![] }
+}
+
 /// A radio for one plugin on the host's adapter.
 pub fn radio() -> Box<dyn Radio> {
     Box::new(BluezRadio { sub: Arc::new((Mutex::new(Sub::default()), Condvar::new())) })

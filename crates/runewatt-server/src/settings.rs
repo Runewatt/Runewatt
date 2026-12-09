@@ -621,6 +621,10 @@ fn build_specs() -> Vec<Spec> {
             |o| json!(o.plugins.policy.lan_listen_port_base), |o, v| o.plugins.policy.lan_listen_port_base = uint(v) as u16)
             .at("network", "Listeners").applies(Plugins)
             .help("Plugins that accept connections (the HomeKit bridge) get ports from here up, the same port each time."),
+        Spec::server("network_discovery", "Suggest plugins for your devices", Kind::Bool,
+            |o| json!(o.plugins.discovery), |o, v| o.plugins.discovery = v.as_bool().unwrap_or(true))
+            .at("network", "Finding devices").applies(Now)
+            .help("Every half hour Runewatt listens for devices announcing themselves on your network, and looks at what's plugged into its USB ports, to point out plugins for them. Only Runewatt listens, no plugin runs, and nothing leaves your network."),
         Spec::server("mqtt_broker", "Built-in MQTT broker", Kind::Bool,
             |o| json!(o.mqtt.enabled), |o, v| o.mqtt.enabled = v.as_bool().unwrap_or(true))
             .at("network", "MQTT broker")
@@ -1267,6 +1271,11 @@ impl WsExtension for SettingsExt {
                         && let Some(p) = &plugins
                     {
                         p.set_policy(settings.effective().plugins.policy).await;
+                    }
+                    if changes.contains_key("network_discovery")
+                        && let Some(p) = &plugins
+                    {
+                        p.set_discovery(settings.effective().plugins.discovery);
                     }
                     if changed.bridge
                         && let Some(b) = &bridge

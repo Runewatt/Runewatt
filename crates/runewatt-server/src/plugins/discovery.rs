@@ -1,0 +1,505 @@
+//! Devices on the network, or plugged in, that a plugin in the catalogs is for: the manifests'
+//! `discovery` patterns (docs/plugins.md, "Discovery") against what Runewatt hears itself.
+//!
+//! Runewatt does the listening: a short mDNS browse per service type and one SSDP search per
+//! target that some catalog plugin names, the USB serial devices plugged in, and the Bluetooth
+//! advertisements already heard (Bluetooth scanning is only read here, never started). For
+//! SSDP patterns about the maker or model it fetches the device description the answer points
+//! at, only from the device that answered. No plugin runs and nothing leaves the network.
+//! A scan runs shortly after start and then every half hour, and can be turned off.
+
+use parking_lot::Mutex;
+use runewatt_lan::{LiveNet, MdnsService, Network, SsdpResponse};
+use runewatt_pkg::Index;
+use runewatt_pkg::discovery::{BleSeen, Discovery, SsdpSeen};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// The first scan, after start: plugins and catalogs have loaded by then.
+pub const FIRST_SCAN: Duration = Duration::from_secs(45);
+/// Then this often.
+pub const EVERY: Duration = Duration::from_secs(30 * 60);
+/// Asking again sooner than this returns the last scan.
+const MIN_GAP: Duration = Duration::from_secs(60);
+const MDNS_WAIT: Duration = Duration::from_secs(3);
+const SSDP_WAIT: Duration = Duration::from_secs(2);
+/// Browses and searches run this many at a time.
+const PARALLEL: usize = 8;
+const MAX_MDNS_TYPES: usize = 48;
+const MAX_SSDP_TARGETS: usize = 16;
+const MAX_DESCRIPTIONS: usize = 32;
+const DESCRIPTION_BYTES: usize = 64 * 1024;
+const MAX_DEVICES: usize = 32;
+const MAX_LABEL: usize = 80;
+
+/// One catalog plugin's patterns, from its newest release.
+#[derive(Debug, Clone)]
+pub struct Pattern {
+    pub id: String,
+    pub name: String,
+    pub discovery: Discovery,
+}
+
+/// The patterns of every plugin in `indexes`, from each plugin's newest release that isn't
+/// yanked; the first catalog to list a plugin wins.
+pub fn patterns<'a>(indexes: impl IntoIterator<Item = &'a Index>) -> Vec<Pattern> {
+    let mut out: BTreeMap<String, Option<Pattern>> = BTreeMap::new();
+    for idx in indexes {
+        for p in &idx.plugins {
+            if out.contains_key(&p.id) {
+                continue;
+            }
+            let newest = p.versions.iter().filter(|v| !v.yanked).max_by(|a, b| a.version.cmp(&b.version));
+            let pattern = newest.and_then(|v| v.discovery.clone()).filter(|d| !d.is_empty()).map(|discovery| Pattern {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                discovery,
+            });
+            out.insert(p.id.clone(), pattern);
+        }
+    }
+    out.into_values().flatten().collect()
+}
+
+/// A device description's fields (UPnP `device` element).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Description {
+    pub manufacturer: Option<String>,
+    pub model: Option<String>,
+    pub friendly_name: Option<String>,
+}
+
+/// Everything one scan heard.
+#[derive(Default)]
+pub struct Heard {
+    pub mdns: Vec<MdnsService>,
+    pub ssdp: Vec<(SsdpResponse, Option<Description>)>,
+    pub usb: Vec<runewatt_lan::runewatt_serial::PortInfo>,
+    pub ble: Vec<runewatt_lan::runewatt_ble::Advertisement>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Device {
+    /// `mdns`, `ssdp`, `usb` or `ble`.
+    pub via: &'static str,
+    /// What the device calls itself, as it said it (untrusted text, made printable).
+    pub label: String,
+    /// Its address, port path or Bluetooth address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Found {
+    pub plugin_id: String,
+    pub name: String,
+    pub devices: Vec<Device>,
+}
+
+/// Printable, trimmed, at most [`MAX_LABEL`] characters.
+fn label(s: &str) -> String {
+    let s: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    match s.char_indices().nth(MAX_LABEL) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s,
+    }
+}
+
+/// The instance part of an mDNS full name (`Philips Hue - 1A2B3C` of
+/// `Philips Hue - 1A2B3C._hue._tcp.local.`).
+fn instance(s: &MdnsService) -> &str {
+    let full = s.instance_name.as_str();
+    let n = full.len().saturating_sub(s.service_type.len() + 1);
+    match (full.get(..n), full.get(n..)) {
+        (Some(name), Some(rest)) if rest.starts_with('.') && rest[1..].eq_ignore_ascii_case(&s.service_type) => name,
+        _ => full,
+    }
+}
+
+/// Which plugins what was heard is for.
+pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
+    let mut out = Vec::new();
+    for p in patterns {
+        let d = &p.discovery;
+        let mut devices: Vec<Device> = Vec::new();
+        for s in &heard.mdns {
+            let name = instance(s);
+            if d.mdns.iter().any(|m| m.matches(&s.service_type, name)) {
+                devices.push(Device { via: "mdns", label: label(name), address: s.addresses.first().cloned() });
+            }
+        }
+        for (r, desc) in &heard.ssdp {
+            let desc = desc.clone().unwrap_or_default();
+            let seen = SsdpSeen {
+                st: &r.search_target,
+                server: r.server.as_deref(),
+                manufacturer: desc.manufacturer.as_deref(),
+                model: desc.model.as_deref(),
+            };
+            if d.ssdp.iter().any(|m| m.matches(&seen)) {
+                let name = [&desc.friendly_name, &desc.model, &r.server].into_iter().flatten().next();
+                let name = name.map_or_else(|| r.search_target.clone(), Clone::clone);
+                devices.push(Device { via: "ssdp", label: label(&name), address: Some(r.address.clone()) });
+            }
+        }
+        for port in &heard.usb {
+            let Some((vid, pid)) = port.usb_ids() else { continue };
+            if d.usb.iter().any(|m| m.matches(vid, pid, port.product.as_deref(), None)) {
+                let name = port.product.clone().unwrap_or_else(|| format!("{vid:04x}:{pid:04x}"));
+                devices.push(Device { via: "usb", label: label(&name), address: Some(port.path.clone()) });
+            }
+        }
+        for ad in &heard.ble {
+            let ids: Vec<u16> = ad.manufacturer_data.iter().map(|(id, _)| *id).collect();
+            let seen = BleSeen { service_uuids: &ad.service_uuids, manufacturer_ids: &ids, name: ad.name.as_deref() };
+            if d.ble.iter().any(|m| m.matches(&seen)) {
+                let name = ad.name.clone().unwrap_or_else(|| ad.address.clone());
+                devices.push(Device { via: "ble", label: label(&name), address: Some(ad.address.clone()) });
+            }
+        }
+        let mut seen = BTreeSet::new();
+        devices.retain(|x| seen.insert((x.via, x.address.clone(), x.label.clone())));
+        devices.truncate(MAX_DEVICES);
+        if !devices.is_empty() {
+            out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices });
+        }
+    }
+    out
+}
+
+/// Run `f` on each item, [`PARALLEL`] at a time, on this (blocking) thread's scope.
+fn each<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Vec<R> + Sync) -> Vec<R> {
+    let mut out = Vec::new();
+    for chunk in items.chunks(PARALLEL) {
+        std::thread::scope(|s| {
+            let handles: Vec<_> = chunk.iter().map(|t| s.spawn(|| f(t))).collect();
+            for h in handles {
+                out.extend(h.join().unwrap_or_default());
+            }
+        });
+    }
+    out
+}
+
+/// Listen for what `patterns` describe.
+pub async fn listen(patterns: &[Pattern]) -> Heard {
+    let lower = |s: &str| s.to_ascii_lowercase();
+    let types: Vec<String> = patterns
+        .iter()
+        .flat_map(|p| p.discovery.mdns.iter().map(|m| lower(m.service_type())))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(MAX_MDNS_TYPES)
+        .collect();
+    let targets: Vec<String> = patterns
+        .iter()
+        .flat_map(|p| p.discovery.ssdp.iter().map(|m| m.st.clone()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(MAX_SSDP_TARGETS)
+        .collect();
+    let usb = patterns.iter().any(|p| !p.discovery.usb.is_empty());
+    let ble = patterns.iter().any(|p| !p.discovery.ble.is_empty());
+    let mut heard = tokio::task::spawn_blocking(move || {
+        let mdns = each(&types, |t| LiveNet::new().browse_mdns(t, MDNS_WAIT));
+        let ssdp = each(&targets, |t| LiveNet::new().search_ssdp(t, SSDP_WAIT));
+        let usb =
+            if usb { runewatt_lan::runewatt_serial::system::serial().ports().unwrap_or_default() } else { vec![] };
+        let ble = if ble { runewatt_lan::runewatt_ble::bluez::heard() } else { vec![] };
+        Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble }
+    })
+    .await
+    .unwrap_or_default();
+    // Descriptions only where a pattern about maker or model could match the answer.
+    let wanted = |r: &SsdpResponse| {
+        patterns
+            .iter()
+            .flat_map(|p| &p.discovery.ssdp)
+            .any(|m| m.needs_description() && m.st.eq_ignore_ascii_case(&r.search_target))
+    };
+    let mut fetched: BTreeMap<String, Option<Description>> = BTreeMap::new();
+    if heard.ssdp.iter().any(|(r, _)| wanted(r))
+        && let Ok(client) = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .timeout(Duration::from_secs(2))
+            .build()
+    {
+        for (r, desc) in &mut heard.ssdp {
+            if !wanted(r) {
+                continue;
+            }
+            if !fetched.contains_key(&r.location) && fetched.len() < MAX_DESCRIPTIONS {
+                let d = describe(&client, r).await;
+                fetched.insert(r.location.clone(), d);
+            }
+            *desc = fetched.get(&r.location).cloned().flatten();
+        }
+    }
+    heard
+}
+
+/// The device description an SSDP answer points at: plain http, from the address that
+/// answered, without redirects, at most [`DESCRIPTION_BYTES`].
+async fn describe(client: &reqwest::Client, r: &SsdpResponse) -> Option<Description> {
+    let url = reqwest::Url::parse(&r.location).ok()?;
+    let from: std::net::IpAddr = r.address.parse().ok()?;
+    let host: std::net::IpAddr = url.host_str()?.trim_matches(['[', ']']).parse().ok()?;
+    if url.scheme() != "http" || host != from {
+        return None;
+    }
+    let mut resp = client.get(url).send().await.ok()?.error_for_status().ok()?;
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.ok()? {
+        body.extend_from_slice(&chunk);
+        if body.len() > DESCRIPTION_BYTES {
+            return None;
+        }
+    }
+    Some(parse_description(&String::from_utf8_lossy(&body)))
+}
+
+/// The first `device` element's fields, without an XML parser: these are flat text elements.
+pub fn parse_description(xml: &str) -> Description {
+    let from = xml.find("<device").unwrap_or(0);
+    let xml = &xml[from..];
+    let field = |tag: &str| {
+        let open = format!("<{tag}>");
+        let start = xml.find(&open)? + open.len();
+        let end = xml[start..].find('<')? + start;
+        let text = xml[start..end]
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&");
+        let text = text.trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    };
+    Description { manufacturer: field("manufacturer"), model: field("modelName"), friendly_name: field("friendlyName") }
+}
+
+#[derive(Default)]
+struct State {
+    found: Vec<Found>,
+    /// Unix seconds of the last finished scan.
+    scanned_at: Option<u64>,
+    last: Option<Instant>,
+}
+
+pub struct Scanner {
+    enabled: AtomicBool,
+    scanning: AtomicBool,
+    state: Mutex<State>,
+    run: tokio::sync::Mutex<()>,
+}
+
+impl Scanner {
+    pub fn new(enabled: bool) -> Self {
+        Self {
+            enabled: AtomicBool::new(enabled),
+            scanning: AtomicBool::new(false),
+            state: Mutex::new(State::default()),
+            run: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled.load(Ordering::Relaxed)
+    }
+
+    /// Turned off, what was found is forgotten.
+    pub fn set_enabled(&self, on: bool) {
+        self.enabled.store(on, Ordering::Relaxed);
+        if !on {
+            *self.state.lock() = State::default();
+        }
+    }
+
+    /// Scan unless one finished less than a minute ago (or is running: then wait for it).
+    pub async fn scan(&self, patterns: impl FnOnce() -> Vec<Pattern>, now: u64) {
+        if !self.enabled() {
+            return;
+        }
+        let _run = self.run.lock().await;
+        if self.state.lock().last.is_some_and(|t| t.elapsed() < MIN_GAP) {
+            return;
+        }
+        self.scanning.store(true, Ordering::Relaxed);
+        let patterns = patterns();
+        let heard = listen(&patterns).await;
+        let found = matches(&patterns, &heard);
+        self.scanning.store(false, Ordering::Relaxed);
+        if !self.enabled() {
+            return;
+        }
+        tracing::debug!(plugins = found.len(), "discovery scan");
+        *self.state.lock() = State { found, scanned_at: Some(now), last: Some(Instant::now()) };
+    }
+
+    /// `{enabled, scanning, scanned_at, found: [{plugin_id, name, installed, devices}]}`.
+    pub fn view(&self, installed: &BTreeSet<String>) -> Value {
+        let st = self.state.lock();
+        let found: Vec<Value> = st
+            .found
+            .iter()
+            .map(|f| {
+                let mut v = json!(f);
+                v["installed"] = json!(installed.contains(&f.plugin_id));
+                v
+            })
+            .collect();
+        json!({
+            "enabled": self.enabled(),
+            "scanning": self.scanning.load(Ordering::Relaxed),
+            "scanned_at": st.scanned_at,
+            "found": found,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use runewatt_lan::runewatt_ble::Advertisement;
+    use runewatt_lan::runewatt_serial::PortInfo;
+
+    fn pattern(id: &str, d: Value) -> Pattern {
+        Pattern { id: id.into(), name: id.to_uppercase(), discovery: serde_json::from_value(d).unwrap() }
+    }
+
+    fn ssdp(st: &str, address: &str) -> SsdpResponse {
+        SsdpResponse {
+            address: address.into(),
+            location: format!("http://{address}/description.xml"),
+            search_target: st.into(),
+            usn: String::new(),
+            server: Some("Linux UPnP/1.0".into()),
+            headers: vec![],
+        }
+    }
+
+    #[test]
+    fn matches_what_was_heard_to_the_plugins_it_is_for() {
+        let patterns = [
+            pattern(
+                "hue",
+                json!({"mdns": ["_hue._tcp.local."], "ssdp": [{"st": "upnp:rootdevice", "manufacturer": "Signify*"}]}),
+            ),
+            pattern("sonos", json!({"ssdp": [{"st": "urn:schemas-upnp-org:device:ZonePlayer:1"}]})),
+            pattern("zigbee", json!({"usb": [{"vid": "10c4", "pid": "ea60", "description": "*zigbee*"}]})),
+            pattern("switchbot", json!({"ble": [{"manufacturer_id": 2409}]})),
+            pattern("nothing", json!({"mdns": ["_nope._tcp.local."]})),
+        ];
+        let heard = Heard {
+            mdns: vec![MdnsService {
+                instance_name: "Philips Hue - 1A2B3C._hue._tcp.local.".into(),
+                service_type: "_hue._tcp.local.".into(),
+                hostname: "hue.local.".into(),
+                addresses: vec!["192.168.1.20".into()],
+                port: 443,
+                txt: vec![],
+            }],
+            ssdp: vec![
+                (
+                    ssdp("upnp:rootdevice", "192.168.1.20"),
+                    Some(Description {
+                        manufacturer: Some("Signify".into()),
+                        model: Some("BSB002".into()),
+                        friendly_name: Some("Hue Bridge\n(192.168.1.20)".into()),
+                    }),
+                ),
+                (ssdp("upnp:rootdevice", "192.168.1.30"), None),
+                (ssdp("urn:schemas-upnp-org:device:ZonePlayer:1", "192.168.1.40"), None),
+            ],
+            usb: vec![
+                PortInfo {
+                    path: "/dev/ttyUSB0".into(),
+                    vid: Some(0x10c4),
+                    pid: Some(0xea60),
+                    serial_number: None,
+                    product: Some("Sonoff Zigbee 3.0 USB Dongle Plus".into()),
+                },
+                PortInfo { path: "/dev/ttyUSB1".into(), vid: Some(0x10c4), pid: Some(0xea60), ..Default::default() },
+            ],
+            ble: vec![Advertisement {
+                address: "AA:BB".into(),
+                manufacturer_data: vec![(2409, vec![1])],
+                ..Default::default()
+            }],
+        };
+        let found = matches(&patterns, &heard);
+        let ids: Vec<&str> = found.iter().map(|f| f.plugin_id.as_str()).collect();
+        assert_eq!(ids, ["hue", "sonos", "zigbee", "switchbot"]);
+        assert_eq!(
+            found[0].devices[0],
+            Device { via: "mdns", label: "Philips Hue - 1A2B3C".into(), address: Some("192.168.1.20".into()) }
+        );
+        // The description's name, made printable; the answer without a description doesn't match.
+        assert_eq!(found[0].devices[1].label, "Hue Bridge (192.168.1.20)");
+        assert_eq!(found[0].devices.len(), 2);
+        assert_eq!(found[1].devices[0].label, "Linux UPnP/1.0");
+        // Only the stick that says it's Zigbee.
+        assert_eq!(found[2].devices.len(), 1);
+        assert_eq!(found[3].devices[0].label, "AA:BB");
+    }
+
+    #[test]
+    fn takes_patterns_from_the_newest_release_and_the_first_catalog() {
+        let index = |id: &str, versions: Value| -> Index {
+            serde_json::from_value(json!({"index_version": runewatt_pkg::index::INDEX_VERSION, "name": "test", "plugins": [{"id": id, "name": "Hue", "versions": versions}]})).unwrap()
+        };
+        let v = |version: &str, d: Value, yanked: bool| json!({"version": version, "api": "0.1.0", "source": {"type": "https", "url": "https://x/p.rwp"}, "package_sha256": "sha256:00", "manifest_digest": "sha256:00", "yanked": yanked, "discovery": d});
+        let a = index(
+            "hue",
+            json!([
+                v("1.0.0", json!({"mdns": ["_old._tcp.local."]}), false),
+                v("1.1.0", json!({"mdns": ["_hue._tcp.local."]}), false),
+                v("2.0.0", json!({"mdns": ["_bad._tcp.local."]}), true)
+            ]),
+        );
+        let b = index("hue", json!([v("9.0.0", json!({"mdns": ["_other._tcp.local."]}), false)]));
+        let p = patterns([&a, &b]);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].discovery.mdns[0].service_type(), "_hue._tcp.local.");
+    }
+
+    #[test]
+    fn reads_a_device_description() {
+        let xml = r#"<?xml version="1.0"?><root><specVersion><major>1</major></specVersion><device>
+            <deviceType>urn:schemas-upnp-org:device:Basic:1</deviceType>
+            <friendlyName>Living room &amp; kitchen</friendlyName>
+            <manufacturer>Signify</manufacturer><modelName> Philips hue bridge 2015 </modelName></device></root>"#;
+        assert_eq!(
+            parse_description(xml),
+            Description {
+                manufacturer: Some("Signify".into()),
+                model: Some("Philips hue bridge 2015".into()),
+                friendly_name: Some("Living room & kitchen".into()),
+            }
+        );
+        assert_eq!(parse_description("not xml"), Description::default());
+    }
+
+    #[test]
+    fn labels_are_printable_and_short() {
+        assert_eq!(label(" a\u{7}b\n c "), "a b c");
+        assert_eq!(label(&"x".repeat(200)).chars().count(), MAX_LABEL + 1);
+    }
+
+    #[tokio::test]
+    async fn turned_off_it_neither_scans_nor_remembers() {
+        let s = Scanner::new(false);
+        s.scan(|| panic!("no patterns asked for when off"), 1).await;
+        assert_eq!(s.view(&BTreeSet::new())["scanned_at"], Value::Null);
+        s.set_enabled(true);
+        s.scan(Vec::new, 7).await;
+        assert_eq!(s.view(&BTreeSet::new())["scanned_at"], 7);
+        s.set_enabled(false);
+        assert_eq!(s.view(&BTreeSet::new())["scanned_at"], Value::Null);
+    }
+}

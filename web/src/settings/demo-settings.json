@@ -372,6 +372,21 @@
       "saved": false
     },
     {
+      "key": "network_discovery",
+      "page": "network",
+      "section": "Finding devices",
+      "label": "Suggest plugins for your devices",
+      "help": "Every half hour Runewatt listens for devices announcing themselves on your network, and looks at what's plugged into its USB ports, to point out plugins for them. Only Runewatt listens, no plugin runs, and nothing leaves your network.",
+      "unit": null,
+      "kind": {
+        "type": "bool"
+      },
+      "applies": "now",
+      "value": true,
+      "default": true,
+      "saved": false
+    },
+    {
       "key": "mqtt_broker",
       "page": "network",
       "section": "MQTT broker",
