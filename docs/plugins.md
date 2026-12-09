@@ -658,9 +658,11 @@ hour, the server takes the patterns from each catalog plugin's newest release an
   `LOCATION`. It does this only over plain http, only from the address that answered,
   without following redirects, and reads at most 64 KiB;
 - lists the USB serial devices plugged in;
-- reads the Bluetooth advertisements already heard. It never starts a Bluetooth scan itself,
-  because BlueZ keeps scanning until Runewatt stops, so Bluetooth patterns match only while a
-  Bluetooth plugin is running;
+- reads Bluetooth advertisements. While a Bluetooth plugin has the shared scanner running, it
+  reads what that hears; otherwise (since v0.6.5) it scans for 8 seconds on its own D-Bus
+  connection and stops. BlueZ keeps a discovery session per client, so this doesn't touch the
+  plugins' scanner, which once started scans until Runewatt stops. Before v0.6.5 Bluetooth
+  patterns matched only while a Bluetooth plugin was running;
 - runs each probe named (v0.6.4), waiting 2 seconds for answers. LIFX gets a `GetService`
   broadcast, WiZ a `registration` broadcast, Yeelight a `wifi_bulb` search on
   239.255.255.250:1982, Govee a `scan` on 239.255.255.250:4001, ONVIF cameras a WS-Discovery

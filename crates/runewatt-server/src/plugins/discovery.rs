@@ -2,8 +2,8 @@
 //! `discovery` patterns (docs/plugins.md, "Discovery") against what Runewatt hears itself.
 //!
 //! Runewatt does the listening: a short mDNS browse per service type and one SSDP search per
-//! target that some catalog plugin names, the USB serial devices plugged in, and the Bluetooth
-//! advertisements already heard (Bluetooth scanning is only read here, never started). For
+//! target that some catalog plugin names, the USB serial devices plugged in, and Bluetooth
+//! advertisements (what the plugins' scanner hears, or an 8-second scan of its own). For
 //! SSDP patterns about the maker or model it fetches the device description the answer points
 //! at, only from the device that answered. Devices with a protocol of their own are found by
 //! the probes plugins name (`probes.rs`), which send packets the server owns. No plugin runs
@@ -28,6 +28,8 @@ pub const EVERY: Duration = Duration::from_secs(30 * 60);
 const MIN_GAP: Duration = Duration::from_secs(60);
 const MDNS_WAIT: Duration = Duration::from_secs(3);
 const SSDP_WAIT: Duration = Duration::from_secs(2);
+/// A Bluetooth scan of its own, when no plugin has one running.
+const BLE_WAIT: Duration = Duration::from_secs(8);
 /// Browses and searches run this many at a time.
 const PARALLEL: usize = 8;
 const MAX_MDNS_TYPES: usize = 48;
@@ -232,13 +234,17 @@ pub async fn listen(patterns: &[Pattern]) -> Heard {
     let probes: Vec<String> =
         patterns.iter().flat_map(|p| p.discovery.probe.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
     let mut heard = tokio::task::spawn_blocking(move || {
-        let mdns = each(&types, |t| LiveNet::new().browse_mdns(t, MDNS_WAIT));
-        let ssdp = each(&targets, |t| LiveNet::new().search_ssdp(t, SSDP_WAIT));
-        let usb =
-            if usb { runewatt_lan::runewatt_serial::system::serial().ports().unwrap_or_default() } else { vec![] };
-        let ble = if ble { runewatt_lan::runewatt_ble::bluez::heard() } else { vec![] };
-        let probed = each(&probes, |p| super::probes::run(p, &mut LiveNet::new()));
-        Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed }
+        std::thread::scope(|s| {
+            // Bluetooth listens longest, so alongside the rest.
+            let ble = s.spawn(move || if ble { runewatt_lan::runewatt_ble::bluez::sweep(BLE_WAIT) } else { vec![] });
+            let mdns = each(&types, |t| LiveNet::new().browse_mdns(t, MDNS_WAIT));
+            let ssdp = each(&targets, |t| LiveNet::new().search_ssdp(t, SSDP_WAIT));
+            let usb =
+                if usb { runewatt_lan::runewatt_serial::system::serial().ports().unwrap_or_default() } else { vec![] };
+            let probed = each(&probes, |p| super::probes::run(p, &mut LiveNet::new()));
+            let ble = ble.join().unwrap_or_default();
+            Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed }
+        })
     })
     .await
     .unwrap_or_default();

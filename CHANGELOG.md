@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.5 (2026-12-09)
+
+- Bluetooth devices are now found even when no Bluetooth plugin is running. If the plugins' shared Bluetooth scanner isn't on, a discovery scan now runs its own 8-second Bluetooth scan alongside the network searches, then stops it. BlueZ keeps a separate session for each client, so the plugins' scanner isn't affected. Before, BTHome, SwitchBot and the Bluetooth sensors plugin could only be suggested once a Bluetooth plugin was already listening.
+
 ## v0.6.4 (2026-12-09)
 
 - Runewatt can now suggest plugins for devices that only answer a protocol of their own. Built-in probes find LIFX, WiZ and Yeelight bulbs, Govee lights, Tuya devices, ONVIF cameras, KNX gateways and BACnet devices, and those eight bundled plugins name their probe in their `discovery` section (the new `probe` field). The server owns every packet it sends, so a catalog never supplies bytes. It reads only a name and an address from each answer. Tuya devices are only listened for, and nothing is decrypted. The Govee, Tuya and BACnet probes need a fixed local port, so they're skipped while a plugin that names them is installed. Servers skip probe names they don't know yet. Twenty-eight bundled plugins now describe their devices.

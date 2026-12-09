@@ -58,11 +58,40 @@ fn hub() -> &'static Hub {
 }
 
 /// The latest advertisement from each device the scanner hears, without starting it: empty
-/// unless a plugin is already listening. For discovery, which must not turn Bluetooth
-/// scanning on by itself (BlueZ scans on until Runewatt stops).
+/// unless a plugin is already listening. The shared scanner, once started, scans on until
+/// Runewatt stops; [`sweep`] scans briefly instead.
 pub fn heard() -> Vec<Advertisement> {
     let st = hub().state.lock().unwrap();
     if st.running { st.latest.values().cloned().collect() } else { vec![] }
+}
+
+/// For device discovery: what the shared scanner hears if a plugin started it, or else one
+/// short scan of its own. BlueZ keeps a discovery session per D-Bus client, so this one ends
+/// with its `StopDiscovery` (or its connection) without touching anyone else's. Empty when
+/// there is no Bluetooth.
+pub fn sweep(wait: Duration) -> Vec<Advertisement> {
+    if hub().state.lock().unwrap().running {
+        return heard();
+    }
+    let run = || -> BleResult<Vec<Advertisement>> {
+        let conn = bus()?;
+        let adapter = start_discovery(&conn)?;
+        std::thread::sleep(wait);
+        let objs = objects(&conn).map_err(|e| zerr("reading Bluetooth devices", e));
+        let _ = conn.call_method(Some(BLUEZ), adapter.as_str(), Some(ADAPTER), "StopDiscovery", &());
+        let prefix = format!("{adapter}/");
+        let now = now_ms();
+        Ok(objs?
+            .iter()
+            .filter(|(path, _)| path.as_str().starts_with(&prefix))
+            .filter_map(|(_, ifaces)| ifaces.get(DEVICE).and_then(advertisement))
+            .map(|mut ad| {
+                ad.seen_ms = now;
+                ad
+            })
+            .collect())
+    };
+    run().unwrap_or_default()
 }
 
 /// A radio for one plugin on the host's adapter.
@@ -207,10 +236,9 @@ fn start_scanner() {
         .expect("spawn the Bluetooth scanner");
 }
 
-/// Discover and hand out advertisements until something breaks.
-fn scan() -> BleResult<()> {
-    let conn = bus()?;
-    let objs = objects(&conn).map_err(|e| zerr("listing Bluetooth adapters", e))?;
+/// Start LE discovery (duplicates reported) on the first adapter, for this connection; its path.
+fn start_discovery(conn: &Connection) -> BleResult<String> {
+    let objs = objects(conn).map_err(|e| zerr("listing Bluetooth adapters", e))?;
     let mut adapters: Vec<&OwnedObjectPath> =
         objs.iter().filter(|(_, i)| i.contains_key(ADAPTER)).map(|(p, _)| p).collect();
     adapters.sort_by_key(|p| p.as_str().to_string());
@@ -226,6 +254,13 @@ fn scan() -> BleResult<()> {
             return Err(zerr("starting a scan", e));
         }
     }
+    Ok(adapter)
+}
+
+/// Discover and hand out advertisements until something breaks.
+fn scan() -> BleResult<()> {
+    let conn = bus()?;
+    let adapter = start_discovery(&conn)?;
     hub().state.lock().unwrap().error = None;
     let prefix = format!("{adapter}/");
     let mut last: HashMap<String, Advertisement> = HashMap::new();

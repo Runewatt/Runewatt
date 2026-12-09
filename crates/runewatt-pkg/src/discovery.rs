@@ -3,7 +3,7 @@
 //! installed (docs/plugins.md, "Discovery").
 //!
 //! It is data, never code: the server does the listening itself (a few mDNS and SSDP
-//! searches, the USB devices it already lists, Bluetooth advertisements it already hears) and
+//! searches, the USB devices it already lists, a short Bluetooth scan) and
 //! compares what it heard with these patterns, from the catalog it already has. Nothing is
 //! sent to the plugin, nothing of the plugin runs, so nothing needs consent. Patterns are
 //! case-insensitive globs where `*` is the only wildcard.
