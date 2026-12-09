@@ -33,6 +33,11 @@
       "reason": "Talks to the WiZ bulbs at the addresses you entered."
     }
   ],
+  "discovery": {
+    "probe": [
+      "wiz"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

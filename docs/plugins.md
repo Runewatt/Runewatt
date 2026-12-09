@@ -637,6 +637,11 @@ is sent anywhere, so nothing needs consent.
   as USB serial chips.
 - **ble:** a service UUID, a company id from the manufacturer data, and/or a pattern for the
   local name. Each entry needs at least one of the three.
+- **probe** (v0.6.4): for devices that answer only a protocol of their own, the names of
+  probes the server has built in: `lifx`, `wiz`, `yeelight`, `govee`, `tuya`, `onvif`, `knx`
+  and `bacnet`. The server owns each packet; a catalog never supplies bytes to send. A server
+  skips probe names it doesn't know yet, so new probes can be added without breaking older
+  servers. Any other name fails the manifest check.
 
 Patterns are case-insensitive, with `*` as the only wildcard, and a bare `*` is refused. Each
 kind takes at most 16 entries. Theme packs can't have a `discovery` section. The catalog
@@ -655,7 +660,16 @@ hour, the server takes the patterns from each catalog plugin's newest release an
 - lists the USB serial devices plugged in;
 - reads the Bluetooth advertisements already heard. It never starts a Bluetooth scan itself,
   because BlueZ keeps scanning until Runewatt stops, so Bluetooth patterns match only while a
-  Bluetooth plugin is running.
+  Bluetooth plugin is running;
+- runs each probe named (v0.6.4), waiting 2 seconds for answers. LIFX gets a `GetService`
+  broadcast, WiZ a `registration` broadcast, Yeelight a `wifi_bulb` search on
+  239.255.255.250:1982, Govee a `scan` on 239.255.255.250:4001, ONVIF cameras a WS-Discovery
+  `Probe`, KNX a KNXnet/IP `SEARCH_REQUEST` and BACnet a global `Who-Is`. For Tuya it only
+  listens for 6 seconds on ports 6666 and 6667, where devices announce themselves, and reads
+  just the start of each frame, so nothing is decrypted. Only a name and an address are taken
+  from an answer. Govee, Tuya and BACnet need a fixed local port (4002, 6666/6667, 47808), so
+  those probes are skipped while a plugin that names them is installed: that plugin needs the
+  port and finds those devices itself.
 
 `runewatt/plugins/discovered` returns the last scan's results: for each plugin, its devices with
 how each was heard, its name as the device gave it, and its address. `runewatt/plugins/discover`
@@ -671,9 +685,9 @@ plugin's card says which of its devices were found. Turning the setting off hide
 **The bundled plugins (v0.6.3).** These describe their devices: Hue, ESPHome, Shelly, WLED,
 Nanoleaf, HomeKit, Awair, Lutron, PowerView and MQTT by mDNS; Sonos, HEOS, MusicCast, Roku,
 webOS, Bravia and Samsung TV by SSDP; BTHome, SwitchBot and the Bluetooth sensors plugin by
-Bluetooth (the last with exactly the advertisements its grants let it hear). Plugins that find
-devices with a protocol of their own (LIFX, WiZ, Yeelight, Govee's LAN lights, Tuya) or talk to
-a cloud or a server you run don't have one. A test checks every bundled manifest, so a bad
+Bluetooth (the last with exactly the advertisements its grants let it hear). Plugins that talk to
+a cloud or a server you run don't have one. Since v0.6.4, LIFX, WiZ, Yeelight, Govee, Tuya,
+ONVIF, KNX and BACnet name their probe. A test checks every bundled manifest, so a bad
 pattern fails CI.
 
 ### Archive rules

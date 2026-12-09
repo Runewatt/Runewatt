@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.4 (2026-12-09)
+
+- Runewatt can now suggest plugins for devices that only answer a protocol of their own. Built-in probes find LIFX, WiZ and Yeelight bulbs, Govee lights, Tuya devices, ONVIF cameras, KNX gateways and BACnet devices, and those eight bundled plugins name their probe in their `discovery` section (the new `probe` field). The server owns every packet it sends, so a catalog never supplies bytes. It reads only a name and an address from each answer. Tuya devices are only listened for, and nothing is decrypted. The Govee, Tuya and BACnet probes need a fixed local port, so they're skipped while a plugin that names them is installed. Servers skip probe names they don't know yet. Twenty-eight bundled plugins now describe their devices.
+
 ## v0.6.3 (2026-12-09)
 
 - Twenty bundled plugins now describe their devices, so Runewatt can suggest them when it finds one. Found by mDNS: Hue, ESPHome, Shelly, WLED, Nanoleaf, HomeKit, Awair, Lutron, PowerView and MQTT brokers. Found by SSDP: Sonos, HEOS, MusicCast, Roku, webOS, Bravia and Samsung TV. Found by Bluetooth: BTHome, SwitchBot and the Bluetooth sensors plugin. Plugins that find devices with a protocol of their own (LIFX, WiZ, Yeelight, Govee's LAN lights, Tuya) aren't suggested yet. A new test checks every bundled manifest.

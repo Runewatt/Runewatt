@@ -41,6 +41,11 @@
       "reason": "Controls the Govee lights at the addresses you entered."
     }
   ],
+  "discovery": {
+    "probe": [
+      "govee"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

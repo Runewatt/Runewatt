@@ -22,6 +22,7 @@ pub mod discovery;
 pub mod github;
 pub mod http;
 mod official;
+pub mod probes;
 pub mod registry;
 pub mod storage;
 pub mod translations;
@@ -43,7 +44,7 @@ use runewatt_pkg::{
 };
 use runewatt_plugin_host::{HostPolicy, PluginManager, PluginStatus};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -485,7 +486,7 @@ pub struct PluginSystem {
     net: runewatt_pkg::net::NetFetcher,
     remote: Mutex<RemoteState>,
     /// Enabled theme packs that passed verification (they have no wasm instance).
-    theme_packs: Mutex<std::collections::BTreeSet<String>>,
+    theme_packs: Mutex<BTreeSet<String>>,
     /// The verified theme packs, and the state of the store they were verified against.
     theme_cache: Mutex<Option<ThemeCache>>,
     /// How many times theme packs were read and verified from disk (for tests and stats).
@@ -921,19 +922,25 @@ impl PluginSystem {
 
     /// Listen for devices catalog plugins are for, unless that was done in the last minute.
     pub async fn discover(&self) {
-        let patterns = || discovery::patterns(self.catalogs().iter().map(|c| &c.index));
+        let patterns = || {
+            let mut p = discovery::patterns(self.catalogs().iter().map(|c| &c.index));
+            discovery::skip_held_ports(&mut p, &self.installed_ids());
+            p
+        };
         self.discovery.scan(patterns, unix_now()).await;
     }
 
-    /// What the last scan found, and for which plugins (installed or not).
-    pub fn discovered(&self) -> Value {
+    fn installed_ids(&self) -> BTreeSet<String> {
         #[allow(
             clippy::redundant_closure_for_method_calls,
             reason = "`Installer::lockfile` names one lifetime of `Installer`; the closure is general over it"
         )]
-        let installed =
-            self.with_installer(|i| i.lockfile()).map(|l| l.plugins.into_keys().collect()).unwrap_or_default();
-        self.discovery.view(&installed)
+        self.with_installer(|i| i.lockfile()).map(|l| l.plugins.into_keys().collect()).unwrap_or_default()
+    }
+
+    /// What the last scan found, and for which plugins (installed or not).
+    pub fn discovered(&self) -> Value {
+        self.discovery.view(&self.installed_ids())
     }
 
     /// The `network_discovery` setting.

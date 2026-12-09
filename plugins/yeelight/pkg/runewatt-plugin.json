@@ -38,6 +38,11 @@
       "reason": "Controls the Yeelight bulbs at the addresses you entered."
     }
   ],
+  "discovery": {
+    "probe": [
+      "yeelight"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

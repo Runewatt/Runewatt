@@ -33,6 +33,11 @@
       "reason": "Talks to the LIFX bulbs at the addresses you entered."
     }
   ],
+  "discovery": {
+    "probe": [
+      "lifx"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

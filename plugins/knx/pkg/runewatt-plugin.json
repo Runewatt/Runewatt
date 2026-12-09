@@ -37,6 +37,11 @@
       "reason": "Talks to the KNX IP gateway the search found."
     }
   ],
+  "discovery": {
+    "probe": [
+      "knx"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

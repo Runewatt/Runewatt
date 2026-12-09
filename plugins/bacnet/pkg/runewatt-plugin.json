@@ -41,6 +41,11 @@
       "reason": "Reads and controls the BACnet devices at the addresses you entered."
     }
   ],
+  "discovery": {
+    "probe": [
+      "bacnet"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

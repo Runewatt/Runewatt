@@ -58,6 +58,11 @@
       "reason": "Asks the Tuya cloud once for each device's local key and what its data points are, when you set up a Tuya cloud project."
     }
   ],
+  "discovery": {
+    "probe": [
+      "tuya"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

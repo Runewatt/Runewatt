@@ -7,6 +7,9 @@
 //! compares what it heard with these patterns, from the catalog it already has. Nothing is
 //! sent to the plugin, nothing of the plugin runs, so nothing needs consent. Patterns are
 //! case-insensitive globs where `*` is the only wildcard.
+//!
+//! Devices that only answer a protocol of their own are named by `probe`: one of [`PROBES`],
+//! which the server knows how to send and read. A catalog never supplies bytes to send.
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +19,10 @@ use crate::util::glob_match;
 pub const MAX_PER_KIND: usize = 16;
 /// The longest glob.
 const MAX_GLOB: usize = 128;
+
+/// The probes the server knows: each a discovery packet of a protocol of its own, sent to the
+/// LAN, with the answers it reads.
+pub const PROBES: [&str; 8] = ["lifx", "wiz", "yeelight", "govee", "tuya", "onvif", "knx", "bacnet"];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +39,9 @@ pub struct Discovery {
     /// Bluetooth LE advertisements.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ble: Vec<BleMatch>,
+    /// Probes from [`PROBES`] whose answers are this plugin's devices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub probe: Vec<String>,
 }
 
 /// `"_hue._tcp.local."`, or `{ "type": "_hap._tcp.local.", "name": "Ecobee*" }`.
@@ -184,14 +194,22 @@ impl BleMatch {
 
 impl Discovery {
     pub fn is_empty(&self) -> bool {
-        self.mdns.is_empty() && self.ssdp.is_empty() && self.usb.is_empty() && self.ble.is_empty()
+        self.mdns.is_empty()
+            && self.ssdp.is_empty()
+            && self.usb.is_empty()
+            && self.ble.is_empty()
+            && self.probe.is_empty()
     }
 
     /// Bounded, well-formed patterns, each narrow enough to say something.
     pub fn validate(&self) -> Result<(), String> {
-        for (kind, n) in
-            [("mdns", self.mdns.len()), ("ssdp", self.ssdp.len()), ("usb", self.usb.len()), ("ble", self.ble.len())]
-        {
+        for (kind, n) in [
+            ("mdns", self.mdns.len()),
+            ("ssdp", self.ssdp.len()),
+            ("usb", self.usb.len()),
+            ("ble", self.ble.len()),
+            ("probe", self.probe.len()),
+        ] {
             if n > MAX_PER_KIND {
                 return Err(format!("discovery.{kind}: at most {MAX_PER_KIND} patterns"));
             }
@@ -237,6 +255,9 @@ impl Discovery {
             }
             glob("ble name", &m.name)?;
         }
+        if let Some(p) = self.probe.iter().find(|p| !PROBES.contains(&p.as_str())) {
+            return Err(format!("discovery.probe: {p:?} isn't one of {}", PROBES.join(", ")));
+        }
         Ok(())
     }
 }
@@ -244,7 +265,11 @@ impl Discovery {
 /// For catalogs: a `discovery` block from a newer format, or one that fails
 /// [`Discovery::validate`], reads as none instead of refusing the catalog.
 pub fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Discovery>, D::Error> {
-    let v = Option::<serde_json::Value>::deserialize(d)?;
+    let mut v = Option::<serde_json::Value>::deserialize(d)?;
+    // Probes this server doesn't know yet are skipped, not the whole block.
+    if let Some(probes) = v.as_mut().and_then(|v| v.get_mut("probe")).and_then(|p| p.as_array_mut()) {
+        probes.retain(|p| p.as_str().is_some_and(|p| PROBES.contains(&p)));
+    }
     Ok(v.and_then(|v| serde_json::from_value::<Discovery>(v).ok()).filter(|d| d.validate().is_ok() && !d.is_empty()))
 }
 
@@ -327,5 +352,14 @@ mod tests {
         assert!(read(serde_json::json!({"discovery": {"dhcp": [{"hostname": "hue*"}]}})).is_none());
         assert!(read(serde_json::json!({"discovery": {"ssdp": [{"st": "ssdp:all"}]}})).is_none());
         assert!(read(serde_json::json!({"discovery": {"mdns": ["_hue._tcp.local."]}})).is_some());
+        let d = read(serde_json::json!({"discovery": {"probe": ["lifx", "from-the-future"]}})).unwrap();
+        assert_eq!(d.probe, ["lifx"]);
+        assert!(read(serde_json::json!({"discovery": {"probe": ["from-the-future"]}})).is_none());
+    }
+
+    #[test]
+    fn probes_are_named_from_the_known_list() {
+        assert!(parse(serde_json::json!({"probe": ["lifx", "tuya"]})).validate().is_ok());
+        assert!(parse(serde_json::json!({"probe": ["lifx2"]})).validate().is_err());
     }
 }

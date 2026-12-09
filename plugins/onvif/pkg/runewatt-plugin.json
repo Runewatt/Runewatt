@@ -43,6 +43,11 @@
       "reason": "The cameras' video comes from their RTSP port; Runewatt streams from it."
     }
   ],
+  "discovery": {
+    "probe": [
+      "onvif"
+    ]
+  },
   "config_schema": {
     "type": "object",
     "additionalProperties": false,

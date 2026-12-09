@@ -5,7 +5,9 @@
 //! target that some catalog plugin names, the USB serial devices plugged in, and the Bluetooth
 //! advertisements already heard (Bluetooth scanning is only read here, never started). For
 //! SSDP patterns about the maker or model it fetches the device description the answer points
-//! at, only from the device that answered. No plugin runs and nothing leaves the network.
+//! at, only from the device that answered. Devices with a protocol of their own are found by
+//! the probes plugins name (`probes.rs`), which send packets the server owns. No plugin runs
+//! and nothing leaves the network.
 //! A scan runs shortly after start and then every half hour, and can be turned off.
 
 use parking_lot::Mutex;
@@ -64,6 +66,23 @@ pub fn patterns<'a>(indexes: impl IntoIterator<Item = &'a Index>) -> Vec<Pattern
     out.into_values().flatten().collect()
 }
 
+/// Probes that bind a fixed port: Govee lights answer to 4002, Tuya devices announce to 6666
+/// and 6667, BACnet devices broadcast their I-Am to 47808.
+const FIXED_PORT_PROBES: [&str; 3] = ["govee", "tuya", "bacnet"];
+
+/// Drop the fixed-port probes an installed plugin names: that plugin needs the port, and it
+/// finds those devices itself.
+pub fn skip_held_ports(patterns: &mut [Pattern], installed: &BTreeSet<String>) {
+    let held: BTreeSet<String> = patterns
+        .iter()
+        .filter(|p| installed.contains(&p.id))
+        .flat_map(|p| p.discovery.probe.iter().filter(|x| FIXED_PORT_PROBES.contains(&x.as_str())).cloned())
+        .collect();
+    for p in patterns {
+        p.discovery.probe.retain(|x| !held.contains(x));
+    }
+}
+
 /// A device description's fields (UPnP `device` element).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Description {
@@ -79,11 +98,12 @@ pub struct Heard {
     pub ssdp: Vec<(SsdpResponse, Option<Description>)>,
     pub usb: Vec<runewatt_lan::runewatt_serial::PortInfo>,
     pub ble: Vec<runewatt_lan::runewatt_ble::Advertisement>,
+    pub probed: Vec<super::probes::Probed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Device {
-    /// `mdns`, `ssdp`, `usb` or `ble`.
+    /// `mdns`, `ssdp`, `usb`, `ble` or `probe`.
     pub via: &'static str,
     /// What the device calls itself, as it said it (untrusted text, made printable).
     pub label: String,
@@ -161,6 +181,11 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
                 devices.push(Device { via: "ble", label: label(&name), address: Some(ad.address.clone()) });
             }
         }
+        for x in &heard.probed {
+            if d.probe.iter().any(|p| p == x.probe) {
+                devices.push(Device { via: "probe", label: label(&x.label), address: Some(x.address.clone()) });
+            }
+        }
         let mut seen = BTreeSet::new();
         devices.retain(|x| seen.insert((x.via, x.address.clone(), x.label.clone())));
         devices.truncate(MAX_DEVICES);
@@ -204,13 +229,16 @@ pub async fn listen(patterns: &[Pattern]) -> Heard {
         .collect();
     let usb = patterns.iter().any(|p| !p.discovery.usb.is_empty());
     let ble = patterns.iter().any(|p| !p.discovery.ble.is_empty());
+    let probes: Vec<String> =
+        patterns.iter().flat_map(|p| p.discovery.probe.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
     let mut heard = tokio::task::spawn_blocking(move || {
         let mdns = each(&types, |t| LiveNet::new().browse_mdns(t, MDNS_WAIT));
         let ssdp = each(&targets, |t| LiveNet::new().search_ssdp(t, SSDP_WAIT));
         let usb =
             if usb { runewatt_lan::runewatt_serial::system::serial().ports().unwrap_or_default() } else { vec![] };
         let ble = if ble { runewatt_lan::runewatt_ble::bluez::heard() } else { vec![] };
-        Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble }
+        let probed = each(&probes, |p| super::probes::run(p, &mut LiveNet::new()));
+        Heard { mdns, ssdp: ssdp.into_iter().map(|r| (r, None)).collect(), usb, ble, probed }
     })
     .await
     .unwrap_or_default();
@@ -394,6 +422,7 @@ mod tests {
             pattern("zigbee", json!({"usb": [{"vid": "10c4", "pid": "ea60", "description": "*zigbee*"}]})),
             pattern("switchbot", json!({"ble": [{"manufacturer_id": 2409}]})),
             pattern("nothing", json!({"mdns": ["_nope._tcp.local."]})),
+            pattern("lifx", json!({"probe": ["lifx"]})),
         ];
         let heard = Heard {
             mdns: vec![MdnsService {
@@ -431,10 +460,22 @@ mod tests {
                 manufacturer_data: vec![(2409, vec![1])],
                 ..Default::default()
             }],
+            probed: vec![
+                super::super::probes::Probed {
+                    probe: "lifx",
+                    label: "LIFX d0:73:d5:01:02:03".into(),
+                    address: "192.168.1.9".into(),
+                },
+                super::super::probes::Probed { probe: "wiz", label: "WiZ".into(), address: "192.168.1.8".into() },
+            ],
         };
         let found = matches(&patterns, &heard);
         let ids: Vec<&str> = found.iter().map(|f| f.plugin_id.as_str()).collect();
-        assert_eq!(ids, ["hue", "sonos", "zigbee", "switchbot"]);
+        assert_eq!(ids, ["hue", "sonos", "zigbee", "switchbot", "lifx"]);
+        assert_eq!(
+            found[4].devices,
+            [Device { via: "probe", label: "LIFX d0:73:d5:01:02:03".into(), address: Some("192.168.1.9".into()) }]
+        );
         assert_eq!(
             found[0].devices[0],
             Device { via: "mdns", label: "Philips Hue - 1A2B3C".into(), address: Some("192.168.1.20".into()) }
@@ -466,6 +507,15 @@ mod tests {
         let p = patterns([&a, &b]);
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].discovery.mdns[0].service_type(), "_hue._tcp.local.");
+    }
+
+    #[test]
+    fn installed_plugins_keep_their_fixed_ports() {
+        let mut p = [pattern("govee", json!({"probe": ["govee"]})), pattern("lifx", json!({"probe": ["lifx"]}))];
+        skip_held_ports(&mut p, &["govee".to_string(), "lifx".to_string()].into());
+        assert!(p[0].discovery.probe.is_empty());
+        // LIFX answers to whoever asked: nothing held.
+        assert_eq!(p[1].discovery.probe, ["lifx"]);
     }
 
     #[test]
