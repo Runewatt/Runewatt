@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.63 (2026-12-10)
+
+### Added
+- Emby servers are found on the network too: the `jellyfin` probe also asks `who is EmbyServer?` on UDP 7359 and names what answers as Emby.
+
 ## v0.6.62 (2026-12-10)
 
 ### Added

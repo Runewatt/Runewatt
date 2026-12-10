@@ -1429,7 +1429,8 @@ needs none of them.
 - **Contract:** `lan:http:{config.host}`; a bare host gets port 8096.
 - **Discovery:** the server's own `jellyfin` probe (v0.6.61) broadcasts `who is JellyfinServer?`
   to UDP 7359 and reads the JSON servers answer (`Address`, `Id`, `Name`), so Runewatt
-  suggests the plugin and offers the address in its settings.
+  suggests the plugin and offers the address in its settings. Since v0.6.63 it also asks
+  `who is EmbyServer?` from a second socket, so Emby servers are found and named as Emby.
 - **Verification:** unit tests of addresses and sessions; harness tests against a fake server
   (what each app plays, controls, apps opening and closing, an app that can't be
   controlled, a wrong key, Emby, unavailable and back). Written from Jellyfin's OpenAPI

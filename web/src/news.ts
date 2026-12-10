@@ -46,7 +46,7 @@ export const NEWS: NewThing[] = [
   {
     id: 'found-media', date: '2026-12-10', where: '/plugins', crumb: ['Plugins'],
     title: 'Jellyfin and Denon found for you',
-    body: 'Runewatt now finds Jellyfin servers and Denon and Marantz receivers on your network, suggests their plugins, and fills in the address for you.',
+    body: 'Runewatt now finds Jellyfin and Emby servers and Denon and Marantz receivers on your network, suggests their plugins, and fills in the address for you.',
   },
   {
     id: 'http-devices', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],

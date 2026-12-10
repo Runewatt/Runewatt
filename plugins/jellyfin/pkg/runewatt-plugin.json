@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.jellyfin",
   "name": "Jellyfin",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
