@@ -1,0 +1,105 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.tasmota",
+  "name": "Tasmota",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Plugs, switches, bulbs, shutters and energy monitors running Tasmota, or Tasmota-compatible firmware such as OpenBeken, over MQTT: devices announce themselves with Tasmota's own discovery, using Runewatt's built-in broker by default. Devices without MQTT can be reached at addresses you enter.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "tasmota_devices"
+  ],
+  "entity_domains": [
+    "switch",
+    "light",
+    "cover",
+    "sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:tcp:{config.broker}:1883",
+      "reason": "Connects to the MQTT broker your Tasmota devices use."
+    },
+    {
+      "capability": "lan:tcp:{config.broker}:8883",
+      "reason": "Connects to that broker over TLS, if you turn TLS on."
+    },
+    {
+      "capability": "lan:http:{config.hosts}",
+      "reason": "Reads and controls the Tasmota devices at the addresses you entered."
+    }
+  ],
+  "discovery": {
+    "mqtt": [
+      "tasmota/discovery/+/config"
+    ]
+  },
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "broker": {
+        "type": "string",
+        "default": "runewatt",
+        "title": "Broker address: runewatt for Runewatt's own broker (point your devices at this machine), your broker's LAN IP or .local name, or empty for addresses only"
+      },
+      "tls": {
+        "type": "boolean",
+        "default": false,
+        "title": "Use TLS (port 8883)"
+      },
+      "ca_pem": {
+        "type": "string",
+        "title": "Broker CA certificate (PEM). Without it, the first certificate seen is pinned."
+      },
+      "username": {
+        "type": "string"
+      },
+      "password": {
+        "type": "string",
+        "format": "password"
+      },
+      "client_id": {
+        "type": "string",
+        "default": "runewatt-tasmota"
+      },
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "title": "Device addresses (optional; for devices that don't use MQTT)"
+      },
+      "web_password": {
+        "type": "string",
+        "title": "Web password of those devices (only if you set one; the same for every device)",
+        "format": "password"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 2,
+        "title": "How often to read devices at addresses, in seconds"
+      }
+    }
+  },
+  "keywords": [
+    "switch",
+    "light",
+    "shades",
+    "sensors",
+    "energy",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

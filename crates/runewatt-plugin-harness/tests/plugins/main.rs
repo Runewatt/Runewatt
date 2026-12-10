@@ -43,6 +43,7 @@ mod smartthings;
 mod sofabaton;
 mod sonos;
 mod switchbot;
+mod tasmota;
 mod tuya;
 mod virtual_thermostat;
 mod webos;

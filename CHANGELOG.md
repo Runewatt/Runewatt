@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.14 (2026-12-09)
+
+- A Tasmota plugin for plugs, switches, bulbs, shutters and energy monitors running Tasmota, or Tasmota-compatible firmware such as OpenBeken. Devices pointed at Runewatt's built-in MQTT broker announce themselves with Tasmota's own discovery, and the plugin is suggested under Found nearby as soon as one does. Relays become switches, lights get brightness, color temperature and color as the device supports, and shutters become covers. Energy, temperature, humidity, pressure, air quality and other readings become sensors, and a device going offline marks its entities unavailable. Another broker can be used instead, and devices without MQTT can be added by address over HTTP.
+
 ## v0.6.13 (2026-12-09)
 
 - Runewatt's own plugins are Verified builds. Each release attests its plugin packages' manifest digests with a GitHub build attestation. The hourly catalog publisher embeds the Sigstore bundle in each package, pins the release workflow in the signed catalog, and uploads the bundle on its own.

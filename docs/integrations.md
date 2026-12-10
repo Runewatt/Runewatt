@@ -51,6 +51,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 36 | OneDrive (backup copies) | `onedrive` | **functional** (6 tests) | cloud HTTPS (Microsoft Graph app folder, your own app registration's device code sign-in and rotating refresh tokens; upload sessions of 960 KiB parts and ranged downloads from pre-authorized addresses) | needs `runewatt:backup` (+ `network:http`) |
 | 37 | Google Drive (backup copies) | `google-drive` | **functional** (5 tests) | cloud HTTPS (Drive API v3 with the `drive.file` scope, your own OAuth client's device flow sign-in; resumable uploads of 1 MiB parts and ranged `alt=media` downloads, in a folder it makes) | needs `runewatt:backup` (+ `network:http`) |
 | 38 | SFTP (backup copies) | `sftp` | **functional** (5 tests) | LAN TCP (its own SSH client: curve25519-sha256, `ssh-ed25519` host keys checked on first use or pinned, `chacha20-poly1305@openssh.com`, strict key exchange; SFTP 3 with 1 MiB parts written as `.part` and renamed) | needs `runewatt:backup` (+ `lan:tcp:{config.host}:{config.port}`) |
+| 39 | Tasmota (and OpenBeken) | `tasmota` | **functional** (6 tests) | MQTT over LAN TCP (Tasmota discovery, Runewatt's broker by default) + LAN HTTP `/cm` for devices without MQTT | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1078,6 +1079,41 @@ needs none of them.
   write, an address typed in with discovery off, an outage and recovery, bad settings.
   Enumerations checked against the bacnet-stack project's. **Not yet tried with a real device.**
 - **Next:** foreign-device registration with a BBMD.
+
+---
+
+## 39. Tasmota (`tasmota`): functional
+
+- **Transport:** MQTT 3.1.1 over LAN TCP 1883 (8883 with TLS) to Runewatt's own broker by
+  default, or another one. Devices running Tasmota, or OpenBeken with its Tasmota-compatible
+  options, are pointed at it with `MqttHost` and keep Tasmota's own discovery (`SetOption19 0`,
+  the default). Devices without MQTT can be typed in and are polled with
+  `/cm?cmnd=Status%200` and commanded with `/cm?cmnd=Power1%20On` (user `admin` with the web
+  password).
+- **Discovery:** the retained `tasmota/discovery/<MAC>/config` (relays `rl`, light type
+  `lt_st`, link `lk`, shutter options `sho`, `SetOption`s `so`, names, topics) and
+  `tasmota/discovery/<MAC>/sensors`. Topics come from the device's full topic with
+  `%prefix%`, `%topic%`, `%hostname%` and `%id%` filled in. An empty config removes the device.
+- **Entities:** switches for relays; lights for light relays with on/off, brightness, color
+  temperature and `hs` color as the light type allows (unlinked RGB and white as two lights,
+  `SetOption68` channels each dimmable); covers for shutter relay pairs, with position, stop
+  and inverted shutters; sensors for energy monitoring and temperature, humidity, pressure,
+  illuminance, CO2 and the like, with units and device classes. State from `stat` `RESULT` and
+  `POWER<n>`, `tele` `STATE` and `SENSOR`, asked for at startup (`STATE`, `STATUS 10`); the LWT
+  makes a device's entities unavailable. Commands: `POWER<n>`, `Dimmer`, `CT`, `HSBColor`,
+  `Color`, `ShutterOpen`/`Close`/`Stop`/`Position<n>`.
+- **Contract:** `lan:tcp:{config.broker}:1883`, `lan:tcp:{config.broker}:8883`,
+  `lan:http:{config.hosts}`, and an MQTT discovery entry for `tasmota/discovery/+/config`.
+- **Verification:** unit tests of the discovery message, topics from full topic patterns, the
+  relay and light type mapping, `SENSOR` payloads (multi-channel energy, temperature units),
+  power, light and shutter state, the commands for each output, and an HTTP `Status 0`; and
+  harness tests against a fake broker (a plug with an energy monitor, an RGBCW bulb on a full
+  topic of its own, two shutters with one inverted): entities and states from retained
+  discovery and the answer to `STATE`, live updates, the LWT going offline and back, commands,
+  a device removed and another added while running, a broker login and reconnection; and a
+  plug read and switched over HTTP with its web password, and a wrong one. Written from
+  Tasmota's documentation and discovery source. **Not yet tried with a real device.**
+- **Next:** buttons and switch inputs, shutters over HTTP, fans.
 
 ---
 

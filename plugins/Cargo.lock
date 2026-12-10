@@ -1125,6 +1125,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tasmota"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "tuya"
 version = "0.1.0"
 dependencies = [
