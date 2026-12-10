@@ -1753,6 +1753,8 @@
   "cf.one_per": "每行一个。",
   "cf.saved_list": "已保存且不显示：要更改请全部重新输入，留空则保留。",
   "cf.saved": "已保存；留空则保留。",
+  "cf.found": "在你的网络上找到：",
+  "cf.use_found": "使用 {address}",
   "cf.save": "保存并重启插件",
   "cn.server": "服务器",
   "cn.demo": "此浏览器中的演示房屋",

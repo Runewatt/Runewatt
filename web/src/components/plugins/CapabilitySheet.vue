@@ -5,6 +5,7 @@ import Icon from '../Icon.vue'
 import ProvenanceBlock from './ProvenanceBlock.vue'
 import ConfigForm from './ConfigForm.vue'
 import NewPip from '@/components/NewPip.vue'
+import { usePlugins } from '@/stores/plugins'
 import { capabilityInfo, grantKey, riskOf, trustTier, type ConsentDiff, type InstalledPlugin, type RegistryPlugin, type Risk } from '@/plugins/types'
 import { locale, t, type Key } from '@/i18n'
 
@@ -37,6 +38,14 @@ const caps = computed(() =>
   }),
 )
 const consent = computed(() => props.plugin?.consent)
+const store = usePlugins()
+/** Where Runewatt heard this plugin's devices on the network, for its address fields. */
+const foundAddresses = computed(() => {
+  const id = props.plugin && ('plugin_id' in props.plugin ? props.plugin.plugin_id : props.plugin.id)
+  const f = store.discovered?.found.find((x) => x.plugin_id === id)
+  const ip = (d: { via: string; address?: string }) => (d.via === 'usb' || d.via === 'ble' ? undefined : d.address)
+  return [...new Set((f?.devices ?? []).map(ip).filter((a): a is string => !!a))]
+})
 const sensitive = computed(() => consent.value?.entity_domains.filter((d) => d.sensitive).map((d) => d.domain) ?? [])
 const trusted = computed(() => {
   const tier = props.plugin ? trustTier(props.plugin.provenance) : 'sideloaded'
@@ -212,7 +221,7 @@ function toggle(id: string, optional?: boolean) {
       <section v-if="mode === 'edit' && plugin.config_schema?.properties" aria-labelledby="cfg-h">
         <h3 id="cfg-h">{{ t('nav.settings') }}<NewPip id="plugin-settings" /></h3>
         <ConfigForm :schema="plugin.config_schema" :value="'config' in plugin ? plugin.config ?? {} : {}"
-          :secrets="'config_secrets' in plugin ? plugin.config_secrets : undefined"
+          :secrets="'config_secrets' in plugin ? plugin.config_secrets : undefined" :found="foundAddresses"
           @save="(c) => emit('config', c)" />
       </section>
 

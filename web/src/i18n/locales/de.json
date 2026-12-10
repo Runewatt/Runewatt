@@ -1809,6 +1809,8 @@
   "cf.one_per": "Einer pro Zeile.",
   "cf.saved_list": "Gespeichert und nicht angezeigt: Gib alle erneut ein, um sie zu ändern, oder lass das Feld leer, um sie zu behalten.",
   "cf.saved": "Gespeichert; leer lassen, um es zu behalten.",
+  "cf.found": "In deinem Netzwerk gefunden:",
+  "cf.use_found": "{address} verwenden",
   "cf.save": "Speichern und Plugin neu starten",
   "cn.server": "Server",
   "cn.demo": "Demohaus in diesem Browser",

@@ -15,6 +15,7 @@ Klipper 3D printers through Moonraker, the API behind Mainsail and Fluidd: what 
 - **entities**: Status (`sensor`, enum: offline, ready, printing, paused, complete, cancelled, error), Progress (%), Time left (min, estimated from the time so far and the progress, like Mainsail's file estimate), Printing file, Nozzle and Bed temperature (target as an attribute), Printing and Printer error (`binary_sensor`), and Pause print, Resume print and Cancel print buttons.
 - **service**: `moonraker.send_gcode` with `commands`, one string (one line per command) or a list, like `{"commands": "G28"}` or a macro's name.
 - **offline and error**: a printer powered off with Moonraker still running shows as offline; Klipper shut down on a fault shows as error. Everything goes unavailable after three polls in a row Moonraker doesn't answer.
+- **found on the network**: Runewatt hears `_moonraker._tcp` over mDNS (Moonraker announces itself only with `[zeroconf]` in `moonraker.conf`), suggests this plugin, and offers the address in its settings.
 - **contract**: `lan:http:{config.host}`.
 - **settings**: `host`, `api_key` (optional), `poll_seconds` (10).
 

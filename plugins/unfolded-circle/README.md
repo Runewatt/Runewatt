@@ -24,6 +24,7 @@ If something doesn't show or doesn't work, report it: it's a gap in Runewatt's H
 - **entities**: Battery (`sensor`, %), Charging and On the charger (`binary_sensor`), and a `switch` per activity (on while it runs). New activities show up at the next poll; deleted or disabled ones show as unavailable.
 - **IR**: the remote's own IR emitter and its docks are blasters in the [IR Blasters](../ir/README.md) plugin, with its remote catalog and air conditioners.
 - **unavailable**: after four polls in a row the remote doesn't answer; a remote asleep off its dock may not answer for a while.
+- **found on the network**: Runewatt hears `_uc-remote._tcp` over mDNS, suggests this plugin, and offers the address in its settings.
 - **contract**: `lan:http:{config.host}`.
 - **settings**: `host`, `key`, `poll_seconds` (30).
 

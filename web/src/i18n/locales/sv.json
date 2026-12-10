@@ -1809,6 +1809,8 @@
   "cf.one_per": "En per rad.",
   "cf.saved_list": "Sparade och dolda: skriv in alla igen för att ändra dem, eller lämna tomt för att behålla dem.",
   "cf.saved": "Sparat; lämna tomt för att behålla det.",
+  "cf.found": "Hittades i ditt nätverk:",
+  "cf.use_found": "Använd {address}",
   "cf.save": "Spara och starta om tillägget",
   "cn.server": "Server",
   "cn.demo": "Demohus i den här webbläsaren",

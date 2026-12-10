@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
+import { createPinia } from 'pinia'
 import ConfigForm from './ConfigForm.vue'
 import type { JsonSchema } from '@/plugins/types'
 
@@ -95,5 +96,38 @@ describe('ConfigForm', () => {
     type(el, 'password', 'n3w')
     await submit(el)
     expect(saved[1]).toMatchObject({ password: 'n3w' })
+  })
+
+  it('offers addresses found on the network under address fields until they are in them', async () => {
+    const saved: Record<string, unknown>[] = []
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const one: JsonSchema = { type: 'object', required: ['host'], properties: { host: { type: 'string' }, api_token: { type: 'string' } } }
+    app = createApp(ConfigForm, { schema: one, value: {}, found: ['192.168.1.51', '192.168.1.52'], onSave: (c: Record<string, unknown>) => saved.push(c) })
+    app.use(createPinia()).mount(el)
+    await nextTick()
+    expect(el.querySelector('[data-testid="cfg-api_token-found"]')).toBeNull()
+    const chips = el.querySelectorAll<HTMLButtonElement>('[data-testid="cfg-host-found"] button')
+    expect(chips).toHaveLength(2)
+    chips[1]!.click()
+    await nextTick()
+    expect(field(el, 'host').value).toBe('192.168.1.52')
+    expect(el.querySelectorAll('[data-testid="cfg-host-found"] button')).toHaveLength(1)
+    await submit(el)
+    expect(saved[0]).toEqual({ host: '192.168.1.52' })
+  })
+
+  it('adds found addresses to a list of hosts', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    app = createApp(ConfigForm, { schema, value: { hosts: ['10.0.0.2'] }, found: ['10.0.0.2', '10.0.0.3'] })
+    app.use(createPinia()).mount(el)
+    await nextTick()
+    const chips = el.querySelectorAll<HTMLButtonElement>('[data-testid="cfg-hosts-found"] button')
+    expect([...chips].map((b) => b.textContent?.trim())).toEqual(['10.0.0.3'])
+    chips[0]!.click()
+    await nextTick()
+    expect(field(el, 'hosts').value).toBe('10.0.0.2' + String.fromCharCode(10) + '10.0.0.3')
+    expect(el.querySelector('[data-testid="cfg-hosts-found"]')).toBeNull()
   })
 })

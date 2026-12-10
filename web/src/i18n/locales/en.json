@@ -1809,6 +1809,8 @@
   "cf.one_per": "One per line.",
   "cf.saved_list": "Saved, and not shown: type them all again to change them, or leave empty to keep them.",
   "cf.saved": "Saved; leave empty to keep it.",
+  "cf.found": "Found on your network:",
+  "cf.use_found": "Use {address}",
   "cf.save": "Save and restart plugin",
   "cn.server": "Server",
   "cn.demo": "Demo house in this browser",

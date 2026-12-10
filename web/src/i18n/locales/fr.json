@@ -1863,6 +1863,8 @@
   "cf.one_per": "Un par ligne.",
   "cf.saved_list": "Enregistrés et masqués : retapez-les tous pour les changer, ou laissez vide pour les garder.",
   "cf.saved": "Enregistré ; laissez vide pour le garder.",
+  "cf.found": "Trouvé sur votre réseau :",
+  "cf.use_found": "Utiliser {address}",
   "cf.save": "Enregistrer et redémarrer le plugin",
   "cn.server": "Serveur",
   "cn.demo": "Maison de démo dans ce navigateur",

@@ -1863,6 +1863,8 @@
   "cf.one_per": "Um por linha.",
   "cf.saved_list": "Guardados e ocultos: escreva-os todos de novo para os alterar, ou deixe vazio para os manter.",
   "cf.saved": "Guardado; deixe vazio para manter.",
+  "cf.found": "Encontrado na sua rede:",
+  "cf.use_found": "Usar {address}",
   "cf.save": "Guardar e reiniciar o plugin",
   "cn.server": "Servidor",
   "cn.demo": "Casa de demonstração neste browser",

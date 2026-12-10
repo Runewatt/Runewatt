@@ -2,14 +2,17 @@
 import { computed, ref, watch } from 'vue'
 import { locale, t } from '@/i18n'
 import type { JsonSchema } from '@/plugins/types'
+import Icon from '../Icon.vue'
+import NewPip from '@/components/NewPip.vue'
 
 // A form generated from a plugin's config JSON Schema (flat: docs/plugins.md): text, numbers,
 // switches and choices; lists one per line; `multiline` text; and passwords, which are never
 // sent back (the server only says whether each is set, and an empty box keeps it). So are the
 // other fields the server treats as secrets (`secrets` names them all), lists of keys among
 // them. The server validates again before restarting the plugin, so this is a convenience, not
-// the check.
-const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean> }>()
+// the check. `found` are addresses Runewatt heard this plugin's devices at: offered under an
+// address field (`host`, `*_host`, `hosts`, `*_hosts`) until one is in it.
+const props = defineProps<{ schema: JsonSchema; value: Record<string, unknown>; secrets?: Record<string, boolean>; found?: string[] }>()
 const emit = defineEmits<{ save: [config: Record<string, unknown>] }>()
 
 type Kind = 'choice' | 'switch' | 'number' | 'text' | 'multiline' | 'secret' | 'lines'
@@ -89,6 +92,17 @@ function problem(key: string, p: JsonSchema, kind: Kind, required: boolean): str
 const problems = computed(() => Object.fromEntries(fields.value.map((f) => [f.key, problem(f.key, f.p, f.kind, f.required)])))
 const valid = computed(() => Object.values(problems.value).every((x) => !x))
 
+/** Found addresses not yet in an address field. */
+function offers(key: string, kind: Kind): string[] {
+  const list = kind === 'text' ? /(^|_)host$/.test(key) : kind === 'lines' && /(^|_)hosts$/.test(key)
+  if (!list || !props.found?.length) return []
+  const have = new Set(lines(draft.value[key]))
+  return props.found.filter((a) => !have.has(a))
+}
+function use(key: string, kind: Kind, address: string) {
+  draft.value[key] = kind === 'lines' ? [...lines(draft.value[key]), address].join('\n') : address
+}
+
 function help(key: string, p: JsonSchema, kind: Kind): string {
   const d = p.description ?? ''
   const saved = isSecret(key, p) && props.secrets?.[key]
@@ -119,7 +133,8 @@ function save() {
 
 <template>
   <form class="cfg" @submit.prevent="save">
-    <label v-for="f in fields" :key="f.key" class="field">
+    <template v-for="f in fields" :key="f.key">
+    <label class="field">
       <span class="lbl">{{ f.p.title ?? f.key }}<span v-if="f.required" aria-hidden="true"> *</span></span>
       <select data-1p-ignore v-if="f.kind === 'choice'" v-model="draft[f.key]" class="input">
         <option v-for="o in f.p.enum" :key="String(o)" :value="o">{{ f.p['x-enum-labels']?.[String(o)] ?? o }}</option>
@@ -153,6 +168,13 @@ function save() {
       />
       <span :id="`cfg-${f.key}-help`" class="help" :class="{ err: problems[f.key] }">{{ problems[f.key] ?? help(f.key, f.p, f.kind) }}</span>
     </label>
+    <div v-if="offers(f.key, f.kind).length" class="found" :data-testid="`cfg-${f.key}-found`">
+      <span class="help">{{ t('cf.found') }}<NewPip id="found-addresses" /></span>
+      <button v-for="a in offers(f.key, f.kind)" :key="a" type="button" class="chip" :aria-label="t('cf.use_found', { address: a })" @click="use(f.key, f.kind, a)">
+        <Icon name="plus" :size="14" />{{ a }}
+      </button>
+    </div>
+    </template>
     <button class="btn btn-primary" type="submit" :disabled="!valid">{{ t('cf.save') }}</button>
   </form>
 </template>
@@ -186,6 +208,31 @@ textarea.input {
   font-size: var(--t-xs);
   color: var(--ink-muted);
   min-height: 1em;
+}
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: -6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: var(--outline);
+  background: var(--surface-2, var(--surface));
+  color: inherit;
+  font: inherit;
+  font-size: var(--t-s);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--accent);
 }
 .help.err {
   color: var(--danger);

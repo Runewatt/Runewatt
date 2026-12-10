@@ -1809,6 +1809,8 @@
   "cf.one_per": "Én per linje.",
   "cf.saved_list": "Lagret og skjult: skriv inn alle på nytt for å endre dem, eller la feltet stå tomt for å beholde dem.",
   "cf.saved": "Lagret; la feltet stå tomt for å beholde det.",
+  "cf.found": "Funnet på nettverket ditt:",
+  "cf.use_found": "Bruk {address}",
   "cf.save": "Lagre og start programtillegget på nytt",
   "cn.server": "Server",
   "cn.demo": "Demohus i denne nettleseren",

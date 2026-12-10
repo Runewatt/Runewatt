@@ -14,6 +14,7 @@
 - **entities**: Status (`sensor`, enum: offline, ready, printing, pausing, paused, cancelling, error), Progress (%), Time left (min), Printing file, a temperature sensor per heater (Nozzle, Nozzle 2…, Bed, Chamber, with the target as an attribute), Printing and Printer error (`binary_sensor`), and Pause print, Resume print and Cancel print buttons.
 - **service**: `octoprint.send_gcode` with `commands`, one string (one line per command) or a list, like `{"commands": "G28"}`.
 - **unavailable**: after three polls in a row OctoPrint doesn't answer. A printer that's switched off but with OctoPrint still running shows as offline.
+- **found on the network**: Runewatt hears `_octoprint._tcp` over mDNS, suggests this plugin, and offers the address in its settings.
 - **contract**: `lan:http:{config.host}`.
 - **settings**: `host`, `api_key`, `poll_seconds` (10).
 

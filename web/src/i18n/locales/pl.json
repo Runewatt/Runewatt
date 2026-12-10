@@ -1921,6 +1921,8 @@
   "cf.one_per": "Jeden na wiersz.",
   "cf.saved_list": "Zapisane i ukryte: wpisz wszystkie ponownie, aby je zmienić, lub zostaw puste, aby je zachować.",
   "cf.saved": "Zapisane; zostaw puste, aby zachować.",
+  "cf.found": "Znaleziono w Twojej sieci:",
+  "cf.use_found": "Użyj {address}",
   "cf.save": "Zapisz i uruchom ponownie wtyczkę",
   "cn.server": "Serwer",
   "cn.demo": "Dom demo w tej przeglądarce",

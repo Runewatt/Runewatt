@@ -1921,6 +1921,8 @@
   "cf.one_per": "Jeden na řádek.",
   "cf.saved_list": "Uloženo a skryto: pro změnu je všechny napište znovu, nebo nechte prázdné a zůstanou.",
   "cf.saved": "Uloženo; nechte prázdné a zůstane.",
+  "cf.found": "Nalezeno ve vaší síti:",
+  "cf.use_found": "Použít {address}",
   "cf.save": "Uložit a restartovat plugin",
   "cn.server": "Server",
   "cn.demo": "Ukázkový dům v tomto prohlížeči",

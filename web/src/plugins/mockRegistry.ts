@@ -100,7 +100,8 @@ const MB = 1024 * 1024
 export function initialInstalled(): InstalledPlugin[] {
   const find = (id: string) => MOCK_REGISTRY.find((p) => p.id === id)!
   return [
-    { ...find('hue'), plugin_id: 'hue', status: 'running', grants: find('hue').capabilities.map((c) => c.id), entities: 9, resources: { cpu_pct: 0.4, mem_bytes: 6.2 * MB, mem_limit_bytes: 32 * MB, restarts: 0 } },
+    { ...find('hue'), plugin_id: 'hue', status: 'running', grants: find('hue').capabilities.map((c) => c.id), entities: 9,
+      config_schema: { type: 'object', properties: { host: { type: 'string', title: 'Bridge address', description: 'Like 192.168.1.20. Leave empty to find the bridge on its own.' } } }, config: {}, resources: { cpu_pct: 0.4, mem_bytes: 6.2 * MB, mem_limit_bytes: 32 * MB, restarts: 0 } },
     // Its weather service didn't answer when it started: it waits and tries again (not a crash).
     { ...find('open_meteo'), plugin_id: 'open_meteo', status: 'retrying', grants: find('open_meteo').capabilities.map((c) => c.id), entities: 4, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 16 * MB, restarts: 0 }, last_error: 'init failed: unavailable: request failed: api.open-meteo.com didn’t answer' },
     { ...find('dev.runewatt.examples.theme_linen'), plugin_id: 'dev.runewatt.examples.theme_linen', status: 'active', grants: [], entities: 0, resources: { cpu_pct: 0, mem_bytes: 0, mem_limit_bytes: 0, restarts: 0 } },

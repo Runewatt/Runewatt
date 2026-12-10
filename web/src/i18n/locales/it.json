@@ -1863,6 +1863,8 @@
   "cf.one_per": "Uno per riga.",
   "cf.saved_list": "Salvati e nascosti: riscrivili tutti per cambiarli, o lascia vuoto per mantenerli.",
   "cf.saved": "Salvato; lascia vuoto per mantenerlo.",
+  "cf.found": "Trovato sulla tua rete:",
+  "cf.use_found": "Usa {address}",
   "cf.save": "Salva e riavvia il plugin",
   "cn.server": "Server",
   "cn.demo": "Casa demo in questo browser",

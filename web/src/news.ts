@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'found-addresses', date: '2026-12-10', where: '/plugins', crumb: ['Plugins'],
+    title: 'Addresses found for you',
+    body: 'When Runewatt has heard a plugin’s device on your network, its settings offer the address under the address box: tap it instead of looking it up. Unfolded Circle remotes, OctoPrint and Klipper printers are now found on the network too.',
+  },
+  {
     id: 'moonraker', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Klipper 3D printers',
     body: 'The new Moonraker plugin follows Klipper printers, the ones you run with Mainsail or Fluidd: the file, progress, time left, and nozzle and bed temperatures. Pause, resume or cancel a print, or run a macro from an automation.',

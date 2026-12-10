@@ -1753,6 +1753,8 @@
   "cf.one_per": "每行一個。",
   "cf.saved_list": "已儲存且不顯示：要變更請全部重新輸入，留空則保留。",
   "cf.saved": "已儲存；留空則保留。",
+  "cf.found": "在你的網路上找到：",
+  "cf.use_found": "使用 {address}",
   "cf.save": "儲存並重新啟動外掛",
   "cn.server": "伺服器",
   "cn.demo": "此瀏覽器中的示範房屋",

@@ -1809,6 +1809,8 @@
   "cf.one_per": "Yksi riviä kohden.",
   "cf.saved_list": "Tallennettu eikä näytetä: kirjoita kaikki uudelleen muuttaaksesi niitä, tai jätä tyhjäksi säilyttääksesi ne.",
   "cf.saved": "Tallennettu; jätä tyhjäksi säilyttääksesi.",
+  "cf.found": "Löytyi verkostasi:",
+  "cf.use_found": "Käytä osoitetta {address}",
   "cf.save": "Tallenna ja käynnistä laajennus uudelleen",
   "cn.server": "Palvelin",
   "cn.demo": "Demotalo tässä selaimessa",

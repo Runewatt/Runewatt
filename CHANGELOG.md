@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.58 (2026-12-10)
+
+### Added
+
+- Plugin settings offer the addresses Runewatt heard a plugin's devices at, under any address field (`host`, `hosts` and the like): tap one to fill it in.
+- Unfolded Circle remotes (`_uc-remote._tcp`), OctoPrint (`_octoprint._tcp`) and Moonraker (`_moonraker._tcp`) are found on the network, and Runewatt suggests their plugins.
+
 ## v0.6.57 (2026-12-10)
 
 ### Added

@@ -27,6 +27,13 @@
       "reason": "Talks to Moonraker at the address you entered."
     }
   ],
+  "discovery": {
+    "mdns": [
+      {
+        "type": "_moonraker._tcp.local."
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "required": [

@@ -1808,6 +1808,8 @@
   "cf.one_per": "Her satıra bir tane.",
   "cf.saved_list": "Kaydedildi ve gösterilmiyor: değiştirmek için hepsini yeniden yaz ya da korumak için boş bırak.",
   "cf.saved": "Kaydedildi; korumak için boş bırak.",
+  "cf.found": "Ağınızda bulundu:",
+  "cf.use_found": "{address} kullan",
   "cf.save": "Kaydet ve eklentiyi yeniden başlat",
   "cn.server": "Sunucu",
   "cn.demo": "Bu tarayıcıdaki demo ev",

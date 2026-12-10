@@ -1809,6 +1809,8 @@
   "cf.one_per": "Én pr. linje.",
   "cf.saved_list": "Gemt og skjult: skriv dem alle igen for at ændre dem, eller lad feltet stå tomt for at beholde dem.",
   "cf.saved": "Gemt; lad feltet stå tomt for at beholde det.",
+  "cf.found": "Fundet på dit netværk:",
+  "cf.use_found": "Brug {address}",
   "cf.save": "Gem og genstart plugin",
   "cn.server": "Server",
   "cn.demo": "Demohus i denne browser",

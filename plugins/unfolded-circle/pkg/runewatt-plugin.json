@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.unfolded-circle",
   "name": "Unfolded Circle Remote",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0"
@@ -27,6 +27,13 @@
       "reason": "Talks to the remote at the address you entered."
     }
   ],
+  "discovery": {
+    "mdns": [
+      {
+        "type": "_uc-remote._tcp.local."
+      }
+    ]
+  },
   "config_schema": {
     "type": "object",
     "required": [
