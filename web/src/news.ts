@@ -32,12 +32,17 @@ export interface NewThing {
 
 /** Settings that are new, by key: their field carries the pip, and saving one counts as using it. */
 /** Plugins new to the catalog, by id: their catalog card carries the pip. */
-export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'], 'dev.runewatt.examples.fronius': ['fronius'], 'dev.runewatt.examples.elgato': ['elgato'], 'dev.runewatt.examples.denon-avr': ['denon-avr'] }
+export const NEW_PLUGINS: Record<string, string[]> = { 'dev.runewatt.examples.ir': ['ir-air-conditioners', 'ir-catalog', 'ir-blasters'], 'dev.runewatt.examples.consoles': ['steam-wake', 'game-consoles'], 'dev.runewatt.examples.kasa': ['kasa-tapo'], 'dev.runewatt.examples.nut': ['nut-ups'], 'dev.runewatt.examples.ipp': ['printers'], 'dev.runewatt.examples.pihole': ['pihole'], 'dev.runewatt.examples.adguard': ['adguard'], 'dev.runewatt.examples.jellyfin': ['jellyfin'], 'dev.runewatt.examples.fronius': ['fronius'], 'dev.runewatt.examples.elgato': ['elgato'], 'dev.runewatt.examples.denon-avr': ['denon-avr'], 'dev.runewatt.examples.tesla-wall-connector': ['tesla-wall-connector'] }
 
 export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', backup_offsite: 'sftp-backups', plugin_isolation: 'plugin-process', unit_system: 'temperature-units', coordinates: 'paste-coordinates', other_urls: 'other-addresses', trusted_proxies: 'trusted-proxies', mqtt_broker: 'mqtt-broker' }
 
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
+  {
+    id: 'tesla-wall-connector', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
+    title: 'Tesla Wall Connector',
+    body: 'The new Wall Connector plugin reads your Tesla charger on the local network: whether a car is plugged in and charging, how much power it draws, the energy of this session, and a lifetime total you can pick on the Energy page. No Tesla account needed.',
+  },
   {
     id: 'denon-avr', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Denon and Marantz receivers',

@@ -46,6 +46,7 @@ pub mod sofabaton;
 pub mod sonos;
 pub mod switchbot;
 pub mod tuya;
+pub mod wall_connector;
 pub mod webos;
 pub mod wiz;
 pub mod wled;

@@ -64,6 +64,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 49 | Fronius solar inverters | `fronius` | **functional** (4 tests) | LAN HTTP (Solar API v1, no sign-in) | needs `runewatt:lan` |
 | 50 | Elgato lights | `elgato` | **functional** (4 tests) | LAN HTTP :9123 + mDNS `_elg._tcp` | needs `runewatt:lan` |
 | 51 | Denon and Marantz receivers | `denon-avr` | **functional** (4 tests) | LAN TCP :23 (text control protocol) | needs `runewatt:lan` |
+| 52 | Tesla Wall Connector | `tesla-wall-connector` | **functional** (4 tests) | LAN HTTP `/api/1/*` | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1485,6 +1486,25 @@ needs none of them.
   raw commands, an older one without names, unavailable). **Not yet tried with a real
   receiver.**
 - **Next:** discovery (SSDP), tone and audio settings as their own controls.
+
+---
+
+## 52. Tesla Wall Connector (`tesla-wall-connector`): functional
+
+- **Transport:** HTTP with no sign-in. `GET /api/1/version` (serial number, part number,
+  firmware), `GET /api/1/vitals` every poll (`vehicle_connected`, `contactor_closed`,
+  `evse_state`, per-phase current and voltage, `grid_v`, `grid_hz`, `session_energy_wh`,
+  temperatures) and `GET /api/1/lifetime` every sixth (`energy_wh`). Some firmware writes
+  `nan` for a missing number, so answers are read with `nan` taken as null.
+- **Entities:** Status (enum from `evse_state`), Vehicle connected and Charging binary
+  sensors, Power (sum of each phase's current times voltage), Current, Session energy and
+  lifetime Energy (kWh, `total_increasing`), Grid voltage, Grid frequency, Handle temperature.
+  Keyed by serial number. The local API has no controls.
+- **Contract:** `lan:http:{config.host}`.
+- **Verification:** unit tests of the vitals and the `nan` reader; harness tests against a
+  fake charger (idle, a charging session, unavailable and back, a wrong address). **Not yet
+  tried with a real charger.**
+- **Next:** the current alerts list as a problem sensor.
 
 ---
 

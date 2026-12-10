@@ -1,0 +1,56 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.tesla-wall-connector",
+  "name": "Tesla Wall Connector",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Tesla Wall Connector (Gen 3) over its local API: whether a car is plugged in and charging, power, current, the session's energy and the lifetime total for the Energy page, grid voltage and frequency, and the handle's temperature. Reads only; no Tesla account.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "tesla_wall_connector"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads the Wall Connector at the address you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Wall Connector address (like 192.168.1.60)"
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "energy",
+    "sensors",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

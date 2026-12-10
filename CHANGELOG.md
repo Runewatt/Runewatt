@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.49 (2026-12-10)
+
+### Added
+- Tesla Wall Connector plugin (`tesla-wall-connector`): reads a Gen 3 Wall Connector over its local API with no account. Shows whether a car is plugged in and charging, a status, power and current, session energy, and a lifetime kWh total you can pick on the Energy page, plus grid voltage, grid frequency and handle temperature. It also reads answers in which the firmware writes `nan` for a missing number.
+
 ## v0.6.48 (2026-12-10)
 
 ### Added

@@ -55,6 +55,7 @@ mod sofabaton;
 mod sonos;
 mod switchbot;
 mod tasmota;
+mod tesla_wall_connector;
 mod tuya;
 mod virtual_thermostat;
 mod webos;
