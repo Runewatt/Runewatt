@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.23 (2026-12-09)
+
+- The web app's 20 other languages catch up with English: the E-ink frames page, About's list of what Runewatt is made with, the first-run setup screen, appearance choices, finding your location on the map, What's new, and showing or hiding secrets were English-only in them until now.
+
 ## v0.6.22 (2026-12-09)
 
 - Each added e-ink frame is now a device with diagnostic sensors: battery (%, with the voltage as an attribute), signal strength and last seen for TRMNL frames, and last seen for frames that fetch a link (set on each fetch). Automations can warn when a frame's battery runs low or when it stops checking in. Removing a frame removes its device and sensors.
