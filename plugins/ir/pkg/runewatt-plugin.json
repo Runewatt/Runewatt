@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "id": "dev.runewatt.examples.ir",
   "name": "IR Blasters",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "api": "0.2.0",
   "extensions": [
     "runewatt:lan@0.1.0",
@@ -43,6 +43,16 @@
       "capability": "network:http",
       "optional": true,
       "reason": "Fetches an air conditioner's codes from SmartIR on GitHub when you try or add it."
+    },
+    {
+      "capability": "entities:read:sensor.*",
+      "optional": true,
+      "reason": "Reads the room temperature sensor you pick for an air conditioner, to show the current temperature."
+    },
+    {
+      "capability": "events:subscribe:state_changed",
+      "optional": true,
+      "reason": "Is told when that room temperature sensor changes."
     }
   ],
   "network": {

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.30 (2026-12-10)
+
+- IR air conditioners can show a room temperature sensor's reading as their current temperature: `temperature_sensor` on `ir.add_ac`, or `ir.set_ac_sensor` later. Readings are converted when the sensor and the air conditioner use different units. This uses two new optional capabilities to read that sensor.
+
 ## v0.6.29 (2026-12-10)
 
 - **Air conditioners with an IR remote.** The IR Blasters plugin (0.3.0) runs about 400 air conditioners as climate entities, from SmartIR's code files (Broadlink and ESPHome ones). Its new Air conditioners page searches them by maker or model; Try on sends the code for cooling at 24 °C, and Add makes a thermostat with the file's modes, fan speeds, swing modes and temperature range (°F files too). Codes are fetched once from a fixed SmartIR commit on GitHub (a new optional internet capability) and kept in the plugin's storage. Each change sends the code for the whole setting; changes made while it's off wait until it's turned on. Services: `ir.search_ac`, `ir.try_ac`, `ir.add_ac`.

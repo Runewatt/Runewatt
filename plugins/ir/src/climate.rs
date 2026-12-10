@@ -27,6 +27,9 @@ pub(crate) struct SavedAc {
     pub blaster: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connector: Option<String>,
+    /// A temperature sensor in the room, shown as the current temperature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensor: Option<String>,
     pub setting: ac::Setting,
 }
 
@@ -35,6 +38,32 @@ pub(crate) struct Ac {
     pub saved: SavedAc,
     pub codes: ac::Codes,
     pub entity: Entity,
+    /// The room temperature from `saved.sensor`, in the air conditioner's unit.
+    pub current: Option<f64>,
+}
+
+/// A sensor state as a temperature in °C or °F (`fahrenheit`), converting when the sensor's
+/// unit is the other one.
+fn temperature(state: &str, attributes: &Value, fahrenheit: bool) -> Option<f64> {
+    let t: f64 = state.trim().parse().ok().filter(|t: &f64| t.is_finite())?;
+    let unit = attributes["unit_of_measurement"].as_str().unwrap_or_default();
+    let t = match (unit.ends_with('F'), unit.ends_with('C'), fahrenheit) {
+        (true, _, false) => (t - 32.0) / 1.8,
+        (_, true, true) => t * 1.8 + 32.0,
+        _ => t,
+    };
+    Some((t * 10.0).round() / 10.0)
+}
+
+fn read_sensor(sensor: &str, fahrenheit: bool) -> Option<f64> {
+    match runewatt_plugin_sdk::entity::get_state(sensor) {
+        Ok(Some(s)) => temperature(&s.state, &serde_json::from_str(&s.attributes).unwrap_or_default(), fahrenheit),
+        Ok(None) => None,
+        Err(e) => {
+            warn!("can't read {sensor}: {e}");
+            None
+        }
+    }
 }
 
 fn codes_key(id: &str, n: usize) -> String {
@@ -131,6 +160,12 @@ fn attributes(a: &Ac) -> Value {
     if let Some(b) = &a.saved.blaster {
         attrs["blaster"] = json!(b);
     }
+    if let Some(t) = a.current {
+        attrs["current_temperature"] = json!(t);
+    }
+    if let Some(sensor) = &a.saved.sensor {
+        attrs["temperature_sensor"] = json!(sensor);
+    }
     attrs
 }
 
@@ -143,8 +178,10 @@ fn register(name: &str, saved: SavedAc, codes: ac::Codes) -> Result<Ac> {
             dev = dev.model(*first);
         }
     }
+    let current = saved.sensor.as_deref().and_then(|s| read_sensor(s, codes.fahrenheit()));
     let mut a = Ac {
         name: name.to_string(),
+        current,
         entity: Entity::register(
             EntityDescription::new("climate", format!("ir-ac-{}", slug(name)))
                 .name(name)
@@ -163,7 +200,65 @@ fn register(name: &str, saved: SavedAc, codes: ac::Codes) -> Result<Ac> {
     Ok(a)
 }
 
+fn sensor_of(call: &ServiceCall) -> Result<Option<String>> {
+    match call.str("temperature_sensor").map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) if !s.starts_with("sensor.") => Err(Error::invalid(format!(
+            "{s} isn't a sensor; give a sensor's entity id, like sensor.bedroom_temperature"
+        ))),
+        s => Ok(s.map(String::from)),
+    }
+}
+
 impl Ir {
+    /// Asks to hear about the air conditioners' room sensors changing (or stops).
+    pub(crate) fn follow_sensors(&self) {
+        let sensors: Vec<&str> = self.acs.iter().filter_map(|a| a.saved.sensor.as_deref()).collect();
+        let r = if sensors.is_empty() {
+            events::unsubscribe("state_changed")
+        } else {
+            events::subscribe_entities("state_changed", &sensors)
+        };
+        if let Err(e) = r {
+            warn!("room temperatures won't update: {e}");
+        }
+    }
+
+    /// A room sensor changed: show its temperature on the air conditioners that use it.
+    pub(crate) fn sensor_changed(&mut self, event: &Event) -> Result<()> {
+        if event.event_type != "state_changed" {
+            return Ok(());
+        }
+        let Some(id) = event.data["entity_id"].as_str() else { return Ok(()) };
+        let new = &event.data["new_state"];
+        for a in self.acs.iter_mut().filter(|a| a.saved.sensor.as_deref() == Some(id)) {
+            a.current = new["state"].as_str().and_then(|s| temperature(s, &new["attributes"], a.codes.fahrenheit()));
+            let attrs = attributes(a);
+            let mode = a.saved.setting.mode.clone();
+            a.entity.set(&mode, attrs)?;
+        }
+        Ok(())
+    }
+
+    /// Sets (or, with none given, clears) an air conditioner's room temperature sensor.
+    pub(crate) fn set_ac_sensor(&mut self, call: &ServiceCall) -> Result<()> {
+        let device =
+            call.str("device").filter(|d| !d.trim().is_empty()).ok_or_else(|| Error::invalid("needs `device`"))?;
+        let sensor = sensor_of(call)?;
+        let a = self
+            .acs
+            .iter_mut()
+            .find(|a| same(&a.name, device) || a.entity.id == device.trim())
+            .ok_or_else(|| Error::not_found(format!("no air conditioner called {device}")))?;
+        a.current = sensor.as_deref().and_then(|s| read_sensor(s, a.codes.fahrenheit()));
+        a.saved.sensor = sensor;
+        let attrs = attributes(a);
+        let mode = a.saved.setting.mode.clone();
+        a.entity.set(&mode, attrs)?;
+        self.save_acs()?;
+        self.follow_sensors();
+        Ok(())
+    }
+
     pub(crate) fn save_acs(&self) -> Result<()> {
         let map: BTreeMap<&str, &SavedAc> = self.acs.iter().map(|a| (a.name.as_str(), &a.saved)).collect();
         storage::set_json(ACS_KEY, &map)
@@ -280,13 +375,15 @@ impl Ir {
             self.pick(Some(b))?;
         }
         let connector = call.str("connector").map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+        let sensor = sensor_of(call)?;
         let codes = self.codes_for(&model)?;
         save_codes(model.id, &codes)?;
-        let saved = SavedAc { id: model.id.to_string(), blaster, connector, setting: codes.first_setting() };
+        let saved = SavedAc { id: model.id.to_string(), blaster, connector, sensor, setting: codes.first_setting() };
         let a = register(&name, saved, codes)?;
         let entity_id = a.entity.id.clone();
         self.acs.push(a);
         self.save_acs()?;
+        self.follow_sensors();
         self.fetched = None;
         info!("added the air conditioner {name} (SmartIR {})", model.id);
         Ok(json!({ "device": name, "entity_id": entity_id }))
@@ -303,6 +400,7 @@ impl Ir {
             drop_codes_from(&a.saved.id, 0)?;
         }
         self.save_acs()?;
+        self.follow_sensors();
         Ok(true)
     }
 
@@ -368,5 +466,23 @@ impl Ir {
         let mode = a.saved.setting.mode.clone();
         a.entity.set(&mode, attrs)?;
         self.save_acs()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sensor_temperatures_come_in_the_air_conditioners_unit() {
+        let c = json!({ "unit_of_measurement": "°C" });
+        let f = json!({ "unit_of_measurement": "°F" });
+        assert_eq!(temperature("21.04", &c, false), Some(21.0));
+        assert_eq!(temperature("21", &c, true), Some(69.8));
+        assert_eq!(temperature("70", &f, false), Some(21.1));
+        assert_eq!(temperature("70", &f, true), Some(70.0));
+        assert_eq!(temperature("22", &json!({}), false), Some(22.0));
+        assert_eq!(temperature("unavailable", &c, false), None);
+        assert_eq!(temperature("NaN", &c, false), None);
     }
 }

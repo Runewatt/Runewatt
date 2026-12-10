@@ -1145,6 +1145,8 @@ needs none of them.
   it in storage, in pieces under the 1 MiB value limit. Each one is a `climate` entity with the
   file's modes, fan and swing modes and temperature range (°F files too), sending the code for
   the whole setting on every change; state is assumed, and changes while off wait for turn-on.
+  A room temperature sensor (`temperature_sensor` on `ir.add_ac`, or `ir.set_ac_sensor`; v0.6.30)
+  becomes `current_temperature`, converted between °C and °F as needed.
 - **Setup:** blaster addresses (Broadlink ones are also found by themselves) and a `codes`
   setting with a section per device: `[Living room TV] 192.168.1.90 1:3` then
   `power = NEC:0x04:0x08` lines. A section names the blaster (address, MAC or name) and, for
@@ -1160,7 +1162,8 @@ needs none of them.
   hubs.
 - **Contract:** `lan:tcp:{config.itach_hosts}:4998`, `lan:udp-broadcast:80`,
   `lan:udp:{discovered}:80`, `lan:udp:{config.broadlink_hosts}:80`, and optional
-  `network:http` to `raw.githubusercontent.com` for air conditioner codes.
+  `network:http` to `raw.githubusercontent.com` for air conditioner codes, and optional
+  `entities:read:sensor.*` and `events:subscribe:state_changed` for room sensors.
 - **Verification:** unit tests of every code format (Pronto and Broadlink round trips, `sendir`
   compression, each protocol's timings, Flipper files), the Broadlink packet framing and
   encryption, and the codes setting; harness tests against a fake iTach and a fake Broadlink
@@ -1171,8 +1174,7 @@ needs none of them.
   kept across a restart). A one-off check read every listed SmartIR file and sent 26,000 of
   their codes through `runewatt-ir`; about 0.3% are cut short in the source and fail to read. Written from Global Caché's API document and the Broadlink
   protocol as python-broadlink implements it. **Not yet tried with a real blaster.**
-- **Next:** a room temperature sensor for air conditioners, RF on the RM pro, the iTach's own
-  learning mode.
+- **Next:** RF on the RM pro, the iTach's own learning mode.
 
 ## 41. E-ink frames (built in): functional
 

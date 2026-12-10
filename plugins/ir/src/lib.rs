@@ -861,9 +861,17 @@ impl Plugin for Ir {
                 "id": {"type": "string", "description": "The SmartIR file number, from ir.search_ac."},
                 "name": {"type": "string", "description": "What to call it; the manufacturer and model when left out."},
                 "blaster": {"type": "string"},
-                "connector": {"type": "string"}
+                "connector": {"type": "string"},
+                "temperature_sensor": {"type": "string", "description": "A temperature sensor in the room, like sensor.bedroom_temperature, shown as the current temperature."}
             }}))
             .response(ResponseSupport::Optional)
+            .register()?;
+        ServiceDef::new("ir", "set_ac_sensor")
+            .description("Show a room temperature sensor's reading on an air conditioner (or stop, with none given).")
+            .schema(json!({"type": "object", "required": ["device"], "properties": {
+                "device": {"type": "string", "description": "The air conditioner's name or climate entity id."},
+                "temperature_sensor": {"type": "string", "description": "A sensor entity id; leave out to clear."}
+            }}))
             .register()?;
         ServiceDef::new("ir", "remove_device")
             .description("Remove a device added from the catalog, an air conditioner, or every code learned for one.")
@@ -885,9 +893,14 @@ impl Plugin for Ir {
         };
         me.scan()?;
         me.load_acs()?;
+        me.follow_sensors();
         info!("{} IR blasters, {} commands, {} air conditioners", me.blasters.len(), me.buttons.len(), me.acs.len());
         timers::every("scan", Duration::from_secs(600))?;
         Ok(me)
+    }
+
+    fn on_event(&mut self, event: Event) -> Result<()> {
+        self.sensor_changed(&event)
     }
 
     fn on_timer(&mut self, timer: &str) -> Result<()> {
@@ -934,6 +947,10 @@ impl Plugin for Ir {
             ("ir", "search_ac") => return Ok(Some(Self::search_ac(call.str("query").unwrap_or_default()))),
             ("ir", "try_ac") => return self.try_ac(&call).map(Some),
             ("ir", "add_ac") => return self.add_ac(&call).map(Some),
+            ("ir", "set_ac_sensor") => {
+                self.set_ac_sensor(&call)?;
+                return Ok(None);
+            }
             ("climate", _) => {
                 self.climate_call(&call)?;
                 return Ok(None);

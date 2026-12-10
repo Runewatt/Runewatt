@@ -241,6 +241,14 @@ fn times(line: &str) -> String {
     line.split(',').skip(3).collect::<Vec<_>>().join(",")
 }
 
+/// One more code went out since the last check, and it's `want`.
+fn sends(itach: &Itach, seen: &mut usize, want: &str) {
+    let sent = itach.state().sent;
+    assert_eq!(sent.len(), *seen + 1, "{sent:?}");
+    assert_eq!(times(sent.last().unwrap()), want);
+    *seen += 1;
+}
+
 #[test]
 fn air_conditioners_are_found_tried_added_and_run() {
     let itach = Itach::new();
@@ -266,6 +274,8 @@ fn air_conditioners_are_found_tried_added_and_run() {
         code(&mut h, "NEC:0x01:0x00"),
     );
 
+    // The fake's state is a copy: count what was sent, and compare the newest.
+    let mut seen = 0;
     let found = h.call("ir.search_ac", &[], json!({ "query": "toyotomi ac" })).unwrap().unwrap();
     let item = found["items"].as_array().unwrap().iter().find(|i| i["id"] == "1000").cloned().unwrap();
     assert_eq!(item["title"], json!("Toyotomi AKIRA GAN/GAG-A128 VL"));
@@ -274,41 +284,54 @@ fn air_conditioners_are_found_tried_added_and_run() {
     // Trying turns it on cooling at 24° with the auto fan, and makes nothing.
     let tried = h.call("ir.try_ac", &[], json!({ "id": "1000" })).unwrap().unwrap();
     assert_eq!(tried["sent"], json!("cool 24°"));
-    assert_eq!(times(&itach.state().sent.pop().unwrap()), cool_auto_24);
+    sends(&itach, &mut seen, &cool_auto_24);
     assert!(h.entity_ids().iter().all(|e| !e.starts_with("climate.")));
 
-    let added = h.call("ir.add_ac", &[], json!({ "id": "1000", "name": "Bedroom AC" })).unwrap().unwrap();
+    h.set_foreign("sensor.bedroom", "70.2", json!({ "unit_of_measurement": "°F" })).unwrap();
+    let added = h
+        .call("ir.add_ac", &[], json!({ "id": "1000", "name": "Bedroom AC", "temperature_sensor": "sensor.bedroom" }))
+        .unwrap()
+        .unwrap();
     let ac = added["entity_id"].as_str().unwrap().to_string();
     assert_eq!(h.host().http_log.len(), 1, "adding after trying fetches nothing more");
     assert_eq!(h.state(&ac).state, "off");
     assert_eq!(h.attr(&ac, "hvac_modes"), json!(["off", "heat", "cool"]));
     assert_eq!(h.attr(&ac, "fan_modes"), json!(["low", "auto"]));
     assert_eq!((h.attr(&ac, "temperature"), h.attr(&ac, "min_temp")), (json!(24.0), json!(16.0)));
-    assert!(itach.state().sent.is_empty());
+    assert_eq!(itach.state().sent.len(), seen, "nothing more was sent");
+    // The room sensor shows as the current temperature, in the air conditioner's unit.
+    assert_eq!(h.attr(&ac, "current_temperature"), json!(21.2));
+    h.set_foreign("sensor.bedroom", "68", json!({ "unit_of_measurement": "°F" })).unwrap();
+    assert_eq!(h.attr(&ac, "current_temperature"), json!(20.0));
 
     // Changes while it's off are remembered, then sent all at once when it's turned on.
     h.call("climate.set_fan_mode", &[&ac], json!({ "fan_mode": "low" })).unwrap();
-    assert!(itach.state().sent.is_empty());
+    assert_eq!(itach.state().sent.len(), seen, "nothing more was sent");
     h.call("climate.turn_on", &[&ac], json!({})).unwrap();
-    assert_eq!(times(&itach.state().sent.pop().unwrap()), cool_low_24);
+    sends(&itach, &mut seen, &cool_low_24);
     assert_eq!(h.state(&ac).state, "cool");
     h.call("climate.set_temperature", &[&ac], json!({ "temperature": 19.6 })).unwrap();
-    assert_eq!(times(&itach.state().sent.pop().unwrap()), cool_low_20);
+    sends(&itach, &mut seen, &cool_low_20);
     assert_eq!(h.attr(&ac, "temperature"), json!(20.0));
     h.call("climate.set_temperature", &[&ac], json!({ "temperature": 24, "hvac_mode": "heat" })).unwrap();
-    assert_eq!(times(&itach.state().sent.pop().unwrap()), heat_low_24);
+    sends(&itach, &mut seen, &heat_low_24);
     let err = h.call("climate.set_hvac_mode", &[&ac], json!({ "hvac_mode": "dry" })).unwrap_err();
     assert!(err.contains("no hvac_mode dry"), "{err}");
     h.call("climate.turn_off", &[&ac], json!({})).unwrap();
-    assert_eq!(times(&itach.state().sent.pop().unwrap()), off);
+    sends(&itach, &mut seen, &off);
 
     // Kept across restarts with its codes, so nothing is fetched again.
     h.restart().unwrap();
     let ac = h.find("climate", "ir-ac-bedroom_ac");
     assert_eq!(h.attr(&ac, "fan_mode"), json!("low"));
     h.call("climate.turn_on", &[&ac], json!({})).unwrap();
-    assert_eq!(times(&itach.state().sent.pop().unwrap()), heat_low_24);
+    sends(&itach, &mut seen, &heat_low_24);
     assert!(h.host().http_log.is_empty(), "{:?}", h.host().http_log);
+    assert_eq!(h.attr(&ac, "current_temperature"), json!(20.0));
+    h.call("ir.set_ac_sensor", &[], json!({ "device": ac })).unwrap();
+    assert_eq!(h.attr(&ac, "current_temperature"), Value::Null);
+    let err = h.call("ir.set_ac_sensor", &[], json!({ "device": ac, "temperature_sensor": "light.x" })).unwrap_err();
+    assert!(err.contains("isn't a sensor"), "{err}");
     let listed = h.call("ir.list_commands", &[], json!({})).unwrap().unwrap();
     assert_eq!(listed["air_conditioners"][0]["mode"], json!("heat"));
 

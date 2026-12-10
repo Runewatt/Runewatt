@@ -39,11 +39,12 @@ The same as services: `ir.search_catalog {"query": "lg tv"}` lists remotes (`id`
 
 An air conditioner's remote sends the whole setting in every code (mode, fan, temperature), so a button per command doesn't work for one. Instead the plugin knows about 400 air conditioners from [SmartIR](https://github.com/smartHomeHub/SmartIR) (MIT) and makes each one you add a `climate` entity. The plugin's **Air conditioners** page has a search box: type a manufacturer or model (`daikin`, `gree gwh12`), press **Try on** to send that air conditioner's code for cooling at 24 °C through your first blaster, and when yours answers, **Add** it.
 
-As services: `ir.search_ac {"query": ...}`, `ir.try_ac {"id": ..., "off"?: true, "blaster"?: ..., "connector"?: ...}` and `ir.add_ac {"id": ..., "name"?: ..., "blaster"?: ..., "connector"?: ...}`, where `id` is the SmartIR file number. `ir.remove_device` removes one.
+As services: `ir.search_ac {"query": ...}`, `ir.try_ac {"id": ..., "off"?: true, "blaster"?: ..., "connector"?: ...}` and `ir.add_ac {"id": ..., "name"?: ..., "blaster"?: ..., "connector"?: ..., "temperature_sensor"?: ...}`, where `id` is the SmartIR file number. `ir.set_ac_sensor {"device": ..., "temperature_sensor"?: ...}` sets or clears the room sensor later, and `ir.remove_device` removes one.
 
 - Only the list is built in (`catalog/smartir-climate.txt`, made by `scripts/ir-climate.py`). A file's codes are fetched from GitHub (`raw.githubusercontent.com`, from a fixed commit) when you try or add that air conditioner, then kept in the plugin's storage, so it keeps working offline. Fetching needs the optional internet capability.
 - The entity offers the file's modes, fan speeds, swing modes and temperature range (°F files show °F). It supports `climate.set_hvac_mode`, `set_temperature` (with `hvac_mode` too), `set_fan_mode`, `set_swing_mode`, `turn_on`, `turn_off` and `toggle`.
 - An IR remote can't hear back, so the state is the last one sent (`assumed_state`). Changes made while it's off are remembered and sent when it's turned on. Air conditioners whose file has an `on` code get it first.
+- A room temperature sensor (`temperature_sensor`, any `sensor.` entity) shows as the current temperature, converted when the sensor reads °F and the air conditioner °C or the other way. Reading it needs the optional `entities:read:sensor.*` and `events:subscribe:state_changed` capabilities.
 - Files for Xiaomi and LOOKin blasters use their own encodings and are left out.
 
 ## Entities
@@ -56,7 +57,7 @@ As services: `ir.search_ac {"query": ...}`, `ir.try_ac {"id": ..., "off"?: true,
 
 - **status**: functional prototype. Not tried on real blasters yet.
 - **protocol**: iTach: TCP 4998, carriage-return lines (`getdevices`, `getversion`, `sendir,1:1,<id>,<freq>,<repeat>,<offset>,<on>,<off>,...` answered `completeir`). Broadlink: UDP 80, a hello to find devices and an auth exchange (0x65) that hands out a session key, then AES-128-CBC command packets (0x6A); RM4-era models put a length in front of each command.
-- **contract**: `lan:tcp:{config.itach_hosts}:4998`; `lan:udp-broadcast:80` to find Broadlink devices, then `lan:udp:{discovered}:80`; `lan:udp:{config.broadlink_hosts}:80` for addresses typed in; `network:http` (optional) to `raw.githubusercontent.com` for air conditioner codes. Codes are read and written by the `runewatt-ir` crate in this repository.
+- **contract**: `lan:tcp:{config.itach_hosts}:4998`; `lan:udp-broadcast:80` to find Broadlink devices, then `lan:udp:{discovered}:80`; `lan:udp:{config.broadlink_hosts}:80` for addresses typed in; `network:http` (optional) to `raw.githubusercontent.com` for air conditioner codes; `entities:read:sensor.*` and `events:subscribe:state_changed` (optional) for room temperature sensors. Codes are read and written by the `runewatt-ir` crate in this repository.
 - **reference**: Global Caché "Unified TCP API"; github.com/mjg59/python-broadlink (MIT)
 
 ## Testing
