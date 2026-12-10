@@ -187,4 +187,20 @@ const none = computed(() => aroundLink(t('sc.none')))
     display: none;
   }
 }
+@media (max-width: 520px) {
+  /* Two lines of description on a phone, not a third of one. */
+  .desc {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pill {
+    display: none;
+  }
+}
 </style>

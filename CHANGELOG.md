@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.52 (2026-12-10)
+
+### Changed
+- Scripts, scenes and automations on phones: descriptions wrap to two lines instead of being cut off after a few words, and scene rows drop the entity count to make room for the names.
+
 ## v0.6.51 (2026-12-10)
 
 ### Changed

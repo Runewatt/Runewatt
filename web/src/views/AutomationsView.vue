@@ -303,4 +303,14 @@ async function done() {
     display: none;
   }
 }
+@media (max-width: 520px) {
+  /* Two lines of description on a phone, not a third of one. */
+  .desc {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
 </style>
