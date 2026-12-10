@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'eink-frames', date: '2026-12-10', where: '/settings/eink', crumb: ['Settings', 'E-ink frames'],
+    title: 'Photos on e-ink frames',
+    body: 'Runewatt can now be the server for TRMNL e-ink frames. Point one at Runewatt in its Wi-Fi setup and add it by the code it shows, then add photos in Settings › E-ink frames: each frame takes turns through them, fitted and dithered for its screen (black and white, grays, or the six colors of Spectra photo frames). Frames that fetch a picture from a link, like ESPHome or Inkplate ones, get a link of their own.',
+  },
+  {
     id: 'ir-catalog', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Find your remote’s codes in a catalog',
     body: 'The IR Blasters plugin now has about 1,400 remotes built in, from TVs and receivers to fans and lights. Its page under Plugin pages has a search box: type a brand and a kind of device, like “samsung tv”, press Try power on a result, and when your device turns on or off, Add gives it a button for every command. Plugin pages can have search boxes like it now.',

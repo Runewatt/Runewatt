@@ -1,0 +1,554 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import Icon from '@/components/Icon.vue'
+import { useHass } from '@/stores/hass'
+import { useToasts } from '@/stores/toasts'
+import { relative } from '@/utils/time'
+import { t } from '@/i18n'
+
+// Settings › E-ink frames (docs/eink.md): pair TRMNL frames by the code they show, add frames
+// that fetch a picture from a link, and keep the photos they show.
+const hass = useHass()
+const toasts = useToasts()
+const live = computed(() => hass.mode === 'live' && !!hass.conn)
+
+interface Frame {
+  id: string
+  kind: 'trmnl' | 'link'
+  name: string
+  added: boolean
+  mac: string | null
+  code: string
+  model: string | null
+  firmware: string | null
+  width: number
+  height: number
+  palette: string
+  fit: string
+  refresh_minutes: number
+  shuffle: boolean
+  seen: string | null
+  battery: number | null
+  rssi: number | null
+  link: string
+  showing: string | null
+}
+interface Photo {
+  id: string
+  name: string
+  width: number
+  height: number
+  added: string
+}
+
+const frames = ref<Frame[]>([])
+const photos = ref<Photo[]>([])
+const loaded = ref(false)
+const loadError = ref('')
+const base = ref(location.origin)
+
+const PALETTES = ['mono', 'gray4', 'gray16', 'spectra6', 'color'] as const
+const REFRESH = [5, 15, 30, 60, 180, 360, 720, 1440]
+const PAGE = 48
+
+const waiting = computed(() => frames.value.filter((f) => !f.added))
+const added = computed(() => frames.value.filter((f) => f.added).sort((a, b) => a.name.localeCompare(b.name)))
+const serverUrl = computed(() => base.value.replace(/\/$/, ''))
+
+function why(e: unknown) {
+  return e instanceof Error ? e.message : String(e)
+}
+
+async function load() {
+  if (!live.value) return
+  try {
+    const r = await hass.conn!.sendMessagePromise<{ frames: Frame[]; photos: Photo[] }>({ type: 'runewatt/eink/list' })
+    frames.value = r.frames
+    photos.value = r.photos
+    loadError.value = ''
+    void loadThumbs()
+  } catch (e) {
+    loadError.value = why(e)
+  } finally {
+    loaded.value = true
+  }
+}
+
+let poll: ReturnType<typeof setInterval> | undefined
+onMounted(async () => {
+  base.value = (await hass.freshHttpSession())?.baseUrl ?? location.origin
+  await load()
+  // Waiting frames ask every minute; keep the list current while the page is open.
+  poll = setInterval(() => void load(), 20_000)
+})
+onBeforeUnmount(() => {
+  clearInterval(poll)
+  for (const url of Object.values(thumbs.value)) URL.revokeObjectURL(url)
+})
+
+async function call<T = unknown>(msg: { type: string } & Record<string, unknown>): Promise<T | null> {
+  try {
+    return await hass.conn!.sendMessagePromise<T>(msg)
+  } catch (e) {
+    toasts.push(why(e), 'error')
+    return null
+  }
+}
+
+// ---- adding ----
+const names = ref<Record<string, string>>({})
+const code = ref('')
+async function addWaiting(c: string, name?: string) {
+  const r = await call<Frame>({ type: 'runewatt/eink/add', code: c, ...(name?.trim() ? { name: name.trim() } : {}) })
+  if (r) {
+    toasts.push(t('ek.added', { name: r.name }), 'success')
+    code.value = ''
+    await load()
+  }
+}
+const link = ref({ name: '', width: 800, height: 480, palette: 'mono' })
+const addingLink = ref(false)
+async function addLink() {
+  const r = await call<Frame>({ type: 'runewatt/eink/add', ...link.value })
+  if (r) {
+    addingLink.value = false
+    link.value = { name: '', width: 800, height: 480, palette: 'mono' }
+    await load()
+  }
+}
+
+// ---- changing ----
+async function change(f: Frame, field: string, value: unknown) {
+  const r = await call<Frame>({ type: 'runewatt/eink/update', id: f.id, [field]: value })
+  if (r) await load()
+}
+function rename(f: Frame, e: Event) {
+  const name = (e.target as HTMLInputElement).value.trim()
+  if (name && name !== f.name) void change(f, 'name', name)
+}
+async function next(f: Frame) {
+  if (await call({ type: 'runewatt/eink/next', id: f.id }) !== null) toasts.push(t('ek.next_done', { name: f.name }), 'success')
+}
+async function remove(f: Frame) {
+  if (!confirm(t('ek.confirm_remove', { name: f.name }))) return
+  if (await call({ type: 'runewatt/eink/remove', id: f.id }) !== null) await load()
+}
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toasts.push(t('ek.copied'), 'success')
+  } catch {
+    toasts.push(text, 'info')
+  }
+}
+
+function paletteName(p: string) {
+  return t(`ek.palette.${p}` as Parameters<typeof t>[0])
+}
+function refreshName(m: number) {
+  return m < 60 ? t('ek.minutes', { count: m }) : t('ek.hours', { count: m / 60 })
+}
+function about(f: Frame) {
+  const parts = [f.kind === 'trmnl' ? (f.model ? `TRMNL ${f.model.toUpperCase()}` : 'TRMNL') : t('ek.by_link'), `${f.width} × ${f.height}`]
+  if (f.battery != null) parts.push(t('ek.battery', { pct: f.battery }))
+  if (f.kind === 'trmnl') parts.push(f.seen ? t('ek.seen', { when: relative(f.seen, '') }) : t('ek.never_seen'))
+  return parts.join(' · ')
+}
+
+// ---- photos ----
+const thumbs = ref<Record<string, string>>({})
+const shownCount = ref(PAGE)
+const uploading = ref(0)
+const fileInput = ref<HTMLInputElement | null>(null)
+const visible = computed(() => [...photos.value].reverse().slice(0, shownCount.value))
+
+async function loadThumbs() {
+  const s = await hass.freshHttpSession()
+  if (!s) return
+  for (const p of visible.value) {
+    if (thumbs.value[p.id]) continue
+    try {
+      const res = await fetch(`${s.baseUrl}/api/runewatt/eink/photos/${encodeURIComponent(p.id)}`, { headers: { Authorization: `Bearer ${s.token}` } })
+      if (res.ok) thumbs.value = { ...thumbs.value, [p.id]: URL.createObjectURL(await res.blob()) }
+    } catch {
+      // Shown without a picture.
+    }
+  }
+}
+function showMore() {
+  shownCount.value += PAGE
+  void loadThumbs()
+}
+
+async function upload(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  input.value = ''
+  const s = await hass.freshHttpSession()
+  if (!s || !files.length) return
+  uploading.value = files.length
+  let failed = 0
+  for (const file of files) {
+    try {
+      const res = await fetch(`${s.baseUrl}/api/runewatt/eink/photos?name=${encodeURIComponent(file.name.replace(/\.[^.]+$/, ''))}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${s.token}`, 'Content-Type': 'application/octet-stream' },
+        body: file,
+      })
+      if (!res.ok) {
+        const r = (await res.json().catch(() => ({}))) as { message?: string }
+        throw new Error(r.message ?? `${res.status}`)
+      }
+    } catch (err) {
+      failed++
+      toasts.push(t('ek.upload_failed', { name: file.name, why: why(err) }), 'error')
+    } finally {
+      uploading.value--
+    }
+  }
+  if (files.length > failed) toasts.push(t('ek.uploaded', { count: files.length - failed }), 'success')
+  await load()
+}
+async function removePhoto(p: Photo) {
+  if (!confirm(t('ek.confirm_remove_photo', { name: p.name }))) return
+  if (await call({ type: 'runewatt/eink/remove_photo', id: p.id }) !== null) {
+    const url = thumbs.value[p.id]
+    if (url) URL.revokeObjectURL(url)
+    await load()
+  }
+}
+</script>
+
+<template>
+  <div class="eink">
+    <section v-if="!live" class="card">
+      <p class="hint" data-testid="eink-demo">{{ t('ek.demo') }}</p>
+    </section>
+
+    <template v-else>
+      <section class="card" :aria-label="t('ek.connect')">
+        <div class="head">
+          <h2>{{ t('ek.connect') }}</h2>
+        </div>
+        <p class="hint">{{ t('ek.connect_how') }}</p>
+        <div class="server">
+          <code data-testid="eink-server-url">{{ serverUrl }}</code>
+          <button type="button" class="btn btn-small" @click="copy(serverUrl)"><Icon name="copy" :size="15" />{{ t('ek.copy') }}</button>
+        </div>
+        <form class="row" @submit.prevent="addWaiting(code)">
+          <label class="field">
+            <span>{{ t('ek.code') }}</span>
+            <input v-model="code" class="input mono code-in" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="ABC234" data-testid="eink-code" />
+          </label>
+          <button type="submit" class="btn btn-primary" :disabled="code.trim().length !== 6">{{ t('ek.add') }}</button>
+        </form>
+
+        <div v-if="waiting.length" class="waiting" data-testid="eink-waiting">
+          <h3>{{ t('ek.waiting') }}</h3>
+          <ul class="list">
+            <li v-for="f in waiting" :key="f.id">
+              <span class="badge mono">{{ f.code }}</span>
+              <span class="meta">{{ about(f) }}<template v-if="f.mac"> · {{ f.mac }}</template></span>
+              <input v-model="names[f.id]" class="input name-in" :placeholder="t('ek.name_it')" :aria-label="t('ek.name_for', { code: f.code })" />
+              <button type="button" class="btn btn-small btn-primary" @click="addWaiting(f.code, names[f.id])">{{ t('ek.add') }}</button>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <p v-if="loadError" class="err" role="alert">{{ loadError }}</p>
+
+      <section class="card" :aria-label="t('ek.frames')">
+        <div class="head">
+          <h2>{{ t('ek.frames') }}</h2>
+          <button type="button" class="btn btn-small" data-testid="eink-add-link" @click="addingLink = !addingLink"><Icon name="link" :size="15" />{{ t('ek.add_link') }}</button>
+        </div>
+        <form v-if="addingLink" class="row link-form" @submit.prevent="addLink">
+          <label class="field grow">
+            <span>{{ t('nd.name') }}</span>
+            <input v-model="link.name" class="input" maxlength="80" required />
+          </label>
+          <label class="field">
+            <span>{{ t('ek.width') }}</span>
+            <input v-model.number="link.width" class="input num" type="number" min="16" max="2560" required />
+          </label>
+          <label class="field">
+            <span>{{ t('ek.height') }}</span>
+            <input v-model.number="link.height" class="input num" type="number" min="16" max="2560" required />
+          </label>
+          <label class="field">
+            <span>{{ t('ek.colors') }}</span>
+            <select v-model="link.palette" class="input">
+              <option v-for="p in PALETTES" :key="p" :value="p">{{ paletteName(p) }}</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary">{{ t('ek.add') }}</button>
+        </form>
+        <p v-if="loaded && !added.length" class="hint">{{ t('ek.none') }}</p>
+        <article v-for="f in added" :key="f.id" class="frame" :data-frame="f.id">
+          <div class="screen" :style="{ aspectRatio: `${f.width} / ${f.height}` }">
+            <img v-if="f.showing" :src="`${serverUrl}${f.showing}`" :alt="t('ek.showing', { name: f.name })" />
+            <span v-else class="hint">{{ t('ek.not_yet') }}</span>
+          </div>
+          <div class="details">
+            <input class="input title-in" :value="f.name" maxlength="80" :aria-label="t('nd.name')" @change="rename(f, $event)" />
+            <p class="meta">{{ about(f) }}</p>
+            <div class="row">
+              <label class="field">
+                <span>{{ t('ek.colors') }}</span>
+                <select class="input" :value="f.palette" @change="change(f, 'palette', ($event.target as HTMLSelectElement).value)">
+                  <option v-for="p in PALETTES" :key="p" :value="p">{{ paletteName(p) }}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>{{ t('ek.fit') }}</span>
+                <select class="input" :value="f.fit" @change="change(f, 'fit', ($event.target as HTMLSelectElement).value)">
+                  <option value="cover">{{ t('ek.fit.cover') }}</option>
+                  <option value="contain">{{ t('ek.fit.contain') }}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>{{ t('ek.every') }}</span>
+                <select class="input" :value="f.refresh_minutes" @change="change(f, 'refresh_minutes', Number(($event.target as HTMLSelectElement).value))">
+                  <option v-for="m in REFRESH" :key="m" :value="m">{{ refreshName(m) }}</option>
+                  <option v-if="!REFRESH.includes(f.refresh_minutes)" :value="f.refresh_minutes">{{ refreshName(f.refresh_minutes) }}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>{{ t('ek.order') }}</span>
+                <select class="input" :value="f.shuffle ? 'shuffle' : 'in_order'" @change="change(f, 'shuffle', ($event.target as HTMLSelectElement).value === 'shuffle')">
+                  <option value="in_order">{{ t('ek.in_order') }}</option>
+                  <option value="shuffle">{{ t('ek.shuffle') }}</option>
+                </select>
+              </label>
+            </div>
+            <div v-if="f.kind === 'link'" class="server">
+              <code>{{ serverUrl }}{{ f.link }}</code>
+              <button type="button" class="btn btn-small" @click="copy(`${serverUrl}${f.link}`)"><Icon name="copy" :size="15" />{{ t('ek.copy') }}</button>
+            </div>
+            <div class="foot">
+              <button type="button" class="btn btn-small" :disabled="!photos.length" @click="next(f)"><Icon name="next" :size="15" />{{ t('ek.next') }}</button>
+              <span class="grow"></span>
+              <button type="button" class="icon-btn" :aria-label="t('ek.remove_x', { name: f.name })" @click="remove(f)"><Icon name="trash" :size="18" /></button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="card" :aria-label="t('ek.photos')">
+        <div class="head">
+          <h2>{{ t('ek.photos') }} <span v-if="photos.length" class="count">{{ photos.length }}</span></h2>
+          <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="upload" />
+          <button type="button" class="btn btn-primary" :disabled="uploading > 0" data-testid="eink-upload" @click="fileInput?.click()">
+            <Icon name="upload" :size="18" />{{ uploading ? t('ek.uploading', { count: uploading }) : t('ek.add_photos') }}
+          </button>
+        </div>
+        <p class="hint">{{ t('ek.photos_how') }}</p>
+        <p v-if="loaded && !photos.length" class="hint">{{ t('ek.no_photos') }}</p>
+        <ul v-else class="photos">
+          <li v-for="p in visible" :key="p.id">
+            <img v-if="thumbs[p.id]" :src="thumbs[p.id]" :alt="p.name" loading="lazy" />
+            <span v-else class="ph" aria-hidden="true"><Icon name="image" :size="24" /></span>
+            <button type="button" class="icon-btn rm" :aria-label="t('ek.remove_x', { name: p.name })" @click="removePhoto(p)"><Icon name="trash" :size="16" /></button>
+          </li>
+        </ul>
+        <button v-if="photos.length > visible.length" type="button" class="btn btn-small more" @click="showMore">{{ t('ek.more', { count: photos.length - visible.length }) }}</button>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.eink {
+  display: grid;
+  gap: 20px;
+}
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 20px 24px;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  backdrop-filter: var(--surface-filter);
+  -webkit-backdrop-filter: var(--surface-filter);
+  border: var(--outline);
+  box-shadow: var(--elev-1);
+}
+.card h2 {
+  font-size: var(--t-l);
+}
+.card h3 {
+  font-size: var(--t-m, 15px);
+}
+.head,
+.row,
+.foot,
+.server {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.head h2 {
+  flex: 1;
+}
+.row {
+  align-items: flex-end;
+}
+.grow {
+  flex: 1;
+  min-width: 160px;
+}
+.hint,
+.meta {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+.err {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--t-s);
+}
+.mono,
+.server code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.server code {
+  padding: 6px 10px;
+  border-radius: var(--radius-s, 8px);
+  background: var(--surface-2);
+  border: var(--outline);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.code-in {
+  width: 9ch;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.num {
+  width: 8ch;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: var(--outline);
+}
+.list .meta {
+  flex: 1;
+  min-width: 160px;
+}
+.badge {
+  padding: 3px 8px;
+  border-radius: var(--radius-s, 8px);
+  background: color-mix(in oklab, var(--accent) 14%, var(--surface));
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.name-in {
+  width: 14em;
+}
+.frame {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) 1fr;
+  gap: 18px;
+  padding-top: 14px;
+  border-top: var(--outline);
+}
+@media (max-width: 640px) {
+  .frame {
+    grid-template-columns: 1fr;
+  }
+}
+.screen {
+  display: grid;
+  place-items: center;
+  max-height: 320px;
+  border-radius: 6px;
+  /* A frame's bezel around the panel. */
+  border: 6px solid color-mix(in oklab, var(--ink) 82%, var(--surface));
+  background: #f4f2ec;
+  overflow: hidden;
+}
+.screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+}
+.details {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.title-in {
+  font-size: var(--t-m, 15px);
+  font-weight: 600;
+  max-width: 24em;
+}
+.count {
+  margin-left: 6px;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+  font-weight: 500;
+}
+.photos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+.photos li {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-s, 8px);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: var(--outline);
+}
+.photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ph {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ink-muted);
+}
+.rm {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: color-mix(in oklab, var(--surface) 86%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.photos li:hover .rm,
+.photos li:focus-within .rm {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rm {
+    opacity: 1;
+  }
+}
+.more {
+  justify-self: start;
+}
+</style>

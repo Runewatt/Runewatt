@@ -53,6 +53,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 38 | SFTP (backup copies) | `sftp` | **functional** (5 tests) | LAN TCP (its own SSH client: curve25519-sha256, `ssh-ed25519` host keys checked on first use or pinned, `chacha20-poly1305@openssh.com`, strict key exchange; SFTP 3 with 1 MiB parts written as `.part` and renamed) | needs `runewatt:backup` (+ `lan:tcp:{config.host}:{config.port}`) |
 | 39 | Tasmota (and OpenBeken) | `tasmota` | **functional** (6 tests) | MQTT over LAN TCP (Tasmota discovery, Runewatt's broker by default) + LAN HTTP `/cm` for devices without MQTT | needs `runewatt:lan` |
 | 40 | IR blasters (Global Caché iTach, Broadlink RM) | `ir` | **functional** (7 tests) | LAN TCP 4998 (`sendir`) + UDP 80 (Broadlink, AES-128-CBC; broadcast discovery) | needs `runewatt:lan` + `runewatt:udp` |
+| 41 | E-ink frames (TRMNL, ESPHome `online_image`, Inkplate) | built in (`runewatt-eink`) | **functional** (16 tests) | LAN HTTP, frames ask Runewatt (TRMNL's `/api/setup` and `/api/display`; a picture link for the rest) | none (part of the server) |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1157,6 +1158,31 @@ needs none of them.
   protocol as python-broadlink implements it. **Not yet tried with a real blaster.**
 - **Next:** raw-capture remotes (air conditioners) in the catalog, RF on the RM pro, the
   iTach's own learning mode.
+
+## 41. E-ink frames (built in): functional
+
+- **Why built in:** frames are clients that call the server, not devices Runewatt calls, and
+  the photo dithering is shared by every kind of frame. See [eink.md](eink.md).
+- **Standard:** there is none. TRMNL's open device protocol is the nearest: the frame sends
+  `GET /api/setup` once with its MAC in `ID` (Runewatt answers with an access key and a
+  friendly code), then `GET /api/display` with `Access-Token`, size, battery and signal
+  headers, and gets an image URL, a filename and a refresh time back; `POST /api/log` takes
+  its logs. Written from TRMNL's public firmware as protocol notes only.
+- **Pairing:** an unknown frame shows a code drawn by Runewatt; an administrator types it in
+  **Settings → E-ink frames**. Runewatt never sends `reset_firmware` or a 500 (both make the
+  firmware forget its Wi-Fi and server).
+- **Pictures:** `runewatt-eink` keeps an upright copy of each upload (2048 px long edge),
+  fits it to the panel (crop or bars), and dithers it to 1, 2 or 4-bit gray PNG (levels
+  stretched first), a Spectra 6 indexed PNG matched against the panel's real colors, or a
+  JPEG. TRMNL images stay under its 90 KB limit by falling back to black and white.
+- **Link frames:** `GET /api/eink/<secret>/latest` for anything that fetches a URL; a fetch
+  after the refresh time shows the next photo.
+- **Verification:** unit tests of the dithering, the PNG sizes, the text drawing and the
+  TRMNL headers, codes and battery curve; server tests of pairing a TRMNL frame (and its picture staying
+  under 90 KB), unknown and removed frames waiting without a reset, setting up again
+  keeping a frame's settings, and link frames. **Not yet tried with a real
+  frame.**
+- **Next:** battery and last-seen entities, dashboard and text screens, OpenEPaperLink tags.
 
 ---
 

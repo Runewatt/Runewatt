@@ -43,6 +43,7 @@ export function useSettingsPages() {
         { id: 'helpers', to: '/settings/helpers', label: t('settings.page.helpers'), blurb: t('sp.helpers'), icon: 'sliders' },
         { id: 'voice', to: '/settings/voice', label: t('settings.page.voice'), blurb: t('sp.voice'), icon: 'speaker' },
         { id: 'code-cards', to: '/settings/code-cards', label: t('settings.page.code_cards'), blurb: t('sp.code_cards'), icon: 'code' },
+        { id: 'eink', to: '/settings/eink', label: t('settings.page.eink'), blurb: t('sp.eink'), icon: 'image' },
       ],
     },
     {

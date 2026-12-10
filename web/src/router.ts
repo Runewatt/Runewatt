@@ -39,6 +39,7 @@ export const router = createRouter({
         { path: 'developer', name: 'developer', component: () => import('./views/settings/DeveloperView.vue'), meta: { title: 'API and MCP' } },
         { path: 'areas', name: 'areas', component: () => import('./views/settings/AreasView.vue'), meta: { title: 'Areas' } },
         { path: 'code-cards', name: 'code-cards', component: () => import('./views/settings/CodeCardsView.vue'), meta: { title: 'Code cards' } },
+        { path: 'eink', name: 'eink', component: () => import('./views/settings/EinkView.vue'), meta: { title: 'E-ink frames' } },
         { path: 'voice', name: 'voice', component: () => import('./views/settings/VoiceView.vue'), meta: { title: 'Voice' } },
         { path: 'helpers', name: 'helpers', component: () => import('./views/settings/HelpersView.vue'), meta: { title: 'Helpers' } },
         { path: 'about', name: 'about', component: () => import('./views/settings/AboutView.vue'), meta: { title: 'About', offline: true } },

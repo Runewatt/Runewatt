@@ -1,0 +1,98 @@
+# E-ink frames
+
+Runewatt can keep e-ink picture frames supplied with your photos. Upload pictures once
+in **Settings → E-ink frames**; every frame gets them resized, cropped and dithered for
+its own panel.
+
+## Is there a standard?
+
+No. Each e-ink frame maker has its own cloud and its own app, and none of them has
+published a protocol for anyone else to serve. The closest thing to an open standard is
+the device protocol of **TRMNL**: the firmware is open source, the protocol is small
+(the frame asks a server what to show, downloads a picture and sleeps), and it is
+documented well enough that several self-hosted servers speak it. Runewatt speaks it too.
+
+Everything else (ESPHome's `online_image`, Inkplate sketches, an ESP32 with a panel you
+wired yourself) can fetch a picture from a URL. Runewatt gives those a **picture link**.
+
+## A TRMNL frame (or a BYOS build)
+
+1. Hold the frame's button to start its setup, join its Wi-Fi network from your phone,
+   and on the setup page choose a **custom server**. Enter Runewatt's address as shown at
+   the top of the E-ink frames page, for example `http://192.168.1.20:8123`.
+2. After it joins your Wi-Fi, the frame shows a short **code**.
+3. On the E-ink frames page, type the code and choose **Add**. Frames that have asked
+   but are not added yet are also listed under the code box.
+
+The frame reports its size and model, so you don't enter them. Runewatt answers the
+frame with its own screens: the code while the frame waits, "No photos yet" before
+anything is uploaded, and photos after that.
+
+Runewatt never tells a frame to reset itself. TRMNL's firmware wipes its Wi-Fi and
+server settings when a server asks for a reset or fails in certain ways, so an unknown
+or removed frame gets the pairing screen again instead.
+
+## A frame that fetches a link
+
+Choose **Add a frame by link**, give it a name, its panel size in pixels and its colors.
+The frame's card then shows a URL like:
+
+```
+http://192.168.1.20:8123/api/eink/<secret>/latest
+```
+
+Point the frame at it. The URL needs no login (frames can't log in), so treat it like a
+password: anyone who has it can see the current picture, nothing more. Removing the frame
+retires the link.
+
+An ESPHome example for a 7.5" mono panel:
+
+```yaml
+online_image:
+  - id: photo
+    url: http://192.168.1.20:8123/api/eink/<secret>/latest
+    format: png
+    type: binary
+
+http_request:
+  verify_ssl: false
+```
+
+For color panels choose **Color** and `format: jpeg`.
+
+Each fetch of `latest` after the frame's refresh time has passed shows the next photo;
+fetching sooner returns the same picture.
+
+## Colors
+
+| Choice | For | What Runewatt sends |
+|---|---|---|
+| Black and white | most 2-color panels (TRMNL, 7.5" Waveshare) | 1-bit PNG, Atkinson dithering |
+| 4 grays | panels with 2-bit gray (TRMNL X) | 2-bit PNG, error diffusion |
+| 16 grays | Kindle-style and 4-bit panels | 4-bit PNG, error diffusion |
+| Spectra 6 | 6-color panels (black, white, yellow, red, blue, green) | 4-bit indexed PNG |
+| Full color | anything that does its own dithering | JPEG |
+
+Gray photos are stretched to the full range first (the darkest and lightest 1% clipped),
+because e-ink has little contrast to spare. Spectra 6 dithering matches the colors as
+the panel actually shows them, which are duller than the ideal inks.
+
+A TRMNL frame can't take a picture over 90 KB. If a photo dithered to grays would be
+bigger, it is sent in black and white instead.
+
+## Order and timing
+
+Each frame has its own refresh time (1 minute to a day, 15 minutes by default) and shows
+the photos in order or shuffled. **Next photo** changes it at the frame's next check-in.
+A TRMNL frame sleeps between check-ins, so a change can take up to its refresh time to
+show; pressing the frame's button wakes it sooner.
+
+## Limits
+
+- Up to 2,000 photos and 50 frames. Photos up to 40 MiB each, in JPEG, PNG or WebP;
+  Runewatt keeps a copy no larger than 2048 pixels on the long edge, turned upright.
+- Photos are stored in `eink-photos/` in Runewatt's config folder and included in its
+  backups.
+- Panels up to 2560 pixels on a side.
+- The frame screens are in English for now.
+- Only photos so far: dashboards and text screens are not drawn yet.

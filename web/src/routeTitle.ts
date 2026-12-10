@@ -27,6 +27,7 @@ export const ROUTE_TITLES: Record<string, Key> = {
   'API and MCP': 'settings.page.developer',
   Areas: 'settings.page.areas',
   'Code cards': 'settings.page.code_cards',
+  'E-ink frames': 'settings.page.eink',
   Voice: 'settings.page.voice',
   Helpers: 'settings.page.helpers',
   Connection: 'settings.page.connection',

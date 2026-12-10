@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.6.21 (2026-12-09)
+
+- E-ink frames: Runewatt can be the server for TRMNL frames (and BYOS builds of their open firmware). Point the frame at Runewatt during its setup, type the code it shows into Settings, E-ink frames, and it shows your photos. The frame's size, battery and signal come from its own reports; Runewatt never asks a frame to reset, so a removed or unknown frame waits on a pairing screen instead of forgetting its Wi-Fi.
+- Frames that fetch a picture from a URL (ESPHome `online_image`, Inkplate, your own ESP32) get a secret link, `/api/eink/<secret>/latest`, with their panel size and colors set on the page.
+- Photos are uploaded once (JPEG, PNG or WebP, up to 40 MiB; kept upright at 2048 px) and drawn for each frame: cropped or fitted with bars, then dithered to black and white, 4 or 16 grays (levels stretched first), the six Spectra 6 colors matched as the panel really shows them, or sent as full color JPEG. Each frame has its own refresh time, order or shuffle, and a Next photo button. TRMNL pictures stay under the frame's 90 KB limit.
+- New crate `runewatt-eink`: the photo fitting and dithering, small PNG writing, text screens in Atkinson Hyperlegible (SIL OFL 1.1), and TRMNL's headers, friendly codes and battery curve. See docs/eink.md, which also answers whether e-ink frames have a standard (not yet; TRMNL's protocol is the nearest).
+- What's new points out E-ink frames in Settings.
+- `plugins/Cargo.lock` follows `runewatt-ir` to its current version.
+
 ## v0.6.20 (2026-12-09)
 
 - IR Blasters 0.2.0 has a catalog of about 1,400 remotes from Flipper-IRDB (CC0 1.0): TVs, receivers, soundbars, projectors, fans, lights, air conditioners and more, with their protocol-coded commands. Its page, IR remote catalog under Plugin pages, searches by brand, model and kind of device (`samsung tv`), sends a result's power code to check it's the right one, and adds it as a device with a button per command. Services `ir.search_catalog`, `ir.catalog_commands`, `ir.try_catalog`, `ir.add_from_catalog` and `ir.remove_device`; added devices are kept across restarts.

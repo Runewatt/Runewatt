@@ -11,6 +11,7 @@ pub mod coordinates;
 pub mod dashboards;
 pub mod demo;
 pub mod dir_lock;
+pub mod eink;
 pub mod energy;
 pub mod entity_services;
 pub mod ha_bridge;
@@ -423,6 +424,10 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
         helpers: helpers.clone(),
     }));
     extra_routes.extend(backups::routes(backups.clone()));
+    // E-ink frames: TRMNL's device protocol and picture links (`runewatt/eink/*`).
+    let frames = eink::Frames::load(Some(&opts.config_dir));
+    extra_routes.extend(eink::routes(frames.clone()));
+    state = state.with_extension(Arc::new(eink::FramesExt(frames)));
     extra_routes.extend(radio_ui::routes(zigbee.clone(), zwave.clone()));
     extra_routes.extend(code_cards::frame_routes());
     extra_routes.extend(plugins::ui::routes());

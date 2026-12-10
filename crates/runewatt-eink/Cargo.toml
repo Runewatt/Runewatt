@@ -1,0 +1,15 @@
+[package]
+name = "runewatt-eink"
+description = "E-ink frames for Runewatt: photos fitted and dithered for black-and-white, gray and six-color panels, text screens, and the TRMNL device protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ab_glyph = "0.2.32"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+png = "0.18.1"
+
+[lints]
+workspace = true

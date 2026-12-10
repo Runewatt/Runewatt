@@ -3,6 +3,22 @@
 version = 4
 
 [[package]]
+name = "ab_glyph"
+version = "0.2.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01c0457472c38ea5bd1c3b5ada5e368271cb550be7a4ca4a0b4634e9913f6cc2"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "owned_ttf_parser",
+]
+
+[[package]]
+name = "ab_glyph_rasterizer"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
+
+[[package]]
 name = "addr2line"
 version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2977,6 +2993,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 
 [[package]]
+name = "owned_ttf_parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
+dependencies = [
+ "ttf-parser",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3693,7 +3718,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-api"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "argon2",
  "axum",
@@ -3722,7 +3747,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-automation"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -3740,7 +3765,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-ble"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "runewatt-pkg",
  "serde",
@@ -3749,7 +3774,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-core"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "chrono",
  "futures",
@@ -3764,12 +3789,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "runewatt-eink"
+version = "0.6.21"
+dependencies = [
+ "ab_glyph",
+ "image",
+ "png",
+]
+
+[[package]]
 name = "runewatt-ir"
-version = "0.6.20"
+version = "0.6.21"
 
 [[package]]
 name = "runewatt-lan"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "ed25519-dalek",
  "if-addrs",
@@ -3793,7 +3827,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-pkg"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "anyhow",
  "axum",
@@ -3822,7 +3856,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-harness"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",
@@ -3852,7 +3886,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-plugin-host"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3877,7 +3911,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-serial"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "rustix",
  "serde",
@@ -3887,7 +3921,7 @@ dependencies = [
 
 [[package]]
 name = "runewatt-server"
-version = "0.6.20"
+version = "0.6.21"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3903,6 +3937,7 @@ dependencies = [
  "hex",
  "hmac",
  "http-auth",
+ "image",
  "libc",
  "parking_lot 0.13.0",
  "rand 0.8.8",
@@ -3912,6 +3947,7 @@ dependencies = [
  "runewatt-api",
  "runewatt-automation",
  "runewatt-core",
+ "runewatt-eink",
  "runewatt-lan",
  "runewatt-pkg",
  "runewatt-plugin-host",
@@ -5201,6 +5237,12 @@ name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "tungstenite"
