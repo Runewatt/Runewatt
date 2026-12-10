@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'network-consoles', date: '2026-12-10', where: '/plugins', crumb: ['Plugins', 'Network'],
+    title: 'Game consoles and Steam Decks on your network',
+    body: 'A network scan now asks PlayStations, Xboxes and Steam what they are. A PlayStation says whether it’s on or in rest mode and what it’s playing, an Xbox gives its name, and every computer running Steam says whether a game is running and whether it’s a Steam Deck. Search the Network tab for a game’s name to find the console playing it.',
+  },
+  {
     id: 'device-inspector', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Network', 'Inspect'],
     title: 'Look closer at a device, and let an AI agent help you add it',
     body: 'Inspect on a device in Plugins › Network shows which common ports it answers on, what its web server says (and whether it wants a login), what services greet with, and the details it announces. Copy for an AI agent copies a summary to paste into a chat with one, with the Runewatt tools it can use through MCP to try the device’s protocol out. Those tools only reach devices the scan listed.',

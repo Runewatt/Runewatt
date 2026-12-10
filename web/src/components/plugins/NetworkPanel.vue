@@ -9,7 +9,7 @@ import { t } from '@/i18n'
 import { markSeen } from '@/news'
 import { usePlugins } from '@/stores/plugins'
 import { useNetwork } from '@/stores/network'
-import { KIND_ICON, byAddress, hostTitle, kindLabel, serviceLabels } from '@/plugins/network'
+import { KIND_ICON, byAddress, consoleStatus, hostTitle, kindLabel, serviceLabels } from '@/plugins/network'
 import type { HostKind, NetworkHost } from '@/plugins/types'
 
 const props = defineProps<{ q: string }>()
@@ -29,7 +29,7 @@ onMounted(() => {
 
 const hosts = computed(() => [...(network.view?.hosts ?? [])].sort(byAddress))
 const haystack = (h: NetworkHost) =>
-  [h.name, h.hostname, h.address, h.mac, h.maker, h.model, kindLabel(h.kind), ...serviceLabels(h), ...(h.plugins ?? []).map(pluginName)]
+  [h.name, h.hostname, h.address, h.mac, h.maker, h.model, kindLabel(h.kind), consoleStatus(h), h.console?.platform, ...serviceLabels(h), ...(h.plugins ?? []).map(pluginName)]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
@@ -82,6 +82,9 @@ function about(h: NetworkHost) {
         <div class="host-text">
           <span class="host-name">{{ hostTitle(h) }}</span>
           <span class="meta">{{ about(h) }}</span>
+          <span v-if="h.console" class="now" :data-state="h.console.state" data-testid="console-status">
+            <Icon :name="h.console.state === 'standby' ? 'mdi:power-sleep' : h.console.playing || h.console.in_game ? 'mdi:controller' : 'mdi:power'" :size="14" />{{ consoleStatus(h) }}
+          </span>
           <span class="addr">
             <span>{{ h.address }}</span>
             <span v-if="h.hostname && h.hostname !== hostTitle(h)">{{ h.hostname }}</span>
@@ -214,6 +217,23 @@ function about(h: NetworkHost) {
   color: var(--ink-muted);
   font-size: var(--t-s);
   overflow-wrap: anywhere;
+}
+.now {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  padding: 1px 9px 1px 7px;
+  border-radius: 99px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  overflow-wrap: anywhere;
+}
+.now[data-state='standby'] {
+  color: var(--ink-muted);
+  background: color-mix(in srgb, var(--ink-muted) 12%, transparent);
 }
 .addr {
   display: flex;

@@ -756,15 +756,26 @@ discovery scan so each host carries the plugins found for it:
 - SSDP is searched for `ssdp:all`, and the device description each answer points at is read from
   the device that answered (at most 64);
 - each address's name is looked up in DNS (on Linux and macOS; routers usually know the names
-  devices asked DHCP for).
+  devices asked DHCP for);
+- game consoles and Steam are asked, with one datagram to each address and the broadcast
+  address (v0.6.18): PlayStation 4 and 5 by their device discovery protocol (`SRCH`, UDP 987
+  and 9302; a console in rest mode answers too, with `620 Server Standby`), Xbox One and Series
+  by the SmartGlass discovery request (UDP 5050; it answers while on, with its name and Live ID)
+  and Steam by in-home streaming discovery (UDP 27036, also listening there for the status
+  Steam clients broadcast when the port is free).
 
 Each host has its address, its MAC address and the maker that MAC address is registered to (the
 IEEE registry's public MA-L listing, kept in `crates/runewatt-lan/data/oui.txt` and rebuilt by
 `scripts/oui.py`), whether the MAC address is a private one the device made up, its own name
 (SSDP friendly name, Chromecast name, mDNS instance or the name a plugin's scan found), its host
 name, its model, what it advertises, the plugins found for it, its web page and a guess at what
-it is (router, printer, TV, speaker, hub and so on). Nothing is sent to the devices beyond those
-questions, and nothing leaves the network.
+it is (router, printer, TV, speaker, hub and so on). A console or Steam client also has
+`console`: `platform` (`playstation`, `xbox`, `steam`), `model` (`PS5`, `Xbox`, `Steam Deck`,
+`Steam on Windows`), `name`, `state` (`on` or `standby`), `playing` (the game a PlayStation is
+running), `version`, `id` (PlayStation host id, Xbox Live ID, Steam instance id), and for Steam
+`users`, `in_game` and `locked`. PlayStations, Xboxes and Steam Decks are `game`; a PC running
+Steam is `computer`. Nothing is sent to the devices beyond those questions, and nothing leaves
+the network.
 
 `runewatt/plugins/network` returns the last network scan (`scanning`, `scanned_at`, `hosts`) and
 `runewatt/plugins/scan_network` scans now and returns it. Both need plugin management rights.

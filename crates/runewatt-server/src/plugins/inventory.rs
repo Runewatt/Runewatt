@@ -9,6 +9,7 @@
 //! address's name in DNS. Nothing leaves the network.
 
 use super::discovery::{self, Description, Found};
+use runewatt_lan::consoles::{self, Console};
 use runewatt_lan::{LiveNet, MdnsService, Network, SsdpResponse, oui, sysnet};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +20,7 @@ const TYPES_WAIT: Duration = Duration::from_secs(2);
 const MDNS_WAIT: Duration = Duration::from_secs(3);
 const SSDP_WAIT: Duration = Duration::from_secs(3);
 const ARP_SETTLE: Duration = Duration::from_millis(2500);
+const CONSOLES_WAIT: Duration = Duration::from_secs(3);
 const MAX_TYPES: usize = 64;
 const MAX_HOSTS: usize = 512;
 const MAX_DESCRIPTIONS: usize = 64;
@@ -100,6 +102,9 @@ pub struct Host {
     pub plugins: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
+    /// A game console or Steam: what it said about itself (on or resting, what it's playing).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub console: Option<Console>,
 }
 
 /// One thing a host advertises.
@@ -130,6 +135,7 @@ pub struct Heard {
     pub names: BTreeMap<Ipv4Addr, String>,
     pub own: Vec<Ipv4Addr>,
     pub gateways: Vec<Ipv4Addr>,
+    pub consoles: Vec<Console>,
 }
 
 fn v4(s: &str) -> Option<Ipv4Addr> {
@@ -145,7 +151,9 @@ pub async fn listen() -> Heard {
     let mut heard = tokio::task::spawn_blocking(|| {
         std::thread::scope(|s| {
             let around = sysnet::subnet_hosts();
+            let asked = around.clone();
             let wake = s.spawn(move || sysnet::wake_neighbors(&around, ARP_SETTLE));
+            let consoles = s.spawn(move || consoles::discover(&asked, CONSOLES_WAIT));
             let ssdp = s.spawn(|| LiveNet::new().search_ssdp("ssdp:all", SSDP_WAIT));
             let mut types: BTreeSet<String> =
                 runewatt_lan::live::mdns_service_types(TYPES_WAIT).iter().map(|t| short_type(t)).collect();
@@ -158,6 +166,7 @@ pub async fn listen() -> Heard {
             });
             let ssdp = ssdp.join().unwrap_or_default();
             let _ = wake.join();
+            let consoles = consoles.join().unwrap_or_default();
             let own = sysnet::self_ips()
                 .into_iter()
                 .filter_map(|ip| match ip {
@@ -179,6 +188,7 @@ pub async fn listen() -> Heard {
                 names: BTreeMap::new(),
                 own,
                 gateways,
+                consoles,
             }
         })
     })
@@ -210,6 +220,7 @@ fn addresses(heard: &Heard) -> BTreeSet<Ipv4Addr> {
     out.extend(heard.mdns.iter().flat_map(|s| s.addresses.iter().filter_map(|a| v4(a))));
     out.extend(heard.ssdp.iter().filter_map(|(r, _)| v4(&r.address)));
     out.extend(heard.own.iter().filter(|ip| ip.is_private()));
+    out.extend(heard.consoles.iter().map(|c| c.address).filter(Ipv4Addr::is_private));
     out
 }
 
@@ -359,6 +370,20 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
             }
         }
     }
+    // Consoles name themselves as their owner set them; a PlayStation or Xbox wins over Steam.
+    for c in &heard.consoles {
+        let Some(h) = by.get_mut(&c.address) else { continue };
+        if h.console.as_ref().is_some_and(|o| o.platform != "steam") {
+            continue;
+        }
+        if c.name.is_some() && (h.name.is_none() || c.platform != "steam") {
+            h.name.clone_from(&c.name);
+        }
+        if h.model.is_none() || c.platform != "steam" {
+            h.model = Some(c.model.clone());
+        }
+        h.console = Some(c.clone());
+    }
     for (ip, n) in &heard.names {
         if let Some(h) = by.get_mut(ip)
             && h.hostname.is_none()
@@ -395,8 +420,13 @@ pub fn kind(h: &Host, own: bool, gateway: bool) -> &'static str {
     let ssdp = |part: &str| h.services.iter().any(|s| s.via == "ssdp" && s.kind.contains(part));
     let plugin = |ids: &[&str]| h.plugins.iter().any(|p| ids.contains(&p.as_str()));
     let maker = |names: &[&str]| h.maker.as_deref().is_some_and(|m| names.iter().any(|n| m.contains(n)));
+    let console = h.console.as_ref();
     if own {
         "this"
+    } else if console.is_some_and(|c| c.platform != "steam" || c.model == "Steam Deck") {
+        "game"
+    } else if console.is_some() {
+        "computer"
     } else if gateway || ssdp(":InternetGatewayDevice:") || ssdp(":WANDevice:") {
         "router"
     } else if has("_ipp._tcp")
@@ -517,6 +547,33 @@ mod tests {
             names: [(Ipv4Addr::new(192, 168, 1, 20), "esp-plug.lan".to_string())].into(),
             own: vec![Ipv4Addr::new(192, 168, 1, 10)],
             gateways: vec![],
+            consoles: vec![
+                Console {
+                    address: Ipv4Addr::new(192, 168, 1, 80),
+                    platform: "playstation",
+                    model: "PS5".into(),
+                    name: Some("Living Room PS5".into()),
+                    state: "standby",
+                    ..Default::default()
+                },
+                Console {
+                    address: Ipv4Addr::new(192, 168, 1, 81),
+                    platform: "steam",
+                    model: "Steam Deck".into(),
+                    name: Some("steamdeck".into()),
+                    state: "on",
+                    in_game: true,
+                    ..Default::default()
+                },
+                Console {
+                    address: Ipv4Addr::new(192, 168, 1, 70),
+                    platform: "steam",
+                    model: "Steam on Windows".into(),
+                    name: Some("GAMING-PC".into()),
+                    state: "on",
+                    ..Default::default()
+                },
+            ],
         };
         let found = vec![Found {
             plugin_id: "tasmota".into(),
@@ -531,7 +588,13 @@ mod tests {
         }];
         let hosts = hosts(&heard, &found);
         let by = |ip: &str| hosts.iter().find(|h| h.address == ip).unwrap();
-        assert_eq!(hosts.len(), 8, "the public address is left out");
+        assert_eq!(hosts.len(), 10, "the public address is left out");
+        let ps = by("192.168.1.80");
+        assert_eq!((ps.kind, ps.name.as_deref(), ps.model.as_deref()), ("game", Some("Living Room PS5"), Some("PS5")));
+        assert_eq!(ps.console.as_ref().map(|c| c.state), Some("standby"));
+        assert_eq!(by("192.168.1.81").kind, "game");
+        let pc = by("192.168.1.70");
+        assert_eq!((pc.kind, pc.model.as_deref()), ("computer", Some("Steam on Windows")));
         let r = by("192.168.1.1");
         assert_eq!(
             (r.kind, r.name.as_deref(), r.model.as_deref(), r.maker.as_deref()),
@@ -562,7 +625,7 @@ mod tests {
             ("printer", Some("http://192.168.1.60:8080/"), Some("HP LaserJet"))
         );
         assert_eq!(printer.services.iter().map(|s| s.kind.as_str()).collect::<Vec<_>>(), ["_http._tcp", "_ipp._tcp"]);
-        assert_eq!(by("192.168.1.70").name.as_deref(), Some("Kitchen"));
+        assert_eq!(by("192.168.1.70").name.as_deref(), Some("Kitchen"), "Steam doesn't rename a named host");
     }
 
     #[test]

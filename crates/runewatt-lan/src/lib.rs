@@ -11,6 +11,7 @@
 //! hosts call it from a blocking thread.
 
 pub mod agent;
+pub mod consoles;
 pub mod fake;
 pub mod keystore;
 pub mod live;

@@ -129,3 +129,22 @@ it('never offers to inspect this machine', async () => {
   await nextTick()
   expect(el.querySelector('[data-testid="network-inspect"]')).toBeNull()
 })
+
+it('says what a console is doing, and finds it by that', async () => {
+  network.view = {
+    scanning: false,
+    scanned_at: 1,
+    hosts: [
+      { address: '192.168.1.80', name: 'Living Room PS5', model: 'PS5', kind: 'game', services: [], console: { platform: 'playstation', model: 'PS5', state: 'on', playing: 'Astro Bot' } },
+      { address: '192.168.1.81', name: 'steamdeck', model: 'Steam Deck', kind: 'game', services: [], console: { platform: 'steam', model: 'Steam Deck', state: 'on' } },
+      { address: '192.168.1.82', name: 'PS4-123', model: 'PS4', kind: 'game', services: [], console: { platform: 'playstation', model: 'PS4', state: 'standby' } },
+    ],
+  }
+  const el = mount()
+  await nextTick()
+  expect([...el.querySelectorAll('[data-testid="console-status"]')].map((s) => s.textContent!.trim())).toEqual(['Playing Astro Bot', 'Steam is open', 'In rest mode'])
+  app!.unmount()
+  const found = mount('astro')
+  await nextTick()
+  expect(found.querySelectorAll('.host')).toHaveLength(1)
+})

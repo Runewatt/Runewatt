@@ -124,6 +124,8 @@ export function agentBrief(i: Inspection): string {
     ['MAC', h.mac && (h.private_mac ? `${h.mac} (made up for privacy)` : h.mac)],
     ['Runewatt guesses it is', h.kind],
     ['Web page', h.page],
+    ['Console', h.console && [h.console.model, h.console.state === 'standby' ? 'in rest mode' : 'on', h.console.playing && `playing ${h.console.playing}`, h.console.version && `system ${h.console.version}`].filter(Boolean).join(', ')],
+    ['Console id', h.console?.id],
   ]
   const lines = [
     '# Help me make this device work with Runewatt',
@@ -176,4 +178,15 @@ export function agentBrief(i: Inspection): string {
       'How Runewatt plugins are written: docs/plugins.md in https://github.com/Runewatt/Runewatt.',
   )
   return lines.join('\n')
+}
+
+/** What a console is doing, in a few words, or null when it said nothing. */
+export function consoleStatus(h: NetworkHost): string | null {
+  const c = h.console
+  if (!c) return null
+  if (c.state === 'standby') return t('net.resting')
+  if (c.playing) return t('net.playing', { game: c.playing })
+  if (c.in_game) return t('net.in_game')
+  if (c.platform === 'steam') return c.locked ? t('net.steam_locked') : t('net.steam_on')
+  return t('net.on')
 }

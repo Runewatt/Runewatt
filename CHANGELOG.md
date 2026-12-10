@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.18 (2026-12-09)
+
+- A network scan now finds game consoles and Steam: PlayStation 4 and 5 (on or in rest mode, its name, system version and the game it's playing), Xbox One and Series (its name and Live ID, while it's on) and every computer running Steam (its name, OS, whether a game is running, whether the screen is locked, and whether it's a Steam Deck). Plugins › Network shows what each is doing (Playing Astro Bot, In rest mode, Steam is open), and the search finds a console by the game it's playing.
+- PlayStations, Xboxes and Steam Decks count as game consoles; a PC running Steam counts as a computer. Scripts get the same in each host's console field (runewatt/plugins/network, GET /api/runewatt/network).
+- The brief Copy for an AI agent writes includes a console's model, state, game and id.
+
 ## v0.6.17 (2026-12-09)
 
 - Inspect on a device in Plugins › Network looks closer: which of 44 common ports accept a connection (web servers, TV and media remotes, ESPHome, Tuya, Yeelight, MQTT, Global Caché iTach, printers, cameras), what a web server on each says (status, server, page title, whether it wants a login, where it redirects), what line-based services greet with, and the details the device announces over mDNS (its TXT records: model ids, firmware versions). Nothing on the device changes.

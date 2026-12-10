@@ -199,6 +199,24 @@ export interface HostService {
   txt?: Record<string, string>
 }
 
+/** A game console or a Steam client, from the discovery protocol it answered. */
+export interface HostConsole {
+  platform: 'playstation' | 'xbox' | 'steam'
+  /** `PS5`, `Xbox`, `Steam Deck`, `Steam on Windows`… */
+  model: string
+  name?: string
+  state: 'on' | 'standby'
+  /** The game or app it's running (PlayStation). */
+  playing?: string
+  version?: string
+  /** PlayStation host id, Xbox Live ID, Steam instance id. */
+  id?: string
+  /** Steam: signed-in users. */
+  users?: number
+  in_game?: boolean
+  locked?: boolean
+}
+
 /** One host on the network (`runewatt/plugins/network`). Names and models are the device's own text. */
 export interface NetworkHost {
   address: string
@@ -215,6 +233,7 @@ export interface NetworkHost {
   /** Catalog plugins discovery found here. */
   plugins?: string[]
   page?: string
+  console?: HostConsole
 }
 
 export interface NetworkView {
