@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.38 (2026-12-10)
+
+### Added
+
+- **Pi-hole plugin** (`pihole`): queries and blocked queries today, the blocked share, blocklist size and clients, a Blocking switch, `pihole.disable` for a number of minutes and `pihole.enable`, and an Update available sensor. Works with Pi-hole 6's REST API (one session kept and given back on shutdown; app passwords work with two-factor sign-in) and Pi-hole 5's API token.
+
 ## v0.6.37 (2026-12-10)
 
 - The demo house has a network now: Plugins, Network shows what a scan of a typical home finds (a router, a NAS with its UPS, the Hue Bridge, a TV, speakers, a printer, three game consoles with what they're doing, a camera, smart plugs and phones), and Inspect looks closer at any of them, so the tab can be tried without a server.

@@ -58,6 +58,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 43 | TP-Link Kasa and Tapo (plugs, power strips, switches, dimmers, bulbs) | `kasa` | **functional** (6 tests) | LAN UDP 9999 and TCP 9999 (scrambled JSON, older Kasa) or UDP 20002 discovery and HTTP with the KLAP handshake and AES (Tapo, newer Kasa); broadcast discovery | needs `runewatt:udp`, `runewatt:lan` |
 | 44 | UPSes through Network UPS Tools | `nut` | **functional** (5 tests) | LAN TCP 3493 (upsd text protocol: `LIST UPS`, `LIST VAR`, `INSTCMD` after `USERNAME`/`PASSWORD`) | needs `runewatt:lan` |
 | 45 | Network printers (IPP, AirPrint, IPP Everywhere, shared print queues) | `ipp` | **functional** (6 tests) | LAN HTTP 631 (IPP Get-Printer-Attributes, binary RFC 8010 encoding); mDNS `_ipp._tcp` | needs `runewatt:lan` |
+| 46 | Pi-hole (6 and 5) | `pihole` | **functional** (6 tests) | LAN HTTP or HTTPS (REST API under `/api` with a session id in `X-FTL-SID`; Pi-hole 5's `/admin/api.php` with the API token) | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1334,6 +1335,30 @@ needs none of them.
   look). Written from RFC 8010/8011 and PWG 5100.13. **Not yet tried with a real printer.**
 - **Next:** printers that answer only on `ipps` (TLS), paper trays (`printer-input-tray`),
   printer alerts.
+
+---
+
+## 46. Pi-hole (`pihole`): functional
+
+- **Transport:** Pi-hole 6's REST API: `POST /api/auth` with the web password or an app
+  password gives a session id, sent back as `X-FTL-SID` and reused for as long as it's valid
+  (Pi-hole allows few sessions, 16 by default); a `401` signs in again once, and the session
+  is given back with `DELETE /api/auth` on shutdown. Each poll reads `GET /api/stats/summary`
+  and `GET /api/dns/blocking`; `POST /api/dns/blocking` pauses or resumes, with a timer when
+  asked. `GET /api/info/version` every hour or so. A `404` from `/api/auth` means Pi-hole 5:
+  `/admin/api.php?summaryRaw`, `?disable[=seconds]`, `?enable`, `?versions` with the API
+  token as `auth`. HTTPS (its own certificate) is trusted on first use.
+- **Entities:** a device with a Blocking switch (`resumes_in_seconds` while paused for a
+  while), sensors for queries and blocked queries today, the blocked share, domains on the
+  blocklists and active clients, and an Update available binary sensor (diagnostic) with the
+  installed version. `pihole.disable` (optional `duration` in minutes) and `pihole.enable`.
+- **Contract:** `lan:http:{config.host}`; the host may be typed as a URL
+  (`https://pi.hole/admin/`).
+- **Verification:** unit tests of addresses and both APIs' numbers; harness tests against a
+  fake Pi-hole 6 and 5 (pausing from the switch and for minutes, a session that runs out,
+  signing out, a wrong password, no free sessions, no password, updates, unavailable and
+  back). Written from the Pi-hole API documentation. **Not yet tried with a real Pi-hole.**
+- **Next:** per-client numbers, top blocked domains, updating the blocklists (`gravity`).
 
 ---
 

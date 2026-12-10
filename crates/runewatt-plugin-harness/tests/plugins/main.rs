@@ -38,6 +38,7 @@ mod nanoleaf;
 mod nut;
 mod onedrive;
 mod onvif;
+mod pihole;
 mod powerview;
 mod roku;
 mod rtsp_camera;

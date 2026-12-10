@@ -30,6 +30,7 @@ pub mod nanoleaf;
 pub mod nut;
 pub mod onedrive;
 pub mod onvif;
+pub mod pihole;
 pub mod powerview;
 pub mod roku;
 pub mod samsung;

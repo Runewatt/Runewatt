@@ -1,0 +1,63 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.pihole",
+  "name": "Pi-hole",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Pi-hole, the network-wide ad blocker: today's queries and how many were blocked, how many domains its blocklists hold, active clients, and a switch that pauses blocking for a few minutes or until it's turned back on. Works with Pi-hole 6 and Pi-hole 5.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "pihole"
+  ],
+  "entity_domains": [
+    "switch",
+    "sensor",
+    "binary_sensor"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Reads your Pi-hole's numbers and pauses or resumes blocking."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "host"
+    ],
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Pi-hole address",
+        "description": "Like pi.hole, 192.168.1.3 or https://pi.hole:443."
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "title": "Password",
+        "description": "Pi-hole 6: the web password or an app password (Settings › Web interface / API). Pi-hole 5: the API token. Leave empty if there's none."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 10
+      }
+    }
+  },
+  "keywords": [
+    "network",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}
