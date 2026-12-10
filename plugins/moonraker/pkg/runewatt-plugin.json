@@ -1,0 +1,65 @@
+{
+  "manifest_version": 1,
+  "id": "dev.runewatt.examples.moonraker",
+  "name": "Moonraker (Klipper)",
+  "version": "0.1.0",
+  "api": "0.2.0",
+  "extensions": [
+    "runewatt:lan@0.1.0"
+  ],
+  "description": "Klipper 3D printers through Moonraker, the API behind Mainsail and Fluidd: what the printer is doing, the file being printed, progress and time left, nozzle and bed temperatures, whether it's printing or shut down on an error, buttons to pause, resume and cancel, and a service that sends G-code or runs macros.",
+  "authors": [
+    "Runewatt contributors"
+  ],
+  "license": "MIT-0",
+  "entry": "plugin.wasm",
+  "domains": [
+    "moonraker"
+  ],
+  "entity_domains": [
+    "sensor",
+    "binary_sensor",
+    "button"
+  ],
+  "capabilities": [
+    {
+      "capability": "lan:http:{config.host}",
+      "reason": "Talks to Moonraker at the address you entered."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": [
+      "host"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Moonraker address",
+        "description": "Like voron.local, 192.168.1.51:7125 or http://mainsail.local. A bare address uses port 7125."
+      },
+      "api_key": {
+        "type": "string",
+        "format": "password",
+        "title": "API key",
+        "description": "Only if Moonraker asks for one: it's under Machine › Authorization in Mainsail, or run `moonraker api key` (leave it empty when this address is in trusted_clients)."
+      },
+      "poll_seconds": {
+        "type": "integer",
+        "default": 10,
+        "minimum": 5
+      }
+    }
+  },
+  "keywords": [
+    "3d printing",
+    "klipper",
+    "sensors",
+    "local network"
+  ],
+  "limits": {
+    "memory_mb": 32,
+    "storage_kb": 1024
+  }
+}

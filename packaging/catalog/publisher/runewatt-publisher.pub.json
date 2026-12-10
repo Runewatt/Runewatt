@@ -27,6 +27,7 @@
     "dev.runewatt.examples.lutron",
     "dev.runewatt.examples.matter",
     "dev.runewatt.examples.modbus",
+    "dev.runewatt.examples.moonraker",
     "dev.runewatt.examples.mqtt",
     "dev.runewatt.examples.musiccast",
     "dev.runewatt.examples.nanoleaf",

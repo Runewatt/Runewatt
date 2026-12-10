@@ -67,6 +67,7 @@ and where the prototype stands. Status as of 2026-11-29.
 | 52 | Tesla Wall Connector | `tesla-wall-connector` | **functional** (4 tests) | LAN HTTP `/api/1/*` | needs `runewatt:lan` |
 | 53 | OctoPrint | `octoprint` | **functional** (5 tests) | LAN HTTP `/api/*`, application key | needs `runewatt:lan` |
 | 54 | Unfolded Circle Remote | `unfolded-circle` | **functional** (4 tests) | LAN HTTP `/api/*`, PIN or API key | needs `runewatt:lan` |
+| 55 | Moonraker (Klipper) | `moonraker` | **functional** (5 tests) | LAN HTTP, optional API key | needs `runewatt:lan` |
 
 Rows S1–S7 are the standards layer (see [standards.md](standards.md) for the full coverage
 map: Z-Wave, ESPHome, Shelly, Cast, KNX, Modbus, BLE and the rest).
@@ -1532,7 +1533,7 @@ needs none of them.
   G-code parsing; harness tests against a fake OctoPrint (ready, a print paused, resumed and
   cancelled, G-code, the printer switched off then OctoPrint down, a wrong key). **Not yet
   tried with a real OctoPrint.**
-- **Next:** the webcam snapshot as a camera; Moonraker (Klipper) as its own plugin.
+- **Next:** the webcam snapshot as a camera. Klipper printers are section 55.
 
 ---
 
@@ -1553,6 +1554,29 @@ needs none of them.
   and back, a wrong PIN). **Not yet tried with a real remote.**
 - **Next:** live updates over the remote's WebSocket; learning IR codes through a dock;
   discovery over mDNS.
+
+---
+
+## 55. Moonraker (Klipper) (`moonraker`): functional
+
+- **Transport:** Moonraker's HTTP API, on port 7125 for a bare host or as typed (Mainsail and
+  Fluidd pass it through on 80). No sign-in on a default install (`trusted_clients`), or an API
+  key as `X-Api-Key`. `GET /server/info` (`klippy_connected`, `klippy_state`) and
+  `GET /printer/info` (hostname, Klipper version) at setup; every poll `GET /server/info` and
+  `GET /printer/objects/query?webhooks&print_stats&virtual_sdcard&extruder&heater_bed`.
+- **Entities:** Status (enum: offline, ready, printing, paused, complete, cancelled, error),
+  Progress (`virtual_sdcard.progress`), Time left (estimated from `print_duration` and the
+  progress), Printing file, Nozzle and Bed temperature (target as an attribute), Printing and
+  Printer error binary sensors, and Pause, Resume and Cancel buttons
+  (`POST /printer/print/{pause,resume,cancel}`). Service `moonraker.send_gcode`
+  (`POST /printer/gcode/script`). Keyed by address.
+- **Contract:** `lan:http:{config.host}`.
+- **Verification:** unit tests of addresses and of reading the query (printing, the states,
+  Klipper shut down); harness tests against a fake Moonraker (ready, a print paused, resumed and
+  cancelled, G-code, Klipper off then shut down then Moonraker down, an API key). **Not yet
+  tried with a real printer.**
+- **Next:** live updates over Moonraker's WebSocket; more heaters (`extruder1`, chamber);
+  the webcam from `/server/webcams/list`; slicer time estimates from the file's metadata.
 
 ---
 

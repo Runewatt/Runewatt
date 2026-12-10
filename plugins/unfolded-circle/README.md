@@ -6,6 +6,16 @@ Unfolded Circle Remote Two and Remote 3 over their local API: the battery, wheth
 - Domain: `unfolded_circle`
 - Needs the `runewatt:lan@0.1.0` extension (see [docs/plugins.md](../../docs/plugins.md#lan-access-runewattlan))
 
+## Controlling Runewatt from the remote
+
+This plugin brings the remote into Runewatt. The other direction, the remote showing and controlling Runewatt's lights, players, covers and climate, needs no plugin: Runewatt speaks the same WebSocket API as Home Assistant, so the remote's built-in Home Assistant integration connects to it.
+
+1. In Runewatt, open **Settings › Access tokens** and make a token for the remote.
+2. In the remote's web configurator, add the **Home Assistant** integration. For the address, use `ws://<Runewatt's address>:9288/api/websocket`; for the token, paste the one you made.
+3. Pick the entities to add, as you would with Home Assistant.
+
+If something doesn't show or doesn't work, report it: it's a gap in Runewatt's Home Assistant compatibility, and those get fixed.
+
 ## Notes
 
 - **status**: functional prototype. Not tried with a real remote yet.

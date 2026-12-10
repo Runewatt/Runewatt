@@ -24,7 +24,7 @@ wired yourself) can fetch a picture from a URL. Runewatt gives those a **picture
 
 1. Hold the frame's button to start its setup, join its Wi-Fi network from your phone,
    and on the setup page choose a **custom server**. Enter Runewatt's address as shown at
-   the top of the E-ink frames page, for example `http://192.168.1.20:8123`.
+   the top of the E-ink frames page, for example `http://192.168.1.20:9288`.
 2. After it joins your Wi-Fi, the frame shows a short **code**.
 3. On the E-ink frames page, type the code and choose **Add**. Frames that have asked
    but are not added yet are also listed under the code box.

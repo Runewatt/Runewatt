@@ -807,6 +807,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonraker"
+version = "0.1.0"
+dependencies = [
+ "runewatt-plugin-sdk",
+ "serde",
+]
+
+[[package]]
 name = "mqtt"
 version = "0.1.0"
 dependencies = [
@@ -1013,18 +1021,18 @@ dependencies = [
 
 [[package]]
 name = "runewatt-consoles"
-version = "0.6.56"
+version = "0.6.57"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "runewatt-ir"
-version = "0.6.56"
+version = "0.6.57"
 
 [[package]]
 name = "runewatt-kasa"
-version = "0.6.56"
+version = "0.6.57"
 dependencies = [
  "aes",
  "md-5",

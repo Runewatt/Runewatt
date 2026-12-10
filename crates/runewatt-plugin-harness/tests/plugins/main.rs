@@ -37,6 +37,7 @@ mod lifx;
 mod lutron;
 mod matter;
 mod modbus;
+mod moonraker;
 mod mqtt;
 mod musiccast;
 mod nanoleaf;

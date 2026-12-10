@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.6.57 (2026-12-10)
+
+### Added
+
+- Moonraker (Klipper) plugin: Klipper 3D printers through Moonraker, the API behind Mainsail and Fluidd. Status, progress, time left, the file being printed, nozzle and bed temperatures, printing and error binary sensors, pause, resume and cancel buttons, and a `moonraker.send_gcode` service. No sign-in on a default install, or an optional API key.
+- The Unfolded Circle plugin's README explains pointing the remote's Home Assistant integration at Runewatt, so the remote can control Runewatt's devices too.
+
+### Fixed
+
+- The e-ink frame guide used Home Assistant's port in its example; Runewatt listens on 9288.
+
 ## v0.6.56 (2026-12-10)
 
 ### Added

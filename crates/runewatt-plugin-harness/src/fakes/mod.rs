@@ -29,6 +29,7 @@ pub mod knx;
 pub mod lifx;
 pub mod matter;
 pub mod modbus;
+pub mod moonraker;
 pub mod mqtt;
 pub mod musiccast;
 pub mod nanoleaf;
