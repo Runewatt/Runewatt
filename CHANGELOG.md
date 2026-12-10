@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.17 (2026-12-09)
+
+- Inspect on a device in Plugins › Network looks closer: which of 44 common ports accept a connection (web servers, TV and media remotes, ESPHome, Tuya, Yeelight, MQTT, Global Caché iTach, printers, cameras), what a web server on each says (status, server, page title, whether it wants a login, where it redirects), what line-based services greet with, and the details the device announces over mDNS (its TXT records: model ids, firmware versions). Nothing on the device changes.
+- Copy for an AI agent copies a Markdown summary of the device to paste into a chat with one, with the Runewatt operations it can use through MCP to try the device's protocol out and the request to ask before changing anything.
+- New operations, over WebSocket, REST and MCP (plugins:manage): list_network_hosts, scan_network, inspect_network_host and probe_network_host. A probe sends one HTTP, TCP or UDP request of the caller's own and returns the answer (at most 16 KB out, 64 KB back, 8 seconds). They only reach hosts the last network scan listed, never this machine, and every one is written to the audit log. The MCP instructions describe the workflow.
+- Network hosts' mDNS services now carry their TXT records.
+- Fixed the Linux build's clippy check (an unneeded std::mem qualification in reverse DNS).
+
 ## v0.6.16 (2026-12-09)
 
 - Plugins › Network lists everything on your network, not only devices a plugin is for. Scan network (about fifteen seconds) shows each device's address, its MAC address and who made it (from the IEEE registry's public list), whether the MAC address is a private one it made up, its own name and host name, its model, what it offers (AirPlay, Chromecast, HomeKit, printing, file sharing, a web page and so on), which plugin works with it, and a guess at what it is. Search by any of it, filter by kind, open a device's page, or review the catalog plugin for it.

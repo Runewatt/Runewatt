@@ -21,6 +21,7 @@ mod bundled;
 pub mod discovery;
 pub mod github;
 pub mod http;
+pub mod inspect;
 pub mod inventory;
 mod official;
 pub mod probes;
@@ -957,6 +958,30 @@ impl PluginSystem {
         self.discover(false).await;
         self.discovery.scan_network(unix_now()).await;
         self.discovery.network_view()
+    }
+
+    /// The host at `address`, which the last network scan must have listed (never this machine).
+    fn scanned_host(&self, address: &str) -> Result<(std::net::Ipv4Addr, inventory::Host), WsError> {
+        let ip = address.parse().map_err(|_| WsError::invalid("address is an IPv4 address"))?;
+        let host = self.discovery.network_host(address).ok_or_else(|| {
+            WsError::not_found("Scan the network first: only a device the last scan listed can be looked at")
+        })?;
+        Ok((ip, host))
+    }
+
+    /// Look closer at a host the network scan found: its open ports, what they say.
+    pub async fn inspect_device(&self, address: &str) -> Result<Value, WsError> {
+        let (ip, host) = self.scanned_host(address)?;
+        let ports = inspect::inspect(ip).await;
+        tracing::info!(target: "runewatt::audit", address, open = ports.len(), "inspected a network device");
+        Ok(json!({"host": host, "ports": ports}))
+    }
+
+    /// Send one request of the asker's own to a host the network scan found ([`inspect::probe`]).
+    pub async fn probe_device(&self, address: &str, req: &Value) -> Result<Value, WsError> {
+        let (ip, _) = self.scanned_host(address)?;
+        tracing::info!(target: "runewatt::audit", address, kind = ?req["kind"].as_str(), port = ?req["port"].as_u64(), "probed a network device");
+        inspect::probe(ip, req).await.map_err(|e| WsError::new("probe_failed", e))
     }
 
     /// What the last scan found, and for which plugins (installed or not).
@@ -2152,36 +2177,129 @@ fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required})
 }
 
+const INSPECT_SUMMARY: &str = "Look closer at a host the last network scan listed: which common ports accept a connection, what a web server on them says (status, server, page title, whether it wants a login) and what line-based services greet with";
+const PROBE_SUMMARY: &str =
+    "Send one request to a host the last network scan listed and return its answer, to try a device's protocol out";
+
+fn probe_schema() -> Value {
+    obj(
+        json!({
+            "address": {"type": "string", "description": "IPv4 address of a host the last network scan listed"},
+            "kind": {"type": "string", "enum": ["http", "tcp", "udp"], "description": "default http"},
+            "port": {"type": "integer", "description": "default 80 (443 with tls) for http; required for tcp and udp"},
+            "method": {"type": "string", "description": "http: GET, POST, PUT, …"},
+            "path": {"type": "string", "description": "http: starts with /"},
+            "headers": {"type": "object", "additionalProperties": {"type": "string"}, "description": "http: at most 32"},
+            "body": {"type": "string", "description": "http: the request body"},
+            "tls": {"type": "boolean", "description": "http: https (self-signed certificates accepted)"},
+            "send": {"type": "string", "description": "tcp/udp: what to send, text with \\r \\n \\t escapes, or hex digits when hex is true"},
+            "hex": {"type": "boolean", "description": "tcp/udp: send is hex digits"},
+            "wait_ms": {"type": "integer", "description": "how long to wait for an answer, at most 8000"}
+        }),
+        &["address"],
+    )
+}
+
+/// A [`WsError`] as a REST answer.
+fn rest_error(e: WsError) -> axum::response::Response {
+    use axum::http::StatusCode;
+    let status = match e.code {
+        "not_found" => StatusCode::NOT_FOUND,
+        "invalid_format" => StatusCode::BAD_REQUEST,
+        "probe_failed" => StatusCode::BAD_GATEWAY,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    runewatt_api::rest::message(status, e.message)
+}
+
+/// The network list and device inspector over REST, so MCP agents can help work a device out.
+fn network_routes(sys: &Arc<PluginSystem>) -> Vec<RouteSpec> {
+    use axum::response::IntoResponse;
+    let any = || json!({"type": "object", "additionalProperties": true});
+    let (s1, s2, s3, s4) = (sys.clone(), sys.clone(), sys.clone(), sys.clone());
+    vec![
+        RouteSpec::get("/api/runewatt/network", "list_network_hosts", "network", Need::PluginsManage, "Every host the last network scan found: address, maker, name, model, kind, mDNS and UPnP services (with TXT records) and the plugins for it", move || {
+            let s = s1.clone();
+            axum::routing::get(move |runewatt_api::Authed(_): runewatt_api::Authed| {
+                let s = s.clone();
+                async move { axum::Json(s.discovery.network_view()).into_response() }
+            })
+        })
+        .response(any()),
+        RouteSpec::post("/api/runewatt/network/scan", "scan_network", "network", Need::PluginsManage, "Scan the network now (about ten seconds) and return every host on it", move || {
+            let s = s2.clone();
+            axum::routing::post(move |runewatt_api::Authed(_): runewatt_api::Authed| {
+                let s = s.clone();
+                async move { axum::Json(s.scan_network().await).into_response() }
+            })
+        })
+        .response(any()),
+        RouteSpec::post("/api/runewatt/network/inspect", "inspect_network_host", "network", Need::PluginsManage, INSPECT_SUMMARY, move || {
+            let s = s3.clone();
+            axum::routing::post(move |runewatt_api::Authed(_): runewatt_api::Authed, axum::Json(b): axum::Json<Value>| {
+                let s = s.clone();
+                async move {
+                    let Some(address) = b["address"].as_str() else {
+                        return rest_error(WsError::invalid("address is required"));
+                    };
+                    match s.inspect_device(address).await {
+                        Ok(v) => axum::Json(v).into_response(),
+                        Err(e) => rest_error(e),
+                    }
+                }
+            })
+        })
+        .body(obj(json!({"address": {"type": "string"}}), &["address"]))
+        .response(any()),
+        RouteSpec::post("/api/runewatt/network/probe", "probe_network_host", "network", Need::PluginsManage, PROBE_SUMMARY, move || {
+            let s = s4.clone();
+            axum::routing::post(move |runewatt_api::Authed(_): runewatt_api::Authed, axum::Json(b): axum::Json<Value>| {
+                let s = s.clone();
+                async move {
+                    let Some(address) = b["address"].as_str() else {
+                        return rest_error(WsError::invalid("address is required"));
+                    };
+                    match s.probe_device(address, &b).await {
+                        Ok(v) => axum::Json(v).into_response(),
+                        Err(e) => rest_error(e),
+                    }
+                }
+            })
+        })
+        .describe("Only hosts the last scan listed, never this machine; at most 16 KB out and 64 KB back. http answers {status, headers, body}; tcp and udp answer what came back as text or hex. Each probe is written to the audit log.")
+        .body(probe_schema())
+        .response(any()),
+    ]
+}
+
 /// `GET /api/runewatt/plugins` — installed plugins over REST (for scripts and MCP agents).
 pub fn plugin_routes(sys: Arc<PluginSystem>) -> Vec<RouteSpec> {
-    vec![
-        RouteSpec::get(
-            "/api/runewatt/plugins",
-            "list_plugins",
-            "plugins",
-            Need::PluginsRead,
-            "Installed plugins with status, grants and resource use",
-            move || {
+    let mut routes = network_routes(&sys);
+    routes.extend([RouteSpec::get(
+        "/api/runewatt/plugins",
+        "list_plugins",
+        "plugins",
+        Need::PluginsRead,
+        "Installed plugins with status, grants and resource use",
+        move || {
+            let sys = sys.clone();
+            axum::routing::get(move |runewatt_api::Authed(p): runewatt_api::Authed| {
                 let sys = sys.clone();
-                axum::routing::get(move |runewatt_api::Authed(p): runewatt_api::Authed| {
-                    let sys = sys.clone();
-                    async move {
-                        use axum::response::IntoResponse;
-                        match sys.list() {
-                            Ok(v) => axum::Json(Value::from(
-                                v.into_iter().map(|x| view_for(&p.scopes, x)).collect::<Vec<_>>(),
-                            ))
-                            .into_response(),
-                            Err(e) => {
-                                runewatt_api::rest::message(axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.message)
-                            }
+                async move {
+                    use axum::response::IntoResponse;
+                    match sys.list() {
+                        Ok(v) => {
+                            axum::Json(Value::from(v.into_iter().map(|x| view_for(&p.scopes, x)).collect::<Vec<_>>()))
+                                .into_response()
                         }
+                        Err(e) => runewatt_api::rest::message(axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.message),
                     }
-                })
-            },
-        )
-        .response(json!({"type": "array", "items": {"type": "object", "additionalProperties": true}})),
-    ]
+                }
+            })
+        },
+    )
+    .response(json!({"type": "array", "items": {"type": "object", "additionalProperties": true}}))]);
+    routes
 }
 
 impl WsExtension for PluginsExt {
@@ -2203,6 +2321,9 @@ impl WsExtension for PluginsExt {
                 .params(obj(json!({"address": {"type": "string"}, "web_password": {"type": "string"}}), &["address"])),
             WsCommandSpec::new("runewatt/plugins/network", Need::PluginsManage, "Every host on the network from the last network scan: address, MAC address and maker, names, a guess at what it is, what it advertises over mDNS and SSDP, the plugins found for it and its web page"),
             WsCommandSpec::new("runewatt/plugins/scan_network", Need::PluginsManage, "Scan the network now (about ten seconds) and return every host on it"),
+            WsCommandSpec::new("runewatt/plugins/inspect_device", Need::PluginsManage, INSPECT_SUMMARY)
+                .params(obj(json!({"address": {"type": "string"}}), &["address"])),
+            WsCommandSpec::new("runewatt/plugins/probe_device", Need::PluginsManage, PROBE_SUMMARY).params(probe_schema()),
             WsCommandSpec::new("runewatt/plugins/worker", Need::PluginsRead, "The separate plugin process: whether it's on, its lockdown, memory and restarts"),
             WsCommandSpec::new("runewatt/plugins/refresh_catalog", Need::PluginsManage, "Refresh the network catalog now"),
             WsCommandSpec::new("runewatt/plugins/install", Need::PluginsManage, "Install or upgrade a plugin with the approved grants (non-admins may approve only capabilities their own scopes cover)")
@@ -2267,6 +2388,8 @@ impl WsExtension for PluginsExt {
                 | "setup_device"
                 | "network"
                 | "scan_network"
+                | "inspect_device"
+                | "probe_device"
                 | "worker"
                 | "logs"
                 | "refresh_catalog"
@@ -2343,6 +2466,14 @@ impl WsExtension for PluginsExt {
                         }
                         "network" => Ok(sys.discovery.network_view()),
                         "scan_network" => Ok(sys.scan_network().await),
+                        "inspect_device" => {
+                            let address = req.str("address").ok_or_else(|| WsError::invalid("address is required"))?;
+                            sys.inspect_device(address).await
+                        }
+                        "probe_device" => {
+                            let address = req.str("address").ok_or_else(|| WsError::invalid("address is required"))?;
+                            sys.probe_device(address, &req.msg).await
+                        }
                         "worker" => Ok(sys.worker_status()),
                         "refresh_catalog" => sys.refresh_catalog().await,
                         "install" => {

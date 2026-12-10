@@ -3,7 +3,10 @@
 // findable by any of it. Scanning only listens and asks (runewatt/plugins/scan_network).
 import { computed, onMounted, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import NewPip from '@/components/NewPip.vue'
+import DeviceInspector from './DeviceInspector.vue'
 import { t } from '@/i18n'
+import { markSeen } from '@/news'
 import { usePlugins } from '@/stores/plugins'
 import { useNetwork } from '@/stores/network'
 import { KIND_ICON, byAddress, hostTitle, kindLabel, serviceLabels } from '@/plugins/network'
@@ -14,6 +17,11 @@ const emit = defineEmits<{ review: [pluginId: string] }>()
 const network = useNetwork()
 const plugins = usePlugins()
 const only = ref<HostKind | null>(null)
+const inspecting = ref<NetworkHost | null>(null)
+function inspect(h: NetworkHost) {
+  inspecting.value = h
+  markSeen('device-inspector')
+}
 
 onMounted(() => {
   if (!network.view) void network.load()
@@ -54,7 +62,7 @@ function about(h: NetworkHost) {
 <template>
   <section class="net" data-testid="network-panel" aria-labelledby="net-h">
     <div class="net-head">
-      <h2 id="net-h"><Icon name="mdi:lan" :size="18" /> {{ t('net.h') }}</h2>
+      <h2 id="net-h"><Icon name="mdi:lan" :size="18" /> {{ t('net.h') }}<NewPip id="device-inspector" /></h2>
       <button class="btn btn-small btn-primary" type="button" data-testid="network-scan" :disabled="network.scanning" @click="network.scan()">
         <Icon name="restart" :size="16" />{{ network.scanning ? t('net.scanning') : t('net.scan') }}
       </button>
@@ -88,11 +96,17 @@ function about(h: NetworkHost) {
             </template>
           </span>
         </div>
-        <a v-if="h.page" class="btn btn-small page" :href="h.page" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="16" />{{ t('pv.dev_page') }}</a>
+        <div class="acts">
+          <a v-if="h.page" class="btn btn-small" :href="h.page" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="16" />{{ t('pv.dev_page') }}</a>
+          <button v-if="h.kind !== 'this'" type="button" class="btn btn-small" data-testid="network-inspect" @click="inspect(h)">
+            <Icon name="mdi:magnify-scan" :size="16" />{{ t('net.inspect') }}
+          </button>
+        </div>
       </li>
     </ul>
     <p v-else-if="hosts.length" class="meta none">{{ t('net.none', { q }) }}</p>
     <p v-else class="meta none">{{ network.scanning ? t('net.scanning') : t('net.not_yet') }}</p>
+    <DeviceInspector :host="inspecting" @close="inspecting = null" />
   </section>
 </template>
 
@@ -243,8 +257,14 @@ button.chip-add {
   cursor: pointer;
   border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
 }
-.page {
+.acts {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.acts .btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -257,7 +277,8 @@ button.chip-add {
   .host {
     flex-wrap: wrap;
   }
-  .page {
+  .acts {
+    flex-direction: row;
     margin-left: 52px;
   }
 }

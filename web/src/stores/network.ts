@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import type { NetworkView } from '@/plugins/types'
+import type { Inspection, NetworkView } from '@/plugins/types'
 import { useHass } from './hass'
 import { useToasts } from './toasts'
 
@@ -36,6 +36,18 @@ export const useNetwork = defineStore('network', () => {
     }
   }
 
+  /** Look closer at one host the scan listed: its open ports and what they answer (a few seconds). */
+  async function inspect(address: string): Promise<Inspection | null> {
+    const c = hass.conn
+    if (!c) return null
+    try {
+      return await c.sendMessagePromise<Inspection>({ type: 'runewatt/plugins/inspect_device', address })
+    } catch (e) {
+      toasts.push(e instanceof Error ? e.message : String(e), 'error')
+      return null
+    }
+  }
+
   watch(
     () => hass.conn,
     () => {
@@ -43,5 +55,5 @@ export const useNetwork = defineStore('network', () => {
     },
   )
 
-  return { view, scanning, load, scan }
+  return { view, scanning, load, scan, inspect }
 })

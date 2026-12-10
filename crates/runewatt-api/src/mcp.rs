@@ -391,7 +391,7 @@ automations:propose it is saved as a draft for the person to review and turn on.
 pending version (live: false) and the version that was running keeps running. To explain why something did or \
 didn't happen, search_automation_runs with its entity_id lists the automations that use it, their runs and how \
 often their triggers' entities changed; get_automation_trace shows one run step by step. An automation's missing \
-field names entities, devices or actions it uses that are gone.";
+field names entities, devices or actions it uses that are gone. To help add a device no integration covers (needs plugins:manage): list_network_hosts shows every host the last network scan found, inspect_network_host lists a host's open ports and what they answer, and probe_network_host sends it one HTTP, TCP or UDP request and returns the answer. Work its protocol out from read-only requests first, and ask the person before sending anything that changes the device's settings.";
 
 /// The arguments `read_api` and `run_api` take.
 fn operation_input_schema(with_body: bool) -> Value {

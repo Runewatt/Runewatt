@@ -318,6 +318,11 @@ second call, preview in view. REST and WebSocket clients aren't asked.
 The `initialize` instructions describe the workflow for writing automations: `find_entities`,
 `validate_automation`, `dry_run_automation` (and `replay_automation` over recorded history),
 then `save_automation` (a draft, with `automations:propose`). See [automations](automations.md#for-ai-agents).
+They also describe helping add a device no integration covers, with `plugins:manage`:
+`list_network_hosts`, `inspect_network_host` (open ports and what they answer) and
+`probe_network_host` (one HTTP, TCP or UDP request and its answer), limited to hosts the last
+network scan listed. Plugins › Network › Inspect copies a brief for an agent that starts from
+there. See [plugins](plugins.md#inspecting-a-device-with-an-ai-agent-v0617).
 
 Output over 128 KiB is cut (lists keep a prefix with `truncated: {returned, total}`). Every tool call
 is logged on the `runewatt::audit` target with the token name, kind, tool, operation and status.

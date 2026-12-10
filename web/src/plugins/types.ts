@@ -195,6 +195,8 @@ export interface HostService {
   type: string
   name?: string
   port?: number
+  /** Its mDNS TXT record: model ids, firmware versions and the like (the device's own text). */
+  txt?: Record<string, string>
 }
 
 /** One host on the network (`runewatt/plugins/network`). Names and models are the device's own text. */
@@ -220,6 +222,33 @@ export interface NetworkView {
   /** Unix seconds of the last scan; null before the first. */
   scanned_at: number | null
   hosts: NetworkHost[]
+}
+
+/** What a web server on an open port answered to `GET /` (`runewatt/plugins/inspect_device`). */
+export interface PortHttp {
+  url: string
+  status: number
+  server?: string
+  title?: string
+  /** `WWW-Authenticate`: it wants a login. */
+  auth?: string
+  location?: string
+  content_type?: string
+}
+
+/** A port that accepted a connection. */
+export interface OpenPort {
+  port: number
+  /** What usually listens there (`http`, `telnet`, `Global Caché`). */
+  usually: string
+  /** What it said first, as printable text. */
+  greeting?: string
+  http?: PortHttp
+}
+
+export interface Inspection {
+  host: NetworkHost
+  ports: OpenPort[]
 }
 
 export interface Provenance {

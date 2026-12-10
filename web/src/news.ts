@@ -36,6 +36,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'device-inspector', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Network', 'Inspect'],
+    title: 'Look closer at a device, and let an AI agent help you add it',
+    body: 'Inspect on a device in Plugins › Network shows which common ports it answers on, what its web server says (and whether it wants a login), what services greet with, and the details it announces. Copy for an AI agent copies a summary to paste into a chat with one, with the Runewatt tools it can use through MCP to try the device’s protocol out. Those tools only reach devices the scan listed.',
+  },
+  {
     id: 'network-tab', date: '2026-12-09', where: '/plugins', crumb: ['Plugins', 'Network'],
     title: 'Everything on your network, in one findable list',
     body: 'Plugins › Network scans your network and lists every device on it: what it calls itself, who made it (from its MAC address), what it offers, like AirPlay, printing or a web page, and which plugin works with it. Search by any of it, filter by kind, and open a device’s own page.',

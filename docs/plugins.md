@@ -770,7 +770,51 @@ questions, and nothing leaves the network.
 `runewatt/plugins/scan_network` scans now and returns it. Both need plugin management rights.
 The web app sorts hosts by address, finds them by any word (name, address, MAC address, maker,
 model, kind, service or plugin), filters them by kind, links each page, and offers to review a
-catalog plugin found for a host that isn't installed.
+catalog plugin found for a host that isn't installed. mDNS services carry their TXT records (at
+most 16 entries), which often hold a model id or firmware version.
+
+#### Inspecting a device, with an AI agent (v0.6.17)
+
+Inspect on a host (not this machine) looks closer, for working out how to talk to a device no
+plugin covers yet. It tries 44 common ports with a TCP connect (600 ms each, all at once): web
+ports (80, 443, 8080, 8123, …), TV and media remotes (Samsung 8001, webOS 3000, Roku 8060, Android
+TV 6466, Chromecast 8008), smart-home local APIs (ESPHome 6053, Tuya 6668, Yeelight 55443, MQTT
+1883), Global Caché iTach 4998, printers, cameras (RTSP 554) and so on. For each port that
+accepts, it reads what a line-based service greets with (FTP, SSH, Telnet; iTach is asked
+`getversion`), and asks a web port for `GET /` (plain or TLS, self-signed certificates accepted,
+redirects not followed): status, `Server`, page title, `WWW-Authenticate` and `Location`.
+
+Copy for an AI agent copies a Markdown brief: the device's facts, what it announces, its open
+ports, and the Runewatt operations an agent can use through [MCP](api.md#mcp) to try the
+device's protocol out. Nothing is sent anywhere by copying it.
+
+| WebSocket | REST (and MCP `operation_id`) | |
+|---|---|---|
+| `runewatt/plugins/network` | `GET /api/runewatt/network` (`list_network_hosts`) | the last network scan |
+| `runewatt/plugins/scan_network` | `POST /api/runewatt/network/scan` (`scan_network`) | scan now |
+| `runewatt/plugins/inspect_device` `{address}` | `POST /api/runewatt/network/inspect` (`inspect_network_host`) | `{host, ports: [{port, usually, greeting?, http?}]}` |
+| `runewatt/plugins/probe_device` `{address, …}` | `POST /api/runewatt/network/probe` (`probe_network_host`) | one request, its answer |
+
+A probe is one request of the asker's own:
+
+- `kind: "http"` (the default): `method`, `path`, `headers` (at most 32), `body`, `tls`, `port`
+  (80, or 443 with `tls`). Answers `{status, headers, body}`; a body that isn't text comes back
+  as hex.
+- `kind: "tcp"`: `port` and `send`, as text with ``, `
+`, `	` escapes or as hex digits with
+  `hex: true`. Answers what came back before the device went quiet, as `{length, text}` or
+  `{length, hex}`.
+- `kind: "udp"`: the same, and every datagram the device sent back (at most 16).
+
+`wait_ms` sets how long to wait for an answer (at most 8000). At most 16 KB goes out and 64 KB
+comes back. Every one of these needs `plugins:manage`, accepts only an address the last network
+scan listed (never this machine's own), and is written to the `runewatt::audit` log with the
+address, kind and port. MCP clients that ask before each `run_api` call show the person every
+probe before it's sent.
+
+```json
+{"address": "192.168.1.20", "kind": "tcp", "port": 4998, "send": "getdevices"}
+```
 
 ### Archive rules
 

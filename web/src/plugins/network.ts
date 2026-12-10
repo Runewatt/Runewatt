@@ -2,7 +2,7 @@
 // each thing it advertises. Product and protocol names stay as they are; the generic ones are
 // translated.
 import { t, type Key } from '@/i18n'
-import type { HostKind, HostService, NetworkHost } from './types'
+import type { HostKind, HostService, Inspection, NetworkHost } from './types'
 
 export const KIND_ICON: Record<HostKind, string> = {
   this: 'mdi:server',
@@ -107,4 +107,73 @@ export const hostTitle = (h: NetworkHost) => h.name || h.hostname || h.address
 export function byAddress(a: NetworkHost, b: NetworkHost): number {
   const n = (s: string) => s.split('.').reduce((acc, p) => acc * 256 + (Number(p) || 0), 0)
   return n(a.address) - n(b.address)
+}
+
+/**
+ * A brief to paste into an AI agent (in English, as agents read it best): what the device is,
+ * what it announces and answers, and the Runewatt tools it can try the device out with.
+ */
+export function agentBrief(i: Inspection): string {
+  const h = i.host
+  const facts: [string, string | undefined][] = [
+    ['Address', h.address],
+    ['Name', h.name],
+    ['Hostname', h.hostname],
+    ['Model', h.model],
+    ['Network card made by', h.maker],
+    ['MAC', h.mac && (h.private_mac ? `${h.mac} (made up for privacy)` : h.mac)],
+    ['Runewatt guesses it is', h.kind],
+    ['Web page', h.page],
+  ]
+  const lines = [
+    '# Help me make this device work with Runewatt',
+    '',
+    "Runewatt is my home automation server (it speaks Home Assistant's API). I'd like it to control the device below. " +
+      'Please work out how it can be talked to on my network (a local web API, a line protocol, UDP), try that with the ' +
+      "Runewatt tools listed at the end, and then tell me the best way to support it: a Runewatt plugin that exists, the " +
+      'protocol a Home Assistant integration uses, or a new Runewatt plugin.',
+    '',
+    '## The device',
+    ...facts.filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v}`),
+  ]
+  if (h.services.length) {
+    lines.push('', '## What it announces')
+    for (const s of h.services) {
+      const txt = Object.entries(s.txt ?? {}).map(([k, v]) => (v ? `${k}=${v}` : k))
+      lines.push(
+        `- ${s.via === 'mdns' ? 'mDNS' : 'UPnP'} ${s.type}${s.port ? ` on port ${s.port}` : ''}${s.name ? ` "${s.name}"` : ''}` +
+          (txt.length ? ` (TXT: ${txt.join(', ')})` : ''),
+      )
+    }
+  }
+  lines.push('', '## Open ports (common ones only)')
+  if (!i.ports.length) lines.push('- None of the common ports accepted a connection.')
+  for (const p of i.ports) {
+    const bits: string[] = []
+    if (p.http) {
+      bits.push(`${p.http.url} answered HTTP ${p.http.status}`)
+      if (p.http.server) bits.push(`server "${p.http.server}"`)
+      if (p.http.title) bits.push(`page title "${p.http.title}"`)
+      if (p.http.auth) bits.push(`wants a login (${p.http.auth})`)
+      if (p.http.location) bits.push(`redirects to ${p.http.location}`)
+      if (p.http.content_type) bits.push(p.http.content_type)
+    }
+    if (p.greeting) bits.push(`greets with "${p.greeting}"`)
+    lines.push(`- ${p.port} (usually ${p.usually})${bits.length ? `: ${bits.join(', ')}` : ''}`)
+  }
+  const a = JSON.stringify(h.address)
+  lines.push(
+    '',
+    '## Runewatt tools you can use',
+    "Through Runewatt's MCP server (`/api/mcp`: `read_api` and `run_api` with these operation ids), or its REST API, " +
+      'with a token that has the `mcp` and `plugins:manage` scopes:',
+    '- `list_network_hosts` (GET /api/runewatt/network): everything the last network scan found',
+    `- \`inspect_network_host\` (POST /api/runewatt/network/inspect, body {"address": ${a}}): this report, fresh`,
+    `- \`probe_network_host\` (POST /api/runewatt/network/probe): send one request and see the answer, e.g. {"address": ${a}, "kind": "http", "method": "GET", "path": "/"}; ` +
+      'kind "tcp" or "udp" takes "port" and "send" (text with \r \n escapes, or hex digits with "hex": true), and "wait_ms" up to 8000',
+    '',
+    'Probes only reach hosts the last scan listed. Ask me before sending anything that changes settings on the device or could lock me out. ' +
+      'How Runewatt plugins are written: docs/plugins.md in https://github.com/Runewatt/Runewatt.',
+  )
+  return lines.join('\n')
 }

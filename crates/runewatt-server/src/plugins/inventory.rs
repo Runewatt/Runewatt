@@ -116,6 +116,9 @@ pub struct Service {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
+    /// Its mDNS TXT record (model ids, firmware versions, …), at most 16 entries.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub txt: BTreeMap<String, String>,
 }
 
 /// What one network scan heard.
@@ -238,12 +241,12 @@ fn reverse_name(ip: Ipv4Addr) -> Option<String> {
         sin.sin_addr = libc::in_addr { s_addr: u32::from_ne_bytes(ip.octets()) };
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
         {
-            sin.sin_len = std::mem::size_of::<libc::sockaddr_in>() as u8;
+            sin.sin_len = size_of::<libc::sockaddr_in>() as u8;
         }
         let mut host = [0 as libc::c_char; 256];
         let rc = libc::getnameinfo(
             (&raw const sin).cast::<libc::sockaddr>(),
-            std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+            size_of::<libc::sockaddr_in>() as libc::socklen_t,
             host.as_mut_ptr(),
             host.len() as libc::socklen_t,
             std::ptr::null_mut(),
@@ -311,6 +314,7 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
                 kind,
                 name: desc.friendly_name.as_deref().map(discovery::label),
                 port: None,
+                txt: BTreeMap::new(),
             });
         }
     }
@@ -344,11 +348,13 @@ pub fn hosts(heard: &Heard, found: &[Found]) -> Vec<Host> {
                 h.page = discovery::web_page(s, &ip.to_string());
             }
             if !h.services.iter().any(|x| x.kind == ty) && h.services.len() < MAX_SERVICES {
+                let txt = s.txt.iter().take(16).map(|(k, v)| (discovery::label(k), discovery::label(v))).collect();
                 h.services.push(Service {
                     via: "mdns",
                     kind: ty.clone(),
                     name: Some(instance.clone()),
                     port: Some(s.port),
+                    txt,
                 });
             }
         }

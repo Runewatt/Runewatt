@@ -614,6 +614,12 @@ impl Scanner {
         self.network_scanning.store(false, Ordering::Relaxed);
     }
 
+    /// The host at `address` in the last network scan, unless it's this machine.
+    pub fn network_host(&self, address: &str) -> Option<super::inventory::Host> {
+        let st = self.state.lock();
+        st.network.as_ref()?.1.iter().find(|h| h.address == address && h.kind != "this").cloned()
+    }
+
     /// `{scanning, scanned_at, hosts}`.
     pub fn network_view(&self) -> Value {
         let st = self.state.lock();

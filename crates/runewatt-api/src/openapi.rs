@@ -19,6 +19,10 @@ pub const AREAS: &[(&str, &str)] = &[
     ("automations", "Automations: check them, dry-run them, save, turn on, run, and read their traces."),
     ("registries", "Entities, devices and areas (rooms)."),
     ("plugins", "Installed integrations (sandboxed WebAssembly plugins)."),
+    (
+        "network",
+        "Every host on the local network, a closer look at one, and single test requests to it, for working out how to support a device.",
+    ),
     ("dashboards", "Dashboards and their themes."),
     ("tokens", "Scoped access tokens."),
     ("meta", "The API description, the WebSocket and MCP endpoints."),
