@@ -34,6 +34,9 @@
     }
   ],
   "discovery": {
+    "mdns": [
+      "_sonos._tcp.local."
+    ],
     "ssdp": [
       {
         "st": "urn:schemas-upnp-org:device:ZonePlayer:1"

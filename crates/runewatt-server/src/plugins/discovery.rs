@@ -148,12 +148,8 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
     for p in patterns {
         let d = &p.discovery;
         let mut devices: Vec<Device> = Vec::new();
-        for s in &heard.mdns {
-            let name = instance(s);
-            if d.mdns.iter().any(|m| m.matches(&s.service_type, name)) {
-                devices.push(Device { via: "mdns", label: label(name), address: s.addresses.first().cloned() });
-            }
-        }
+        // SSDP first: its device description names a device best ("Living Room"), and a device
+        // heard more than one way is listed once, by its address.
         for (r, desc) in &heard.ssdp {
             let desc = desc.clone().unwrap_or_default();
             let seen = SsdpSeen {
@@ -166,6 +162,12 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
                 let name = [&desc.friendly_name, &desc.model, &r.server].into_iter().flatten().next();
                 let name = name.map_or_else(|| r.search_target.clone(), Clone::clone);
                 devices.push(Device { via: "ssdp", label: label(&name), address: Some(r.address.clone()) });
+            }
+        }
+        for s in &heard.mdns {
+            let name = instance(s);
+            if d.mdns.iter().any(|m| m.matches(&s.service_type, name)) {
+                devices.push(Device { via: "mdns", label: label(name), address: s.addresses.first().cloned() });
             }
         }
         for port in &heard.usb {
@@ -189,7 +191,10 @@ pub fn matches(patterns: &[Pattern], heard: &Heard) -> Vec<Found> {
             }
         }
         let mut seen = BTreeSet::new();
-        devices.retain(|x| seen.insert((x.via, x.address.clone(), x.label.clone())));
+        devices.retain(|x| match &x.address {
+            Some(a) => seen.insert((None, a.clone())),
+            None => seen.insert((Some(x.via), x.label.clone())),
+        });
         devices.truncate(MAX_DEVICES);
         if !devices.is_empty() {
             out.push(Found { plugin_id: p.id.clone(), name: p.name.clone(), devices });
@@ -482,13 +487,12 @@ mod tests {
             found[4].devices,
             [Device { via: "probe", label: "LIFX d0:73:d5:01:02:03".into(), address: Some("192.168.1.9".into()) }]
         );
+        // Heard by mDNS and SSDP at one address: one bridge, by the description's name, made
+        // printable; the answer without a description doesn't match.
         assert_eq!(
-            found[0].devices[0],
-            Device { via: "mdns", label: "Philips Hue - 1A2B3C".into(), address: Some("192.168.1.20".into()) }
+            found[0].devices,
+            [Device { via: "ssdp", label: "Hue Bridge (192.168.1.20)".into(), address: Some("192.168.1.20".into()) }]
         );
-        // The description's name, made printable; the answer without a description doesn't match.
-        assert_eq!(found[0].devices[1].label, "Hue Bridge (192.168.1.20)");
-        assert_eq!(found[0].devices.len(), 2);
         assert_eq!(found[1].devices[0].label, "Linux UPnP/1.0");
         // Only the stick that says it's Zigbee.
         assert_eq!(found[2].devices.len(), 1);

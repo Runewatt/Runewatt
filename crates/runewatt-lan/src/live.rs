@@ -740,40 +740,143 @@ mod live_mdns {
 
 // ----------------------------------------------------------------- ssdp ----
 
+/// A search is sent this many times, spread over the first part of the wait: one datagram is
+/// easily lost on Wi-Fi, and a device that misses it doesn't answer at all. Answers are kept
+/// once each.
+const SSDP_SENDS: u32 = 3;
+const SSDP_GAP: Duration = Duration::from_millis(250);
+
+/// One M-SEARCH, sent from every IPv4 interface rather than only the one the default route
+/// picks: on a machine with more than one network (a second NIC, a VLAN, a container bridge),
+/// devices on the others would never hear it.
 fn ssdp_search(st: &str, timeout: Duration) -> std::io::Result<Vec<SsdpResponse>> {
-    let sock = std::net::UdpSocket::bind("0.0.0.0:0")?;
-    sock.set_read_timeout(Some(Duration::from_millis(200)))?;
     let msg = format!(
-        "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n"
+        "M-SEARCH * HTTP/1.1
+HOST: 239.255.255.250:1900
+MAN: \"ssdp:discover\"
+MX: 1
+ST: {st}
+
+"
     );
-    sock.send_to(msg.as_bytes(), "239.255.255.250:1900")?;
-    let deadline = Instant::now() + timeout;
-    let mut out = Vec::new();
+    let mut socks: Vec<std::net::UdpSocket> =
+        multicast_interfaces().into_iter().filter_map(|ip| ssdp_socket(Some(ip)).ok()).collect();
+    if socks.is_empty() {
+        socks.push(ssdp_socket(None)?);
+    }
+    let start = Instant::now();
+    let deadline = start + timeout;
+    let mut sent = 0;
+    let mut out: Vec<SsdpResponse> = Vec::new();
     let mut buf = [0u8; 2048];
     while Instant::now() < deadline {
-        let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
-        let text = String::from_utf8_lossy(&buf[..n]);
-        let headers: Vec<(String, String)> = text
-            .lines()
-            .skip(1)
-            .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())))
-            .collect();
-        let get = |k: &str| headers.iter().find(|(h, _)| h == k).map(|(_, v)| v.clone());
-        out.push(SsdpResponse {
-            address: from.ip().to_string(),
-            location: get("location").unwrap_or_default(),
-            search_target: get("st").unwrap_or_default(),
-            usn: get("usn").unwrap_or_default(),
-            server: get("server"),
-            headers,
-        });
+        if sent < SSDP_SENDS && start.elapsed() >= SSDP_GAP * sent {
+            for s in &socks {
+                let _ = s.send_to(msg.as_bytes(), "239.255.255.250:1900");
+            }
+            sent += 1;
+        }
+        let mut heard = false;
+        for s in &socks {
+            while let Ok((n, from)) = s.recv_from(&mut buf) {
+                heard = true;
+                let r = parse_ssdp(&String::from_utf8_lossy(&buf[..n]), from.ip());
+                if !out.iter().any(|o| o.address == r.address && o.usn == r.usn && o.search_target == r.search_target) {
+                    out.push(r);
+                }
+            }
+        }
+        if !heard {
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+    if sent == 0 {
+        return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "no time to search"));
     }
     Ok(out)
+}
+
+/// This machine's IPv4 addresses that multicast can leave from.
+fn multicast_interfaces() -> Vec<std::net::Ipv4Addr> {
+    let mut out = Vec::new();
+    for i in if_addrs::get_if_addrs().unwrap_or_default() {
+        if let IpAddr::V4(ip) = i.ip()
+            && !ip.is_loopback()
+            && !out.contains(&ip)
+        {
+            out.push(ip);
+        }
+    }
+    out
+}
+
+/// A non-blocking UDP socket whose multicasts leave from `interface` (else the OS's choice).
+fn ssdp_socket(interface: Option<std::net::Ipv4Addr>) -> std::io::Result<std::net::UdpSocket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    if let Some(ip) = interface {
+        sock.set_multicast_if_v4(&ip)?;
+    }
+    // UPnP's suggested TTL: past one router at most.
+    sock.set_multicast_ttl_v4(2)?;
+    sock.bind(&SocketAddr::from(([0, 0, 0, 0], 0)).into())?;
+    let sock: std::net::UdpSocket = sock.into();
+    sock.set_nonblocking(true)?;
+    Ok(sock)
+}
+
+/// An answer to an M-SEARCH: its status line, then headers.
+fn parse_ssdp(text: &str, from: IpAddr) -> SsdpResponse {
+    let headers: Vec<(String, String)> = text
+        .lines()
+        .skip(1)
+        .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())))
+        .collect();
+    let get = |k: &str| headers.iter().find(|(h, _)| h == k).map(|(_, v)| v.clone());
+    SsdpResponse {
+        address: from.to_string(),
+        location: get("location").unwrap_or_default(),
+        search_target: get("st").unwrap_or_default(),
+        usn: get("usn").unwrap_or_default(),
+        server: get("server"),
+        headers,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ssdp_answers_are_read_by_header() {
+        let r = parse_ssdp(
+            "HTTP/1.1 200 OK
+CACHE-CONTROL: max-age = 1800
+LOCATION: http://192.168.1.40:1400/xml/device_description.xml
+SERVER: Linux UPnP/1.0 Sonos/80.1-55014 (ZPS40)
+ST: urn:schemas-upnp-org:device:ZonePlayer:1
+USN: uuid:RINCON_000E58A0123401400::urn:schemas-upnp-org:device:ZonePlayer:1
+
+",
+            "192.168.1.40".parse().unwrap(),
+        );
+        assert_eq!(r.address, "192.168.1.40");
+        assert_eq!(r.location, "http://192.168.1.40:1400/xml/device_description.xml");
+        assert_eq!(r.search_target, "urn:schemas-upnp-org:device:ZonePlayer:1");
+        assert!(r.usn.starts_with("uuid:RINCON_"));
+        assert_eq!(r.server.as_deref(), Some("Linux UPnP/1.0 Sonos/80.1-55014 (ZPS40)"));
+    }
+
+    #[test]
+    fn ssdp_searches_from_every_ipv4_interface() {
+        // Never loopback (multicast can't reach the LAN from it), and each address once.
+        let ips = multicast_interfaces();
+        assert!(ips.iter().all(|ip| !ip.is_loopback()));
+        assert!(ips.iter().enumerate().all(|(i, ip)| !ips[..i].contains(ip)));
+        for ip in ips {
+            ssdp_socket(Some(ip)).unwrap();
+        }
+    }
 
     #[test]
     fn request_encoding() {

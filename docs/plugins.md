@@ -653,7 +653,10 @@ catalog. Servers older than v0.6.0 refuse manifests that have the field.
 hour, the server takes the patterns from each catalog plugin's newest release and:
 
 - browses each mDNS service type they name for 3 seconds, at most 48 types;
-- sends one SSDP search per target, waiting 2 seconds, at most 16 targets. For patterns about
+- sends an SSDP search per target, waiting 2 seconds, at most 16 targets. Since v0.6.10 each
+  search is sent three times, 250 ms apart, from every IPv4 interface rather than only the one
+  the default route picks, so one lost datagram or a second network doesn't hide a device; an
+  answer heard more than once counts once. For patterns about
   `manufacturer` or `model` it then fetches the device description from the answer's
   `LOCATION`. It does this only over plain http, only from the address that answered,
   without following redirects, and reads at most 64 KiB;
@@ -673,6 +676,9 @@ hour, the server takes the patterns from each catalog plugin's newest release an
   those probes are skipped while a plugin that names them is installed: that plugin needs the
   port and finds those devices itself.
 
+A device heard more than one way (mDNS and SSDP, say) is listed once per plugin, by its
+address, with the SSDP description's name when there is one (since v0.6.10).
+
 `runewatt/plugins/discovered` returns the last scan's results: for each plugin, its devices with
 how each was heard, its name as the device gave it, and its address. `runewatt/plugins/discover`
 scans now, at most once a minute, and returns the same. Both need plugin management rights.
@@ -690,7 +696,8 @@ webOS, Bravia and Samsung TV by SSDP; BTHome, SwitchBot and the Bluetooth sensor
 Bluetooth (the last with exactly the advertisements its grants let it hear). Plugins that talk to
 a cloud or a server you run don't have one, except Z-Wave JS, which looks for Z-Wave JS Server's
 own `_zwave-js-server._tcp` announcement (v0.6.6). Since v0.6.4, LIFX, WiZ, Yeelight, Govee, Tuya,
-ONVIF, KNX and BACnet name their probe. A test checks every bundled manifest, so a bad
+ONVIF, KNX and BACnet name their probe. Since v0.6.10 Sonos also looks for its players' own
+`_sonos._tcp` announcement, in case its SSDP search goes unanswered. A test checks every bundled manifest, so a bad
 pattern fails CI.
 
 ### Archive rules

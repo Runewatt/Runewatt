@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.10 (2026-12-09)
+
+- Finding devices: each SSDP search is sent three times, 250 ms apart, from every IPv4 interface instead of once from the interface the default route picks, so a lost datagram or a second network no longer hides a device such as a Sonos player. Plugins' own SSDP searches get the same.
+- Finding devices: a device heard more than one way (mDNS and SSDP) is listed once, by its address, with the name its SSDP description gives.
+- Sonos plugin: also found by its players' `_sonos._tcp` mDNS announcement.
+
 ## v0.6.9 (2026-12-09)
 
 - Plugins: Install from GitHub and Private plugin registries moved off the Browse page into a Sources sheet (the Sources button beside Plugins and Themes). It lists plugins installed from GitHub with links to their repositories and the saved registries; the registry form opens with Add a registry.
