@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.51 (2026-12-10)
+
+### Changed
+- Helpers page on phones: your helpers come first, and the "make a helper" choices sit two to a row with a short description under them.
+
 ## v0.6.50 (2026-12-10)
 
 ### Fixed

@@ -149,6 +149,21 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
   <div class="helpers">
     <p v-if="unsupported" class="note">{{ tr('hp.unsupported') }}</p>
     <template v-else>
+      <section v-for="g in groups" :key="g.domain" class="card" :aria-label="g.label">
+        <h2>{{ g.label }}</h2>
+        <ul class="list">
+          <li v-for="h in g.items" :key="h.item.id" :data-helper="h.eid">
+            <button type="button" class="open" @click="ui.openEntity(h.eid)">
+              <span class="name">{{ hass.entities[h.eid]?.attributes.friendly_name ?? h.item.name }}</span>
+              <code class="eid">{{ h.eid }}</code>
+              <span v-if="g.domain === 'schedule'" class="week">{{ weekLine(h.item) }}</span>
+            </button>
+            <span class="state">{{ h.state }}</span>
+            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
+          </li>
+        </ul>
+      </section>
+      <p v-if="!groups.length" class="note">{{ tr('hp.none') }}</p>
       <section class="card" :aria-label="tr('hp.make')">
         <h2>{{ tr('hp.make') }}<NewPip id="timers" /></h2>
         <p class="hint">{{ tr('hp.intro') }}</p>
@@ -167,6 +182,7 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
             <span>{{ HELPER_LABELS[d].blurb }}</span>
           </button>
         </div>
+        <p class="blurb" aria-hidden="true">{{ HELPER_LABELS[kind].blurb }}</p>
         <form class="form" @submit.prevent="create">
           <label class="field wide">
             <span>{{ tr('nd.name') }}</span>
@@ -300,21 +316,6 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
         </form>
       </section>
 
-      <section v-for="g in groups" :key="g.domain" class="card" :aria-label="g.label">
-        <h2>{{ g.label }}</h2>
-        <ul class="list">
-          <li v-for="h in g.items" :key="h.item.id" :data-helper="h.eid">
-            <button type="button" class="open" @click="ui.openEntity(h.eid)">
-              <span class="name">{{ hass.entities[h.eid]?.attributes.friendly_name ?? h.item.name }}</span>
-              <code class="eid">{{ h.eid }}</code>
-              <span v-if="g.domain === 'schedule'" class="week">{{ weekLine(h.item) }}</span>
-            </button>
-            <span class="state">{{ h.state }}</span>
-            <button type="button" class="icon-btn" :aria-label="tr('hp.delete_x', { name: h.item.name })" @click="remove(g.domain, h.item)"><Icon name="trash" :size="18" /></button>
-          </li>
-        </ul>
-      </section>
-      <p v-if="!groups.length" class="note">{{ tr('hp.none') }}</p>
     </template>
   </div>
 </template>
@@ -368,6 +369,24 @@ const optionsExample = computed(() => tr('hp.ph_options').split(/\s*[,、，]\s*
 }
 .kind[aria-checked='true'] {
   border-color: var(--selection);
+}
+/* On a phone the kinds are a grid of names, with the chosen one's example under it. */
+.blurb {
+  display: none;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--t-s);
+}
+@media (max-width: 520px) {
+  .kinds {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kind span {
+    display: none;
+  }
+  .blurb {
+    display: block;
+  }
 }
 .form {
   display: grid;
