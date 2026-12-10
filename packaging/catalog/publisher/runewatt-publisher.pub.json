@@ -49,6 +49,8 @@
     "dev.runewatt.examples.onedrive",
     "dev.runewatt.examples.google_drive",
     "dev.runewatt.examples.sftp",
-    "dev.runewatt.examples.tasmota"
+    "dev.runewatt.examples.tasmota",
+    "dev.runewatt.examples.ir",
+    "dev.runewatt.examples.consoles"
   ]
 }

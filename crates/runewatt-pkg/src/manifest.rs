@@ -618,17 +618,25 @@ mod tests {
         assert!(Manifest::from_slice(m.to_string().as_bytes()).is_err());
     }
 
-    /// The bundled plugins' manifests, discovery blocks included, pass the checks a package gets.
+    /// The bundled plugins' manifests, discovery blocks included, pass the checks a package gets,
+    /// and the catalog's publisher key may sign each of them (a plugin outside its scopes stops the
+    /// whole catalog from publishing).
     #[test]
     fn bundled_plugin_manifests_are_valid() {
         let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
         let list: serde_json::Value =
             serde_json::from_slice(&std::fs::read(plugins.join("release-plugins.json")).unwrap()).unwrap();
+        let publisher: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(plugins.join("../packaging/catalog/publisher/runewatt-publisher.pub.json")).unwrap(),
+        )
+        .unwrap();
+        let scopes: Vec<&str> = publisher["scopes"].as_array().unwrap().iter().filter_map(|s| s.as_str()).collect();
         let mut discovering = 0;
         for name in list["integrations"].as_array().unwrap() {
             let path = plugins.join(name.as_str().unwrap()).join("pkg/runewatt-plugin.json");
             let m = Manifest::from_slice(&std::fs::read(&path).unwrap()).unwrap_or_else(|e| panic!("{path:?}: {e}"));
             discovering += usize::from(m.discovery.is_some_and(|d| !d.is_empty()));
+            assert!(scopes.contains(&m.id.as_str()), "{} is missing from the publisher key's scopes", m.id);
         }
         assert!(discovering >= 29, "{discovering} bundled plugins describe their devices");
     }

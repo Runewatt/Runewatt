@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.28 (2026-12-10)
+
+- **The IR Blasters and Game Consoles plugins reach the plugin catalog.** The catalog's publisher key wasn't allowed to sign them, so the catalog stopped publishing when they were added. A test now checks that every bundled plugin is in the key's scopes.
+
 ## v0.6.27 (2026-12-10)
 
 - **OpenEPaperLink e-ink tags.** Settings › E-ink frames can now add OpenEPaperLink tags (open firmware for electronic shelf labels): enter the access point's address, pick tags from the list it gives (with each tag's type, size and inks), and each tag shows photos or a dashboard like any frame. Runewatt checks every minute and sends the access point a picture only when it changed; the tags' battery, signal and last check-in become sensors.
