@@ -651,9 +651,10 @@ impl Harness {
         let st = self.store.data();
         runewatt_plugin_host::manager::validate_config(st.manifest.config_schema.as_ref(), &config)
             .map_err(|e| format!("config rejected: {e}"))?;
+        // As the server does: hosts and MACs named in config fields follow it, schema defaults included.
+        let lan_config = runewatt_pkg::config_schema::with_defaults(st.manifest.config_schema.as_ref(), &config);
         self.store.data_mut().config = config.clone();
-        // As the server does: hosts and MACs named in config fields follow it.
-        self.store.data_mut().lan.cfg.config = config.clone();
+        self.store.data_mut().lan.cfg.config = lan_config;
         if self.init_failed {
             return self.restart().map(|()| false);
         }

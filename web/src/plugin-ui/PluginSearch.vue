@@ -1,14 +1,18 @@
 <script setup lang="ts">
 // A plugin's search box: the plugin answers a query with plain-text results, and each result
-// carries the plugin's action buttons. Searching is a click (or Enter); actions ask first.
+// carries the plugin's action buttons. Searching is a click (or Enter); actions ask first, and
+// what the plugin answers ("Sent: cool 24°", or why it couldn't) shows under the result it was for.
 import { ref } from 'vue'
 import type { PluginUi } from '../../../sdk/ui'
 import type { UiComponent } from './types'
-import { searchItems, type SearchItem } from './validation'
+import { replySummary, searchItems, type SearchItem } from './validation'
 import { t } from '@/i18n'
 const props = defineProps<{ definition: Extract<UiComponent, { type: 'search' }>; api: PluginUi }>()
 const query = ref(''), items = ref<SearchItem[] | null>(null), busy = ref(false), message = ref(''), acting = ref('')
+/** The last answer for each result, by id. */
+const notes = ref<Record<string, { text: string; bad: boolean }>>({})
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const key = (item: SearchItem, service: string) => `${item.id}\n${service}`
 async function search() {
   if (busy.value) return
   busy.value = true
@@ -17,6 +21,7 @@ async function search() {
     const found = searchItems(await props.api.call(props.definition.service, { query: query.value.slice(0, 256) }))
     if (!found) throw new Error(t('pu.invalid'))
     items.value = found
+    notes.value = {}
   } catch (e) {
     message.value = why(e)
   } finally {
@@ -25,13 +30,13 @@ async function search() {
 }
 async function act(item: SearchItem, action: { label: string; service: string }) {
   if (acting.value || !confirm(t('pu.confirm', { label: `${action.label}: ${item.title}`, service: action.service }))) return
-  acting.value = `${item.id}\n${action.service}`
-  message.value = ''
+  acting.value = key(item, action.service)
+  delete notes.value[item.id]
   try {
-    await props.api.call(action.service, { id: item.id })
-    message.value = `${action.label}: ${item.title} · ${t('pu.done')}`
+    const said = replySummary(await props.api.call(action.service, { id: item.id }))
+    notes.value[item.id] = { text: `${action.label} · ${said || t('pu.done')}`, bad: false }
   } catch (e) {
-    message.value = why(e)
+    notes.value[item.id] = { text: `${action.label} · ${why(e)}`, bad: true }
   } finally {
     acting.value = ''
   }
@@ -52,6 +57,7 @@ async function act(item: SearchItem, action: { label: string; service: string })
           <span class="title">{{ item.title }}</span>
           <span v-if="item.subtitle" class="subtitle">{{ item.subtitle }}</span>
           <span v-if="item.detail" class="detail">{{ item.detail }}</span>
+          <span v-if="notes[item.id]" class="note" :class="{ bad: notes[item.id]?.bad }" role="status">{{ notes[item.id]?.text }}</span>
         </div>
         <div v-if="definition.actions.length" class="actions">
           <button
@@ -61,6 +67,7 @@ async function act(item: SearchItem, action: { label: string; service: string })
             class="btn btn-small"
             :class="{ 'btn-primary': i === definition.actions.length - 1 }"
             :disabled="!!acting"
+            :aria-busy="acting === key(item, action.service)"
             @click="act(item, action)"
           >{{ action.label }}</button>
         </div>
@@ -80,6 +87,11 @@ async function act(item: SearchItem, action: { label: string; service: string })
 .title { font-weight: 600; overflow-wrap: anywhere; }
 .subtitle { color: var(--ink-muted); font-size: var(--t-s); }
 .detail { color: var(--ink-muted); font-size: var(--t-s); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note { margin-top: 2px; font-size: var(--t-s); overflow-wrap: anywhere; }
+.note::before { content: '✓ '; color: var(--accent); font-weight: 700; }
+.note.bad { color: var(--danger); }
+.note.bad::before { content: '! '; color: inherit; }
 .actions { display: flex; gap: 6px; flex-shrink: 0; }
+.actions .btn[aria-busy='true'] { cursor: progress; opacity: .75; }
 @media (max-width: 560px) { .result { flex-direction: column; align-items: stretch; } .actions { justify-content: flex-end; } }
 </style>

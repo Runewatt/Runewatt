@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.32 (2026-12-10)
+
+- Plugin pages show what an action answered beside the result it was for: Try on in the IR air conditioner search now says "Try on · Sent: cool 24°", and a failure says why on that row, instead of a line at the top of a long list. Forms show the plugin's answer too, rather than only "Done", and errors lose their "Error:" prefix.
+
 ## v0.6.31 (2026-12-10)
 
 - **Wake a gaming PC.** The Game Consoles plugin (0.2.0) shows the MAC addresses each computer running Steam reports (`mac_addresses`, kept while it's off), and turns one on with Wake-on-LAN once one of its MACs is in the new "Wake-on-LAN MAC addresses" setting; until then, turning it on says which MAC to add. This uses a new optional capability, `lan:wol:{config.wake_macs}`.

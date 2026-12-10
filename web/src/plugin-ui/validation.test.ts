@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {searchItems,validPage} from './validation'
+import {replySummary,searchItems,validPage} from './validation'
 import manifest from '../../../plugins/samsung-tv/pkg/runewatt-plugin.json'
 const page=()=>JSON.parse(JSON.stringify(manifest.ui_pages[0]))
 describe('declarative interface boundary',()=>{
@@ -24,6 +24,16 @@ describe('declarative interface boundary',()=>{
   expect(searchItems({items:[{id:'a',title:{html:'x'}}]})).toBeNull()
   expect(searchItems({items:Array(101).fill({id:'a',title:'A'})})).toBeNull()
   expect(searchItems([])).toBeNull()
+ })
+ it('sums up what an action answered in one line of plain text',()=>{
+  expect(replySummary({sent:'cool 24°'})).toBe('Sent: cool 24°')
+  expect(replySummary({entity_id:'climate.x',ok:true,count:2,nested:{a:1}})).toBe('Ok: yes · Count: 2')
+  expect(replySummary({a:'1',b:'2',c:'3',d:'4'})).toBe('A: 1 · B: 2 · C: 3')
+  expect(replySummary(' learned ')).toBe('learned')
+  expect(replySummary('x'.repeat(500))).toHaveLength(160)
+  expect(replySummary(null)).toBe('')
+  expect(replySummary([1,2])).toBe('')
+  expect(replySummary(JSON.parse('{"__proto__":"x","items":[]}'))).toBe('')
  })
  it('bounds definitions and forbids foreign actions and target injection',()=>{
   expect(validPage({...page(),components:Array(33).fill({type:'text',text:'x'})})).toBe(false)

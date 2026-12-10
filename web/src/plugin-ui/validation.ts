@@ -18,6 +18,14 @@ export function validPage(x:unknown):x is PluginPage {
   return false
  })
 }
+/** A plugin's answer to an action, as one line of plain text: a short string, or up to three of an object's
+ * text, number or yes/no fields ("Sent: cool 24°"). Anything else, or nothing, is ''. */
+export function replySummary(x:unknown):string {
+ const short=(v:unknown)=>typeof v==='string'?v.trim().slice(0,160):typeof v==='number'&&Number.isFinite(v)?String(v):typeof v==='boolean'?(v?'yes':'no'):''
+ if(!object(x))return short(x)
+ const parts=Object.entries(x).filter(([k])=>safeKey(k)).map(([k,v]):[string,string]=>[k,short(v)]).filter(([,v])=>v).slice(0,3)
+ return parts.map(([k,v])=>`${k.charAt(0).toUpperCase()}${k.slice(1).replace(/[_-]/g,' ')}: ${v}`).join(' · ')
+}
 export interface SearchItem {id:string;title:string;subtitle?:string;detail?:string}
 /** A search service's answer, if it's the shape the search box shows: at most 100 plain-text results. */
 export function searchItems(x:unknown):SearchItem[]|null {
