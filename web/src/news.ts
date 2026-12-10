@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'media-controls', date: '2026-12-10', where: '/', crumb: ['Home'],
+    title: 'Fuller media controls',
+    body: 'Media cards now offer only what the player can do: drag to seek, mute, and wake a TV that’s off. Open one for power, stop, shuffle, repeat, a full volume slider, and its inputs and sound modes to pick from.',
+  },
+  {
     id: 'kodi', date: '2026-12-10', where: '/plugins?browse', crumb: ['Plugins', 'Browse'],
     title: 'Kodi',
     body: 'The new Kodi plugin finds Kodi and LibreELEC boxes on your network and shows what’s playing with its picture. Play, pause, seek, skip and change the volume, open a stream, press remote buttons, or put a notification on the TV from an automation.',

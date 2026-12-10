@@ -5,6 +5,7 @@ import Icon from './Icon.vue'
 import Sparkline from './Sparkline.vue'
 import ChartTable from './ChartTable.vue'
 import EntityCard from './cards/EntityCard.vue'
+import MediaExtras from './cards/MediaExtras.vue'
 import CameraPlayer from './CameraPlayer.vue'
 import EntitySettings from './EntitySettings.vue'
 import EntityPages from '@/plugin-ui/EntityPages.vue'
@@ -26,6 +27,7 @@ const now = useNow(15_000)
 
 const entity = computed(() => (ui.drawerEntity ? hass.entities[ui.drawerEntity] : undefined))
 const area = computed(() => (entity.value ? hass.areaName(entity.value.entity_id) : undefined))
+const isMedia = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'media_player')
 const numeric = computed(() => !!entity.value && entity.value.state.trim() !== '' && Number.isFinite(Number(entity.value.state)) && domainOf(entity.value.entity_id) === 'sensor')
 const { points } = useNumericHistory(entity)
 const isCamera = computed(() => !!entity.value && domainOf(entity.value.entity_id) === 'camera')
@@ -119,6 +121,7 @@ async function copyId() {
 
       <div v-if="showCard" class="control">
         <EntityCard :entity="entity" :area-name="area" />
+        <MediaExtras v-if="isMedia" :entity="entity" />
       </div>
       <EntityPages :entity-id="entity.entity_id" @open="ui.closeEntity()" />
 

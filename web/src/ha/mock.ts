@@ -613,9 +613,27 @@ class MockServer {
           this.setState(id, e.state === 'playing' ? 'paused' : 'playing', { media_position: Math.round(pos), media_position_updated_at: now() }, ctx)
           break
         }
-        case 'media_player.media_next_track': this.changeTrack(1); break
-        case 'media_player.media_previous_track': this.changeTrack(-1); break
+        case 'media_player.media_next_track':
+        case 'media_player.media_previous_track':
+          if (id === 'media_player.living_room_speaker') this.changeTrack(service === 'media_next_track' ? 1 : -1)
+          else this.setState(id, e.state, { media_position: 0, media_position_updated_at: now() }, ctx)
+          break
+        case 'media_player.media_seek': this.setState(id, e.state, { media_position: Math.max(0, Number(rest.seek_position)), media_position_updated_at: now() }, ctx); break
+        case 'media_player.media_stop': this.setState(id, 'idle', {}, ctx); break
+        case 'media_player.turn_on': this.setState(id, 'on', {}, ctx); break
+        case 'media_player.turn_off': this.setState(id, 'off', {}, ctx); break
         case 'media_player.volume_set': this.setState(id, e.state, { volume_level: clamp(Number(rest.volume_level), 0, 1) }, ctx); break
+        case 'media_player.volume_up':
+        case 'media_player.volume_down': {
+          const step = service === 'volume_up' ? 0.05 : -0.05
+          this.setState(id, e.state, { volume_level: clamp(Number(e.attributes.volume_level ?? 0) + step, 0, 1) }, ctx)
+          break
+        }
+        case 'media_player.volume_mute': this.setState(id, e.state, { is_volume_muted: !!rest.is_volume_muted }, ctx); break
+        case 'media_player.shuffle_set': this.setState(id, e.state, { shuffle: !!rest.shuffle }, ctx); break
+        case 'media_player.repeat_set': this.setState(id, e.state, { repeat: String(rest.repeat) }, ctx); break
+        case 'media_player.select_source': this.setState(id, e.state, { source: String(rest.source) }, ctx); break
+        case 'media_player.select_sound_mode': this.setState(id, e.state, { sound_mode: String(rest.sound_mode) }, ctx); break
         case 'lock.lock':
         case 'lock.unlock': {
           const final = service === 'lock' ? 'locked' : 'unlocked'

@@ -8,6 +8,7 @@ import { useUi } from '@/stores/ui'
 import { useNow } from '@/composables/useNow'
 import { useMediaArt } from '@/composables/useMediaArt'
 import { entityName, stateLabel } from '@/utils/entity'
+import { mediaCan, MEDIA } from '@/utils/media'
 import { t } from '@/i18n'
 
 const props = defineProps<{ entity: HassEntity; areaName?: string }>()
@@ -23,7 +24,27 @@ const idle = computed(() => !['playing', 'paused'].includes(props.entity.state))
 const dark = computed(() => ['off', 'unavailable', 'unknown', 'standby'].includes(props.entity.state))
 const picture = useMediaArt(computed(() => props.entity))
 const pictureFailed = ref(false)
-watch(picture, () => (pictureFailed.value = false))
+/** The picture's own shape, kept between a 2:3 poster and a 16:9 still, so neither is cut to a square. */
+const ratio = ref(1)
+watch(picture, () => {
+  pictureFailed.value = false
+  ratio.value = 1
+})
+function onArt(e: Event) {
+  const img = e.target as HTMLImageElement
+  if (img.naturalWidth && img.naturalHeight) ratio.value = Math.min(16 / 9, Math.max(2 / 3, img.naturalWidth / img.naturalHeight))
+}
+const can = (bit: number) => mediaCan(props.entity, bit)
+/** Off but able to turn on: the card offers that instead of controls. */
+const canWake = computed(() => ['off', 'standby'].includes(props.entity.state) && can(MEDIA.TURN_ON))
+const canPlayPause = computed(() => (playing.value ? can(MEDIA.PAUSE) : can(MEDIA.PLAY) || can(MEDIA.PAUSE)))
+/** Some players only stop (a live stream): stop stands in for pause. */
+const stopInstead = computed(() => playing.value && !can(MEDIA.PAUSE) && can(MEDIA.STOP))
+const canSeek = computed(() => can(MEDIA.SEEK) && !idle.value)
+const muted = computed(() => a.value.is_volume_muted === true)
+const hasControls = computed(
+  () => canPlayPause.value || stopInstead.value || can(MEDIA.PREVIOUS_TRACK) || can(MEDIA.NEXT_TRACK) || can(MEDIA.VOLUME_SET) || can(MEDIA.VOLUME_STEP),
+)
 /** Under the title: the artist, else the show and episode, else the app. */
 const subtitle = computed(() => {
   const v = a.value
@@ -74,16 +95,35 @@ function onVol(e: Event) {
     draggingVol.value = false
   }, 200)
 }
-const call = (svc: string, optimisticState?: string) =>
+const call = (svc: string, optimisticState?: string, data?: Record<string, unknown>, attributes?: Record<string, unknown>) =>
   hass
-    .callService('media_player', svc, undefined, { entity_id: props.entity.entity_id }, optimisticState ? { optimistic: { entity_id: props.entity.entity_id, state: optimisticState } } : undefined)
+    .callService(
+      'media_player',
+      svc,
+      data,
+      { entity_id: props.entity.entity_id },
+      optimisticState ? { optimistic: { entity_id: props.entity.entity_id, state: optimisticState, attributes: attributes && { ...a.value, ...attributes } } } : undefined,
+    )
     .catch(() => {})
+const toggleMute = () => call('volume_mute', props.entity.state, { is_volume_muted: !muted.value }, { is_volume_muted: !muted.value })
+/** Dragging the progress bar: where it's held, sent when let go. */
+const seeking = ref<number | null>(null)
+function onSeek(e: Event, done: boolean) {
+  const v = Number((e.target as HTMLInputElement).value)
+  if (!done) {
+    seeking.value = v
+    return
+  }
+  seeking.value = null
+  void call('media_seek', props.entity.state, { seek_position: v }, { media_position: v, media_position_updated_at: new Date().toISOString() })
+}
+const shownPosition = computed(() => seeking.value ?? position.value)
 </script>
 
 <template>
-  <article class="tile span-2 media" :class="{ playing, idle, dark }" :style="{ '--art': art }">
+  <article class="tile span-2 media" :class="{ playing, idle, dark, wide: ratio > 1.2 }" :style="{ '--art': art, '--ratio': ratio }">
     <div class="art" aria-hidden="true">
-      <img v-if="picture && !pictureFailed" :src="picture" alt="" decoding="async" @error="pictureFailed = true" />
+      <img v-if="picture && !pictureFailed" :src="picture" alt="" decoding="async" @load="onArt" @error="pictureFailed = true" />
       <span v-if="!idle" class="eq" :class="{ on: playing }"><i></i><i></i><i></i><i></i></span>
     </div>
     <div class="body">
@@ -95,26 +135,52 @@ const call = (svc: string, optimisticState?: string) =>
             <span class="artist">{{ idleLine }}</span>
           </span>
         </template>
+        <button v-if="canWake" class="icon-btn wake" type="button" :aria-label="t('dt.turn_on_name', { name })" @click="call('turn_on', 'on')"><Icon name="power" :size="18" /></button>
         <button class="icon-btn" type="button" :aria-label="t('dt.details', { name })" @click="ui.openEntity(entity.entity_id)"><Icon name="chevron" :size="18" /></button>
       </div>
       <template v-if="!idle">
         <p class="title">{{ a.media_title ?? t('dt.unknown_track') }}</p>
         <p class="artist">{{ subtitle }}</p>
-        <div class="progress" v-if="duration" role="progressbar" :aria-label="t('cs.position')" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="t('dt.position', { pos: fmt(position), total: fmt(duration) })">
+        <input
+          v-if="duration && canSeek"
+          class="range seek"
+          type="range"
+          min="0"
+          :max="duration"
+          step="1"
+          :value="Math.round(shownPosition)"
+          :style="{ '--pct': `${(shownPosition / duration) * 100}%`, '--fill': 'var(--ink)' }"
+          :aria-label="t('dt.seek')"
+          :aria-valuetext="t('dt.position', { pos: fmt(shownPosition), total: fmt(duration) })"
+          @input="onSeek($event, false)"
+          @change="onSeek($event, true)"
+        />
+        <div class="progress" v-else-if="duration" role="progressbar" :aria-label="t('cs.position')" :aria-valuenow="Math.round(position)" aria-valuemin="0" :aria-valuemax="duration" :aria-valuetext="t('dt.position', { pos: fmt(position), total: fmt(duration) })">
           <span :style="{ width: `${progress}%` }"></span>
         </div>
-        <div class="times" v-if="duration"><span>{{ fmt(position) }}</span><span>{{ fmt(duration) }}</span></div>
+        <div class="times" v-if="duration"><span>{{ fmt(shownPosition) }}</span><span>{{ fmt(duration) }}</span></div>
       </template>
-      <div v-if="!dark" class="controls">
-        <button class="icon-btn" type="button" :aria-label="t('dt.prev')" @click="call('media_previous_track')"><Icon name="prev" filled /></button>
-        <button class="play" type="button" :aria-label="playing ? t('dt.pause') : t('dt.play')" @click="call('media_play_pause', playing ? 'paused' : 'playing')">
+      <div v-if="!dark && hasControls" class="controls">
+        <button v-if="can(MEDIA.PREVIOUS_TRACK)" class="icon-btn" type="button" :aria-label="t('dt.prev')" @click="call('media_previous_track')"><Icon name="prev" filled /></button>
+        <button v-if="stopInstead" class="play" type="button" :aria-label="t('dt.stop')" @click="call('media_stop', 'idle')"><Icon name="stop" :size="22" filled /></button>
+        <button v-else-if="canPlayPause" class="play" type="button" :aria-label="playing ? t('dt.pause') : t('dt.play')" @click="call('media_play_pause', playing ? 'paused' : 'playing')">
           <Icon :name="playing ? 'pause' : 'play'" :size="22" filled />
         </button>
-        <button class="icon-btn" type="button" :aria-label="t('dt.next')" @click="call('media_next_track')"><Icon name="next" filled /></button>
-        <label class="vol">
-          <Icon name="volume" :size="18" />
-          <input class="range" type="range" min="0" max="100" :value="vol" :style="{ '--pct': `${vol}%`, '--fill': 'var(--ink)' }" :aria-label="t('cs.volume')" @input="onVol" />
-        </label>
+        <button v-if="can(MEDIA.NEXT_TRACK)" class="icon-btn" type="button" :aria-label="t('dt.next')" @click="call('media_next_track')"><Icon name="next" filled /></button>
+        <div v-if="can(MEDIA.VOLUME_SET)" class="vol">
+          <button v-if="can(MEDIA.VOLUME_MUTE)" class="icon-btn mute" type="button" :aria-pressed="muted" :aria-label="muted ? t('dt.unmute') : t('dt.mute')" @click="toggleMute">
+            <Icon :name="muted ? 'mdi:volume-off' : 'volume'" :size="18" />
+          </button>
+          <Icon v-else name="volume" :size="18" />
+          <input class="range" type="range" min="0" max="100" :value="vol" :class="{ muted }" :style="{ '--pct': `${vol}%`, '--fill': muted ? 'var(--ink-muted)' : 'var(--ink)' }" :aria-label="t('cs.volume')" @input="onVol" />
+        </div>
+        <div v-else-if="can(MEDIA.VOLUME_STEP)" class="vol steps">
+          <button v-if="can(MEDIA.VOLUME_MUTE)" class="icon-btn mute" type="button" :aria-pressed="muted" :aria-label="muted ? t('dt.unmute') : t('dt.mute')" @click="toggleMute">
+            <Icon :name="muted ? 'mdi:volume-off' : 'volume'" :size="18" />
+          </button>
+          <button class="icon-btn" type="button" :aria-label="t('dt.volume_down')" @click="call('volume_down')"><Icon name="minus" :size="18" /></button>
+          <button class="icon-btn" type="button" :aria-label="t('dt.volume_up')" @click="call('volume_up')"><Icon name="plus" :size="18" /></button>
+        </div>
       </div>
     </div>
   </article>
@@ -129,7 +195,7 @@ const call = (svc: string, optimisticState?: string) =>
 .art {
   flex: none;
   width: clamp(96px, 34%, 168px);
-  aspect-ratio: 1;
+  aspect-ratio: var(--ratio, 1);
   align-self: center;
   border-radius: var(--radius-s);
   background: var(--art);
@@ -139,6 +205,13 @@ const call = (svc: string, optimisticState?: string) =>
 }
 .playing .art {
   transform: rotate(-2deg) scale(1.02);
+}
+/* A 16:9 still gets more width, so it isn't a sliver. */
+.wide .art {
+  width: clamp(120px, 42%, 224px);
+}
+.playing.wide .art {
+  transform: scale(1.02);
 }
 .art img {
   position: absolute;
@@ -154,6 +227,7 @@ const call = (svc: string, optimisticState?: string) =>
 }
 .idle .art {
   width: 72px;
+  aspect-ratio: 1;
 }
 .dark .art {
   filter: grayscale(0.7) brightness(0.7);
@@ -233,6 +307,10 @@ const call = (svc: string, optimisticState?: string) =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.seek {
+  margin-top: auto;
+  width: 100%;
+}
 .progress {
   margin-top: auto;
   height: 4px;
@@ -260,6 +338,7 @@ const call = (svc: string, optimisticState?: string) =>
   align-items: center;
   gap: 4px;
   margin-top: 6px;
+  container-type: inline-size;
 }
 .play {
   display: grid;
@@ -280,11 +359,30 @@ const call = (svc: string, optimisticState?: string) =>
   gap: 6px;
   margin-left: auto;
   color: var(--ink-muted);
-  width: min(130px, 40%);
+  width: min(150px, 42%);
 }
-@media (max-width: 520px) {
-  .vol {
+.vol.steps {
+  width: auto;
+  gap: 0;
+}
+.mute {
+  flex: none;
+  margin-left: -8px;
+}
+.mute[aria-pressed='true'] {
+  color: var(--ink);
+}
+.wake {
+  color: var(--ink-muted);
+}
+/* Too narrow for a usable slider (a phone, or wide art beside it): keep
+   the mute button; the drawer has the full slider. */
+@container (max-width: 250px) {
+  .vol:not(.steps) .range {
     display: none;
+  }
+  .vol:not(.steps) {
+    width: auto;
   }
 }
 </style>

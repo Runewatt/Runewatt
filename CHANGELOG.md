@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.6.64 (2026-12-10)
+
+### Changed
+
+- Media cards show only the controls the player supports (from `supported_features`). You can drag to seek, mute, step the volume up and down when there is no slider, and wake a TV that's off. When the card is too narrow for a volume slider, it shows just the mute button. Wide stills, such as a TV episode, get a wider art box.
+
+### Added
+
+- A media player's details sheet has:
+  - a full-width volume slider;
+  - power, stop, shuffle and repeat buttons;
+  - its sources and sound modes, as chips (or a menu when there are many).
+- The demo house has a Kodi TV playing an episode.
+
 ## v0.6.63 (2026-12-10)
 
 ### Added
