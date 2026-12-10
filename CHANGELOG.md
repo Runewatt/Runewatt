@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.27 (2026-12-10)
+
+- **OpenEPaperLink e-ink tags.** Settings › E-ink frames can now add OpenEPaperLink tags (open firmware for electronic shelf labels): enter the access point's address, pick tags from the list it gives (with each tag's type, size and inks), and each tag shows photos or a dashboard like any frame. Runewatt checks every minute and sends the access point a picture only when it changed; the tags' battery, signal and last check-in become sensors.
+- E-ink frames redraw when renamed, so the name on a "No photos yet" screen stays current.
+
 ## v0.6.26 (2026-12-10)
 
 - **IR blasters are found by a network scan.** A new `broadlink` discovery probe sends the hello Broadlink's app broadcasts and keeps the RM blasters that answer, so a scan suggests the IR Blasters plugin. The Broadlink hello code now lives in the shared `runewatt-ir` crate.

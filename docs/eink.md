@@ -12,6 +12,11 @@ the device protocol of **TRMNL**: the firmware is open source, the protocol is s
 (the frame asks a server what to show, downloads a picture and sleeps), and it is
 documented well enough that several self-hosted servers speak it. Runewatt speaks it too.
 
+For small screens there is **OpenEPaperLink**: open firmware for electronic shelf labels
+(the 1.5" to 7.5" price tags shops use, sold cheaply second hand), with an access point on
+your network that hands each tag its picture by radio. Runewatt sends pictures to that
+access point.
+
 Everything else (ESPHome's `online_image`, Inkplate sketches, an ESP32 with a panel you
 wired yourself) can fetch a picture from a URL. Runewatt gives those a **picture link**.
 
@@ -31,6 +36,26 @@ anything is uploaded, and photos after that.
 Runewatt never tells a frame to reset itself. TRMNL's firmware wipes its Wi-Fi and
 server settings when a server asks for a reset or fails in certain ways, so an unknown
 or removed frame gets the pairing screen again instead.
+
+## OpenEPaperLink tags
+
+1. Set up the access point and its tags with OpenEPaperLink's own instructions, and note the
+   access point's address (its web page shows the tags).
+2. On the E-ink frames page choose **Add OpenEPaperLink tags**, enter the address, and choose
+   **Find tags**. Runewatt lists the tags the access point knows, with each one's type, size
+   and inks.
+3. Choose **Add** beside a tag.
+
+A tag then works like any frame: photos in turn or a dashboard, with its own refresh time.
+Runewatt checks each tag every minute and sends the access point a new picture only when the
+picture changed (the next photo once the refresh time has passed, a dashboard whose readings
+changed), so the tags' batteries aren't spent redrawing the same thing. The access point fits
+the picture to the tag's inks (black, white and red on most tags): photos are dithered, text
+is kept crisp. A tag shows its new picture at its next check-in, usually within a minute.
+
+The tag's battery, signal and last check-in come from the access point and show up as
+sensors. Runewatt only talks to the access point's web interface (`/get_db`, `/tagtypes/`,
+`/imgupload`); the tags' own settings stay with OpenEPaperLink.
 
 ## A frame that fetches a link
 
@@ -134,3 +159,5 @@ target:
 - Panels up to 2560 pixels on a side.
 - The frame screens are in English for now.
 - Dashboards are text and numbers only: no graphs, icons or calendars yet.
+- An OpenEPaperLink tag gets its picture the way up its access point expects; a tag you
+  turned (its `rotate` setting) isn't turned back yet.

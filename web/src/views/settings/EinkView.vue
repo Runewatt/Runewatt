@@ -8,18 +8,20 @@ import { relative } from '@/utils/time'
 import { domainOf, entityName } from '@/utils/entity'
 import { t } from '@/i18n'
 
-// Settings › E-ink frames (docs/eink.md): pair TRMNL frames by the code they show, add frames
-// that fetch a picture from a link, and keep the photos they show.
+// Settings › E-ink frames (docs/eink.md): pair TRMNL frames by the code they show, add
+// OpenEPaperLink tags from their access point, add frames that fetch a picture from a link, and
+// keep the photos they show.
 const hass = useHass()
 const toasts = useToasts()
 const live = computed(() => hass.mode === 'live' && !!hass.conn)
 
 interface Frame {
   id: string
-  kind: 'trmnl' | 'link'
+  kind: 'trmnl' | 'link' | 'oepl'
   name: string
   added: boolean
   mac: string | null
+  ap?: string | null
   code: string
   model: string | null
   firmware: string | null
@@ -36,6 +38,19 @@ interface Frame {
   rssi: number | null
   link: string
   showing: string | null
+}
+interface Tag {
+  mac: string
+  alias: string
+  hw_type: number
+  model: string | null
+  width: number | null
+  height: number | null
+  colors: string[]
+  battery: number | null
+  rssi: number | null
+  last_seen: string | null
+  added: boolean
 }
 interface Photo {
   id: string
@@ -122,6 +137,53 @@ async function addLink() {
   }
 }
 
+// OpenEPaperLink tags: ask the access point what it knows, then add tags from the list.
+const addingTags = ref(false)
+const ap = ref('')
+const tags = ref<Tag[] | null>(null)
+const finding = ref(false)
+function openTags() {
+  addingTags.value = !addingTags.value
+  if (addingTags.value && !ap.value) ap.value = frames.value.find((f) => f.kind === 'oepl' && f.ap)?.ap?.replace(/^http:\/\//, '') ?? ''
+}
+async function findTags() {
+  if (!ap.value.trim()) return
+  finding.value = true
+  try {
+    const r = await call<{ ap: string; tags: Tag[] }>({ type: 'runewatt/eink/oepl_tags', ap: ap.value.trim() })
+    tags.value = r ? r.tags : null
+  } finally {
+    finding.value = false
+  }
+}
+function tagName(tag: Tag) {
+  return tag.alias || tag.mac
+}
+function tagAbout(tag: Tag) {
+  const parts = [tag.model ?? `#${tag.hw_type}`]
+  parts.push(tag.width && tag.height ? `${tag.width} × ${tag.height}` : t('ek.size_unknown'))
+  if (tag.colors.length) parts.push(tag.colors.join(', '))
+  if (tag.battery != null) parts.push(t('ek.battery', { pct: tag.battery }))
+  parts.push(tag.last_seen ? t('ek.seen', { when: relative(tag.last_seen, '') }) : t('ek.never_seen'))
+  return parts.join(' · ')
+}
+async function addTag(tag: Tag) {
+  const r = await call<Frame>({
+    type: 'runewatt/eink/add',
+    ap: ap.value.trim(),
+    mac: tag.mac,
+    name: tag.alias || (tag.model ? `${tag.model} ${tag.mac.slice(-4)}` : tag.mac),
+    width: tag.width,
+    height: tag.height,
+    ...(tag.model ? { model: tag.model } : {}),
+  })
+  if (r) {
+    toasts.push(t('ek.added', { name: r.name }), 'success')
+    tag.added = true
+    await load()
+  }
+}
+
 // ---- changing ----
 async function change(f: Frame, field: string, value: unknown) {
   const r = await call<Frame>({ type: 'runewatt/eink/update', id: f.id, [field]: value })
@@ -186,9 +248,11 @@ function refreshName(m: number) {
   return m < 60 ? t('ek.minutes', { count: m }) : t('ek.hours', { count: m / 60 })
 }
 function about(f: Frame) {
-  const parts = [f.kind === 'trmnl' ? (f.model ? `TRMNL ${f.model.toUpperCase()}` : 'TRMNL') : t('ek.by_link'), `${f.width} × ${f.height}`]
+  const kind =
+    f.kind === 'trmnl' ? (f.model ? `TRMNL ${f.model.toUpperCase()}` : 'TRMNL') : f.kind === 'oepl' ? `OpenEPaperLink${f.model ? ` ${f.model}` : ''}` : t('ek.by_link')
+  const parts = [kind, `${f.width} × ${f.height}`]
   if (f.battery != null) parts.push(t('ek.battery', { pct: f.battery }))
-  if (f.kind === 'trmnl') parts.push(f.seen ? t('ek.seen', { when: relative(f.seen, '') }) : t('ek.never_seen'))
+  if (f.kind !== 'link') parts.push(f.seen ? t('ek.seen', { when: relative(f.seen, '') }) : t('ek.never_seen'))
   return parts.join(' · ')
 }
 
@@ -298,7 +362,29 @@ async function removePhoto(p: Photo) {
       <section class="card" :aria-label="t('ek.frames')">
         <div class="head">
           <h2>{{ t('ek.frames') }}</h2>
-          <button type="button" class="btn btn-small" data-testid="eink-add-link" @click="addingLink = !addingLink"><Icon name="link" :size="15" />{{ t('ek.add_link') }}</button>
+          <div class="head-actions">
+            <button type="button" class="btn btn-small" data-testid="eink-add-tags" :aria-expanded="addingTags" @click="openTags"><Icon name="monitor" :size="15" />{{ t('ek.add_tags') }}<NewPip id="eink-oepl" /></button>
+            <button type="button" class="btn btn-small" data-testid="eink-add-link" :aria-expanded="addingLink" @click="addingLink = !addingLink"><Icon name="link" :size="15" />{{ t('ek.add_link') }}</button>
+          </div>
+        </div>
+        <div v-if="addingTags" class="tags" data-testid="eink-tags">
+          <p class="hint">{{ t('ek.tags_how') }}</p>
+          <form class="row" @submit.prevent="findTags">
+            <label class="field grow">
+              <span>{{ t('ek.ap') }}</span>
+              <input v-model="ap" class="input mono" placeholder="192.168.1.40" spellcheck="false" autocapitalize="off" data-testid="eink-ap" />
+            </label>
+            <button type="submit" class="btn btn-primary" :disabled="!ap.trim() || finding">{{ finding ? t('ek.finding') : t('ek.find_tags') }}</button>
+          </form>
+          <p v-if="tags && !tags.length" class="hint">{{ t('ek.no_tags') }}</p>
+          <ul v-if="tags?.length" class="list">
+            <li v-for="tag in tags" :key="tag.mac" :data-tag="tag.mac">
+              <span class="tag-name">{{ tagName(tag) }}</span>
+              <span class="meta">{{ tagAbout(tag) }}</span>
+              <span v-if="tag.added" class="badge done">{{ t('ek.tag_added') }}</span>
+              <button v-else type="button" class="btn btn-small btn-primary" :disabled="!tag.width || !tag.height" @click="addTag(tag)">{{ t('ek.add') }}</button>
+            </li>
+          </ul>
         </div>
         <form v-if="addingLink" class="row link-form" @submit.prevent="addLink">
           <label class="field grow">
@@ -338,7 +424,7 @@ async function removePhoto(p: Photo) {
                   <option value="dashboard">{{ t('ek.show.dashboard') }}</option>
                 </select>
               </label>
-              <label class="field">
+              <label v-if="f.kind !== 'oepl'" class="field">
                 <span>{{ t('ek.colors') }}</span>
                 <select class="input" :value="f.palette" data-testid="eink-palette" @change="change(f, 'palette', ($event.target as HTMLSelectElement).value)">
                   <option v-for="p in PALETTES" :key="p" :value="p">{{ paletteName(p) }}</option>
@@ -455,6 +541,23 @@ async function removePhoto(p: Photo) {
 }
 .head h2 {
   flex: 1;
+}
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tags {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+.tag-name {
+  font-weight: 600;
+}
+.badge.done {
+  letter-spacing: normal;
+  font-weight: 600;
 }
 .row {
   align-items: flex-end;

@@ -39,6 +39,11 @@ export const NEW_SETTINGS: Record<string, string> = { lan_agent: 'lan-agent', ba
 /** Newest first. Take things off the end once they're well past NEW_FOR_DAYS. */
 export const NEWS: NewThing[] = [
   {
+    id: 'eink-oepl', date: '2026-12-10', where: '/settings/eink', crumb: ['Settings', 'E-ink frames'],
+    title: 'OpenEPaperLink e-ink tags',
+    body: 'Runewatt can now keep OpenEPaperLink e-ink tags supplied, the small shelf-label screens that run open firmware. Choose Add OpenEPaperLink tags, enter your access point’s address and add tags from the list. Each shows photos or a dashboard like any frame, and Runewatt sends it a new picture whenever that changes. Their battery and signal show up as sensors.',
+  },
+  {
     id: 'eink-dashboards', date: '2026-12-10', where: '/settings/eink', crumb: ['Settings', 'E-ink frames'],
     title: 'Dashboards on e-ink frames',
     body: 'An e-ink frame can now show a dashboard instead of photos: set Shows to A dashboard and pick what it shows. It gets the day and date, the weather big at the top, and a tile for each thing you picked, written the way you’d say it: the front door Closed, Sam Away, the kitchen at 21.5 °C.',

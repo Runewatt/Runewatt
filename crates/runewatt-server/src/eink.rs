@@ -8,10 +8,14 @@
 //! the pairing screen again: never the protocol's "reset" answer, which would also wipe the
 //! frame's Wi-Fi.
 //!
+//! OpenEPaperLink tags are the other way round: Runewatt pushes their pictures to the tags'
+//! access point ([`oepl`]).
+//!
 //! Picture addresses carry the frame's own random token (`/api/eink/<token>/<file>`), as
 //! frames download them without signing in.
 
 mod board;
+mod oepl;
 
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
@@ -65,6 +69,8 @@ pub enum Kind {
     Trmnl,
     /// Fetches `/api/eink/<token>/latest` (ESPHome `online_image`, Inkplate, a script, ...).
     Link,
+    /// An OpenEPaperLink tag: Runewatt pushes its picture to the tag's access point.
+    Oepl,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,6 +82,9 @@ pub struct Frame {
     pub added: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mac: Option<String>,
+    /// An OpenEPaperLink tag's access point (`http://host[:port]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ap: Option<String>,
     /// The code the pairing screen shows.
     pub code: String,
     /// What a TRMNL frame sends as `Access-Token`.
@@ -119,6 +128,15 @@ impl Frame {
         Fit::parse(&self.fit).unwrap_or(Fit::Cover)
     }
 
+    fn battery(&self) -> Option<u8> {
+        let v = self.battery_voltage.filter(|v| *v > 0.5)?;
+        Some(if self.kind == Kind::Oepl {
+            runewatt_eink::oepl::battery_percent((v * 1000.0).round() as u32)
+        } else {
+            trmnl::battery_percent(v)
+        })
+    }
+
     /// What the web app sees (no secrets but the picture address, which admins may hand to a
     /// frame).
     fn view(&self, shown: Option<&Shown>) -> Value {
@@ -128,6 +146,7 @@ impl Frame {
             "name": self.name,
             "added": self.added,
             "mac": self.mac,
+            "ap": self.ap,
             "code": self.code,
             "model": self.model,
             "firmware": self.firmware,
@@ -141,7 +160,7 @@ impl Frame {
             "entities": self.entities,
             "seen": self.seen,
             "battery_voltage": self.battery_voltage,
-            "battery": self.battery_voltage.filter(|v| *v > 0.5).map(trmnl::battery_percent),
+            "battery": self.battery(),
             "rssi": self.rssi,
             "link": format!("/api/eink/{}/latest", self.token),
             "showing": shown.map(|s| format!("/api/eink/{}/{}", self.token, s.filename)),
@@ -333,6 +352,7 @@ impl Frames {
             name,
             added: kind == Kind::Link,
             mac: None,
+            ap: None,
             code: trmnl::friendly_id(rand::random()),
             key: random_hex(16),
             token: random_hex(16),
@@ -421,6 +441,9 @@ impl Frames {
             next.name = clean_name(&n)?;
         }
         if let Some(p) = c.palette {
+            if next.kind == Kind::Oepl {
+                return Err(invalid("an OpenEPaperLink tag's access point fits pictures to its inks"));
+            }
             next.palette = Palette::parse(&p).ok_or_else(|| invalid("unknown palette"))?.as_str().into();
         }
         if let Some(x) = c.fit {
@@ -453,8 +476,8 @@ impl Frames {
         }
         for (v, dim) in [(c.width, &mut next.width), (c.height, &mut next.height)] {
             if let Some(v) = v {
-                if next.kind == Kind::Trmnl {
-                    return Err(invalid("a TRMNL frame reports its own size"));
+                if next.kind != Kind::Link {
+                    return Err(invalid("this frame reports its own size"));
                 }
                 if !(16..=render::MAX_PANEL).contains(&v) {
                     return Err(invalid(format!("width and height are 16 to {} pixels", render::MAX_PANEL)));
@@ -525,7 +548,7 @@ impl Frames {
         let palette = frame.palette();
         let (w, h) = (frame.width.clamp(16, render::MAX_PANEL), frame.height.clamp(16, render::MAX_PANEL));
         let mut fingerprint = std::collections::hash_map::DefaultHasher::new();
-        (w, h, &frame.palette, &frame.fit, frame.added, &frame.code, frame.show).hash(&mut fingerprint);
+        (w, h, &frame.palette, &frame.fit, frame.added, &frame.code, frame.show, &frame.name).hash(&mut fingerprint);
         let board = (frame.added && frame.show == Show::Dashboard).then(|| self.board(&frame));
         match &board {
             Some(b) => b.hash(&mut fingerprint),
@@ -773,7 +796,14 @@ impl Frames {
         DeviceInfo {
             identifiers: vec![(DOMAIN.into(), f.id.clone())],
             name: Some(f.name.clone()),
-            manufacturer: Some(if f.kind == Kind::Trmnl { "TRMNL" } else { "E-ink frame" }.into()),
+            manufacturer: Some(
+                match f.kind {
+                    Kind::Trmnl => "TRMNL",
+                    Kind::Oepl => "OpenEPaperLink",
+                    Kind::Link => "E-ink frame",
+                }
+                .into(),
+            ),
             model: f.model.clone().or_else(|| Some(format!("{}×{}", f.width, f.height))),
             sw_version: f.firmware.clone(),
             ..Default::default()
@@ -782,18 +812,17 @@ impl Frames {
 
     /// The sensors a frame has: link frames only report when they fetch.
     fn sensors(f: &Frame) -> &'static [(&'static str, &'static str, &'static str, Option<&'static str>)] {
-        if f.kind == Kind::Trmnl { &SENSORS } else { &SENSORS[2..] }
+        if f.kind == Kind::Link { &SENSORS[2..] } else { &SENSORS }
     }
 
     fn sensor_value(f: &Frame, key: &str) -> (String, serde_json::Map<String, Value>) {
         let mut extra = serde_json::Map::new();
         let state = match key {
             "battery" => {
-                let v = f.battery_voltage.filter(|v| *v > 0.5);
-                if let Some(v) = v {
+                if let Some(v) = f.battery_voltage.filter(|v| *v > 0.5) {
                     extra.insert("voltage".into(), json!((f64::from(v) * 100.0).round() / 100.0));
                 }
-                v.map(|v| trmnl::battery_percent(v).to_string())
+                f.battery().map(|p| p.to_string())
             }
             "signal" => f.rssi.map(|r| r.to_string()),
             _ => f.seen.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
@@ -949,6 +978,11 @@ impl Frames {
 
 pub struct FramesExt(pub Arc<Frames>);
 
+/// Keeps OpenEPaperLink tags supplied until Runewatt stops.
+pub async fn push_to_tags(frames: Arc<Frames>) {
+    oepl::run(frames).await;
+}
+
 fn id_param() -> Value {
     json!({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]})
 }
@@ -958,12 +992,23 @@ impl WsExtension for FramesExt {
         vec![
             WsCommandSpec::new("runewatt/eink/list", Need::Admin, "E-ink frames (added and waiting) and their photos"),
             WsCommandSpec::new(
+                "runewatt/eink/oepl_tags",
+                Need::Admin,
+                "The tags an OpenEPaperLink access point knows, with their sizes and inks",
+            )
+            .params(json!({"type": "object", "properties": {
+                "ap": {"type": "string", "description": "The access point's address, like 192.168.1.40"},
+            }, "required": ["ap"]})),
+            WsCommandSpec::new(
                 "runewatt/eink/add",
                 Need::Admin,
-                "Add a waiting TRMNL frame by the code it shows, or a frame that fetches its picture from a link",
+                "Add a waiting TRMNL frame by the code it shows, an OpenEPaperLink tag by its access point and MAC address, or a frame that fetches its picture from a link",
             )
             .params(json!({"type": "object", "properties": {
                 "code": {"type": "string", "description": "A waiting TRMNL frame's code"},
+                "ap": {"type": "string", "description": "An OpenEPaperLink tag's access point"},
+                "mac": {"type": "string", "description": "The OpenEPaperLink tag's MAC address"},
+                "model": {"type": "string", "description": "The tag's type, as its access point names it"},
                 "name": {"type": "string"},
                 "width": {"type": "integer"}, "height": {"type": "integer"},
                 "palette": {"type": "string", "enum": Palette::ALL.map(Palette::as_str)},
@@ -1006,12 +1051,19 @@ impl WsExtension for FramesExt {
         let need_id = move || id.clone().ok_or_else(|| invalid("id is required"));
         Some(match ty {
             "runewatt/eink/list" => Box::pin(async move { Ok(frames.list()) }),
+            "runewatt/eink/oepl_tags" => Box::pin(async move {
+                let ap = req.str("ap").ok_or_else(|| invalid("ap is required"))?.to_owned();
+                frames.oepl_tags(&ap).await
+            }),
             "runewatt/eink/add" => Box::pin(async move {
                 let name = req.str("name");
                 if let Some(code) = req.str("code") {
                     return frames.add_waiting(code, name);
                 }
                 let num = |k: &str| req.msg.get(k).and_then(Value::as_u64).map_or(0, |v| v.min(100_000) as u32);
+                if let (Some(ap), Some(mac)) = (req.str("ap"), req.str("mac")) {
+                    return frames.add_oepl(ap, mac, name.unwrap_or(""), num("width"), num("height"), req.str("model"));
+                }
                 frames.add_link(name.unwrap_or(""), num("width"), num("height"), req.str("palette").unwrap_or("mono"))
             }),
             "runewatt/eink/update" => Box::pin(async move {

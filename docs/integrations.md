@@ -1192,7 +1192,14 @@ needs none of them.
 - **Dashboards (v0.6.25):** a frame can show picked entities instead of photos: the day and
   date, the first weather entity big, and a tile per entity with its state written out (Open,
   Away, 21.5 °C), drawn in black for any panel.
-- **Next:** graphs and calendars on dashboards, OpenEPaperLink tags.
+- **OpenEPaperLink tags (v0.6.27):** Runewatt lists an access point's tags (`GET /get_db`,
+  paged by `pos`/`continu`, and `GET /tagtypes/<hwType>.json` for size and inks), and every
+  minute reads each added tag's battery, signal and last check-in (`/get_db?mac=`) and posts
+  its picture to `/imgupload` (multipart `mac`, `dither`, `file`: a baseline JPEG of the tag's
+  size) when the picture changed. Photos go with `dither=1`, text screens with `dither=0`.
+  Written from the access point's HTTP API as its wiki and web code describe it; server tests
+  run against a fake access point. **Not yet tried with a real access point.**
+- **Next:** graphs and calendars on dashboards, turning pictures for rotated tags.
 
 ## 42. Game consoles (`consoles`): functional
 

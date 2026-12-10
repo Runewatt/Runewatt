@@ -427,6 +427,7 @@ pub async fn start(mut flags: ServerOptions) -> Result<Server> {
     // E-ink frames: TRMNL's device protocol and picture links (`runewatt/eink/*`).
     let frames = eink::Frames::load(Some(&opts.config_dir), Some(runewatt.clone()));
     extra_routes.extend(eink::routes(frames.clone()));
+    background.push(tokio::spawn(eink::push_to_tags(frames.clone())));
     state = state.with_extension(Arc::new(eink::FramesExt(frames)));
     extra_routes.extend(radio_ui::routes(zigbee.clone(), zwave.clone()));
     extra_routes.extend(code_cards::frame_routes());
